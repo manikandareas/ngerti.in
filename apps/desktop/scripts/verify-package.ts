@@ -60,7 +60,7 @@ export async function verifyPackagedAppCopy(source: string, destination: string)
 
 export async function verifyPackage(
   bundle = join(native, "target/release/bundle/macos/Ngertiin Tauri.app/Contents"),
-  webDist = join(root, "product/apps/desktop/dist-workspace"),
+  webDist = join(root, "apps/web/dist-workspace"),
   runtimeDist = localRuntimeStage,
 ) {
   const web = join(bundle, "Resources/web");

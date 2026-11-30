@@ -21,3 +21,42 @@ playwright-report/
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/binaries/
 apps/desktop/src-tauri/gen/
+
+# Build and editor artifacts
+# Environment
+# Editor/Finder duplicates ('.env 2', '.env copy') match neither rule above —
+# a real one was committed this way once. Anything starting '.env ' is one.
+.env *
+
+# Dependencies
+
+# Build output
+build
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS
+Thumbs.db
+
+# Editors
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.swp
+*.swo
+
+# Claude
+.claude/*
+# ...but track project-scoped skills shared with the team
+!.claude/skills/
+# ...and the shared harness settings and the hooks they point at
+!.claude/settings.json
+!.claude/hooks/
+
+# Python bytecode from the skills' helper scripts
+*.pyc

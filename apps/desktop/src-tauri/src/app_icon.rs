@@ -46,7 +46,7 @@ fn icon_path(app: &tauri::AppHandle, session: &DesktopSession, icon: &str) -> Re
         session
             .profile
             .project_root
-            .join("product/apps/desktop/public/app-icons")
+            .join("apps/web/public/app-icons")
             .join(format!("{icon}.png"))
     };
     anyhow::ensure!(path.is_file(), "The application icon is unavailable.");

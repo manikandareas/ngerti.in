@@ -1,0 +1,19 @@
+.git
+.dev
+**/.dev
+**/.env
+**/.env.*
+**/.env *
+!**/.env.example
+**/node_modules
+**/target
+**/dist
+**/dist-workspace
+**/dist-electron
+**/build
+**/release
+**/*.log
+**/.DS_Store
+**/test-results
+**/playwright-report
+**/releases

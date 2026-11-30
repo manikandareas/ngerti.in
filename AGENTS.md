@@ -1,6 +1,6 @@
 # Ngertiin repository guidance
 
-Ngertiin is a persistent agent workspace with authenticated accounts, organizations, private DMs, groups, automatic Goals and Routine. Implement the user's current scope in `product/apps/backend`, `product/apps/desktop/src`, `product/apps/runtime`, `product/apps/cli` and `apps/desktop` (Tauri). Explicit user instructions take precedence.
+Ngertiin is a persistent agent workspace with authenticated accounts, organizations, private DMs, groups, automatic Goals and Routine. Implement the user's current scope in `apps/server`, `apps/web/src`, `apps/runtime`, `apps/cli` and `apps/desktop` (Tauri). Explicit user instructions take precedence.
 
 ## Development loop
 

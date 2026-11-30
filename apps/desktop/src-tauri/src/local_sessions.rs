@@ -44,7 +44,7 @@ impl LocalSessions {
 
     pub fn from_development(project: &Path) -> Option<Self> {
         let node = PathBuf::from(std::env::var_os("NGERTIIN_DESKTOP_SESSION_NODE")?);
-        let script = project.join("product/apps/desktop/electron/main/local-session-reader.ts");
+        let script = project.join("apps/web/electron/main/local-session-reader.ts");
         Self::new(node, script)
     }
 

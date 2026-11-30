@@ -1,0 +1,3 @@
+[install]
+# Do not resolve package versions published less than seven days ago; `trustedDependencies` is empty, so no package runs install scripts.
+minimumReleaseAge = 604800

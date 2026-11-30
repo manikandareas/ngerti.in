@@ -4,9 +4,9 @@ import { prepareRuntime } from "./prepare-runtime";
 import { desktop, root, run } from "./toolchain";
 
 export async function buildDesktop(bundle: boolean) {
-  await run([process.execPath, "run", "build:product:web"], root);
+  await run([process.execPath, "run", "build:web"], root);
   if (bundle) await prepareLocalRuntime();
-  await prepareRuntime(join(root, "product/apps/desktop/dist-workspace"));
+  await prepareRuntime(join(root, "apps/web/dist-workspace"));
   await run(
     [
       process.execPath,

@@ -20,11 +20,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile
-        working-directory: product
-      - run: bun install --frozen-lockfile
-        working-directory: product/apps/backend
+        working-directory: apps/server
       - run: corepack enable && corepack prepare pnpm@10.34.5 --activate
       - run: pnpm install --frozen-lockfile
-        working-directory: product/apps/desktop
+        working-directory: apps/web
       - run: bun run check
       - run: bun run build

@@ -222,7 +222,7 @@ impl RuntimePaths {
         } else {
             profile
                 .project_root
-                .join("product/apps/desktop/dist-workspace")
+                .join("apps/web/dist-workspace")
         };
         Ok(Self { assets, packaged })
     }

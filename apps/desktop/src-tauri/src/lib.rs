@@ -1,14 +1,23 @@
+mod app_icon;
 mod credential_store;
 mod desktop_session;
 mod gateway;
 mod host;
+mod local_runtime;
+mod local_sessions;
+mod local_setup;
 mod log;
 mod native_auth;
+mod personal_credential;
 mod power;
 mod profile;
+mod project_folders;
 mod remote;
+mod ssh_join;
 #[cfg(test)]
 mod tests;
+mod workspace_html;
+mod workspace_local_files;
 
 use std::sync::atomic::Ordering;
 use tauri::Manager;

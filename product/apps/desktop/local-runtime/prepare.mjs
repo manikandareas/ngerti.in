@@ -1,0 +1,362 @@
+// Stages what the Local runtime ships inside the app, per target:
+//   build/local-runtime/<platform>-<arch>/{openab[.exe], adapters/<agent>/, manifest.json}
+//
+//   node local-runtime/prepare.mjs [--targets darwin-arm64,darwin-x64] [--openab <binary> | --no-openab] [--require]
+//
+// The adapters are this repository's apps/runtime/image adapters, patched as
+// the image patches them.
+// openab is built from apps/runtime/openab unless --openab (or
+// NGERTIIN_OPENAB_BINARY) supplies one. Its build lives in ~/.cache/ngertiin, so
+// every checkout on this computer shares it. Without --require a target that cannot
+// get an openab binary is staged without one, and the app reports the Local
+// runtime as unavailable in that build.
+import { execFileSync } from 'node:child_process'
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+
+import { patchDesktopAdapter, patchDesktopBridge, patchDesktopShim } from './adapter-patches.mjs'
+import { findBrokenLinks, findMissingShared } from './bundle-check.mjs'
+import {
+  ATTACHMENT_JOB,
+  bundleStamp,
+  OPENAB_DIR,
+  openabRevision,
+  RUNTIME_DIR,
+  RUNTIME_SOURCES,
+  SESSION_HOMES_JOB,
+  stagedStamp,
+} from './bundle-stamp.mjs'
+
+// openab pins no toolchain, so this keeps a runner image's rustc out of the build.
+const RUST_TOOLCHAIN = '1.99.0'
+
+/** One ngertiin-runtime adapter per agent the desktop can run, patched as its image patches it. */
+export const ADAPTERS = {
+  'claude-code': {
+    dir: 'claude-agent-acp',
+    patchTarget: 'node_modules/@agentclientprotocol/claude-agent-acp/dist/acp-agent.js',
+    entry: 'node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js',
+    version: 'claude-agent-acp@0.74.0',
+  },
+  codex: {
+    dir: 'codex-acp',
+    patchTarget: 'node_modules/@agentclientprotocol/codex-acp/dist/index.js',
+    entry: 'node_modules/@agentclientprotocol/codex-acp/dist/index.js',
+    version: 'codex-acp@1.1.4',
+  },
+  // Agents that speak ACP themselves run behind the image's ACP shim, on the
+  // computer's own CLI.
+  grok: { shim: true, entry: 'index.mjs', version: 'grok@acp-shim' },
+  antigravity: { shim: true, entry: 'index.mjs', version: 'antigravity-cli@acp-shim' },
+  opencode: { shim: true, entry: 'index.mjs', version: 'opencode@acp-shim' },
+  dsh: { shim: true, entry: 'index.mjs', version: 'dsh@acp-shim' },
+  hermes: { shim: true, entry: 'index.mjs', version: 'hermes@acp-shim' },
+  // Pi speaks its own RPC: the shim runs it through the pi-acp adapter, installed beside it.
+  pi: { shim: true, dir: 'pi-acp', entry: 'index.mjs', version: 'pi-acp@0.0.34' },
+}
+/** The shim and the modules it imports, as the image ships them. */
+const SHIM_SOURCES = [
+  'acp-shim.mjs',
+  'hermes-session.mjs',
+  'opencode-session.mjs',
+  'pi-session.mjs',
+  'mcp-bridge-config.mjs',
+  'mcp-http-bridge.mjs',
+  'runtime-defaults.mjs',
+  'reply-images.mjs',
+  'reply-image-stream.mjs',
+  'session-home.mjs',
+]
+const RUST_TARGETS = {
+  'darwin-arm64': 'aarch64-apple-darwin',
+  'darwin-x64': 'x86_64-apple-darwin',
+  'linux-arm64': 'aarch64-unknown-linux-gnu',
+  'linux-x64': 'x86_64-unknown-linux-gnu',
+  'win32-arm64': 'aarch64-pc-windows-msvc',
+  'win32-x64': 'x86_64-pc-windows-msvc',
+}
+
+const desktopDir = dirname(dirname(fileURLToPath(import.meta.url)))
+const outRoot = join(desktopDir, 'build', 'local-runtime')
+const cache = join(outRoot, '.cache')
+
+function run(command, args, cwd) {
+  execFileSync(command, args, {
+    cwd,
+    stdio: 'inherit',
+    shell: process.platform === 'win32' && command === 'npm',
+  })
+}
+
+function hasCommand(command) {
+  try {
+    execFileSync(command, ['--version'], { stdio: 'ignore' })
+
+    return true
+  } catch {
+    return false
+  }
+}
+
+function buildShim(provider, out) {
+  rmSync(out, { recursive: true, force: true })
+  mkdirSync(out, { recursive: true })
+  for (const file of SHIM_SOURCES) cpSync(join(RUNTIME_DIR, file), join(out, file))
+  const patch = (file, transform) =>
+    writeFileSync(join(out, file), transform(readFileSync(join(out, file), 'utf8')))
+
+  patch('mcp-bridge-config.mjs', patchDesktopBridge)
+  patch('acp-shim.mjs', patchDesktopShim)
+  writeFileSync(
+    join(out, 'index.mjs'),
+    `import { runShim } from './acp-shim.mjs'\n\nrunShim({ provider: ${JSON.stringify(provider)} })\n`,
+  )
+  // The adapter the shim runs the agent through, at the version its lockfile pins.
+  const { dir } = ADAPTERS[provider]
+
+  if (dir) {
+    for (const file of ['package.json', 'package-lock.json'])
+      cpSync(join(RUNTIME_DIR, dir, file), join(out, file))
+    run(
+      'npm',
+      ['ci', '--omit=dev', '--omit=optional', '--ignore-scripts', '--no-audit', '--no-fund'],
+      out,
+    )
+    rmSync(join(out, 'node_modules', '.bin'), { recursive: true, force: true })
+  }
+  writeFileSync(join(out, '.complete'), '')
+
+  return out
+}
+
+async function buildAdapter(provider) {
+  const adapter = ADAPTERS[provider]
+  const out = join(cache, `adapter-${provider}-${bundleStamp()}`)
+
+  if (existsSync(join(out, '.complete'))) return out
+  if (adapter.shim) return buildShim(provider, out)
+  const work = join(cache, `adapter-work-${provider}`)
+
+  rmSync(work, { recursive: true, force: true })
+  for (const file of RUNTIME_SOURCES) {
+    mkdirSync(dirname(join(work, file)), { recursive: true })
+    cpSync(join(RUNTIME_DIR, file), join(work, file))
+  }
+  const adapterDir = join(work, adapter.dir)
+
+  run(
+    'npm',
+    ['ci', '--omit=dev', '--omit=optional', '--ignore-scripts', '--no-audit', '--no-fund'],
+    adapterDir,
+  )
+  const target = join(adapterDir, adapter.patchTarget)
+
+  run(process.execPath, ['patch-adapter.mjs', target], adapterDir)
+  writeFileSync(target, patchDesktopAdapter(readFileSync(target, 'utf8'), provider))
+  rmSync(out, { recursive: true, force: true })
+  mkdirSync(out, { recursive: true })
+  rmSync(join(adapterDir, 'node_modules', '.bin'), { recursive: true, force: true })
+  cpSync(join(adapterDir, 'node_modules'), join(out, 'node_modules'), {
+    recursive: true,
+    verbatimSymlinks: true,
+  })
+  cpSync(join(adapterDir, 'package.json'), join(out, 'package.json'))
+  cpSync(join(work, 'mcp-http-bridge.mjs'), join(out, 'mcp-http-bridge.mjs'))
+  writeFileSync(join(out, '.complete'), '')
+  rmSync(work, { recursive: true, force: true })
+
+  return out
+}
+
+function buildOpenab(target, revision) {
+  const triple = RUST_TARGETS[target]
+
+  if (!triple || !revision) return null
+  const name = target.startsWith('win32') ? 'openab.exe' : 'openab'
+  const cacheDir = join(homedir(), '.cache', 'ngertiin')
+  const binary = join(cacheDir, `openab-${revision}-acp`, 'target', triple, 'release', name)
+
+  // A revision names its source, so a built binary is final. Release jobs
+  // restore it from the cache openab-cache.yml fills, and compile only on a miss.
+  if (existsSync(binary)) return binary
+  if (!hasCommand('cargo')) return null
+  // One target directory for every revision keeps a rebuild after an edit incremental.
+  const targetDir = join(cacheDir, 'openab-target')
+  const rustup = hasCommand('rustup')
+
+  if (rustup)
+    run(
+      'rustup',
+      ['toolchain', 'install', RUST_TOOLCHAIN, '--profile', 'minimal', '--target', triple],
+      OPENAB_DIR,
+    )
+  run(
+    'cargo',
+    [
+      ...(rustup ? [`+${RUST_TOOLCHAIN}`] : []),
+      'build',
+      '--release',
+      '--locked',
+      // The local host runs ACP; server images build their own gateway adapters.
+      '--no-default-features',
+      '--features',
+      'acp',
+      '--target',
+      triple,
+      '--target-dir',
+      targetDir,
+    ],
+    OPENAB_DIR,
+  )
+  mkdirSync(dirname(binary), { recursive: true })
+  cpSync(join(targetDir, triple, 'release', name), binary)
+
+  return binary
+}
+
+export async function prepare({ targets, openab, skipOpenab, require }) {
+  const adapters = {}
+  const revision = openabRevision()
+
+  for (const provider of Object.keys(ADAPTERS)) adapters[provider] = await buildAdapter(provider)
+
+  for (const target of targets) {
+    const final = join(outRoot, target)
+    const out = `${final}.staging`
+    const binaryName = target.startsWith('win32') ? 'openab.exe' : 'openab'
+
+    rmSync(out, { recursive: true, force: true })
+    mkdirSync(out, { recursive: true })
+    for (const [provider, dir] of Object.entries(adapters))
+      cpSync(dir, join(out, 'adapters', provider), {
+        recursive: true,
+        verbatimSymlinks: true,
+        filter: (path) => !path.endsWith('.complete'),
+      })
+    cpSync(join(RUNTIME_DIR, ATTACHMENT_JOB), join(out, 'attachment-job.mjs'))
+    cpSync(join(RUNTIME_DIR, SESSION_HOMES_JOB), join(out, 'session-home-reclaim-job.mjs'))
+    // Each agent's sign-in wrapper openab runs on request from Ngertiin, the ones the runtime image ships.
+    cpSync(join(RUNTIME_DIR, 'claude-login.mjs'), join(out, 'claude-login.mjs'))
+    cpSync(join(RUNTIME_DIR, 'codex-login.mjs'), join(out, 'codex-login.mjs'))
+    cpSync(join(RUNTIME_DIR, 'grok-login.mjs'), join(out, 'grok-login.mjs'))
+    cpSync(join(RUNTIME_DIR, 'antigravity-login.mjs'), join(out, 'antigravity-login.mjs'))
+    cpSync(join(RUNTIME_DIR, 'opencode-login.mjs'), join(out, 'opencode-login.mjs'))
+    // Every bash an agent runs sources it to read the current conversation token.
+    cpSync(join(RUNTIME_DIR, 'runtime-guard.sh'), join(out, 'runtime-guard.sh'))
+    cpSync(join(RUNTIME_DIR, 'dsh-login.mjs'), join(out, 'dsh-login.mjs'))
+    cpSync(join(RUNTIME_DIR, 'dsh-sign-in.mjs'), join(out, 'dsh-sign-in.mjs'))
+    cpSync(join(RUNTIME_DIR, 'hermes-login.mjs'), join(out, 'hermes-login.mjs'))
+    cpSync(join(RUNTIME_DIR, 'hermes-providers.json'), join(out, 'hermes-providers.json'))
+    cpSync(join(RUNTIME_DIR, 'pi-login.mjs'), join(out, 'pi-login.mjs'))
+    cpSync(join(RUNTIME_DIR, 'pi-session.mjs'), join(out, 'pi-session.mjs'))
+    // The `panel` job a machine Ngertiin made offers, the one the runtime image runs.
+    cpSync(join(RUNTIME_DIR, 'panel-job.mjs'), join(out, 'panel-job.mjs'))
+    // A desktop per session on a Linux Box: the MCP wrapper Claude runs there.
+    cpSync(
+      join(desktopDir, 'local-runtime', 'desktop-session.mjs'),
+      join(out, 'desktop-session.mjs'),
+    )
+    if (target.startsWith('darwin')) {
+      const arch = target.endsWith('arm64') ? 'arm64' : 'x86_64'
+
+      run(
+        'xcrun',
+        [
+          'swiftc',
+          '-O',
+          '-target',
+          `${arch}-apple-macosx12.0`,
+          join(desktopDir, 'local-runtime', 'computer-use-permission.swift'),
+          '-o',
+          join(out, 'cua-permission'),
+        ],
+        desktopDir,
+      )
+      // This Mac's screen as a desktop, without Screen Sharing (mac-screen.ts).
+      run(
+        'xcrun',
+        [
+          'swiftc',
+          '-O',
+          '-target',
+          `${arch}-apple-macosx14.0`,
+          join(desktopDir, 'local-runtime', 'mac-screen-host.swift'),
+          '-o',
+          join(out, 'mac-screen-host'),
+        ],
+        desktopDir,
+      )
+    }
+    const binary = skipOpenab ? null : (openab ?? buildOpenab(target, revision))
+
+    if (binary) {
+      cpSync(binary, join(out, binaryName))
+      chmodSync(join(out, binaryName), 0o755)
+    } else if (require) {
+      throw new Error(`No openab binary for ${target}: install a Rust toolchain or pass --openab`)
+    } else {
+      console.warn(
+        `[local-runtime] ${target}: no openab binary; the Local runtime is unavailable in this build. Install a Rust toolchain (https://rustup.rs) or pass --openab`,
+      )
+    }
+    writeFileSync(
+      join(out, 'manifest.json'),
+      `${JSON.stringify(
+        {
+          stamp: stagedStamp(),
+          ...(revision ? { openabCommit: revision } : {}),
+          adapters: Object.fromEntries(
+            Object.entries(ADAPTERS).map(([provider, adapter]) => [
+              provider,
+              { entry: adapter.entry, version: adapter.version },
+            ]),
+          ),
+          openab: binary ? binaryName : null,
+        },
+        null,
+        2,
+      )}\n`,
+    )
+    const broken = findBrokenLinks(out)
+
+    if (broken.length)
+      throw new Error(`${target}: symlinks that leave the bundle: ${broken.join(', ')}`)
+    const missing = findMissingShared(out, ADAPTERS)
+
+    if (missing.length)
+      throw new Error(`${target}: missing shared runtime code: ${missing.join(', ')}`)
+    rmSync(final, { recursive: true, force: true })
+    renameSync(out, final)
+    console.log(`[local-runtime] staged ${final}`)
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { values } = parseArgs({
+    options: {
+      targets: { type: 'string', default: `${process.platform}-${process.arch}` },
+      openab: { type: 'string' },
+      require: { type: 'boolean', default: false },
+      'no-openab': { type: 'boolean', default: false },
+    },
+  })
+
+  await prepare({
+    targets: values.targets.split(',').filter(Boolean),
+    openab: values.openab ?? process.env.NGERTIIN_OPENAB_BINARY,
+    skipOpenab: values['no-openab'],
+    require: values.require,
+  })
+}

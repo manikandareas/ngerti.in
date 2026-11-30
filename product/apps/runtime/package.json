@@ -1,0 +1,10 @@
+{
+  "name": "ngertiin-runtime",
+  "private": true,
+  "version": "0.1.68",
+  "description": "Container image for the Ngertiin agent runtime.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

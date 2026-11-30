@@ -1,0 +1,44 @@
+// This Mac's own screen (mac-screen.ts) as the app wires it: the tunnel's deps
+// and the notice shown while a phone has control.
+
+import path from 'node:path'
+
+import { Notification, systemPreferences } from 'electron'
+
+import { t } from '../i18n.ts'
+
+import { enableMacScreen, macScreenDeps } from './mac-screen.ts'
+
+import type { LocalRuntimeTunnelStatus } from './tunnel-protocol.ts'
+
+/** Whoever sits at this Mac sees when their phone takes it over. */
+function announceControl(human: boolean): void {
+  if (!human || !Notification.isSupported()) return
+  new Notification({
+    title: t('This Mac is controlled from your phone'),
+    body: t(
+      'Ngertiin on your phone took over this screen. It stops when the phone hands it back or closes the desktop.',
+    ),
+  }).show()
+}
+
+/** macOS's own prompt, with a button to Settings: without Accessibility the host does not start. */
+function ask(): void {
+  systemPreferences.isTrustedAccessibilityClient(true)
+}
+
+/** No deps off a Mac. `changed` runs when the screen changes hands. */
+export function macScreenApp(dataDir: string, bundleRoot: () => string, changed: () => void) {
+  const pool = enableMacScreen(dataDir, changed)
+  const handOver = announceControl
+  const binary = () => path.join(bundleRoot(), 'mac-screen-host')
+
+  return {
+    deps: (
+      status: () => LocalRuntimeTunnelStatus,
+      /** The account signed in here: the only one whose phone may open the screen. */
+      owner: () => string | null,
+      instances?: (request: unknown) => Promise<unknown>,
+    ) => (pool ? macScreenDeps(pool, status, { binary, handOver, owner, ask }, instances) : {}),
+  }
+}

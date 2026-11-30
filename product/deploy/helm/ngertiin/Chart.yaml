@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ngertiin
+description: Self-hosted Ngertiin backend with MongoDB, RustFS and an optional Claude Code runtime.
+type: application
+version: 0.3.45
+appVersion: '0.145.10'

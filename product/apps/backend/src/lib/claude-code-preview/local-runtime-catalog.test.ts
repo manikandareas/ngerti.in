@@ -1,0 +1,607 @@
+import { beforeEach, describe, expect, test } from 'bun:test'
+
+import { localRuntimeId, parseLocalRuntimeUrl } from '@/lib/agent/devices/local-runtime/address'
+
+import {
+  listOwnLocalRuntimes,
+  localRuntimeModels,
+  localRuntimeStatus,
+  resolveLocalRuntimeEndpoint,
+} from './local-runtime-catalog'
+import { fetchRuntimeQuota } from './runtime-quota'
+
+import type { LocalRuntimeCatalogDeps } from './local-runtime-catalog'
+import type { RegisteredAgent } from '@/lib/agent/devices/agent-registry'
+import type { LocalRuntimePresence } from '@/lib/agent/devices/local-runtime/presence'
+import type { AgentDevice } from '@/lib/agent/devices/store'
+
+const ref = { userId: 'owner', deviceId: 'mac-1', provider: 'claude-code' as const }
+const runtimeId = localRuntimeId(ref)
+
+let teams: Set<string>
+let presence: LocalRuntimePresence | null
+
+function device(userId: string, deviceId: string, label: string): AgentDevice {
+  return {
+    userId,
+    deviceId,
+    label,
+    platform: 'darwin',
+    allowLocalExec: false,
+    createdAt: new Date('2026-09-01T00:00:00Z'),
+    updatedAt: new Date('2026-09-01T00:00:00Z'),
+  }
+}
+
+const deps: LocalRuntimeCatalogDeps = {
+  access: {
+    getDevice: async (owner, id) =>
+      owner === 'owner' && id === 'mac-1' ? device(owner, id, 'Olivia’s MacBook') : null,
+    listDevices: async (owner) =>
+      owner === 'owner' ? [device(owner, 'mac-1', 'Olivia’s MacBook')] : [],
+    listBoxes: async () => [],
+    listGranted: () => Promise.resolve([]),
+    findGranted: () => Promise.resolve([]),
+    role: async (actor, team) => (teams.has(`${actor}:${team}`) ? 'EDITOR' : null),
+  },
+  isMember: async (userId, teamId) => teams.has(`${userId}:${teamId}`),
+  getPresence: async () => presence,
+}
+
+function online(loggedIn: boolean | null = true, codex = false): LocalRuntimePresence {
+  const agent = { cli: { installed: true, loggedIn } }
+
+  return {
+    conn: 'c1',
+    seenAt: Date.now(),
+    status: {
+      agents: { 'claude-code': agent, ...(codex ? { codex: agent } : {}) },
+      backendUrl: 'http://127.0.0.1:4000',
+    },
+  }
+}
+
+beforeEach(() => {
+  teams = new Set(['owner:t1', 'teammate:t1'])
+  presence = online()
+})
+
+describe('local runtime catalog', () => {
+  test('the owner sees their computer in any team they belong to', async () => {
+    const [listed] = await listOwnLocalRuntimes('t1', 'owner', deps)
+
+    expect(listed).toMatchObject({
+      id: runtimeId,
+      kind: 'local',
+      label: 'Claude Code in Olivia’s MacBook',
+      local: { ownerUserId: 'owner', deviceId: 'mac-1', signedIn: true },
+    })
+    expect(await listOwnLocalRuntimes('t2', 'owner', deps)).toEqual([])
+  })
+
+  test('a computer that opens its desktop on request says so', async () => {
+    expect((await listOwnLocalRuntimes('t1', 'owner', deps))[0]?.local.desktopOpen).toBeUndefined()
+    const { status } = online()
+
+    presence = { ...online(), status: { agents: status?.agents ?? {}, desktopOpen: true } }
+    expect((await listOwnLocalRuntimes('t1', 'owner', deps))[0]?.local.desktopOpen).toBe(true)
+  })
+
+  test('local runtime status and quota use the host’s active billing method', async () => {
+    const usage = { seven_day: { utilization: 16, resets_at: null } }
+    for (const [mode, value, note] of [
+      ['apiKey', true, 'Subscription usage is unavailable for API-key runtimes'],
+      ['customProvider', true, 'Usage is managed by the configured model provider'],
+      [
+        'credentialExpiresAt',
+        '2027-01-01T00:00:00.000Z',
+        'Usage is unavailable with this sign-in type (a one-year token)',
+      ],
+    ] as const) {
+      presence = {
+        ...online(),
+        status: {
+          agents: {
+            'claude-code': {
+              cli: { installed: true, loggedIn: true, [mode]: value },
+              usage,
+              accountKey: '1111222233334444',
+            },
+          },
+        },
+      }
+      const [listed] = await listOwnLocalRuntimes('t1', 'owner', deps)
+
+      expect(listed?.local[mode]).toBe(value)
+      expect(listed?.local.usage).toBeUndefined()
+      expect(listed?.local.accountKey).toBeUndefined()
+      expect(await localRuntimeStatus(runtimeId, deps)).toMatchObject({
+        authenticated: true,
+        [mode]: value,
+      })
+      expect(
+        await fetchRuntimeQuota('t1', listed!, Date.now, {
+          probe: () => Promise.reject(new Error('A local runtime reads its own usage')),
+        }),
+      ).toMatchObject({ available: false, reason: note })
+    }
+  })
+
+  test('Native ACP agents are listed, and a signed-out one can still be signed in', async () => {
+    const signedOut = { cli: { installed: true, loggedIn: false } }
+
+    presence = {
+      conn: 'c1',
+      seenAt: Date.now(),
+      status: { agents: { grok: signedOut, antigravity: signedOut, opencode: signedOut } },
+    }
+    const listed = await listOwnLocalRuntimes('t1', 'owner', deps)
+
+    expect(listed.map(({ id, provider, label }) => ({ id, provider, label }))).toEqual([
+      { id: 'local_owner_mac-1_grok', provider: 'grok', label: 'Grok Build in Olivia’s MacBook' },
+      {
+        id: 'local_owner_mac-1_antigravity',
+        provider: 'antigravity',
+        label: 'Antigravity in Olivia’s MacBook',
+      },
+      {
+        id: 'local_owner_mac-1_opencode',
+        provider: 'opencode',
+        label: 'OpenCode in Olivia’s MacBook',
+      },
+    ])
+    for (const provider of ['grok', 'antigravity', 'opencode'] as const) {
+      const id = localRuntimeId({ ...ref, provider })
+      const endpoint = await resolveLocalRuntimeEndpoint('t1', id, 'owner', 'login', deps)
+
+      // The provider tells the backend to speak to the image's ACP shim.
+      expect(endpoint.provider).toBe(provider)
+      expect(parseLocalRuntimeUrl(endpoint.url)?.provider).toBe(provider)
+      await expect(
+        resolveLocalRuntimeEndpoint('t1', id, 'owner', 'transport', deps),
+      ).rejects.toMatchObject({ code: 'runtime_login_required' })
+    }
+  })
+
+  test('an agent is listed under the name in its registry, not the one its computer reports', async () => {
+    const work = '11111111-1111-4111-8111-111111111111'
+    const named = {
+      ...device('owner', 'mac-1', 'Olivia’s MacBook'),
+      agents: [
+        { provider: 'claude-code', label: 'Main', signedIn: true },
+        { provider: 'claude-code', instanceId: work, label: 'Review', signedIn: true },
+      ] as RegisteredAgent[],
+    }
+    const cli = { cli: { installed: true, loggedIn: true } }
+
+    presence = {
+      ...online(),
+      status: {
+        agents: { 'claude-code': cli },
+        instances: [{ instanceId: work, provider: 'claude-code', label: 'Claude Code', ...cli }],
+      },
+    }
+    const listed = await listOwnLocalRuntimes('t1', 'owner', {
+      ...deps,
+      access: { ...deps.access, listDevices: async () => [named] },
+    })
+
+    expect(listed.map(({ label, local }) => [label, local.agentLabel, local.online])).toEqual([
+      ['Main in Olivia’s MacBook', 'Main', true],
+      ['Review in Olivia’s MacBook', 'Review', true],
+    ])
+
+    // A cleared name is the provider's, whatever the computer reports.
+    named.agents[1] = { provider: 'claude-code', instanceId: work, signedIn: true }
+    const cleared = await listOwnLocalRuntimes('t1', 'owner', {
+      ...deps,
+      access: { ...deps.access, listDevices: async () => [named] },
+    })
+
+    expect(cleared[1]).toMatchObject({ label: 'Claude Code in Olivia’s MacBook' })
+    expect(cleared[1]?.local.agentLabel).toBeUndefined()
+  })
+
+  test('only an agent once seen signed in is marked as such', async () => {
+    const signedOut = { cli: { installed: true, loggedIn: false } }
+    const known = {
+      ...device('owner', 'mac-1', 'Olivia’s MacBook'),
+      agents: [{ provider: 'claude-code', signedIn: true }] as RegisteredAgent[],
+    }
+
+    presence = { ...online(), status: { agents: { 'claude-code': signedOut, grok: signedOut } } }
+    const listed = await listOwnLocalRuntimes('t1', 'owner', {
+      ...deps,
+      access: { ...deps.access, listDevices: async () => [known] },
+    })
+
+    expect(listed.map(({ provider, local }) => [provider, local.everSignedIn])).toEqual([
+      ['claude-code', true],
+      ['grok', undefined],
+    ])
+  })
+
+  test('a teammate never sees another member’s local agent', async () => {
+    expect(await listOwnLocalRuntimes('t1', 'teammate', deps)).toEqual([])
+  })
+
+  test('a teammate cannot run the owner’s local agent, even in a shared team', async () => {
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', runtimeId, 'teammate', 'transport', deps),
+    ).rejects.toMatchObject({ status: 404, code: 'runtime_not_found' })
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', runtimeId, 'teammate', 'control', deps),
+    ).rejects.toMatchObject({ status: 404, code: 'runtime_not_found' })
+  })
+
+  test('resolves a tunnel address scoped to the team and purpose for the owner', async () => {
+    const endpoint = await resolveLocalRuntimeEndpoint('t1', runtimeId, 'owner', 'control', deps)
+
+    expect(endpoint).toMatchObject({
+      runtimeId,
+      authKey: 'control',
+      external: true,
+      local: { userId: ref.userId, deviceId: ref.deviceId },
+      backendUrl: 'http://127.0.0.1:4000',
+    })
+    expect(parseLocalRuntimeUrl(endpoint.url)).toEqual({
+      ...ref,
+      teamId: 't1',
+      actorId: ref.userId,
+    })
+  })
+
+  test('each agent the computer runs is its own option with its own provider', async () => {
+    presence = online(true, true)
+    const listed = await listOwnLocalRuntimes('t1', 'owner', deps)
+
+    expect(listed.map((instance) => [instance.label, instance.provider])).toEqual([
+      ['Claude Code in Olivia’s MacBook', 'claude-code'],
+      ['Codex in Olivia’s MacBook', 'codex'],
+    ])
+    const codex = await resolveLocalRuntimeEndpoint(
+      't1',
+      listed[1]?.id ?? '',
+      'owner',
+      'transport',
+      deps,
+    )
+
+    expect(codex.provider).toBe('codex')
+    expect(parseLocalRuntimeUrl(codex.url)).toMatchObject({ provider: 'codex' })
+  })
+
+  test('an agent the computer is not running is offline even while its tunnel is up', async () => {
+    const codexId = localRuntimeId({ ...ref, provider: 'codex' })
+
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', codexId, 'owner', 'transport', deps),
+    ).rejects.toMatchObject({ code: 'runtime_offline' })
+  })
+
+  test('a team the owner is not in, or has left, is refused at the next request', async () => {
+    await expect(
+      resolveLocalRuntimeEndpoint('t2', runtimeId, 'owner', 'transport', deps),
+    ).rejects.toMatchObject({ code: 'runtime_not_found' })
+    teams.clear()
+    expect(await listOwnLocalRuntimes('t1', 'owner', deps)).toEqual([])
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', runtimeId, 'owner', 'transport', deps),
+    ).rejects.toMatchObject({ code: 'runtime_not_found' })
+  })
+
+  test('a computer without a connected tunnel is not offered and refuses turns', async () => {
+    presence = null
+
+    expect(await listOwnLocalRuntimes('t1', 'owner', deps)).toEqual([])
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', runtimeId, 'owner', 'transport', deps),
+    ).rejects.toMatchObject({ code: 'runtime_offline' })
+  })
+
+  test('a signed-out CLI refuses turns with its own reason', async () => {
+    presence = online(false)
+
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', runtimeId, 'owner', 'transport', deps),
+    ).rejects.toMatchObject({ code: 'runtime_login_required' })
+  })
+
+  test('an agent removed while its computer was offline is gone, not waiting for it', async () => {
+    presence = null
+    const removing: LocalRuntimeCatalogDeps = {
+      ...deps,
+      access: {
+        ...deps.access,
+        getDevice: async (owner, id) => ({
+          ...device(owner, id, 'Olivia’s MacBook'),
+          removedAgents: [
+            {
+              id: 'r1',
+              agent: { provider: 'claude-code' },
+              actorId: 'owner',
+              teamId: 't1',
+              at: new Date(0),
+            },
+          ],
+        }),
+      },
+    }
+
+    // Not runtime_offline, which would wake a Box and queue the message for an agent it deletes.
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', runtimeId, 'owner', 'transport', removing),
+    ).rejects.toMatchObject({ code: 'runtime_not_found' })
+  })
+
+  test('an added agent removed from its computer is gone, while one it still has is only offline', async () => {
+    const INSTANCE = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'
+    const added = localRuntimeId({ ...ref, instanceId: INSTANCE })
+    const keeping: LocalRuntimeCatalogDeps = {
+      ...deps,
+      access: {
+        ...deps.access,
+        getDevice: async (owner, id) => ({
+          ...device(owner, id, 'Olivia’s MacBook'),
+          agents: [{ provider: 'claude-code', instanceId: INSTANCE, signedIn: true }],
+        }),
+      },
+    }
+
+    // The computer is online with its other agents; conversations left on this one must move.
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', added, 'owner', 'transport', deps),
+    ).rejects.toMatchObject({ code: 'runtime_not_found' })
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', added, 'owner', 'transport', keeping),
+    ).rejects.toMatchObject({ code: 'runtime_offline' })
+    // Its sign-in reaches an agent added a moment ago, before any report or record of it.
+    expect((await resolveLocalRuntimeEndpoint('t1', added, 'owner', 'login', deps)).authKey).toBe(
+      'control',
+    )
+  })
+})
+
+describe('team Box runtime authorization before transport', () => {
+  test('uses the persistent owner, lets only a manager sign in, and denies revoked use, missing membership and forged owner', async () => {
+    const box = {
+      ...device('host', 'box', 'Shared'),
+      box: {
+        provider: 'instabox' as const,
+        teamId: 't1',
+        createdBy: 'creator',
+      },
+      access: [
+        { teamId: 't1', everyone: false, userIds: ['teammate'], managerIds: [] as string[] },
+      ],
+    }
+    const id = localRuntimeId({ userId: 'host', deviceId: 'box', provider: 'claude-code' })
+    const calls: string[] = []
+    const shared: LocalRuntimeCatalogDeps = {
+      ...deps,
+      access: { ...deps.access, listBoxes: async () => [box] },
+      getPresence: async (owner) => {
+        calls.push(`presence:${owner}`)
+
+        return online()
+      },
+    }
+
+    expect(
+      (await resolveLocalRuntimeEndpoint('t1', id, 'teammate', 'transport', shared)).local,
+    ).toEqual({ userId: 'host', deviceId: 'box' })
+    expect(calls).toEqual(['presence:host'])
+    // An agent acts as whoever signed it in, so one who only uses the Box cannot.
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', id, 'teammate', 'login', shared),
+    ).rejects.toMatchObject({ status: 403, code: 'device_manage_required' })
+    box.access[0]!.managerIds = ['teammate']
+    expect((await resolveLocalRuntimeEndpoint('t1', id, 'teammate', 'login', shared)).authKey).toBe(
+      'control',
+    )
+    box.access[0]!.managerIds = []
+    calls.length = 0
+    await expect(
+      resolveLocalRuntimeEndpoint('t2', id, 'teammate', 'transport', shared),
+    ).rejects.toMatchObject({ status: 404 })
+    const forged = localRuntimeId({
+      userId: 'someone-else',
+      deviceId: 'box',
+      provider: 'claude-code',
+    })
+
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', forged, 'teammate', 'control', shared),
+    ).rejects.toMatchObject({ status: 404 })
+    box.access[0]!.userIds = []
+    for (const purpose of ['transport', 'control', 'login'] as const)
+      await expect(
+        resolveLocalRuntimeEndpoint('t1', id, 'teammate', purpose, shared),
+      ).rejects.toMatchObject({ status: 404 })
+    box.access[0]!.userIds = ['teammate']
+    teams.delete('teammate:t1')
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', id, 'teammate', 'transport', shared),
+    ).rejects.toMatchObject({ status: 404 })
+    expect(calls).toEqual([])
+  })
+
+  test('an offline Box answers runtime_offline at once; the session queue waits for it', async () => {
+    const box = {
+      ...device('host', 'box', 'Shared'),
+      box: {
+        provider: 'instabox' as const,
+        teamId: 't1',
+        createdBy: 'host',
+      },
+      access: [
+        { teamId: 't1', everyone: true, userIds: [] as string[], managerIds: [] as string[] },
+      ],
+    }
+    const id = localRuntimeId({ userId: 'host', deviceId: 'box', provider: 'claude-code' })
+    const offline: LocalRuntimeCatalogDeps = {
+      ...deps,
+      access: { ...deps.access, listBoxes: async () => [box] },
+      getPresence: async () => null,
+    }
+
+    await expect(
+      resolveLocalRuntimeEndpoint('t1', id, 'teammate', 'transport', offline),
+    ).rejects.toMatchObject({ status: 409, code: 'runtime_offline' })
+  })
+
+  test('catalog uses owner presence and excludes a Box returned from a different team', async () => {
+    const box = {
+      ...device('host', 'box', 'Shared'),
+      box: {
+        provider: 'instabox' as const,
+        teamId: 't1',
+      },
+      access: [
+        { teamId: 't1', everyone: false, userIds: ['teammate'], managerIds: [] as string[] },
+      ],
+    }
+    const owners: string[] = []
+    const shared: LocalRuntimeCatalogDeps = {
+      ...deps,
+      access: { ...deps.access, listBoxes: async () => [box] },
+      getPresence: async (owner) => {
+        owners.push(owner)
+
+        return online()
+      },
+    }
+
+    expect((await listOwnLocalRuntimes('t1', 'teammate', shared))[0]?.local.ownerUserId).toBe(
+      'host',
+    )
+    expect(owners).toEqual(['host'])
+    // Handed over to someone else, it names its new owner but still dials the transport owner.
+    const handedOver = { ...box, box: { ...box.box, createdBy: 'heir' } }
+    const listed = await listOwnLocalRuntimes('t1', 'teammate', {
+      ...shared,
+      access: { ...shared.access, listBoxes: async () => [handedOver] },
+    })
+
+    expect(listed[0]?.local.ownerUserId).toBe('heir')
+    expect(listed[0]?.id.startsWith('local_host_box')).toBe(true)
+    expect(listed[0]?.label).not.toContain('(shared)')
+    box.box.teamId = 't2'
+    expect(await listOwnLocalRuntimes('t1', 'teammate', shared)).toEqual([])
+  })
+})
+
+describe('a computer that reports settings without a model list', () => {
+  beforeEach(() => {
+    teams = new Set(['owner:t1'])
+  })
+
+  /** A Grok Build report: effort, no models, and its one entry under `default`. */
+  function grokPresence(): LocalRuntimePresence {
+    return {
+      conn: 'c1',
+      seenAt: Date.now(),
+      status: {
+        agents: {
+          grok: {
+            cli: { installed: true, loggedIn: true },
+            models: {
+              models: [],
+              defaultModel: '',
+              controlsOnly: true,
+              controls: {
+                default: {
+                  effort: [
+                    { value: 'high', name: 'High' },
+                    { value: 'low', name: 'Low' },
+                  ],
+                  fast: [],
+                  defaultEffort: 'high',
+                },
+              },
+            },
+          },
+        },
+      },
+    } as LocalRuntimePresence
+  }
+
+  test('its effort reaches the catalog, instead of being lost with the missing model id', async () => {
+    presence = grokPresence()
+    const catalog = await localRuntimeModels(
+      localRuntimeId({ ...ref, provider: 'grok' }),
+      undefined,
+      {
+        getPresence: async () => presence,
+      },
+    )
+
+    // No models to pick, but the effort the runtime does offer is still a setting.
+    expect(catalog.models).toEqual([])
+    expect(catalog.controls?.effort.map((choice) => choice.value)).toEqual(['high', 'low'])
+    expect(catalog.controls?.defaultEffort).toBe('high')
+    // The catalog schema wants a non-empty `modelId`; this report names no model.
+    expect(catalog.controls?.modelId).toBeUndefined()
+  })
+
+  test('a concrete model asked of it gets no controls, since it advertised none', async () => {
+    presence = grokPresence()
+    const catalog = await localRuntimeModels(
+      localRuntimeId({ ...ref, provider: 'grok' }),
+      'gpt-5',
+      { getPresence: async () => presence },
+    )
+
+    expect(catalog.models).toEqual([])
+    expect(catalog.controls).toBeUndefined()
+  })
+
+  test('a report that does name a model still resolves its controls by that model', async () => {
+    presence = {
+      conn: 'c1',
+      seenAt: Date.now(),
+      status: {
+        agents: {
+          'claude-code': {
+            cli: { installed: true, loggedIn: true },
+            models: {
+              models: [{ id: 'opus', name: 'Opus' }],
+              defaultModel: 'opus',
+              controls: {
+                opus: {
+                  effort: [{ value: 'xhigh', name: 'Extra high' }],
+                  fast: [],
+                  defaultEffort: 'xhigh',
+                },
+              },
+            },
+          },
+        },
+      },
+    } as LocalRuntimePresence
+    const catalog = await localRuntimeModels(runtimeId, undefined, {
+      getPresence: async () => presence,
+    })
+
+    expect(catalog.models.map((entry) => entry.id)).toEqual(['opus'])
+    expect(catalog.controls?.modelId).toBe('opus')
+  })
+})
+
+// #3807: a computer without a model list got "send a message to start" in its picker.
+describe('a computer without a model list says why', () => {
+  const reason = async (report: LocalRuntimePresence | null) =>
+    (await localRuntimeModels(runtimeId, undefined, { getPresence: async () => report })).reason
+
+  test('a signed-in agent whose list has not arrived has not reported it yet', async () => {
+    expect(await reason(online(true))).toBe('unreported')
+  })
+
+  test('a signed-out agent is signed out, not late with its list', async () => {
+    expect(await reason(online(false))).toBe('signed-out')
+  })
+
+  test('a computer that has not reported at all has not reported its list', async () => {
+    expect(await reason(null)).toBe('unreported')
+  })
+})

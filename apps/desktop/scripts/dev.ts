@@ -1,25 +1,30 @@
-import { join } from "node:path";
 import { developmentExecutable } from "./dev-bundle";
 import { prepareRuntime } from "./prepare-runtime";
 import { loadProfile } from "./profile";
-import { cargo, native, root, run, toolchainEnv } from "./toolchain";
+import { verifyRendererResponse } from "./renderer-identity";
+import { cargo, native, toolchainEnv } from "./toolchain";
 
 const profile = loadProfile();
-let server: { close(): Promise<void> } | undefined;
-let url = process.env.NGERTIIN_DESKTOP_VITE_URL;
-if (!url) {
-  await run([process.execPath, "run", "build:web-client"], root);
-  const { createServer } = await import("vite");
-  const vite = await createServer({
-    root: join(root, "apps/web-client"),
-    configFile: join(root, "apps/web-client/vite.config.ts"),
-    server: { host: "127.0.0.1", port: 0, strictPort: false },
-  });
-  await vite.listen();
-  server = vite;
-  url = vite.resolvedUrls?.local[0];
+const url =
+  process.env.NGERTIIN_DESKTOP_VITE_URL ??
+  `http://127.0.0.1:${process.env.NGERTIIN_PRODUCT_WEB_PORT ?? "8331"}`;
+const endpoint = new URL(url);
+if (
+  endpoint.protocol !== "http:" ||
+  endpoint.hostname !== "127.0.0.1" ||
+  endpoint.username ||
+  endpoint.password
+)
+  throw new Error("The renderer endpoint must use IPv4 loopback HTTP.");
+const renderer = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(2000) }).catch(
+  () => undefined,
+);
+if (!renderer?.ok) {
+  await renderer?.body?.cancel();
+  throw new Error(`Start the renderer with bun run dev:web-client (${url}).`);
 }
-if (!url) throw new Error("The UI development server did not start.");
+if (process.env.NGERTIIN_DESKTOP_LEGACY_RENDERER === "1") await renderer.body?.cancel();
+else await verifyRendererResponse(renderer, url);
 let child: ReturnType<typeof Bun.spawn> | undefined;
 let closing = false;
 const close = () => {
@@ -31,7 +36,7 @@ process.on("SIGTERM", close);
 try {
   await prepareRuntime();
   if (!closing) {
-    child = Bun.spawn([cargo, "build", "-j", "2"], {
+    child = Bun.spawn([cargo, "build"], {
       cwd: native,
       env: toolchainEnv,
       stdout: "inherit",
@@ -43,7 +48,11 @@ try {
     if (!closing && executable) {
       child = Bun.spawn([executable], {
         cwd: native,
-        env: { ...toolchainEnv, NGERTIIN_DESKTOP_VITE_URL: url },
+        env: {
+          ...toolchainEnv,
+          NGERTIIN_DESKTOP_VITE_URL: url,
+          NGERTIIN_DESKTOP_SESSION_NODE: Bun.which("node") ?? undefined,
+        },
         stdin: "ignore",
         stdout: "inherit",
         stderr: "inherit",
@@ -53,5 +62,6 @@ try {
     }
   }
 } finally {
-  await server?.close();
+  process.off("SIGINT", close);
+  process.off("SIGTERM", close);
 }

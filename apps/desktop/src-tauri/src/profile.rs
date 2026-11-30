@@ -108,6 +108,44 @@ pub fn write_private<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 }
 
 impl Profile {
+    pub fn load_or_create(home: &Path) -> Result<Self> {
+        let path = home.join("profile.json");
+        match fs::symlink_metadata(&path) {
+            Ok(_) => {
+                let saved: serde_json::Value = private_json(&path)
+                    .context("Run bun run setup:desktop to configure an account-authenticated server.")?;
+                if saved.get("version").and_then(serde_json::Value::as_u64) != Some(1) {
+                    return Self::load(home);
+                }
+                // Keep the original before atomically creating a separate account profile.
+                let backup = home.join("profile-v1.json");
+                match fs::hard_link(&path, &backup) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                        anyhow::ensure!(
+                            private_json::<serde_json::Value>(&backup)? == saved,
+                            "A different legacy profile is already backed up."
+                        );
+                    }
+                    Err(error) => return Err(error).context("Could not preserve the legacy profile."),
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error).context("Could not inspect the desktop profile."),
+        }
+        let value = Self {
+            version: 2,
+            manager_id: uuid::Uuid::new_v4().to_string(),
+            server_origin: String::new(),
+            server_certificate: None,
+            initial_path: None,
+            project_root: home.to_owned(),
+            ui_port: available_port()?,
+        };
+        write_private(&path, &value)?;
+        Ok(value)
+    }
+
     pub fn load(home: &Path) -> Result<Self> {
         let value: Self = private_json(&home.join("profile.json"))
             .context("Run bun run setup:desktop to configure an account-authenticated server.")?;
@@ -117,7 +155,9 @@ impl Profile {
                 && value.ui_port >= 1024,
             "The desktop profile is invalid. Run setup:desktop again."
         );
-        server_origin(&value.server_origin)?;
+        if !value.server_origin.is_empty() {
+            server_origin(&value.server_origin)?;
+        }
         anyhow::ensure!(
             value
                 .server_certificate
@@ -133,6 +173,36 @@ impl Profile {
         }
         Ok(value)
     }
+
+    pub(crate) fn with_server(&self, input: &str) -> Result<Self> {
+        let url = url::Url::parse(input.trim())?;
+        anyhow::ensure!(
+            url.path() == "/"
+                && url.query().is_none()
+                && url.fragment().is_none()
+                && url.username().is_empty()
+                && url.password().is_none(),
+            "Enter a server origin without a path, query, fragment or credentials."
+        );
+        let origin = url.origin().ascii_serialization();
+        server_origin(&origin)?;
+        if origin == self.server_origin {
+            return Ok(self.clone());
+        }
+        Ok(Self {
+            manager_id: uuid::Uuid::new_v4().to_string(),
+            server_origin: origin,
+            server_certificate: None,
+            initial_path: None,
+            ui_port: available_port()?,
+            ..self.clone()
+        })
+    }
+}
+
+fn available_port() -> Result<u16> {
+    let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;
+    Ok(listener.local_addr()?.port())
 }
 
 #[derive(Clone)]
@@ -150,7 +220,9 @@ impl RuntimePaths {
         let assets = if packaged {
             resource.join("web")
         } else {
-            profile.project_root.join("apps/web-client/dist")
+            profile
+                .project_root
+                .join("product/apps/desktop/dist-workspace")
         };
         Ok(Self { assets, packaged })
     }

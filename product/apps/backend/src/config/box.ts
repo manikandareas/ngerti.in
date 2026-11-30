@@ -1,0 +1,43 @@
+import { boundedInt, optional } from './env'
+
+/**
+ * Boxes: cloud machines Ngertiin creates on instabox for a user, registered as that
+ * user's devices through a one-time join token. One partner key for the whole
+ * deployment; the feature is off when it is unset.
+ */
+export type BoxConfig = {
+  instabox: { apiKey: string; apiUrl?: string } | null
+  /** Where a Box downloads the CLI and its runtime bundle; unset means the GitHub release. */
+  downloadUrl?: string
+  /** vCPUs a team's running Boxes may use when its document sets no `boxVcpuLimit`; unset is unlimited. */
+  defaultVcpuLimit?: number
+  /**
+   * Hours a month a team without its own `boxVcpuLimit` may run Boxes at `defaultVcpuLimit`.
+   * Set, such a team has one Box, which Ngertiin pauses when idle; unset is unlimited.
+   */
+  defaultMonthlyHours?: number
+  /** The billing service clients open to buy or change a plan; unset shows no Upgrade. */
+  billingUrl?: string
+}
+
+export function boxConfig(): BoxConfig {
+  const apiKey = optional('INSTABOX_API_KEY')
+  const downloadUrl = optional('NGERTIIN_BOX_DOWNLOAD_URL') ?? optional('BOX_DEV_DOWNLOAD_URL')
+
+  return {
+    ...(downloadUrl ? { downloadUrl } : {}),
+    ...(optional('BOX_DEFAULT_VCPU_LIMIT')
+      ? { defaultVcpuLimit: boundedInt('BOX_DEFAULT_VCPU_LIMIT', 0, { min: 0, max: 10_000 }) }
+      : {}),
+    ...(optional('BOX_DEFAULT_MONTHLY_HOURS')
+      ? { defaultMonthlyHours: boundedInt('BOX_DEFAULT_MONTHLY_HOURS', 0, { min: 0, max: 744 }) }
+      : {}),
+    ...(optional('NGERTIIN_BILLING_URL') ? { billingUrl: optional('NGERTIIN_BILLING_URL') } : {}),
+    instabox: apiKey
+      ? {
+          apiKey,
+          ...(optional('INSTABOX_API_URL') ? { apiUrl: optional('INSTABOX_API_URL') } : {}),
+        }
+      : null,
+  }
+}

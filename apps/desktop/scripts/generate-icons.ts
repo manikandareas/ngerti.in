@@ -1,4 +1,5 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const CANVAS_SIZE = 1024;
@@ -33,30 +34,21 @@ export async function generateIcons(desktop: string): Promise<void> {
     ])
     .png()
     .toBuffer();
-  await writeFile(join(desktop, "dist/app-icon.png"), icon);
+  const png = join(desktop, "dist/app-icon.png");
+  await writeFile(png, icon);
   if (process.platform === "darwin") {
-    const iconset = join(desktop, "dist/app.iconset");
-    await mkdir(iconset, { recursive: true });
-    for (const size of [16, 32, 128, 256, 512]) {
-      for (const scale of [1, 2]) {
-        await sharp(icon)
-          .resize(size * scale, size * scale)
-          .png()
-          .toFile(join(iconset, `icon_${size}x${size}${scale === 2 ? "@2x" : ""}.png`));
-      }
+    const output = await mkdtemp(join(tmpdir(), "ngertiin-icons-"));
+    try {
+      const tauri = Bun.resolveSync("@tauri-apps/cli/tauri.js", desktop);
+      const convert = Bun.spawn([process.execPath, tauri, "icon", png, "--output", output], {
+        stdout: "ignore",
+        stderr: "inherit",
+      });
+      if (await convert.exited) throw new Error("The macOS application icon could not be generated.");
+      await copyFile(join(output, "icon.icns"), join(desktop, "dist/app.icns"));
+    } finally {
+      await rm(output, { recursive: true, force: true });
     }
-    const convert = Bun.spawn(
-      [
-        "/usr/bin/iconutil",
-        "--convert",
-        "icns",
-        "--output",
-        join(desktop, "dist/app.icns"),
-        iconset,
-      ],
-      { stdout: "inherit", stderr: "inherit" },
-    );
-    if (await convert.exited) throw new Error("The macOS application icon could not be generated.");
   }
   // The menu bar uses a monochrome template in both system appearances.
   await writeFile(

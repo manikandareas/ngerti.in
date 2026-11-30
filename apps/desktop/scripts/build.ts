@@ -1,16 +1,25 @@
 import { join } from "node:path";
+import { localRuntimeResource, prepareLocalRuntime } from "./local-runtime";
 import { prepareRuntime } from "./prepare-runtime";
 import { desktop, root, run } from "./toolchain";
 
 export async function buildDesktop(bundle: boolean) {
-  await run([process.execPath, "run", "build:web-client"], root);
-  await prepareRuntime();
+  await run([process.execPath, "run", "build:product:web"], root);
+  if (bundle) await prepareLocalRuntime();
+  await prepareRuntime(join(root, "product/apps/desktop/dist-workspace"));
   await run(
     [
       process.execPath,
       join(desktop, "node_modules/@tauri-apps/cli/tauri.js"),
       "build",
-      ...(bundle ? ["--bundles", "app"] : ["--no-bundle"]),
+      ...(bundle
+        ? [
+            "--bundles",
+            "app",
+            "--config",
+            JSON.stringify({ bundle: { resources: { [localRuntimeResource]: "local-runtime/" } } }),
+          ]
+        : ["--no-bundle"]),
     ],
     desktop,
   );

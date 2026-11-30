@@ -1,9 +1,6 @@
-.PHONY: install setup migrate dev api check build docs-check
+.PHONY: install dev api check build
 install:
 	bun install --frozen-lockfile
-
-setup migrate:
-	bun run setup
 
 dev:
 	bun run dev
@@ -16,6 +13,3 @@ check:
 
 build:
 	bun run build
-
-docs-check:
-	bun run docs:check

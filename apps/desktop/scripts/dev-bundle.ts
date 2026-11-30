@@ -1,12 +1,13 @@
 import { cp, mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { desktop, native } from "./toolchain";
+import { desktop, native, run } from "./toolchain";
 
 /** Give the debug client its own macOS application identity without bundling a server. */
 export async function developmentExecutable() {
   const executable = join(native, "target/debug/ngertiin-desktop");
   if (process.platform !== "darwin") return executable;
-  const contents = join(native, "target/debug/Ngertiin Development.app/Contents");
+  const bundle = join(native, "target/debug/Ngertiin Development.app");
+  const contents = join(bundle, "Contents");
   await mkdir(join(contents, "MacOS"), { recursive: true });
   await mkdir(join(contents, "Resources"), { recursive: true });
   const target = join(contents, "MacOS/ngertiin-desktop");
@@ -28,7 +29,9 @@ export async function developmentExecutable() {
 <key>CFBundleIconFile</key><string>app.icns</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>Ngertiin uses the microphone when you dictate messages.</string>
 </dict></plist>`,
   );
+  await run(["/usr/bin/codesign", "--force", "--sign", "-", bundle]);
   return target;
 }

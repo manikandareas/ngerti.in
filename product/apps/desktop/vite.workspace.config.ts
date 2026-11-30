@@ -1,0 +1,23 @@
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+
+export default defineConfig(({ command }) => ({
+  plugins: [react()],
+  define: {
+    __NGERTIIN_WORKSPACE_BUILD__: JSON.stringify({
+      mode: command === 'serve' ? 'development' : 'production',
+      builtAt: new Date().toISOString(),
+    }),
+  },
+  server: {
+    host: '127.0.0.1',
+    proxy: {
+      '/_workspace': {
+        target:
+          process.env.NGERTIIN_BACKEND_URL ?? `http://127.0.0.1:${process.env.PORT ?? '8332'}`,
+        ws: true,
+      },
+    },
+  },
+  build: { outDir: 'dist-workspace' },
+}))

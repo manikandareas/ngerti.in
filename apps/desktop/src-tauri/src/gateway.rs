@@ -1,4 +1,12 @@
 use crate::desktop_session::DesktopSession;
+use crate::local_runtime::{LocalRuntime, Session as RuntimeSession};
+use crate::local_sessions::{LocalSessions, Output as LocalSessionOutput, Query as LocalSessionQuery};
+use crate::local_setup::LocalSetup;
+use crate::personal_credential::{self, PersonalCredentials};
+use crate::project_folders::ProjectFolders;
+use crate::ssh_join::{self, SshJoins};
+use crate::workspace_html::{HtmlFile, HtmlPreviews};
+use crate::workspace_local_files::{FILES_PATH, FileRequest, LocalFiles};
 use anyhow::{Context, Result};
 use axum::{
     Router,
@@ -11,30 +19,53 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use futures_util::{SinkExt, StreamExt};
+use serde::de::DeserializeOwned;
 use serde_json::json;
 use std::{
-    path::{Component, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::Arc,
 };
-use tokio::net::TcpListener;
+use tokio::{io::AsyncReadExt, net::TcpListener, sync::Mutex};
 use tokio_util::{io::ReaderStream, sync::CancellationToken};
 
 pub struct Gateway {
     pub origin: String,
+    pub workspace_web_base_url: String,
     pub shutdown: CancellationToken,
+    pub workspace_server_token: String,
+    pub local_sessions_available: bool,
+    pub local_runtime: Arc<Mutex<LocalRuntime>>,
+    pub local_setup: Arc<Mutex<LocalSetup>>,
+    pub local_setup_available: bool,
 }
 
 struct GatewayState {
     session: Arc<DesktopSession>,
+    profile_home: PathBuf,
     host: String,
     origin: String,
     vite: Option<url::Url>,
     client: reqwest::Client,
     shutdown: CancellationToken,
     app: Option<tauri::AppHandle>,
+    personal_credentials: PersonalCredentials,
+    workspace_server_token: String,
+    server_changed: tokio::sync::Mutex<bool>,
+    project_folders: ProjectFolders,
+    ssh_joins: SshJoins,
+    local_runtime: Arc<Mutex<LocalRuntime>>,
+    local_setup: Arc<Mutex<LocalSetup>>,
+    local_sessions: Option<LocalSessions>,
+    workspace_streams: Mutex<CancellationToken>,
+    workspace_html: Arc<HtmlPreviews>,
+    local_files: LocalFiles,
 }
 
-pub async fn start(session: Arc<DesktopSession>, app: Option<tauri::AppHandle>) -> Result<Gateway> {
+pub async fn start(
+    session: Arc<DesktopSession>,
+    app: Option<tauri::AppHandle>,
+    profile_home: &Path,
+) -> Result<Gateway> {
     let port = session.profile.ui_port;
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await
         .context("The saved desktop port is occupied. Close the other desktop host before opening this one.")?;
@@ -58,20 +89,62 @@ pub async fn start(session: Arc<DesktopSession>, app: Option<tauri::AppHandle>) 
             })
             .transpose()?
     };
+    let workspace_web_base_url = if session.profile.server_origin.starts_with("http://") {
+        vite.as_ref().map(|url| url.origin().ascii_serialization())
+    } else {
+        None
+    }
+    .unwrap_or_else(|| session.profile.server_origin.clone());
     let shutdown = CancellationToken::new();
+    let workspace_server_token = uuid::Uuid::new_v4().to_string();
     let client = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(std::time::Duration::from_secs(3))
         .build()?;
+    use tauri::Manager;
+    let runtime_bundle = app
+        .as_ref()
+        .and_then(|app| app.path().resource_dir().ok())
+        .map(|resources| resources.join("local-runtime"));
+    let local_sessions = runtime_bundle
+        .as_deref()
+        .and_then(LocalSessions::from_bundle)
+        .or_else(|| {
+            if session.paths.packaged {
+                None
+            } else {
+                LocalSessions::from_development(&session.profile.project_root)
+            }
+        });
+    let local_sessions_available = local_sessions.is_some();
+    let setup = LocalSetup::new(
+        runtime_bundle.as_deref(),
+        (!session.paths.packaged).then_some(session.profile.project_root.as_path()),
+    );
+    let local_setup_available = setup.available();
+    let local_setup = Arc::new(Mutex::new(setup));
+    let local_runtime = Arc::new(Mutex::new(LocalRuntime::new(runtime_bundle)));
     let state = Arc::new(GatewayState {
         session,
+        profile_home: profile_home.to_path_buf(),
         host,
         origin: origin.clone(),
         vite,
         client,
         shutdown: shutdown.clone(),
         app,
+        personal_credentials: PersonalCredentials::default(),
+        workspace_server_token: workspace_server_token.clone(),
+        server_changed: tokio::sync::Mutex::new(false),
+        project_folders: ProjectFolders::default(),
+        ssh_joins: SshJoins::default(),
+        local_runtime: local_runtime.clone(),
+        local_setup: local_setup.clone(),
+        local_sessions,
+        workspace_streams: Mutex::new(CancellationToken::new()),
+        workspace_html: Arc::new(HtmlPreviews::default()),
+        local_files: LocalFiles::default(),
     });
     let router = Router::new().fallback(handle).with_state(state);
     let cancellation = shutdown.clone();
@@ -80,23 +153,239 @@ pub async fn start(session: Arc<DesktopSession>, app: Option<tauri::AppHandle>) 
             .with_graceful_shutdown(cancellation.cancelled_owned())
             .await;
     });
-    Ok(Gateway { origin, shutdown })
+    Ok(Gateway {
+        origin,
+        workspace_web_base_url,
+        shutdown,
+        workspace_server_token,
+        local_sessions_available,
+        local_runtime,
+        local_setup,
+        local_setup_available,
+    })
 }
 
 async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) -> Response {
     let headers = request.headers();
     let path = request.uri().path();
     let origin = headers.get(header::ORIGIN).and_then(|s| s.to_str().ok());
+    let personal_callback = path == personal_credential::CALLBACK
+        && request.method() == Method::GET
+        && origin.is_none()
+        && headers
+            .get("sec-fetch-mode")
+            .is_none_or(|value| value == "navigate");
     if headers.get(header::HOST).and_then(|s| s.to_str().ok()) != Some(&state.host)
         || origin.is_some_and(|origin| origin != state.origin)
-        || headers
-            .get("sec-fetch-site")
-            .is_some_and(|v| v == "cross-site")
+        || (!personal_callback
+            && headers
+                .get("sec-fetch-site")
+                .is_some_and(|v| v == "cross-site"))
         || request.uri().scheme().is_some()
         || !path.starts_with('/')
         || !valid_path(path)
     {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    if path == "/_desktop/local-setup" {
+        if origin != Some(&state.origin) || !has_desktop_token(&state, headers) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        return desktop_local_setup(&state, request).await;
+    }
+    if matches!(
+        path,
+        "/_desktop/workspace-server" | "/_desktop/workspace-server/restart"
+    ) {
+        return workspace_server(&state, request).await;
+    }
+    if matches!(
+        path,
+        "/_desktop/project-folders" | "/_desktop/project-device"
+    ) {
+        if request.method() != Method::POST
+            || origin != Some(&state.origin)
+            || !has_desktop_token(&state, headers)
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let Some(app) = &state.app else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        if path == "/_desktop/project-device" {
+            return axum::Json(state.project_folders.cli_device_id().await).into_response();
+        }
+        return match state.project_folders.pick(app).await {
+            Ok(paths) => axum::Json(paths).into_response(),
+            Err(status) => status.into_response(),
+        };
+    }
+    if path == "/_desktop/app-icon" {
+        if request.method() != Method::POST
+            || origin != Some(&state.origin)
+            || !has_desktop_token(&state, headers)
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let Some(app) = &state.app else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        #[derive(serde::Deserialize)]
+        struct IconRequest {
+            icon: Option<String>,
+        }
+        let Ok(body) = to_bytes(request.into_body(), 256).await else {
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        };
+        let Ok(input) = serde_json::from_slice::<IconRequest>(&body) else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+        let Some(icon) = input.icon else {
+            return axum::Json(crate::app_icon::read(&state.profile_home)).into_response();
+        };
+        if !crate::app_icon::valid(&icon) {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+        return match crate::app_icon::change(app, &state.session, &state.profile_home, icon).await {
+            Ok(icon) => axum::Json(icon).into_response(),
+            Err(_) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
+        };
+    }
+    if path == "/_workspace/desktop-ssh-join" {
+        if origin != Some(&state.origin) || !has_desktop_token(&state, headers) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        return desktop_ssh_join(&state, request).await;
+    }
+    if path == "/_workspace/desktop-local-runtime" {
+        if origin != Some(&state.origin) || !has_desktop_token(&state, headers) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        return desktop_local_runtime(&state, request).await;
+    }
+    if path == "/_desktop/local-sessions" {
+        if request.method() != Method::POST
+            || origin != Some(&state.origin)
+            || !has_desktop_token(&state, headers)
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        if workspace_session_cookie(headers).is_none() {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        let Some(reader) = &state.local_sessions else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        let Ok(body) = to_bytes(request.into_body(), 16_384).await else {
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        };
+        let Ok(query) = serde_json::from_slice::<LocalSessionQuery>(&body) else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+        let mut response = match reader.run(query).await {
+            Ok(LocalSessionOutput::Json(value)) => axum::Json(value).into_response(),
+            Ok(LocalSessionOutput::Log { file, bytes }) => {
+                let mut response = Response::new(Body::from_stream(ReaderStream::with_capacity(
+                    file.take(bytes), 64 * 1024,
+                )));
+                response.headers_mut().insert(header::CONTENT_LENGTH, HeaderValue::from(bytes));
+                response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-ndjson"));
+                response
+            }
+            Err(_) => return StatusCode::UNPROCESSABLE_ENTITY.into_response(),
+        };
+        response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        return response;
+    }
+    if path == "/_workspace/desktop-open-html" {
+        if origin != Some(&state.origin) || !has_desktop_token(&state, headers) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        return open_workspace_html(&state, request).await;
+    }
+    if path == "/_workspace/desktop-linked-file" {
+        if request.method() != Method::POST
+            || origin != Some(&state.origin)
+            || !has_desktop_token(&state, headers)
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        return match prepare_workspace_local_file(&state, request).await {
+            Ok(mut response) => {
+                response
+                    .headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                response
+            }
+            Err(status) => status.into_response(),
+        };
+    }
+    if let Some(file_id) = path.strip_prefix(FILES_PATH) {
+        if !matches!(*request.method(), Method::GET | Method::HEAD)
+            || headers
+                .get("sec-fetch-site")
+                .is_some_and(|site| site != "same-origin")
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let Some(cookie) = workspace_session_cookie(headers) else {
+            return StatusCode::UNAUTHORIZED.into_response();
+        };
+        let Ok(id) = uuid::Uuid::parse_str(file_id) else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        return match state
+            .local_files
+            .serve(
+                id,
+                &cookie,
+                request.method(),
+                headers,
+                request.uri().query() == Some("download=1"),
+                state.shutdown.clone(),
+            )
+            .await
+        {
+            Ok(response) => response,
+            Err(status) => status.into_response(),
+        };
+    }
+    if let Some(ticket) = path.strip_prefix("/_desktop/html/") {
+        if request.method() != Method::GET
+            || origin.is_some()
+            || headers
+                .get("sec-fetch-dest")
+                .is_some_and(|value| value != "document")
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let Ok(id) = uuid::Uuid::parse_str(ticket) else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        return state
+            .workspace_html
+            .redeem(id, state.shutdown.clone())
+            .await;
+    }
+    if state.session.profile.server_origin.is_empty()
+        && (path.starts_with("/_workspace/") || is_api(path) || path == "/_desktop/login")
+    {
+        return (
+            StatusCode::UNAUTHORIZED,
+            axum::Json(json!({"error": {
+                "code": "unauthorized", "message": "Choose a server to continue."
+            }})),
+        )
+            .into_response();
+    }
+    if path == personal_credential::CALLBACK && personal_callback {
+        return state.personal_credentials.callback(request);
+    }
+    if path == personal_credential::AUTHORIZE {
+        return state
+            .personal_credentials
+            .authorize(request, &state.origin)
+            .await;
     }
     {
         let remote = &state.session.remote;
@@ -207,6 +496,61 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         }
         return proxy(&state, request, &backend, true).await;
     }
+    if path.starts_with("/_workspace/") {
+        if path.starts_with("/_workspace/streams/") {
+            if origin != Some(&state.origin) || request.method() != Method::GET {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            return upgrade_workspace_stream(state, request).await;
+        }
+        let file_bytes =
+            path.starts_with("/_workspace/file-bytes/") && request.method() == Method::GET;
+        if !file_bytes
+            && headers
+                .get("x-ngertiin-client")
+                .and_then(|value| value.to_str().ok())
+                != Some("workspace")
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let backend = state.session.remote.origin.clone();
+        let account_change = workspace_account_path(path)
+            && matches!(*request.method(), Method::POST | Method::DELETE);
+        if matches!(
+            (request.method(), path),
+            (&Method::DELETE, "/_workspace/auth/sessions/current")
+                | (
+                    &Method::POST,
+                    "/_workspace/auth/email/verify-code" | "/_workspace/auth/mfa/verify"
+                )
+        ) || account_change
+        {
+            let previous_cookie = workspace_session_cookie(headers);
+            let mut streams = state.workspace_streams.lock().await;
+            let response = tokio::select! {
+                _ = state.shutdown.cancelled() => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+                result = tokio::time::timeout(std::time::Duration::from_secs(10), proxy(&state, request, &backend, false)) =>
+                    result.unwrap_or_else(|_| unavailable(StatusCode::GATEWAY_TIMEOUT)),
+            };
+            // A rejected code or failed sign-out leaves the current session active.
+            let changed = !account_change
+                || response
+                    .headers()
+                    .get_all(header::SET_COOKIE)
+                    .iter()
+                    .any(|value| value.as_bytes().starts_with(b"ngertiin_session="));
+            if response.status().is_success() && changed {
+                streams.cancel();
+                *streams = CancellationToken::new();
+                if let Some(cookie) = previous_cookie {
+                    state.local_runtime.lock().await.sign_out(&cookie).await;
+                }
+                state.local_setup.lock().await.stop().await;
+            }
+            return response;
+        }
+        return proxy(&state, request, &backend, false).await;
+    }
     if let Some(vite) = &state.vite {
         if request
             .headers()
@@ -218,6 +562,457 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         return proxy(&state, request, vite.as_str().trim_end_matches('/'), false).await;
     }
     static_asset(&state, request).await
+}
+
+async fn desktop_local_setup(state: &GatewayState, request: Request<Body>) -> Response {
+    if request.method() != Method::POST {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+    let Some(cookie) = workspace_session_cookie(request.headers()) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Ok(body) = to_bytes(request.into_body(), 65_536).await else {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    };
+    let Ok(action) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let scope = state.workspace_streams.lock().await.clone();
+    let user_id = match workspace_account_id(state, cookie.clone()).await {
+        Ok(id) => id,
+        Err(status) => return status.into_response(),
+    };
+    let remote = &state.session.remote;
+    let session = RuntimeSession {
+        user_id: user_id.clone(),
+        cookie: cookie.clone(),
+        origin: remote.origin.clone(),
+        client: remote.client.clone(),
+    };
+    let Ok(directory) = LocalRuntime::home(&state.profile_home, &session).map(|path| path.join("setup")) else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    if crate::profile::prepare_home(&directory).is_err() {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let mut setup = state.local_setup.lock().await;
+    if !setup.available() || scope.is_cancelled() || state.shutdown.is_cancelled() {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    let result = tokio::select! {
+        _ = scope.cancelled() => None,
+        _ = state.shutdown.cancelled() => None,
+        value = setup.run(&cookie, &user_id, &state.origin, &directory, action) => Some(value),
+    };
+    match result {
+        Some(Ok(value)) => axum::Json(value).into_response(),
+        _ => {
+            setup.stop().await;
+            StatusCode::SERVICE_UNAVAILABLE.into_response()
+        }
+    }
+}
+
+async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> Response {
+    if request.method() != Method::POST {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+    let Some(cookie) = workspace_session_cookie(request.headers()) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Ok(body) = to_bytes(request.into_body(), 64).await else {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    };
+    let Ok(action) = serde_json::from_slice::<String>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let mut runtime = state.local_runtime.lock().await;
+    let status = runtime.status(&cookie).await;
+    match action.as_str() {
+        "status" if !runtime.needs_restore(&cookie) => return axum::Json(status).into_response(),
+        "stop" if !runtime.needs_restore(&cookie) => {
+            if runtime.stop_by_request(&cookie).await.is_err() {
+                return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
+            }
+            return axum::Json(runtime.status(&cookie).await).into_response();
+        }
+        "status" | "stop" => {}
+        "start" => {
+            if runtime.bundle.is_none() || runtime.active(&cookie) {
+                return axum::Json(status).into_response();
+            }
+        }
+        _ => return StatusCode::BAD_REQUEST.into_response(),
+    }
+    let user_id = match workspace_account_id(state, cookie.clone()).await {
+        Ok(user_id) => user_id,
+        Err(StatusCode::BAD_GATEWAY) => return unavailable(StatusCode::BAD_GATEWAY),
+        Err(status) => return status.into_response(),
+    };
+    let remote = &state.session.remote;
+    let session = RuntimeSession {
+        user_id,
+        client: remote.client.clone(),
+        origin: remote.origin.clone(),
+        cookie: cookie.clone(),
+    };
+    if action != "start" {
+        let Ok(resume) = runtime.restore(&state.profile_home, session.clone()) else {
+            return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
+        };
+        if action == "stop" {
+            if runtime.stop_by_request(&cookie).await.is_err() {
+                return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
+            }
+            return axum::Json(runtime.status(&cookie).await).into_response();
+        }
+        if !resume {
+            return axum::Json(runtime.status(&cookie).await).into_response();
+        }
+    }
+    runtime.stop().await;
+    let Ok(home) = LocalRuntime::home(&state.profile_home, &session) else {
+        return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
+    };
+    let token = match LocalRuntime::needs_join(&home, &session) {
+        Ok(true) => {
+            let Some(join) = issue_device_join_token(state, cookie.clone()).await else {
+                return unavailable(StatusCode::BAD_GATEWAY);
+            };
+            Some(join.token)
+        }
+        Ok(false) => None,
+        Err(_) => return unavailable(StatusCode::CONFLICT),
+    };
+    if state.shutdown.is_cancelled() {
+        return unavailable(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let result = runtime
+        .start(
+            session,
+            home,
+            token,
+            state.session.profile.server_certificate.as_deref(),
+            &state.session.log,
+        )
+        .await;
+    if result.is_err() {
+        return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+    axum::Json(runtime.status(&cookie).await).into_response()
+}
+
+async fn prepare_workspace_local_file(
+    state: &GatewayState,
+    request: Request<Body>,
+) -> Result<Response, StatusCode> {
+    let cookie = workspace_session_cookie(request.headers()).ok_or(StatusCode::UNAUTHORIZED)?;
+    let body = to_bytes(request.into_body(), 25_000)
+        .await
+        .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
+    let selection =
+        serde_json::from_slice::<FileRequest>(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let scope = state.workspace_streams.lock().await.child_token();
+    let user_id = workspace_account_id(state, cookie.clone()).await?;
+    let workspace = LocalRuntime::workspace_directory(&state.session.remote.origin, &user_id);
+    state
+        .local_files
+        .prepare(
+            state.profile_home.clone(),
+            workspace,
+            selection,
+            cookie,
+            scope,
+        )
+        .await
+}
+
+async fn workspace_account_id(
+    state: &GatewayState,
+    cookie: HeaderValue,
+) -> Result<String, StatusCode> {
+    #[derive(serde::Deserialize)]
+    struct Owner {
+        id: String,
+    }
+    let owner =
+        workspace_json::<Owner>(state, Method::GET, "/auth/me", StatusCode::OK, cookie, None)
+            .await
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+    if owner.id.is_empty()
+        || owner.id.len() > 128
+        || !owner
+            .id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+    {
+        return Err(StatusCode::BAD_GATEWAY);
+    }
+    Ok(owner.id)
+}
+
+async fn open_workspace_html(state: &GatewayState, request: Request<Body>) -> Response {
+    if request.method() != Method::POST {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+    let Some(cookie) = workspace_session_cookie(request.headers()) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Ok(body) = to_bytes(request.into_body(), 512).await else {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    };
+    let Some(path) = serde_json::from_slice::<HtmlFile>(&body)
+        .ok()
+        .and_then(|file| file.path())
+    else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let scope = state.workspace_streams.lock().await.child_token();
+    let remote = &state.session.remote;
+    let request = remote
+        .client
+        .get(format!("{}{path}", remote.origin))
+        .header(header::COOKIE, cookie)
+        .timeout(std::time::Duration::from_secs(150));
+    let file = tokio::select! {
+        _ = state.shutdown.cancelled() => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        _ = scope.cancelled() => return StatusCode::UNAUTHORIZED.into_response(),
+        result = tokio::time::timeout(std::time::Duration::from_secs(10), request.send()) => match result {
+            Ok(Ok(file)) => file,
+            _ => return unavailable(StatusCode::BAD_GATEWAY),
+        },
+    };
+    if file.status() != StatusCode::OK {
+        return if file.status().is_client_error() {
+            file.status()
+        } else {
+            StatusCode::BAD_GATEWAY
+        }
+        .into_response();
+    }
+    if file
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_none_or(|value| value != "text/html; charset=utf-8")
+    {
+        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+    }
+    let ticket = state.workspace_html.issue(file, scope).await;
+    let url = format!("{}/_desktop/html/{ticket}", state.origin);
+    match tokio::task::spawn_blocking(move || open::that(url)).await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
+        _ => {
+            state.workspace_html.discard(ticket).await;
+            StatusCode::BAD_GATEWAY.into_response()
+        }
+    }
+}
+
+async fn workspace_json<T: DeserializeOwned>(
+    state: &GatewayState,
+    method: Method,
+    path: &str,
+    status: StatusCode,
+    cookie: HeaderValue,
+    body: Option<serde_json::Value>,
+) -> Option<T> {
+    let remote = &state.session.remote;
+    let request = remote
+        .client
+        .request(method, format!("{}/_workspace{path}", remote.origin))
+        .header(header::COOKIE, cookie)
+        .header("x-ngertiin-client", "workspace")
+        .timeout(std::time::Duration::from_secs(7));
+    let request = match body {
+        Some(body) => request.json(&body),
+        None => request,
+    };
+    tokio::select! {
+        _ = state.shutdown.cancelled() => None,
+        result = async {
+            let mut reply = request.send().await.ok()?;
+            if reply.status() != status { return None; }
+            let mut bytes = Vec::new();
+            while let Some(chunk) = reply.chunk().await.ok()? {
+                if bytes.len() + chunk.len() > 8192 { return None; }
+                bytes.extend_from_slice(&chunk);
+            }
+            serde_json::from_slice(&bytes).ok()
+        } => result,
+    }
+}
+
+async fn issue_device_join_token(
+    state: &GatewayState,
+    cookie: HeaderValue,
+) -> Option<ssh_join::JoinToken> {
+    workspace_json(
+        state,
+        Method::POST,
+        "/agent/devices/join-tokens",
+        StatusCode::CREATED,
+        cookie,
+        Some(json!({"expiresInSec": 300})),
+    )
+    .await
+}
+
+async fn desktop_ssh_join(state: &GatewayState, request: Request<Body>) -> Response {
+    if state.app.is_none() || state.session.profile.server_origin.is_empty() {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    let (parts, body) = request.into_parts();
+    if !matches!(parts.method, Method::POST | Method::DELETE) {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+    let Ok(bytes) = to_bytes(body, 2048).await else {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    };
+    let Ok(join) = serde_json::from_slice::<ssh_join::Request>(&bytes) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    if parts.method == Method::DELETE {
+        state.ssh_joins.cancel(join.id);
+        return StatusCode::NO_CONTENT.into_response();
+    }
+    let Some(args) = join.host.as_deref().and_then(ssh_join::ssh_args) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let Some(cookie) = workspace_session_cookie(&parts.headers) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Some(active) = state.ssh_joins.begin(join.id, &state.shutdown) else {
+        return StatusCode::CONFLICT.into_response();
+    };
+    let remote = &state.session.remote;
+    let result = tokio::select! {
+        _ = active.cancelled.cancelled() => return StatusCode::NO_CONTENT.into_response(),
+        result = issue_device_join_token(state, cookie) => result,
+    };
+    let Some(token) = result else {
+        return unavailable(StatusCode::BAD_GATEWAY);
+    };
+    let Some(script) = ssh_join::join_script(token, &remote.origin) else {
+        return unavailable(StatusCode::BAD_GATEWAY);
+    };
+    axum::Json(ssh_join::run(args, script, &active.cancelled).await).into_response()
+}
+
+async fn workspace_server(state: &GatewayState, request: Request<Body>) -> Response {
+    if !state.session.paths.packaged {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let Some(app) = &state.app else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    if !has_desktop_token(state, request.headers()) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let profile = &state.session.profile;
+    let restart = request.uri().path().ends_with("/restart");
+    if !restart && request.method() == Method::GET {
+        return axum::Json(json!({"origin": profile.server_origin})).into_response();
+    }
+    if request.method() != Method::POST
+        || request
+            .headers()
+            .get(header::ORIGIN)
+            .and_then(|v| v.to_str().ok())
+            != Some(&state.origin)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut changed = state.server_changed.lock().await;
+    if restart {
+        if !*changed {
+            return StatusCode::CONFLICT.into_response();
+        }
+        crate::host::restart(app);
+        return StatusCode::NO_CONTENT.into_response();
+    }
+    if *changed {
+        return StatusCode::CONFLICT.into_response();
+    }
+    if request
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        != Some("application/json")
+    {
+        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Selection {
+        origin: String,
+    }
+    let Ok(body) = to_bytes(request.into_body(), 8192).await else {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    };
+    let selected = serde_json::from_slice::<Selection>(&body)
+        .ok()
+        .and_then(|input| profile.with_server(&input.origin).ok());
+    let Some(selected) = selected else {
+        return (
+            StatusCode::BAD_REQUEST,
+            axum::Json(json!({"error": {
+                "message": "Enter an HTTPS origin such as https://workspace.example.com."
+            }})),
+        )
+            .into_response();
+    };
+    if selected.server_origin == profile.server_origin {
+        return axum::Json(json!({"origin": profile.server_origin, "changed": false}))
+            .into_response();
+    }
+    let reachable = async {
+        let remote = crate::remote::Remote::new(&selected).ok()?;
+        let ready = remote
+            .client
+            .get(format!("{}/health/ready", remote.origin))
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await
+            .ok()?;
+        if ready.status() != StatusCode::OK {
+            return None;
+        }
+        let check = remote
+            .client
+            .get(format!("{}/_workspace/auth/me", remote.origin))
+            .header("x-ngertiin-client", "workspace")
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await
+            .ok()?;
+        (check.status() == StatusCode::UNAUTHORIZED).then_some(())
+    }
+    .await;
+    if reachable.is_none() {
+        return (StatusCode::BAD_GATEWAY, axum::Json(json!({"error": {
+            "message": "This server did not respond as a ready Ngertiin workspace. Check the address and try again."
+        }}))).into_response();
+    }
+    use tauri::Manager;
+    let home = app.state::<crate::host::Host>().home.clone();
+    let selected_origin = selected.server_origin.clone();
+    if !tokio::task::spawn_blocking(move || {
+        crate::profile::write_private(&home.join("profile.json"), &selected)
+    })
+    .await
+    .is_ok_and(|result| result.is_ok())
+    {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    *changed = true;
+    axum::Json(json!({"origin": selected_origin, "changed": true})).into_response()
+}
+
+fn has_desktop_token(state: &GatewayState, headers: &HeaderMap) -> bool {
+    headers
+        .get("x-ngertiin-desktop")
+        .and_then(|value| value.to_str().ok())
+        == Some(state.workspace_server_token.as_str())
 }
 
 /// A bounded browser handoff for the main-frame bridge, without shell or file access.
@@ -323,6 +1118,7 @@ fn clean_headers(headers: &mut HeaderMap) {
 
 async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: bool) -> Response {
     let path = request.uri().path().to_string();
+    let workspace = path.starts_with("/_workspace/") && target == state.session.remote.origin;
     let track_view = api && path == "/v1/machine/view" && request.method() == Method::POST;
     let presentation = state.session.remote.presentation();
     let forget_view =
@@ -335,6 +1131,19 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
         .unwrap_or("")
         .to_owned();
     clean_headers(&mut headers);
+    if workspace {
+        let account_cookies =
+            workspace_account_path(&path) || path == "/_workspace/auth/sessions/current";
+        let cookie = if account_cookies {
+            workspace_account_cookies(&headers)
+        } else {
+            workspace_session_cookie(&headers)
+        };
+        headers.remove(header::COOKIE);
+        if let Some(cookie) = cookie {
+            headers.insert(header::COOKIE, cookie);
+        }
+    }
     let mut used_access = None;
     let mut session_guard = None;
     if api {
@@ -383,7 +1192,7 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
             .map(|v| v.as_str())
             .unwrap_or("/")
     );
-    let client = if api {
+    let client = if api || workspace {
         &state.session.remote.client
     } else {
         &state.client
@@ -398,7 +1207,7 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
         return unavailable(StatusCode::BAD_GATEWAY);
     };
     let status = reply.status();
-    if api && status.is_redirection() {
+    if (api || workspace) && status.is_redirection() {
         return unavailable(StatusCode::BAD_GATEWAY);
     }
     if status == StatusCode::UNAUTHORIZED
@@ -411,7 +1220,25 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
     let mut headers = reply.headers().clone();
     clean_headers(&mut headers);
     headers.remove(header::ACCESS_CONTROL_ALLOW_ORIGIN);
+    let workspace_cookies: Vec<_> = if workspace {
+        headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(workspace_loopback_cookie)
+            .collect()
+    } else {
+        Vec::new()
+    };
     headers.remove(header::SET_COOKIE);
+    for cookie in workspace_cookies {
+        headers.append(header::SET_COOKIE, cookie);
+    }
+    if workspace {
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("default-src 'none'; sandbox"),
+        );
+    }
     headers.remove(header::WWW_AUTHENTICATE);
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -462,6 +1289,81 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
         }))
     };
     (status, headers, body).into_response()
+}
+
+fn workspace_session_cookie(headers: &HeaderMap) -> Option<HeaderValue> {
+    let mut cookie = headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .map(str::trim)
+        .find(|pair| pair.starts_with("ngertiin_session="))
+        .and_then(|pair| HeaderValue::from_str(pair).ok())?;
+    cookie.set_sensitive(true);
+    Some(cookie)
+}
+
+pub(crate) fn workspace_loopback_cookie(value: &HeaderValue) -> Option<HeaderValue> {
+    let mut parts = value.to_str().ok()?.split(';').map(str::trim);
+    let pair = parts.next()?;
+    let (name, _) = pair.split_once('=')?;
+    let path = if name == "ngertiin_session" {
+        "/_workspace"
+    } else if workspace_account_cookie_name(name) {
+        "/_workspace/auth"
+    } else {
+        return None;
+    };
+    // The upstream connection stays HTTPS. WebKit's isolated data store joins the HTTP gateway on loopback.
+    let mut cookie = format!("{pair}; Path={path}; HttpOnly; SameSite=Strict");
+    for attribute in parts {
+        let Some((name, _)) = attribute.split_once('=') else {
+            continue;
+        };
+        if name.eq_ignore_ascii_case("max-age") || name.eq_ignore_ascii_case("expires") {
+            cookie.push_str("; ");
+            cookie.push_str(attribute);
+        }
+    }
+    let mut cookie = HeaderValue::from_str(&cookie).ok()?;
+    cookie.set_sensitive(true);
+    Some(cookie)
+}
+
+fn workspace_account_path(path: &str) -> bool {
+    path == "/_workspace/auth/accounts" || path.starts_with("/_workspace/auth/accounts/")
+}
+
+fn workspace_account_cookie_name(name: &str) -> bool {
+    name.strip_prefix("ngertiin_account_").is_some_and(|id| {
+        !id.is_empty()
+            && id.len() <= 128
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
+    })
+}
+
+fn workspace_account_cookies(headers: &HeaderMap) -> Option<HeaderValue> {
+    let pairs = headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .map(str::trim)
+        .filter(|pair| {
+            pair.split_once('=').is_some_and(|(name, _)| {
+                name == "ngertiin_session" || workspace_account_cookie_name(name)
+            })
+        })
+        .collect::<Vec<_>>();
+    if pairs.is_empty() {
+        return None;
+    }
+    let mut cookie = HeaderValue::from_str(&pairs.join("; ")).ok()?;
+    cookie.set_sensitive(true);
+    Some(cookie)
 }
 
 async fn static_asset(state: &GatewayState, request: Request<Body>) -> Response {
@@ -528,7 +1430,18 @@ async fn static_asset(state: &GatewayState, request: Request<Body>) -> Response 
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
     );
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:*; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"));
+    let storage = if state.session.paths.packaged || !cfg!(debug_assertions) {
+        " https:"
+    } else {
+        ""
+    };
+    let csp = format!(
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://logos.composio.dev; font-src 'self' data:; connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:*{storage}; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_str(&csp).unwrap(),
+    );
     let body = if request.method() == Method::HEAD {
         Body::empty()
     } else {
@@ -557,7 +1470,6 @@ async fn upgrade_vite(
 }
 
 async fn upgrade_media(state: Arc<GatewayState>, request: Request<Body>) -> Response {
-    use base64::{Engine, engine::general_purpose::STANDARD};
     let remote = &state.session.remote;
     let path = request.uri().path();
     let segments: Vec<_> = path.split('/').collect();
@@ -578,24 +1490,56 @@ async fn upgrade_media(state: Arc<GatewayState>, request: Request<Body>) -> Resp
         remote.origin,
         request.uri().path_and_query().unwrap()
     );
+    let upstream = remote.client.get(target).bearer_auth(access);
+    upgrade_upstream(state, request, upstream, guard, false).await
+}
+
+async fn upgrade_workspace_stream(state: Arc<GatewayState>, request: Request<Body>) -> Response {
+    let Some(cookie) = workspace_session_cookie(request.headers()) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let guard = match state.workspace_streams.try_lock() {
+        Ok(token) => token.clone(),
+        Err(_) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
+    let remote = &state.session.remote;
+    let target = format!(
+        "{}{}",
+        remote.origin,
+        request.uri().path_and_query().unwrap()
+    );
+    let upstream = remote.client.get(target).header(header::COOKIE, cookie);
+    upgrade_upstream(state, request, upstream, guard, true).await
+}
+
+async fn upgrade_upstream(
+    state: Arc<GatewayState>,
+    request: Request<Body>,
+    upstream: reqwest::RequestBuilder,
+    guard: CancellationToken,
+    workspace: bool,
+) -> Response {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use tokio_tungstenite::tungstenite::protocol::{Role, WebSocketConfig};
     let (mut parts, _) = request.into_parts();
     let Ok(upgrade) = WebSocketUpgrade::from_request_parts(&mut parts, &()).await else {
         return StatusCode::BAD_REQUEST.into_response();
     };
     let key = STANDARD.encode(uuid::Uuid::new_v4().as_bytes());
     let expected = tokio_tungstenite::tungstenite::handshake::derive_accept_key(key.as_bytes());
-    let reply = remote
-        .client
-        .get(target)
-        .bearer_auth(access)
-        .header(header::ORIGIN, &remote.origin)
+    let handshake = upstream
+        .header(header::ORIGIN, &state.session.remote.origin)
         .header(header::CONNECTION, "Upgrade")
         .header(header::UPGRADE, "websocket")
         .header("Sec-WebSocket-Version", "13")
         .header("Sec-WebSocket-Key", key)
         .timeout(std::time::Duration::from_secs(10))
-        .send()
-        .await;
+        .send();
+    let reply = tokio::select! {
+        result = handshake => result,
+        _ = guard.cancelled() => return StatusCode::UNAUTHORIZED.into_response(),
+        _ = state.shutdown.cancelled() => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    };
     let Ok(reply) = reply else {
         return unavailable(StatusCode::BAD_GATEWAY);
     };
@@ -611,15 +1555,23 @@ async fn upgrade_media(state: Arc<GatewayState>, request: Request<Body>) -> Resp
     let Ok(peer) = reply.upgrade().await else {
         return unavailable(StatusCode::BAD_GATEWAY);
     };
+    let upgrade = if workspace {
+        upgrade
+            .max_frame_size(128 * 1024)
+            .max_message_size(128 * 1024)
+    } else {
+        upgrade.max_message_size(65536)
+    };
     upgrade
-        .max_message_size(65536)
         .on_upgrade(move |socket| async move {
-            let peer = tokio_tungstenite::WebSocketStream::from_raw_socket(
-                peer,
-                tokio_tungstenite::tungstenite::protocol::Role::Client,
-                None,
-            )
-            .await;
+            let config = workspace.then(|| {
+                WebSocketConfig::default()
+                    .max_message_size(Some(256 * 1024))
+                    .max_frame_size(Some(256 * 1024))
+            });
+            let peer =
+                tokio_tungstenite::WebSocketStream::from_raw_socket(peer, Role::Client, config)
+                    .await;
             bridge_socket(state, socket, peer, guard).await;
         })
         .into_response()

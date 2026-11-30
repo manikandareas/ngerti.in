@@ -47,8 +47,7 @@ struct Geometry {
 pub fn setup(app: &mut tauri::App) -> Result<()> {
     let home = profile::desktop_home()?;
     profile::prepare_home(&home)?;
-    let profile = Profile::load(&home)?;
-    let data_store = *uuid::Uuid::parse_str(&profile.manager_id)?.as_bytes();
+    let resource = app.path().resource_dir()?;
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
@@ -58,26 +57,44 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     }
     let lock = options.open(home.join("desktop.lock"))?;
     if lock.try_lock_exclusive().is_err() {
-        let port = profile.ui_port;
-        tauri::async_runtime::block_on(async {
-            let _ = reqwest::Client::new()
-                .post(format!("http://127.0.0.1:{port}/_desktop/focus"))
-                .timeout(std::time::Duration::from_secs(2))
-                .send()
-                .await;
-        });
+        if let Ok(profile) = Profile::load(&home) {
+            let port = profile.ui_port;
+            tauri::async_runtime::block_on(async {
+                let _ = reqwest::Client::new()
+                    .post(format!("http://127.0.0.1:{port}/_desktop/focus"))
+                    .timeout(std::time::Duration::from_secs(2))
+                    .send()
+                    .await;
+            });
+        }
         app.handle().exit(0);
         return Ok(());
     }
-    let paths = RuntimePaths::resolve(&profile, &app.path().resource_dir()?)?;
+    let profile = if resource.join("web/index.html").is_file() {
+        Profile::load_or_create(&home)?
+    } else {
+        Profile::load(&home)?
+    };
+    let data_store = *uuid::Uuid::parse_str(&profile.manager_id)?.as_bytes();
+    let paths = RuntimePaths::resolve(&profile, &resource)?;
     let secrets = Vec::<String>::new();
     let log = Log::new(&home, secrets);
     let session = DesktopSession::new(profile, paths, log.clone())?;
     let gateway = tauri::async_runtime::block_on(gateway::start(
         session.clone(),
         Some(app.handle().clone()),
+        &home,
     ))?;
     let origin = gateway.origin.clone();
+    let bridge = format!(
+        "(function (workspaceServerToken, localSessionsAvailable, workspaceWebBaseUrl, localSetupAvailable, desktopAppVersion) {{{}}})({}, {}, {}, {}, {});",
+        include_str!("bridge.js"),
+        serde_json::to_string(&gateway.workspace_server_token)?,
+        gateway.local_sessions_available,
+        serde_json::to_string(&gateway.workspace_web_base_url)?,
+        gateway.local_setup_available,
+        serde_json::to_string(env!("CARGO_PKG_VERSION"))?,
+    );
     let geometry = private_json::<Geometry>(&home.join("window.json")).unwrap_or(Geometry {
         width: 1280.,
         height: 900.,
@@ -92,7 +109,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     app.manage(Host {
         session: session.clone(),
         gateway,
-        home,
+        home: home.clone(),
         quitting: AtomicBool::new(false),
         finished: AtomicBool::new(false),
         geometry_revision: AtomicU64::new(0),
@@ -117,7 +134,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         .data_directory(native_data)
         .data_store_identifier(data_store)
         .disable_drag_drop_handler()
-        .initialization_script(include_str!("bridge.js"))
+        .initialization_script(bridge)
         .on_navigation(move |url| {
             if url.origin().ascii_serialization() == navigation_origin || trusted_blob(url, &navigation_origin) {
                 return true;
@@ -145,8 +162,11 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         .on_download(move |_, event| {
             match event {
                 DownloadEvent::Requested { url, destination } => {
-                    if !trusted_blob(&url, &download_origin) && (url.origin().ascii_serialization() != download_origin
-                        || !url.path().starts_with("/v1/"))
+                    if !trusted_blob(&url, &download_origin)
+                        && (url.origin().ascii_serialization() != download_origin
+                            || (!url.path().starts_with("/v1/")
+                                && !url.path().starts_with("/_workspace/file-bytes/")
+                                && !url.path().starts_with(crate::workspace_local_files::FILES_PATH)))
                     {
                         return false;
                     }
@@ -207,6 +227,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         builder = builder.center();
     }
     let window = builder.build()?;
+    let _ = crate::app_icon::restore(app.handle(), &session, &home);
     if geometry.maximized {
         let _ = window.maximize();
     }
@@ -219,6 +240,8 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     window.set_focus()?;
     log.event("desktop.started", json!({"framework": "tauri", "version": tauri::VERSION, "packaged": session.paths.packaged}));
     signals(app.handle());
+    #[cfg(target_os = "macos")]
+    crate::local_runtime::supervise_desktop_memory(app.handle().clone(), log);
     Ok(())
 }
 
@@ -266,6 +289,14 @@ pub fn hide(app: &tauri::AppHandle) {
 }
 
 pub fn quit(app: &tauri::AppHandle) {
+    shutdown(app, false);
+}
+
+pub(crate) fn restart(app: &tauri::AppHandle) {
+    shutdown(app, true);
+}
+
+fn shutdown(app: &tauri::AppHandle, restart: bool) {
     let Some(host) = app.try_state::<Host>() else {
         app.exit(1);
         return;
@@ -277,11 +308,18 @@ pub fn quit(app: &tauri::AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let host = app.state::<Host>();
-        host.session.stop().await;
         host.gateway.shutdown.cancel();
+        host.gateway.local_runtime.lock().await.stop().await;
+        host.gateway.local_setup.lock().await.stop().await;
+        host.session.stop().await;
         host.finished.store(true, Ordering::Release);
         host.session.log.event("desktop.stopped", json!({}));
-        app.exit(0);
+        if restart {
+            let _ = FileExt::unlock(&host._lock);
+            app.request_restart();
+        } else {
+            app.exit(0);
+        }
     });
 }
 

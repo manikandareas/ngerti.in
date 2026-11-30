@@ -1,0 +1,314 @@
+import '@/routes/agent'
+
+import { expect, test } from 'bun:test'
+
+import { runClaudeCodePreviewChatTurn } from './chat-preview-turn'
+import { createAgentRun } from './run-registry'
+
+import { OpenAbConnectionLostError } from '@/lib/claude-code-preview/openab-acp-errors'
+import { useAgentDb } from '@/lib/test/doubles/agent-db'
+import { useChatPreviewPrepare } from '@/lib/test/doubles/chat-preview-prepare'
+import { useClaudeCodePreviewRuntime } from '@/lib/test/doubles/claude-code-preview-runtime'
+import { useRedis } from '@/lib/test/doubles/redis'
+
+import type { PendingUserMessage } from '@/lib/agent/pending-messages'
+
+const persisted: { messages: { role: string; parts: unknown[] }[] }[] = []
+let cause: string | Error = ''
+let cleared = 0
+let carried: PendingUserMessage[] = []
+/** Set to stop that run before its prompt is sent, as the real prompt reports it. */
+let stopBeforeSend: ReturnType<typeof createAgentRun> | null = null
+
+useRedis({ redisEnabled: () => false, withRedis: async () => null })
+useAgentDb({
+  appendTranscriptMessages: (args) => {
+    persisted.push({ messages: args.messages })
+
+    return Promise.resolve({ isNew: false, count: args.messages.length })
+  },
+})
+useChatPreviewPrepare({
+  preparePreviewTurn: async () => ({
+    memory: null,
+    systemPrompt: undefined,
+    message: 'fix it',
+    freshSessionMessage: () => 'fix it',
+    carried,
+    openPromptSuggestion: () => Promise.resolve(),
+    clearActiveTurn: async () => {
+      cleared++
+    },
+  }),
+  carriedUserMessages: () => [],
+})
+useClaudeCodePreviewRuntime({
+  runClaudeCodePreviewPrompt: async (args) => {
+    if (stopBeforeSend) {
+      stopBeforeSend.abortController.abort()
+
+      return { stopReason: 'cancelled', unsent: true }
+    }
+    args.onTextDelta('Saved the first change.')
+    args.onAgentUpdate?.({
+      kind: 'tool',
+      toolCallId: 'saved',
+      title: 'Write file',
+      status: 'completed',
+      rawInput: { path: 'fix.go' },
+      rawOutput: 'saved',
+    })
+    args.onTextDelta('Now running the tests.')
+    args.onAgentUpdate?.({
+      kind: 'tool',
+      toolCallId: 'pending',
+      title: 'Run tests',
+      status: 'in_progress',
+      rawInput: { command: 'go test' },
+    })
+    throw cause instanceof Error ? cause : new Error(cause)
+  },
+})
+
+test('runtime failures persist partial work and close dangling tools instead of successful answers', async () => {
+  for (const failure of [
+    { error: 'ENOSPC: no space left on device', reason: 'error' },
+    { error: 'Agent exceeded hard timeout (1800s)', reason: 'timeout' },
+  ]) {
+    cause = failure.error
+    const run = createAgentRun('user-failure', 'session-failure', `run-${failure.reason}`)
+
+    await expect(
+      runClaudeCodePreviewChatTurn({
+        run,
+        sessionId: run.sessionId,
+        userId: run.userId,
+        teamId: 'team-failure',
+        messages: [{ id: 'user-message', role: 'user', parts: [{ type: 'text', text: 'fix it' }] }],
+        origin: 'user' as const,
+        firstMessage: 'fix it',
+        locale: 'en-US',
+        endpoint: { url: 'ws://runtime.invalid/acp', authKey: 'test' },
+      }),
+    ).rejects.toThrow(failure.error)
+
+    const messages = persisted.at(-1)!.messages
+
+    expect(messages.map((message) => message.role)).toEqual(['user', 'assistant'])
+    expect(messages.at(-1)!.parts).toEqual([
+      expect.objectContaining({ type: 'text', text: 'Saved the first change.' }),
+      expect.objectContaining({
+        toolCallId: 'saved',
+        state: 'output-available',
+        output: 'saved',
+      }),
+      expect.objectContaining({ type: 'text', text: 'Now running the tests.' }),
+      expect.objectContaining({ toolCallId: 'pending', state: 'output-error' }),
+      expect.objectContaining({ type: 'turn-interrupted', reason: failure.reason }),
+    ])
+    expect(messages.at(-1)!.parts).toContainEqual(
+      expect.objectContaining({
+        type: 'turn-interrupted',
+        diagnostics: expect.objectContaining({
+          streamId: run.streamId,
+          error: failure.error,
+          lastOutputAt: expect.any(String),
+          lastTool: expect.objectContaining({ toolCallId: 'pending', status: 'pending' }),
+        }),
+      }),
+    )
+    expect(run.frames.join('')).toContain('turn-interrupted')
+    expect(run.frames.join('')).not.toContain('atlas-turn-complete')
+  }
+  expect(cleared).toBe(2)
+})
+
+const offline = 'The computer running this agent is offline'
+const turnArgs = (run: ReturnType<typeof createAgentRun>) => ({
+  run,
+  sessionId: run.sessionId,
+  userId: run.userId,
+  teamId: 'team-failure',
+  messages: [
+    {
+      id: 'user-message',
+      role: 'user' as const,
+      parts: [{ type: 'text' as const, text: 'fix it' }],
+    },
+  ],
+  origin: 'user' as const,
+  firstMessage: 'fix it',
+  locale: 'en-US',
+  endpoint: { url: 'ws://runtime.invalid/acp', authKey: 'test' },
+})
+
+test('a connection lost before the runtime admitted the prompt stays an actionable failure', async () => {
+  cause = new OpenAbConnectionLostError(offline)
+  const run = createAgentRun('user-failure', 'session-failure', 'run-lost-before-admission')
+
+  await expect(runClaudeCodePreviewChatTurn(turnArgs(run))).rejects.toThrow(offline)
+
+  expect(persisted.at(-1)!.messages.at(-1)!.parts).toContainEqual(
+    expect.objectContaining({ type: 'turn-interrupted' }),
+  )
+  expect(run.frames.join('')).toContain('turn-interrupted')
+  expect(run.frames.join('')).not.toContain('atlas-turn-complete')
+})
+
+test('a lost runtime connection hands the turn to the reattached session instead of failing it', async () => {
+  cause = new OpenAbConnectionLostError(offline, true)
+  const run = createAgentRun('user-failure', 'session-failure', 'run-connection-lost')
+
+  await runClaudeCodePreviewChatTurn(turnArgs(run))
+
+  const parts = persisted.at(-1)!.messages.at(-1)!.parts
+
+  expect(parts).toContainEqual(
+    expect.objectContaining({
+      toolCallId: 'pending',
+      state: 'output-error',
+      errorText: expect.stringContaining('its reply continues below'),
+    }),
+  )
+  expect(parts).not.toContainEqual(expect.objectContaining({ type: 'turn-interrupted' }))
+  expect(run.frames.join('')).not.toContain('turn-interrupted')
+  expect(run.frames.join('')).toContain('atlas-turn-complete')
+  expect(run.done).toBe(true)
+})
+
+test('a typed backend deadline reaches persisted interruption diagnostics', async () => {
+  const { OpenAbTimeoutError } = await import('@/lib/claude-code-preview/turn-diagnostics')
+
+  cause = new OpenAbTimeoutError('OpenAB ACP session/prompt timed out', 'inactivity', 12345)
+  const run = createAgentRun('user-failure', 'session-failure', 'run-backend-timeout')
+
+  await expect(runClaudeCodePreviewChatTurn(turnArgs(run))).rejects.toThrow('timed out')
+  expect(persisted.at(-1)!.messages.at(-1)!.parts).toContainEqual(
+    expect.objectContaining({
+      type: 'turn-interrupted',
+      diagnostics: expect.objectContaining({
+        source: 'backend',
+        timeoutKind: 'inactivity',
+        timeoutMs: 12345,
+      }),
+    }),
+  )
+})
+
+test('an app message refused by the runtime records nothing, so the app sends it again', async () => {
+  const { AppError } = await import('@/lib/errors')
+
+  cause = new AppError(409, 'runtime_not_accepting_message', 'Responding…')
+  const before = persisted.length
+  const run = createAgentRun('user-failure', 'session-failure', 'run-refused')
+
+  await expect(
+    runClaudeCodePreviewChatTurn({ ...turnArgs(run), clientResendsRefusal: true }),
+  ).rejects.toMatchObject({ code: 'runtime_not_accepting_message' })
+  expect(persisted).toHaveLength(before)
+  expect(run.frames.join('')).not.toContain('turn-interrupted')
+})
+
+test('an answer whose computer is offline records nothing, so it waits and is not asked again', async () => {
+  const { AppError } = await import('@/lib/errors')
+
+  cause = new AppError(409, 'runtime_offline', 'The computer running this agent is offline.')
+  const before = persisted.length
+  const run = createAgentRun('user-failure', 'session-failure', 'run-offline')
+
+  await expect(
+    runClaudeCodePreviewChatTurn({ ...turnArgs(run), clientResendsRefusal: true }),
+  ).rejects.toMatchObject({ code: 'runtime_offline' })
+  expect(persisted).toHaveLength(before)
+  expect(run.frames.join('')).not.toContain('turn-interrupted')
+})
+
+test('a refused turn is still recorded when nobody resends it', async () => {
+  const { AppError } = await import('@/lib/errors')
+
+  cause = new AppError(409, 'runtime_not_accepting_message', 'Responding…')
+  // A thread, trigger or channel message has no sender that resends it.
+  const headless = createAgentRun('user-failure', 'session-failure', 'run-refused-headless')
+
+  await expect(runClaudeCodePreviewChatTurn(turnArgs(headless))).rejects.toThrow('Responding…')
+  expect(persisted.at(-1)!.messages.at(-1)!.parts).toContainEqual(
+    expect.objectContaining({ type: 'turn-interrupted' }),
+  )
+})
+
+test('an app refusal puts the queued messages it drained back for the resent turn', async () => {
+  const { AppError } = await import('@/lib/errors')
+  const { drainPendingUserMessages } = await import('@/lib/agent/pending-messages')
+
+  cause = new AppError(409, 'runtime_not_accepting_message', 'Responding…')
+  carried = [
+    { id: 'queued', renderedText: 'also this', source: 'app', receivedAt: '2026-10-13T00:00:00Z' },
+  ]
+  const before = persisted.length
+  const run = createAgentRun('user-failure', 'session-failure', 'run-refused-carried')
+
+  await expect(
+    runClaudeCodePreviewChatTurn({ ...turnArgs(run), clientResendsRefusal: true }),
+  ).rejects.toThrow('Responding…')
+  carried = []
+  expect(persisted).toHaveLength(before)
+  expect(await drainPendingUserMessages('user-failure', 'session-failure')).toEqual([
+    expect.objectContaining({ id: 'queued', renderedText: 'also this' }),
+  ])
+})
+
+const waiting = (id: string, text: string): PendingUserMessage => ({
+  id,
+  renderedText: text,
+  source: 'app',
+  receivedAt: '2026-11-15T00:00:00Z',
+})
+
+test('Stop before the agent receives a queued message puts it back instead of recording it', async () => {
+  const { drainPendingUserMessages } = await import('@/lib/agent/pending-messages')
+  const queued = waiting('user-message', 'fix it')
+
+  carried = [waiting('queued-behind', 'also this')]
+  const before = persisted.length
+  const run = createAgentRun('user-failure', 'session-failure', 'run-stopped-unsent')
+
+  stopBeforeSend = run
+  try {
+    await runClaudeCodePreviewChatTurn({ ...turnArgs(run), queued })
+  } finally {
+    stopBeforeSend = null
+    carried = []
+  }
+  expect(persisted).toHaveLength(before)
+  expect(run.frames.join('')).not.toContain('turn-interrupted')
+  expect(run.done).toBe(true)
+  expect(await drainPendingUserMessages('user-failure', 'session-failure')).toEqual([
+    expect.objectContaining({ id: 'user-message', attempts: 1 }),
+    expect.objectContaining({ id: 'queued-behind' }),
+  ])
+})
+
+// #2872: a direct send carries its message too, for a refusal to queue, and Stop used to queue it.
+test('Stop before the agent receives a direct send records the stop and keeps what waited behind it', async () => {
+  const { drainPendingUserMessages } = await import('@/lib/agent/pending-messages')
+
+  carried = [waiting('queued-behind', 'also this')]
+  const run = createAgentRun('user-failure', 'session-failure', 'run-stopped-unsent-direct')
+
+  stopBeforeSend = run
+  try {
+    await runClaudeCodePreviewChatTurn({
+      ...turnArgs(run),
+      queued: waiting('user-message', 'fix it'),
+      direct: true,
+    })
+  } finally {
+    stopBeforeSend = null
+    carried = []
+  }
+  expect(persisted.at(-1)!.messages.map((message) => message.role)).toEqual(['user', 'assistant'])
+  expect(run.frames.join('')).toContain('turn-interrupted')
+  expect(await drainPendingUserMessages('user-failure', 'session-failure')).toEqual([
+    expect.objectContaining({ id: 'queued-behind' }),
+  ])
+})

@@ -1,0 +1,121 @@
+import { abortableSleep } from '../shared/agent-stream-recovery.ts'
+import { parseSseEvent } from '../shared/sse.ts'
+
+import { workspaceFetch } from './workspace-request.ts'
+
+type AgentChange = { teamId: string; sessionId: string | null; connected?: boolean }
+const changes = new Set<(change: AgentChange) => void>()
+const followed = new Map<string, { controller: AbortController; readers: number }>()
+const silenceMs = 15_000
+const maxFrameChars = 8 * 1024 * 1024
+
+export async function* workspaceEvents(body: ReadableStream<Uint8Array>, onChunk?: () => void) {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      onChunk?.()
+      buffer += decoder.decode(value, { stream: true })
+      for (let end = /\r?\n\r?\n/.exec(buffer); end; end = /\r?\n\r?\n/.exec(buffer)) {
+        if (end.index > maxFrameChars)
+          throw new RangeError('Workspace event exceeds the size limit')
+        const event = parseSseEvent(buffer.slice(0, end.index))
+        buffer = buffer.slice(end.index + end[0].length)
+        if (event && typeof event === 'object') yield event as Record<string, unknown>
+      }
+      if (buffer.length > maxFrameChars)
+        throw new RangeError('Workspace event exceeds the size limit')
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined)
+    reader.releaseLock()
+  }
+}
+
+export function onWorkspaceAgentChanges(listener: (change: AgentChange) => void) {
+  changes.add(listener)
+  return () => {
+    changes.delete(listener)
+  }
+}
+
+export function followWorkspaceAgentChanges(teamId: string): () => void {
+  if (!teamId) return () => {}
+  let entry = followed.get(teamId)
+  if (!entry) {
+    entry = { controller: new AbortController(), readers: 0 }
+    followed.set(teamId, entry)
+    void follow(teamId, entry.controller.signal)
+  }
+  const subscription = entry
+  subscription.readers++
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    if (--subscription.readers > 0 || followed.get(teamId) !== subscription) return
+    followed.delete(teamId)
+    subscription.controller.abort()
+    emit({ teamId, sessionId: null, connected: false })
+  }
+}
+
+export function stopWorkspaceAgentChanges() {
+  for (const [teamId, { controller }] of followed) {
+    followed.delete(teamId)
+    controller.abort()
+    emit({ teamId, sessionId: null, connected: false })
+  }
+}
+
+function emit(change: AgentChange) {
+  for (const listener of changes) listener(change)
+}
+
+async function follow(teamId: string, signal: AbortSignal) {
+  let retryMs = 500
+  while (!signal.aborted) {
+    const silent = new AbortController()
+    let timer = setTimeout(() => silent.abort(), silenceMs)
+    let connected = false
+    let openedAt = 0
+    try {
+      const response = await workspaceFetch(
+        `/teams/${encodeURIComponent(teamId)}/agent-changes`,
+        'GET',
+        undefined,
+        AbortSignal.any([signal, silent.signal]),
+        { accept: 'text/event-stream' },
+      )
+      if (signal.aborted || !response.ok || !response.body) {
+        await response.body?.cancel()
+        if (signal.aborted || [401, 403, 404].includes(response.status)) return
+        throw new Error('Workspace change stream unavailable')
+      }
+      connected = true
+      openedAt = Date.now()
+      emit({ teamId, sessionId: null, connected: true })
+      for await (const event of workspaceEvents(response.body, () => {
+        clearTimeout(timer)
+        timer = setTimeout(() => silent.abort(), silenceMs)
+      })) {
+        if (signal.aborted) break
+        if (typeof event.sessionId === 'string') {
+          retryMs = 500
+          emit({ teamId, sessionId: event.sessionId })
+        }
+      }
+    } catch {
+      // The upstream views poll while the stream reconnects.
+    } finally {
+      clearTimeout(timer)
+      if (connected && Date.now() - openedAt >= silenceMs) retryMs = 500
+      if (connected && !signal.aborted) emit({ teamId, sessionId: null, connected: false })
+    }
+    await abortableSleep(retryMs, signal).catch(() => undefined)
+    retryMs = Math.min(30_000, retryMs * 2)
+  }
+}

@@ -7,10 +7,10 @@ use crate::{
 };
 use axum::{
     Router,
-    extract::State,
+    extract::{State, WebSocketUpgrade},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::any,
+    routing::{any, get},
 };
 use serde_json::json;
 use std::sync::{
@@ -49,6 +49,35 @@ async fn endpoint(
         state.view_deletes.fetch_add(1, Ordering::SeqCst);
     }
     match request.uri().path() {
+        "/_workspace/auth/email/verify-code" | "/_workspace/auth/mfa/verify" => {
+            StatusCode::UNAUTHORIZED.into_response()
+        }
+        "/_workspace/auth/sessions/current" if request.uri().query() == Some("unavailable=1") => {
+            StatusCode::SERVICE_UNAVAILABLE.into_response()
+        }
+        "/_workspace/auth/accounts/second" => {
+            if request.headers().get("cookie").and_then(|value| value.to_str().ok())
+                != Some("ngertiin_session=fixture; ngertiin_account_second=second")
+            {
+                return axum::Json("signInAgain").into_response();
+            }
+            let mut response = axum::Json("switched").into_response();
+            for cookie in [
+                "ngertiin_session=second; Path=/_workspace; HttpOnly; SameSite=Strict",
+                "ngertiin_account_second=second; Path=/_workspace/auth; HttpOnly; SameSite=Strict",
+            ] {
+                response.headers_mut().append(
+                    axum::http::header::SET_COOKIE,
+                    axum::http::HeaderValue::from_static(cookie),
+                );
+            }
+            response
+        }
+        "/_workspace/auth/me" => match request.headers().get("cookie").and_then(|value| value.to_str().ok()) {
+            Some("ngertiin_session=fixture") => axum::Json(json!({"id":"owner"})).into_response(),
+            Some("ngertiin_session=second") => axum::Json(json!({"id":"second"})).into_response(),
+            _ => StatusCode::UNAUTHORIZED.into_response(),
+        },
         "/api/auth/oauth2/token" => {
             if state.reject_renewal.load(Ordering::SeqCst) { return (StatusCode::BAD_REQUEST, axum::Json(json!({"error":"invalid_grant"}))).into_response(); }
             let count = state.renewals.fetch_add(1, Ordering::SeqCst) + 1;
@@ -82,6 +111,10 @@ async fn fixture() -> (Arc<Remote>, Arc<Server>, CancellationToken) {
         store,
     );
     let router = Router::new()
+        .route(
+            "/_workspace/streams/teams/fixture/runtime-terminal/task",
+            get(echo_workspace_stream),
+        )
         .fallback(any(endpoint))
         .with_state(state.clone());
     let stop = CancellationToken::new();
@@ -93,6 +126,296 @@ async fn fixture() -> (Arc<Remote>, Arc<Server>, CancellationToken) {
             .unwrap();
     });
     (remote, state, stop)
+}
+
+async fn echo_workspace_stream(
+    headers: axum::http::HeaderMap,
+    upgrade: WebSocketUpgrade,
+) -> Response {
+    if headers.get("cookie").and_then(|v| v.to_str().ok()) != Some("ngertiin_session=fixture")
+        || headers.contains_key("authorization")
+        || !headers
+            .get("origin")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("http://127.0.0.1:"))
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    upgrade
+        .on_upgrade(|mut socket| async move {
+            while let Some(Ok(message)) = socket.recv().await {
+                if socket.send(message).await.is_err() {
+                    break;
+                }
+            }
+        })
+        .into_response()
+}
+
+#[tokio::test]
+async fn workspace_linked_files_match_the_authenticated_profile_and_revoke_on_logout() {
+    use crate::{local_runtime::LocalRuntime, workspace_local_files::FILES_PATH};
+
+    let (remote, _, stop) = fixture().await;
+    let home =
+        std::env::temp_dir().join(format!("ngertiin-workspace-files-{}", uuid::Uuid::new_v4()));
+    prepare_home(&home).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let profile: Profile = serde_json::from_value(json!({"version":2,"managerId":uuid::Uuid::new_v4(), "serverOrigin":"https://remote.fixture.invalid", "projectRoot":home, "uiPort":port})).unwrap();
+    let paths = RuntimePaths {
+        assets: home.join("web"),
+        packaged: false,
+    };
+    let mut session = DesktopSession::new(profile, paths, Log::new(&home, vec![])).unwrap();
+    Arc::get_mut(&mut session).unwrap().remote = remote.clone();
+    for (account, bytes) in [("owner", "owner-data"), ("second", "second-data")] {
+        let workspace = home.join(LocalRuntime::workspace_directory(&remote.origin, account));
+        std::fs::create_dir_all(&workspace).unwrap();
+        std::fs::write(workspace.join("sample.mp4"), bytes).unwrap();
+    }
+    let gateway = gateway::start(session, None, &home).await.unwrap();
+    let browser = reqwest::Client::builder().no_proxy().build().unwrap();
+    let prepare = |cookie: &str| {
+        browser
+            .post(format!("{}/_workspace/desktop-linked-file", gateway.origin))
+            .header("origin", &gateway.origin)
+            .header("cookie", cookie)
+            .json(&json!({"path":"/workspace/sample.mp4", "action":"prepare"}))
+    };
+    let issue = |cookie: &str| {
+        prepare(cookie).header("x-ngertiin-desktop", &gateway.workspace_server_token)
+    };
+    let owner_cookie = "ngertiin_session=fixture";
+    let other_cookie = "ngertiin_session=second";
+    assert_eq!(
+        prepare(owner_cookie).send().await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        issue("ngertiin_session=expired")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let first: serde_json::Value = issue(owner_cookie)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let second: serde_json::Value = issue(other_cookie)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let first = format!(
+        "{}{FILES_PATH}{}",
+        gateway.origin,
+        first["fileId"].as_str().unwrap()
+    );
+    let second = format!(
+        "{}{FILES_PATH}{}",
+        gateway.origin,
+        second["fileId"].as_str().unwrap()
+    );
+    assert_eq!(
+        browser
+            .get(&first)
+            .header("cookie", other_cookie)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    let part = browser
+        .get(&first)
+        .header("cookie", owner_cookie)
+        .header("range", "bytes=0-4")
+        .header("sec-fetch-site", "same-origin")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(part.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(part.headers()["content-range"], "bytes 0-4/10");
+    assert_eq!(part.text().await.unwrap(), "owner");
+    let saved = browser
+        .get(format!("{second}?download=1"))
+        .header("cookie", other_cookie)
+        .send()
+        .await
+        .unwrap();
+    assert!(
+        saved.headers()["content-disposition"]
+            .to_str()
+            .unwrap()
+            .starts_with("attachment;")
+    );
+    assert_eq!(saved.text().await.unwrap(), "second-data");
+    assert_eq!(
+        browser
+            .get(&first)
+            .header("cookie", owner_cookie)
+            .header("sec-fetch-site", "same-site")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let signed_out = browser
+        .delete(format!(
+            "{}/_workspace/auth/sessions/current",
+            gateway.origin
+        ))
+        .header("x-ngertiin-client", "workspace")
+        .header("cookie", owner_cookie)
+        .send()
+        .await
+        .unwrap();
+    assert!(signed_out.status().is_success());
+    assert_eq!(
+        browser
+            .get(&first)
+            .header("cookie", owner_cookie)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    gateway.shutdown.cancel();
+    stop.cancel();
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+#[tokio::test]
+async fn workspace_runtime_socket_stays_open_until_the_session_changes() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::{
+        connect_async,
+        tungstenite::{Message, client::IntoClientRequest},
+    };
+
+    let (remote, _, stop) = fixture().await;
+    let home = std::env::temp_dir().join(format!(
+        "ngertiin-workspace-stream-{}",
+        uuid::Uuid::new_v4()
+    ));
+    prepare_home(&home).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let profile: Profile = serde_json::from_value(json!({"version":2,"managerId":uuid::Uuid::new_v4(), "serverOrigin":"https://remote.fixture.invalid", "projectRoot":home, "uiPort":port})).unwrap();
+    let paths = RuntimePaths {
+        assets: home.join("web"),
+        packaged: false,
+    };
+    let mut session = DesktopSession::new(profile, paths, Log::new(&home, vec![])).unwrap();
+    Arc::get_mut(&mut session).unwrap().remote = remote.clone();
+    let gateway = gateway::start(session, None, &home).await.unwrap();
+    let ws_origin = gateway.origin.replace("http://", "ws://");
+    let mut request = format!("{ws_origin}/_workspace/streams/teams/fixture/runtime-terminal/task")
+        .into_client_request()
+        .unwrap();
+    request
+        .headers_mut()
+        .insert("origin", gateway.origin.parse().unwrap());
+    request.headers_mut().insert(
+        "cookie",
+        "ngertiin_session=fixture; unrelated=private"
+            .parse()
+            .unwrap(),
+    );
+    request
+        .headers_mut()
+        .insert("authorization", "Bearer renderer-value".parse().unwrap());
+
+    let (mut socket, _) = connect_async(request).await.unwrap();
+    let output = Message::Text("fixture terminal frame".into());
+    socket.send(output.clone()).await.unwrap();
+    assert_eq!(socket.next().await.unwrap().unwrap(), output);
+
+    for (method, path, expected) in [
+        (
+            reqwest::Method::POST,
+            "/_workspace/auth/email/verify-code",
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            reqwest::Method::POST,
+            "/_workspace/auth/mfa/verify",
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            reqwest::Method::DELETE,
+            "/_workspace/auth/sessions/current?unavailable=1",
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
+        (
+            reqwest::Method::POST,
+            "/_workspace/auth/accounts/second",
+            StatusCode::OK,
+        ),
+    ] {
+        let failed = remote
+            .client
+            .request(method, format!("{}{path}", gateway.origin))
+            .header("origin", &gateway.origin)
+            .header("x-ngertiin-client", "workspace")
+            .header("cookie", "ngertiin_session=fixture")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(failed.status(), expected);
+        socket.send(output.clone()).await.unwrap();
+        let echoed = tokio::time::timeout(Duration::from_secs(2), socket.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(echoed, output);
+    }
+
+    let switched = remote
+        .client
+        .post(format!(
+            "{}/_workspace/auth/accounts/second",
+            gateway.origin
+        ))
+        .header("origin", &gateway.origin)
+        .header("x-ngertiin-client", "workspace")
+        .header("cookie", "ngertiin_session=fixture; unrelated=private; ngertiin_account_second=second")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        switched.headers().get_all(axum::http::header::SET_COOKIE).iter().count(),
+        2
+    );
+    assert_eq!(switched.json::<String>().await.unwrap(), "switched");
+    let closed = tokio::time::timeout(Duration::from_secs(2), socket.next())
+        .await
+        .unwrap();
+    assert!(!matches!(
+        closed,
+        Some(Ok(Message::Text(_) | Message::Binary(_)))
+    ));
+
+    gateway.shutdown.cancel();
+    stop.cancel();
+    std::fs::remove_dir_all(home).unwrap();
 }
 #[tokio::test]
 async fn concurrent_native_renewal_rotates_once_and_restart_uses_the_saved_credential() {
@@ -207,7 +530,7 @@ async fn remote_gateway_never_loads_local_runtime_or_renderer_credentials_and_bl
     };
     let mut session = DesktopSession::new(profile, paths, Log::new(&home, vec![])).unwrap();
     Arc::get_mut(&mut session).unwrap().remote = remote.clone();
-    let gateway = gateway::start(session.clone(), None).await.unwrap();
+    let gateway = gateway::start(session.clone(), None, &home).await.unwrap();
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()

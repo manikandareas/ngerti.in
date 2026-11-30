@@ -1,0 +1,176 @@
+// Claude Code's AskUserQuestion and Codex's request_user_input reach an ACP
+// client as form elicitations, which OpenAB does not render: the Claude adapter
+// then disables the tool and the Codex adapter answers it with nothing, so the
+// person never sees the question. Both adapters ask it through the session's own
+// ngertiin-tools request_user_decision instead, which registers the pending
+// question Inbox and the session panel show. As with that tool, the reply comes
+// back as a new message, so the agent is told not to wait for it here.
+// Inlined into both adapter bundles: no imports.
+
+export const NGERTIIN_QUESTION_ASKED =
+  'The question is now shown to the user in Ngertiin. Do not choose for them; continue only with work that does not depend on it, or end your turn. Their answer arrives as a new message.'
+export const NGERTIIN_QUESTION_FAILED =
+  'Ngertiin could not show this question to the user. Ask it with the ngertiin-tools request_user_decision tool instead.'
+// A hung tools server must not hold the agent's turn.
+export const NGERTIIN_QUESTION_TIMEOUT_MS = 15_000
+
+// OpenAB runs one adapter process per conversation, so the latest session's
+// server is this conversation's. A load that names no servers keeps it.
+let ngertiinDecisionServer
+
+function ngertiinToolsServer(servers) {
+  return Array.isArray(servers)
+    ? servers.find(
+        (entry) =>
+          entry?.type === 'http' && entry.name === 'ngertiin-tools' && typeof entry.url === 'string',
+      )
+    : undefined
+}
+
+/** Whether a session can ask through Ngertiin at all. */
+export function ngertiinOffersDecisions(servers) {
+  return Boolean(ngertiinToolsServer(servers))
+}
+
+export function ngertiinRememberDecisionServer(servers) {
+  const server = ngertiinToolsServer(servers)
+  if (!server) return
+  const header = (Array.isArray(server.headers) ? server.headers : []).find(
+    (entry) => entry?.name?.toLowerCase() === 'authorization',
+  )
+  ngertiinDecisionServer = { url: server.url, authorization: header?.value }
+}
+
+// request_user_decision keeps a question to one line of 120 characters and
+// wants what to decide from in its body: the full text goes there.
+const NGERTIIN_QUESTION_MAX = 120
+
+function ngertiinHeadline(text) {
+  return text.length <= NGERTIIN_QUESTION_MAX ? text : `${text.slice(0, NGERTIIN_QUESTION_MAX - 1)}…`
+}
+
+/** request_user_decision arguments for native questions, keeping their interactive choices. */
+export function ngertiinDecisionArguments(questions) {
+  const [first] = questions
+  const label = String(first.header || first.question).slice(0, 80)
+  const question = ngertiinHeadline(first.question)
+  const fields = questions.map((entry) => {
+    const options = (entry.options ?? []).slice(0, 5).map((option) => option.slice(0, 300))
+    return {
+      question: ngertiinHeadline(entry.question),
+      ...(options.length >= 2 ? { options, ...(entry.multiSelect ? { multiSelect: true } : {}) } : {}),
+    }
+  })
+  if (questions.length === 1) {
+    return {
+      label,
+      category: 'preference',
+      ...fields[0],
+      body: first.question.slice(0, 8000),
+    }
+  }
+  // The body retains the full question text, including questions beyond the supported form size.
+  const body = questions
+    .map(
+      (entry, index) =>
+        `${index + 1}. ${entry.question}${entry.options?.length ? ` (${entry.options.join(' / ')})` : ''}`,
+    )
+    .join('\n')
+  return {
+    label, category: 'preference', question, body: body.slice(0, 8000),
+    ...(fields.length <= 4 ? { questions: fields } : {}),
+  }
+}
+
+// Where OpenAB keeps the conversation token, its file is the credential, as in
+// mcp-http-bridge.mjs: a missing or empty file means OpenAB revoked it, and the
+// session's (possibly stale) header is never used in its place.
+async function ngertiinAuthorization(server, env) {
+  if (!env.OPENAB_CREDENTIALS_DIR) return server.authorization
+  try {
+    const { readFile } = await import('node:fs/promises')
+    const token = (await readFile(`${env.OPENAB_CREDENTIALS_DIR}/NGERTIIN_TOKEN`, 'utf8')).trim()
+    return token ? `Bearer ${token}` : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Registers the questions as a pending decision; true once Ngertiin accepted it. */
+export async function ngertiinAskInNgertiin(
+  questions,
+  env = process.env,
+  request = fetch,
+  timeoutMs = NGERTIIN_QUESTION_TIMEOUT_MS,
+) {
+  const server = ngertiinDecisionServer
+  if (!server || !questions.length) return false
+  const authorization = await ngertiinAuthorization(server, env)
+  if (!authorization) return false
+  try {
+    const response = await request(server.url, {
+      method: 'POST',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        authorization,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'request_user_decision', arguments: ngertiinDecisionArguments(questions) },
+      }),
+    })
+    const body = await response.json()
+    return response.ok && Boolean(body?.result) && body.result.isError !== true
+  } catch {
+    return false
+  }
+}
+
+function ngertiinQuestionText(value) {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+/** Claude's canUseTool answer for AskUserQuestion: the tool never runs, the reason reaches Claude. */
+export async function ngertiinAskClaudeQuestion(toolInput, env = process.env, request = fetch) {
+  const questions = (Array.isArray(toolInput?.questions) ? toolInput.questions : [])
+    .map((entry) => ({
+      header: ngertiinQuestionText(entry?.header),
+      question: ngertiinQuestionText(entry?.question),
+      multiSelect: entry?.multiSelect === true,
+      options: (Array.isArray(entry?.options) ? entry.options : [])
+        .map((option) => ngertiinQuestionText(option?.label))
+        .filter(Boolean),
+    }))
+    .filter((entry) => entry.question)
+  const asked = await ngertiinAskInNgertiin(questions, env, request)
+  return { behavior: 'deny', message: asked ? NGERTIIN_QUESTION_ASKED : NGERTIIN_QUESTION_FAILED }
+}
+
+/**
+ * Codex's request_user_input response: every question answered with what to do
+ * next. A secret is never asked this way, since the answer would arrive as a
+ * chat message the model reads; request_user_decision has a secure card for it.
+ */
+export async function ngertiinAskCodexQuestion(params, env = process.env, request = fetch) {
+  const asked = (Array.isArray(params?.questions) ? params.questions : []).filter(
+    (entry) => typeof entry?.id === 'string' && ngertiinQuestionText(entry.question),
+  )
+  const secret = asked.some((entry) => entry.isSecret === true)
+  const questions = asked.map((entry) => ({
+    header: ngertiinQuestionText(entry.header),
+    question: ngertiinQuestionText(entry.question),
+    multiSelect: entry.multiSelect === true,
+    options: (Array.isArray(entry.options) ? entry.options : [])
+      .map((option) => ngertiinQuestionText(option?.label))
+      .filter(Boolean),
+  }))
+  const reply =
+    !secret && (await ngertiinAskInNgertiin(questions, env, request))
+      ? NGERTIIN_QUESTION_ASKED
+      : NGERTIIN_QUESTION_FAILED
+  return { answers: Object.fromEntries(asked.map((entry) => [entry.id, { answers: [reply] }])) }
+}

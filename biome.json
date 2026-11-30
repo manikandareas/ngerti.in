@@ -2,11 +2,10 @@
   "$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
   "files": {
     "includes": [
-      "apps/web-client/**",
-      "scripts/development.ts",
-      "scripts/verification/accounts-only/**",
-      "!apps/web-client/dist",
-      "!apps/web-client/node_modules"
+      "scripts/*.ts",
+      "apps/desktop/scripts/**",
+      "apps/desktop/tests/**",
+      "apps/desktop/*.json"
     ]
   },
   "formatter": {

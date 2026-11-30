@@ -1,0 +1,136 @@
+import {
+  goneAdditions,
+  isPendingRemoval,
+  mergeAgentRegistry,
+  renameRegisteredAgent,
+  reportedAgents,
+} from './agent-registry'
+import { agentDevices } from './store'
+
+import type { AgentAddition, PendingRemoval } from './agent-registry'
+import type { LocalRuntimeStatus, RemovableAgent } from './local-runtime/protocol'
+import type { RequestOrigin } from '@/lib/request-origin'
+
+/**
+ * Notes that the host reported in, and keeps the agents a status report shows signed in
+ * listed after the computer goes offline. Who added an agent is forgotten once it is gone.
+ */
+export async function recordDeviceAgents(
+  userId: string,
+  deviceId: string,
+  status: LocalRuntimeStatus,
+  from?: RequestOrigin,
+): Promise<void> {
+  const device = await agentDevices().findOne(
+    { userId, deviceId },
+    { projection: { agents: 1, addedAgents: 1, removedAgents: 1 } },
+  )
+
+  if (!device) return
+  // An agent removed while the computer was offline does not rejoin before it is deleted.
+  const reported = reportedAgents(status).filter(
+    (agent) => !isPendingRemoval(agent, device.removedAgents ?? []),
+  )
+  const next = mergeAgentRegistry(device.agents ?? [], reported)
+  // Pulled by id, so an addition noted since the read above is never overwritten.
+  const gone = goneAdditions(device.addedAgents ?? [], next ?? device.agents ?? [], status)
+
+  await agentDevices().updateOne(
+    { userId, deviceId },
+    {
+      $set: {
+        lastSeenAt: new Date(),
+        ...(from ? { lastSeen: from } : {}),
+        // Kept so its card shows the switch while it is offline (computer-app-update).
+        ...(typeof status.autoInstall === 'boolean' ? { autoInstall: status.autoInstall } : {}),
+        ...(next ? { agents: next } : {}),
+      },
+      ...(gone.length > 0 ? { $pull: { addedAgents: { instanceId: { $in: gone } } } } : {}),
+    },
+  )
+}
+
+export async function renameDeviceAgent(
+  userId: string,
+  deviceId: string,
+  key: string,
+  label: string,
+): Promise<boolean> {
+  const device = await agentDevices().findOne({ userId, deviceId }, { projection: { agents: 1 } })
+  const next = renameRegisteredAgent(device?.agents ?? [], key, label)
+
+  if (next) await agentDevices().updateOne({ userId, deviceId }, { $set: { agents: next } })
+
+  return next !== null
+}
+
+/** A backstop: entries leave with their agent (goneAdditions), and a host lists at most 100. */
+const ADDITIONS_KEPT = 100
+
+/** Notes who added an agent; a retry of the same instance keeps the first entry. */
+export async function recordAgentAddition(
+  userId: string,
+  deviceId: string,
+  addition: AgentAddition,
+): Promise<void> {
+  await agentDevices().updateOne(
+    { userId, deviceId, 'addedAgents.instanceId': { $ne: addition.instanceId } },
+    { $push: { addedAgents: { $each: [addition], $slice: -ADDITIONS_KEPT } } },
+  )
+}
+
+/** Forgets an addition whose agent was never made. */
+export async function forgetAgentAddition(
+  userId: string,
+  deviceId: string,
+  instanceId: string,
+): Promise<void> {
+  await agentDevices().updateOne({ userId, deviceId }, { $pull: { addedAgents: { instanceId } } })
+}
+
+/**
+ * Drops one agent from a computer's registry, the only way a signed-in agent leaves it.
+ * A default agent is its provider's entry without an instance id (null also matches absent).
+ */
+export async function removeDeviceAgent(
+  userId: string,
+  deviceId: string,
+  agent: RemovableAgent,
+): Promise<void> {
+  await agentDevices().updateOne(
+    { userId, deviceId },
+    {
+      $pull: {
+        agents: { instanceId: null, ...agent },
+        ...('instanceId' in agent ? { addedAgents: { instanceId: agent.instanceId } } : {}),
+      },
+    },
+  )
+}
+
+/** Notes an agent removed while its computer was offline, for the computer to delete later.
+ *  A repeat removal of the same agent (a double click, a retry) adds nothing. */
+export async function recordAgentRemoval(
+  userId: string,
+  deviceId: string,
+  removal: PendingRemoval,
+): Promise<void> {
+  const same =
+    'instanceId' in removal.agent
+      ? { 'agent.instanceId': removal.agent.instanceId }
+      : { 'agent.provider': removal.agent.provider, 'agent.instanceId': { $exists: false } }
+
+  await agentDevices().updateOne(
+    { userId, deviceId, removedAgents: { $not: { $elemMatch: same } } },
+    { $push: { removedAgents: removal } },
+  )
+}
+
+/** Forgets a pending removal the computer has carried out. */
+export async function forgetAgentRemoval(
+  userId: string,
+  deviceId: string,
+  id: string,
+): Promise<void> {
+  await agentDevices().updateOne({ userId, deviceId }, { $pull: { removedAgents: { id } } })
+}

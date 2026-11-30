@@ -1,4 +1,0 @@
-services:
-  ingress:
-    volumes:
-      - ./shared-host/Caddyfile:/etc/caddy/Caddyfile:ro

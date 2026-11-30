@@ -61,9 +61,9 @@ pub struct Remote {
 impl Remote {
     pub fn new(profile: &Profile) -> Result<Arc<Self>> {
         let origin = &profile.server_origin;
-        let url = server_origin(origin)?;
+        let https = origin.is_empty() || server_origin(origin)?.scheme() == "https";
         let mut builder = reqwest::Client::builder()
-            .https_only(url.scheme() == "https")
+            .https_only(https)
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(5));

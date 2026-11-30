@@ -1,11 +1,44 @@
 (() => {
-  if (window.top !== window.self) return;
+  if (window.top !== window.self || location.pathname.startsWith("/_desktop/html/")) return;
   let visible = true;
   const listeners = new Set();
+  const sshJoins = new Map();
+  const sshJoinRequest = (method, body, signal) =>
+    fetch("/_workspace/desktop-ssh-join", {
+      method,
+      headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+      body: JSON.stringify(body),
+      signal,
+      keepalive: method === "DELETE",
+    });
+  async function projectRequest(path, timeout) {
+    const response = await fetch(path, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "x-ngertiin-desktop": workspaceServerToken },
+      signal: AbortSignal.timeout(timeout),
+    });
+    if (!response.ok) throw new Error("The desktop project action could not finish.");
+    return response.json();
+  }
   Object.defineProperty(window, "ngertiinDesktop", {
     configurable: false,
     value: Object.freeze({
       platform: "darwin",
+      appVersion: desktopAppVersion,
+      async appIcon(icon) {
+        const response = await fetch("/_desktop/app-icon", {
+          method: "POST", cache: "no-store",
+          headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+          body: JSON.stringify(icon === undefined ? {} : { icon }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) throw new Error("The application icon could not be updated.");
+        return response.json();
+      },
+      async focusWindow() {
+        await fetch("/_desktop/focus", { method: "POST", signal: AbortSignal.timeout(5000) });
+      },
       customTitlebar: true,
       async windowAction(action) {
         if (action !== "drag" && action !== "toggle-maximize") return;
@@ -17,6 +50,82 @@
       },
       nativeVisibility: true,
       remote: true,
+      webBaseUrl: workspaceWebBaseUrl,
+      selectProjectFolders: () => projectRequest("/_desktop/project-folders", 310000),
+      projectDeviceId: () => projectRequest("/_desktop/project-device", 5000),
+      ...(localSetupAvailable ? {
+        async localSetup(action) {
+          const response = await fetch("/_desktop/local-setup", {
+            method: "POST", cache: "no-store",
+            headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+            body: JSON.stringify(action), signal: AbortSignal.timeout(605000),
+          });
+          if (!response.ok) throw new Error("The local setup action could not finish.");
+          const result = await response.json();
+          if (!result.ok) throw new Error(result.error || "The local setup action could not finish.");
+          return result.result;
+        },
+      } : {}),
+      ...(localSessionsAvailable ? {
+        async localSessions(action, source, id) {
+          const response = await fetch("/_desktop/local-sessions", {
+            method: "POST",
+            cache: "no-store",
+            headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+            body: JSON.stringify({ action, source, id }),
+            signal: AbortSignal.timeout(18000),
+          });
+          if (!response.ok) throw new Error("The local session could not be opened.");
+          return action === "attach" ? response.blob() : response.json();
+        },
+      } : {}),
+      async localRuntime(action) {
+        if (!["status", "start", "stop"].includes(action)) throw new TypeError("Unknown local runtime action.");
+        const response = await fetch("/_workspace/desktop-local-runtime", {
+          method: "POST",
+          cache: "no-store",
+          headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+          body: JSON.stringify(action),
+          signal: AbortSignal.timeout(25000),
+        });
+        if (!response.ok) throw new Error("The local runtime action could not finish.");
+        return response.json();
+      },
+      async sshJoin(id, host) {
+        const cancellation = new AbortController();
+        sshJoins.set(id, cancellation);
+        try {
+          const response = await sshJoinRequest("POST", { id, host },
+            AbortSignal.any([cancellation.signal, AbortSignal.timeout(115000)]));
+          if (!response.ok) throw new Error("The desktop could not connect over SSH.");
+          return await response.json();
+        } finally {
+          if (sshJoins.get(id) === cancellation) sshJoins.delete(id);
+        }
+      },
+      async sshJoinCancel(id) {
+        const cancellation = sshJoins.get(id);
+        if (!cancellation) return;
+        try {
+          await sshJoinRequest("DELETE", { id }, AbortSignal.timeout(3000));
+        } finally {
+          cancellation.abort();
+        }
+      },
+      workspaceServer(action, origin) {
+        if (!['read', 'save', 'restart'].includes(action)) throw new TypeError('Unknown workspace server action.');
+        const save = action === 'save';
+        return fetch(`/_desktop/workspace-server${action === 'restart' ? '/restart' : ''}`, {
+          method: action === 'read' ? 'GET' : 'POST',
+          headers: {
+            'x-ngertiin-desktop': workspaceServerToken,
+            ...(save ? { 'Content-Type': 'application/json' } : {}),
+          },
+          ...(save ? { body: JSON.stringify({ origin }) } : {}),
+          keepalive: action === 'restart',
+          signal: AbortSignal.timeout(save ? 15000 : 5000),
+        });
+      },
       async signIn() {
         const response = await fetch("/_desktop/login", { method: "POST", signal: AbortSignal.timeout(310000) });
         if (!response.ok) throw new Error("Sign in could not finish. Try again from this window.");
@@ -32,6 +141,23 @@
           signal: AbortSignal.timeout(10000),
         });
         if (!response.ok) throw new Error("The browser could not be opened. Try Open browser again.");
+      },
+      async openWorkspaceHtml(file) {
+        const response = await fetch("/_workspace/desktop-open-html", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+          body: JSON.stringify(file),
+          signal: AbortSignal.timeout(20000),
+        });
+        if (!response.ok) throw new Error("The HTML file could not open in the browser.");
+      },
+      linkedWorkspaceFile(path, action) {
+        return fetch("/_workspace/desktop-linked-file", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+          body: JSON.stringify({ path, action }),
+          signal: AbortSignal.timeout(15000),
+        });
       },
       // Rust observes issued viewer tickets at the gateway. This is presentation-only compatibility.
       reportComputerView() {},

@@ -1,6 +1,6 @@
 # Ngertiin repository guidance
 
-Ngertiin is a persistent agent workspace with authenticated accounts, organizations, private DMs, groups, automatic Goals and Routine. Implement the user's current scope in `apps/server`, `apps/web-client` and `apps/desktop` (Tauri). Explicit user instructions take precedence.
+Ngertiin is a persistent agent workspace with authenticated accounts, organizations, private DMs, groups, automatic Goals and Routine. Implement the user's current scope in `product/apps/backend`, `product/apps/desktop/src`, `product/apps/runtime`, `product/apps/cli` and `apps/desktop` (Tauri). Explicit user instructions take precedence.
 
 ## Development loop
 
@@ -9,9 +9,9 @@ Ngertiin is a persistent agent workspace with authenticated accounts, organizati
 3. Add focused automated checks when they resolve a concrete uncertainty. Choose full suites, builds or new tests only when the change, an observed failure or the user request warrants them. Stop verification once the affected behavior is established.
 4. Report the implementation, the observed verification result and any remaining limitation briefly in chat. Keep routine iteration results in that response.
 
-Update documentation only when requested or when a public contract or lasting product decision changes; edit the directly affected guide. Milestone status synchronization, formal evidence reports and [acceptance gates](docs/development/acceptance.md) apply to explicitly requested milestone closure, readiness audits or releases. Routine implementation finishes without that administrative work or a documentation check.
+Update documentation only when requested or when a public contract or lasting product decision changes. Formal evidence reports and acceptance gates apply to explicitly requested milestone closure, readiness audits or releases.
 
-Use a named [milestone](docs/backlog/README.md) for its requested scope and acceptance criteria. Questions and audits remain read-only unless implementation or saving is requested. Product context is in [PRODUCT.md](PRODUCT.md); harness changes use the [ACP guide](docs/architecture/acp-harnesses.md), access/isolation changes use the [organization plan](docs/architecture/server-organizations-plan-2026-11-12.md), and desktop-host changes use [Tauri development](docs/architecture/tauri-development.md). Historical records describe their captured scope.
+Questions and audits remain read-only unless implementation or saving is requested.
 
 ## Runtime and product invariants
 
@@ -22,13 +22,13 @@ Use a named [milestone](docs/backlog/README.md) for its requested scope and acce
 - Agent identity is persistent across DM/group use; native session, transcript, private memory and saved-artifact metadata retain their scope. Only the selected group member answers. Keep prompts, commands, raw observations and technical handoff instructions private.
 - Goals capture durable responsibility or explicit tracking, not every request or multi-step run. Routine covers schedules/checks and may have no Goal. Stop run differs from stopping a responsibility and its continuation. Do not introduce a universal approval or initiative restriction without an agreed need.
 - The single-owner baseline shares one retained Cua Linux desktop. The organization plan requires separate execution domains across users/organizations before claiming multi-user privacy; folder prefixes on a common sudo-capable OS are insufficient. Within one human's authorized domain, agents may cooperate, with one foreground input lease and concurrent terminal processes. Private backend records retain their own scope.
-- Authentication always uses verified accounts; development supplies a private persistent secret and local email inbox. Tauri is an account client; the development launcher owns local server processes. See [authentication](docs/architecture/user-authentication.md) and [desktop lifecycle](docs/architecture/tauri-development.md).
+- Authentication always uses verified accounts; development supplies a private persistent secret and local email inbox. Tauri is an account client; the development launcher owns local server processes.
 - Composio supplies app connections. App-owned and inherited harness skills remain separate; agents only create/repair app-owned packages. Tauri is the sole macOS ARM64 development host; fresh-device distribution and other platforms remain separate.
 - Optional/deferred features require an explicit scope decision before becoming implementation commitments. Upstream source availability does not expand scope.
 
 ## Delivery and data
 
-Openbot is the primary application-flow source reference. Preserve provenance when adopting external source or dependencies; consult [source adoption](docs/development/source-adoption.md) for the dependency being changed. License administration is handled separately by the user.
+Openbot is the primary application-flow source reference. Preserve provenance when adopting external source or dependencies; keep the relevant license and notice files. License administration is handled separately by the user.
 
 Historical development data may be reset within the authorized scope without an old-data migration. Preserve unrelated work, credentials and retained evidence. New-runtime persistence/recovery/isolation remain mandatory. Rollback uses Git and verified backups. A commit request authorizes a scoped local commit, not push or deployment.
 

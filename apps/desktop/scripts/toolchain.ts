@@ -1,5 +1,5 @@
 import { accessSync, constants } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, totalmem } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findExecutable } from "./profile";
@@ -19,10 +19,10 @@ export const cargo = candidate;
 export const toolchainEnv = {
   ...process.env,
   PATH: `${dirname(cargo)}${delimiter}${process.env.PATH ?? ""}`,
-  CARGO_BUILD_JOBS: "2",
+  CARGO_BUILD_JOBS: process.platform === "darwin" && totalmem() <= 8 * 1024 ** 3 ? "1" : "2",
 };
 
-export async function run(args: string[], cwd = root, env = toolchainEnv) {
+export async function run(args: string[], cwd = root, env: NodeJS.ProcessEnv = toolchainEnv) {
   const child = Bun.spawn(args, { cwd, env, stdout: "inherit", stderr: "inherit" });
   const code = await child.exited;
   if (code !== 0) throw new Error(`Desktop command failed (${code}): ${args[0]}`);

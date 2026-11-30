@@ -1,0 +1,722 @@
+use crate::{
+    log::Log,
+    profile::{prepare_home, private_json, write_private},
+};
+use anyhow::{Context, Result, ensure};
+use reqwest::header::HeaderValue;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashSet,
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
+use tokio::{
+    io::AsyncWriteExt,
+    process::{Child, Command},
+    task::JoinHandle,
+};
+use tokio_util::sync::CancellationToken;
+
+const RESUME_PREFERENCE: &str = "resume-on-open.json";
+
+#[derive(Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Phase {
+    Unavailable,
+    Stopped,
+    Running,
+    MemoryPressure,
+    MemoryMeasurementUnavailable,
+    Disconnected,
+    Failed,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    phase: Phase,
+    device_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeviceCredential {
+    api_url: String,
+    user_id: String,
+    device_id: String,
+    #[serde(rename = "box", default)]
+    box_device: Option<bool>,
+}
+
+#[derive(Clone)]
+pub struct Session {
+    pub client: reqwest::Client,
+    pub origin: String,
+    pub cookie: HeaderValue,
+    pub user_id: String,
+}
+
+struct Run {
+    stop: CancellationToken,
+    task: JoinHandle<Phase>,
+}
+
+#[derive(Default)]
+pub struct LocalRuntime {
+    pub bundle: Option<PathBuf>,
+    owner: Option<(Session, PathBuf)>,
+    run: Option<Run>,
+    phase: Option<Phase>,
+}
+
+impl LocalRuntime {
+    pub fn new(bundle: Option<PathBuf>) -> Self {
+        let bundle = bundle.filter(|dir| {
+            ["host.mjs", "node", "openab", "manifest.json"]
+                .into_iter()
+                .all(|name| dir.join(name).is_file())
+        });
+        Self {
+            bundle,
+            ..Self::default()
+        }
+    }
+
+    fn account_directory(origin: &str, user_id: &str) -> PathBuf {
+        let id = Sha256::digest(format!("{origin}\0{user_id}"));
+        PathBuf::from("local-runtime").join(format!("{id:x}"))
+    }
+
+    fn scoped_home(profile: &Path, session: &Session) -> PathBuf {
+        profile.join(Self::account_directory(&session.origin, &session.user_id))
+    }
+
+    pub(crate) fn workspace_directory(origin: &str, user_id: &str) -> PathBuf {
+        Self::account_directory(origin, user_id)
+            .join("users")
+            .join(user_id)
+            .join("workspace")
+    }
+
+    pub fn home(profile: &Path, session: &Session) -> Result<PathBuf> {
+        prepare_home(&profile.join("local-runtime"))?;
+        let home = Self::scoped_home(profile, session);
+        prepare_home(&home)?;
+        Ok(home)
+    }
+
+    pub fn needs_restore(&self, cookie: &HeaderValue) -> bool {
+        self.bundle.is_some()
+            && self.run.is_none()
+            && !self
+                .owner
+                .as_ref()
+                .is_some_and(|(owner, _)| &owner.cookie == cookie)
+    }
+
+    pub fn restore(&mut self, profile: &Path, session: Session) -> Result<bool> {
+        ensure!(self.run.is_none(), "A local runtime is already running.");
+        let home = Self::scoped_home(profile, &session);
+        match std::fs::symlink_metadata(&home) {
+            Ok(_) => {
+                Self::home(profile, &session)?;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        let resume = device_id(&home, &session).is_some()
+            && private_json::<bool>(&home.join(RESUME_PREFERENCE)).unwrap_or(false);
+        self.owner = Some((session, home));
+        self.phase = Some(Phase::Stopped);
+        Ok(resume)
+    }
+
+    pub fn needs_join(home: &Path, session: &Session) -> Result<bool> {
+        let path = home.join("device-credential.json");
+        match std::fs::symlink_metadata(&path) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(true),
+            Err(err) => Err(err.into()),
+            Ok(_) => {
+                ensure!(
+                    device_id(home, session).is_some(),
+                    "The saved device credential does not match this account."
+                );
+                Ok(false)
+            }
+        }
+    }
+
+    pub fn active(&self, cookie: &HeaderValue) -> bool {
+        self.run.is_some()
+            && self
+                .owner
+                .as_ref()
+                .is_some_and(|(owner, _)| &owner.cookie == cookie)
+    }
+
+    pub async fn status(&mut self, cookie: &HeaderValue) -> Status {
+        if self.run.as_ref().is_some_and(|run| run.task.is_finished())
+            && let Some(run) = self.run.take()
+        {
+            self.phase = Some(run.task.await.unwrap_or(Phase::Failed));
+        }
+        if self.bundle.is_none() {
+            return Status {
+                phase: Phase::Unavailable,
+                device_id: None,
+            };
+        }
+        let owner = self
+            .owner
+            .as_ref()
+            .filter(|(owner, _)| &owner.cookie == cookie);
+        Status {
+            phase: owner.and(self.phase).unwrap_or(Phase::Stopped),
+            device_id: owner.and_then(|(session, home)| device_id(home, session)),
+        }
+    }
+
+    pub async fn stop(&mut self) {
+        if let Some(run) = self.run.take() {
+            run.stop.cancel();
+            self.phase = Some(run.task.await.unwrap_or(Phase::Failed));
+        }
+    }
+
+    pub async fn stop_by_request(&mut self, cookie: &HeaderValue) -> Result<()> {
+        let Some((_, home)) = self
+            .owner
+            .as_ref()
+            .filter(|(owner, _)| &owner.cookie == cookie)
+        else {
+            return Ok(());
+        };
+        let removed = fs::remove_file(home.join(RESUME_PREFERENCE));
+        self.stop().await;
+        match removed {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub async fn sign_out(&mut self, cookie: &HeaderValue) {
+        if self
+            .owner
+            .as_ref()
+            .is_some_and(|(owner, _)| &owner.cookie == cookie)
+        {
+            self.stop().await;
+            self.owner = None;
+            self.phase = None;
+        }
+    }
+
+    pub async fn start(
+        &mut self,
+        session: Session,
+        home: PathBuf,
+        token: Option<String>,
+        certificate: Option<&Path>,
+        log: &Log,
+    ) -> Result<()> {
+        ensure!(self.run.is_none(), "A local runtime is already running.");
+        let bundle = self
+            .bundle
+            .as_ref()
+            .context("The local runtime is unavailable.")?;
+        self.owner = Some((session.clone(), home.clone()));
+        self.phase = Some(Phase::Failed);
+        let Some(memory) = memory().await else {
+            log_memory_stop(log, "memory_measurement_unavailable", None, None);
+            self.phase = Some(Phase::MemoryMeasurementUnavailable);
+            return Ok(());
+        };
+        if let Some(reason) = memory.stop_reason(0) {
+            log_memory_stop(log, reason, Some(&memory), Some(0));
+            self.phase = Some(Phase::MemoryPressure);
+            return Ok(());
+        }
+        let mut command = Command::new(bundle.join("node"));
+        command
+            .arg("--max-old-space-size=512")
+            .arg(bundle.join("host.mjs"))
+            .current_dir(&home)
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .kill_on_drop(true);
+        for key in [
+            "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TERM", "TMPDIR",
+        ] {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+        let path = std::env::var("PATH").unwrap_or_default();
+        let user_bin = dirs::home_dir()
+            .context("The user home is unavailable.")?
+            .join(".local/bin");
+        command
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:{path}",
+                    bundle.display(),
+                    user_bin.display()
+                ),
+            )
+            .env("NGERTIIN_AGENT_HOME", &home)
+            .env("NGERTIIN_LOCAL_RUNTIME_DIR", bundle)
+            .env("NGERTIIN_API_URL", &session.origin)
+            .env("NGERTIIN_DESKTOP_RUNTIME", "1");
+        if let Some(path) = certificate {
+            command.env("NODE_EXTRA_CA_CERTS", path);
+        }
+        let bootstrap = serde_json::to_vec(&serde_json::json!({
+            "userId": session.user_id, "joinToken": token, "parentPid": std::process::id(),
+        }))?;
+        write_private(&home.join(RESUME_PREFERENCE), &true)?;
+        let mut child = command.spawn()?;
+        let pid = child.id().context("No local runtime process id.")? as i32;
+        let mut stdin = child
+            .stdin
+            .take()
+            .context("No local runtime bootstrap pipe.")?;
+        if stdin.write_all(&bootstrap).await.is_err() {
+            let _ = child.kill().await;
+            return Ok(());
+        }
+        drop(stdin);
+        let stop = CancellationToken::new();
+        self.run = Some(Run {
+            task: tokio::spawn(supervise(child, pid, session, stop.clone(), log.clone())),
+            stop,
+        });
+        self.phase = Some(Phase::Running);
+        Ok(())
+    }
+}
+
+fn device_id(home: &Path, session: &Session) -> Option<String> {
+    let saved = private_json::<DeviceCredential>(&home.join("device-credential.json")).ok()?;
+    (saved.api_url == session.origin
+        && saved.user_id == session.user_id
+        && !saved.box_device.unwrap_or(false)
+        && !saved.device_id.is_empty()
+        && saved.device_id.len() <= 128
+        && saved
+            .device_id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)))
+    .then_some(saved.device_id)
+}
+
+struct Memory {
+    pressure: u8,
+    ram_kib: u64,
+}
+
+impl Memory {
+    fn stop_reason(&self, rss_kib: u64) -> Option<&'static str> {
+        if self.pressure >= 4 {
+            Some("critical_host_pressure")
+        } else if rss_kib >= (self.ram_kib / 2).min(10 * 1024 * 1024) {
+            Some("owned_resident_limit")
+        } else {
+            None
+        }
+    }
+}
+
+fn log_memory_stop(log: &Log, reason: &str, memory: Option<&Memory>, rss_kib: Option<u64>) {
+    log.event(
+        "desktop.local_runtime.memory_guard_stopped",
+        serde_json::json!({
+            "reason": reason,
+            "pressure": memory.map(|sample| sample.pressure),
+            "physical_ram_mib": memory.map(|sample| sample.ram_kib / 1024),
+            "last_owned_rss_mib": rss_kib.map(|rss| rss / 1024),
+        }),
+    );
+}
+
+async fn system_output(path: &str, args: &[&str]) -> Option<String> {
+    let mut command = Command::new(path);
+    command.kill_on_drop(true).args(args);
+    let output = tokio::time::timeout(Duration::from_millis(1500), command.output())
+        .await
+        .ok()?
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+async fn sample_memory() -> Option<Memory> {
+    let output = system_output(
+        "/usr/sbin/sysctl",
+        &["-n", "kern.memorystatus_vm_pressure_level", "hw.memsize"],
+    )
+    .await?;
+    let mut lines = output.lines();
+    let pressure = lines.next()?.trim().parse().ok()?;
+    let ram_bytes: u64 = lines.next()?.trim().parse().ok()?;
+    Some(Memory {
+        pressure,
+        ram_kib: ram_bytes / 1024,
+    })
+}
+
+async fn memory() -> Option<Memory> {
+    // A single transient command timeout is not a memory pressure reading.
+    match sample_memory().await {
+        Some(sample) => Some(sample),
+        None => sample_memory().await,
+    }
+}
+
+#[derive(Clone)]
+struct Process {
+    pid: i32,
+    parent: i32,
+    group: i32,
+    rss: u64,
+    started: String,
+}
+
+fn process_tree(processes: &[Process], root: Option<i32>, known: &[Process]) -> Vec<Process> {
+    let mut owned: HashSet<i32> = root.into_iter().collect();
+    for process in processes {
+        if root == Some(process.group)
+            || known
+                .iter()
+                .any(|prior| prior.pid == process.pid && prior.started == process.started)
+        {
+            owned.insert(process.pid);
+        }
+    }
+    loop {
+        let count = owned.len();
+        for process in processes {
+            if owned.contains(&process.parent) {
+                owned.insert(process.pid);
+            }
+        }
+        if count == owned.len() {
+            break;
+        }
+    }
+    processes
+        .iter()
+        .filter(|p| owned.contains(&p.pid))
+        .cloned()
+        .collect()
+}
+
+async fn processes() -> Vec<Process> {
+    let Some(output) = system_output("/bin/ps", &["-axo", "pid=,ppid=,pgid=,rss=,lstart="]).await
+    else {
+        return vec![];
+    };
+    output
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let process = Process {
+                pid: fields.next()?.parse().ok()?,
+                parent: fields.next()?.parse().ok()?,
+                group: fields.next()?.parse().ok()?,
+                rss: fields.next()?.parse().ok()?,
+                started: fields.collect::<Vec<_>>().join(" "),
+            };
+            (process.pid > 1 && !process.started.is_empty()).then_some(process)
+        })
+        .collect()
+}
+
+/// Covers the installed desktop process and its owned descendants even when
+/// the local runtime is disabled. macOS WebKit XPC services are not descendants;
+/// critical system pressure also stops the desktop without guessing XPC ownership.
+#[cfg(target_os = "macos")]
+pub fn supervise_desktop_memory(app: tauri::AppHandle, log: Log) {
+    use tauri::Manager;
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(5));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let root = std::process::id() as i32;
+        let mut known = Vec::new();
+        let mut unavailable = false;
+        loop {
+            interval.tick().await;
+            if app.try_state::<crate::host::Host>().is_none_or(|host| {
+                host.quitting.load(std::sync::atomic::Ordering::Acquire)
+            }) {
+                break;
+            }
+            let Some(sample) = memory().await else {
+                if !unavailable {
+                    log.event("desktop.memory_guard.measurement_unavailable", serde_json::json!({}));
+                }
+                unavailable = true;
+                continue;
+            };
+            let table = processes().await;
+            let rss = if table.iter().any(|process| process.pid == root) {
+                known = process_tree(&table, Some(root), &known);
+                unavailable = false;
+                Some(known.iter().map(|process: &Process| process.rss).sum::<u64>())
+            } else {
+                if !unavailable {
+                    log.event("desktop.memory_guard.measurement_unavailable", serde_json::json!({}));
+                }
+                unavailable = true;
+                None
+            };
+            if let Some(reason) = sample.stop_reason(rss.unwrap_or(0)) {
+                log.event("desktop.memory_guard.stopped", serde_json::json!({
+                    "reason": reason,
+                    "pressure": sample.pressure,
+                    "physical_ram_mib": sample.ram_kib / 1024,
+                    "owned_rss_mib": rss.map(|value| value / 1024),
+                }));
+                crate::host::quit(&app);
+                break;
+            }
+        }
+    });
+}
+
+async fn revoked(session: &Session) -> bool {
+    let response = session
+        .client
+        .get(format!("{}/_workspace/auth/me", session.origin))
+        .header(reqwest::header::COOKIE, session.cookie.clone())
+        .header("x-ngertiin-client", "workspace")
+        .timeout(Duration::from_secs(3))
+        .send()
+        .await;
+    response.is_ok_and(|response| matches!(response.status().as_u16(), 401 | 403))
+}
+
+async fn supervise(
+    mut child: Child,
+    pid: i32,
+    session: Session,
+    stop: CancellationToken,
+    log: Log,
+) -> Phase {
+    let mut pressure = tokio::time::interval(Duration::from_secs(3));
+    pressure.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut identity = tokio::time::interval_at(
+        tokio::time::Instant::now() + Duration::from_secs(30),
+        Duration::from_secs(30),
+    );
+    let mut known = Vec::new();
+    let outcome = loop {
+        tokio::select! {
+            biased;
+            _ = stop.cancelled() => break Phase::Stopped,
+            exited = child.wait() => break match exited.ok().and_then(|status| status.code()) {
+                Some(78) => Phase::Disconnected,
+                _ => Phase::Failed,
+            },
+            _ = pressure.tick() => {
+                let last_rss = (!known.is_empty())
+                    .then(|| known.iter().map(|process: &Process| process.rss).sum());
+                let Some(memory) = memory().await else {
+                    log_memory_stop(&log, "memory_measurement_unavailable", None, last_rss);
+                    break Phase::MemoryMeasurementUnavailable;
+                };
+                if let Some(reason) = memory.stop_reason(0) {
+                    log_memory_stop(&log, reason, Some(&memory), last_rss);
+                    break Phase::MemoryPressure;
+                }
+                let mut table = processes().await;
+                if table.is_empty() {
+                    table = processes().await;
+                    if table.is_empty() {
+                        log_memory_stop(&log, "process_measurement_unavailable", Some(&memory), last_rss);
+                        break Phase::MemoryMeasurementUnavailable;
+                    }
+                }
+                known = process_tree(&table, Some(pid), &known);
+                let rss_kib = known.iter().map(|process| process.rss).sum();
+                if let Some(reason) = memory.stop_reason(rss_kib) {
+                    log_memory_stop(&log, reason, Some(&memory), Some(rss_kib));
+                    break Phase::MemoryPressure;
+                }
+            },
+            _ = identity.tick() => {
+                if revoked(&session).await { break Phase::Disconnected; }
+            }
+        }
+    };
+    let snapshot = if matches!(
+        outcome,
+        Phase::MemoryPressure | Phase::MemoryMeasurementUnavailable
+    ) {
+        known
+    } else {
+        process_tree(&processes().await, child.id().map(|_| pid), &known)
+    };
+    if child.id().is_some() {
+        // Give upstream's controller a chance to drain OpenAB and its sessions.
+        unsafe {
+            libc::kill(pid, libc::SIGTERM);
+        }
+        let _ = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
+    }
+    for process in process_tree(&processes().await, child.id().map(|_| pid), &snapshot) {
+        // Entries come from this host group or a verified descendant snapshot.
+        unsafe {
+            libc::kill(process.pid, libc::SIGKILL);
+        }
+    }
+    let _ = child.kill().await;
+    outcome
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session(account: &str) -> Session {
+        Session {
+            client: reqwest::Client::new(),
+            origin: "https://workspace.test".into(),
+            cookie: HeaderValue::from_static("ngertiin_session=fixture"),
+            user_id: account.into(),
+        }
+    }
+
+    #[test]
+    fn memory_guard_catches_critical_pressure_and_owned_resident_memory() {
+        let mut memory = Memory {
+            pressure: 1,
+            ram_kib: 8 * 1024 * 1024,
+        };
+        assert_eq!(memory.stop_reason(1_000), None);
+        assert_eq!(
+            memory.stop_reason(4 * 1024 * 1024),
+            Some("owned_resident_limit")
+        );
+        memory.ram_kib = 32 * 1024 * 1024;
+        assert_eq!(memory.stop_reason(10 * 1024 * 1024 - 1), None);
+        assert_eq!(memory.stop_reason(10 * 1024 * 1024), Some("owned_resident_limit"));
+        memory.pressure = 2;
+        assert_eq!(memory.stop_reason(0), None);
+        memory.pressure = 4;
+        assert_eq!(memory.stop_reason(0), Some("critical_host_pressure"));
+    }
+
+    #[test]
+    fn detached_children_are_kept_but_reused_pids_and_unrelated_processes_are_ignored() {
+        let process = |pid, parent, group, started: &str| Process {
+            pid,
+            parent,
+            group,
+            rss: 1,
+            started: started.to_owned(),
+        };
+        let table = [
+            process(10, 4, 10, "launch"),
+            process(11, 10, 10, "openab"),
+            process(12, 11, 12, "job"),
+            process(14, 11, 14, "terminal"),
+            process(20, 1, 20, "foreign"),
+        ];
+        let first = process_tree(&table, Some(10), &[]);
+        assert_eq!(
+            first.iter().map(|process| process.pid).collect::<Vec<_>>(),
+            [10, 11, 12, 14]
+        );
+        let after_parent_exit = [
+            process(10, 1, 10, "reused"),
+            process(12, 1, 12, "job"),
+            process(14, 1, 14, "reused"),
+            process(21, 12, 21, "job child"),
+        ];
+        assert_eq!(
+            process_tree(&after_parent_exit, None, &first)
+                .iter()
+                .map(|process| process.pid)
+                .collect::<Vec<_>>(),
+            [12, 21]
+        );
+    }
+
+    #[tokio::test]
+    async fn saved_device_identity_survives_restart_and_is_private_to_the_session() {
+        let profile =
+            std::env::temp_dir().join(format!("ngertiin-runtime-{}", uuid::Uuid::new_v4()));
+        prepare_home(&profile).unwrap();
+        let owner = session("owner");
+        let mut other = session("another-account");
+        other.cookie = HeaderValue::from_static("ngertiin_session=another-session");
+        let home = LocalRuntime::home(&profile, &owner).unwrap();
+        assert_ne!(home, LocalRuntime::home(&profile, &other).unwrap());
+        other.user_id = owner.user_id.clone();
+        other.origin = "https://another.test".into();
+        assert_ne!(home, LocalRuntime::home(&profile, &other).unwrap());
+        assert!(LocalRuntime::needs_join(&home, &owner).unwrap());
+        crate::profile::write_private(
+            &home.join("device-credential.json"),
+            &serde_json::json!({
+                "apiUrl": owner.origin, "userId": owner.user_id, "deviceId": "device-id",
+            }),
+        )
+        .unwrap();
+        assert!(!LocalRuntime::needs_join(&home, &owner).unwrap());
+        assert!(LocalRuntime::needs_join(&home, &other).is_err());
+        let mut reopened = LocalRuntime {
+            bundle: Some(profile.clone()),
+            ..LocalRuntime::default()
+        };
+        assert!(reopened.needs_restore(&owner.cookie));
+        assert!(!reopened.restore(&profile, owner.clone()).unwrap());
+        assert!(!reopened.needs_restore(&owner.cookie));
+        assert_eq!(
+            reopened.status(&owner.cookie).await.device_id.as_deref(),
+            Some("device-id")
+        );
+        assert!(reopened.status(&other.cookie).await.device_id.is_none());
+        write_private(&home.join(RESUME_PREFERENCE), &true).unwrap();
+        assert!(!reopened.restore(&profile, other.clone()).unwrap());
+        assert!(reopened.status(&other.cookie).await.device_id.is_none());
+        assert!(reopened.needs_restore(&owner.cookie));
+        assert!(reopened.restore(&profile, owner.clone()).unwrap());
+        reopened.stop_by_request(&other.cookie).await.unwrap();
+        assert!(reopened.restore(&profile, owner.clone()).unwrap());
+        reopened.stop_by_request(&owner.cookie).await.unwrap();
+        assert!(!reopened.restore(&profile, owner.clone()).unwrap());
+        assert!(!LocalRuntime::needs_join(&home, &owner).unwrap());
+        std::fs::remove_dir_all(profile).unwrap();
+    }
+
+    #[tokio::test]
+    async fn stopping_the_owned_host_waits_for_the_process_to_exit() {
+        let child = Command::new("/bin/sleep")
+            .arg("60")
+            .process_group(0)
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let pid = child.id().unwrap() as i32;
+        let stop = CancellationToken::new();
+        stop.cancel();
+        let home = std::env::temp_dir().join(format!("ngertiin-runtime-{}", uuid::Uuid::new_v4()));
+        prepare_home(&home).unwrap();
+        let log = Log::new(&home, Vec::new());
+        assert!(supervise(child, pid, session("owner"), stop, log).await == Phase::Stopped);
+        assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+        std::fs::remove_dir_all(home).unwrap();
+    }
+}

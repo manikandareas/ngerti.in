@@ -1,6 +1,0 @@
-*
-!Dockerfile
-!requirements.lock
-!configure.py
-!host.py
-!patch.py

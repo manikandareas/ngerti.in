@@ -1,0 +1,213 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import {
+  adoptSideStream,
+  canStopTurn,
+  dispatchedDraft,
+  rememberDispatchedDraft,
+  rememberSideSend,
+  runtimeMayAcceptLater,
+  runtimeSendRefusal,
+  sendsAsNewSession,
+  showQueued,
+  showTurnQueued,
+  syncQueued,
+  takeDispatchedDraft,
+  takeSideSend,
+  waitingMessages,
+} from './queuedAutoSend.ts'
+
+import { discardWorkspaceAttachment, stagedWorkspaceAttachments } from '../../../workspace-attachment-store.ts'
+
+import type { Tab } from './model.ts'
+import type { RuntimeExecution } from '../../../lib/runtimeExecution.ts'
+
+test('completing one draft releases its selected file without retaining the finished send', () => {
+  const completePath = 'workspace-files/fixture-complete/report.txt'
+  const waitingPath = 'workspace-files/fixture-waiting/notes.txt'
+  stagedWorkspaceAttachments.set(completePath, new File(['report'], 'report.txt'))
+  stagedWorkspaceAttachments.set(waitingPath, new File(['notes'], 'notes.txt'))
+  rememberDispatchedDraft('fixture-completed-stream', { id: 'message', text: '', filePaths: [completePath] })
+  try {
+    const completed = takeDispatchedDraft('fixture-completed-stream')
+    for (const path of completed?.filePaths ?? []) discardWorkspaceAttachment(path)
+    assert.equal(dispatchedDraft('fixture-completed-stream'), undefined)
+    assert.equal(stagedWorkspaceAttachments.has(completePath), false)
+    assert.equal(stagedWorkspaceAttachments.has(waitingPath), true)
+  } finally {
+    discardWorkspaceAttachment(completePath)
+    discardWorkspaceAttachment(waitingPath)
+  }
+})
+
+const tab = (overrides: Partial<Tab> = {}): Tab =>
+  ({
+    id: 'tab-1',
+    sessionId: 'session-1',
+    title: 'Chat',
+    messages: [],
+    streaming: false,
+    connected: true,
+    streamId: null,
+    ...overrides,
+  }) as Tab
+
+const status = (send: boolean): RuntimeExecution => ({
+  schemaVersion: 2,
+  state: 'idle',
+  label: send ? 'Ready' : 'Reading session settings',
+  actions: { send, cancel: false, steer: false },
+  observedAt: performance.now(),
+})
+
+test('a turn the server queued leaves the transcript for the strip; the tab follows what runs', () => {
+  rememberDispatchedDraft('stream-1', { id: 'msg-1', text: 'and the arrow keys', filePaths: [] })
+  const sent = tab({
+    streaming: true,
+    streamId: 'stream-1',
+    messages: [
+      { id: 'earlier', role: 'assistant', parts: [] },
+      { id: 'msg-1', role: 'user', parts: [{ type: 'text', text: 'and the arrow keys' }] },
+    ],
+  })
+  const queued = showTurnQueued(sent, dispatchedDraft('stream-1'))
+
+  assert.equal(queued.streaming, false)
+  assert.equal(queued.streamId, null)
+  assert.deepEqual(
+    queued.messages.map((message) => message.id),
+    ['earlier'],
+  )
+  assert.deepEqual(waitingMessages(queued), [
+    { id: 'msg-1', text: 'and the arrow keys', filePaths: [] },
+  ])
+  // Its turn starting puts it in the transcript, and the strip lets it go.
+  const started = {
+    ...queued,
+    messages: [...queued.messages, { id: 'msg-1', role: 'user' as const, parts: [] }],
+  }
+
+  assert.deepEqual(waitingMessages(started), [])
+})
+
+test('a send from a tab showing another turn waits without taking that turn', () => {
+  const busy = tab({ streaming: true, streamId: 'thread-turn' })
+
+  rememberSideSend('side-1', busy.id)
+  rememberDispatchedDraft('side-1', { id: 'msg-2', text: 'next', filePaths: [] })
+  const waiting = showQueued(busy, { id: 'msg-2', text: 'next', filePaths: [] })
+
+  assert.equal(waiting.streamId, 'thread-turn')
+  assert.deepEqual(
+    waitingMessages(waiting).map((item) => item.id),
+    ['msg-2'],
+  )
+  // The first event names the tab once; a turn that started at once is adopted.
+  assert.equal(takeSideSend('side-1'), busy.id)
+  assert.equal(takeSideSend('side-1'), undefined)
+  const adopted = adoptSideStream(waiting, 'side-1', dispatchedDraft('side-1')?.id)
+
+  assert.equal(adopted.streamId, 'side-1')
+  assert.equal(adopted.streaming, true)
+  assert.deepEqual(waitingMessages(adopted), [])
+})
+
+test('a refusal with nothing to show only clears the transport', () => {
+  const cleared = showTurnQueued(tab({ streaming: true, streamId: 's' }), undefined)
+
+  assert.equal(cleared.streaming, false)
+  assert.equal(cleared.queued, undefined)
+})
+
+test('only an agent that can never accept a message is not waited on', () => {
+  assert.equal(runtimeMayAcceptLater(status(false)), true)
+  assert.equal(runtimeMayAcceptLater(undefined), true)
+  assert.equal(
+    runtimeMayAcceptLater({ state: 'disconnected', observedAt: performance.now() }),
+    true,
+  )
+  assert.equal(runtimeMayAcceptLater({ state: 'idle', observedAt: performance.now() }), false)
+})
+
+test("a fork's first send goes straight out; a second one while it runs queues", () => {
+  assert.equal(sendsAsNewSession({ unsaved: true, streaming: false }), true)
+  assert.equal(sendsAsNewSession({ unsaved: true, streaming: true }), false)
+  assert.equal(sendsAsNewSession({ unsaved: false, streaming: false }), false)
+})
+
+test('the strip follows the server queue but keeps what is still being sent', () => {
+  rememberSideSend('side-sync', 'tab-1')
+  rememberDispatchedDraft('side-sync', { id: 'sending', text: 'on its way', filePaths: [] })
+  const local = tab({
+    queued: [
+      { id: 'dropped', text: 'the server dropped this', filePaths: [] },
+      { id: 'kept', text: 'still waits', filePaths: ['a.png'] },
+      { id: 'sending', text: 'on its way', filePaths: [] },
+    ],
+  })
+  const synced = syncQueued(local, [
+    { id: 'theirs', mine: false, text: "a teammate's" },
+    { id: 'kept', mine: true, text: 'still waits' },
+    { id: 'after-restart', mine: true, text: 'sent before a restart' },
+  ])
+
+  assert.deepEqual(
+    synced.queued?.map((item) => item.id),
+    ['kept', 'after-restart', 'sending'],
+  )
+  // The local copy keeps its attachments.
+  assert.deepEqual(synced.queued?.[0]?.filePaths, ['a.png'])
+  takeSideSend('side-sync')
+})
+
+// Tim, Desktop on macOS: a runtime connection dropped mid-turn and the composer
+// showed only Send, which queued, with no Stop. The runtime reported nothing to
+// cancel while a message waited behind a turn the backend still held.
+test('the composer offers Stop through a dropped runtime connection and after the reconnect gives up', () => {
+  const waiting = [{ id: 'next', text: 'then remove the worktree', filePaths: [] }]
+  const running: RuntimeExecution = {
+    schemaVersion: 2,
+    state: 'active',
+    actions: { send: false, cancel: true, steer: false },
+  }
+  // What the backend answers while it cannot reach the runtime (READY_FOR_NEXT_MESSAGE).
+  const unreachable: RuntimeExecution = {
+    schemaVersion: 2,
+    state: 'dormant',
+    phase: 'dormant',
+    actions: { send: true, cancel: false, steer: false },
+  }
+
+  assert.equal(canStopTurn(tab({ runtimeState: running })), true)
+  // Reconnect window: the tab still follows its turn, or a message waits behind it.
+  assert.equal(canStopTurn(tab({ runtimeState: unreachable, streaming: true })), true)
+  assert.equal(canStopTurn(tab({ runtimeState: { state: 'disconnected' }, streaming: true })), true)
+  assert.equal(canStopTurn(tab({ runtimeState: unreachable, queued: waiting })), true)
+  // After the give-up: the runtime is idle, the message still waits.
+  assert.equal(canStopTurn(tab({ runtimeState: status(true), queued: waiting })), true)
+  // Nothing ahead: Send only.
+  assert.equal(canStopTurn(tab({ runtimeState: status(true) })), false)
+  // A queued message whose turn started is not waiting any more.
+  assert.equal(
+    canStopTurn(
+      tab({
+        runtimeState: status(true),
+        queued: waiting,
+        messages: [
+          { id: 'next', role: 'user', content: 'then remove the worktree' },
+        ] as Tab['messages'],
+      }),
+    ),
+    false,
+  )
+})
+
+test('an outdated runtime blocks Send with why; one that can take it later does not', () => {
+  const outdated = { state: 'idle' as const, observedAt: performance.now() }
+
+  assert.equal(runtimeSendRefusal(outdated), 'Runtime status unavailable — runtime update required')
+  assert.equal(runtimeSendRefusal(status(false)), null)
+  assert.equal(runtimeSendRefusal(undefined), null)
+  assert.equal(runtimeSendRefusal({ state: 'disconnected', observedAt: performance.now() }), null)
+})

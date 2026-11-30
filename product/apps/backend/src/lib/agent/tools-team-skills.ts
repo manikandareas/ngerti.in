@@ -1,0 +1,306 @@
+import { tool } from 'ai'
+import { z } from 'zod'
+
+import { AppError } from '@/lib/errors'
+import { findEmbeddedSecret } from '@/lib/secrets/scan'
+
+import {
+  assertSkillNameNotBuiltinOverlay,
+  buildSkillMdContent,
+  getSkillManifest,
+  getSkillObject,
+  putSkillObjects,
+  skillObjectKeyForName,
+  validateSkillName,
+  validateSkillObjectKey,
+  validateSkillRelativePath,
+} from './skill-store/service'
+import { requireScopeAccess, scopeInput } from './tools-team-skills-access'
+
+import type { SkillScopeName } from './tools-team-skills-access'
+
+const label = z
+  .string()
+  .min(1)
+  .max(160)
+  .describe('Short human-readable description of this single action, shown to the user as a step.')
+
+const skillFileInputSchema = z.object({
+  path: z
+    .string()
+    .min(1)
+    .describe(
+      'Path relative to the skill directory, e.g. "scripts/run.sh" or "references/notes.md".',
+    ),
+  content: z.string().describe('UTF-8 text file content.'),
+})
+
+async function run<T>(fn: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+  try {
+    return await fn()
+  } catch (err) {
+    if (err instanceof AppError) return { ok: false, error: `${err.code}: ${err.message}` }
+    throw err
+  }
+}
+
+type ScopeAccess = (scope: SkillScopeName, write: boolean) => ReturnType<typeof requireScopeAccess>
+
+function createSkillListTool(access: ScopeAccess) {
+  return tool({
+    description:
+      'List the skills stored in one scope: the team store (default) or, with `scope: "personal"`, the conversation owner\'s personal skills. Read-only. ' +
+      'Use before `skill_create` or `skill_upsert` to see what already exists, or to discover personal skills not registered by the native runtime. Builtin skills are not listed.',
+    inputSchema: z.object({ label, scope: scopeInput }),
+    execute: async (input) =>
+      run(async () => {
+        const resolved = await access(input.scope, false)
+
+        if (!resolved.ok) return resolved
+        const manifest = await getSkillManifest(resolved.scope)
+
+        return {
+          ok: true,
+          scope: resolved.scope,
+          skills: manifest.skills.map((skill) => ({
+            name: skill.name,
+            description: skill.description,
+            fileCount: skill.fileCount,
+          })),
+          truncated: manifest.truncated,
+        }
+      }),
+  })
+}
+
+/** Team and personal skills, offered to every team conversation; each call checks access. */
+export function createTeamSkillTools(
+  userId: string,
+  teamId: string,
+  auditContext?: {
+    conversationId?: string | null
+    requestId?: string | null
+    /** Whose personal skills `scope: 'personal'` addresses; the actor when unset. */
+    conversationOwnerUserId?: string
+  },
+) {
+  const access: ScopeAccess = (scope, write) =>
+    requireScopeAccess({
+      userId,
+      teamId,
+      ownerUserId: auditContext?.conversationOwnerUserId ?? userId,
+      scope: scope ?? 'team',
+      write,
+    })
+
+  const mutationContext = (toolCallId: string) => ({
+    mutationId: auditContext?.conversationId
+      ? `${auditContext.conversationId}:${auditContext.requestId ?? 'request'}:${toolCallId}`
+      : undefined,
+    actor: {
+      userId,
+      source: 'agent' as const,
+      requestId: auditContext?.requestId ?? null,
+      conversationId: auditContext?.conversationId ?? null,
+      toolCallId,
+    },
+  })
+
+  const skill_read = tool({
+    description:
+      'Read one stored skill file from the current team or the conversation owner’s personal skill store. Use this when a named skill is not registered by the native runtime. Start with SKILL.md, then read only required reference files. Every call checks the current member and scope.',
+    inputSchema: z.object({
+      label,
+      scope: scopeInput,
+      name: z.string().min(1).max(80),
+      path: z.string().min(1).default('SKILL.md').describe('Path relative to the named skill.'),
+    }),
+    execute: async (input) =>
+      run(async () => {
+        const resolved = await access(input.scope, false)
+
+        if (!resolved.ok) return resolved
+        const key = skillObjectKeyForName(input.name, input.path ?? 'SKILL.md')
+        const { text, textTruncated } = await getSkillObject(resolved.scope, key)
+
+        return textTruncated || text === null
+          ? { ok: false, error: 'skill_file_too_large: use a smaller text reference' }
+          : { ok: true, key, text }
+      }),
+  })
+
+  const skill_create = tool({
+    description:
+      'Create a NEW agent skill. By default it is team-shared: written under `teams/<teamId>/skills/<name>/` so every future chat in this team can `skill()` it. ' +
+      'With `scope: "personal"` it is written to the conversation owner\'s personal skills instead, loaded only on that owner\'s turns; use that when the user asks for a skill for themselves only. ' +
+      'Use when the user explicitly asks to add, document, or codify a repeatable playbook (deploy checklist, incident runbook, provider workflow). ' +
+      'Confirm the skill name and scope with the user in plain language BEFORE calling — a team skill mutates shared team state. ' +
+      'Do NOT store secrets, API keys, tokens, or private keys in skill files; reference env vars or Ngertiin credential flows instead. ' +
+      'If the skill already exists, use `skill_upsert` to revise it instead of creating a duplicate.',
+    inputSchema: z.object({
+      label,
+      name: z
+        .string()
+        .min(1)
+        .max(80)
+        .describe(
+          'Skill directory name (e.g. "deploy-checklist"). Becomes skills/<name>/ in the store.',
+        ),
+      scope: scopeInput,
+      description: z
+        .string()
+        .min(1)
+        .max(500)
+        .describe('One-line description for SKILL.md frontmatter and the skills registry.'),
+      body: z
+        .string()
+        .describe(
+          'Markdown body for SKILL.md AFTER the YAML frontmatter (workflows, commands, cautions).',
+        ),
+      files: z
+        .array(skillFileInputSchema)
+        .max(20)
+        .optional()
+        .describe('Optional extra files (scripts, references) relative to the skill directory.'),
+    }),
+    execute: async (input, { toolCallId }) =>
+      run(async () => {
+        const resolved = await access(input.scope, true)
+
+        if (!resolved.ok) return resolved
+        const { scope } = resolved
+        const name = validateSkillName(input.name)
+
+        await assertSkillNameNotBuiltinOverlay(name)
+        const manifest = await getSkillManifest(scope)
+
+        if (manifest.skills.some((skill) => skill.name === name)) {
+          return {
+            ok: false,
+            error: `skill_already_exists: skills/${name}/ already exists — use skill_upsert to update it`,
+          }
+        }
+
+        const skillMd = buildSkillMdContent(name, input.description, input.body)
+        const secretHit = await findEmbeddedSecret(skillMd)
+
+        if (secretHit) {
+          return { ok: false, error: `unsafe_content: ${secretHit}` }
+        }
+
+        const extraFiles: { key: string; content: string }[] = []
+
+        for (const file of input.files ?? []) {
+          const rel = validateSkillRelativePath(file.path)
+
+          if (rel === 'SKILL.md') {
+            return { ok: false, error: 'invalid_input: put SKILL.md content in body, not files[]' }
+          }
+          const secret = await findEmbeddedSecret(file.content)
+
+          if (secret) return { ok: false, error: `unsafe_content: ${secret}` }
+          extraFiles.push({
+            key: skillObjectKeyForName(name, rel),
+            content: file.content,
+          })
+        }
+
+        const skillMdKey = skillObjectKeyForName(name, 'SKILL.md')
+        const writes = [
+          {
+            key: skillMdKey,
+            body: Buffer.from(skillMd, 'utf8'),
+            contentType: 'text/markdown',
+          },
+          ...extraFiles.map((file) => ({
+            key: file.key,
+            body: Buffer.from(file.content, 'utf8'),
+            contentType: 'text/plain',
+          })),
+        ]
+
+        await putSkillObjects(scope, writes, mutationContext(toolCallId))
+
+        return {
+          ok: true,
+          name,
+          scope,
+          files: writes.map((write) => write.key),
+          note:
+            input.scope === 'personal'
+              ? "Skill is persisted in the conversation owner's personal skills. It is loaded on the owner's next turn; a team skill with the same name wins over it."
+              : 'Skill is persisted for the team. It will appear in the skill registry on the next agent turn; call skill() to load the full SKILL.md body.',
+        }
+      }),
+  })
+
+  const skill_upsert = tool({
+    description:
+      'Create or replace one or more files in an existing (or new) skill: team-shared by default, or with `scope: "personal"` one of the conversation owner\'s personal skills. ' +
+      'Each file key must be `skills/<name>/...` relative to the chosen scope. ' +
+      'Use to revise SKILL.md, add scripts, or fix playbooks the user asked you to update. ' +
+      'Confirm with the user before mutating shared team skills. Never store secrets or private keys in skill files.',
+    inputSchema: z.object({
+      label,
+      scope: scopeInput,
+      files: z
+        .array(
+          z.object({
+            key: z
+              .string()
+              .min(1)
+              .describe('Object key relative to the scope, e.g. skills/deploy-checklist/SKILL.md'),
+            content: z.string().describe('UTF-8 text file content.'),
+          }),
+        )
+        .min(1)
+        .max(20),
+    }),
+    execute: async (input, { toolCallId }) =>
+      run(async () => {
+        const resolved = await access(input.scope, true)
+
+        if (!resolved.ok) return resolved
+        const { scope } = resolved
+        const pending: { key: string; content: string }[] = []
+
+        for (const file of input.files) {
+          const key = validateSkillObjectKey(file.key)
+          const parts = key.split('/')
+
+          if (parts.length < 3 || parts[0] !== 'skills' || !parts[1]) {
+            return {
+              ok: false,
+              error: `invalid_input: key must be skills/<name>/... (${file.key})`,
+            }
+          }
+          const skillName = validateSkillName(parts[1])
+
+          await assertSkillNameNotBuiltinOverlay(skillName)
+          const secret = await findEmbeddedSecret(file.content)
+
+          if (secret) return { ok: false, error: `unsafe_content: ${secret}` }
+          pending.push({ key, content: file.content })
+        }
+
+        await putSkillObjects(
+          scope,
+          pending.map((file) => ({
+            key: file.key,
+            body: Buffer.from(file.content, 'utf8'),
+            contentType: 'text/plain',
+          })),
+          mutationContext(toolCallId),
+        )
+
+        return {
+          ok: true,
+          scope,
+          files: pending.map((file) => file.key),
+          note: 'Files saved. Updated skills appear in the registry on the next agent turn.',
+        }
+      }),
+  })
+
+  return { skill_list: createSkillListTool(access), skill_read, skill_create, skill_upsert }
+}

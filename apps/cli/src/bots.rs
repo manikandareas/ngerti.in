@@ -31,6 +31,11 @@ fn plan(name: Option<String>, create: bool) -> Result<Action> {
 
 /// The shape of an avatar name such as `01-vermeer-girl`; the backend knows which exist.
 fn avatar_shape_ok(avatar: &str) -> bool {
+    if let Some(recipe) = avatar.strip_prefix("pixel-v1:") {
+        return avatar.len() <= 256
+            && recipe.split(':').count() == 8
+            && recipe.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b':');
+    }
     let bytes = avatar.as_bytes();
     bytes.len() >= 4
         && bytes.len() <= 43
@@ -50,7 +55,7 @@ fn create_body(title: &str, avatar: Option<&str>, runtime: Option<&Value>) -> Re
     if let Some(avatar) = avatar {
         if !avatar_shape_ok(avatar) {
             bail!(
-                "'{}' is not an avatar name; they look like 01-vermeer-girl (see the desktop's Bot picker).",
+                "'{}' is not an avatar recipe or legacy name (see the desktop's Bot picker).",
                 clean(avatar)
             );
         }

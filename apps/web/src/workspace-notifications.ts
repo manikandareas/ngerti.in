@@ -1,4 +1,4 @@
-import { isPageVisible, subscribePageVisibility } from './lib/ngertiin-avatar/page-visibility'
+import { isPageVisible, subscribePageVisibility } from './lib/pixel-avatar/page-visibility'
 import { createWorkspaceNotificationCenter } from './workspace-notification-center'
 import { workspaceDesktopBridge } from './workspace-oauth'
 import { workspaceDocumentSignal } from './workspace-request'

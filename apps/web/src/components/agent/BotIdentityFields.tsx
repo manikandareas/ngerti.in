@@ -58,7 +58,7 @@ export function BotIdentityFields({
                 style={{ background: botAvatarBackgroundColor(background) }}
               />
             )}
-            <BotAvatarImage file={shown} className="relative size-10 object-contain" />
+            <BotAvatarImage file={shown} idle className="relative size-10 object-contain" />
           </span>
         ) : (
           <img src={photo} alt="" className="size-10 shrink-0 rounded-full object-cover" />

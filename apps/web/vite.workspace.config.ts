@@ -19,5 +19,8 @@ export default defineConfig(({ command }) => ({
       },
     },
   },
-  build: { outDir: 'dist-workspace' },
+  build: {
+    outDir: 'dist-workspace',
+    rollupOptions: { input: { main: 'index.html', pixelAvatars: 'pixel-avatars.html' } },
+  },
 }))

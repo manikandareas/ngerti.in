@@ -1,4 +1,4 @@
-import { BOT_AVATARS } from '../agent/bot-avatars.ts'
+import { botAvatarSchema } from '../agent/bot-avatars.ts'
 import { isOpenAbProvider } from '../claude-code-preview/runtime-provider.ts'
 
 import type { watcherCanRead } from './watchers'
@@ -25,7 +25,7 @@ export function notificationIdentity(session: {
 
   return {
     isBot: true,
-    ...(BOT_AVATARS.some((avatar) => avatar === session.avatar) ? { avatar: session.avatar } : {}),
+    ...(botAvatarSchema.safeParse(session.avatar).success ? { avatar: session.avatar } : {}),
     ...(isOpenAbProvider(session.agentRuntime) ? { provider: session.agentRuntime } : {}),
   } as const
 }

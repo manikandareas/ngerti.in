@@ -85,6 +85,7 @@ export function AgentAvatar({
               <BotAvatarImage
                 file={botAvatarFile(agentId, picked)}
                 looping={looping || (animated && running)}
+                idle={sidebar || animated}
                 className="absolute left-0 top-0 object-contain"
                 style={{ width: box, height: box }}
               />

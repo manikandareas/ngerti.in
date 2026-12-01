@@ -49,7 +49,7 @@ export function AvatarBackgroundPicker({
         role="radiogroup"
         aria-label={t('Background')}
         onKeyDown={move}
-        className="flex justify-center gap-1"
+        className="flex flex-wrap justify-center gap-1"
       >
         {BOT_AVATAR_BACKGROUNDS.map((name, index) => {
           const selected = index === current

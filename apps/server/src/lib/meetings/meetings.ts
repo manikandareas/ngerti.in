@@ -1,7 +1,5 @@
-import { readFile } from 'node:fs/promises'
-
 import { config } from '@/config'
-import { BOT_AVATARS, derivedAvatar } from '@/lib/agent/bot-avatars'
+import { botAvatarPatchSchema, derivedAvatar } from '@/lib/agent/bot-avatars'
 import { getConversationBySessionId } from '@/lib/agent/db'
 import { speakingBot } from '@/lib/agent/db/bot-membership'
 import { agentConversations } from '@/lib/agent/db/shared'
@@ -19,6 +17,8 @@ import {
   recallConfig,
   sendMeetingChat,
 } from './recall'
+
+import { pixelFaceJpeg } from './pixel-face'
 
 import type { AgentConversation } from '@/lib/agent/db'
 import type { ThreadActor } from '@/lib/agent/thread-bridge'
@@ -78,11 +78,10 @@ export async function assertMeetingBudget(teamId: string, limit: number, now = D
     )
 }
 
-/** The face the apps show for `agent`, as the JPEG in ./faces (rendered from their SVGs). */
+/** A still frame of the same pixel recipe the apps display. */
 export async function faceJpeg(agent: Pick<AgentConversation, 'sessionId' | 'avatar'>) {
-  const face = BOT_AVATARS.find((name) => name === agent.avatar) ?? derivedAvatar(agent.sessionId)
-
-  return (await readFile(new URL(`./faces/${face}.jpg`, import.meta.url))).toString('base64')
+  const result = botAvatarPatchSchema.safeParse(agent.avatar)
+  return pixelFaceJpeg(result.success ? result.data : derivedAvatar(agent.sessionId))
 }
 
 /**

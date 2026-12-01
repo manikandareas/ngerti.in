@@ -50,6 +50,7 @@ export function Typing({
                   avatar={agent.avatar}
                   provider={agent.provider}
                   size={28}
+                  looping
                 />
                 <div className="flex items-center gap-1 rounded-2xl rounded-bl-md bg-state-selected px-3.5 py-3 text-tertiary">
                   {[0, 160, 320].map((delay) => (

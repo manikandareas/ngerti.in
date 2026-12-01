@@ -164,6 +164,20 @@ test("the owner changes a Bot's face, and taking it away makes it a Task", async
   expect(left).toEqual(['s1'])
 })
 
+test('stores custom pixel recipes and rejects invalid recipe fields', async () => {
+  currentAvatar = '07-ada'
+  const recipe = 'pixel-v1:agent-1:cat:mint:dot:jelly:sprout:1:0'
+  expect((await pick(recipe)).status).toBe(200)
+  expect(saved).toEqual([recipe])
+  for (const invalid of [
+    recipe.replace(':cat:', ':unknown:'),
+    recipe.replace(':mint:', ':__proto__:'),
+    recipe + ':extra',
+  ])
+    expect((await pick(invalid)).status).toBe(400)
+  expect(saved).toEqual([recipe])
+})
+
 test('only the owner picks; a participant may not', async () => {
   owner = 'someone-else'
   expect((await pick('07-ada')).status).toBe(404)
@@ -263,7 +277,7 @@ test('"+" on Bots creates a Bot with a name and its derived face, before any mes
   // A Bot works on its own: it starts in full access.
   expect(bypass.get(`${caller}:${body.sessionId}`)).toBe(true)
   expect(body.title).toBe('New Bot')
-  expect(body.avatar).toMatch(/^\d{2}-[a-z-]+$/)
+  expect(body.avatar).toMatch(/^pixel-v1:/)
   expect(shells).toEqual([
     {
       sessionId: body.sessionId,

@@ -3,7 +3,7 @@ import { openInApp } from '../../app/workspace/openInApp'
 import { t } from '../../i18n'
 import { pickAgentAvatar } from '../../lib/agentAvatarChoices'
 import { emptyNavigation, pageLocationForNavigation } from '../../lib/appRoutes'
-import { botAvatarName, derivedBotAvatar } from '../../lib/botAvatars'
+import { botAvatarName, newPixelAvatarId } from '../../lib/botAvatars'
 import { announceChatArchived, announceChatUnarchived } from '../../lib/chatArchiveEvents'
 import { toast } from '../ui/toast'
 
@@ -117,7 +117,7 @@ async function setChatsArchived(teamId: string, chatIds: string[], archived: boo
  * Making a Bot again is harmless: the server keeps its face and the chat it had opens.
  */
 export function makeBot(teamId: string, sessionId: string) {
-  return pickAgentAvatar(sessionId, botAvatarName(derivedBotAvatar(sessionId)), () =>
+  return pickAgentAvatar(sessionId, botAvatarName(newPixelAvatarId(sessionId)), () =>
     api.agentMakeBot(sessionId, teamId),
   )
     .then(() => ensureBotChannel(teamId, sessionId))

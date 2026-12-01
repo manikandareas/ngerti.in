@@ -5,7 +5,7 @@ import { api } from '../../api'
 import { locale, t } from '../../i18n'
 import { receiveAgentAvatars } from '../../lib/agentAvatarChoices'
 import { usable } from '../../lib/agentName'
-import { botAvatarName, derivedBotAvatar } from '../../lib/botAvatars'
+import { botAvatarName, newPixelAvatarId } from '../../lib/botAvatars'
 import { LocalAgentSetupCards } from '../../views/onboarding/setup/LocalAgentsStep'
 import { BotIdentityFields } from '../agent/BotIdentityFields'
 import { useNewConversationRuntime } from '../agent/panel/useNewConversationRuntime'
@@ -149,7 +149,7 @@ function NewBotForm({
   onNeedRuntime: () => void
 }) {
   // The face a new Bot would get anyway, until another is picked.
-  const [avatar, setAvatar] = useState(() => derivedBotAvatar(crypto.randomUUID()))
+  const [avatar, setAvatar] = useState(() => newPixelAvatarId(crypto.randomUUID()))
   const [background, setBackground] = useState<BotAvatarBackground>('none')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)

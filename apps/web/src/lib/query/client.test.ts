@@ -34,7 +34,7 @@ test('a write is never retried and a hidden window does not poll', () => {
 })
 
 test('native visibility wins over a stale hidden WebKit document and stops on native hide', async () => {
-  const { isPageVisible, subscribePageVisibility } = await import('../ngertiin-avatar/page-visibility.ts')
+  const { isPageVisible, subscribePageVisibility } = await import('../pixel-avatar/page-visibility.ts')
   const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
   const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
   let notify: (visible: boolean) => void = () => {}

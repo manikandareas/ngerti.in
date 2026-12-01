@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto'
 
 import { z } from 'zod'
 
-import { BOT_AVATAR_BACKGROUNDS, BOT_AVATARS, derivedAvatar } from '@/lib/agent/bot-avatars'
+import {
+  BOT_AVATAR_BACKGROUNDS,
+  botAvatarSchema,
+  botAvatarPatchSchema,
+  derivedAvatar,
+} from '@/lib/agent/bot-avatars'
 import { startBotOnboarding } from '@/lib/agent/bot-onboarding'
 import { createBot } from '@/lib/agent/bots'
 import { startConversationTurn } from '@/lib/agent/conversation-turn'
@@ -23,11 +28,8 @@ import { readTeamIdCandidate, resolveVerifiedTeamId } from './team-scope'
 
 const avatarBody = z
   .object({
-    // A bot-avatar file name without `.svg`, e.g. `05-rembrandt`; null resets it.
-    avatar: z
-      .string()
-      .regex(/^\d{2}-[a-z0-9-]{1,40}$/)
-      .nullable(),
+    // A versioned pixel recipe (legacy catalog names are also accepted); null makes a Task.
+    avatar: botAvatarPatchSchema.nullable(),
     // The tint the face sits on; left out, the Bot keeps the one it has.
     background: z.enum(BOT_AVATAR_BACKGROUNDS).optional(),
     teamId: z.string().optional(),
@@ -92,7 +94,7 @@ const createBotBody = z
     starter: z.literal('coordinate').optional(),
     locale: z.string().min(2).max(35).optional(),
     title: z.string().trim().min(1).max(120).optional(),
-    avatar: z.enum(BOT_AVATARS).optional(),
+    avatar: botAvatarSchema.optional(),
     background: z.enum(BOT_AVATAR_BACKGROUNDS).optional(),
     runtimeId: z.unknown().optional(),
     agentRuntime: z.unknown().optional(),

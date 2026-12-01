@@ -112,6 +112,7 @@ function ChangeBotAvatarDialog({
             shown ? (
               <BotAvatarImage
                 file={shown}
+                idle
                 className="block size-16 overflow-hidden rounded-full"
                 style={{ background: botAvatarBackgroundColor(background) }}
               />

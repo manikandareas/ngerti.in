@@ -1,3 +1,10 @@
+import { z } from 'zod'
+import {
+  encodePixelAvatar,
+  parsePixelAvatar,
+  resolvePixelAvatar,
+} from '../../../../../packages/pixel-avatar/recipe.ts'
+
 // The bot-avatar catalog, by name (the file in each client without `.svg`).
 // Keep in step with apps/web/src/lib/botAvatars.ts: same order, append only.
 export const BOT_AVATARS = [
@@ -32,7 +39,19 @@ export const BOT_AVATARS = [
   '29-amelia-earhart',
 ] as const
 
-export type BotAvatar = (typeof BOT_AVATARS)[number]
+const pixelRecipeSchema = z
+  .string()
+  .max(256)
+  .regex(/^pixel-v1:/)
+  .refine((value) => parsePixelAvatar(value) !== null)
+
+export const botAvatarSchema = z.union([z.enum(BOT_AVATARS), pixelRecipeSchema])
+// Older clients could set future catalog names at this endpoint.
+export const botAvatarPatchSchema = z.union([
+  z.string().regex(/^\d{2}-[a-z0-9-]{1,40}$/),
+  pixelRecipeSchema,
+])
+export type BotAvatar = z.infer<typeof botAvatarSchema>
 
 // The tints a Bot's character may sit on, by name; clients own the colors.
 // `none` (or no value) keeps the character on no background.
@@ -50,14 +69,7 @@ export const BOT_AVATAR_BACKGROUNDS = [
 
 export type BotAvatarBackground = (typeof BOT_AVATAR_BACKGROUNDS)[number]
 
-/** Only the first 28 are derived from an id, so appending a face changes no one's. */
-const DERIVED_COUNT = 28
-
-/** The face clients show for a conversation with no `avatar` (FNV-1a of the id). */
+/** Every new Bot stores a full deterministic recipe. */
 export function derivedAvatar(sessionId: string): BotAvatar {
-  let hash = 2166136261
-
-  for (const char of sessionId) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0
-
-  return BOT_AVATARS[hash % DERIVED_COUNT] ?? BOT_AVATARS[0]
+  return encodePixelAvatar(resolvePixelAvatar(sessionId))
 }

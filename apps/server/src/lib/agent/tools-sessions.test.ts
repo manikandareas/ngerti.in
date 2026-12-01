@@ -365,7 +365,7 @@ test('create_bot picks a face when none is given and writes no empty instruction
     { toolCallId: 'bot', messages: [] },
   )) as { avatar: string }
 
-  expect(result.avatar).toMatch(/^\d{2}-[a-z-]+$/)
+  expect(result.avatar).toMatch(/^pixel-v1:/)
   expect(selfUpdates).toHaveLength(updates)
 })
 

@@ -1,3 +1,9 @@
+import {
+  encodePixelAvatar,
+  parsePixelAvatar,
+  resolvePixelAvatar,
+} from '../../../../packages/pixel-avatar/recipe.ts'
+
 // Keep this order stable and only append: existing Agents derive their character from their ID.
 export const BOT_AVATARS = [
   '01-vermeer-girl.svg',
@@ -34,11 +40,11 @@ export const BOT_AVATARS = [
 /** Only the first 28 are derived from an ID, so appending a character never changes an Agent's face. */
 export const DEFAULT_BOT_AVATAR_COUNT = 28
 
-export type BotAvatarFile = (typeof BOT_AVATARS)[number]
+export type BotAvatarFile = string
 
 /** The name an Agent stores when someone picks a character: the file without `.svg`. */
 export function botAvatarName(file: BotAvatarFile): string {
-  return file.slice(0, -4)
+  return file.replace(/\.svg$/, '')
 }
 
 // Sentence case would lowercase a person's surname ("Van gogh").
@@ -65,9 +71,15 @@ export function derivedBotAvatar(agentId: string): BotAvatarFile {
 
 /** The picked character when this build ships it, else the one the ID selects. */
 export function botAvatarFile(agentId: string, picked?: string | null): BotAvatarFile {
-  return BOT_AVATARS.find((file) => botAvatarName(file) === picked) ?? derivedBotAvatar(agentId)
+  return parsePixelAvatar(picked) || (picked && /^\d{2}-[a-z0-9-]{1,40}$/.test(picked))
+    ? picked!
+    : newPixelAvatarId(agentId)
 }
 
 export function botAvatarUrl(agentId: string, picked?: string | null): string {
-  return `/bot-avatars/${botAvatarFile(agentId, picked)}`
+  return `/bot-avatars/${BOT_AVATARS.find((file) => botAvatarName(file) === picked) ?? derivedBotAvatar(agentId)}`
+}
+
+export function newPixelAvatarId(seed: string): string {
+  return encodePixelAvatar(resolvePixelAvatar(seed))
 }

@@ -2,7 +2,7 @@ import { tool } from 'ai'
 import { z } from 'zod'
 
 import { getSessionBypass } from './auto-mode/store'
-import { BOT_AVATARS } from './bot-avatars'
+import { botAvatarSchema } from './bot-avatars'
 import { createBot } from './bots'
 import {
   getConversations,
@@ -180,7 +180,9 @@ export function createSessionTools(
         'Finish initial setup only after the person confirms your ongoing responsibilities. Include complete standing instructions. Answer or withdraw remaining setup questions first.',
       ),
     name: z.string().trim().min(1).max(120).optional().describe('Your new name, 1–120 characters.'),
-    avatar: z.enum(BOT_AVATARS).optional().describe('Your new face, by name.'),
+    avatar: botAvatarSchema
+      .optional()
+      .describe('Your new face, as a valid pixel avatar recipe or legacy catalog name.'),
     instructions: z
       .string()
       .trim()
@@ -220,7 +222,11 @@ export function createSessionTools(
 
   const createBotShape = {
     name: z.string().trim().min(1).max(120).describe('Its name, 1–120 characters.'),
-    avatar: z.enum(BOT_AVATARS).optional().describe('Its face, by name; one is picked otherwise.'),
+    avatar: botAvatarSchema
+      .optional()
+      .describe(
+        'Its face, as a valid pixel avatar recipe or legacy catalog name; one is generated otherwise.',
+      ),
     instructions: z
       .string()
       .trim()

@@ -1,7 +1,7 @@
 import { focusManager, QueryClient } from '@tanstack/react-query'
 
 import { isAccountGone, isSessionRejected, parseAtlasError } from '../../api/errors.ts'
-import { isPageVisible, subscribePageVisibility } from '../ngertiin-avatar/page-visibility.ts'
+import { isPageVisible, subscribePageVisibility } from '../pixel-avatar/page-visibility.ts'
 
 const TIMEOUT = /timeout|timed out/i
 

@@ -17,6 +17,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY apps/server/package.json ./package.json
 COPY apps/server/tsconfig.json ./tsconfig.json
 COPY apps/server/src ./src
+COPY packages/pixel-avatar /packages/pixel-avatar
+
 COPY apps/cli/install.sh /cli/install.sh
 COPY apps/server/scripts ./scripts
 COPY --chmod=0755 apps/server/bin/ngertiin-admin /usr/local/bin/ngertiin-admin

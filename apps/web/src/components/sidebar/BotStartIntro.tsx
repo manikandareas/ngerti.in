@@ -41,20 +41,16 @@ export function BotStartIntro({
       <Line index={0}>
         <div aria-hidden className="mb-7 flex h-[88px] items-end gap-3">
           <BotAvatarImage
-            looping={visible}
-            file="01-vermeer-girl.svg"
+            idle={visible}
+            file="18-american-gothic"
             className="size-[72px] object-contain"
           />
           <BotAvatarImage
-            looping={visible}
-            file="07-ada.svg"
+            idle={visible}
+            file="09-frida"
             className="mb-3 size-[80px] object-contain"
           />
-          <BotAvatarImage
-            looping={visible}
-            file="03-mona-lisa.svg"
-            className="size-[72px] object-contain"
-          />
+          <BotAvatarImage idle={visible} file="16-athena" className="size-[72px] object-contain" />
         </div>
       </Line>
       <Line index={1}>

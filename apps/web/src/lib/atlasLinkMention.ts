@@ -15,8 +15,7 @@ import { resolveMentionLabel } from './atlas-link-mention/resolveLabel.ts'
 import { trustedAvatarURL } from './avatarUrl'
 import { botAvatarFile, botAvatarName } from './botAvatars'
 import { isKubernetesClusterProvider } from './kubernetesClusterRoutes'
-import { createAvatar } from './ngertiin-avatar/config'
-import { renderAvatarSvg } from './ngertiin-avatar/render'
+import { renderPixelSvg, resolvePixelAvatar } from '../../../../packages/pixel-avatar/recipe'
 import { ATLAS_WEB_BASE_URL } from './webBaseUrl'
 
 import type { MentionTarget } from './atlas-link-mention/types.ts'
@@ -253,9 +252,7 @@ function chipIcon(target: MentionTarget): string {
     const src =
       photo ??
       `data:image/svg+xml,${encodeURIComponent(
-        renderAvatarSvg(createAvatar(botAvatarName(botAvatarFile(target.sessionId, avatar))), {
-          textureHref: '',
-        }),
+        renderPixelSvg(resolvePixelAvatar(botAvatarName(botAvatarFile(target.sessionId, avatar)))),
       )}`
 
     return `<img src="${src}" alt="" draggable="false" class="atlas-mention-icon atlas-mention-avatar${photo ? ' rounded-full' : ''}">`

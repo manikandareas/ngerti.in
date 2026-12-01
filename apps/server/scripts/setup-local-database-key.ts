@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { chmod, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-const envPath = resolve(import.meta.dir, '..', '.env.local')
+const envPath = resolve(import.meta.dir, '../../..', '.env')
 const keyName = 'DATABASE_CREDENTIAL_ENCRYPTION_KEY'
 const keyIdName = 'DATABASE_CREDENTIAL_ENCRYPTION_KEY_ID'
 const keyId = 'local-dev-v1'

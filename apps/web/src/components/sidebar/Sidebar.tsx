@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Archive, Columns3, Inbox, ChartNoAxesColumn, Plus, SquarePen } from 'lucide-react'
+import { Archive, Columns3, Inbox, ChartNoAxesColumn, Plus } from 'lucide-react'
 import { memo, useState } from 'react'
 
 import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
@@ -151,10 +151,6 @@ export const Sidebar = memo(function Sidebar({
     setSidebarMode(teamId, 1)
     selectFlat('team.agent')
   }
-  const createBot = () => {
-    setSidebarMode(teamId, 0)
-    selectFlat('team.agent')
-  }
   const bots = sidebarSections.find((section) => section.title === 'Channels')
   const tasks = sidebarSections.find((section) => section.title === 'Tasks')
   const projectSections = splitProjectRows(tasks?.items ?? [])
@@ -299,7 +295,7 @@ export const Sidebar = memo(function Sidebar({
             history={history}
             chatOf={(id) => agentSessions.find((chat) => chat.sessionId === id)}
           />
-          <div className="flex items-center gap-0.5 pr-2 pb-1">
+          <div className="flex items-center pl-2.5 pr-2 pb-2.5">
             <div className="min-w-0 flex-1">
               <SidebarTeamSwitcher
                 teamSegment={teamSegment}
@@ -311,15 +307,6 @@ export const Sidebar = memo(function Sidebar({
               />
             </div>
             {onSearch && <SidebarSearchButton onSearch={onSearch} />}
-            <button
-              type="button"
-              title={t('New Bot')}
-              aria-label={t('New Bot')}
-              onClick={createBot}
-              className="titlebar-no-drag flex size-8 shrink-0 items-center justify-center rounded-md text-tertiary hover:bg-state-hover hover:text-main"
-            >
-              <SquarePen className="size-4" strokeWidth={1.7} />
-            </button>
           </div>
           {teamView ? (
             <nav

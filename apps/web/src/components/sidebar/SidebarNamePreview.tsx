@@ -46,13 +46,15 @@ export function SidebarNamePreview({ name, user }: { name: string; user: UserInf
           <PanelLeft className="h-4 w-4 text-tertiary" strokeWidth={1.8} />
           <Search className="h-4 w-4 text-tertiary" strokeWidth={1.8} />
         </div>
-        <SidebarTeamSwitcher
-          loading={false}
-          teamSegment={{
-            label,
-            icon: <Avatar name={label} size={20} className="rounded-[5px] !shadow-none" />,
-          }}
-        />
+        <div className="px-2.5 pb-1.5">
+          <SidebarTeamSwitcher
+            loading={false}
+            teamSegment={{
+              label,
+              icon: <Avatar name={label} size={20} className="rounded-[5px] !shadow-none" />,
+            }}
+          />
+        </div>
         <div className="flex items-center px-2.5 pb-1">
           <SidebarSectionHeading
             section={{ title: 'Channels', items: [], nonCollapsible: true }}

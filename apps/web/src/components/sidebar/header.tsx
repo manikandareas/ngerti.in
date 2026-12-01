@@ -96,11 +96,9 @@ export function SidebarHeaderBar({
 /** Placeholder shown while the team segment is still loading; SkeletonReveal pulses it. */
 function SidebarTeamSwitcherSkeleton() {
   return (
-    <div className="px-2.5 pb-1.5">
-      <div className="h-9 flex items-center gap-2.5 px-2">
-        <div className="h-5 w-5 flex-shrink-0 rounded-md bg-state-selected" />
-        <div className="h-3.5 w-28 rounded bg-state-selected" />
-      </div>
+    <div className="h-9 flex items-center gap-2.5 px-2">
+      <div className="h-5 w-5 flex-shrink-0 rounded-md bg-state-selected" />
+      <div className="h-3.5 w-28 rounded bg-state-selected" />
     </div>
   )
 }

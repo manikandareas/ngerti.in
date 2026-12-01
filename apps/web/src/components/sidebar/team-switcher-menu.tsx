@@ -39,7 +39,7 @@ export function TeamSwitcherMenu({
   onCreateTeam,
 }: TeamSwitcherActions & { teamSegment: BreadcrumbSegment }) {
   return (
-    <div className="px-2.5 pb-1.5 titlebar-no-drag">
+    <div className="titlebar-no-drag">
       <Menu
         onOpenChange={(open) => {
           if (open) teamSegment.onExpand?.()

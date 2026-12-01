@@ -26,7 +26,11 @@ export function NoTeamSidebar({ loading, onCreateTeam, ...footer }: Props) {
       className="sidebar-surface flex flex-shrink-0 flex-col"
     >
       <div className="titlebar-drag desk-titlebar-row flex-shrink-0" />
-      <SidebarTeamSwitcher loading={loading} onCreateTeam={onCreateTeam} />
+      {loading && (
+        <div className="px-2.5 pb-1.5">
+          <SidebarTeamSwitcher loading={loading} onCreateTeam={onCreateTeam} />
+        </div>
+      )}
       <div className="flex-1" />
       <SidebarFooter connectorsOpen={false} onSelect={() => {}} {...footer} />
     </aside>

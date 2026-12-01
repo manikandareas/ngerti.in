@@ -3,9 +3,9 @@ import { config } from '@/config'
 export const AGENT_TRIGGER_QUEUE = 'atlas-agent-triggers'
 
 export function buildBullMQConnection() {
-  const { host, password, db } = config.redis
+  const { host, port, password, db } = config.redis
 
-  if (host) return { host, password, db }
+  if (host) return { host, port, password, db }
   // Mirror lib/redis.ts buildOptions() and fail loudly when Redis is enabled
   // but sentinels are missing, so the misconfiguration shows up at startup
   // instead of silently disabling cron triggers.

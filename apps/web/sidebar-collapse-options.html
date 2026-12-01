@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sidebar Collapse Options</title>
+<style>
+  :root {
+    --page: #0b0b0c;
+    --win: #131314;
+    --chrome: #161617;
+    --surface: #1b1b1d;
+    --surface-2: #222225;
+    --line: rgba(255, 255, 255, 0.07);
+    --line-2: rgba(255, 255, 255, 0.11);
+    --fg: #ececee;
+    --muted: #8b8b92;
+    --faint: #5c5c63;
+    --hover: rgba(255, 255, 255, 0.06);
+    --active: rgba(255, 255, 255, 0.1);
+    --accent: #a78bfa;
+    --rw-c: 64px;   /* collapsed rail */
+    --rw-e: 220px;  /* expanded rail */
+    --ease: cubic-bezier(.2, .8, .2, 1);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--fg);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 1320px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .intro { color: var(--muted); margin: 0 0 20px; max-width: 760px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 32px; position: sticky; top: 0; z-index: 50; padding: 10px 0; background: var(--page); }
+  .controls button {
+    background: var(--surface-2); color: var(--fg); border: 1px solid var(--line-2);
+    border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer;
+  }
+  .controls button:hover { background: #2a2a2e; }
+  section.opt { margin-bottom: 56px; }
+  .opt-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+  .opt-head .tag { font-size: 11px; font-weight: 600; color: #0b0b0c; background: var(--accent); border-radius: 5px; padding: 1px 6px; }
+  .opt-head h2 { font-size: 16px; margin: 0; }
+  .opt p.desc { color: var(--muted); margin: 0 0 14px; max-width: 820px; }
+  .opt ul.notes { color: var(--muted); margin: 10px 0 0; padding-left: 18px; font-size: 12px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 1000px) { .pair { grid-template-columns: 1fr; } }
+  .label-plat { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); margin-bottom: 8px; }
+
+  /* ---------- shells ---------- */
+  .shell { border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-2), 0 24px 60px rgba(0,0,0,.55); }
+  .browser-bar {
+    height: 36px; background: #0f0f10; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .browser-bar .dots { display: flex; gap: 6px; }
+  .browser-bar .dots i { width: 9px; height: 9px; border-radius: 50%; background: #2c2c30; display: block; }
+  .browser-bar .url { flex: 1; max-width: 340px; margin: 0 auto; height: 22px; border-radius: 6px; background: #1c1c1f; color: var(--faint); font-size: 11px; display: flex; align-items: center; justify-content: center; }
+
+  .frame { position: relative; height: 420px; background: var(--win); display: grid; overflow: hidden; }
+  .frame { --rw: var(--rw-c); }
+  .frame:not(.collapsed) { --rw: var(--rw-e); }
+
+  /* ---------- shared bits ---------- */
+  svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .lights { display: flex; gap: 8px; align-items: center; flex: none; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+  .logo { width: 24px; height: 24px; border-radius: 7px; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: #fff; background: linear-gradient(135deg, #8b5cf6, #6366f1); }
+  .ibtn {
+    width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none;
+    color: var(--muted); background: none; border: 0; cursor: pointer; padding: 0;
+  }
+  .ibtn:hover { background: var(--hover); color: var(--fg); }
+  .ibtn svg.i { width: 17px; height: 17px; }
+  .agent { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .ava { width: 22px; height: 22px; border-radius: 50%; flex: none; position: relative; background: radial-gradient(circle at 35% 30%, #c4b5fd, #7c3aed 70%); }
+  .ava::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px var(--bg-ava, var(--chrome)); }
+  .agent b { font-weight: 600; white-space: nowrap; }
+  .agent .sub { color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .search-pill {
+    display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 9px; border-radius: 8px;
+    background: var(--hover); color: var(--muted); font-size: 12px; white-space: nowrap; border: 1px solid var(--line);
+  }
+  .search-pill svg.i { width: 14px; height: 14px; }
+  .search-pill kbd { font: 11px/1 inherit; color: var(--faint); border: 1px solid var(--line-2); border-radius: 4px; padding: 2px 4px; margin-left: 6px; }
+  .sp { flex: 1; }
+  .vsep { width: 1px; height: 16px; background: var(--line-2); flex: none; }
+  .hsep { height: 1px; background: var(--line); margin: 6px 12px; flex: none; }
+
+  /* nav items: label collapses away */
+  .nav { display: flex; flex-direction: column; gap: 2px; padding: 0 10px; }
+  .item {
+    position: relative; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px;
+    border-radius: 9px; color: var(--muted); cursor: pointer; white-space: nowrap; border: 0; background: none; font: inherit; text-align: left;
+  }
+  .item:hover { background: var(--hover); color: var(--fg); }
+  .item.on { background: var(--active); color: var(--fg); }
+  .item .lbl { opacity: 1; transition: opacity .18s; overflow: hidden; }
+  .item .count { margin-left: auto; font-size: 11px; color: var(--faint); }
+  .collapsed .item .lbl, .collapsed .item .count { opacity: 0; pointer-events: none; }
+  .collapsed .item:hover::after {
+    content: attr(data-label); position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%);
+    background: #2b2b30; color: var(--fg); font-size: 12px; padding: 4px 8px; border-radius: 6px; z-index: 20;
+    box-shadow: 0 4px 16px rgba(0,0,0,.4); border: 1px solid var(--line-2); pointer-events: none;
+  }
+  .rail { width: var(--rw); transition: width .28s var(--ease); display: flex; flex-direction: column; min-height: 0; }
+  .recent { padding: 4px 10px 0; transition: opacity .18s; }
+  .recent .h { font-size: 11px; color: var(--faint); padding: 8px 12px 4px; white-space: nowrap; }
+  .recent .r { padding: 6px 12px; border-radius: 8px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .recent .r:hover { background: var(--hover); }
+  .collapsed .recent { opacity: 0; pointer-events: none; }
+  .me { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 0 10px 10px; border-radius: 9px; white-space: nowrap; }
+  .me .m { width: 24px; height: 24px; border-radius: 50%; background: #3b3b42; flex: none; display: grid; place-items: center; font-size: 11px; font-weight: 600; }
+  .me span { transition: opacity .18s; color: var(--muted); }
+  .collapsed .me span { opacity: 0; }
+
+  /* empty chat content */
+  .content { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .empty { flex: 1; display: grid; place-items: center; text-align: center; color: var(--muted); }
+  .empty .big { width: 44px; height: 44px; border-radius: 50%; margin: 0 auto 10px; background: radial-gradient(circle at 35% 30%, #c4b5fd, #7c3aed 70%); }
+  .empty b { display: block; color: var(--fg); font-size: 15px; margin-bottom: 2px; }
+  .composer { margin: 0 auto 16px; width: min(440px, calc(100% - 32px)); height: 44px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2); display: flex; align-items: center; padding: 0 8px 0 14px; color: var(--faint); }
+  .composer .send { margin-left: auto; width: 28px; height: 28px; border-radius: 8px; background: var(--fg); }
+
+  /* =============== A · Unified strip =============== */
+  .A { grid-template-columns: var(--rw) 1fr; grid-template-rows: 46px 1fr; transition: grid-template-columns .28s var(--ease); }
+  .A .tb { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; background: var(--chrome); border-bottom: 1px solid var(--line); }
+  .A .tb .lead { width: calc(var(--rw-c) - 16px); display: flex; align-items: center; flex: none; }
+  .A.web .tb .lead { width: auto; margin-right: 4px; }
+  .A .tb .crumb { color: var(--faint); }
+  .A .rail { width: auto; background: var(--chrome); border-right: 1px solid var(--line); padding-top: 10px; }
+  .A .content { background: var(--win); }
+
+  /* =============== B · Inset canvas =============== */
+  .B { grid-template-columns: var(--rw) 1fr; background: #0f0f10; transition: grid-template-columns .28s var(--ease); }
+  .B .rail { width: auto; padding-top: 12px; }
+  .B .rail-top { height: 34px; display: flex; align-items: center; padding: 0 0 0 22px; margin-bottom: 8px; gap: 8px; }
+  .B.desktop .rail-top { padding-left: 14px; }
+  .B .rail-top .ibtn { margin-left: auto; margin-right: 10px; }
+  .B.collapsed .rail-top .ibtn { display: none; }
+  .B.collapsed .nav .toggle-item { display: flex; }
+  .B .nav .toggle-item { display: none; }
+  .B .card { margin: 8px 8px 8px 0; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 10px 30px rgba(0,0,0,.35); display: flex; flex-direction: column; min-width: 0; overflow: hidden; --bg-ava: var(--surface); }
+  .B .tb { height: 46px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); }
+  .B .content { flex: 1; }
+  .B .composer { background: var(--surface-2); }
+
+  /* =============== C · Floating pill =============== */
+  .C { grid-template-columns: auto 1fr; grid-template-rows: 46px 1fr; }
+  .C .tb { grid-column: 1 / -1; position: relative; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; --bg-ava: var(--win); }
+  .C .tb .center { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 6px; border-radius: 999px; background: var(--hover); border: 1px solid var(--line); }
+  .C .tb .center .chev { color: var(--faint); }
+  .C .tb .center .chev svg.i { width: 14px; height: 14px; }
+  .C .rail {
+    margin: 2px 0 12px 10px; padding: 8px 0; border-radius: 16px; background: var(--surface);
+    border: 1px solid var(--line-2); box-shadow: 0 12px 32px rgba(0,0,0,.45);
+    width: calc(var(--rw) - 14px);
+  }
+  .C .nav { padding: 0 6px; }
+  .C .item { padding: 0 13px; }
+  .C .me { margin: 0 6px 0; padding: 8px 10px; }
+
+  /* =============== D · Zen (fully hidden + peek) =============== */
+  .D { grid-template-columns: var(--rw-e) 1fr; transition: grid-template-columns .28s var(--ease); }
+  .D.collapsed { grid-template-columns: 0 1fr; }
+  .D .lead-abs { position: absolute; left: 16px; top: 0; height: 46px; display: flex; align-items: center; z-index: 30; }
+  .D .rail { width: var(--rw-e); background: var(--chrome); border-right: 1px solid var(--line); padding-top: 52px; transition: transform .28s var(--ease), box-shadow .28s; z-index: 25; }
+  .D.collapsed .rail {
+    position: absolute; left: 8px; top: 52px; bottom: 8px; padding-top: 10px; border-radius: 12px;
+    border: 1px solid var(--line-2); transform: translateX(calc(-100% - 16px)); box-shadow: 0 20px 50px rgba(0,0,0,.6);
+  }
+  .D.collapsed .item .lbl, .D.collapsed .item .count, .D.collapsed .recent, .D.collapsed .me span { opacity: 1; pointer-events: auto; }
+  .D.collapsed .item:hover::after { content: none; }
+  .D .edge { display: none; }
+  .D.collapsed .edge { display: block; position: absolute; left: 0; top: 46px; bottom: 0; width: 14px; z-index: 24; }
+  .D.collapsed .edge:hover + .rail, .D.collapsed .rail:hover { transform: none; }
+  .D.collapsed .edge::after { content: ""; position: absolute; left: 4px; top: 50%; width: 3px; height: 40px; margin-top: -20px; border-radius: 2px; background: var(--line-2); }
+  .D .main { display: flex; flex-direction: column; min-width: 0; grid-column: 2; }
+  .D .tb { height: 46px; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 16px; --bg-ava: var(--win); }
+  .D.desktop .tb { padding-left: 16px; }
+  .D.desktop.collapsed .tb { padding-left: 90px; }
+  .D.web.collapsed .tb { padding-left: 48px; }
+  .D .tb .tools { display: flex; gap: 2px; }
+  .D:not(.collapsed) .tb .tools { display: none; }
+  .D .rail-toggle { position: absolute; top: 8px; left: calc(var(--rw-e) - 40px); z-index: 30; }
+  .D.collapsed .rail-toggle { display: none; }
+  .D .tb .agent .sub { display: none; }
+
+  /* =============== E · Seamless chrome (reference) =============== */
+  .E { grid-template-columns: var(--rw) 1fr; grid-template-rows: 50px 1fr; transition: grid-template-columns .28s var(--ease); background: var(--surface); --bg-ava: var(--surface); }
+  .E .tb { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding: 0 10px 0 16px; }
+  .E .tb .lead { margin-right: 22px; }
+  .E .tb .navbtns { display: flex; gap: 2px; margin-left: 10px; }
+  .E .tb .navbtns .ibtn:last-child { color: var(--faint); }
+  .E .tb .agent { margin-left: 10px; padding-left: 14px; border-left: 1px solid var(--line-2); transition: opacity .2s; }
+  .E .rail { width: auto; border-right: 1px solid var(--line); padding-top: 4px; margin-bottom: 0; }
+  .E .item { height: 44px; border-radius: 11px; }
+  .E .item.on { background: var(--surface-2); }
+  .E .item.on svg.i { stroke-width: 2; }
+  .E .item .dot { position: absolute; left: 30px; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 2px var(--surface-2); }
+  .E:not(.collapsed) .item .dot { left: 30px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 13h4l1.5 3h5L16 13h4"/><path d="M5.5 6.5 4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5l-1.5-6.5A2 2 0 0 0 16.6 5H7.4a2 2 0 0 0-1.9 1.5Z"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 4v16"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V5M9.5 13v1M14.5 13v1M2 13v2M22 13v2"/></symbol>
+  <symbol id="i-tasks" viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="6" rx="1.5"/><path d="m3.5 17 2 2 3.5-4M13 6h8M13 12h8M13 18h8"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></symbol>
+</svg>
+
+<div class="page">
+  <h1>Collapsed sidebar + header: design options</h1>
+  <p class="intro">Each option is shown for desktop (Tauri, native traffic lights) and web. Click the sidebar icon in any frame to expand or collapse it. Hover a collapsed rail icon to see its tooltip. Option D also peeks the sidebar when you hover the left edge.</p>
+  <div class="controls">
+    <button data-all="collapse">Collapse all</button>
+    <button data-all="expand">Expand all</button>
+  </div>
+  <div id="opts"></div>
+</div>
+
+<script>
+const ic = (n) => `<svg class="i"><use href="#i-${n}"/></svg>`;
+const lead = (p) => p === 'desktop' ? `<div class="lights"><i></i><i></i><i></i></div>` : `<div class="logo">n</div>`;
+const toggle = `<button class="ibtn" data-toggle title="Toggle sidebar">${ic('panel')}</button>`;
+const agent = (sub = true) => `<div class="agent"><span class="ava"></span><b>Bily</b>${sub ? '<span class="sub">· New chat</span>' : ''}</div>`;
+const search = `<div class="search-pill">${ic('search')}Search<kbd>⌘K</kbd></div>`;
+const NAV = [['search','Search'],['inbox','Inbox','4'],['board','Board'],['bot','Agents',null,true],['tasks','Tasks','12']];
+const nav = (extra = '') => `<div class="nav">${extra}${NAV.map(([i,l,c,on]) =>
+  `<div class="item${on?' on':''}" data-label="${l}">${ic(i)}<span class="lbl">${l}</span>${c?`<span class="count">${c}</span>`:''}</div>`
+).join('').replace('</div><div class="item" data-label="Inbox"', '</div><div class="hsep"></div><div class="item" data-label="Inbox"')}</div>`;
+const recent = `<div class="recent"><div class="h">Recent</div><div class="r">Deploy checklist review</div><div class="r">Weekly sync notes</div></div>`;
+const me = `<div class="sp"></div><div class="me"><span class="m">V</span><span>Vito</span></div>`;
+const content = `<main class="content"><div class="empty"><div><div class="big"></div><b>Bily</b>How can I help today?</div></div><div class="composer">Message Bily…<span class="send"></span></div></main>`;
+const toggleItem = `<div class="item toggle-item" data-label="Expand" data-toggle>${ic('panel')}<span class="lbl">Collapse</span></div>`;
+
+const OPTS = [
+  {
+    id: 'A', name: 'Unified title strip',
+    desc: 'The title bar runs the full width and the rail hangs beneath it. The sidebar toggle moves up next to the traffic lights (like Finder or Notes), so the collapsed rail holds only navigation. The agent identity and breadcrumb sit right after the toggle, so the header never jumps when the rail changes width.',
+    notes: ['Smallest change from the current layout. Mostly moves the toggle and gives the header a fixed lead column.', 'The lead column width equals the collapsed rail, so the toggle lines up with the rail icons below.'],
+    render: (p) => `
+      <header class="tb"><div class="lead">${lead(p)}</div>${toggle}<span class="vsep"></span>${agent()}<div class="sp"></div>${search}<button class="ibtn">${ic('more')}</button></header>
+      <aside class="rail">${nav()}${recent}${me}</aside>${content}`
+  },
+  {
+    id: 'B', name: 'Inset canvas',
+    desc: 'The window chrome and the rail share one dark backdrop, and the conversation sits on a raised, rounded card. The header lives inside the card, so collapsing the sidebar reads as the card sliding left rather than chrome changing shape. Traffic lights (or the logo on web) cap the rail.',
+    notes: ['Most "premium" look (Arc / Linear feel). Gives split panes a natural container.', 'Costs 8px of gutter on every side of the content.'],
+    render: (p) => `
+      <aside class="rail"><div class="rail-top">${lead(p)}${toggle}</div>${nav(toggleItem)}${recent}${me}</aside>
+      <section class="card"><header class="tb">${agent()}<div class="sp"></div>${search}<button class="ibtn">${ic('split')}</button><button class="ibtn">${ic('more')}</button></header>${content}</section>`
+  },
+  {
+    id: 'C', name: 'Floating pill rail',
+    desc: 'When collapsed, the rail becomes a detached floating pill and the header turns transparent. The agent name is centered as a switcher chip, the way macOS centers window titles. The window is mostly content, with navigation floating over the edge.',
+    notes: ['Strongest visual identity, and it looks lightest when collapsed.', 'The centered chip doubles as an agent switcher (chevron).'],
+    render: (p) => `
+      <header class="tb">${lead(p)}<div class="center">${agent(false)}<span class="chev">${ic('chev')}</span></div><div class="sp"></div><button class="ibtn">${ic('search')}</button><button class="ibtn">${ic('more')}</button></header>
+      <aside class="rail">${nav(toggleItem.replace('toggle-item',''))}<div class="hsep"></div>${recent}${me}</aside>${content}`
+  },
+  {
+    id: 'D', name: 'Zen: hide fully, peek on hover',
+    desc: 'Collapsing hides the sidebar completely, with no rail. The header keeps only the essentials next to the traffic lights: toggle, new chat and search. Hover the left edge and the full sidebar peeks in as a floating overlay, then hides again when you leave.',
+    notes: ['Maximum focus, best on small windows and laptops.', 'The peek replaces the need for an icon rail. Use a short open delay (~150ms) in production to avoid accidental triggers.'],
+    render: (p) => `
+      <div class="lead-abs">${lead(p)}</div>
+      <button class="ibtn rail-toggle" data-toggle>${ic('panel')}</button>
+      <div class="edge"></div>
+      <aside class="rail">${nav()}${recent}${me}</aside>
+      <div class="main"><header class="tb"><div class="tools">${toggle}<button class="ibtn">${ic('edit')}</button><button class="ibtn">${ic('search')}</button></div><span class="vsep tools"></span>${agent()}<div class="sp"></div><button class="ibtn">${ic('more')}</button></header>${content}</div>`
+  },
+  {
+    id: 'E', name: 'Seamless chrome (from your reference)',
+    desc: 'The title bar and the canvas share one surface with no bottom border. The window controls form one row: traffic lights → sidebar toggle → back/forward, then the active agent. The rail divider starts below the title bar, so the top-left corner stays clean. The active item gets a bigger filled tile, with an unread dot on the icon.',
+    notes: ['Closest to the reference. The back/forward arrows also fix "where am I" after jumping between agents.', 'Web drops the traffic lights, and the logo takes the same slot so the toggle and arrows keep their x-position.'],
+    render: (p) => `
+      <header class="tb"><div class="lead">${lead(p)}</div>${toggle}<div class="navbtns"><button class="ibtn">${ic('left')}</button><button class="ibtn">${ic('right')}</button></div>${agent()}<div class="sp"></div>${search}</header>
+      <aside class="rail">${nav().replace('data-label="Agents">', 'data-label="Agents"><span class="dot"></span>')}${recent}${me}</aside>${content}`
+  },
+];
+
+document.getElementById('opts').innerHTML = OPTS.map(o => `
+  <section class="opt">
+    <div class="opt-head"><span class="tag">${o.id}</span><h2>${o.name}</h2></div>
+    <p class="desc">${o.desc}</p>
+    <div class="pair">
+      ${['desktop','web'].map(p => `<div>
+        <div class="label-plat">${p === 'desktop' ? 'Desktop · macOS' : 'Web · browser'}</div>
+        <div class="shell">${p === 'web' ? '<div class="browser-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">app.ngertiin.com/agents/bily</span></div>' : ''}
+          <div class="frame ${o.id} ${p} collapsed">${o.render(p)}</div>
+        </div></div>`).join('')}
+    </div>
+    <ul class="notes">${o.notes.map(n => `<li>${n}</li>`).join('')}</ul>
+  </section>`).join('');
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-toggle]');
+  if (t) t.closest('.frame').classList.toggle('collapsed');
+  const all = e.target.closest('[data-all]');
+  if (all) document.querySelectorAll('.frame').forEach(f => f.classList.toggle('collapsed', all.dataset.all === 'collapse'));
+});
+</script>
+</body>
+</html>

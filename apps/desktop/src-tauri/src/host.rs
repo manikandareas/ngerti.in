@@ -67,6 +67,8 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
                     .await;
             });
         }
+        #[cfg(all(target_os = "macos", debug_assertions))]
+        report_development_launch(&home)?;
         app.handle().exit(0);
         return Ok(());
     }
@@ -238,6 +240,8 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     app.show()?;
     window.show()?;
     window.set_focus()?;
+    #[cfg(all(target_os = "macos", debug_assertions))]
+    report_development_launch(&home)?;
     log.event("desktop.started", json!({"framework": "tauri", "version": tauri::VERSION, "packaged": session.paths.packaged}));
     signals(app.handle());
     #[cfg(target_os = "macos")]
@@ -611,7 +615,49 @@ async fn download(app: &tauri::AppHandle, url: &url::Url) -> Result<()> {
     Ok(())
 }
 
+#[cfg(all(target_os = "macos", debug_assertions))]
+fn development_launch_receipt(home: &Path) -> Result<Option<PathBuf>> {
+    let Ok(id) = std::env::var("NGERTIIN_DESKTOP_LAUNCH_ID") else {
+        return Ok(None);
+    };
+    let id = uuid::Uuid::parse_str(&id)?;
+    Ok(Some(home.join(format!("development-launch-{id}.json"))))
+}
+
+#[cfg(all(target_os = "macos", debug_assertions))]
+fn report_development_launch(home: &Path) -> Result<()> {
+    if let Some(receipt) = development_launch_receipt(home)? {
+        write_private(&receipt, &json!({"pid": std::process::id()}))?;
+    }
+    Ok(())
+}
+
 fn signals(app: &tauri::AppHandle) {
+    // Launch Services starts the debug app outside the launcher's process group.
+    #[cfg(all(target_os = "macos", debug_assertions))]
+    if let Some(pid) = std::env::var("NGERTIIN_DESKTOP_LAUNCHER_PID")
+        .ok()
+        .and_then(|value| value.parse::<libc::pid_t>().ok())
+        .filter(|pid| *pid > 1)
+    {
+        let app = app.clone();
+        let receipt = development_launch_receipt(&app.state::<Host>().home).ok().flatten();
+        tauri::async_runtime::spawn(async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
+            loop {
+                interval.tick().await;
+                if unsafe { libc::kill(pid, 0) } == -1
+                    && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+                {
+                    if let Some(receipt) = receipt {
+                        let _ = tokio::fs::remove_file(receipt).await;
+                    }
+                    quit(&app);
+                    break;
+                }
+            }
+        });
+    }
     #[cfg(unix)]
     {
         let app = app.clone();

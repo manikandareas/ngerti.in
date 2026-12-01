@@ -1,6 +1,8 @@
-import { developmentExecutable } from "./dev-bundle";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { developmentLaunchTarget } from "./dev-bundle";
 import { prepareRuntime } from "./prepare-runtime";
-import { loadProfile } from "./profile";
+import { desktopHome, loadProfile, privateJson } from "./profile";
 import { verifyRendererResponse } from "./renderer-identity";
 import { cargo, native, toolchainEnv } from "./toolchain";
 
@@ -21,7 +23,7 @@ const renderer = await fetch(url, { redirect: "error", signal: AbortSignal.timeo
 );
 if (!renderer?.ok) {
   await renderer?.body?.cancel();
-  throw new Error(`Start the renderer with bun run dev:web-client (${url}).`);
+  throw new Error(`Start the renderer with bun run dev:web (${url}).`);
 }
 if (process.env.NGERTIIN_DESKTOP_LEGACY_RENDERER === "1") await renderer.body?.cancel();
 else await verifyRendererResponse(renderer, url);
@@ -44,21 +46,84 @@ try {
     });
     const compiled = await child.exited;
     if (compiled && !closing) throw new Error("The desktop build failed.");
-    const executable = closing ? undefined : await developmentExecutable();
-    if (!closing && executable) {
-      child = Bun.spawn([executable], {
+    const target = closing ? undefined : await developmentLaunchTarget();
+    if (!closing && target) {
+      const desktopEnv = {
+        NGERTIIN_DESKTOP_HOME: desktopHome(),
+        NGERTIIN_DESKTOP_VITE_URL: url,
+        NGERTIIN_DESKTOP_SESSION_NODE: Bun.which("node") ?? undefined,
+      };
+      const launchId = crypto.randomUUID();
+      const macEnv = {
+        ...Object.fromEntries(
+          ["HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "TERM", "SHELL"]
+            .map((key) => [key, process.env[key]]),
+        ),
+        PATH: toolchainEnv.PATH,
+        ...desktopEnv,
+        NGERTIIN_DESKTOP_LAUNCHER_PID: String(process.pid),
+        NGERTIIN_DESKTOP_LAUNCH_ID: launchId,
+      };
+      const mac = process.platform === "darwin";
+      const command = mac
+        ? [
+            "/usr/bin/open", "-n", "-a", target,
+            ...Object.entries(macEnv).flatMap(([key, value]) =>
+              value === undefined ? [] : ["--env", `${key}=${value}`],
+            ),
+          ]
+        : [target];
+      child = Bun.spawn(command, {
         cwd: native,
-        env: {
-          ...toolchainEnv,
-          NGERTIIN_DESKTOP_VITE_URL: url,
-          NGERTIIN_DESKTOP_SESSION_NODE: Bun.which("node") ?? undefined,
-        },
+        env: mac ? macEnv : { ...toolchainEnv, ...desktopEnv },
         stdin: "ignore",
         stdout: "inherit",
         stderr: "inherit",
       });
       console.log(`Opening account-authenticated Tauri client on port ${profile.uiPort}.`);
-      process.exitCode = await child.exited;
+      const exited = await child.exited;
+      process.exitCode = closing ? 0 : exited;
+      if (mac && !exited && !closing) {
+        const receipt = join(desktopEnv.NGERTIIN_DESKTOP_HOME, `development-launch-${launchId}.json`);
+        let pid: number | undefined;
+        try {
+          const deadline = Date.now() + 30_000;
+          while (!closing && Date.now() < deadline) {
+            try {
+              const record = privateJson<{ pid: number }>(receipt);
+              if (!Number.isSafeInteger(record.pid) || record.pid <= 1) {
+                throw new Error("The desktop application returned an invalid process ID.");
+              }
+              pid = record.pid;
+              break;
+            } catch (error) {
+              if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+            }
+            await Bun.sleep(100);
+          }
+          if (!closing && pid === undefined) {
+            throw new Error("The desktop application did not finish starting.");
+          }
+          while (!closing && pid !== undefined) {
+            try {
+              process.kill(pid, 0);
+            } catch (error) {
+              if ((error as NodeJS.ErrnoException).code === "ESRCH") break;
+              throw error;
+            }
+            await Bun.sleep(250);
+          }
+        } finally {
+          if (closing && pid !== undefined) {
+            try {
+              process.kill(pid, "SIGTERM");
+            } catch (error) {
+              if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+            }
+          }
+          await rm(receipt, { force: true });
+        }
+      }
     }
   }
 } finally {

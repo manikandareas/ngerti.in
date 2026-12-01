@@ -23,6 +23,22 @@ const staging = join(root, ".dev/tauri-stage");
 export const localRuntimeStage = join(staging, "local-runtime");
 export const localRuntimeResource = `${relative(native, localRuntimeStage)}/`;
 
+export async function buildLocalRuntimeHostScripts(directory: string) {
+  await run(
+    [process.execPath, "build", "electron/main/local-runtime/cli-host.ts", "--target=node", "--format=esm", "--outdir", directory, "--entry-naming", "host.mjs"],
+    desktopSource,
+  );
+  for (const [entry, output] of [
+    ["electron/main/local-session-reader.ts", "local-session-reader.mjs"],
+    ["electron/main/local-setup-worker.ts", "local-setup-worker.mjs"],
+  ]) {
+    await run(
+      [process.execPath, "build", entry, "--target=node", "--format=esm", "--outfile", join(directory, output)],
+      desktopSource,
+    );
+  }
+}
+
 // The same upstream assets prepared for local Electron and CLI hosts. Include
 // Node because Tauri does not provide an Electron binary that can run as Node.
 export async function prepareLocalRuntime() {
@@ -78,36 +94,7 @@ export async function prepareLocalRuntime() {
       recursive: true,
       verbatimSymlinks: true,
     });
-    await run(
-      [
-        process.execPath,
-        "build",
-        "electron/main/local-runtime/cli-host.ts",
-        "--target=node",
-        "--format=esm",
-        "--outdir",
-        prepared,
-        "--entry-naming",
-        "host.mjs",
-      ],
-      desktopSource,
-    );
-    await run(
-      [
-        process.execPath,
-        "build",
-        "electron/main/local-session-reader.ts",
-        "--target=node",
-        "--format=esm",
-        "--outfile",
-        join(prepared, "local-session-reader.mjs"),
-      ],
-      desktopSource,
-    );
-    await run(
-      [process.execPath, "build", "electron/main/local-setup-worker.ts", "--target=node", "--format=esm", "--outfile", join(prepared, "local-setup-worker.mjs")],
-      desktopSource,
-    );
+    await buildLocalRuntimeHostScripts(prepared);
     await cp(node, join(prepared, "node"));
     await cp(join(temporary, nodeDistribution, "LICENSE"), join(prepared, "node-LICENSE"));
     await cp(join(root, "apps/runtime/openab/LICENSE"), join(prepared, "openab-LICENSE"));

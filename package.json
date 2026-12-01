@@ -6,7 +6,7 @@
     "apps/desktop"
   ],
   "scripts": {
-    "dev": "bun scripts/guard-development.ts . bun --no-env-file scripts/development.ts",
+    "dev": "env -u PORT -u NGERTIIN_PRODUCT_WEB_PORT -u NGERTIIN_DESKTOP_HOME bun scripts/guard-development.ts . bun --no-env-file scripts/development.ts",
     "typecheck:server": "bun scripts/guard-development.ts apps/server pnpm run typecheck",
     "lint:server": "bun scripts/guard-development.ts apps/server pnpm run lint",
     "dev:api": "cd apps/server && NODE_ENV=development NGERTIIN_BIND_HOST=127.0.0.1 PORT=${PORT:-8332} bun run dev",

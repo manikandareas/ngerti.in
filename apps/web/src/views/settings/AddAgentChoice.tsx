@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Box, Laptop } from 'lucide-react'
+import { Box, Laptop, Monitor } from 'lucide-react'
 
 import { t } from '../../i18n'
 
@@ -51,18 +51,28 @@ export function AddAgentChoices({
   boxAvailable,
   footer,
   onCloud,
+  onLocal,
   onJoin,
   onCancel,
 }: {
   boxAvailable: boolean
   footer: HTMLElement | null
   onCloud: () => void
+  onLocal?: () => void
   /** Connect your own machine: shows a one-time join command. */
   onJoin: () => void
   onCancel: () => void
 }) {
   return (
     <div className="space-y-2">
+      {onLocal && (
+        <Choice
+          icon={<Monitor className="h-4 w-4" />}
+          title={t('This computer')}
+          description={t('Start the local runtime to connect this computer.')}
+          onClick={onLocal}
+        />
+      )}
       {boxAvailable && (
         <Choice
           icon={<Box className="h-4 w-4" />}

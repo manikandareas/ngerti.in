@@ -41,11 +41,13 @@ function runtimeStatus(runtime: RuntimeInstance) {
 export function RegisteredLocalRuntimes({
   teamId,
   onConnect,
+  showAddComputer = true,
   showActivity,
   onOpenConversation,
 }: {
   teamId?: string
   onConnect?: () => void
+  showAddComputer?: boolean
   showActivity?: boolean
   onOpenConversation?: (sessionId: string) => void
 }) {
@@ -153,15 +155,17 @@ export function RegisteredLocalRuntimes({
               {phase === 'running' ? t('Stop local runtime') : t('Start local runtime')}
             </Button>
           )}
-          <Button
-            size="sm"
-            onClick={() => {
-              onConnect?.()
-              openAddRuntime(teamId)
-            }}
-          >
-            {t('Add computer')}
-          </Button>
+          {showAddComputer && (
+            <Button
+              size="sm"
+              onClick={() => {
+                onConnect?.()
+                openAddRuntime(teamId)
+              }}
+            >
+              {t('Add computer')}
+            </Button>
+          )}
         </div>
       )}
       {showActivity && computer && registered.length > 0 && (

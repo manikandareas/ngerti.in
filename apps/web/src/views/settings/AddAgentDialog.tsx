@@ -3,17 +3,23 @@ import { X } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { api } from '../../api'
+import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { useAutoHeight } from '../../hooks/useAutoHeight'
+import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { useDialogPresence } from '../../hooks/useDialogPresence'
 import { RUNTIME_INSTANCES_CHANGED } from '../../hooks/useRuntimeInstances'
+import { useDesktopRuntimeStatus } from '../../hooks/useThisComputer'
 import { useTextSwap } from '../../hooks/useTextSwap'
 import { t } from '../../i18n'
+import { workspaceDesktopBridge } from '../../workspace-oauth'
 
 import { AddAgentChoices } from './AddAgentChoice'
 import { BoxAgentForm } from './BoxAgentStep'
 import { JoinDialog } from './JoinDialog'
+import { RegisteredLocalRuntimes } from './RegisteredLocalRuntimes'
 import { RuntimeLoginDialog } from './RuntimeLoginDialog'
+import { StepActions } from './StepActions'
 import { useAgentDevices } from './useAgentDevices'
 import { useInstaboxAccounts } from './useInstaboxAccounts'
 
@@ -21,10 +27,11 @@ import type { BoxJoin } from './joinCommand'
 import type { RuntimeInstance } from '../../types/runtime'
 import type { CSSProperties } from 'react'
 
-type Step = 'choose' | 'box'
+type Step = 'choose' | 'local' | 'box'
 
 const TITLE: Record<Step, string> = {
   choose: t('Add computer'),
+  local: t('This computer'),
   box: t('Rent a computer from Ngertiin'),
 }
 
@@ -45,6 +52,9 @@ export function AddAgentDialog({
   onBack?: () => void
 }) {
   const [step, setStep] = useState<Step>(onBoxCreated ? 'box' : 'choose')
+  const host = useDesktopRuntimeStatus(useCurrentUser()?.id)
+  const localAvailable =
+    Boolean(workspaceDesktopBridge()?.localRuntime) && host.data?.phase !== 'unavailable'
   const devices = useAgentDevices(() => 0, teamId, { teamId }).list
   const deploymentBoxes = devices?.boxAvailable === true
   const instaboxAccounts = useInstaboxAccounts(teamId)
@@ -59,7 +69,7 @@ export function AddAgentDialog({
   // the dialog's own transition.
   const [dir, setDir] = useState<number | null>(null)
   const go = (next: Step) => {
-    setDir(next === 'box' ? 1 : -1)
+    setDir(next === 'choose' ? -1 : 1)
     setStep(next)
   }
   const presence = useDialogPresence(onClose)
@@ -121,6 +131,7 @@ export function AddAgentDialog({
                       boxAvailable={boxAvailable}
                       footer={footer}
                       onCloud={() => go('box')}
+                      onLocal={localAvailable ? () => go('local') : undefined}
                       onJoin={() =>
                         void api
                           .boxJoinToken()
@@ -130,6 +141,19 @@ export function AddAgentDialog({
                       }
                       onCancel={() => presence.onOpenChange(false)}
                     />
+                  )}
+                  {step === 'local' && (
+                    <>
+                      <RegisteredLocalRuntimes teamId={teamId} showAddComputer={false} />
+                      <StepActions footer={footer} className="flex items-center justify-end gap-2">
+                        <Button size="sm" variant="ghost" onClick={() => go('choose')}>
+                          {t('Back')}
+                        </Button>
+                        <Button size="sm" onClick={() => presence.onOpenChange(false)}>
+                          {t('Done')}
+                        </Button>
+                      </StepActions>
+                    </>
                   )}
                   {step === 'box' && (
                     <BoxAgentForm

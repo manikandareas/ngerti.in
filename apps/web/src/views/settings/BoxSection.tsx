@@ -3,8 +3,9 @@ import { useEffect, useRef } from 'react'
 
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
+import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { RUNTIME_INSTANCES_CHANGED } from '../../hooks/useRuntimeInstances'
-import { useThisComputer } from '../../hooks/useThisComputer'
+import { useDesktopRuntimeStatus, useThisComputer } from '../../hooks/useThisComputer'
 import { useWorkspaceTab } from '../../hooks/useWorkspaceTab'
 import { t } from '../../i18n'
 import { isThisComputer } from '../../lib/agentName'
@@ -53,6 +54,7 @@ export function BoxSection({
   onSelect: (runtimeId: string) => void
 }) {
   const thisComputer = useThisComputer()
+  const registeredDeviceId = useDesktopRuntimeStatus(useCurrentUser()?.id, 'registration').data?.deviceId
   const previous = useRef<AgentDevice[]>([])
   const { isActive } = useWorkspaceTab()
   const {
@@ -62,8 +64,8 @@ export function BoxSection({
   } = useAgentDevices(
     // A restarting host comes back without the user acting.
     (next) => (boxRestarts.current().size ? BOX_METRICS_POLL_MS : boxPollMs(next.devices, false)),
-    // A list is the team's: one taken before a team change never settles the new team's Boxes.
-    teamId,
+    // Refresh an initially empty list when this desktop finishes registering.
+    `${teamId}:${registeredDeviceId ?? ''}`,
     {
       metrics: true,
       enabled: isActive,

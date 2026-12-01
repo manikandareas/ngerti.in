@@ -9,6 +9,7 @@ import {
   useAddedProjects,
 } from '../../lib/taskProjects'
 
+import { setSidebarMode } from './sidebarModeStore'
 import { NewChatButton } from './NewChatButton'
 import { AddProjectButton, RowButton } from './project-actions'
 import { withProjects } from './task-projects'
@@ -55,6 +56,7 @@ export function useProjectRows(
                 <RowButton
                   label={t('New task in {name}', { name: projectName(path) })}
                   onPress={() => {
+                    setSidebarMode(teamId, 1)
                     startNextTaskIn(teamId, path)
                     onSelect('team.agent')
                   }}

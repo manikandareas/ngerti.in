@@ -33,7 +33,7 @@ export function SidebarHistoryButtons({
   const [fullOpen, setFullOpen] = useState(false)
 
   return (
-    <div className="titlebar-no-drag flex items-center gap-1.5">
+    <div className="titlebar-no-drag flex items-center gap-0.5">
       <HistoryButton
         direction={-1}
         enabled={canGoBack}
@@ -103,7 +103,7 @@ function HistoryButton({
         }}
         disabled={!enabled}
         className={clsx(
-          'w-8 h-8 rounded-md flex items-center justify-center transition-colors',
+          'w-7 h-8 rounded-md flex items-center justify-center transition-colors',
           enabled
             ? 'text-secondary hover:text-main hover:bg-[var(--sidebar-overlay-hover)]'
             : 'text-tertiary/45 cursor-default',

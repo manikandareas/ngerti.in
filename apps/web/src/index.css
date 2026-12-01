@@ -1215,6 +1215,39 @@
     background-color: rgb(var(--color-appBg));
   }
 
+  :root {
+    --sidebar-rail-width: 64px;
+  }
+  html.web-shell {
+    --sidebar-rail-width: 56px;
+  }
+  html.web-shell .sidebar-rail-window-clearance {
+    display: none;
+  }
+  html.web-shell .sidebar-header-bar,
+  html.web-shell .sidebar-rail-toggle {
+    height: calc(44px + var(--sheet-inset));
+    padding-top: var(--sheet-inset);
+    padding-bottom: 0;
+  }
+  /* A narrow web window hides the sidebar and opens it as a drawer over the page. */
+  @media (max-width: 767px) {
+    html.web-shell .workspace-sidebar-spacer {
+      width: 0 !important;
+    }
+    html.web-shell .sidebar-surface[data-sidebar-collapsed='false'] {
+      max-width: calc(100vw - 24px);
+      box-shadow: 8px 0 24px rgba(0, 0, 0, 0.2);
+      background-color: rgb(var(--color-appBg));
+    }
+    html.web-shell .workspace-sidebar-backdrop {
+      display: block;
+    }
+    html.web-shell .workspace-sidebar-resize {
+      display: none;
+    }
+  }
+
   /* Dark mode stays opaque: the window's vibrancy blurs whatever sits behind
      it, so a light window there (a browser, say) bled through the 25% gap as a
      white glow that came and went with window order. */
@@ -2395,6 +2428,15 @@ html.light {
   border-radius: var(--sheet-radius);
   background-color: rgb(var(--color-surface-sheet));
   box-shadow: var(--sheet-shadow);
+}
+.workspace-flush .workspace-conversation-surface,
+.workspace-flush .sidebar-rail-toggle {
+  --sheet-inset: 0px;
+  --sheet-radius: 0px;
+  --sheet-shadow: none;
+}
+.workspace-flush [data-dock-open='true'] > .workspace-content-surface--trailing {
+  border-left: 1px solid rgba(var(--color-line-control), 0.6);
 }
 /*
  * The 44px title-bar row starts one sheet inset below the window edge, so the

@@ -56,7 +56,7 @@ export function SidebarHeaderBar({
   onSearch?: () => void
 }) {
   return (
-    <div className="titlebar-drag desk-titlebar-row flex-shrink-0 flex items-center justify-between px-3.5">
+    <div className="sidebar-header-bar titlebar-drag desk-titlebar-row flex-shrink-0 flex items-center justify-between pl-3.5 pr-2">
       {/* On macOS the leading padding clears the traffic lights; elsewhere
         (Windows/Linux) there are none, so the toggle sits flush left. */}
       <div className="titlebar-no-drag flex items-center titlebar-lead-pad">

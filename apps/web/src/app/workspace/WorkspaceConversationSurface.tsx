@@ -31,7 +31,7 @@ export function WorkspaceConversationSurface({
   const taskOpen = Boolean(taskSessionId) && !ws.mainPageOpen
 
   return (
-    <div className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
+    <div className="workspace-conversation-surface flex flex-1 min-h-0 min-w-0 overflow-hidden">
       <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
         <div
           className={clsx('min-h-0 min-w-0 flex-1', ws.mainPageTab ? 'hidden' : 'flex')}

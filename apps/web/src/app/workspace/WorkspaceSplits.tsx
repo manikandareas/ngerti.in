@@ -39,14 +39,35 @@ export function WorkspaceSplits({
   onLogout,
   ...props
 }: WorkspaceProps & { Pane: ComponentType<WorkspaceProps> }) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(
     () => readLocalStorage('ngertiin.sidebarCollapsed') === '1',
   )
-  const toggleSidebarCollapsed = useCallback(() => setSidebarCollapsed((value) => !value), [])
+  const [narrowWeb, setNarrowWeb] = useState(
+    () =>
+      document.documentElement.classList.contains('web-shell') &&
+      window.matchMedia('(max-width: 767px)').matches,
+  )
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const sidebarCollapsed = narrowWeb ? !drawerOpen : desktopSidebarCollapsed
+  const toggleSidebarCollapsed = useCallback(() => {
+    if (narrowWeb) setDrawerOpen((value) => !value)
+    else setDesktopSidebarCollapsed((value) => !value)
+  }, [narrowWeb])
 
   useEffect(() => {
-    writeLocalStorage('ngertiin.sidebarCollapsed', sidebarCollapsed ? '1' : '0')
-  }, [sidebarCollapsed])
+    if (!document.documentElement.classList.contains('web-shell')) return
+    const query = window.matchMedia('(max-width: 767px)')
+    const change = () => {
+      setNarrowWeb(query.matches)
+      setDrawerOpen(false)
+    }
+    query.addEventListener('change', change)
+    return () => query.removeEventListener('change', change)
+  }, [])
+
+  useEffect(() => {
+    writeLocalStorage('ngertiin.sidebarCollapsed', desktopSidebarCollapsed ? '1' : '0')
+  }, [desktopSidebarCollapsed])
 
   const [layout, setLayout] = useState<SplitLayout>({ id: 'primary' })
   const { placed, gliding, onPreview } = usePaneDropPreview(layout)
@@ -199,7 +220,12 @@ export function WorkspaceSplits({
   }, [onLogout, stores])
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden">
+    <div
+      className={clsx(
+        'flex h-full min-h-0 overflow-hidden',
+        narrowWeb && 'workspace-flush',
+      )}
+    >
       <div className="flex shrink-0">
         <SidebarSlotHost slot={sidebar} />
       </div>

@@ -21,7 +21,7 @@ import { useWorkspaceController } from './useWorkspaceController'
 import { useWorkspaceTabMigrations } from './useWorkspaceTabMigrations'
 import { WorkspaceBindDialogs } from './WorkspaceBindDialogs'
 import { WorkspaceConversationSurface } from './WorkspaceConversationSurface'
-import { useWorkspacePane } from './WorkspacePaneContext'
+import { CornerHistoryContext, useWorkspacePane } from './WorkspacePaneContext'
 import { WorkspaceSearch } from './WorkspaceSearch'
 import { WorkspaceSplits } from './WorkspaceSplits'
 
@@ -234,7 +234,9 @@ function WorkspacePane({ user, onLogout, onUserUpdated }: WorkspaceProps) {
         <div className="relative flex min-h-0 flex-1">
           {pane?.active ? <ActivePaneSidebar pane={pane} ws={ws} user={user} /> : null}
           <div className="flex-1 flex flex-col min-w-0">
-            <WorkspaceConversationSurface ws={ws} user={user} />
+            <CornerHistoryContext.Provider value={ws}>
+              <WorkspaceConversationSurface ws={ws} user={user} />
+            </CornerHistoryContext.Provider>
           </div>
         </div>
         <PortForwardBottomBar />

@@ -1,6 +1,9 @@
-import { SidebarToggleButton } from '../../components/Sidebar'
+import { useContext } from 'react'
 
-import { useWorkspacePane } from './WorkspacePaneContext'
+import { SidebarToggleButton } from '../../components/Sidebar'
+import { SidebarHistoryButtons } from '../../components/sidebar/history-buttons'
+
+import { CornerHistoryContext, useWorkspacePane } from './WorkspacePaneContext'
 
 /**
  * Class for the header that fills the window's top-left corner once the sidebar
@@ -8,17 +11,31 @@ import { useWorkspacePane } from './WorkspacePaneContext'
  */
 export const CORNER_TITLEBAR_CLASS = 'workspace-corner-titlebar'
 
-/** The sidebar's own toggle, shown at the start of whichever header took over its corner. */
+/** The sidebar's own toggle plus Back/Forward, shown at the start of whichever header took over its corner. */
 export function CornerSidebarToggle() {
   const pane = useWorkspacePane()
+  const ws = useContext(CornerHistoryContext)
 
   if (!pane?.cornerPane) return null
 
   return (
-    <SidebarToggleButton
-      collapsed
-      onClick={pane.toggleSidebarCollapsed}
-      className="mr-1 flex-shrink-0"
-    />
+    <div className="titlebar-no-drag mr-1 flex flex-shrink-0 items-center gap-1">
+      <SidebarToggleButton collapsed onClick={pane.toggleSidebarCollapsed} />
+      {ws && (
+        <SidebarHistoryButtons
+          canGoBack={ws.canGoBack}
+          canGoForward={ws.canGoForward}
+          onBack={() => ws.navigateHistory(-1)}
+          onForward={() => ws.navigateHistory(1)}
+          history={{
+            entries: ws.surfaceHistory,
+            index: ws.surfaceHistoryIndex,
+            onJump: ws.workspaceActions.goToSurface,
+          }}
+        />
+      )}
+      {/* Window controls end here; the page's own title (avatar, name) follows. */}
+      <span aria-hidden className="ml-1 h-4 w-px bg-line-control/60" />
+    </div>
   )
 }

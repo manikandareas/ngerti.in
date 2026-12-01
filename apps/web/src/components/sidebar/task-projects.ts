@@ -49,3 +49,22 @@ export function withProjects(
     ...nested,
   ]
 }
+
+/** Separate loose tasks from project trees without losing nested sub-tasks. */
+export function splitProjectRows(items: Item[]) {
+  const byKey = new Map(items.map((item) => [item.key, item]))
+  const isProjectTask = (item: Item) => {
+    const seen = new Set<string>()
+    let row: Item | undefined = item
+    while (row && !seen.has(row.key)) {
+      if (row.project) return row.key !== NO_PROJECT_KEY
+      seen.add(row.key)
+      row = row.parentKey ? byKey.get(row.parentKey) : undefined
+    }
+    return false
+  }
+  return {
+    tasks: items.filter((item) => item.key !== NO_PROJECT_KEY && !isProjectTask(item)),
+    projects: items.filter(isProjectTask),
+  }
+}

@@ -1,9 +1,12 @@
 import clsx from 'clsx'
+import { Archive, Columns3, Inbox, ChartNoAxesColumn, Plus, SquarePen } from 'lucide-react'
 import { memo, useState } from 'react'
 
 import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
+import { t } from '../../i18n'
 import { RenameConversationDialog } from '../agent/panel/ConversationTitleEditor'
 import { openBotChannel } from '../channels/botChannel'
+import { SidebarSearchButton } from '../session-search/SidebarSearchButton'
 import { SIDEBAR_PANEL_PADDING_CLASS } from '../SidebarNavItem'
 
 import { isChatSection, withChatSections, withSectionActions } from './chat-sections'
@@ -11,21 +14,24 @@ import { SidebarHeaderBar, SidebarTeamSwitcher } from './header'
 import { SidebarItemContextMenu } from './item-context-menu'
 import { SidebarBackControl, SidebarNavStack } from './nav-stack'
 import { SidebarIdentitySelector } from './parts'
+import { AddProjectButton, RowButton } from './project-actions'
 import { useRowConfirms } from './row-confirms'
 import { chatSectionActions, useProjectRows } from './section-actions'
 import { SidebarSectionList } from './sections-list'
 import { teamSections } from './sections-services'
+import { splitProjectRows } from './task-projects'
 import { SidebarFooter } from './SidebarFooter'
-import { SidebarTeamPages } from './SidebarTeamPages'
+import { setSidebarMode } from './sidebarModeStore'
 import { settingsBackTarget } from './types'
 import { useChatNavKeys } from './use-chat-nav-keys'
 import { useSidebarChrome } from './use-sidebar-chrome'
 import { useSidebarChats, useSidebarCrdSections } from './use-sidebar-data'
 import { useSidebarFavorites } from './use-sidebar-favorites'
+import { useInboxBadge } from './use-inbox-badge'
 import { useSidebarMode } from './useSidebarMode'
 import { sectionsFor, sidebarView } from './view'
 
-import type { ItemMenuRequest, SidebarProps } from './types'
+import type { ItemMenuRequest, Section, SidebarProps } from './types'
 
 export const Sidebar = memo(function Sidebar({
   scope,
@@ -73,8 +79,9 @@ export const Sidebar = memo(function Sidebar({
   const [renameTarget, setRenameTarget] = useState<{ sessionId: string; title: string } | null>(
     null,
   )
-  const [sidebarPage, changeSidebarPage] = useSidebarMode(scope.teamId, agentSessionId)
   const teamId = scope.teamId
+  const [sidebarPage] = useSidebarMode(teamId, agentSessionId)
+  const inboxCount = useInboxBadge(teamId)
   const chrome = useSidebarChrome({ teamId, collapsed })
   const { width, dragging, setDragging, peek, setPeek } = chrome
   const { agentSessions, chatItems, newChatActive, archiveChat, unlinkChat, archivingIds } =
@@ -123,7 +130,11 @@ export const Sidebar = memo(function Sidebar({
   const [itemMenu, setItemMenu] = useState<ItemMenuRequest | null>(null)
   const confirms = useRowConfirms(teamId, archiveChat)
   const projects = useProjectRows(teamId, onSelect, chrome.toggleGroup)
-  const openBot = (botId: string) => openBotChannel(teamId, botId, onSelect)
+  const openBot = (botId: string) => {
+    setSidebarMode(teamId, 0)
+    closeDrawer()
+    return openBotChannel(teamId, botId, onSelect)
+  }
   const renderSections = withChatSections(sections, openBot, projects.rows)
 
   if (dynamicNavigation && teamView && favoriteItems.length > 0) {
@@ -136,15 +147,68 @@ export const Sidebar = memo(function Sidebar({
     chatSectionActions(teamId, onSelect),
   )
 
+  const createTask = () => {
+    setSidebarMode(teamId, 1)
+    selectFlat('team.agent')
+  }
+  const createBot = () => {
+    setSidebarMode(teamId, 0)
+    selectFlat('team.agent')
+  }
+  const bots = sidebarSections.find((section) => section.title === 'Channels')
+  const tasks = sidebarSections.find((section) => section.title === 'Tasks')
+  const projectSections = splitProjectRows(tasks?.items ?? [])
+  const orderedBots = [...(bots?.items ?? [])].sort((a, b) => {
+    const pinned = Number(Boolean(favoriteMatch(b))) - Number(Boolean(favoriteMatch(a)))
+    return (
+      pinned ||
+      (favoriteMatch(a) && favoriteMatch(b)
+        ? (botPins?.order.indexOf(a.key) ?? -1) - (botPins?.order.indexOf(b.key) ?? -1)
+        : 0)
+    )
+  })
+  const flatSections: Section[] = [
+    {
+      items: [
+        { key: 'team.inbox', label: t('Inbox'), icon: Inbox, enabled: true, badge: inboxCount },
+        { key: 'team.board', label: t('Board'), icon: Columns3, enabled: true },
+        { key: 'team.home', label: t('Stats'), icon: ChartNoAxesColumn, enabled: true },
+      ],
+    },
+    ...(dynamicNavigation && favoriteItems.length
+      ? [{ title: 'Favorites', items: favoriteItems }]
+      : []),
+    { ...bots, title: 'Channels', items: orderedBots },
+    {
+      ...tasks,
+      title: 'Tasks',
+      action: (
+        <RowButton label={t('New task')} onPress={createTask}>
+          <Plus className="size-3.5" />
+        </RowButton>
+      ),
+      items: projectSections.tasks,
+    },
+    { items: [{ key: 'team.archived-chats', label: t('Archive'), icon: Archive, enabled: true }] },
+    {
+      title: 'Projects',
+      action: <AddProjectButton teamId={teamId} />,
+      items: projectSections.projects,
+      loading: tasks?.loading,
+    },
+  ]
+  const selectFlat = (key: string) => {
+    if (teamView && key.startsWith('agent-session:')) {
+      if (orderedBots.some((item) => item.key === key)) setSidebarMode(teamId, 0)
+      else setSidebarMode(teamId, 1)
+    }
+    projects.select(key)
+    closeDrawer()
+  }
   useChatNavKeys(
-    teamView
-      ? sidebarSections.filter(
-          (section) =>
-            sidebarPage !== 2 && section.title === (sidebarPage === 0 ? 'Channels' : 'Tasks'),
-        )
-      : sidebarSections,
+    teamView ? flatSections : sidebarSections,
     chrome.isGroupCollapsed,
-    onSelect,
+    selectFlat,
     chatNavKeysLive,
   )
   const listProps = {
@@ -160,18 +224,26 @@ export const Sidebar = memo(function Sidebar({
     toggleFavorite,
     botPins,
     onItemMenu: setItemMenu,
-    onSelect: projects.select,
+    onSelect: selectFlat,
     onOpenKey,
   }
   const showSidebar = !collapsed || peek
 
   useSuspendTitlebarDrag(collapsed && peek)
+  const closeDrawer = () => {
+    if (
+      !collapsed &&
+      document.documentElement.classList.contains('web-shell') &&
+      window.matchMedia('(max-width: 767px)').matches
+    )
+      onToggleCollapse?.()
+  }
 
   return (
     <>
       <div
         aria-hidden
-        className={clsx('flex-shrink-0', !dragging && 't-resize')}
+        className={clsx('workspace-sidebar-spacer flex-shrink-0', !dragging && 't-resize')}
         style={{ width: collapsed ? 0 : width }}
       />
       {collapsed && (
@@ -180,84 +252,107 @@ export const Sidebar = memo(function Sidebar({
           onMouseEnter={() => setPeek(true)}
         />
       )}
+      {!collapsed && (
+        <button
+          type="button"
+          className="workspace-sidebar-backdrop hidden fixed inset-0 z-30 bg-black/40"
+          aria-label={t('Hide sidebar')}
+          onClick={closeDrawer}
+        />
+      )}
       <aside
-        style={{
-          width,
-          transform: showSidebar ? 'translateX(0)' : 'translateX(-100%)',
-        }}
+        style={{ width, transform: showSidebar ? 'translateX(0)' : 'translateX(-100%)' }}
+        data-sidebar-collapsed={collapsed ? 'true' : 'false'}
+        data-focus-region={showSidebar ? 'sidebar' : undefined}
         onMouseEnter={collapsed ? () => setPeek(true) : undefined}
         // Only leaving past the trailing edge dismisses the peek.
         onMouseLeave={collapsed ? (event) => setPeek(event.clientX < width) : undefined}
-        data-focus-region={showSidebar ? 'sidebar' : undefined}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !event.defaultPrevented) closeDrawer()
+        }}
         className={clsx(
-          'sidebar-surface absolute left-0 top-0 bottom-0 z-40 flex flex-col',
+          'sidebar-surface absolute left-0 top-0 bottom-0 z-40 flex flex-col overflow-hidden',
           'transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          !dragging && 't-resize',
           showSidebar ? 'pointer-events-auto' : 'pointer-events-none',
           // Lift the panel off the content while it floats; docked it sits flush.
           collapsed && peek && 'is-floating shadow-2xl rounded-r-xl',
         )}
       >
-        {!collapsed && (
-          <div
-            onMouseDown={() => setDragging(true)}
-            className={clsx(
-              'absolute right-0 top-[55px] bottom-3 w-0.5 cursor-col-resize z-10',
-              dragging ? 'bg-action-primary/30' : 'hover:bg-state-hover',
-            )}
-          />
-        )}
-        <SidebarHeaderBar
-          stats={{ teamId: scope.teamId, active, agentSessionId, onSelect }}
-          collapsed={collapsed}
-          onToggleCollapse={onToggleCollapse}
-          canGoBack={canGoBack}
-          canGoForward={canGoForward}
-          onBack={onBack}
-          onForward={onForward}
-          history={history}
-          chatOf={(id) => agentSessions.find((chat) => chat.sessionId === id)}
-          onSearch={onSearch}
-        />
-        <SidebarTeamSwitcher
-          teamSegment={teamSegment}
-          loading={false}
-          onOpenComputers={onOpenComputers}
-          onOpenSettings={onOpenSettings}
-          onOpenMyPreferences={onOpenMyPreferences}
-          onCreateTeam={onCreateTeam}
-        />
-        {teamView ? (
-          <SidebarTeamPages
-            page={sidebarPage}
-            onPage={changeSidebarPage}
-            sections={sidebarSections}
-            listProps={listProps}
-            onScroll={chrome.handleNavScroll}
-          />
-        ) : (
-          <nav
-            onScroll={chrome.handleNavScroll}
-            className={clsx(
-              SIDEBAR_PANEL_PADDING_CLASS,
-              'flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin scrollbar-overlay',
-              'border-t border-transparent transition-colors duration-200 data-[scrolled]:border-line-control/60',
-            )}
-          >
-            <SidebarNavStack viewKey={view.key} level={view.level}>
-              {dynamicNavigation && !settingsBack && onSidebarBack && (
-                <SidebarBackControl hierarchy={hierarchy} onBack={() => onSidebarBack()} />
+        <>
+          {!collapsed && (
+            <div
+              onMouseDown={() => setDragging(true)}
+              className={clsx(
+                'workspace-sidebar-resize absolute right-0 top-[55px] bottom-3 w-0.5 cursor-col-resize z-10',
+                dragging ? 'bg-action-primary/30' : 'hover:bg-state-hover',
               )}
-              <SidebarSectionList {...listProps} sections={sidebarSections} />
-            </SidebarNavStack>
-          </nav>
-        )}
-        {dynamicNavigation &&
-          identitySegment &&
-          (scope.kind === 'aws-account' || scope.kind === 'gcp-project') && (
-            <div className="px-3.5 pt-2.5 pb-3.5 titlebar-no-drag border-t border-line-control/60">
-              <SidebarIdentitySelector scope={scope} segment={identitySegment} />
-            </div>
+            />
           )}
+          <SidebarHeaderBar
+            collapsed={collapsed}
+            onToggleCollapse={onToggleCollapse}
+            canGoBack={canGoBack}
+            canGoForward={canGoForward}
+            onBack={onBack}
+            onForward={onForward}
+            history={history}
+            chatOf={(id) => agentSessions.find((chat) => chat.sessionId === id)}
+          />
+          <div className="flex items-center gap-0.5 pr-2 pb-1">
+            <div className="min-w-0 flex-1">
+              <SidebarTeamSwitcher
+                teamSegment={teamSegment}
+                loading={false}
+                onOpenComputers={onOpenComputers}
+                onOpenSettings={onOpenSettings}
+                onOpenMyPreferences={onOpenMyPreferences}
+                onCreateTeam={onCreateTeam}
+              />
+            </div>
+            {onSearch && <SidebarSearchButton onSearch={onSearch} />}
+            <button
+              type="button"
+              title={t('New Bot')}
+              aria-label={t('New Bot')}
+              onClick={createBot}
+              className="titlebar-no-drag flex size-8 shrink-0 items-center justify-center rounded-md text-tertiary hover:bg-state-hover hover:text-main"
+            >
+              <SquarePen className="size-4" strokeWidth={1.7} />
+            </button>
+          </div>
+          {teamView ? (
+            <nav
+              onScroll={chrome.handleNavScroll}
+              className="workspace-flat-sidebar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 scrollbar-thin scrollbar-overlay"
+            >
+              <SidebarSectionList {...listProps} compactRows sections={flatSections} />
+            </nav>
+          ) : (
+            <nav
+              onScroll={chrome.handleNavScroll}
+              className={clsx(
+                SIDEBAR_PANEL_PADDING_CLASS,
+                'flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin scrollbar-overlay',
+                'border-t border-transparent transition-colors duration-200 data-[scrolled]:border-line-control/60',
+              )}
+            >
+              <SidebarNavStack viewKey={view.key} level={view.level}>
+                {dynamicNavigation && !settingsBack && onSidebarBack && (
+                  <SidebarBackControl hierarchy={hierarchy} onBack={() => onSidebarBack()} />
+                )}
+                <SidebarSectionList {...listProps} sections={sidebarSections} />
+              </SidebarNavStack>
+            </nav>
+          )}
+          {dynamicNavigation &&
+            identitySegment &&
+            (scope.kind === 'aws-account' || scope.kind === 'gcp-project') && (
+              <div className="px-3.5 pt-2.5 pb-3.5 titlebar-no-drag border-t border-line-control/60">
+                <SidebarIdentitySelector scope={scope} segment={identitySegment} />
+              </div>
+            )}
+        </>
         <SidebarFooter
           connectorsOpen={connectorsOpen}
           onSelect={onSelect}

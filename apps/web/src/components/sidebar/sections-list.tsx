@@ -13,6 +13,7 @@ import {
 import { Kbd } from '../ui/kbd'
 
 import { BotsDropZone } from './bot-drop'
+import { chatTime } from './chat-preview'
 import { BOTS_SECTION, sectionFolds } from './chat-sections'
 import { FavoriteToggle } from './favorite-toggle'
 import { FoldedStatus } from './folded-status'
@@ -30,6 +31,7 @@ import type { Scope } from '../../types'
 type SectionListProps = {
   botPins?: { order: string[]; place: (item: Item, before: Item | null) => void }
   sections: Section[]
+  compactRows?: boolean
   scope: Scope
   active: string
   teamView: boolean
@@ -53,6 +55,7 @@ function foldLabel(item: Item, folded: boolean): string {
 
 export function SidebarSectionList({
   sections,
+  compactRows = false,
   scope,
   active,
   teamView,
@@ -73,14 +76,20 @@ export function SidebarSectionList({
     <>
       {sections.map((section, idx) => (
         <BotsDropZone
-          key={idx}
+          key={section.title ?? idx}
           // A Task dropped on Bots becomes a Bot.
           enabled={section.title === BOTS_SECTION}
           teamId={scope.teamId}
           className={clsx(
             'transition-[margin-bottom] duration-200',
             section.separator && 'mt-2 border-t border-line-control/60 pt-2',
-            section.compact ? 'mb-0' : isGroupCollapsed(section) ? 'mb-1' : SIDEBAR_GROUP_GAP_CLASS,
+            compactRows
+              ? 'mb-2'
+              : section.compact
+                ? 'mb-0'
+                : isGroupCollapsed(section)
+                  ? 'mb-1'
+                  : SIDEBAR_GROUP_GAP_CLASS,
           )}
         >
           {(dropSlot) => (
@@ -130,8 +139,8 @@ export function SidebarSectionList({
                           const chatRow =
                             favoriteSessionId({ key: item.key, href: item.href }) !== null
                           // Bots read as a chat list (name over latest message); Tasks as on main.
-                          const twoLine = chatRow && !item.task
-                          const bot = twoLine || Boolean(item.botNested)
+                          const twoLine = !compactRows && chatRow && !item.task
+                          const bot = (chatRow && !item.task) || Boolean(item.botNested)
                           const favoriteToggle = canFavorite(item) ? (
                             <FavoriteToggle
                               pin={
@@ -193,6 +202,7 @@ export function SidebarSectionList({
                               <SidebarNavItem
                                 active={isActive}
                                 twoLine={twoLine}
+                                compact={compactRows}
                                 sharedBackground={Boolean(item.description)}
                                 disabled={!item.enabled}
                                 navigateOnRelease={Boolean(rowSessionId)}
@@ -216,6 +226,11 @@ export function SidebarSectionList({
                                 trailing={
                                   <>
                                     {item.trailing}
+                                    {compactRows && item.lastActiveAt && (
+                                      <span className="text-[11px] font-normal tabular-nums text-tertiary">
+                                        {item.time ?? chatTime(item.lastActiveAt)}
+                                      </span>
+                                    )}
                                     <FoldedStatus rows={hidden} />
                                   </>
                                 }
@@ -231,7 +246,17 @@ export function SidebarSectionList({
                                     </>
                                   ) : undefined
                                 }
-                                icon={leading ?? null}
+                                icon={
+                                  compactRows && leading && (item.bot || item.channel) ? (
+                                    <span className="flex size-5 shrink-0 items-center justify-center">
+                                      <span className="flex shrink-0 scale-[.58] items-center">
+                                        {leading}
+                                      </span>
+                                    </span>
+                                  ) : (
+                                    (leading ?? null)
+                                  )
+                                }
                                 revealDetail={Boolean(item.description)}
                               />
                               {item.project && item.actions && (

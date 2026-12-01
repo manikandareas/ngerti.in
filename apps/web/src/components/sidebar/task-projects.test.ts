@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { nestItems } from './nest-items.ts'
-import { withProjects } from './task-projects.ts'
+import { splitProjectRows, withProjects } from './task-projects.ts'
 
 import type { Item } from './types'
 
@@ -72,4 +72,16 @@ test('a project row knows whether it holds any task', () => {
     return {}
   })
   assert.deepEqual(empty, { 'project:/code/infra': false, 'project:/code/empty': true })
+})
+
+test('the unified sidebar keeps project descendants together and lists loose tasks once', () => {
+  const rows = withProjects(
+    [task('fix', '/code/infra'), task('thread', undefined, 'fix'), task('loose')],
+    ['/code/empty'],
+    () => ({}),
+  )
+  const { tasks, projects } = splitProjectRows(rows)
+
+  assert.deepEqual(shape(tasks), ['loose'])
+  assert.deepEqual(shape(projects), ['infra', '  fix', '    thread', 'empty'])
 })

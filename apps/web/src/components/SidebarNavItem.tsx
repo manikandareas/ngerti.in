@@ -54,6 +54,7 @@ type SidebarNavItemProps = {
   hoverActions?: ReactNode
   /** A chat-list row (Bots): name over its latest message, with the time. */
   twoLine?: boolean
+  compact?: boolean
   /** Comfortable chat rows: the newest message, one line under the label. */
   preview?: ReactNode
   /** Comfortable chat rows: when the chat was last active, at the label's right. */
@@ -102,6 +103,7 @@ export function SidebarNavItem({
   hoverActions,
   navigateOnRelease = false,
   twoLine = false,
+  compact = false,
   preview,
   time,
   animateLabel = false,
@@ -229,6 +231,7 @@ export function SidebarNavItem({
       }}
       className={clsx(
         SIDEBAR_ROW_CLASS,
+        compact && '!h-8 !text-[13.5px]',
         twoLine && '!h-[60px] !gap-3 !rounded-xl',
         'group group/row w-full min-w-0 flex items-center transition-colors outline-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0',
         !sharedBackground && 'focus-visible:bg-[var(--sidebar-overlay-focus)]',

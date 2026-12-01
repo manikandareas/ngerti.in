@@ -1,4 +1,5 @@
-import './workspace-client'
+import { usesWorkspaceClient } from './workspace-client'
+import { workspaceDesktopBridge } from './workspace-oauth'
 
 import { config } from '@fortawesome/fontawesome-svg-core'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -32,7 +33,10 @@ if (import.meta.env.DEV) {
   })
 }
 
-if (isMac) {
+// Browser chrome lives outside the document, unlike the native window overlay.
+if (usesWorkspaceClient && !workspaceDesktopBridge()) {
+  document.documentElement.classList.add('web-shell')
+} else if (isMac) {
   document.documentElement.classList.add('platform-darwin')
 } else if (navigator.userAgent.includes('Windows')) {
   document.documentElement.classList.add('platform-windows')

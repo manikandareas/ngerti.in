@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react'
 import { PRIMARY_PANE_ID } from '../../lib/chatSummaryPanel'
 
 import type { SidebarSlot } from './sidebarSlot'
+import type { WorkspaceController } from './useWorkspaceController'
 import type { WorkspaceState } from './store/workspaceState'
 import type { WorkspaceStore } from './store/workspaceStore'
 import type { Dispatch, SetStateAction } from 'react'
@@ -32,6 +33,9 @@ export type WorkspacePaneValue = {
 }
 
 export const WorkspacePaneContext = createContext<WorkspacePaneValue | null>(null)
+
+/** The pane's own controller, so the corner header can step that pane's history. */
+export const CornerHistoryContext = createContext<WorkspaceController | null>(null)
 
 export function useWorkspacePane() {
   return useContext(WorkspacePaneContext)

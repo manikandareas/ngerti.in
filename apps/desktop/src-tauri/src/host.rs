@@ -209,7 +209,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         builder = builder
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true)
-            .traffic_light_position(tauri::LogicalPosition::new(12., 24.));
+            .traffic_light_position(tauri::LogicalPosition::new(12., 32.));
     }
     if let (Some(x), Some(y)) = (geometry.x, geometry.y) {
         let visible = app.available_monitors()?.iter().any(|monitor| {

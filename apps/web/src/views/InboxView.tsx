@@ -11,6 +11,7 @@ import { DecisionCard } from './inbox/DecisionCard'
 import { openQuestion } from './inbox/inboxItems'
 import { selectInboxQuestion, useInboxSelection } from './inbox/inboxSelection'
 import { openListed } from './inbox/openListed'
+import { QuestionRail, SnoozedRail } from './inbox/QuestionRail'
 import { useChannelMentions } from './inbox/useChannelMentions'
 import { snoozeQuestion } from './inbox/dismissQuestion'
 import { replyInInbox } from './inbox/useInbox'
@@ -47,6 +48,7 @@ export function InboxView({
 }: Props) {
   const { isActive } = useWorkspaceTab()
   const all = useInboxQuestions(teamId, refreshKey)
+  const snoozed = useInboxQuestions(teamId, refreshKey, true)
   const selected = useInboxSelection(teamId)
   // An invite is only announced, never listed.
   const mentions = useChannelMentions(teamId)?.filter((mention) => !mention.invited) ?? []
@@ -115,41 +117,54 @@ export function InboxView({
   const caughtUp = all?.length === 0 && mentions.length === 0
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <ChannelMentions
-        mentions={mentions}
-        onOpen={(sessionId) =>
-          openListed(teamId, { sessionId, kind: 'channel' }, onOpenConversation)
-        }
-      />
-      {caughtUp && (
-        <EmptyState
-          icon={Inbox}
-          title={t("You're all caught up")}
-          description={t(
-            'When a Bot or task needs you to decide something, it shows up here. Answer it there and it leaves the Inbox.',
-          )}
-        />
+    <div className="flex min-h-0 flex-1 overflow-hidden">
+      {((rows?.length ?? 0) > 0 || (snoozed?.length ?? 0) > 0) && (
+        <aside className="w-[min(32%,280px)] min-w-[160px] shrink-0 overflow-y-auto border-r border-line-control/60 px-2.5 py-2">
+          <QuestionRail rows={rows ?? []} openId={openId} onSelect={move} />
+          <SnoozedRail
+            rows={snoozed ?? []}
+            onUnsnooze={(row) =>
+              void snoozeQuestion(teamId, row.conversation.sessionId, row.request.id, null)
+            }
+          />
+        </aside>
       )}
-      {open && (
-        <DecisionCard
-          key={open.request.id}
-          teamId={teamId}
-          conversation={open.conversation}
-          bot={open.bot}
-          request={open.request}
-          keys={isActive}
-          onAnswer={(reply) => answer(open, reply)}
-          onSnooze={(until) => {
-            // The snoozed question leaves the list, and its neighbour opens, as after an answer.
-            move(rows?.at(at + 1) ?? rows?.at(at - 1))
-            void snoozeQuestion(teamId, open.conversation.sessionId, open.request.id, until)
-          }}
-          onDismiss={(reason) => answer(open, { dismissed: true, reason: reason || undefined })}
-          onOpenSource={(source) => openListed(teamId, source, onOpenConversation)}
-          onOpenLink={onOpenLink}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+        <ChannelMentions
+          mentions={mentions}
+          onOpen={(sessionId) =>
+            openListed(teamId, { sessionId, kind: 'channel' }, onOpenConversation)
+          }
         />
-      )}
+        {caughtUp && (
+          <EmptyState
+            icon={Inbox}
+            title={t("You're all caught up")}
+            description={t(
+              'When a Bot or task needs you to decide something, it shows up here. Answer it there and it leaves the Inbox.',
+            )}
+          />
+        )}
+        {open && (
+          <DecisionCard
+            key={open.request.id}
+            teamId={teamId}
+            conversation={open.conversation}
+            bot={open.bot}
+            request={open.request}
+            keys={isActive}
+            onAnswer={(reply) => answer(open, reply)}
+            onSnooze={(until) => {
+              // The snoozed question leaves the list, and its neighbour opens, as after an answer.
+              move(rows?.at(at + 1) ?? rows?.at(at - 1))
+              void snoozeQuestion(teamId, open.conversation.sessionId, open.request.id, until)
+            }}
+            onDismiss={(reason) => answer(open, { dismissed: true, reason: reason || undefined })}
+            onOpenSource={(source) => openListed(teamId, source, onOpenConversation)}
+            onOpenLink={onOpenLink}
+          />
+        )}
+      </div>
     </div>
   )
 }

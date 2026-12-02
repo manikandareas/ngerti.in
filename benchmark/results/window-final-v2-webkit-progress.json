@@ -1,0 +1,54 @@
+{
+  "scope": "Production-built ChannelPane and Conversation with deterministic fixture bridge; not real server/provider or native Tauri.",
+  "label": "window-final-v2",
+  "engine": "webkit",
+  "artifactSha256": "96768d8e72c4057bddf38c77c75f4a68d3f1510e448bba2f24c428251f836159",
+  "status": "completed",
+  "startedAt": "2026-12-02T13:07:22.768Z",
+  "updatedAt": "2026-12-02T13:07:43.006Z",
+  "elapsedMs": 20238,
+  "targetMs": 20000,
+  "intervalMs": 1000,
+  "initial": {
+    "detailReads": 12,
+    "probes": 0,
+    "queries": 5,
+    "threadQueries": 5,
+    "inactiveThreadQueries": 4,
+    "nodes": 457,
+    "posts": 7
+  },
+  "samples": [
+    {
+      "detailReads": 25,
+      "probes": 0,
+      "queries": 4,
+      "threadQueries": 5,
+      "inactiveThreadQueries": 4,
+      "nodes": 458,
+      "posts": 7,
+      "at": "2026-12-02T13:07:28.681Z"
+    },
+    {
+      "detailReads": 38,
+      "probes": 0,
+      "queries": 4,
+      "threadQueries": 5,
+      "inactiveThreadQueries": 4,
+      "nodes": 458,
+      "posts": 7,
+      "at": "2026-12-02T13:07:35.680Z"
+    },
+    {
+      "detailReads": 51,
+      "probes": 0,
+      "queries": 4,
+      "threadQueries": 5,
+      "inactiveThreadQueries": 4,
+      "nodes": 458,
+      "posts": 7,
+      "at": "2026-12-02T13:07:43.005Z"
+    }
+  ],
+  "errors": []
+}

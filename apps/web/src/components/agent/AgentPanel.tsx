@@ -4,7 +4,9 @@
 // without threading a callback through every render layer. Null outside the
 // page variant (no side-pane slot -> no entry point).
 
-import { memo, useLayoutEffect, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+
+import { retainOpenedTabs } from './panel/sessionContinuity'
 
 import { SlashCommandsContext } from './panel/composerSlashCommands'
 import { HOME_TAB_ID } from './panel/model'
@@ -228,6 +230,32 @@ export const AgentPanel = memo(function AgentPanel({
   usePanelSessionBridge(acc15)
   const c: PanelViewCtx = { ...acc15, ...computePanelRenderState(acc15) }
   const { activeId, setActiveId } = c
+  const previousTabIds = useRef(new Set<string>())
+  useEffect(() => {
+    const current = new Set(c.tabs.map(tab => tab.sessionId))
+    for (const id of previousTabIds.current) {
+      if (current.has(id)) continue
+      c.lastSyncedRef.current.delete(id)
+      if (!c.credentialSyncTimersRef.current.has(id) && c.credentialSyncInFlightRef.current === 0) {
+        c.credentialAccessRef.current.delete(id)
+        c.lastCredentialSyncedRef.current.delete(id)
+        c.credentialSyncVersionsRef.current.delete(id)
+      }
+    }
+    previousTabIds.current = current
+  }, [c.tabs])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      c.setTabs(previous => {
+        const active = previous.find(tab => tab.id === activeId)
+        const retained = new Set(retainOpenedTabs(previous.filter(tab => tab !== active), c.uploadingTabsRef.current))
+        const next = previous.filter(tab => tab === active || retained.has(tab))
+        return next.length === previous.length ? previous : next
+      })
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [activeId, c.setTabs, c.uploadingTabsRef])
 
   // A seeded shortcut must switch to the blank composer before paint. Updating
   // state during render caused a second render while the sidebar width was

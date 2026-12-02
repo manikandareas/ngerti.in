@@ -15,6 +15,8 @@ export const queryKeys = {
   shareApprovals: (teamId: string) => [...queryKeys.team(teamId), 'share-approvals'] as const,
   channelMentions: (teamId: string) => [...queryKeys.team(teamId), 'channel-mentions'] as const,
   credentialOptions: (teamId: string) => [...queryKeys.team(teamId), 'credential-options'] as const,
+  taskWindow: (teamId: string, sessionId: string) =>
+    [...queryKeys.team(teamId), 'task-window', sessionId] as const,
   channel: (teamId: string, channelId: string) =>
     [...queryKeys.team(teamId), 'channel', channelId] as const,
   /** The computers in a team the viewer manages: they sign those computers' agents in. */

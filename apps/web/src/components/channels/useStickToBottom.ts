@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
+import { rememberedChatPosition, useChatScrollMemory } from '../agent/panel/chatScrollMemory'
 import { useComposerOverlay } from '../agent/panel/composerOverlay'
 import { AUTO_SCROLL_BOTTOM_THRESHOLD } from '../agent/panel/model'
 
@@ -24,8 +25,11 @@ import type { RefObject } from 'react'
 export function useStickToBottom(
   ref: RefObject<HTMLDivElement | null>,
   composer: HTMLElement | null,
+  positionKey: string,
+  ready: boolean,
 ) {
-  const stuck = useRef(true)
+  const stuck = useRef(!rememberedChatPosition(positionKey))
+  useChatScrollMemory(ref, positionKey, ready)
   const room = useComposerOverlay(composer)
 
   // The scroller's box shrinks by it, so a reader at the bottom stays there.

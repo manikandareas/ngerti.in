@@ -6,7 +6,12 @@ import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { t } from '../../../i18n'
 import { useChatSwitchShown } from '../../../lib/chatSwitchTiming'
 
+import { HistoryPages } from './HistoryPages'
+import { AssistantMessage } from './AssistantMessage'
+import { UserMessage } from './UserMessage'
+import { fromPersistedMessages } from './persistence'
 import { ChatColumn } from './ChatColumn'
+import { rememberedChatPosition, useChatScrollMemory } from './chatScrollMemory'
 import { useComposerOverlay } from './composerOverlay'
 import { FeedbackCommentDialog } from './conversationBanners'
 import { isOwnMessage } from './conversationFollow'
@@ -47,18 +52,22 @@ export function Conversation({
   onMessageFeedback,
 }: ConversationProps) {
   const ref = useRef<HTMLDivElement>(null)
-  const shouldFollowRef = useRef(true)
+  const currentUserId = useCurrentUser()?.id
+  const scrollKey = JSON.stringify([currentUserId, teamId, tab.sessionId])
+  const remembered = rememberedChatPosition(scrollKey)
+  const shouldFollowRef = useRef(!remembered)
+  useChatScrollMemory(ref, scrollKey, tab.messages.length > 0)
   const unseenNewContentRef = useRef(false)
   const autoScrollUntilRef = useRef(0)
   const userScrollIntentVersionRef = useRef(0)
-  const userLockedScrollRef = useRef(false)
+  const userLockedScrollRef = useRef(Boolean(remembered))
   const touchStartYRef = useRef<number | null>(null)
   // Assistant message awaiting the optional thumbs-down comment. The vote is
   // already recorded when this opens; the dialog only adds detail.
   const [feedbackCommentFor, setFeedbackCommentFor] = useState<string | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const lastMsg = tab.messages.findLast(isShownMessage)
-  const currentUserId = useCurrentUser()?.id
   const lastMsgIsOwn = isOwnMessage(lastMsg, currentUserId, tab.foreign)
   const jump = useJumpToLatest(tab.messages, lastMsg?.id)
   const room = useComposerOverlay(composer)
@@ -102,7 +111,7 @@ export function Conversation({
     lastStreamToken,
     localCommandToolToken,
     statusLabel: displayStatusLabel,
-    onLoadEarlier,
+    onLoadEarlier: tab.historyWindowFull ? undefined : onLoadEarlier,
     ref,
     shouldFollowRef,
     unseenNewContentRef,
@@ -168,6 +177,7 @@ export function Conversation({
         <ChatColumn sidebar={sidebar}>
           <ConversationMessageList
             tab={tab}
+            scrollRef={ref}
             teamId={teamId}
             currentUrl={currentUrl}
             lastMsg={lastMsg}
@@ -176,7 +186,7 @@ export function Conversation({
             sendingFeedback={sendingFeedback}
             hasEarlier={hasEarlier}
             captureEarlierAnchor={captureEarlierAnchor}
-            onLoadEarlier={onLoadEarlier}
+            onLoadEarlier={tab.historyWindowFull ? () => setHistoryOpen(true) : onLoadEarlier}
             onStop={onStop}
             onApprovePlan={onApprovePlan}
             onRejectPlan={onRejectPlan}
@@ -190,6 +200,41 @@ export function Conversation({
           />
         </ChatColumn>
       </div>
+      {historyOpen && (tab.historyBaseIndex ?? 0) > 0 && (
+        <HistoryPages
+          sessionId={tab.sessionId}
+          teamId={teamId}
+          before={tab.historyBaseIndex!}
+          onClose={() => setHistoryOpen(false)}
+        >
+          {(stored) => (
+            <div className="flex flex-col gap-4">
+              {fromPersistedMessages(stored).map((message) =>
+                message.role === 'user' ? (
+                  <UserMessage
+                    key={message.id}
+                    message={message}
+                    teamId={teamId}
+                    onOpenNgertiinLink={onOpenNgertiinLink}
+                  />
+                ) : (
+                  <AssistantMessage
+                    key={message.id}
+                    message={message}
+                    teamId={teamId}
+                    sessionId={tab.sessionId}
+                    provider={tab.agentRuntime}
+                    agentTitle={tab.title}
+                    streaming={false}
+                    now={0}
+                    onOpenNgertiinLink={onOpenNgertiinLink}
+                  />
+                ),
+              )}
+            </div>
+          )}
+        </HistoryPages>
+      )}
       <TurnRail messages={tab.messages} scrollRef={ref} onBeforeJump={lockScrollToHistory} />
       {jump.show && <JumpToLatestButton unseen={jump.unseen} onClick={scrollToBottom} />}
       {feedbackCommentFor && (

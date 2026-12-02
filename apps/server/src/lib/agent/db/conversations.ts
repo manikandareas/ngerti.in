@@ -196,7 +196,7 @@ export async function updateConversationCredentialAccess(
 export async function getConversationMessages(
   sessionId: string,
   userId: string,
-  options?: { tail?: number; beforeIndex?: number },
+  options?: { tail?: number; beforeIndex?: number; maxBytes?: number },
 ): Promise<AgentMessage[]> {
   const filter: Record<string, unknown> = { sessionId, userId }
 
@@ -205,12 +205,23 @@ export async function getConversationMessages(
   }
   if (options?.tail !== undefined) {
     // Last N of the (filtered) range: sort desc, limit, then restore order.
-    const docs = await agentMessages()
-      .find(filter)
-      .sort({ index: -1 })
-      .limit(options.tail)
-      .toArray()
+    const cursor = agentMessages().find(filter).sort({ index: -1 }).limit(options.tail)
+    if (!options.maxBytes) return (await cursor.toArray()).reverse()
 
+    const docs: AgentMessage[] = []
+    let bytes = 0
+    try {
+      for await (const doc of cursor.batchSize(32)) {
+        const size = Buffer.byteLength(JSON.stringify(doc))
+        // Keep an indivisible newest message accessible even if it exceeds the budget.
+        if (docs.length && bytes + size > options.maxBytes) break
+        docs.push(doc)
+        bytes += size
+        if (bytes >= options.maxBytes) break
+      }
+    } finally {
+      await cursor.close()
+    }
     return docs.reverse()
   }
 
@@ -248,6 +259,12 @@ export async function setMessageFeedback(args: {
         },
   )
 
+  if (result.matchedCount > 0) {
+    await agentConversations().updateOne(
+      { sessionId: args.sessionId, userId: args.ownerUserId },
+      { $set: { transcriptUpdatedAt: new Date() } },
+    )
+  }
   return result.matchedCount > 0
 }
 
@@ -284,7 +301,7 @@ export async function getConversationWithMessages(
   sessionId: string,
   viewerUserId: string,
   teamId?: string,
-  options?: { tail?: number },
+  options?: { tail?: number; maxBytes?: number },
 ): Promise<{ conversation: AgentConversation; messages: AgentMessage[] } | null> {
   const conversation = await getReadableConversation(sessionId, viewerUserId, teamId)
 
@@ -293,7 +310,10 @@ export async function getConversationWithMessages(
   const messages =
     options?.tail === 0
       ? []
-      : await getConversationMessages(sessionId, conversation.userId, { tail: options?.tail })
+      : await getConversationMessages(sessionId, conversation.userId, {
+          tail: options?.tail,
+          maxBytes: options?.maxBytes,
+        })
 
   return { conversation, messages }
 }

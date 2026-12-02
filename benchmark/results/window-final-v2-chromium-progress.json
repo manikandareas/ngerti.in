@@ -1,0 +1,79 @@
+{
+  "scope": "Production-built ChannelPane and Conversation with deterministic fixture bridge; not real server/provider or native Tauri.",
+  "label": "window-final-v2",
+  "engine": "chromium",
+  "artifactSha256": "96768d8e72c4057bddf38c77c75f4a68d3f1510e448bba2f24c428251f836159",
+  "status": "completed",
+  "startedAt": "2026-12-02T13:06:35.425Z",
+  "updatedAt": "2026-12-02T13:06:58.371Z",
+  "elapsedMs": 22946,
+  "targetMs": 20000,
+  "intervalMs": 1000,
+  "initial": {
+    "detailReads": 12,
+    "probes": 0,
+    "queries": 5,
+    "threadQueries": 5,
+    "inactiveThreadQueries": 4,
+    "nodes": 770,
+    "posts": 7,
+    "heapUsedBytes": 29074228,
+    "documents": 1,
+    "jsEventListeners": 482
+  },
+  "samples": [
+    {
+      "detailReads": 25,
+      "probes": 0,
+      "queries": 4,
+      "threadQueries": 5,
+      "inactiveThreadQueries": 4,
+      "nodes": 771,
+      "posts": 7,
+      "heapUsedBytes": 29220428,
+      "documents": 1,
+      "jsEventListeners": 482,
+      "at": "2026-12-02T13:06:40.362Z"
+    },
+    {
+      "detailReads": 38,
+      "probes": 0,
+      "queries": 4,
+      "threadQueries": 5,
+      "inactiveThreadQueries": 4,
+      "nodes": 771,
+      "posts": 7,
+      "heapUsedBytes": 29196120,
+      "documents": 1,
+      "jsEventListeners": 482,
+      "at": "2026-12-02T13:06:46.389Z"
+    },
+    {
+      "detailReads": 51,
+      "probes": 0,
+      "queries": 4,
+      "threadQueries": 5,
+      "inactiveThreadQueries": 4,
+      "nodes": 771,
+      "posts": 7,
+      "heapUsedBytes": 29280136,
+      "documents": 1,
+      "jsEventListeners": 482,
+      "at": "2026-12-02T13:06:52.387Z"
+    },
+    {
+      "detailReads": 64,
+      "probes": 0,
+      "queries": 4,
+      "threadQueries": 5,
+      "inactiveThreadQueries": 4,
+      "nodes": 771,
+      "posts": 7,
+      "heapUsedBytes": 29353316,
+      "documents": 1,
+      "jsEventListeners": 482,
+      "at": "2026-12-02T13:06:58.371Z"
+    }
+  ],
+  "errors": []
+}

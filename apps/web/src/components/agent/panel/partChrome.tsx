@@ -1,13 +1,13 @@
 import { Collapsible } from '@base-ui/react/collapsible'
 import clsx from 'clsx'
 import { ChevronRight } from 'lucide-react'
-import { useState } from 'react'
 
 import { useTextSwap } from '../../../hooks/useTextSwap'
 import { t } from '../../../i18n'
 import { AGENT_PROVIDER } from '../../../types/runtime'
 import { AgentAvatar } from '../AgentAvatar'
 
+import { useRowDisclosure } from './rowDisclosure'
 import { formatWorkDuration } from './streamText'
 
 import type { Part, ToolPart } from './parts'
@@ -92,7 +92,7 @@ export function CollapsedWorkView({
     ok: t('Done'),
     think: t('Thinking'),
   }[kind]
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useRowDisclosure<boolean>(`fold:${label ?? ''}:${messageIds[0] ?? toolCallIds[0] ?? ''}`, false)
 
   return (
     <div className="tt" data-chat-fold="" data-collapsed-activity={label === 'Activity' && !open ? '' : undefined}>

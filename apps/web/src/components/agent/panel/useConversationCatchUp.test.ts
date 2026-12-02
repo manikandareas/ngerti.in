@@ -47,6 +47,9 @@ mock.module('./persistence.ts', {
   namedExports: { fromPersistedMessages: () => [], transcriptSignature: () => '' },
 })
 mock.module('./toUiMessages.ts', { namedExports: { toUiMessages: () => [] } })
+mock.module('../../../lib/query/conversationWindow.ts', {
+  namedExports: { readTaskWindow: async () => null, forgetTaskWindow: () => {} },
+})
 const { useConversationCatchUp } = await import('./useConversationCatchUp.ts')
 
 const settle = () => new Promise((resolve) => setImmediate(resolve))

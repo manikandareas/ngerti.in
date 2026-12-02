@@ -1,0 +1,288 @@
+{
+  "scope": "Real Hono routes, authentication sessions, MongoDB; synthetic data in disposable database; no runtime or provider",
+  "count": 200,
+  "parameters": {
+    "version": 1,
+    "messageCount": 200,
+    "messageTextBytes": 4096,
+    "heavyMessageCount": 16,
+    "heavyMessageTextBytes": 262144,
+    "requestRounds": 8,
+    "serverWindowBudgetBytes": 2097152,
+    "activeHistoryBudgetBytes": 8388608,
+    "activeHistoryRowLimit": 1000,
+    "persistentPositionLimit": 100,
+    "soakDurationMs": 28800000,
+    "soakIntervalMs": 60000,
+    "soakMaxInactiveQueries": 5,
+    "soakMaxMountedDomNodes": 5000,
+    "soakMaxPostGcGrowthBytes": 67108864,
+    "soakMaxNativeHostRssKiB": 524288,
+    "soakMaxNativeWebContentRssKiB": 1048576
+  },
+  "repeated": [
+    {
+      "fullMs": 9.8,
+      "fullBytes": 843230,
+      "deltaMs": 11,
+      "deltaBytes": 8009
+    },
+    {
+      "fullMs": 10.9,
+      "fullBytes": 843230,
+      "deltaMs": 11.9,
+      "deltaBytes": 8009
+    },
+    {
+      "fullMs": 9.8,
+      "fullBytes": 843230,
+      "deltaMs": 11.1,
+      "deltaBytes": 8009
+    },
+    {
+      "fullMs": 8,
+      "fullBytes": 843230,
+      "deltaMs": 9.8,
+      "deltaBytes": 8009
+    },
+    {
+      "fullMs": 6.7,
+      "fullBytes": 843230,
+      "deltaMs": 11,
+      "deltaBytes": 8009
+    },
+    {
+      "fullMs": 7.5,
+      "fullBytes": 843230,
+      "deltaMs": 8.4,
+      "deltaBytes": 8009
+    },
+    {
+      "fullMs": 8.3,
+      "fullBytes": 843230,
+      "deltaMs": 8.1,
+      "deltaBytes": 8009
+    },
+    {
+      "fullMs": 7,
+      "fullBytes": 843230,
+      "deltaMs": 9.6,
+      "deltaBytes": 8009
+    }
+  ],
+  "timestamp": "2026-12-02T13:13:29.766Z",
+  "cases": [
+    {
+      "label": "baseline-full",
+      "status": 200,
+      "responseBytes": 843257,
+      "totalMs": 46.5,
+      "returnedMessages": 200,
+      "firstIndex": 0
+    },
+    {
+      "label": "cold-window",
+      "status": 200,
+      "responseBytes": 850284,
+      "totalMs": 14.4,
+      "returnedMessages": 200,
+      "reused": 0,
+      "firstIndex": 0
+    },
+    {
+      "label": "unchanged",
+      "status": 200,
+      "responseBytes": 8009,
+      "totalMs": 14.6,
+      "returnedMessages": 0,
+      "reused": 200,
+      "firstIndex": 200
+    },
+    {
+      "label": "repeated-full",
+      "status": 200,
+      "responseBytes": 843230,
+      "totalMs": 9.8,
+      "returnedMessages": 200,
+      "firstIndex": 0
+    },
+    {
+      "label": "repeated-delta",
+      "status": 200,
+      "responseBytes": 8009,
+      "totalMs": 11,
+      "returnedMessages": 0,
+      "reused": 200,
+      "firstIndex": 200
+    },
+    {
+      "label": "repeated-full",
+      "status": 200,
+      "responseBytes": 843230,
+      "totalMs": 10.9,
+      "returnedMessages": 200,
+      "firstIndex": 0
+    },
+    {
+      "label": "repeated-delta",
+      "status": 200,
+      "responseBytes": 8009,
+      "totalMs": 11.9,
+      "returnedMessages": 0,
+      "reused": 200,
+      "firstIndex": 200
+    },
+    {
+      "label": "repeated-full",
+      "status": 200,
+      "responseBytes": 843230,
+      "totalMs": 9.8,
+      "returnedMessages": 200,
+      "firstIndex": 0
+    },
+    {
+      "label": "repeated-delta",
+      "status": 200,
+      "responseBytes": 8009,
+      "totalMs": 11.1,
+      "returnedMessages": 0,
+      "reused": 200,
+      "firstIndex": 200
+    },
+    {
+      "label": "repeated-full",
+      "status": 200,
+      "responseBytes": 843230,
+      "totalMs": 8,
+      "returnedMessages": 200,
+      "firstIndex": 0
+    },
+    {
+      "label": "repeated-delta",
+      "status": 200,
+      "responseBytes": 8009,
+      "totalMs": 9.8,
+      "returnedMessages": 0,
+      "reused": 200,
+      "firstIndex": 200
+    },
+    {
+      "label": "repeated-full",
+      "status": 200,
+      "responseBytes": 843230,
+      "totalMs": 6.7,
+      "returnedMessages": 200,
+      "firstIndex": 0
+    },
+    {
+      "label": "repeated-delta",
+      "status": 200,
+      "responseBytes": 8009,
+      "totalMs": 11,
+      "returnedMessages": 0,
+      "reused": 200,
+      "firstIndex": 200
+    },
+    {
+      "label": "repeated-full",
+      "status": 200,
+      "responseBytes": 843230,
+      "totalMs": 7.5,
+      "returnedMessages": 200,
+      "firstIndex": 0
+    },
+    {
+      "label": "repeated-delta",
+      "status": 200,
+      "responseBytes": 8009,
+      "totalMs": 8.4,
+      "returnedMessages": 0,
+      "reused": 200,
+      "firstIndex": 200
+    },
+    {
+      "label": "repeated-full",
+      "status": 200,
+      "responseBytes": 843230,
+      "totalMs": 8.3,
+      "returnedMessages": 200,
+      "firstIndex": 0
+    },
+    {
+      "label": "repeated-delta",
+      "status": 200,
+      "responseBytes": 8009,
+      "totalMs": 8.1,
+      "returnedMessages": 0,
+      "reused": 200,
+      "firstIndex": 200
+    },
+    {
+      "label": "repeated-full",
+      "status": 200,
+      "responseBytes": 843230,
+      "totalMs": 7,
+      "returnedMessages": 200,
+      "firstIndex": 0
+    },
+    {
+      "label": "repeated-delta",
+      "status": 200,
+      "responseBytes": 8009,
+      "totalMs": 9.6,
+      "returnedMessages": 0,
+      "reused": 200,
+      "firstIndex": 200
+    },
+    {
+      "label": "append-and-shift",
+      "status": 200,
+      "responseBytes": 12218,
+      "totalMs": 21.9,
+      "returnedMessages": 1,
+      "reused": 199,
+      "firstIndex": 200
+    },
+    {
+      "label": "edit-middle",
+      "status": 200,
+      "responseBytes": 429373,
+      "totalMs": 16.7,
+      "returnedMessages": 101,
+      "reused": 99,
+      "firstIndex": 100
+    },
+    {
+      "label": "retraction",
+      "status": 200,
+      "responseBytes": 425164,
+      "totalMs": 10.1,
+      "returnedMessages": 100,
+      "reused": 100,
+      "firstIndex": 100
+    },
+    {
+      "label": "different-account",
+      "status": 404,
+      "responseBytes": 65,
+      "totalMs": 23.5
+    },
+    {
+      "label": "heavy-tail",
+      "status": 200,
+      "responseBytes": 1837074,
+      "totalMs": 19.9,
+      "returnedMessages": 7,
+      "reused": 0,
+      "firstIndex": 210
+    },
+    {
+      "label": "earlier-page",
+      "status": 200,
+      "responseBytes": 1835857,
+      "totalMs": 16,
+      "returnedMessages": 7,
+      "firstIndex": 203
+    }
+  ]
+}

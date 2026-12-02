@@ -1,12 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
-import { useAgentRuntimeStates } from '../../../lib/agentRuntimeStates'
+import { getRuntimeStates, subscribeRuntimeStates } from '../../../lib/agentRuntimeStates'
 
 import { AGENT_WIDTH_KEY, DEFAULT_WIDTH_VW, MAX_WIDTH_VW, MIN_WIDTH_VW } from './constants'
 import { HOME_TAB_ID } from './model'
 import { panelVisible } from './panelVisibility'
 import { useNewConversationRuntime } from './useNewConversationRuntime'
 
+import type { RuntimeExecution } from '../../../lib/runtimeExecution'
 import type { PanelCtx } from './ctx'
 import type { Tab } from './model'
 
@@ -80,7 +81,24 @@ export function usePanelBase(acc: Acc) {
   }, [widthVw])
 
   const [localTabs, setTabs] = useState<Tab[]>([])
-  const runtimeStates = useAgentRuntimeStates()
+  const readRelevantRuntimeStates = useMemo(() => {
+    let selected = new Map<string, RuntimeExecution>()
+    return () => {
+      const all = getRuntimeStates()
+      const next = new Map(selected)
+      let changed = false
+      for (const tab of localTabs) {
+        const state = all.get(tab.sessionId)
+        if (state === selected.get(tab.sessionId)) continue
+        if (state) next.set(tab.sessionId, state)
+        else next.delete(tab.sessionId)
+        changed = true
+      }
+      if (changed) selected = next
+      return selected
+    }
+  }, [localTabs])
+  const runtimeStates = useSyncExternalStore(subscribeRuntimeStates, readRelevantRuntimeStates, readRelevantRuntimeStates)
   const [withRuntime] = useState(() => new WeakMap<Tab, Tab>())
   const tabs = useMemo(
     () =>

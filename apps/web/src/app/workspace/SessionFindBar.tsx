@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { InputGroup, InputGroupInput } from '../../components/ui/input-group'
 import { useStableCallback } from '../../hooks/useStableCallback'
@@ -95,6 +95,11 @@ function FindBar({
   inputRef: RefObject<HTMLInputElement | null>
   onClose: () => void
 }) {
+  useLayoutEffect(() => {
+    const lists = rootRef.current?.querySelectorAll('[data-virtual-chat-rows]') ?? []
+    for (const list of lists) list.dispatchEvent(new CustomEvent('ngertiin:chat-find-mode', { detail: true }))
+    return () => { for (const list of lists) list.dispatchEvent(new CustomEvent('ngertiin:chat-find-mode', { detail: false })) }
+  }, [rootRef])
   const [query, setQuery] = useState('')
   const [result, setResult] = useState({ index: 0, count: 0, partial: false, folded: false })
 

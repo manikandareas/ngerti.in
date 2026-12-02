@@ -1,10 +1,11 @@
 import { CornerUpLeft, Pause } from 'lucide-react'
-import { Fragment, useCallback, useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import { t } from '../../i18n'
 import { renderAtlasMentionLink, renderMemberMentionLink } from '../agent/panel/messageInlineLinks'
 import { parseMessageMetadata } from '../agent/panel/messageMetadata'
 import { useAgentLinks } from '../agent/panel/useAgentLinks'
+import { VirtualRows } from '../agent/panel/virtualRows'
 import { ContextMenu } from '../ContextMenu'
 
 import { ChannelMessage } from './ChannelPost'
@@ -21,7 +22,7 @@ import type {
   AgentTimelineEvent,
   ChannelAgent,
 } from '../../api'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 
 /** Who posted: the sender's id, so consecutive posts from one sender form a run. */
 function senderOf(message: AgentPersistedMessage): string | undefined {
@@ -67,6 +68,7 @@ export function ChannelMessages({
   onReply,
   extraRows = [],
   fixes,
+  scrollRef,
 }: {
   botId?: string
   messages: AgentPersistedMessage[]
@@ -83,6 +85,7 @@ export function ChannelMessages({
   extraRows?: TimelineRow[]
   /** What the workspace lends to repair an agent that could not reply. */
   fixes?: ChannelFixes
+  scrollRef?: RefObject<HTMLDivElement | null>
 }) {
   const renderAgentLink = useAgentLinks(teamId, onOpenNgertiinLink)
 
@@ -193,9 +196,7 @@ export function ChannelMessages({
 
   return (
     <div className="chat-redesign-timeline flex flex-col gap-3">
-      {rows.map((row) => (
-        <Fragment key={row.key}>{row.node}</Fragment>
-      ))}
+      <VirtualRows scope={JSON.stringify([viewerId,teamId,channelId])} rows={rows} scrollRef={scrollRef} gap={12} estimate={300} />
       <Typing agents={agents} channelId={channelId} botId={botId} />
       {menu && onReply && (
         <ContextMenu

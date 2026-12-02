@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useWorkspaceTab } from '../../../hooks/useWorkspaceTab'
 
@@ -39,7 +39,11 @@ export function useConversationFollowEffects({
     setShowJumpToLatest(false)
   }
 
+  const previousTab = useRef(tab.id)
   useEffect(() => {
+    const sameTab = previousTab.current === tab.id
+    previousTab.current = tab.id
+    if (sameTab && userLockedScrollRef.current) return
     shouldFollowRef.current = true
     userLockedScrollRef.current = false
     unseenNewContentRef.current = false
@@ -61,8 +65,13 @@ export function useConversationFollowEffects({
   // Only your own send jumps to the bottom. A teammate's message, like a reply,
   // follows only a reader at the bottom. Keyed on the last message, not the count,
   // so an earlier page loading above is not new content.
+  const lastMessageId = useRef(lastMsg?.id)
   useEffect(
-    () => followLatestOrMarkUnseen(lastMsgIsOwn),
+    () => {
+      const ownNew = lastMessageId.current !== lastMsg?.id && lastMsgIsOwn
+      lastMessageId.current = lastMsg?.id
+      return followLatestOrMarkUnseen(ownNew)
+    },
     [followLatestOrMarkUnseen, lastMsg?.id, lastMsgIsOwn, lastStreamToken],
   )
 

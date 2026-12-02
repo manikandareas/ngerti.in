@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "messageCount": 200,
+  "messageTextBytes": 4096,
+  "heavyMessageCount": 16,
+  "heavyMessageTextBytes": 262144,
+  "requestRounds": 8,
+  "serverWindowBudgetBytes": 2097152,
+  "activeHistoryBudgetBytes": 8388608,
+  "activeHistoryRowLimit": 1000,
+  "persistentPositionLimit": 100,
+  "soakDurationMs": 28800000,
+  "soakIntervalMs": 60000,
+  "soakMaxInactiveQueries": 5,
+  "soakMaxMountedDomNodes": 5000,
+  "soakMaxPostGcGrowthBytes": 67108864,
+  "soakMaxNativeHostRssKiB": 524288,
+  "soakMaxNativeWebContentRssKiB": 1048576
+}

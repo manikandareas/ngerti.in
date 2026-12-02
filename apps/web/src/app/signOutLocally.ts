@@ -1,3 +1,4 @@
+import { clearChatPositions, resumeChatPositions } from '../components/agent/panel/chatScrollMemory'
 import { clearComposerDrafts } from '../components/agent/panel/composerDrafts'
 import { activeTeam, identifyUser, resetAnalytics, setActiveTeam, track } from '../lib/analytics'
 
@@ -20,10 +21,12 @@ export function signOutLocally(): (user: UserInfo) => void {
   const team = activeTeam()
 
   clearComposerDrafts()
+  clearChatPositions()
   track('logout')
   resetAnalytics()
 
   return (user) => {
+    resumeChatPositions()
     for (const [key, value] of kept) if (value !== null) writeLocalStorage(key, value)
     identifyUser(user)
     setActiveTeam(team)

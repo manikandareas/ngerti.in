@@ -1,0 +1,37 @@
+{
+  "scope": "Real Chromium production ChannelPane with authenticated Hono/Mongo reads; synthetic isolated provider/people; not full workspace",
+  "switches": [
+    {
+      "id": "bot-1",
+      "ms": 60
+    },
+    {
+      "id": "bot-0",
+      "ms": 35
+    },
+    {
+      "id": "bot-1",
+      "ms": 21
+    },
+    {
+      "id": "bot-0",
+      "ms": 28
+    }
+  ],
+  "requests": [
+    {
+      "path": "/agent/conversations/bot-0",
+      "status": 200
+    },
+    {
+      "path": "/agent/conversations/bot-1",
+      "status": 200
+    },
+    {
+      "path": "/agent/conversations/bot-0/messages",
+      "status": 200
+    }
+  ],
+  "errors": [],
+  "pagedHistory": true
+}

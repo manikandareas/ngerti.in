@@ -16,7 +16,10 @@ const known = new Map<string, boolean>()
  * or a conversation the agent panel itself reports, which is never a channel.
  */
 export function markChannel(sessionId: string, channel = true) {
+  known.delete(sessionId)
   known.set(sessionId, channel)
+  failures.delete(sessionId)
+  if (known.size > 512) known.delete(known.keys().next().value!)
 }
 
 function cached(teamId: string, sessionId: string): boolean | undefined {
@@ -51,14 +54,15 @@ export function useIsChannel(
       .agentGetConversation(sessionId, teamId, { tail: 1, messages: 'omit', runtimeState: 'omit' })
       .then(
         (detail) => {
-          known.set(sessionId, detail.kind === 'channel')
+          markChannel(sessionId, detail.kind === 'channel')
           if (live) setAttempt((n) => n + 1)
         },
         (err: unknown) => {
           const { tries, givenUp, delayMs } = afterFailedCheck(err, failures.get(sessionId) ?? 0)
 
           failures.set(sessionId, tries)
-          if (givenUp) known.set(sessionId, false)
+          if (failures.size > 512) failures.delete(failures.keys().next().value!)
+          if (givenUp) markChannel(sessionId, false)
           if (live) retry = window.setTimeout(() => setAttempt((n) => n + 1), delayMs)
         },
       )

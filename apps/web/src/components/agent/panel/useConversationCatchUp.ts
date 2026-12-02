@@ -1,6 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { forgetTaskWindow, readTaskWindow } from '../../../lib/query/conversationWindow.ts'
+import { historyWindowTooLarge } from '../../../lib/query/threadCache.ts'
+import { useEffect } from 'react'
 
 import { api } from '../../../api.ts'
+import { isConversationUnavailable } from '../../../api/errors.ts'
 import { getActiveDiagramId } from '../../../architecture/activeDiagram.ts'
 import { publishRuntimeStates } from '../../../lib/agentRuntimeStates.ts'
 import { trackError } from '../../../lib/analytics.ts'
@@ -37,24 +40,27 @@ type Acc = Pick<
   | 'kubeContextRef'
   | 'lastSyncedRef'
   | 'setTabs'
+  | 'setOpeningConversation'
   | 'stoppedRunIdsRef'
   | 'tabsRef'
   | 'teamId'
   | 'urlRef'
+  | 'uploadingTabsRef'
   | 'visible'
 >
 
 export function useConversationCatchUp(acc: Acc): void {
-  const revisions = useRef(new Map<string, string>())
   const {
     activeTab,
     kubeContextRef,
     lastSyncedRef,
     setTabs,
+    setOpeningConversation,
     stoppedRunIdsRef,
     tabsRef,
     teamId,
     urlRef,
+    uploadingTabsRef,
     visible,
   } = acc
 
@@ -189,23 +195,29 @@ export function useConversationCatchUp(acc: Acc): void {
           return
         }
         const revision = probe.transcriptUpdatedAt
-        const contentChanged = Boolean(revision && revisions.current.get(sessionId) !== revision)
-        const tail = wakeupTranscriptTail(
-          probe.messageCount,
-          current.historyBaseIndex,
-          current.messages.length,
-          CONVERSATION_TAIL_LIMIT,
-          contentChanged,
-        )
+        const contentChanged = Boolean(revision && current.historyRevision !== revision)
+        const retracted =
+          contentChanged &&
+          Boolean(current.agentRuntime) &&
+          !current.unsaved &&
+          !current.error &&
+          !current.queued?.length &&
+          !probe.activeRun &&
+          probe.messageCount < (current.historyBaseIndex ?? 0) + current.messages.length
+        const tail = retracted
+          ? Math.max(1, Math.min(CONVERSATION_TAIL_LIMIT, probe.messageCount))
+          : wakeupTranscriptTail(
+              probe.messageCount,
+              current.historyBaseIndex,
+              current.messages.length,
+              CONVERSATION_TAIL_LIMIT,
+              contentChanged,
+            )
 
         if (tail === 0) return
         const fetched = await fetchWakeupTranscriptTail(
           () => tabsRef.current.find((tab) => tab.sessionId === sessionId),
-          (requestedTail) =>
-            api.agentGetConversation(sessionId, teamId, {
-              tail: requestedTail,
-              runtimeState: 'omit',
-            }),
+          (requestedTail) => readTaskWindow(sessionId, teamId, requestedTail),
           tail,
           CONVERSATION_TAIL_LIMIT,
         )
@@ -215,16 +227,27 @@ export function useConversationCatchUp(acc: Acc): void {
         const serverTail = fromPersistedMessages(detail.messages)
         const currentBase = latest.historyBaseIndex ?? 0
         const serverBase = detail.messagesFirstIndex ?? 0
-        const retainedPrefixCount = Math.max(0, serverBase - currentBase)
+        const retainedPrefixCount = retracted ? 0 : Math.max(0, serverBase - currentBase)
         const messages =
           retainedPrefixCount > 0 && latest.messages.length >= retainedPrefixCount
             ? [...latest.messages.slice(0, retainedPrefixCount), ...serverTail]
             : serverTail
+        // Only discard history once the server-owned tail is durable. Never trim a live,
+        // unsaved or failed local run; earlier rows remain accessible through the server cursor.
+        const compact =
+          Boolean(latest.agentRuntime) &&
+          !latest.unsaved &&
+          !latest.error &&
+          !latest.queued?.length &&
+          !detail.activeRun &&
+          serverBase + serverTail.length === detail.messageCount &&
+          detail.messageCount >= currentBase + latest.messages.length &&
+          historyWindowTooLarge(messages)
         const next = {
           ...latest,
-          messages,
+          messages: compact ? serverTail : messages,
           historyBaseIndex:
-            retainedPrefixCount > 0 && latest.messages.length >= retainedPrefixCount
+            !compact && retainedPrefixCount > 0 && latest.messages.length >= retainedPrefixCount
               ? currentBase
               : serverBase,
         }
@@ -233,18 +256,35 @@ export function useConversationCatchUp(acc: Acc): void {
           tabs.map((tab) => {
             if (tab.sessionId !== sessionId || tab.streaming || tab.messages !== latest.messages)
               return tab
-            if (detail.transcriptUpdatedAt)
-              revisions.current.set(sessionId, detail.transcriptUpdatedAt)
-            lastSyncedRef.current.set(sessionId, transcriptSignature(next))
+            if (!tab.agentRuntime && !tab.slackThread)
+              lastSyncedRef.current.set(sessionId, transcriptSignature(next))
 
-            return adoptStoredTranscript(tab, {
-              messages: next.messages,
-              historyBaseIndex: next.historyBaseIndex,
-            })
+            return {
+              ...adoptStoredTranscript(tab, {
+                messages: next.messages,
+                historyBaseIndex: next.historyBaseIndex,
+              }),
+              historyRevision: detail.transcriptUpdatedAt,
+              ...(compact || retracted ? { historyWindowFull: false } : {}),
+            }
           }),
         )
-      } catch {
-        // The next poll retries.
+      } catch (error) {
+        const current = tabsRef.current.find((tab) => tab.sessionId === sessionId)
+        if (
+          !state.stopped &&
+          isConversationUnavailable(error) &&
+          current &&
+          !current.streaming &&
+          !current.unsaved &&
+          !current.queued?.length &&
+          !uploadingTabsRef.current.has(current.id)
+        ) {
+          forgetTaskWindow(sessionId, teamId)
+          setOpeningConversation({ sessionId, title: '', unavailable: true })
+          setTabs((tabs) => tabs.filter((tab) => tab.sessionId !== sessionId))
+        }
+        // Transient failures retry on the next poll.
       } finally {
         polling.delete(sessionId)
       }
@@ -271,10 +311,12 @@ export function useConversationCatchUp(acc: Acc): void {
     kubeContextRef,
     lastSyncedRef,
     setTabs,
+    setOpeningConversation,
     stoppedRunIdsRef,
     tabsRef,
     teamId,
     urlRef,
+    uploadingTabsRef,
     visible,
   ])
 }

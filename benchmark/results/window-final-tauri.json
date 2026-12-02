@@ -1,0 +1,353 @@
+{
+  "scope": "Actual debug Tauri WKWebView, standalone fixture renderer, isolated disposable profile; RSS candidates are observed new WebContent processes, not proven attribution.",
+  "parameters": {
+    "version": 1,
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "threads": 12,
+    "messagesPerChannel": 200,
+    "taskMessages": 600,
+    "roundTrips": 8,
+    "scrollFrames": 60,
+    "streamUpdates": 20,
+    "fixtureLatencyMs": 60,
+    "settleMs": 150,
+    "idleMs": 1200,
+    "warmCacheTargetMs": 100,
+    "warmThreadLimit": 5,
+    "warmPayloadBudgetBytes": 12582912
+  },
+  "soakWaves": 0,
+  "soakDurationMs": 0,
+  "soakIntervalMs": 60000,
+  "artifactSha256": "8fc26bfcaa0bc5fe40b9d59288eb5837da31692106a47edd6ab98096e63707a6",
+  "commit": "afa5aa7a46156a4d01218db892b2e5eb173d71ac",
+  "processSamples": [
+    {
+      "at": "2026-12-02T13:02:13.521Z",
+      "hostRssKiB": 70016,
+      "newWebContentProcesses": [
+        {
+          "pid": 8925,
+          "rssKiB": 122944
+        }
+      ],
+      "ui": {
+        "detailReads": 1,
+        "probes": 0,
+        "queries": 1,
+        "nodes": 458,
+        "posts": 7
+      }
+    },
+    {
+      "at": "2026-12-02T13:02:19.162Z",
+      "hostRssKiB": 37936,
+      "newWebContentProcesses": [
+        {
+          "pid": 8925,
+          "rssKiB": 214496
+        }
+      ],
+      "ui": {
+        "detailReads": 2,
+        "probes": 0,
+        "queries": 2,
+        "nodes": 458,
+        "posts": 7
+      }
+    },
+    {
+      "at": "2026-12-02T13:02:26.521Z",
+      "hostRssKiB": 37632,
+      "newWebContentProcesses": [
+        {
+          "pid": 8925,
+          "rssKiB": 184160
+        }
+      ],
+      "ui": {
+        "detailReads": 12,
+        "probes": 0,
+        "queries": 6,
+        "nodes": 458,
+        "posts": 7
+      }
+    },
+    {
+      "at": "2026-12-02T13:02:28.148Z",
+      "hostRssKiB": 34944,
+      "newWebContentProcesses": [
+        {
+          "pid": 8925,
+          "rssKiB": 264304
+        }
+      ],
+      "ui": {
+        "detailReads": 12,
+        "probes": 0,
+        "queries": 5,
+        "nodes": 1151,
+        "posts": 8
+      }
+    },
+    {
+      "at": "2026-12-02T13:02:33.184Z",
+      "hostRssKiB": 39760,
+      "newWebContentProcesses": [
+        {
+          "pid": 8925,
+          "rssKiB": 221664
+        }
+      ],
+      "ui": {
+        "detailReads": 12,
+        "probes": 0,
+        "queries": 5,
+        "nodes": 458,
+        "posts": 7
+      }
+    }
+  ],
+  "data": {
+    "soak": [],
+    "cold": [
+      178,
+      167,
+      137,
+      136,
+      138,
+      143,
+      156,
+      166,
+      134,
+      162,
+      136
+    ],
+    "warm": [
+      142,
+      116,
+      83,
+      100,
+      117,
+      97,
+      102,
+      115,
+      82,
+      94,
+      135,
+      86,
+      89,
+      141,
+      84,
+      99
+    ],
+    "botScroll": {
+      "frames": [
+        1,
+        78,
+        53,
+        58.00000000000091,
+        58.99999999999909,
+        54,
+        46,
+        48,
+        37,
+        43,
+        41,
+        39,
+        35,
+        35.99999999999909,
+        35,
+        38.00000000000091,
+        40,
+        41.00000000000182,
+        34.99999999999818,
+        36,
+        33,
+        36,
+        42,
+        38,
+        41,
+        36,
+        39,
+        35,
+        32,
+        41,
+        37,
+        34,
+        36,
+        36,
+        31,
+        45,
+        34,
+        35,
+        35,
+        34,
+        33,
+        31,
+        35,
+        28,
+        30,
+        32,
+        31,
+        29,
+        32,
+        33,
+        34,
+        40.00000000000182,
+        43.99999999999818,
+        39,
+        39.00000000000182,
+        35.99999999999818,
+        41,
+        28,
+        26,
+        20
+      ],
+      "scrollRange": 61924
+    },
+    "taskScroll": {
+      "frames": [
+        0,
+        97.99999999999636,
+        52,
+        47,
+        67,
+        62,
+        68,
+        88,
+        58,
+        155,
+        63,
+        58,
+        42,
+        45,
+        46,
+        47,
+        50,
+        65,
+        64,
+        61,
+        52.00000000000364,
+        49.99999999999636,
+        50,
+        51.00000000000364,
+        44.99999999999636,
+        46,
+        44,
+        45,
+        39,
+        37,
+        47,
+        45,
+        46,
+        45.00000000000364,
+        39.99999999999636,
+        41,
+        53,
+        44,
+        57,
+        38,
+        26,
+        29,
+        34,
+        32,
+        32,
+        39.00000000000364,
+        39.99999999999636,
+        32,
+        29,
+        28,
+        40,
+        28,
+        26,
+        30.000000000003638,
+        35.99999999999636,
+        41,
+        34,
+        39,
+        54,
+        60
+      ],
+      "scrollRange": 154304
+    },
+    "taskOpenMs": 241,
+    "streamTimes": [
+      83,
+      35,
+      29,
+      33,
+      34,
+      32,
+      34,
+      34,
+      33,
+      33,
+      34,
+      32,
+      34,
+      48,
+      19.000000000003638,
+      32.99999999999636,
+      34.00000000000364,
+      32.99999999999636,
+      33,
+      34
+    ],
+    "anchor": {
+      "saved": 20574,
+      "restored": 24930,
+      "errorPx": 4356,
+      "savedView": {
+        "id": "bot-1-message-78",
+        "offset": -119
+      },
+      "restoredView": {
+        "id": "bot-1-message-78",
+        "offset": -119
+      }
+    },
+    "snapshots": {
+      "initial": {
+        "detailReads": 1,
+        "probes": 0,
+        "queries": 1,
+        "nodes": 458,
+        "posts": 7
+      },
+      "afterWarm": {
+        "detailReads": 2,
+        "probes": 0,
+        "queries": 2,
+        "nodes": 458,
+        "posts": 7
+      },
+      "afterDistinct": {
+        "detailReads": 12,
+        "probes": 0,
+        "queries": 6,
+        "nodes": 458,
+        "posts": 7
+      },
+      "taskLoaded": {
+        "detailReads": 12,
+        "probes": 0,
+        "queries": 5,
+        "nodes": 1151,
+        "posts": 8
+      },
+      "afterTask": {
+        "detailReads": 12,
+        "probes": 0,
+        "queries": 5,
+        "nodes": 458,
+        "posts": 7
+      }
+    },
+    "errors": [],
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
+  }
+}

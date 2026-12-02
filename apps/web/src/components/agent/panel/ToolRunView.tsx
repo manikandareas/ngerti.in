@@ -6,6 +6,7 @@ import { t } from '../../../i18n'
 
 import { disclosureControlClass, LoadingText, ToolElapsedBadge } from './partChrome'
 import { getToolLabel, isCommandTool } from './toolPartUtils'
+import { useRowDisclosure } from './rowDisclosure'
 import { pendingApproval } from './toolRuns'
 
 import type { ToolPart } from './parts'
@@ -34,7 +35,7 @@ export function ToolRunView({
   /** One mounted tree in wire order; folding only hides it. */
   items: ToolRunItem[]
 }) {
-  const [userOpen, setUserOpen] = useState<boolean | null>(null)
+  const [userOpen, setUserOpen] = useRowDisclosure<boolean | null>(`run:${parts[0]?.toolCallId ?? ''}`, null)
   const latest = parts[parts.length - 1]
   const attention = pendingApproval(parts)
   const needsAttention = attention !== undefined

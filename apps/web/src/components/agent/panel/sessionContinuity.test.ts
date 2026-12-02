@@ -164,7 +164,7 @@ test('a steering receipt keeps whichever acknowledgement carried the sender', as
 test('switching keeps recently opened idle chats alongside every unfinished chat', async () => {
   const { retainOpenedTabs } = await import('./sessionContinuity.ts')
   const tabs = [
-    baseTab({ id: 'old', sessionId: 'old' }),
+    baseTab({ id: 'old', sessionId: 'old', openedAt: Date.now() - 360_000 }),
     baseTab({ id: 'running', sessionId: 'running', streaming: true }),
     baseTab({ id: 'bot', sessionId: 'bot' }),
     baseTab({ id: 'task', sessionId: 'task' }),
@@ -192,6 +192,13 @@ test('reactivating a loaded chat updates recency without resetting live state', 
   assert.equal(touched.at(-1), bot)
   assert.deepEqual(
     retainOpenedTabs(touched).map((tab) => tab.id),
-    ['other', 'bot'],
+    ['task', 'other', 'bot'],
   )
+})
+
+test('settled retention is capped at five while unfinished work survives', async () => {
+  const { retainOpenedTabs } = await import('./sessionContinuity.ts')
+  const running = baseTab({ id: 'running', sessionId: 'running', streaming: true })
+  const idle = Array.from({ length: 12 }, (_, i) => baseTab({ id: String(i), sessionId: String(i) }))
+  assert.deepEqual(retainOpenedTabs([running, ...idle]).map(tab => tab.id), ['running','7','8','9','10','11'])
 })

@@ -36,6 +36,7 @@ import { restingRuntimeState, serializeConversationList } from './conversations-
 import { parseTriggerIdsParam } from './conversations-trigger-param'
 import { answeringIds } from './decision-reply'
 import { serializeMessageDoc } from './errors'
+import { messageWindow } from './message-window'
 import { agent } from './router'
 import { getLocalActiveAgentRun } from './run-registry'
 import { conversationSettingsLines, settingsUserIds } from './settings-history-view'
@@ -156,8 +157,10 @@ agent.get('/conversations/:sessionId', async (c) => {
   }
   // `messages=omit`: a status read (desktop polls one every few seconds) that
   // uses none of the messages.
+  const bounded = tail !== undefined && c.req.query('window') === '1'
   const result = await getConversationWithMessages(sessionId, userId, teamId, {
     tail: c.req.query('messages') === 'omit' ? 0 : tail,
+    maxBytes: bounded ? 2 * 1024 * 1024 : undefined,
   })
 
   if (!result) {
@@ -228,6 +231,9 @@ agent.get('/conversations/:sessionId', async (c) => {
     await answeringIds(result.conversation),
   )
 
+  const messages = (await withCurrentAgentNames(result.messages, teamId)).map(serializeMessageDoc)
+  // Absolute stored index keeps the previous-page cursor even for a bounded window.
+  const baseIndex = result.messages[0]?.index ?? 0
   return c.json({
     ...conversationForViewer,
     ...(inherited ? { credentialSource: { sessionId: source.sessionId } } : {}),
@@ -235,7 +241,9 @@ agent.get('/conversations/:sessionId', async (c) => {
     // A failed historical binding lookup still fails closed to protect transcript history.
     readOnly: slackThreadLookupFailed ? true : conversationForViewer.readOnly,
     slackThread: null,
-    messages: (await withCurrentAgentNames(result.messages, teamId)).map(serializeMessageDoc),
+    ...(bounded && c.req.query('messages') !== 'omit'
+      ? messageWindow(messages, baseIndex, c.req.query('knownMessages'))
+      : { messages, messagesFirstIndex: baseIndex }),
     transcriptUpdatedAt: result.conversation.transcriptUpdatedAt?.toISOString() ?? null,
     // Settings changes live apart from the capped timeline, so none is ever evicted.
     timelineEvents: [
@@ -244,10 +252,6 @@ agent.get('/conversations/:sessionId', async (c) => {
     ].sort((a, b) => a.at.localeCompare(b.at)),
     runtimeState,
     promptSuggestion: result.conversation.claudeCodePreviewContext?.promptSuggestion || null,
-    // Absolute index of messages[0] in the stored transcript. 0 unless a
-    // `tail` cut off earlier messages; then it doubles as the "there are
-    // earlier messages" signal and the `before` cursor for the messages route.
-    messagesFirstIndex: result.messages[0]?.index ?? 0,
     activeRun: activeRun
       ? {
           streamId: activeRun.streamId,

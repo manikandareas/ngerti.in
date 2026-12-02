@@ -136,8 +136,11 @@ export type Tab = {
   // prefix. 0 / undefined = messages is the full transcript. Scroll-up paging
   // walks it down to 0.
   historyBaseIndex?: number
+  historyRevision?: string | null
   // An earlier-messages page fetch is in flight (top-of-transcript spinner).
   loadingEarlier?: boolean
+  /** Further history is available in the bounded read-only page browser. */
+  historyWindowFull?: boolean
   readOnly?: boolean
   // readOnly was forced by an audit open (the backend said writable) — an
   // interactive reopen clears it. Never set when readOnly came from the

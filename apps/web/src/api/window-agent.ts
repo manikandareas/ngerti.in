@@ -169,7 +169,13 @@ export type WindowAgentApi = AgentDecisionApi & {
   agentGetConversation(
     sessionId: string,
     teamId?: string,
-    options?: { tail?: number; runtimeState?: 'omit'; messages?: 'omit' },
+    options?: {
+      tail?: number
+      runtimeState?: 'omit'
+      messages?: 'omit'
+      window?: 1
+      knownMessages?: string
+    },
   ): Promise<AgentConversationDetail>
   agentGetConversationFileSource(
     sessionId: string,
@@ -178,7 +184,7 @@ export type WindowAgentApi = AgentDecisionApi & {
   ): Promise<AgentConversationFileSource>
   agentGetConversationMessages(
     sessionId: string,
-    args: { before: number; limit?: number },
+    args: { before: number; limit?: number; window?: 1 },
     teamId?: string,
   ): Promise<AgentConversationMessagesPage>
   agentGetJournal(sessionId: string, teamId?: string): Promise<AgentJournalResponse>

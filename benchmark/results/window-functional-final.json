@@ -1,0 +1,79 @@
+{
+  "label": "window-functional-final",
+  "parameters": {
+    "version": 1,
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "threads": 12,
+    "messagesPerChannel": 200,
+    "taskMessages": 600,
+    "roundTrips": 8,
+    "scrollFrames": 60,
+    "streamUpdates": 20,
+    "fixtureLatencyMs": 60,
+    "settleMs": 150,
+    "idleMs": 1200,
+    "warmCacheTargetMs": 100,
+    "warmThreadLimit": 5,
+    "warmPayloadBudgetBytes": 12582912
+  },
+  "soakWaves": 0,
+  "soakDurationMs": 0,
+  "soakIntervalMs": 60000,
+  "artifactSha256": "8fc26bfcaa0bc5fe40b9d59288eb5837da31692106a47edd6ab98096e63707a6",
+  "commit": "afa5aa7a46156a4d01218db892b2e5eb173d71ac",
+  "timestamp": "2026-12-02T13:01:09.569Z",
+  "machine": {
+    "platform": "darwin",
+    "release": "25.3.0",
+    "ramBytes": 8589934592,
+    "cpu": "Apple M1"
+  },
+  "scope": "Production-built ChannelPane and Conversation with deterministic fixture bridge; not real server/provider or native Tauri.",
+  "engines": {
+    "chromium": {
+      "windowResult": {
+        "coldBytes": 15539,
+        "warmBytes": 1382,
+        "appendReused": 29,
+        "editReused": 14,
+        "sameNormalizedRow": true,
+        "denied": true,
+        "inactiveQueries": 5
+      },
+      "persisted": {
+        "position": {
+          "id": "safe-row",
+          "offset": 3,
+          "pixel": 42
+        },
+        "otherAccount": null
+      },
+      "pagedHistory": true,
+      "errors": []
+    },
+    "webkit": {
+      "windowResult": {
+        "coldBytes": 15539,
+        "warmBytes": 1382,
+        "appendReused": 29,
+        "editReused": 14,
+        "sameNormalizedRow": true,
+        "denied": true,
+        "inactiveQueries": 5
+      },
+      "persisted": {
+        "position": {
+          "id": "safe-row",
+          "offset": 3,
+          "pixel": 42
+        },
+        "otherAccount": null
+      },
+      "pagedHistory": true,
+      "errors": []
+    }
+  }
+}

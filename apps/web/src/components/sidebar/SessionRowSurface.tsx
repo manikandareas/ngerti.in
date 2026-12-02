@@ -1,4 +1,5 @@
 import clsx from 'clsx'
+import { useEffect, useRef } from 'react'
 
 import { SESSION_DRAG_TYPE } from '../../app/workspace/splitLayout'
 import { queryClient } from '../../lib/query/client'
@@ -34,6 +35,13 @@ export function SessionRowSurface({
   revealDetail = false,
   ...props
 }: Props) {
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const cancelPrefetch = () => clearTimeout(hoverTimer.current)
+  useEffect(() => () => clearTimeout(hoverTimer.current), [sessionId, teamId])
+  const prefetch = () => {
+    cancelPrefetch()
+    if (item.channel && sessionId && teamId) prefetchChannel(queryClient, teamId, sessionId)
+  }
   const activate = (event: MouseEvent) => {
     if (!item.description || !item.enabled || event.button !== 0) return
     if ((event.target as HTMLElement).closest('button')) return
@@ -64,9 +72,10 @@ export function SessionRowSurface({
       // Pointing at a Bot chat loads it, so the click shows it from memory.
       onPointerEnter={
         item.channel && sessionId && teamId
-          ? () => prefetchChannel(queryClient, teamId, sessionId)
+          ? (event) => { if (event.pointerType === 'mouse') hoverTimer.current = setTimeout(prefetch, 150) }
           : undefined
       }
+      onPointerLeave={cancelPrefetch}
       className={clsx(
         item.project && Boolean(item.actions) && 'flex min-w-0 items-center',
         // A row with a detail line keeps one height; the detail rises into it on hover.
@@ -92,7 +101,7 @@ export function SessionRowSurface({
           : undefined
       }
       // A press may start a drag, so a draggable row navigates on release.
-      onPointerDown={sessionId ? undefined : activate}
+      onPointerDown={sessionId ? prefetch : activate}
       onClick={sessionId ? activate : undefined}
     />
   )

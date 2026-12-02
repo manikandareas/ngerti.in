@@ -1,0 +1,41 @@
+✔ fresh retry owns its transcript during the idle gap with no active backend run (0.628042ms)
+✔ does not fetch a failed-attempt transcript while its retry transport is open (0.1175ms)
+✔ discards a history response when a retry starts while it is in flight (0.114958ms)
+✔ discards an old response even if the new turn has already finished (0.076667ms)
+✔ refreshes settled transcripts and checks again after a full-tail fallback (0.874584ms)
+✔ the stored transcript replaces a live stream error, which it now records (0.100458ms)
+✔ session switches retain streaming, uploading, and queued chats (2.44725ms)
+✔ buffered event timestamps preserve timer anchors (0.378084ms)
+✔ steer acknowledgement preserves the live assistant and tool-call target (0.398667ms)
+✔ native steering receipt preserves the assistant identity and deduplicates API/stream acknowledgements (64.664375ms)
+✔ a steering receipt keeps whichever acknowledgement carried the sender (0.446666ms)
+✔ switching keeps recently opened idle chats alongside every unfinished chat (0.325458ms)
+✔ reactivating a loaded chat updates recency without resetting live state (0.381958ms)
+✔ settled retention is capped at five while unfinished work survives (0.288125ms)
+(node:10476) ExperimentalWarning: Module mocking is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:10476) Warning: `--localstorage-file` was provided without a valid path
+✔ a re-run waits for the catch-up read already in flight (2.81725ms)
+✔ the probe asks for the runtime state only of a session the list does not publish (1.46475ms)
+(node:10477) ExperimentalWarning: Module mocking is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ fork stores history before it is opened, without sending a message (36.892041ms)
+✔ failed history storage keeps the source open and records no success notice (0.3495ms)
+✔ a missing notice endpoint does not strand a successfully stored fork (0.434625ms)
+✔ an empty fork is stored too (0.295ms)
+✔ a slower import cannot replace a newer fork (0.393292ms)
+✔ an unchanged channel keeps its revision (0.522125ms)
+✔ renaming the Bot changes the revision without a new post (0.134584ms)
+✔ a new face picture changes the revision (0.076542ms)
+✔ a new post or member still changes the revision (0.072083ms)
+✔ an opening failure refreshes the chat even before its first message (0.076208ms)
+✔ warm thread cache is bounded without evicting active queries or unrelated data (2.98225ms)
+✔ Task and Bot windows share the inactive budget; active history has a row and byte ceiling (0.434083ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 269.090875

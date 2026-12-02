@@ -1,3 +1,4 @@
+import { revealVirtualRow } from './virtualRowNavigation.ts'
 import { matchInputRequest } from './replyTarget.ts'
 
 import type { JournalChatTarget } from '../JournalPanel'
@@ -75,7 +76,12 @@ export function locateChatTarget(
   if (!root.isConnected) return false
   const element = findChatTarget(root, target)
 
-  if (!element) return false
+  if (!element) {
+    const id = target.toolCallId ?? target.messageId
+    if (id && attempt < 8 && revealVirtualRow(root, id))
+      requestAnimationFrame(() => locateChatTarget(root, target, attempt + 1))
+    return false
+  }
   const toggle = element
     .closest('[data-chat-fold]')
     ?.querySelector<HTMLButtonElement>('[data-chat-fold-toggle]')

@@ -161,7 +161,13 @@ export const agentApi = {
   agentGetConversation: async (
     sessionId: string,
     teamId?: string,
-    options?: { tail?: number; runtimeState?: 'omit'; messages?: 'omit' },
+    options?: {
+      tail?: number
+      runtimeState?: 'omit'
+      messages?: 'omit'
+      window?: 1
+      knownMessages?: string
+    },
   ) => {
     const requestedAt = Date.now()
     const detail = await window.api.agentGetConversation(sessionId, teamId, options)
@@ -179,7 +185,7 @@ export const agentApi = {
     window.api.agentGetConversationFileSource(sessionId, teamId, messageId),
   agentGetConversationMessages: (
     sessionId: string,
-    args: { before: number; limit?: number },
+    args: { before: number; limit?: number; window?: 1 },
     teamId?: string,
   ) => window.api.agentGetConversationMessages(sessionId, args, teamId),
   agentGetJournal: (sessionId: string, teamId?: string) =>

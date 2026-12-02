@@ -2,8 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useContext, useEffect } from 'react'
 
 import { api } from '../../api.ts'
+import { isConversationUnavailable } from '../../api/errors.ts'
 import { WorkspaceTabContext } from '../../hooks/useWorkspaceTab.ts'
 import { useChatSwitchShown } from '../../lib/chatSwitchTiming.ts'
+import { readConversationWindow } from '../../lib/query/conversationWindow.ts'
 import { queryKeys } from '../../lib/query/keys.ts'
 
 import { pushed, useAgentChanges, usePushed } from './agentChanges.ts'
@@ -17,6 +19,8 @@ import type { QueryClient, QueryState } from '@tanstack/react-query'
 const POLL_MS = 4_000
 const RETRY_MAX_MS = 60_000
 const TAIL = 200
+const MAX_PREFETCH_IN_FLIGHT = 2
+const prefetching = new WeakMap<QueryClient, Set<string>>()
 
 type Channel = { detail: AgentConversationDetail; agents: ChannelAgent[]; revision: string }
 
@@ -25,7 +29,7 @@ export async function loadChannel(client: QueryClient, teamId: string, channelId
   const last = client.getQueryData<Channel>(queryKeys.channel(teamId, channelId))
   const all = async () => {
     const [detail, listed] = await Promise.all([
-      api.agentGetConversation(channelId, teamId, { tail: TAIL, runtimeState: 'omit' }),
+      readConversationWindow(channelId, teamId, TAIL, last?.detail),
       api.agentListChannelAgents(channelId, teamId),
     ])
 
@@ -39,7 +43,16 @@ export async function loadChannel(client: QueryClient, teamId: string, channelId
     runtimeState: 'omit',
   })
 
-  return last.revision === channelRevision(probe) ? last : all()
+  if (last.revision !== channelRevision(probe)) return all()
+  return {
+    ...last,
+    detail: {
+      ...probe,
+      messages: last.detail.messages,
+      messagesFirstIndex: last.detail.messagesFirstIndex,
+      messageWindow: last.detail.messageWindow,
+    },
+  }
 }
 
 /** Loads a Bot chat before it is opened, so it opens from memory. */
@@ -48,6 +61,11 @@ export function prefetchChannel(client: QueryClient, teamId: string, channelId: 
 
   // One that failed (a chat left or deleted) is read again only when it is opened.
   if (client.getQueryState(queryKey)?.status === 'error') return
+  const inFlight = prefetching.get(client) ?? new Set<string>()
+  prefetching.set(client, inFlight)
+  const key = JSON.stringify(queryKey)
+  if (inFlight.has(key) || inFlight.size >= MAX_PREFETCH_IN_FLIGHT) return
+  inFlight.add(key)
   client
     .query({
       queryKey,
@@ -55,10 +73,11 @@ export function prefetchChannel(client: QueryClient, teamId: string, channelId: 
       retry: false,
     })
     .catch(() => {})
+    .finally(() => inFlight.delete(key))
 }
 
 /**
- * The three most recent Bot chats, loaded once the sidebar lists them and the team's push is up,
+ * The two most recent Bot chats, loaded once the sidebar lists them and the team's push is up,
  * so they open from memory and stay current: one loaded before the push could miss a change.
  * Following starts here, as the app opens, not with the first chat.
  */
@@ -74,7 +93,7 @@ export function usePrefetchRecentChannels(teamId: string, listed: AgentConversat
     const recent = (client.getQueryData<AgentConversation[]>(queryKeys.agentSessions(teamId)) ?? [])
       .filter((row) => row.kind === 'channel')
       .sort((a, b) => Date.parse(b.lastActiveAt) - Date.parse(a.lastActiveAt))
-      .slice(0, 3)
+      .slice(0, MAX_PREFETCH_IN_FLIGHT)
 
     for (const row of recent) prefetchChannel(client, teamId, row.sessionId)
   }, [client, teamId, loaded, up])
@@ -111,7 +130,7 @@ export function useChannel(teamId: string, channelId: string) {
   useAgentChanges(teamId)
   // A background workspace tab stays mounted but hidden; outside any tab, the pane is on screen.
   const tab = useContext(WorkspaceTabContext)
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey: queryKeys.channel(teamId, channelId),
     queryFn: () => loadChannel(client, teamId, channelId),
     enabled: tab ? tab.isActive : true,
@@ -126,7 +145,8 @@ export function useChannel(teamId: string, channelId: string) {
     [client, teamId, channelId],
   )
 
-  const detail = data?.detail ?? null
+  const unavailable = error && isConversationUnavailable(error)
+  const detail = unavailable ? null : data?.detail ?? null
 
   useChatSwitchShown(channelId, 'bot', detail !== null)
 
@@ -134,8 +154,8 @@ export function useChannel(teamId: string, channelId: string) {
   // the composer open as they will stay.
   return {
     detail,
-    chat: detail ?? listedConversation(teamId, channelId),
-    agents: data?.agents ?? [],
+    chat: unavailable ? undefined : detail ?? listedConversation(teamId, channelId),
+    agents: unavailable ? [] : data?.agents ?? [],
     refresh,
   }
 }

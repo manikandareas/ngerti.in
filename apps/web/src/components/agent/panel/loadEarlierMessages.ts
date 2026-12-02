@@ -1,4 +1,5 @@
 import { api } from '../../../api'
+import { historyWindowTooLarge } from '../../../lib/query/threadCache.ts'
 
 import { finalizeIncompleteTools } from './clientTools'
 import { EARLIER_MESSAGES_PAGE_SIZE } from './model'
@@ -19,12 +20,12 @@ export async function runLoadEarlierMessages(ctx: LoadEarlierCtx, tabId: string)
   if (!tab?.sessionId) return
   const before = tab.historyBaseIndex ?? 0
 
-  if (before <= 0 || tab.loadingEarlier) return
+  if (before <= 0 || tab.loadingEarlier || tab.historyWindowFull) return
   setTabs((prev) => prev.map((t) => (t.id === tabId ? { ...t, loadingEarlier: true } : t)))
   try {
     const page = await api.agentGetConversationMessages(
       tab.sessionId,
-      { before, limit: EARLIER_MESSAGES_PAGE_SIZE },
+      { before, limit: EARLIER_MESSAGES_PAGE_SIZE, window: 1 },
       teamId,
     )
     const earlier = finalizeIncompleteTools(
@@ -39,9 +40,12 @@ export async function runLoadEarlierMessages(ctx: LoadEarlierCtx, tabId: string)
           return { ...t, loadingEarlier: false }
         }
 
+        const messages = [...earlier, ...t.messages]
+        if (historyWindowTooLarge(messages))
+          return { ...t, loadingEarlier: false, historyWindowFull: true }
         return {
           ...t,
-          messages: [...earlier, ...t.messages],
+          messages,
           historyBaseIndex: page.firstIndex,
           loadingEarlier: false,
         }

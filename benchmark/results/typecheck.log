@@ -1,0 +1,4 @@
+src/lib/botAvatarMotion.ts(35,41): error TS2345: Argument of type 'string' is not assignable to parameter of type '"01-vermeer-girl.svg" | "02-leonardo.svg" | "03-mona-lisa.svg" | "04-venus.svg" | "05-rembrandt.svg" | "06-beethoven.svg" | "07-ada.svg" | "08-socrates.svg" | "09-frida.svg" | ... 19 more ... | "29-amelia-earhart.svg"'.
+src/views/AddIntegrationModal.tsx(2,1): error TS6133: 'ExternalLink' is declared but its value is never read.
+src/views/AddIntegrationModal.tsx(5,1): error TS6133: 'api' is declared but its value is never read.
+src/views/AddIntegrationModal.tsx(11,1): error TS6133: 'toast' is declared but its value is never read.

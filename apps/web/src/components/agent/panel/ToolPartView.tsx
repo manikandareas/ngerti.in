@@ -8,6 +8,7 @@ import { t } from '../../../i18n'
 import { AuthorizationApprovalActions } from './AuthorizationActions'
 import { CodeSection, CommandTerminalView } from './CommandTerminalView'
 import { disclosureControlClass, LoadingText, ToolElapsedBadge } from './partChrome'
+import { useRowDisclosure } from './rowDisclosure'
 import { describeAutoAuthorization } from './parts'
 import { getToolLabel, isCommandTool } from './toolPartUtils'
 
@@ -28,7 +29,7 @@ export function ToolPartView({
   const commandTool = isCommandTool(part)
   const hasLiveOutput = Boolean(part.liveOutput?.stdout || part.liveOutput?.stderr)
   // Historical output is available on demand; active output and approvals remain visible.
-  const [open, setOpen] = useState(initiallyOpen || part.state === 'approval-requested' || (!done && hasLiveOutput))
+  const [open, setOpen] = useRowDisclosure(`tool:${part.toolCallId}:${done ? 'done' : part.state}`, initiallyOpen || part.state === 'approval-requested' || (!done && hasLiveOutput))
 
   const [openedFor, setOpenedFor] = useState({
     commandTool,

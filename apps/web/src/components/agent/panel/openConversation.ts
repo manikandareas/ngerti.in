@@ -1,4 +1,4 @@
-import { api } from '../../../api'
+import { readTaskWindow } from '../../../lib/query/conversationWindow'
 import { getActiveDiagramId } from '../../../architecture/activeDiagram'
 import { t } from '../../../i18n/index.ts'
 import { publishRuntimeStates } from '../../../lib/agentRuntimeStates'
@@ -102,10 +102,7 @@ export async function runOpenConversation(
     // The runtime probe is skipped unless a run needs confirming; the catch-up
     // poll fetches runtime state as soon as the tab is active.
     const [detail, options] = await Promise.all([
-      api.agentGetConversation(sessionId, teamId, {
-        tail: CONVERSATION_TAIL_LIMIT,
-        runtimeState: 'omit',
-      }),
+      readTaskWindow(sessionId, teamId, CONVERSATION_TAIL_LIMIT),
       loadedCredentialOptions(teamId, credentialOptions),
     ])
 
@@ -155,6 +152,7 @@ export async function runOpenConversation(
       error: null,
       autoResumeAttempts: 0,
       historyBaseIndex,
+      historyRevision: detail.transcriptUpdatedAt,
       credentialAccess,
       ...(detail.credentialSource ? { credentialSource: detail.credentialSource } : {}),
       readOnly: detail.readOnly === true || opts?.forceReadOnly === true,
@@ -178,7 +176,8 @@ export async function runOpenConversation(
       openedAt: Date.now(),
     }
 
-    lastSyncedRef.current.set(tab.sessionId, transcriptSignature(tab))
+    if (!tab.agentRuntime && !tab.slackThread)
+      lastSyncedRef.current.set(tab.sessionId, transcriptSignature(tab))
     credentialAccessRef.current.set(tab.sessionId, tab.credentialAccess)
     lastCredentialSyncedRef.current.set(
       tab.sessionId,

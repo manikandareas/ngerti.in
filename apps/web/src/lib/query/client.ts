@@ -1,5 +1,7 @@
 import { focusManager, QueryClient } from '@tanstack/react-query'
 
+import { WARM_THREAD_TTL_MS, installThreadCacheBudget } from './threadCache.ts'
+
 import { isAccountGone, isSessionRejected, parseAtlasError } from '../../api/errors.ts'
 import { isPageVisible, subscribePageVisibility } from '../pixel-avatar/page-visibility.ts'
 
@@ -17,7 +19,7 @@ export function retryRead(failures: number, error: unknown): boolean {
 }
 
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: {
       // A hidden window does not poll; focus and visibility refresh what went stale meanwhile.
       queries: {
@@ -30,6 +32,10 @@ export function createQueryClient(): QueryClient {
       mutations: { retry: false },
     },
   })
+  // Shared settled Task snapshots and Bot windows age out without needing a navigation.
+  client.setQueryDefaults(['team'], { gcTime: WARM_THREAD_TTL_MS })
+  installThreadCacheBudget(client)
+  return client
 }
 
 export const queryClient = createQueryClient()

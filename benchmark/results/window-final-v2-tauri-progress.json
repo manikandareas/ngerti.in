@@ -1,0 +1,29 @@
+{
+  "status": "failed",
+  "startedAt": "2026-12-02T13:08:02.164Z",
+  "updatedAt": "2026-12-02T13:09:30.815Z",
+  "targetMs": 20000,
+  "intervalMs": 1000,
+  "processSamples": [
+    {
+      "at": "2026-12-02T13:08:11.433Z",
+      "hostRssKiB": 37968,
+      "newWebContentProcesses": [
+        {
+          "pid": 10649,
+          "rssKiB": 52992
+        }
+      ],
+      "ui": {
+        "detailReads": 1,
+        "probes": 0,
+        "queries": 1,
+        "threadQueries": 1,
+        "inactiveThreadQueries": 0,
+        "nodes": 490,
+        "posts": 8
+      }
+    }
+  ],
+  "error": "Native benchmark stopped"
+}

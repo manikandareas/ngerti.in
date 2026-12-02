@@ -25,11 +25,14 @@ import { isShownMessage } from './turnBoundaries'
 import { UserMessage } from './UserMessage'
 import { useSessionDesktops } from './useSessionDesktops'
 import { useTransferDownloads } from './useTransferDownloads'
+import { VirtualRows } from './virtualRows'
 
 import type { ConversationProps } from './conversationProps'
 import type { Message, Tab } from './model'
+import type { RefObject } from 'react'
 function MessageList({
   tab,
+  scrollRef,
   teamId,
   currentUrl,
   lastMsg,
@@ -64,6 +67,7 @@ function MessageList({
   | 'onMessageFeedback'
 > & {
   tab: Tab
+  scrollRef?: RefObject<HTMLDivElement | null>
   lastMsg: Message | undefined
   now: number
   sendingFeedback?: boolean
@@ -102,7 +106,7 @@ function MessageList({
       key={m.id}
       data-message-id={m.id}
       className="transition-shadow"
-      style={isLast ? undefined : DEFERRED_MESSAGE_STYLE}
+      style={isLast || (scrollRef && messages.length > 40) ? undefined : DEFERRED_MESSAGE_STYLE}
     >
       {m.turnOrigin === 'autonomous' && !activity.before.has(m.id) && (
         <div className="mb-4 flex items-center gap-2 text-[11.5px] text-tertiary">
@@ -166,7 +170,7 @@ function MessageList({
               }}
               className="hover:text-main transition-colors"
             >
-              {t('Load earlier messages')}
+              {t(tab.historyWindowFull ? 'Browse earlier messages' : 'Load earlier messages')}
             </button>
           )}
         </div>
@@ -176,8 +180,8 @@ function MessageList({
           <AgentHomeAnimation />
         </div>
       ) : (
-        messages.map((m, mi) => {
-          if (activity.hidden.has(m.id) || !isShownMessage(m)) return null
+        <VirtualRows scope={JSON.stringify([teamId,tab.sessionId])} rows={messages.flatMap((m, mi) => {
+          if (activity.hidden.has(m.id) || !isShownMessage(m)) return []
           const isLast = m.id === lastMsg?.id
           // Turn start for the "Worked for Xs" fold: the preceding user
           // message's persisted time.
@@ -188,7 +192,7 @@ function MessageList({
           const isStreamingMessage = runtimeIsExecuting(tab.runtimeState) && isLast
           // Defer paint on everything but the last message (see
           // DEFERRED_MESSAGE_STYLE) so a growing/streaming tail stays live.
-          const wrapperStyle = isLast ? undefined : DEFERRED_MESSAGE_STYLE
+          const wrapperStyle = isLast || (scrollRef && messages.length > 40) ? undefined : DEFERRED_MESSAGE_STYLE
 
           const message =
             m.role === 'user' ? (
@@ -216,8 +220,8 @@ function MessageList({
               renderAssistant(m, isLast, isStreamingMessage, prevCreatedAt)
             )
 
-          return (
-            <Fragment key={activity.before.get(m.id)?.[0].id ?? m.id}>
+          return [{ key: m.id, anchors: [m.id, ...toolAnchorIds(m.parts), ...(activity.before.get(m.id)?.flatMap(entry => [entry.id, ...toolAnchorIds(entry.parts)]) ?? [])], node: (
+            <Fragment>
               {timeline.before.get(m.id)?.map((event) => (
                 <TimelineEventLine
                   key={`${event.at}-${event.text}`}
@@ -246,8 +250,8 @@ function MessageList({
               )}
               {message}
             </Fragment>
-          )
-        })
+          ) }]
+        })} scrollRef={scrollRef} gap={16} estimate={240} />
       )}
       {timeline.trailing.map((event) => (
         <TimelineEventLine

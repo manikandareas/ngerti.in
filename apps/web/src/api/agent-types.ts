@@ -277,6 +277,7 @@ export type AgentConversationDetail = AgentConversation & {
   /** Absolute transcript index of messages[0]; > 0 when fetched with `tail` and earlier
    *  messages exist (page backwards with agentGetConversationMessages). */
   messagesFirstIndex?: number
+  messageWindow?: { baseIndex: number; hashes: string[]; reused: number }
   runtimeState?: import('../lib/runtimeExecution').RuntimeExecution
   transcriptUpdatedAt?: string | null
   activeRun?: AgentActiveRun | null

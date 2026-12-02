@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 
+import { captureChatPosition, restoreChatPosition } from './chatScrollMemory'
 import { followNewContent } from './conversationFollow'
 import { AUTO_SCROLL_BOTTOM_THRESHOLD, EARLIER_MESSAGES_SCROLL_THRESHOLD } from './model'
 import { useConversationFollowEffects } from './useConversationFollowEffects'
@@ -160,26 +161,17 @@ export function useConversationScroll({
   // its on-screen offset at request time. Re-anchoring to the element (rather
   // than scrollHeight math) stays correct with content-visibility placeholders,
   // whose heights only materialize lazily (DEFERRED_MESSAGE_STYLE).
-  const earlierAnchorRef = useRef<{ id: string; top: number } | null>(null)
+  const earlierAnchorRef = useRef<ReturnType<typeof captureChatPosition>>(null)
   const captureEarlierAnchor = useCallback(() => {
     const el = ref.current
-    const firstMessage = el?.querySelector('[data-message-id]')
-    const id = firstMessage?.getAttribute('data-message-id')
-
-    earlierAnchorRef.current =
-      firstMessage && id ? { id, top: firstMessage.getBoundingClientRect().top } : null
+    earlierAnchorRef.current = el ? captureChatPosition(el) : null
   }, [ref])
 
   useLayoutEffect(() => {
     const el = ref.current
     const anchor = earlierAnchorRef.current
-
-    if (el && anchor) {
-      const node = el.querySelector(`[data-message-id="${CSS.escape(anchor.id)}"]`)
-
-      if (node) el.scrollTop += node.getBoundingClientRect().top - anchor.top
-      earlierAnchorRef.current = null
-    }
+    earlierAnchorRef.current = null
+    if (el && anchor) return restoreChatPosition(el, anchor)
   }, [ref, tab.historyBaseIndex])
 
   const handleScroll = useCallback(() => {

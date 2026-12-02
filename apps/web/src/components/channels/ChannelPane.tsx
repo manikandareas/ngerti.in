@@ -12,6 +12,7 @@ import { runtimeTurnActive } from '../../lib/runtimeExecution'
 import { forgetSessionDesktops, publishSessionDesktops } from '../../lib/sessionDesktops'
 import { usesWorkspaceClient } from '../../workspace-client'
 import { makeAttachmentTurn } from '../agent/panel/attachments'
+import { HistoryPages } from '../agent/panel/HistoryPages'
 import { ChatColumn } from '../agent/panel/ChatColumn'
 import { Composer } from '../agent/panel/Composer'
 import { composerDraftKey } from '../agent/panel/composerDrafts'
@@ -80,6 +81,7 @@ export function ChannelPane({
   const groupSummary = usesWorkspaceClient && chat?.group === true
 
   useConversationRead(channelId, visible)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [restore, setRestore] = useState<AgentPromptSeed | null>(null)
   const unsent = useRef<{ key: string; id: string } | null>(null)
   const [sending, setSending] = useState<AgentPersistedMessage[]>([])
@@ -115,9 +117,18 @@ export function ChannelPane({
 
   if (pending !== sending) setSending(pending)
   const messages = [...stored, ...pending]
-  const stickToBottom = useStickToBottom(scrollRef, composer)
+  const stickToBottom = useStickToBottom(
+    scrollRef,
+    composer,
+    JSON.stringify([user.id, teamId, channelId]),
+    detail !== null,
+  )
   const questions = useBotChatQuestions(
-    teamId, bot, botOwned, onOpenSession, !messages.length,
+    teamId,
+    bot,
+    botOwned,
+    onOpenSession,
+    !messages.length,
     !bot && detail && !detail.readOnly ? channelId : undefined,
   )
   const send: ComposerSend = (text, filePaths, mentions, options) => {
@@ -236,9 +247,39 @@ export function ChannelPane({
                   banner={questions.banner}
                 />
               )}
+              {detail && (detail.messagesFirstIndex ?? 0) > 0 && (
+                <div className="py-2 text-center text-xs text-tertiary">
+                  <button className="hover:text-main" onClick={() => setHistoryOpen(true)}>
+                    {t('Browse earlier messages')}
+                  </button>
+                </div>
+              )}
+              {historyOpen && detail && (detail.messagesFirstIndex ?? 0) > 0 && (
+                <HistoryPages
+                  sessionId={channelId}
+                  teamId={teamId}
+                  before={detail.messagesFirstIndex!}
+                  onClose={() => setHistoryOpen(false)}
+                >
+                  {(older) => (
+                    <ChannelMessages
+                      botId={bot}
+                      messages={older}
+                      events={[]}
+                      agents={agents}
+                      viewerId={user.id}
+                      teamId={teamId}
+                      onOpenSession={onOpenSession}
+                      onOpenNgertiinLink={onOpenNgertiinLink}
+                      channelId={channelId}
+                    />
+                  )}
+                </HistoryPages>
+              )}
               {detail && (
                 <ChannelMessages
                   botId={bot}
+                  scrollRef={scrollRef}
                   messages={messages}
                   events={detail?.timelineEvents ?? []}
                   agents={agents}
@@ -286,7 +327,13 @@ export function ChannelPane({
                   only: { agentIds: agents.map((agent) => agent.sessionId), selfId: user.id },
                 }}
                 placeholder={t('Message {name}', { name: title })}
-                setupAction={bot && botOwned ? <button type="button" className="chat-setup-action" onClick={showBotAccess}>{t('Tools')}</button> : undefined}
+                setupAction={
+                  bot && botOwned ? (
+                    <button type="button" className="chat-setup-action" onClick={showBotAccess}>
+                      {t('Tools')}
+                    </button>
+                  ) : undefined
+                }
                 {...controls}
               />
             </div>
@@ -305,7 +352,9 @@ export function ChannelPane({
             onEdited={refresh}
             onOpenSession={onOpenSession}
             onOpenLink={onOpenNgertiinLink}
-            onOpenQuestion={(id) => showBotQuestion(scrollRef.current, teamId, id, onOpenNgertiinLink)}
+            onOpenQuestion={(id) =>
+              showBotQuestion(scrollRef.current, teamId, id, onOpenNgertiinLink)
+            }
             credentials={questions.credentials}
           />
         )}

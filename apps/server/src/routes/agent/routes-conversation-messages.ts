@@ -31,6 +31,7 @@ agent.get('/conversations/:sessionId/messages', async (c) => {
   const messages = await getConversationMessages(sessionId, conversation.userId, {
     beforeIndex: before,
     tail: limit,
+    maxBytes: c.req.query('window') === '1' ? 2 * 1024 * 1024 : undefined,
   })
 
   return c.json({

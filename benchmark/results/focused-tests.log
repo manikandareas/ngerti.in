@@ -1,0 +1,35 @@
+✔ a mounted tool hidden in a closed tool run is revealed before locating it (15.484666ms)
+✔ a lazy Activity anchor and its nested tool disclosure both open before scrolling (0.533125ms)
+✔ a question whose recorded id is not the transcript's own is found as its answer would map (0.511542ms)
+✔ a tool call that is not rendered is not mistaken for its message (0.271917ms)
+✔ the card is centered by scrolling its transcript alone (0.404833ms)
+✔ a reader at the bottom follows new content (0.504416ms)
+✔ a reader scrolled up stays put when a teammate posts or the agent streams (0.078333ms)
+✔ your own send takes you to the bottom even from history (0.185709ms)
+✔ only your own user message counts as your send (0.121584ms)
+✔ the jump button counts shown messages after the last one read (0.120708ms)
+✔ session switches retain streaming, uploading, and queued chats (2.096542ms)
+✔ buffered event timestamps preserve timer anchors (0.143291ms)
+✔ steer acknowledgement preserves the live assistant and tool-call target (0.146542ms)
+✔ native steering receipt preserves the assistant identity and deduplicates API/stream acknowledgements (108.997208ms)
+✔ a steering receipt keeps whichever acknowledgement carried the sender (1.296542ms)
+✔ switching keeps recently opened idle chats alongside every unfinished chat (1.19975ms)
+✔ reactivating a loaded chat updates recency without resetting live state (0.289084ms)
+✔ settled retention is capped at five while unfinished work survives (0.371375ms)
+✔ content growing right after a follow does not let go of the bottom (0.469708ms)
+✔ only the reader scrolling up, away from the bottom, lets go (0.0715ms)
+✔ coming back near the bottom follows again (0.062041ms)
+(node:83086) ExperimentalWarning: Module mocking is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ a refresh from any pane of the channel fetches it all, even with nothing changed (20.383084ms)
+✔ a channel whose first load fails tries again in 8 s, then backs off (0.513375ms)
+✔ a chat whose read failed, one left or deleted, is not prefetched again (5.655166ms)
+✔ warm thread cache is bounded without evicting active queries or unrelated data (3.6275ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1553.487

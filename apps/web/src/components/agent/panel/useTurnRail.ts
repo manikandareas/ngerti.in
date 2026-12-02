@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
+import { revealVirtualRow } from './virtualRowNavigation.ts'
+
 import type { RailTurn } from './railTurns'
 import type { RefObject } from 'react'
 
@@ -71,13 +73,27 @@ export function useTurnRail(
       { root, rootMargin: `-${String(VIEW_INSET)}px 0px 0px 0px` },
     )
 
-    for (const id of turnOf.keys()) {
-      const el = findMessage(root, id)
-
-      if (el) observer.observe(el)
+    const observed = new Set<HTMLElement>()
+    const sync = () => {
+      const rendered = new Set([...root.querySelectorAll<HTMLElement>('[data-message-id]')].filter(el => turnOf.has(el.dataset.messageId ?? '')))
+      for (const el of observed) if (!rendered.has(el)) {
+        observer.unobserve(el)
+        observed.delete(el)
+        visible.delete(el.dataset.messageId ?? '')
+      }
+      for (const el of rendered) if (!observed.has(el)) {
+        observed.add(el)
+        observer.observe(el)
+      }
+      pick()
     }
-
-    return () => observer.disconnect()
+    sync()
+    const mutations = new MutationObserver(sync)
+    mutations.observe(root, { childList: true, subtree: true })
+    return () => {
+      mutations.disconnect()
+      observer.disconnect()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- idsKey covers turns
   }, [idsKey, scrollRef])
 
@@ -86,7 +102,12 @@ export function useTurnRail(
       const root = scrollRef.current
       const el = root && findMessage(root, id)
 
-      if (!root || !el) return
+      if (!root) return
+      if (!el) {
+        onBeforeJump()
+        revealVirtualRow(root, id, 'start')
+        return
+      }
       const align = () => {
         const offset = el.getBoundingClientRect().top - root.getBoundingClientRect().top
 

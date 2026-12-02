@@ -1,4 +1,4 @@
-import type { AddIntegrationKey } from '../AddIntegrationModal'
+import type { AddIntegrationKey } from '../addIntegrationCatalog'
 import type { ConnectorInfoProvider } from '../ConnectorInfoView'
 
 export type BindProvider =

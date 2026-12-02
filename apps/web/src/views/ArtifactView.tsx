@@ -2,7 +2,6 @@ import { AppWindow, ChartColumn, FileCode2, FileText, Image, Shapes } from 'luci
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { PageMeta } from '../app/pageMeta'
-import { AddToDesignDialog } from '../components/agent/artifacts/AddToDesignDialog'
 import { ArtifactFrame } from '../components/agent/artifacts/ArtifactFrame'
 import { artifactSourceLanguage, fencedSource } from '../components/agent/artifacts/artifactPayload'
 import { svgDataUrl } from '../components/agent/artifacts/artifactSandbox'
@@ -46,13 +45,10 @@ export function ArtifactView({
   teamId,
   artifactId,
   onAskAgent,
-  onOpenDesign,
 }: {
   teamId: string
   artifactId: string
   onAskAgent: (prompt: string) => void
-  /** Open a design this page was just added to. */
-  onOpenDesign?: (designId: string) => void
 }) {
   const { conversationId, isActive } = useWorkspaceTab()
   const sessionLine = useArtifactLine(conversationId, artifactId)
@@ -67,7 +63,6 @@ export function ArtifactView({
       ? agentArtifactUrl(teamId, conversationId, artifactId, current.version)
       : null
   const [errors, setErrors] = useState<FrameErrors | null>(null)
-  const [addingToDesign, setAddingToDesign] = useState(false)
   const Icon = current ? KIND_ICONS[current.kind] : Shapes
   const [pane, width] = usePaneWidth()
 
@@ -108,18 +103,7 @@ export function ArtifactView({
               )
             }}
             onAskAgent={onAskAgent}
-            // A design runs its screens' scripts; a file's preview never does.
-            onAddToDesign={onOpenDesign && !file ? () => setAddingToDesign(true) : undefined}
           />
-          {onOpenDesign && addingToDesign && !file && (
-            <AddToDesignDialog
-              teamId={teamId}
-              version={current}
-              sessionId={conversationId ?? null}
-              onClose={() => setAddingToDesign(false)}
-              onAdded={(design) => onOpenDesign(design.id)}
-            />
-          )}
           <ArtifactBody
             teamId={teamId}
             version={current}

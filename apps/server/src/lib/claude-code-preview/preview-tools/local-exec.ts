@@ -8,7 +8,6 @@ import { wakeBox } from '@/lib/agent/devices/box-instabox'
 import { runtimePresenceStore } from '@/lib/agent/devices/local-runtime/presence'
 import { requireShellAccess } from '@/lib/agent/devices/manage-access'
 import { createLocalDownloadTool } from '@/lib/agent/tools-skilled/local-download'
-import { createLocalTerminalTool } from '@/lib/agent/tools-skilled/local-terminal'
 import { createLocalExecTool } from '@/lib/agent/tools-skilled/local-tools'
 import { createLocalUploadTool } from '@/lib/agent/tools-skilled/local-upload'
 import { getAgentCredentialOptions } from '@/routes/agent/credential-options'
@@ -90,10 +89,7 @@ export async function resolveAvailableLocalExecDevices(
 
 export async function localExecToolModule(ctx: PreviewToolContext): Promise<PreviewToolModule> {
   // A terminal may open where commands may not: on a Box its owner lets users open one on.
-  const [devices, terminals] = await Promise.all([
-    resolveAvailableLocalExecDevices(ctx),
-    resolveAvailableLocalExecDevices(ctx, 'terminal'),
-  ])
+  const devices = await resolveAvailableLocalExecDevices(ctx)
   const turn = {
     userId: ctx.userId,
     conversationOwnerUserId: ctx.conversationOwnerUserId,
@@ -105,7 +101,6 @@ export async function localExecToolModule(ctx: PreviewToolContext): Promise<Prev
   return toolModuleFromAiSdkTools({
     local_upload: createLocalUploadTool(devices, turn),
     local_download: createLocalDownloadTool(devices, turn),
-    local_terminal: createLocalTerminalTool(terminals, turn),
     local_exec: createLocalExecTool(devices, {
       userId: ctx.userId,
       ...(ctx.conversationOwnerUserId

@@ -221,8 +221,8 @@ export async function launchQueuedChatTurn(
     return
   }
   const body = queuedChatBody(sessionId, teamId, chat)
-  const slackThread = await findSlackBoundThread(sessionId, conversation.metadata?.source)
-  const { messages, mirror } = await buildSlackBoundTurnPlan({
+  await findSlackBoundThread(sessionId, conversation.metadata?.source)
+  const { messages } = await buildSlackBoundTurnPlan({
     body,
     clientView: [chat.message],
     serverHistoryOnly: true,
@@ -286,14 +286,6 @@ export async function launchQueuedChatTurn(
     credentialAccess: chat.credentialAccess,
     credentialAccessRequested: Boolean(chat.credentialAccess),
     releaseClaim,
-    slack: slackThread
-      ? {
-          thread: slackThread,
-          runOwnerUserId: conversation.userId,
-          userName: item.metadata?.sender?.displayName ?? '',
-          mirror,
-        }
-      : null,
     chatRuntime,
     queued: item,
   })

@@ -1,20 +1,13 @@
 import {
-  ChartNoAxesColumn,
   FolderOpen,
   Inbox,
   Archive,
   SquarePen,
   Brain,
-  ChartLine,
-  ClipboardList,
   Columns3,
   Cloud,
-  HeartPulse,
   Globe,
   Monitor,
-  Terminal,
-  Network,
-  Palette,
   Sparkles,
 } from 'lucide-react'
 
@@ -67,17 +60,9 @@ const LEGACY_INBOX_NAV_ITEM: TeamOverviewNavItem = {
   icon: Inbox,
 }
 
-export const HOME_NAV_ITEM: TeamOverviewNavItem = {
-  key: 'team.home',
-  label: t('Stats'),
-  icon: ChartNoAxesColumn,
-}
-
 const MAIN_PANE_NAV_ITEMS = [
-  HOME_NAV_ITEM,
   ARCHIVED_CHATS_NAV_ITEM,
   LEGACY_INBOX_NAV_ITEM,
-  { key: 'team.plans', label: t('Plans'), icon: ClipboardList },
   { key: 'team.board', label: t('Board'), icon: Columns3 },
 ]
 
@@ -85,10 +70,6 @@ const MAIN_PANE_NAV_ITEMS = [
 export const TEAM_WORKSPACE_NAV_ITEMS: TeamOverviewNavItem[] = [
   { key: 'team.browser', label: t('Browser'), icon: Globe },
   { key: 'team.files', label: t('Files'), icon: FolderOpen },
-  { key: 'team.terminal', label: t('Terminal'), icon: Terminal },
-  { key: 'team.architecture', label: t('Architecture'), icon: Network },
-  { key: 'team.designs', label: t('Designs'), icon: Palette },
-  { key: 'team.monitoring', label: t('Monitoring'), icon: HeartPulse },
 ]
 
 /** The sidebar's untitled top section: the chat entry plus Connectors. */
@@ -138,9 +119,6 @@ function navItemIn(
 }
 
 export function teamOverviewNavItemFor(active: string): TeamOverviewNavItem | undefined {
-  if (active === 'team.home') return HOME_NAV_ITEM
-  if (active === 'team.dashboards')
-    return { key: active, label: t('Custom boards'), icon: ChartLine }
   if (canonicalTeamOverviewKey(active) === 'team.inbox') return LEGACY_INBOX_NAV_ITEM
   if (active === 'team.desktop') return { key: active, label: t('Desktop'), icon: Monitor }
 
@@ -159,7 +137,6 @@ export function isTeamManagementKey(active: string): boolean {
 export function isTeamWorkspaceKey(active: string): boolean {
   return (
     active === 'team.desktop' ||
-    active === 'team.dashboards' ||
     Boolean(navItemIn(TEAM_WORKSPACE_NAV_ITEMS, active))
   )
 }

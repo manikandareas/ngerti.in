@@ -1,10 +1,9 @@
 import clsx from 'clsx'
-import { Fragment, memo, useCallback, useMemo } from 'react'
+import { Fragment, memo, useCallback } from 'react'
 
 import { KubeContextProvider } from '../../hooks/KubeContextProvider'
 import { WorkspaceTabContext } from '../../hooks/useWorkspaceTab'
 import { t } from '../../i18n'
-import { hasCloudOnboardingBinding } from '../../lib/connectorCategories'
 import { connectKubernetesCluster } from '../../lib/kubernetesCluster'
 import { WorkspaceRowLinkProvider } from '../../lib/WorkspaceRowLinkProvider'
 import { DEFAULT_GITLAB_NAV } from '../../views/gitlabNav'
@@ -116,17 +115,7 @@ export const WorkspaceTabPane = memo(
 
     const detailSetters = useTabDetailSetters(tabId, updateTab)
     const pageHref = pageLocationForTab(tab).href
-    // "Has this team connected a cloud?" — the same question the sidebar's
-    // first-run checklist asks, off the same provider list, so the two can't
-    // disagree. Deliberately NOT accountSetHasAnyBinding: that counts Slack and
-    // the other chat surfaces, and a team whose only connector is Slack has
-    // nothing for the agent to look at.
-    const agentUnbound = useMemo(() => {
-      if (firstRunDevForced) return true
-      if (accounts === undefined) return false
-
-      return !hasCloudOnboardingBinding(accounts)
-    }, [accounts, firstRunDevForced])
+    const agentUnbound = firstRunDevForced
     const viewSetters = useTabViewSetters(tabId, updateTab)
     const connectorActions = useTabConnectorActions({ tabId, tab, enterScopeInTab })
     const clusterPickers = useTabClusterPickers({

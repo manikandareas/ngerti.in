@@ -1,5 +1,4 @@
 import type { DatasourceSummary } from '../../grafana/client'
-import type { useClusterAccessProbe } from '../../hooks/useClusterAccessProbe'
 import type {
   AwsResourceDetailRef,
   AwsS3Detail,
@@ -163,21 +162,4 @@ export type RenderPage = (
   content: React.ReactNode,
 ) => React.ReactNode
 
-export type RenderActiveNavPage = (
-  fallbackTitle: string,
-  fallbackIcon: React.ReactNode,
-  content: React.ReactNode,
-) => React.ReactNode
-
-export type ScopeRenderContext = ScopeContentProps & {
-  renderPage: RenderPage
-  renderActiveNavPage: RenderActiveNavPage
-  clusterAccess: ReturnType<typeof useClusterAccessProbe>
-  scopedDatabaseConnection: DatabaseConnection | undefined
-  awsRoleId: string | undefined
-  gcpServiceAccountId: string | undefined
-}
-
-/** A section renderer returns undefined when its branches don't match; a
- *  rendered value (including null) means the page is handled. */
-export type ScopeSectionRenderer = (ctx: ScopeRenderContext) => React.ReactNode | undefined
+export type ScopeRenderContext = ScopeContentProps & { renderPage: RenderPage }

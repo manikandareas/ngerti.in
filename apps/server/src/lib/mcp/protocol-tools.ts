@@ -2,11 +2,9 @@ import { MCP_SERVER_NAME } from './protocol-rpc'
 import { CONTROL_TOOL_DEFINITIONS } from './protocol-tools-control'
 import { CREDENTIAL_TOOLS } from './protocol-tools-credentials'
 import { FILE_TOOLS } from './protocol-tools-files'
-import { RESOURCE_TOOLS } from './protocol-tools-resources'
 
 export const TOOL_DEFINITIONS = [
   ...FILE_TOOLS,
-  ...RESOURCE_TOOLS,
   {
     name: 'ngertiin_ask',
     description:
@@ -32,7 +30,7 @@ export const TOOL_DEFINITIONS = [
           type: 'string',
           description:
             "The Ngertiin team to run in — required. Scopes the agent to that team's " +
-            'cloud accounts and resources, and makes the conversation visible in ' +
+            'selected app connections and authorized resources, and makes the conversation visible in ' +
             "that team's workspace. You must be a member of the team; call " +
             'ngertiin_list_teams to discover your teams and their ids.',
         },
@@ -146,7 +144,7 @@ export const TOOL_DEFINITIONS = [
     name: 'ngertiin_list_teams',
     description:
       'List the Ngertiin teams you belong to. Pass a returned team_id to ' +
-      "ngertiin_ask to scope the agent to that team's cloud accounts and " +
+      "ngertiin_ask to scope the agent to that team's authorized " +
       'resources.',
     inputSchema: { type: 'object', properties: {} },
   },
@@ -223,18 +221,8 @@ export const TOOL_DEFINITIONS = [
 export function getCapabilities(): unknown {
   return {
     agent: MCP_SERVER_NAME,
-    description:
-      'The Ngertiin Agent provisions and operates cloud infrastructure on Ngertiin: ' +
-      'servers and Kubernetes clusters across BYOS providers (AWS, GCP, Tencent, ' +
-      'Aliyun, Hetzner, Linode, Volcengine, …), inspecting and debugging ' +
-      'deployments, and answering infrastructure questions.',
-    supported_task_types: [
-      'infrastructure-provisioning',
-      'kubernetes-operations',
-      'deployment-debugging',
-      'cloud-account-management',
-      'general-question',
-    ],
+    description: 'Ngertiin is a persistent agent workspace for bots, conversations, tasks, goals, routines, and connected applications.',
+    supported_task_types: ['general-question', 'research', 'analysis', 'workspace-task'],
     limits: {
       typical_latency_seconds: 30,
       note:

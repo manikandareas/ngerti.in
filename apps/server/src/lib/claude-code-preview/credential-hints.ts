@@ -49,9 +49,8 @@ export function vendedAccountHint(provider: string, id: string): string | undefi
 }
 
 function personalSetupHint(provider: PersonalCredentialProvider): string {
-  if (provider === 'github') return setupHint('github', 'personal')
-  if (provider === 'linear') {
-    return setupHint('linear', 'personal', { after: 'source ~/.linear/ngertiin.env' })
+  if (provider === 'github' || provider === 'linear') {
+    return 'Prefer a selected app connection. This personal grant remains available through its authorized team personal-credential handout; never expose its value.'
   }
 
   return setupHint('google-workspace', provider, { after: `source ~/.google/${provider}.env` })

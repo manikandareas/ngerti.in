@@ -139,7 +139,7 @@ beforeEach(() => {
 })
 
 describe('launchAcceptedChatTurn on the Claude Code runtime', () => {
-  test('a Slack-bound turn mirrors through the run sink, releases its claim, and finalizes', async () => {
+  test('a historical Slack-bound turn runs locally without external mirroring and releases its claim', async () => {
     const run = createAgentRun('user-1', 'conv-1', 'stream-1')
     const messages = [
       { id: 'm1', role: 'user', parts: [{ type: 'text', text: 'hello' }] },
@@ -180,7 +180,7 @@ describe('launchAcceptedChatTurn on the Claude Code runtime', () => {
       },
     })
 
-    await settled(() => seen.finalize.length === 1)
+    await settled(() => seen.released === 1)
 
     expect(seen.previewArgs[0]).toMatchObject({
       sessionId: 'conv-1',
@@ -189,10 +189,10 @@ describe('launchAcceptedChatTurn on the Claude Code runtime', () => {
       teamId: 'team-1',
       endpoint: ENDPOINT,
     })
-    expect(seen.sinkFrames.some((raw) => raw.includes('text-delta'))).toBe(true)
+    expect(seen.sinkFrames).toEqual([])
     expect(seen.persistedOwners).toEqual(['user-1'])
     expect(seen.released).toBe(1)
-    expect(seen.finalize[0]).toMatchObject({ stopped: false })
+    expect(seen.finalize).toEqual([])
   })
 
   test('does not prompt ACP when the durable runtime binding cannot be persisted', async () => {

@@ -74,7 +74,6 @@
     "posthog-js": "^1.376.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
-    "react-grid-layout": "2.2.4",
     "recharts": "^2.15.0",
     "sharp": "^0.35.5",
     "shiki": "^3.23.0",

@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Archive, Columns3, Inbox, ChartNoAxesColumn, Plus } from 'lucide-react'
+import { Archive, Columns3, Inbox, Plus } from 'lucide-react'
 import { memo, useState } from 'react'
 
 import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
@@ -168,7 +168,6 @@ export const Sidebar = memo(function Sidebar({
       items: [
         { key: 'team.inbox', label: t('Inbox'), icon: Inbox, enabled: true, badge: inboxCount },
         { key: 'team.board', label: t('Board'), icon: Columns3, enabled: true },
-        { key: 'team.home', label: t('Stats'), icon: ChartNoAxesColumn, enabled: true },
       ],
     },
     ...(dynamicNavigation && favoriteItems.length

@@ -26,7 +26,6 @@ export function useWorkspaceTeamResources(a: Args) {
     setGrafanaInstancesByTeam,
     setGithubInstallationsByTeam,
     setGitlabBindingsByTeam,
-    setGitlabNamespacesByTeam,
     scope,
     refreshKey,
     connectorsRefreshKey,
@@ -130,29 +129,6 @@ export function useWorkspaceTeamResources(a: Args) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teamId, refreshKey, connectorsRefreshKey, scope?.kind, activeTabId, updateTab])
-
-  // Grafana instances, GitHub installations, and GitLab bindings arrive with
-  // the aggregated connectors bundle above — no separate loads.
-
-  useEffect(() => {
-    if (!teamId) return
-    let cancelled = false
-
-    api
-      .atlasListGitlabNamespaces(teamId)
-      .then((rows) => {
-        if (cancelled) return
-        setGitlabNamespacesByTeam((prev) => mergeIfChanged(prev, teamId, rows))
-      })
-      .catch(() => {
-        if (cancelled) return
-        setGitlabNamespacesByTeam((prev) => ({ ...prev, [teamId]: [] }))
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [teamId, refreshKey, setGitlabNamespacesByTeam])
 
   return {
     teamId,

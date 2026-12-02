@@ -1,4 +1,3 @@
-import { CONNECTOR_INFO_PROVIDERS } from '../lib/appRoutes.ts'
 import { isTeamIntegrationsActive } from '../lib/connectorScopeCrumb.ts'
 import { parseDesktopFilter } from '../lib/desktopScreens.ts'
 import { isTeamId } from '../lib/teamId.ts'
@@ -143,7 +142,7 @@ export function writePersistedWorkspaceBySession(bySession: PersistedWorkspaceBy
 function withKnownConnectorDetail(snapshot: NavigationSnapshot): NavigationSnapshot {
   const provider = snapshot.connectorDetail?.provider
 
-  if (!provider || CONNECTOR_INFO_PROVIDERS.some((item) => item === provider)) return snapshot
+  if (!provider || provider === 'instabox') return snapshot
 
   return { ...snapshot, connectorDetail: null }
 }
@@ -174,6 +173,17 @@ type LegacyNavigationSnapshot = NavigationSnapshot & {
 // Dashboards was called Cost Management, with its open dashboard in `costDashboard`;
 // the Linear page was an issue-only `team.linear-issue` page carrying `linearIssue`.
 export function withRenamedPage(snapshot: LegacyNavigationSnapshot): NavigationSnapshot {
+  if (snapshot.scope && (snapshot.scope.kind !== 'team' || /^(?:team\.(?:home|terminal|architecture|designs|monitoring|dashboards|cost-management|repository|linear|linear-issue)|observability\.)/.test(snapshot.active))) {
+    return {
+      ...snapshot,
+      scope: { kind: 'team', teamId: snapshot.scope.teamId },
+      active: 'team.new-tab',
+      filter: '',
+      agentSessionId: null,
+      connectorDetail: null,
+    }
+  }
+  if (snapshot.active === 'team.plans') return { ...snapshot, active: 'team.inbox', filter: '' }
   const { costDashboard, linearIssue, ...rest } = snapshot
   const renamed = renamedTeamNavKey(snapshot.active)
   // A tab saved on a page that now lives in Settings has nothing to show; it reopens as Inbox.

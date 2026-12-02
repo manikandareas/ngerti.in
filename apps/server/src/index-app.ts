@@ -16,38 +16,22 @@ import { botImportRoutes } from '@/routes/agent/routes-bot-imports'
 import { agentJournal } from '@/routes/agent-journal'
 import { agentSessions } from '@/routes/agent-sessions'
 import { agentTriggersRoutes } from '@/routes/agent-triggers'
-import { asanaAppRoutes } from '@/routes/asana-app'
 import { auth } from '@/routes/auth'
 import { avatarsRoutes } from '@/routes/avatars'
 import { claudeCodeRuntimeSkills } from '@/routes/claude-code-runtime-skills'
 import { cliRoutes } from '@/routes/cli'
 import { cliAuthRoutes } from '@/routes/cli-auth'
-import { cloudflareAppRoutes } from '@/routes/cloudflare-app'
 import { desktopRoutes } from '@/routes/desktop'
-import { discordRoutes } from '@/routes/discord'
-import { discordAppRoutes } from '@/routes/discord-app'
 import { downloadHandoffRateLimitRoutes } from '@/routes/download-handoff-rate-limit'
 import { feedbackRoutes } from '@/routes/feedback'
-import { githubAppRoutes } from '@/routes/github-app'
-import { gitlabAppRoutes } from '@/routes/gitlab-app'
 import { health } from '@/routes/health'
 import { invitationsRoutes } from '@/routes/invitations'
 import { inviteLandingRoutes } from '@/routes/invite-landing'
-import { jiraAppRoutes } from '@/routes/jira-app'
-import { larkRoutes } from '@/routes/lark'
-import { linearAppRoutes } from '@/routes/linear-app'
-import { meetingsRoutes } from '@/routes/meetings'
 import { mcp } from '@/routes/mcp'
 import { oauthRoutes } from '@/routes/oauth'
 import { personalCredentialRoutes } from '@/routes/personal-credentials'
-import { plaudAppRoutes } from '@/routes/plaud-app'
-import { posthogAppRoutes } from '@/routes/posthog-app'
 import { pushRoutes } from '@/routes/push-devices'
-import { sentryAppRoutes } from '@/routes/sentry-app'
-import { slackRoutes } from '@/routes/slack'
-import { slackAppRoutes } from '@/routes/slack-app'
 import { teamsRoutes } from '@/routes/teams'
-import { trelloAppRoutes } from '@/routes/trello-app'
 import { webhooksRoutes } from '@/routes/webhooks'
 import { internalWellKnownRoutes, wellKnownRoutes } from '@/routes/well-known'
 import { workspaceClient } from '@/routes/workspace-client'
@@ -128,23 +112,7 @@ app.route('/oauth', oauthRoutes)
 // Team-invitation email landing page (deep-links into the app, download
 // fallback). Unauthenticated by design — reached from an email click.
 app.route('/invite', inviteLandingRoutes)
-app.route('/github-app', githubAppRoutes)
-app.route('/gitlab-app', gitlabAppRoutes)
-app.route('/cloudflare-app', cloudflareAppRoutes)
-app.route('/linear-app', linearAppRoutes)
-app.route('/meetings', meetingsRoutes)
 app.route('/personal-credentials', personalCredentialRoutes)
-app.route('/jira-app', jiraAppRoutes)
-app.route('/asana-app', asanaAppRoutes)
-app.route('/trello-app', trelloAppRoutes)
-app.route('/plaud-app', plaudAppRoutes)
-app.route('/posthog-app', posthogAppRoutes)
-app.route('/sentry-app', sentryAppRoutes)
-app.route('/slack-app', slackAppRoutes)
-app.route('/discord-app', discordAppRoutes)
-app.route('/discord', discordRoutes)
-app.route('/slack', slackRoutes)
-app.route('/lark', larkRoutes)
 app.route('/admin', adminRoutes)
 
 app.notFound(notFoundHandler)

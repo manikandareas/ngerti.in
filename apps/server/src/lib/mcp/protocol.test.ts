@@ -44,7 +44,6 @@ describe('handleMcpMessage', () => {
       'ngertiin_check',
       'ngertiin_events',
       'ngertiin_files',
-      'ngertiin_find_pr_sessions',
       'ngertiin_list_credentials',
       'ngertiin_list_queue',
       'ngertiin_list_runtimes',

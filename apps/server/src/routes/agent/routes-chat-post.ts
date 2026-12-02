@@ -279,14 +279,6 @@ agent.post('/chat', async (c) => {
       chatSpan,
       credentialAccessRequested: requestedCredentialAccess !== null,
       releaseClaim: releaseAgentRunClaim,
-      slack: slackThread
-        ? {
-            thread: slackThread,
-            runOwnerUserId,
-            userName: c.get('userName'),
-            mirror: slackPlan?.mirror ?? null,
-          }
-        : null,
       queued: queuedItem,
       direct: true,
       storedTurn,

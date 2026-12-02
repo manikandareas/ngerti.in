@@ -30,7 +30,6 @@ import { initTriggerScheduler } from '@/lib/agent/trigger-scheduler'
 import { startWorkspaceGoals } from '@/lib/agent/workspace-goal-scheduler'
 import { startWorkspaceBoard } from '@/lib/agent/workspace-board-scheduler'
 import { quiesceAgentWorkers, closeAgentWorkerQueues } from '@/lib/agent/worker-shutdown'
-import { validateAwsOidcConfig } from '@/lib/byos/aws-oidc'
 import { installRuntimeWake } from '@/lib/claude-code-preview/agent-chat-registry'
 import {
   publishRuntimeHandoffs,
@@ -40,12 +39,9 @@ import {
   initRuntimeMetricsSampler,
   shutdownRuntimeMetricsSampler,
 } from '@/lib/claude-code-preview/runtime-metrics-sampler'
-import { recoverDashboardPanelExecutions } from '@/lib/dashboards/exec-service'
-import { dashboardRefreshScheduler } from '@/lib/dashboards/refresh-schedule'
 import { connectDb, closeDb } from '@/lib/db'
 import { watchDevLauncher } from '@/lib/dev-launcher-watchdog'
 import { devTlsOptions } from '@/lib/dev-tls'
-import { initDiscordGateway, shutdownDiscordGateway } from '@/lib/discord/gateway'
 import { startEventLoopStallLog } from '@/lib/event-loop-stall'
 import { backfillPersonalTokenExpiry } from '@/lib/identity/cli-tokens'
 import { initInternalTokens } from '@/lib/internal-token'
@@ -59,8 +55,6 @@ import { startHealthTelemetry } from '@/lib/telemetry/report'
 import {
   setupIndexes,
   tolerateIndexConflict,
-  migrateLegacyAliyunBindings,
-  migrateLegacyTencentBindings,
 } from '@/models'
 import { shutdownTelemetry } from '@/otel/bootstrap'
 import { drainInFlightAgentRuns, startAgentRunStallSweeper } from '@/routes/agent'
@@ -74,7 +68,6 @@ watchDevLauncher(config.devLauncherPid, () => {
 })
 
 // Fail fast on a malformed signing key; load the conversation-token key first.
-validateAwsOidcConfig()
 
 await Promise.all([connectDb(), initInternalTokens()])
 await setupTraceIndexes().catch((error: unknown) => {
@@ -95,22 +88,7 @@ assertRegistryInvariants()
 await setupIndexes()
 await tolerateIndexConflict(setupMcpOAuthIndexes, 'mcp-oauth')
 logEvent('info', 'backend.mongodb.indexes_ready')
-await recoverDashboardPanelExecutions()
 
-// One-time backfill: drop pre-OIDC Aliyun bindings (no roleArn) so they don't
-// surface as permanently-broken accounts after the AccessKey → RAM-role
-// migration. Idempotent — a no-op once none remain.
-const removedAliyun = await migrateLegacyAliyunBindings()
-
-if (removedAliyun > 0) {
-  logEvent('info', 'backend.migration.aliyun_legacy_bindings_removed', { teams: removedAliyun })
-}
-// Same for the Tencent SecretId/SecretKey -> CAM-role-OIDC migration.
-const removedTencent = await migrateLegacyTencentBindings()
-
-if (removedTencent > 0) {
-  logEvent('info', 'backend.migration.tencent_legacy_bindings_removed', { teams: removedTencent })
-}
 // Plans were replaced by approval decisions (#2316): an agent Plan still open
 // would wait forever. Idempotent — a no-op once none remain.
 const cancelledPlans = await cancelOpenAgentPlans()
@@ -127,7 +105,6 @@ installRuntimeWake(wakeOnRuntime)
 const stopWorkspaceGoals = startWorkspaceGoals()
 const stopWorkspaceBoard = startWorkspaceBoard()
 const stopRoutineHeartbeats = startRoutineHeartbeats()
-await dashboardRefreshScheduler.init()
 if (await initTriggerScheduler()) {
   logEvent('info', 'backend.trigger_scheduler.ready')
 }
@@ -152,7 +129,6 @@ startBotImportCleanup()
 startFreeBoxSweep()
 const stopRuntimeHandoffAdoption = startRuntimeHandoffAdoption()
 
-if (await initDiscordGateway()) logEvent('info', 'backend.discord_gateway.ready')
 startHealthTelemetry()
 startEventLoopStallLog()
 
@@ -228,9 +204,7 @@ async function shutdown(sig: string) {
   stopWorkspaceGoals()
   stopWorkspaceBoard()
   stopRoutineHeartbeats()
-  dashboardRefreshScheduler.shutdown()
   shutdownRuntimeMetricsSampler()
-  shutdownDiscordGateway()
   const workersStopped = quiesceAgentWorkers()
 
   // Give k8s time to observe /health/ready returning 503 and deregister this

@@ -4,10 +4,6 @@ import {
   runtimeDesktopEvents,
   runtimeDesktopTarget,
 } from '@/lib/claude-code-preview/runtime-desktop'
-import {
-  runtimeTerminalEvents,
-  runtimeTerminalTarget,
-} from '@/lib/claude-code-preview/runtime-terminal'
 import { AppError } from '@/lib/errors'
 
 import type { DesktopOwner } from '@/lib/claude-code-preview/runtime-desktop'
@@ -39,20 +35,5 @@ export function registerRuntimeStreamRoutes(
   teamScoped.get('/runtime-desktop/:sessionId/:display', (c) =>
     streamDesktop(c, c.req.param('sessionId'), c.req.param('display')),
   )
-  teamScoped.get('/runtime-terminal/:sessionId', async (c) => {
-    const target = await runtimeTerminalTarget(
-      c.get('teamId'),
-      c.get('userId'),
-      c.req.param('sessionId'),
-    )
 
-    checkUpgrade(c)
-    return upgradeWebSocket(
-      c as unknown as Context,
-      scope(
-        c,
-        runtimeTerminalEvents(target, { cols: c.req.query('cols'), rows: c.req.query('rows') }),
-      ),
-    )
-  })
 }

@@ -14,7 +14,7 @@ export { toolModuleFromAiSdkTools } from './preview-tools/ai-sdk-adapter'
 export const NGERTIIN_TOOLS_INSTRUCTIONS =
   "Ngertiin's native tools for this conversation: memory (save_memory / " +
   'memory_get), charts, artifacts, team-skill authoring, decisions, local Desktop actions, ' +
-  'connector setup (create_connector), computers from Ngertiin on team instabox accounts (list_boxes / create_box / update_box), Ngertiin sub-agents (create_thread / send_message_to_thread / update_thread / list_agent_runtimes / set_thread_parent / archive_thread / stop_thread), Ngertiin channels (channel_read / channel_post / channel_create), meetings (meeting_join / meeting_chat / meeting_leave, when set up), and channel delivery. ' +
+  'computers from Ngertiin on team instabox accounts (list_boxes / create_box / update_box), Ngertiin sub-agents (create_thread / send_message_to_thread / update_thread / list_agent_runtimes / set_thread_parent / archive_thread / stop_thread), Ngertiin channels (channel_read / channel_post / channel_create), and channel delivery. ' +
   'When the user asks for a sub-agent (in any language), use create_thread, not your ' +
   "runtime's built-in subagent tool, unless they explicitly ask for the built-in one. " +
   'List yours with list_recent_conversations children:true. ' +
@@ -29,7 +29,7 @@ export const NGERTIIN_TOOLS_INSTRUCTIONS =
   'Use wait or blocked when an answer, resource or decision is needed. Report file evidence when a successful Goal turn advances the work; list_goals shows retained verified evidence. Completion rechecks the verified published results, including results from earlier successful Goal turns. ' +
   'When the user asks for an artifact, a document, or to see HTML, an SVG or a full file ' +
   'rendered, show it with render_artifact; it opens beside the chat. ' +
-  'Domain resources use native skills backed by the ' +
+  'Connected apps use the selected Composio or MCP connection; product tools use the ' +
   'canonical Ngertiin REST API. Every call renders its own card in the Ngertiin chat UI — ' +
   'do not re-describe the output in prose beyond what the user needs. Every ' +
   "tool takes a `label`: a 5-12 word summary of this call in the user's " +

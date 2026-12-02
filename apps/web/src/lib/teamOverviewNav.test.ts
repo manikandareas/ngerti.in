@@ -28,14 +28,7 @@ test('the sidebar lists New Bot then Connectors', () => {
 test('workspace pages are the ones launched beside a conversation', () => {
   assert.deepEqual(
     TEAM_WORKSPACE_NAV_ITEMS.map((item) => item.key),
-    [
-      'team.browser',
-      'team.files',
-      'team.terminal',
-      'team.architecture',
-      'team.designs',
-      'team.monitoring',
-    ],
+    ['team.browser', 'team.files'],
   )
 })
 
@@ -53,11 +46,12 @@ test('Connectors is a dialog, not a page that replaces the chat surface', () => 
   assert.equal(isTeamWorkspaceKey('team.integrations'), false)
 })
 
-test('Plans opens as the existing main page and keeps its route key', () => {
-  assert.ok(isTeamManagementKey('team.plans'))
-  assert.equal(isTeamWorkspaceKey('team.plans'), false)
-  assert.equal(teamOverviewNavItemFor('team.plans')?.label, 'Plans')
-  assert.equal(renamedTeamPagePath('/teams/t1/plans'), '/teams/t1/plans')
+test('retired pages are not management or workspace entries', () => {
+  for (const key of ['team.plans', 'team.home', 'team.terminal', 'team.architecture', 'team.designs', 'team.monitoring', 'team.dashboards']) {
+    assert.equal(teamOverviewNavItemFor(key), undefined)
+    assert.equal(isTeamManagementKey(key), false)
+    assert.equal(isTeamWorkspaceKey(key), false)
+  }
 })
 
 test('archived chats open in the main pane without a nav row of their own', () => {
@@ -83,7 +77,6 @@ test('keys are unique', () => {
 })
 
 test('resolves the nav item for each page key', () => {
-  assert.equal(teamOverviewNavItemFor('team.monitoring')?.label, 'Monitoring')
   assert.equal(teamOverviewNavItemFor('team.agent')?.label, 'New Bot')
   assert.equal(teamOverviewNavItemFor('team.agent-memories')?.label, 'Memories')
   assert.equal(teamOverviewNavItemFor('team.triggers')?.label, 'Inbox')
@@ -114,13 +107,4 @@ test('a stored Cost Management key or path resolves to Dashboards', () => {
   assert.equal(renamedTeamPagePath('/teams/t1/cost-management/d1'), '/teams/t1/dashboards/d1')
   assert.equal(renamedTeamPagePath('/teams/t1/cost-managementx'), '/teams/t1/cost-managementx')
   assert.equal(renamedTeamPagePath('/teams/t1/plans'), '/teams/t1/plans')
-})
-
-test('Home opens the dashboard without adding a top sidebar row', () => {
-  assert.ok(isTeamManagementKey('team.home'))
-  assert.equal(teamOverviewNavItemFor('team.home')?.label, 'Stats')
-  assert.equal(
-    TEAM_SIDEBAR_NAV_ITEMS.some((item) => item.key === 'team.home'),
-    false,
-  )
 })

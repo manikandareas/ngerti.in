@@ -14,7 +14,6 @@ import { useSessionInputRequests } from '../../components/agent/summary/useSessi
 import { HeaderEdge } from '../../components/ui/header-edge'
 import { setChatSummaryDocked } from '../../lib/chatSummaryPanel'
 import { t } from '../../i18n'
-import { hasCloudOnboardingBinding } from '../../lib/connectorCategories'
 
 import { CORNER_TITLEBAR_CLASS, CornerSidebarToggle } from './CornerSidebarToggle'
 import { PaneCloseButton } from './PaneCloseButton'
@@ -48,7 +47,6 @@ export function WorkspaceAgentPane({
   const paneActive = pane?.active ?? true
   const paneInFront = foreground && paneActive && !ws.mainPageOpen
   const {
-    accounts,
     activeKubeContext,
     activePageUrl,
     dockOpen,
@@ -80,8 +78,7 @@ export function WorkspaceAgentPane({
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null)
   const inputQueue = useSessionInputRequests(savedSessionId, teamId)
   const openQuestions = useOpenQuestions(savedSessionId, inputQueue)
-  const unbound =
-    firstRunDevForced || (accounts !== undefined && !hasCloudOnboardingBinding(accounts))
+  const unbound = firstRunDevForced
   // Workspace context is consumed only when dispatching the next turn. Keep it
   // fresh through stable refs so changing a right-hand tab does not pass new
   // props through AgentPanel and re-render the entire open transcript.

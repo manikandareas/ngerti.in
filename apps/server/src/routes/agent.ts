@@ -9,14 +9,13 @@ import './agent/routes-suggestions'
 import './agent/routes-conversations-mutations'
 import './agent/routes-conversation-move'
 import './agent/routes-conversations-avatar'
-import './agent/routes-conversations-slack-pickup'
 import './agent/routes-conversations-read'
 import './agent/routes-conversations-watch'
 import './agent/routes-conversation-queue'
 import './agent/routes-conversation-decisions'
+import './agent/routes-plans'
 import './agent/routes-conversation-goals'
 import './agent/routes-board'
-import './agent/routes-plans'
 import './agent/routes-auto-mode'
 import './agent/routes-devices'
 import './agent/routes-device-runtime'
@@ -25,7 +24,6 @@ import { agent } from './agent/router'
 import { channelRoutes } from './agent/routes-channels'
 import { conversationParticipantsRoutes } from './agent/routes-conversation-participants'
 import { createDeviceAccessAuditRoutes } from './agent/routes-devices-access-audit'
-import { createBoxTerminalRoutes } from './agent/routes-devices-box-terminal'
 import { createDeviceShareRoutes } from './agent/routes-devices-share'
 import { sessionConfigRoutes } from './agent/routes-session-config'
 
@@ -33,7 +31,6 @@ agent.route('/', conversationParticipantsRoutes)
 agent.route('/', sessionConfigRoutes)
 agent.route('/', createDeviceShareRoutes())
 agent.route('/', createDeviceAccessAuditRoutes())
-agent.route('/', createBoxTerminalRoutes())
 agent.route('/', channelRoutes)
 
 export { chatSurfaceMessage } from './agent/chat-surface'

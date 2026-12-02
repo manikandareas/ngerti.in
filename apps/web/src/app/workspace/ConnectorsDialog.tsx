@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react'
 
 import { Modal } from '../../components/Modal'
 import { t } from '../../i18n'
-import { TeamHomeView } from '../../views/CloudViews'
+import { TeamHomeView } from '../../views/cloud/team-home'
 import { ConnectorInfoView } from '../../views/ConnectorInfoView'
 import {
   connectorInfoActions,
@@ -83,7 +83,7 @@ function TeamConnectorsDialog({
     close()
     stableOpenAgentChatWithPrompt(prompt, options)
   }
-  const { detail } = shown
+  const detail = shown.detail?.provider === 'instabox' ? shown.detail : null
   const infoContext: ConnectorInfoContext = {
     ...info,
     connectorDetail: detail,

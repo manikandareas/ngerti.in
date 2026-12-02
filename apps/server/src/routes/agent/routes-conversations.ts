@@ -10,7 +10,6 @@ import {
   getConversationWithMessages,
   getConversations,
   getReadableConversation,
-  updateConversationCredentialAccess,
 } from '@/lib/agent/db'
 import { channelFacesField } from '@/lib/agent/channel-faces'
 import { recheckLinkedResources } from '@/lib/agent/resource-recheck'
@@ -30,18 +29,11 @@ import { isTeamIdShape } from '@/lib/team-id'
 import { serializeTimelineEvents, timelineEventUserIds } from './conversation-timeline'
 import {
   buildConversationOwnerMap,
-  buildSlackThreadLink,
   serializeConversationForViewer,
 } from './conversation-view'
 import { parseArchivedParam, parseSortParam } from './conversations-list-params'
 import { restingRuntimeState, serializeConversationList } from './conversations-list-view'
 import { parseTriggerIdsParam } from './conversations-trigger-param'
-import {
-  allCredentialAccessFromOptions,
-  hasCredentialOptions,
-  isEmptyCredentialAccess,
-} from './credential-access'
-import { getAgentCredentialOptions } from './credential-options'
 import { answeringIds } from './decision-reply'
 import { serializeMessageDoc } from './errors'
 import { agent } from './router'
@@ -222,31 +214,6 @@ agent.get('/conversations/:sessionId', async (c) => {
       return null
     },
   )
-  const slackThread = await buildSlackThreadLink(slackThreadRecord)
-
-  if (slackThread && teamId && isEmptyCredentialAccess(result.conversation.credentialAccess)) {
-    try {
-      const options = await getAgentCredentialOptions(teamId, result.conversation.userId)
-
-      if (hasCredentialOptions(options)) {
-        const access = allCredentialAccessFromOptions(options, result.conversation.userId)
-        const updated = await updateConversationCredentialAccess(
-          sessionId,
-          result.conversation.userId,
-          teamId,
-          access,
-        )
-
-        result.conversation.credentialAccess = updated?.credentialAccess ?? access
-      }
-    } catch (err) {
-      logError('agent.conversation.slack_default_credentials.error', err, {
-        user_id: result.conversation.userId,
-        session_id: sessionId,
-        team_id: teamId,
-      })
-    }
-  }
   // A Task under a Bot shows the Bot's selection, the one it uses.
   const source = await credentialSource(result.conversation)
   const inherited = source.sessionId !== sessionId
@@ -265,12 +232,9 @@ agent.get('/conversations/:sessionId', async (c) => {
     ...conversationForViewer,
     ...(inherited ? { credentialSource: { sessionId: source.sessionId } } : {}),
     ...(await channelFacesField(result.conversation, viewer.id, ownerById)),
-    // A resolved Slack binding no longer forces read-only: the turn is mirrored
-    // into the thread (the Slack-bound branch in routes-chat-post.ts). A FAILED
-    // lookup still fails closed: the send path could not build the mirror
-    // either, so a transient read-only view is the cheaper failure.
+    // A failed historical binding lookup still fails closed to protect transcript history.
     readOnly: slackThreadLookupFailed ? true : conversationForViewer.readOnly,
-    slackThread,
+    slackThread: null,
     messages: (await withCurrentAgentNames(result.messages, teamId)).map(serializeMessageDoc),
     transcriptUpdatedAt: result.conversation.transcriptUpdatedAt?.toISOString() ?? null,
     // Settings changes live apart from the capped timeline, so none is ever evicted.

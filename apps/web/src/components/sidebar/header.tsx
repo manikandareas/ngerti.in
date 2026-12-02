@@ -20,7 +20,6 @@ import { SidebarHistoryButtons } from './history-buttons'
 import { SidebarToggleButton } from './nav-stack'
 import { TeamSwitcherMenu } from './team-switcher-menu'
 import type { TeamSwitcherActions } from './team-switcher-menu'
-import { SidebarStatsButton } from './SidebarStatsButton'
 
 import type { ChatLookup, HistoryTimeline } from './historyRows'
 import type { SidebarStatsButtonProps } from './SidebarStatsButton'
@@ -64,7 +63,6 @@ export function SidebarHeaderBar({
           <SidebarToggleButton collapsed={collapsed} onClick={onToggleCollapse} />
         )}
         {onSearch && <SidebarSearchButton onSearch={onSearch} />}
-        {stats && <SidebarStatsButton {...stats} />}
         {stats && usesWorkspaceClient && (
           <Tooltip content={t('Board')}>
             <button

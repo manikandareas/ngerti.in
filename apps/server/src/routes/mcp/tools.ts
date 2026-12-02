@@ -11,7 +11,6 @@ import {
 } from '@/routes/mcp/control'
 import { ngertiinListCredentials, ngertiinUpdateCredentials } from '@/routes/mcp/credentials'
 import { ngertiinFiles } from '@/routes/mcp/files'
-import { ngertiinFindPrSessions } from '@/routes/mcp/resources'
 import { ngertiinListSessions, ngertiinUpdateSession } from '@/routes/mcp/sessions'
 
 import type { ToolHandler, ToolResult } from '@/lib/mcp/protocol'
@@ -45,7 +44,6 @@ export function toolsForContext(ctx: McpCallContext): Record<string, ToolHandler
     ngertiin_list_credentials: (args) => ngertiinListCredentials(args, ctx),
     ngertiin_update_credentials: (args) => ngertiinUpdateCredentials(args, ctx),
     ngertiin_files: (args) => ngertiinFiles(args, ctx),
-    ngertiin_find_pr_sessions: (args) => ngertiinFindPrSessions(args, ctx),
     ngertiin_capabilities: async () => toolResult(getCapabilities()),
   }
 }

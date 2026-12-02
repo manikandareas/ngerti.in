@@ -2192,51 +2192,6 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
   padding-left: calc(28px + 54px / var(--zoom-factor, 1));
 }
 
-/* Home cards grid (react-grid-layout): the dragged card follows the pointer,
-   lifted and translucent, the others make room, and an accent outline marks
-   where it lands. The extra .home-grid outranks the library's stylesheet,
-   which loads after this one. */
-.home-grid .react-grid-item.react-grid-placeholder {
-  border: 1.5px dashed rgba(var(--color-text-primary), 0.7);
-  border-radius: 0.5rem;
-  background: rgba(var(--color-text-primary), 0.08);
-  opacity: 1;
-}
-
-.home-grid .react-grid-item.react-draggable-dragging {
-  border-radius: 0.5rem;
-  background-color: rgb(var(--color-background-base));
-  opacity: 0.92;
-  box-shadow: 0 12px 28px rgb(0 0 0 / 0.14);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .home-grid .react-grid-item,
-  .home-grid .react-grid-item.react-grid-placeholder {
-    transition: none;
-  }
-}
-
-.react-grid-item > .react-resizable-handle::after {
-  border-color: rgb(128 128 128 / 0.6);
-}
-
-/* The home page is text-selectable, so pressing a card's header to drag it
-   would start a selection. The header is the drag handle, never text to copy,
-   and nothing on the page selects while a card is moving. Unlayered, so these
-   win over the base layer's .selectable rule. */
-.home-card-drag,
-.home-card-drag * {
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.selectable:has(.react-draggable-dragging, .resizing),
-.selectable:has(.react-draggable-dragging, .resizing) * {
-  user-select: none;
-  -webkit-user-select: none;
-}
-
 /* Sidebar sessions share the existing resize and stagger motion tokens. */
 .t-sidebar-session {
   --stagger-dur: var(--resize-dur);

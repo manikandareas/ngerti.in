@@ -7,7 +7,6 @@ import { previewMemoryActivityFrame } from '@/lib/agent/memory-slots/preview-act
 import { recordPreviewMemoryActivity } from '@/lib/agent/memory-slots/preview-activity-store'
 import { createMemoryObserver, resolveTurnFromStamp } from '@/lib/agent/memory-slots/runtime'
 import { createTurnMemoryAccumulator } from '@/lib/agent/memory-slots/turn-accumulator'
-import { listActivePlansForConversation } from '@/lib/agent/plans'
 import { createSessionTools } from '@/lib/agent/tools-sessions'
 import { createArtifactTool } from '@/lib/agent/tools-skilled/artifact-tool'
 import { createChartTool } from '@/lib/agent/tools-skilled/chart-tool'
@@ -17,19 +16,14 @@ import { publishPreviewFrame } from '../run-frame-bridge'
 
 import { toolModuleFromAiSdkTools } from './ai-sdk-adapter'
 import { boxToolModule } from './boxes'
-import { connectorToolModule } from './connectors'
 import { composioTools } from './composio'
 import { decisionToolModule } from './decisions'
 import { goalTools } from './goals'
 import { boardTools } from './board'
 import { channelToolModule } from './channels'
-import { meetingToolModule } from './meetings'
-import { kubeconfigToolModule } from './kubeconfig'
 import { localBrowserToolModule } from './local-browser'
 import { localCuaToolModule } from './local-cua'
 import { localExecToolModule } from './local-exec'
-import { slackPreviewToolModule } from './slack'
-import { sessionResourceToolModule } from './session-resources'
 import { threadToolModule } from './threads'
 
 import type { PreviewToolContext, PreviewToolModule } from '../preview-tool-context'
@@ -105,21 +99,7 @@ async function memoryTools(ctx: PreviewToolContext): Promise<Record<string, unkn
     conversationId: ctx.sessionId,
     origin: 'user',
     observer,
-    getActivePlanId: async () => {
-      try {
-        const plans = await listActivePlansForConversation(ctx.sessionId, {
-          teamId: ctx.teamId,
-          userId: ctx.userId,
-        })
-
-        if (plans.length !== 1) return null
-        const [plan] = plans
-
-        return plan ? String(plan.number) : null
-      } catch {
-        return null
-      }
-    },
+    getActivePlanId: async () => null,
   })
 
   return Object.fromEntries(
@@ -176,15 +156,10 @@ type ModuleFactory = (ctx: PreviewToolContext) => Promise<PreviewToolModule>
 // Modules with their own blocking/side-channel semantics, beyond the plain
 // AI SDK adaptation above.
 const EXTRA_MODULES: ModuleFactory[] = [
-  () => Promise.resolve(sessionResourceToolModule()),
   () => Promise.resolve(threadToolModule()),
   () => Promise.resolve(channelToolModule()),
-  () => Promise.resolve(meetingToolModule()),
-  (ctx) => Promise.resolve(connectorToolModule(ctx)),
   (ctx) => Promise.resolve(boxToolModule(ctx)),
   () => Promise.resolve(decisionToolModule()),
-  () => Promise.resolve(kubeconfigToolModule()),
-  slackPreviewToolModule,
   localExecToolModule,
   () => Promise.resolve(localCuaToolModule),
   () => Promise.resolve(localBrowserToolModule),

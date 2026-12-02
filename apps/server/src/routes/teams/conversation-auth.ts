@@ -1,10 +1,5 @@
 import { ObjectId } from 'mongodb'
 
-import {
-  dashboardPanelAgent,
-  dashboardPanelIdFromSessionId,
-  verifyDashboardPanelToken,
-} from '@/lib/dashboards/panel-principal'
 import { verifyAgentForActor } from '@/lib/agents/identity'
 import { verifyPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
 import { AppError } from '@/lib/errors'
@@ -13,7 +8,7 @@ import { requireAuth } from '@/middleware/auth'
 import { agentSessions } from '@/routes/agent-sessions'
 import { getAgentCredentialAccess } from '@/routes/agent-sessions/shared'
 
-import { conversationTeamApiRoute, dashboardPanelTeamApiRoute } from './conversation-api-routes'
+import { conversationTeamApiRoute } from './conversation-api-routes'
 import {
   assertConnectorSelectionAllowed,
   selectionScopedConnectorBinding,
@@ -55,20 +50,6 @@ export const requireUserOrConversationAuth: MiddlewareHandler<{
   const token = bearerToken(c.req.header('Authorization'))
 
   if (!token) return requireAuth(c, next)
-  const panelClaims = verifyDashboardPanelToken(token)
-
-  if (panelClaims) {
-    if (teamIdFromPath(c.req.path) !== panelClaims.tid)
-      throw new AppError(403, 'forbidden', 'This dashboard panel token is not valid for this team')
-    const agent = await dashboardPanelAgent(panelClaims)
-
-    if (!agent) throw new AppError(403, 'forbidden', 'This dashboard panel no longer exists')
-    c.set('userId', panelClaims.sub)
-    c.set('authToken', token)
-    c.set('conversationAgent', agent)
-
-    return next()
-  }
   const claims = verifyPreviewMcpToken(token)
 
   if (!claims) return requireAuth(c, next)
@@ -93,9 +74,6 @@ export const requireUserOrConversationAuth: MiddlewareHandler<{
   c.set('conversationAgent', claims.lim ? { ...agent, credentialLimit: claims.lim } : agent)
   await next()
 }
-
-const PANEL_DENIAL =
-  'Dashboard panel scripts may only make GET requests for their selected credentials, connector metadata, billing usage, and dashboards.'
 
 function teamSuffix(path: string, teamId: string): string | null {
   const prefix = `/teams/${teamId}`
@@ -128,16 +106,13 @@ export const dispatchConversationTeamApi: MiddlewareHandler<{
   // Selection-scoped credential and proxy paths must win over the canonical
   // connector GET capability above. The agent-sessions handlers re-check the
   // conversation's live selection on every request.
-  const panel = dashboardPanelIdFromSessionId(agent.sessionId) !== null
-  const route = panel
-    ? dashboardPanelTeamApiRoute(c.req.method, suffix)
-    : conversationTeamApiRoute(c.req.method, suffix)
+  const route = conversationTeamApiRoute(c.req.method, suffix)
 
   if (!route) {
     throw new AppError(
       403,
       'conversation_api_forbidden',
-      panel ? PANEL_DENIAL : conversationDenialMessage(c.req.method, suffix),
+      conversationDenialMessage(c.req.method, suffix),
     )
   }
   const scoped = selectionScopedConnectorBinding(suffix)

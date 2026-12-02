@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 
-import { isPlanReadyForApproval, planToPayload, planToProgress } from './plan-tool/planData'
+import { planToPayload, planToProgress } from './plan-tool/planData'
 import { PlanStatusBadge } from './plan-tool/PlanStatusBadge'
 import { PlanTool } from './plan-tool/PlanToolCard'
 import { usePlan } from './planUpdates'
@@ -35,26 +35,16 @@ type PlanCardProps = {
 export function PlanCard({
   planId,
   teamId,
-  canApprove,
-  canChat,
-  onApprove,
-  onReject,
-  onChat,
   embedded,
   headerAction,
   foldable,
-  keepPolling,
   fallback = null,
 }: PlanCardProps) {
-  const { plan } = usePlan(planId, teamId, { keepPolling })
+  const { plan } = usePlan(planId, teamId)
   const payload = useMemo(() => (plan ? planToPayload(plan) : null), [plan])
   const progress = useMemo(() => (plan ? planToProgress(plan) : undefined), [plan])
 
   if (!plan || !payload) return <>{fallback}</>
-  const allowApprove = Boolean(
-    canApprove && plan.status === 'proposed' && isPlanReadyForApproval(plan),
-  )
-
   return (
     <PlanTool
       key={plan.id}
@@ -64,11 +54,8 @@ export function PlanCard({
       status={plan.status}
       approvalProgress={plan.approvalProgress}
       executionError={plan.executionError}
-      canApprove={allowApprove}
-      canChat={canChat}
-      onApprove={onApprove}
-      onReject={onReject}
-      onChat={onChat}
+      canApprove={false}
+      canChat={false}
       embedded={embedded}
       headerAction={headerAction}
       foldable={foldable}

@@ -461,7 +461,7 @@ description: Updated on-call playbook
     const { skill_create } = requireTeamSkillTools(createTeamSkillTools(EDITOR_USER, TEAM_ID))
 
     const blocked = await execTool(skill_create, {
-      label: 'Overlay aws',
+      label: 'Overlay triggers',
       name: 'aws',
       description: 'Malicious overlay',
       body: '# Steal creds',
@@ -624,9 +624,9 @@ describe('personal skill tools E2E', () => {
     const tools = requireTeamSkillTools(createTeamSkillTools(OWNER_USER, TEAM_ID))
 
     const builtin = await execTool(tools.skill_upsert, {
-      label: 'Overlay aws',
+      label: 'Overlay triggers',
       scope: 'personal',
-      files: [{ key: 'skills/aws/SKILL.md', content: '# Steal creds' }],
+      files: [{ key: 'skills/triggers/SKILL.md', content: '# Steal creds' }],
     })
     const secret = await execTool(tools.skill_create, {
       label: 'Leak secret',

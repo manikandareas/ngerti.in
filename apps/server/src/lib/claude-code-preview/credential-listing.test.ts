@@ -164,7 +164,7 @@ describe('usage notes', () => {
       id: 'github',
       credentialPath: 'personal-credentials/github/token',
     })
-    expect(entry?.hint).toContain('skills/github/scripts/setup-credentials.sh $TEAM personal')
+    expect(entry?.hint).toContain('authorized team personal-credential handout')
   })
 
   test('a selected Google Personal Credential names the google-workspace setup', () => {

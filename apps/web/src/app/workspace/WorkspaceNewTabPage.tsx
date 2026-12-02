@@ -1,5 +1,5 @@
-import { Plus, Search, Server } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Plus, Search } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../../api'
 import { PageMeta } from '../../app/pageMeta'
@@ -8,19 +8,17 @@ import { InputGroup, InputGroupInput } from '../../components/ui/input-group'
 import { useDockHistory } from '../../hooks/useDockHistory'
 import { useWorkspaceTab } from '../../hooks/useWorkspaceTab'
 import { t } from '../../i18n'
-import { groupByConnectorCategory } from '../../lib/connectorCategories'
+import { navigationFromAppPath } from '../../lib/appRoutes'
 import { frecency, searchDockHistory } from '../../lib/dockHistory'
 import { newTabOptionDomId, rankNewTabOptions, withAddressOption } from '../../lib/launcherMatch'
-import { TEAM_WORKSPACE_NAV_ITEMS } from '../../lib/teamOverviewNav'
-import { RUNTIME_TERMINAL_FILTER } from '../../views/TerminalView'
+import { TEAM_WORKSPACE_NAV_ITEMS, isTeamWorkspaceKey } from '../../lib/teamOverviewNav'
 
 import { browserAddressOption } from './browserAddressOption'
-import { NewTabEmptyState } from './NewTabEmptyState'
 import { browsableOptions, useNewTabFolds } from './newTabFolds'
 import { HistoryIcon, LauncherIcon, NewTabGroupSection, NewTabOptionRow } from './NewTabOptions'
 import { useSessionDesktopItems } from './useSessionDesktopItems'
 
-import type { Item, Section } from '../../components/sidebar/types'
+import type { Item } from '../../components/sidebar/types'
 import type { DockHistoryEntry } from '../../lib/dockHistory'
 import type { NewTabOption } from '../../lib/launcherMatch'
 import type { ReactNode } from 'react'
@@ -54,8 +52,6 @@ export function WorkspaceNewTabPage({
   focusSearch,
   userId,
   teamId,
-  rootIntegrations,
-  loading,
   currentHref,
   scopeChipForPath,
   onOpenPath,
@@ -80,46 +76,17 @@ export function WorkspaceNewTabPage({
     return () => window.cancelAnimationFrame(frame)
   }, [focusSearch])
 
-  const liveSections = useMemo<(Section & { key: string })[]>(
-    () =>
-      groupByConnectorCategory(rootIntegrations).map(({ category, items }) => ({
-        key: category.id,
-        title: category.label,
-        defaultCollapsed: category.foldedAtRest,
-        items,
-      })),
-    [rootIntegrations],
-  )
   const { favoriteItems, toggleFavorite } = useSidebarFavorites({
     userId,
     teamId,
     teamView: true,
-    sections: liveSections,
+    sections: [],
     currentHref,
     scopeChipForPath,
     onOpenPath,
     onOpenKey,
   })
-  const workspaceItems = TEAM_WORKSPACE_NAV_ITEMS.flatMap((item): Item[] =>
-    item.key === 'team.terminal'
-      ? [
-          { ...item, label: t('Local terminal'), enabled: true },
-          {
-            ...item,
-            key: 'team.terminal.runtime',
-            label: t('Runtime terminal'),
-            icon: Server,
-            enabled: Boolean(conversationId && onOpenPath),
-            onActivate: (newTab) =>
-              onOpenPath?.(
-                `/teams/${encodeURIComponent(teamId)}/terminal/${RUNTIME_TERMINAL_FILTER}`,
-                t('Runtime terminal'),
-                newTab,
-              ),
-          },
-        ]
-      : [{ ...item, enabled: true }],
-  )
+  const workspaceItems = TEAM_WORKSPACE_NAV_ITEMS.map((item): Item => ({ ...item, enabled: true }))
   const itemOption = (item: Item): NewTabOption => ({
     id: item.key,
     label: item.label,
@@ -128,6 +95,10 @@ export function WorkspaceNewTabPage({
     open: (newTab) =>
       item.onActivate ? item.onActivate(newTab) : onOpenKey(item.key, null, newTab),
   })
+  const supportedPath = (href: string) => {
+    const nav = navigationFromAppPath(href)
+    return nav !== null && (isTeamWorkspaceKey(nav.active) || nav.active === 'team.artifact')
+  }
   const itemOptions = (items: Item[]) => items.filter((item) => item.enabled).map(itemOption)
   const historyOption = (entry: DockHistoryEntry, searchLabel?: string): NewTabOption => ({
     id: `history:${entry.href}`,
@@ -138,27 +109,22 @@ export function WorkspaceNewTabPage({
     frecency: frecency(entry, now),
     open: (newTab) => onOpenPath?.(entry.href, entry.title, newTab),
   })
-  const recent = searchDockHistory(history, '', now).map((entry) => historyOption(entry))
+  const recent = searchDockHistory(history, '', now).filter((entry) => supportedPath(entry.href)).map((entry) => historyOption(entry))
   const groups: OptionGroup[] = [
     { key: 'recent', title: t('Recent'), options: recent.slice(0, RECENT_LIMIT) },
     {
       key: 'favorites',
       title: t('Favorites'),
       favorites: true,
-      options: itemOptions(favoriteItems),
+      options: itemOptions(favoriteItems.filter((item) => item.href ? supportedPath(item.href) : isTeamWorkspaceKey(item.key))),
     },
     {
       key: 'workspace',
       title: t('Workspace'),
-      defaultCollapsed: true,
+      defaultCollapsed: false,
       options: itemOptions([...workspaceItems, ...desktopItems]),
     },
-    ...liveSections.map((section) => ({
-      key: `connectors:${section.key}`,
-      title: section.title ?? '',
-      defaultCollapsed: section.defaultCollapsed,
-      options: itemOptions(section.items),
-    })),
+
   ]
   const searching = query.trim() !== ''
   const launcherOptions = groups
@@ -174,6 +140,7 @@ export function WorkspaceNewTabPage({
               frecency: recent.find((entry) => sameTitle(entry, option))?.frecency,
             })),
             ...searchDockHistory(history, query, now)
+              .filter((entry) => supportedPath(entry.href))
               .map((entry) => historyOption(entry, t('Recent')))
               .filter((entry) => !launcherOptions.some((option) => sameTitle(entry, option))),
           ],
@@ -185,7 +152,6 @@ export function WorkspaceNewTabPage({
     : browsableOptions(groups, folds.isCollapsed)
   const active = Math.min(activeIndex, options.length - 1)
   const visibleGroups = groups.filter((group) => group.options.length > 0)
-  const noConnectors = !searching && liveSections.length === 0
 
   useEffect(() => {
     document.getElementById(newTabOptionDomId(active))?.scrollIntoView({ block: 'nearest' })
@@ -285,14 +251,9 @@ export function WorkspaceNewTabPage({
             )}
           </div>
 
-          <NewTabEmptyState
-            loading={loading}
-            empty={rootIntegrations.length === 0}
-            noConnectors={noConnectors}
-            searching={searching}
-            noMatches={options.length === 0}
-            onOpenKey={onOpenKey}
-          />
+          {searching && options.length === 0 && (
+            <p className="px-6 py-6 text-center text-[12.5px] text-tertiary">{t('No matching destinations')}</p>
+          )}
         </div>
       </div>
     </PageMeta>

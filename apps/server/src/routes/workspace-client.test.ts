@@ -126,105 +126,20 @@ test('Files forwards only scoped runtime and same-origin download requests', asy
 test('workspace forwards signed-in Team settings, preferences, usage, and workspace tool routes', async () => {
   const team = '/teams/0123456789abcdef01234567'
   const invitation = 'a'.repeat(24)
-  const github = `${team}/github-installations`
-  const repository = `${github}/42/repositories/acme/project`
-  const resource = 'b'.repeat(24)
-  const dashboard = `${team}/dashboards/${resource}`
-  const panel = `${dashboard}/panels/${'c'.repeat(24)}`
   const calls: string[] = []
   const expected = [
-    `GET ${team}/agent-activity?range=1d`,
-    `GET ${team}/agent-stats?scope=me`,
     `GET ${team}/usage/query?groupBy=model`,
     `GET ${team}/runtime-fallbacks`,
     `POST ${team}/agent-runtimes/local-owner/models/refresh`,
     `PUT ${team}/runtime-fallbacks/local_owner_device_codex`,
     `GET ${team}/favorites`,
     `PUT ${team}/favorites`,
-    `GET ${team}/home-layout`,
-    `PUT ${team}/home-layout/personal`,
-    `PUT ${team}/home-layout/team`,
     `POST ${team}/invitations/${invitation}/resend`,
     `PUT ${team}/avatar`,
     `DELETE ${team}/avatar`,
-    `GET ${github}`,
-    `GET ${github}/install-url?returnKind=desktop`,
-    `POST ${github}`,
-    `GET ${github}/42/repositories`,
-    `GET ${repository}/pulls?state=open`,
-    `GET ${repository}/pulls/8`,
-    `GET ${repository}/actions/runs?page=2`,
-    `DELETE ${github}/42`,
-    `GET ${team}/gitlab-bindings/namespaces`,
-    `GET ${team}/gitlab-bindings/${resource}/projects?namespace=demo%2Fgroup`,
-    `GET ${team}/gitlab-bindings/${resource}/projects/42/merge-requests?state=merged`,
-    `GET ${team}/gitlab-bindings/${resource}/projects/42/pipelines?page=2`,
-    `GET ${team}/linear-workspaces/${resource}/issues/DEMO-42`,
-    `GET ${team}/linear-workspaces/${resource}/teams`,
-    `GET ${team}/linear-workspaces/${resource}/teams/team-a/issues?cursor=next%2Fpage`,
-    `GET ${team}/posthog-integrations`,
-    `GET ${team}/posthog-integrations/scope-catalog`,
-    `POST ${team}/posthog-integrations/start-oauth`,
-    `GET ${team}/posthog-integrations/${resource}/available-projects`,
-    `PUT ${team}/posthog-integrations/${resource}/projects`,
-    `GET ${team}/posthog-integrations/${resource}/access`,
-    `PUT ${team}/posthog-integrations/${resource}/access`,
-    `DELETE ${team}/posthog-integrations/${resource}`,
-    ...['architecture-diagrams', 'designs', 'dashboards'].flatMap((collection) => [
-      `GET ${team}/${collection}`,
-      `POST ${team}/${collection}`,
-      `GET ${team}/${collection}/${resource}`,
-      `PUT ${team}/${collection}/${resource}`,
-      `DELETE ${team}/${collection}/${resource}`,
-    ]),
-    `GET ${team}/designs/${resource}/stamp`,
-    `POST ${team}/designs/${resource}/ops`,
-    `POST ${dashboard}/refresh?preset=last7&force=1`,
-    `POST ${dashboard}/panels`,
-    `PUT ${panel}`,
-    `POST ${panel}/execute?preset=last14`,
-    `DELETE ${panel}`,
-    `GET ${panel}/alert`,
-    `PUT ${panel}/alert`,
-    `DELETE ${panel}/alert`,
-    `GET /agent/plans?teamId=${team.slice(7)}`,
-    `GET /agent/plans/2?teamId=${team.slice(7)}`,
-    `PATCH /agent/plans/2?teamId=${team.slice(7)}`,
-    `GET /agent/plan-approval-policy?teamId=${team.slice(7)}`,
-    'PUT /agent/plan-approval-policy',
-    `GET ${team}/notion-integrations`,
-    `POST ${team}/notion-integrations`,
-    `DELETE ${team}/notion-integrations/${resource}`,
-    `GET ${team}/lark-installations`,
-    `GET ${team}/lark-installations/status`,
-    `PUT ${team}/lark-installations`,
-    `DELETE ${team}/lark-installations`,
-    'GET /lark/mappings',
-    'GET /lark/available-chats',
-    'PUT /lark/mappings',
-    'DELETE /lark/mappings/oc_fixture',
-    'GET /lark/user-mappings',
-    'DELETE /lark/user-mappings/ou_fixture',
-    'POST /lark/pair-code',
-    `GET ${team}/slack-installations`,
-    `GET ${team}/slack-installations/status`,
-    `GET ${team}/slack-installations/channels`,
-    `POST ${team}/slack-installations/start-oauth`,
-    `DELETE ${team}/slack-installations/start-oauth/${'a'.repeat(48)}`,
-    `DELETE ${team}/slack-installations`,
-    'GET /slack/mappings',
-    'PUT /slack/mappings',
-    'DELETE /slack/mappings/T1/C1',
-    'GET /slack/user-mappings/me',
-    'GET /slack/user-mappings',
-    'PUT /slack/user-mappings/self',
-    'PUT /slack/user-mappings',
-    'DELETE /slack/user-mappings/T1/U1',
-    `GET ${team}/discord-installations`,
-    `POST ${team}/discord-installations/start-oauth`,
-    `POST ${team}/discord-installations/start-link`,
-    `DELETE ${team}/discord-installations/oauth/${'a'.repeat(48)}`,
-    `DELETE ${team}/discord-installations`,
+    `GET ${team}/composio-connectors`,
+    `GET ${team}/composio-connectors/catalog`,
+    `POST ${team}/composio-connectors/custom`,
     'GET /agent/bot-imports/export-skill',
     'POST /agent/bot-imports/preview',
     `GET /agent/bot-imports/${'a'.repeat(64)}`,
@@ -258,6 +173,13 @@ test('workspace forwards signed-in Team settings, preferences, usage, and worksp
     expect(response.status).toBe(204)
   }
   expect(calls).toEqual(expected)
+  for (const path of ['agent-stats', 'home-layout', 'dashboards', 'designs', 'architecture-diagrams', 'monitoring/overview', 'github-installations', 'gitlab-bindings/namespaces', 'slack-installations']) {
+    const response = await app.request(`/_workspace${team}/${path}`, {
+      headers: { 'x-ngertiin-client': 'workspace', cookie: 'ngertiin_session=fixture-session' },
+    })
+    expect(response.status).toBe(404)
+  }
+
 })
 
 test('workspace forwards Task transcript imports under the signed-in scope', async () => {
@@ -348,7 +270,7 @@ test.each([
   'sentry-accounts',
   'trello-integrations',
 ])(
-  'workspace routes %s authorize, list and cancel without exposing credentials',
+  'workspace denies retired %s authorization and credential routes',
   async (collection) => {
     const team = '/teams/0123456789abcdef01234567'
     const state = 'a'.repeat(48)
@@ -358,8 +280,7 @@ test.each([
     const app = new Hono().route(
       '/_workspace',
       workspaceClient((request) => {
-        expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
-        return new Response(null, { status: 204 })
+        throw new Error(`Retired route forwarded: ${request.url}`)
       }),
     )
 
@@ -370,7 +291,7 @@ test.each([
       ['POST', `${team}/connector-oauth/${state}/complete`],
       ['DELETE', `${path}/${binding}`],
     ]) {
-      expect((await app.request(`/_workspace${endpoint}`, { method, headers })).status).toBe(204)
+      expect((await app.request(`/_workspace${endpoint}`, { method, headers })).status).toBe(404)
     }
     expect(
       (await app.request(`/_workspace${path}/${binding}/credentials`, { headers })).status,
@@ -378,35 +299,15 @@ test.each([
   },
 )
 
-test('workspace connector access forwards a member update and leaves token vending private', async () => {
-  const teamId = '0123456789abcdef01234567'
-  const bindingId = 'fedcba9876543210fedcba98'
-  const path = `/teams/${teamId}/sonarqube-integrations/${bindingId}`
-  const app = new Hono().route(
-    '/_workspace',
-    workspaceClient(async (request) => {
-      expect(new URL(request.url).pathname).toBe(`${path}/access`)
-      expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
-      expect(await request.json()).toEqual({ memberAllowList: ['member'] })
-      return Response.json({ memberAllowList: ['member'] })
-    }),
-  )
-  const headers = {
-    'x-ngertiin-client': 'workspace',
-    cookie: 'ngertiin_session=fixture-session',
-    'content-type': 'application/json',
+test('workspace refuses legacy connector credential paths', async () => {
+  const team = '/teams/0123456789abcdef01234567'
+  const app = new Hono().route('/_workspace', workspaceClient(() => {
+    throw new Error('retired route was forwarded')
+  }))
+  for (const path of [`${team}/github-installations/42/access`, `${team}/aws-accounts/42/credentials`]) {
+    const response = await app.request(`/_workspace${path}`, { headers: { 'x-ngertiin-client': 'workspace' } })
+    expect(response.status).toBe(404)
   }
-
-  expect(
-    (
-      await app.request(`/_workspace${path}/access`, {
-        method: 'PUT',
-        body: JSON.stringify({ memberAllowList: ['member'] }),
-        headers,
-      })
-    ).status,
-  ).toBe(200)
-  expect((await app.request(`/_workspace${path}/credentials`, { headers })).status).toBe(404)
 })
 
 test('workspace skill uploads preserve personal scope and the multipart file', async () => {

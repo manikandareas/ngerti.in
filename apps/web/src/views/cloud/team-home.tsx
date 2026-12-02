@@ -1,12 +1,11 @@
-import { useEffect } from 'react'
+import { useState } from 'react'
 
-import { CONNECTOR_INFO_LABELS } from '../../lib/appRoutes'
+import { api } from '../../api'
+import { Button } from '../../components/ui/button'
+import { t } from '../../i18n'
+import { BindAccountDialog } from '../BindAccountDialog'
 
 import { applyFilter } from './shared'
-import { TeamHomeBindFlow } from './team-home-bind-flow'
-import { buildCloudConnectorRows } from './team-home-rows-cloud'
-import { buildDevConnectorRows } from './team-home-rows-dev'
-import { buildSaasConnectorRows } from './team-home-rows-saas'
 import { IntegrationCatalog } from './team-home-table'
 
 import type { IntegrationPlatformRow } from './team-home-bind'
@@ -14,155 +13,53 @@ import type { TeamHomeViewProps } from './team-home-props'
 
 export function TeamHomeView({
   teamId,
-  awsAccounts,
-  gcpProjects,
-  cloudflareAccounts,
-  linodeAccounts,
-  hetznerAccounts,
-  vantaIntegrations,
-  secureframeIntegrations,
-  sonarqubeIntegrations,
-  notionIntegrations,
-  onpremClusters,
-  upstashAccounts,
-  resendIntegrations,
-  trelloIntegrations,
   instaboxAccounts,
-  tencentAccounts,
-  aliyunAccounts,
-  volcengineAccounts,
-  huaweiAccounts,
-  azureAccounts,
-  betterStackIntegrations,
-  uptimeKumaInstances,
-  tailscaleClients,
-  zeaburProviders,
-  githubInstallations,
-  gitlabBindings,
-  grafanaInstances,
-  linearWorkspaces,
-  jiraSites,
-  asanaAccounts,
-  sentryAccounts,
-  posthogIntegrations,
-  plaudAccounts,
-  discordConnection,
-  slackInstallation,
-  larkInstallation,
-  slackLinkedChannels,
   loading,
   filter,
   onFilterChange,
-  onCount,
-  databaseConnections,
-  onOpenAgentChat,
-  onOpenSettingsSection,
   onOpenConnectorInfo,
   onChanged,
-  addIntegrationOpen,
-  onAddIntegrationOpenChange,
-  slackBindRequested = false,
-  onSlackBindHandled,
 }: TeamHomeViewProps) {
-  useEffect(() => {
-    if (addIntegrationOpen) onAddIntegrationOpenChange?.(false)
-  }, [addIntegrationOpen, onAddIntegrationOpenChange])
-  // One connection opens its own detail; several, or one without a detail page, open the provider's list.
-  const openConnector = (group: IntegrationPlatformRow[]) => {
-    const [row] = group
-
-    if (group.length === 1 && row.onAction) {
-      row.onAction()
-
-      return
-    }
-    onOpenConnectorInfo({
-      provider: row.provider,
-      connectorId: 'all',
-      name: CONNECTOR_INFO_LABELS[row.provider],
-    })
-  }
-
-  const rows: IntegrationPlatformRow[] = [
-    ...buildCloudConnectorRows({
-      teamId,
-      awsAccounts,
-      gcpProjects,
-      cloudflareAccounts,
-      linodeAccounts,
-      hetznerAccounts,
-      onpremClusters,
-      betterStackIntegrations,
-      databaseConnections,
-      uptimeKumaInstances,
-      tailscaleClients,
-      zeaburProviders,
-      onOpenConnectorInfo,
-    }),
-    ...buildSaasConnectorRows({
-      teamId,
-      vantaIntegrations,
-      secureframeIntegrations,
-      sonarqubeIntegrations,
-      notionIntegrations,
-      upstashAccounts,
-      resendIntegrations,
-      trelloIntegrations,
-      instaboxAccounts,
-      tencentAccounts,
-      aliyunAccounts,
-      volcengineAccounts,
-      huaweiAccounts,
-      azureAccounts,
-      onOpenConnectorInfo,
-    }),
-    ...buildDevConnectorRows({
-      teamId,
-      githubInstallations,
-      gitlabBindings,
-      linearWorkspaces,
-      jiraSites,
-      asanaAccounts,
-      sentryAccounts,
-      posthogIntegrations,
-      plaudAccounts,
-      grafanaInstances,
-      discordConnection,
-      slackInstallation,
-      slackLinkedChannels,
-      larkInstallation,
-      onOpenConnectorInfo,
-    }),
-  ]
-  const filtered = applyFilter(
-    rows,
-    filter,
-    (row) => `${row.provider} ${row.account} ${row.principal} ${row.status}`,
-  )
-
-  useEffect(() => {
-    onCount(filtered.length)
-  }, [filtered.length, onCount])
+  const [binding, setBinding] = useState(false)
+  const rows: IntegrationPlatformRow[] = instaboxAccounts.map((account) => ({
+    key: `instabox:${account.id}`,
+    provider: 'instabox',
+    account: account.label,
+    principal: t('API key'),
+    status: t('instabox account'),
+    onAction: () => onOpenConnectorInfo({ provider: 'instabox', connectorId: account.id, name: account.label }),
+    onDelete: () => api.unbindInstaboxAccount(teamId, account.id),
+  }))
+  const filtered = applyFilter(rows, filter, (row) => row.account + ' instabox')
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex justify-end px-8 pb-2">
+        <Button size="sm" variant="secondary" onClick={() => setBinding(true)}>
+          {t('Connect instabox account')}
+        </Button>
+      </div>
       <IntegrationCatalog
         teamId={teamId}
         visibleRows={filtered}
         loading={loading}
         filter={filter}
         onFilterChange={onFilterChange}
-        onOpen={openConnector}
+        onOpen={(group) =>
+          group.length === 1
+            ? group[0].onAction?.()
+            : onOpenConnectorInfo({ provider: 'instabox', connectorId: 'all', name: 'instabox' })
+        }
       />
-      <TeamHomeBindFlow
-        teamId={teamId}
-        onOpenAgentChat={onOpenAgentChat}
-        onOpenSettingsSection={onOpenSettingsSection}
-        onChanged={onChanged}
-        onFocusConnector={onOpenConnectorInfo}
-        slackBindRequested={slackBindRequested}
-        onSlackBindHandled={onSlackBindHandled}
-      />
+      {binding && (
+        <BindAccountDialog
+          open={binding}
+          teamId={teamId}
+          initialProvider="instabox"
+          onClose={() => setBinding(false)}
+          onBound={onChanged}
+        />
+      )}
     </div>
   )
 }

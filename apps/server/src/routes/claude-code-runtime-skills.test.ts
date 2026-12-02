@@ -32,8 +32,10 @@ describe('Claude runtime skills route', () => {
 
     expect(response.status).toBe(200)
     expect(bundle.revision).toHaveLength(64)
-    expect(paths.has('architecture-diagram/SKILL.md')).toBe(true)
-    expect(paths.has('ngertiin-dashboards/SKILL.md')).toBe(true)
+    expect(paths.has('architecture-diagram/SKILL.md')).toBe(false)
+    expect(paths.has('triggers/SKILL.md')).toBe(true)
+    expect(paths.has('ngertiin-dashboards/SKILL.md')).toBe(false)
+    expect(paths.has('file-transfer/SKILL.md')).toBe(true)
     expect(paths.has('plan/SKILL.md')).toBe(false)
   })
 

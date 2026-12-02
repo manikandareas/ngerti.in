@@ -1,6 +1,6 @@
 import { emptyNavigation, SIMPLE_PROVIDER_ROUTES } from './parseShared.ts'
 import { ECS_CLUSTER_PAGES, sectionForSegments } from './sections.ts'
-import { CONNECTOR_INFO_LABELS, CONNECTOR_INFO_PROVIDERS, DEFAULT_KEY } from './types.ts'
+import { CONNECTOR_INFO_LABELS, DEFAULT_KEY } from './types.ts'
 
 import type { NavigationSnapshot } from './types.ts'
 import type { Scope } from '../../types'
@@ -17,55 +17,9 @@ export function connectorsNavigation(
       ...(query.get('add-modal-opened') ? { addIntegrationOpen: true } : {}),
     })
   }
-  const parentId = inner[0]
-
-  if (inner[1] === 'roles') {
-    const roleSegment = inner[2]
-
-    if (roleSegment) {
-      return emptyNavigation(
-        {
-          kind: 'aws-account',
-          teamId,
-          accountId: parentId,
-          ...(roleSegment.startsWith('arn:') ? { roleArn: roleSegment } : { roleId: roleSegment }),
-        },
-        'aws.role',
-      )
-    }
-
-    return emptyNavigation({ kind: 'aws-account', teamId, accountId: parentId }, 'aws.roles')
-  }
-  if (inner[1] === 'service-accounts') {
-    const serviceAccountId = inner[2]
-
-    return emptyNavigation(
-      {
-        kind: 'gcp-project',
-        teamId,
-        projectId: parentId,
-        ...(serviceAccountId ? { serviceAccountId } : {}),
-      },
-      serviceAccountId ? 'gcp.service-account' : 'gcp.service-accounts',
-    )
-  }
-  if (inner[1] === 'iam') {
-    return emptyNavigation(
-      { kind: 'cloudflare-account', teamId, accountId: parentId },
-      'cloudflare.iam',
-    )
-  }
-  if (inner[1] === 'apps') {
-    return emptyNavigation(
-      { kind: 'azure-subscription', teamId, subscriptionId: parentId },
-      'azure.apps',
-    )
-  }
-  const provider = CONNECTOR_INFO_PROVIDERS.find((item) => item === parentId)
-
-  if (provider && inner[1]) {
+  if (inner[0] === 'instabox' && inner[1]) {
     return emptyNavigation(teamScope, 'team.integrations', {
-      connectorDetail: { provider, connectorId: inner[1], name: CONNECTOR_INFO_LABELS[provider] },
+      connectorDetail: { provider: 'instabox', connectorId: inner[1], name: CONNECTOR_INFO_LABELS.instabox },
     })
   }
 

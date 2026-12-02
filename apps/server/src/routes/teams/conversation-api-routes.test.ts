@@ -1,100 +1,26 @@
-import { describe, expect, test } from 'bun:test'
-
+import { expect, test } from 'bun:test'
 import { conversationTeamApiRoute, dashboardPanelTeamApiRoute } from './conversation-api-routes'
 
-test('Firebase reads use selected-session handlers without allowing binding or resource writes', () => {
-  for (const resource of ['project', 'apps']) {
-    expect(conversationTeamApiRoute('GET', `/gcp-projects/project-1/firebase/${resource}`)).toBe(
-      'session',
-    )
-    for (const method of ['POST', 'PUT', 'DELETE']) {
-      expect(
-        conversationTeamApiRoute(method, `/gcp-projects/project-1/firebase/${resource}`),
-      ).toBeNull()
+test('keeps the conversation-scoped product API and denies retired integrations', () => {
+  for (const [method, path] of [
+    ['GET', '/members'],
+    ['GET', '/personal-credentials/gmail/token'],
+    ['POST', '/composio/execute'],
+    ['GET', '/connectors'],
+    ['POST', '/agent-triggers'],
+    ['GET', '/knowledge'],
+    ['GET', '/instructions'],
+  ] as const) expect(conversationTeamApiRoute(method, path)).toBe('canonical')
+  for (const path of [
+    '/aws-accounts/1/credentials', '/gcp-projects/1/credentials',
+    '/github-installations/1', '/discord', '/database-connections/1',
+    '/dashboards', '/cost-dashboards', '/architecture-diagrams', '/designs',
+    '/monitoring/overview', '/members/1/role',
+  ]) {
+    for (const method of ['GET', 'POST', 'PUT', 'DELETE']) {
+      expect(conversationTeamApiRoute(method, path)).toBeNull()
+      expect(dashboardPanelTeamApiRoute(method, path)).toBeNull()
     }
   }
-  expect(conversationTeamApiRoute('GET', '/gcp-projects/project-1/firebase/users')).toBeNull()
-})
-
-describe('conversation member reads', () => {
-  test('routes member list and ID reads to canonical handlers', () => {
-    expect(conversationTeamApiRoute('GET', '/members')).toBe('canonical')
-    expect(conversationTeamApiRoute('GET', '/members/member-1')).toBe('canonical')
-  })
-
-  test('denies member writes and unrelated paths', () => {
-    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']) {
-      for (const path of ['/members', '/members/member-1']) {
-        expect(conversationTeamApiRoute(method, path)).toBeNull()
-      }
-    }
-    for (const path of ['/members/', '/members/member-1/role', '/memberships', '/']) {
-      expect(conversationTeamApiRoute('GET', path)).toBeNull()
-    }
-    expect(dashboardPanelTeamApiRoute('GET', '/members/member-1')).toBeNull()
-  })
-})
-
-describe('conversation Discord access', () => {
-  test('routes reads, posting and reacting to the canonical handlers', () => {
-    expect(conversationTeamApiRoute('GET', '/discord')).toBe('canonical')
-    expect(conversationTeamApiRoute('GET', '/discord/channels/1/messages')).toBe('canonical')
-    expect(conversationTeamApiRoute('GET', '/discord/search')).toBe('canonical')
-    expect(conversationTeamApiRoute('POST', '/discord/channels/1/messages')).toBe('canonical')
-    expect(
-      conversationTeamApiRoute('PUT', '/discord/channels/1/messages/2/reactions/%E2%9C%85'),
-    ).toBe('canonical')
-  })
-
-  test('denies other writes, installation management and dashboard panels', () => {
-    expect(conversationTeamApiRoute('DELETE', '/discord/channels/1/messages/2')).toBeNull()
-    expect(conversationTeamApiRoute('POST', '/discord/channels/1/messages/2')).toBeNull()
-    expect(conversationTeamApiRoute('PUT', '/discord-installations/channels/1')).toBeNull()
-    expect(dashboardPanelTeamApiRoute('GET', '/discord')).toBeNull()
-  })
-})
-
-describe('conversation design canvas', () => {
-  test('routes the design API to its canonical handlers', () => {
-    expect(conversationTeamApiRoute('GET', '/designs')).toBe('canonical')
-    expect(conversationTeamApiRoute('POST', '/designs')).toBe('canonical')
-    expect(conversationTeamApiRoute('GET', '/designs/design-1/stamp')).toBe('canonical')
-    expect(conversationTeamApiRoute('POST', '/designs/design-1/ops')).toBe('canonical')
-  })
-
-  test('keeps dashboard panels and look-alike paths out', () => {
-    expect(dashboardPanelTeamApiRoute('GET', '/designs')).toBeNull()
-    expect(conversationTeamApiRoute('GET', '/designs-export')).toBeNull()
-  })
-})
-
-describe('dashboardPanelTeamApiRoute', () => {
-  test('vends selected credentials through the session handlers', () => {
-    expect(dashboardPanelTeamApiRoute('GET', '/aws-accounts/123456789012/credentials')).toBe(
-      'session',
-    )
-    expect(dashboardPanelTeamApiRoute('GET', '/gcp-projects/p-1/credentials')).toBe('session')
-  })
-
-  test('reads connector metadata, usage and dashboards canonically', () => {
-    expect(dashboardPanelTeamApiRoute('GET', '/aws-accounts')).toBe('canonical')
-    expect(dashboardPanelTeamApiRoute('GET', '/usage')).toBe('canonical')
-    expect(dashboardPanelTeamApiRoute('GET', '/billing/usage')).toBe('canonical')
-    expect(dashboardPanelTeamApiRoute('GET', '/dashboards/dash-1')).toBe('canonical')
-    expect(dashboardPanelTeamApiRoute('GET', '/cost-dashboards/dash-1')).toBe('canonical')
-  })
-
-  test('denies every write and everything outside the panel read set', () => {
-    expect(dashboardPanelTeamApiRoute('POST', '/dashboards')).toBeNull()
-    expect(dashboardPanelTeamApiRoute('POST', '/cost-dashboards')).toBeNull()
-    expect(dashboardPanelTeamApiRoute('POST', '/tailscale-clients/c-1/tailnet-sessions')).toBeNull()
-    expect(dashboardPanelTeamApiRoute('PATCH', '/uptime-kuma-instances/i-1/monitors/1')).toBeNull()
-    expect(
-      dashboardPanelTeamApiRoute('POST', '/grafana-instances/g-1/proxy/api/ds/query'),
-    ).toBeNull()
-    expect(dashboardPanelTeamApiRoute('GET', '/knowledge')).toBeNull()
-    expect(dashboardPanelTeamApiRoute('GET', '/agent-triggers')).toBeNull()
-    expect(dashboardPanelTeamApiRoute('GET', '/billing')).toBeNull()
-    expect(dashboardPanelTeamApiRoute('GET', '/members')).toBeNull()
-  })
+  expect(conversationTeamApiRoute('POST', '/members')).toBeNull()
 })

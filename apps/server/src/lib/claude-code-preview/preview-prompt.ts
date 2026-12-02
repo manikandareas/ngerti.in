@@ -10,22 +10,16 @@ import { parseLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import { getAgentDevice } from '@/lib/agent/devices/store'
 import { getSystemPrompt } from '@/lib/agent/system-prompt'
 import { isUnnamedTask } from '@/lib/agent/title-fallback'
-import { generateContextPrompt, parseUrlContext } from '@/lib/agent/url-context'
 import { loadInstructionsBlock } from '@/lib/instructions/prompt'
 import {
-  buildDiagramMessage,
-  buildKubeContextMessage,
-  buildNgertiinLinksMessage,
   buildTurnRulesMessage,
 } from '@/routes/agent/chat-system-messages'
 import { MODEL_OUTPUT_BUDGET_TOKENS } from '@/routes/agent/constants'
 import { getAgentCredentialOptions } from '@/routes/agent/credential-options'
 import { renderAgentCredentialPrompt } from '@/routes/agent/credential-prompt'
 import { safePromptField } from '@/routes/agent/credential-prompt-sections'
-import { renderPermissionWallPrompt } from '@/routes/agent/permission-wall'
 import { getAgentCredentialAccess } from '@/routes/agent-sessions/shared'
 
-import { previewChannelPromptSection } from './preview-channels'
 import {
   CODEX_WORKSPACE_NOTE,
   CREDENTIAL_HANDLING_NOTE,
@@ -56,11 +50,10 @@ const runtimeNote = (where: string) =>
     '- Skills are installed in `.claude/skills` and discovered by Claude Code itself. Use their bundled scripts directly at the paths documented by each skill.',
     '- Provider skills contain semantic setup scripts. In this native runtime their canonical path is `.claude/skills/<name>/scripts` (a `skills` compatibility link is also present). The runtime supplies a conversation-scoped NGERTIIN_TOKEN compatibility credential automatically. Do not inspect, print, copy, or search for that token.',
     '- This is a conversation principal rather than a general user session, but it is accepted by the ordinary `/teams/...` APIs. The backend applies this conversation’s team and credential selection automatically. A 403 means that operation or resource is outside the conversation’s capabilities; do not test or search for another token.',
-    '- `ngertiin-credentials`: use `list_credentials` to refresh the live selection. Use `get_credential` only when a provider skill has no setup script; never put a returned secret on a command line. Selection is per conversation: a credential under `notSelected` is bound to the team but not enabled here. When a task needs one that is not selected or not connected, call `request_user_decision` with category `integration` and its provider in `providers` (for the member\'s own credential, provider `personal`, its (provider, id) pair in `credentials` instead, e.g. `{provider: "personal", id: "github"}`), rather than reporting it missing; in the Desktop app the user connects or selects it from a card below your message. Once it is selected, by the user or by a parent agent, the question is answered and a new message tells you to continue. Never ask in a free-text question to tick a credential in the picker.',
-    '- `ngertiin-tools`: host-control operations such as decisions, local Desktop actions, skill management, memory, charts, and channel replies. Prefer registered native skills. If a relevant personal skill is not registered, use `skill_list` with scope `personal` and `skill_read` with the named skill and that scope to read its SKILL.md and any required references. These tools check the current turn’s access; do not search other members’ files. Ngertiin Dashboards, architecture diagrams, triggers, one-shot schedules, databases, knowledge, and instructions use their native skills and canonical Ngertiin REST APIs.',
+    '- `ngertiin-credentials`: use list_credentials to refresh the authorized selection. Do not expose secrets. For app connections use connector_list and connector_search_tools. If a connection is needed but is not selected, ask the user to connect it through Connectors and attach it to this conversation. For a personal credential, use request_user_decision only when the supported personal credential is required.',
+    '- `ngertiin-tools`: host-control operations such as decisions, local Desktop actions, skill management, memory, charts, and channel replies. Prefer registered native skills. If a relevant personal skill is not registered, use `skill_list` with scope `personal` and `skill_read` with the named skill and that scope to read its SKILL.md and any required references. These tools check the current turn’s access; do not search other members’ files. Routine, knowledge, and instructions use their native skills and canonical Ngertiin REST APIs. Use the selected app connection tools for third-party services.',
     '- When progress needs an answer only the user can provide, call `ngertiin-tools.request_user_decision` with the question as one short line, its context in `body`, and optional choices. You need not end the turn: continue with work that does not depend on the answer, which arrives as a new message. This registers a question in the Needs your input panel, where the user can reply to each agent separately. A question written only in chat, a channel post or a thread reply is not registered there, so ask every choice, approval or missing piece of information with this tool, wherever you are talking, and say at most one short sentence pointing to the card. Use the same tool for every agent provider; do not ask for routine choices you can resolve yourself.',
     '',
-    'Kubernetes: `~/.kube/config` starts empty. Before the first kubectl/helm/flux/argocd call, call `get_kubeconfig` (in `ngertiin-tools`) and write the returned YAML to `~/.kube/config` with mode 0600. It holds one context per cluster the selected credentials reach — EKS, GKE, on-prem, and the other providers — and no current-context, so pass `--context <name>` (helm: `--kube-context`) on every call. Call it again and rewrite the file when kubectl reports an authentication error, a connection timeout, connection refused or no such host (the cluster’s API endpoint may have moved), or when a cluster the user just connected is missing. Re-fetch once; if the same error persists, report it instead of fetching again. Do not use `gcloud container clusters get-credentials`, other provider kubeconfig commands, or the kubectl skill’s `sync-clusters.sh`.',
   ].join('\n')
 
 /**
@@ -76,26 +69,12 @@ async function runtimeWhere(runtimeId: string | null | undefined): Promise<strin
   return `on ${safePromptField(device.label)}, the computer this conversation runs on: your shell, files${device.box ? ' and the `ngertiin-desktop` tools for this conversation’s own desktop (the user watches it in Ngertiin; a page or website the user asks to open, or "a browser", goes to local_browser, the Ngertiin browser, shown to them with its show action; use this desktop’s Web Browser launcher, with get_app_state and click and not the shell, only when they ask for this desktop or local_browser cannot run; ignore MACHINE.md’s notes about display :1 and an instabox dashboard)' : ''} are there, and local_exec is for the user's other devices, only when they ask for one`
 }
 
-const DASHBOARDS_RUNTIME_NOTE =
-  'For Ngertiin Dashboards work (the Dashboards page of script-driven panels, not Grafana), use Claude Code’s native `ngertiin-dashboards` skill FIRST, then build or update the dashboard through its API script exactly as that skill instructs.'
-
 const BACKGROUND_MONITOR_NOTE = [
   '## Background monitoring',
   '',
   'Nothing you leave running inside this process survives it. The runtime process is replaced routinely — a rollout, a pod restart, an idle reap — and every background task, watcher, monitor and open shell goes with it. Nobody re-arms them and no wakeup arrives, so a turn that ends "I am watching this in the background" ends with nothing watching.',
-  'A terminal tool returning a running process/session ID or an external API accepting work (for example AWS returning CREATING) does not register a durable monitor or future wakeup. Do not use shell &, nohup, or disown as a substitute for runtime-managed work.',
+  'A running process or an external API accepting work does not register a durable monitor or future wakeup. Do not use shell &, nohup, or disown as a substitute for runtime-managed work.',
 ].join('\n')
-
-async function urlContextSection(currentUrl: string | null | undefined): Promise<string | null> {
-  if (!currentUrl) return null
-  try {
-    const url = new URL(currentUrl, 'http://127.0.0.1:8331')
-
-    return await generateContextPrompt(parseUrlContext(url.pathname, url.searchParams))
-  } catch {
-    return null
-  }
-}
 
 const TASK_NAME_NOTE =
   '## Naming this task\nThis task is still named after its first message, cut short. Once you understand what it is about, call rename_conversation once with only_if_unnamed: true and a short title: a few words, in the language of the user’s messages, that say what the task is about. Do not rename it again unless asked.'
@@ -148,7 +127,7 @@ async function credentialAndPermissionWallSections(
 
   return {
     credentials: renderAgentCredentialPrompt(access, options, args.teamId),
-    permissionWall: renderPermissionWallPrompt(),
+    permissionWall: '',
   }
 }
 
@@ -169,7 +148,7 @@ function forProvider(provider: OpenAbProvider = 'claude-code', text: string | nu
  */
 export async function withPageContext(
   turnContext: string | undefined,
-  args: {
+  _args: {
     provider?: OpenAbProvider
     kubeContext?: string
     diagramId?: string
@@ -178,9 +157,6 @@ export async function withPageContext(
 ): Promise<string | undefined> {
   const lead = [
     turnContext,
-    buildKubeContextMessage(args.kubeContext),
-    forProvider(args.provider, buildDiagramMessage(args.diagramId, { nativeClaudeSkills: true })),
-    await urlContextSection(args.currentUrl),
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -216,16 +192,13 @@ export async function buildPreviewSystemPrompt(args: PreviewPromptArgs): Promise
     args.provider === 'codex' ? CODEX_WORKSPACE_NOTE : null,
     cloudAccess.credentials,
     CREDENTIAL_HANDLING_NOTE,
-    nativeText(cloudAccess.permissionWall),
     TOOL_MEMORY_BUDGET_NOTE,
     MEMORY_SCOPE_NOTE,
     buildTurnRulesMessage(),
-    nativeText(DASHBOARDS_RUNTIME_NOTE),
     BACKGROUND_MONITOR_NOTE,
     taskName,
     channels,
-    previewChannelPromptSection({ teamId: args.teamId, slackThread: args.slackThread }),
-    nativeText(buildNgertiinLinksMessage(args.teamId, { nativeClaudeSkills: true })),
+
     instructions,
   ]
     .filter((section): section is string => typeof section === 'string' && section.trim() !== '')

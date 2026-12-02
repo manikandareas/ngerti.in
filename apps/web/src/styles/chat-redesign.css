@@ -206,16 +206,20 @@
   background: var(--color-state-hover);
   color: rgb(var(--color-text-primary));
 }
+.chat-task-user.cb-has-tail {
+  border-bottom-right-radius: 0;
+}
+/* Same curve as the Bot bubble's SVG tail (.cb-tail), flipped to the right side. */
 .chat-task-user.cb-has-tail::before {
   content: '';
   position: absolute;
   bottom: 0;
-  right: -8px;
-  width: 8px;
-  height: 10px;
+  right: -9px;
+  width: 9px;
+  height: 16px;
   background: var(--cb-fill);
   transform: scaleX(-1);
-  clip-path: polygon(100% 0,100% 100%,0 100%,55% 64%,85% 32%);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 16'%3E%3Cpath d='M9 0C9 8 6.5 13 0 16H9V0Z'/%3E%3C/svg%3E") no-repeat;
 }
 .chat-ask-field::before {
   content: '❯';

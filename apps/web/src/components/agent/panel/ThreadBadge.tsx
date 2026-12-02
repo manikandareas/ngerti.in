@@ -35,7 +35,7 @@ const BADGE =
 const LINKED =
   'hover:border-line-control hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus'
 
-function StatusLabel({ status, pending }: { status: ThreadStatus; pending: boolean }) {
+export function StatusLabel({ status, pending }: { status: ThreadStatus; pending: boolean }) {
   const {
     label,
     icon: Icon,
@@ -102,7 +102,7 @@ export function ThreadBadge({
   rememberThreadTitle(info.threadId, title ?? info.title)
   const known = title ?? info.title ?? knownThreadTitle(info.threadId)
   const name = known ?? (status === 'unavailable' ? t('Task unavailable') : t('Task'))
-  const verb = info.verb === 'started' ? t('Started') : t('Messaged')
+  const verb = { started: t('Started'), messaged: t('Messaged'), assigned: t('Assigned') }[info.verb]
   const href = threadHref(teamId, info.threadId, status)
   const body = (
     <>

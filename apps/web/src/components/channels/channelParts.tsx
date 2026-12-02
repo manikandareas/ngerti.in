@@ -7,6 +7,7 @@ import { AgentAvatar } from '../agent/AgentAvatar'
 import { Avatar } from '../Avatar'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
+import { PX_CROWN } from '../ui/chatGlyphs'
 import { PixelIcon } from '../ui/PixelIcon'
 
 import type { AgentMessageReply, ChannelFace } from '../../api'
@@ -49,8 +50,15 @@ export function ChatIcon({
     return <span aria-hidden="true" title={title} className={clsx('cb-px-tile inline-grid shrink-0 place-items-center text-secondary font-mono', className)} style={{ width: size, height: size, fontSize: size * 0.55 }}><PixelIcon rows={['..#.#..', '#######', '..#.#..', '..#.#..', '#######', '..#.#..']} size={Math.max(1, size / 13)} /></span>
   if (members.length === 1)
     return (
-      <span aria-hidden="true" className={clsx('inline-flex shrink-0', className)}>
+      <span aria-hidden="true" className={clsx('relative inline-flex shrink-0', className)}>
         <Face face={members[0]} size={size} sidebar={sidebar} looping={looping} />
+        {members[0].agent?.isChiefOfStaff && (
+          <PixelIcon
+            rows={PX_CROWN}
+            size={Math.max(1, size / 18)}
+            className="absolute left-0 top-0 -translate-x-[15%] -translate-y-[35%] -rotate-[20deg] text-[#f7c948] [filter:drop-shadow(1px_1px_0_rgba(0,0,0,0.45))]"
+          />
+        )}
       </span>
     )
   const scale = size / 36

@@ -10,7 +10,9 @@ import {
   SidebarNavIcon,
   SidebarNavItem,
 } from '../SidebarNavItem'
+import { PX_PIN } from '../ui/chatGlyphs'
 import { Kbd } from '../ui/kbd'
+import { PixelIcon } from '../ui/PixelIcon'
 
 import { BotsDropZone } from './bot-drop'
 import { chatTime } from './chat-preview'
@@ -121,7 +123,7 @@ export function SidebarSectionList({
                         .nest()
                         .map(({ item, trail, hasChildren, hidden }) => {
                           const Icon = item.icon
-                          const leading = item.iconNode ?? (Icon && <SidebarNavIcon icon={Icon} />)
+                          const face = item.iconNode ?? (Icon && <SidebarNavIcon icon={Icon} />)
                           const isActive =
                             item.enabled &&
                             (item.key === 'team.agent'
@@ -136,6 +138,19 @@ export function SidebarSectionList({
                           // Same gate as the context menu: team-level, enabled rows only.
                           const shortcut = SIDEBAR_ITEM_SHORTCUTS[item.key]
                           const favorited = Boolean(favoriteMatch(item))
+                          const leading =
+                            favorited && face && (item.bot || item.channel) ? (
+                              <span className="relative inline-flex shrink-0">
+                                {face}
+                                <PixelIcon
+                                  rows={PX_PIN}
+                                  size={2}
+                                  className="absolute -bottom-0.5 -left-1 rotate-[30deg] text-[#ff6b6b] [filter:drop-shadow(1px_1px_0_rgba(0,0,0,0.45))]"
+                                />
+                              </span>
+                            ) : (
+                              face
+                            )
                           const chatRow =
                             favoriteSessionId({ key: item.key, href: item.href }) !== null
                           // Bots read as a chat list (name over latest message); Tasks as on main.

@@ -8,7 +8,12 @@ import type { AgentConversation, AgentConversationDetail } from '../../api'
 export function channelRevision(
   probe: Pick<
     AgentConversation,
-    'transcriptUpdatedAt' | 'messageCount' | 'agentSessionIds' | 'title' | 'faces'
+    | 'transcriptUpdatedAt'
+    | 'messageCount'
+    | 'agentSessionIds'
+    | 'title'
+    | 'faces'
+    | 'leadAgentSessionId'
   > &
     Pick<AgentConversationDetail, 'timelineEvents'>,
 ): string {
@@ -16,6 +21,7 @@ export function channelRevision(
     probe.transcriptUpdatedAt ?? '',
     probe.messageCount,
     probe.agentSessionIds ?? [],
+    probe.leadAgentSessionId ?? '',
     probe.title,
     probe.faces ?? [],
     probe.timelineEvents ?? [],

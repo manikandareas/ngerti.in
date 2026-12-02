@@ -38,7 +38,6 @@ const shells: Record<string, unknown>[] = []
 const bypass = new Map<string, unknown>()
 // The calling conversation's own permission mode.
 let callerBypass = true
-let instructionsSaved = true
 
 useDb({
   db: () => ({
@@ -88,8 +87,7 @@ useAgentDb({
     selfUpdates.push(update)
 
     return (
-      (sessionId === 'c' ||
-        (instructionsSaved && shells.some((shell) => shell.sessionId === sessionId))) &&
+      (sessionId === 'c' || shells.some((shell) => shell.sessionId === sessionId)) &&
       userId === 'u' &&
       teamId === 'team'
     )
@@ -333,6 +331,7 @@ test('create_bot makes a Bot owned by the person the agent works for, as "+ New 
     teamId: 'team',
     title: 'Release Helper',
     firstMessage: '',
+    instructions: 'Watch releases.',
     bot: {
       avatar: '07-ada',
       // The record says which conversation's agent made it.
@@ -355,7 +354,7 @@ test('create_bot makes a Bot owned by the person the agent works for, as "+ New 
   })
   // A caller in full access makes a Bot in full access.
   expect(bypass.get(`u:${result.session_id}`)).toBe(true)
-  expect(selfUpdates.at(-1)).toEqual({ instructions: 'Watch releases.' })
+  expect(shell?.instructions).toBe('Watch releases.')
 })
 
 test('create_bot picks a face when none is given and writes no empty instructions', async () => {
@@ -384,19 +383,14 @@ test('create_bot gives a caller that needs approvals a Bot that needs them too',
   }
 })
 
-test('create_bot says so when the instructions were not saved', async () => {
-  instructionsSaved = false
-  try {
-    const result = await createSessionTools('u', 'c', 'team').create_bot!.execute!(
-      { label: 'New Bot', name: 'Helper', instructions: 'Watch releases.' },
-      { toolCallId: 'bot', messages: [] },
-    )
-
-    expect(result).toHaveProperty('session_id')
-    expect(result).toHaveProperty('error')
-  } finally {
-    instructionsSaved = true
-  }
+test('create_bot saves instructions in the initial shell, not a second profile write', async () => {
+  const updates = selfUpdates.length
+  await createSessionTools('u', 'c', 'team').create_bot!.execute!(
+    { label: 'New Bot', name: 'Helper', instructions: 'Watch releases.' },
+    { toolCallId: 'bot', messages: [] },
+  )
+  expect(shells.at(-1)?.instructions).toBe('Watch releases.')
+  expect(selfUpdates).toHaveLength(updates)
 })
 
 test('update_self explicitly completes onboarding with confirmed responsibilities', async () => {

@@ -154,6 +154,7 @@ function NewBotForm({
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [coordinate, setCoordinate] = useState(false)
+  const [chief, setChief] = useState(false)
   const [createdBot, setCreatedBot] = useState<{
     sessionId: string
     title: string
@@ -191,7 +192,8 @@ function NewBotForm({
         (await api.agentCreateBot(teamId, {
           onboarding: true,
           locale,
-          ...(coordinate ? { starter: 'coordinate' as const } : {}),
+          ...(coordinate || chief ? { starter: 'coordinate' as const } : {}),
+          ...(chief ? { isChiefOfStaff: true } : {}),
           title,
           avatar: botAvatarName(avatar),
           ...(background === 'none' ? {} : { background }),
@@ -249,6 +251,18 @@ function NewBotForm({
             className="pl-6 text-[12px] leading-relaxed text-tertiary"
           >
             {t('Break down work, delegate tasks, and follow up on results.')}
+          </p>
+          <label className="flex w-fit cursor-pointer items-center gap-2 text-[13px] text-secondary">
+            <Checkbox
+              checked={chief}
+              onCheckedChange={setChief}
+              disabled={busy || !!createdBot}
+              aria-describedby="chief-description"
+            />
+            {t('Chief of Staff')}
+          </label>
+          <p id="chief-description" className="pl-6 text-[12px] leading-relaxed text-tertiary">
+            {t('Manage your other Bots in this workspace, their assignments and routines.')}
           </p>
         </div>
       </BotIdentityFields>

@@ -58,10 +58,31 @@ export function BotDetailsCard({
   return (
     <section
       aria-label={title}
-      className={clsx(sectionClass, 'relative flex flex-col items-center pt-5 text-center chat-redesign-profile')}
+      className={clsx(
+        sectionClass,
+        'relative flex flex-col items-center pt-5 text-center chat-redesign-profile',
+      )}
     >
-      <div className="cb-px-stage cb-px-tile flex w-full justify-center py-7" style={{ '--cb-tint': `var(--color-avatar-${agent?.avatarBackground && agent.avatarBackground !== 'none' ? agent.avatarBackground : 'slate'})` } as CSSProperties}><AgentAvatar agentId={bot} avatar={agent?.avatar} avatarBackground={agent?.avatarBackground} provider={agent?.provider} size={72} /></div>
+      <div
+        className="cb-px-stage cb-px-tile flex w-full justify-center py-7"
+        style={
+          {
+            '--cb-tint': `var(--color-avatar-${agent?.avatarBackground && agent.avatarBackground !== 'none' ? agent.avatarBackground : 'slate'})`,
+          } as CSSProperties
+        }
+      >
+        <AgentAvatar
+          agentId={bot}
+          avatar={agent?.avatar}
+          avatarBackground={agent?.avatarBackground}
+          provider={agent?.provider}
+          size={72}
+        />
+      </div>
       <p className="mt-3 max-w-full truncate px-6 text-[15px] font-semibold text-main">{title}</p>
+      {agent?.isChiefOfStaff && (
+        <p className="text-[12px] font-medium text-secondary">{t('Chief of Staff')}</p>
+      )}
       {agent?.presence && <PresenceTag presence={agent.presence} />}
       {runsOn && (
         <p className="max-w-full truncate text-[12px] leading-5 text-tertiary">{runsOn}</p>

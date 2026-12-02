@@ -366,6 +366,35 @@ export function ChannelPane({
             teamId={teamId}
             label={t('Group Chat summary')}
             groupAgents={agents}
+            lead={
+              detail?.isOwner ? (
+                <section className="px-4 py-3">
+                  <label className="block text-[12px] font-medium text-secondary">
+                    {t('Group Lead')}
+                    <select
+                      className="mt-1.5 w-full rounded-md border border-main bg-main px-2 py-1.5 text-[13px] text-main"
+                      value={detail.leadAgentSessionId ?? ''}
+                      onChange={(event) => {
+                        void api
+                          .agentSetGroupLead(channelId, teamId, event.target.value || null)
+                          .then(() => refresh())
+                          .catch((error: unknown) =>
+                            toast.apiError(t('Could not change Group Lead'), error),
+                          )
+                      }}
+                    >
+                      <option value="">{t('No lead')}</option>
+                      {agents.map((agent) => (
+                        <option key={agent.sessionId} value={agent.sessionId}>
+                          {agent.title}
+                          {agent.isChiefOfStaff ? ' · Chief of Staff' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </section>
+              ) : undefined
+            }
             groupRoutineBots={
               detail?.isOwner ? agents.filter((agent) => agent.ownerId === user.id) : undefined
             }

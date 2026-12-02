@@ -15,6 +15,10 @@ export const workspaceAgent = {
   agentCreateChannel: (teamId, group) =>
     request(inTeam('/agent/channels', teamId), 'POST', group ? { group } : {}),
   agentCreateBot: (teamId, bot = {}) => request(inTeam('/agent/bots', teamId), 'POST', bot),
+  agentSetGroupLead: (id, teamId, leadAgentSessionId) =>
+    request(inTeam(at(id, '/lead'), teamId), 'PATCH', { leadAgentSessionId }),
+  agentSetChiefOfStaff: (id, teamId, isChiefOfStaff) =>
+    request(inTeam(at(id, '/chief-of-staff'), teamId), 'PATCH', { isChiefOfStaff }),
   agentStartBotOnboarding: (id, teamId, channelId) =>
     request(inTeam(at(id, '/bot-onboarding'), teamId), 'POST', { channelId }),
   agentMakeBot: (id, teamId) => request(inTeam(at(id, '/bot'), teamId), 'POST', {}),
@@ -45,10 +49,14 @@ export const workspaceAgent = {
     await request(inTeam(at(id), teamId), 'DELETE')
   },
   agentSendMessageFeedback: async ({ sessionId, messageId, rating, comment, teamId }) => {
-    await request(inTeam(at(sessionId, `/messages/${encodeURIComponent(messageId)}/feedback`), teamId), 'POST', {
-      rating,
-      ...(comment ? { comment } : {}),
-    })
+    await request(
+      inTeam(at(sessionId, `/messages/${encodeURIComponent(messageId)}/feedback`), teamId),
+      'POST',
+      {
+        rating,
+        ...(comment ? { comment } : {}),
+      },
+    )
   },
   agentGetConversationFileSource: (id, teamId, messageId) =>
     request(withQuery(at(id, '/file-source'), { teamId, messageId })),

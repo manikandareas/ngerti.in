@@ -113,7 +113,9 @@ const routes: Record<string, RegExp[]> = {
   PATCH: [
     /^\/auth\/me$/,
     new RegExp(`^${team}(?:/members/[a-f0-9]{24})?$`),
-    new RegExp(`^${conversation}/(?:access|title|avatar|archive|credentials|model-config)$`),
+    new RegExp(
+      `^${conversation}/(?:access|title|avatar|archive|credentials|model-config|chief-of-staff|lead)$`,
+    ),
     new RegExp(`^${conversation}/goals/[a-f0-9-]{36}(?:/coordinator)?$`),
     new RegExp(`^${runtime}$`),
     new RegExp(`^${device}(?:/agents/${id})?$`),
@@ -210,7 +212,10 @@ export function workspaceClient(dispatch: (request: Request) => Response | Promi
     if (startsSession && response.ok) {
       const session = (await response.json()) as { token?: string; user?: { id: string } }
       if (!session.token || !session.user) return c.body(null, 502)
-      await rememberWorkspaceLogin(c, dispatch, options, token, { token: session.token, user: session.user })
+      await rememberWorkspaceLogin(c, dispatch, options, token, {
+        token: session.token,
+        user: session.user,
+      })
       return c.json(session.user)
     }
     if (

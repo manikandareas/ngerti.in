@@ -273,6 +273,7 @@ export function serializeConversationDoc(
   const {
     _id,
     runtimeOperation: _runtimeOperation,
+    botCreation: _botCreation,
     previousRuntimeUrls: _previousRuntimeUrls,
     // Raw ids; the detail route sends them rendered (conversation-timeline.ts).
     timelineEvents: _timelineEvents,

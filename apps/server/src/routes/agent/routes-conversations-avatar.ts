@@ -10,6 +10,7 @@ import {
 } from '@/lib/agent/bot-avatars'
 import { startBotOnboarding } from '@/lib/agent/bot-onboarding'
 import { createBot } from '@/lib/agent/bots'
+import { setChiefOfStaff } from '@/lib/agent/bot-management'
 import { startConversationTurn } from '@/lib/agent/conversation-turn'
 import { claimBotAvatar, getReadableConversation, setConversationAvatar } from '@/lib/agent/db'
 import { leaveChats } from '@/lib/agent/db/bot-membership'
@@ -92,6 +93,7 @@ const createBotBody = z
     teamId: z.string().optional(),
     onboarding: z.boolean().optional(),
     starter: z.literal('coordinate').optional(),
+    isChiefOfStaff: z.boolean().optional(),
     locale: z.string().min(2).max(35).optional(),
     title: z.string().trim().min(1).max(120).optional(),
     avatar: botAvatarSchema.optional(),
@@ -106,6 +108,8 @@ agent.post('/bots', async (c) => {
   const body = createBotBody.safeParse(await c.req.json().catch(() => ({})))
 
   if (!body.success) throw new AppError(400, 'invalid_request', 'Invalid Bot request')
+  if (body.data.isChiefOfStaff && !c.get('sessionId'))
+    throw new AppError(403, 'forbidden', 'Only a signed-in person can grant Chief of Staff.')
   const { runtimeId, agentRuntime, runtimeLabel } = body.data
 
   validateRequestedRuntimeId(runtimeId)
@@ -120,6 +124,7 @@ agent.post('/bots', async (c) => {
       source: { via: 'new_bot' },
       onboarding: body.data.onboarding,
       starter: body.data.starter,
+      isChiefOfStaff: body.data.isChiefOfStaff,
       locale: body.data.locale,
       title: body.data.title,
       avatar: body.data.avatar,
@@ -129,6 +134,26 @@ agent.post('/bots', async (c) => {
       runtimeLabel,
     }),
     201,
+  )
+})
+
+agent.patch('/conversations/:sessionId/chief-of-staff', async (c) => {
+  if (!c.get('sessionId'))
+    throw new AppError(403, 'forbidden', 'Only a signed-in person can change Chief of Staff.')
+  const body = z
+    .object({ isChiefOfStaff: z.boolean() })
+    .strict()
+    .safeParse(await c.req.json().catch(() => ({})))
+  if (!body.success) throw new AppError(400, 'invalid_request', 'Invalid Chief of Staff setting')
+  const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c))
+  if (!teamId) throw new AppError(403, 'forbidden', 'Workspace membership is required')
+  return c.json(
+    await setChiefOfStaff(
+      c.get('userId'),
+      teamId,
+      c.req.param('sessionId'),
+      body.data.isChiefOfStaff,
+    ),
   )
 })
 

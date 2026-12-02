@@ -119,6 +119,7 @@ export function BotDetailsPanel({
   const listed = useAgentSessions(teamId).data?.find((row) => row.sessionId === bot)
   const agent = agents.find((face) => face.sessionId === bot) ?? {
     avatar: listed?.avatar,
+    isChiefOfStaff: listed?.isChiefOfStaff,
     provider: listed?.agentRuntime,
   }
 

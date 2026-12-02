@@ -22,6 +22,10 @@ export const agentChannelChannels = {
     agent.createChannel(teamId, group),
   'agent:createBot': (_e: unknown, teamId: string, bot?: agent.NewBot) =>
     agent.createBot(teamId, bot),
+  'agent:setGroupLead': (_e: unknown, channelId: string, teamId: string, lead: string | null) =>
+    agent.setGroupLead(channelId, teamId, lead),
+  'agent:setChiefOfStaff': (_e: unknown, sessionId: string, teamId: string, enabled: boolean) =>
+    agent.setChiefOfStaff(sessionId, teamId, enabled),
   'agent:startBotOnboarding': (_e: unknown, sessionId: string, teamId: string, channelId: string) =>
     agent.startBotOnboarding(sessionId, teamId, channelId),
   'agent:makeBot': (_e: unknown, sessionId: string, teamId: string) =>

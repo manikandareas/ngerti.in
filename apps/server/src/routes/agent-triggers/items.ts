@@ -84,7 +84,7 @@ export function registerTriggerItemRoutes(agentTriggersRoutes: Hono<{ Variables:
       },
       {
         ...actor,
-        source: 'user',
+        source: actor.sessionId ? 'agent' : 'user',
         ...(actor.sessionId ? { sourceContext: { sessionId: actor.sessionId } } : {}),
       },
     )

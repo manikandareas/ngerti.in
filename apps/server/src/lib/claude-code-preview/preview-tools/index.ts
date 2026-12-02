@@ -2,12 +2,21 @@
 // conversation from the same factories the classic agent uses.
 import { randomUUID } from 'node:crypto'
 
-import { getConversationMemoryProvider, recordAgentEvent } from '@/lib/agent/db'
+import {
+  getConversationBySessionId,
+  getConversationMemoryProvider,
+  recordAgentEvent,
+} from '@/lib/agent/db'
 import { previewMemoryActivityFrame } from '@/lib/agent/memory-slots/preview-activity'
 import { recordPreviewMemoryActivity } from '@/lib/agent/memory-slots/preview-activity-store'
 import { createMemoryObserver, resolveTurnFromStamp } from '@/lib/agent/memory-slots/runtime'
 import { createTurnMemoryAccumulator } from '@/lib/agent/memory-slots/turn-accumulator'
 import { createSessionTools } from '@/lib/agent/tools-sessions'
+import { isActiveChief } from '@/lib/agent/bot-management'
+import {
+  createBotManagementTools,
+  createAssignmentReportTool,
+} from '@/lib/agent/tools-bot-management'
 import { createArtifactTool } from '@/lib/agent/tools-skilled/artifact-tool'
 import { createChartTool } from '@/lib/agent/tools-skilled/chart-tool'
 import { createTeamSkillTools } from '@/lib/agent/tools-team-skills'
@@ -133,6 +142,7 @@ function flushMemoryActivity(tool: MemoryTool, pending: Set<Promise<void>>): Mem
 export async function previewAiSdkToolSets(
   ctx: PreviewToolContext,
 ): Promise<Record<string, Record<string, unknown>>> {
+  const conversation = await getConversationBySessionId(ctx.sessionId)
   return {
     memory: await memoryTools(ctx),
     // Most skills load natively; scoped reads also work when a provider does not register personal skills.
@@ -148,6 +158,10 @@ export async function previewAiSdkToolSets(
     composio: composioTools(ctx),
     board: boardTools(ctx),
     sessions: createSessionTools(ctx.userId, ctx.sessionId, ctx.teamId),
+    ...(conversation?.avatar && !conversation.kind
+      ? { assignment: { report_assignment: createAssignmentReportTool(ctx) } }
+      : {}),
+    ...(isActiveChief(conversation, ctx) ? { chief: createBotManagementTools(ctx) } : {}),
   }
 }
 

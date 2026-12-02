@@ -23,6 +23,15 @@ export type BotChangeSource =
 /** Why a fallback moved a conversation: its agent was low on usage, unreachable, or failed a turn. */
 export type RuntimeFallbackReason = 'quota' | 'offline' | 'failure'
 
+/** A Bot or Task in a delegation line, as it looked when the work was handed on. */
+export type DelegationFace = {
+  sessionId: string
+  title: string
+  avatar?: string
+  avatarBackground?: string
+  provider?: OpenAbProvider
+}
+
 // Not in agent_messages: transcript sync replaces those and feeds them to the model.
 export type ConversationTimelineEvent = { at: Date; actorId: string } & (
   | { kind: 'participant_invited' | 'participant_removed'; targetId: string }
@@ -68,6 +77,15 @@ export type ConversationTimelineEvent = { at: Date; actorId: string } & (
       kind: 'conversation_forked'
       forkSessionId: string
     }
+  | {
+      /** An agent a chat woke handed work on; actorId is the person it works for. */
+      kind: 'delegated'
+      via: 'create_thread' | 'assign_bot_task' | 'send_message_to_thread'
+      from: DelegationFace
+      to: DelegationFace
+    }
+  | { kind: 'bot_role_changed'; isChiefOfStaff: boolean }
+  | { kind: 'bot_managed'; sourceBotId: string; fields: string[] }
   | ({
       /** Its face was set, changed or taken away, and with a face it is a Bot.
        *  A record of who did that and how; clients are not sent it. */

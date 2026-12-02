@@ -90,6 +90,7 @@ export function chatSidebarItem({
                     avatar: conversation.avatar,
                     avatarBackground: conversation.avatarBackground,
                     provider: conversation.agentRuntime,
+                    isChiefOfStaff: conversation.isChiefOfStaff,
                   },
                 },
               ]}

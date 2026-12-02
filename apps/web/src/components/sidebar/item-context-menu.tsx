@@ -1,8 +1,11 @@
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
+  ArrowDown,
   Bell,
   BellOff,
   Bot,
+  Crown,
   Hash,
   Link2,
   LogOut,
@@ -20,15 +23,19 @@ import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { t } from '../../i18n'
 import { openChangeBotAvatar } from '../../lib/changeBotAvatar'
 import { copyLinkWithFeedback } from '../../lib/copyLink'
+import { queryKeys } from '../../lib/query/keys'
 import { leaveSession } from '../agent/channelPeople'
 import { agentSessionUrl } from '../agent/sessionUrl'
 import { makeBot } from '../channels/botChannel'
+import { applyChange } from '../channels/agentChanges'
 import { ContextMenu } from '../ContextMenu'
 import { toast } from '../ui/toast'
 
+import { setListedChiefOfStaff } from './agentSessions'
 import { canBecomeBot } from './make-bot'
 
 import type { Item, ItemMenuRequest } from './types'
+import type { AgentConversation } from '../../api/agent-types'
 import type { SidebarFavorite } from '../../lib/sidebarFavorites'
 
 export function SidebarItemContextMenu({
@@ -68,6 +75,28 @@ export function SidebarItemContextMenu({
   const [pinLabel, unpinLabel] = pinLabels[noun]
   const sessionId = menu.item.key.slice('agent-session:'.length)
   const viewerId = useCurrentUser()?.id ?? ''
+  const client = useQueryClient()
+  const botId = menu.item.botChannelOf ?? sessionId
+  // The channel row has its own owner and identity; role changes must target the owned Bot.
+  const bot =
+    noun === 'bot'
+      ? client
+          .getQueryData<AgentConversation[]>(queryKeys.agentSessions(teamId))
+          ?.find((row) => row.sessionId === botId)
+      : undefined
+  const canChangeChief = bot?.isOwner === true && !!bot.avatar && !bot.kind && !bot.parentSessionId
+  const isChief = bot?.isChiefOfStaff === true
+
+  async function changeChief() {
+    try {
+      const result = await api.agentSetChiefOfStaff(botId, teamId, !isChief)
+      await setListedChiefOfStaff(client, teamId, botId, result.isChiefOfStaff)
+      applyChange(client, { teamId, sessionId: botId })
+      toast.success(result.isChiefOfStaff ? t('Promoted to Chief of Staff') : t('Demoted to Bot'))
+    } catch (error: unknown) {
+      toast.apiError(t('Could not change Chief of Staff'), error)
+    }
+  }
 
   return (
     <ContextMenu
@@ -124,6 +153,18 @@ export function SidebarItemContextMenu({
                     // A Bot's chat wears the Bot's face, so its row changes the Bot's.
                     ...(noun === 'bot'
                       ? [
+                          ...(canChangeChief
+                            ? [
+                                {
+                                  key: 'chief-of-staff',
+                                  label: isChief
+                                    ? t('Demote to Bot')
+                                    : t('Promote to Chief of Staff'),
+                                  icon: isChief ? ArrowDown : Crown,
+                                  onSelect: changeChief,
+                                },
+                              ]
+                            : []),
                           {
                             key: 'change-avatar',
                             label: t('Change avatar'),

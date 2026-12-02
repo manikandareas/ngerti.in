@@ -89,6 +89,10 @@ export async function removeChannelAgent(
   channelId: string,
   agentSessionId: string,
 ): Promise<AgentConversation | null> {
+  await agentConversations().updateOne(
+    { sessionId: channelId, kind: 'channel', leadAgentSessionId: agentSessionId },
+    { $unset: { leadAgentSessionId: '' } },
+  )
   return await agentConversations().findOneAndUpdate(
     { sessionId: channelId, kind: 'channel' },
     { $pull: { agentSessionIds: agentSessionId } },

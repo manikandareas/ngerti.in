@@ -15,6 +15,8 @@ import {
   setConversationParent,
 } from './db'
 import { isChannel } from './db/channels'
+import { requirePeerManagement } from './bot-management'
+import { credentialSource } from './db/credential-source'
 import { relatedQuestionsNote } from './db/pending-decision'
 import { prepareThread } from './thread-delegation'
 
@@ -95,8 +97,24 @@ export async function createAgentThread(
 
 export async function sendAgentThreadMessage(actor: ThreadActor, threadId: string, prompt: string) {
   const data = { ...actor, targetSessionId: threadId, messageId: randomUUID(), prompt }
+  const started = await startThreadTurn(data)
+  const { getActiveAgentRunForSession, readRunChannels } = await import('./run-store')
+  const active = await getActiveAgentRunForSession(actor.userId, actor.sessionId)
+  const source = await getConversationBySessionId(actor.sessionId)
 
-  return receipt(actor, data.messageId, await startThreadTurn(data))
+  // A message back up to its own parent is a report, not work handed on.
+  if (active && source?.parentSessionId !== threadId) {
+    const { noteDelegation } = await import('./delegation-note')
+
+    await noteDelegation(
+      actor,
+      (await readRunChannels(actor.userId, active.streamId)).slice(0, 4),
+      started.target,
+      'send_message_to_thread',
+    )
+  }
+
+  return receipt(actor, data.messageId, started)
 }
 
 /** The agents the owner can run a thread on, each with its readiness and usage. */
@@ -121,7 +139,14 @@ export async function updateThread(
     runtimeId?: string
   } & ThreadModelPick,
 ) {
-  const { target } = await authorizeThreadDelivery({ ...actor, targetSessionId: threadId })
+  const { source, target } = await authorizeThreadDelivery({ ...actor, targetSessionId: threadId })
+  await requirePeerManagement(actor, source, target)
+  if (
+    target.avatar &&
+    change.fullAccess === true &&
+    !(await getSessionBypass(threadId, actor.userId))
+  )
+    throw new Error('Only the owner can widen a Bot’s permission mode.')
 
   if (change.fullAccess && !(await getSessionBypass(actor.sessionId, actor.userId))) {
     throw new Error('Only a conversation in Full Access can give a thread Full Access.')
@@ -226,7 +251,25 @@ export async function setAgentThreadParent(
   threadId: string,
   parentThreadId: string | null,
 ) {
-  await authorizeThreadActor(actor)
+  const source = await authorizeThreadActor(actor)
+  const target = await getConversationBySessionId(threadId)
+  if (!target || target.userId !== actor.userId || target.teamId !== actor.teamId || target.avatar)
+    throw new Error('Only an owned Task can be reparented.')
+  await requirePeerManagement(actor, source, target)
+  const [sourceRoot, targetRoot] = await Promise.all([
+    credentialSource(source),
+    credentialSource(target),
+  ])
+  if (sourceRoot.sessionId !== targetRoot.sessionId && target.parentSessionId)
+    throw new Error('Only the person can move a Task out of another Bot’s credential scope.')
+  if (parentThreadId) {
+    const parent = await getConversationBySessionId(parentThreadId)
+    if (!parent || parent.userId !== actor.userId || parent.teamId !== actor.teamId)
+      throw new Error('Parent must be owned by you.')
+    await requirePeerManagement(actor, source, parent)
+    if ((await credentialSource(parent)).sessionId !== sourceRoot.sessionId)
+      throw new Error('Only the person can move a Task into another Bot’s credential scope.')
+  }
   const result = await setConversationParent(threadId, actor.userId, actor.teamId, parentThreadId)
 
   if (result === 'not_found') throw new Error('Thread must be a conversation you own in this team.')
@@ -245,12 +288,13 @@ export async function setAgentThreadArchived(
   threadId: string,
   archived: boolean,
 ) {
-  await authorizeThreadActor(actor)
+  const source = await authorizeThreadActor(actor)
   const target = await getConversationBySessionId(threadId)
 
   if (!target || target.userId !== actor.userId || target.teamId !== actor.teamId) {
     throw new Error('Target must be a conversation you own in this team.')
   }
+  await requirePeerManagement(actor, source, target)
   await setConversationArchived(threadId, archived)
 
   return { threadId, archived, _links: { web: `/teams/${actor.teamId}/agent/${threadId}` } }

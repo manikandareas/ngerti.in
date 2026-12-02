@@ -2,6 +2,8 @@ import { tool } from 'ai'
 import { z } from 'zod'
 
 import { getConversationBySessionId, renameConversation, updateConversationTitle } from './db'
+import { requirePeerManagement } from './bot-management'
+import { isBotChat } from './db/archive'
 import { isUnnamedTask } from './title-fallback'
 import { withLabel } from './tools-skilled/labeling'
 
@@ -45,6 +47,28 @@ export function renameConversationTool(userId: string, conversationId: string, t
         }
         const sessionId = session_id ?? conversationId
 
+        if (sessionId !== conversationId) {
+          const [source, requested] = await Promise.all([
+            getConversationBySessionId(conversationId),
+            getConversationBySessionId(sessionId),
+          ])
+          if (
+            source?.userId !== userId ||
+            source.teamId !== teamId ||
+            requested?.userId !== userId ||
+            requested.teamId !== teamId
+          )
+            return { error: 'Conversation not found or not owned by the user in this workspace.' }
+          const target = isBotChat(requested)
+            ? await getConversationBySessionId(requested.agentSessionIds?.[0] ?? '')
+            : requested
+          if (target)
+            await requirePeerManagement(
+              { userId, teamId, sessionId: conversationId, locale: 'en' },
+              source,
+              target,
+            )
+        }
         if (!(await renameConversation(sessionId, userId, teamId, title))) {
           return { error: 'Conversation not found or not owned by the user in this workspace.' }
         }

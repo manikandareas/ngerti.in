@@ -73,6 +73,9 @@ export type AgentConversation = ConversationTaskState & {
   avatar?: string
   /** The tint a Bot's character sits on, e.g. `sky`. Absent = none. */
   avatarBackground?: string
+  /** Explicitly granted by the Bot owner; never derived from its name or instructions. */
+  isChiefOfStaff?: boolean
+  botCreation?: { requestId: string; payloadHash: string }
   botTemplate?: {
     templateId: string
     version: string

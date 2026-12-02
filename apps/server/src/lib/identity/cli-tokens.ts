@@ -256,6 +256,13 @@ const SESSION_ONLY: [RegExp, RegExp][] = [
  * membership or billing. Other teams are refused by `token-team-scope`, not here.
  */
 const AGENT_DENIED: [RegExp, RegExp][] = [
+  [/^POST$/, /^\/agent\/bots\/?$/],
+  [
+    /^(PATCH|PUT|DELETE)$/,
+    /^\/agent\/conversations\/[^/]+\/(?:chief-of-staff|lead|avatar(?:\/image)?|title|archive|credentials|model-config|parent)\/?$/,
+  ],
+  [/^(POST|PATCH|PUT|DELETE)$/, /^\/agent\/triggers(?:\/|$)/],
+  [/^(POST|PATCH|PUT|DELETE)$/, /^\/teams\/[^/]+\/agent-triggers(?:\/|$)/],
   [/./, /^\/auth\/cli-tokens(\/|$)/],
   [/./, /^\/auth\/account-deletion/],
   [/^(PUT|PATCH|DELETE)$/, /^\/auth\/(me|ai-consent)(\/|$)/],

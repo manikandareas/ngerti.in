@@ -70,3 +70,14 @@ export const retitleChat = (
   relist(client, teamId, (rows) =>
     rows.map((row) => (row.sessionId === sessionId ? { ...row, title } : row)),
   )
+
+/** A successful role change is reflected in the next menu immediately. */
+export const setListedChiefOfStaff = (
+  client: QueryClient,
+  teamId: string,
+  botId: string,
+  isChiefOfStaff: boolean,
+) =>
+  relist(client, teamId, (rows) =>
+    rows.map((row) => (row.sessionId === botId ? { ...row, isChiefOfStaff } : row)),
+  )

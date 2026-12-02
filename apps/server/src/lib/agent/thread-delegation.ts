@@ -116,6 +116,14 @@ export async function prepareThread(
       { sessionId: threadId, userId: actor.userId, teamId: actor.teamId },
       { $set: { 'delegation.ready': true } },
     )
+  const { noteDelegation } = await import('./delegation-note')
+
+  await noteDelegation(
+    actor,
+    originChannelIds,
+    { sessionId: threadId, title, agentRuntime: runtime?.provider ?? source.agentRuntime },
+    'create_thread',
+  )
 
   return { threadId, messageId }
 }

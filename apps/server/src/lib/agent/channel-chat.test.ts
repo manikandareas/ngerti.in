@@ -214,6 +214,27 @@ afterEach(async () => {
 })
 
 describe('waking a channel’s agents', () => {
+  test('a configured Group Lead receives unaddressed posts; explicit Bot names are routed directly', async () => {
+    await agentConversations().updateOne(
+      { sessionId: 'channel' },
+      { $set: { group: true, leadAgentSessionId: 'agent-a' } },
+    )
+    await agentConversations().updateOne(
+      { sessionId: 'agent-a' },
+      { $set: { avatar: '07-ada', title: 'Chief' } },
+    )
+    await agentConversations().updateOne(
+      { sessionId: 'agent-b' },
+      { $set: { avatar: '07-ada', title: 'Writer' } },
+    )
+    await say('Coordinate this project.')
+    expect(wokenSessions()).toEqual(['agent-a'])
+    await catchUp()
+    wakes = []
+    await say('@Writer, draft a short note.')
+    expect(wokenSessions()).toEqual(['agent-b'])
+  })
+
   test('a person’s post wakes every agent as its own owner, with the channel as data', async () => {
     expect(await say('hello')).toBe(true)
     expect(wokenSessions()).toEqual(['agent-a', 'agent-b'])

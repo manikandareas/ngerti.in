@@ -49,6 +49,7 @@ const app = new Hono<{ Variables: AuthVariables }>()
 
 app.use('*', async (c, next) => {
   c.set('userId', viewer)
+  c.set('sessionId', 'verified-test-session')
   await next()
 })
 app.route('/', channelRoutes)
@@ -418,4 +419,27 @@ test('the Inbox calls an unnamed chat by everyone but the viewer', async () => {
   const mine = (await (await send('GET', '/channels/mentions')).json()) as { mentions: unknown[] }
 
   expect(mine.mentions).toMatchObject([{ channelId, title: 'Olive' }])
+})
+
+test('a group owner can set and clear a member as Group Lead, not a non-owner', async () => {
+  const response = await send('POST', '/channels', { group: true, title: 'Project room' })
+  const { sessionId } = (await response.json()) as { sessionId: string }
+  await seedAgent('lead-bot', OWNER)
+  expect(
+    (await send('POST', `/conversations/${sessionId}/agents`, { sessionId: 'lead-bot' })).status,
+  ).toBe(200)
+  expect(
+    (await send('PATCH', `/conversations/${sessionId}/lead`, { leadAgentSessionId: 'lead-bot' }))
+      .status,
+  ).toBe(200)
+  expect((await agentConversations().findOne({ sessionId }))?.leadAgentSessionId).toBe('lead-bot')
+  viewer = TEAMMATE
+  expect(
+    (await send('PATCH', `/conversations/${sessionId}/lead`, { leadAgentSessionId: null })).status,
+  ).not.toBe(200)
+  viewer = OWNER
+  expect(
+    (await send('PATCH', `/conversations/${sessionId}/lead`, { leadAgentSessionId: null })).status,
+  ).toBe(200)
+  expect((await agentConversations().findOne({ sessionId }))?.leadAgentSessionId).toBeUndefined()
 })

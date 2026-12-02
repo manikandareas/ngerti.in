@@ -11,7 +11,12 @@ export type ChannelFace = {
   id: string
   name: string
   avatarURL?: string
-  agent?: { avatar?: string; avatarBackground?: string; provider?: string }
+  agent?: {
+    avatar?: string
+    avatarBackground?: string
+    provider?: string
+    isChiefOfStaff?: boolean
+  }
 }
 
 type Person = { id: string; name: string; avatarURL?: string }
@@ -52,6 +57,7 @@ export async function channelMembers(
         avatar: agent.avatar,
         ...(agent.avatarBackground ? { avatarBackground: agent.avatarBackground } : {}),
         provider: agent.provider,
+        ...(agent.isChiefOfStaff ? { isChiefOfStaff: true } : {}),
       },
     })
   for (const id of conversationParticipantIds(channel)) {

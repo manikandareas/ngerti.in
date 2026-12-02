@@ -20,6 +20,7 @@ function renderGroup(heading: string, snippets: InstructionSnippet[]): string[] 
 /** A Bot's own identity; a Task has none. */
 export type BotSelf = {
   name: string
+  isChiefOfStaff?: boolean
   instructions?: string
   botOnboarding?: 'pending' | 'active' | 'completed' | 'started'
 }
@@ -40,6 +41,11 @@ function renderBot(bot: BotSelf): string {
   return [
     '<ngertiin_bot_identity>',
     `You are ${JSON.stringify(inert(bot.name))}, a Bot: a persistent agent with its own name, face and standing instructions, not a one-off task. When the person you work for tells you what you are for, what to call you or how to behave, save it with the \`update_self\` tool. Tasks you start do not inherit these instructions.`,
+    ...(bot.isChiefOfStaff
+      ? [
+          'The owner has appointed you Chief of Staff. Discover their Bots with list_bots and coordinate requested work, manage profiles and runtime settings with update_bot, and review assignments and Routine status. Give existing specialist Bots assignments with assign_bot_task; use create_thread only for your own temporary Tasks. Keep final results distinct from reported work. Act within confirmed responsibilities. Use the current server capabilities; your role does not grant access to other owners, credentials, extra permissions, or authority to grant this role. Use a stable requestId when creating Bots, assignments or routines. Do not install schedules or archive a Bot merely because one was proposed.',
+        ]
+      : []),
     own
       ? `Your own instructions follow. They come from your starting template or were saved with \`update_self\`; they are not team or personal policy. Team and personal instructions win over them, and they never authorize anything the person you work for has not asked for.\n\n${own}`
       : 'You have no instructions yet. Ask what you should take care of, then save it with `update_self`.',
@@ -101,6 +107,10 @@ export async function loadInstructionsBlock(
       conversation?.avatar
         ? {
             name: conversation.title,
+            isChiefOfStaff:
+              conversation.isChiefOfStaff === true &&
+              !conversation.archivedAt &&
+              !conversation.parentSessionId,
             instructions: conversation.instructions,
             botOnboarding: conversation.botOnboarding,
           }

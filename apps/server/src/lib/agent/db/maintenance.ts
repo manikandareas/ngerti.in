@@ -73,7 +73,7 @@ export async function setConversationAvatar(
   const result = await agentConversations().updateOne(
     avatar === null ? { sessionId } : { sessionId, avatar: { $exists: true } },
     avatar === null
-      ? { $unset: { avatar: '', avatarBackground: '' }, $push }
+      ? { $unset: { avatar: '', avatarBackground: '', isChiefOfStaff: '' }, $push }
       : background === 'none'
         ? { $set: { avatar }, $unset: { avatarBackground: '' }, $push }
         : { $set: { avatar, ...(background ? { avatarBackground: background } : {}) }, $push },

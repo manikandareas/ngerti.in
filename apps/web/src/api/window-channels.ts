@@ -17,6 +17,7 @@ export type WindowChannelsApi = {
     bot?: {
       onboarding?: boolean
       starter?: 'coordinate'
+      isChiefOfStaff?: boolean
       locale?: string
       title?: string
       avatar?: string
@@ -26,6 +27,16 @@ export type WindowChannelsApi = {
       runtimeLabel?: string
     },
   ): Promise<{ sessionId: string; title: string; avatar: string; avatarBackground?: string }>
+  agentSetGroupLead(
+    channelId: string,
+    teamId: string,
+    leadAgentSessionId: string | null,
+  ): Promise<{ leadAgentSessionId: string | null }>
+  agentSetChiefOfStaff(
+    sessionId: string,
+    teamId: string,
+    isChiefOfStaff: boolean,
+  ): Promise<{ isChiefOfStaff: boolean }>
   agentStartBotOnboarding(
     sessionId: string,
     teamId: string,

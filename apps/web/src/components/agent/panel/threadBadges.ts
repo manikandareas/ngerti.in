@@ -3,14 +3,14 @@ import { AGENT_PROVIDER } from '../../../types/runtime.ts'
 import type { Part, ToolPart } from './parts.ts'
 import type { AgentProvider } from '../../../types/runtime.ts'
 
-const THREAD_TOOLS = new Set(['create_thread', 'send_message_to_thread'])
+const THREAD_TOOLS = new Set(['create_thread', 'send_message_to_thread', 'assign_bot_task'])
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i
 
 export type ThreadBadgeInfo = {
   threadId: string | null
   /** The title the agent gave a new thread; a messaged thread's comes from the server. */
   title: string | null
-  verb: 'started' | 'messaged'
+  verb: 'started' | 'messaged' | 'assigned'
   pending: boolean
   /** The model and effort a new thread was started on, when the agent chose them, and why. */
   model: string | null
@@ -57,7 +57,9 @@ export function threadBadgeInfo(part: ToolPart): ThreadBadgeInfo | null {
   const input = record(part.input)
   const pending = part.state !== 'output-available'
   const answer = receipt(part.output)
-  const threadId = threadIdOf(input?.threadId) ?? threadIdOf(answer?.threadId)
+  // A Chief of Staff's assignment goes to a Bot, named by workerBotId.
+  const threadId =
+    threadIdOf(input?.threadId) ?? threadIdOf(input?.workerBotId) ?? threadIdOf(answer?.threadId)
   const provider = nonEmpty(answer?.agentRuntime)
   const title = nonEmpty(input?.title)
   const started = part.toolName === 'create_thread'
@@ -71,7 +73,7 @@ export function threadBadgeInfo(part: ToolPart): ThreadBadgeInfo | null {
   return {
     threadId,
     title,
-    verb: started ? 'started' : 'messaged',
+    verb: started ? 'started' : part.toolName === 'assign_bot_task' ? 'assigned' : 'messaged',
     pending,
     model: chosen('model'),
     effort: chosen('effort'),

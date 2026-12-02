@@ -12,6 +12,10 @@ export const channelsApi = {
     window.api.agentCreateChannel(teamId, group),
   agentCreateBot: (teamId: string, bot?: Parameters<typeof window.api.agentCreateBot>[1]) =>
     window.api.agentCreateBot(teamId, bot),
+  agentSetGroupLead: (...args: Parameters<typeof window.api.agentSetGroupLead>) =>
+    window.api.agentSetGroupLead(...args),
+  agentSetChiefOfStaff: (...args: Parameters<typeof window.api.agentSetChiefOfStaff>) =>
+    window.api.agentSetChiefOfStaff(...args),
   agentStartBotOnboarding: (sessionId: string, teamId: string, channelId: string) =>
     window.api.agentStartBotOnboarding(sessionId, teamId, channelId),
   agentMakeBot: (sessionId: string, teamId: string) => window.api.agentMakeBot(sessionId, teamId),

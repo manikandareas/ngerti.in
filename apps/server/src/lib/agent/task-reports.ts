@@ -16,6 +16,7 @@ export type TaskReport = {
   sessionId: string
   parentSessionId: string
   reportId: string
+  assignmentId?: string
   status: TaskStatus
   summary: string
   createdAt: Date

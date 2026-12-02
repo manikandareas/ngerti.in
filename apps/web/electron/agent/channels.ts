@@ -20,6 +20,7 @@ export async function createChannel(
 export type NewBot = {
   onboarding?: boolean
   starter?: 'coordinate'
+  isChiefOfStaff?: boolean
   locale?: string
   title?: string
   avatar?: string
@@ -35,6 +36,26 @@ export async function createBot(
   bot: NewBot = {},
 ): Promise<{ sessionId: string; title: string; avatar: string; avatarBackground?: string }> {
   return callJsonForRenderer('POST', `/agent/bots${teamQuery(teamId)}`, bot)
+}
+
+export async function setGroupLead(
+  channelId: string,
+  teamId: string,
+  leadAgentSessionId: string | null,
+): Promise<{ leadAgentSessionId: string | null }> {
+  return callJsonForRenderer('PATCH', `${at(channelId)}/lead${teamQuery(teamId)}`, {
+    leadAgentSessionId,
+  })
+}
+
+export async function setChiefOfStaff(
+  sessionId: string,
+  teamId: string,
+  isChiefOfStaff: boolean,
+): Promise<{ isChiefOfStaff: boolean }> {
+  return callJsonForRenderer('PATCH', `${at(sessionId)}/chief-of-staff${teamQuery(teamId)}`, {
+    isChiefOfStaff,
+  })
 }
 
 /** "Make this a Bot": the Task gets its face and is asked to name itself. */

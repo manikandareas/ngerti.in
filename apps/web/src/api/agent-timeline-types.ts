@@ -1,6 +1,14 @@
 import type { AgentProvider } from '../types/runtime.ts'
 
 export type AgentTimelinePerson = { id: string; name: string; avatarURL: string }
+/** A Bot or Task in a delegation line, as it looked when the work was handed on. */
+export type AgentTimelineDelegate = {
+  sessionId: string
+  title: string
+  avatar?: string
+  avatarBackground?: string
+  provider?: AgentProvider
+}
 export type AgentTimelineRuntime = { label: string; provider?: AgentProvider }
 
 /** A setting's change, each value as the runtime names it; an absent value is the default. */
@@ -43,6 +51,12 @@ export type AgentTimelineEvent = {
   /** settings_changed: where it came from (`picker`, `update_thread`, …) and the app that sent it. */
   via?: string
   client?: string
+  /** delegated: the agent that handed work on, the Bot or Task it went to, and by which tool. */
+  delegation?: {
+    via: 'create_thread' | 'assign_bot_task' | 'send_message_to_thread'
+    from: AgentTimelineDelegate
+    to: AgentTimelineDelegate
+  }
   /** runtime_moved: what the new agent picked right after the move. */
   picks?: AgentTimelineSetting[]
 }

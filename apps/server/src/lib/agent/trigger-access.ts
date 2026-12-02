@@ -2,6 +2,7 @@ import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 
 import { getConversationBySessionId } from './db'
+import { requireScopedPeerManagement } from './bot-management'
 import { readsConversation } from './db/access'
 
 import type { AgentCredentialAccess } from './db'
@@ -114,6 +115,11 @@ export async function assertTriggerAccess(
   }
   if (!(await readsTriggerConversation(resource, actorContext.userId))) {
     throw new AppError(404, 'not_found', 'Trigger not found')
+  }
+  if (level !== 'read' && actorContext.sessionId && resource.targetSessionId) {
+    const target = await getConversationBySessionId(resource.targetSessionId)
+    if (!target) throw new AppError(404, 'not_found', 'Trigger not found')
+    await requireScopedPeerManagement(actorContext, target)
   }
   if (level !== 'read' && !canManageTrigger(resource, actorContext.userId)) {
     throw new AppError(

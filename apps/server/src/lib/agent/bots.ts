@@ -14,6 +14,9 @@ export type NewBot = {
   source: BotChangeSource
   onboarding?: boolean
   starter?: 'coordinate'
+  isChiefOfStaff?: boolean
+  instructions?: string
+  botCreation?: { requestId: string; payloadHash: string }
   locale?: string
   title?: string
   avatar?: BotAvatar
@@ -41,7 +44,7 @@ export async function createBot(
   const { source, agentRuntime, runtimeId, runtimeLabel } = bot
   const background = bot.background === 'none' ? undefined : bot.background
 
-  await upsertConversationShell({
+  const { isNew } = await upsertConversationShell({
     sessionId,
     userId,
     teamId,
@@ -52,13 +55,39 @@ export async function createBot(
       ...(background ? { background } : {}),
       change: botChange({ actorId: userId, ...source }, avatar),
     },
-    ...(bot.onboarding || bot.starter ? { instructions: botStarterInstructions(bot.starter) } : {}),
+    ...(bot.isChiefOfStaff && source.via === 'new_bot' ? { isChiefOfStaff: true } : {}),
+    ...(bot.botCreation ? { botCreation: bot.botCreation } : {}),
+    ...(bot.instructions !== undefined
+      ? { instructions: bot.instructions }
+      : bot.onboarding || bot.starter || bot.isChiefOfStaff
+        ? { instructions: botStarterInstructions(bot.isChiefOfStaff ? 'coordinate' : bot.starter) }
+        : {}),
     ...(bot.onboarding ? { botOnboarding: 'pending' as const } : {}),
     ...(bot.locale ? { locale: bot.locale } : {}),
     ...(agentRuntime ? { agentRuntime } : {}),
     ...(runtimeId ? { runtimeId, ...(runtimeLabel ? { runtimeLabel } : {}) } : {}),
   })
+  if (bot.botCreation && !isNew) {
+    const { getConversationBySessionId } = await import('./db')
+    const current = await getConversationBySessionId(sessionId)
+    if (
+      !current ||
+      current.userId !== userId ||
+      current.teamId !== teamId ||
+      !current.avatar ||
+      current.botCreation?.payloadHash !== bot.botCreation.payloadHash
+    )
+      throw new Error('This requestId is already bound to a different Bot creation.')
+    await initializeSessionBypass(sessionId, userId, bypass)
+    return { sessionId, title: current.title, avatar: current.avatar }
+  }
   await initializeSessionBypass(sessionId, userId, bypass)
 
-  return { sessionId, title, avatar, ...(background ? { avatarBackground: background } : {}) }
+  return {
+    sessionId,
+    title,
+    avatar,
+    ...(background ? { avatarBackground: background } : {}),
+    ...(bot.isChiefOfStaff && source.via === 'new_bot' ? { isChiefOfStaff: true } : {}),
+  }
 }

@@ -1,5 +1,5 @@
 import { Loader2, Pencil } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../../../api'
 import { t } from '../../../i18n'
@@ -11,6 +11,7 @@ import { saveBotIdentity } from '../../../lib/saveBotIdentity'
 import { sessionShortcutCombo } from '../../../lib/sessionShortcuts'
 import { Modal } from '../../Modal'
 import { Button } from '../../ui/button'
+import { Checkbox } from '../../ui/checkbox'
 import { ShortcutLabel } from '../../ui/shortcut-hint'
 import { toast } from '../../ui/toast'
 import { Tooltip } from '../../ui/tooltip'
@@ -94,6 +95,26 @@ export function RenameConversationDialog({
   )
   const [draft, setDraft] = useState(title)
   const [saving, setSaving] = useState(false)
+  const [originalChief, setOriginalChief] = useState<boolean | null>(null)
+  const [chief, setChief] = useState(false)
+  useEffect(() => {
+    if (!bot) return
+    let active = true
+    void api
+      .agentGetConversation(sessionId, teamId, { messages: 'omit', runtimeState: 'omit' })
+      .then((conversation) => {
+        if (!active) return
+        const enabled = conversation.isChiefOfStaff === true
+        setOriginalChief(enabled)
+        setChief(enabled)
+      })
+      .catch((error: unknown) => {
+        if (active) toast.apiError(t('Could not load Bot settings'), error)
+      })
+    return () => {
+      active = false
+    }
+  }, [bot, sessionId, teamId])
   const inFlight = useRef(false)
 
   async function save() {
@@ -126,6 +147,8 @@ export function RenameConversationDialog({
           },
         },
       )
+      if (bot && originalChief !== null && chief !== originalChief)
+        await api.agentSetChiefOfStaff(sessionId, teamId, chief)
       onClose()
     } catch (error) {
       toast.apiError(bot ? t('Could not rename Bot') : t('Could not rename task'), error)
@@ -160,7 +183,19 @@ export function RenameConversationDialog({
               photo={photo}
               busy={saving}
               submitLabel={t('Save')}
-            />
+            >
+              <label className="flex items-center gap-2 text-[13px] text-secondary">
+                <Checkbox
+                  checked={chief}
+                  onCheckedChange={setChief}
+                  disabled={saving || originalChief === null}
+                />
+                {t('Chief of Staff')}
+              </label>
+              <p className="pl-6 text-[12px] text-tertiary">
+                {t('Manage your other Bots in this workspace, their assignments and routines.')}
+              </p>
+            </BotIdentityFields>
           </div>
         ) : (
           <>

@@ -1,3 +1,6 @@
+import { requireScopedPeerManagement } from '../bot-management'
+import { intersectTriggerCredentialAccess } from '../trigger-credential-access'
+import { credentialSource } from '../db/credential-source'
 import { ObjectId } from 'mongodb'
 
 import { isValidCronExpression } from '@/lib/cron'
@@ -45,6 +48,7 @@ export async function createTrigger(
 
   validateCreateTriggerShape(input)
   const target = await assertBindableSession(input.targetSessionId, ctx.teamId, ctx.userId)
+  await requireScopedPeerManagement(ctx, target)
   const heartbeatInterval =
     input.triggerType === 'heartbeat' || input.heartbeatIntervalSeconds !== undefined
       ? validateHeartbeatInterval(input.triggerType, input.heartbeatIntervalSeconds)
@@ -117,7 +121,17 @@ export async function createTrigger(
 
   const now = new Date()
   const webhookSecret = input.triggerType === 'webhook' ? generateWebhookSecret() : undefined
-  const credentials = await resolveTriggerCredentialSelection(ctx)
+  let credentials = await resolveTriggerCredentialSelection(ctx)
+  if (ctx.sessionId && ctx.sessionId !== target.sessionId) {
+    const targetScope = (await credentialSource(target)).credentialAccess
+    if (targetScope)
+      credentials = {
+        credentialMode: 'selected',
+        executionCredentialAccess: credentials.executionCredentialAccess
+          ? intersectTriggerCredentialAccess(credentials.executionCredentialAccess, targetScope)
+          : targetScope,
+      }
+  }
 
   const doc: AgentTrigger & { _id: ObjectId } = {
     _id: new ObjectId(),

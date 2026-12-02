@@ -50,6 +50,7 @@ export type BotPresence =
 /** What makes a person an agent: the face it shows, whether this viewer may take it out, and
  *  whether it can reply now. */
 export type AgentFace = {
+  isChiefOfStaff?: boolean
   avatar?: string
   /** The tint a Bot's face sits on, e.g. `sky`. Absent: none. */
   avatarBackground?: string
@@ -78,10 +79,16 @@ export type ChannelFace = {
   id: string
   name: string
   avatarURL?: string
-  agent?: { avatar?: string; avatarBackground?: string; provider?: AgentProvider }
+  agent?: {
+    avatar?: string
+    avatarBackground?: string
+    provider?: AgentProvider
+    isChiefOfStaff?: boolean
+  }
 }
 
 export type AgentConversation = {
+  isChiefOfStaff?: boolean
   /** Answered questions whose agent has not run the answer yet, with the line their card shows. */
   waitingAnswers?: { requestId: string; note: string }[]
   /** A channel: a place where people and agents talk. It runs no agent of its own. */
@@ -91,6 +98,7 @@ export type AgentConversation = {
   faces?: ChannelFace[]
   /** A channel's agents, as their session ids. */
   agentSessionIds?: string[]
+  leadAgentSessionId?: string
   runtimeState?: import('../lib/runtimeExecution').RuntimeExecution
   linkedResources?: SessionResource[]
   sessionId: string
@@ -267,6 +275,7 @@ export type AgentPersistedMessage = {
 }
 
 export type {
+  AgentTimelineDelegate,
   AgentTimelineEvent,
   AgentTimelinePerson,
   AgentTimelineRuntime,

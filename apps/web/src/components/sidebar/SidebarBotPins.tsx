@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom'
 
 import { SESSION_DRAG_TYPE } from '../../app/workspace/splitLayout'
 import { t } from '../../i18n'
+import { PX_PIN } from '../ui/chatGlyphs'
+import { PixelIcon } from '../ui/PixelIcon'
 
 import { BOT_PIN_DRAG_TYPE } from './bot-pin-drag'
 import { previewPinOrder } from './bot-pin-order'
@@ -182,6 +184,11 @@ export function SidebarBotPins({
                 <span className="relative">
                   <BotPinFace item={bot} size={faceSize} />
                   <span className="absolute -right-1 top-0">{bot.trailing}</span>
+                  <PixelIcon
+                    rows={PX_PIN}
+                    size={Math.max(1.5, faceSize / 28)}
+                    className="absolute -bottom-0.5 -left-1 rotate-[30deg] text-[#ff6b6b] [filter:drop-shadow(1px_1px_0_rgba(0,0,0,0.45))]"
+                  />
                 </span>
                 <span className="line-clamp-2 w-full break-words px-1 text-center text-[12px] leading-4 text-secondary">
                   {bot.label}

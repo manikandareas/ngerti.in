@@ -47,6 +47,12 @@ export async function setupAgentIndexes(): Promise<void> {
     await db()
       .collection('agent_task_reports')
       .createIndex({ deliveredAt: 1, droppedAt: 1, createdAt: 1 })
+    await db()
+      .collection('agent_bot_assignments')
+      .createIndex({ userId: 1, teamId: 1, coordinatorBotId: 1, updatedAt: -1 })
+    await db()
+      .collection('agent_bot_assignments')
+      .createIndex({ status: 1, dispatchedAt: 1, dispatchLease: 1 })
     // The channels an agent is in, for clearing it out when its session is deleted.
     await c.createIndex(
       { agentSessionIds: 1 },

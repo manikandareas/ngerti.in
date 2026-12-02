@@ -2,6 +2,7 @@ import { logEvent } from '@/lib/observability'
 
 import { listPendingUserMessages, takePendingUserMessages } from './pending-queue'
 import { authorizeThreadDelivery } from './thread-bridge'
+import { requirePeerManagement } from './bot-management'
 
 import type { ThreadActor } from './thread-bridge'
 
@@ -11,7 +12,12 @@ import type { ThreadActor } from './thread-bridge'
  * next of them; messages people sent stay.
  */
 export async function stopAgentThread(actor: ThreadActor, threadId: string) {
-  const { target } = await authorizeThreadDelivery({ ...actor, targetSessionId: threadId })
+  const { source, target } = await authorizeThreadDelivery({ ...actor, targetSessionId: threadId })
+  await requirePeerManagement(actor, source, target)
+  if (target.avatar)
+    throw new Error(
+      'Only the person can stop a Bot’s entire conversation. Cancel the specific work instead.',
+    )
   const queued = await listPendingUserMessages(target.userId, threadId)
   const dropped = await takePendingUserMessages(
     target.userId,

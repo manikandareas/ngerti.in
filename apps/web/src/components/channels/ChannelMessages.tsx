@@ -8,6 +8,7 @@ import { useAgentLinks } from '../agent/panel/useAgentLinks'
 import { VirtualRows } from '../agent/panel/virtualRows'
 import { ContextMenu } from '../ContextMenu'
 
+import { ChannelDelegation } from './ChannelDelegation'
 import { ChannelMessage } from './ChannelPost'
 import { endsInboxAnswer, replyTo } from './channelReply'
 import { ChannelReplyFailed } from './ChannelReplyFailed'
@@ -52,6 +53,8 @@ function Notice({ event }: { event: AgentTimelineEvent }) {
 export type TimelineRow = { at: number; key: string; node: ReactNode }
 
 const stamp = (value: string | undefined) => Date.parse(value ?? '') || 0
+// The chat's own lines among its timeline events; the rest belong to a Task's transcript.
+const LINE_KINDS = new Set(['agents_paused', 'agent_reply_failed', 'delegated'])
 const postedAt = (message: AgentPersistedMessage) =>
   stamp(parseMessageMetadata(message.metadata)?.sentAt ?? message.createdAt)
 
@@ -109,7 +112,7 @@ export function ChannelMessages({
   const lastEvent = events.at(-1)
   const lastPostAt = Math.max(0, ...messages.map(postedAt))
   const boundaries = [
-    ...events.filter((event) => event.kind === 'agents_paused' || event.kind === 'agent_reply_failed').map((event) => stamp(event.at)),
+    ...events.filter((event) => LINE_KINDS.has(event.kind)).map((event) => stamp(event.at)),
     ...extraRows.map((row) => row.at),
   ]
   const sameRun = (left: AgentPersistedMessage | undefined, right: AgentPersistedMessage | undefined) =>
@@ -170,13 +173,15 @@ export function ChannelMessages({
       }
     }),
     ...events
-      .filter((event) => event.kind === 'agents_paused' || event.kind === 'agent_reply_failed')
+      .filter((event) => LINE_KINDS.has(event.kind))
       .map((event) => ({
         at: stamp(event.at),
         key: `event-${event.kind}-${event.at}`,
         node:
           event.kind === 'agents_paused' ? (
             <Notice event={event} />
+          ) : event.kind === 'delegated' ? (
+            <ChannelDelegation event={event} teamId={teamId} onOpenSession={onOpenSession} />
           ) : (
             <ChannelReplyFailed
               event={event}

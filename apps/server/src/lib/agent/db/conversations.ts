@@ -54,6 +54,7 @@ export async function upsertConversationShell(
     ...(data.runtimeId ? { runtimeId: data.runtimeId, runtimeLabel: data.runtimeLabel } : {}),
     ...(data.parentSessionId ? { parentSessionId: data.parentSessionId } : {}),
     ...(data.delegation ? { delegation: data.delegation } : {}),
+    ...(data.botCreation ? { botCreation: data.botCreation } : {}),
     ...(data.originChannelIds?.length ? { originChannelIds: data.originChannelIds } : {}),
     ...(data.kind ? { kind: data.kind } : {}),
     ...(data.bot
@@ -61,7 +62,13 @@ export async function upsertConversationShell(
           avatar: data.bot.avatar,
           ...(data.bot.background ? { avatarBackground: data.bot.background } : {}),
           titleManuallySet: true,
-          timelineEvents: [data.bot.change],
+          ...(data.isChiefOfStaff ? { isChiefOfStaff: true } : {}),
+          timelineEvents: [
+            data.bot.change,
+            ...(data.isChiefOfStaff
+              ? [{ kind: 'bot_role_changed', actorId: data.userId, at: now, isChiefOfStaff: true }]
+              : []),
+          ],
         }
       : {}),
     ...(data.instructions ? { instructions: data.instructions } : {}),
@@ -81,7 +88,7 @@ export async function upsertConversationShell(
   }
   const result = await agentConversations().updateOne(
     withTeamScope({ sessionId: data.sessionId, userId: data.userId }, data.teamId),
-    data.delegation
+    data.delegation || data.botCreation
       ? {
           $setOnInsert: {
             ...setOnInsert,

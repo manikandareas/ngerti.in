@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { Hono } from 'hono'
+import { z } from 'zod'
 
 import { mapInBatches } from '@/lib/agent/bounded-batches'
 import {
@@ -18,7 +19,11 @@ import {
   removeChannelAgent,
 } from '@/lib/agent/db/channels'
 import { addConversationParticipants } from '@/lib/agent/db/participants'
-import { channelFileScope, channelUploadPart, resolveChannelFiles } from '@/lib/agent/channel-attachments'
+import {
+  channelFileScope,
+  channelUploadPart,
+  resolveChannelFiles,
+} from '@/lib/agent/channel-attachments'
 import { downloadFile } from '@/lib/file-transfer/download'
 import { downloadZip } from '@/lib/file-transfer/download-zip'
 import { withPresence } from '@/lib/agent/channel-agent-presence'
@@ -129,9 +134,10 @@ channelRoutes.get('/channels/mentions', async (c) => {
         const channel = await getConversationBySessionId(mention.channelId)
         const named = channel ? await channelFacesField(channel, viewerId, people) : {}
 
-        return [mention.channelId, named.title ?? ''] as const
-      }),
-    )),
+          return [mention.channelId, named.title ?? ''] as const
+        }),
+      ),
+    ),
   )
 
   return c.json({
@@ -150,6 +156,44 @@ channelRoutes.get('/conversations/:sessionId/agents', async (c) => {
       await getReadableConversation(c.req.param('sessionId'), c.get('userId'), teamId),
     ),
   )
+})
+
+// Only the channel owner can select an existing member as its lead.
+channelRoutes.patch('/conversations/:sessionId/lead', async (c) => {
+  if (!c.get('sessionId'))
+    throw new AppError(403, 'forbidden', 'Only a signed-in person can appoint a group lead')
+  const body = z
+    .object({ leadAgentSessionId: z.string().min(1).max(128).nullable() })
+    .strict()
+    .safeParse(await readBody(c))
+  if (!body.success) throw new AppError(400, 'invalid_request', 'Invalid group lead')
+  const teamId = await requireTeam(c)
+  const id = c.req.param('sessionId')
+  const channel = channelOrNotFound(await getReadableConversation(id, c.get('userId'), teamId))
+  const lead = body.data.leadAgentSessionId
+  if (!channel.group || channel.userId !== c.get('userId'))
+    throw new AppError(403, 'forbidden', 'Only the group owner can change its lead')
+  if (lead) {
+    const member = await getConversationBySessionId(lead)
+    if (!member?.avatar || member.teamId !== teamId || member.archivedAt || isChannel(member))
+      throw new AppError(400, 'invalid_request', 'The lead must be an active Bot')
+  }
+  if (lead && !channel.agentSessionIds?.includes(lead))
+    throw new AppError(400, 'invalid_request', 'The lead must be a group member')
+  const result = await agentConversations().updateOne(
+    {
+      sessionId: id,
+      teamId,
+      userId: c.get('userId'),
+      group: true,
+      ...(lead ? { agentSessionIds: lead } : {}),
+    },
+    lead
+      ? { $set: { leadAgentSessionId: lead, lastActiveAt: new Date() } }
+      : { $unset: { leadAgentSessionId: '' }, $set: { lastActiveAt: new Date() } },
+  )
+  if (!result.matchedCount) throw new AppError(409, 'conflict', 'The group membership changed')
+  return c.json({ leadAgentSessionId: lead })
 })
 
 // Adding an agent is its owner's word that everyone here may talk to it, so

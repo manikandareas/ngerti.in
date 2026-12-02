@@ -17,6 +17,7 @@ export const channelsApi = {
     bot?: {
       onboarding?: boolean
       starter?: 'coordinate'
+      isChiefOfStaff?: boolean
       locale?: string
       title?: string
       avatar?: string
@@ -26,6 +27,10 @@ export const channelsApi = {
       runtimeLabel?: string
     },
   ) => ipcRenderer.invoke('agent:createBot', teamId, bot),
+  agentSetGroupLead: (id: string, teamId: string, leadAgentSessionId: string | null) =>
+    ipcRenderer.invoke('agent:setGroupLead', id, teamId, leadAgentSessionId),
+  agentSetChiefOfStaff: (id: string, teamId: string, isChiefOfStaff: boolean) =>
+    ipcRenderer.invoke('agent:setChiefOfStaff', id, teamId, isChiefOfStaff),
   agentStartBotOnboarding: (sessionId: string, teamId: string, channelId: string) =>
     ipcRenderer.invoke('agent:startBotOnboarding', sessionId, teamId, channelId),
   agentMakeBot: (sessionId: string, teamId: string) =>

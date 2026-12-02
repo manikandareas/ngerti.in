@@ -3,9 +3,12 @@ import type { ConversationTimelineEvent } from '@/lib/agent/db/timeline-events'
 import type { OpenAbProvider } from '@/lib/claude-code-preview/runtime-provider'
 
 /** `bot_changed` is a record for whoever investigates, not a line in the transcript. */
-type ShownEvent = Exclude<ConversationTimelineEvent, { kind: 'bot_changed' }>
+type ShownEvent = Exclude<
+  ConversationTimelineEvent,
+  { kind: 'bot_changed' | 'bot_role_changed' | 'bot_managed' }
+>
 const isShown = (event: ConversationTimelineEvent): event is ShownEvent =>
-  event.kind !== 'bot_changed'
+  event.kind !== 'bot_changed' && event.kind !== 'bot_role_changed' && event.kind !== 'bot_managed'
 
 type Person = { id: string; name: string; avatarURL: string }
 type Runtime = { label: string; provider?: OpenAbProvider }
@@ -60,6 +63,14 @@ export function serializeTimelineEvents(
         cause: event.cause ?? 'other',
         ...(event.resetsAt ? { resetsAt: event.resetsAt } : {}),
         ...(event.verifyUrl ? { verifyUrl: event.verifyUrl } : {}),
+      }
+    // An agent handed work on: the client draws both faces, so they travel whole.
+    if (event.kind === 'delegated')
+      return {
+        kind: event.kind,
+        at,
+        text: `${event.from.title} delegated to ${event.to.title}`,
+        delegation: { via: event.via, from: event.from, to: event.to },
       }
     const actor = person(event.actorId)
 

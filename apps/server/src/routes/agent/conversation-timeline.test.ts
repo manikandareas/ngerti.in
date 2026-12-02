@@ -173,3 +173,18 @@ test('the record of a Bot change is left out: it is not a transcript line', () =
   ])
   expect(timelineEventUserIds(withRecord)).toEqual(['alice', 'bob'])
 })
+
+test('a delegation line carries both faces for the chat to draw', () => {
+  const from = { sessionId: 's-bily', title: 'Bily', avatar: 'cat' }
+  const to = { sessionId: 's-dev', title: 'Developer' }
+  const [line] = serializeTimelineEvents(
+    [{ kind: 'delegated', at, actorId: 'alice', via: 'assign_bot_task', from, to }],
+    people,
+  )
+
+  expect(line).toMatchObject({
+    kind: 'delegated',
+    text: 'Bily delegated to Developer',
+    delegation: { via: 'assign_bot_task', from, to },
+  })
+})

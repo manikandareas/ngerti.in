@@ -99,10 +99,10 @@ export function SecretCard({
     <div
       data-tool-call-id={toolCallId}
       data-decision-question={reason || undefined}
-      className="overflow-hidden rounded-xl surface-raised bg-surface-raised"
+      className="chat-ask chat-ask-secret flex min-w-0 max-w-[34rem] flex-col font-mono"
     >
-      <div className="px-4 pb-2.5 pt-3.5">
-        <div className="text-[13.5px] font-medium text-main">
+      <div className="pb-1 pt-1">
+        <div className="chat-ask-title text-[12.5px] font-medium text-main">
           {fields && site ? (
             t('Details needed for {site}', { site })
           ) : (
@@ -110,10 +110,11 @@ export function SecretCard({
               {t('Secret needed:')} <span className="font-mono">{name}</span>
             </>
           )}
+          <span className="ml-1 font-normal text-tertiary">({fields ? t('login') : t('password')})</span>
         </div>
         {reason && <AgentQuote text={reason} />}
       </div>
-      <div className="border-t border-line-control/60 px-4 py-2.5">
+      <div className="pl-3.5 py-2">
         {phase === 'outdated' && (
           <div className="mt-1.5 text-[12px] text-status-warning">
             {t(
@@ -139,7 +140,7 @@ export function SecretCard({
                   value={values[index] ?? ''}
                   disabled={!interactive || phase === 'saving'}
                   onChange={(event) => setValue(event.target.value, index)}
-                  className="min-w-0 rounded-md border border-line-control bg-surface px-2.5 py-1.5 font-mono text-[12.5px] text-main outline-none focus:border-line-focus"
+                  className="min-w-0 chat-ask-input bg-transparent px-2.5 py-1.5 font-mono text-[12.5px] text-main outline-none focus:border-line-focus"
                 />
               </label>
             ))}
@@ -172,6 +173,7 @@ export function SecretCard({
               void submit()
             }}
           >
+            <span aria-hidden className="text-link">❯</span>
             <input
               type="password"
               autoComplete="off"
@@ -181,7 +183,7 @@ export function SecretCard({
               value={value}
               disabled={!interactive || phase === 'saving'}
               onChange={(event) => setValue(event.target.value)}
-              className="min-w-0 flex-1 rounded-md border border-line-control bg-surface px-2.5 py-1.5 font-mono text-[12.5px] text-main outline-none focus:border-line-focus"
+              className="min-w-0 flex-1 chat-ask-input bg-transparent px-2.5 py-1.5 font-mono text-[12.5px] text-main outline-none focus:border-line-focus"
             />
             <Button
               type="submit"

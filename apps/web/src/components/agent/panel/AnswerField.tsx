@@ -74,7 +74,7 @@ export function AnswerField({
 
   return (
     <form
-      className="flex items-center gap-2"
+      className="chat-ask-field flex items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault()
         if (optional || text.trim()) onSend(text.trim())
@@ -100,7 +100,7 @@ export function AnswerField({
         }}
         aria-label={label}
         placeholder={optional ? label : undefined}
-        className="h-[38px] min-w-0 flex-1 rounded-[10px] bg-surface-raised px-3 text-[13.5px] text-main shadow-[0_0_0_1px_rgb(var(--color-line-control))] outline-none placeholder:text-tertiary focus:shadow-[0_0_0_1px_rgb(var(--color-line-focus)),0_0_0_4px_rgba(28,26,23,0.05)]"
+        className="chat-ask-input h-8 min-w-0 flex-1 bg-transparent px-2 text-[12.5px] font-mono text-main outline-none placeholder:text-tertiary"
       />
       {voice.available && <ComposerVoiceButton hero={false} onStart={() => void voice.start()} />}
       <Button

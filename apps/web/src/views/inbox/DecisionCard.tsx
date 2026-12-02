@@ -103,7 +103,7 @@ export function DecisionCard({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <article className="mx-auto flex w-full max-w-[640px] flex-col px-6 pb-10 pt-12">
+      <article className="chat-ask-page mx-auto flex w-full max-w-[640px] flex-col gap-1.5 px-6 pb-10 pt-12">
         <QuestionSource
           conversation={source}
           askedAt={request.askedAt}
@@ -112,24 +112,25 @@ export function DecisionCard({
         />
         {page ? (
           <>
-            <DecisionTitle as="h1" className="mt-3 text-[20px] font-semibold leading-7 text-main">
+            <DecisionTitle as="h1" kind={page.questions.length > 1 || page.questions.some((q) => q.multiSelect) ? t('multiselect') : page.questions.some((q) => q.options.length) ? t('select') : t('input')} className="chat-ask-title font-mono text-[14px] font-semibold leading-6 text-main">
               {request.question}
             </DecisionTitle>
             {page.body && (
               <MessageResponse
-                className="selectable mt-3 text-[13.5px] text-secondary"
+                className="selectable mt-1 text-[13px] text-secondary"
                 streaming={false}
                 onLinkClick={onOpenLink}
               >
                 {page.body}
               </MessageResponse>
             )}
-            <div className="mt-2">
+            <div>
               <DecisionOptions
                 key={request.id}
                 questions={page.questions}
                 disabled={false}
                 typeable={typed}
+                showDigitKeys={keys}
                 onSubmit={onAnswer}
                 onTyping={(open) => {
                   setOther(open)

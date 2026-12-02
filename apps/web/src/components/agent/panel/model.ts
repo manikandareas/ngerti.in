@@ -1,8 +1,8 @@
 import type { AgentProvider } from '../../../types/runtime'
 
-import { AGENT_PHASE_LABELS } from './agentPhase'
+import { AGENT_PHASE_LABELS } from './agentPhase.ts'
 
-import type { AgentPhase } from './agentPhase'
+import type { AgentPhase } from './agentPhase.ts'
 import type { Part } from './parts'
 import type { AgentConversation, AgentCredentialSelection, AgentSlackThread } from '../../../api'
 

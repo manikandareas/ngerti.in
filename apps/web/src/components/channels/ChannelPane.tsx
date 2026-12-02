@@ -5,10 +5,12 @@ import { api } from '../../api'
 import { usePaneId, useWorkspacePane } from '../../app/workspace/WorkspacePaneContext'
 import { t } from '../../i18n'
 import { botIsOnboarding } from '../../lib/agentInputRequests'
-import { useChatSummaryOpen } from '../../lib/chatSummaryPanel'
 import { runtimeStateOf, subscribeRuntimeStates } from '../../lib/agentRuntimeStates'
+import { showBotAccess } from '../../lib/botDetailsPanel'
+import { useChatSummaryOpen } from '../../lib/chatSummaryPanel'
 import { runtimeTurnActive } from '../../lib/runtimeExecution'
 import { forgetSessionDesktops, publishSessionDesktops } from '../../lib/sessionDesktops'
+import { usesWorkspaceClient } from '../../workspace-client'
 import { makeAttachmentTurn } from '../agent/panel/attachments'
 import { ChatColumn } from '../agent/panel/ChatColumn'
 import { Composer } from '../agent/panel/Composer'
@@ -22,7 +24,6 @@ import { ChatSummaryToggle } from '../agent/summary/ChatSummaryToggle'
 import { useAgentSessions } from '../sidebar/agentSessions'
 import { HeaderEdge } from '../ui/header-edge'
 import { toast } from '../ui/toast'
-import { usesWorkspaceClient } from '../../workspace-client'
 
 import { botOfChannel, ownsBot } from './botChannel'
 import { BotDetailsPanel, ChannelHeading } from './BotDetails'
@@ -285,6 +286,7 @@ export function ChannelPane({
                   only: { agentIds: agents.map((agent) => agent.sessionId), selfId: user.id },
                 }}
                 placeholder={t('Message {name}', { name: title })}
+                setupAction={bot && botOwned ? <button type="button" className="chat-setup-action" onClick={showBotAccess}>{t('Tools')}</button> : undefined}
                 {...controls}
               />
             </div>

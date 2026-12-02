@@ -190,9 +190,9 @@ export const UserMessage = memo(
               />
             )}
             {!editing && textParts.length > 0 && (
-              <div className="user-message-bubble max-w-full rounded-2xl rounded-tr-md px-3.5 py-2 break-words">
+              <div className="cb cb-out cb-bubble cb-has-tail chat-task-user user-message-bubble chat-bubble-mine max-w-full rounded-[18px] rounded-br-md px-3 py-1.5 break-words">
                 {message.metadata?.replyTo && <ReplyQuote reply={message.metadata.replyTo} mine />}
-                <div className="space-y-2">
+                <div className="cb-text space-y-2">
                   {textParts.map((p, i) =>
                     splitPastedText(p.text).map((segment, j) =>
                       segment.pasted ? (
@@ -225,13 +225,14 @@ export const UserMessage = memo(
                     ),
                   )}
                 </div>
+                {typeof message.createdAt === 'number' && <span className="cb-clock">{formatMessageTimestamp(message.createdAt)}</span>}
               </div>
             )}
             <PastedTextDialog text={viewingPaste} onClose={() => setViewingPaste(null)} />
             {!editing && (copyableText || typeof message.createdAt === 'number') && (
               // Hidden until hover, so it takes the place of the gaps around it.
               <div className="-my-2 flex min-h-7 items-center justify-end gap-1 opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100 transition-opacity">
-                {typeof message.createdAt === 'number' && (
+                {textParts.length === 0 && typeof message.createdAt === 'number' && (
                   <span className="pr-0.5 text-[11px] text-tertiary tabular-nums">
                     {formatMessageTimestamp(message.createdAt)}
                   </span>

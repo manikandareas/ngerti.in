@@ -1,7 +1,8 @@
-import { CircleAlert } from 'lucide-react'
 
 import { t } from '../../../i18n'
 import { Button } from '../../ui/button'
+import { PX_ERROR, PX_HOURGLASS } from '../../ui/chatGlyphs'
+import { PixelIcon } from '../../ui/PixelIcon'
 
 import { CopyMessageButton } from './messageActions'
 
@@ -19,6 +20,7 @@ export function FailureRow({
   onRetry,
   retrying = false,
   copyText,
+  tone = 'error',
 }: {
   children: ReactNode
   /** The way to repair the cause, such as signing the agent in again; it leads the actions. */
@@ -30,11 +32,12 @@ export function FailureRow({
   onRetry?: () => void
   retrying?: boolean
   copyText?: string
+  tone?: 'error' | 'warning'
 }) {
   return (
-    <div className="flex justify-center py-1">
-      <div className="flex max-w-[560px] items-start gap-2 rounded-xl border border-line-control/60 bg-main px-3 py-2 text-[12.5px] text-secondary">
-        <CircleAlert className="mt-[2px] h-3.5 w-3.5 shrink-0 text-warning" strokeWidth={2.5} />
+    <div className="flex justify-start py-1">
+      <div className={`cb-px-frame ${tone === 'error' ? 'tt-frame-error' : ''} flex w-full max-w-[560px] items-start gap-2 px-3.5 py-2.5 text-[12.5px] text-secondary`} role="alert">
+        <PixelIcon rows={tone === 'error' ? PX_ERROR : PX_HOURGLASS} className={tone === 'error' ? 'mt-0.5 shrink-0 text-error' : 'mt-0.5 shrink-0 text-warning'} />
         <div className="flex min-w-0 flex-col gap-1.5">
           <span>{children}</span>
           {(fix || onSwitchAgent || onRetry || copyText) && (

@@ -39,7 +39,7 @@ export function Typing({
           >
             <div className="t-collapse-inner">
               <div
-                className="t-panel-slide flex origin-bottom-left items-end gap-2.5 pt-3 [--panel-translate-y:8px]"
+                className="cb cb-in cb-bot t-panel-slide flex origin-bottom-left items-end gap-2.5 pt-3 [--panel-translate-y:8px]"
                 data-open={open}
                 style={{ transitionDelay }}
                 role="status"
@@ -48,15 +48,16 @@ export function Typing({
                 <AgentAvatar
                   agentId={agent.sessionId}
                   avatar={agent.avatar}
+                  avatarBackground={agent.avatarBackground}
                   provider={agent.provider}
                   size={28}
                   looping
                 />
-                <div className="flex items-center gap-1 rounded-2xl rounded-bl-md bg-state-selected px-3.5 py-3 text-tertiary">
+                <div className="cb-bubble cb-has-tail flex items-center gap-1 px-4 py-3 text-tertiary">
                   {[0, 160, 320].map((delay) => (
                     <span
                       key={delay}
-                      className="t-typing-dot h-1.5 w-1.5 rounded-full bg-current"
+                      className="cb-dot"
                       style={{ animationDelay: `${String(delay)}ms` }}
                     />
                   ))}

@@ -13,6 +13,17 @@ export function startsTimeGap(at: number, previous: number | undefined): boolean
   return at - previous > GAP_MS || startOfDay(at) > startOfDay(previous)
 }
 
+/** Posts from the same sender stay in one run until a time gap or intervening timeline row. */
+export function joinsChatRun(
+  previous: { sender?: string; at: number },
+  next: { sender?: string; at: number },
+  boundaries: readonly number[],
+): boolean {
+  return Boolean(previous.sender && previous.sender === next.sender &&
+    !startsTimeGap(next.at, previous.at) &&
+    !boundaries.some((at) => at >= previous.at && at < next.at))
+}
+
 /** "Today 13:05", "Yesterday 09:12", the weekday within a week, otherwise the date. */
 export function timeGapLabel(at: number, now = Date.now()): string {
   const d = new Date(at)

@@ -94,7 +94,7 @@ export function AgentAvatar({
           {showBadge && <AgentRuntimeBadge provider={provider} size={box <= 24 ? 9 : 12} />}
         </>
       ) : (
-        <span className="inline-flex size-4">{runtime}</span>
+        <span className="cb-px-tile inline-flex size-full items-center justify-center text-secondary"><span className="inline-flex size-[52%]">{runtime}</span></span>
       )}
     </span>
   )
@@ -105,7 +105,7 @@ function AgentRuntimeBadge({ provider, size }: { provider?: AgentProvider | null
   return (
     <span
       aria-hidden="true"
-      className="absolute bottom-0 right-0 flex items-center justify-center rounded-full bg-main p-px text-secondary"
+      className="cb-px-badge absolute bottom-0 right-0 flex items-center justify-center p-px text-secondary"
       style={{ width: size, height: size }}
     >
       <AgentProviderIcon provider={provider} style={{ width: '100%', height: '100%' }} />

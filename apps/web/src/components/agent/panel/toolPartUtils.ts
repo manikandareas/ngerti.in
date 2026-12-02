@@ -1,6 +1,6 @@
 import { t } from '../../../i18n/index.ts'
 
-import { getToolInputDescription } from './model'
+import { getToolInputDescription } from './model.ts'
 
 import type { ToolPart } from './parts'
 
@@ -9,7 +9,7 @@ export function getToolLabel(part: ToolPart): string {
 
   if (description) return description
   if (part.state === 'input-streaming') {
-    if (part.toolName === 'bash' || part.toolName === 'local_exec') {
+    if (/^(bash|local_exec)$/i.test(part.toolName)) {
       return t('Preparing command…')
     }
 
@@ -50,7 +50,7 @@ export function trimDisplayBlock(text: string): string {
 
 export function isCommandTool(part: ToolPart): boolean {
   return (
-    (part.toolName === 'bash' || part.toolName === 'local_exec') &&
+    /^(bash|local_exec)$/i.test(part.toolName) &&
     getCommandFromInput(part.input) !== null
   )
 }

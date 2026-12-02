@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
-import { mock, test } from 'bun:test'
 
+import { mock, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
+
+import type { AgentPersistedMessage } from '../../api'
 
 mock.module('../agent/AgentAvatar', () => ({ AgentAvatar: () => null }))
 
 const { ChannelMessage } = await import('./ChannelPost')
-
-import type { AgentPersistedMessage } from '../../api'
 
 const botPost = {
   id: 'm1',
@@ -76,8 +76,8 @@ const answer = (viewerId: string, answeredInInbox: boolean) =>
 
 test('a reply quotes its post inside its own bubble, above the words', () => {
   for (const [viewer, bubble, tint] of [
-    ['u1', 'user-message-bubble', 'bg-white/15'],
-    ['someone-else', 'border-line-control', 'bg-black/5'],
+    ['u1', 'user-message-bubble', 'cb-quote'],
+    ['someone-else', 'cb-bubble', 'cb-quote'],
   ] as const) {
     const markup = answer(viewer, false)
     const inBubble = markup.slice(markup.indexOf(bubble))

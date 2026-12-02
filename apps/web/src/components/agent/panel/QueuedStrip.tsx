@@ -28,8 +28,8 @@ export function QueuedStrip({
   if (items.length === 0) return null
 
   return (
-    <div className="flex flex-col gap-2 pb-2 pt-3">
-      <div className="text-xs text-tertiary">{t('Queued messages')}</div>
+    <div className="tt tt-queue flex flex-col gap-2 px-3 pt-2 pb-5">
+      <div className="text-[10.5px] font-semibold uppercase tracking-wide text-tertiary">{t('Up next')} · {items.length}</div>
       {approval && (
         <div role="status" className="flex min-w-0 items-start gap-1.5 text-[12px] text-secondary">
           {approval.status === 'pending' ? (
@@ -52,7 +52,7 @@ export function QueuedStrip({
           return (
             <div
               key={item.id}
-              className="group flex items-center gap-2 rounded-lg border border-line-control/80 bg-state-selected px-2.5 py-1.5"
+              className="group flex items-center gap-2 rounded-md px-2.5 py-1.5 hover:bg-state-hover"
               title={label}
             >
               <ListPlus className="h-3.5 w-3.5 flex-shrink-0 text-tertiary" strokeWidth={2} />

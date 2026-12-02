@@ -10,10 +10,12 @@ export function DecisionTitle({
   as: Tag = 'h3',
   className,
   children,
+  kind,
 }: {
   as?: 'h1' | 'h3'
   className?: string
   children: string
+  kind?: string
 }) {
   const ref = useRef<HTMLHeadingElement>(null)
   const [cut, setCut] = useState(false)
@@ -28,6 +30,7 @@ export function DecisionTitle({
   return (
     <Tag
       ref={ref}
+      data-ask-kind={kind}
       title={cut && !open ? children : undefined}
       onClick={cut && !open ? () => setOpen(true) : undefined}
       className={clsx(

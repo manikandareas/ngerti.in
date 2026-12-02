@@ -27,7 +27,7 @@ export function CommandTerminalView({ part }: { part: ToolPart }) {
   }, [done, stdout, stderr])
 
   return (
-    <div className="box-border w-full max-w-full overflow-hidden rounded-md border border-line-control/70 bg-state-selected font-mono text-[13px]">
+    <div className="tt cb-px-tile box-border w-full max-w-full overflow-hidden font-mono text-[12px]">
       <div className="flex items-center gap-1.5 border-b border-line-control/40 px-3 py-1 text-[11px] uppercase tracking-wider text-tertiary">
         <Terminal className="w-3 h-3" strokeWidth={2} />
         <span>{labelTool}</span>

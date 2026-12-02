@@ -4,6 +4,7 @@ import { dismissQuestion, snoozeQuestion } from '../../views/inbox/dismissQuesti
 import { DismissQuestionButton } from '../../views/inbox/DismissQuestionButton'
 import { QuestionSource } from '../../views/inbox/QuestionRail'
 import { answerQuestion, useAnswerFailure } from '../../views/inbox/useInbox'
+import { AgentAvatar } from '../agent/AgentAvatar'
 import { DecisionToolPart } from '../agent/panel/ConnectCard'
 import { ConnectCardContext } from '../agent/panel/connectCardContext'
 import { parseChoiceRequest } from '../agent/panel/connectCardModel'
@@ -70,6 +71,7 @@ export function BotChatQuestion({
 
   return (
     <div className="flex flex-col gap-1.5">
+      {!onOpenSession && !fullBody && <div className="flex items-center gap-2 text-[12.5px] font-medium text-main"><AgentAvatar agentId={request.sessionId} avatar={request.avatar} provider={request.agentRuntime} size={26} />{request.title}</div>}
       {!choice && source}
       <ConnectCardContext.Provider
         value={{

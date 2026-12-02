@@ -7,6 +7,7 @@ import { AgentAvatar } from '../agent/AgentAvatar'
 import { Avatar } from '../Avatar'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
+import { PixelIcon } from '../ui/PixelIcon'
 
 import type { AgentMessageReply, ChannelFace } from '../../api'
 
@@ -45,7 +46,7 @@ export function ChatIcon({
   const members = (faces ?? []).slice(0, CHAT_CLUSTER.length)
 
   if (!members[0])
-    return <Avatar name={title} size={size} className={clsx('rounded-full', className)} />
+    return <span aria-hidden="true" title={title} className={clsx('cb-px-tile inline-grid shrink-0 place-items-center text-secondary font-mono', className)} style={{ width: size, height: size, fontSize: size * 0.55 }}><PixelIcon rows={['..#.#..', '#######', '..#.#..', '..#.#..', '#######', '..#.#..']} size={Math.max(1, size / 13)} /></span>
   if (members.length === 1)
     return (
       <span aria-hidden="true" className={clsx('inline-flex shrink-0', className)}>
@@ -57,7 +58,7 @@ export function ChatIcon({
   return (
     <span
       aria-hidden="true"
-      className={clsx('relative inline-flex shrink-0', className)}
+      className={clsx('cb-px-tile relative inline-flex shrink-0', className)}
       style={{ width: size, height: size }}
     >
       {members.map((face, index) => {
@@ -150,7 +151,7 @@ function Face({
 /** What an empty chat shows before its first message. */
 export function ChannelIntro({ faces, title }: { faces?: ChannelFace[]; title: string }) {
   return (
-    <div className="flex flex-col items-start gap-3 pt-10">
+    <div className="flex flex-col items-center gap-3 py-10 text-center">
       <ChatIcon faces={faces} title={title} size={44} />
       <div className="text-lg font-semibold leading-snug text-main">{title}</div>
       <div className="max-w-[560px] text-[13px] leading-relaxed text-secondary">

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 import { t } from '../../../i18n'
 import { projectName } from '../../../lib/taskProjects'
@@ -15,29 +15,6 @@ import type { AgentPromptSeed } from './model'
 import type { RuntimeControl } from './RuntimeSelector'
 import type { LocalAgentSessionInfo } from '../../../api'
 import type { ReactNode } from 'react'
-
-// "Not now" has to stick, or a nudge becomes nagging.
-function useStickyDismiss(key: string | null) {
-  const [dismissed, setDismissed] = useState(() => {
-    if (!key) return false
-    try {
-      return localStorage.getItem(key) === '1'
-    } catch {
-      return false
-    }
-  })
-  const dismiss = useCallback(() => {
-    setDismissed(true)
-    if (!key) return
-    try {
-      localStorage.setItem(key, '1')
-    } catch {
-      // Storage unavailable — it just won't be remembered next launch.
-    }
-  }, [key])
-
-  return [dismissed, dismiss] as const
-}
 
 export function AgentHomePage({
   onSend,
@@ -91,6 +68,8 @@ export function AgentHomePage({
   onOpenConversation?: (sessionId: string, title: string) => void
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const [starter, setStarter] = useState<AgentPromptSeed | null>(null)
+  const starterNonce = useRef(0)
 
   useLayoutEffect(() => {
     if (shown && scrollRef.current) scrollRef.current.scrollTop = 0
@@ -119,45 +98,34 @@ export function AgentHomePage({
             }
           />
           <DelayedPanelReveal replayKey={entranceKey}>
-            {/* The composer is untouched — the tray is a sibling painted
-                behind it, same width, with its square top tucked under the
-                composer's bottom so only the part below shows. */}
-            <div className="relative">
-              <div className="relative z-10">
-                {/* Strip backing: an opaque fill in the composer's exact
-                    shape, so the composer composites over page colour
-                    instead of tinting the tray tucked behind it — and a soft
-                    shadow, carried here rather than by the Composer, so the
-                    composer visibly presses down on the tray. It starts
-                    below the hero's `pt-5` banner gap: covering that gap
-                    painted a band above the composer. In the corner notches
-                    the rounded backing doesn't reach, the tray shows: that's
-                    the emerging-from-behind look, not a leak. Only the star
-                    strip brings it. */}
-                
-                <Composer
-                  variant="hero"
-                  newChat
-                  onSend={onSend}
-                  onStop={onStop}
-                  credentialSelector={credentialSelector}
-                  runtimeControl={runtimeControl}
-                  newConversationModelControl={newConversationModelControl}
-                  bypassControl={bypassControl}
-                  pendingSeed={pendingSeed}
-                  onSeedConsumed={onSeedConsumed}
-                  autoFocus={autoFocusComposer && shown}
-                  dropRegisterRef={dropRegisterRef}
-                  draftKey={draftKey}
-                  onImportSession={onImportSession}
-                  mentionScope={teamId ? { teamId } : undefined}
-                />
-              </div>
+            <div className="relative z-10">
+              <Composer
+                variant="hero"
+                newChat
+                onSend={onSend}
+                onStop={onStop}
+                credentialSelector={credentialSelector}
+                runtimeControl={runtimeControl}
+                newConversationModelControl={newConversationModelControl}
+                bypassControl={bypassControl}
+                pendingSeed={pendingSeed ?? starter}
+                onSeedConsumed={pendingSeed ? onSeedConsumed : () => setStarter(null)}
+                autoFocus={autoFocusComposer && shown}
+                dropRegisterRef={dropRegisterRef}
+                draftKey={draftKey}
+                onImportSession={onImportSession}
+                mentionScope={teamId ? { teamId } : undefined}
+              />
             </div>
           </DelayedPanelReveal>
         </div>
         <div className="mx-auto w-full max-w-[820px] pb-3">
           <DelayedPanelReveal replayKey={entranceKey}>
+            <div className="flex flex-wrap justify-center gap-1.5 py-3">
+              {[t('Fix a failing test'), t('Review my last PR'), t('Explain this repo'), t('Write a migration')].map((text) => (
+                <button key={text} type="button" onClick={() => setStarter({ text, nonce: Date.now() + ++starterNonce.current })} className="tt-chip rounded-full px-3 py-1 text-[12.5px] text-secondary hover:bg-state-hover hover:text-main">{text}</button>
+              ))}
+            </div>
             {teamId && isTeamAdmin && !onConnectAgent && !runtimeControl?.loading && (
               <HomeGithubButton teamId={teamId} />
             )}

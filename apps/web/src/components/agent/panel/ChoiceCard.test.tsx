@@ -86,6 +86,7 @@ test('the card leads with its question, answers with its buttons, and is snoozed
     await render(ctx)
     // Who asked, then the question as the heading: no category label over it.
     assert.equal(container.querySelector('h3')?.textContent, 'Merge the release branch?')
+    assert.equal(container.querySelector('h3')?.getAttribute('data-ask-kind'), 'select')
     // The question is one line, cut with an ellipsis, never wrapped across several.
     assert.match(container.querySelector('h3')?.className ?? '', /\btruncate\b/)
     assert.doesNotMatch(container.querySelector('h3')?.className ?? '', /whitespace-pre-wrap/)
@@ -102,22 +103,23 @@ test('the card leads with its question, answers with its buttons, and is snoozed
         ['Dismiss', false],
       ],
     )
-    // They are option buttons like Wait, not small text beside the row.
-    assert.equal(button('Snooze')?.className, button('Wait')?.className)
+    // Answers use the terminal cursor; auxiliary actions remain ordinary buttons.
+    assert.ok(button('Wait')?.className.includes('chat-ask-option'))
+    assert.ok(button('Snooze')?.className.includes('chat-ask-action'))
     // Snooze and Dismiss each lead with an icon, which tells them from the answers.
     assert.notEqual(button('Snooze')?.querySelector('svg'), null)
     assert.notEqual(button('Dismiss')?.querySelector('svg'), null)
     assert.equal(button('Wait')?.querySelector('svg'), null)
     // So is "Other…": every way to deal with the question is a button of the same kind.
-    assert.equal(button('Other…')?.className, button('Wait')?.className)
-    assert.equal(button('Dismiss')?.className, button('Wait')?.className)
-    assert.equal(button('Snooze')?.parentElement, button('Wait')?.parentElement)
+    assert.ok(button('Other…')?.className.includes('chat-ask-action'))
+    assert.ok(button('Dismiss')?.className.includes('chat-ask-action'))
+    assert.notEqual(button('Snooze')?.parentElement, button('Wait')?.parentElement)
     // A viewer who is not its owner is offered no Snooze.
     await render({ ...ctx, snooze: undefined })
     assert.equal(button('Snooze'), undefined)
     assert.notEqual(button('Dismiss'), undefined)
     await render(ctx)
-    assert.equal(new Set(buttons().map((item) => item.className)).size, 1, 'the row is one style')
+    assert.equal(container.querySelectorAll('.chat-ask-option').length, 2, 'both answer options use the prompt style')
 
     await click('Wait')
     assert.deepEqual(answers, [{ choices: ['Wait'] }])

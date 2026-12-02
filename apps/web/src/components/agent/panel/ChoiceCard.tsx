@@ -103,10 +103,10 @@ export function ChoiceCard({
       data-tool-call-id={toolCallId}
       data-decision-question={question}
       data-decision-options={JSON.stringify(options)}
-      className="flex flex-col rounded-[14px] border border-line-control bg-surface-raised px-4 pb-3 pt-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+      className="chat-ask flex min-w-0 max-w-[34rem] flex-col py-1 font-mono"
     >
       {ctx?.source && <div className="pb-1.5">{ctx.source}</div>}
-      <DecisionTitle className="text-[16px] font-semibold leading-[23px] tracking-[-0.01em] text-main">
+      <DecisionTitle kind={form.length > 1 || form.some((q) => q.multiSelect) ? t('multiselect') : form.some((q) => q.options.length) ? t('select') : t('input')} className="chat-ask-title text-[12.5px] font-semibold leading-6 text-main">
         {question}
       </DecisionTitle>
       <DecisionBody

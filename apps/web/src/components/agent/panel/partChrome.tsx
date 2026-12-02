@@ -1,14 +1,17 @@
 import { Collapsible } from '@base-ui/react/collapsible'
 import clsx from 'clsx'
-import { Brain, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 
 import { useTextSwap } from '../../../hooks/useTextSwap'
 import { t } from '../../../i18n'
+import { AGENT_PROVIDER } from '../../../types/runtime'
+import { AgentAvatar } from '../AgentAvatar'
 
 import { formatWorkDuration } from './streamText'
 
-import type { ToolPart } from './parts'
+import type { Part, ToolPart } from './parts'
+import type { AgentProvider } from '../../../types/runtime'
 import type { ReactNode } from 'react'
 
 export const disclosureControlClass =
@@ -28,7 +31,7 @@ export function ThinkingPartView({ text, live }: { text: string; live: boolean }
   if (!text.trim()) return null
 
   return (
-    <Collapsible.Root>
+    <Collapsible.Root className="tt">
       <Collapsible.Trigger
         className={clsx(
           disclosureControlClass,
@@ -39,7 +42,6 @@ export function ThinkingPartView({ text, live }: { text: string; live: boolean }
           className="h-3 w-3 transition-transform group-data-[panel-open]:rotate-90"
           strokeWidth={2}
         />
-        <Brain className="h-3 w-3" strokeWidth={2} />
         {t('Thinking')}
       </Collapsible.Trigger>
       <Collapsible.Panel className="t-acc-collapsible">
@@ -62,19 +64,38 @@ export function CollapsedWorkView({
   label,
   messageIds = [],
   toolCallIds = [],
+  steps = [],
 }: {
   seconds: number | null
   label?: string
   messageIds?: string[]
   toolCallIds?: string[]
+  steps?: readonly Part[]
   /** Render work only after disclosure. Historical tool output can be several
    * megabytes, so CSS-only hiding still blocks conversation open on its DOM. */
   children: () => ReactNode
 }) {
+  const tools = steps.filter((part): part is ToolPart => part.type === 'tool')
+  const errors = tools.filter((part) => part.state === 'output-error').length
+  let kind: 'wait' | 'run' | 'fail' | 'ok' | 'think' | undefined
+
+  if (tools.some((part) => part.state === 'approval-requested')) kind = 'wait'
+  else if (tools.some((part) => part.state !== 'output-available' && part.state !== 'output-error')) kind = 'run'
+  else if (errors > 0) kind = 'fail'
+  else if (tools.length > 0) kind = 'ok'
+  else if (steps.some((part) => part.type === 'reasoning')) kind = 'think'
+
+  const status = kind && {
+    wait: t('Needs approval'),
+    run: t('Working'),
+    fail: t('Error'),
+    ok: t('Done'),
+    think: t('Thinking'),
+  }[kind]
   const [open, setOpen] = useState(false)
 
   return (
-    <div data-chat-fold="" data-collapsed-activity={label === 'Activity' && !open ? '' : undefined}>
+    <div className="tt" data-chat-fold="" data-collapsed-activity={label === 'Activity' && !open ? '' : undefined}>
       {!open && (
         <div hidden>
           {messageIds.map((id) => (
@@ -85,8 +106,6 @@ export function CollapsedWorkView({
           ))}
         </div>
       )}
-      {/* Chapter-style header: label + full-width rule, like Codex's
-          "Worked for Xs" separator between a turn's request and answer. */}
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -102,9 +121,10 @@ export function CollapsedWorkView({
           data-chat-fold-toggle=""
           className={clsx(
             disclosureControlClass,
-            'inline-flex flex-shrink-0 items-center gap-1 text-[13px] text-tertiary hover:text-main/80',
+            'inline-flex min-w-0 flex-wrap items-center gap-1.5 text-[13px] text-tertiary hover:text-main/80',
           )}
         >
+          {kind && <span className="tt-px" data-kind={kind} role="img" aria-label={status} title={status} />}
           {/* 'Activity' doubles as the fold's id above, so it is translated only here. */}
           {label === 'Activity'
             ? t('Activity')
@@ -112,16 +132,18 @@ export function CollapsedWorkView({
               (seconds === null
                 ? t('Worked')
                 : t('Worked for {duration}', { duration: formatWorkDuration(seconds) })))}
+          {!open && errors > 0 && (
+            <span className="text-tertiary">· {errors === 1 ? t('1 error') : t('{n} errors', { n: String(errors) })}</span>
+          )}
           <ChevronRight
             className={clsx('h-3.5 w-3.5 transition-transform', open && 'rotate-90')}
             strokeWidth={2}
           />
         </button>
-        <div className="h-px flex-1 bg-surface-sunken" aria-hidden="true" />
       </div>
       <div className={clsx('t-turn-fold', open && 'is-open')} inert={!open} aria-hidden={!open}>
         <div>
-          <div className="pt-2 space-y-2">{open ? children() : null}</div>
+          <div className="space-y-2 pl-3 pt-2">{open ? children() : null}</div>
         </div>
       </div>
     </div>
@@ -181,6 +203,38 @@ export function PlanBookkeepingPart({ part, now }: { part: ToolPart; now: number
         {part.toolName === 'plan_update' ? t('Updating plan progress') : t('Reading plan')}
       </LoadingText>
       <ToolElapsedBadge part={part} now={now} />
+    </div>
+  )
+}
+
+/** The task reply stays a document, with its actual runtime identity above it. */
+export function AssistantReplyChrome({ agentId, provider, title, streaming, at, children }: {
+  agentId: string
+  provider?: AgentProvider
+  title?: string
+  streaming: boolean
+  at?: number
+  children: ReactNode
+}) {
+  if (!provider && !title) return children
+
+  return (
+    <div className="tt flex min-w-0 items-start gap-3">
+      <AgentAvatar agentId={agentId} provider={provider} face={false} size={26} />
+      <div className="tt-prose min-w-0 flex-1">
+        <div className="mb-2 flex items-baseline gap-2 text-[12.5px]">
+          <span className="font-semibold text-main">{provider ? AGENT_PROVIDER[provider].label : title}</span>
+          {streaming ? (
+            <span className="inline-flex items-center gap-1.5 text-tertiary">
+              <span className="tt-px" data-kind="run" aria-hidden />
+              {t('Working')}
+            </span>
+          ) : at ? (
+            <span className="text-tertiary">{new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+          ) : null}
+        </div>
+        {children}
+      </div>
     </div>
   )
 }

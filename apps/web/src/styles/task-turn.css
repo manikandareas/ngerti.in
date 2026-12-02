@@ -1,0 +1,177 @@
+/* Task redesign: your ask is a bubble; the agent's reply is a page, its work a strip of pixels
+   that unfolds into a rail of steps. Shares the pixel touch of the Bot redesign. */
+
+.tt {
+  /* One color per kind of step, the same in the strip and on the rail. */
+  --tt-think: rgb(var(--color-avatar-lilac));
+  --tt-read: color-mix(in oklab, rgb(var(--color-text-primary)) 38%, transparent);
+  --tt-ok: rgb(var(--color-success));
+  --tt-fail: rgb(var(--color-error));
+  --tt-run: rgb(var(--color-text-link));
+  --tt-rule: color-mix(in oklab, rgb(var(--color-text-primary)) 16%, transparent);
+}
+
+/* ---------- the strip and the rail ---------- */
+
+/* A step as one square pixel with a lit corner, as the presence LED. */
+.tt-px {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  background: var(--c);
+  box-shadow: inset 2px 2px 0 color-mix(in oklab, var(--c), white 35%);
+}
+.tt-px[data-kind='think'] {
+  --c: var(--tt-think);
+}
+.tt-px[data-kind='read'] {
+  --c: var(--tt-read);
+}
+.tt-px[data-kind='ok'] {
+  --c: var(--tt-ok);
+}
+.tt-px[data-kind='fail'] {
+  --c: var(--tt-fail);
+}
+.tt-px[data-kind='run'] {
+  --c: var(--tt-run);
+  animation: tt-blink 1s steps(1, end) infinite;
+}
+@keyframes tt-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* Steps hang on a dotted pixel line through their squares. */
+.tt-rail {
+  position: relative;
+}
+.tt-rail::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  background: repeating-linear-gradient(to bottom, var(--tt-rule) 0 2px, transparent 2px 5px);
+}
+.tt-rail > * {
+  position: relative;
+}
+
+/* A command's output: a stepped-corner tile, as the rest of the pixel chrome. */
+.tt-term {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.tt-term-err {
+  color: rgb(var(--color-error));
+}
+.tt-prompt {
+  color: var(--tt-run);
+  user-select: none;
+}
+
+.tt-auto {
+  color: var(--tt-ok);
+  background: color-mix(in oklab, var(--tt-ok) 12%, transparent);
+}
+
+/* ---------- the reply ---------- */
+
+.tt-prose .message-response > div > :first-child {
+  margin-top: 0;
+}
+
+/* A Task started from this one: a branch off the rail into its card. */
+.tt-branch {
+  color: var(--tt-run);
+}
+
+/* ---------- cards ---------- */
+
+/* Decision: the pixel frame in the link color; a secret in lilac. */
+.tt-frame-ask {
+  --px-color: rgb(var(--color-text-link));
+}
+.tt-frame-secret {
+  --px-color: rgb(var(--color-avatar-lilac));
+}
+.tt-frame-error {
+  --px-color: rgb(var(--color-error));
+}
+.tt-title-ask {
+  color: rgb(var(--color-text-link));
+}
+.tt-title-secret {
+  color: color-mix(in oklab, rgb(var(--color-avatar-lilac)), rgb(var(--color-text-primary)) 35%);
+}
+.tt-title-error {
+  color: rgb(var(--color-error));
+}
+
+/* A pixel checkbox: a hollow square, filled with a check when on. */
+.tt-check {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 2px var(--tt-rule);
+  color: rgb(var(--color-composer-surface));
+}
+[aria-pressed='true'] > .tt-check {
+  background: rgb(var(--color-text-link));
+  box-shadow: none;
+}
+.tt-option {
+  box-shadow: inset 0 0 0 1px rgb(var(--color-line-control));
+}
+.tt-option[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px rgb(var(--color-text-link));
+  background: color-mix(in oklab, rgb(var(--color-text-link)) 8%, transparent);
+}
+
+/* ---------- endings ---------- */
+
+/* Where a stopped turn ends: a dashed pixel rule either side, as the end of a tape. */
+.tt-tape::before,
+.tt-tape::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  background: repeating-linear-gradient(to right, var(--tt-rule) 0 4px, transparent 4px 8px);
+}
+
+/* ---------- queue ---------- */
+
+/* Queued messages tuck under the composer's card, as the setup bar does below it. */
+.tt-queue {
+  position: relative;
+  margin: 0 14px -18px;
+  padding-bottom: 18px;
+  border: 1px solid rgb(var(--color-line-control));
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  background: color-mix(in oklab, rgb(var(--color-surface-sheet)), black 12%);
+}
+html.light .tt-queue {
+  background: color-mix(in oklab, rgb(var(--color-surface-sheet)), black 3%);
+}
+.tt-queue + * {
+  position: relative;
+}
+
+.tt-chip {
+  box-shadow: inset 0 0 0 1px rgb(var(--color-line-control));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tt-px[data-kind='run'] {
+    animation: none;
+  }
+}

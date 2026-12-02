@@ -1,9 +1,11 @@
-import { CircleAlert, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { useContext } from 'react'
 
 import { t } from '../../../i18n'
-
 import { InstallButton } from '../../../views/settings/LocalAgentCard'
+import { PX_ERROR, PX_HOURGLASS } from '../../ui/chatGlyphs'
+import { PixelIcon } from '../../ui/PixelIcon'
+
 
 import { FailureRow } from './FailureRow'
 import { CopyMessageButton } from './messageActions'
@@ -34,6 +36,7 @@ export function TurnInterruptedPartView({ part }: { part: TurnInterruptedPart })
     return (
       <>
         <FailureRow
+          tone={part.cause === 'usage_limit' || part.reason === 'timeout' ? 'warning' : 'error'}
           fix={actions?.reinstall && <InstallButton provider={actions.reinstall} />}
           onSwitchAgent={actions?.switchAgent}
           onSetUpFallback={actions?.setUpFallback}
@@ -50,8 +53,8 @@ export function TurnInterruptedPartView({ part }: { part: TurnInterruptedPart })
   }
 
   return (
-    <div className="group/interrupted flex items-start gap-1.5 text-[12.5px] text-tertiary">
-      <CircleAlert className="mt-[2px] h-3.5 w-3.5 shrink-0 text-status-danger" />
+    <div className={`group/interrupted cb-px-frame ${part.reason === 'error' ? 'tt-frame-error' : ''} flex items-start gap-2 px-3 py-2 text-[12.5px] text-tertiary`}>
+      <PixelIcon rows={part.reason === 'error' ? PX_ERROR : PX_HOURGLASS} className={part.reason === 'error' ? 'mt-0.5 shrink-0 text-error' : 'mt-0.5 shrink-0 text-warning'} />
       <span className="min-w-0 flex-1">
         <span className="font-medium text-secondary">{HEADLINE[part.reason]}</span>
         {detail && <> {detail}</>}

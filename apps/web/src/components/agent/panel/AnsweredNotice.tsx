@@ -29,7 +29,7 @@ export function AnsweredNotice({ notice, sentAt }: { notice: DecisionNotice; sen
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col items-center gap-3">
       {notice.answers.map(({ question, answer }, index) => (
         <AnsweredLine
           key={`${String(index)}:${question}`}
@@ -74,12 +74,12 @@ function AnsweredLine({
         aria-expanded={open}
         aria-controls={cardId}
         onClick={() => setOpen((value) => !value)}
-        className="-mx-2 flex min-h-7 max-w-[calc(100%+1rem)] min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[12.5px] leading-[18px] hover:bg-[rgba(var(--color-text-primary),0.04)]"
+        className="-mx-2 flex min-h-7 max-w-[calc(100%+1rem)] min-w-0 flex-wrap items-center justify-center gap-2 rounded-lg px-2 text-left text-[12.5px] leading-[18px] hover:bg-[rgba(var(--color-text-primary),0.04)]"
       >
         <Check className="size-3.5 shrink-0 text-tertiary" strokeWidth={2.2} />
         <span className="shrink-0 font-medium text-main">{t('{name} answered', { name })}</span>
         <span className="min-w-0 truncate text-tertiary">{question}</span>
-        <span className="h-[22px] max-w-[50%] shrink-0 truncate rounded-md bg-[rgba(var(--color-text-primary),0.07)] px-2 leading-[22px] font-medium text-main">
+        <span className="cb-px-tile h-[22px] max-w-[50%] shrink-0 truncate px-2 leading-[22px] font-medium text-main">
           {answer}
         </span>
         <Chevron className="size-3.5 shrink-0 text-tertiary" strokeWidth={2} />

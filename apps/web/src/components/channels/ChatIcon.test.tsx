@@ -80,10 +80,10 @@ test('other sizes scale the same cluster', () => {
   )
 })
 
-test('one other member is that member’s face alone, and nobody shows initials', () => {
+test('one other member is that member’s face alone, and empty channels show a pixel hash', () => {
   assert.deepEqual(
     discs(renderToStaticMarkup(createElement(ChatIcon, { faces: faces.slice(1, 2), title: 'x' }))),
     [],
   )
-  assert.ok(renderToStaticMarkup(createElement(ChatIcon, { title: 'Launch room' })).includes('LR'))
+  assert.match(renderToStaticMarkup(createElement(ChatIcon, { title: 'Launch room' })), /title="Launch room".*shape-rendering="crispEdges"/)
 })

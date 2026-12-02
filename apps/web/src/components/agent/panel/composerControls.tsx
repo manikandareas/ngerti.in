@@ -9,8 +9,8 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '../../ui/menu'
 import { isRichImageDrop } from './attachmentDrag'
 import { ComposerVoice } from './ComposerVoice'
 import { AGENT_QUEUE_PLACEHOLDER } from './constants'
-import { usePastedTextChips } from './usePastedTextChips'
 import { OpenSlackThreadButton } from './ReadOnlyNotice'
+import { usePastedTextChips } from './usePastedTextChips'
 
 import type { ComposerVoiceScope } from './ComposerVoice'
 import type { AgentSlackThread } from '../../../api'
@@ -210,11 +210,7 @@ function SendControls({
           sendBlockedReason ? t('Send ({reason})', { reason: sendBlockedReason }) : t('Send')
         }
         className={clsx(
-          hero ? 'w-8 h-8 rounded-full' : 'w-7 h-7 rounded-md',
-          'flex items-center justify-center transition-colors',
-          sendDisabled
-            ? 'text-tertiary'
-            : 'bg-action-primary hover:bg-action-primary/90 text-inverse',
+          'bc-send flex size-9 items-center justify-center rounded-[10px] transition-colors',
         )}
         title={sendBlockedReason ? undefined : t('Send')}
       >

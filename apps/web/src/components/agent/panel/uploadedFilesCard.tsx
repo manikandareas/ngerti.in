@@ -4,7 +4,7 @@ import { CircleAlert, File, Folder, Loader2 } from 'lucide-react'
 import { t } from '../../../i18n'
 import { useReportVisibleError } from '../../VisibleErrorReporter'
 
-import { filesBesidePreviews, previewKind } from './transferDownloads'
+import { filesBesidePreviews, formatTransferBytes, previewKind } from './transferDownloads'
 import { TransferPreviews } from './transferPreviews'
 import { UploadingPreviews } from './UploadingPreviews'
 
@@ -87,7 +87,7 @@ function UploadedFilesList({
             <span
               key={`${f.fileName}:${String(i)}`}
               className={clsx(
-                'flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-full border bg-surface px-3 text-[13px]',
+                'cb-px-tile flex min-h-10 min-w-0 max-w-full items-center gap-2 px-3 py-2 text-[13px]',
                 failed ? 'border-error/30 text-error' : 'border-line-control text-main',
               )}
             >
@@ -98,7 +98,10 @@ function UploadedFilesList({
                   !failed && 'text-tertiary',
                 )}
               />
-              <span className="truncate">{f.fileName}</span>
+              <span className="flex min-w-0 flex-col leading-tight">
+                <span className="truncate font-medium">{f.fileName}</span>
+                {f.size != null && !failed && <span className="text-[11px] text-tertiary">{formatTransferBytes(f.size)}</span>}
+              </span>
               {failed ? (
                 <span className="flex-shrink-0 text-[12px]">{t('Upload failed')}</span>
               ) : (

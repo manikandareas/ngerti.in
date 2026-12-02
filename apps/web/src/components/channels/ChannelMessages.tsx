@@ -2,25 +2,25 @@ import { CornerUpLeft, Pause } from 'lucide-react'
 import { Fragment, useCallback, useState } from 'react'
 
 import { t } from '../../i18n'
-import { useAgentLinks } from '../agent/panel/useAgentLinks'
 import { renderAtlasMentionLink, renderMemberMentionLink } from '../agent/panel/messageInlineLinks'
 import { parseMessageMetadata } from '../agent/panel/messageMetadata'
+import { useAgentLinks } from '../agent/panel/useAgentLinks'
 import { ContextMenu } from '../ContextMenu'
 
+import { ChannelMessage } from './ChannelPost'
 import { endsInboxAnswer, replyTo } from './channelReply'
 import { ChannelReplyFailed } from './ChannelReplyFailed'
-import { ChannelMessage } from './ChannelPost'
-import { sentSinceOpening, startsTimeGap, timeGapLabel } from './chatTime'
 import { Typing } from './ChannelTyping'
+import { joinsChatRun, sentSinceOpening, startsTimeGap, timeGapLabel } from './chatTime'
 import { useOpenAtPost } from './postJump'
 
+import type { ChannelFixes } from './ChannelReplyFix'
 import type {
   AgentMessageReply,
   AgentPersistedMessage,
   AgentTimelineEvent,
   ChannelAgent,
 } from '../../api'
-import type { ChannelFixes } from './ChannelReplyFix'
 import type { ReactNode } from 'react'
 
 /** Who posted: the sender's id, so consecutive posts from one sender form a run. */
@@ -105,12 +105,22 @@ export function ChannelMessages({
   const [menu, setMenu] = useState<{ reply: AgentMessageReply; x: number; y: number } | null>(null)
   const lastEvent = events.at(-1)
   const lastPostAt = Math.max(0, ...messages.map(postedAt))
+  const boundaries = [
+    ...events.filter((event) => event.kind === 'agents_paused' || event.kind === 'agent_reply_failed').map((event) => stamp(event.at)),
+    ...extraRows.map((row) => row.at),
+  ]
+  const sameRun = (left: AgentPersistedMessage | undefined, right: AgentPersistedMessage | undefined) =>
+    Boolean(left && right && joinsChatRun(
+      { sender: senderOf(left), at: postedAt(left) },
+      { sender: senderOf(right), at: postedAt(right) },
+      boundaries,
+    ))
   // Posts and timeline lines in the order they happened.
   const rows: TimelineRow[] = [
     ...messages.map((message, i) => {
       const at = postedAt(message)
       // A time above the post starts a new run, as in iMessage.
-      const gap = startsTimeGap(at, i > 0 ? postedAt(messages[i - 1]!) : undefined)
+      const gap = startsTimeGap(at, i > 0 ? postedAt(messages[i - 1]) : undefined)
 
       return {
         at,
@@ -124,8 +134,10 @@ export function ChannelMessages({
             )}
             <ChannelMessage
               message={message}
+              agent={agents.find((agent) => agent.sessionId === senderOf(message))}
               at={at}
-              first={gap || i === 0 || senderOf(messages[i - 1]!) !== senderOf(message)}
+              first={!sameRun(messages[i - 1], message)}
+              last={!sameRun(message, messages[i + 1])}
               fresh={sentSinceOpening(at, openedAt)}
               ownAgent={owned.has(senderOf(message) ?? '')}
               viewerId={viewerId}
@@ -165,6 +177,7 @@ export function ChannelMessages({
           ) : (
             <ChannelReplyFailed
               event={event}
+              agents={agents}
               channelId={channelId}
               teamId={teamId}
               // Only the newest line: anything after it, a post or a reply, moved past it.
@@ -179,7 +192,7 @@ export function ChannelMessages({
   ].sort((a, b) => a.at - b.at)
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="chat-redesign-timeline flex flex-col gap-3">
       {rows.map((row) => (
         <Fragment key={row.key}>{row.node}</Fragment>
       ))}

@@ -1,7 +1,7 @@
 import { faSlack } from '@fortawesome/free-brands-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import clsx from 'clsx'
-import { ExternalLink, Loader2 } from 'lucide-react'
+import { ExternalLink, Loader2, Lock } from 'lucide-react'
 import { useCallback, useState } from 'react'
 
 import { api } from '../../../api'
@@ -47,6 +47,7 @@ export function ReadOnlyConversationNotice({
 }) {
   return (
     <div className="flex min-h-9 min-w-0 items-center gap-2">
+      <Lock size={14} className="shrink-0 text-tertiary" aria-hidden />
       <ConversationActivityBadges source={activitySource} />
       <span
         className={clsx(

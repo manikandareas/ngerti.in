@@ -23,12 +23,12 @@ export function ToolPartView({
   /** Start with the details shown — a run of one call opens straight to them. */
   initiallyOpen?: boolean
 }) {
-  // An approval request opens itself; a finished command collapses again.
-  const [open, setOpen] = useState(initiallyOpen || part.state === 'approval-requested')
   const done = part.state === 'output-available' || part.state === 'output-error'
   const label = getToolLabel(part)
   const commandTool = isCommandTool(part)
   const hasLiveOutput = Boolean(part.liveOutput?.stdout || part.liveOutput?.stderr)
+  // Historical output is available on demand; active output and approvals remain visible.
+  const [open, setOpen] = useState(initiallyOpen || part.state === 'approval-requested' || (!done && hasLiveOutput))
 
   const [openedFor, setOpenedFor] = useState({
     commandTool,
@@ -53,13 +53,15 @@ export function ToolPartView({
       hasLiveOutput,
     })
     if (part.state === 'approval-requested') setOpen(true)
-    else if (commandTool && done) setOpen(false)
+    else if (done && (commandTool || part.state === 'output-error')) setOpen(false)
     else if (commandTool && hasLiveOutput && !openedFor.hasLiveOutput) setOpen(true)
   }
 
   return (
-    <div className="text-[12.5px]" data-tool-call-id={part.toolCallId}>
+    <div className="tt text-[12.5px]" data-tool-call-id={part.toolCallId}>
       <button
+        type="button"
+        aria-expanded={open}
         onPointerDown={(event) => {
           if (event.button !== 0) return
           setOpen((v) => !v)
@@ -86,10 +88,14 @@ export function ToolPartView({
             <ToolElapsedBadge part={part} now={now} />
           </>
         )}
+        {part.state === 'output-error' && <span className="shrink-0 text-tertiary">{t('Error')}</span>}
+        {part.authorization?.decision === 'allow' && part.authorization.triggeredBy && (
+          <span className="shrink-0 text-[11px] text-tertiary" title={describeAutoAuthorization(part.authorization.triggeredBy)}>{t('Auto')}</span>
+        )}
         <ChevronRight
           className={clsx(
             'w-3.5 h-3.5 flex-shrink-0 transition-all',
-            open ? 'rotate-90 opacity-60' : 'opacity-0 group-hover:opacity-60',
+            open ? 'rotate-90 opacity-60' : 'opacity-60',
           )}
           strokeWidth={1.8}
         />

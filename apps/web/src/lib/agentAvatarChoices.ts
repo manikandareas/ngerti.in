@@ -99,7 +99,7 @@ export function agentAvatarPick(agentId: string): string | null | undefined {
 }
 
 export function useAgentAvatarPick(agentId: string): string | null | undefined {
-  return useSyncExternalStore(subscribe, () => agentAvatarPick(agentId))
+  return useSyncExternalStore(subscribe, () => agentAvatarPick(agentId), () => agentAvatarPick(agentId))
 }
 
 /** The tint a Bot's face sits on: null for none, undefined before any fetch said. */
@@ -108,7 +108,7 @@ export function agentAvatarBackground(agentId: string): string | null | undefine
 }
 
 export function useAgentAvatarBackground(agentId: string): string | null | undefined {
-  return useSyncExternalStore(subscribe, () => agentAvatarBackground(agentId))
+  return useSyncExternalStore(subscribe, () => agentAvatarBackground(agentId), () => agentAvatarBackground(agentId))
 }
 
 /** Every pick this app knows, for lists that sort agents by whether they have a face. */

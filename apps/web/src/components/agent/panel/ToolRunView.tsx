@@ -46,7 +46,14 @@ export function ToolRunView({
     setAttentionFor(attention.toolCallId)
     setUserOpen(null)
   }
-  const open = userOpen ?? needsAttention
+  const liveOutput = parts.some(
+    (part) =>
+      part.state !== 'output-available' &&
+      part.state !== 'output-error' &&
+      Boolean(part.liveOutput?.stdout || part.liveOutput?.stderr),
+  )
+  const open = userOpen ?? (needsAttention || liveOutput)
+  const errors = parts.filter((part) => part.state === 'output-error').length
   const count = parts.length
   const done = latest.state === 'output-available' || latest.state === 'output-error'
   const label = getToolLabel(latest)
@@ -54,7 +61,7 @@ export function ToolRunView({
   const toggle = () => setUserOpen(!open)
 
   return (
-    <div className="text-[12.5px]" data-chat-fold="">
+    <div className="tt text-[12.5px]" data-chat-fold="">
       <button
         type="button"
         onPointerDown={(event) => {
@@ -96,10 +103,13 @@ export function ToolRunView({
             · {t('{n} calls', { n: String(count) })}
           </span>
         )}
+        {!open && errors > 0 && (
+          <span className="shrink-0 text-tertiary">· {errors === 1 ? t('1 error') : t('{n} errors', { n: String(errors) })}</span>
+        )}
         <ChevronRight
           className={clsx(
             'h-3.5 w-3.5 flex-shrink-0 transition-all',
-            open ? 'rotate-90 opacity-60' : 'opacity-0 group-hover:opacity-60',
+            open ? 'rotate-90 opacity-60' : 'opacity-60',
           )}
           strokeWidth={1.8}
         />

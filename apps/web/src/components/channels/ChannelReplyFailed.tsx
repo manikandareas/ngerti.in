@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { api } from '../../api'
 import { t } from '../../i18n'
 import { formatResetsIn } from '../../lib/runtimeQuota'
+import { AgentAvatar } from '../agent/AgentAvatar'
 import { requestAgentMenu } from '../agent/panel/agentMenuRequest'
 import { FailureRow } from '../agent/panel/FailureRow'
 import { Button } from '../ui/button'
@@ -30,6 +31,7 @@ type ReplyFailedEvent = AgentTimelineEvent & {
  */
 export function ChannelReplyFailed({
   event,
+  agents = [],
   channelId,
   teamId,
   actionable,
@@ -38,6 +40,7 @@ export function ChannelReplyFailed({
   fixes = {},
 }: {
   event: ReplyFailedEvent
+  agents?: import('../../api').ChannelAgent[]
   channelId: string
   teamId: string
   actionable: boolean
@@ -49,6 +52,7 @@ export function ChannelReplyFailed({
 }) {
   const [retrying, setRetrying] = useState(false)
   const agentId = event.agentId
+  const agent = agents.find((candidate) => candidate.sessionId === agentId)
   const resets = event.cause === 'usage_limit' ? formatResetsIn(event.resetsAt) : null
   const owns = actionable && ownedAgents.has(agentId ?? '')
   const canSwitch = owns && event.cause !== undefined && event.cause !== 'other'
@@ -68,7 +72,10 @@ export function ChannelReplyFailed({
   }
 
   return (
+    <div className="flex items-end gap-2">
+      {agent && <span className="cb-failed-face"><AgentAvatar agentId={agent.sessionId} avatar={agent.avatar} provider={agent.provider} size={28} /></span>}
     <FailureRow
+      tone={event.cause === 'usage_limit' ? 'warning' : 'error'}
       fix={
         verifyUrl ? (
           <Button
@@ -99,5 +106,6 @@ export function ChannelReplyFailed({
       {event.text}
       {resets && <> {t('Usage {resets}.', { resets })}</>}
     </FailureRow>
+    </div>
   )
 }

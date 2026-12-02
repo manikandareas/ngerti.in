@@ -4,9 +4,11 @@ import { useId, useState } from 'react'
 import { t } from '../../../i18n'
 import { toAbsoluteAtlasUrl } from '../../../lib/webBaseUrl'
 import { Avatar } from '../../Avatar'
-import { CloudLogo } from '../../CloudLogo'
 import { ChatIcon } from '../../channels/channelParts'
 import { openChannelAtPost } from '../../channels/postJump'
+import { CloudLogo } from '../../CloudLogo'
+import { PX_BELL } from '../../ui/chatGlyphs'
+import { PixelIcon } from '../../ui/PixelIcon'
 import { AgentAvatar } from '../AgentAvatar'
 import { MessageResponse } from '../MessageResponse'
 
@@ -54,6 +56,7 @@ export function AgentEventMessage({
     const post = metadata.channelPost
     const line = (
       <>
+        <PixelIcon rows={PX_BELL} size={1.5} className="shrink-0 text-tertiary" />
         {!post && <ChatIcon title={displayName} size={14} />}
         {!post && <span>{t('New messages in')}</span>}
         <span className={`font-medium text-secondary ${post ? 'shrink-0' : 'min-w-0 truncate'}`}>
@@ -97,7 +100,7 @@ export function AgentEventMessage({
               if (post) openChannelAtPost(channelId, post.id)
               onOpenNgertiinLink(channelUrl)
             }}
-            className={`group/wake flex min-w-0 items-center text-left ${post ? 'flex-1 gap-1.5 text-[12px] leading-[18px]' : 'gap-1 hover:text-secondary'}`}
+            className={`group/wake cb-px-tile flex min-w-0 items-center px-2 py-1 text-left ${post ? 'flex-1 gap-1.5 text-[12px] leading-[18px]' : 'gap-1 hover:text-secondary'}`}
           >
             {line}
             {post && <ArrowUpRight className="size-3 shrink-0" />}

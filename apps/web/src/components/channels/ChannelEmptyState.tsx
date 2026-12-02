@@ -21,8 +21,8 @@ export function ChannelEmptyState({
   banner?: ReactNode
 }) {
   return (
-    <div className="flex flex-col items-start gap-3 pt-10">
-      <ChatIcon faces={faces} title={title} size={44} />
+    <div className="flex flex-col items-center gap-3 py-10 text-center">
+      <ChatIcon faces={faces} title={title} size={64} />
       <div className="text-lg font-semibold leading-snug text-main">{title}</div>
       {bot ? (
         <div className="max-w-[480px] space-y-3 text-[13px] leading-relaxed text-secondary">
@@ -48,6 +48,11 @@ export function ChannelEmptyState({
           {t(
             'Everyone here sees each message and decides for themselves whether to reply, as in any group chat.',
           )}
+        </div>
+      )}
+      {!bot && faces && faces.length > 0 && (
+        <div className="flex flex-wrap justify-center gap-2 text-[12px] text-tertiary">
+          {faces.map((face) => <span key={face.id} className="flex items-center gap-1"><ChatIcon faces={[face]} title={face.name} size={16} />{face.name}</span>)}
         </div>
       )}
       {banner && <div className="w-full max-w-[480px] pt-1">{banner}</div>}

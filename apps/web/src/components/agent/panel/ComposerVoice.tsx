@@ -95,7 +95,7 @@ export function ComposerVoice({
         createPortal(
           <div
             className={clsx(
-              'absolute inset-0 z-10 flex items-center rounded-[inherit] bg-composer',
+              'absolute inset-0 z-10 flex min-h-full items-center rounded-[inherit] bg-composer chat-voice-overlay',
               hero ? 'px-5' : 'px-3',
             )}
           >

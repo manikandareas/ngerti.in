@@ -2,6 +2,8 @@ import clsx from 'clsx'
 import { Check, ChevronRight, CircleAlert, Loader2, MessagesSquare, Square } from 'lucide-react'
 
 import { t } from '../../../i18n'
+import { PX_BRANCH } from '../../ui/chatGlyphs'
+import { PixelIcon } from '../../ui/PixelIcon'
 import { AgentAvatar } from '../AgentAvatar'
 import { ChatLink } from '../MessageResponse'
 
@@ -29,7 +31,7 @@ const STATUS: Record<ThreadStatus, { label: string; icon?: LucideIcon; tone: str
 }
 
 const BADGE =
-  'group/thread inline-flex max-w-full items-center gap-2 rounded-lg border border-line-control bg-state-selected px-2 py-1.5 text-[13px] text-main no-underline transition-colors duration-150 motion-reduce:transition-none'
+  'cb-px-tile group/thread inline-flex max-w-full items-center gap-3 px-3 py-2 text-[13px] text-main no-underline transition-colors duration-150 motion-reduce:transition-none'
 const LINKED =
   'hover:border-line-control hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus'
 
@@ -132,7 +134,7 @@ export function ThreadBadge({
   )
 
   return (
-    <div className="t-chat-card-in flex min-w-0">
+    <div className="tt-branch t-chat-card-in flex min-w-0 items-center gap-2"><PixelIcon rows={PX_BRANCH} className="shrink-0 text-link" />
       {href ? (
         <ChatLink
           link={href}

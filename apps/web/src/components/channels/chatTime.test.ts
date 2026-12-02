@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { sentSinceOpening, startsTimeGap, timeGapLabel } from './chatTime.ts'
+import { joinsChatRun, sentSinceOpening, startsTimeGap, timeGapLabel } from './chatTime.ts'
 
 const at = (day: number, hour: number, minute = 0) =>
   new Date(2026, 10, day, hour, minute).getTime()
@@ -37,4 +37,15 @@ test('opening a chat shows its posts at once; only posts sent after it spring in
   assert.equal(sentSinceOpening(at(6, 12, 59), openedAt), false)
   // Posted while it is open.
   assert.equal(sentSinceOpening(at(6, 13, 1), openedAt), true)
+})
+
+test('a sender run stops at another sender, time gap, or intervening event', () => {
+  const first = { sender: 'bot', at: at(6, 13) }
+  const next = { sender: 'bot', at: at(6, 13, 2) }
+
+  assert.equal(joinsChatRun(first, next, []), true)
+  assert.equal(joinsChatRun(first, { ...next, sender: 'person' }, []), false)
+  assert.equal(joinsChatRun(first, { ...next, at: at(6, 13, 16) }, []), false)
+  assert.equal(joinsChatRun(first, next, [at(6, 13, 1)]), false)
+  assert.equal(joinsChatRun(first, next, [next.at]), true)
 })

@@ -1,5 +1,4 @@
 import clsx from 'clsx'
-import { Check } from 'lucide-react'
 import { useState } from 'react'
 
 import { t } from '../../../i18n'
@@ -26,6 +25,7 @@ export function DecisionOptions({
   typeable,
   hint,
   keyTitle,
+  showDigitKeys = false,
   onSubmit,
   onTyping,
   voiceTeamId,
@@ -40,6 +40,7 @@ export function DecisionOptions({
   hint?: ReactNode
   /** An option's shortcut, for a card answered by a click. */
   keyTitle?: (index: number) => string | undefined
+  showDigitKeys?: boolean
   onSubmit: (answer: DecisionAnswer) => void
   onTyping?: (open: boolean) => void
   /** "Other…" may be dictated, as the Inbox, which has no composer, lets it be. */
@@ -66,13 +67,13 @@ export function DecisionOptions({
   const last = questions.length - 1
 
   return (
-    <div className="flex flex-col gap-3 pt-3">
+    <div className="chat-ask-options flex flex-col gap-3 pt-3 font-mono">
       {questions.map((q, index) => (
         <fieldset key={index} className="flex flex-col gap-2">
           {questions.length > 1 && (
             <legend className="mb-2 text-[12.5px] font-medium text-main">{q.question}</legend>
           )}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col items-start gap-1">
             {q.options.map((option, at) => {
               const on = picked[index]?.includes(option) ?? false
 
@@ -84,7 +85,7 @@ export function DecisionOptions({
                   disabled={disabled}
                   role={instant ? undefined : pickRole(q)}
                   aria-checked={instant ? undefined : on}
-                  className={PILL}
+                  className="chat-ask-option"
                   title={instant ? keyTitle?.(at) : undefined}
                   onClick={() => {
                     if (instant) onSubmit({ choices: [option] })
@@ -98,16 +99,21 @@ export function DecisionOptions({
                       )
                   }}
                 >
-                  {on && <Check aria-hidden className="size-3.5 shrink-0" />}
+                  <span aria-hidden className="chat-ask-cursor" />
+                  {!instant && <span aria-hidden className="chat-ask-pick" data-pick={q.multiSelect ? (on ? '[x]' : '[ ]') : (on ? '(•)' : '( )')} />}
                   {option}
+                  {instant && (showDigitKeys || keyTitle?.(at)) && at < 9 && <span aria-hidden className="chat-ask-number" data-number={at + 1} />}
                 </Button>
               )
             })}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             {typeable ? (
               <Button
                 variant="secondary"
                 size="sm"
-                className={clsx(PILL, open[index] && '!bg-state-hover')}
+                className={clsx(PILL, 'chat-ask-other', open[index] && 'text-link')}
+                disabled={disabled}
                 aria-expanded={open[index] ?? false}
                 onClick={() => toggleField(index, !open[index])}
               >
@@ -120,7 +126,7 @@ export function DecisionOptions({
             {!instant && index === last && (
               <Button
                 size="sm"
-                className="ml-auto h-8 px-3"
+                className="chat-ask-action chat-ask-send h-7 px-1 text-link"
                 disabled={disabled || !complete}
                 onClick={() => onSubmit(formAnswer(questions, picked, words))}
               >
@@ -147,7 +153,7 @@ export function DecisionOptions({
 
 /** Every button of the row the same pill, as Paper's question card draws a choice. */
 export const PILL =
-  'h-auto min-h-8 gap-1.5 whitespace-normal rounded-[9px] px-3 py-1.5 text-left text-[13px] font-normal'
+  'chat-ask-action h-auto min-h-6 gap-1 whitespace-normal rounded-md px-1 py-0.5 text-left text-[12.5px] font-normal'
 
 /** How a question's options are picked when Send answers them. */
 function pickRole(question: DecisionQuestion) {

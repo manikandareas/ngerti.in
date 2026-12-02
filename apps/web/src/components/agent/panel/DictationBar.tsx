@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { ArrowUp, Loader2, Square, X } from 'lucide-react'
+import { ArrowUp, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { t } from '../../../i18n'
@@ -11,14 +11,14 @@ import type { VoicePhase } from './useVoiceDictation'
 
 const SHORTCUT = comboParts('mod+shift+u', isMac).join(isMac ? '' : '+')
 
-/** Bars are 2px wide every 4px, 24px high, as in the iOS waveform. */
-const STEP = 4
-const BAR = 2
-const HEIGHT = 24
+/** Give the waveform a full-width line in the input card. */
+const STEP = 7
+const BAR = 3
+const HEIGHT = 56
 
 const ROUND =
   'flex size-[30px] shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-40'
-const GREY = `${ROUND} bg-surface-sunken text-main enabled:hover:bg-state-hover`
+const GREY = 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-secondary enabled:hover:bg-state-hover disabled:opacity-40'
 
 /**
  * The live microphone level, newest at the right; the part not yet recorded is a
@@ -43,7 +43,7 @@ function Waveform({ levels }: { levels: number[] }) {
   const bars = waveformBars(levels, width / STEP)
 
   return (
-    <div ref={box} className="h-6 min-w-0 flex-1" aria-hidden>
+    <div ref={box} className="chat-dictation-wave h-14 min-w-0 flex-1" aria-hidden>
       <svg width={width} height={HEIGHT} className="block">
         {bars.map((level, index) => {
           const height = Math.max(BAR, (level ?? 0) * HEIGHT)
@@ -105,7 +105,7 @@ export function DictationBar({
 
   return (
     <div
-      className="flex h-[38px] min-w-0 flex-1 items-center gap-2.5"
+      className="chat-dictation flex min-h-[70px] min-w-0 flex-1 flex-wrap items-center gap-2.5"
       role="group"
       aria-label={recording ? t('Recording voice input') : t('Transcribing…')}
       onKeyDown={(event) => {
@@ -123,22 +123,22 @@ export function DictationBar({
         type="button"
         ref={discard}
         onClick={onCancel}
-        className={GREY}
+        className={`${GREY} order-3`}
         title={t('Discard recording')}
         aria-label={t('Discard recording')}
       >
-        <X className="size-4" strokeWidth={2.5} />
+        {t('Cancel')} <kbd className="text-tertiary">Esc</kbd>
       </button>
       {recording ? (
         <>
           <Waveform levels={levels} />
-          <span className="shrink-0 text-[13px] tabular-nums text-tertiary">
+          <span className="order-1 shrink-0 text-[13px] tabular-nums text-tertiary">
             {formatElapsed(elapsedMs)}
           </span>
         </>
       ) : (
         <span
-          className="flex min-w-0 flex-1 items-center gap-2 text-[13px] text-tertiary"
+          className="order-1 flex min-w-0 flex-1 items-center gap-2 text-[13px] text-tertiary"
           role="status"
         >
           <Loader2 className="size-4 shrink-0 animate-spin" />
@@ -150,17 +150,17 @@ export function DictationBar({
         type="button"
         onClick={onStop}
         disabled={!recording}
-        className={GREY}
+        className={`${GREY} order-2`}
         title={`${t('Stop and insert text')} (${SHORTCUT})`}
         aria-label={t('Stop and insert text')}
       >
-        <Square className="size-3.5" fill="currentColor" />
+        {t('Done')} <kbd className="text-tertiary">{SHORTCUT}</kbd>
       </button>
       <button
         type="button"
         onClick={onSend}
         disabled={!recording}
-        className={clsx(ROUND, 'bg-action-primary text-inverse enabled:hover:opacity-90')}
+        className={clsx(ROUND, 'bc-send order-4 rounded-[10px] enabled:hover:opacity-90')}
         title={t('Stop and send')}
         aria-label={t('Stop and send')}
       >

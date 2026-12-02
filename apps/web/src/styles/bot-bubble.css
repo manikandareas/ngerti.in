@@ -1,0 +1,439 @@
+/* Redesigned chat bubbles: grouped runs, the sender's color, time inside the bubble. */
+
+.cb {
+  /* Default theme is dark. */
+  --cb-neutral: color-mix(in oklab, white 9%, rgb(var(--color-surface-sheet)));
+  --cb-name: rgb(var(--cb-tint));
+  --cb-bar: rgb(var(--cb-tint));
+}
+
+/* The name is darkened to read on a light bubble; a bar keeps more of the color. */
+html.light .cb {
+  --cb-neutral: color-mix(in oklab, black 5%, rgb(var(--color-surface-sheet)));
+  --cb-name: color-mix(in oklab, rgb(var(--cb-tint)), black 58%);
+  --cb-bar: color-mix(in oklab, rgb(var(--cb-tint)), black 28%);
+}
+
+/* Bots and people share one fill; how a Bot shows its color is the variant (`data-bubble` above). */
+.cb-in {
+  --cb-fill: var(--cb-neutral);
+}
+/* Accent: a straight bar of the Bot's color inside the bubble's leading edge, clear of its corners. */
+[data-bubble='accent'] .cb-in.cb-bot .cb-bubble {
+  padding-left: 1.2rem;
+}
+[data-bubble='accent'] .cb-in.cb-bot .cb-bubble::after {
+  content: '';
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 8px;
+  width: 3px;
+  border-radius: 9999px;
+  background: var(--cb-bar);
+}
+/* Outline: no fill, a hairline in the Bot's color; a tail cannot carry a stroke, so it goes. */
+[data-bubble='outline'] .cb-in.cb-bot {
+  --cb-fill: transparent;
+}
+[data-bubble='outline'] .cb-in.cb-bot .cb-bubble {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--cb-bar) 60%, transparent);
+}
+[data-bubble='outline'] .cb-in.cb-bot .cb-tail {
+  display: none;
+}
+[data-bubble='outline'] .cb-in.cb-bot .cb-bubble.cb-has-tail {
+  border-bottom-left-radius: 6px;
+}
+
+/* The viewer's own bubble keeps today's color (.chat-bubble-mine); its tail matches it. */
+.cb-out {
+  --cb-fill: rgba(var(--color-text-primary), 0.21);
+}
+
+.cb-bubble {
+  position: relative;
+  background: var(--cb-fill);
+  border-radius: 18px;
+}
+
+/* A run reads as one block: the corners where its bubbles meet are tight. */
+.cb-in .cb-bubble[data-pos='first'] {
+  border-bottom-left-radius: 6px;
+}
+.cb-in .cb-bubble[data-pos='middle'] {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+.cb-in .cb-bubble[data-pos='last'] {
+  border-top-left-radius: 6px;
+}
+.cb-out .cb-bubble[data-pos='first'] {
+  border-bottom-right-radius: 6px;
+}
+.cb-out .cb-bubble[data-pos='middle'] {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+.cb-out .cb-bubble[data-pos='last'] {
+  border-top-right-radius: 6px;
+}
+/* The last bubble's tail sits where that corner was. */
+.cb-in .cb-bubble.cb-has-tail {
+  border-bottom-left-radius: 0;
+}
+.cb-out .cb-bubble.cb-has-tail {
+  border-bottom-right-radius: 0;
+}
+.cb-tail {
+  position: absolute;
+  bottom: 0;
+  fill: var(--cb-fill);
+}
+.cb-in .cb-tail {
+  left: -8px;
+}
+/* Edge to edge, no overlap: the own fill is translucent, so an overlap would show as a line. */
+.cb-out .cb-tail {
+  right: -9px;
+  transform: scaleX(-1);
+}
+
+.cb-name {
+  color: var(--cb-name);
+}
+
+/* Chat text is denser than a document: tight lines, no paragraph gaps at the edges. */
+.cb-text :is(p, li) {
+  line-height: 1.45;
+}
+.cb-text p {
+  margin-block: 0.35em;
+}
+.cb-text :is(ul, ol) {
+  margin-block: 0.35em;
+}
+/* Room on the last line for the time, which sits in the bubble's corner. */
+.cb-text :is(p, li):last-child::after {
+  content: '';
+  display: inline-block;
+  width: var(--cb-time-room, 3.6rem);
+}
+
+/* Arrival: grows out of its tail corner. */
+@keyframes cb-in {
+  from {
+    transform: scale(0.6) translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.cb-fresh {
+  animation: cb-in 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.cb-in .cb-fresh {
+  transform-origin: bottom left;
+}
+.cb-out .cb-fresh {
+  transform-origin: bottom right;
+}
+
+@keyframes cb-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+.cb-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--cb-name);
+  animation: cb-dot 1.2s ease-in-out infinite;
+}
+.cb-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.cb-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cb-fresh,
+  .cb-dot {
+    animation: none;
+  }
+}
+
+/* Reply quote: one line, the quoted author's color on a thin bar and the name. */
+.cb-quote {
+  --cq-name: rgb(var(--cb-tint));
+  --cq-bar: var(--cq-name);
+  box-shadow: inset 2px 0 0 var(--cq-bar);
+}
+/* The name is darkened to read on a light bubble; the bar keeps more of the color. */
+html.light .cb-quote {
+  --cq-name: color-mix(in oklab, rgb(var(--cb-tint)), black 58%);
+  --cq-bar: color-mix(in oklab, rgb(var(--cb-tint)), black 28%);
+}
+.cb-quote:enabled:hover {
+  background: color-mix(in oklab, var(--cq-name) 12%, transparent);
+}
+.cb-quote-name {
+  color: var(--cq-name);
+}
+
+/* Markdown in a bubble: compact, and every surface a wash of the text color, so it sits on any tint. */
+.cb-text .message-response {
+  --cb-wash: color-mix(in oklab, currentColor 7%, transparent);
+  --cb-rule: color-mix(in oklab, currentColor 16%, transparent);
+}
+/* One rhythm between blocks; Streamdown's own spacing is for a document. */
+.cb-text .message-response > div > * {
+  margin-block: 0.5em 0;
+}
+.cb-text .message-response > div > :first-child {
+  margin-top: 0;
+}
+.cb-text .message-response :is(h1, h2, h3) {
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+.cb-text .message-response :is(h1, h2, h3) + * {
+  margin-top: 0.2em;
+}
+/* A table, code block or quote at the end leaves no line for the time: give it its own. */
+.cb-bubble:has(.message-response > div > :is(div, blockquote, h1, h2, h3, hr):last-child) .cb-text {
+  padding-bottom: 1.1rem;
+}
+.cb-text .message-response :is(ul, ol) {
+  padding-left: 1.15rem;
+}
+.cb-text .message-response li + li {
+  margin-top: 0.15em;
+}
+.cb-text .message-response li::marker {
+  color: var(--cb-name);
+  font-weight: 600;
+}
+.cb-text .message-response blockquote {
+  border-left: 3px solid var(--cb-name);
+  border-radius: 2px;
+  padding-left: 0.6rem;
+  color: inherit;
+  opacity: 0.8;
+}
+.cb-text .message-response hr {
+  border-color: var(--cb-rule);
+}
+.cb-text .message-response :not(pre) > code {
+  background: var(--cb-wash);
+}
+.cb-text .message-response table {
+  border-color: var(--cb-rule);
+  background: var(--cb-wash);
+  font-size: 13px;
+}
+.cb-text .message-response :is(th, td) {
+  border-color: var(--cb-rule);
+  padding: 0.25rem 0.6rem;
+}
+.cb-text .message-response tr:last-child > td {
+  border-bottom: 0;
+}
+.cb-text .message-response thead {
+  background: var(--cb-wash);
+}
+.cb-text .message-response [data-streamdown='code-block'] {
+  background: var(--cb-wash);
+  --tw-ring-color: var(--cb-rule);
+}
+.cb-text .message-response [data-streamdown='code-block-header'] {
+  border-color: var(--cb-rule);
+}
+
+/* Service message: the sentence alone, centered between the bubbles; it is today's. */
+/* A long sentence wraps, centered, instead of being cut. */
+.cb-event > div {
+  flex-wrap: wrap;
+  justify-content: center;
+  white-space: normal;
+  text-align: center;
+  font-size: 12px;
+  line-height: 18px;
+  color: rgb(var(--color-text-secondary));
+}
+
+/* ---------- status: a pixel touch ---------- */
+
+/* Stepped corners, as pixel art rounds them. */
+.cb-px-frame {
+  --px-clip: polygon(
+    0 6px,
+    3px 6px,
+    3px 3px,
+    6px 3px,
+    6px 0,
+    calc(100% - 6px) 0,
+    calc(100% - 6px) 3px,
+    calc(100% - 3px) 3px,
+    calc(100% - 3px) 6px,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 3px) calc(100% - 6px),
+    calc(100% - 3px) calc(100% - 3px),
+    calc(100% - 6px) calc(100% - 3px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    6px calc(100% - 3px),
+    3px calc(100% - 3px),
+    3px calc(100% - 6px),
+    0 calc(100% - 6px)
+  );
+  position: relative;
+  background: color-mix(in oklab, var(--px-color, rgb(var(--color-warning))) 55%, transparent);
+  clip-path: var(--px-clip);
+}
+/* The fill sits 2px in, so the frame reads as a 2px pixel border. */
+.cb-px-frame::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  background: color-mix(
+    in oklab,
+    var(--px-color, rgb(var(--color-warning))) 9%,
+    rgb(var(--color-surface-sheet))
+  );
+  clip-path: var(--px-clip);
+}
+.cb-px-frame > * {
+  position: relative;
+}
+.cb-failed-title {
+  color: rgb(var(--color-warning));
+}
+html.light .cb-failed-title {
+  color: color-mix(in oklab, rgb(var(--color-warning)), black 30%);
+}
+.cb-failed-face {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+/* Presence LED: a square pixel with a lit corner. */
+.cb-led {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  background: var(--led);
+  box-shadow: inset 2px 2px 0 color-mix(in oklab, var(--led), white 45%);
+}
+.cb-led-on {
+  --led: rgb(var(--color-success));
+}
+.cb-led-wait {
+  --led: rgb(var(--color-warning));
+}
+/* Cannot run: an unlit, hollow pixel. */
+.cb-led-off {
+  --led: transparent;
+  box-shadow: inset 0 0 0 1.5px rgb(var(--color-error));
+}
+@keyframes cb-led-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+/* Steps, not a fade: the LED blinks like a pixel. */
+.cb-led-blink {
+  animation: cb-led-blink 1s steps(1, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cb-led-blink {
+    animation: none;
+  }
+}
+
+/* Answer buttons under a question: the bubble's own fill, so they read as part of it. */
+.cb-key {
+  background: var(--cb-fill);
+}
+button.cb-key:hover {
+  background: color-mix(in oklab, var(--cb-fill), rgb(var(--color-text-primary)) 8%);
+}
+[data-bubble='outline'] .cb-key {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--cb-bar) 60%, transparent);
+}
+
+/* ---------- chat chrome: a pixel touch ---------- */
+
+/* A tile with stepped corners, as pixel art rounds a square. */
+.cb-px-tile {
+  background: color-mix(in oklab, rgb(var(--color-text-primary)) 9%, transparent);
+  clip-path: polygon(
+    0 4px,
+    2px 4px,
+    2px 2px,
+    4px 2px,
+    4px 0,
+    calc(100% - 4px) 0,
+    calc(100% - 4px) 2px,
+    calc(100% - 2px) 2px,
+    calc(100% - 2px) 4px,
+    100% 4px,
+    100% calc(100% - 4px),
+    calc(100% - 2px) calc(100% - 4px),
+    calc(100% - 2px) calc(100% - 2px),
+    calc(100% - 4px) calc(100% - 2px),
+    calc(100% - 4px) 100%,
+    4px 100%,
+    4px calc(100% - 2px),
+    2px calc(100% - 2px),
+    2px calc(100% - 4px),
+    0 calc(100% - 4px)
+  );
+}
+.cb-px-channel {
+  background: rgb(var(--cb-tint));
+  color: color-mix(in oklab, rgb(var(--cb-tint)), black 55%);
+}
+/* A Bot's runtime on a square badge, cut out of what is behind it. */
+.cb-px-badge {
+  padding: 1.5px;
+  border-radius: 2px;
+  background: rgb(var(--color-surface-sheet));
+  box-shadow: 0 0 0 1.5px rgb(var(--color-surface-sheet));
+}
+/* Three pixels under an intro's title. */
+.cb-px-dots {
+  width: 3px;
+  height: 3px;
+  margin: 2px 0;
+  color: rgb(var(--color-text-tertiary));
+  background: currentColor;
+  box-shadow:
+    -8px 0 0 currentColor,
+    8px 0 0 currentColor;
+}
+/* A checkerboard of the Bot's tint behind its face, fading out downward. */
+.cb-px-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  --cb-check: color-mix(in oklab, rgb(var(--cb-tint)) 30%, transparent);
+  background:
+    conic-gradient(var(--cb-check) 25%, transparent 0 50%, var(--cb-check) 0 75%, transparent 0) 0
+      0 / 12px 12px,
+    color-mix(in oklab, rgb(var(--cb-tint)) 14%, transparent);
+  mask-image: linear-gradient(to bottom, black 30%, transparent);
+}

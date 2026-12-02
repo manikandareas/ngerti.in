@@ -20,8 +20,8 @@ import {
 } from './connectCardModel'
 import { ConnectHeader, ConnectRow } from './ConnectCardRows'
 import { allCredentialAccess, normalizeCredentialOptions } from './credentialAccess'
-import { cardAnswerState } from './replyTarget'
 import { setPersonalOnly } from './personalIdentity'
+import { cardAnswerState } from './replyTarget'
 import { SecretCard } from './SecretCard'
 import { ToolPartView } from './ToolPartView'
 import { isDecisionFailed } from './toolRuns'
@@ -177,7 +177,7 @@ export function ConnectCard({
     <div
       data-tool-call-id={toolCallId}
       data-decision-question={reason || undefined}
-      className="overflow-hidden rounded-xl surface-raised bg-surface-raised"
+      className="chat-ask flex min-w-0 max-w-[34rem] flex-col font-mono"
     >
       <ConnectHeader providers={providers} reason={reason} />
       <ul>

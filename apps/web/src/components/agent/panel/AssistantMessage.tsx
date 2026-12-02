@@ -7,15 +7,15 @@ import { MessageResponse } from '../MessageResponse'
 import { isPlanProposalToolName } from '../planReference'
 
 import { liveActivityIndices } from './activity'
-import { toolAnchorIds } from './chatTarget'
 import { renderCardToolPart } from './cardToolParts'
+import { toolAnchorIds } from './chatTarget'
 import { ConnectCardContext } from './connectCardContext'
+import { DownloadGroups } from './DownloadGroups'
 import { MemoryIngestPartView } from './MemoryIngestPartView'
 import { MemoryProvenancePartView } from './MemoryProvenancePartView'
 import { AssistantMessageActions } from './messageActions'
-import { DownloadGroups } from './DownloadGroups'
 import { withoutQuestionRows } from './openQuestionParts'
-import { CollapsedWorkView, PlanBookkeepingPart, ThinkingPartView } from './partChrome'
+import { AssistantReplyChrome, CollapsedWorkView, PlanBookkeepingPart, ThinkingPartView } from './partChrome'
 import { isHiddenMemoryIngestPart } from './parts'
 import { renderPartRange, renderSelectedParts, withApprovalNotice } from './renderPartRange'
 import { steeringMessage } from './steering'
@@ -36,12 +36,15 @@ import type { Part, TextPart } from './parts'
 import type { RenderPartOptions } from './renderPartRange'
 import type { ActivePlanCanAct } from './toolParts'
 import type { FileTransferGroup } from '../../../types'
+import type { AgentProvider } from '../../../types/runtime'
 import type { ReactNode } from 'react'
 
 // Historical message identity stays stable across the streaming clock tick.
 export const AssistantMessage = memo(
   ({
     message,
+    provider,
+    agentTitle,
     teamId,
     sessionId,
     currentUrl,
@@ -63,6 +66,8 @@ export const AssistantMessage = memo(
     activityHistory = false,
   }: {
     message: Message
+    provider?: AgentProvider
+    agentTitle?: string
     activityHistory?: boolean
     teamId?: string
     sessionId?: string
@@ -252,6 +257,7 @@ export const AssistantMessage = memo(
           key="activity"
           seconds={null}
           label={t('Activity')}
+          steps={displayParts.filter((_, index) => liveHistory.has(index))}
           toolCallIds={toolAnchorIds(displayParts.filter((_, index) => liveHistory.has(index)))}
         >
           {() => renderSelectedParts(displayParts, livePast, renderMessagePart, now)}
@@ -264,6 +270,7 @@ export const AssistantMessage = memo(
           <CollapsedWorkView
             key="fold"
             seconds={workSeconds}
+            steps={displayParts.slice(recallLead, collapseSplit)}
             toolCallIds={toolAnchorIds(displayParts.slice(recallLead, collapseSplit))}
           >
             {() => renderPartRange(displayParts, recallLead, collapseSplit, renderFoldPart, now)}
@@ -286,7 +293,10 @@ export const AssistantMessage = memo(
         )
     body.push(...planIndices.map((i) => renderMessagePart(displayParts[i], i)))
 
-    return (
+    const runtime = message.metadata?.sender.type === 'agent'
+      ? message.metadata.sender.agentRuntime ?? provider
+      : provider
+    const content = (
       <div className="group/message space-y-2">
         {withApprovalNotice(body, orderedParts)}
         {!streaming && (
@@ -310,6 +320,17 @@ export const AssistantMessage = memo(
           />
         )}
       </div>
+    )
+    return (
+      <AssistantReplyChrome
+        agentId={sessionId ?? message.id}
+        provider={runtime}
+        title={agentTitle}
+        streaming={streaming}
+        at={message.createdAt}
+      >
+        {content}
+      </AssistantReplyChrome>
     )
   },
 )

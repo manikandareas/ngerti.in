@@ -1,0 +1,64 @@
+/* Bot composer redesign: a flat input card resting on a setup bar. Hairlines, almost no shadow. */
+
+.bc-shell {
+  /* How far the card overlaps the bar: the bar starts under the card's bottom corners. */
+  --bc-tuck: 18px;
+  container: bc / inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  border: 1px solid rgb(var(--color-line-control));
+  background: color-mix(in oklab, rgb(var(--color-surface-sheet)), black 18%);
+}
+html.light .bc-shell {
+  background: color-mix(in oklab, rgb(var(--color-surface-sheet)), black 4%);
+}
+
+.bc-card {
+  position: relative;
+  z-index: 1;
+  /* Sits on the shell's border: cover it so the card's own hairline is the only edge. */
+  margin: -1px -1px calc(-1 * var(--bc-tuck));
+  border-radius: 22px;
+  border: 1px solid rgb(var(--color-line-control));
+  background: rgb(var(--color-composer-surface));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  transition: border-color 150ms;
+}
+.bc-card:focus-within {
+  border-color: color-mix(
+    in oklab,
+    rgb(var(--color-text-primary)) 22%,
+    rgb(var(--color-line-control))
+  );
+}
+/* Read-only: the card alone, no bar under it. */
+.bc-shell > .bc-card:only-child {
+  margin-bottom: -1px;
+}
+
+.bc-send {
+  background: rgb(var(--color-text-primary));
+  color: rgb(var(--color-composer-surface));
+  transition:
+    background 150ms,
+    color 150ms,
+    transform 120ms;
+}
+.bc-send:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.bc-send:disabled {
+  background: color-mix(in oklab, rgb(var(--color-text-primary)) 10%, transparent);
+  color: rgb(var(--color-text-tertiary));
+}
+
+/* No computer yet: the bar's one call to action, in the accent. */
+.bc-attach {
+  color: rgb(var(--color-text-link));
+}
+.bc-attach:hover {
+  color: rgb(var(--color-text-link));
+  background: color-mix(in oklab, rgb(var(--color-text-link)) 12%, transparent);
+}

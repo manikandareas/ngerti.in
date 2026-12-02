@@ -28,7 +28,6 @@ import { useTransferDownloads } from './useTransferDownloads'
 
 import type { ConversationProps } from './conversationProps'
 import type { Message, Tab } from './model'
-
 function MessageList({
   tab,
   teamId,
@@ -114,6 +113,8 @@ function MessageList({
       )}
       <AssistantMessage
         message={m}
+        provider={tab.agentRuntime}
+        agentTitle={tab.title}
         activityHistory={history}
         teamId={teamId}
         sessionId={tab.sessionId}
@@ -231,6 +232,7 @@ function MessageList({
                   seconds={null}
                   label={t('Activity')}
                   messageIds={activity.before.get(m.id)?.map((entry) => entry.id)}
+                  steps={activity.before.get(m.id)?.flatMap((entry) => entry.parts)}
                   toolCallIds={toolAnchorIds(
                     activity.before.get(m.id)?.flatMap((entry) => entry.parts) ?? [],
                   )}

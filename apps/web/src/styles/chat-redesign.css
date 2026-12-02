@@ -1,0 +1,248 @@
+/* Production chat presentation. All actions and draft/turn state remain in their original controllers. */
+.chat-redesign-post, .cb, .cb-px-stage {
+  --cb-tint: var(--color-avatar-slate);
+}
+.chat-redesign-timeline > .chat-redesign-post[data-run-first='false'] {
+  margin-top: -10px;
+}
+.chat-redesign-post .cb-bubble, .chat-task-user {
+  min-width: 0;
+}
+.chat-redesign-post .cb-text :is(p, li):last-child::after,
+.chat-task-user .cb-text :is(p, li):last-child::after {
+  display: none;
+}
+.cb-clock {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 10.5px;
+  line-height: 14px;
+  color: rgb(var(--color-text-tertiary));
+  font-variant-numeric: tabular-nums;
+}
+.cb-out .cb-clock, .chat-task-user .cb-clock {
+  color: inherit;
+  opacity: .7;
+}
+.chat-redesign-post .cb-has-tail::before,
+.t-panel-slide .cb-has-tail::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 10px;
+  background: var(--cb-fill);
+  clip-path: polygon(100% 0,100% 100%,0 100%,55% 64%,85% 32%);
+}
+.cb-in.chat-redesign-post .cb-has-tail::before,
+.t-panel-slide.cb-in .cb-has-tail::before {
+  left: -8px;
+}
+.cb-out.chat-redesign-post .cb-has-tail::before {
+  right: -8px;
+  transform: scaleX(-1);
+}
+.chat-redesign-post.cb-out {
+  padding-right: 10px;
+  padding-left: 24px;
+}
+.chat-redesign-post.cb-in {
+  padding-right: 24px;
+}
+.chat-reply-quote {
+  --cb-bar: rgb(var(--color-avatar-slate));
+  --cb-name: rgb(var(--color-text-secondary));
+}
+.chat-redesign-profile .cb-px-stage {
+  position: relative;
+  overflow: hidden;
+}
+.chat-redesign-profile .cb-px-stage > * {
+  z-index: 1;
+}
+.chat-redesign-profile button:not([aria-label]) {
+  border-radius: 6px;
+}
+.chat-redesign-timeline .cb-event {
+  align-self: center;
+}
+.chat-ask-title::before {
+  content: '? ';
+  color: rgb(var(--color-success));
+}
+.chat-ask-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.chat-ask-page .chat-ask-options, .chat-ask > .chat-ask-options {
+  padding-left: .875rem;
+}
+.chat-ask .message-response, .chat-ask-page .message-response {
+  font-family: var(--font-sans, sans-serif);
+}
+.chat-ask-options .chat-ask-option, .chat-ask-action {
+  justify-content: flex-start;
+  min-height: 24px;
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: rgb(var(--color-text-secondary));
+  text-align: left;
+  font: inherit;
+  white-space: normal;
+}
+.chat-ask-options .chat-ask-option:hover:not(:disabled),
+.chat-ask-options .chat-ask-option:focus-visible,
+.chat-ask-options .chat-ask-option[aria-checked='true'],
+.chat-ask-action:hover:not(:disabled) {
+  color: rgb(var(--color-text-link));
+  background: transparent;
+}
+.chat-ask-options .chat-ask-option:disabled, .chat-ask-action:disabled {
+  opacity: .5;
+}
+.chat-ask-cursor {
+  width: 12px;
+  flex-shrink: 0;
+  opacity: 0;
+}
+.chat-ask-option:hover .chat-ask-cursor,
+.chat-ask-option:focus-visible .chat-ask-cursor,
+.chat-ask-option[aria-checked='true'] .chat-ask-cursor {
+  opacity: 1;
+}
+.chat-ask-options fieldset:not(:has(.chat-ask-option:hover, .chat-ask-option:focus-visible)) .chat-ask-option:first-child .chat-ask-cursor {
+  opacity: .7;
+  color: rgb(var(--color-text-link));
+}
+.chat-ask-input {
+  border: 0;
+  border-bottom: 1px solid rgb(var(--color-line-control));
+  border-radius: 0;
+}
+.chat-ask-input:focus {
+  border-bottom-color: rgb(var(--color-text-link));
+}
+.bc-container .bc-card {
+  border-radius: 22px;
+}
+.bc-container .bc-shell:has(> .bc-card:only-child) {
+  background: transparent;
+}
+.chat-dictation {
+  position: relative;
+  background: rgb(var(--color-composer-surface));
+}
+.chat-dictation > [aria-hidden='true'] {
+  flex-basis: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-redesign-post, .chat-ask-option {
+  transition: none;
+}
+}
+
+/* The upper card overlaps 18px of the shell; reserve the same amount below it. */
+.bc-container .chat-composer-setup {
+  padding-top: calc(var(--bc-tuck) + 5px);
+}
+.bc-card:has(.chat-voice-overlay) {
+  min-height: 128px;
+}
+.chat-voice-overlay {
+  padding-block: 12px;
+}
+.chat-dictation .chat-dictation-wave {
+  flex: 1 0 100%;
+  order: -1;
+}
+.chat-dictation {
+  justify-content: flex-end;
+}
+.chat-dictation > span {
+  margin-right: auto;
+}
+.tt-queue:only-child {
+  margin-bottom: 0;
+  border-bottom: 1px solid rgb(var(--color-line-control));
+  border-radius: 14px;
+}
+.chat-ask-page .chat-ask-title {
+  margin-top: 4px;
+}
+.chat-ask-option:focus-visible, .chat-ask-action:focus-visible {
+  outline: 2px solid rgb(var(--color-line-focus));
+  outline-offset: 2px;
+}
+.chat-ask-title[data-ask-kind]::after {
+  content: ' (' attr(data-ask-kind) ')';
+  font-weight: 400;
+  color: rgb(var(--color-text-tertiary));
+}
+.chat-ask-cursor::before {
+  content: '❯';
+}
+.chat-ask-pick[data-pick]::before {
+  content: attr(data-pick);
+}
+.chat-ask-number[data-number]::before {
+  content: '(' attr(data-number) ')';
+  color: rgb(var(--color-text-tertiary));
+}
+.chat-setup-action {
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 13px;
+  color: rgb(var(--color-text-secondary));
+}
+.chat-setup-action:hover, .chat-setup-action:focus-visible {
+  background: var(--color-state-hover);
+  color: rgb(var(--color-text-primary));
+}
+.chat-task-user.cb-has-tail::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  right: -8px;
+  width: 8px;
+  height: 10px;
+  background: var(--cb-fill);
+  transform: scaleX(-1);
+  clip-path: polygon(100% 0,100% 100%,0 100%,55% 64%,85% 32%);
+}
+.chat-ask-field::before {
+  content: '❯';
+  color: rgb(var(--color-text-link));
+  font-family: var(--font-mono, monospace);
+}
+.chat-ask-other::before {
+  content: '[o]';
+}
+.chat-ask-send::before {
+  content: '[enter]';
+}
+.chat-ask-options .chat-ask-action {
+  font-size: 12px;
+}
+.chat-profile-tile {
+  display: flex;
+  flex-direction: column;
+  min-height: 52px;
+  height: auto;
+  min-width: 64px;
+  gap: 5px;
+  padding: 8px;
+}
+.chat-ask-page > .message-response {
+  padding-left: .875rem;
+}
+.tt-px[data-kind='wait'] {
+  --c: rgb(var(--color-warning));
+}

@@ -18,6 +18,7 @@ type Props = {
 export function ConversationPlaceholder({ unavailable, onNewChat }: Props) {
   if (unavailable) {
     return (
+      <div className="flex flex-1 items-center justify-center px-6"><div className="cb-px-tile p-6">
       <EmptyState
         icon={MessageSquareOff}
         title={t('You can’t open this chat')}
@@ -26,6 +27,7 @@ export function ConversationPlaceholder({ unavailable, onNewChat }: Props) {
         )}
         primaryAction={{ label: t('New task'), icon: SquarePen, onClick: onNewChat }}
       />
+      </div></div>
     )
   }
 

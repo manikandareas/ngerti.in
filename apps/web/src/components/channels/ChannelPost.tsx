@@ -2,7 +2,9 @@ import clsx from 'clsx'
 import { Inbox } from 'lucide-react'
 
 import { t } from '../../i18n'
+import { useAgentAvatarBackground } from '../../lib/agentAvatarChoices'
 import { trustedAvatarURL } from '../../lib/avatarUrl'
+import { BOT_AVATAR_BACKGROUNDS } from '../../lib/botAvatarBackgrounds'
 import { AgentAvatar } from '../agent/AgentAvatar'
 import { MessageResponse } from '../agent/MessageResponse'
 import { linkMentions } from '../agent/panel/messageMentionText'
@@ -11,14 +13,14 @@ import { ReplyQuote } from '../agent/panel/ReplyQuote'
 import { Avatar } from '../Avatar'
 
 import { ChannelFiles } from './ChannelFiles'
-import { isChannelRecord, speaksInChannel } from './channelSpeakers'
 import { textOf } from './channelReply'
+import { isChannelRecord, speaksInChannel } from './channelSpeakers'
 import { exactTime } from './chatTime'
 import { channelFiles } from './postFiles'
 import { ReplyButton } from './ReplyButton'
 
-import type { AgentPersistedMessage } from '../../api'
-import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
+import type { AgentPersistedMessage, ChannelAgent } from '../../api'
+import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 
 export type Links = {
   renderLink: (href: string, children: ReactNode) => ReactNode
@@ -33,8 +35,10 @@ export type Links = {
  */
 export function ChannelMessage({
   message,
+  agent,
   at,
   first,
+  last = true,
   fresh,
   ownAgent,
   viewerId,
@@ -46,9 +50,11 @@ export function ChannelMessage({
   answeredInInbox,
 }: {
   message: AgentPersistedMessage
+  agent?: ChannelAgent
   /** When it was posted: the exact time shows on hover. */
   at: number
   first: boolean
+  last?: boolean
   /** Arrived while the channel was open: it springs in. */
   fresh: boolean
   /** The viewer's own agent: its face and name open its session. */
@@ -68,6 +74,12 @@ export function ChannelMessage({
   const metadata = parseMessageMetadata(message.metadata)
   const text = textOf(message)
   const posted = channelFiles(message)
+  const seenBackground = useAgentAvatarBackground(metadata?.sourceSessionId ?? metadata?.sender.id ?? '')
+  const background = seenBackground === undefined ? agent?.avatarBackground : seenBackground
+  const tint = background && background !== 'none' && (BOT_AVATAR_BACKGROUNDS as readonly string[]).includes(background) ? background : 'slate'
+  const color = { '--cb-tint': `var(--color-avatar-${tint})` } as CSSProperties
+  const position = first ? (last ? undefined : 'first') : last ? 'last' : 'middle'
+  const clock = at ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : undefined
 
   // What Ngertiin records in the chat (an answer, a new owner): a muted line, never a person's post.
   if (metadata && isChannelRecord(metadata.sender) && text) return <DecisionRecord text={text} />
@@ -114,6 +126,23 @@ export function ChannelMessage({
       {t('Answered in Inbox')}
     </span>
   )
+  const name = first && (
+          <div className="cb-name flex max-w-full items-center gap-2 text-[12.5px] leading-5">
+            {open ? (
+              <button
+                type="button"
+                title={t('Open session')}
+                onClick={open}
+                className="truncate font-semibold hover:underline"
+              >
+                {sender.displayName}
+              </button>
+            ) : (
+              <span className="truncate font-semibold">{sender.displayName}</span>
+            )}
+          </div>
+        )
+  const time = (clock || answered) && <span className="cb-clock">{answered}{clock}</span>
   const post = {
     'data-post-id': message.id,
     title: exactTime(at),
@@ -126,49 +155,43 @@ export function ChannelMessage({
 
   if (mine)
     return (
-      <div className="group/post flex w-full items-start justify-end gap-2.5">
+      <div className="cb cb-out chat-redesign-post group/post flex w-full items-end justify-end gap-1" data-run-first={first} style={color}>
         {onReply && <ReplyButton onReply={onReply} />}
         <div {...post} className="flex min-w-0 max-w-[85%] flex-col items-end gap-1 rounded-2xl">
           {!text && quote}
           {files}
           {text && (
             <div
+              data-pos={position}
               className={clsx(
-                'user-message-bubble chat-bubble-mine max-w-full rounded-2xl rounded-tr-md px-3.5 py-2 break-words',
+                'cb-bubble user-message-bubble chat-bubble-mine max-w-full px-3 py-1.5 break-words',
+                last && 'cb-has-tail',
                 fresh && 't-bubble-in-mine',
               )}
             >
               {quote}
-              {body}
+              <div className="cb-text">{body}</div>
+              {time}
             </div>
           )}
-          {answered}
+          {!text && answered}
         </div>
-        <div className="w-7 shrink-0">
-          {first && (
-            <Avatar
-              src={trustedAvatarURL(sender.avatarURL)}
-              name={sender.displayName}
-              size={28}
-              className="rounded-full ring-1 ring-black/5 dark:ring-white/10"
-            />
-          )}
-        </div>
+
       </div>
     )
 
   return (
-    <div className="group/post flex w-full items-start gap-2.5">
+    <div className={clsx("cb cb-in chat-redesign-post group/post flex w-full items-end gap-2", agentId && "cb-bot")} data-run-first={first} style={color}>
       <div className="w-7 shrink-0">
-        {first &&
+        {last &&
           (agentId ? (
             // Your own agent's face and name open its session.
             open ? (
               <button type="button" tabIndex={-1} onClick={open} className="rounded-full">
-                <AgentAvatar agentId={agentId} provider={sender.agentRuntime} size={28} />
+                <AgentAvatar agentId={agentId} avatar={agent?.avatar} avatarBackground={agent?.avatarBackground} provider={sender.agentRuntime ?? agent?.provider} size={28} />
               </button>
             ) : (
-              <AgentAvatar agentId={agentId} provider={sender.agentRuntime} size={28} />
+              <AgentAvatar agentId={agentId} avatar={agent?.avatar} avatarBackground={agent?.avatarBackground} provider={sender.agentRuntime ?? agent?.provider} size={28} />
             )
           ) : (
             <Avatar
@@ -180,39 +203,26 @@ export function ChannelMessage({
           ))}
       </div>
       <div {...post} className="flex min-w-0 max-w-[85%] flex-col items-start gap-1 rounded-2xl">
-        {first && (
-          <div className="flex max-w-full items-center gap-2 px-1 text-xs leading-4">
-            {open ? (
-              <button
-                type="button"
-                title={t('Open session')}
-                onClick={open}
-                className="truncate font-medium text-secondary hover:underline"
-              >
-                {sender.displayName}
-              </button>
-            ) : (
-              <span className="truncate font-medium text-secondary">{sender.displayName}</span>
-            )}
-          </div>
-        )}
+        {!text && name}
         {!text && quote}
         {files}
         {text && (
           <div
+            data-pos={position}
             className={clsx(
-              'max-w-full rounded-2xl rounded-tl-md px-3.5 py-2 break-words',
-              // An agent's bubble is filled; another person's is outlined, so a group chat tells them apart.
-              agentId ? 'bg-state-selected' : 'border border-line-control',
+              'cb-bubble max-w-full px-3 py-1.5 break-words',
+              last && 'cb-has-tail',
               fresh && 't-bubble-in',
             )}
           >
+            {name}
             {quote}
-            {body}
+            <div className="cb-text">{body}</div>
+            {time}
           </div>
         )}
         {shown({ ...posted, uploads: [] })}
-        {answered}
+        {!text && answered}
       </div>
       {onReply && <ReplyButton onReply={onReply} />}
     </div>

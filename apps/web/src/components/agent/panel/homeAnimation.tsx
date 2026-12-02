@@ -4,6 +4,8 @@ import { ChevronRight } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 
 import { t } from '../../../i18n'
+import { PX_SPARK } from '../../ui/chatGlyphs'
+import { PixelIcon } from '../../ui/PixelIcon'
 
 import { PRESETS } from './stall'
 import { getAgentLocale } from './textUtils'
@@ -43,7 +45,7 @@ export function AgentHomeAnimation({ title = t('What should we work on?') }: { t
   const easeOut = [0.22, 1, 0.36, 1] as const
 
   return (
-    <div className="mb-5 flex flex-col items-start gap-y-4">
+    <div className="mb-5 flex flex-col items-center gap-y-3 text-center">
       <motion.div
         initial={
           shouldReduceMotion
@@ -63,10 +65,10 @@ export function AgentHomeAnimation({ title = t('What should we work on?') }: { t
         }
         className="origin-center"
       >
-        <SparkleIcon className="size-9" />
+        <span className="text-link"><PixelIcon rows={PX_SPARK} size={3} /></span>
       </motion.div>
 
-      <span className="text-lg font-semibold leading-snug text-main" aria-label={title}>
+      <span className="text-[22px] font-semibold leading-snug text-main" aria-label={title}>
         {segments.map((segment, index) => (
           <motion.span
             key={`${String(index)}-${segment}`}

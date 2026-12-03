@@ -1,0 +1,29 @@
+{
+  "status": "failed",
+  "startedAt": "2026-12-02T21:14:29.262Z",
+  "updatedAt": "2026-12-02T21:30:27.317Z",
+  "targetMs": 28800000,
+  "intervalMs": 60000,
+  "processSamples": [
+    {
+      "at": "2026-12-02T21:14:42.576Z",
+      "hostRssKiB": 40128,
+      "newWebContentProcesses": [
+        {
+          "pid": 20100,
+          "rssKiB": 107216
+        }
+      ],
+      "ui": {
+        "detailReads": 1,
+        "probes": 0,
+        "queries": 1,
+        "threadQueries": 1,
+        "inactiveThreadQueries": 0,
+        "nodes": 490,
+        "posts": 8
+      }
+    }
+  ],
+  "error": "Native benchmark sampling stalled; window may be occluded or suspended"
+}

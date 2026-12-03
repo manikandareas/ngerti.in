@@ -103,26 +103,41 @@ export function persistWorkspaceStore(
   write: (bySession: PersistedWorkspaceBySession) => void = writePersistedWorkspaceBySession,
 ): () => void {
   let lastBuckets: WorkspaceState['buckets'] | null = null
-  let written: Record<string, string> = {}
+  const written: Record<string, string> = {}
   const sync = () => {
     const { buckets } = store.getState()
 
     if (buckets === lastBuckets) return
+    const previous = lastBuckets
     lastBuckets = buckets
-    const mine = serializeWorkspaceBuckets(buckets)
-    const encoded = Object.fromEntries(
-      Object.entries(mine).map(([key, value]) => [key, JSON.stringify(value)]),
-    )
-    const changed = Object.keys(encoded).filter((key) => written[key] !== encoded[key])
-    const dropped = Object.keys(written).filter((key) => !(key in encoded))
+    const changed: PersistedWorkspaceBySession = {}
+    const dropped = Object.keys(written).filter((key) => !(key in buckets))
 
-    written = encoded
-    if (changed.length === 0 && dropped.length === 0) return
+    for (const [key, bucket] of Object.entries(buckets)) {
+      const before = previous?.[key]
+
+      // Opening/closing the dock or mounting a tab is runtime-only.
+      if (before?.tabs === bucket.tabs && before.activeTabId === bucket.activeTabId) continue
+      const snapshot = serializeWorkspace(bucket.tabs, bucket.activeTabId)
+
+      if (!snapshot) {
+        if (key in written) dropped.push(key)
+        continue
+      }
+      const encoded = JSON.stringify(snapshot)
+
+      if (written[key] === encoded) continue
+      written[key] = encoded
+      changed[key] = snapshot
+    }
+
+    if (Object.keys(changed).length === 0 && dropped.length === 0) return
+    for (const key of dropped) delete written[key]
     const next = Object.fromEntries(
       Object.entries(read()).filter(([key]) => !dropped.includes(key)),
     )
 
-    for (const key of changed) next[key] = mine[key]
+    Object.assign(next, changed)
     write(next)
   }
 

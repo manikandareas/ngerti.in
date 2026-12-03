@@ -2,7 +2,6 @@ import { clsx } from 'clsx'
 import { ChevronDown, ChevronRight, History, Star } from 'lucide-react'
 
 import { t } from '../../i18n'
-import { newTabOptionDomId } from '../../lib/launcherMatch'
 
 import type { Item } from '../../components/sidebar/types'
 import type { NewTabOption } from '../../lib/launcherMatch'
@@ -20,12 +19,14 @@ export function LauncherIcon({ item }: { item: Item }) {
 
 export function NewTabOptionRow({
   option,
+  id,
   index,
   active,
   onHover,
   onRemoveFavorite,
 }: {
   option: NewTabOption
+  id: string
   index: number
   active: boolean
   onHover: (index: number) => void
@@ -35,11 +36,11 @@ export function NewTabOptionRow({
 
   return (
     <div
-      id={newTabOptionDomId(index)}
+      id={id}
       role="option"
       aria-selected={active}
       data-active={active ? '' : undefined}
-      onMouseMove={() => onHover(index)}
+      onMouseEnter={() => onHover(index)}
       className={clsx(
         'group flex min-w-0 items-center rounded-md transition-colors',
         active && 'bg-state-selected',
@@ -64,7 +65,7 @@ export function NewTabOptionRow({
           type="button"
           tabIndex={-1}
           onClick={() => onRemoveFavorite(item)}
-          className="mr-1 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-warning/80 opacity-0 transition-all hover:bg-state-hover hover:text-warning group-hover:opacity-100"
+          className="mr-1 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-warning/80 opacity-0 transition-opacity hover:bg-state-hover hover:text-warning group-hover:opacity-100"
           title={t('Remove {title} from Favorites', { title: option.label })}
           aria-label={t('Remove {title} from Favorites', { title: option.label })}
         >

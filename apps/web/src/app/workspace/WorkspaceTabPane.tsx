@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Fragment, memo, useCallback } from 'react'
+import { Fragment, memo, useCallback, useMemo } from 'react'
 
 import { KubeContextProvider } from '../../hooks/KubeContextProvider'
 import { WorkspaceTabContext } from '../../hooks/useWorkspaceTab'
@@ -126,14 +126,26 @@ export const WorkspaceTabPane = memo(
       enterCluster,
     })
     const { setPageMeta, pageMetaContext, rowLinkValue, workspaceTabContextValue } = useTabPageMeta(
-      { tabId, userId: user.id, tab, active, pageHref, updateTab, copyLink, openInChat },
+      {
+        tabId,
+        userId: user.id,
+        tab,
+        active: active && dockVisible,
+        pageHref,
+        updateTab,
+        copyLink,
+        openInChat,
+      },
+    )
+
+    const tabContext = useMemo(
+      () => ({ ...workspaceTabContextValue, conversationId, fileSource: tab.fileSource }),
+      [workspaceTabContextValue, conversationId, tab.fileSource],
     )
 
     return (
       <WorkspaceRowLinkProvider value={rowLinkValue}>
-        <WorkspaceTabContext.Provider
-          value={{ ...workspaceTabContextValue, conversationId, fileSource: tab.fileSource }}
-        >
+        <WorkspaceTabContext.Provider value={tabContext}>
           <div className={layout.className} style={layout.style}>
             {mounted && (
               <div className="flex-1 min-h-0 flex">

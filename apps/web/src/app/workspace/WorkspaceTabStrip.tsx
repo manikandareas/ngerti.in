@@ -1,5 +1,5 @@
 import { ArrowLeft, Maximize2, Minimize2 } from 'lucide-react'
-import { Profiler } from 'react'
+import { memo, Profiler } from 'react'
 
 import { WorkspaceTabs } from '../../app/workspace/tabs/WorkspaceTabs'
 import { IconButton } from '../../components/ui/icon-button'
@@ -11,7 +11,13 @@ import { useWorkspacePane } from './WorkspacePaneContext'
 
 import type { WorkspaceController } from './useWorkspaceController'
 
-export function WorkspaceTabStrip({ ws, userId }: { ws: WorkspaceController; userId: string }) {
+export const WorkspaceTabStrip = memo(function WorkspaceTabStrip({
+  ws,
+  userId,
+}: {
+  ws: WorkspaceController
+  userId: string
+}) {
   const pane = useWorkspacePane()
   const {
     databaseConnectionsByTeam,
@@ -88,4 +94,4 @@ export function WorkspaceTabStrip({ ws, userId }: { ws: WorkspaceController; use
       />
     </Profiler>
   )
-}
+})

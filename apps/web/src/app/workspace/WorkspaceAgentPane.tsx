@@ -130,8 +130,7 @@ export function WorkspaceAgentPane({
   return (
     <main
       data-workspace-focus-surface="session"
-      // An expanded dock shrinks this column to zero width rather than removing
-      // it, so the dock's width transition slides over it.
+      // An expanded dock keeps the conversation mounted, but takes its space.
       inert={workspaceExpanded || !foreground}
       className={clsx(
         'relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden workspace-content-surface',
@@ -249,7 +248,7 @@ export function WorkspaceAgentPane({
               isTeamAdmin={currentTeam?.role === 'ADMINISTRATOR'}
               runtimeKubeContextRef={runtimeKubeContextRef}
               unbound={unbound}
-              autoFocusComposer={paneInFront && !dockOpen}
+              autoFocusComposer={!selectedSessionId && paneInFront && !dockOpen}
               // A pane in the background that opens a chat must not take the keyboard.
               focusComposerOnOpen={paneInFront}
               newChatRequest={ws.newChatRequest}

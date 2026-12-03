@@ -1,6 +1,6 @@
 import { clsx } from 'clsx'
 import { PanelRight } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { t } from '../../i18n'
 import { comboText } from '../../lib/platform'
@@ -11,6 +11,7 @@ import { WorkspaceMainPane } from './WorkspaceMainPane'
 import { useWorkspacePane } from './WorkspacePaneContext'
 import { WorkspaceTabStrip } from './WorkspaceTabStrip'
 
+import type { PointerEvent } from 'react'
 import type { WorkspaceController } from './useWorkspaceController'
 import type { UserInfo } from '../../types'
 
@@ -31,41 +32,67 @@ export function WorkspaceDockPanels({ ws, user }: { ws: WorkspaceController; use
     return Number.isFinite(stored) && stored > 0 ? Math.min(60, Math.max(24, stored)) : 42
   })
   const [dragging, setDragging] = useState(false)
-  // Expanded as of the last finished width transition. While the dock animates
-  // back from full width its content follows the aside's width; snapping it to
-  // the docked width at once left a blank band beside it until the aside caught up.
-  const [settledExpanded, setSettledExpanded] = useState(workspaceDockExpanded)
-  const contentFollowsAside = dockOpen && (workspaceDockExpanded || settledExpanded)
+  const resize = useRef<{
+    pointer: number
+    right: number
+    width: number
+    next: number
+    frame: number
+  } | null>(null)
+
+  const startResize = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || resize.current) return
+    const bounds = dockRef.current?.parentElement?.getBoundingClientRect()
+
+    if (!bounds?.width) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    resize.current = {
+      pointer: event.pointerId,
+      right: bounds.right,
+      width: bounds.width,
+      next: widthVw,
+      frame: 0,
+    }
+    setDragging(true)
+  }
+  const moveResize = (event: PointerEvent<HTMLDivElement>) => {
+    const drag = resize.current
+
+    if (!drag || drag.pointer !== event.pointerId) return
+    drag.next = Math.min(60, Math.max(24, ((drag.right - event.clientX) / drag.width) * 100))
+    if (drag.frame) return
+    drag.frame = requestAnimationFrame(() => {
+      drag.frame = 0
+      setWidthVw(drag.next)
+    })
+  }
+  const finishResize = (event: PointerEvent<HTMLDivElement>) => {
+    const drag = resize.current
+
+    if (!drag || drag.pointer !== event.pointerId) return
+    if (drag.frame) cancelAnimationFrame(drag.frame)
+    resize.current = null
+    setWidthVw(drag.next)
+    setDragging(false)
+  }
 
   useEffect(() => {
-    if (!dragging) return
-    const move = (event: MouseEvent) => {
-      const bounds = dockRef.current?.parentElement?.getBoundingClientRect()
+    if (dockOpen && !workspaceDockExpanded) return
+    if (resize.current?.frame) cancelAnimationFrame(resize.current.frame)
+    resize.current = null
+    setDragging(false)
+  }, [dockOpen, workspaceDockExpanded])
+  useEffect(
+    () => () => {
+      if (resize.current?.frame) cancelAnimationFrame(resize.current.frame)
+    },
+    [],
+  )
 
-      if (!bounds?.width) return
-      const next = ((bounds.right - event.clientX) / bounds.width) * 100
-
-      setWidthVw(Math.min(60, Math.max(24, next)))
-    }
-    const up = () => setDragging(false)
-
-    document.addEventListener('mousemove', move)
-    document.addEventListener('mouseup', up)
-
-    return () => {
-      document.removeEventListener('mousemove', move)
-      document.removeEventListener('mouseup', up)
-    }
-  }, [dragging])
-
-  useEffect(() => localStorage.setItem('ngertiin.workspaceDockWidthVw', String(widthVw)), [widthVw])
-  // The chat column beside the dock lays out at its settled width from this.
-  useLayoutEffect(() => {
-    dockRef.current?.parentElement?.style.setProperty(
-      '--workspace-dock-width',
-      `${String(widthVw)}cqw`,
-    )
-  }, [widthVw, scope?.teamId])
+  useEffect(() => {
+    if (!dragging) localStorage.setItem('ngertiin.workspaceDockWidthVw', String(widthVw))
+  }, [dragging, widthVw])
 
   usePageWindow(stableOpenNgertiinLinkFromChat, dockOpen, setWorkspaceDockExpanded)
 
@@ -91,6 +118,8 @@ export function WorkspaceDockPanels({ ws, user }: { ws: WorkspaceController; use
         return
       }
       if (action === 'toggle-dock') {
+        // Focus the still-visible chat before the closing dock becomes inert.
+        if (dockOpen) moveFocusWithDock(dockRef.current, false)
         workspaceActions.toggleDock()
         window.requestAnimationFrame(() => moveFocusWithDock(dockRef.current, !dockOpen))
 
@@ -107,34 +136,36 @@ export function WorkspaceDockPanels({ ws, user }: { ws: WorkspaceController; use
     })
   }, [dockKeysLive, dockOpen, workspaceActions, setWorkspaceDockExpanded, ws.chatShortcutsLive])
 
-  // The dock column is a sheet; its margins come off the width it is given. Beside the
-  // session it shares the gap (half an inset); expanded, it has the desk to itself.
-  const contentWidth = contentFollowsAside ? '100%' : `${String(widthVw)}cqw`
-  const insets = workspaceDockExpanded ? 2 : 1.5
-  const dockWidth = dockOpen ? (workspaceDockExpanded ? '100%' : `${String(widthVw)}cqw`) : 0
+  // Reserve the final space once. The dock fades independently of the chat's
+  // layout, so neither the transcript nor a page is resized on every frame.
+  const dockWidth = workspaceDockExpanded ? '100%' : `${String(widthVw)}cqw`
 
   return (
     <>
+      {scope?.teamId && (
+        <div aria-hidden className="shrink-0" style={{ width: dockOpen ? dockWidth : 0 }} />
+      )}
       {scope?.teamId && (
         <aside
           data-workspace-focus-surface="tab"
           data-dock-open={dockOpen}
           ref={dockRef}
-          onTransitionEnd={(event) => {
-            if (event.target === event.currentTarget && event.propertyName === 'width') {
-              setSettledExpanded(workspaceDockExpanded)
-            }
-          }}
+          inert={!dockOpen}
           style={{ width: dockWidth }}
           className={clsx(
-            'relative flex min-h-0 flex-shrink-0 flex-col overflow-hidden',
-            !dragging && 'transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+            'absolute inset-y-0 right-0 z-10 flex min-h-0 flex-col overflow-hidden',
+            'transition-opacity duration-150 ease-out motion-reduce:transition-none',
+            !dockOpen && 'pointer-events-none opacity-0',
           )}
         >
           {dockOpen && !workspaceDockExpanded && (
             <div
-              onMouseDown={() => setDragging(true)}
-              className="group absolute bottom-0 left-0 top-0 z-20 w-2 cursor-col-resize"
+              onPointerDown={startResize}
+              onPointerMove={moveResize}
+              onPointerUp={finishResize}
+              onPointerCancel={finishResize}
+              onLostPointerCapture={finishResize}
+              className="group absolute bottom-0 left-0 top-0 z-20 w-2 cursor-col-resize touch-none select-none"
             >
               <div
                 className={clsx(
@@ -145,7 +176,6 @@ export function WorkspaceDockPanels({ ws, user }: { ws: WorkspaceController; use
             </div>
           )}
           <div
-            style={{ width: `calc(${contentWidth} - ${String(insets)} * var(--sheet-inset))` }}
             className={clsx(
               'workspace-content-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
               !workspaceDockExpanded && 'workspace-content-surface--trailing',

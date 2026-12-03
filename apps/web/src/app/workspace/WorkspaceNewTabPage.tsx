@@ -1,5 +1,5 @@
 import { Plus, Search } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { api } from '../../api'
 import { PageMeta } from '../../app/pageMeta'
@@ -61,6 +61,8 @@ export function WorkspaceNewTabPage({
   const [activeIndex, setActiveIndex] = useState(0)
   const [now] = useState(() => Date.now())
   const searchRef = useRef<HTMLInputElement>(null)
+  const listId = useId()
+  const scrollSelection = useRef(false)
   const { conversationId } = useWorkspaceTab()
   const history = useDockHistory(userId, teamId)
   const desktopItems = useSessionDesktopItems(teamId, conversationId)
@@ -153,14 +155,19 @@ export function WorkspaceNewTabPage({
   const active = Math.min(activeIndex, options.length - 1)
   const visibleGroups = groups.filter((group) => group.options.length > 0)
 
+  const activeOptionId = `${listId}-${newTabOptionDomId(active)}`
+
   useEffect(() => {
-    document.getElementById(newTabOptionDomId(active))?.scrollIntoView({ block: 'nearest' })
-  }, [active])
+    if (!scrollSelection.current) return
+    scrollSelection.current = false
+    if (focusSearch) document.getElementById(activeOptionId)?.scrollIntoView({ block: 'nearest' })
+  }, [activeOptionId, focusSearch])
 
   const renderRow = (option: NewTabOption, index: number, favorites?: boolean) => (
     <NewTabOptionRow
       key={option.id}
       option={option}
+      id={`${listId}-${newTabOptionDomId(index)}`}
       index={index}
       active={index === active}
       onHover={setActiveIndex}
@@ -187,8 +194,8 @@ export function WorkspaceNewTabPage({
                 ref={searchRef}
                 role="combobox"
                 aria-expanded={options.length > 0}
-                aria-controls="new-tab-options"
-                aria-activedescendant={options[active] ? newTabOptionDomId(active) : undefined}
+                aria-controls={listId}
+                aria-activedescendant={options[active] ? activeOptionId : undefined}
                 aria-label={t('Search destinations and browsing history')}
                 onFocus={() => void api.appSelectAsciiInputSource().catch(() => {})}
                 onKeyDown={(event) => {
@@ -197,7 +204,10 @@ export function WorkspaceNewTabPage({
                     event.preventDefault()
                     const step = event.key === 'ArrowDown' ? 1 : -1
 
-                    setActiveIndex(Math.max(0, Math.min(options.length - 1, active + step)))
+                    const next = Math.max(0, Math.min(options.length - 1, active + step))
+
+                    if (next !== active && options[next]) scrollSelection.current = true
+                    setActiveIndex(next)
                   } else if (event.key === 'Enter' && options[active]) {
                     event.preventDefault()
                     options[active].open(event.metaKey || event.ctrlKey)
@@ -218,7 +228,7 @@ export function WorkspaceNewTabPage({
             </InputGroup>
           </div>
 
-          <div id="new-tab-options" role="listbox" aria-label={t('Destinations')}>
+          <div id={listId} role="listbox" aria-label={t('Destinations')}>
             {searching ? (
               <div className="space-y-0.5">
                 {options.map((option, index) => renderRow(option, index))}

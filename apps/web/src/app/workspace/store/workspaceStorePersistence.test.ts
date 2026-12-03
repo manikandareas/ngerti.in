@@ -150,6 +150,38 @@ test('writes every resident session and skips churn that does not change navigat
   stop()
 })
 
+test('dock visibility changes do not rewrite navigation or another window’s tabs', () => {
+  let disk: PersistedWorkspaceBySession = {
+    'session-a': persistedStrip(1, 0),
+    'session-b': persistedStrip(1, 0),
+  }
+  let writes = 0
+  const store = createWorkspaceStore(hydrateWorkspaceState(disk))
+  const stop = persistWorkspaceStore(store, () => disk, (next) => {
+    disk = next
+    writes += 1
+  })
+  store.actions.selectSession('session-a')
+  const before = writes
+
+  store.actions.setDockOpen(true)
+  store.actions.setDockOpen(false)
+  assert.equal(writes, before)
+
+  // Another window's update must survive this store writing a different dock.
+  const otherWindow = persistedStrip(2, 1)
+  disk = { ...disk, 'session-b': otherWindow }
+  store.actions.updateActiveTab((tab) => ({ ...tab, active: 'team.files' }))
+  assert.equal(writes, before + 1)
+  assert.equal(disk['session-b'], otherWindow)
+  assert.equal(hydrateWorkspaceState(disk).buckets['session-a'].tabs[0].active, 'team.files')
+
+  store.actions.closeTab(store.getState().buckets['session-a'].tabs[0].id)
+  assert.equal(disk['session-a'], undefined)
+  assert.equal(disk['session-b'], otherWindow)
+  stop()
+})
+
 test('panes and windows each write only the docks they changed', () => {
   let disk: PersistedWorkspaceBySession = {
     'session-a': persistedStrip(1, 0),

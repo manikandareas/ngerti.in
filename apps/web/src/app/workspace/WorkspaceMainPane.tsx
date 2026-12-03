@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { Profiler, useEffect, useRef, useState } from 'react'
+import { memo, Profiler, useEffect, useRef, useState } from 'react'
 
 import { WorkspaceTabPane } from '../../app/workspace/WorkspaceTabPane'
 import { EMPTY_LIST } from '../../app/workspaceTabState'
@@ -28,7 +28,7 @@ function keepsFocus(element: Element | null): boolean {
 }
 
 /** The pages of a dock, or with `mainPage` the one management page shown in the chat's place. */
-export function WorkspaceMainPane({
+export const WorkspaceMainPane = memo(function WorkspaceMainPane({
   ws,
   user,
   mainPage = false,
@@ -123,7 +123,7 @@ export function WorkspaceMainPane({
       // The management page stands where the chat does, so it is that region.
       data-workspace-focus-surface={mainPage ? 'session' : 'tab'}
       // An expanded dock shrinks this column to zero width, as it does the chat.
-      inert={mainPage && ws.workspaceDockExpanded}
+      inert={mainPage && dockOpen && ws.workspaceDockExpanded}
       className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none"
     >
       <div className="flex flex-1 min-h-0">
@@ -131,7 +131,7 @@ export function WorkspaceMainPane({
           className={clsx(
             'flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden workspace-content-surface',
             mainPage && dockOpen && 'workspace-content-surface--leading',
-            mainPage && ws.workspaceDockExpanded && 'workspace-content-surface--collapsed',
+            mainPage && dockOpen && ws.workspaceDockExpanded && 'workspace-content-surface--collapsed',
           )}
         >
           <WorkspacePageToolbar ws={ws} mainPage={mainPage} />
@@ -205,7 +205,11 @@ export function WorkspaceMainPane({
                           onRequestBindGitlab={setBindGitlabTarget}
                           onOpenSettingsSection={openSettingsSection}
                           renderAgentPage={false}
-                          dockVisible={ws.dockOpen}
+                          dockVisible={
+                            mainPage
+                              ? !(dockOpen && ws.workspaceDockExpanded)
+                              : dockOpen && tab.id === activeTabId
+                          }
                         />
                       </Profiler>
                     ))}
@@ -219,4 +223,4 @@ export function WorkspaceMainPane({
       </div>
     </main>
   )
-}
+})

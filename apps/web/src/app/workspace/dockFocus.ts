@@ -15,7 +15,9 @@ function focusDockContent(dock: HTMLElement) {
 
 /** This pane's message box: the composer sharing the dock's pane. */
 function composerBox(dock: HTMLElement) {
-  return composerOf(dock)?.querySelector<HTMLElement>('[aria-label="Message"]') ?? null
+  const boxes = composerOf(dock)?.querySelectorAll<HTMLElement>('[aria-label="Message"]')
+
+  return [...(boxes ?? [])].find((box) => box.checkVisibility() && !box.closest('[inert]')) ?? null
 }
 
 /**

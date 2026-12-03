@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 
 import { externalPageLink } from '../../lib/externalPageLink'
 import { toAbsoluteAtlasUrl } from '../../lib/webBaseUrl'
@@ -37,6 +37,14 @@ export function WorkspaceMainPage({
   const fields = tabFields(tab)
   const slots = useToolbarSlots()
   const tabs = useMemo(() => [tab], [tab])
+  const setActiveFilter = useCallback(
+    (filter: string) => updateTab(tab.id, (cur) => ({ ...cur, filter }), { history: 'replace' }),
+    [tab.id, updateTab],
+  )
+  const onRefresh = useCallback(
+    () => updateTab(tab.id, (cur) => ({ ...cur, refreshKey: cur.refreshKey + 1 })),
+    [tab.id, updateTab],
+  )
   const externalLink = externalPageLink(tab)
   const breadcrumb = computeBreadcrumb(tab.scope, {
     ...ws,
@@ -75,9 +83,8 @@ export function WorkspaceMainPage({
           slots.toolbarLeftOccupied ||
           slots.toolbarRightOccupied,
         // The search box rewrites the current history entry, as in the dock.
-        setActiveFilter: (filter) =>
-          updateTab(tab.id, (cur) => ({ ...cur, filter }), { history: 'replace' }),
-        onRefresh: () => updateTab(tab.id, (cur) => ({ ...cur, refreshKey: cur.refreshKey + 1 })),
+        setActiveFilter,
+        onRefresh,
       }}
     />
   )

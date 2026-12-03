@@ -2411,11 +2411,6 @@ html.light {
 .workspace-content-surface--leading {
   margin-right: calc(var(--sheet-inset) / 2);
 }
-/* Beside the dock the session keeps its width as the dock slides over it, less
-   the sheet's own margins, or its title bar would run past the sheet's edge. */
-.workspace-content-surface--leading > .workspace-session-body {
-  min-width: calc(100cqw - var(--workspace-dock-width) - 1.5 * var(--sheet-inset));
-}
 .workspace-content-surface--trailing {
   margin-left: calc(var(--sheet-inset) / 2);
 }

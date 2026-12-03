@@ -13,7 +13,12 @@ import {
 
 import { openDockTerminal } from './openDockTerminal'
 import { syncDesktopTabs } from './syncDesktopTabs'
-import { selectAllResidentTabs, selectCurrentBucket } from './store/workspaceState'
+import {
+  selectActiveTab,
+  selectAllResidentTabs,
+  selectCurrentBucket,
+  selectMainPageTab,
+} from './store/workspaceState'
 
 import type { WorkspaceActiveTabResult } from './useWorkspaceActiveTab'
 import type { WorkspaceShellStateResult } from './useWorkspaceShellState'
@@ -21,8 +26,17 @@ import type { WorkspaceProps } from './workspaceProps'
 
 type Args = WorkspaceProps & WorkspaceShellStateResult & WorkspaceActiveTabResult
 
+// These tools own their data; they do not need the generic list refresh or heartbeat.
+const SELF_REFRESHING_PAGES = new Set([
+  'team.files',
+  'team.new-tab',
+  'team.browser',
+  'team.desktop',
+  'team.artifact',
+])
+
 export function useWorkspaceTabSync(a: Args) {
-  const { tabs, activeTabId, closedSshTabsRef, workspaceStore, workspaceActions } = a
+  const { tabs, activeTabId, dockOpen, closedSshTabsRef, workspaceStore, workspaceActions } = a
   const { closeTab, updateTab, updateActiveTab } = workspaceActions
 
   useEffect(() => observeTerminalProcesses(workspaceStore), [workspaceStore])
@@ -140,7 +154,7 @@ export function useWorkspaceTabSync(a: Args) {
     [closeTab],
   )
 
-  // Re-pull the activated tab on every switch. Pages stay mounted across tab
+  // Re-pull an existing list tab on switch or reopen. Pages stay mounted across tab
   // changes, so without this they keep showing whatever snapshot they had
   // when the user last looked. Skip the activation bump in two cases — both
   // would just double-fetch a page that is about to mount and load on its
@@ -152,14 +166,17 @@ export function useWorkspaceTabSync(a: Args) {
   //      checking whether `activeTabId` was in the previous render's tab set.
   const prevActiveTabIdRef = useRef<string | null>(null)
   const prevTabIdsRef = useRef<Set<string>>(new Set())
+  const prevDockOpenRef = useRef(false)
 
   useEffect(() => {
     const prev = prevActiveTabIdRef.current
+    const wasOpen = prevDockOpenRef.current
+    prevDockOpenRef.current = dockOpen
     const wasExisting = activeTabId ? prevTabIdsRef.current.has(activeTabId) : false
 
     prevActiveTabIdRef.current = activeTabId
     prevTabIdsRef.current = new Set(tabs.map((t) => t.id))
-    if (!activeTabId || prev === null || prev === activeTabId || !wasExisting) return
+    if (!dockOpen || !activeTabId || !wasExisting || (wasOpen && prev === activeTabId)) return
     // After the frame on purpose: committed in the click's task, this bump (and
     // the loads it triggers) rendered the whole App again before the browser
     // could show the switch. Plain timers rather than startTransition — lane
@@ -170,11 +187,15 @@ export function useWorkspaceTabSync(a: Args) {
 
     requestAnimationFrame(() => {
       window.setTimeout(() => {
-        if (selectCurrentBucket(workspaceStore.getState()).activeTabId !== bumpId) return
+        const bucket = selectCurrentBucket(workspaceStore.getState())
+        if (!bucket.dockOpen || bucket.activeTabId !== bumpId) return
+        const tab = bucket.tabs.find((item) => item.id === bumpId)
+
+        if (!tab || SELF_REFRESHING_PAGES.has(tab.active)) return
         updateTab(bumpId, (tab) => ({ ...tab, refreshKey: tab.refreshKey + 1 }))
       }, 0)
     })
-  }, [activeTabId, tabs, updateTab, workspaceStore])
+  }, [activeTabId, dockOpen, tabs, updateTab, workspaceStore])
 
   // Background poll heartbeat: bump pollTick on the active tab every 5 s
   // while the window is visible. Manual-fetch views read pollTick via
@@ -185,7 +206,13 @@ export function useWorkspaceTabSync(a: Args) {
     const start = () => {
       if (timer != null) return
       timer = window.setInterval(() => {
-        updateActiveTab((tab) => ({ ...tab, pollTick: tab.pollTick + 1 }))
+        const state = workspaceStore.getState()
+        const bucket = selectCurrentBucket(state)
+        const tab = bucket.dockOpen ? selectActiveTab(state) : selectMainPageTab(state)
+
+        if (tab && !SELF_REFRESHING_PAGES.has(tab.active)) {
+          updateTab(tab.id, (current) => ({ ...current, pollTick: current.pollTick + 1 }))
+        }
       }, 5000)
     }
     const stop = () => {
@@ -206,7 +233,7 @@ export function useWorkspaceTabSync(a: Args) {
       document.removeEventListener('visibilitychange', handleVisibility)
       stop()
     }
-  }, [updateActiveTab])
+  }, [updateTab, workspaceStore])
 
   return {
     teamsLoading,

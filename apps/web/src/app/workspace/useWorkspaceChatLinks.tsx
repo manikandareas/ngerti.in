@@ -256,18 +256,21 @@ export function useWorkspaceChatLinks(a: Args) {
     [boundResources, openBrowserLink, openExternalLink, openNgertiinLinkInNewTab, teamId],
   )
 
+  // A link menu's event handlers must see current routing, not invalidate
+  // every MessageResponse when a workspace tab changes.
+  const stableOpenNgertiinLinkFromChat = useStableCallback(openNgertiinLinkFromChat)
+  const stableOpenNgertiinLinkInNewTab = useStableCallback(openNgertiinLinkInNewTab)
   const chatLinkMenuActions = useChatLinkMenuActions({
     teamId,
     copyLink,
     openExternalLink,
-    openNgertiinLinkFromChat,
-    openNgertiinLinkInNewTab,
+    openNgertiinLinkFromChat: stableOpenNgertiinLinkFromChat,
+    openNgertiinLinkInNewTab: stableOpenNgertiinLinkInNewTab,
   })
 
   // Props rooted in `tabs`/`activeTab` churn every poll; one unstable prop
   // re-renders every memoized pane.
   const stableDockAgentToSidebar = useStableCallback(dockAgentToSidebar)
-  const stableOpenNgertiinLinkFromChat = useStableCallback(openNgertiinLinkFromChat)
   const stableOpenNodeLink = useStableCallback(openNodeLink)
   const stableOpenSessionResource = useStableCallback(openSessionResource)
   const stableOpenPlanInChat = useStableCallback(openPlanInChat)

@@ -110,6 +110,34 @@ function hasCommand(command) {
   }
 }
 
+export function ensurePinnedRustTarget(triple, execute = execFileSync) {
+  let installed = []
+  try {
+    installed = execute(
+      'rustup',
+      ['target', 'list', '--installed', '--toolchain', RUST_TOOLCHAIN],
+      {
+        cwd: OPENAB_DIR,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
+    )
+      .trim()
+      .split(/\s+/)
+  } catch {
+    // An absent toolchain or target still needs installation.
+  }
+  if (!installed.includes(triple))
+    execute(
+      'rustup',
+      ['toolchain', 'install', RUST_TOOLCHAIN, '--profile', 'minimal', '--target', triple],
+      {
+        cwd: OPENAB_DIR,
+        stdio: 'inherit',
+      },
+    )
+}
+
 function buildShim(provider, out) {
   rmSync(out, { recursive: true, force: true })
   mkdirSync(out, { recursive: true })
@@ -196,12 +224,7 @@ function buildOpenab(target, revision) {
   const targetDir = join(cacheDir, 'openab-target')
   const rustup = hasCommand('rustup')
 
-  if (rustup)
-    run(
-      'rustup',
-      ['toolchain', 'install', RUST_TOOLCHAIN, '--profile', 'minimal', '--target', triple],
-      OPENAB_DIR,
-    )
+  if (rustup) ensurePinnedRustTarget(triple)
   run(
     'cargo',
     [

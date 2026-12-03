@@ -17,6 +17,7 @@
 // launches it, or for this host itself with --own-permissions.
 
 import AppKit
+@preconcurrency import ApplicationServices
 import CoreMedia
 import Darwin
 import ScreenCaptureKit
@@ -148,8 +149,8 @@ nonisolated final class Connection: @unchecked Sendable {
     }
 }
 
-func be16(_ v: Int) -> [UInt8] { [UInt8(v >> 8 & 0xFF), UInt8(v & 0xFF)] }
-func be32(_ v: Int) -> [UInt8] { [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: v >> $0) } }
+@Sendable func be16(_ v: Int) -> [UInt8] { [UInt8(v >> 8 & 0xFF), UInt8(v & 0xFF)] }
+@Sendable func be32(_ v: Int) -> [UInt8] { [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: v >> $0) } }
 
 // MARK: - Encoder
 
@@ -742,7 +743,7 @@ let idle: Double = 60
 nonisolated(unsafe) var viewers = 0
 nonisolated(unsafe) var idleExit: DispatchWorkItem?
 
-func viewerCount(_ change: Int) {
+@Sendable func viewerCount(_ change: Int) {
     DispatchQueue.main.async {
         viewers += change
         idleExit?.cancel()

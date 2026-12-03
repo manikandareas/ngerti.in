@@ -1,3 +1,4 @@
+import type { ProjectMoveRequest } from './agent-types'
 import { receiveAgentAvatars } from '../lib/agentAvatarChoices.ts'
 import { publishRuntimeStates } from '../lib/agentRuntimeStates.ts'
 import { receiveConversationReadStates } from '../lib/agentUnreadSessions.ts'
@@ -50,7 +51,15 @@ export const agentApi = {
     teamId: string,
     runtimeId: string,
     grantComputerUse?: boolean,
-  ) => window.api.agentMoveConversationRuntime(sessionId, teamId, runtimeId, grantComputerUse),
+    projectMove?: ProjectMoveRequest,
+  ) =>
+    window.api.agentMoveConversationRuntime(
+      sessionId,
+      teamId,
+      runtimeId,
+      grantComputerUse,
+      projectMove,
+    ),
   agentCheckConversationMove: (sessionId: string, teamId: string, runtimeId: string) =>
     window.api.agentCheckConversationMove(sessionId, teamId, runtimeId),
   agentImportLocalSession: (args: {

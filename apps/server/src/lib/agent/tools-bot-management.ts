@@ -1,3 +1,7 @@
+import { assignmentWorkspaceInput } from './projects/delegation-workspace'
+import { listProjects } from './projects/store'
+import { runtimeMatchesProjectComputer } from './projects/computer'
+import { resolveProjectComputer } from './projects/host'
 import { tool } from 'ai'
 import { z } from 'zod'
 
@@ -88,13 +92,54 @@ export function createBotManagementTools(actor: ThreadActor) {
   }
 
   return {
+    list_bot_projects: define(
+      'List registered Projects on the selected specialist Bot’s existing Computer that you may manage. Use a returned projectId when assigning explicit Project work.',
+      { workerBotId: botId },
+      async ({ workerBotId }) => {
+        await requireChief(actor)
+        const worker = await ownedBot(actor, workerBotId)
+        const scope = { ownerId: actor.userId, teamId: actor.teamId }
+        const projects = (await listProjects(scope)).filter(
+          (project) =>
+            !project.archivedAt &&
+            runtimeMatchesProjectComputer(worker.runtimeId, project.computer),
+        )
+        const visible = await Promise.all(
+          projects.map(async (project) => {
+            try {
+              await resolveProjectComputer(
+                scope,
+                project.computer.deviceId,
+                project.computer.ownerId,
+              )
+            } catch {
+              return null
+            }
+            return {
+              projectId: project.id,
+              name: project.name,
+              rootPath: project.rootPath,
+              canWorktree:
+                project.repositoryRoot === project.rootPath ||
+                Boolean(project.settings.repositoryFolders?.length),
+            }
+          }),
+        )
+        return { projects: visible.filter(Boolean) }
+      },
+    ),
     assign_bot_task: define(
-      'Assign a bounded task to an existing owned specialist Bot, with a stable request id. The worker reports results separately. Use only for the owner’s requested work.',
+      'Assign a bounded task to an existing owned specialist Bot, with a stable request id. The worker reports results separately. For Project work select a workspace; work runs in a Task under the specialist Bot, not by changing the Bot chat. Use only for the owner’s requested work.',
       {
         workerBotId: botId,
         requestId: z.string().min(1).max(128),
         instruction,
         completionCriteria: z.array(z.string().trim().min(1).max(500)).min(1).max(10),
+        workspace: assignmentWorkspaceInput
+          .optional()
+          .describe(
+            'For Project work, choose inherit/isolated from the current Project Task, or explicitly name a registered projectId and checkout selection on the specialist Bot’s Computer. A separate Task under the specialist owns the workspace; its persistent Bot chat does not move.',
+          ),
       },
       (input) => assignBotTask(actor, input),
     ),

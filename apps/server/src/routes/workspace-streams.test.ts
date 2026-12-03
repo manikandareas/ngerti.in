@@ -57,8 +57,13 @@ makeInstaller<typeof runtimeDesktop>(desktopSpec)({
   runtimeDesktopEvents: () => echo,
 })
 makeInstaller<typeof runtimeTerminal>(terminalSpec)({
-  runtimeTerminalTarget: async (team: string, user: string, sessionId: string) => {
-    calls.push(['terminal', team, user, sessionId])
+  runtimeTerminalTarget: async (
+    team: string,
+    user: string,
+    sessionId: string,
+    options: unknown,
+  ) => {
+    calls.push(['terminal', team, user, sessionId, options])
     return { sessionId }
   },
   runtimeTerminalEvents: (_target: unknown, size: unknown) => {
@@ -126,12 +131,37 @@ test('the browser cookie reaches the upstream stream handler on a real upgrade a
     ).toBe(404)
     expect(await roundTrip('runtime-desktop/task-1/3')).toBe('fixture frame')
     expect(await roundTrip('runtime-desktop/runtime/local-fixture/0')).toBe('fixture frame')
-    expect(await roundTrip('runtime-terminal/task-1?cols=80&rows=24')).toBe('fixture frame')
+    const binding = {
+      path: '/workspace',
+      workspaceId: 'a'.repeat(64),
+      computer: { ownerId: 'owner', deviceId: 'computer' },
+    }
+    expect(
+      await roundTrip(
+        'project-terminal/task-1?' +
+          new URLSearchParams({
+            cols: '80',
+            rows: '24',
+            expectedWorkspace: JSON.stringify(binding),
+          }),
+      ),
+    ).toBe('fixture frame')
     expect(calls).toEqual([
       ['desktop', teamId, teammateId, 'task-1', '3'],
       ['desktop', teamId, ownerId, 'task-1', '3'],
       ['desktop', teamId, ownerId, { runtimeId: 'local-fixture' }, '0'],
-      ['terminal', teamId, ownerId, 'task-1'],
+      [
+        'terminal',
+        teamId,
+        ownerId,
+        'task-1',
+        {
+          projectOnly: true,
+          actionId: undefined,
+          repository: undefined,
+          expectedWorkspace: binding,
+        },
+      ],
       { cols: '80', rows: '24' },
     ])
 

@@ -50,6 +50,7 @@ export async function runDispatchTurn(
   filePaths: string[],
   turnKind?: Message['turnKind'],
   mentions?: AgentMessageMention[],
+  retryWorkspaceMessageId?: string,
 ) {
   const {
     currentUser,
@@ -67,7 +68,7 @@ export async function runDispatchTurn(
 
   const trimmed = text.trim()
 
-  if (!trimmed && filePaths.length === 0) return
+  if (!trimmed && filePaths.length === 0 && !retryWorkspaceMessageId) return
   // Every attachment, images included, goes via the transfer store; the runtime gets local files.
   if (filePaths.length > 0 && !teamId) {
     toast.error(t('No team selected'), t('Select a team before attaching files.'))
@@ -78,14 +79,23 @@ export async function runDispatchTurn(
 
   if (!tab) return
   if (tab.readOnly) return
+  const retry =
+    retryWorkspaceMessageId &&
+    ['preparing', 'failed', 'cancelled'].includes(tab.workspace?.state ?? '') &&
+    !tab.streaming &&
+    !tab.foreign &&
+    tab.messages.length === 1 &&
+    tab.messages[0]?.role === 'user' &&
+    tab.messages[0].id === retryWorkspaceMessageId
+      ? tab.messages[0]
+      : undefined
+  if (retryWorkspaceMessageId && (!retry || filePaths.length)) return
   stoppedRunIdsRef.current.delete(tab.sessionId)
 
-  const { messageId, optimisticPart, buildUserMsg, runUpload } = makeAttachmentTurn(
-    text,
-    filePaths,
-    teamId!,
-    { turnKind, currentUser, mentions },
-  )
+  const attachmentTurn = retry
+    ? undefined
+    : makeAttachmentTurn(text, filePaths, teamId!, { turnKind, currentUser, mentions })
+  const messageId = retry?.id ?? attachmentTurn!.messageId
   const baseMessages =
     tab.runtimeState?.schemaVersion === 2
       ? tab.messages
@@ -93,7 +103,8 @@ export async function runDispatchTurn(
 
   let uploadPart: TransferUploadPart | null = null
 
-  if (filePaths.length > 0) {
+  if (filePaths.length > 0 && attachmentTurn) {
+    const { buildUserMsg, optimisticPart, runUpload } = attachmentTurn
     // Mark the tab busy so a second send queues instead of racing the upload.
     uploadingTabsRef.current.add(tabId)
     // Surface the message + loading card before the (potentially slow) upload.
@@ -141,7 +152,7 @@ export async function runDispatchTurn(
     has_files: filePaths.length > 0,
     turn_index: tab.messages.length,
   })
-  const userMsg = buildUserMsg(uploadPart)
+  const userMsg = retry ?? attachmentTurn!.buildUserMsg(uploadPart)
   const streamId = newAgentStreamId()
   const streamStartedAt = Date.now()
 

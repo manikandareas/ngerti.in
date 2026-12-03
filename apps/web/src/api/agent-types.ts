@@ -21,11 +21,28 @@ export type AgentConversationPerson = {
 /** Who in the team may open a session without an invite; only a chat offers 'reply'. */
 export type GeneralAccess = 'none' | 'view' | 'reply'
 /** Who would lose reply if the session moved to a runtime: they cannot use its computer. */
+export type WorkspaceSelection =
+  | { mode: 'root' }
+  | { mode: 'worktree'; baseRef?: string; baseRefs?: Record<string, string> }
+  | { mode: 'existing'; path: string }
+
+export type ProjectMoveRequest = {
+  operationId: string
+  projectId: string
+  selection: WorkspaceSelection
+}
+export type ProjectMoveDestination = {
+  required: true
+  projects: { id: string; name: string; rootPath: string }[]
+  pending?: ProjectMoveRequest
+}
+
 export type ConversationMoveCheck = {
   computer: { deviceId: string; label: string } | null
   losing: { id: string; name: string }[]
   /** The mover owns or manages that computer, so confirming gives them use of it. */
   canGrant: boolean
+  projectDestination?: ProjectMoveDestination
 }
 
 /** A participant replies while they may use the computer the session runs on; else they read. */
@@ -135,7 +152,28 @@ export type AgentConversation = {
   archivedAt?: string
   /** The conversation that opened this one as a thread; the sidebar nests it there. */
   parentSessionId?: string
-  workspace?: { kind: 'folder'; path: string; runtimeId: string } // Its project folder
+  workspace?: {
+    kind: 'folder'
+    path: string
+    runtimeId: string
+    projectId?: string
+    computer?: { ownerId: string; deviceId: string }
+    workspaceId?: string
+    scratchId?: string
+    state?: 'preparing' | 'ready' | 'failed' | 'cancelled'
+  } // Its project folder
+  projectFork?: {
+    sourceSessionId: string
+    kind: 'fork' | 'side-chat'
+    context: 'portable'
+    state: 'copying' | 'ready'
+    omittedHistory?: boolean
+  }
+  projectOrganization?: {
+    settledAt?: string | null
+    snoozedUntil?: string | null
+    settlementStatus?: 'pending' | 'ready' | 'failed'
+  }
   /** This viewer gets its push notifications. Absent from a backend that predates watching. */
   watching?: boolean
   /** This conversation is backed by a long-lived Claude Code runtime session. */

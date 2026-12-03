@@ -9,8 +9,13 @@ import { persistedMessageToUiMessage } from '@/routes/mcp/transcript'
 import { agentMessages, getConversationBySessionId } from './db'
 import { channelIdOf, withChannelPosts } from './channel-wake'
 import { systemSender } from './message-metadata'
-import { buildPendingUserMessage, hasPendingUserMessage } from './pending-messages'
-import { requeueTurnQueue } from './session-released'
+import { workspaceQueueBlocked } from './projects/checkout-leases'
+import {
+  buildPendingUserMessage,
+  hasPendingUserMessage,
+  enqueuePendingUserMessage,
+} from './pending-messages'
+import { requeueTurnQueue, retryQueuedTurn } from './session-released'
 import { recordFailedFires } from './trigger-failed-runs'
 import { recordFiresRan } from './trigger-missed-runs'
 import { reconnecting } from './turn-offline'
@@ -33,6 +38,7 @@ type ConversationTurn = {
   locale: string
   /** The Trigger fire this turn answers, when it came from one. */
   trigger?: ConversationTriggerRun
+  queueOnly?: boolean
   /** The question this message answers, when it carries a person's answer to one. */
   answers?: NonNullable<PendingUserMessage['answers']>
 }
@@ -76,6 +82,16 @@ export async function startConversationTurn(
     ...buildPendingUserMessage({ renderedText, metadata, source, actorUserId: data.userId }),
     id: data.messageId,
     ...(data.answers ? { answers: data.answers } : {}),
+  }
+  if (data.queueOnly || (await workspaceQueueBlocked(target))) {
+    if (!(await enqueuePendingUserMessage(data.userId, data.targetSessionId, message)))
+      throw new AppError(
+        429,
+        'conversation_queue_unavailable',
+        'Thread message could not be queued.',
+      )
+    retryQueuedTurn(data.userId, data.targetSessionId)
+    return queued
   }
   const claim = await turnRunner.claimAgentRunOrEnqueue({
     userId: data.userId,
@@ -272,7 +288,11 @@ export async function reportUndelivered(
         sender,
         notice,
         'agent.resource',
-        systemSender('ngertiin', 'Ngertiin', `/teams/${sender.teamId}/agent/${data.targetSessionId}`),
+        systemSender(
+          'ngertiin',
+          'Ngertiin',
+          `/teams/${sender.teamId}/agent/${data.targetSessionId}`,
+        ),
       )
 
       run.catch(failed)

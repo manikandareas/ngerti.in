@@ -210,6 +210,8 @@ export type PanelCtx = {
     filePaths: string[],
     turnKind?: Message['turnKind'],
     decisionReplyTo?: string,
+    mentions?: AgentMessageMention[],
+    retryWorkspaceMessageId?: string,
   ) => Promise<void>
   /** True once a message, queued entry or dispatch owns the draft. */
   sendInActive: (

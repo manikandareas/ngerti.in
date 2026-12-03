@@ -1,3 +1,4 @@
+import { agentSessionUrl } from '../../components/agent/sessionUrl'
 import { clsx } from 'clsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
@@ -55,6 +56,7 @@ export function WorkspaceAgentPane({
     auditChatLocate,
     clearAgentSidebarPendingFork,
     consumeChatPrompt,
+    enqueueChatPrompt,
     currentTeam,
     firstRunDevForced,
     openSettingsSection,
@@ -277,6 +279,17 @@ export function WorkspaceAgentPane({
               teamId={teamId}
               onOpenLink={stableOpenSessionResource}
               onOpenSession={handleSessionChange}
+              onOpenSideSession={(id) => {
+                if (!stableOpenNgertiinLinkFromChat(agentSessionUrl(teamId, id), true))
+                  handleSessionChange(id)
+              }}
+              onReferenceWorkspaceFile={(path) =>
+                enqueueChatPrompt({
+                  text: ' ' + JSON.stringify(path) + ' ',
+                  nonce: Date.now(),
+                  mode: 'text',
+                })
+              }
               onOpenRequest={handleOpenRequest}
               requests={inputQueue.requests}
               requestsLoaded={inputQueue.loaded}

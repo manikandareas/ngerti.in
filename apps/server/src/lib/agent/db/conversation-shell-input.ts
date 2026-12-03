@@ -25,8 +25,10 @@ export type ConversationShellInput = {
   agentRuntime?: NonNullable<AgentConversation['agentRuntime']>
   runtimeId?: string
   runtimeLabel?: string
+  initialSessionConfig?: AgentConversation['initialSessionConfig']
   parentSessionId?: string
-  delegation?: { requestId: string; promptHash: string }
+  delegation?: AgentConversation['delegation']
+  projectAssignment?: AgentConversation['projectAssignment']
   originChannelIds?: string[]
   /** A thread's parent, whose readers it copies in place of what its source starts with. */
   parentGrants?: ReadGrants
@@ -38,4 +40,5 @@ export type ConversationShellInput = {
   botCreation?: { requestId: string; payloadHash: string }
   bot?: { avatar: string; background?: string; change: ConversationTimelineEvent }
   workspace?: NonNullable<AgentConversation['workspace']>
+  projectFork?: NonNullable<AgentConversation['projectFork']>
 }

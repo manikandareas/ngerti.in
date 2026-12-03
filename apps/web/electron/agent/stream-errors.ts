@@ -179,14 +179,16 @@ export function formatAgentLocalError(message: string, context: AgentErrorContex
 /** Why a send waits, when the server says so (a teammate's computer waits for its owner). */
 export async function queuedNotice(
   res: Response,
-): Promise<{ message?: string; waitingFor?: string }> {
+): Promise<{ message?: string; waitingFor?: string; preparing?: true }> {
   const body = (await res.json().catch(() => null)) as {
     message?: unknown
     waitingFor?: unknown
+    status?: unknown
   } | null
 
   return {
     ...(typeof body?.message === 'string' ? { message: body.message } : {}),
     ...(typeof body?.waitingFor === 'string' ? { waitingFor: body.waitingFor } : {}),
+    ...(body?.status === 'preparing' ? { preparing: true as const } : {}),
   }
 }

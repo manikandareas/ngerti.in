@@ -171,6 +171,7 @@ export async function persistPreviewTurnContext(
 }
 
 export type PreparedPreviewTurn = {
+  workspaceBound?: boolean
   memory: PreviewTurnMemory | null
   systemPrompt: string | undefined
   /** This turn's options for `previewSessionAccess`. */
@@ -258,6 +259,7 @@ export async function preparePreviewTurn(
   })
 
   return {
+    workspaceBound: Boolean(conversation?.workspace?.computer),
     memory,
     attachments,
     systemPrompt,

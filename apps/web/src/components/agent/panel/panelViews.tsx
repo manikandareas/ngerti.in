@@ -1,4 +1,5 @@
 import clsx from 'clsx'
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 
 import { api } from '../../../api'
@@ -6,12 +7,20 @@ import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { useStableCallback } from '../../../hooks/useStableCallback'
 import { t } from '../../../i18n'
 import { track } from '../../../lib/analytics'
+import {
+  cancelWorkspacePreparation,
+  retryWorkspacePreparation,
+  workspacePreparation,
+  workspaceRetention,
+  workspaceQueryKey,
+} from '../../../lib/projectWorkspace'
 import { runtimeIsExecuting, runtimeAllows } from '../../../lib/runtimeExecution'
 import { cardAsides } from '../../../views/inbox/dismissQuestion'
 import { cardAnswers } from '../../../views/inbox/useInbox'
 import { toast } from '../../ui/toast'
 import { PermissionResumeContext } from '../permissionResumeContext'
 
+import { WorkspaceRetention } from '../summary/WorkspaceRetention'
 import { ChatColumn } from './ChatColumn'
 import { Composer } from './Composer'
 import { composerDraftKey } from './composerDrafts'
@@ -78,6 +87,69 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
   const readOnlyNotice = useViewOnlyNotice(c)
   const questions = c.openQuestions
   const [composer, setComposer] = useState<HTMLDivElement | null>(null)
+  const [retryingWorkspace, setRetryingWorkspace] = useState(false)
+  const [stoppingWorkspace, setStoppingWorkspace] = useState(false)
+  const preparation = useQuery({
+    queryKey: [...workspaceQueryKey(teamId ?? '', activeTab?.sessionId ?? ''), 'preparation'],
+    queryFn: () => workspacePreparation(teamId!, activeTab!.sessionId),
+    enabled: Boolean(
+      teamId &&
+      (activeTab?.workspace?.projectId || activeTab?.workspace?.scratchId) &&
+      activeTab.workspace.state &&
+      activeTab.workspace.state !== 'ready',
+    ),
+    refetchInterval: 2_000,
+    retry: false,
+  })
+  const retention = useQuery({
+    queryKey: [...workspaceQueryKey(teamId ?? '', activeTab?.sessionId ?? ''), 'retention'],
+    queryFn: () => workspaceRetention(teamId!, activeTab!.sessionId),
+    enabled: Boolean(teamId && activeTab?.workspace?.projectId && !activeTab.foreign),
+    refetchInterval: 4_000,
+    retry: false,
+  })
+  const workspaceRetained = Boolean(retention.data && retention.data.state !== 'ready')
+  const preparing = preparation.data?.setupProgress
+  const setupOperation = preparation.data?.setupOperation
+  const preparationState =
+    activeTab?.workspace?.state === 'ready'
+      ? 'ready'
+      : (preparation.data?.state ?? activeTab?.workspace?.state)
+  const stopUnconfirmed =
+    setupOperation?.status === 'unknown' && Boolean(setupOperation.cancelRequestedAt)
+  const stopPreparation = async () => {
+    if (!teamId || !activeTab) return
+    setStoppingWorkspace(true)
+    try {
+      if (activeTab.streaming) stopActive()
+      else await cancelWorkspacePreparation(teamId, activeTab.sessionId)
+      await preparation.refetch()
+    } catch (error) {
+      toast.apiError(t('Could not stop preparation'), error)
+    } finally {
+      setStoppingWorkspace(false)
+    }
+  }
+  const retryPreparation = async () => {
+    if (!teamId || !activeTab?.messages[0]) return
+    setRetryingWorkspace(true)
+    try {
+      await retryWorkspacePreparation(teamId, activeTab.sessionId)
+      await c.dispatchTurn(
+        activeTab.id,
+        '',
+        [],
+        undefined,
+        undefined,
+        undefined,
+        activeTab.messages[0].id,
+      )
+    } catch (error) {
+      toast.apiError(t('Could not retry preparation'), error)
+    } finally {
+      setRetryingWorkspace(false)
+    }
+  }
   const { agentMenu, turnSwitch } = useTurnFailureActions(c, runtimeControl)
   // A card answers while its conversation has an open question, whatever the composer replies to.
   const canReply = activeTab !== null && !activeTab.readOnly && Boolean(questions?.length)
@@ -159,6 +231,72 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
                 c.hideTranscript && 'hidden',
               )}
             >
+              {(activeTab.workspace?.projectId || activeTab.workspace?.scratchId) && (
+                <ChatColumn sidebar={isSidebarMode}>
+                  <div
+                    className="py-2 flex items-center gap-2 text-xs text-secondary"
+                    title={activeTab.workspace.path}
+                  >
+                    <span className="min-w-0 truncate" role="status">
+                      {workspaceRetained
+                        ? t('Workspace retained')
+                        : stopUnconfirmed
+                          ? t('Stop requested · waiting for Computer')
+                          : preparationState === 'preparing'
+                            ? preparing?.current
+                              ? t('Preparing: {name} ({current}/{total})', {
+                                  name: preparing.current,
+                                  current: preparing.completed + 1,
+                                  total: preparing.total,
+                                })
+                              : t('Preparing workspace…')
+                            : preparationState === 'failed'
+                              ? t('Workspace preparation failed')
+                              : preparationState === 'cancelled'
+                                ? t('Workspace preparation stopped')
+                                : t('Workspace: {name}', {
+                                    name:
+                                      activeTab.workspace.path.split('/').filter(Boolean).at(-1) ??
+                                      activeTab.workspace.path,
+                                  })}
+                      {preparationState === 'preparing' &&
+                        setupOperation?.progress &&
+                        !stopUnconfirmed &&
+                        ` · ${Math.floor(setupOperation.progress.elapsedMs / 1000)}s`}
+                    </span>
+                    {preparationState === 'preparing' &&
+                      !activeTab.readOnly &&
+                      !activeTab.foreign && (
+                        <button
+                          type="button"
+                          className="shrink-0 rounded border border-line-control px-2 py-1 text-main"
+                          disabled={stoppingWorkspace || stopUnconfirmed}
+                          onClick={() => void stopPreparation()}
+                        >
+                          {t('Stop preparation')}
+                        </button>
+                      )}
+                    {['preparing', 'failed', 'cancelled'].includes(preparationState ?? '') &&
+                      !stopUnconfirmed &&
+                      !activeTab.streaming &&
+                      !activeTab.readOnly &&
+                      !activeTab.foreign &&
+                      activeTab.messages.length === 1 &&
+                      activeTab.messages[0]?.role === 'user' && (
+                        <button
+                          type="button"
+                          className="shrink-0 rounded border border-line-control px-2 py-1 text-main"
+                          disabled={retryingWorkspace}
+                          onClick={() => void retryPreparation()}
+                        >
+                          {preparationState === 'preparing'
+                            ? t('Resume preparation')
+                            : t('Retry preparation')}
+                        </button>
+                      )}
+                  </div>
+                </ChatColumn>
+              )}
               <ConnectCardContext.Provider
                 value={{
                   credentials: activeTab.readOnly
@@ -221,7 +359,16 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
                     onSteer={(queuedId) => void steerQueued(activeTab.id, queuedId)}
                   />
                 )}
-                {activeTab.messages.length === 0 ? (
+                {workspaceRetained && retention.data && teamId ? (
+                  <div className="pb-3">
+                    <WorkspaceRetention
+                      compact
+                      teamId={teamId}
+                      sessionId={activeTab.sessionId}
+                      retention={retention.data}
+                    />
+                  </div>
+                ) : activeTab.messages.length === 0 ? (
                   <DelayedPanelReveal>
                     <Composer
                       onSend={(text, filePaths, mentions, { mode } = {}) =>

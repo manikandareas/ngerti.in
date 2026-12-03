@@ -221,6 +221,22 @@ mod unix {
             .filter(|s| super::super::runtime_login::valid_attempt_id(s))
             .ok_or_else(|| io::Error::other("Invalid session"))?;
         let env = session_environment(session)?;
+        let cwd = if let Some(requested) = params.get("cwd") {
+            let requested = requested
+                .as_str()
+                .map(std::path::Path::new)
+                .filter(|path| path.is_absolute())
+                .ok_or_else(|| io::Error::other("Invalid terminal working directory"))?;
+            let canonical = std::fs::canonicalize(requested)?;
+            if canonical != requested || !canonical.is_dir() {
+                return Err(io::Error::other("Terminal working directory changed"));
+            }
+            canonical
+        } else {
+            std::path::PathBuf::from(
+                std::env::var("OPENAB_RUNTIME_TERMINAL_CWD").map_err(io::Error::other)?,
+            )
+        };
         let (mut master, mut slave) = (-1, -1);
         if unsafe {
             libc::openpty(
@@ -247,7 +263,7 @@ mod unix {
             .arg("-i")
             .env_clear()
             .envs(env)
-            .current_dir(std::env::var("OPENAB_RUNTIME_TERMINAL_CWD").map_err(io::Error::other)?)
+            .current_dir(cwd)
             .stdin(Stdio::from(slave.try_clone()?))
             .stdout(Stdio::from(slave.try_clone()?))
             .stderr(Stdio::from(slave))
@@ -460,10 +476,12 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         std::env::set_var("OPENAB_RUNTIME_TERMINAL_CWD", &root);
         std::env::set_var("OPENAB_RUNTIME_TERMINAL_HOME", &root);
+        std::fs::create_dir(root.join("project")).unwrap();
+        let checkout = std::fs::canonicalize(root.join("project")).unwrap();
         let (out, mut frames) = mpsc::unbounded_channel();
         let tx = unix::start(
             "test",
-            &json!({"sessionId":"conversation","rows":24,"cols":80}),
+            &json!({"sessionId":"conversation","rows":24,"cols":80,"cwd":checkout}),
             out,
         )
         .unwrap();
@@ -494,6 +512,16 @@ mod tests {
         // Wait for the shell to finish its initial command before resizing.
         until(&mut frames, &tx, &mut text, "\r\n24 80\r\nPTY_PROMPT>").await;
         assert!(text.contains("\r\nPTY_READY\r\n"));
+        tx.send(json!({"method":"/input","params":{"data":"pwd -P\n"}}))
+            .await
+            .unwrap();
+        until(
+            &mut frames,
+            &tx,
+            &mut text,
+            &format!("{}\r\n", checkout.display()),
+        )
+        .await;
         tx.send(json!({"method":"/resize","params":{"rows":35,"cols":120}}))
             .await
             .unwrap();

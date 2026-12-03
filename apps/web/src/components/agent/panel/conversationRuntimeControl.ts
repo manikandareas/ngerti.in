@@ -8,6 +8,7 @@ import { localAgentMoveWarning, moveNotice } from '../../../lib/localAgentSharin
 import { AGENT_PROVIDER } from '../../../types/runtime'
 import { toast } from '../../ui/toast'
 
+import type { ProjectMoveDestination, ProjectMoveRequest } from '../../../api/agent-types'
 import type { PanelViewCtx } from './ctx'
 import type { RuntimeControl } from './RuntimeSelector'
 import type { RuntimeInstance } from '../../../types/runtime'
@@ -40,6 +41,7 @@ type RuntimeTab = Pick<
   | 'foreign'
   | 'streaming'
   | 'timelineEvents'
+  | 'workspace'
 >
 type SessionRuntimeContext = Pick<
   PanelViewCtx,
@@ -78,7 +80,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
   const moveInFlight = useRef(false)
 
   const move = useCallback(
-    async (runtimeId: string, grantComputerUse?: boolean) => {
+    async (runtimeId: string, grantComputerUse?: boolean, projectMove?: ProjectMoveRequest) => {
       const target = runtimeInstances.find((instance) => instance.id === runtimeId)
       const bot = Boolean(sessionId && agentAvatarPick(sessionId))
 
@@ -108,6 +110,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
           teamId,
           runtimeId,
           grantComputerUse,
+          projectMove,
         )
 
         // Read the event back now rather than on the next catch-up poll.
@@ -119,11 +122,43 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
           runtimeId: result.runtimeId,
           runtimeLabel: result.runtimeLabel,
           agentRuntime: result.agentRuntime,
-          ...(detail ? { timelineEvents: detail.timelineEvents } : {}),
+          ...(detail
+            ? { timelineEvents: detail.timelineEvents, workspace: detail.workspace }
+            : result.workspace
+              ? { workspace: result.workspace }
+              : {}),
           movingTo: undefined,
         })
+        if (result.workspace) {
+          const [{ queryClient }, { queryKeys }, { rememberOpenedConversation }] =
+            await Promise.all([
+              import('../../../lib/query/client'),
+              import('../../../lib/query/keys'),
+              import('../../../lib/openedConversation'),
+            ])
+          const key = queryKeys.agentSessions(teamId)
+          await queryClient.cancelQueries({ queryKey: key })
+          queryClient.setQueryData<import('../../../api/agent-types').AgentConversation[]>(
+            key,
+            (rows) =>
+              rows?.map((row) =>
+                row.sessionId === sessionId
+                  ? {
+                      ...row,
+                      workspace: result.workspace,
+                      runtimeId: result.runtimeId,
+                      agentRuntime: result.agentRuntime,
+                    }
+                  : row,
+              ),
+          )
+          if (detail) rememberOpenedConversation(detail)
+          void queryClient.invalidateQueries({ queryKey: key })
+          void queryClient.invalidateQueries({ queryKey: ['project-workspace', teamId, sessionId] })
+        }
         window.dispatchEvent(new Event('ngertiin:conversation-runtime-moved'))
         void refreshHistory()
+        return true
       } catch (cause) {
         setTab({ movingTo: undefined })
         console.warn('[agent] conversation move failed', cause)
@@ -145,6 +180,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
   // Explain host trust, and who would lose reply, before a move.
   const [pendingMove, setPendingMove] = useState<{
     target: RuntimeInstance
+    projectDestination?: ProjectMoveDestination
     notice: string
     docs: boolean
     grant: boolean
@@ -188,10 +224,11 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
               if (moveCheck.current !== request) return
               const notice = moveNotice(target, hostTrust, check)
 
-              if (!notice) return void move(runtimeId)
+              if (!notice && !check.projectDestination) return void move(runtimeId)
               setPendingMove({
                 target,
-                notice,
+                notice: notice ?? '',
+                projectDestination: check.projectDestination,
                 docs: hostTrust !== undefined,
                 grant: check.canGrant && check.losing.length > 0,
                 sessionId,
@@ -212,19 +249,34 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
       error: runtimeInstancesError,
       onSettings: onOpenAgentSettings,
       ...(pendingMove?.sessionId === sessionId && pendingMove.teamId === teamId
-        ? {
-            confirm: {
-              title: t('Move to {name}?', { name: pendingMove.target.label }),
-              description: pendingMove.notice,
-              sharedComputerDocs: pendingMove.docs,
-              confirmLabel: t('Move'),
-              onConfirm: () => {
-                setPendingMove(null)
-                void move(pendingMove.target.id, pendingMove.grant)
+        ? pendingMove.projectDestination
+          ? {
+              projectMove: {
+                teamId,
+                targetLabel: pendingMove.target.label,
+                destination: pendingMove.projectDestination,
+                notice: pendingMove.notice,
+                onMove: async (request: ProjectMoveRequest) => {
+                  const moved = await move(pendingMove.target.id, pendingMove.grant, request)
+                  if (moved) setPendingMove(null)
+                  return moved
+                },
+                onCancel: () => setPendingMove(null),
               },
-              onCancel: () => setPendingMove(null),
-            },
-          }
+            }
+          : {
+              confirm: {
+                title: t('Move to {name}?', { name: pendingMove.target.label }),
+                description: pendingMove.notice,
+                sharedComputerDocs: pendingMove.docs,
+                confirmLabel: t('Move'),
+                onConfirm: () => {
+                  setPendingMove(null)
+                  void move(pendingMove.target.id, pendingMove.grant)
+                },
+                onCancel: () => setPendingMove(null),
+              },
+            }
         : {}),
     }
   }, [

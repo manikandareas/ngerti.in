@@ -20,11 +20,13 @@ import { PastedTextDialog } from './PastedTextDialog'
 import { ReplyQuote } from './ReplyQuote'
 import { formatMessageTimestamp } from './streamText'
 import { UploadedFilesCard } from './uploadedFilesCard'
+import { WorkspaceAttachmentButton } from './WorkspaceAttachmentButton'
 import { useSentMessageMotion } from './useSentMessageMotion'
 
 import type { Message } from './model'
 import type { ImageAttachmentPart, LocalFilePart, TextPart, TransferUploadPart } from './parts'
 import type { ReactNode } from 'react'
+import type { AttachmentWorkspace } from '../../../lib/projectWorkspace'
 
 // Pull plan references out of message text. The composer serializes a plan
 // mention chip back to its Ngertiin URL (`…/teams/T/plans/<n>`), so a sent
@@ -63,10 +65,12 @@ export const UserMessage = memo(
     onOpenNgertiinLink,
     onEdit,
     teamId,
+    workspaceImport,
   }: {
     message: Message
     /** Lets uploaded images and videos preview inline. */
     teamId?: string
+    workspaceImport?: { sessionId: string; workspace: AttachmentWorkspace }
     onApprovePlan?: (planId: string) => void
     onRejectPlan?: (planId: string, reason: string, mode: 'revise' | 'delete') => void
     /** Whether a referenced `proposed` plan can be acted on (not streaming/read-only).
@@ -176,9 +180,22 @@ export const UserMessage = memo(
                 ))}
               </div>
             )}
-            {uploads.map((p) => (
-              <UploadedFilesCard key={p.groupId} part={p} teamId={teamId} />
-            ))}
+            {uploads.map((p) =>
+              !teamId || !workspaceImport ? (
+                <UploadedFilesCard key={p.groupId} part={p} teamId={teamId} />
+              ) : (
+                <div key={p.groupId} className="flex min-w-0 max-w-full flex-col items-end gap-1">
+                  <UploadedFilesCard part={p} teamId={teamId} />
+                  <WorkspaceAttachmentButton
+                    teamId={teamId}
+                    sessionId={workspaceImport.sessionId}
+                    workspace={workspaceImport.workspace}
+                    messageId={message.id}
+                    part={p}
+                  />
+                </div>
+              ),
+            )}
             {editing && onEdit && (
               <EditMessageForm
                 text={copyableText}

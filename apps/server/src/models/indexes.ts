@@ -1,6 +1,7 @@
 import { MongoServerError } from 'mongodb'
 
 import { setupAutoModeIndexes } from '@/lib/agent/auto-mode/store'
+import { setupProjectIndexes } from '@/lib/agent/projects/store'
 import { backfillConversationWatchers, setupAgentIndexes } from '@/lib/agent/db'
 import { setupDeviceAccessAuditIndexes } from '@/lib/agent/devices/access-audit'
 import { setupDeviceExecAuditIndexes } from '@/lib/agent/devices/audit'
@@ -97,6 +98,7 @@ export async function setupIndexes(): Promise<void> {
     ['runtime-image-audit', setupRuntimeImageAuditIndexes],
     ['invitations', setupInvitationIndexes],
     ['agent', setupAgentIndexes],
+    ['projects', setupProjectIndexes],
     ['token-usage', setupTokenUsageIndexes],
     ['directory', setupDirectoryIndexes],
     ['triggers', setupTriggerIndexes],

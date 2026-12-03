@@ -1,4 +1,13 @@
 pub mod adapters;
+#[cfg(any(
+    test,
+    feature = "telegram",
+    feature = "line",
+    feature = "feishu",
+    feature = "googlechat",
+    feature = "wecom",
+    feature = "lineworks",
+))]
 pub(crate) mod media;
 pub mod schema;
 pub mod store;
@@ -285,6 +294,7 @@ impl AppState {
     /// Initializes all platform adapters based on available env vars.
     /// `ws_token` is passed separately (only needed for standalone gateway mode).
     pub fn from_env(event_tx: broadcast::Sender<String>, ws_token: Option<String>) -> Self {
+        #[cfg(any(feature = "teams", feature = "lineworks"))]
         use tracing::info;
 
         // Telegram
@@ -751,10 +761,17 @@ impl Default for ServeConfig {
 /// Start the standalone gateway server. This is the main entry point extracted
 /// from the gateway binary — the binary becomes a thin wrapper around this.
 pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
-    use axum::{
-        routing::{get, post},
-        Router,
-    };
+    #[cfg(any(
+        feature = "telegram",
+        feature = "line",
+        feature = "feishu",
+        feature = "googlechat",
+        feature = "wecom",
+        feature = "teams",
+        feature = "lineworks",
+    ))]
+    use axum::routing::post;
+    use axum::{routing::get, Router};
     use tracing::{info, warn};
 
     let ServeConfig {
@@ -862,9 +879,6 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
         info!("teams adapter enabled");
         adapters::teams::TeamsAdapter::new(config)
     });
-    #[cfg(not(feature = "teams"))]
-    let teams: Option<()> = None;
-
     let teams_webhook_path =
         std::env::var("TEAMS_WEBHOOK_PATH").unwrap_or_else(|_| "/webhook/teams".into());
     #[cfg(feature = "teams")]
@@ -896,10 +910,6 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
     }
     #[cfg(feature = "feishu")]
     let feishu = feishu_config.map(adapters::feishu::FeishuAdapter::new);
-    #[cfg(not(feature = "feishu"))]
-    let feishu: Option<()> = None;
-    #[cfg(not(feature = "feishu"))]
-    let feishu_ws_mode = false;
 
     // Resolve feishu bot identity early
     #[cfg(feature = "feishu")]
@@ -948,8 +958,6 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
         }
     };
     #[cfg(not(feature = "googlechat"))]
-    let google_chat: Option<()> = None;
-    #[cfg(not(feature = "googlechat"))]
     let googlechat_webhook_path = "/webhook/googlechat".to_string();
 
     // WeCom adapter
@@ -968,8 +976,6 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
             )
             .route(&w.config.webhook_path, post(adapters::wecom::webhook));
     }
-    #[cfg(not(feature = "wecom"))]
-    let wecom: Option<()> = None;
 
     // ACP server — extract once so the config and its reply registry share a
     // single from_env() result (a registry is only created when ACP is enabled).
@@ -1184,9 +1190,11 @@ async fn handle_oab_connection(state: Arc<AppState>, socket: axum::extract::ws::
     });
 
     let state_for_recv = state.clone();
+    #[cfg(feature = "telegram")]
     let reaction_state: Arc<Mutex<HashMap<String, Vec<String>>>> =
         Arc::new(Mutex::new(HashMap::new()));
     let recv_task = tokio::spawn(async move {
+        #[cfg(any(feature = "telegram", feature = "line", feature = "lineworks"))]
         let client = reqwest::Client::new();
         while let Some(Ok(msg)) = ws_rx.next().await {
             if let Message::Text(text) = msg {
@@ -1279,6 +1287,10 @@ async fn handle_oab_connection(state: Arc<AppState>, socket: axum::extract::ws::
                                         &reply.channel.id,
                                     )
                                     .await;
+                                    adapters::acp_server::capture_output_receipt(
+                                        &state_for_recv,
+                                        &reply,
+                                    );
                                     if let Some(accepted) =
                                         adapters::acp_server::handle_reply(&reply, registry).await
                                     {

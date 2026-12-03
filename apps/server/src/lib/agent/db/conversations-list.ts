@@ -36,6 +36,7 @@ export async function getConversations(
      *  conversations are already visible. */
     ownerId?: string
     search?: string
+    projectId?: string
     /** Sort newest-first by recent activity (default), creation time, or
      *  archive time — the last lists archived conversations only. */
     sort?: ConversationsSort
@@ -105,6 +106,11 @@ export async function getConversations(
   if (scope === 'team' && options.ownerId) query.userId = options.ownerId
   if (options.parentSessionId) query.parentSessionId = options.parentSessionId
   if (options.bots) query.avatar = { $exists: true }
+  if (options.projectId) {
+    query.userId = viewerUserId
+    query['workspace.projectId'] = options.projectId
+    query.avatar = { $exists: false }
+  }
   if (!options.pendingDecision)
     query['metadata.trigger.id'] = options.triggerIds
       ? { $in: options.triggerIds }

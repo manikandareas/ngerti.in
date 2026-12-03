@@ -13,6 +13,9 @@ let link: () => Promise<void> = () => Promise.resolve()
 let fork: (source: string, edit?: { messageId: string; text: string }) => Promise<void>
 let sourceMessages = [{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }]
 let sequence = 0
+let projectSource = false
+let projectForks: unknown[] = []
+let opened: string[] = []
 
 before(async () => {
   mock.module('react', {
@@ -29,6 +32,9 @@ before(async () => {
           title: 'Source chat',
           messages: sourceMessages,
           runtimeId: 'source-runtime',
+          ...(projectSource
+            ? { isOwner: true, workspace: { projectId: 'project', state: 'ready' } }
+            : {}),
         }),
         agentSyncConversationTranscript: async (args: (typeof uploads)[number]) => {
           uploads.push(args)
@@ -66,7 +72,21 @@ before(async () => {
   mock.module('./dispatchTurn.ts', { namedExports: { forkImport: () => null } })
   mock.module('./forkStored.ts', { namedExports: { afterForkStored: () => Promise.resolve() } })
   mock.module('./loadEarlierMessages.ts', { namedExports: { runLoadEarlierMessages: () => null } })
-  mock.module('./openConversation.ts', { namedExports: { runOpenConversation: () => null } })
+  mock.module('./openConversation.ts', {
+    namedExports: {
+      runOpenConversation: (_: unknown, id: string) => {
+        opened.push(id)
+      },
+    },
+  })
+  mock.module('../../../lib/projectWorkspace.ts', {
+    namedExports: {
+      createWorkspaceFork: async (team: string, source: string, input: unknown) => {
+        projectForks.push({ team, source, input })
+        return { sessionId: 'project-fork' }
+      },
+    },
+  })
   mock.module('./persistence.ts', { namedExports: { fromPersistedMessages: identity } })
   mock.module('./stall.ts', {
     namedExports: { INTERRUPTED_TOOL_MESSAGE: '', uid: () => `id-${++sequence}` },
@@ -77,6 +97,9 @@ before(async () => {
 
 beforeEach(async () => {
   uploads = []
+  projectSource = false
+  projectForks = []
+  opened = []
   links = []
   errors = []
   sequence = 0
@@ -175,4 +198,20 @@ test('a slower import cannot replace a newer fork', async () => {
   await slow
   assert.equal(tabs[0].sessionId, newer)
   assert.equal(newer, uploads[1].sessionId)
+})
+
+test('project fork and edited-message fork preserve the registered checkout through the server route', async () => {
+  projectSource = true
+  await fork('source')
+  await fork('source', { messageId: 'u1', text: 'Edited' })
+  assert.equal(uploads.length, 0)
+  assert.deepEqual(opened, ['project-fork', 'project-fork'])
+  const calls = projectForks as {
+    team: string
+    source: string
+    input: { selection: unknown; beforeMessageId?: string }
+  }[]
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[0]?.input.selection, { mode: 'same' })
+  assert.equal(calls[1]?.input.beforeMessageId, 'u1')
 })

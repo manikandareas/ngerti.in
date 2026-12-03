@@ -14,7 +14,8 @@ import { turnFailureCause } from './openab-acp-errors'
 export const refusal = (label: string) => new AppError(409, 'runtime_not_accepting_message', label)
 
 export const isRuntimeRefusal = (error: unknown) =>
-  error instanceof AppError && error.code === 'runtime_not_accepting_message'
+  error instanceof AppError &&
+  ['runtime_not_accepting_message', 'project_checkout_busy'].includes(error.code)
 
 /**
  * Whether the queue sends this turn again, so it is not recorded: a refusal for a

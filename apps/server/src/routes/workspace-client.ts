@@ -16,6 +16,7 @@ const publicRoutes = new Set(['POST /auth/email/request-code'])
 const team = '/teams/[a-f0-9]{24}'
 const id = '[A-Za-z0-9_-]{1,200}'
 const conversation = `/agent/conversations/${id}`
+const project = `/agent/projects/${id}`
 const trigger = '/agent/triggers/[a-f0-9]{24}'
 const runtimes = `${team}/agent-runtimes`
 const runtimeId = '[A-Za-z0-9_-]{1,320}'
@@ -39,6 +40,12 @@ const teamZipExport = new RegExp(`^${team}/migration/export$`)
 const auditExport = '/agent-journal/export'
 const routes: Record<string, RegExp[]> = {
   GET: [
+    new RegExp(
+      `^/agent/projects(?:/${id}(?:/(?:checkouts|config|repositories))?|/operations/${id})?$`,
+    ),
+    new RegExp(
+      `^${conversation}/project-workspace/(?:git|diff|runs|files|file|attachment|search|operation|preparation|restores|repositories|pulls|retention|retention-preview)$`,
+    ),
     /^\/agent\/plans\/[0-9]+$/,
     new RegExp(`^${team}/composio-connectors(?:/catalog)?$`),
     /^\/agent\/bot-imports\/(?:export-skill|[a-f0-9]{64})$/,
@@ -69,6 +76,15 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^/agent-sessions/${id}${fileTransfers}/(?:downloads|[a-f0-9]{24}/download)$`),
   ],
   POST: [
+    new RegExp(
+      `^${conversation}/project-workspace/pulls/(?:lookup|inspect|link|create|reconcile|settle)$`,
+    ),
+    new RegExp(`^/agent/projects/operations/${id}/(?:reconcile|cancel)$`),
+    new RegExp(
+      `^${conversation}/project-workspace/(?:git|file|attachment|retry-preparation|cancel-preparation|action|promote|restore-preview|restore|fork|retention)$`,
+    ),
+    /^\/agent\/projects(?:\/provision)?$/,
+    new RegExp(`^${project}/(?:repair|unregister|config)$`),
     new RegExp(`^${team}/composio-connectors(?:/custom|/[a-f0-9]{24}/refresh)?$`),
     new RegExp(`^${team}/voice-transcriptions$`),
     new RegExp(`^${runtime}/models/refresh$`),
@@ -111,10 +127,11 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^(?:${googleClient}|${team}/binding-share-default)$`),
   ],
   PATCH: [
+    new RegExp(`^${project}$`),
     /^\/auth\/me$/,
     new RegExp(`^${team}(?:/members/[a-f0-9]{24})?$`),
     new RegExp(
-      `^${conversation}/(?:access|title|avatar|archive|credentials|model-config|chief-of-staff|lead)$`,
+      `^${conversation}/(?:access|title|avatar|archive|credentials|model-config|chief-of-staff|lead|project-organization)$`,
     ),
     new RegExp(`^${conversation}/goals/[a-f0-9-]{36}(?:/coordinator)?$`),
     new RegExp(`^${runtime}$`),
@@ -153,7 +170,8 @@ export function workspaceClient(dispatch: (request: Request) => Response | Promi
     const method = request.method
     const path = url.pathname.slice(prefix.length)
     const isFileBytes = method === 'GET' && path.startsWith(`${fileBytesPrefix}/`)
-    if ((!acceptClient && !isFileBytes) || (site && site !== 'same-origin')) return c.body(null, 403)
+    if ((!acceptClient && !isFileBytes) || (site && site !== 'same-origin'))
+      return c.body(null, 403)
     const target = isFileBytes ? path.slice(fileBytesPrefix.length) : path
     if (isFileBytes && !downloadGroup.test(target)) return c.body(null, 404)
     const startsSession = method === 'POST' && signInRoutes.has(target)

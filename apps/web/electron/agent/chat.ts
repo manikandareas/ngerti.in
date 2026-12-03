@@ -149,7 +149,16 @@ export async function startChat(args: StartChatArgs): Promise<void> {
         if (!res) return
         // The session was busy, or its owner has yet to approve: the message waits in its server queue.
         if (res.status === 202) {
-          emit({ type: 'queued', ...(await queuedNotice(res)) })
+          const notice = await queuedNotice(res)
+          if (notice.preparing) {
+            if (explicitResume && !args.messages.length) return
+            state.forceFreshStart = true
+            state.usedFreshStartFallback = false
+            state.reconnectAttempts = 0
+            await abortableSleep(900, ac.signal)
+            continue
+          }
+          emit({ type: 'queued', ...notice })
 
           return
         }

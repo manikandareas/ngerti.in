@@ -85,7 +85,7 @@ export async function resolveResource(
   actorId: string,
   input: z.infer<typeof sessionResourceInput>,
   /** What a stored link already knows: a known issue skips the pull request lookup. */
-  known: Pick<SessionResource, 'kind'> = {},
+  known: Pick<SessionResource, 'kind'> & { onlyPull?: boolean } = {},
 ): Promise<ResolvedResource> {
   const integrationId = inputIntegrationId(input)
 
@@ -115,7 +115,7 @@ export async function resolveResource(
     )
 
     // An issue's number is not a pull request's: GitHub answers 404 there.
-    if (response.status === 404)
+    if (response.status === 404 && !known.onlyPull)
       return resolveGithubIssue(input, integrationId, token, githubLookupError)
     if (!response.ok) throw githubLookupError(response, input.repository, input.number)
     const pr = (await response.json()) as {

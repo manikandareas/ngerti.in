@@ -7,11 +7,20 @@ import {
   stopWorkspaceAgentChanges,
   workspaceEvents,
 } from './workspace-events.ts'
-import { onWorkspaceTurn, reportWorkspaceTurnFailure, startWorkspaceTurn, stopWorkspaceTurnReaders } from './workspace-turn.ts'
+import {
+  onWorkspaceTurn,
+  reportWorkspaceTurnFailure,
+  startWorkspaceTurn,
+  stopWorkspaceTurnReaders,
+} from './workspace-turn.ts'
 
 test('terminal chat failure reporting uses the original stream and never starts another run', async () => {
   const originalFetch = globalThis.fetch
-  const payload = { sessionId: 'session-1', phase: 'auto_resume_exhausted', message: 'Run disconnected' }
+  const payload = {
+    sessionId: 'session-1',
+    phase: 'auto_resume_exhausted',
+    message: 'Run disconnected',
+  }
   let calls = 0
   globalThis.fetch = (async (url, init) => {
     calls++
@@ -108,12 +117,19 @@ test('workspace Team changes are shared by panes and released on the last unmoun
     await settle()
     assert.equal(requests[1]?.url, '/_workspace/teams/team-b/agent-changes')
     requests[1]?.body.enqueue(new TextEncoder().encode('data: {"sessionId":"chat-b"}\n\n'))
+    requests[1]?.body.enqueue(
+      new TextEncoder().encode(
+        'data: {"projectRegistry":true}\n\ndata: {"sessionId":"task","workspaceChanged":true}\n\n',
+      ),
+    )
     await settle()
     assert.deepEqual(received, [
       { teamId: 'team-a', sessionId: null, connected: true },
       { teamId: 'team-a', sessionId: null, connected: false },
       { teamId: 'team-b', sessionId: null, connected: true },
       { teamId: 'team-b', sessionId: 'chat-b' },
+      { teamId: 'team-b', sessionId: null, projectRegistry: true },
+      { teamId: 'team-b', sessionId: 'task', workspaceChanged: true },
     ])
 
     stopWorkspaceAgentChanges()
@@ -279,10 +295,25 @@ test('workspace chat reconnects after missing headers, then allows a quiet respo
     t.mock.timers.tick(30_000)
     assert.equal(requests[2]?.signal.aborted, false)
     assert.equal(requests.length, 3)
-    assert.deepEqual(requests.slice(1).map((request) => request.body), [
-      { id: 'session-1', streamId: 'run-delayed-headers', messages: [], resume: true, resumeFrom: 0 },
-      { id: 'session-1', streamId: 'run-delayed-headers', messages: [], resume: true, resumeFrom: 0 },
-    ])
+    assert.deepEqual(
+      requests.slice(1).map((request) => request.body),
+      [
+        {
+          id: 'session-1',
+          streamId: 'run-delayed-headers',
+          messages: [],
+          resume: true,
+          resumeFrom: 0,
+        },
+        {
+          id: 'session-1',
+          streamId: 'run-delayed-headers',
+          messages: [],
+          resume: true,
+          resumeFrom: 0,
+        },
+      ],
+    )
     assert.ok(body)
     body.enqueue(new TextEncoder().encode('data: {"type":"atlas-turn-complete"}\n\n'))
     body.close()
@@ -399,5 +430,46 @@ test('workspace chat delivers live approval and completion frames in the rendere
   } finally {
     unsubscribe()
     globalThis.fetch = originalFetch
+  }
+})
+
+test('workspace chat reconciles a disconnected preparation and polls the same original prompt', async () => {
+  const original = globalThis.fetch
+  const calls: Record<string, unknown>[] = []
+  const events: unknown[] = []
+  const messages = [
+    { id: 'first-prompt', role: 'user', parts: [{ type: 'text', text: 'Prepare project' }] },
+  ]
+  globalThis.fetch = (async (_input, init) => {
+    calls.push(JSON.parse(String(init?.body)))
+    if (calls.length === 1) throw new TypeError('Connection lost after preparation started')
+    if (calls.length <= 3) return Response.json({ status: 'preparing' }, { status: 202 })
+    return new Response(
+      'data: {"type":"atlas-turn-complete"}\n\ndata: {"type":"atlas-stream-done"}\n\n',
+    )
+  }) as typeof fetch
+  const unsubscribe = onWorkspaceTurn(({ event }) => events.push(event))
+  try {
+    await startWorkspaceTurn({
+      sessionId: 'project-task',
+      streamId: 'prepare-stream',
+      teamId: 'team',
+      messages,
+    })
+    assert.deepEqual(
+      calls.map((call) => call.streamId),
+      Array(4).fill('prepare-stream'),
+    )
+    assert.equal(calls[1]?.resume, true)
+    assert.deepEqual(calls[1]?.messages, [])
+    assert.deepEqual(calls[2]?.messages, messages)
+    assert.deepEqual(calls[3]?.messages, messages)
+    assert.deepEqual(events, [
+      { type: 'sse', data: { type: 'atlas-turn-complete' } },
+      { type: 'end' },
+    ])
+  } finally {
+    unsubscribe()
+    globalThis.fetch = original
   }
 })

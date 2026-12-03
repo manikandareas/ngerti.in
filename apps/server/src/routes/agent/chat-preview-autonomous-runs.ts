@@ -3,6 +3,8 @@
 import { randomUUID } from 'node:crypto'
 
 import { wakeAfterTurn } from '@/lib/agent/channel-chat'
+import { trackAgentProducer } from '@/lib/agent/producer-drain'
+import { beginObservedProjectRun } from '@/lib/agent/projects/runtime-project-runs'
 import {
   setClaudeCodeAutonomousPermissionHandler,
   setClaudeCodeAutonomousUpdateHandler,
@@ -16,6 +18,15 @@ import { consumePreviewToolPresentation, handlePreviewToolUpdate } from './chat-
 import { createAgentRun, registerAgentRun } from './run-registry'
 
 import type { ClaudeCodeAutonomousContext } from '@/lib/claude-code-preview/agent-chat-runtime'
+
+const projectObservation = (context: ClaudeCodeAutonomousContext) => ({
+  scope: { teamId: context.teamId, ownerId: context.conversationOwnerUserId },
+  sessionId: context.conversationId,
+  runtimeId: context.fileRuntimeId,
+  nativeSessionId: context.nativeSessionId,
+  runtimeUrl: context.runtimeUrl,
+  snapshot: context.runtimeSnapshot,
+})
 
 export const autonomous = createClaudeCodeAutonomousUpdateHandler({
   begin: (context: ClaudeCodeAutonomousContext, messageId: string) => {
@@ -44,6 +55,16 @@ export const autonomous = createClaudeCodeAutonomousUpdateHandler({
       sessionId: context.conversationId,
     })
     const tools = createPreviewToolLog()
+    let ended = false
+    const checkpoint = trackAgentProducer(() =>
+      beginObservedProjectRun(projectObservation(context), streamId, () => !ended),
+    ).catch((error) => {
+      logError('agent.project_checkpoint.runtime_begin_failed', error, {
+        session_id: context.conversationId,
+        stream_id: streamId,
+      })
+      return undefined
+    })
 
     state.consumeFrames((frame) => consumePreviewToolPresentation(state.emit, tools, frame))
 
@@ -52,7 +73,18 @@ export const autonomous = createClaudeCodeAutonomousUpdateHandler({
 
     return {
       emit: state.emit,
-      finish: () => {
+      finish: (end) => {
+        ended = true
+        void trackAgentProducer(async () => {
+          await (
+            await checkpoint
+          )?.finish({ complete: end.complete, observation: projectObservation(end.context) })
+        }).catch((error) =>
+          logError('agent.project_checkpoint.runtime_end_failed', error, {
+            session_id: context.conversationId,
+            stream_id: streamId,
+          }),
+        )
         state.finish()
         // What it posted in channels this turn wakes their other agents now, once.
         void wakeAfterTurn(context.conversationId).catch((err: unknown) => {

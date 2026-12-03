@@ -1,8 +1,15 @@
 import { useEffect } from 'react'
 
 import { useThisComputer } from '../../../hooks/useThisComputer.ts'
+import { t } from '../../../i18n'
 import { agentTier } from '../../../lib/agentName'
-import { pickNextTaskAgent, useNextTaskProject } from '../../../lib/taskProjects'
+import {
+  pickNextTaskAgent,
+  projectMatchesRuntime,
+  projectName,
+  useNextRegisteredProject,
+  useNextTaskProject,
+} from '../../../lib/taskProjects'
 import { openAgentSetup } from '../../../views/onboarding/setup/agentSetupStore'
 
 import { AgentHomePage } from './AgentHomePage'
@@ -12,6 +19,7 @@ import { newChatDraftKey } from './composerDrafts'
 import { Welcome } from './homeAnimation'
 import { useLocalSessionImport } from './importLocalSession'
 import { ModelSelector } from './ModelSelector'
+import { ProjectCheckoutControl } from './ProjectCheckoutControl'
 import { noAgentToRun } from './runtimeControlSignOut'
 import { useAddAgent } from './useAddAgent'
 import { useRuntimeModelConfig } from './useRuntimeModelConfig'
@@ -48,6 +56,15 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
   const draftKey = newChatDraftKey(teamId, c.newChatDraftId)
   const projectComputer = useThisComputer()
   const project = useTaskProject(c, projectComputer)
+  const registered = useNextRegisteredProject(teamId)
+  const projectControl = registered && teamId ? (
+    <ProjectCheckoutControl teamId={teamId} project={registered} />
+  ) : undefined
+  const projectRuntimes = registered
+    ? runtimeInstances.filter(
+        (agent) => agent.kind === 'local' && projectMatchesRuntime(registered, agent.id),
+      )
+    : runtimeInstances
   const addAgent = useAddAgent(teamId, selectConversationRuntime)
   const { importSession } = useLocalSessionImport({
     teamId,
@@ -57,7 +74,7 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
 
   // The draft stays in the composer while setup runs over it.
   const onConnectAgent = noAgentToRun(
-    runtimeInstances,
+    projectRuntimes,
     runtimeInstancesLoading,
     runtimeInstancesError,
   )
@@ -68,14 +85,18 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     teamId,
     canUpdateTeamAgents: isTeamAdmin,
     value: newConversationRuntime,
-    options: runtimeInstances,
+    options: projectRuntimes,
     quotas: runtimeQuotas,
     onSelect: (runtimeId: string) => {
       const agent = runtimeInstances.find((instance) => instance.id === runtimeId)
 
       pickNextTaskAgent(
         teamId,
-        !agent || (agent.kind === 'local' && agentTier(agent, projectComputer) === 'local'),
+        !agent ||
+          (agent.kind === 'local' &&
+            (registered
+              ? projectMatchesRuntime(registered, agent.id)
+              : agentTier(agent, projectComputer) === 'local')),
       )
       selectConversationRuntime(runtimeId)
     },
@@ -117,6 +138,8 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
         shown={c.homeShown}
         userName={c.userName}
         project={project}
+        projectTitle={registered?.name}
+        projectControl={projectControl}
         onSend={(text, filePaths, mentions) =>
           sendInActive(text, filePaths, undefined, undefined, mentions)
         }
@@ -139,6 +162,12 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
       {addAgent.dialog}
       <Welcome onPick={(prompt) => (onConnectAgent ? onConnectAgent() : startChatWith(prompt))} />
       <ChatColumn sidebar={isSidebarMode}>
+        {project && (
+          <p className="mb-2 text-xs text-secondary">
+            {t('New task in {name}', { name: registered?.name ?? projectName(project) })}
+          </p>
+        )}
+        {projectControl}
         <Composer
           newChat
           onSend={(text, filePaths, mentions) =>
@@ -169,18 +198,27 @@ function useTaskProject(
 ): string | null {
   const { teamId, newConversationRuntime, runtimeInstances, selectConversationRuntime } = c
   const project = useNextTaskProject(teamId)
+  const registered = useNextRegisteredProject(teamId)
 
   useEffect(() => {
+    // Registered projects have an independent choice in useNewConversationRuntime.
+    if (registered) return
     const here = (agent: RuntimeInstance) =>
       agent.kind === 'local' && agentTier(agent, computer) === 'local'
-
     if (!project || (newConversationRuntime && here(newConversationRuntime))) return
     const agent = runtimeInstances.find(
       (instance) => instance.status === 'active' && here(instance),
     )
 
     if (agent) selectConversationRuntime(agent.id)
-  }, [project, newConversationRuntime, runtimeInstances, computer, selectConversationRuntime])
+  }, [
+    project,
+    registered,
+    newConversationRuntime,
+    runtimeInstances,
+    computer,
+    selectConversationRuntime,
+  ])
 
   return project
 }

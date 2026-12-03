@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
+import { requestProjectPreparationCancellation } from '@/lib/agent/projects/preparation'
 import { requestAgentRunCancellation } from '@/lib/agent/run-store'
 import { logSpanError, startTraceSpan } from '@/lib/agent/tracing'
 import { logError, logEvent } from '@/lib/observability'
@@ -67,7 +68,9 @@ agent.post('/chat/:streamId/abort', async (c) => {
 
     return c.json({ ok: true, status: 'local' })
   }
-  const forwarded = await requestAgentRunCancellation(userId, streamId)
+  const forwarded =
+    (await requestAgentRunCancellation(userId, streamId)) ||
+    (await requestProjectPreparationCancellation(userId, streamId).catch(() => false))
 
   traceAgentChatEvent('info', 'agent.chat.abort_request.forwarded', trace, {
     forwarded,

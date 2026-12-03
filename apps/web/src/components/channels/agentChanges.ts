@@ -7,7 +7,13 @@ import { queryKeys } from '../../lib/query/keys.ts'
 
 import type { QueryClient } from '@tanstack/react-query'
 
-type Change = { teamId: string; sessionId: string | null; connected?: boolean }
+type Change = {
+  teamId: string
+  sessionId: string | null
+  connected?: boolean
+  projectRegistry?: true
+  workspaceChanged?: true
+}
 
 // Teams whose push stream is up. Any other team's chats poll: before the first connect, while
 // it is down (an error, a proxy that blocks it), or on a backend without it (#3914).
@@ -33,13 +39,32 @@ type Cached = { agents?: { sessionId: string }[] } | undefined
  * its name and face (renaming a Bot renames its chat). The stream coming up or going down reads
  * every chat of the team again, which also starts or stops its poll.
  */
-export function applyChange(client: QueryClient, { teamId, sessionId, connected: up }: Change) {
+export function applyChange(
+  client: QueryClient,
+  { teamId, sessionId, connected: up, projectRegistry, workspaceChanged }: Change,
+) {
   if (up !== undefined) {
     // Told again what it already knows (every view that asks to follow hears it): nothing to read.
     if (up === connected.has(teamId)) return
     if (up) connected.add(teamId)
     else connected.delete(teamId)
     for (const changed of watchers) changed()
+  }
+  if (projectRegistry || sessionId === null) {
+    void client.invalidateQueries({ queryKey: queryKeys.projects(teamId) })
+    void client.invalidateQueries({ queryKey: ['project-action-settings', teamId] })
+  }
+  if (projectRegistry) return
+  if (workspaceChanged || sessionId === null) {
+    void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
+    void client.invalidateQueries({
+      queryKey:
+        sessionId === null
+          ? ['project-workspace', teamId]
+          : ['project-workspace', teamId, sessionId],
+      // An attachment owns an independent receipt polling lifecycle.
+      predicate: ({ queryKey }) => queryKey[3] !== 'attachment-import',
+    })
   }
   void client.invalidateQueries({
     queryKey: [...queryKeys.team(teamId), 'channel'],
@@ -57,6 +82,7 @@ export function useAgentChanges(teamId: string) {
   const client = useQueryClient()
 
   useEffect(() => {
+    if (!teamId) return
     if (!listening) {
       listening = true
       window.api.onAgentChanges((change) => applyChange(client, change))

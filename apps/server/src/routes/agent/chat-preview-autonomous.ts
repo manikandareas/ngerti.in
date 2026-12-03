@@ -30,7 +30,7 @@ type AutonomousTurn = {
   messageId: string
   context: ClaudeCodeAutonomousContext
   emit: (frame: Record<string, unknown>) => void
-  finish: () => void
+  finish: (end: { complete: boolean; context: ClaudeCodeAutonomousContext }) => void
   handleTool: (update: Extract<PreviewAgentUpdate, { kind: 'tool' }>) => void
   toolSteps: () => PreviewToolStep[]
   text: string
@@ -60,6 +60,9 @@ function beginTurn(context: ClaudeCodeAutonomousContext, deps: AutonomousTurnDep
       teamId: context.teamId,
       conversationId: context.conversationId,
       ...(context.fileRuntimeId ? { fileRuntimeId: context.fileRuntimeId } : {}),
+      ...(context.nativeSessionId ? { nativeSessionId: context.nativeSessionId } : {}),
+      ...(context.runtimeUrl ? { runtimeUrl: context.runtimeUrl } : {}),
+      ...(context.runtimeSnapshot ? { runtimeSnapshot: context.runtimeSnapshot } : {}),
       userId: context.userId,
       conversationOwnerUserId: context.conversationOwnerUserId,
       locale: context.locale,
@@ -72,6 +75,7 @@ function beginTurn(context: ClaudeCodeAutonomousContext, deps: AutonomousTurnDep
 
 async function finishTurn(
   turn: AutonomousTurn,
+  end: { complete: boolean; context: ClaudeCodeAutonomousContext },
   interrupted?: ReturnType<typeof turnInterruptedPart>,
   toolError?: string,
 ): Promise<void> {
@@ -87,7 +91,7 @@ async function finishTurn(
 
   // Runtime termination ends the stream and its lease immediately. Database
   // persistence must not keep an idle runtime displayed as Thinking.
-  turn.finish()
+  turn.finish(end)
   try {
     if (parts.length > 0) {
       await appendAutonomousConversationTurn({
@@ -154,14 +158,19 @@ export function createClaudeCodeAutonomousUpdateHandler(deps: AutonomousTurnDeps
           turn.emit({ type: 'runtime-state', snapshot: update.update.runtimeSnapshot })
         turns.delete(key)
         if (update.update.kind === 'complete') {
-          void finishTurn(turn)
+          void finishTurn(turn, { complete: true, context: update })
 
           return
         }
         // The transport dropped and reattaching gave up. The runtime may still
         // run the agent; the next prompt reattaches it.
         if (update.update.reason === 'runtime_connection_lost') {
-          void finishTurn(turn, undefined, CONNECTION_LOST_TOOL_ERROR)
+          void finishTurn(
+            turn,
+            { complete: false, context: update },
+            undefined,
+            CONNECTION_LOST_TOOL_ERROR,
+          )
 
           return
         }
@@ -176,7 +185,7 @@ export function createClaudeCodeAutonomousUpdateHandler(deps: AutonomousTurnDeps
         })
 
         turn.emit(part)
-        void finishTurn(turn, part)
+        void finishTurn(turn, { complete: false, context: update }, part)
 
         return
       }

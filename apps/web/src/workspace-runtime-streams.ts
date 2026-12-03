@@ -1,5 +1,6 @@
 import { desktopPath } from '../electron/runtime-desktop-path.ts'
 
+import { workspaceBindingKey } from './api/workspace-binding'
 import { withQuery } from './workspace-request'
 
 import type {
@@ -79,12 +80,28 @@ export const workspaceRuntimeStreams = {
   },
   async localTerminalStart(id, cols, rows, target) {
     if (!target) throw new Error('Select a conversation runtime to open its terminal.')
-    const path = `${encodeURIComponent(target.teamId)}/runtime-terminal/${encodeURIComponent(target.sessionId)}`
+    const path = `${encodeURIComponent(target.teamId)}/${target.projectWorkspace ? 'project-terminal' : 'runtime-terminal'}/${encodeURIComponent(target.sessionId)}`
+    const targetKey = JSON.stringify([
+      path,
+      target.actionId ?? null,
+      target.repository ?? null,
+      target.expectedWorkspace ? workspaceBindingKey(target.expectedWorkspace) : null,
+    ])
     const existing = terminals.get(id)
-    if (existing?.target === path) return existing.ready
+    if (existing?.target === targetKey) return existing.ready
     if (existing) throw new Error('This tab already has a terminal from another conversation.')
     if (terminals.size >= 8) throw new Error('Close a runtime terminal before opening another one.')
-    const socket = openSocket(withQuery(path, { cols, rows }))
+    const socket = openSocket(
+      withQuery(path, {
+        cols,
+        rows,
+        ...(target.projectWorkspace && target.actionId ? { actionId: target.actionId } : {}),
+        ...(target.projectWorkspace && target.repository ? { repository: target.repository } : {}),
+        ...(target.projectWorkspace && target.expectedWorkspace
+          ? { expectedWorkspace: JSON.stringify(target.expectedWorkspace) }
+          : {}),
+      }),
+    )
     const decoder = new TextDecoder()
     const emit = (event: LocalTerminalEvent) => {
       for (const listener of terminalEvents) listener(event)
@@ -151,7 +168,7 @@ export const workspaceRuntimeStreams = {
         }
       })
     })
-    session = { target: path, socket, ready: started, output: [], bytes: 0, replayed: false }
+    session = { target: targetKey, socket, ready: started, output: [], bytes: 0, replayed: false }
     terminals.set(id, session)
     return started
   },

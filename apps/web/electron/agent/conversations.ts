@@ -1,4 +1,8 @@
-import type { ConversationMoveCheck } from '../../src/api/agent-types'
+import type {
+  ConversationMoveCheck,
+  ProjectMoveRequest,
+  AgentConversation,
+} from '../../src/api/agent-types'
 import type { AgentProvider } from '../../src/types/runtime'
 import { AtlasHttpError, callJson, callJsonForRenderer, teamQuery } from './http'
 import { importInChunks } from './transcript-import'
@@ -229,16 +233,23 @@ export async function moveConversationRuntime(
   teamId: string,
   runtimeId: string,
   grantComputerUse?: boolean,
+  projectMove?: ProjectMoveRequest,
 ): Promise<{
   runtimeId: string
   runtimeLabel: string
   agentRuntime: AgentProvider
+  workspace?: AgentConversation['workspace']
 }> {
   return callJsonForRenderer(
     'POST',
     `/agent/conversations/${encodeURIComponent(sessionId)}/runtime${teamQuery(teamId)}`,
     // Older backends require `mode`. Only the conversation history moves.
-    { runtimeId, mode: 'history', ...(grantComputerUse ? { grantComputerUse } : {}) },
+    {
+      runtimeId,
+      mode: 'history',
+      ...(grantComputerUse ? { grantComputerUse } : {}),
+      ...(projectMove ? { projectMove } : {}),
+    },
   )
 }
 

@@ -16,9 +16,10 @@ import type { ReactNode } from 'react'
 export const SIDEBAR_PANEL_PADDING_CLASS = 'px-2.5 pb-5'
 // One row height for the whole sidebar (design system: 36px rows, 4px apart).
 export const SIDEBAR_ROW_CLASS = 'h-9 px-2 gap-2.5 rounded-lg text-[14px] font-[450]'
-export const SIDEBAR_GROUP_GAP_CLASS = 'mb-5'
+export const SIDEBAR_GROUP_GAP_CLASS = 'mb-4'
 export const SIDEBAR_GROUP_ITEMS_CLASS = 'space-y-1'
-export const SIDEBAR_GROUP_TITLE_CLASS = 'px-2 pt-1.5 pb-1 text-[13px] text-tertiary font-medium'
+export const SIDEBAR_GROUP_TITLE_CLASS =
+  'px-2 pt-1 pb-1.5 text-[12px] font-medium text-tertiary/75'
 
 export function SidebarNavIcon({ icon: Icon }: { icon: LucideIcon }) {
   return <Icon className="w-3.5 h-3.5 flex-shrink-0" strokeWidth={1.8} />

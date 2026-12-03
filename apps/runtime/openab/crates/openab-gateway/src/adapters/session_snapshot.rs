@@ -1,14 +1,104 @@
 //! The public session projection is assembled inside the runtime, including gateway waits.
 use serde_json::{json, Value};
-use std::{collections::HashMap, sync::Mutex};
+use std::{collections::HashMap, sync::Mutex, time::Instant};
+
+struct OutputReceipt {
+    origin: String,
+    previous_execution: Option<String>,
+    execution: Option<(String, String)>,
+    text: Option<String>,
+    started_at: Instant,
+}
 
 #[derive(Default)]
 pub struct SessionSnapshots(
     Mutex<HashMap<String, Value>>,
     Mutex<HashMap<String, (String, u64, String)>>,
+    Mutex<HashMap<String, OutputReceipt>>,
 );
 
 impl SessionSnapshots {
+    pub fn clear_output_receipt(&self, channel: &str) {
+        self.2
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(channel);
+    }
+
+    pub fn execution_id(&self, channel: &str) -> Option<String> {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(channel)
+            .and_then(|v| v["execution"]["id"].as_str())
+            .map(str::to_owned)
+    }
+
+    pub fn begin_output_receipt(
+        &self,
+        channel: &str,
+        origin: &str,
+        previous_execution: Option<String>,
+    ) {
+        let snapshots = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let execution = snapshots.get(channel).and_then(|value| {
+            let id = value["execution"]["id"].as_str()?;
+            let epoch = value["epoch"].as_str()?;
+            (value["execution"]["state"] == "active" && previous_execution.as_deref() != Some(id))
+                .then(|| (epoch.into(), id.into()))
+        });
+        let mut outputs = self.2.lock().unwrap_or_else(|e| e.into_inner());
+        if outputs.len() >= 64 && !outputs.contains_key(channel) {
+            if let Some(oldest) = outputs
+                .iter()
+                .min_by_key(|(_, value)| value.started_at)
+                .map(|(key, _)| key.clone())
+            {
+                outputs.remove(&oldest);
+            }
+        }
+        outputs.insert(
+            channel.into(),
+            OutputReceipt {
+                origin: origin.into(),
+                previous_execution,
+                execution,
+                text: None,
+                started_at: Instant::now(),
+            },
+        );
+    }
+
+    pub fn record_output_receipt(&self, channel: &str, origin: &str, text: &str) {
+        if text.is_empty() || text.len() > 256 * 1024 || matches!(text, "…" | "draft") {
+            return;
+        }
+        let mut outputs = self.2.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(output) = outputs.get_mut(channel) {
+            if output.origin == origin && output.execution.is_some() && output.text.is_none() {
+                output.text = Some(text.into());
+            }
+        }
+    }
+
+    pub fn output_receipt(&self, channel: &str, epoch: &str, execution: &str) -> Option<String> {
+        let snapshots = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let snapshot = snapshots.get(channel)?;
+        if snapshot["epoch"] != epoch
+            || snapshot["execution"]["id"] != execution
+            || snapshot["execution"]["state"] != "finished"
+            || snapshot["phase"] != "idle"
+        {
+            return None;
+        }
+        let outputs = self.2.lock().unwrap_or_else(|e| e.into_inner());
+        let output = outputs.get(channel)?;
+        let (receipt_epoch, receipt_id) = output.execution.as_ref()?;
+        (receipt_epoch == epoch && receipt_id == execution)
+            .then(|| output.text.clone())
+            .flatten()
+    }
+
     pub fn should_publish(&self, channel: &str, snapshot: &Value, owner: &str) -> bool {
         let identity = (
             snapshot["epoch"].as_str().unwrap_or_default().to_string(),
@@ -244,6 +334,46 @@ impl SessionSnapshots {
             "actions": {"send": send, "cancel": busy && phase != "cancelling" && phase != "configuring", "steer": provider["steeringSupported"] == true && executing && !matches!(phase, "cancelling" | "configuring" | "loading"), "reply": phase != "cancelling" && requests.iter().any(|request| request["kind"] != "client-tool")}
         });
         let mut registry = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        // A gateway execution identity survives observer reconnects, not a native
+        // process replacement. Configuration and background tools alone do not
+        // create a model turn. An unknown intermediate state is not completion.
+        let native_changed = registry.get(channel).is_some_and(|previous| {
+            previous["providerEpoch"].is_string()
+                && value["providerEpoch"].is_string()
+                && previous["providerEpoch"] != value["providerEpoch"]
+        });
+        let prior_execution = registry
+            .get(channel)
+            .filter(|_| !native_changed)
+            .map(|previous| previous["execution"].clone())
+            .unwrap_or(Value::Null);
+        let model_active = executing
+            || resuming
+            || (request_pending
+                && provider["gateway"]["configuring"].as_u64().unwrap_or(0) == 0
+                && operation != "loading"
+                && !matches!(phase, "loading" | "configuring"));
+        let execution = if model_active {
+            if prior_execution["state"] == "active" {
+                prior_execution
+            } else {
+                json!({"id": uuid::Uuid::new_v4().to_string(), "state": "active"})
+            }
+        } else if prior_execution["state"] == "active" && !busy {
+            if provider_state == "idle" {
+                json!({"id":prior_execution["id"],"state":"finished"})
+            } else if matches!(
+                provider_state,
+                "dormant" | "interrupted" | "notLoaded" | "systemError"
+            ) {
+                json!({"id":prior_execution["id"],"state":"interrupted"})
+            } else {
+                prior_execution
+            }
+        } else {
+            prior_execution
+        };
+        value["execution"] = execution;
         if let Some(previous) = registry.get(channel) {
             value["epoch"] = previous["epoch"].clone();
             value["revision"] = previous["revision"].clone();
@@ -254,6 +384,24 @@ impl SessionSnapshots {
             value["epoch"] = json!(uuid::Uuid::new_v4().to_string());
             value["revision"] = json!(0);
         }
+        if value["execution"]["state"] == "active" {
+            if let (Some(epoch), Some(id)) =
+                (value["epoch"].as_str(), value["execution"]["id"].as_str())
+            {
+                if let Some(output) = self
+                    .2
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get_mut(channel)
+                {
+                    if output.execution.is_none()
+                        && output.previous_execution.as_deref() != Some(id)
+                    {
+                        output.execution = Some((epoch.into(), id.into()));
+                    }
+                }
+            }
+        }
         registry.insert(channel.to_string(), value.clone());
         value
     }
@@ -262,6 +410,77 @@ impl SessionSnapshots {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn output_receipt_requires_exact_admitted_origin_and_finished_execution() {
+        let snapshots = SessionSnapshots::default();
+        let idle = json!({"state":"idle","epoch":"native-one"});
+        let active = json!({"state":"active","epoch":"native-one"});
+        snapshots.project("s", idle.clone(), false);
+        snapshots.begin_output_receipt("s", "turn-a", snapshots.execution_id("s"));
+        let running = snapshots.project("s", active.clone(), true);
+        let epoch = running["epoch"].as_str().unwrap();
+        let execution = running["execution"]["id"].as_str().unwrap();
+        snapshots.record_output_receipt("s", "wrong-turn", "wrong");
+        snapshots.record_output_receipt("s", "turn-a", "answer");
+        assert!(snapshots.output_receipt("s", epoch, execution).is_none());
+        snapshots.project("s", idle.clone(), false);
+        assert_eq!(
+            snapshots.output_receipt("s", epoch, execution).as_deref(),
+            Some("answer")
+        );
+        assert!(snapshots.output_receipt("s", epoch, "wrong").is_none());
+        assert!(snapshots
+            .output_receipt("other", epoch, execution)
+            .is_none());
+        snapshots.clear_output_receipt("s");
+        assert!(snapshots.output_receipt("s", epoch, execution).is_none());
+        snapshots.begin_output_receipt("s", "turn-b", snapshots.execution_id("s"));
+        snapshots.project("s", active, true);
+        snapshots.record_output_receipt("s", "turn-a", "late");
+        let next = snapshots.project("s", idle, false);
+        assert!(snapshots.output_receipt("s", epoch, execution).is_none());
+        assert!(snapshots
+            .output_receipt(
+                "s",
+                next["epoch"].as_str().unwrap(),
+                next["execution"]["id"].as_str().unwrap()
+            )
+            .is_none());
+    }
+    #[test]
+    fn execution_identity_tracks_one_model_segment_without_counting_background_or_config() {
+        let snapshots = SessionSnapshots::default();
+        let idle = json!({"state":"idle","epoch":"native-one"});
+        assert!(snapshots.project("s", idle.clone(), false)["execution"].is_null());
+        let configuring = json!({"state":"idle","epoch":"native-one","gateway":{"configuring":1}});
+        assert!(snapshots.project("s", configuring, true)["execution"].is_null());
+        let active = json!({"state":"active","epoch":"native-one"});
+        let first = snapshots.project("s", active.clone(), false);
+        let id = first["execution"]["id"].clone();
+        assert_eq!(first["execution"]["state"], "active");
+        assert_eq!(
+            snapshots.project("s", active.clone(), false)["execution"]["id"],
+            id
+        );
+        let unknown = json!({"state":"unknown","epoch":"native-one"});
+        assert_eq!(
+            snapshots.project("s", unknown, false)["execution"]["state"],
+            "active"
+        );
+        let end = snapshots.project("s", idle.clone(), false);
+        assert_eq!(end["execution"], json!({"id":id,"state":"finished"}));
+        let background =
+            json!({"state":"idle","epoch":"native-one","asyncTasks":{"b":{"state":"running"}}});
+        assert_eq!(
+            snapshots.project("s", background, false)["execution"],
+            end["execution"]
+        );
+        let next = snapshots.project("s", active, false);
+        assert_ne!(next["execution"]["id"], id);
+        let replacement =
+            snapshots.project("s", json!({"state":"idle","epoch":"native-two"}), false);
+        assert!(replacement["execution"].is_null());
+    }
     #[test]
     fn the_agents_slash_commands_reach_clients() {
         let snapshots = SessionSnapshots::default();

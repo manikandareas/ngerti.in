@@ -8,6 +8,7 @@ import {
   setAgentThreadParent,
   updateThread,
 } from '@/lib/agent/thread-bridge'
+import { delegatedWorkspaceMode } from '@/lib/agent/projects/delegation-workspace'
 import { stopAgentThread } from '@/lib/agent/thread-stop'
 
 import { toolError, toolResult } from '@/lib/mcp/protocol'
@@ -44,6 +45,11 @@ const create = z
     ...common,
     title: z.string().trim().min(1).max(160),
     runtimeId,
+    workspaceMode: delegatedWorkspaceMode
+      .optional()
+      .describe(
+        'Project Tasks: inherit the exact checkout (shared work queues), or isolated for a new Git worktree from committed HEAD. Use isolated for independent coding; unsaved parent changes are not copied.',
+      ),
     requestId: z
       .string()
       .trim()
@@ -127,7 +133,7 @@ export function threadToolModule(
           'work, a stronger one for hard reasoning or risky changes. Say why in modelReason. ' +
           'The current chat stays available. Specify a completion condition and ask the worker to use ' +
           'report_task to report results or blockers. Supply requestId and reuse it with the same prompt on retries to avoid duplicate Tasks. Returns a Ngertiin threadId (not a Codex internal ID). ' +
-          'Only available for conversations owned by the current actor.',
+          'For a Project Task, workspaceMode defaults to inherit; choose isolated for parallel coding on the same Computer. A stable requestId is required. Shared checkout work waits behind work already using it; do not wait synchronously on a shared child while holding that checkout. Only available for conversations owned by the current actor.',
         inputSchema: toolInputJsonSchema(create),
       },
       {
@@ -161,7 +167,7 @@ export function threadToolModule(
           'Stop the running turn of another Ngertiin conversation you own in this team, the same ' +
           'as the Stop button in that conversation. Messages that agents queued for it with ' +
           'send_message_to_thread are dropped so they do not start another turn; messages people ' +
-          'sent stay and run next. Its history stays. Use threadId from create_thread or ' +
+          'sent stay and run next. Its history stays. nativeStop describes cancellation delivery, not proof the provider has finished. Use threadId from create_thread or ' +
           'session_id from list_recent_conversations.',
         inputSchema: toolInputJsonSchema(stop),
       },

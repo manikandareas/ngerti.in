@@ -16,6 +16,7 @@ mod ctl;
 mod unified_adapter;
 use openab_core::acp;
 use openab_core::adapter::{self, AdapterRouter};
+#[cfg(feature = "discord")]
 use openab_core::bot_turns;
 use openab_core::config;
 use openab_core::cron;
@@ -24,6 +25,7 @@ use openab_core::discord;
 use openab_core::dispatch;
 use openab_core::gateway;
 use openab_core::hooks;
+#[cfg(any(feature = "discord", feature = "slack"))]
 use openab_core::multibot_cache;
 #[cfg(feature = "discord")]
 use openab_core::remind;
@@ -37,6 +39,7 @@ use clap::Parser;
 use serenity::gateway::GatewayError;
 #[cfg(feature = "discord")]
 use serenity::prelude::*;
+#[cfg(feature = "discord")]
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -903,15 +906,18 @@ async fn main() -> anyhow::Result<()> {
     #[cfg(not(feature = "discord"))]
     let shared_discord_adapter: Option<Arc<dyn adapter::ChatAdapter>> = None;
 
+    #[cfg(feature = "slack")]
     let session_ttl_dur = std::time::Duration::from_secs(ttl_secs);
 
     // Initialize multibot cache
+    #[cfg(any(feature = "discord", feature = "slack"))]
     let multibot_cache_path = std::env::var("HOME")
         .map(std::path::PathBuf::from)
         .unwrap_or_default()
         .join(".openab")
         .join("cache")
         .join("threads.json");
+    #[cfg(any(feature = "discord", feature = "slack"))]
     let multibot_cache = multibot_cache::MultibotCache::load(multibot_cache_path);
 
     // Initialize filestore (for uploading file attachments to S3/R2).
@@ -1141,7 +1147,7 @@ async fn main() -> anyhow::Result<()> {
         feature = "acp",
         feature = "lineworks",
     ))]
-    let (_unified_handle, shared_unified_adapter) = {
+    let (_unified_handle, _shared_unified_adapter) = {
         use openab_core::gateway::{process_gateway_event, GatewayEventContext};
 
         // The ACP endpoint (mounted below) needs this embedded HTTP server too —
@@ -1776,15 +1782,15 @@ async fn main() -> anyhow::Result<()> {
             cron_adapters.insert("slack".into(), a.clone() as Arc<dyn adapter::ChatAdapter>);
         }
         #[cfg(feature = "telegram")]
-        if let Some(ref a) = shared_unified_adapter {
+        if let Some(ref a) = _shared_unified_adapter {
             cron_adapters.insert("telegram".into(), a.clone());
         }
         #[cfg(feature = "googlechat")]
-        if let Some(ref a) = shared_unified_adapter {
+        if let Some(ref a) = _shared_unified_adapter {
             cron_adapters.insert("googlechat".into(), a.clone());
         }
         #[cfg(feature = "lineworks")]
-        if let Some(ref a) = shared_unified_adapter {
+        if let Some(ref a) = _shared_unified_adapter {
             cron_adapters.insert("lineworks".into(), a.clone());
         }
         let cron_platforms: Vec<String> =
@@ -1994,6 +2000,7 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "discord")]
 fn parse_id_set(raw: &[String], label: &str) -> anyhow::Result<HashSet<u64>> {
     let set: HashSet<u64> = raw
         .iter()

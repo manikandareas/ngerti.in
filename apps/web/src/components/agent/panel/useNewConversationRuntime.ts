@@ -5,7 +5,8 @@ import { useLocalRuntimeState } from '../../../hooks/useLocalRuntimeState'
 import { useRuntimeInstances } from '../../../hooks/useRuntimeInstances'
 import { useRuntimeQuotas } from '../../../hooks/useRuntimeQuotas'
 import { useThisComputer } from '../../../hooks/useThisComputer'
-import { newChatAgent } from '../../../lib/agentName'
+import { newChatAgent, usable } from '../../../lib/agentName'
+import { projectMatchesRuntime, useNextRegisteredProject } from '../../../lib/taskProjects'
 import { pendingLocalAgents } from '../../../lib/localAgentReady'
 
 import {
@@ -32,10 +33,29 @@ export function useNewConversationRuntime(teamId?: string) {
   const instances = teamId
     ? [...listed, ...pendingLocalAgents(localState, catalog.instances)]
     : listed
-  const choice = readNewChatChoice(newChatChoiceKey(teamId))
+  const project = useNextRegisteredProject(teamId)
+  const choiceKey = newChatChoiceKey(teamId) + (project ? `:project:${project.id}` : '')
+  const defaultChoice: NewChatChoice | undefined = project?.settings.defaultRuntimeId
+    ? {
+        runtimeId: project.settings.defaultRuntimeId,
+        ...(project.settings.defaultModel
+          ? { pick: { model: project.settings.defaultModel } }
+          : {}),
+      }
+    : undefined
+  const savedChoice = readNewChatChoice(choiceKey)
+  const eligible = project
+    ? instances.filter(
+        (instance) => instance.kind === 'local' && projectMatchesRuntime(project, instance.id),
+      )
+    : instances
+  const choice =
+    defaultChoice && !eligible.some((agent) => agent.id === savedChoice?.runtimeId && usable(agent))
+      ? defaultChoice
+      : (savedChoice ?? defaultChoice)
   // The saved agent stands while it is usable; otherwise the nearest one, never none.
   // So an agent connected from the home composer is picked the moment it lists.
-  const selected = newChatAgent(instances, choice?.runtimeId, owner, (instance) => {
+  const selected = newChatAgent(eligible, choice?.runtimeId, owner, (instance) => {
     const windows = runtimeQuotas.get(instance.id)?.windows ?? []
 
     return windows.length ? Math.max(...windows.map((window) => window.usedPercent)) : undefined
@@ -43,7 +63,7 @@ export function useNewConversationRuntime(teamId?: string) {
   const chosen = selected?.id === choice?.runtimeId ? selected : undefined
 
   function save(next: NewChatChoice) {
-    saveNewChatChoice(newChatChoiceKey(teamId), next)
+    saveNewChatChoice(choiceKey, next)
     rerender()
   }
 

@@ -142,6 +142,28 @@ async function settle() {
   for (let i = 0; i < 5; i++) await Promise.resolve()
 }
 
+test('failed project preparation retries the saved user message without appending another', async () => {
+  calls.length = 0
+  const state = context({
+    messages: [history[0]],
+    workspace: {
+      kind: 'folder',
+      path: '/repo',
+      runtimeId: 'runtime',
+      projectId: 'project',
+      state: 'failed',
+    },
+  })
+  await runDispatchTurn(state.ctx, 'tab', '', [], undefined, undefined, 'u1')
+  await settle()
+  assert.equal(state.tabs()[0].messages.length, 1)
+  const start = calls.find(([kind]) => kind === 'start')?.[1] as StartArgs
+  assert.deepEqual(
+    start.messages.map((message) => message.id),
+    ['u1'],
+  )
+})
+
 test("a fork's first send stores the copied turns as an import before starting", async () => {
   calls.length = 0
   failImport = false

@@ -305,3 +305,34 @@ test('a Bot tree folds at rest, but Tasks folds do not', () => {
   assert.equal(isBotTreeFold(foldKey({ title: 'Channels' }, 'agent-session:bot')), true)
   assert.equal(isBotTreeFold(foldKey({ title: 'Tasks' }, 'agent-session:task')), false)
 })
+
+test('a specialist assignment in a registered Project appears once in Projects, while its ordinary child stays with the Bot', () => {
+  const assignment = {
+    ...row('assignment', { parentKey: 'agent-session:ada' }),
+    projectId: 'project',
+  }
+  const ordinary = row('ordinary', { parentKey: 'agent-session:ada' })
+  const descendant = row('descendant', { parentKey: 'assignment' })
+  const copy = { ...assignment, parentKey: 'agent-session:dm', botNested: true }
+  const sections = withChatSections([
+    {
+      title: 'Agents',
+      items: [
+        row('agent-session:dm', { channel: true, botChannelOf: 'ada' }),
+        row('agent-session:ada', { bot: true }),
+        assignment,
+        copy,
+        ordinary,
+        descendant,
+      ],
+    },
+  ])
+  assert.deepEqual(layout(sections), {
+    Channels: ['agent-session:dm', 'ordinary'],
+    Tasks: ['assignment', 'descendant'],
+  })
+  assert.equal(
+    sections.find((section) => section.title === 'Tasks')?.items[0]?.parentKey,
+    'agent-session:ada',
+  )
+})

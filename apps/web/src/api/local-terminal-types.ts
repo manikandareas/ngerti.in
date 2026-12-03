@@ -1,10 +1,19 @@
+import type { WorkspaceBinding } from './workspace-binding'
+
 export type LocalTerminalEvent =
   | { id: string; type: 'data'; data: string }
   | { id: string; type: 'exit'; code: number }
   // Ends a replay. `resumed`: an earlier view already answered its queries.
   | { id: string; type: 'replayed'; resumed: boolean }
 
-export type TerminalTarget = { teamId: string; sessionId: string }
+export type TerminalTarget = {
+  teamId: string
+  sessionId: string
+  projectWorkspace?: boolean
+  expectedWorkspace?: WorkspaceBinding
+  actionId?: string
+  repository?: string
+}
 
 /** A conversation's desktop on its Box: the X display the Box gave it. */
 export type DesktopTarget = TerminalTarget & { display: number }

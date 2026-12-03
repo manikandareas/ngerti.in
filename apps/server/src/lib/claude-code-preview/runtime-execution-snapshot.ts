@@ -52,6 +52,7 @@ export type SessionExecutionState = {
   lastOutcome?: unknown
   epoch?: string
   revision?: number
+  execution?: { id: string; state: 'active' | 'finished' | 'interrupted' } | null
 }
 
 function isValidToolTerminal(terminal: unknown): boolean {
@@ -132,6 +133,15 @@ export function parseSessionExecutionState(value: Record<string, unknown>): Sess
     value.tools = value.tools.map((tool) => sanitizeToolTerminal(tool as Record<string, unknown>))
   }
   const commands = sanitizeCommands(value.commands)
+
+  const execution = value.execution as Record<string, unknown> | null | undefined
+  if (
+    execution &&
+    (typeof execution.id !== 'string' ||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(execution.id) ||
+      !['active', 'finished', 'interrupted'].includes(String(execution.state)))
+  )
+    delete value.execution
 
   if (commands) value.commands = commands
   else delete value.commands

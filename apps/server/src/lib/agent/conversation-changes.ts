@@ -1,6 +1,7 @@
 // A team's conversation changes, pushed to its members' apps so a chat on screen
 // catches up at once instead of on its next poll (#3523). Lossy by design: a
 // client that reconnects revalidates what it shows.
+import { db } from '@/lib/db'
 import { errorMessage, logEvent } from '@/lib/observability'
 
 import { generalAccessOf, isParticipant } from './db/access'
@@ -13,10 +14,14 @@ import type { ChangeStream, ChangeStreamDocument } from 'mongodb'
 export type ChangedConversation = Pick<
   AgentConversation,
   'sessionId' | 'teamId' | 'userId' | 'generalAccess' | 'kind' | 'participantIds'
-> & { transcriptUpdatedAt?: Date }
+> & { transcriptUpdatedAt?: Date; workspaceChanged?: boolean }
+
+export type ChangedProjectRegistry = { projectRegistry: true; teamId: string; ownerId: string }
+type ChangedAgentResource = ChangedConversation | ChangedProjectRegistry
 
 /** What a viewer hears: which conversation changed, never what it says. */
-export type ConversationChange = { sessionId: string; revision: string }
+export type ConversationChange =
+  { sessionId: string; revision: string; workspaceChanged?: true } | { projectRegistry: true }
 
 /** A member's membership is checked again at least this often, so a removed member stops hearing. */
 export const MEMBERSHIP_RECHECK_MS = 30_000
@@ -36,85 +41,135 @@ export function seesChange(conversation: ChangedConversation, teamId: string, vi
   )
 }
 
-// What a chat on screen shows: its messages, title, members and faces (channelRevision).
-const WATCHED = [
-  'transcriptUpdatedAt',
-  'messageCount',
-  'title',
-  'agentSessionIds',
-  'faces',
-  'timelineEvents',
-]
+// Mongo's updateDescription has literal dotted field names. Match both root
+// and nested keys, including unset fields, instead of treating them as paths.
+const workspaceFields = /^(workspace|projectOrganization|archivedAt|runtimeId|title)(\.|$)/
+const watchedFields =
+  /^(transcriptUpdatedAt|messageCount|title|agentSessionIds|faces|timelineEvents|workspace|projectOrganization|archivedAt|runtimeId)(\.|$)/
 
-type Listener = (conversation: ChangedConversation) => void
+type Listener = (resource: ChangedAgentResource) => void
 type Subscription = { listener: Listener; unavailable: () => void }
 
 const listeners = new Map<string, Set<Subscription>>()
 let stream: ChangeStream<AgentConversation> | null = null
+let projectStream: ChangeStream<ChangedProjectRegistry> | null = null
 let failures = 0
 
+function closeStreams() {
+  const closing = stream
+  const closingProjects = projectStream
+  stream = null
+  projectStream = null
+  void closing?.close().catch(() => undefined)
+  void closingProjects?.close().catch(() => undefined)
+}
+
 function watch() {
-  if (stream || listeners.size === 0) return
+  if (stream || projectStream || listeners.size === 0) return
   const opened = agentConversations().watch<
     AgentConversation,
     ChangeStreamDocument<AgentConversation>
   >(
     [
       {
+        $set: {
+          changedKeys: {
+            $concatArrays: [
+              {
+                $map: {
+                  input: { $objectToArray: { $ifNull: ['$updateDescription.updatedFields', {}] } },
+                  as: 'field',
+                  in: '$$field.k',
+                },
+              },
+              { $ifNull: ['$updateDescription.removedFields', []] },
+            ],
+          },
+        },
+      },
+      {
         $match: {
           $or: [
-            { operationType: 'insert' },
-            ...WATCHED.map((field) => ({
-              [`updateDescription.updatedFields.${field}`]: { $exists: true },
-            })),
+            { operationType: { $in: ['insert', 'replace'] } },
+            { changedKeys: { $in: [watchedFields] } },
           ],
         },
       },
       {
-        $project: Object.fromEntries(
-          [
-            'sessionId',
-            'teamId',
-            'userId',
-            'generalAccess',
-            'kind',
-            'participantIds',
-            'transcriptUpdatedAt',
-          ].map((field) => [`fullDocument.${field}`, 1]),
-        ),
+        $project: {
+          changedKeys: 1,
+          operationType: 1,
+          ...Object.fromEntries(
+            [
+              'sessionId',
+              'teamId',
+              'userId',
+              'generalAccess',
+              'kind',
+              'participantIds',
+              'transcriptUpdatedAt',
+            ].map((field) => [`fullDocument.${field}`, 1]),
+          ),
+        },
       },
     ],
     { fullDocument: 'updateLookup' },
   )
-
+  const projects = db()
+    .collection<ChangedProjectRegistry>('agent_projects')
+    .watch(
+      [
+        { $match: { operationType: { $in: ['insert', 'update', 'replace'] } } },
+        { $project: { 'fullDocument.teamId': 1, 'fullDocument.ownerId': 1 } },
+      ],
+      { fullDocument: 'updateLookup' },
+    )
   stream = opened
+  projectStream = projects
+  const publish = (event: ChangedAgentResource) => {
+    if (!event.teamId) return
+    for (const subscription of listeners.get(event.teamId) ?? []) subscription.listener(event)
+  }
   opened.on('change', (event) => {
     const conversation = 'fullDocument' in event ? event.fullDocument : undefined
-
     if (!conversation?.teamId) return
-    for (const subscription of listeners.get(conversation.teamId) ?? [])
-      subscription.listener(conversation)
-  })
-  opened.on('change', () => {
+    const keys = (event as typeof event & { changedKeys?: string[] }).changedKeys ?? []
+    publish({
+      ...conversation,
+      workspaceChanged:
+        event.operationType === 'insert' ||
+        event.operationType === 'replace' ||
+        keys.some((key) => workspaceFields.test(key)),
+    })
     failures = 0
   })
-  opened.on('error', (error) => {
-    if (stream !== opened) return
-    stream = null
-    void opened.close().catch(() => undefined)
-    // Once per run of failures: a MongoDB that isn't a replica set fails every time.
+  projects.on('change', (event) => {
+    const project = 'fullDocument' in event ? event.fullDocument : undefined
+    if (!project?.teamId || !project.ownerId) return
+    publish({ projectRegistry: true, teamId: project.teamId, ownerId: project.ownerId })
+    failures = 0
+  })
+  const fail = (error: unknown) => {
+    if (stream !== opened || projectStream !== projects) return
+    closeStreams()
+    // A failed source ends the readers; clients revalidate and fall back to polling.
     if (failures === 0)
       logEvent('warn', 'agent.conversation_changes.stream_failed', { error: errorMessage(error) })
     failures += 1
-    // End the SSE readers when their source fails so clients resume polling.
     for (const team of [...listeners.values()])
       for (const subscription of [...team]) subscription.unavailable()
     if (listeners.size > 0) setTimeout(watch, Math.min(60_000, 1_000 * 2 ** (failures - 1))).unref()
-  })
+  }
+  opened.on('error', fail)
+  projects.on('error', fail)
 }
 
 /** Hears every change to a team's conversations; one change stream serves every listener. */
-export function onConversationChange(teamId: string, listener: Listener, unavailable: () => void): () => void {
+export function onConversationChange(
+  teamId: string,
+  listener: Listener,
+  unavailable: () => void,
+): () => void {
   const team = listeners.get(teamId) ?? new Set<Subscription>()
   const subscription = { listener, unavailable }
 
@@ -125,11 +180,7 @@ export function onConversationChange(teamId: string, listener: Listener, unavail
   return () => {
     team.delete(subscription)
     if (team.size === 0) listeners.delete(teamId)
-    if (listeners.size === 0 && stream) {
-      const closing = stream
-      stream = null
-      void closing.close().catch(() => undefined)
-    }
+    if (listeners.size === 0) closeStreams()
   }
 }
 
@@ -222,25 +273,39 @@ export function conversationChangesBody({
           recheckMembership()
           send(heartbeat)
         }, heartbeatMs)
-        unsubscribe = subscribe(teamId, (conversation) => {
-          if (closed || !seesChange(conversation, teamId, viewerId)) return
-          const change: ConversationChange = {
-            sessionId: conversation.sessionId,
-            revision: conversation.transcriptUpdatedAt?.toISOString() ?? '',
-          }
-          const frame = encoder.encode(`data: ${JSON.stringify(change)}\n\n`)
-          if (!checkingMembership && !checkDue()) {
-            send(frame)
-            return
-          }
-          if (pendingBytes + frame.byteLength > changeQueueBytes) {
-            end()
-            return
-          }
-          pending.push(frame)
-          pendingBytes += frame.byteLength
-          recheckMembership()
-        }, end)
+        unsubscribe = subscribe(
+          teamId,
+          (resource) => {
+            if (closed) return
+            let change: ConversationChange
+            if ('projectRegistry' in resource) {
+              if (resource.teamId !== teamId || resource.ownerId !== viewerId) return
+              change = { projectRegistry: true }
+            } else {
+              if (!seesChange(resource, teamId, viewerId)) return
+              change = {
+                sessionId: resource.sessionId,
+                revision: resource.transcriptUpdatedAt?.toISOString() ?? '',
+                ...(resource.workspaceChanged && resource.userId === viewerId
+                  ? { workspaceChanged: true }
+                  : {}),
+              }
+            }
+            const frame = encoder.encode(`data: ${JSON.stringify(change)}\n\n`)
+            if (!checkingMembership && !checkDue()) {
+              send(frame)
+              return
+            }
+            if (pendingBytes + frame.byteLength > changeQueueBytes) {
+              end()
+              return
+            }
+            pending.push(frame)
+            pendingBytes += frame.byteLength
+            recheckMembership()
+          },
+          end,
+        )
         if (closed) unsubscribe()
       },
       cancel: stop,

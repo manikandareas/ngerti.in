@@ -2,6 +2,7 @@ import { ipcRenderer } from 'electron'
 
 import { withTranscriptTail } from '../agent/transcript-window.ts'
 
+import type { ProjectMoveRequest } from '../../src/api/agent-types'
 import type { AgentProvider } from '../../src/types/runtime'
 
 export const agentApi = {
@@ -35,6 +36,7 @@ export const agentApi = {
     teamId: string,
     runtimeId: string,
     grantComputerUse?: boolean,
+    projectMove?: ProjectMoveRequest,
   ) =>
     ipcRenderer.invoke(
       'agent:moveConversationRuntime',
@@ -42,6 +44,7 @@ export const agentApi = {
       teamId,
       runtimeId,
       grantComputerUse,
+      projectMove,
     ),
   agentCheckConversationMove: (sessionId: string, teamId: string, runtimeId: string) =>
     ipcRenderer.invoke('agent:checkConversationMove', sessionId, teamId, runtimeId),
@@ -269,11 +272,23 @@ export const agentApi = {
   /** Pushes `agent:changes` for the team's conversations until the app quits. */
   agentFollowChanges: (teamId: string) => ipcRenderer.invoke('agent:followChanges', teamId),
   onAgentChanges: (
-    cb: (change: { teamId: string; sessionId: string | null; connected?: boolean }) => void,
+    cb: (change: {
+      teamId: string
+      sessionId: string | null
+      connected?: boolean
+      projectRegistry?: true
+      workspaceChanged?: true
+    }) => void,
   ) => {
     const handler = (
       _e: unknown,
-      change: { teamId: string; sessionId: string | null; connected?: boolean },
+      change: {
+        teamId: string
+        sessionId: string | null
+        connected?: boolean
+        projectRegistry?: true
+        workspaceChanged?: true
+      },
     ) => cb(change)
 
     ipcRenderer.on('agent:changes', handler)

@@ -6,6 +6,7 @@ import { api } from '../../../api'
 import { usePaneId } from '../../../app/workspace/WorkspacePaneContext'
 import { t } from '../../../i18n'
 import { useAgentRuntimeStates } from '../../../lib/agentRuntimeStates'
+import { workspaceBindingKey } from '../../../lib/projectWorkspace'
 import { setChatSummaryOpen, useChatSummaryDocked } from '../../../lib/chatSummaryPanel'
 import { toast } from '../../ui/toast'
 import { shellsFromRuntimeState } from '../panel/shells'
@@ -17,6 +18,7 @@ import { changesOf, splitFileName, subAgentsOf } from './chatSummaryModel'
 import { SummaryRow, SummarySection } from './ChatSummaryRows'
 import { SubAgentsSection } from './ChatSummarySubAgents'
 import { ChatSummaryTaskActions } from './ChatSummaryTaskActions'
+import { ProjectWorkspaceSection } from './ProjectWorkspaceSection'
 import { summaryTriggerHome } from './chatSummaryTriggerHome'
 import { ChatSummaryTriggers } from './ChatSummaryTriggers'
 import { SessionInputQueue } from './SessionInputQueue'
@@ -41,6 +43,8 @@ type Props = {
   teamId: string
   onOpenLink: (url: string, external: boolean) => void
   onOpenSession: (sessionId: string) => void
+  onOpenSideSession?: (sessionId: string) => void
+  onReferenceWorkspaceFile?: (path: string) => void
   /** Opens the conversation in the main pane at the message asking this question. */
   onOpenRequest: (sessionId: string, target?: JournalChatTarget) => void
   requests: SessionInputRequest[]
@@ -183,6 +187,8 @@ function SummaryBody({
   teamId,
   onOpenLink,
   onOpenSession,
+  onOpenSideSession,
+  onReferenceWorkspaceFile,
   onOpenRequest,
   requests,
   requestsLoaded,
@@ -248,6 +254,31 @@ function SummaryBody({
             onSelect={select}
           />
           {conversation && <ChatSummaryTaskActions conversation={conversation} teamId={teamId} />}
+          {conversation?.isOwner === true &&
+            conversation.workspace?.computer &&
+            (!conversation.workspace.state || conversation.workspace.state === 'ready') && (
+              <ProjectWorkspaceSection
+                key={workspaceBindingKey({
+                  path: conversation.workspace.path,
+                  workspaceId: conversation.workspace.workspaceId,
+                  computer: conversation.workspace.computer,
+                })}
+                teamId={teamId}
+                sessionId={sessionId}
+                path={conversation.workspace.path}
+                projectId={conversation.workspace.projectId}
+                workspaceId={conversation.workspace.workspaceId}
+                computer={conversation.workspace.computer}
+                scratch={Boolean(conversation.workspace.scratchId)}
+                onReference={onReferenceWorkspaceFile}
+                projectFork={conversation.projectFork}
+                parentSessionId={conversation.parentSessionId}
+                canFork={!conversation.avatar && conversation.kind !== 'channel'}
+                onOpenSession={onOpenSession}
+                onOpenSideSession={onOpenSideSession}
+                onOpenLink={(url) => onOpenLink(url, false)}
+              />
+            )}
           <BotInstructionsSection conversation={conversation} />
           {access}
           {background.length > 0 && <BackgroundTasksSection shells={background} />}

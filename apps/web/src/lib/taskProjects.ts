@@ -2,15 +2,24 @@ import { useSyncExternalStore } from 'react'
 
 import { accountScoped, readAccountStorage, writeAccountStorage } from '../app/accountStorage.ts'
 
+import type { Project, WorkspaceSelection } from './projectRegistry.ts'
+import type { AgentStartArgs } from '../api/agent-chat-types.ts'
+
+
 /*
- * A project is a folder on this computer. A task's own `workspace` places it in
- * one, so this list only keeps folders added here before they have a task. It
- * lives where the folders do: on this computer, per account and team.
+ * Legacy local folders remain until their server registration is acknowledged.
+ * The next task draft also carries the selected registered Project.
  */
 const storageKey = (teamId: string) => `ngertiin.taskProjects.${teamId}`
 const added = new Map<string, string[]>()
 const listeners = new Set<() => void>()
-let next: { scope: string; path: string } | null = null
+let scratchScope: string | null = null
+let next: {
+  scope: string
+  path: string
+  project?: Project
+  selection?: WorkspaceSelection
+} | null = null
 
 function emit() {
   for (const listener of listeners) listener()
@@ -64,8 +73,27 @@ export function removeProject(teamId: string, path: string) {
 }
 
 /** The project the next new task starts in: set by a project's "+", cleared by plain New task. */
-export function startNextTaskIn(teamId: string, path: string | null) {
-  next = path ? { scope: accountScoped(storageKey(teamId)), path } : null
+export function startNextTaskIn(teamId: string, path: string | null, project?: Project) {
+  scratchScope = null
+  next = path
+    ? {
+        scope: accountScoped(storageKey(teamId)),
+        path,
+        project,
+        ...(project ? { selection: { mode: project.settings.workspaceMode ?? 'root' } } : {}),
+      }
+    : null
+  emit()
+}
+export function nextScratchEnabled(teamId: string | undefined) {
+  return Boolean(teamId && scratchScope === accountScoped(storageKey(teamId)))
+}
+export function useNextScratch(teamId: string | undefined) {
+  return useSyncExternalStore(subscribe, () => nextScratchEnabled(teamId))
+}
+export function selectNextScratch(teamId: string, enabled: boolean) {
+  scratchScope = enabled ? accountScoped(storageKey(teamId)) : null
+  if (enabled) next = null
   emit()
 }
 
@@ -73,17 +101,58 @@ export function nextTaskProject(teamId: string | undefined): string | null {
   return next && teamId && next.scope === accountScoped(storageKey(teamId)) ? next.path : null
 }
 
-/** A project's folder is on this computer, so picking an agent elsewhere starts a plain task. */
+export function projectMatchesRuntime(project: Project, runtimeId: string) {
+  const prefix = `local_${project.computer.ownerId}_${project.computer.deviceId}`
+
+  return runtimeId === prefix || runtimeId.startsWith(`${prefix  }_`)
+}
+
+export function nextRegisteredProject(teamId: string | undefined): Project | undefined {
+  return nextTaskProject(teamId) ? next?.project : undefined
+}
+
+export function useNextRegisteredProject(teamId: string | undefined) {
+  return useSyncExternalStore(subscribe, () => nextRegisteredProject(teamId))
+}
+
+export function useNextWorkspaceSelection(teamId: string | undefined) {
+  return useSyncExternalStore(subscribe, () =>
+    nextTaskProject(teamId) ? next?.selection : undefined,
+  )
+}
+
+export function selectNextWorkspace(teamId: string, selection: WorkspaceSelection) {
+  if (next && nextRegisteredProject(teamId)) {
+    next = { ...next, selection }
+    emit()
+  }
+}
+
+/** Legacy drafts retain their original behavior; a registered project never silently detaches. */
 export function pickNextTaskAgent(teamId: string | undefined, onThisComputer: boolean) {
-  if (teamId && !onThisComputer && nextTaskProject(teamId)) startNextTaskIn(teamId, null)
+  if (teamId && !onThisComputer && nextTaskProject(teamId) && !nextRegisteredProject(teamId))
+    startNextTaskIn(teamId, null)
 }
 
 /** Takes the folder the task being started works in; only an agent on a computer has folders. */
-export function takeNextTaskWorkspace(teamId: string | undefined, onThisComputer: boolean) {
+export function takeNextTaskWorkspace(
+  teamId: string | undefined,
+  onThisComputer: boolean,
+): AgentStartArgs['workspace'] {
+  if (teamId && onThisComputer && nextScratchEnabled(teamId)) {
+    startNextTaskIn(teamId, null)
+
+    return { kind: 'folder', path: '/', scratch: true }
+  }
   const path = nextTaskProject(teamId)
+
   if (!path || !onThisComputer || !teamId) return undefined
+  const project = nextRegisteredProject(teamId)
+  const selection = next?.selection
+
   startNextTaskIn(teamId, null)
-  return { kind: 'folder' as const, path }
+
+  return { kind: 'folder' as const, path, ...(project ? { projectId: project.id, selection } : {}) }
 }
 
 export function useAddedProjects(teamId: string): string[] {
@@ -96,5 +165,16 @@ export function useNextTaskProject(teamId: string | undefined): string | null {
 
 /** A folder's own name, as the sidebar lists its project. */
 export function projectName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
+  return path.split(/[\\/]/).findLast(Boolean) ?? path
+}
+
+/** The folder a clone lands in: the repository's name, as `git clone` would pick it. */
+export function cloneFolderName(source: string): string {
+  return (
+    source
+      .trim()
+      .split(/[/\\:]/)
+      .findLast(Boolean)
+      ?.replace(/\.git$/, '') ?? ''
+  )
 }

@@ -168,6 +168,7 @@ export const Sidebar = memo(function Sidebar({
       items: [
         { key: 'team.inbox', label: t('Inbox'), icon: Inbox, enabled: true, badge: inboxCount },
         { key: 'team.board', label: t('Board'), icon: Columns3, enabled: true },
+        { key: 'team.archived-chats', label: t('Archive'), icon: Archive, enabled: true },
       ],
     },
     ...(dynamicNavigation && favoriteItems.length
@@ -184,7 +185,6 @@ export const Sidebar = memo(function Sidebar({
       ),
       items: projectSections.tasks,
     },
-    { items: [{ key: 'team.archived-chats', label: t('Archive'), icon: Archive, enabled: true }] },
     {
       title: 'Projects',
       action: <AddProjectButton teamId={teamId} />,

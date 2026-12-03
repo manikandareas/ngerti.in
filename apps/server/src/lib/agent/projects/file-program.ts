@@ -1,0 +1,182 @@
+// Fixed host program. It accepts data only, and never reads outside the bound checkout.
+export const PROJECT_FILE_PROGRAM = String.raw`
+const fs = await import('node:fs/promises');
+const path = await import('node:path');
+const crypto = await import('node:crypto');
+const c = (await import('node:fs')).constants;
+const readLimit = 512 * 1024;
+const writeLimit = 48 * 1024;
+const transferLimit = 100 * 1024 * 1024;
+const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+const fail = code => { throw Error(code); };
+let handle, temporary, localTemporary;
+try {
+  const input = JSON.parse(Buffer.from(process.argv.at(-1), 'base64').toString('utf8'));
+  const root = input.root;
+  if (typeof root !== 'string' || !path.isAbsolute(root) || await fs.realpath(root) !== root ||
+      !(await fs.lstat(root)).isDirectory()) fail('forbidden_path');
+  const validPart = part => part && part !== '.' && part !== '..' &&
+      part.toLowerCase() !== '.git' && !/[\x00-\x1f\x7f\/]/.test(part);
+  const parts = input.path ? input.path.split('/') : [];
+  if (typeof input.path !== 'string' || input.path.length > 4096 ||
+      (input.path && !parts.every(validPart))) fail('forbidden_path');
+  let target = root;
+  for (let i = 0; i < parts.length; i++) {
+    target = path.join(target, parts[i]);
+    const stat = await fs.lstat(target).catch(error => {
+      if (error.code === 'ENOENT' && i === parts.length - 1 && (input.action === 'import' || (input.action === 'write' && input.expectedRevision === null))) return null;
+      throw error;
+    });
+    if (stat && (stat.isSymbolicLink() || (i !== parts.length - 1 && !stat.isDirectory()) ||
+        await fs.realpath(target) !== target)) fail('forbidden_path');
+  }
+  const read = async file => {
+    const fd = await fs.open(file, c.O_RDONLY | (c.O_NOFOLLOW || 0) | (c.O_NONBLOCK || 0));
+    try {
+      const stat = await fd.stat();
+      if (!stat.isFile()) fail('not_a_file');
+      if (stat.size > readLimit) fail('file_too_large');
+      const buffer = Buffer.alloc(readLimit + 1);
+      let size = 0;
+      while (size <= readLimit) {
+        const { bytesRead } = await fd.read(buffer, size, buffer.length - size, size);
+        if (!bytesRead) break;
+        size += bytesRead;
+      }
+      if (size > readLimit) fail('file_too_large');
+      const bytes = buffer.subarray(0, size);
+      return { stat, bytes, revision: hash(bytes) };
+    } finally { await fd.close(); }
+  };
+  const textOf = bytes => {
+    if (bytes.includes(0)) return null;
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; }
+  };
+  if (input.action === 'list') {
+    if (!(await fs.stat(target)).isDirectory()) fail('not_a_directory');
+    const entries = [];
+    let truncated = false;
+    const dir = await fs.opendir(target);
+    for await (const entry of dir) {
+      if (!validPart(entry.name) || entry.isSymbolicLink() || (!entry.isDirectory() && !entry.isFile())) continue;
+      if (entries.length >= 500) { truncated = true; break; }
+      entries.push({ name: entry.name, kind: entry.isDirectory() ? 'directory' : 'file' });
+    }
+    entries.sort((a,b) => a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'directory' ? -1 : 1);
+    process.stdout.write(JSON.stringify({ entries, truncated }));
+  } else if (input.action === 'search') {
+    const query = input.query.toLowerCase();
+    const queue = [''];
+    const entries = [];
+    let visited = 0;
+    let truncated = false;
+    while (queue.length && entries.length < 100 && visited < 12000) {
+      const relative = queue.pop();
+      const folder = path.join(root, relative);
+      if (await fs.realpath(folder).catch(() => '') !== folder) continue;
+      const dir = await fs.opendir(folder).catch(() => null);
+      if (!dir) continue;
+      for await (const entry of dir) {
+        if (++visited > 12000 || entries.length >= 100) { truncated = true; break; }
+        if (!validPart(entry.name) || entry.isSymbolicLink()) continue;
+        const candidate = relative ? relative + '/' + entry.name : entry.name;
+        if (candidate.toLowerCase().includes(query) && (entry.isFile() || entry.isDirectory()))
+          entries.push({ path: candidate, kind: entry.isDirectory() ? 'directory' : 'file' });
+        if (entry.isDirectory()) queue.push(candidate);
+      }
+    }
+    process.stdout.write(JSON.stringify({ entries, truncated: truncated || queue.length > 0 }));
+  } else if (input.action === 'read') {
+    if (!parts.length) fail('not_a_file');
+    const file = await read(target);
+    const text = textOf(file.bytes);
+    process.stdout.write(JSON.stringify({ size: file.bytes.length, revision: file.revision, binary: text === null, data: text === null ? undefined : file.bytes.toString('base64') }));
+  } else if (input.action === 'import') {
+    if (!parts.length || !Number.isSafeInteger(input.size) || input.size <= 0 || input.size > transferLimit) fail('file_too_large');
+    if (await fs.lstat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error; })) fail('file_changed');
+    const parent = path.dirname(target);
+    if (await fs.realpath(parent) !== parent) fail('forbidden_path');
+    const staging = await fs.realpath(input.background && process.env.NGERTIIN_PROJECT_RECEIPT || parent);
+    if (!(await fs.lstat(staging)).isDirectory()) fail('forbidden_path');
+    const candidate = path.join(staging, '.ngertiin-import-' + crypto.randomUUID());
+    handle = await fs.open(candidate, c.O_WRONLY | c.O_CREAT | c.O_EXCL | (c.O_NOFOLLOW || 0), 384);
+    temporary = candidate;
+    const checksum = crypto.createHash('sha256');
+    let size = 0;
+    const response = await fetch(input.url, { redirect: 'error', signal: AbortSignal.timeout(input.background ? 12 * 60 * 1000 : 24000) }).catch(() => fail('transfer_failed'));
+    let percent = -1;
+    const progress = () => {
+      const next = Math.min(99, Math.floor(size * 100 / input.size));
+      if (input.background && next !== percent) {
+        percent = next; process.stderr.write('Downloading attachment: ' + percent + '%\n');
+      }
+    };
+    progress();
+    if (!response.ok || !response.body) fail('transfer_failed');
+    for await (const chunk of response.body) {
+      size += chunk.length;
+      if (size > input.size) fail('transfer_failed');
+      checksum.update(chunk);
+      await handle.writeFile(chunk);
+      progress();
+    }
+    if (size !== input.size) fail('transfer_failed');
+    await handle.sync();
+    await handle.close();
+    handle = undefined;
+    if (await fs.realpath(parent) !== parent) fail('forbidden_path');
+    try { await fs.link(temporary, target); } catch (error) {
+      if (error.code === 'EEXIST') fail('file_changed');
+      if (error.code !== 'EXDEV') throw error;
+      // A checkout on another volume needs a short, exclusive local staging copy.
+      const candidate = path.join(parent, '.ngertiin-import-' + crypto.randomUUID());
+      await fs.copyFile(temporary, candidate, c.COPYFILE_EXCL);
+      localTemporary = candidate;
+      const copy = await fs.open(localTemporary, c.O_RDONLY | (c.O_NOFOLLOW || 0));
+      try { await copy.sync(); } finally { await copy.close(); }
+      if (await fs.realpath(parent) !== parent) fail('forbidden_path');
+      await fs.link(localTemporary, target).catch(error => { if (error.code === 'EEXIST') fail('file_changed'); throw error; });
+    }
+    process.stdout.write(JSON.stringify({ size, revision: checksum.digest('hex') }));
+  } else if (input.action === 'write') {
+    if (!parts.length || typeof input.text !== 'string') fail('invalid_path');
+    const bytes = Buffer.from(input.text, 'utf8');
+    if (bytes.length > writeLimit) fail('file_too_large');
+    const current = await read(target).catch(error => {
+      if (error.code === 'ENOENT' && input.expectedRevision === null) return null;
+      throw error;
+    });
+    if (current && textOf(current.bytes) === null) fail('not_a_file');
+    if ((current?.revision ?? null) !== input.expectedRevision) fail('file_changed');
+    const parent = path.dirname(target);
+    if (await fs.realpath(parent) !== parent) fail('forbidden_path');
+    temporary = path.join(parent, '.ngertiin-edit-' + crypto.randomUUID());
+    handle = await fs.open(temporary, c.O_WRONLY | c.O_CREAT | c.O_EXCL | (c.O_NOFOLLOW || 0), current ? current.stat.mode & 511 : 384);
+    await handle.writeFile(bytes);
+    await handle.sync();
+    await handle.close();
+    handle = undefined;
+    if (await fs.realpath(parent) !== parent) fail('forbidden_path');
+    if (input.expectedRevision === null) {
+      await fs.link(temporary, target).catch(error => { if (error.code === 'EEXIST') fail('file_changed'); throw error; });
+    } else {
+      const checked = await read(target);
+      if (checked.revision !== input.expectedRevision || checked.stat.ino !== current.stat.ino ||
+          checked.stat.dev !== current.stat.dev || await fs.realpath(target) !== target) fail('file_changed');
+      await fs.rename(temporary, target);
+      temporary = undefined;
+    }
+    process.stdout.write(JSON.stringify({ revision: hash(bytes), size: bytes.length }));
+  } else fail('invalid_path');
+} catch (error) {
+  const code = error.code === 'ENOENT' ? 'file_not_found' : ['EACCES', 'ELOOP'].includes(error.code) ? 'forbidden_path' : error.message;
+  const codes = { file_changed: 17, forbidden_path: 18, invalid_path: 19, file_too_large: 20, file_not_found: 21, not_a_file: 22, not_a_directory: 22, transfer_failed: 24 };
+  const status = codes[code] || 1;
+  process.stdout.write(JSON.stringify({ error: status === 1 ? 'file_operation_failed' : code }));
+  process.exitCode = status;
+} finally {
+  await handle?.close().catch(() => {});
+  if (temporary) await fs.unlink(temporary).catch(() => {});
+  if (localTemporary) await fs.unlink(localTemporary).catch(() => {});
+}
+`

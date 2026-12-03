@@ -8,6 +8,7 @@ import { logEvent } from '@/lib/observability'
 
 import { reportUndelivered, runTurn } from './conversation-turn'
 import { getConversationBySessionId } from './db'
+import { workspaceQueueBlocked } from './projects/checkout-leases'
 import { canReplyIn } from './devices/conversation-computer'
 import { listPendingUserMessages, queueHead, takePendingUserMessages } from './pending-queue'
 import {
@@ -37,6 +38,10 @@ const runtimeAccepts = (state: SessionExecutionState) =>
 async function ready(userId: string, sessionId: string, target: AgentConversation | null) {
   // The holder runs this again when it lets go.
   if (await turnRunner.hasActiveAgentRunForSession(userId, sessionId)) return false
+  if (await workspaceQueueBlocked(target)) {
+    retryQueuedTurn(userId, sessionId)
+    return false
+  }
   if (!target?.claudeCodePreview) return { detached: false }
   const state = await conversationExecutionState(target)
 

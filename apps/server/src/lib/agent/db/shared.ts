@@ -141,7 +141,33 @@ export type AgentConversation = ConversationTaskState & {
    *  when it creates one. Cleared by a move, since choices are per agent. */
   initialSessionConfig?: RuntimeDefaults
   /** The project: a folder on this runtime's computer, picked when the task starts and never changed. */
-  workspace?: { kind: 'folder'; path: string; runtimeId: string }
+  workspace?: {
+    kind: 'folder'
+    path: string
+    runtimeId: string
+    projectId?: string
+    computer?: { ownerId: string; deviceId: string }
+    workspaceId?: string
+    scratchId?: string
+    state?: 'preparing' | 'ready' | 'failed' | 'cancelled'
+  }
+  projectFork?: {
+    sourceSessionId: string
+    kind: 'fork' | 'side-chat'
+    context: 'portable'
+    requestHash: string
+    throughIndex: number
+    state: 'copying' | 'ready'
+    omittedHistory?: boolean
+  }
+  projectOrganization?: {
+    settledAt?: Date | null
+    snoozedUntil?: Date | null
+    settlementStatus?: 'pending' | 'ready' | 'failed'
+  }
+  projectSettlementActions?: import('../projects/contracts').ProjectAction[]
+  workspaceHistory?: { workspace: NonNullable<AgentConversation['workspace']>; movedAt: Date }[]
+  workspacePreparation?: { streamId: string; token: string; expiresAt: Date }
   claudeCodePreviewContext?: ConversationPreviewContext
   // What became of whatever the inner agent process left running — background
   // tasks, monitors, watchers. `session_lost` is a resume answering that the

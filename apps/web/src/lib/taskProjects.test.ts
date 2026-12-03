@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { setStorageAccount } from '../app/accountStorage.ts'
+
 import {
   addProject,
   addedProjects,
@@ -57,4 +58,13 @@ test('without a project, or in another team, a pick changes nothing', () => {
   pickNextTaskAgent('team-2', false)
   pickNextTaskAgent(undefined, false)
   assert.equal(nextTaskProject('team-1'), folder)
+})
+
+test('a clone lands in a folder named after the repository', async () => {
+  const { cloneFolderName } = await import('./taskProjects.ts')
+
+  assert.equal(cloneFolderName('https://github.com/owner/repo.git'), 'repo')
+  assert.equal(cloneFolderName('git@github.com:owner/repo.git'), 'repo')
+  assert.equal(cloneFolderName(' /local/path/repo/ '), 'repo')
+  assert.equal(cloneFolderName(''), '')
 })

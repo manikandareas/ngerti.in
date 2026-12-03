@@ -47,7 +47,8 @@ export type PendingUserMessage = {
 // events keep one each, and the parked one keeps its acknowledged id. An app
 // message keeps its client id, so a resent copy of one already waiting is the same.
 export function wakeUpKey(message: PendingUserMessage): string {
-  if (message.source === 'app') return `app ${message.id}`
+  if (message.source === 'app' || message.source === 'agent.thread')
+    return `${message.source} ${message.id}`
   const url = message.source === 'agent.resource' ? message.metadata?.resourceUrl : undefined
 
   return url ? `${url} ${message.renderedText}` : ''

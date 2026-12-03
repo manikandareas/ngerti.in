@@ -20,11 +20,29 @@ export async function deliverTaskReport(id: string) {
         _id: report.assignmentId,
         userId: report.userId,
         teamId: report.teamId,
-        workerBotId: report.sessionId,
+        $or: [
+          { taskSessionId: report.sessionId },
+          { workerBotId: report.sessionId, taskSessionId: { $exists: false } },
+        ],
         coordinatorBotId: report.parentSessionId,
         status: { $ne: 'cancelled' },
       })
     : null
+  const specialist = assignment?.taskSessionId
+    ? await getConversationBySessionId(assignment.workerBotId)
+    : null
+  const assignedWorker = assignment?.taskSessionId
+    ? Boolean(
+        specialist?.avatar &&
+        specialist.userId === report.userId &&
+        specialist.teamId === report.teamId &&
+        !specialist.archivedAt &&
+        !specialist.parentSessionId &&
+        child?.parentSessionId === specialist.sessionId &&
+        child.projectAssignment?.assignmentId === assignment._id &&
+        child.projectAssignment.workerBotId === specialist.sessionId,
+      )
+    : Boolean(child?.avatar)
   if (
     !member ||
     !child ||
@@ -34,7 +52,7 @@ export async function deliverTaskReport(id: string) {
     child.teamId !== report.teamId ||
     parent.teamId !== report.teamId ||
     (report.assignmentId
-      ? !assignment || !child.avatar || !parent.avatar
+      ? !assignment || !assignedWorker || !parent.avatar
       : child.parentSessionId !== parent.sessionId) ||
     child.archivedAt ||
     parent.archivedAt ||

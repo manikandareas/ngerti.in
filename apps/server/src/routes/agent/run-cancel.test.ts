@@ -72,6 +72,23 @@ describe('stopConversationTurn', () => {
     }
   })
 
+  test('a queued Task without any native attachment can withdraw its backend work', async () => {
+    const active = spyOn(runStore, 'getActiveAgentRunForSession').mockResolvedValue(null as never)
+    const cancel = spyOn(runtime, 'cancelConversationRuntime').mockResolvedValue(undefined)
+    try {
+      expect(
+        await stopConversationTurn({
+          userId: 'user-1',
+          sessionId: 'session-1',
+        } as AgentConversation),
+      ).toBe('requested')
+      expect(cancel).not.toHaveBeenCalled()
+    } finally {
+      cancel.mockRestore()
+      active.mockRestore()
+    }
+  })
+
   test('a runtime that does not answer still stops the turn here, with the reason', async () => {
     const cancel = spyOn(runtime, 'cancelConversationRuntime')
     const spies = [
@@ -79,7 +96,11 @@ describe('stopConversationTurn', () => {
       spyOn(runStore, 'getActiveAgentRunForSession').mockResolvedValue(null as never),
     ]
     const abandoned = spyOn(decisions, 'abandonPendingPreviewWaits').mockResolvedValue(0)
-    const task = { userId: 'user-1', sessionId: 'session-1' } as AgentConversation
+    const task = {
+      userId: 'user-1',
+      sessionId: 'session-1',
+      claudeCodePreview: { openabSessionId: 'native-1', runtimeUrl: 'http://localhost:9999' },
+    } as AgentConversation
 
     try {
       cancel.mockRejectedValue(new OpenAbConnectError('OpenAB ACP connection timed out'))

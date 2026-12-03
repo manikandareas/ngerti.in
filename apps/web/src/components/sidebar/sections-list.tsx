@@ -90,7 +90,7 @@ export function SidebarSectionList({
               : section.compact
                 ? 'mb-0'
                 : isGroupCollapsed(section)
-                  ? 'mb-1'
+                  ? 'mb-2'
                   : SIDEBAR_GROUP_GAP_CLASS,
           )}
         >
@@ -251,13 +251,13 @@ export function SidebarSectionList({
                                 }
                                 edge={foldToggle}
                                 hoverActions={
-                                  shortcut || favoriteToggle || (!item.project && item.actions) ? (
+                                  shortcut || favoriteToggle || item.actions ? (
                                     <>
                                       {shortcut && (
                                         <Kbd combo={shortcut} className="pointer-events-none" />
                                       )}
                                       {favoriteToggle}
-                                      {!item.project && item.actions}
+                                      {item.actions}
                                     </>
                                   ) : undefined
                                 }
@@ -274,11 +274,6 @@ export function SidebarSectionList({
                                 }
                                 revealDetail={Boolean(item.description)}
                               />
-                              {item.project && item.actions && (
-                                <div className="flex shrink-0 items-center gap-0.5 pr-2">
-                                  {item.actions}
-                                </div>
-                              )}
                               <RowDetail item={item} />
                             </SessionRowSurface>
                           )

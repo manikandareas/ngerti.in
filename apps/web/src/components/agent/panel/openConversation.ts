@@ -167,6 +167,7 @@ export async function runOpenConversation(
       activitySource: detail.activitySource,
       claudeCodeRuntimeAttached: detail.claudeCodeRuntimeAttached,
       agentRuntime: detail.agentRuntime,
+      workspace: detail.workspace,
       runtimeId: detail.runtimeId,
       runtimeLabel: detail.runtimeLabel,
       signInRequest: detail.signInRequest,

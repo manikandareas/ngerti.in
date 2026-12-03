@@ -273,6 +273,11 @@ export function serializeConversationDoc(
   const {
     _id,
     runtimeOperation: _runtimeOperation,
+    workspaceHistory: _workspaceHistory,
+    workspacePreparation: _workspacePreparation,
+    projectSettlementActions: _projectSettlementActions,
+    projectFork,
+    delegation,
     botCreation: _botCreation,
     previousRuntimeUrls: _previousRuntimeUrls,
     // Raw ids; the detail route sends them rendered (conversation-timeline.ts).
@@ -289,6 +294,25 @@ export function serializeConversationDoc(
     waitingAnswers,
     ...rest
   } = conversation
+  if (delegation && typeof delegation === 'object') {
+    const {
+      pendingPrompt: _pending,
+      workspaceKey: _workspaceKey,
+      cancelledAt: _cancelled,
+      dispatchAcceptedAt: _accepted,
+      dispatchStatus: _status,
+      ...visible
+    } = delegation as NonNullable<AgentConversation['delegation']>
+    rest.delegation = visible
+  }
+  if (projectFork && typeof projectFork === 'object') {
+    const {
+      requestHash: _hash,
+      throughIndex: _through,
+      ...visible
+    } = projectFork as NonNullable<AgentConversation['projectFork']>
+    rest.projectFork = visible
+  }
   const open = openInputRequests(conversation as ConversationInputRequests, answering)
 
   if (open.length > 0) rest.inputRequests = open

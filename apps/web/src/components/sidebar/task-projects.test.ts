@@ -85,3 +85,51 @@ test('the unified sidebar keeps project descendants together and lists loose tas
   assert.deepEqual(shape(tasks), ['loose'])
   assert.deepEqual(shape(projects), ['infra', '  fix', '    thread', 'empty'])
 })
+
+test('registered projects on different computers with identical paths stay separate', () => {
+  const project = (id: string, name: string) => ({
+    id,
+    name,
+    rootPath: '/code/site',
+    repositoryRoot: '/code/site',
+    computer: { ownerId: 'me', deviceId: id },
+    settings: {},
+    revision: 1,
+    createdAt: '',
+    updatedAt: '',
+  })
+  const rows = withProjects(
+    [
+      { ...task('one', '/code/site'), projectId: 'a' },
+      { ...task('two', '/code/site'), projectId: 'b' },
+    ],
+    [],
+    () => ({}),
+    [project('a', 'MacBook'), project('b', 'Cloud')],
+  )
+  assert.deepEqual(shape(rows), ['MacBook', '  one', 'Cloud', '  two'])
+})
+
+test('an explicit different Project membership wins over a parent in another Project', () => {
+  const makeProject = (id: string) => ({
+    id,
+    name: id,
+    rootPath: '/code/' + id,
+    repositoryRoot: '/code/' + id,
+    computer: { ownerId: 'me', deviceId: 'mac' },
+    settings: {},
+    revision: 1,
+    createdAt: '',
+    updatedAt: '',
+  })
+  const rows = withProjects(
+    [
+      { ...task('parent'), projectId: 'a' },
+      { ...task('child', undefined, 'parent'), projectId: 'b' },
+    ],
+    [],
+    () => ({}),
+    [makeProject('a'), makeProject('b')],
+  )
+  assert.deepEqual(shape(rows), ['a', '  parent', 'b', '  child'])
+})

@@ -35,6 +35,7 @@ export async function dispatchLocalExec(
     deps?: DeviceRuntimeSocketDeps
     access?: DeviceAccessDeps
     purpose?: 'exec' | 'terminal'
+    expectedOwnerId?: string
   },
 ): Promise<LocalExecDispatchOutcome> {
   const access = options.access ?? deviceAccessDeps
@@ -44,6 +45,8 @@ export async function dispatchLocalExec(
   const purpose = options.purpose ?? 'exec'
   const device = await requireShellAccess(userId, options.teamId, deviceId, purpose, access)
 
+  if (options.expectedOwnerId && device.userId !== options.expectedOwnerId)
+    throw new AppError(404, 'device_not_found', 'Device is not available')
   if (!device.allowLocalExec) throw new AppError(404, 'device_not_found', 'Device is not available')
   const socket = new DeviceRuntimeSocket(
     {

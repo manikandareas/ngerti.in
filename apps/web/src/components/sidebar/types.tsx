@@ -85,6 +85,13 @@ export type Item = {
   dot?: RowDot
   /** A task's project folder. */
   projectPath?: string
+  projectId?: string
+  projectOrganization?: {
+    settledAt?: string | null
+    snoozedUntil?: string | null
+    settlementStatus?: 'pending' | 'ready' | 'failed'
+  }
+  taskRuntimeId?: string
   /** A project's row, which folds its tasks. */
   project?: boolean
 }

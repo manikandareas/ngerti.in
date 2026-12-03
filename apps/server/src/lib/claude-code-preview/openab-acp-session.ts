@@ -208,6 +208,7 @@ export type PromptSessionContext = {
   mcpServers: AcpHttpMcpServer[]
   systemPrompt?: string
   runtime?: OpenAbSessionRuntime
+  captureOutputReceipt?: boolean
 }
 
 // Re-presents the turn's session context on every prompt. OpenAB stores it for
@@ -218,6 +219,7 @@ export function promptMeta(
 ): Record<string, unknown> {
   const meta = {
     ...(acknowledge ? { 'ai.ngertiin/acknowledgePrompt': true } : {}),
+    ...(context?.captureOutputReceipt ? { 'ai.ngertiin/captureOutputReceipt': true } : {}),
     ...(context
       ? {
           'dev.openab/sessionMeta': sessionMeta(context.systemPrompt, context.runtime)._meta,

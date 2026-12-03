@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { api } from '../../../api.ts'
 import { t } from '../../../i18n/index.ts'
 import { toast } from '../../ui/toast.ts'
+import { createWorkspaceFork } from '../../../lib/projectWorkspace.ts'
 
 import { finalizeIncompleteTools } from './clientTools.ts'
 import { EMPTY_CREDENTIAL_ACCESS } from './constants.ts'
@@ -150,20 +151,27 @@ export function useConversationOpen(acc: Acc) {
 
   // An edited message waits here until its fork is committed: dispatchTurn
   // reads the tab back from tabsRef, which only updates after the render.
-  const editResendRef = useRef<{ tabId: string; text: string; sourceSessionId: string } | null>(
-    null,
-  )
+  const editResendRef = useRef<{
+    tabId?: string
+    sessionId?: string
+    text: string
+    sourceSessionId: string
+  } | null>(null)
 
   useEffect(() => {
     const pending = editResendRef.current
-    const fork = pending && tabs.find((tab) => tab.id === pending.tabId)
+    const fork =
+      pending &&
+      tabs.find((tab) =>
+        pending.tabId ? tab.id === pending.tabId : tab.sessionId === pending.sessionId,
+      )
 
     if (!pending || !fork) return
     editResendRef.current = null
     // Once the server has the fork, the original links to it: the edit ran there.
-    void dispatchTurn(pending.tabId, pending.text, [])
+    void dispatchTurn(fork.id, pending.text, [])
       .then(() =>
-        afterForkStored(forkImport(pending.tabId), () =>
+        afterForkStored(forkImport(fork.id), () =>
           api.agentRecordEditFork(pending.sourceSessionId, fork.sessionId, teamId),
         ),
       )
@@ -186,6 +194,32 @@ export function useConversationOpen(acc: Acc) {
         if (openGenerationRef.current !== generation) {
           setOpeningConversation((cur) => (cur?.sessionId === sourceSessionId ? null : cur))
 
+          return
+        }
+        if (
+          teamId &&
+          detail.isOwner === true &&
+          detail.workspace?.projectId &&
+          detail.workspace.state === 'ready' &&
+          !detail.avatar &&
+          detail.kind !== 'channel'
+        ) {
+          const result = await createWorkspaceFork(teamId, sourceSessionId, {
+            forkSessionId: crypto.randomUUID(),
+            kind: 'fork',
+            selection: { mode: 'same' },
+            ...(edit ? { beforeMessageId: edit.messageId } : {}),
+          })
+          announceTimelineChange(sourceSessionId)
+          if (openGenerationRef.current === generation) {
+            if (edit)
+              editResendRef.current = {
+                sessionId: result.sessionId,
+                text: edit.text,
+                sourceSessionId,
+              }
+            await openConversation(result.sessionId)
+          }
           return
         }
         const transcript = finalizeIncompleteTools(
@@ -270,7 +304,7 @@ export function useConversationOpen(acc: Acc) {
         toast.apiError(t('Could not fork'), err)
       }
     },
-    [credentialOptions, teamId],
+    [credentialOptions, teamId, openConversation],
   )
 
   // Consume each parent request once, including under Strict Mode.

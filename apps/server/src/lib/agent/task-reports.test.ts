@@ -7,6 +7,7 @@ import { useIdentity } from '@/lib/test/doubles/identity'
 import { useThreadQueue } from '@/lib/test/doubles/thread-queue'
 import { FakeCoordinationStore } from '@/lib/test/fake-coordination-store'
 
+import { reportAssignment } from './bot-assignments'
 import { enqueueReport } from './task-report-queue'
 import { deliverTaskReport } from './task-report-delivery'
 import { recoverTaskReports, reportTask } from './task-reports'
@@ -183,4 +184,59 @@ test('a failed retry handoff keeps a visible error and can be retried again', as
   expect(report.deliveryError).toContain('could not be queued')
   queueFails = false
   expect((await update()).delivery).toBe('queued')
+})
+
+test('project assignment report belongs to the exact specialist Task, and delivery rechecks the Bot parent', async () => {
+  const child = { userId: 'u', teamId: 't', sessionId: 'child', locale: 'en' }
+  store.rows.agent_conversations = [
+    { sessionId: 'chief', userId: 'u', teamId: 't', avatar: 'chief', title: 'Chief' },
+    { sessionId: 'worker', userId: 'u', teamId: 't', avatar: 'worker', title: 'Worker' },
+    {
+      ...child,
+      title: 'Project task',
+      parentSessionId: 'worker',
+      projectAssignment: { assignmentId: 'assignment', workerBotId: 'worker' },
+    },
+  ]
+  store.rows.agent_bot_assignments = [
+    {
+      _id: 'assignment',
+      userId: 'u',
+      teamId: 't',
+      workerBotId: 'worker',
+      taskSessionId: 'child',
+      coordinatorBotId: 'chief',
+      status: 'queued',
+    },
+  ]
+  const report = {
+    assignmentId: 'assignment',
+    reportId: 'r1',
+    status: 'ready' as const,
+    summary: 'Reviewed',
+  }
+  await expect(reportAssignment(child, report)).rejects.toThrow('Only the Bot')
+  store.rows.agent_messages = [
+    { sessionId: 'child', userId: 'u', messageId: 'bot-assignment-assignment' },
+  ]
+  await expect(reportAssignment({ ...child, sessionId: 'worker' }, report)).rejects.toThrow(
+    'Only the Bot',
+  )
+  await reportAssignment(child, report)
+  await reportAssignment(child, report)
+  expect(store.rows.agent_task_reports).toHaveLength(1)
+  expect(store.rows.agent_conversations![2]!.taskReport).toMatchObject({
+    status: 'ready',
+    summary: 'Reviewed',
+  })
+  await deliverTaskReport(queued[0]!)
+  expect(deliveries).toHaveLength(1)
+  expect(deliveries[0]?.metadata).toMatchObject({ sender: { id: 'child' } })
+  await reportAssignment(child, { ...report, reportId: 'r2' })
+  store.rows.agent_conversations![2]!.parentSessionId = 'elsewhere'
+  await deliverTaskReport(queued.at(-1)!)
+  expect(deliveries).toHaveLength(1)
+  await expect(reportAssignment(child, { ...report, reportId: 'r3' })).rejects.toThrow(
+    'assigned specialist Task',
+  )
 })

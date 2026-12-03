@@ -86,12 +86,34 @@ export async function createAgentThread(
   actor: ThreadActor,
   prompt: string,
   title: string,
-  pick: ThreadModelPick & { runtimeId?: string; requestId?: string } = {},
+  pick: ThreadModelPick & {
+    runtimeId?: string
+    requestId?: string
+    workspaceMode?: 'inherit' | 'isolated'
+  } = {},
 ) {
   const source = await authorizeThreadActor(actor)
   const { threadId, messageId } = await prepareThread(actor, source, prompt, title, pick)
+  const projectDelegation = source.workspace?.projectId && pick.requestId
+  if (projectDelegation) {
+    const existing = await getConversationBySessionId(threadId)
+    if (existing?.delegation?.cancelledAt)
+      throw new Error('This Project Task was stopped before delivery.')
+    if (existing?.delegation?.dispatchAcceptedAt && existing.delegation.dispatchStatus)
+      return {
+        ...receipt(actor, messageId, {
+          status: existing.delegation.dispatchStatus,
+          target: existing,
+          run: Promise.resolve(undefined),
+        }),
+        sourceThreadId: actor.sessionId,
+      }
+  }
   const started = await startThreadTurn({ ...actor, targetSessionId: threadId, messageId, prompt })
-
+  if (projectDelegation) {
+    const { markProjectDelegationAccepted } = await import('./project-delegation-recovery')
+    await markProjectDelegationAccepted(actor.userId, actor.teamId, threadId, started.status)
+  }
   return { ...receipt(actor, messageId, started), sourceThreadId: actor.sessionId }
 }
 
@@ -191,10 +213,17 @@ export async function updateThread(
  * Answered before any receipt: a target whose agent cannot run, removed, signed
  * out or offline, is the sender's error now rather than a "started" that never runs.
  */
-async function assertTargetCanRun(target: AgentConversation): Promise<void> {
+async function assertTargetCanRun(target: AgentConversation): Promise<boolean> {
   try {
     await resolveConversationChatRuntime(target.teamId, target, { userId: target.userId })
+    return true
   } catch (error) {
+    if (
+      target.workspace?.projectId &&
+      error instanceof AppError &&
+      ['runtime_offline', 'runtime_starting'].includes(error.code)
+    )
+      return false
     const reason = error instanceof Error ? error.message : String(error)
     const box =
       error instanceof AppError &&
@@ -218,22 +247,28 @@ export async function startThreadTurn(data: ThreadTurn) {
   // A thread's turn acts as its owner.
   const target = await fallBackBeforeTurn(delivered, delivered.userId)
 
-  await assertTargetCanRun(target)
+  const ready = await assertTargetCanRun(target)
   // Lazy so importing the tools does not pull in the route graph.
   const { startConversationTurn } = await import('./conversation-turn')
   const prompt = data.prompt + relatedQuestionsNote(target, data.sessionId, 'sub-agent thread')
-  const { status, run } = await startConversationTurn(data, target, prompt, 'agent.thread', {
-    version: 1,
-    sender: {
-      type: 'agent',
-      id: data.sessionId,
-      displayName: source.title || 'Ngertiin agent',
-      ...(source.agentRuntime ? { agentRuntime: source.agentRuntime } : {}),
+  const { status, run } = await startConversationTurn(
+    { ...data, queueOnly: !ready },
+    target,
+    prompt,
+    'agent.thread',
+    {
+      version: 1,
+      sender: {
+        type: 'agent',
+        id: data.sessionId,
+        displayName: source.title || 'Ngertiin agent',
+        ...(source.agentRuntime ? { agentRuntime: source.agentRuntime } : {}),
+      },
+      source: 'agent.thread',
+      sourceSessionId: data.sessionId,
+      sentAt: new Date().toISOString(),
     },
-    source: 'agent.thread',
-    sourceSessionId: data.sessionId,
-    sentAt: new Date().toISOString(),
-  })
+  )
 
   run.catch((error: unknown) => {
     logError('agent.thread.turn_failed', error, {

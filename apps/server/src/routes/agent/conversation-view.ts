@@ -180,6 +180,18 @@ export function serializeConversationForViewer(
 
   return {
     ...serializeConversationDoc(conversation, answering),
+    ...(!isOwner && grants.workspace?.computer
+      ? {
+          workspace: {
+            kind: grants.workspace.kind,
+            path: grants.workspace.path,
+            runtimeId: grants.workspace.runtimeId,
+          },
+        }
+      : {}),
+    ...(!isOwner
+      ? { projectOrganization: undefined, projectFork: undefined, projectAssignment: undefined }
+      : {}),
     claudeCodeRuntimeAttached: true,
     agentRuntime: runtimeProvider(conversation.agentRuntime),
     runtimeId: conversation.runtimeId,

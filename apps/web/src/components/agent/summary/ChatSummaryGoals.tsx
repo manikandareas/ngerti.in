@@ -52,7 +52,8 @@ export function ChatSummaryGoals({
     queryFn: () => request<{ goals: Goal[]; canManage: boolean }>(withQuery(path, { teamId })),
     enabled: usesWorkspaceClient,
     refetchInterval: (query) =>
-      !connected || groupAgents ||
+      !connected ||
+      groupAgents ||
       query.state.data?.goals.some(({ state }) => state === 'active' || state === 'paused')
         ? 5_000
         : false,
@@ -62,7 +63,11 @@ export function ChatSummaryGoals({
     if (!usesWorkspaceClient) return
 
     return window.api.onAgentChanges((change) => {
-      if (change.teamId === teamId && (change.sessionId === sessionId || change.sessionId === null))
+      if (
+        !change.projectRegistry &&
+        change.teamId === teamId &&
+        (change.sessionId === sessionId || change.sessionId === null)
+      )
         void refetch()
     })
   }, [refetch, sessionId, teamId])

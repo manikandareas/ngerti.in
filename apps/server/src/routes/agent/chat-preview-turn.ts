@@ -4,6 +4,8 @@ import './chat-preview-autonomous-runs'
 
 import { recordLocalRuntimeTurn } from '@/lib/agent/devices/local-runtime/activity'
 import { AgentJournal } from '@/lib/agent/journal-capture/journal'
+import { beginProjectRun } from '@/lib/agent/projects/project-runs'
+import { logError } from '@/lib/observability'
 import { takeSteerSender } from '@/lib/agent/steer-senders'
 import {
   previewRuntimeObservability,
@@ -132,7 +134,8 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
     })
   }
 
-  const promptOnce = () =>
+  let workspaceRun: Awaited<ReturnType<typeof beginProjectRun>>
+  const promptOnce = (beforePrompt?: (nativeSessionId: string) => Promise<void>) =>
     runClaudeCodePreviewPrompt({
       teamId,
       conversationId: sessionId,
@@ -149,6 +152,7 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
       renewRuntimeEnv: renewPreviewTurnEnv(args, prepared),
       ...(prepared.systemPrompt ? { systemPrompt: prepared.systemPrompt } : {}),
       signal: state.signal,
+      beforePrompt,
       onTextDelta: (delta, metadata) => {
         diagnostic.progress()
         steer.observe()
@@ -160,6 +164,7 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
       },
       onAgentUpdate: (update) => {
         if (update.kind === 'runtime-state') {
+          workspaceRun?.observeRuntime(update.snapshot)
           diagnostic.observe()
           state.emit({ type: 'runtime-state', snapshot: desktops.with(update.snapshot) })
 
@@ -227,12 +232,33 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
       localToolsEnabled: args.localToolsEnabled === true,
     })
     try {
-      const result = await promptOnce()
+      workspaceRun = prepared.workspaceBound
+        ? await beginProjectRun(
+            { teamId, ownerId: userId },
+            sessionId,
+            args.endpoint.runtimeId,
+            run.streamId,
+            state.signal,
+            args.messages.findLast((message) => message.role === 'user')?.id,
+          )
+        : undefined
+      const result = await promptOnce(workspaceRun?.beforePrompt)
+      if (workspaceRun) {
+        await workspaceRun.finished(result).catch(async (error) => {
+          logError('agent.project_checkpoint.settlement_failed', error, { session_id: sessionId })
+          await workspaceRun?.interrupted().catch(() => {})
+        })
+      }
       const reason = ACP_STOP_REASONS.find((reason) => reason === result.stopReason)
       await journal.turnEnd({ finishReason: result.unsent ? 'unsent' : (reason ?? 'unknown') })
 
       return result
     } catch (err) {
+      await workspaceRun
+        ?.interrupted()
+        .catch((error) =>
+          logError('agent.project_checkpoint.interrupted_failed', error, { session_id: sessionId }),
+        )
       await journal.turnEnd({ finishReason: state.signal.aborted ? 'aborted' : 'error' })
       throw err
     }

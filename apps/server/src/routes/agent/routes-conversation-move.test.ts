@@ -135,6 +135,32 @@ test('the workspace Move preview and commit require a verified Team and the Task
   expect(moves).toEqual([{ target: runtimeId, userId: ownerId, grant: true }])
 })
 
+test('an explicit cross-Computer Project destination cannot be supplied by a non-session token', async () => {
+  const before = moves.length
+  const response = await app.request(
+    `/_workspace/agent/conversations/task/runtime?teamId=${teamId}`,
+    {
+      method: 'POST',
+      headers: {
+        'x-ngertiin-client': 'workspace',
+        'content-type': 'application/json',
+        cookie: 'ngertiin_session=owner',
+      },
+      body: JSON.stringify({
+        runtimeId,
+        projectMove: {
+          operationId: '00000000-0000-4000-8000-000000000001',
+          projectId: '00000000-0000-4000-8000-000000000002',
+          selection: { mode: 'root' },
+        },
+      }),
+    },
+  )
+  expect(response.status).toBe(403)
+  expect(await response.json()).toMatchObject({ error: { code: 'project_account_required' } })
+  expect(moves.length).toBe(before)
+})
+
 test('reopened file links use recorded message provenance across successive moves', async () => {
   const scope = { sessionId: 'task', userId: ownerId }
   memory

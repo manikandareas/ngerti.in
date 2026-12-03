@@ -106,6 +106,7 @@ export function useConversationCatchUp(acc: Acc): void {
                   timelineEvents: probe.timelineEvents,
                   promptSuggestion: probe.promptSuggestion,
                   waitingAnswers: probe.waitingAnswers,
+                  workspace: probe.workspace,
                   // The backend can move the conversation to another agent (fallback, #1149).
                   ...(probe.runtimeId && {
                     agentRuntime: probe.agentRuntime,

@@ -52,8 +52,10 @@ export async function upsertConversationShell(
     ...initialReadGrants(data.source, data.parentGrants),
     ...(data.agentRuntime ? { agentRuntime: data.agentRuntime } : {}),
     ...(data.runtimeId ? { runtimeId: data.runtimeId, runtimeLabel: data.runtimeLabel } : {}),
+    ...(data.initialSessionConfig ? { initialSessionConfig: data.initialSessionConfig } : {}),
     ...(data.parentSessionId ? { parentSessionId: data.parentSessionId } : {}),
     ...(data.delegation ? { delegation: data.delegation } : {}),
+    ...(data.projectAssignment ? { projectAssignment: data.projectAssignment } : {}),
     ...(data.botCreation ? { botCreation: data.botCreation } : {}),
     ...(data.originChannelIds?.length ? { originChannelIds: data.originChannelIds } : {}),
     ...(data.kind ? { kind: data.kind } : {}),
@@ -74,6 +76,7 @@ export async function upsertConversationShell(
     ...(data.instructions ? { instructions: data.instructions } : {}),
     ...(data.botOnboarding ? { botOnboarding: data.botOnboarding } : {}),
     ...(data.workspace ? { workspace: data.workspace } : {}),
+    ...(data.projectFork ? { projectFork: data.projectFork } : {}),
     metadata: {
       locale: data.locale,
       provider: data.provider,
@@ -88,7 +91,7 @@ export async function upsertConversationShell(
   }
   const result = await agentConversations().updateOne(
     withTeamScope({ sessionId: data.sessionId, userId: data.userId }, data.teamId),
-    data.delegation || data.botCreation
+    data.delegation || data.botCreation || data.projectFork || data.projectAssignment
       ? {
           $setOnInsert: {
             ...setOnInsert,

@@ -35,3 +35,18 @@ test("a task's folder applies only on the runtime it was picked on", () => {
   expect(workspaceDirectory(conversation, 'pod')).toBeUndefined()
   expect(workspaceDirectory({}, 'mac')).toBeUndefined()
 })
+
+test('a registered project survives provider swaps, but refuses an unrelated computer', () => {
+  const conversation = {
+    workspace: {
+      kind: 'folder' as const,
+      path: '/Users/me/infra',
+      runtimeId: 'local_owner_mac',
+      projectId: 'project',
+      computer: { ownerId: 'owner', deviceId: 'mac' },
+    },
+  }
+  expect(workspaceDirectory(conversation, 'local_owner_mac_codex')).toBe('/Users/me/infra')
+  expect(() => workspaceDirectory(conversation, 'local_owner_other_codex')).toThrow()
+  expect(() => workspaceDirectory(conversation, 'local_other_mac_codex')).toThrow()
+})

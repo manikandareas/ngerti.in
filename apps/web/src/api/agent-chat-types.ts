@@ -25,7 +25,13 @@ export type AgentStartArgs = {
   /** Model settings picked before this conversation existed. */
   initialSessionConfig?: SessionConfigPick
   /** The project folder a new task works in. */
-  workspace?: { kind: 'folder'; path: string }
+  workspace?: {
+    kind: 'folder'
+    path: string
+    projectId?: string
+    scratch?: boolean
+    selection?: import('../lib/projectRegistry').WorkspaceSelection
+  }
 }
 
 export type AgentDecisionApi = {

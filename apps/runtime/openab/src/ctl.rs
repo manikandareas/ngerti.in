@@ -173,6 +173,7 @@ pub struct RuntimeHandler {
     adapters: std::collections::HashMap<String, Arc<dyn ChatAdapter>>,
     /// thread_id → platform mapping. Populated by `openab run` when it dispatches messages.
     registry: Arc<tokio::sync::RwLock<std::collections::HashMap<String, String>>>,
+    #[cfg(feature = "discord")]
     shard: ShardSlot,
 }
 
@@ -181,9 +182,14 @@ impl RuntimeHandler {
     pub fn new(
         adapters: std::collections::HashMap<String, Arc<dyn ChatAdapter>>,
         registry: Arc<tokio::sync::RwLock<std::collections::HashMap<String, String>>>,
-        shard: ShardSlot,
+        _shard: ShardSlot,
     ) -> Self {
-        Self { adapters, registry, shard }
+        Self {
+            adapters,
+            registry,
+            #[cfg(feature = "discord")]
+            shard: _shard,
+        }
     }
 
     /// Resolve which adapter to use for a given thread_id.

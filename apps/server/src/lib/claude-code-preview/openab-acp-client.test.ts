@@ -1298,12 +1298,14 @@ describe('OpenAbAcpClient', () => {
         mcpServers,
         systemPrompt: 'Instructions',
         runtime,
+        captureOutputReceipt: true,
       },
     )
     const frame = await nextSent(h.socket(), 0)
     const meta = (frame.params as { _meta: Record<string, unknown> })._meta
 
     expect(meta['ai.ngertiin/acknowledgePrompt']).toBe(true)
+    expect(meta['ai.ngertiin/captureOutputReceipt']).toBe(true)
     expect(meta['dev.openab/mcpServers']).toEqual(mcpServers)
     expect(meta['dev.openab/sessionMeta']).toEqual({
       'ai.ngertiin/runtimeAuthority': 2,

@@ -154,20 +154,24 @@ export const workspaceAgent = {
     request(inTeam(at(sessionId, '/credentials'), teamId), 'PATCH', { teamId, credentialAccess }),
   agentCheckConversationMove: (sessionId, teamId, runtimeId) =>
     request(withQuery(at(sessionId, '/runtime-move'), { teamId, runtimeId })),
-  agentMoveConversationRuntime: (sessionId, teamId, runtimeId, grantComputerUse) =>
-    request(inTeam(at(sessionId, '/runtime'), teamId), 'POST', {
-      runtimeId,
-      mode: 'history',
-      ...(grantComputerUse ? { grantComputerUse } : {}),
-    }),
+  agentMoveConversationRuntime: (sessionId, teamId, runtimeId, grantComputerUse, projectMove) =>
+    request(
+      inTeam(at(sessionId, '/runtime'), teamId),
+      'POST',
+      {
+        runtimeId,
+        mode: 'history',
+        ...(grantComputerUse ? { grantComputerUse } : {}),
+        ...(projectMove ? { projectMove } : {}),
+      },
+      projectMove ? 120_000 : undefined,
+    ),
   agentListPlans: (args) =>
     request(withQuery('/agent/plans', { ...args, mine: args.mine ? '1' : undefined })),
-  agentGetPlan: (id, teamId) =>
-    request(inTeam(`/agent/plans/${encodeURIComponent(id)}`, teamId)),
+  agentGetPlan: (id, teamId) => request(inTeam(`/agent/plans/${encodeURIComponent(id)}`, teamId)),
   agentUpdatePlan: (id, patch, teamId) =>
     request(inTeam(`/agent/plans/${encodeURIComponent(id)}`, teamId), 'PATCH', patch),
-  agentGetPlanApprovalPolicy: (teamId) =>
-    request(inTeam('/agent/plan-approval-policy', teamId)),
+  agentGetPlanApprovalPolicy: (teamId) => request(inTeam('/agent/plan-approval-policy', teamId)),
   agentUpdatePlanApprovalPolicy: (teamId, minimumOtherApprovals) =>
     request('/agent/plan-approval-policy', 'PUT', {
       teamId,

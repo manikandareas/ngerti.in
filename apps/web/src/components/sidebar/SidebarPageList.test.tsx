@@ -9,6 +9,7 @@ import { addedProjects } from '../../lib/taskProjects'
 import type { Item, ItemMenuRequest } from './types'
 
 let picked = 0
+const errors: string[] = []
 let botPins:
   | {
       bots: Item[]
@@ -18,7 +19,9 @@ let botPins:
   | undefined
 
 mock.module('../../api', () => ({ api: {} }))
-mock.module('../ui/toast', () => ({ toast: { apiError: () => {} } }))
+mock.module('../ui/toast', () => ({
+  toast: { apiError: () => {}, error: (message: string) => errors.push(message) },
+}))
 mock.module('./SidebarBotPins', () => ({
   SidebarBotPins: (props: NonNullable<typeof botPins>) => {
     botPins = props
@@ -30,11 +33,14 @@ mock.module('./sections-list', () => ({ SidebarSectionList: () => null }))
 
 test('an empty Tasks page can pick a project folder and still start a plain task', async () => {
   const dom = new Window()
+  const requests: unknown[] = []
+
   Object.defineProperty(dom, 'ngertiinDesktop', {
     configurable: true,
     value: {
       selectProjectFolders: async () => {
         picked++
+
         return ['/work/example']
       },
     },
@@ -54,6 +60,13 @@ test('an empty Tasks page can pick a project folder and still start a plain task
     Element: dom.Element,
     Node: dom.Node,
     localStorage: dom.localStorage,
+    fetch: async (_url: string, init: RequestInit) => {
+      requests.push(JSON.parse(String(init.body)))
+      return Response.json(
+        { error: { message: 'Device is not available', code: 'device_not_found' } },
+        { status: 404 },
+      )
+    },
     IS_REACT_ACT_ENVIRONMENT: true,
   }
   const original = Object.keys(values).map(
@@ -100,13 +113,32 @@ test('an empty Tasks page can pick a project folder and still start a plain task
     assert.equal(picked, 0, 'opening the explanation must not launch the native picker')
     assert.ok(dom.document.body.textContent?.includes('Group related tasks in a local folder.'))
     const choose = [...dom.document.querySelectorAll('button')].find(
-      (button) => button.textContent === 'Choose folder',
+      (button) => button.textContent?.startsWith('Open folder'),
     )
 
     assert.ok(choose)
     await act(async () => (choose as unknown as HTMLElement).click())
     assert.equal(picked, 1)
     assert.deepEqual(addedProjects(teamId), ['/work/example'])
+
+    Object.defineProperty(dom, 'ngertiinDesktop', {
+      configurable: true,
+      value: {
+        selectProjectFolders: async () => ['/work/registered'],
+        projectDeviceId: async () => 'legacy-hardware-id',
+        localRuntime: async () => ({ phase: 'running', deviceId: 'registered-device-id' }),
+      },
+    })
+    await act(() => root.render(sidebar()))
+    await act(async () => (add as unknown as HTMLElement).click())
+    const registered = [...dom.document.querySelectorAll('button')].find(
+      (button) => button.textContent?.startsWith('Open folder'),
+    )
+    assert.ok(registered)
+    await act(async () => (registered as unknown as HTMLElement).click())
+    assert.deepEqual(requests, [{ deviceId: 'registered-device-id', rootPath: '/work/registered' }])
+    assert.deepEqual(errors, ['Device is not available'])
+
     Reflect.deleteProperty(dom, 'ngertiinDesktop')
     await act(() => root.render(sidebar()))
     assert.equal(container.querySelector('[aria-label="Add project"]'), null)

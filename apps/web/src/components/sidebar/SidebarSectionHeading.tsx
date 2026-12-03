@@ -31,11 +31,15 @@ export function SidebarSectionHeading({
       onClick={(event) => {
         if (event.detail === 0) toggle()
       }}
-      className={clsx(classes, 'hover:text-secondary')}
+      className={clsx(classes, 'group/heading outline-none hover:text-secondary')}
     >
       <span className="text-left">{title}</span>
       {!section.hideChevron && (
-        <span className="t-icon-swap w-3 h-3 shrink-0" data-state={collapsed ? 'a' : 'b'}>
+        // Shown only while the label is hovered or focused, so headings read as plain labels.
+        <span
+          className="t-icon-swap w-3 h-3 shrink-0 opacity-0 transition-opacity duration-150 group-hover/heading:opacity-100 group-focus-visible/heading:opacity-100"
+          data-state={collapsed ? 'a' : 'b'}
+        >
           <ChevronRight className="t-icon w-3 h-3" data-icon="a" />
           <ChevronDown className="t-icon w-3 h-3" data-icon="b" />
         </span>

@@ -67,3 +67,24 @@ test('a team polls until its stream is up, and again while it is down', () => {
   assert.equal(pushed('never'), false, 'a team whose stream never came up polls')
   client.clear()
 })
+
+test('project and task metadata hints invalidate only the appropriate scoped views', () => {
+  const client = createQueryClient()
+  const registry = queryKeys.projects('project-team'),
+    other = queryKeys.projects('other-team')
+  const sidebar = queryKeys.agentSessions('project-team')
+  const action = ['project-action-settings', 'project-team', 'id']
+  const workspace = ['project-workspace', 'project-team', 'task', 'files']
+  const otherTask = ['project-workspace', 'project-team', 'other', 'files']
+  const attachment = ['project-workspace', 'project-team', 'task', 'attachment-import', 'op']
+  const keys = [registry, other, sidebar, action, workspace, otherTask, attachment]
+  for (const key of keys) client.setQueryData(key, {})
+  const stale = () => keys.map((key) => client.getQueryState(key)?.isInvalidated === true)
+  applyChange(client, { teamId: 'project-team', sessionId: null, projectRegistry: true })
+  assert.deepEqual(stale(), [true, false, false, true, false, false, false])
+  applyChange(client, { teamId: 'project-team', sessionId: 'task', workspaceChanged: true })
+  assert.deepEqual(stale(), [true, false, true, true, true, false, false])
+  applyChange(client, { teamId: 'project-team', sessionId: null, connected: true })
+  assert.deepEqual(stale(), [true, false, true, true, true, true, false])
+  client.clear()
+})

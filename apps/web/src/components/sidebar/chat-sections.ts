@@ -72,6 +72,18 @@ export function withChatSections(
       ),
     ]),
   )
+  const projectTree = (item: Item) => {
+    const seen = new Set<string>()
+    let row = originals.get(item.key) ?? item
+    while (row && !row.bot && !row.channel && !seen.has(row.key)) {
+      if (row.projectId) return true
+      seen.add(row.key)
+      const parent = row.parentKey && originals.get(row.parentKey)
+      if (!parent) break
+      row = parent
+    }
+    return false
+  }
   const chatByBot = new Map<string, string>()
 
   for (const item of agents.items) {
@@ -80,7 +92,12 @@ export function withChatSections(
       if (!chatByBot.has(botId)) chatByBot.set(botId, item.key)
   }
   const chats = agents.items
-    .filter((item) => isChat(item) || (owners.get(item.key) && !copies.has(item.key)))
+    // A registered Project Task has one canonical sidebar row in Projects;
+    // the persistent Bot still owns it and its activity/sub-agent summary.
+    .filter(
+      (item) =>
+        !projectTree(item) && (isChat(item) || (owners.get(item.key) && !copies.has(item.key))),
+    )
     .map((item) => {
       const owner = owners.get(item.key)
 
@@ -106,7 +123,13 @@ export function withChatSections(
   // A Task is one line: its runtime icon and title, no latest message.
   const tasks = projects(
     agents.items
-      .filter((item) => !item.channel && !item.bot && !item.botNested && !owners.get(item.key))
+      .filter(
+        (item) =>
+          !item.channel &&
+          !item.bot &&
+          !item.botNested &&
+          (projectTree(item) || !owners.get(item.key)),
+      )
       .map(({ preview: _preview, time: _time, ...item }) => ({ ...item, task: true })),
   )
 

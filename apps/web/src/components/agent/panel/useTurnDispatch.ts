@@ -168,6 +168,7 @@ export function useTurnDispatch(acc: Acc) {
       turnKind?: Message['turnKind'],
       questionId?: string,
       mentions?: AgentMessageMention[],
+      retryWorkspaceMessageId?: string,
     ) =>
       runDispatchTurn(
         {
@@ -189,6 +190,7 @@ export function useTurnDispatch(acc: Acc) {
         filePaths,
         turnKind,
         mentions,
+        retryWorkspaceMessageId,
       ),
     [
       currentUser,

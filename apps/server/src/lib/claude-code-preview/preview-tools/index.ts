@@ -158,7 +158,7 @@ export async function previewAiSdkToolSets(
     composio: composioTools(ctx),
     board: boardTools(ctx),
     sessions: createSessionTools(ctx.userId, ctx.sessionId, ctx.teamId),
-    ...(conversation?.avatar && !conversation.kind
+    ...((conversation?.avatar || conversation?.projectAssignment) && !conversation.kind
       ? { assignment: { report_assignment: createAssignmentReportTool(ctx) } }
       : {}),
     ...(isActiveChief(conversation, ctx) ? { chief: createBotManagementTools(ctx) } : {}),

@@ -2,14 +2,14 @@ import { describe, expect, test } from 'bun:test'
 
 import { MEMBERSHIP_RECHECK_MS, conversationChangesBody } from './conversation-changes'
 
-import type { ChangedConversation } from './conversation-changes'
+import type { ChangedConversation, ChangedProjectRegistry } from './conversation-changes'
 
 const TEAM = 'team-a'
 const VIEWER = 'viewer'
 
 /** One member's stream, with the changes it hears pushed by hand. */
 function open(options: { isMember?: () => Promise<boolean>; clock?: { at: number } } = {}) {
-  let listener: ((conversation: ChangedConversation) => void) | undefined
+  let listener: ((resource: ChangedConversation | ChangedProjectRegistry) => void) | undefined
   let unavailable: (() => void) | undefined
   let unsubscribed = false
   const clock = options.clock ?? { at: 0 }
@@ -48,6 +48,9 @@ function open(options: { isMember?: () => Promise<boolean>; clock?: { at: number
   return {
     change: (conversation: Partial<ChangedConversation>) =>
       listener?.({ sessionId: 's', userId: 'owner', teamId: TEAM, ...conversation }),
+    project: (project: Partial<ChangedProjectRegistry>) =>
+      listener?.({ projectRegistry: true, teamId: TEAM, ownerId: VIEWER, ...project }),
+    frames: () => [...text.matchAll(/^data: (.+)$/gm)].map((match) => JSON.parse(match[1]!)),
     settle: () => new Promise((resolve) => setTimeout(resolve, 5)),
     heard: () =>
       [...text.matchAll(/^data: (.+)$/gm)].map(
@@ -70,6 +73,22 @@ describe('conversation changes, as one member hears them', () => {
     await stream.settle()
     expect(stream.ended()).toBe(true)
     expect(stream.unsubscribed()).toBe(true)
+  })
+
+  test('registry hints are owner-only and carry no project metadata or identifiers', async () => {
+    const stream = open()
+    stream.project({ ownerId: 'other' })
+    stream.project({ teamId: 'other-team' })
+    stream.project({})
+    stream.change({ sessionId: 'own-task', userId: VIEWER, workspaceChanged: true })
+    stream.change({ sessionId: 'shared-task', generalAccess: 'view', workspaceChanged: true })
+    await stream.settle()
+    expect(stream.frames()).toEqual([
+      { projectRegistry: true },
+      { sessionId: 'own-task', revision: '', workspaceChanged: true },
+      { sessionId: 'shared-task', revision: '' },
+    ])
+    await stream.close()
   })
 
   test("another member's private Task is never heard of", async () => {
@@ -181,7 +200,7 @@ describe('conversation changes, as one member hears them', () => {
   })
 
   test('a stalled reader is detached as soon as its queue fills', async () => {
-    let listener: ((conversation: ChangedConversation) => void) | undefined
+    let listener: ((resource: ChangedConversation | ChangedProjectRegistry) => void) | undefined
     let unsubscribed = false
     const body = conversationChangesBody({
       teamId: TEAM,

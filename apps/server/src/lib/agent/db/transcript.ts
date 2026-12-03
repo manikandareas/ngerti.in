@@ -194,6 +194,7 @@ async function storedToolParts(
 
 export async function appendTranscriptMessages(
   data: ConversationTranscriptSync,
+  expectedLastMessageId?: string,
 ): Promise<{ isNew: boolean; count: number; lastIndex: number }> {
   return await withTranscriptWriteLock(data.sessionId, data.userId, async () => {
     const now = new Date()
@@ -207,9 +208,14 @@ export async function appendTranscriptMessages(
           { projection: { messageId: 1 } },
         )
         .toArray(),
-      agentMessages().findOne(scope, { sort: { index: -1 }, projection: { index: 1 } }),
+      agentMessages().findOne(scope, {
+        sort: { index: -1 },
+        projection: { index: 1, messageId: 1 },
+      }),
       agentMessages().countDocuments(scope),
     ])
+    if (expectedLastMessageId && last?.messageId !== expectedLastMessageId)
+      return { ...shell, count: before, lastIndex: last?.index ?? -1 }
     const storedIds = new Set(stored.map((message) => message.messageId))
     const offset = (last?.index ?? -1) + 1
     const added = { ...data, messages: data.messages.filter((m) => !storedIds.has(m.id)) }
@@ -229,6 +235,45 @@ export async function appendTranscriptMessages(
 
     // The newest index this append knows: a later message, even a racing one, lands above it.
     return { ...shell, count, lastIndex: offset + added.messages.length - 1 }
+  })
+}
+
+/** Only extend a known delivery-paused reply whose visible text is an exact prefix. */
+export function recoveredDeliveryParts(parts: unknown[], streamId: string, text: string) {
+  const values = parts as { type?: string; id?: string; text?: string }[]
+  const interrupted = (part: (typeof values)[number]) =>
+    part?.type === 'turn-interrupted' && part.id === `${streamId}:delivery-paused`
+  if (!values.some(interrupted)) return
+  const prefix = values
+    .filter((part) => part?.type === 'text')
+    .map((part) => part.text ?? '')
+    .join('')
+  if (!text.startsWith(prefix)) return
+  const suffix = text.slice(prefix.length)
+  return [
+    ...values.filter((part) => !interrupted(part)),
+    ...(suffix ? [{ type: 'text', text: suffix }] : []),
+  ]
+}
+
+export async function recoverDeliveryInterruptedReply(
+  data: ConversationTranscriptSync,
+  streamId: string,
+  text: string,
+) {
+  return withTranscriptWriteLock(data.sessionId, data.userId, async () => {
+    const scope = { sessionId: data.sessionId, userId: data.userId }
+    const last = await agentMessages().findOne(scope, { sort: { index: -1 } })
+    if (last?.messageId !== streamId || last.role !== 'assistant') return false
+    const parts = recoveredDeliveryParts(last.parts, streamId, text)
+    if (!parts) return false
+    const result = await agentMessages().updateOne(
+      { ...scope, messageId: streamId, index: last.index, parts: last.parts },
+      { $set: { parts } },
+    )
+    if (!result.modifiedCount) return false
+    await recordTranscript(data, await agentMessages().countDocuments(scope), new Date(), false)
+    return true
   })
 }
 

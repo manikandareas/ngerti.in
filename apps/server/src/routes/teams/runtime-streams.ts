@@ -4,7 +4,12 @@ import {
   runtimeDesktopEvents,
   runtimeDesktopTarget,
 } from '@/lib/claude-code-preview/runtime-desktop'
+import { expectedWorkspaceQueryInput } from '@/lib/agent/projects/contracts'
 import { AppError } from '@/lib/errors'
+import {
+  runtimeTerminalTarget,
+  runtimeTerminalEvents,
+} from '@/lib/claude-code-preview/runtime-terminal'
 
 import type { DesktopOwner } from '@/lib/claude-code-preview/runtime-desktop'
 import type { TeamAuthVariables } from '@/middleware/auth'
@@ -35,5 +40,32 @@ export function registerRuntimeStreamRoutes(
   teamScoped.get('/runtime-desktop/:sessionId/:display', (c) =>
     streamDesktop(c, c.req.param('sessionId'), c.req.param('display')),
   )
-
+  // The retired generic terminal is not restored; this is scoped to a prepared Task workspace.
+  teamScoped.get('/project-terminal/:sessionId', async (c) => {
+    checkUpgrade(c)
+    const actionId = c.req.query('actionId')
+    const repository = c.req.query('repository')
+    const expectedWorkspace = expectedWorkspaceQueryInput.safeParse(
+      c.req.query('expectedWorkspace'),
+    )
+    if (!expectedWorkspace.success)
+      throw new AppError(400, 'invalid_request', 'Invalid workspace binding')
+    if (repository && repository.length > 512)
+      throw new AppError(400, 'invalid_request', 'Invalid repository')
+    if (actionId && actionId.length > 320)
+      throw new AppError(400, 'invalid_request', 'Invalid project action')
+    const target = await runtimeTerminalTarget(
+      c.get('teamId'),
+      c.get('userId'),
+      c.req.param('sessionId'),
+      { projectOnly: true, actionId, repository, expectedWorkspace: expectedWorkspace.data },
+    )
+    return upgradeWebSocket(
+      c as unknown as Context,
+      scope(
+        c,
+        runtimeTerminalEvents(target, { cols: c.req.query('cols'), rows: c.req.query('rows') }),
+      ),
+    )
+  })
 }

@@ -11,15 +11,22 @@ import {
 } from '@/lib/claude-code-preview/runtime-routing'
 import { sessionConfigPickSchema } from '@/lib/claude-code-preview/session-config-options'
 import { AppError } from '@/lib/errors'
+import { workspaceSelection } from '@/lib/agent/projects/contracts'
 
 // POSIX or Windows absolute; the runtime checks the folder itself when it spawns.
-function isFolderWorkspace(value: unknown): value is { kind: 'folder'; path: string } {
-  const { kind, path } = (value ?? {}) as Record<string, unknown>
+function isFolderWorkspace(value: unknown): value is NonNullable<AgentChatBody['workspace']> {
+  const { kind, path, projectId, selection, scratch } = (value ?? {}) as Record<string, unknown>
 
   return (
     kind === 'folder' &&
     typeof path === 'string' &&
     path.length <= 4096 &&
+    (projectId === undefined ||
+      (typeof projectId === 'string' && /^[a-f0-9-]{36}$/i.test(projectId))) &&
+    (scratch === undefined ||
+      (scratch === true && projectId === undefined && selection === undefined)) &&
+    (selection === undefined ||
+      (Boolean(projectId) && workspaceSelection.safeParse(selection).success)) &&
     !path.includes('\0') &&
     /^(\/|[A-Za-z]:[\\/])/.test(path)
   )

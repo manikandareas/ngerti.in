@@ -166,6 +166,7 @@ export type Tab = {
   /** Poll for runtime-owned turns (for example ScheduleWakeup) while this tab is visible. */
   claudeCodeRuntimeAttached?: boolean
   agentRuntime?: AgentProvider
+  workspace?: AgentConversation['workspace']
   runtimeId?: string
   runtimeLabel?: string
   /** Who was asked to sign this agent in, as last read from the server. */

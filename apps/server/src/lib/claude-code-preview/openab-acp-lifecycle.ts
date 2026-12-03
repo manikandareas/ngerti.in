@@ -127,6 +127,9 @@ export abstract class OpenAbAcpLifecycle {
   getSessionExecutionState(sessionId: string): Promise<Record<string, unknown>> {
     return this.call('_openab/session/state', { sessionId })
   }
+  getSessionOutputReceipt(sessionId: string, epoch: string, executionId: string) {
+    return this.call('_openab/session/output_receipt', { sessionId, epoch, executionId })
+  }
 
   getSessionConfigOptions(
     sessionId: string,

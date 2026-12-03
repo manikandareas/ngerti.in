@@ -82,6 +82,17 @@ function MessageList({
   usePublishSessionArtifacts(tab.sessionId, tab.messages)
   useOpenRequestedArtifact(tab.sessionId, teamId, onOpenNgertiinLink)
   const downloadsByMessage = useTransferDownloads(tab, teamId, hasEarlier)
+  const workspaceImport = useMemo(() => {
+    const workspace = tab.workspace
+    if (
+      tab.readOnly || tab.foreign || !workspace?.computer ||
+      (workspace.state && workspace.state !== 'ready')
+    ) return undefined
+    return {
+      sessionId: tab.sessionId,
+      workspace: { path: workspace.path, computer: workspace.computer, workspaceId: workspace.workspaceId },
+    }
+  }, [tab.readOnly, tab.foreign, tab.sessionId, tab.workspace])
   const messages = useMemo(() => collapseRepeatedFailures(tab.messages), [tab.messages])
   const timeline = placeTimelineEvents(messages, tab.timelineEvents, hasEarlier)
   // Events newer than the moment this session was opened animate in; the ones
@@ -205,6 +216,7 @@ function MessageList({
                 <UserMessage
                   message={m}
                   teamId={teamId}
+                  workspaceImport={workspaceImport}
                   onApprovePlan={onApprovePlan}
                   onRejectPlan={onRejectPlan}
                   canActOnPlans={

@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto'
 
 import { initializeSessionBypass } from '@/lib/agent/auto-mode/store'
+import { agentConversations } from '@/lib/agent/db'
+import {
+  beginProjectPreparation,
+  projectPreparationIsPending,
+} from '@/lib/agent/projects/preparation'
 import { startTraceSpan } from '@/lib/agent/tracing'
 import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/agent-chat-runtime'
 import { conversationExecutionState } from '@/lib/claude-code-preview/session-execution-state'
@@ -10,7 +15,7 @@ import { logEvent } from '@/lib/observability'
 import { requestClient } from '@/lib/request-origin'
 
 import { resolveChatConversation } from './chat-conversation'
-import { shouldInitializePermissionMode } from './chat-permission-mode'
+import { isFirstTurn, shouldInitializePermissionMode } from './chat-permission-mode'
 import { launchAcceptedChatTurn, persistAppTurn } from './chat-post-run'
 import { awaitAdoptedPreviewRun, resolvePreviewWaitFromChat } from './chat-preview-resume'
 import { handleExistingRun, resumeFromRedisOrThrow } from './chat-resume'
@@ -25,7 +30,7 @@ import { isQueued, queuedReply, queueForWaitingRuntime } from './session-queue-s
 import { queueForSignIn } from './session-queue-sign-in'
 import { admitQueueableChat, queuedChatContext, queuedChatReply } from './session-queue-turn'
 import { readTeamIdCandidate, resolveVerifiedTeamId, sanitizeKubeContextHeader } from './team-scope'
-import { getFirstUserMessage } from './transcript'
+import { getFirstUserMessage, persistAcceptedConversationTurn } from './transcript'
 import { acceptAgentRun } from './turn-start-frame'
 
 import type { AgentChatBody, AgentRunTrace, InternalChatCtx } from './types'
@@ -42,8 +47,11 @@ agent.post('/chat', async (c) => {
   const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c, body.teamId))
 
   validateChatBody(body)
+  const streamId = body.streamId?.trim() || randomUUID()
   const localToolsEnabled = body.clientCapabilities?.localTools === true
-  const conversationForResume = await resolveChatConversation(body, userId, teamId)
+  let conversationForResume = await resolveChatConversation(body, userId, teamId)
+  if (conversationForResume?.projectFork?.state === 'copying')
+    throw new AppError(409, 'project_fork_preparing', 'Wait for the fork history to be copied.')
   const runOwnerUserId = conversationForResume?.userId ?? userId
 
   if (runOwnerUserId === userId && shouldInitializePermissionMode(body, conversationForResume)) {
@@ -67,6 +75,110 @@ agent.post('/chat', async (c) => {
       : null
   const clientView = await clientViewPromise
 
+  if ((body.workspace?.projectId || body.workspace?.scratch) && !body.resume) {
+    if (
+      !teamId ||
+      !body.runtimeId ||
+      runOwnerUserId !== userId ||
+      (!isFirstTurn(body, conversationForResume) &&
+        !(body.workspace.projectId
+          ? conversationForResume?.workspace?.projectId === body.workspace.projectId
+          : conversationForResume?.workspace?.scratchId))
+    )
+      throw new AppError(
+        409,
+        'project_binding_conflict',
+        'Choose a project and agent before starting a task.',
+      )
+    const { bindProjectTask, bindScratchTask } = await import('@/lib/agent/projects/task-binding')
+    const binding = {
+      scope: { teamId, ownerId: userId },
+      sessionId: id,
+      runtimeId: body.runtimeId,
+      firstMessage: getFirstUserMessage(clientView),
+      locale,
+      existing: conversationForResume,
+    }
+    conversationForResume = body.workspace.projectId
+      ? await bindProjectTask({
+          ...binding,
+          projectId: body.workspace.projectId,
+          selection: body.workspace.selection,
+        })
+      : await bindScratchTask(binding)
+  }
+
+  const boundWorkspace = conversationForResume?.workspace
+  if (!body.resume && teamId && boundWorkspace?.projectId && boundWorkspace.workspaceId) {
+    const { requireProjectWorkspace } = await import('@/lib/agent/projects/workspaces')
+    const row = await requireProjectWorkspace(
+      { teamId, ownerId: runOwnerUserId },
+      boundWorkspace.projectId,
+      boundWorkspace.workspaceId,
+    )
+    if (row.retention)
+      throw new AppError(
+        409,
+        'project_workspace_retained',
+        'Recreate the retained workspace before sending another message.',
+      )
+  }
+
+  if (
+    !body.resume &&
+    (conversationForResume?.workspace?.workspaceId ||
+      conversationForResume?.workspace?.scratchId) &&
+    conversationForResume.workspace.state !== 'ready'
+  ) {
+    if (!teamId || runOwnerUserId !== userId)
+      throw new AppError(
+        409,
+        'project_workspace_not_ready',
+        'The task owner must prepare the workspace.',
+      )
+    const { prepareProjectTask } = await import('@/lib/agent/projects/task-binding')
+    const preparation = await beginProjectPreparation(
+      { teamId, ownerId: userId },
+      id,
+      streamId,
+    ).catch((error: unknown) => {
+      if (error instanceof AppError && error.code === 'project_preparation_pending') return null
+      throw error
+    })
+    if (!preparation) return c.json({ status: 'preparing' }, 202)
+    try {
+      await persistAcceptedConversationTurn({
+        sessionId: id,
+        userId,
+        teamId,
+        messages: clientView,
+        firstMessage: getFirstUserMessage(clientView),
+        locale,
+        credentialAccess: undefined,
+        source: 'app',
+        agentRuntime: body.agentRuntime,
+        runtimeId: conversationForResume.runtimeId,
+      })
+      conversationForResume = await prepareProjectTask(
+        { teamId, ownerId: userId },
+        conversationForResume,
+        preparation.assertContinue,
+        true,
+      )
+      await preparation.ready()
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'project_preparation_pending') {
+        try {
+          await preparation.pending()
+          return c.json({ status: 'preparing' }, 202)
+        } catch (pendingError) {
+          await preparation.failed(pendingError)
+        }
+      }
+      await preparation.failed(error)
+    }
+  }
+
   const kubeContext = sanitizeKubeContextHeader(c.req.header('X-Atlas-Kube-Context'))
   const requestedCredentialAccess =
     body.credentialAccess !== undefined && !readOnlyResume && runOwnerUserId === userId
@@ -78,7 +190,6 @@ agent.post('/chat', async (c) => {
           kubeContext,
         })
       : null
-  const streamId = body.streamId?.trim() || randomUUID()
   const runKey = agentRunKey(runOwnerUserId, streamId)
   const existingRun = agentRuns.get(runKey)
   const resumeParams = {
@@ -101,7 +212,28 @@ agent.post('/chat', async (c) => {
 
     if (attached) return attached
   }
-  if (body.resume) return await resumeFromRedisOrThrow(resumeParams)
+  if (body.resume) {
+    if (
+      teamId &&
+      runOwnerUserId === userId &&
+      conversationForResume?.workspace?.state === 'preparing' &&
+      (await projectPreparationIsPending({ teamId, ownerId: userId }, id, streamId))
+    )
+      return c.json({ status: 'preparing' }, 202)
+    return await resumeFromRedisOrThrow(resumeParams)
+  }
+  if (
+    conversationForResume?.projectOrganization?.settledAt ||
+    conversationForResume?.projectOrganization?.snoozedUntil
+  ) {
+    await agentConversations().updateOne(
+      { sessionId: id, userId: runOwnerUserId, teamId },
+      {
+        $set: { projectOrganization: { settledAt: null, snoozedUntil: null } },
+        $unset: { projectSettlementActions: '' },
+      },
+    )
+  }
   // Someone was asked to sign this agent in: the send waits for them.
   const chatRuntime =
     (await queueForSignIn(resumeParams)) ??
@@ -230,7 +362,9 @@ agent.post('/chat', async (c) => {
       streamId,
       userId,
       // Never this sign-in: the runtime gets its own token; a CLI token passes as is (team limit).
-      ngertiinToken: c.get('cliToken') ? c.get('authToken') : signNgertiinToken(userId, 8 * 60 * 60),
+      ngertiinToken: c.get('cliToken')
+        ? c.get('authToken')
+        : signNgertiinToken(userId, 8 * 60 * 60),
       locale,
       currentUrl: header('X-Atlas-Url') ?? header('referer') ?? header('origin') ?? null,
       localToolsEnabled,

@@ -34,6 +34,22 @@ function lifecycleSnapshot(tools: unknown[]) {
   }
 }
 
+test('only a well-formed native execution identity is retained', () => {
+  const id = '17ffab8e-8c26-4125-8fab-14bdb5b47391'
+  expect(
+    parseSessionExecutionState({ ...lifecycleSnapshot([]), execution: { id, state: 'active' } })
+      .execution,
+  ).toEqual({ id, state: 'active' })
+  for (const execution of [
+    { id: '-'.repeat(36), state: 'active' },
+    { id, state: 'unknown' },
+  ]) {
+    expect(
+      parseSessionExecutionState({ ...lifecycleSnapshot([]), execution }).execution,
+    ).toBeUndefined()
+  }
+})
+
 test('tool entries without a terminal field parse unchanged', () => {
   const snapshot = lifecycleSnapshot([{ id: 't1', status: 'in_progress' }])
 

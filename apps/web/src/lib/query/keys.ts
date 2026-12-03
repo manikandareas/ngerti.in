@@ -7,6 +7,7 @@ export const queryKeys = {
   teamMembersWithRemoved: (teamId: string) =>
     [...queryKeys.teamMembers(teamId), 'with-removed'] as const,
   /** The Chats the sidebar lists: the viewer's agents and the channels they joined. */
+  projects: (teamId: string) => [...queryKeys.team(teamId), 'projects'] as const,
   agentSessions: (teamId: string) => [...queryKeys.team(teamId), 'agent-sessions'] as const,
   /** The people in one chat. */
   participants: (teamId: string, sessionId: string) =>

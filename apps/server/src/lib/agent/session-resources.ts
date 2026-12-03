@@ -95,9 +95,22 @@ export async function resourceConversation(actor: ResourceActor, manage = false)
 export async function bindSessionResource(
   actor: ResourceActor,
   input: z.infer<typeof sessionResourceInput>,
+  expectedGithubPullId?: string,
 ) {
   const conversation = await resourceConversation(actor, true)
-  const resolved = await resolveResource(conversation, actor.userId, input)
+  const resolved = await resolveResource(
+    conversation,
+    actor.userId,
+    input,
+    expectedGithubPullId ? { onlyPull: true } : {},
+  )
+  if (
+    expectedGithubPullId &&
+    (resolved.provider !== 'github' ||
+      resolved.kind === 'issue' ||
+      resolved.resourceId !== expectedGithubPullId)
+  )
+    throw new AppError(409, 'resource_changed', 'The pull request identity changed.')
   const key = `${resolved.provider}/${resolved.integrationId}/${resolved.resourceId}`
   const existing = conversation.linkedResources?.find((resource) => resource.key === key)
 

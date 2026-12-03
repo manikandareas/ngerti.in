@@ -11,7 +11,7 @@ import type {
   AgentMemoryScorecard,
 } from './agent-audit-types.ts'
 import type { AgentDecisionApi, AgentStartArgs } from './agent-chat-types.ts'
-import type { ConversationMoveCheck } from './agent-types.ts'
+import type { ConversationMoveCheck, ProjectMoveRequest, AgentConversation } from './agent-types.ts'
 import type {
   AgentTrigger,
   DeleteAgentTriggerResult,
@@ -55,10 +55,12 @@ export type WindowAgentApi = AgentDecisionApi & {
     teamId: string,
     runtimeId: string,
     grantComputerUse?: boolean,
+    projectMove?: ProjectMoveRequest,
   ): Promise<{
     runtimeId: string
     runtimeLabel: string
     agentRuntime: AgentProvider
+    workspace?: AgentConversation['workspace']
   }>
   agentImportLocalSession(args: {
     source: LocalSessionSource

@@ -1,6 +1,7 @@
 import { config } from '@/config'
 import { withdrawQuestionsAbout } from '@/lib/agent/db/archive'
 import { agentConversations } from '@/lib/agent/db/shared'
+import { cleanupRetainedWorkspaces } from '@/lib/agent/projects/retention'
 import { reclaimSessionHomes } from '@/lib/claude-code-preview/runtime-session-home'
 import { logError, logEvent } from '@/lib/observability'
 import { claimRun } from '@/lib/redis'
@@ -68,6 +69,9 @@ export async function sweepOnOneReplica(): Promise<void> {
     return
   await archiveIdleConversations().catch((err: unknown) => {
     logError('agent.conversation_auto_archive.failed', err)
+  })
+  await cleanupRetainedWorkspaces().catch((err: unknown) => {
+    logError('agent.project_retention.sweep_failed', err)
   })
   await reclaimSessionHomes().catch((err: unknown) => {
     logError('agent.session_home_reclaim.failed', err)

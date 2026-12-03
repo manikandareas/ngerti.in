@@ -1,4 +1,5 @@
 import { getConversationPreviewAttachment } from '@/lib/agent/db'
+import { validateTaskWorkspace } from '@/lib/agent/projects/task-binding'
 import { sameRuntimeUrl } from '@/lib/agent/devices/local-runtime/address'
 import { RunHandoff } from '@/lib/lifecycle'
 
@@ -89,6 +90,7 @@ export async function runClaudeCodePreviewPrompt(args: {
   /** History preamble, resolved lazily when creating a fresh inner session. */
   freshSessionMessage?: (uncertain?: boolean) => string
   signal: AbortSignal
+  beforePrompt?: (nativeSessionId: string) => Promise<void>
   onTextDelta: (
     text: string,
     metadata?: import('./preview-agent-update').PreviewTextMetadata,
@@ -102,6 +104,11 @@ export async function runClaudeCodePreviewPrompt(args: {
     throw new Error('Conversation id is invalid.')
   }
   await assertConversationRuntimeAvailable(args.conversationId)
+  const projectDirectory = await validateTaskWorkspace(
+    { teamId: args.teamId, ownerId: args.conversationOwnerUserId ?? args.userId },
+    args.conversationId,
+    args.endpoint.runtimeId,
+  )
   const currentAttachment = await getConversationPreviewAttachment(args.conversationId, args.teamId)
 
   if (currentAttachment && !sameRuntimeUrl(currentAttachment.runtimeUrl, args.endpoint.url))
@@ -121,6 +128,8 @@ export async function runClaudeCodePreviewPrompt(args: {
     },
     args.conversationOwnerUserId ?? args.userId,
   )
+  if (projectDirectory && session.runtime?.workingDirectory !== projectDirectory.path)
+    throw new Error('Native session is attached to a different project checkout.')
 
   // Query runtime admission without attaching a replacement prompt socket.
   const observe = () =>
@@ -257,6 +266,7 @@ export async function runClaudeCodePreviewPrompt(args: {
       })
     // A refusal or transport failure does not grant authority to cancel or
     // replace the runtime session. Its snapshot remains the lifecycle source.
+    await args.beforePrompt?.(session.openabSessionId)
     const result = await client
       .prompt(
         session.openabSessionId,
@@ -271,7 +281,7 @@ export async function runClaudeCodePreviewPrompt(args: {
           session.activeTurn = activeTurn
           if (activeTurn.cancelled) client.cancel(session.openabSessionId)
         },
-        nextContext,
+        args.beforePrompt ? { ...nextContext, captureOutputReceipt: true } : nextContext,
         attachments,
         lead,
       )

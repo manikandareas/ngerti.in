@@ -13,6 +13,8 @@ import { ConfirmDialog } from '../../ConfirmDialog'
 import { SharedComputerLearnMore } from '../../SharedComputerLearnMore'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../../ui/menu'
 
+import { ProjectMoveDialog } from './ProjectMoveDialog'
+import type { ProjectMoveDialogProps } from './ProjectMoveDialog'
 import { AgentProviderIcon } from './icons'
 import { selectedAgentReachability } from './runtimeControlSignOut'
 import { selectorBoxes } from './selectorBoxes'
@@ -59,6 +61,7 @@ export type RuntimeControl = {
   /** New conversation, and the team has no agent to run: sending sets one up, the draft waits. */
   onConnectAgent?: () => void
   /** A pick that needs the user's go-ahead before it takes effect. */
+  projectMove?: ProjectMoveDialogProps
   confirm?: {
     title: string
     description: string
@@ -92,6 +95,7 @@ export function RuntimeSelector({
   sessionId,
   onAddAgent,
   confirm,
+  projectMove,
   hero = false,
   emptyLabel,
   onClear,
@@ -169,6 +173,7 @@ export function RuntimeSelector({
   return (
     <>
       {dialogs}
+      {projectMove && <ProjectMoveDialog key={projectMove.targetLabel} {...projectMove} />}
       {confirm && (
         <ConfirmDialog
           open

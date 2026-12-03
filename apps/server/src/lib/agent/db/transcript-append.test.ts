@@ -4,7 +4,7 @@ import { useDb } from '@/lib/test/doubles/db'
 import { persistedMessageToUiMessage } from '@/routes/mcp/transcript'
 import { uiMessagesToTranscript } from '@/routes/agent/transcript'
 
-import { appendTranscriptMessages } from './transcript'
+import { appendTranscriptMessages, recoveredDeliveryParts } from './transcript'
 
 type Doc = {
   sessionId: string
@@ -186,4 +186,44 @@ test('only the new runtime output gets that runtime’s file provenance', async 
     'fileRuntimeId',
   )
   expect(store.find((message) => message.messageId === 'reply')).not.toHaveProperty('fileRuntimeId')
+})
+
+test('recovered output appends only after its original last message and never duplicates', async () => {
+  const before = store.length
+  const expected = store.at(-1)!.messageId
+  const data = {
+    sessionId: SESSION,
+    userId: OWNER,
+    title: '',
+    firstMessage: '',
+    messages: [
+      {
+        id: 'recovered-stream',
+        role: 'assistant' as const,
+        parts: [{ type: 'text', text: 'actual answer' }],
+      },
+    ],
+  }
+  await appendTranscriptMessages(data, 'earlier-message')
+  expect(store).toHaveLength(before)
+  await appendTranscriptMessages(data, expected)
+  expect(store.at(-1)?.messageId).toBe('recovered-stream')
+  await appendTranscriptMessages(data, expected)
+  expect(store.filter((message) => message.messageId === 'recovered-stream')).toHaveLength(1)
+})
+
+test('only an exact delivery-paused prefix can receive the recovered final suffix', () => {
+  const parts = [
+    { type: 'text', text: 'Working.\n' },
+    { type: 'tool-shell', state: 'output-available' },
+    { type: 'turn-interrupted', id: 'stream:delivery-paused' },
+  ]
+  expect(recoveredDeliveryParts(parts, 'stream', 'Working.\nDone.')).toEqual([
+    parts[0],
+    parts[1],
+    { type: 'text', text: 'Done.' },
+  ])
+  expect(recoveredDeliveryParts(parts, 'stream', 'Different answer')).toBeUndefined()
+  expect(recoveredDeliveryParts(parts, 'other-stream', 'Working.\nDone.')).toBeUndefined()
+  expect(recoveredDeliveryParts(parts.slice(0, 2), 'stream', 'Working.\nDone.')).toBeUndefined()
 })

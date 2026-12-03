@@ -3,7 +3,13 @@ import { parseSseEvent } from '../shared/sse.ts'
 
 import { workspaceFetch } from './workspace-request.ts'
 
-type AgentChange = { teamId: string; sessionId: string | null; connected?: boolean }
+type AgentChange = {
+  teamId: string
+  sessionId: string | null
+  connected?: boolean
+  projectRegistry?: true
+  workspaceChanged?: true
+}
 const changes = new Set<(change: AgentChange) => void>()
 const followed = new Map<string, { controller: AbortController; readers: number }>()
 const silenceMs = 15_000
@@ -103,9 +109,16 @@ async function follow(teamId: string, signal: AbortSignal) {
         timer = setTimeout(() => silent.abort(), silenceMs)
       })) {
         if (signal.aborted) break
-        if (typeof event.sessionId === 'string') {
+        if (event.projectRegistry === true) {
           retryMs = 500
-          emit({ teamId, sessionId: event.sessionId })
+          emit({ teamId, sessionId: null, projectRegistry: true })
+        } else if (typeof event.sessionId === 'string') {
+          retryMs = 500
+          emit({
+            teamId,
+            sessionId: event.sessionId,
+            ...(event.workspaceChanged === true ? { workspaceChanged: true } : {}),
+          })
         }
       }
     } catch {

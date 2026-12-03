@@ -6,7 +6,7 @@ import { listComposioConnections, publicConnection } from '@/lib/composio-connec
 import { ownPersonalCredentialOptions } from '@/lib/personal-credentials/handout'
 import { teamByosBindings } from '@/models'
 
-import { emptyConnectorCredentialOptions } from './credential-options-connectors'
+import { connectorCredentialOptions, emptyConnectorCredentialOptions } from './credential-options-connectors'
 
 import type { AgentCredentialOptions } from './types'
 
@@ -67,18 +67,22 @@ export async function getAgentCredentialOptions(
   const doc = await teamByosBindings().findOne(
     { _id: teamObjectId },
     {
-      projection: { instaboxAccounts: 1 },
+      projection: { instaboxAccounts: 1, githubInstallations: 1 },
     },
   )
-  const [devices, personalCredentials] = await Promise.all([
+  const [devices, personalCredentials, activeMember] = await Promise.all([
     resolveDeviceOptions(userId, teamId),
     ownPersonalCredentialOptions(userId, teamId),
+    isActiveTeamMember(userId, teamId),
   ])
 
   return {
     ...empty,
     personalCredentials,
     devices,
+    githubInstallations: activeMember
+      ? connectorCredentialOptions(doc, userId).githubInstallations
+      : [],
     composioConnections: (await listComposioConnections(teamId, userId, true)).map(publicConnection),
     instaboxAccounts: (doc?.instaboxAccounts ?? []).map((binding) => ({
       accountId: binding.id.toHexString(),

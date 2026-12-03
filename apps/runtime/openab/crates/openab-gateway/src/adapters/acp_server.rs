@@ -357,7 +357,10 @@ pub(crate) fn runtime_credential_expires_at(state: &crate::AppState) -> Option<S
 /// `OPENAB_RUNTIME_AUTH_FILE` may list several `:`-separated entries, any one of which
 /// signs the runtime in: an API key, a long-lived token, then the provider's ordinary login.
 fn auth_files(paths: &str) -> impl Iterator<Item = &str> {
-    paths.split(':').map(str::trim).filter(|path| !path.is_empty())
+    paths
+        .split(':')
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
 }
 
 /// An entry is a file, or `file#/json/pointer` for a credential the provider keeps inside a
@@ -399,7 +402,12 @@ fn auth_files_present_at(paths: &str, now: chrono::DateTime<chrono::Utc>) -> boo
 
 fn auth_file_lapsed(path: &str, now: chrono::DateTime<chrono::Utc>) -> bool {
     read_auth_json(path)
-        .and_then(|file| file.get("expiresAt")?.as_str()?.parse::<chrono::DateTime<chrono::Utc>>().ok())
+        .and_then(|file| {
+            file.get("expiresAt")?
+                .as_str()?
+                .parse::<chrono::DateTime<chrono::Utc>>()
+                .ok()
+        })
         .is_some_and(|at| at <= now)
 }
 
@@ -548,9 +556,10 @@ fn steering_prompt(params: &Value) -> Option<&Vec<Value>> {
                 Some("text") => b["text"].as_str().is_some_and(|s| !s.trim().is_empty()),
                 Some("resource_link") => {
                     b["name"].as_str().is_some()
-                        && b["uri"].as_str().and_then(|uri| uri.get(..8)).is_some_and(
-                            |scheme| scheme.eq_ignore_ascii_case("file:///"),
-                        )
+                        && b["uri"]
+                            .as_str()
+                            .and_then(|uri| uri.get(..8))
+                            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:///"))
                 }
                 _ => false,
             })
@@ -2073,6 +2082,23 @@ pub async fn publish_runtime_snapshot(state: &crate::AppState, channel: &str) {
     }
 }
 
+/// Keep only the final visible answer, tied to the exact admitted prompt and
+/// runtime execution, so loss of the WebSocket does not lose the answer.
+pub fn capture_output_receipt(state: &crate::AppState, reply: &GatewayReply) {
+    if reply.platform == "acp"
+        && matches!(
+            reply.command.as_deref(),
+            None | Some("send_message") | Some("finish_turn:end_turn")
+        )
+    {
+        state.acp_session_states.record_output_receipt(
+            &reply.channel.id,
+            &reply.reply_to,
+            &reply.content.text,
+        );
+    }
+}
+
 async fn handle_acp_connection(
     state: Arc<crate::AppState>,
     socket: WebSocket,
@@ -2367,6 +2393,7 @@ async fn handle_acp_connection(
                     | "_openab/agent/config_options"
                     | "_openab/session/steer"
                     | "_openab/session/state"
+                    | "_openab/session/output_receipt"
                     | "_openab/runtime/state"
                     | "_openab/runtime/login"
                     | "_openab/runtime/login/cancel"
@@ -2393,6 +2420,8 @@ async fn handle_acp_connection(
                 let mut resp = handle_initialize(&req, mcp_enabled);
                 if let Some(result) = resp.result.as_mut() {
                     result["agentCapabilities"]["_meta"]["dev.openab/runtimeTerminal"] =
+                        json!(runtime_terminal::enabled());
+                    result["agentCapabilities"]["_meta"]["dev.openab/runtimeTerminalCwd"] =
                         json!(runtime_terminal::enabled());
                 }
                 if state.acp_pool_config.is_some() {
@@ -2967,7 +2996,12 @@ async fn handle_acp_connection(
                         JsonRpcResponse::error(id, -32002, "Not initialized")
                     } else if !scope.owns_session(session) {
                         JsonRpcResponse::error(id, -32003, FOREIGN_SESSION)
-                    } else if let (Some(channel), Some(expected), Some(credentials), Some(refresh)) = (
+                    } else if let (
+                        Some(channel),
+                        Some(expected),
+                        Some(credentials),
+                        Some(refresh),
+                    ) = (
                         session.and_then(derive_channel_id),
                         object("expected"),
                         object("credentials"),
@@ -3064,6 +3098,44 @@ async fn handle_acp_connection(
                     };
                     let _ = out_tx.send(serde_json::to_string(&response).unwrap());
                 });
+            }
+            "_openab/session/output_receipt" => {
+                let session_id = req
+                    .params
+                    .as_ref()
+                    .and_then(|p| p.get("sessionId"))
+                    .and_then(Value::as_str);
+                let epoch = req
+                    .params
+                    .as_ref()
+                    .and_then(|p| p.get("epoch"))
+                    .and_then(Value::as_str);
+                let execution = req
+                    .params
+                    .as_ref()
+                    .and_then(|p| p.get("executionId"))
+                    .and_then(Value::as_str);
+                let channel = session_id
+                    .and_then(|s| s.strip_prefix("sess_"))
+                    .and_then(|s| Uuid::parse_str(s).ok())
+                    .map(|id| format!("acp_{id}"));
+                let response = if !initialized
+                    || !runtime_control
+                    || !scope.owns_session(session_id)
+                {
+                    JsonRpcResponse::error(id, -32003, FOREIGN_SESSION)
+                } else if let (Some(channel), Some(epoch), Some(execution)) =
+                    (channel, epoch, execution)
+                {
+                    let _ = read_runtime_snapshot(&state, &channel).await;
+                    JsonRpcResponse::success(
+                        id,
+                        json!({"text":state.acp_session_states.output_receipt(&channel, epoch, execution)}),
+                    )
+                } else {
+                    JsonRpcResponse::error(id, -32602, "Invalid execution receipt")
+                };
+                let _ = out_tx.send(serde_json::to_string(&response).unwrap());
             }
             "_openab/session/state" => {
                 if !initialized {
@@ -4166,6 +4238,7 @@ async fn handle_session_prompt(
             }
         };
 
+    let previous_execution = state.acp_session_states.execution_id(&channel_id);
     let _operation = state.acp_session_operations.prompt(channel_id.clone());
     if let Some(read) = &state.acp_session_snapshot {
         let provider = read(channel_id.clone()).await;
@@ -4263,6 +4336,11 @@ async fn handle_session_prompt(
                 }
             }
             admitted = true;
+            if params.and_then(|p| p.pointer("/_meta/ai.ngertiin~1captureOutputReceipt")).and_then(Value::as_bool) == Some(true) {
+                state.acp_session_states.begin_output_receipt(&channel_id, &turn_id, previous_execution);
+            } else {
+                state.acp_session_states.clear_output_receipt(&channel_id);
+            }
             state.acp_session_requests.open(&channel_id);
             state.acp_session_operations.accepted(&channel_id);
             if params.and_then(|p| p.pointer("/_meta/ai.ngertiin~1acknowledgePrompt")).and_then(Value::as_bool) == Some(true) {
@@ -8343,8 +8421,7 @@ mod acp_ws_integration {
 
     #[test]
     fn steering_receipt_is_the_last_text_part() {
-        let header =
-            json!({"type":"text","text":"<ngertiin_message_metadata>{}</ngertiin_message_metadata>"});
+        let header = json!({"type":"text","text":"<ngertiin_message_metadata>{}</ngertiin_message_metadata>"});
         let link = json!({"type":"resource_link","uri":"file:///tmp/a.png","name":"a.png"});
         let words = json!({"type":"text","text":"Focus on tests"});
         assert_eq!(
@@ -8488,7 +8565,10 @@ mod acp_ws_integration {
             let (mut ws, _) = tokio_tungstenite::connect_async(request).await.unwrap();
             send(&mut ws, json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}})).await;
             let init = recv(&mut ws).await;
-            assert_eq!(init["result"]["agentCapabilities"]["_meta"]["dev.openab/credentialRefresh"], true);
+            assert_eq!(
+                init["result"]["agentCapabilities"]["_meta"]["dev.openab/credentialRefresh"],
+                true
+            );
             send(&mut ws, json!({"jsonrpc":"2.0","id":2,"method":"_openab/session/credentials","params":{"sessionId":"sess_173201f5-7973-4186-ae78-e63c2988d1b9","expected":{"NGERTIIN_TOKEN":"stale"},"credentials":{"NGERTIIN_TOKEN":"fresh"}}})).await;
             let result = recv(&mut ws).await;
             if operator {
@@ -12522,7 +12602,10 @@ mod runtime_authority_tests {
                 .await
             })
         };
-        silent_client.recv().await.expect("the request reached the client");
+        silent_client
+            .recv()
+            .await
+            .expect("the request reached the client");
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         assert!(!relay.is_finished(), "nobody answered: still waiting");
 
@@ -12597,7 +12680,10 @@ mod runtime_authority_tests {
                 .await
             })
         };
-        silent_client.recv().await.expect("the request reached the client");
+        silent_client
+            .recv()
+            .await
+            .expect("the request reached the client");
 
         cancel_timed_out_prompt(&state, channel);
 
@@ -12717,15 +12803,25 @@ mod auth_file_tests {
         std::fs::write(&login, r#"{"claudeAiOauth":{"expiresAt":1}}"#).unwrap();
         assert!(auth_files_present(&list));
         assert_eq!(auth_files_expiry(&list), None);
-        std::fs::write(&token, r#"{"token":"t","expiresAt":"2027-10-29T00:00:00.000Z"}"#).unwrap();
-        assert_eq!(auth_files_expiry(&list).as_deref(), Some("2027-10-29T00:00:00.000Z"));
+        std::fs::write(
+            &token,
+            r#"{"token":"t","expiresAt":"2027-10-29T00:00:00.000Z"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            auth_files_expiry(&list).as_deref(),
+            Some("2027-10-29T00:00:00.000Z")
+        );
         assert!(!auth_files_present(" : "));
         // Lapsed, the token no longer counts; the ordinary login beside it still does.
         let after = "2027-10-30T00:00:00Z".parse().unwrap();
         assert!(auth_files_present_at(&list, after));
         std::fs::remove_file(&login).unwrap();
         assert!(!auth_files_present_at(&list, after));
-        assert!(auth_files_present_at(&list, "2027-10-28T00:00:00Z".parse().unwrap()));
+        assert!(auth_files_present_at(
+            &list,
+            "2027-10-28T00:00:00Z".parse().unwrap()
+        ));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -12742,21 +12838,32 @@ mod auth_file_tests {
         );
 
         // Settings without a key are not a sign-in, however full the file is.
-        std::fs::write(&settings, r#"{"syncClaudeAiSkills":false,"env":{"OTHER":"x"}}"#).unwrap();
+        std::fs::write(
+            &settings,
+            r#"{"syncClaudeAiSkills":false,"env":{"OTHER":"x"}}"#,
+        )
+        .unwrap();
         assert!(!auth_files_present(&list));
         std::fs::write(&settings, r#"{"env":{"ANTHROPIC_API_KEY":""}}"#).unwrap();
         assert!(!auth_files_present(&list));
         // Set, then replaced: signed in either way, and a key does not lapse.
         std::fs::write(&settings, r#"{"env":{"ANTHROPIC_API_KEY":"sk-ant-one"}}"#).unwrap();
         assert!(auth_files_present(&list));
-        std::fs::write(&token, r#"{"token":"t","expiresAt":"2027-10-29T00:00:00.000Z"}"#).unwrap();
+        std::fs::write(
+            &token,
+            r#"{"token":"t","expiresAt":"2027-10-29T00:00:00.000Z"}"#,
+        )
+        .unwrap();
         assert_eq!(auth_files_expiry(&list), None);
         std::fs::write(&settings, r#"{"env":{"ANTHROPIC_API_KEY":"sk-ant-two"}}"#).unwrap();
         assert!(auth_files_present(&list));
         // Removed: the account sign-in beside it counts again, with its own expiry.
         std::fs::write(&settings, r#"{"env":{}}"#).unwrap();
         assert!(auth_files_present(&list));
-        assert_eq!(auth_files_expiry(&list).as_deref(), Some("2027-10-29T00:00:00.000Z"));
+        assert_eq!(
+            auth_files_expiry(&list).as_deref(),
+            Some("2027-10-29T00:00:00.000Z")
+        );
         std::fs::remove_file(&token).unwrap();
         assert!(!auth_files_present(&list));
         std::fs::remove_dir_all(&dir).unwrap();

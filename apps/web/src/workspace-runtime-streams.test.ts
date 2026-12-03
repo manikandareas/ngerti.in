@@ -68,17 +68,35 @@ test('runtime panels scope their sockets and close them without carrying the ses
       { id: 'display', type: 'data', data: 'UkZC' },
     ])
 
-    const target = { teamId: 'team', sessionId: 'task-1' }
+    const binding = {
+      path: '/fixture',
+      workspaceId: 'workspace',
+      computer: { ownerId: 'owner', deviceId: 'computer' },
+    }
+    const target = {
+      teamId: 'team',
+      sessionId: 'task-1',
+      projectWorkspace: true,
+      expectedWorkspace: binding,
+    }
     const started = streams.localTerminalStart('shell', 120, 42, target)
     const terminal = FixtureSocket.sockets[1]!
-    expect(terminal.url.pathname).toBe('/_workspace/streams/teams/team/runtime-terminal/task-1')
-    expect(terminal.url.search).toBe('?cols=120&rows=42')
+    expect(terminal.url.pathname).toBe('/_workspace/streams/teams/team/project-terminal/task-1')
+    expect(terminal.url.searchParams.get('cols')).toBe('120')
+    expect(terminal.url.searchParams.get('rows')).toBe('42')
+    expect(JSON.parse(terminal.url.searchParams.get('expectedWorkspace')!)).toEqual(binding)
     terminal.open()
     terminal.receive(JSON.stringify({ type: 'ready', label: 'Fixture runtime' }))
     expect(await started).toEqual({ id: 'shell', shell: 'Fixture runtime' })
     expect(await streams.localTerminalStart('shell', 100, 40, target)).toEqual(await started)
     await expect(
       streams.localTerminalStart('shell', 120, 42, { ...target, sessionId: 'other' }),
+    ).rejects.toThrow('another conversation')
+    await expect(
+      streams.localTerminalStart('shell', 120, 42, {
+        ...target,
+        expectedWorkspace: { ...binding, workspaceId: 'other' },
+      }),
     ).rejects.toThrow('another conversation')
     terminal.receive(JSON.stringify({ type: 'data', data: '4oI=', sequence: 1 }))
     terminal.receive(JSON.stringify({ type: 'data', data: 'rA==', sequence: 2 }))

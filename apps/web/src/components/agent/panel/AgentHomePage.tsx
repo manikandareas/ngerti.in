@@ -33,6 +33,8 @@ export function AgentHomePage({
   newChatRequest = 0,
   userName,
   project,
+  projectTitle,
+  projectControl,
   onImportSession,
   isTeamAdmin = false,
 }: {
@@ -59,6 +61,8 @@ export function AgentHomePage({
   userName?: string
   /** The project the task starts in, named instead of the greeting. */
   project?: string | null
+  projectTitle?: string
+  projectControl?: ReactNode
   /** Continue a local Claude Code / Codex session on the selected agent. */
   onImportSession?: (session: LocalAgentSessionInfo) => void
   /** Administrators can make their home layout the team default. */
@@ -93,12 +97,13 @@ export function AgentHomePage({
             key={`${entranceKey}:${project ?? ''}`}
             title={
               project
-                ? t('New task in {name}', { name: projectName(project) })
+                ? t('New task in {name}', { name: projectTitle ?? projectName(project) })
                 : homeGreeting(userName)
             }
           />
           <DelayedPanelReveal replayKey={entranceKey}>
             <div className="relative z-10">
+              {projectControl}
               <Composer
                 variant="hero"
                 newChat
@@ -122,8 +127,20 @@ export function AgentHomePage({
         <div className="mx-auto w-full max-w-[820px] pb-3">
           <DelayedPanelReveal replayKey={entranceKey}>
             <div className="flex flex-wrap justify-center gap-1.5 py-3">
-              {[t('Fix a failing test'), t('Review my last PR'), t('Explain this repo'), t('Write a migration')].map((text) => (
-                <button key={text} type="button" onClick={() => setStarter({ text, nonce: Date.now() + ++starterNonce.current })} className="tt-chip rounded-full px-3 py-1 text-[12.5px] text-secondary hover:bg-state-hover hover:text-main">{text}</button>
+              {[
+                t('Fix a failing test'),
+                t('Review my last PR'),
+                t('Explain this repo'),
+                t('Write a migration'),
+              ].map((text) => (
+                <button
+                  key={text}
+                  type="button"
+                  onClick={() => setStarter({ text, nonce: Date.now() + ++starterNonce.current })}
+                  className="tt-chip rounded-full px-3 py-1 text-[12.5px] text-secondary hover:bg-state-hover hover:text-main"
+                >
+                  {text}
+                </button>
               ))}
             </div>
             {teamId && isTeamAdmin && !onConnectAgent && !runtimeControl?.loading && (

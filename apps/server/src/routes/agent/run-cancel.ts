@@ -1,3 +1,4 @@
+import { liveAttachment } from '@/lib/agent/db/shared'
 import { getLocalActiveAgentRun } from '@/lib/agent/run-admission'
 import { getActiveAgentRunForSession, requestAgentRunCancellation } from '@/lib/agent/run-store'
 import { sessionReleased } from '@/lib/agent/session-released'
@@ -61,6 +62,9 @@ export async function stopConversationTurn(
   const runStopped = await cancelSessionRun(userId, sessionId)
 
   try {
+    // A ready Task can be queued before it ever opens a native session.
+    // Its backend claim is cancelled above; there is no attachment to signal.
+    if (!liveAttachment(conversation)) return 'requested'
     await cancelConversationRuntime(conversation)
 
     return 'requested'

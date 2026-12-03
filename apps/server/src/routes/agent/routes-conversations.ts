@@ -16,6 +16,8 @@ import { recheckLinkedResources } from '@/lib/agent/resource-recheck'
 import { runChannels } from '@/lib/agent/run-admission'
 import { getActiveAgentRunForSession } from '@/lib/agent/run-store'
 import { liveAttachment } from '@/lib/agent/db/shared'
+import { projectId as projectIdSchema } from '@/lib/agent/projects/contracts'
+import { requireProject } from '@/lib/agent/projects/store'
 import { withCurrentAgentNames } from '@/lib/agent/sender-names'
 import { withRunChannels } from '@/lib/claude-code-preview/runtime-execution-snapshot'
 import { readRuntimeStates } from '@/lib/claude-code-preview/runtime-state-store'
@@ -27,10 +29,7 @@ import { getSlackAgentThreadBySessionId } from '@/lib/slack/agent-bot'
 import { isTeamIdShape } from '@/lib/team-id'
 
 import { serializeTimelineEvents, timelineEventUserIds } from './conversation-timeline'
-import {
-  buildConversationOwnerMap,
-  serializeConversationForViewer,
-} from './conversation-view'
+import { buildConversationOwnerMap, serializeConversationForViewer } from './conversation-view'
 import { parseArchivedParam, parseSortParam } from './conversations-list-params'
 import { restingRuntimeState, serializeConversationList } from './conversations-list-view'
 import { parseTriggerIdsParam } from './conversations-trigger-param'
@@ -91,6 +90,16 @@ agent.get('/conversations', async (c) => {
   // Optional title/first-message substring filter for the history page.
   // Capped so a client can't submit an unbounded regex source string.
   const search = c.req.query('search')?.trim().slice(0, 200) || undefined
+  const projectId = c.req.query('projectId')
+  if (projectId !== undefined) {
+    if (
+      !projectIdSchema.safeParse(projectId).success ||
+      (scope && scope !== 'mine') ||
+      (ownerId && ownerId !== userId)
+    )
+      throw new AppError(400, 'invalid_request', 'Choose one of your projects.')
+    await requireProject({ teamId, ownerId: userId }, projectId)
+  }
   const archived = parseArchivedParam(c.req.query('archived'))
   const sort = parseSortParam(c.req.query('sort'), archived)
   // Present = one trigger's (or one Watch group's) run history; absent = Chats,
@@ -113,6 +122,7 @@ agent.get('/conversations', async (c) => {
     scope,
     ownerId,
     search,
+    projectId,
     archived,
     sort,
     ...(triggerIds ? { triggerIds } : {}),
@@ -121,7 +131,7 @@ agent.get('/conversations', async (c) => {
     ...(c.req.query('kind') === 'channel' ? { channels: true } : {}),
     // The Bots page lists every Bot, not only those on a loaded history page (#1741).
     ...(c.req.query('bots') === 'true' ? { bots: true } : {}),
-    withParents: true,
+    withParents: !projectId,
   })
 
   // Sidebar tags catch up too; a repository outside the linked installation sends no webhooks.

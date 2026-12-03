@@ -10,6 +10,7 @@ import {
 import type { AcpHttpMcpServer, OpenAbAcpClient, OpenAbSessionUpdate } from './openab-acp-client'
 import type { OpenAbSessionRuntime } from './openab-acp-session'
 import type { OpenAbProvider } from './runtime-provider'
+import type { SessionExecutionState } from './runtime-execution-snapshot'
 
 type RuntimeBuildInfo = ReturnType<typeof runtimeBuildInfo>
 
@@ -76,6 +77,7 @@ export type TeamSession = {
   /** Runtime-reported lifecycle; tool traffic must never override it. */
   runtimeThreadStatus?: string
   runtimeProjectionObserved?: boolean
+  runtimeExecutionSnapshot?: SessionExecutionState
   /** ACP async-task id → the existing command card it belongs to. */
   asyncTaskToolCalls?: Map<string, string>
   stopObserving?: () => void

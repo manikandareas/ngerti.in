@@ -113,7 +113,13 @@ export type WindowShellApi = {
   onAgentEvent(cb: (payload: { streamId: string; event: unknown }) => void): () => void
   /** A team's conversation that changed; `sessionId` null: the push stream came up or went down. */
   onAgentChanges(
-    cb: (change: { teamId: string; sessionId: string | null; connected?: boolean }) => void,
+    cb: (change: {
+      teamId: string
+      sessionId: string | null
+      connected?: boolean
+      projectRegistry?: true
+      workspaceChanged?: true
+    }) => void,
   ): () => void
   onAgentPlanUpdated(cb: (payload: { plan: Plan }) => void): () => void
   onAppShortcut(cb: (action: AppShortcutAction) => void): () => void

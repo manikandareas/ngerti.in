@@ -6,13 +6,16 @@ use async_trait::async_trait;
 use openab_core::adapter::{ChannelRef, ChatAdapter, MessageRef};
 use openab_gateway::schema::{Content, GatewayReply, ReplyChannel};
 use openab_gateway::AppState;
+#[cfg(feature = "telegram")]
 use std::collections::HashMap;
 use std::sync::Arc;
+#[cfg(feature = "telegram")]
 use tokio::sync::Mutex;
 
 pub struct UnifiedGatewayAdapter {
     pub gw_state: Arc<AppState>,
     /// Telegram reaction state (message_id -> emoji list) for add/remove_reaction
+    #[cfg(feature = "telegram")]
     pub telegram_reaction_state: Arc<Mutex<HashMap<String, Vec<String>>>>,
 }
 
@@ -20,6 +23,7 @@ impl UnifiedGatewayAdapter {
     pub fn new(gw_state: Arc<AppState>) -> Self {
         Self {
             gw_state,
+            #[cfg(feature = "telegram")]
             telegram_reaction_state: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -36,6 +40,7 @@ impl UnifiedGatewayAdapter {
         reply: &GatewayReply,
         error_data: Option<serde_json::Value>,
     ) {
+        #[cfg(any(feature = "telegram", feature = "line", feature = "lineworks"))]
         let client = &self.gw_state.client;
         match reply.platform.as_str() {
             #[cfg(feature = "telegram")]
@@ -122,11 +127,13 @@ impl UnifiedGatewayAdapter {
                         &reply.channel.id,
                     )
                     .await;
+                    openab_gateway::adapters::acp_server::capture_output_receipt(
+                        &self.gw_state,
+                        reply,
+                    );
                     if let Some(accepted) =
                         openab_gateway::adapters::acp_server::handle_reply_with_error(
-                            reply,
-                            registry,
-                            error_data,
+                            reply, registry, error_data,
                         )
                         .await
                     {

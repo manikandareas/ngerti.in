@@ -64,6 +64,7 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
   const requestedOffset = args.resumeFrom ?? 0
   let resumeFrom = Number.isFinite(requestedOffset) ? Math.max(0, Math.floor(requestedOffset)) : 0
   let reattach = args.resume === true || resumeFrom > 0
+  let preparationPending = false
   let rebased = false
   let reconnectAttempts = 0
   let firstByteTimeouts = 0
@@ -113,6 +114,21 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
         resetIdle()
         if (response.status === 202) {
           const queued = await response.json().catch(() => ({}))
+          if (queued.status === 'preparing') {
+            // A read-only stream reattachment has no original prompt to admit.
+            // The task shows its persisted preparation and the explicit Resume control.
+            if (args.resume === true && !body.messages.length) return
+            preparationPending = true
+            reattach = false
+            reconnectAttempts = 0
+            clearTimeout(contentTimer)
+            contentTimer = setTimeout(
+              () => controller.abort('content-timeout'),
+              CHAT_STREAM_NO_CONTENT_TIMEOUT_MS,
+            )
+            await abortableSleep(900, controller.signal)
+            continue
+          }
           emit({ type: 'queued', message: queued.message, waitingFor: queued.waitingFor })
           return
         }
@@ -122,6 +138,17 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
             throw new Error('The server connection dropped.')
           }
           const failure = parseAtlasError(await workspaceError(response))
+          if (
+            preparationPending &&
+            reattach &&
+            resumeFrom === 0 &&
+            (failure.code === 'stream_not_resumable' ||
+              (response.status === 404 && failure.code === 'not_found'))
+          ) {
+            reattach = false
+            await abortableSleep(900, controller.signal)
+            continue
+          }
           // The backend rejects a stale window before admitting the turn.
           if (
             !reattach &&
@@ -143,6 +170,7 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
           return
         }
         if (!response.body) throw new Error('The agent did not open a response stream.')
+        preparationPending = false
 
         for await (const event of workspaceEvents(response.body, resetIdle)) {
           signal.throwIfAborted()

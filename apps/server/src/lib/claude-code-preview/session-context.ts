@@ -1,5 +1,7 @@
 // When a live conversation session has to be handed its context again before
 // the next prompt, rather than reusing what the runtime already holds.
+import { AppError } from '@/lib/errors'
+import { assertProjectRuntime } from '@/lib/agent/projects/computer'
 import { storedPick } from './session-config-options'
 
 import type { TeamSession } from './team-openab-runtime'
@@ -37,6 +39,12 @@ export function workspaceDirectory(
 ): string | undefined {
   const workspace = conversation?.workspace
 
+  if (workspace?.computer) {
+    assertProjectRuntime(workspace, runtimeId)
+    if (workspace.state && workspace.state !== 'ready')
+      throw new AppError(409, 'project_workspace_not_ready', 'This task workspace is not ready.')
+    return workspace.path
+  }
   return workspace && workspace.runtimeId === runtimeId ? workspace.path : undefined
 }
 

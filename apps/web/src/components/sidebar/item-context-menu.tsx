@@ -16,6 +16,9 @@ import {
   Star,
   StarOff,
   Unlink,
+  CheckCircle,
+  Clock,
+  FolderInput,
 } from 'lucide-react'
 
 import { api } from '../../api'
@@ -24,6 +27,8 @@ import { t } from '../../i18n'
 import { openChangeBotAvatar } from '../../lib/changeBotAvatar'
 import { copyLinkWithFeedback } from '../../lib/copyLink'
 import { queryKeys } from '../../lib/query/keys'
+import { organizeProjectTask } from '../../lib/projectRegistry'
+import { projectMatchesRuntime } from '../../lib/taskProjects'
 import { leaveSession } from '../agent/channelPeople'
 import { agentSessionUrl } from '../agent/sessionUrl'
 import { makeBot } from '../channels/botChannel'
@@ -37,6 +42,7 @@ import { canBecomeBot } from './make-bot'
 import type { Item, ItemMenuRequest } from './types'
 import type { AgentConversation } from '../../api/agent-types'
 import type { SidebarFavorite } from '../../lib/sidebarFavorites'
+import type { Project } from '../../lib/projectRegistry'
 
 export function SidebarItemContextMenu({
   menu,
@@ -86,6 +92,37 @@ export function SidebarItemContextMenu({
       : undefined
   const canChangeChief = bot?.isOwner === true && !!bot.avatar && !bot.kind && !bot.parentSessionId
   const isChief = bot?.isChiefOfStaff === true
+  const projectActions =
+    noun === 'task' &&
+    !menu.item.readOnlyChat &&
+    menu.item.key.startsWith('agent-session:') &&
+    menu.item.taskState !== 'working' &&
+    menu.item.dot !== 'waiting'
+  const projectTargets =
+    projectActions && menu.item.taskRuntimeId
+      ? (client.getQueryData<Project[]>(queryKeys.projects(teamId)) ?? []).filter(
+          (project) =>
+            !project.archivedAt &&
+            project.id !== menu.item.projectId &&
+            projectMatchesRuntime(project, menu.item.taskRuntimeId!),
+        )
+      : []
+  const organization = menu.item.projectOrganization
+  const snoozed = Boolean(
+    organization?.snoozedUntil && Date.parse(organization.snoozedUntil) > Date.now(),
+  )
+  async function organize(changes: Parameters<typeof organizeProjectTask>[2]) {
+    try {
+      const saved = await organizeProjectTask(teamId, sessionId, changes)
+      client.setQueryData<AgentConversation[]>(queryKeys.agentSessions(teamId), (rows) =>
+        rows?.map((row) => (row.sessionId === sessionId ? { ...row, ...saved } : row)),
+      )
+      applyChange(client, { teamId, sessionId })
+      void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
+    } catch (error) {
+      toast.apiError(t('Could not organize task'), error)
+    }
+  }
 
   async function changeChief() {
     try {
@@ -179,7 +216,7 @@ export function SidebarItemContextMenu({
                         ]
                       : []),
                   ]),
-              ...(menu.item.parentKey && !menu.item.readOnlyChat
+              ...(menu.item.parentKey?.startsWith('agent-session:') && !menu.item.readOnlyChat
                 ? [
                     {
                       key: 'unlink',
@@ -191,6 +228,49 @@ export function SidebarItemContextMenu({
                 : []),
             ]
           : []),
+        ...(projectActions && menu.item.projectId
+          ? [
+              {
+                key: 'project-settle',
+                label: organization?.settledAt ? t('Reopen task') : t('Settle task'),
+                icon: CheckCircle,
+                onSelect: () => organize({ settled: !organization?.settledAt }),
+              },
+              {
+                key: 'project-snooze',
+                label: snoozed ? t('Unsnooze task') : t('Snooze task for 1 day'),
+                icon: Clock,
+                onSelect: () =>
+                  organize({
+                    snoozedUntil: snoozed ? null : new Date(Date.now() + 86_400_000).toISOString(),
+                  }),
+              },
+              ...(organization?.settledAt &&
+              organization.settlementStatus !== 'ready' &&
+              organization.settlementStatus
+                ? [
+                    {
+                      key: 'project-settle-check',
+                      label: t('Check settle actions'),
+                      icon: CheckCircle,
+                      onSelect: () => organize({ settled: true }),
+                    },
+                  ]
+                : []),
+              {
+                key: 'project-detach',
+                label: t('Remove from project'),
+                icon: Unlink,
+                onSelect: () => organize({ projectId: null }),
+              },
+            ]
+          : []),
+        ...projectTargets.map((project) => ({
+          key: 'move-project-' + project.id,
+          label: t('Move to {name}', { name: project.name }),
+          icon: FolderInput,
+          onSelect: () => organize({ projectId: project.id }),
+        })),
         ...(!channel &&
         menu.item.key.startsWith('agent-session:') &&
         menu.item.watching !== undefined

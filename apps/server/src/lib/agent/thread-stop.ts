@@ -1,3 +1,5 @@
+import { agentConversations } from './db'
+import { requestProjectPreparationCancellation } from './projects/preparation'
 import { logEvent } from '@/lib/observability'
 
 import { listPendingUserMessages, takePendingUserMessages } from './pending-queue'
@@ -18,6 +20,21 @@ export async function stopAgentThread(actor: ThreadActor, threadId: string) {
     throw new Error(
       'Only the person can stop a Bot’s entire conversation. Cancel the specific work instead.',
     )
+  if (target.workspace?.projectId && target.delegation?.pendingPrompt) {
+    await agentConversations().updateOne(
+      {
+        sessionId: threadId,
+        userId: actor.userId,
+        teamId: actor.teamId,
+        'delegation.pendingPrompt': { $exists: true },
+      },
+      {
+        $set: { 'delegation.cancelledAt': new Date() },
+        $unset: { 'delegation.pendingPrompt': '' },
+      },
+    )
+    await requestProjectPreparationCancellation(actor.userId, 'delegation-' + threadId)
+  }
   const queued = await listPendingUserMessages(target.userId, threadId)
   const dropped = await takePendingUserMessages(
     target.userId,
@@ -27,7 +44,7 @@ export async function stopAgentThread(actor: ThreadActor, threadId: string) {
   // Lazy so importing the tools does not pull in the route graph.
   const { stopConversationTurn } = await import('@/routes/agent/run-cancel')
 
-  await stopConversationTurn(target)
+  const nativeStop = await stopConversationTurn(target)
   logEvent('info', 'agent.runtime.cancel_requested', {
     auth_source: 'agent_tool',
     user_id: actor.userId,
@@ -41,6 +58,7 @@ export async function stopAgentThread(actor: ThreadActor, threadId: string) {
   return {
     threadId,
     status: 'stopped',
+    nativeStop,
     droppedQueuedMessages: dropped.length,
     _links: { web: `/teams/${actor.teamId}/agent/${threadId}` },
   }

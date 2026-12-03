@@ -2,7 +2,13 @@ import { getActiveDiagramId } from '../../../architecture/activeDiagram.ts'
 import { t } from '../../../i18n/index.ts'
 import { agentTier } from '../../../lib/agentName.ts'
 import { track, trackError } from '../../../lib/analytics.ts'
-import { nextTaskProject, takeNextTaskWorkspace } from '../../../lib/taskProjects.ts'
+import {
+  nextRegisteredProject,
+  nextScratchEnabled,
+  projectMatchesRuntime,
+  nextTaskProject,
+  takeNextTaskWorkspace,
+} from '../../../lib/taskProjects.ts'
 import { toast } from '../../ui/toast.ts'
 
 import { credentialSelectionSignature } from './credentialAccess.ts'
@@ -83,16 +89,27 @@ export function runStartChatWith(
     // Refused: no conversation was opened, so the draft stays with the caller.
     return false
   }
+  const registered = nextRegisteredProject(teamId)
+  const scratch = nextScratchEnabled(teamId)
+  if (scratch && newConversationRuntime.kind !== 'local') {
+    toast.error(t('Choose a computer agent for the scratch folder.'))
+    return false
+  }
   const onThisComputer =
     newConversationRuntime.kind === 'local' &&
-    agentTier(newConversationRuntime, projectComputer) === 'local'
+    (registered
+      ? projectMatchesRuntime(registered, newConversationRuntime.id)
+      : agentTier(newConversationRuntime, projectComputer) === 'local')
   if (nextTaskProject(teamId) && !onThisComputer) {
     toast.error(t('This project needs a runtime on this computer.'))
     return false
   }
   const id = uid()
   const sessionId = uid()
-  const workspace = takeNextTaskWorkspace(teamId, onThisComputer)
+  const workspace = takeNextTaskWorkspace(
+    teamId,
+    scratch ? newConversationRuntime.kind === 'local' : onThisComputer,
+  )
 
   // Preserve the selected mode immediately. Transcript sync can create the
   // conversation before /chat initializes its permissions, so the permissions
@@ -130,6 +147,17 @@ export function runStartChatWith(
     agentRuntime: newConversationRuntime.provider,
     runtimeId: newConversationRuntime.id,
     runtimeLabel: newConversationRuntime.label,
+    ...(workspace &&
+      (workspace.projectId || workspace.scratch) && {
+        workspace: {
+          kind: 'folder' as const,
+          path: workspace.path,
+          projectId: workspace.projectId,
+          ...(workspace.scratch ? { scratchId: 'pending' } : {}),
+          runtimeId: newConversationRuntime.id,
+          state: 'preparing' as const,
+        },
+      }),
     title,
     messages: [userMsg],
     // While the attachment uploads the turn isn't streaming yet — the loading

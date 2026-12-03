@@ -47,6 +47,8 @@ export function chatSidebarItem({
     attentionInputRequests(conversation).length > 0 || Boolean(conversation.signInRequest)
   const dot = waiting ? 'waiting' : unread ? 'unread' : rowDot(conversation, runtimeState, unread)
   const status = <ChatRowStatus runtimeState={runtimeState} dot={dot} />
+  const organization = conversation.projectOrganization
+  const snoozed = organization?.snoozedUntil && Date.parse(organization.snoozedUntil) > Date.now()
 
   return {
     key: `agent-session:${conversation.sessionId}`,
@@ -61,11 +63,24 @@ export function chatSidebarItem({
     unread,
     time: chatTime(conversation.lastActiveAt),
     description: (
-      <SessionResources
-        sessionId={conversation.sessionId}
-        teamId={teamId}
-        resources={conversation.linkedResources ?? []}
-      />
+      <>
+        <SessionResources
+          sessionId={conversation.sessionId}
+          teamId={teamId}
+          resources={conversation.linkedResources ?? []}
+        />
+        {snoozed ? (
+          <span className="text-xs text-tertiary">{t('Snoozed')}</span>
+        ) : organization?.settledAt ? (
+          <span className="text-xs text-tertiary">
+            {organization.settlementStatus === 'failed'
+              ? t('Settled · action failed')
+              : organization.settlementStatus === 'pending'
+                ? t('Settling actions')
+                : t('Settled')}
+          </span>
+        ) : null}
+      </>
     ),
     provider: conversation.agentRuntime,
     enabled: true,
@@ -134,6 +149,12 @@ export function chatSidebarItem({
               Boolean(conversation.activeRun),
             unread,
           }),
-    ...(conversation.workspace && { projectPath: conversation.workspace.path }),
+    ...(conversation.workspace &&
+      (conversation.workspace.projectId || !conversation.workspace.computer) && {
+        projectPath: conversation.workspace.path,
+        projectId: conversation.workspace.projectId,
+      }),
+    projectOrganization: organization,
+    taskRuntimeId: conversation.runtimeId,
   }
 }

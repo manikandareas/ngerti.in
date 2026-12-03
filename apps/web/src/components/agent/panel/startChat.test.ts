@@ -216,3 +216,37 @@ test('the first message carries the model settings picked before the session exi
   runStartChatWith(state.ctx, 'hello')
   assert.deepEqual(requests.at(-1)?.initialSessionConfig, { model: 'gpt-6.1', effort: 'high' })
 })
+
+test('a registered project uses its own computer, including a shared Box transport owner', () => {
+  requests.length = 0
+  const state = context('codex')
+  const project = {
+    id: '00000000-0000-4000-8000-000000000001',
+    name: 'Project',
+    rootPath: '/repo',
+    repositoryRoot: '/repo',
+    computer: { ownerId: 'transport', deviceId: 'box' },
+    settings: {},
+    revision: 1,
+    createdAt: '',
+    updatedAt: '',
+  }
+  startNextTaskIn('same-workspace', project.rootPath, project)
+  const runtime = state.ctx.newConversationRuntime!
+  state.ctx.newConversationRuntime = { ...runtime, kind: 'local', id: 'local_viewer_box_codex' }
+  assert.equal(runStartChatWith(state.ctx, 'review'), false)
+  assert.equal(nextTaskProject('same-workspace'), '/repo')
+  state.ctx.newConversationRuntime = {
+    ...runtime,
+    kind: 'local',
+    id: 'local_transport_box_codex',
+    local: { ownerUserId: 'viewer', deviceId: 'box', deviceLabel: 'Box', signedIn: true },
+  }
+  assert.equal(runStartChatWith(state.ctx, 'review'), true)
+  assert.deepEqual(requests.at(-1)?.workspace, {
+    kind: 'folder',
+    path: '/repo',
+    projectId: project.id,
+    selection: { mode: 'root' },
+  })
+})

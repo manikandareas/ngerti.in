@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto'
 
+import {
+  assertProjectMoveChoice,
+  committedProjectMove,
+  prepareProjectRuntimeMove,
+} from '@/lib/agent/projects/runtime-move'
+import { assertTaskIdle } from '@/lib/agent/projects/task-idle'
+import type { ProjectMoveInput } from '@/lib/agent/projects/contracts'
+
 import { conversationParticipantIds } from '@/lib/agent/db/participants'
 import { updateConversationSettings } from '@/lib/agent/db/settings-history'
 import { agentConversations } from '@/lib/agent/db/shared'
@@ -9,6 +17,7 @@ import { addTeamUse } from '@/lib/agent/devices/device-grants'
 import { claimAgentRunForSession } from '@/lib/agent/run-admission'
 import { withTransaction } from '@/lib/db'
 import { AppError } from '@/lib/errors'
+import { logError } from '@/lib/observability'
 
 import { sessionsByConversation } from './agent-chat-registry'
 import { lastFailedPrompt, resendFailedPrompt } from './failed-turn-retry'
@@ -48,6 +57,7 @@ export async function moveConversationRuntime(
     claimed?: boolean
     by?: SettingsChangeBy
     grantComputerUse?: boolean
+    projectMove?: ProjectMoveInput
   } = {},
 ) {
   const teamId = conversation.teamId
@@ -55,9 +65,19 @@ export async function moveConversationRuntime(
 
   if (!teamId || conversation.userId !== userId)
     throw new AppError(403, 'conversation_read_only', 'Only the conversation owner can move it.')
+  if (options.projectMove && conversation.runtimeId === targetId) {
+    const workspace = await committedProjectMove(conversation, targetId, options.projectMove)
+    const provider = runtimeProvider(conversation.agentRuntime)
+    return {
+      runtimeId: targetId,
+      runtimeLabel: conversation.runtimeLabel ?? targetId,
+      agentRuntime: provider,
+      workspace,
+    }
+  }
   const provider = runtimeProvider(conversation.agentRuntime)
-  const sourceUrl = conversation.claudeCodePreview?.runtimeUrl
   const target = await requireRuntimeInstance(teamId, targetId, userId)
+  const crossing = assertProjectMoveChoice(conversation, target.id, options.projectMove)
 
   if (target.status !== 'active')
     throw new AppError(409, 'runtime_unavailable', 'Choose an agent that is enabled.')
@@ -65,8 +85,15 @@ export async function moveConversationRuntime(
   // session as the plain-text preamble previewHistoryPreamble builds from the
   // stored transcript, so Claude Code ↔ Codex is just another move. Files stay
   // behind, since every conversation on a runtime shares its /workspace.
-  if (conversation.runtimeId === target.id)
-    return { runtimeId: target.id, runtimeLabel: target.label, agentRuntime: target.provider }
+  if (conversation.runtimeId === target.id) {
+    const workspace = conversation.workspace
+    return {
+      runtimeId: target.id,
+      runtimeLabel: target.label,
+      agentRuntime: target.provider,
+      ...(workspace ? { workspace } : {}),
+    }
+  }
   const endpoints = await resolveTeamRuntimeEndpoints(teamId, target.provider)
   const development = developmentRuntimeEndpoint(target.provider)
 
@@ -100,6 +127,7 @@ export async function moveConversationRuntime(
     )
   let release: (() => void) | null = null
   let retry: FailedPrompt | null | undefined
+  let projectMove: Awaited<ReturnType<typeof prepareProjectRuntimeMove>>
 
   try {
     release = options.claimed
@@ -126,8 +154,33 @@ export async function moveConversationRuntime(
       'runtimeOperation.token': token,
     })
 
-    // A person's move, likely off a runtime that just failed a turn: it runs again there.
-    retry = options.reason ? null : await lastFailedPrompt(conversation.sessionId, ownerId)
+    if (!latest)
+      throw new AppError(409, 'runtime_move_conflict', 'The conversation changed before the move.')
+    const assertContinue = async () => {
+      const held = await agentConversations().findOne(
+        {
+          sessionId: conversation.sessionId,
+          teamId,
+          userId: ownerId,
+          'runtimeOperation.token': token,
+          'runtimeOperation.expiresAt': { $gt: new Date() },
+        },
+        { projection: { _id: 1 } },
+      )
+      if (!held)
+        throw new AppError(409, 'runtime_move_conflict', 'The runtime move is no longer owned.')
+    }
+    projectMove = await prepareProjectRuntimeMove(
+      latest,
+      target.id,
+      options.projectMove,
+      assertContinue,
+    )
+    // A cross-Computer move carries history only. Do not automatically replay
+    // a failed prompt whose files or effects may belong to the old checkout.
+    retry =
+      options.reason || crossing ? null : await lastFailedPrompt(conversation.sessionId, ownerId)
+    const sourceUrl = latest.claudeCodePreview?.runtimeUrl
     const saved = latest?.claudeCodePreview
       ? storedPick(latest.claudeCodePreview)
       : latest?.initialSessionConfig
@@ -149,6 +202,15 @@ export async function moveConversationRuntime(
           : { actorId: userId, via: 'runtime_move' })),
       ...(retry ? { retrying: true as const } : {}),
     }
+    if (projectMove) {
+      await projectMove.assertHeld()
+      await assertTaskIdle(latest)
+      const currentTarget = await requireRuntimeInstance(teamId, target.id, userId)
+      if (currentTarget.status !== 'active')
+        throw new AppError(409, 'runtime_unavailable', 'The destination agent was disabled.')
+      if (currentTarget.kind === 'local')
+        await resolveLocalRuntimeEndpoint(teamId, target.id, userId, 'transport')
+    }
     const commit = async (session?: ClientSession) => {
       const result = await updateConversationSettings(
         {
@@ -164,6 +226,8 @@ export async function moveConversationRuntime(
             runtimeId: target.id,
             runtimeLabel: target.label,
             agentRuntime: target.provider,
+            ...(projectMove ? { workspace: projectMove.workspace } : {}),
+            ...(projectMove?.crossing ? { lastActiveAt: new Date() } : {}),
             runtimeMigration: {
               fromRuntimeId: conversation.runtimeId,
               toRuntimeId: target.id,
@@ -172,6 +236,11 @@ export async function moveConversationRuntime(
             },
           },
           ...(sourceUrl ? { $addToSet: { previousRuntimeUrls: sourceUrl } } : {}),
+          ...(projectMove?.crossing
+            ? {
+                $push: { workspaceHistory: { workspace: projectMove.source, movedAt: new Date() } },
+              }
+            : {}),
           // A move leaves the conversation exactly where a brand-new one starts:
           // no session anywhere. It used to mint `openabSessionId: randomUUID()`
           // with forceNew, but that id is not in the runtime's namespace, and
@@ -197,7 +266,8 @@ export async function moveConversationRuntime(
           'runtime_move_conflict',
           'The conversation changed before the move completed. Refresh and retry.',
         )
-      if (session) {
+      if (projectMove?.crossing) await projectMove.commitReceipt(session)
+      if (session && options.grantComputerUse) {
         const moved = await agentConversations().findOne(
           { sessionId: conversation.sessionId, teamId, userId: ownerId },
           { session },
@@ -217,11 +287,19 @@ export async function moveConversationRuntime(
           throw new AppError(404, 'device_not_found', 'Device is not available')
       }
     }
-    if (options.grantComputerUse) await withTransaction(commit)
+    if (options.grantComputerUse || projectMove?.crossing) await withTransaction(commit)
     else await commit()
     closeMovedSession(teamId, conversation.sessionId)
   } finally {
-    release?.()
+    try {
+      await projectMove?.release()
+    } catch (error) {
+      logError('agent.project_move.checkout_release_failed', error, {
+        session_id: conversation.sessionId,
+      })
+    } finally {
+      release?.()
+    }
     await agentConversations().updateOne(
       { sessionId: conversation.sessionId, teamId, 'runtimeOperation.token': token },
       { $unset: { runtimeOperation: '' } },
@@ -230,7 +308,12 @@ export async function moveConversationRuntime(
   if (retry) resendFailedPrompt(conversation.sessionId, retry)
   void deliverWaitingAnswers(conversation.sessionId)
 
-  return { runtimeId: target.id, runtimeLabel: target.label, agentRuntime: target.provider }
+  return {
+    runtimeId: target.id,
+    runtimeLabel: target.label,
+    agentRuntime: target.provider,
+    ...(projectMove ? { workspace: projectMove.workspace } : {}),
+  }
 }
 
 /**

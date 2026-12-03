@@ -146,7 +146,14 @@ export function launchAcceptedChatTurn(args: {
           ...(chatCtx.client ? { client: chatCtx.client } : {}),
         })
       // The task's folder is fixed before its first session exists, by its owner only.
-      if (body.workspace && runtimeId && chatCtx.userId === run.userId && isFirstTurn(body, null))
+      if (
+        body.workspace &&
+        !body.workspace.projectId &&
+        !body.workspace.scratch &&
+        runtimeId &&
+        chatCtx.userId === run.userId &&
+        isFirstTurn(body, null)
+      )
         await agentConversations().updateOne(
           {
             sessionId,

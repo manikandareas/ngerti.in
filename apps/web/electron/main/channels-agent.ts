@@ -82,11 +82,8 @@ export const agentChannels = {
   ) => agent.listConversations(teamId, options),
   'agent:moveConversationRuntime': (
     _e: unknown,
-    sessionId: string,
-    teamId: string,
-    runtimeId: string,
-    grantComputerUse?: boolean,
-  ) => agent.moveConversationRuntime(sessionId, teamId, runtimeId, grantComputerUse),
+    ...args: Parameters<typeof agent.moveConversationRuntime>
+  ) => agent.moveConversationRuntime(...args),
   'agent:renameConversation': (_e: unknown, sessionId: string, title: string, teamId?: string) =>
     agent.renameConversation(sessionId, title, teamId),
   'agent:setConversationArchived': (

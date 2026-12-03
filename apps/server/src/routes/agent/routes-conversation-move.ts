@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { projectMoveInput } from '@/lib/agent/projects/contracts'
+import { projectMoveOptions } from '@/lib/agent/projects/runtime-move'
 import { getReadableConversation } from '@/lib/agent/db'
 import {
   moveConversationRuntime,
@@ -52,12 +54,14 @@ agent.get('/conversations/:sessionId/runtime-move', async (c) => {
   const runtimeId = z.string().min(1).max(200).parse(c.req.query('runtimeId'))
   const { conversation, userId } = await ownedConversation(c)
   const gap = await runtimeMoveComputerGap(conversation, userId, runtimeId)
+  const destination = await projectMoveOptions(conversation, runtimeId)
   const names = await buildConversationOwnerMap(conversation.teamId, gap?.needing ?? [])
 
   return c.json({
     computer: gap?.computer ? { deviceId: gap.computer.deviceId, label: gap.computer.label } : null,
     losing: (gap?.needing ?? []).map((id) => ({ id, name: names.get(id)?.name ?? 'Unknown user' })),
     canGrant: gap?.canGrant ?? false,
+    ...(destination ? { projectDestination: destination } : {}),
   })
 })
 
@@ -72,12 +76,20 @@ agent.post('/conversations/:sessionId/runtime', async (c) => {
       mode: z.enum(['history', 'workspace']).optional(),
       teamId: z.string().optional(),
       grantComputerUse: z.boolean().optional(),
+      projectMove: projectMoveInput.optional(),
     })
     .strict()
     .parse(await c.req.json())
   const { conversation, userId } = await ownedConversation(c, body.teamId)
+  if (body.projectMove && !c.get('sessionId'))
+    throw new AppError(
+      403,
+      'project_account_required',
+      'Cross-Computer Project moves require an account session.',
+    )
   const moved = await moveConversationRuntime(conversation, body.runtimeId, userId, {
     grantComputerUse: body.grantComputerUse,
+    projectMove: body.projectMove,
     by: {
       actorId: userId,
       via: 'runtime_move',

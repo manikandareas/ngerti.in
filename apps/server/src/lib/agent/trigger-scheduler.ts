@@ -55,6 +55,7 @@ export async function initTriggerScheduler(): Promise<boolean> {
 
           await recoverTaskReports()
           await (await import('./bot-assignments')).recoverBotAssignments()
+          await (await import('./project-delegation-recovery')).recoverProjectDelegations()
 
           return
         }

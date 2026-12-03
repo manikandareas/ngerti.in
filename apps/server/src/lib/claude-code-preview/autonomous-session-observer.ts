@@ -12,6 +12,7 @@ import type { OpenAbSessionUpdate } from './openab-acp-client'
 import type { OpenAbPermissionOutcome, OpenAbPermissionRequest } from './openab-acp-session'
 import type { PreviewAgentUpdate } from './preview-agent-update'
 import type { TeamSession } from './team-openab-runtime'
+import type { SessionExecutionState } from './runtime-execution-snapshot'
 
 import { redactStreamedUpdates } from './streamed-token-redaction'
 import { closeAutonomousTranscript } from './team-openab-runtime'
@@ -19,6 +20,9 @@ export type ClaudeCodeAutonomousContext = {
   teamId: string
   conversationId: string
   fileRuntimeId?: string
+  nativeSessionId?: string
+  runtimeUrl?: string
+  runtimeSnapshot?: SessionExecutionState
   /** Execution principal of the session — the latest interactive turn's actor. */
   userId: string
   /** Durable conversation owner; owner-scoped checks must use this. */
@@ -66,14 +70,15 @@ function autonomousContext(session: TeamSession): ClaudeCodeAutonomousContext {
     teamId: session.teamId,
     conversationId: session.conversationId,
     ...(session.endpoint.runtimeId ? { fileRuntimeId: session.endpoint.runtimeId } : {}),
+    nativeSessionId: session.openabSessionId,
+    runtimeUrl: session.endpoint.url,
+    ...(session.runtimeExecutionSnapshot
+      ? { runtimeSnapshot: session.runtimeExecutionSnapshot }
+      : {}),
     userId: session.userId,
     conversationOwnerUserId: session.conversationOwnerUserId ?? session.userId,
     locale: session.locale,
   }
-}
-
-function autonomousUpdate(session: TeamSession, update: OpenAbSessionUpdate) {
-  return { ...autonomousContext(session), update }
 }
 
 const cancelled = (): OpenAbPermissionOutcome => ({ outcome: { outcome: 'cancelled' } })
@@ -158,13 +163,14 @@ function logHandlerError(error: unknown, session: TeamSession): void {
 export async function invokeUpdateHandler(
   session: TeamSession,
   update: OpenAbSessionUpdate,
+  context = autonomousContext(session),
 ): Promise<void> {
   if (!(await attachmentIsCurrent(session))) {
     evictStaleSession(session)
 
     return
   }
-  await updateHandler?.(autonomousUpdate(session, update))
+  await updateHandler?.({ ...context, update })
 }
 
 export function observeAutonomousUpdates(session: TeamSession): void {
@@ -188,9 +194,12 @@ export function observeAutonomousUpdates(session: TeamSession): void {
       })
   }
   const deliver = (update: OpenAbSessionUpdate) => {
+    if ('runtimeSnapshot' in update && update.runtimeSnapshot)
+      session.runtimeExecutionSnapshot = update.runtimeSnapshot
     if (update.kind === 'agent' && update.update.kind === 'runtime-state') {
       session.runtimeProjectionObserved = true
       const snapshot = update.update.snapshot
+      session.runtimeExecutionSnapshot = snapshot
 
       update = {
         kind: 'status',
@@ -279,7 +288,8 @@ export function observeAutonomousUpdates(session: TeamSession): void {
     // attachmentIsCurrent is asynchronous. Preserve wire order across those
     // checks so a fast idle/complete frame cannot overtake the content that
     // opens its turn, and keep the chain usable after one handler failure.
-    const delivery = updateChain.then(() => invokeUpdateHandler(session, observedUpdate))
+    const context = autonomousContext(session)
+    const delivery = updateChain.then(() => invokeUpdateHandler(session, observedUpdate, context))
     const settled = delivery.catch((error: unknown) => {
       logHandlerError(error, session)
       if (updateChain === settled) {
@@ -296,6 +306,7 @@ export function observeAutonomousUpdates(session: TeamSession): void {
   session.stopObserving = () => {
     clearCodexAsyncTaskState(session)
     session.runtimeThreadStatus = undefined
+    session.runtimeExecutionSnapshot = undefined
     stopUpdates()
     stopPermissions()
   }

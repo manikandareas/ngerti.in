@@ -23,6 +23,7 @@ export default defineConfig(({ command }) => ({
     outDir: 'dist-workspace',
     rollupOptions: { input: { main: 'index.html', pixelAvatars: 'pixel-avatars.html',
         sidebarPrototype: 'sidebar-prototype.html',
+        sidebarRedesign: 'sidebar-redesign.html',
         galleryChat: 'gallery-chat.html',
       },
     },

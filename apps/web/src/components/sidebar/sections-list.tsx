@@ -153,8 +153,11 @@ export function SidebarSectionList({
                             )
                           const chatRow =
                             favoriteSessionId({ key: item.key, href: item.href }) !== null
-                          // Bots read as a chat list (name over latest message); Tasks as on main.
-                          const twoLine = !compactRows && chatRow && !item.task
+                          // Bots read as a chat list (name over latest message), also in the compact
+                          // flat list; Tasks and Projects stay one line.
+                          const twoLine =
+                            chatRow && !item.task && (!compactRows || section.title === BOTS_SECTION)
+                          const compact = compactRows && !twoLine
                           const bot = (chatRow && !item.task) || Boolean(item.botNested)
                           const favoriteToggle = canFavorite(item) ? (
                             <FavoriteToggle
@@ -217,7 +220,7 @@ export function SidebarSectionList({
                               <SidebarNavItem
                                 active={isActive}
                                 twoLine={twoLine}
-                                compact={compactRows}
+                                compact={compact}
                                 sharedBackground={Boolean(item.description)}
                                 disabled={!item.enabled}
                                 navigateOnRelease={Boolean(rowSessionId)}
@@ -241,7 +244,7 @@ export function SidebarSectionList({
                                 trailing={
                                   <>
                                     {item.trailing}
-                                    {compactRows && item.lastActiveAt && (
+                                    {compact && item.lastActiveAt && (
                                       <span className="text-[11px] font-normal tabular-nums text-tertiary">
                                         {item.time ?? chatTime(item.lastActiveAt)}
                                       </span>
@@ -262,7 +265,7 @@ export function SidebarSectionList({
                                   ) : undefined
                                 }
                                 icon={
-                                  compactRows && leading && (item.bot || item.channel) ? (
+                                  compact && leading && (item.bot || item.channel) ? (
                                     <span className="flex size-5 shrink-0 items-center justify-center">
                                       <span className="flex shrink-0 scale-[.58] items-center">
                                         {leading}

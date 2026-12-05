@@ -149,18 +149,19 @@
 
 /* ---------- queue ---------- */
 
-/* Queued messages tuck under the composer's card, as the setup bar does below it. */
+/* Queued messages sit cleanly above the Split Dock composer in the same soft tonal palette. */
 .tt-queue {
   position: relative;
-  margin: 0 14px -18px;
-  padding-bottom: 18px;
-  border: 1px solid rgb(var(--color-line-control));
+  margin: 0 12px -12px;
+  padding-bottom: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.055);
   border-bottom: 0;
   border-radius: 14px 14px 0 0;
-  background: color-mix(in oklab, rgb(var(--color-surface-sheet)), black 12%);
+  background: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 1.8%);
 }
 html.light .tt-queue {
-  background: color-mix(in oklab, rgb(var(--color-surface-sheet)), black 3%);
+  border-color: rgba(28, 28, 28, 0.065);
+  background: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 5%);
 }
 .tt-queue + * {
   position: relative;

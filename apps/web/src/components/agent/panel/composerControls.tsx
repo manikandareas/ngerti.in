@@ -210,7 +210,7 @@ function SendControls({
           sendBlockedReason ? t('Send ({reason})', { reason: sendBlockedReason }) : t('Send')
         }
         className={clsx(
-          'bc-send flex size-9 items-center justify-center rounded-[10px] transition-colors',
+          'bc-send flex size-8 items-center justify-center rounded-[10px] transition-colors',
         )}
         title={sendBlockedReason ? undefined : t('Send')}
       >

@@ -131,14 +131,11 @@
   border-bottom-color: rgb(var(--color-text-link));
 }
 .bc-container .bc-card {
-  border-radius: 22px;
-}
-.bc-container .bc-shell:has(> .bc-card:only-child) {
-  background: transparent;
+  border-radius: 0;
 }
 .chat-dictation {
   position: relative;
-  background: rgb(var(--color-composer-surface));
+  background: var(--bc-well, rgb(var(--color-composer-surface)));
 }
 .chat-dictation > [aria-hidden='true'] {
   flex-basis: 100%;
@@ -149,14 +146,17 @@
 }
 }
 
-/* The upper card overlaps 18px of the shell; reserve the same amount below it. */
+/* Flush setup shelf under the Split Dock compose area. */
 .bc-container .chat-composer-setup {
-  padding-top: calc(var(--bc-tuck) + 5px);
+  background: var(--bc-shelf);
+  border-top: 1px solid var(--bc-divider);
+  padding: 6px 10px;
 }
 .bc-card:has(.chat-voice-overlay) {
   min-height: 128px;
 }
 .chat-voice-overlay {
+  background: var(--bc-well, rgb(var(--color-composer-surface)));
   padding-block: 12px;
 }
 .chat-dictation .chat-dictation-wave {

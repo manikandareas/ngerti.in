@@ -1,64 +1,108 @@
-/* Bot composer redesign: a flat input card resting on a setup bar. Hairlines, almost no shadow. */
+/* Split Dock composer: borderless tonal well at rest with a flush harmonized setup shelf. */
 
 .bc-shell {
-  /* How far the card overlaps the bar: the bar starts under the card's bottom corners. */
-  --bc-tuck: 18px;
+  --bc-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --bc-well: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 4.2%);
+  --bc-well-hover: color-mix(in oklab, var(--bc-well), rgb(var(--color-text-primary)) 1.4%);
+  --bc-well-focus: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 5.6%);
+  --bc-shelf: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 1.6%);
+  --bc-divider: rgba(255, 255, 255, 0.055);
+  --bc-edge-focus: rgba(255, 255, 255, 0.11);
+  --bc-send-bg: color-mix(in oklab, rgb(var(--color-text-primary)) 86%, rgb(var(--color-surface-sheet)));
+  --bc-send-fg: rgb(var(--color-surface-sheet));
+  --bc-send-disabled-bg: rgba(245, 245, 245, 0.07);
+  --bc-send-disabled-fg: rgba(245, 245, 245, 0.3);
+
   container: bc / inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
-  border-radius: 22px;
-  border: 1px solid rgb(var(--color-line-control));
-  background: color-mix(in oklab, rgb(var(--color-surface-sheet)), black 18%);
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid transparent;
+  background: var(--bc-well);
+  transition:
+    border-color 160ms var(--bc-ease),
+    background-color 160ms var(--bc-ease);
 }
+
 html.light .bc-shell {
-  background: color-mix(in oklab, rgb(var(--color-surface-sheet)), black 4%);
+  --bc-well: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 4.4%);
+  --bc-well-hover: color-mix(in oklab, var(--bc-well), rgb(var(--color-text-primary)) 1.4%);
+  --bc-well-focus: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 3.2%);
+  --bc-shelf: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 6.2%);
+  --bc-divider: rgba(28, 28, 28, 0.065);
+  --bc-edge-focus: rgba(28, 28, 28, 0.13);
+  --bc-send-bg: color-mix(in oklab, rgb(var(--color-text-primary)) 84%, rgb(var(--color-surface-sheet)));
+  --bc-send-fg: #ffffff;
+  --bc-send-disabled-bg: rgba(28, 28, 28, 0.065);
+  --bc-send-disabled-fg: rgba(28, 28, 28, 0.34);
+}
+
+.bc-shell:hover {
+  background: var(--bc-well-hover);
+}
+
+.bc-shell:focus-within {
+  border-color: var(--bc-edge-focus);
+  background: var(--bc-well-focus);
 }
 
 .bc-card {
   position: relative;
   z-index: 1;
-  /* Sits on the shell's border: cover it so the card's own hairline is the only edge. */
-  margin: -1px -1px calc(-1 * var(--bc-tuck));
-  border-radius: 22px;
-  border: 1px solid rgb(var(--color-line-control));
-  background: rgb(var(--color-composer-surface));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-  transition: border-color 150ms;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
-.bc-card:focus-within {
-  border-color: color-mix(
-    in oklab,
-    rgb(var(--color-text-primary)) 22%,
-    rgb(var(--color-line-control))
-  );
-}
-/* Read-only: the card alone, no bar under it. */
-.bc-shell > .bc-card:only-child {
-  margin-bottom: -1px;
+
+.bc-card.composer-surface,
+.bc-card.composer-surface:hover,
+.bc-card.composer-surface:focus-within {
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .bc-send {
-  background: rgb(var(--color-text-primary));
-  color: rgb(var(--color-composer-surface));
+  background: var(--bc-send-bg);
+  color: var(--bc-send-fg);
   transition:
-    background 150ms,
-    color 150ms,
-    transform 120ms;
+    background-color 150ms var(--bc-ease),
+    color 150ms var(--bc-ease),
+    transform 120ms var(--bc-ease);
 }
+
+.bc-send:hover:not(:disabled) {
+  background: rgb(var(--color-text-primary));
+}
+
 .bc-send:active:not(:disabled) {
   transform: scale(0.94);
 }
+
 .bc-send:disabled {
-  background: color-mix(in oklab, rgb(var(--color-text-primary)) 10%, transparent);
-  color: rgb(var(--color-text-tertiary));
+  background: var(--bc-send-disabled-bg);
+  color: var(--bc-send-disabled-fg);
 }
 
-/* No computer yet: the bar's one call to action, in the accent. */
+/* No computer yet: the shelf's one call to action, in the accent. */
 .bc-attach {
   color: rgb(var(--color-text-link));
 }
+
 .bc-attach:hover {
   color: rgb(var(--color-text-link));
   background: color-mix(in oklab, rgb(var(--color-text-link)) 12%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bc-shell,
+  .bc-send {
+    transition: none;
+  }
+
+  .bc-send:active:not(:disabled) {
+    transform: none;
+  }
 }

@@ -175,7 +175,7 @@ export function Composer({
           <AgentStatusBanner control={runtimeControl} hero={hero} onSwitchAgent={switchAgent} />
         )}
         <div className="bc-shell">
-          <div className={clsx('bc-card relative composer-surface bg-composer', hero ? 'px-5 pt-4 pb-3' : 'px-3 pt-2.5 pb-2')}>
+          <div className={clsx('bc-card relative composer-surface', hero ? 'px-4 pt-3.5 pb-2.5' : 'px-3.5 pt-3 pb-2')}>
             {mentions.ui}
             {slash.ui}
             {filePaths.length > 0 && (
@@ -267,7 +267,7 @@ export function Composer({
             </div>
           </div>
           {(!readOnly || credentialSelector || runtimeControl?.onSelect) && (setupAction || credentialSelector || (runtimeControl && !runtimeControl.offlineAgent)) && (
-            <div className="chat-composer-setup flex min-w-0 flex-wrap items-center gap-1 px-2 pb-1.5">
+            <div className="chat-composer-setup flex min-w-0 flex-wrap items-center gap-1">
                 {runtimeControl && !runtimeControl.offlineAgent && (
                   <RuntimeSelector
                     {...runtimeControl}

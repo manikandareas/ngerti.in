@@ -23,9 +23,19 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - run: bun install --frozen-lockfile
+      - id: install
+        run: bun install --frozen-lockfile
         working-directory: apps/server
-      - run: bun run lint && bun run typecheck && bun --no-env-file --smol test
+      - name: Lint server
+        run: bun run lint
+        working-directory: apps/server
+      - name: Typecheck server
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run typecheck
+        working-directory: apps/server
+      - name: Test server
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun --no-env-file --smol test
         working-directory: apps/server
 
   web:
@@ -43,10 +53,24 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - run: pnpm install --frozen-lockfile
+      - id: install
+        run: pnpm install --frozen-lockfile
         working-directory: apps/web
-      - run: bun run lint:web && bun run typecheck:web && bun run test:web && bun run build:web
-      - run: docker build -f deploy/compose/Web.Dockerfile -t ngertiin-web:check .
+      - name: Lint renderer
+        run: bun run lint:web
+      - name: Typecheck renderer
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run typecheck:web
+      - name: Test renderer
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run test:web
+      - id: build
+        name: Build renderer
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run build:web
+      - name: Build web container
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: docker build -f deploy/compose/Web.Dockerfile -t ngertiin-web:check .
 
   desktop:
     runs-on: macos-15
@@ -61,8 +85,16 @@ jobs:
       - run: rustup toolchain install 1.99.0 --profile minimal --component clippy,rustfmt
       - run: rustup default 1.99.0
       - run: bun install --frozen-lockfile
-      - run: bun apps/desktop/scripts/prepare-runtime.ts
-      - run: bun run lint:desktop && bun run typecheck:desktop && bun run test:desktop
+      - id: prepare
+        run: bun apps/desktop/scripts/prepare-runtime.ts
+      - name: Lint desktop
+        run: bun run lint:desktop
+      - name: Typecheck desktop
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: bun run typecheck:desktop
+      - name: Test desktop
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: bun run test:desktop
 
   runtime-and-cli:
     runs-on: ubuntu-24.04
@@ -71,6 +103,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.18.0
+      - name: Install runtime and shell test prerequisites
+        run: sudo apt-get update -qq && sudo apt-get install -y jq zsh
       - run: npm test
         working-directory: apps/runtime
       - run: rustup toolchain install 1.94.0 --profile minimal

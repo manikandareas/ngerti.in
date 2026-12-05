@@ -101,6 +101,7 @@ export function boxBillingRoutes(
         throw new AppError(403, 'forbidden', 'Only team administrators can manage billing')
       case 'no_customer':
         throw new AppError(409, 'no_customer', 'Choose a plan first')
+      case undefined:
       default:
         throw unavailable()
     }

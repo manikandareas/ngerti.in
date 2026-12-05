@@ -242,9 +242,7 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
             args.messages.findLast((message) => message.role === 'user')?.id,
           )
         : undefined
-      const result = await promptOnce(
-        workspaceRun ? (nativeSessionId) => workspaceRun.beforePrompt(nativeSessionId) : undefined,
-      )
+      const result = await promptOnce(workspaceRun?.beforePrompt.bind(workspaceRun))
       if (workspaceRun) {
         await workspaceRun.finished(result).catch(async (error) => {
           logError('agent.project_checkpoint.settlement_failed', error, { session_id: sessionId })

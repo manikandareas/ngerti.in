@@ -95,12 +95,13 @@ export function BoxAgentSetup({
     setCreating(true)
     try {
       // The provider's own name is the default the agent has without one.
+      pendingId.current ??= crypto.randomUUID()
       const agent = await api.boxCreateAgent(
         deviceId,
         teamId,
         provider,
         chosen === label ? undefined : chosen,
-        (pendingId.current ??= crypto.randomUUID()),
+        pendingId.current,
       )
 
       if (left.current) remove(agent.instanceId)

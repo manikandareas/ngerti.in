@@ -99,7 +99,7 @@ export async function directMcpTools(connection: DirectMcp, query: string) {
     const score = (tool: (typeof tools)[number]) => terms.filter(term =>
       (tool.name + ' ' + (tool.description ?? '')).toLowerCase().includes(term),
     ).length
-    return tools.sort((a,b) => score(b) - score(a)).slice(0,25).map((tool) => ({
+    return tools.toSorted((a,b) => score(b) - score(a)).slice(0,25).map((tool) => ({
       slug: tool.name,
       name: tool.title ?? tool.name,
       description: tool.description ?? '',

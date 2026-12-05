@@ -9,6 +9,13 @@ import { getStorageProvider } from '@/lib/storage'
 import { contentDisposition } from '@/lib/storage/s3-provider'
 import { fileTransferItems } from '@/models'
 
+function zipComponent(part: string): string {
+  const safe = part.replace(/[\p{Cc}:*?"<>|]/gu, '_')
+  let end = safe.length
+  while (end > 0 && (safe[end - 1] === ' ' || safe[end - 1] === '.')) end--
+  return safe.slice(0, end)
+}
+
 export async function downloadZip(scope: TransferScope, groupId: string, request: Request) {
   const group = await loadGroup(scope, groupId)
   const files = await fileTransferItems().find({ groupId: group._id, status: 'ready' }).toArray()
@@ -39,13 +46,17 @@ export async function downloadZip(scope: TransferScope, groupId: string, request
             .replace(/\\/g, '/')
             .replace(/^[a-z]:/i, '')
             .split('/')
-            .map((part) => part.replace(/[\p{Cc}:*?"<>|]/gu, '_').replace(/[ .]+$/, ''))
+            .map(zipComponent)
             .filter(Boolean)
             .join('/') || 'file'
         const ext = posix.extname(path)
         const stem = path.slice(0, path.length - ext.length)
         let name = path
-        for (let n = 1; entries.has(name.toLowerCase()); n++) name = `${stem} (${n})${ext}`
+        let n = 1
+        while (entries.has(name.toLowerCase())) {
+          name = `${stem} (${n})${ext}`
+          n++
+        }
         entries.add(name.toLowerCase())
 
         signal.throwIfAborted()

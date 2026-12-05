@@ -174,7 +174,7 @@ export async function retryCompensatedLayout(
         layoutAttempt: attempt,
         repositories: workspace.repositories.map((row) => ({
           ...row,
-          branch: row.branch?.replace(/-r\d+$/, '') + '-r' + attempt,
+          branch: row.branch ? `${row.branch.replace(/-r\d+$/, '')}-r${attempt}` : row.branch,
         })),
         updatedAt: new Date(),
       },

@@ -15,7 +15,7 @@ export async function assertSharedCheckoutIdle(checkout: TaskCheckout, exclusive
   const root = checkout.repositoryRoot ?? checkout.path
   const ancestors = ['/']
   for (const part of root.split('/').filter(Boolean))
-    ancestors.push((ancestors.at(-1) === '/' ? '' : ancestors.at(-1)) + '/' + part)
+    ancestors.push((ancestors.at(-1) === '/' ? '' : (ancestors.at(-1) ?? '')) + '/' + part)
   const tasks = await agentConversations()
     .find({
       'workspace.path': {

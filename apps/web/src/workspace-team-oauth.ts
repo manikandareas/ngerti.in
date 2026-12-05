@@ -1,3 +1,4 @@
+import { workspaceErrorReason } from './workspace-error-reason.ts'
 import { connectorCallbackError } from '../electron/connector-oauth-callback.ts'
 
 import {
@@ -85,7 +86,7 @@ export async function startWorkspaceTeamOAuth(
     // Web completes after navigation, in the returned workspace.
     signal.throwIfAborted()
     return await new Promise<never>((_, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      signal.addEventListener('abort', () => reject(workspaceErrorReason(signal.reason, true)), { once: true })
     })
   } catch (error) {
     if (state) await request(cancelPath(provider, teamId, state), 'DELETE').catch(() => {})
@@ -131,7 +132,7 @@ export async function startWorkspaceGithubInstall(teamId: string) {
   if (callback) return completeGithubInstall(teamId, callback)
   signal.throwIfAborted()
   return await new Promise<never>((_, reject) =>
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+    signal.addEventListener('abort', () => reject(workspaceErrorReason(signal.reason, true)), { once: true }),
   )
 }
 

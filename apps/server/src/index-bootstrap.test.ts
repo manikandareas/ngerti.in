@@ -11,5 +11,5 @@ test('the telemetry bootstrap follows the runtime version gate and precedes appl
   const imports = source.split('\n').filter((line) => line.startsWith('import '))
 
   expect(imports.slice(0, 2)).toEqual(["import './runtime-version'", "import '@/otel/bootstrap'"])
-  expect(readFileSync(join(import.meta.dir, 'runtime-version.ts'), 'utf8')).not.toMatch(/^\s*import\b/mu)
+  expect(readFileSync(join(import.meta.dir, 'runtime-version.ts'), 'utf8').split('\n').some((line) => /^import\b/u.test(line.trimStart()))).toBe(false)
 })

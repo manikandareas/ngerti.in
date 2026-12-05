@@ -112,7 +112,7 @@ class FakeRedis {
       `${String(index + 1)}-0`,
       fields,
     ])
-    return Promise.resolve(rows.slice(offset, count === undefined ? undefined : offset + count))
+    return Promise.resolve(rows.slice(offset, count === undefined ? rows.length : offset + count))
   }
 
   del(key: string): Promise<number> {

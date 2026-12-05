@@ -34,7 +34,8 @@ const echo: WSEvents = {
     socket.send('opened')
   },
   onMessage: (event, socket) => {
-    socket.send(String(event.data))
+    if (typeof event.data !== 'string') throw new Error('Expected a text frame')
+    socket.send(event.data)
   },
   onClose: () => {
     closedStreams++
@@ -136,7 +137,7 @@ test('the browser cookie reaches the upstream stream handler on a real upgrade a
             cols: '80',
             rows: '24',
             expectedWorkspace: JSON.stringify(binding),
-          }),
+          }).toString(),
       ),
     ).toBe('fixture frame')
     expect(calls).toEqual([

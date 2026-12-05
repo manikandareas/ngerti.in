@@ -1,3 +1,4 @@
+import { workspaceErrorReason } from './workspace-error-reason.ts'
 import { buildAtlasError } from '../electron/atlas/error.ts'
 
 const documentRequests = new AbortController()
@@ -28,7 +29,7 @@ export function workspaceFetch(
   extraHeaders?: Record<string, string>,
 ): Promise<Response> {
   const requestSignal = AbortSignal.any([signal, documentRequests.signal])
-  if (requestSignal.aborted) return Promise.reject(requestSignal.reason)
+  if (requestSignal.aborted) return Promise.reject(workspaceErrorReason(requestSignal.reason, true))
   const binary = body instanceof FormData || body instanceof Blob
 
   return fetch(`/_workspace${path}`, {

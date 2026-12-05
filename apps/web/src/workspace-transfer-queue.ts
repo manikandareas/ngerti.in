@@ -1,3 +1,4 @@
+import { workspaceErrorReason } from './workspace-error-reason.ts'
 type Waiter = { start: () => void; cancel: () => void }
 
 /** Limit concurrent archive building and file uploads across all workspace panes. */
@@ -22,7 +23,7 @@ export function createAttachmentTransferQueue(limit = 2) {
           const index = waiting.indexOf(waiter)
           if (index >= 0) waiting.splice(index, 1)
           signal.removeEventListener('abort', waiter.cancel)
-          reject(signal.reason)
+          reject(workspaceErrorReason(signal.reason, true))
         },
       }
       waiting.push(waiter)

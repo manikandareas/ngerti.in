@@ -1,3 +1,4 @@
+import { workspaceErrorReason } from './workspace-error-reason.ts'
 import {
   PREVIEW_TEXT_MAX_BYTES,
   PreviewTooLargeError,
@@ -87,7 +88,7 @@ function selectFiles(directory = false): Promise<string[]> {
     }
     const abort = () => {
       cleanup()
-      reject(signal.reason)
+      reject(workspaceErrorReason(signal.reason, true))
     }
     picker.addEventListener(
       'change',
@@ -95,7 +96,7 @@ function selectFiles(directory = false): Promise<string[]> {
         try {
           signal.throwIfAborted()
           resolve(selectedPaths(Array.from(picker.files ?? []), directory))
-        } catch (error) { reject(error) }
+        } catch (error) { reject(workspaceErrorReason(error)) }
         finally { cleanup() }
       },
       { once: true },
@@ -107,7 +108,7 @@ function selectFiles(directory = false): Promise<string[]> {
       // Keep the native picker connected until WebKit delivers its selection.
       document.body.append(picker)
       picker.click()
-    } catch (error) { cleanup(); reject(error) }
+    } catch (error) { cleanup(); reject(workspaceErrorReason(error)) }
   })
 }
 

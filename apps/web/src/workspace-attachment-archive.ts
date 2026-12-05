@@ -32,8 +32,10 @@ export async function zipWorkspaceAttachments(entries: AttachmentEntry[], name: 
       const dot = base.lastIndexOf('.')
       const extension = dot > base.lastIndexOf('/') + 1 ? dot : base.length
       let entryName = base
-      for (let copy = 2; names.has(entryName); copy++) {
+      let copy = 2
+      while (names.has(entryName)) {
         entryName = `${base.slice(0, extension)} (${copy})${base.slice(extension)}`
+        copy++
       }
       names.add(entryName)
 

@@ -301,7 +301,7 @@ export async function createProjectPull(scope: ProjectScope, sessionId: string, 
       await lease.assertHeld()
       return freshToken
     })
-    return completePull(scope, sessionId, result)
+    return await completePull(scope, sessionId, result)
   } finally {
     await lease.release()
   }

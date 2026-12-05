@@ -32,9 +32,9 @@ function fixture(provider: () => string | undefined, ...responses: Response[]) {
       expect(init?.redirect).toBe('error')
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer admin-fixture')
       calls.push([
-        String(url),
+        typeof url === 'string' ? url : url instanceof URL ? url.href : url.url,
         init?.method,
-        init?.body ? JSON.parse(String(init.body)) : undefined,
+        typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
       ])
       const response = responses.shift()
       if (!response) throw new Error('Unexpected billing request')

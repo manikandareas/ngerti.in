@@ -336,7 +336,7 @@ export function WorkspaceChanges({
                       t('Binary')
                     ) : (
                       <span className="font-mono">
-                        {file.added != null ? '+' + file.added + ' −' + file.removed : file.status}
+                        {file.added != null ? `+${file.added} −${file.removed ?? 0}` : file.status}
                       </span>
                     )
                   }

@@ -90,7 +90,7 @@ export async function composioCatalog() {
         if (cursor) params.set('cursor', cursor)
         const page = await composioRequest<{ items: Toolkit[]; next_cursor?: string }>(
           'GET',
-          '/toolkits?' + params,
+          '/toolkits?' + params.toString(),
         )
         // Only publish connectors that need no provider-side configuration.
         items.push(
@@ -289,7 +289,7 @@ export async function composioToolCatalog(row: Connection, query: string) {
       input_parameters: unknown
       toolkit: { slug: string }
     }>
-  }>('GET', '/tools?' + params)
+  }>('GET', '/tools?' + params.toString())
   return res.items
     .filter((x) => x.toolkit.slug.toLowerCase() === toolkit.toLowerCase())
     .map(({ slug, name, description, input_parameters }) => ({
@@ -309,7 +309,7 @@ export async function executeComposioConnection(
   const detail = await composioRequest<{ items: { slug: string; toolkit: { slug: string } }[] }>(
     'GET',
     '/tools?' +
-      new URLSearchParams({ tool_slugs: tool, user_id: composioIdentity(row.teamId, row.userId) }),
+      new URLSearchParams({ tool_slugs: tool, user_id: composioIdentity(row.teamId, row.userId) }).toString(),
   )
   if (
     !detail.items.some(

@@ -356,7 +356,7 @@ function FileEditor({
               <Button
                 size="sm"
                 onClick={() =>
-                  navigator.clipboard.writeText(path).then(
+                  void navigator.clipboard.writeText(path).then(
                     () => toast.success(t('Path copied')),
                     () => toast.error(t('Could not copy path')),
                   )

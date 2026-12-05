@@ -272,6 +272,8 @@ export async function restoreProjectCheckpoint(scope: ProjectScope, sessionId: s
             'project_restore_partial',
             'The restore may be partial. Review the checkout and use the saved recovery checkpoint.',
           )
+        case undefined:
+          break
       }
     }
     throw error

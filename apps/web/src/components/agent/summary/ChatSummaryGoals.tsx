@@ -123,7 +123,7 @@ export function ChatSummaryGoals({
       <ul>
         {data.goals.map((goal) => {
           const open = expanded === goal.id
-          const match = /(\d+) of (\d+)/.exec(goal.progress)
+          const match = /^(\d+) of (\d+)$/.exec(goal.progress)
           const done = match ? Number(match[1]) : 0
           const total = match ? Number(match[2]) : 0
           const ratio = total > 0 ? Math.max(0, Math.min(1, done / total)) : 0

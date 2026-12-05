@@ -140,7 +140,7 @@ function AppIconPicker() {
         ))}
       </div>
       <p className="mt-1.5 text-[12px] text-tertiary">
-        {usesWorkspaceClient ? t('Shown in the Dock while Ngertiin runs.') : t('Shown in the Dock while Ngertiin runs.')}
+        {t('Shown in the Dock while Ngertiin runs.')}
       </p>
     </fieldset>
   )

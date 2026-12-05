@@ -56,7 +56,7 @@ test('layout preserves relative paths, compensates only clean created worktrees,
       )
     }
     const good = run('good', 'fixture-good')
-    if (good.exitCode) throw Error(String(good.exitCode) + ':' + good.stderr)
+    if (good.exitCode) throw Error(String(good.exitCode) + ':' + good.stderr.toString('utf8'))
     expect(await readFile(join(target('good'), 'apps/web/file.txt'), 'utf8')).toBe('apps/web')
     expect(await readFile(join(target('good'), 'services/api/file.txt'), 'utf8')).toBe(
       'services/api',

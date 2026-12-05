@@ -28,7 +28,10 @@ export async function workspaceImagePreview(file: File): Promise<string | null> 
       // Unsupported formats can still use the small-file fallback below.
     } finally {
       bitmap?.close()
-      if (canvas) canvas.width = canvas.height = 0
+      if (canvas) {
+        canvas.width = 0
+        canvas.height = 0
+      }
     }
   }
 

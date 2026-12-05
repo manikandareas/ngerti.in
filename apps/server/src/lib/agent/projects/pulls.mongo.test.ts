@@ -103,7 +103,8 @@ useGithubHttp({
       })
     }
     if (pathname.endsWith('/pulls') && init.method === 'POST') {
-      const body = JSON.parse(String(init.body))
+      if (typeof init.body !== 'string') throw new Error('Expected a JSON request body')
+      const body = JSON.parse(init.body)
       posts.push(body)
       if (mode === 'rejected') return new Response('validation failed', { status: 422 })
       if (mode === 'invisible') throw Error('transport vanished before provider observation')

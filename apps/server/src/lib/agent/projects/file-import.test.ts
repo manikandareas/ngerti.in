@@ -85,7 +85,7 @@ test('attachment import is binary-safe, bounded, no-overwrite and refuses symlin
     expect(await readdir(staging)).toEqual([])
   } finally {
     release()
-    server.stop(true)
+    await server.stop(true)
     await rm(root, { recursive: true, force: true })
     await rm(staging, { recursive: true, force: true })
   }

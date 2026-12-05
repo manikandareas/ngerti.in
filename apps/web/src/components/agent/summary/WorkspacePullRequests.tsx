@@ -428,7 +428,7 @@ export function WorkspacePullRequests({
                   <p>
                     {ciLabel(review.ci)}
                     {review.checkCount !== null
-                      ? ' · ' + review.checkCount + ' ' + t('checks')
+                      ? ` · ${review.checkCount} ${t('checks')}`
                       : ''}
                   </p>
                   {review.health === 'conflict' && <p>{t('Merge conflict')}</p>}

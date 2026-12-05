@@ -24,20 +24,20 @@ type WorkspaceDesktopBridge = {
   openExternal(url: string): Promise<void>
   openWorkspaceHtml?(file: { teamId: string; groupId: string; fileId: string }): Promise<void>
   linkedWorkspaceFile?(path: string, action: 'read' | 'prepare' | 'openHtml'): Promise<Response>
-  selectProjectFolders?(): Promise<string[]>
-  projectDeviceId?(): Promise<string | null>
+  selectProjectFolders?(this: void): Promise<string[]>
+  projectDeviceId?(this: void): Promise<string | null>
   localSessions?: {
-    (action: 'list', source: LocalSessionSource): Promise<LocalAgentSessionInfo[]>
-    (action: 'attach', source: LocalSessionSource, id: string): Promise<Blob>
-    (action: 'read', source: LocalSessionSource, id: string): Promise<{
+    (this: void, action: 'list', source: LocalSessionSource): Promise<LocalAgentSessionInfo[]>
+    (this: void, action: 'attach', source: LocalSessionSource, id: string): Promise<Blob>
+    (this: void, action: 'read', source: LocalSessionSource, id: string): Promise<{
       title: string
       messages: AgentPersistedMessage[]
       dropped: number
     }>
   }
-  localRuntime?(action: 'status' | 'start' | 'stop'): Promise<DesktopRuntimeStatus>
-  localSetup?(action: Record<string, unknown>): Promise<unknown>
-  sshJoin?(id: string, host: string): Promise<SshJoinResult>
+  localRuntime?(this: void, action: 'status' | 'start' | 'stop'): Promise<DesktopRuntimeStatus>
+  localSetup?(this: void, action: Record<string, unknown>): Promise<unknown>
+  sshJoin?(this: void, id: string, host: string): Promise<SshJoinResult>
   sshJoinCancel?(id: string): Promise<void>
 }
 

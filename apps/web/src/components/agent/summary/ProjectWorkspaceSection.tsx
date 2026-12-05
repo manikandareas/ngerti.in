@@ -397,7 +397,7 @@ export function ProjectWorkspaceSection({
       {activeTab === 'changes' && (
         <WorkspaceChanges
           binding={binding}
-          key={(selection?.commit ?? 'changes') + ':' + retained}
+          key={`${selection?.commit ?? 'changes'}:${String(retained)}`}
           repository={currentRepository}
           teamId={teamId}
           sessionId={sessionId}

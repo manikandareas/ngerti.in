@@ -168,7 +168,7 @@ export async function createProjectFork(
       'This Task ID already has a different purpose.',
     )
   if (fork.projectFork.state === 'copying') {
-    const rows = await agentMessages()
+    const rows = agentMessages()
       .find({ ...sourceMessages, index: { $lte: fork.projectFork.throughIndex } })
       .sort({ index: -1 })
       .limit(501)

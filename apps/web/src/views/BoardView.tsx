@@ -99,16 +99,20 @@ export function BoardView({
     if (!dialog) return
     const fields = new FormData(event.currentTarget)
     if ('createId' in dialog) {
+      const artifact = fields.get('artifact')
       void save('/agent/board', {
         id: dialog.createId,
         title: fields.get('title'),
         instruction: fields.get('instruction'),
         assignee_agent_id: fields.get('assignee'),
         reviewer_agent_id: fields.get('reviewer') || null,
-        required_artifact_name: String(fields.get('artifact') ?? '').trim() || null,
+        required_artifact_name: typeof artifact === 'string' ? artifact.trim() || null : null,
         dependency_ids: fields.getAll('dependency'),
       })
-    } else change(dialog, 'resume', String(fields.get('information') ?? ''))
+    } else {
+      const information = fields.get('information')
+      change(dialog, 'resume', typeof information === 'string' ? information : '')
+    }
   }
 
   const cards = board.data?.cards ?? []

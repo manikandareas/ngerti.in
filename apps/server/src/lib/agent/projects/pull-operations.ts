@@ -181,7 +181,7 @@ export async function reconcilePullOperation(row: PullOperation, token: string) 
         row.dispatchedAt && Date.parse(pull.created_at) >= row.dispatchedAt.getTime() - 5_000,
     )
     const matches = opened.length ? opened : recent
-    if (!truncated && matches.length === 1) return confirm(row, matches[0]!, 'reconciled')
+    if (!truncated && matches.length === 1) return await confirm(row, matches[0]!, 'reconciled')
   } catch (error) {
     if (error instanceof AppError && error.code === 'credential_not_selected') throw error
   }
@@ -246,7 +246,7 @@ export async function dispatchPullOperation(
     try {
       const matching = await readPulls(token, row.target, row.base, 'open')
       if (!matching.truncated && matching.pulls.length === 1)
-        return confirm(claimed, matching.pulls[0]!, 'existing')
+        return await confirm(claimed, matching.pulls[0]!, 'existing')
       if (matching.truncated || matching.pulls.length > 1) throw unknown()
     } catch {
       throw unknown()

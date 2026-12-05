@@ -24,6 +24,7 @@
   "include": [
     "vite.workspace.config.ts",
     "electron/**/*.ts",
+    "shared/**/*.ts",
     "scripts/build-sidebar-gestures.ts",
     "scripts/windows-npm-claude-spawn.ts",
     "scripts/windows-codex-login-link.ts"

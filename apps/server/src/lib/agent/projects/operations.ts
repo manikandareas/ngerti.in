@@ -231,7 +231,7 @@ export async function runBackgroundProjectOperation(
   const deadline = Date.now() + (options.waitMs ?? 1200)
   let launch = claimed ? { kind, command } : undefined
   let receipt: BackgroundReceipt
-  do {
+  for (;;) {
     try {
       if (!launch) await options.assertContinue?.()
     } catch (error) {
@@ -258,7 +258,7 @@ export async function runBackgroundProjectOperation(
     }
     if (Date.now() >= deadline) break
     await Bun.sleep(350)
-  } while (true)
+  }
   if (receipt.state !== 'unknown') return null
   throw new AppError(
     409,

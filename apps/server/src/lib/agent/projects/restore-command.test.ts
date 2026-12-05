@@ -47,7 +47,7 @@ test('restore preserves HEAD, ignored files, staging and a recovery checkpoint; 
     const before = git('write-tree')
     const collision = run(restoreCheckpointCommand(repo, preview, target, ref('c')))
     if (collision.exitCode !== 25)
-      throw new Error(String(collision.exitCode) + ': ' + collision.stderr)
+      throw new Error(String(collision.exitCode) + ': ' + collision.stderr.toString('utf8'))
     expect(collision.exitCode).toBe(25)
     expect(await readFile(join(repo, 'collision.txt'), 'utf8')).toBe(
       'ignored and must not be overwritten',
@@ -59,7 +59,7 @@ test('restore preserves HEAD, ignored files, staging and a recovery checkpoint; 
     expect(await readFile(join(repo, 'file.txt'), 'utf8')).toBe('stale preview')
     const fresh = capture('e')
     const result = run(restoreCheckpointCommand(repo, fresh, target, ref('f')))
-    if (result.exitCode) throw new Error(String(result.exitCode) + ': ' + result.stderr)
+    if (result.exitCode) throw new Error(String(result.exitCode) + ': ' + result.stderr.toString('utf8'))
     expect(git('rev-parse', 'HEAD')).toBe(head)
     expect(git('branch', '--show-current')).toBe('main')
     expect(git('write-tree')).toBe(target.indexTree!)

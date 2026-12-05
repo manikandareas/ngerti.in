@@ -147,10 +147,10 @@ function render(
               {section === 'settings' ? (
                 <LocalRuntimeSection
                   currentTeamId="team-1"
-                  onOpenConversation={(sessionId) => (opened = sessionId)}
+                  onOpenConversation={(sessionId) => { opened = sessionId }}
                 />
               ) : section === 'onboarding' ? (
-                <LocalAgentsStep teamId="team-1" onContinue={() => (continued = true)} />
+                <LocalAgentsStep teamId="team-1" onContinue={() => { continued = true }} />
               ) : section === 'local-exec' ? (
                 <LocalExecSection currentTeamId="team-1" />
               ) : null}

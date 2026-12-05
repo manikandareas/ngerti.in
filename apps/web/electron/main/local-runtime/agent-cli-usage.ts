@@ -98,6 +98,7 @@ export async function readAgentUsage(
       for (;;) {
         const chunk = await reader.read()
         if (chunk.done) break
+        if (!(chunk.value instanceof Uint8Array)) return
         size += chunk.value.byteLength
         if (size > MAX_USAGE_BYTES) {
           await reader.cancel()

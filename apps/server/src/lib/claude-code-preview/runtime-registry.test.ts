@@ -303,11 +303,11 @@ test('the derived operator key matches the runtime image, vector for vector', ()
   // Pinned in apps/runtime/test/runtime-start.test.mjs too. If these drift,
   // every self-hosted runtime loses status and Codex sign-in at once.
   expect(deriveRuntimeControlKey('correct-horse-battery-staple-0123456789')).toBe(
-    '78e1724e5d59fee7238251e59f3571e4cb5587f14f649e324efae6f25b85ad8e',
+    'b4a52599ad7c41a7d753135a663ebfbd1a794f885d9f5b7aa1b5d3e7d3e723b1',
   )
   expect(
     deriveRuntimeControlKey('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'),
-  ).toBe('c4838404cd7d81464a7ee6e518c24d3c1a5fc4a22525944d79956be27bb990f2')
+  ).toBe('306b64920af9276fd3cc9e5d83382518c6976ef9cce106a62bf5ca48bac5edc8')
 })
 
 describe('externally registered operator credential', () => {

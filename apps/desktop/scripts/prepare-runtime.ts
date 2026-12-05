@@ -19,3 +19,5 @@ export async function prepareRuntime(webDist?: string) {
     await mkdir(web, { recursive: true });
   }
 }
+
+if (import.meta.main) await prepareRuntime();

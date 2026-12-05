@@ -19,6 +19,6 @@ test('a dev build says what bun run dev is doing about the missing bundle', () =
   assert.match(failed.label, /Install git/)
   assert.match(
     unbundledStatus('Codex', { state: 'missing' }).label,
-    /node apps\/desktop\/local-runtime\/prepare\.mjs/,
+    /node apps\/web\/local-runtime\/prepare\.mjs/,
   )
 })

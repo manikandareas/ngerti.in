@@ -21,7 +21,7 @@ test('Bots has its own main-pane creation/import state without a Task composer',
   assert.ok(!html.includes('contenteditable'))
 })
 
-test('hiding and returning to Bots preserves its existing avatar and action nodes', async () => {
+test('hiding and returning to Bots preserves its existing content and action nodes', async () => {
   const { Window } = await import('happy-dom')
   const { act } = await import('react')
   const { createRoot } = await import('react-dom/client')
@@ -60,17 +60,17 @@ test('hiding and returning to Bots preserves its existing avatar and action node
 
   try {
     await render(true)
-    const avatar = container.querySelector('img')
+    const content = container.querySelector('main')
     const action = container.querySelector('button')
 
-    assert.ok(avatar)
+    assert.ok(content)
     assert.ok(action)
     await render(false)
     assert.ok(container.querySelector('main')?.classList.contains('hidden'))
     assert.equal(container.querySelector('main')?.getAttribute('aria-hidden'), 'true')
-    assert.equal(container.querySelector('img'), avatar)
+    assert.equal(container.querySelector('main'), content)
     await render(true)
-    assert.equal(container.querySelector('img'), avatar)
+    assert.equal(container.querySelector('main'), content)
     assert.equal(container.querySelector('button'), action)
   } finally {
     await act(() => root.unmount())

@@ -641,7 +641,9 @@ fn signals(app: &tauri::AppHandle) {
         .filter(|pid| *pid > 1)
     {
         let app = app.clone();
-        let receipt = development_launch_receipt(&app.state::<Host>().home).ok().flatten();
+        let receipt = development_launch_receipt(&app.state::<Host>().home)
+            .ok()
+            .flatten();
         tauri::async_runtime::spawn(async move {
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
             loop {

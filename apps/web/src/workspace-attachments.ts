@@ -2,15 +2,15 @@ import {
   PREVIEW_TEXT_MAX_BYTES,
   PreviewTooLargeError,
   readCappedText,
-} from '../electron/fileTransfer/read-capped'
-import { readBoundedResponse } from '../electron/fileTransfer/read'
+} from '../electron/fileTransfer/read-capped.ts'
+import { readBoundedResponse } from '../electron/fileTransfer/read.ts'
 
-import { PDF_PREVIEW_BYTES_MAX } from './components/agent/panel/transferDownloads'
-import { MAX_ARCHIVE_ENTRIES, zipWorkspaceAttachments } from './workspace-attachment-archive'
-import { discardWorkspaceAttachment, stagedWorkspaceAttachments as attachments } from './workspace-attachment-store'
-import { workspaceImagePreview } from './workspace-image-preview'
-import { request, workspaceDocumentSignal } from './workspace-request'
-import { workspaceAttachmentTransfers } from './workspace-transfer-queue'
+import { PDF_PREVIEW_BYTES_MAX } from './components/agent/panel/transferDownloads.ts'
+import { MAX_ARCHIVE_ENTRIES, zipWorkspaceAttachments } from './workspace-attachment-archive.ts'
+import { discardWorkspaceAttachment, stagedWorkspaceAttachments as attachments } from './workspace-attachment-store.ts'
+import { workspaceImagePreview } from './workspace-image-preview.ts'
+import { request, workspaceDocumentSignal } from './workspace-request.ts'
+import { workspaceAttachmentTransfers } from './workspace-transfer-queue.ts'
 
 import type { FileTransferGroup } from './types/app-misc'
 import type { AttachmentEntry } from './workspace-attachment-archive'

@@ -547,7 +547,7 @@ export function WorkspacePullRequests({
         </Button>
       )}
       {error && (
-        <p role="alert" className="break-words text-red-600 dark:text-red-400">
+        <p role="alert" className="break-words text-status-danger">
           {error}
         </p>
       )}

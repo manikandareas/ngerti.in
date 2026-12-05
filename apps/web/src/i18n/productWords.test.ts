@@ -5,9 +5,15 @@ import test from 'node:test'
 
 import { MESSAGES } from './index.ts'
 
-// People meet Bots and Tasks, never "agents" (#3246). AWS names its own ECS container agent.
+// Bots and Tasks are product identities. Computer/runtime agents may be named in setup and technical controls.
 const SRC = join(import.meta.dirname, '..')
 const AWS_TERMS = new Set(['views/ecs/EcsInfrastructureView.tsx'])
+const RUNTIME_TERMS = new Set([
+  'Default agent',
+  'Unavailable agent',
+  'Choose a computer agent for the scratch folder.',
+  'Allow notifications when an agent finishes or someone mentions you.',
+])
 // Names that contain the word but are not about agents: ssh-agent, AGENTS.md, a log file, a skills folder.
 const NAMES = /ssh-agent|AGENTS\.md|ngertiin-agent\.log|~\/\.agents\//g
 const call = /\bt\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1/g
@@ -32,7 +38,7 @@ test('no label names an agent', () => {
 test('no text names an agent', () => {
   const found = sources.flatMap((path) =>
     keys(path)
-      .filter((key) => /\bagents?\b/i.test(key.replace(NAMES, '')))
+      .filter((key) => !RUNTIME_TERMS.has(key) && /\bagents?\b/i.test(key.replace(NAMES, '')))
       .map((key) => `${path}: ${key}`),
   )
 

@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 test("native bridge tokens stay on fixed workspace and project routes", async () => {
   type ServerBridge = {
     webBaseUrl: string;
+    appVersion: string;
     workspaceServer(action: string, origin?: string): Promise<Response>;
     selectProjectFolders(): Promise<string[]>;
     projectDeviceId(): Promise<string | null>;
@@ -20,19 +21,22 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
     localSessionsAvailable: false,
     localSetupAvailable: true,
     workspaceWebBaseUrl: "https://workspace.example",
+    desktopAppVersion: "0.2.0",
     AbortSignal,
     fetch: async (path: string, request: RequestInit) => {
       sent.push({ path, request });
       if (path === "/_desktop/project-folders") return Response.json(["/Users/fixture/release"]);
       if (path === "/_desktop/project-device") return Response.json("fixture-device");
       if (path === "/_workspace/desktop-local-runtime") return Response.json({ phase: "stopped" });
-      if (path === "/_desktop/local-setup") return Response.json({ ok: true, result: { autoSync: false } });
+      if (path === "/_desktop/local-setup")
+        return Response.json({ ok: true, result: { autoSync: false } });
       return new Response();
     },
   });
 
   const desktop = window.ngertiinDesktop!;
   expect(desktop.webBaseUrl).toBe("https://workspace.example");
+  expect(desktop.appVersion).toBe("0.2.0");
   expect(() => desktop.workspaceServer("/other")).toThrow();
   await desktop.workspaceServer("read");
   await desktop.workspaceServer("save", "https://workspace.example");
@@ -41,7 +45,9 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
   expect(await desktop.projectDeviceId()).toBe("fixture-device");
   await expect(desktop.localRuntime("/other")).rejects.toThrow();
   expect(await desktop.localRuntime("start")).toEqual({ phase: "stopped" });
-  expect(await desktop.localSetup({ action: "status", teamId: "fixture" })).toEqual({ autoSync: false });
+  expect(await desktop.localSetup({ action: "status", teamId: "fixture" })).toEqual({
+    autoSync: false,
+  });
   expect(sent).toMatchObject([
     {
       path: "/_desktop/workspace-server",
@@ -101,6 +107,7 @@ test("SSH uses a fixed native endpoint with the workspace cookie path and cancel
     localSessionsAvailable: false,
     localSetupAvailable: false,
     workspaceWebBaseUrl: "https://workspace.example",
+    desktopAppVersion: "0.2.0",
     AbortController,
     AbortSignal,
     fetch: (path: string, request: RequestInit) => {

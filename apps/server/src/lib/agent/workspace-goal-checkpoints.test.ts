@@ -38,6 +38,6 @@ test('a final recheck prunes expired results without losing other source scopes'
   const final = { ...second, startedAt: new Date('2026-01-01T02:00:00Z'), evidenceIds: [] }
   expect(retainGoalEvidence(checkpoints, final, new Set(), false)).toEqual(checkpoints)
   expect(retainGoalEvidence(checkpoints, final, new Set(['first', 'second']), true)).toEqual(checkpoints)
-  expect(retainGoalEvidence(checkpoints, final, new Set(['second']), true)).toEqual([checkpoints[1]])
+  expect(retainGoalEvidence(checkpoints, final, new Set(['second']), true)).toEqual([checkpoints[1]!])
   expect(retainGoalEvidence(checkpoints, final, new Set(), true)).toEqual([])
 })

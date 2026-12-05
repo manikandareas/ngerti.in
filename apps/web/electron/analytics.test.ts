@@ -8,6 +8,8 @@ let analytics: typeof Analytics
 
 before(async () => {
   delete process.env.VITE_DEV_SERVER_URL
+  process.env.NGERTIIN_TELEMETRY_KEY = 'test-key'
+  process.env.NGERTIIN_TELEMETRY_URL = 'https://telemetry.example.test'
   mock.module('posthog-node', {
     namedExports: {
       PostHog: class {
@@ -54,5 +56,15 @@ test('a client that is off at launch is never built, so nothing can be sent', as
   fresh.setAnalyticsUser('user-1', { email: 'someone@example.com' })
   fresh.captureMain('app_launched')
   fresh.captureMainException(new Error('boom'))
+  assert.equal(calls.length, before)
+})
+
+test('telemetry is never initialized without an operator-configured destination', async () => {
+  delete process.env.NGERTIIN_TELEMETRY_URL
+  const fresh = (await import(`./analytics.ts?launch=unconfigured-${String(calls.length)}`)) as typeof Analytics
+  const before = calls.length
+
+  fresh.setMainAnalyticsEnabled(true)
+  fresh.initMainAnalytics()
   assert.equal(calls.length, before)
 })

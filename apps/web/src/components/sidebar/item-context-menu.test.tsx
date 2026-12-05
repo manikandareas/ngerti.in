@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict'
 
 import { mock, test } from 'bun:test'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 import type { AgentConversation } from '../../api'
-import type { ReactElement } from 'react'
 
 const calls: string[] = []
+type MenuItem = { key: string; label: string; onSelect: () => void }
+let renderedItems: MenuItem[] = []
+mock.module('../ContextMenu', () => ({
+  ContextMenu: ({ items }: { items: MenuItem[] }) => {
+    renderedItems = items
+    return null
+  },
+}))
 
 mock.module('../../hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ id: 'me' }) }))
 mock.module('../agent/channelPeople', () => ({
@@ -18,8 +28,6 @@ mock.module('../agent/channelPeople', () => ({
 
 const { chatSidebarItem } = await import('./chat-item')
 const { SidebarItemContextMenu } = await import('./item-context-menu')
-
-type MenuItem = { key: string; label: string; onSelect: () => void }
 
 const conversation: AgentConversation = {
   sessionId: 'chat-a',
@@ -41,7 +49,8 @@ function menuFor(row: Partial<AgentConversation>): MenuItem[] {
     runtimeState: undefined,
     unread: false,
   })
-  const element = SidebarItemContextMenu({
+  const client = new QueryClient()
+  const element = createElement(SidebarItemContextMenu, {
     menu: { x: 0, y: 0, item },
     teamId: 'team-a',
     onClose: ignore,
@@ -57,9 +66,11 @@ function menuFor(row: Partial<AgentConversation>): MenuItem[] {
       calls.push(`confirm leave ${sessionId}`)
     },
     unlinkChat: () => Promise.resolve(),
-  }) as ReactElement<{ items: MenuItem[] }>
-
-  return element.props.items
+  })
+  renderedItems = []
+  renderToStaticMarkup(createElement(QueryClientProvider, { client }, element))
+  client.clear()
+  return renderedItems
 }
 const labels = (row: Partial<AgentConversation>) => menuFor(row).map((item) => item.label)
 

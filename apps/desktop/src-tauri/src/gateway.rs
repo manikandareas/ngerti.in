@@ -1,6 +1,8 @@
 use crate::desktop_session::DesktopSession;
 use crate::local_runtime::{LocalRuntime, Session as RuntimeSession};
-use crate::local_sessions::{LocalSessions, Output as LocalSessionOutput, Query as LocalSessionQuery};
+use crate::local_sessions::{
+    LocalSessions, Output as LocalSessionOutput, Query as LocalSessionQuery,
+};
 use crate::local_setup::LocalSetup;
 use crate::personal_credential::{self, PersonalCredentials};
 use crate::project_folders::ProjectFolders;
@@ -286,15 +288,23 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             Ok(LocalSessionOutput::Json(value)) => axum::Json(value).into_response(),
             Ok(LocalSessionOutput::Log { file, bytes }) => {
                 let mut response = Response::new(Body::from_stream(ReaderStream::with_capacity(
-                    file.take(bytes), 64 * 1024,
+                    file.take(bytes),
+                    64 * 1024,
                 )));
-                response.headers_mut().insert(header::CONTENT_LENGTH, HeaderValue::from(bytes));
-                response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-ndjson"));
+                response
+                    .headers_mut()
+                    .insert(header::CONTENT_LENGTH, HeaderValue::from(bytes));
+                response.headers_mut().insert(
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/x-ndjson"),
+                );
                 response
             }
             Err(_) => return StatusCode::UNPROCESSABLE_ENTITY.into_response(),
         };
-        response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         return response;
     }
     if path == "/_workspace/desktop-open-html" {
@@ -589,7 +599,9 @@ async fn desktop_local_setup(state: &GatewayState, request: Request<Body>) -> Re
         origin: remote.origin.clone(),
         client: remote.client.clone(),
     };
-    let Ok(directory) = LocalRuntime::home(&state.profile_home, &session).map(|path| path.join("setup")) else {
+    let Ok(directory) =
+        LocalRuntime::home(&state.profile_home, &session).map(|path| path.join("setup"))
+    else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     if crate::profile::prepare_home(&directory).is_err() {

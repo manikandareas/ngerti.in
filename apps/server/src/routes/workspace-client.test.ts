@@ -11,11 +11,11 @@ test('Voice input forwards the selected team’s recording as multipart', async 
       expect(new URL(request.url).pathname).toBe(path)
       expect(request.method).toBe('POST')
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
+      expect(await request.clone().text()).toContain('Content-Type: audio/webm')
       const form = await request.formData()
       expect(form.get('prompt')).toBe('Project terminology')
       const audio = form.get('file') as File
       expect(audio.name).toBe('dictation.webm')
-      expect(audio.type).toBe('audio/webm')
       expect([...new Uint8Array(await audio.arrayBuffer())]).toEqual([17, 34])
       return Response.json({ text: 'Hello', language: 'english' })
     }),

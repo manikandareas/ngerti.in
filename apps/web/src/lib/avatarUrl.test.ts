@@ -25,14 +25,15 @@ test('shared-message avatars reject untrusted and disguised image hosts', () => 
 test('uploaded photos are trusted only on the backend this app talks to', () => {
   setAvatarApiOrigin('http://127.0.0.1:8332')
   assert.equal(
-    trustedAvatarURL(`https://localhost${uploaded}`),
-    `https://localhost${uploaded}`,
+    trustedAvatarURL(`http://127.0.0.1:8332${uploaded}`),
+    `http://127.0.0.1:8332${uploaded}`,
   )
   for (const value of [
     `https://evil.example${uploaded}`,
+    `https://localhost${uploaded}`,
     `http://localhost${uploaded}`,
-    `https://localhost${uploaded}?track=1`,
-    `https://localhost${uploaded.replace('.webp', '.svg')}`,
+    `http://127.0.0.1:8332${uploaded}?track=1`,
+    `http://127.0.0.1:8332${uploaded.replace('.webp', '.svg')}`,
     'http://127.0.0.1:8332/avatars/me/pixel.webp',
   ]) {
     assert.equal(trustedAvatarURL(value), undefined)
@@ -42,5 +43,5 @@ test('uploaded photos are trusted only on the backend this app talks to', () => 
     trustedAvatarURL(`http://localhost:3720${uploaded}`),
     `http://localhost:3720${uploaded}`,
   )
-  assert.equal(trustedAvatarURL(`https://localhost${uploaded}`), undefined)
+  assert.equal(trustedAvatarURL(`http://127.0.0.1:8332${uploaded}`), undefined)
 })

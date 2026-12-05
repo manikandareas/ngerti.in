@@ -105,6 +105,8 @@ export const AGENT_COMMAND = `export PATH="$HOME/.local/bin:$HOME/.npm-global/bi
 export const IMAGE_AGENTS_SHA256 = [
   // The Ngertiin Box image's notes.
   '280eb1f0d5a0830e1eb973b6da483f1f857796c9c11a4bcc87179f7804f3795b',
+  // Exact rebranded Box template recorded by box-update.test.ts.
+  'd9bb4c0830e0303a78dfa25c74e298ae350a9d6727944770769709b9fb92b038',
   // instabox's own, which it writes wherever ~/AGENTS.md is missing.
   '0553cda9f792bf91370755ed3db74481f082ba29449a0c7ec4d8af5c63311a30',
 ]
@@ -128,7 +130,7 @@ export const BOX_UPDATE_COMMAND = [
   // The written AGENTS.md (sent agents to /data/workspace and MACHINE.md) is emptied, not
   // removed: instabox writes it again, links included, wherever it is missing. Only while it
   // is exactly what was written; an edit keeps it, and the agents' links stay as they are.
-  `a=$(readlink -f "$HOME/AGENTS.md"); case "$(sha256sum "$a" 2>/dev/null | cut -d' ' -f1)" in ${IMAGE_AGENTS_SHA256.join('|')}) : > "$a" ;; esac`,
+  `if a=$(readlink -f "$HOME/AGENTS.md") && [ -f "$a" ]; then case "$(sha256sum "$a" 2>/dev/null | cut -d' ' -f1)" in ${IMAGE_AGENTS_SHA256.join('|')}) : > "$a" ;; esac; fi`,
   ') >> "$HOME/ngertiin-update.log" 2>&1',
   AGENT_COMMAND,
 ].join('\n')

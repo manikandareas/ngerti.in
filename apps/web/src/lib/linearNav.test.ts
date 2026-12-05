@@ -30,27 +30,17 @@ test('each Linear view has its own path', () => {
   assert.equal(pathFor(ISSUE_NAV), '/teams/t1/linear/workspaces/b1/issues/EX-7')
 })
 
-test('Linear paths parse back to the matching view with stub labels', () => {
-  assert.deepEqual(navigationFromAppPath('/teams/t1/linear')?.linearNav, { view: 'teams' })
-  assert.deepEqual(
-    navigationFromAppPath('/teams/t1/linear/workspaces/b1/teams/team-uuid')?.linearNav,
-    {
-      view: 'team',
-      bindingId: 'b1',
-      team: { id: 'team-uuid', key: '', name: 'Team' },
-    },
-  )
-  const issue = navigationFromAppPath('/teams/t1/linear/workspaces/b1/issues/ex-7')
-
-  assert.equal(issue?.active, 'team.linear')
-  assert.deepEqual(issue?.linearNav, { view: 'issue', bindingId: 'b1', identifier: 'EX-7' })
-})
-
-test('malformed Linear paths do not parse', () => {
-  assert.equal(navigationFromAppPath('/teams/t1/linear/workspaces/b1/issues/not-an-id'), null)
-  assert.equal(navigationFromAppPath('/teams/t1/linear/workspaces/b1'), null)
-  assert.equal(navigationFromAppPath('/teams/t1/linear/workspaces/b1/teams/x/extra'), null)
-  assert.equal(navigationFromAppPath('/teams/t1/linear/elsewhere'), null)
+test('retired Linear links land on a New Tab instead of reviving native integration pages', () => {
+  for (const path of [
+    '/teams/t1/linear',
+    '/teams/t1/linear/workspaces/b1/teams/team-uuid',
+    '/teams/t1/linear/workspaces/b1/issues/EX-7',
+    '/teams/t1/linear/workspaces/b1/issues/not-an-id',
+  ]) {
+    const nav = navigationFromAppPath(path)
+    assert.equal(nav?.active, 'team.new-tab')
+    assert.equal(nav?.linearNav, undefined)
+  }
 })
 
 test('the teams view is a single, current crumb', () => {
@@ -98,19 +88,13 @@ test('withLinearNav keeps the filter on a label refinement, clears it on a move'
   assert.deepEqual(withLinearNav(tab, ISSUE_NAV), { linearNav: ISSUE_NAV, filter: '' })
 })
 
-test('saved team.linear-issue tabs restore onto the Linear issue view', () => {
+test('saved team.linear-issue tabs restore onto a New Tab', () => {
   const legacy = {
     ...emptyNavigation({ kind: 'team', teamId: 't1' }, 'team.linear-issue'),
     linearIssue: { bindingId: 'b1', identifier: 'EX-7', title: 'Fix it' },
   } as NavigationSnapshot
   const restored = withRenamedPage(legacy)
 
-  assert.equal(restored.active, 'team.linear')
-  assert.deepEqual(restored.linearNav, {
-    view: 'issue',
-    bindingId: 'b1',
-    identifier: 'EX-7',
-    title: 'Fix it',
-  })
-  assert.equal('linearIssue' in restored, false)
+  assert.equal(restored.active, 'team.new-tab')
+  assert.equal(restored.linearNav, undefined)
 })

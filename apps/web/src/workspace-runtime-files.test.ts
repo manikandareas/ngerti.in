@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from 'bun:test'
 
-import { workspaceAttachments } from './workspace-attachments'
-import { workspaceRuntimeFiles } from './workspace-runtime-files'
+import { workspaceAttachments } from './workspace-attachments.ts'
+import { workspaceRuntimeFiles } from './workspace-runtime-files.ts'
 
 test('Files scopes runtime requests and uses bounded same-origin media reads', async () => {
   const teamId = 'a'.repeat(24)

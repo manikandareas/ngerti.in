@@ -1,4 +1,4 @@
-import { request, withQuery } from './workspace-request'
+import { request, withQuery } from './workspace-request.ts'
 
 const instructions = (teamId: string) => `/teams/${encodeURIComponent(teamId)}/instructions`
 const memories = '/agent/memories'

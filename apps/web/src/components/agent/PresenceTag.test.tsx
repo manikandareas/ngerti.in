@@ -13,13 +13,13 @@ const tag = (presence: BotPresence) =>
 
 test("a Bot's row says whether it can reply, in the runtime menu's colours", () => {
   const cases: [BotPresence, string, string][] = [
-    [{ state: 'online' }, 'bg-success', 'Online'],
-    [{ state: 'busy' }, 'bg-success', 'Busy'],
-    [{ state: 'offline', reason: 'computer_offline' }, 'bg-error', 'Offline'],
-    [{ state: 'offline', reason: 'sign_in_required' }, 'bg-warning', 'Needs sign-in'],
-    [{ state: 'offline', reason: 'usage_limit' }, 'bg-warning', 'Out of usage'],
-    [{ state: 'offline', reason: 'runtime_deleted' }, 'bg-error', 'Unavailable'],
-    [{ state: 'offline', reason: 'owner_removed' }, 'bg-error', 'Unavailable'],
+    [{ state: 'online' }, 'cb-led-on', 'Online'],
+    [{ state: 'busy' }, 'cb-led-on', 'Busy'],
+    [{ state: 'offline', reason: 'computer_offline' }, 'cb-led-off', 'Offline'],
+    [{ state: 'offline', reason: 'sign_in_required' }, 'cb-led-wait', 'Needs sign-in'],
+    [{ state: 'offline', reason: 'usage_limit' }, 'cb-led-wait', 'Out of usage'],
+    [{ state: 'offline', reason: 'runtime_deleted' }, 'cb-led-off', 'Unavailable'],
+    [{ state: 'offline', reason: 'owner_removed' }, 'cb-led-off', 'Unavailable'],
   ]
 
   for (const [presence, color, word] of cases) {

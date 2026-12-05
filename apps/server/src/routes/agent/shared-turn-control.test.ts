@@ -27,7 +27,16 @@ let activeActor: string | null = null
 let cancelled = 0
 let steered = 0
 let steeredWith: unknown[] = []
-const conversation = { sessionId: 'shared-control', userId: 'owner', teamId, participantIds: [me] }
+const conversation = {
+  sessionId: 'shared-control',
+  userId: 'owner',
+  teamId,
+  participantIds: [me],
+  claudeCodePreview: {
+    openabSessionId: 'native-control',
+    runtimeUrl: 'https://runtime.fixture.invalid',
+  },
+}
 
 let agentToken: { id: string; kind: 'agent'; name: string } | undefined
 
@@ -115,7 +124,7 @@ const request = (action: string) =>
     body: JSON.stringify({ text: 'Please continue' }),
   })
 
-test('a teammate can stop and steer the active turn, whoever started it', async () => {
+test('a teammate can stop the attached runtime and steer a turn when allowed', async () => {
   expect((await request('cancel-runtime')).status).toBe(200)
   expect((await request('steer')).status).toBe(200)
   expect(cancelled).toBe(1)

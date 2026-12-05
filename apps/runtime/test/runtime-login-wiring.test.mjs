@@ -4,30 +4,14 @@ import { test } from 'node:test'
 
 const dockerfile = readFileSync(new URL('../image/Dockerfile', import.meta.url), 'utf8')
 const build = readFileSync(
-  new URL('../../../.github/workflows/runtime-build.yml', import.meta.url),
+  new URL('../../../scripts/build-runtime-image.sh', import.meta.url),
   'utf8',
 )
 
 const LOGIN_COMMAND = 'node /opt/ngertiin-runtime/codex-login.mjs --install'
 const AUTH_FILE = '/home/node/.codex/auth.json'
-const CLAUDE_LOGIN_COMMAND = 'node /opt/ngertiin-runtime/claude-login.mjs --long-lived'
-// An API key in Claude's own settings (`claude-login.mjs` stores it, and it outranks every
-// login), the one-year token `claude-login.mjs --long-lived` stores, then the login `claude
-// auth login` or `/login` stores, which the agent reads when no long-lived token is present.
 const CLAUDE_AUTH_FILE =
   '/home/node/.claude/settings.json#/env/ANTHROPIC_API_KEY:/home/node/.claude/.ngertiin-oauth-token.json:/home/node/.claude/.credentials.json'
-const GROK_LOGIN_COMMAND = 'node /opt/ngertiin-runtime/grok-login.mjs'
-const GROK_AUTH_FILE = '/home/node/.grok/auth.json'
-const ANTIGRAVITY_LOGIN_COMMAND = 'node /opt/ngertiin-runtime/antigravity-login.mjs'
-const ANTIGRAVITY_AUTH_COMMAND = 'node /opt/ngertiin-runtime/antigravity-status-cli.mjs'
-const OPENCODE_LOGIN_COMMAND = 'node /opt/ngertiin-runtime/opencode-login.mjs'
-const OPENCODE_AUTH_FILE = '/home/node/.local/share/opencode/auth.json'
-// OpenCode answers on its free models with no provider connected (#3602), so it is always signed in.
-const OPENCODE_AUTH_COMMAND = 'echo true'
-const HERMES_LOGIN_COMMAND = 'node /opt/ngertiin-runtime/hermes-login.mjs'
-const HERMES_AUTH_FILE = '/home/node/.hermes/auth.json'
-const DSH_LOGIN_COMMAND = 'node /opt/ngertiin-runtime/dsh-login.mjs'
-const DSH_AUTH_FILE = '/home/node/.dsh/.credentials.yaml'
 
 test('the image hands OpenAB the sign-in command and the credential path', () => {
   assert.match(dockerfile, /^ARG RUNTIME_LOGIN_COMMAND$/mu)
@@ -36,24 +20,10 @@ test('the image hands OpenAB the sign-in command and the credential path', () =>
   assert.match(dockerfile, /^ {4}OPENAB_RUNTIME_AUTH_FILE="\$\{RUNTIME_AUTH_FILE\}"$/mu)
 })
 
-test('each published image signs itself in and reports its own credential file', () => {
-  assert.ok(build.includes(`LOGIN_COMMAND='${LOGIN_COMMAND}'`))
-  assert.ok(build.includes(`AUTH_FILE='${AUTH_FILE}'`))
-  assert.ok(build.includes(`LOGIN_COMMAND='${CLAUDE_LOGIN_COMMAND}'`))
-  assert.ok(build.includes(`AUTH_FILE='${CLAUDE_AUTH_FILE}'`))
-  assert.ok(build.includes(`LOGIN_COMMAND='${GROK_LOGIN_COMMAND}'`))
-  assert.ok(build.includes(`AUTH_FILE='${GROK_AUTH_FILE}'`))
-  assert.ok(build.includes(`LOGIN_COMMAND='${ANTIGRAVITY_LOGIN_COMMAND}'`))
-  assert.ok(dockerfile.includes(`OPENAB_RUNTIME_AUTH_COMMAND="${ANTIGRAVITY_AUTH_COMMAND}"`))
-  assert.ok(build.includes(`LOGIN_COMMAND='${OPENCODE_LOGIN_COMMAND}'`))
-  assert.ok(build.includes(`AUTH_FILE='${OPENCODE_AUTH_FILE}'`))
-  assert.ok(dockerfile.includes(`OPENAB_RUNTIME_AUTH_COMMAND="${OPENCODE_AUTH_COMMAND}"`))
-  assert.ok(build.includes(`LOGIN_COMMAND='${HERMES_LOGIN_COMMAND}'`))
-  assert.ok(build.includes(`AUTH_FILE='${HERMES_AUTH_FILE}'`))
-  assert.ok(build.includes(`LOGIN_COMMAND='${DSH_LOGIN_COMMAND}'`))
-  assert.ok(build.includes(`AUTH_FILE='${DSH_AUTH_FILE}'`))
-  assert.ok(build.includes('RUNTIME_LOGIN_COMMAND=${{ steps.tags.outputs.login_command }}'))
-  assert.ok(build.includes('RUNTIME_AUTH_FILE=${{ steps.tags.outputs.auth_file }}'))
+test('the selected Codex release installs and reports its own credential file', () => {
+  assert.ok(build.includes(`RUNTIME_LOGIN_COMMAND=${LOGIN_COMMAND}`))
+  assert.ok(build.includes(`RUNTIME_AUTH_FILE=${AUTH_FILE}`))
+  assert.ok(build.includes('RUNTIME_PROVIDER=codex'))
 })
 
 test('the image bakes the ACP environment a provisioned pod has always had', () => {

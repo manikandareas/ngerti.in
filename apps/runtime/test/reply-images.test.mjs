@@ -17,6 +17,7 @@ const env = {
   NGERTIIN_SESSION_ID: 'session',
   TEAM: 'team',
   NGERTIIN_BACKEND_URL: 'https://backend.invalid',
+  NGERTIIN_WEB_URL: 'http://127.0.0.1:8331',
 }
 async function fixture(t) {
   const cwd = await mkdtemp(join(tmpdir(), 'reply-images-'))

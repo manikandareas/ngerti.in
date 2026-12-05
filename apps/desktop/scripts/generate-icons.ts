@@ -13,16 +13,13 @@ export async function generateIcons(desktop: string): Promise<void> {
   const metadata = await sharp(iconSource).metadata();
   if (!metadata.width || metadata.width !== metadata.height)
     throw new Error("Application artwork must be square.");
-  // Normalize the generated tile into one platform silhouette; alpha outside it never enters ICNS.
-  const inset = Math.round(metadata.width * 0.09375);
-  const edge = Math.round(metadata.width * 0.78125);
-  const artwork = await sharp(iconSource)
-    .extract({ left: inset, top: inset, width: edge, height: edge })
-    .resize(TILE_SIZE, TILE_SIZE)
-    .png()
-    .toBuffer();
+  // Fit the full-bleed square artwork into the macOS tile; alpha outside the mask never enters ICNS.
+  const artwork = await sharp(iconSource).resize(TILE_SIZE, TILE_SIZE).png().toBuffer();
   const tile = Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${CANVAS_SIZE}" height="${CANVAS_SIZE}"><rect x="${TILE_INSET}" y="${TILE_INSET}" width="${TILE_SIZE}" height="${TILE_SIZE}" rx="185" fill="#f5f1ea"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${CANVAS_SIZE}" height="${CANVAS_SIZE}"><rect x="${TILE_INSET}" y="${TILE_INSET}" width="${TILE_SIZE}" height="${TILE_SIZE}" rx="185" fill="#fff0e6"/></svg>`,
+  );
+  const rim = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${CANVAS_SIZE}" height="${CANVAS_SIZE}"><rect x="${TILE_INSET + 2}" y="${TILE_INSET + 2}" width="${TILE_SIZE - 4}" height="${TILE_SIZE - 4}" rx="183" fill="none" stroke="rgba(24,20,16,0.08)" stroke-width="4"/></svg>`,
   );
   const icon = await sharp({
     create: { width: CANVAS_SIZE, height: CANVAS_SIZE, channels: 4, background: "#00000000" },
@@ -30,6 +27,7 @@ export async function generateIcons(desktop: string): Promise<void> {
     .composite([
       { input: tile },
       { input: artwork, left: TILE_INSET, top: TILE_INSET },
+      { input: rim },
       { input: join(desktop, "assets/macos-icon-mask.svg"), blend: "dest-in" },
     ])
     .png()
@@ -44,7 +42,8 @@ export async function generateIcons(desktop: string): Promise<void> {
         stdout: "ignore",
         stderr: "inherit",
       });
-      if (await convert.exited) throw new Error("The macOS application icon could not be generated.");
+      if (await convert.exited)
+        throw new Error("The macOS application icon could not be generated.");
       await copyFile(join(output, "icon.icns"), join(desktop, "dist/app.icns"));
     } finally {
       await rm(output, { recursive: true, force: true });

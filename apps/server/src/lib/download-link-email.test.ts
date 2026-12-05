@@ -1,30 +1,42 @@
 import { describe, expect, test } from 'bun:test'
 
+import { config } from '@/config'
+
 import { buildDownloadLinkEmail } from './download-link-email'
 
+const release = 'https://releases.fixture.invalid/desktop'
+
 describe('buildDownloadLinkEmail', () => {
-  const expectedLinks = [
-    'http://127.0.0.1:8331/download',
-    'http://127.0.0.1:8331/api/desktop/download?arch=arm64',
-    'http://127.0.0.1:8331/api/desktop/download?arch=x64',
-    'http://127.0.0.1:8331/api/desktop/download?platform=windows',
-  ]
-
-  test('every link appears in both the text and the HTML body', () => {
-    const email = buildDownloadLinkEmail()
-
-    for (const url of expectedLinks) {
-      expect(email.text).toContain(url)
-      expect(email.html).toContain(url)
+  test('the configured release link appears in both the text and HTML body', () => {
+    const saved = config.releases.desktopDownloadUrl
+    try {
+      config.releases.desktopDownloadUrl = release
+      const email = buildDownloadLinkEmail()
+      expect(email.text).toContain(release)
+      expect(email.html).toContain(`href="${release}"`)
+      expect(email.html).not.toContain('/api/desktop/download')
+    } finally {
+      config.releases.desktopDownloadUrl = saved
     }
   })
 
-  // Mail clients with images or CSS disabled still need a working message, so
-  // the plain-text part must lead with the primary link, not just say "see
-  // HTML".
-  test('the download page link is the first URL in the text body', () => {
-    const email = buildDownloadLinkEmail()
+  test('the release page link is the first URL in the text body', () => {
+    const saved = config.releases.desktopDownloadUrl
+    try {
+      config.releases.desktopDownloadUrl = release
+      expect(buildDownloadLinkEmail().text.match(/https?:\/\/\S+/)?.[0]).toBe(release)
+    } finally {
+      config.releases.desktopDownloadUrl = saved
+    }
+  })
 
-    expect(email.text.match(/https:\/\/\S+/)?.[0]).toBe('http://127.0.0.1:8331/download')
+  test('does not build an email when no desktop release is configured', () => {
+    const saved = config.releases.desktopDownloadUrl
+    try {
+      config.releases.desktopDownloadUrl = undefined
+      expect(buildDownloadLinkEmail).toThrow('No desktop release is configured')
+    } finally {
+      config.releases.desktopDownloadUrl = saved
+    }
   })
 })

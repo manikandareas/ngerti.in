@@ -1,5 +1,5 @@
-import { maxZipBytes } from './workspace-download'
-import { request, withQuery, workspaceError, workspaceFetch } from './workspace-request'
+import { maxZipBytes } from './workspace-download.ts'
+import { request, withQuery, workspaceError, workspaceFetch } from './workspace-request.ts'
 
 import type { BotImportPreview, BotImportTarget } from './api/bot-import-types'
 

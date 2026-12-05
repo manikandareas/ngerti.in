@@ -85,8 +85,8 @@ describe('skillNameFromObjectKey', () => {
 
 describe('assertSkillNameNotBuiltinOverlay', () => {
   test('rejects names that match builtin skills', async () => {
-    await expect(assertSkillNameNotBuiltinOverlay('aws')).rejects.toThrow(
-      'Cannot create or overwrite builtin skill: aws',
+    await expect(assertSkillNameNotBuiltinOverlay('google-workspace')).rejects.toThrow(
+      'Cannot create or overwrite builtin skill: google-workspace',
     )
   })
 

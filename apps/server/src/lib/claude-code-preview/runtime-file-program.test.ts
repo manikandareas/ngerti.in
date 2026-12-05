@@ -240,7 +240,7 @@ test('a file too large to preview streams to the given URL with the admitted Con
       size: bytes.length,
     })
     expect(received?.equals(bytes)).toBe(true)
-    expect(contentLength).toBe(String(bytes.length))
+    expect(contentLength as string | null).toBe(String(bytes.length))
   } finally {
     await server.stop(true)
     await rm(root, { recursive: true, force: true })

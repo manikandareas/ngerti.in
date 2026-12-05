@@ -43,7 +43,8 @@ test("Tauri packaging checks the current renderer and local runtime host", async
     await writeFile(join(bundle, "MacOS/ngertiin-desktop"), "desktop fixture", { mode: 0o755 });
     await mkdir(expected);
     await runtimeFixture(runtimeDist);
-    const entry = '<meta name="ngertiin-workspace-renderer" content="ngertiin"><script src="/theme-init.js"></script>';
+    const entry =
+      '<meta name="ngertiin-workspace-renderer" content="ngertiin"><script src="/theme-init.js"></script>';
     await writeFile(join(expected, "index.html"), entry);
     await writeFile(join(staged, "index.html"), "legacy renderer");
     await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow(
@@ -51,7 +52,9 @@ test("Tauri packaging checks the current renderer and local runtime host", async
     );
 
     await writeFile(join(expected, "index.html"), "legacy renderer");
-    await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow("adopted workspace renderer");
+    await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow(
+      "adopted workspace renderer",
+    );
     await writeFile(join(expected, "index.html"), entry);
 
     await writeFile(join(staged, "index.html"), entry);
@@ -64,21 +67,39 @@ test("Tauri packaging checks the current renderer and local runtime host", async
     await mkdir(join(staged, "assets"));
     await writeFile(join(expected, "assets/lazy-panel.js"), "export const panel = 1;");
     await writeFile(join(staged, "assets/lazy-panel.js"), "export const panel = 2;");
-    await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow("assets/lazy-panel.js");
+    await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow(
+      "assets/lazy-panel.js",
+    );
     await cp(join(expected, "assets/lazy-panel.js"), join(staged, "assets/lazy-panel.js"));
     await writeFile(join(staged, "assets/obsolete.js"), "stale");
-    await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow("Unexpected bundled renderer asset");
+    await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow(
+      "Unexpected bundled renderer asset",
+    );
     await rm(join(staged, "assets/obsolete.js"));
     await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow();
     await writeFile(join(runtimeDist, "keyring.darwin-arm64-fixture.node"), "native addon fixture");
     await cp(runtimeDist, runtime, { recursive: true });
     await expect(verifyPackage(bundle, expected, runtimeDist)).resolves.toBeUndefined();
+    await writeFile(join(expected, "gallery-chat.html"), "development preview");
+    await cp(join(expected, "gallery-chat.html"), join(staged, "gallery-chat.html"));
+    await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow(
+      "Development-only HTML entry",
+    );
+    await rm(join(expected, "gallery-chat.html"));
+    await rm(join(staged, "gallery-chat.html"));
     await writeFile(join(runtime, "local-setup-worker.mjs"), "stale setup worker");
-    await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow("local-setup-worker.mjs");
+    await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow(
+      "local-setup-worker.mjs",
+    );
     await cp(join(runtimeDist, "local-setup-worker.mjs"), join(runtime, "local-setup-worker.mjs"));
     await writeFile(join(runtime, "adapters/codex/index.mjs"), "different adapter");
-    await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow("adapters/codex/index.mjs");
-    await cp(join(runtimeDist, "adapters/codex/index.mjs"), join(runtime, "adapters/codex/index.mjs"));
+    await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow(
+      "adapters/codex/index.mjs",
+    );
+    await cp(
+      join(runtimeDist, "adapters/codex/index.mjs"),
+      join(runtime, "adapters/codex/index.mjs"),
+    );
     await writeFile(join(runtime, "keyring.darwin-arm64-fixture.node"), "");
     await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow("runtime addon");
     await writeFile(join(runtime, "keyring.darwin-arm64-fixture.node"), "native addon fixture");

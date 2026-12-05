@@ -45,20 +45,20 @@ test('uses the browser origin when the workspace client supplies a method fallba
 })
 
 test('subdomains are not app pages', async () => {
-  const m = await load({ webBaseUrl: 'http://127.0.0.1:8331' })
+  const m = await load({ webBaseUrl: 'https://ngertiin.example.test' })
 
   // The chat-link handler used to accept any *.localhost host and hand it to
   // the deep-link resolver, which dropped the host and navigated to the bare
   // pathname — so a docs link opened whatever app page shared that path.
-  assert.equal(m.isAppWebUrl('http://127.0.0.1:8331/connectors/capabilities'), null)
-  assert.equal(m.isAppWebUrl('http://127.0.0.1:8332/teams/x'), null)
+  assert.equal(m.isAppWebUrl('https://docs.ngertiin.example.test/connectors/capabilities'), null)
+  assert.equal(m.isAppWebUrl('https://api.ngertiin.example.test/teams/x'), null)
 })
 
 test('a same-host URL on another scheme or port is not ours', async () => {
   const m = await load({ webBaseUrl: 'http://127.0.0.1:8331' })
 
-  assert.equal(m.isAppWebUrl('http://127.0.0.1:8331/teams/x'), null)
-  assert.equal(m.isAppWebUrl('http://127.0.0.1:8331:8443/teams/x'), null)
+  assert.equal(m.isAppWebUrl('https://127.0.0.1:8331/teams/x'), null)
+  assert.equal(m.isAppWebUrl('http://127.0.0.1:8443/teams/x'), null)
 })
 
 test('a configured port is part of the identity, not an obstacle', async () => {

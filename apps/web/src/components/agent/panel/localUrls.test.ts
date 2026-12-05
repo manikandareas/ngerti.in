@@ -35,7 +35,7 @@ test('isBareLocalLink keeps explicitly labelled links as links', () => {
   assert.equal(isBareLocalLink('http://localhost:5173/', 'http://localhost:5173'), true)
   assert.equal(isBareLocalLink('http://localhost:5173/', 'localhost:5173'), true)
   assert.equal(isBareLocalLink('http://localhost:5173/', 'the preview'), false)
-  assert.equal(isBareLocalLink('http://127.0.0.1:8331/', 'http://127.0.0.1:8331/'), false)
+  assert.equal(isBareLocalLink('http://127.0.0.1:8331/', 'Ngertiin'), false)
 })
 
 const tool = (toolName: string, output: unknown): Part => ({

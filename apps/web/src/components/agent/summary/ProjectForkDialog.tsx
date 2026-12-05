@@ -162,7 +162,7 @@ export function ProjectForkDialog({
         )}
         {query.isError && <p className="text-secondary">{t('Checkout information unavailable')}</p>}
         {error && (
-          <p role="alert" className="text-red-600 dark:text-red-400">
+          <p role="alert" className="text-status-danger">
             {error}
           </p>
         )}

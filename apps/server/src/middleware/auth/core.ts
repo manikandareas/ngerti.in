@@ -21,7 +21,10 @@ export const requireAuth: MiddlewareHandler<{ Variables: AuthVariables }> = asyn
 }
 
 export async function requireAuthToken(
-  c: Context<{ Variables: AuthVariables }>,
+  c: {
+    req: Context['req']
+    set<Key extends keyof AuthVariables>(key: Key, value: AuthVariables[Key]): void
+  },
   next: Next,
   token: string,
 ) {

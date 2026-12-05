@@ -105,10 +105,7 @@ async function channelsSection(sessionId: string): Promise<string | null> {
   return `## Channels you are in\nYou are a member of the channels ${ids}; channel_read shows who is in each. The people in a channel see you only there: nothing you write in this conversation reaches them, and only channel_post does. Whatever woke this turn (a channel, a sub-agent, an Inbox answer, a Trigger, a Ngertiin notice or your owner here), when it produced something a channel's people are meant to see, such as a result, a finding or a blocker for work they asked for, post it in that channel with channel_post. ${OWNER_DECISION_NOTE}`
 }
 
-/** Build credential context and permission recovery guidance together. */
-async function credentialAndPermissionWallSections(
-  args: PreviewPromptArgs,
-): Promise<{ credentials: string; permissionWall: string }> {
+async function credentialSection(args: PreviewPromptArgs): Promise<string> {
   // Parsed before any request is issued: throwing mid-array would leave the
   // earlier promises unawaited.
   const [access, options] = await Promise.all([
@@ -125,10 +122,7 @@ async function credentialAndPermissionWallSections(
     getAgentCredentialOptions(args.teamId, args.userId),
   ])
 
-  return {
-    credentials: renderAgentCredentialPrompt(access, options, args.teamId),
-    permissionWall: '',
-  }
+  return renderAgentCredentialPrompt(access, options, args.teamId)
 }
 
 // The notes are written for Claude Code. Grok Build reads `.claude/skills` as well;
@@ -166,12 +160,9 @@ export async function withPageContext(
 
 /** The text appended to Claude Code's system prompt for one conversation. */
 export async function buildPreviewSystemPrompt(args: PreviewPromptArgs): Promise<string> {
-  const [base, cloudAccess, instructions, where, taskName, channels] = await Promise.all([
+  const [base, credentials, instructions, where, taskName, channels] = await Promise.all([
     getSystemPrompt(args.locale, { max_output_tokens: MODEL_OUTPUT_BUDGET_TOKENS }),
-    credentialAndPermissionWallSections(args).catch(() => ({
-      credentials: '',
-      permissionWall: '',
-    })),
+    credentialSection(args).catch(() => ''),
     loadInstructionsBlock(args.teamId, args.userId, args.sessionId),
     runtimeWhere(args.runtimeId).catch(() => 'inside the team sandbox'),
     taskNameSection(args.sessionId).catch(() => null),
@@ -190,7 +181,7 @@ export async function buildPreviewSystemPrompt(args: PreviewPromptArgs): Promise
 
     nativeText(runtimeNote(where)),
     args.provider === 'codex' ? CODEX_WORKSPACE_NOTE : null,
-    cloudAccess.credentials,
+    credentials,
     CREDENTIAL_HANDLING_NOTE,
     TOOL_MEMORY_BUDGET_NOTE,
     MEMORY_SCOPE_NOTE,

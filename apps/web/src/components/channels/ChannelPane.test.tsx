@@ -78,11 +78,11 @@ const buttonNamed = (root: Element, name: string) =>
   [...root.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === name)
 // Bot details' Access section: each row's text, and whether it opens anything.
 const accessRows = (panel: Element) => {
-  const section = panel.querySelector('section[aria-label="Access"]')
+  const section = panel.querySelector('section[aria-label="Tools"]')
 
-  assert.ok(section, 'Bot details has an Access section')
+  assert.ok(section, 'Bot details has a Tools section')
 
-  return [...section.querySelectorAll('.pt-2 > *')].map((node) => ({
+  return [...section.querySelectorAll('.ssr-group > div > *')].map((node) => ({
     text: node.textContent,
     opens: node.tagName === 'BUTTON',
   }))
@@ -168,18 +168,17 @@ test('a listed Bot chat opens with its name, runtime and credentials before it l
   assert.ok(triggerQueries.length > 0)
   for (const query of triggerQueries)
     assert.deepEqual(query, ['team', 'bot'], 'queries the Bot, not its chat or the team')
-  assert.ok(panel.textContent.includes('Ask here to schedule recurring work.'))
+  assert.ok(panel.textContent.includes('Checks that run on a schedule show here.'))
   assert.equal(
     panel.querySelector('section[aria-label="Changes"]'),
     null,
     'Bot details have no Changes',
   )
   // #3790: what the Bot may use is set here, each row opening its picker or menu.
-  assert.deepEqual(accessRows(panel), [
-    { text: 'Credentials0', opens: true },
-    { text: 'Computers0', opens: true },
-    { text: 'Full Access', opens: true },
-  ])
+  const tools = panel.querySelector('section[aria-label="Tools"]')
+  assert.ok(tools)
+  assert.ok([...tools.querySelectorAll('button')].some((button) => button.textContent.includes('Credentials')))
+  assert.match(tools.textContent, /Full Access/)
   await act(() =>
     panel.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
   )

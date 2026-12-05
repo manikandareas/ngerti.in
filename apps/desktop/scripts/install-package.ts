@@ -4,20 +4,23 @@ import { basename, dirname, join } from "node:path";
 import { native, run } from "./toolchain";
 import { verifyPackage, verifyPackagedAppCopy } from "./verify-package";
 
-export const packagedApp = join(native, "target/release/bundle/macos/Ngertiin Tauri.app");
-export const installedApp = join(homedir(), "Applications/Ngertiin Tauri.app");
+export const packagedApp = join(native, "target/release/bundle/macos/Ngertiin.app");
+export const installedApp = join(homedir(), "Applications/Ngertiin.app");
 
 /** A failed copy/verification never replaces the user's existing application. */
 export async function installDesktopPackage({
   source = packagedApp,
   destination = installedApp,
-  verify = (app: string) => app === source
-    ? verifyPackage(join(app, "Contents"))
-    : verifyPackagedAppCopy(source, app),
+  legacyDestination = destination === installedApp
+    ? join(homedir(), "Applications/Ngertiin Tauri.app")
+    : undefined,
+  verify = (app: string) =>
+    app === source ? verifyPackage(join(app, "Contents")) : verifyPackagedAppCopy(source, app),
   beforeReplace = async () => {},
 }: {
   source?: string;
   destination?: string;
+  legacyDestination?: string;
   verify?: (app: string) => Promise<void>;
   beforeReplace?: () => Promise<void>;
 } = {}) {
@@ -27,18 +30,26 @@ export async function installDesktopPackage({
   const stage = await mkdtemp(join(parent, ".ngertiin-install-"));
   const candidate = join(stage, basename(destination));
   const backup = join(stage, "previous.app");
-  let previous = false;
+  let previous: string | undefined;
   let replaced = false;
   let retainStage = false;
   try {
-    await cp(source, candidate, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
+    await cp(source, candidate, {
+      recursive: true,
+      verbatimSymlinks: true,
+      preserveTimestamps: true,
+    });
     await verify(candidate);
     await beforeReplace();
-    try {
-      await rename(destination, backup);
-      previous = true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    for (const existing of [destination, legacyDestination]) {
+      if (!existing) continue;
+      try {
+        await rename(existing, backup);
+        previous = existing;
+        break;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
     }
     try {
       await rename(candidate, destination);
@@ -47,12 +58,15 @@ export async function installDesktopPackage({
     } catch (error) {
       try {
         if (replaced) await rename(destination, candidate);
-        if (previous) await rename(backup, destination);
+        if (previous) await rename(backup, previous);
       } catch (rollbackError) {
         retainStage = true;
-        throw new Error(`Desktop installation failed; the installation files are retained at ${stage}.`, {
-          cause: new AggregateError([error, rollbackError]),
-        });
+        throw new Error(
+          `Desktop installation failed; the installation files are retained at ${stage}.`,
+          {
+            cause: new AggregateError([error, rollbackError]),
+          },
+        );
       }
       throw error;
     }
@@ -63,7 +77,10 @@ export async function installDesktopPackage({
 }
 
 export async function quitInstalledDesktop() {
-  await run(["/usr/bin/osascript", "-e", `
+  await run([
+    "/usr/bin/osascript",
+    "-e",
+    `
 if application id "in.ngertiin.desktop.tauri" is running then
   tell application id "in.ngertiin.desktop.tauri" to quit
   repeat 40 times
@@ -71,5 +88,6 @@ if application id "in.ngertiin.desktop.tauri" is running then
     delay 0.25
   end repeat
   if application id "in.ngertiin.desktop.tauri" is running then error "Ngertiin did not close."
-end if`]);
+end if`,
+  ]);
 }

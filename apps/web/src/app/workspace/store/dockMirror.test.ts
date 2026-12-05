@@ -49,7 +49,7 @@ test("mirrors every page in the conversation's dock except New Tab, with the tab
           browserUrl: 'https://example.com/',
           restoredTitle: 'Example',
         }),
-        pageTab('t1', 'team.terminal'),
+        pageTab('t1', 'team.files'),
         pageTab('n1', 'team.new-tab'),
       ],
       't1',
@@ -61,10 +61,10 @@ test("mirrors every page in the conversation's dock except New Tab, with the tab
     mirror.tabs.map(({ id, kind, title, url }) => ({ id, kind, title, url })),
     [
       { id: 'b1', kind: 'team.browser', title: 'Example', url: 'https://example.com/' },
-      { id: 't1', kind: 'team.terminal', title: 'Terminal', url: undefined },
+      { id: 't1', kind: 'team.files', title: 'Files', url: undefined },
     ],
   )
-  assert.ok(mirror.tabs[1]?.href.startsWith(`/teams/${TEAM}/terminal`))
+  assert.ok(mirror.tabs[1]?.href.startsWith(`/teams/${TEAM}/files`))
   assert.equal(mirror.activeTabId, 't1')
   assert.deepEqual(dockMirror(state, 'other', []), { tabs: [], activeTabId: null, recent: [] })
 })

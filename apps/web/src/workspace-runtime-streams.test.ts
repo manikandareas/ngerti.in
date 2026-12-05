@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import {
   closeWorkspaceRuntimeStreams,
   workspaceRuntimeStreams as streams,
-} from './workspace-runtime-streams'
+} from './workspace-runtime-streams.ts'
 
 class FixtureSocket extends EventTarget {
   static readonly OPEN = 1

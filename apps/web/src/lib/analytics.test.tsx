@@ -68,8 +68,8 @@ for (const [key, value] of Object.entries({
   XMLHttpRequest: dom.XMLHttpRequest,
 }))
   Object.defineProperty(globalThis, key, { value, configurable: true })
-process.env.VITE_POSTHOG_KEY = 'phc_test'
-process.env.VITE_POSTHOG_HOST = HOST
+process.env.VITE_NGERTIIN_TELEMETRY_KEY = 'phc_test'
+process.env.VITE_NGERTIIN_TELEMETRY_URL = HOST
 
 const user = {
   id: 'user-1',

@@ -1,0 +1,290 @@
+# Ngertiin production readiness and release plan
+
+Status: P0 release engineering implemented; full local server and renderer test suites and Linux ARM64 runtime fixtures pass. Final acceptance requires green hosted checks and a verified draft release for a clean candidate SHA. Later phases remain planned. This plan follows the production readiness observation of 2026-12-05 at `e613d114`. A checked task means its acceptance criteria were verified on the applicable release candidate, not merely implemented.
+
+## Release objective
+
+A new user can discover Ngertiin, use its supported web access or developer desktop preview, sign in, connect a Computer and an AI provider, then complete a real Task. Verify independent desktop setup from a clean checkout; do not claim that an externally downloaded Mac installer has trusted distribution support. The operator can deploy, monitor, recover, and upgrade the service without losing user data or silently switching credentials, providers, or billing modes.
+
+Deliver the first release as **Ngertiin 0.2.0 Beta** (confirm the version when cutting the release), initially for 5–10 invited users.
+
+| Surface | First-release scope |
+| --- | --- |
+| Desktop | macOS Apple Silicon, macOS 14+; reproducible self-contained desktop build and developer preview, with source-based clean-device setup |
+| Web | Companion workspace on the selected HTTPS deployment |
+| Documentation | Independent Mintlify documentation project in `apps/docs/`; local evaluation before publication |
+| Server | One explicitly supported deployment profile; MongoDB replica set, Redis, object storage, and required integrations |
+| Computer | User-owned registered Mac; other supported Computer/CLI profiles only when separately verified |
+| AI providers | Verified provider/account combinations; Codex is the primary release journey. Other exposed providers must have an honest compatibility and support status. |
+| Self-hosting | Document and support the self-hosted deployment profile only after clean-host acceptance; do not describe the development stack as production. |
+
+Non-goals: Apple Developer Program enrollment, Developer ID signing/notarization, trusted public macOS installer distribution, new product features, a standalone marketing landing page, Windows/Intel Mac/Linux desktop distribution, arbitrary Kubernetes/cloud platform parity, and high-availability infrastructure before demonstrated demand. Keep existing production behavior and repository-specific invariants; do not change license administration or widen agent permissions to make acceptance pass. Apple enrollment and trusted desktop distribution are explicitly deferred by the owner. Desktop artifacts are development previews, not notarized production installers; normal macOS protections must remain enabled. If the intended audience requires a normal downloadable Mac installation, that distribution milestone remains unavailable until the owner revisits it. Limited beta and public readiness apply only to verified supported access paths.
+
+## Baseline and known gaps
+
+| Observation on 2026-12-05 | Implication |
+| --- | --- |
+| Local API liveness, readiness, Redis health, and web returned HTTP 200; Tauri development workspace rendered. | Existing developer environment is usable, not proof of clean-device use. |
+| Fresh server and web typechecks failed; the two latest [remote CI runs](https://github.com/manikandareas/ngerti.in/actions) had failed. | Release gate is not green. |
+| Local main was 29 commits ahead of remote; GitHub reported zero releases. | Current local behavior has not been published as a versioned release. |
+| Local installed desktop 0.2.0 was ad-hoc signed and failed Gatekeeper assessment; no current release bundle was found in the expected release output directory. | An installer suitable for distribution has not been established. |
+| Web Dockerfile omits five configured Vite HTML build entrypoints. | Clean container build input mismatch. Compose configuration itself parsed with dummy values. |
+| Five focused server tests and ten desktop packaging/profile tests passed. | Useful regression coverage, not complete product acceptance. |
+| [Project Workspace acceptance](project-workspace.md) records 19/19 approved rows, including real native provider and GitHub journeys. | Prior scoped evidence can guide retesting; the release candidate still needs its own acceptance. |
+| [Chromium eight-hour soak](../benchmark/results/soak-8h-window-job.json) completed; Tauri duration test stalled and failed. | Native long-duration reliability remains unverified. |
+| No root product README or current public installation/operator guide was found. | A person unfamiliar with the repo cannot reliably onboard, operate, or troubleshoot it. |
+| Developer disk was 96% full; a new full package/image build was not attempted. | Use a release runner with sufficient resources rather than treating this host as a clean build environment. |
+
+## P0 — Release engineering
+
+Tasks in this section unblock producing an immutable candidate. They can be executed independently where their inputs do not overlap.
+
+Use standard GitHub-hosted runners for the existing public repository (free compute under the current GitHub Actions policy). Use Ubuntu for server/web, container and applicable runtime/CLI checks; use macOS ARM64 for native desktop checks and packaging. No paid or dedicated CI service is planned. Confirm actual disk/RAM/build duration on the standard runners before considering a different approved runner. Use concise artifact retention and GitHub Releases for versioned assets appropriate to the verified distribution scope. Keep physical-device and long-duration acceptance outside a single hosted CI job.
+
+References: [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage), [standard runner specifications](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [Actions limits](https://docs.github.com/en/actions/reference/limits), [GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
+
+### P0 candidate contract
+
+| Surface | Candidate target / limit |
+| --- | --- |
+| Product release | `v0.2.0-beta.1` (first draft tag; desktop package version 0.2.0, display name Ngertiin, components retain their own versions) |
+| Desktop | macOS 14+ / ARM64 local developer preview only; `Ngertiin.app`, stable bundle identifier and existing data/profile location; no Apple Developer membership; no trusted downloaded installer claim |
+| Web | Production renderer with `index.html` as the sole root entry. Gallery, prototype, sidebar redesign and pixel-avatar preview pages remain development-only. |
+| Server | Linux x86_64 container, single-host Compose deployment profile as P1 starting point; HTTPS public origin to be selected and verified in P1 |
+| Hosted runtime | Codex image built from the same release checkout; other provider combinations remain available where supported but require separate native acceptance |
+| CLI | Existing CLI/runtime host build path and validation; separate user-facing CLI distribution remains conditional on target acceptance |
+| Publication | Manual GitHub Actions release workflow, standard runners, versioned image digests, verified developer preview archive and draft GitHub Release. No automatic deployment. |
+| Evidence identity | Local worktree build is not an immutable release SHA; release workflow requires a clean checked-out commit and records its identity. |
+
+
+- [ ] **P0.01 — Freeze the release contract and supported environment.** Record the selected deployment profile, public server origin, supported OS/CPU, provider/account combinations, and supported installation methods. Inventory visible capabilities across web, desktop, CLI, and runtime; clearly label unsupported or unverified capabilities. Agree what the version means across components without forcing unrelated component versions to match.
+  - Acceptance: a single release matrix identifies what an invited user may expect to work, what is experimental, and the exact candidate Git SHA.
+- [ ] **P0.02 — Restore static checks.** Resolve current server and web typecheck diagnostics, then run repository lint, typecheck, existing tests, and workspace build. Fix failures rather than disabling meaningful checks or changing unrelated product behavior. Include the desktop Rust checks and the runtime/CLI paths actually shipped.
+  - Acceptance: all required release checks pass from a clean checkout with locked dependencies; no stale generated assets or hidden developer state required.
+- [ ] **P0.03 — Repair reproducible web and server packaging.** Align `deploy/compose/Web.Dockerfile` with actual production Vite inputs. Keep development-only design galleries out of the public artifact unless deliberately exposed. Verify server and selected runtime image build inputs, required resource files, dependencies, licenses, version metadata, and health endpoints.
+  - Acceptance: clean build of the selected server, web, and runtime artifacts succeeds; the release renderer loads through the actual reverse proxy, including lazy chunks and deep links. Artifact contents match the intended release.
+- [ ] **P0.04 — Make CI enforce the release gate.** Update `.github/workflows/checks.yml` for the actual monorepo entrypoints. Split Ubuntu and macOS ARM64 jobs; run locked installs, lint, typecheck, focused runtime/CLI checks, tests and production web builds on push/PR as applicable. Run full image and desktop packaging on an authorized release workflow. Use path-aware checks where safe, dependency caching, bounded artifact retention, and cancellation of superseded runs. Keep credentials out of untrusted PR jobs.
+  - Acceptance: a workflow on the exact candidate SHA passes; failed required checks prevent publishing. Previously failed remote workflows are not counted as current acceptance.
+- [ ] **P0.05 — Build self-contained desktop candidate.** Use `apps/desktop/scripts/package.ts` and existing resource verification. Include the correct renderer, OpenAB, bundled Node and adapter resources, local Computer support binaries, notices, and runtime dependencies. Ensure a release machine does not rely on the repo, development profile, host-installed Bun/Node, or build caches.
+  - Acceptance: packaged application verifies, launches from outside the checkout with a clean profile, has the expected architecture and version, and provisions supported runtimes or reports actionable prerequisites.
+- [x] **P0.06 — Package and verify the desktop developer preview.** Produce a versioned macOS ARM64 application bundle and archive, checksum, package identity, runtime manifest, and notices. Verify the archive contents and the locally built candidate outside the source tree. Clearly label the absence of Developer ID signing and notarization; do not present the archive as a trusted production installer.
+  - Acceptance: the candidate artifact matches its manifest and checksum, and the independently built local package launches in the supported clean developer environment under normal macOS protections. Record Gatekeeper assessment and distribution limitations honestly. No Apple membership, notarization, or workaround for security protections is required by this task.
+- [ ] **P0.07 — Versioned release artifacts and publication workflow.** Generate a versioned release manifest, checksums, immutable artifact references, and release notes. Publish a draft/restricted candidate through an authorized release job that references the exact tested SHA and image digests. Use GitHub Releases as the versioned artifact and release-note channel. For any included CLI, verify its existing archive/checksum workflow on each supported target; Apple-dependent signing is out of scope for macOS CLI as well. Publish only assets and installation methods appropriate to verified support; label desktop developer previews accurately.
+  - Acceptance: a released asset has the exact verified identity and checksum; the release page clearly differentiates supported access paths and developer previews. Previous versions remain available for documented recovery. No production publish or push without authorization.
+
+## P1 — Production deployment, data, and safety
+
+Complete before inviting external beta users. The selected profile can be a single-server deployment; high availability is not a prerequisite for a limited beta.
+
+- [ ] **P1.01 — Establish one production deployment profile.** Review the existing Compose, Helm, and Railway definitions and select one as the first supported path. Separate production from development settings, configure HTTPS and streaming proxy behavior, persistent service data, and required public object-storage access. Use production authentication and stable configuration instead of developer OTP logging. Document resource requirements, bootstrap, and environment variable ownership.
+  - Acceptance: a clean server deploys the exact candidate from versioned artifacts; web, API, sign-in, streaming, and attachment upload/download work through the real HTTPS origins. No developer configuration is required.
+- [ ] **P1.02 — Verify production sign-in and invitation lifecycle.** Configure the chosen verified sign-in method (e.g. email OTP or supported OAuth), session persistence, sign-out, revocation, invitation acceptance, and clear account recovery/support flow.
+  - Acceptance: two new users use their own real verified accounts on the deployed candidate; invalid/expired sign-in attempts are safely handled; restart, sign-out, and revocation behave correctly.
+- [ ] **P1.03 — Validate multi-user and execution-domain separation.** Recheck current API and product-tool grants for team, conversation, project, Computer, runtime, files, credentials, memory, and attachments. Use separate authorized execution domains for unrelated users. Confirm explicit sharing and revocation behavior without broadening grants.
+  - Acceptance: the authorized two-user/two-organization matrix demonstrates private data and execution isolation, intended sharing, membership removal, grant revocation, and correct scoping after reconnect/restart. No public managed shared-runtime claim without verified isolation.
+- [ ] **P1.04 — Secure configuration and credential lifecycle.** Inventory application and integration secrets, configure persistent encryption/signing keys and least-privilege service accounts, verify production-safe defaults, access logging/redaction, and key rotation/revocation procedures. Run dependency and artifact security checks; disposition relevant findings before release.
+  - Acceptance: secrets are not bundled, committed, or included in user-facing diagnostics; stored credentials remain usable after ordinary restart; deletion/revocation and recovery are verified. No unresolved critical release-blocking security issues.
+- [ ] **P1.05 — Harden runtime permissions and provider selection.** Verify Computer pairing, disconnect/reconnect, provider authentication, selected billing mode, permission choices, and user confirmation for consequential actions. Keep backend resource checks and existing native execution behavior; surface unsupported capabilities and expired credentials with actionable messages.
+  - Acceptance: a newly registered Computer runs a real Task with the selected provider/account; permission denial or expired/unavailable provider does not silently change runtime, billing, or access scope.
+- [ ] **P1.06 — Backup, restore, and retention.** Create an operator backup schedule covering required database records, object storage, encryption keys, and operator configuration. Define ownership, storage protection, retention, and recovery objectives. Preserve the distinction between centrally owned data and files on user-owned Computers.
+  - Acceptance: restore a real backup into an isolated environment and verify existing accounts, conversations, Goals/Routine, project associations, credentials, and attachment access. Document what cannot be restored centrally. Record observed recovery time and backup age.
+- [ ] **P1.07 — Upgrade and rollback rehearsal.** Test migration/startup compatibility and service shutdown/draining; validate client/server compatibility and preserve persisted state when updating. Prepare rollback or forward-recovery procedure, including cases where data changes make simple binary rollback unsafe.
+  - Acceptance: a populated staging deployment upgrades to the candidate and retains data, settings, and working runtime connections; an intentionally interrupted update recovers without data loss or duplicate external actions.
+- [ ] **P1.08 — Observability and support operations.** Configure health alerts, bounded structured logs, error reporting, and actionable signals for database, Redis, storage, runtime availability, stuck runs, queue progress, and backup age. Establish an incident owner, support contact, and simple runbook.
+  - Acceptance: an operator notices and identifies a controlled service failure without needing access to private conversation content; recovery and support escalation exercise succeeds.
+- [ ] **P1.09 — Document service and data responsibilities.** Record where sessions, credentials, files, project history, logs, and telemetry are stored and how users can disconnect, revoke, export, or remove their data where supported. Make limitations and service/support expectations accurate. Obtain any required user/operator policy and legal review separately.
+  - Acceptance: public-facing data-handling and support information matches the actual deployment; opt-in telemetry and retention behavior are documented accurately.
+
+## P2 — First-run experience and documentation
+
+Documentation is a release requirement, not an afterthought. Use plain language, real screenshots when helpful, and verify each walkthrough against the applicable release candidate. Keep documentation small and avoid generating obsolete architecture inventories.
+
+### Documentation platform: Mintlify
+
+Adopt Mintlify as an independent documentation project in `apps/docs/`, deployed and maintained separately from the authenticated workspace in `apps/web/`. Keep the content in the same monorepo; use Mintlify directly rather than adding a custom frontend or separate Git repository. Mintlify supports a monorepo content subdirectory, Markdown/MDX, and configuration through `docs.json`.
+
+- `apps/web/`: authenticated Ngertiin workspace with its existing application and backend lifecycle; do not merge public documentation or marketing routes into it.
+- `apps/docs/`: public, independently previewed and deployed Mintlify site, with a branded documentation homepage introducing Ngertiin and linking to installation and guides.
+- `apps/landing/`: reserved for a future independent marketing website when positioning and branding are ready. Do not scaffold or require it for this release. The documentation homepage and verified release download page cover initial discovery.
+
+- **Visual direction:** use a built-in Mintlify theme, Ngertiin logo/colors, light/dark appearance, clear navigation and branded documentation homepage. Use Cards for entry points, Steps for onboarding, Tabs for genuinely different supported environments, annotated screenshots for UI workflows, and callouts for important limits. Prefer built-in components over custom CSS/JavaScript.
+- **Information architecture:** Getting Started, Using Ngertiin, Computers & Providers, Self-hosting & Operations, and Developers. Keep a concise README as the repository entry point and link to the docs site.
+- **Search and AI:** verify built-in documentation search. Keep content useful to readers and agents; trial Mintlify AI features only if available on the selected plan, with approved data-handling settings and grounded answers. Do not require a paid feature for beta release.
+- **API reference:** evaluate OpenAPI-driven documentation separately if a supported public API is part of the release. Publish only the reviewed public contract, not the entire internal API inventory.
+- **Publication boundary:** `apps/docs/` contains intentionally public material only. Keep plans, private evidence, credentials, internal instructions and user data outside the published content root. Review assets and site visibility before connecting the repository or launching a hosted preview.
+- **Hosting:** use the provided site URL during evaluation. Choose an approved branded docs subdomain for the public release. Confirm the current Mintlify plan, entitlement, and cost before enabling paid functionality; no subscription or external publication without authorization.
+
+References: [Mintlify monorepo setup](https://www.mintlify.com/library/mintlify-multiple-repos-monorepo), [Markdown/MDX and configuration](https://www.mintlify.com/library/publish-open-source-local-docs-on-mintlify), [visual layout guidance](https://www.mintlify.com/docs/guides/custom-layouts.md), [CI and previews](https://www.mintlify.com/library/mintlify-ci-cd-preview-deployments).
+
+### Documentation and onboarding tasks
+
+- [ ] **P2.00 — Evaluate and bootstrap Mintlify locally.** Create `apps/docs/docs.json`, the navigation/content root, branded assets and a small real introduction/quickstart prototype. Use the current official CLI with a pinned version for reproducible validation. Preview the proposed theme and page structure before connecting the repository to the hosted service.
+  - Acceptance: the site runs locally via `mint dev`; the homepage, sidebar, representative guide, mobile layout, light/dark appearance and navigation are inspected in a real browser. The visual direction fits Ngertiin; validation and internal links pass. No external deployment is required for this trial.
+
+- [ ] **P2.01 — Root product README.** Add `README.md` explaining what Ngertiin does, current release status, key use cases, supported systems, web access and verified release/source-build links, quick start, self-hosting status, documentation index, support/feedback, and existing license/notice references.
+  - Acceptance: a repository visitor can understand the product and find a legitimate installation path in under two minutes. No instructions point to retired paths.
+- [ ] **P2.02 — Desktop developer setup and first-run guide.** Document supported macOS requirements, clean source build and package setup, web access, server selection, sign-in, onboarding, Computer readiness, provider connection, first Task, and troubleshooting denied OS permissions or missing prerequisites. State that a notarized downloadable Mac installer is not offered. Show the actual onboarding screens.
+  - Acceptance: an independent developer completes the documented desktop setup and a new user completes the supported web onboarding flow without disabling security protections. Do not present a developer build as normal consumer installation.
+- [ ] **P2.03 — Provider and Computer setup guide.** Explain supported authentication/account modes, which credentials or subscription the user supplies, provider prerequisites, session status, supported computers, offline behavior, disconnect/revoke, and provider troubleshooting. Distinguish web workspace access from where agent code actually runs.
+  - Acceptance: each advertised provider/Computer combination has verified setup steps, clear limitations, and instructions for recovering a failed connection.
+- [ ] **P2.04 — Core user guide.** Document Bots, Tasks, Inbox and input/approval, Project Workspaces (folders, branches, worktrees, files and diffs), delegation, Goals/Routine, and conversation recovery using a few real everyday workflows. Explain action permissions and which operations are consequential.
+  - Acceptance: screenshots/examples match the candidate UI; a new user can complete the core workflows and understand how to stop, resume, and review agent work.
+- [ ] **P2.05 — Operator install and configuration guide.** Document the selected production deployment profile: prerequisites, resource/storage requirements, env variable descriptions (no real secrets), HTTPS/DNS, database/Redis/object storage, verified sign-in, runtime connection, health checks, and initial admin setup. Include the exact clean-host deployment commands proven in P1.01.
+  - Acceptance: another operator can deploy a working service from the guide without depending on private developer knowledge.
+- [ ] **P2.06 — Operations, upgrade, and troubleshooting guide.** Document version compatibility, upgrade, backup/restore, incident diagnosis, health endpoints, logging, rollback, storage limits, provider/session problems, and support boundaries. Distinguish local development and production.
+  - Acceptance: follow the guide in a staging recovery/upgrade rehearsal and correct any steps that do not work.
+- [ ] **P2.07 — Release notes, known limitations, and feedback.** Write concise release notes for the candidate, supported environment, changes, known issues, operational limits, and a feedback/support channel. Supply a versioned update/rebuild path for the supported release surfaces; trusted downloadable desktop updates remain deferred. Explain uninstall/logout and data preservation.
+  - Acceptance: users know whether their environment is supported, how to update, and where to report a failure without exposing sensitive logs.
+- [ ] **P2.08 — Documentation verification and discovery.** Link the README to the Mintlify site and release artifacts. Run `mint validate` and `mint broken-links` from `apps/docs/` with the pinned CLI; check actual rendered navigation/search, exact command paths, screenshots, and terminology. Integrate the documentation checks with CI and separate public docs from private implementation evidence and internal notes.
+  - Acceptance: an independent read-through and walkthrough find no broken onboarding path or stale release instruction.
+- [ ] **P2.09 — Developer and contributor quick start.** Document checkout, pinned toolchains and lockfiles, environment setup, local data services, the development launcher, component entrypoints, checks, and building from source. Explain how to use disposable test data and report an issue without leaking secrets. Keep this separate from normal user installation.
+  - Acceptance: a developer on the supported build host can start the application and run the documented checks using a clean checkout and independent development configuration.
+- [ ] **P2.10 — Close first-run product gaps.** Review the actual fresh-profile onboarding before finalizing the guides. Fix missing transitions or confusing errors around selecting the server, signing in, pairing the Computer, configuring the selected provider, and sending the first prompt. Reuse existing UI and setup lifecycle; do not add a parallel onboarding system.
+  - Acceptance: a new user can tell what is needed at each step, recover from an interrupted setup, and reach a completed Task unaided.
+- [ ] **P2.11 — Connect and publish the Mintlify documentation site.** After the local trial and publication approval, connect the selected GitHub repository using the minimum necessary authorized access and set the content directory to `apps/docs/`. Select the deployment branch, review the plan and available preview/CI features, and configure the approved custom domain when ready. Keep Git as the source of truth for reviewed documentation changes. Preview locally and use PR preview deployments when supported by the selected plan.
+  - Acceptance: the approved commit renders on the hosted docs site; the public pages, search, desktop/mobile navigation, assets, release links and canonical HTTPS URL work. A reviewed docs change follows the intended deployment workflow. No private material is accessible through the site.
+
+Suggested Mintlify content structure (create files only when there is real content):
+
+```text
+README.md
+apps/
+  web/                 # Existing authenticated workspace
+  docs/                # Independent Mintlify project
+    docs.json
+    index.mdx
+    assets/
+    getting-started/
+      overview.mdx
+      install.mdx
+      first-task.mdx
+    use-ngertiin/
+      bots-and-tasks.mdx
+      projects.mdx
+      goals-and-routine.mdx
+    computers-and-providers/
+      connect-computer.mdx
+      providers.mdx
+    self-hosting/
+      deployment.mdx
+      operations.mdx
+      troubleshooting.mdx
+      data-and-privacy.mdx
+    developers/
+      development.mdx
+    changelog.mdx
+```
+
+Group and split pages according to reader needs rather than duplicating content; use plain Markdown where MDX components are unnecessary. Keep version-specific release notes with the release and summarize them in the docs changelog without maintaining two conflicting histories. The present plan remains in `plans/` and is not part of the public documentation site.
+
+## P3 — Release-candidate acceptance and limited beta
+
+Run the tests below on the exact release candidate and supported access paths, with isolated test data, authorized provider accounts, and real supported devices. Do not count successful unit tests, development smoke, or historical acceptance as a new installation or production deployment.
+
+- [ ] **P3.01 — Release verification matrix.** Consolidate existing focused tests and end-to-end scripts; select a small set of release-blocking journeys from the matrix below. Record expected outcomes, actual observations, version/SHA, OS, deployment origin, provider/account type, and unresolved gaps.
+  - Acceptance: each required row passes on the candidate or is explicitly removed from the supported release scope; no unverified row represented as passed.
+- [ ] **P3.02 — Clean-device developer setup and onboarding.** On a Mac without Ngertiin developer state, independently build the exact release source, package and launch it, create the private profile, sign in, connect a Computer/provider, grant only needed OS permissions, complete and retain a real Task, quit, and relaunch. Separately verify supported web access without a source checkout.
+  - Acceptance: end-to-end developer setup on at least one independent supported Mac with documented prerequisites, and web onboarding with no build steps. Do not count source-build acceptance as trusted downloaded-installer acceptance.
+- [ ] **P3.03 — Daily-use and interruption acceptance.** Exercise real browser/desktop navigation, concurrent Tasks, attachments, project review, approval/input, cancel, retry, ongoing run disconnect, restart, and account/session switching. Test safe failure for missing files, unavailable computers/providers, and low disk space.
+  - Acceptance: core user data remains accessible; failures are visible and recoverable; no silent loss of messages, duplicate consequential actions, or incorrect workspace binding.
+- [ ] **P3.04 — Performance and native stability.** Repeat the bounded conversation benchmark on the release renderer and complete a real native eight-hour session/soak with valid measurements. Check memory, startup, conversation switching, UI responsiveness, resource cleanup, and tracked background activity; separate fixture results from actual-provider workloads.
+  - Acceptance: no crash, fatal/unrecoverable stall, or unexplained unbounded resource growth; native duration run reaches completion, not merely initial sampling. Establish an agreed baseline on the release target hardware.
+- [ ] **P3.05 — Capacity for the invited cohort.** Run a representative 5–10-user workload in staging with independent execution domains. Observe simultaneous sign-in, streaming, attachment transfers, runtime reattachment and scheduler behavior, resource limits, storage growth, and service recovery.
+  - Acceptance: workload completes reliably within the documented beta capacity; bottlenecks and safe capacity limits are recorded rather than claiming unrestricted scale.
+- [ ] **P3.06 — Cut the limited beta.** Confirm the release matrix, verified artifacts and supported access paths, supported deployment, self-service documentation, backup/restore, safety gates, support owner, known limitations, and rollback plan. Publish only after explicit approval.
+  - Acceptance: invited users can onboard through verified supported access paths; developer previews and deferred desktop distribution are disclosed; operator monitors usage and can withdraw the candidate if needed.
+- [ ] **P3.07 — Observe beta usage and close blockers.** Collect feedback from 5–10 invited users completing real work over an agreed observation period (suggest one week). Triage regressions, onboarding failures, crashes, permission/data concerns, and operational issues. Fix release-blocking problems in versioned candidates and repeat affected journeys.
+  - Acceptance: no unresolved critical data-loss, privacy, installation, or core-workflow blocker; document the limitations accepted for the next release.
+
+### Minimum real-user acceptance matrix
+
+| ID | Journey | Evidence required |
+| --- | --- | --- |
+| A01 | Clean-device setup | Verified source-build/packaging and clean Mac launch; supported web access; documented desktop distribution limitation |
+| A02 | Sign in and join workspace | Real verified account; invitation/session/sign-out/revocation lifecycle |
+| A03 | Register Computer and provider | New device connection, selected account and billing, real provider completion |
+| A04 | Bot/Task conversation | Streaming, persisted history, input/approval, Stop and retry; real UI on desktop |
+| A05 | File and attachment | Upload, access, download, permissions and retry without unintended duplication |
+| A06 | Project workspace | Actual folder/repository, isolated worktree, real changes/diff, source checkout preserved |
+| A07 | Goal/Routine and Inbox | Durable records, scheduled execution, actionable state and correct recovery |
+| A08 | Recovery | Computer offline/reconnect, backend restart, interrupted run, clear state without inferred completion |
+| A09 | Team and account boundaries | Authorized sharing, unrelated account isolation, revocation and correct execution scope |
+| A10 | Update and data retention | Installed earlier version/profile and populated deployment upgraded with history/settings preserved |
+| A11 | Backup and restore | Restored isolated deployment with account and attachment readback |
+| A12 | Documentation and self-service | Independent new user and operator follow verified guides |
+
+## P4 — Public production hardening
+
+Only begin public launch after limited-beta evidence and explicit scope approval. A public production milestone applies only to verified supported access paths; trusted downloadable Mac distribution remains deferred.
+
+- [ ] **P4.01 — Operational capacity and service objectives.** Define the intended user count/concurrency, availability and recovery targets, resource ceilings, abuse handling, alert thresholds, and capacity escalation based on beta observations. Increase deployment redundancy only when required.
+  - Acceptance: repeat the realistic workload at the agreed public capacity; prove recovery within agreed limits and document remaining single points of failure.
+- [ ] **P4.02 — Sustainable release updates and support.** Establish compatibility policy and rollback across release versions for the web deployment and verified developer desktop setup. Keep desktop source-build updates versioned and verifiable; do not introduce a public desktop updater or trusted downloadable distribution in this scope.
+  - Acceptance: users of supported access paths can update or rebuild from the exact release source without losing account/profile data, and recover from a failed upgrade.
+- [ ] **P4.03 — Review public security and privacy posture.** Repeat isolation/credential/access checks on deployed release candidate and complete agreed independent review, dependency triage, data deletion/export and support policy readiness.
+  - Acceptance: no unresolved critical or high-severity risks that affect the advertised public use; accepted residual risks explicitly recorded.
+- [ ] **P4.04 — Public release and documentation discoverability.** Deliver a maintained download path through the documentation homepage and verified public release page (a separate marketing site remains deferred), current Mintlify user/operator guides on the approved public docs origin, supported platforms, release notes, trust indicators, feedback/support route, and deployment status communication.
+  - Acceptance: public visitor reaches a verified supported access path or versioned source release and completes the applicable onboarding path; release and operator owner sign off on rollout and rollback.
+- [ ] **P4.05 — Post-release maintenance.** Establish ownership and cadence for security updates, dependency refresh, backup verification, incident reviews, release notes, and documentation drift.
+  - Acceptance: one maintenance/update cycle is rehearsed or completed with versioned artifacts and preserved user data.
+
+## Execution order and gates
+
+| Step | Depends on | Deliverable / decision |
+| --- | --- | --- |
+| 1. Release foundation | P0.01 | Green checks, correct clean builds, reproducible candidate (P0.02–P0.05) |
+| 2. Packaging and release | Step 1 | Verified developer preview artifact and candidate release job (P0.06–P0.07); trusted macOS installer deferred |
+| 3. Supported deployment | Step 1 | Working HTTPS deployment, data safety, recovery, monitoring (P1) |
+| 4. Public-facing docs | P2.00 local trial can start immediately; Steps 2–3 for final verification | Independent branded Mintlify site in `apps/docs/` with verified self-service installation and operation guides (P2) |
+| 5. Limited beta | Steps 2–4 | Release-candidate journeys pass, private beta published with explicit approval (P3.01–P3.06) |
+| 6. Public production | Observed beta, P3.07 | Public-hardening phase verified (P4); explicit go/no-go |
+
+**Private beta go/no-go:** verified applicable release artifacts/access paths, green required checks, actual production-like server, real new-device and separate-user acceptance, verified backup/restore, documentation, and operator support. Beta desktop access is a developer preview, not trusted downloaded-installer distribution. Missing any mandatory gate means no-go, regardless of feature count.
+
+**Public production go/no-go:** all beta blockers resolved, intended public capacity and security/privacy acceptance verified, release/update/recovery maintenance ready, documentation and public distribution accurate for supported access paths. Do not advertise a consumer-ready downloaded macOS installer while trusted distribution remains deferred.
+
+## Evidence and progress tracking
+
+For each task, record candidate SHA/version, environment, commands or journey performed, outcome, and evidence location. Tests must state whether they use mocks, fixtures, actual API/host, actual provider, real external integration, or shipped installer. A deployment or external provider action requires its own authorization; preserve live user data and unrelated work.
+
+Use the existing plan style: append dated evidence summaries here as implementation proceeds. Keep raw logs, screenshots, credentials, and test-only state in approved private evidence locations; never commit credentials or private conversation contents. Do not mark a milestone complete based solely on source inspection.
+
+| Date | Candidate | Task / evidence | Outcome |
+| --- | --- | --- | --- |
+| 2026-12-05 | `e613d114` | Initial read-only readiness observation | Release gaps identified; all implementation tasks remain open |
+
+### 2026-12-05 — P0 implementation and local verification
+
+Candidate base: `9734a257`, with uncommitted P0 changes. The manifest intentionally records `dirty: true`; this is a local developer preview, not an immutable published release.
+
+| Task | Observed status |
+| --- | --- |
+| P0.01 | Candidate contract recorded above. Production server origin and clean release SHA remain pending. |
+| P0.02 | Server and web typechecks passed; desktop TS, formatting and Biome checks passed. Desktop Bun tests: 14/14. Focused affected web tests: 4/4. CLI installer fixtures passed. Full server suite using Bun 1.4.3: 4,961 passed, 132 skipped, 87 failed. Exact pre-change HEAD worktree: 4,956 passed, 132 skipped, 92 failed; no current-only failing test names. The baseline includes timing-sensitive failures; do not equate the difference with five fixes. Full renderer test runner stopped at its first failing batch (186 passed, 34 failed, mainly legacy Electron authentication tests); this is not the full web suite result. Initial local runtime suite on macOS produced 240 passed, 21 failed, 5 skipped, including GNU/Linux-only shell behavior and removed release-workflow references; the updated release-wiring subset passed 15/15. Full lint was interrupted by the macOS memory guard; native Rust Clippy/full Rust tests and Linux runtime/CLI acceptance remain pending. The release gate is still red. |
+| P0.03 | Production Vite entry restricted to index; bundle generation rejects prototype module/HTML leakage. Local web build and ARM64 backend/web Docker builds succeeded, with the web image rebuilt from a tracked-source-only context. Actual Caddy product index, deep link, JS asset, and sole root HTML passed. The first root-context web build hit an unrelated local ignored-file xattr permission error. Codex runtime build now consumes the same-checkout CLI agent archive with checksum verification; the selected Linux runtime image build still needs execution. Targeted release/runtime wiring tests: 15/15. |
+| P0.04 | Standard Ubuntu and macOS ARM64 checks and manual draft release workflow implemented; actionlint 1.7.12 passed. GitHub-hosted execution has not occurred. |
+| P0.05 | Native release build with locked Cargo dependencies succeeded. Bundle resources fully verified; the packaged Node 22.23.5 and OpenAB 0.10.0 binaries launched. A copy outside the checkout launched a fresh-profile welcome screen and showed the application/menu name Ngertiin in actual native computer use. Separate physical Computer/provider acceptance remains P3. |
+| P0.06 | Local developer preview verified: `Ngertiin.app` (macOS ARM64, version 0.2.0, unchanged bundle identifier), ZIP with only the new product app, SHA-256, manifest, and archive extraction/resource comparison. Legacy application-filename replacement and rollback regression passed; retain the original private data directory. Ad-hoc signature, no Developer ID/notarization; Gatekeeper assessment did not pass. This check is confined to the local developer preview and must be repeated on the clean release candidate. |
+| P0.07 | Versioned developer preview archive, manifest and checksums generated locally (release archive contains `Ngertiin.app` plus ZIP resource metadata only); workflow guards manual main-branch beta tags, requires checks and matching image digests before creating a draft release. No push, remote CI, image registry publication or GitHub Release creation performed. |
+
+- Prototype pages remain available through Vite development serving (seven existing preview URLs returned HTTP 200); production output and `Ngertiin.app/Contents/Resources/web` contain only `index.html` as a root HTML entry. The product's nested first-launch intro remains intact. The build rejects gallery/prototype module references, including future gallery-prefixed directories. Development files were not removed.
+- Local artifact: `.dev/release-preview/Ngertiin-0.2.0-darwin-arm64-developer-preview.zip` (about 83 MiB), with `desktop-preview.json` and matching checksum file. This is not a trusted public-download installer.
+- Retained local evidence: `.dev/release-p0/` (build, checks, comparison, packaging and runtime logs). Native/provider, repository-wide checks, selected Linux image build and hosted release publication remain separate gates.
+
+### 2026-12-05 — P0 legacy-test cleanup and full local recheck
+
+Candidate base: `9734a257`, plus the scoped P0 changes. Raw evidence is retained under the ignored `.dev/release-p0/` directory.
+
+| Gate | Observed result |
+| --- | --- |
+| Server tests | Bun 1.4.3, `bun --no-env-file --smol test`: 5,023 passed, 132 skipped, 0 failed (701 files). |
+| Web/retained host tests | Node 24.18.0 and Bun 1.4.3, all batches, 3,472 passed, 4 skipped, 0 failed. Retired Electron-only authentication, hosted-service and IPC tests were removed; retained shared worker and renderer contracts remain tested. The current workspace Box transport replaces obsolete IPC assertions. |
+| Typechecks | Server and web typechecks passed. The renderer production build passed; `index.html` is the sole root HTML entry and prototype/gallery leakage is rejected by the build. |
+| Native desktop | The pinned Rust 1.99.0 native suite passed (31 passed, 2 ignored) and desktop Bun tests passed (14/14). Biome formatting, rustfmt and Clippy passed (warnings from the existing non-null fixture assertions and archive style remain informational). |
+| Runtime | Node 24.18.0 on Linux ARM64 (unprivileged fixture user, jq installed): 271 passed, 4 skipped, 0 failed. This is not the selected Linux AMD64 image build. CLI bootstrap installer fixtures passed. |
+| Lint | The macOS memory guard stopped the full server lint; a Linux check using macOS-installed dependencies could not load the platform-specific resolver. Full clean-checkout lint and runtime/CLI image validation are enforced by the hosted workflow, not treated as passed on this basis. |
+| Packaging | The production renderer rebuilt successfully. Previous developer-preview archive checksum and native launch evidence remain valid for that local artifact only; the final candidate needs a fresh build and archive on the release runner. |
+
+Legacy source guards were updated to the current product contract: native semantic form controls have a visible keyboard-focus fallback, and partial locale catalogs use the existing English fallback while preserving authored translations and interpolation placeholders. Complete localization is not claimed. No test is removed solely to hide an active runtime, authentication, access-control or conversation failure.
+
+The owner authorized pushing a scoped candidate to GitHub for CI and creating a draft release only after the required checks are green. The gallery icon exploration remains outside the candidate. P0 acceptance stays open until the hosted checks, selected runtime image and verified developer-preview draft artifacts are complete.

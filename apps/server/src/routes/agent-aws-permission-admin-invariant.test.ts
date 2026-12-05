@@ -1,7 +1,4 @@
-// The invariant this whole feature is built around: widening what an agent may
-// DRAFT must not widen what an agent may HOLD. A managed-principal registration
-// and a permissions-boundary allowlist are authorization records, not
-// identities — neither may ever appear in the credential selection.
+// Retained AWS binding records must not become selectable agent credentials.
 import { describe, expect, test } from 'bun:test'
 import { ObjectId } from 'mongodb'
 
@@ -53,13 +50,11 @@ useDb({
 
 const { getAgentCredentialOptions } = await import('./agent/credential-options')
 
-describe('permission-admin stays out of the agent credential surface', () => {
-  test('a permission-admin role is never offered as a credential', async () => {
+describe('retired AWS bindings stay out of the agent credential surface', () => {
+  test('neither operator nor permission-admin roles are offered as credentials', async () => {
     const options = await getAgentCredentialOptions(TEAM.toHexString(), 'u1')
 
-    expect(options.awsRoles.map((r) => r.roleArn)).toEqual([
-      `arn:aws:iam::${ACCOUNT}:role/ngertiin-operator`,
-    ])
+    expect(options.awsRoles).toEqual([])
   })
 
   test('a registered managed principal is never offered as a credential', async () => {

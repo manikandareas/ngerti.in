@@ -33,10 +33,10 @@ export type TriggerConfig = Partial<Pick<AgentTrigger, (typeof TRIGGER_CONFIG)[n
  * agent (`agentSessionId`) or a script (`client` names the app when it said).
  * The rest are Ngertiin's own: undoing a write the scheduler could not follow
  * (`rollback`), and pausing a Trigger that expired, lost the right to run or
- * kept failing.
+ * kept failing, or completing a Routine at its configured limit or condition.
  */
 export type TriggerChangeVia =
-  'request' | 'bot_import' | 'rollback' | 'expiry' | 'authorization' | 'failed_runs'
+  'request' | 'bot_import' | 'rollback' | 'expiry' | 'authorization' | 'failed_runs' | 'routine_complete'
 
 export type TriggerChangeBy = {
   /** A user id, or `system`. */

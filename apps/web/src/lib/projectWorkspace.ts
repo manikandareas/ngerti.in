@@ -1,5 +1,5 @@
-import { workspaceBindingKey } from '../api/workspace-binding'
-import type { WorkspaceBinding } from '../api/workspace-binding'
+import { workspaceBindingKey } from '../api/workspace-binding.ts'
+import type { WorkspaceBinding } from '../api/workspace-binding.ts'
 export { workspaceBindingKey }
 export type { WorkspaceBinding }
 import { request, withQuery } from '../workspace-request.ts'

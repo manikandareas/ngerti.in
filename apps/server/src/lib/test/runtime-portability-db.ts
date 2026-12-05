@@ -138,6 +138,10 @@ export function portabilityDb() {
       // Rows come back in insertion order; the fixtures insert them in the order wanted.
       const cursor = {
         toArray: async () => docs(),
+        batchSize: () => cursor,
+        async *[Symbol.asyncIterator]() {
+          yield* docs()
+        },
         project: () => cursor,
         sort: () => cursor,
         limit: (count: number) => {

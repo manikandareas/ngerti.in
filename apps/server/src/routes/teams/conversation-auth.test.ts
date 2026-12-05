@@ -1,16 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  appendAliyunAccountLines,
-  appendTencentAccountLines,
-  appendVolcengineAccountLines,
-} from '@/routes/agent/credential-prompt-sections'
-
-import {
-  conversationCanonicalTeamApiPathAllowed,
-  conversationTeamApiPathAllowed,
-  conversationTeamApiRoute,
-} from './conversation-auth'
+import { conversationTeamApiRoute } from './conversation-auth'
 import {
   assertConnectorSelectionAllowed,
   connectorSelectionAllows,
@@ -21,48 +11,48 @@ import { conversationDenialMessage } from './conversation-denial'
 import type { ConnectorSelection, ScopedConnectorBinding } from './conversation-connector-scope'
 
 describe('conversation team API capabilities', () => {
-  test('accepts the ordinary provider paths backed by selected-credential handlers', () => {
-    expect(conversationTeamApiPathAllowed('GET', '/zeabur-providers/user-1/projects')).toBe(true)
-    expect(
-      conversationTeamApiPathAllowed(
-        'GET',
-        '/aws-accounts/123456789012/clusters/prod/exec-credential',
-      ),
-    ).toBe(true)
-    expect(
-      conversationTeamApiPathAllowed('PATCH', '/uptime-kuma-instances/instance-1/monitors/42'),
-    ).toBe(true)
+  test('denies retired provider paths and unrelated team APIs by default', () => {
+    for (const [method, path] of [
+      ['GET', '/zeabur-providers/user-1/projects'],
+      ['GET', '/aws-accounts/123456789012/clusters/prod/exec-credential'],
+      ['PATCH', '/uptime-kuma-instances/instance-1/monitors/42'],
+      ['GET', '/billing'],
+      ['DELETE', '/zeabur-providers/user-1'],
+      ['POST', '/aws-accounts/123456789012/credentials'],
+      ['POST', '/mcp'],
+    ] as const) {
+      expect(conversationTeamApiRoute(method, path), `${method} ${path}`).toBeNull()
+    }
   })
 
-  test('denies unrelated team APIs and unsupported methods by default', () => {
-    expect(conversationTeamApiPathAllowed('GET', '/billing')).toBe(false)
-    expect(conversationTeamApiPathAllowed('DELETE', '/zeabur-providers/user-1')).toBe(false)
-    expect(conversationTeamApiPathAllowed('POST', '/aws-accounts/123456789012/credentials')).toBe(
-      false,
-    )
-    expect(conversationTeamApiPathAllowed('POST', '/mcp')).toBe(false)
+  test('routes supported domain and connector operations through canonical team handlers', () => {
+    for (const [method, path] of [
+      ['GET', '/members'],
+      ['GET', '/connectors'],
+      ['POST', '/composio/execute'],
+      ['POST', '/agent-triggers'],
+      ['POST', '/knowledge/search'],
+      ['GET', '/personal-credentials/gmail/token'],
+      ['PATCH', '/instructions/instruction-1'],
+    ] as const) {
+      expect(conversationTeamApiRoute(method, path), `${method} ${path}`).toBe('canonical')
+    }
   })
 
-  test('routes domain APIs through their canonical team handlers', () => {
-    expect(conversationCanonicalTeamApiPathAllowed('GET', '/dashboards/dash-1')).toBe(true)
-    expect(conversationCanonicalTeamApiPathAllowed('GET', '/cost-dashboards/dash-1')).toBe(true)
-    expect(conversationCanonicalTeamApiPathAllowed('PUT', '/architecture-diagrams/diagram-1')).toBe(
-      true,
-    )
-    expect(conversationCanonicalTeamApiPathAllowed('GET', '/designs')).toBe(true)
-    expect(conversationCanonicalTeamApiPathAllowed('POST', '/designs/design-1/ops')).toBe(true)
-    expect(conversationCanonicalTeamApiPathAllowed('PUT', '/designs/design-1')).toBe(true)
-    expect(conversationCanonicalTeamApiPathAllowed('POST', '/agent-triggers')).toBe(true)
-    expect(conversationCanonicalTeamApiPathAllowed('POST', '/knowledge/search')).toBe(true)
-    expect(
-      conversationCanonicalTeamApiPathAllowed('GET', '/personal-credentials/gmail/token'),
-    ).toBe(true)
-    expect(conversationCanonicalTeamApiPathAllowed('PATCH', '/instructions/instruction-1')).toBe(
-      true,
-    )
+  test('denies retired domain APIs', () => {
+    for (const [method, path] of [
+      ['GET', '/dashboards/dash-1'],
+      ['GET', '/cost-dashboards/dash-1'],
+      ['PUT', '/architecture-diagrams/diagram-1'],
+      ['GET', '/designs'],
+      ['POST', '/designs/design-1/ops'],
+      ['PUT', '/designs/design-1'],
+    ] as const) {
+      expect(conversationTeamApiRoute(method, path), `${method} ${path}`).toBeNull()
+    }
   })
 
-  test('allows every connector inventory family to be discovered', () => {
+  test('allows generic connector discovery but denies retired connector inventories', () => {
     const connectorCollections = [
       'aws-accounts',
       'gcp-projects',
@@ -95,15 +85,13 @@ describe('conversation team API capabilities', () => {
       'lark-installations',
     ]
 
-    expect(conversationCanonicalTeamApiPathAllowed('GET', '/connectors')).toBe(true)
+    expect(conversationTeamApiRoute('GET', '/connectors')).toBe('canonical')
     for (const collection of connectorCollections) {
-      expect(conversationCanonicalTeamApiPathAllowed('GET', `/${collection}`), collection).toBe(
-        true,
-      )
+      expect(conversationTeamApiRoute('GET', `/${collection}`), collection).toBeNull()
     }
   })
 
-  test('allows the runtime endpoints used by native connector skills', () => {
+  test('denies retired native connector runtime endpoints', () => {
     const paths = [
       '/github-installations/123456/token',
       '/github-installations/123456/repositories',
@@ -117,17 +105,14 @@ describe('conversation team API capabilities', () => {
     ]
 
     for (const path of paths) {
-      expect(conversationCanonicalTeamApiPathAllowed('GET', path), path).toBe(true)
+      expect(conversationTeamApiRoute('GET', path), path).toBeNull()
     }
     expect(
-      conversationCanonicalTeamApiPathAllowed(
-        'POST',
-        '/grafana-instances/grafana-1/proxy/api/ds/query',
-      ),
-    ).toBe(true)
+      conversationTeamApiRoute('POST', '/grafana-instances/grafana-1/proxy/api/ds/query'),
+    ).toBeNull()
   })
 
-  test('allows the read-only cloud instance and cluster lists', () => {
+  test('denies retired read-only cloud instance and cluster lists', () => {
     const paths = [
       '/tencent-accounts/tencent-1/clusters',
       '/tencent-accounts/tencent-1/cvm-instances',
@@ -139,7 +124,7 @@ describe('conversation team API capabilities', () => {
     ]
 
     for (const path of paths) {
-      expect(conversationTeamApiRoute('GET', path), path).toBe('canonical')
+      expect(conversationTeamApiRoute('GET', path), path).toBeNull()
     }
   })
 
@@ -161,17 +146,13 @@ describe('conversation team API capabilities', () => {
     }
   })
 
-  test('leaves every other connector rule as it was', () => {
+  test('denies retired connector data APIs', () => {
     for (const path of [
       '/gitlab-bindings/gitlab-1/projects',
       '/sonarqube-integrations/sonar-1/issues',
       '/upstash-accounts/upstash-1/databases',
       '/vanta-integrations/vanta-1/tests',
       '/secureframe-integrations/secureframe-1/tests',
-    ]) {
-      expect(conversationTeamApiRoute('GET', path), path).toBe('canonical')
-    }
-    for (const path of [
       '/sentry-accounts/sentry-1/issues',
       '/asana-accounts/asana-1/workspaces',
       '/linear-workspaces/linear-1/teams',
@@ -180,48 +161,7 @@ describe('conversation team API capabilities', () => {
     }
   })
 
-  // The boundary has to match what the agent is told: an endpoint the prompt
-  // advertises and the allow-list denies reads to the model as a permission
-  // the user withheld. These lines are the ones built for these providers.
-  test('allows every endpoint the prompt advertises for Tencent, Aliyun and Volcengine', () => {
-    const teamId = 'team-1'
-    const lines: string[] = []
-
-    appendTencentAccountLines(
-      lines,
-      [{ accountId: 'tencent-1', label: 'Tencent', roleArn: 'arn:aws:iam::1:role/r' }],
-      teamId,
-    )
-    appendAliyunAccountLines(
-      lines,
-      [{ accountId: 'aliyun-1', label: 'Aliyun', roleArn: 'acs:ram::1:role/r' }],
-      teamId,
-    )
-    appendVolcengineAccountLines(
-      lines,
-      [{ accountId: 'volcengine-1', label: 'Volcengine', roleTrn: 'trn:iam::1:role/r' }],
-      teamId,
-    )
-
-    const endpoints = lines
-      .flatMap((line) => [...line.matchAll(/\b\w*[Ee]ndpoint="([^"]+)"/gu)])
-      .map((match) => match[1]!)
-
-    // Seven today; a new one belongs in the allow-list in the same change.
-    expect(endpoints).toHaveLength(7)
-    expect(new Set(endpoints.map((endpoint) => endpoint.split('/')[3]))).toEqual(
-      new Set(['tencent-accounts', 'aliyun-accounts', 'volcengine-accounts']),
-    )
-    for (const endpoint of endpoints) {
-      expect(endpoint.startsWith(`/teams/${teamId}/`), endpoint).toBe(true)
-      expect(
-        conversationTeamApiRoute('GET', endpoint.slice(`/teams/${teamId}`.length)),
-        endpoint,
-      ).toBe('canonical')
-    }
-  })
-
-  test('keeps selected credential routes on the conversation-isolated handlers', () => {
+  test('denies retired credential vending routes', () => {
     const selectedCredentialPaths = [
       '/aws-accounts/123456789012/credentials',
       '/gcp-projects/project-1/credentials',
@@ -243,7 +183,7 @@ describe('conversation team API capabilities', () => {
     ]
 
     for (const path of selectedCredentialPaths) {
-      expect(conversationTeamApiRoute('GET', path), path).toBe('session')
+      expect(conversationTeamApiRoute('GET', path), path).toBeNull()
     }
     for (const path of [
       '/github-installations/123456/token',
@@ -251,45 +191,28 @@ describe('conversation team API capabilities', () => {
       '/notion-integrations/notion-1/credentials',
       '/upstash-accounts/upstash-1/credentials',
     ]) {
-      expect(conversationTeamApiRoute('GET', path), path).toBe('canonical')
+      expect(conversationTeamApiRoute('GET', path), path).toBeNull()
     }
   })
 
   test('keeps connector binding management denied', () => {
-    expect(conversationCanonicalTeamApiPathAllowed('POST', '/github-installations')).toBe(false)
-    expect(conversationCanonicalTeamApiPathAllowed('DELETE', '/gitlab-bindings/binding-1')).toBe(
-      false,
-    )
-    expect(conversationCanonicalTeamApiPathAllowed('POST', '/grafana-instances')).toBe(false)
-    expect(conversationCanonicalTeamApiPathAllowed('DELETE', '/notion-integrations/notion-1')).toBe(
-      false,
-    )
+    expect(conversationTeamApiRoute('POST', '/github-installations')).toBeNull()
+    expect(conversationTeamApiRoute('DELETE', '/gitlab-bindings/binding-1')).toBeNull()
+    expect(conversationTeamApiRoute('POST', '/grafana-instances')).toBeNull()
+    expect(conversationTeamApiRoute('DELETE', '/notion-integrations/notion-1')).toBeNull()
   })
 
-  test('keeps the conversation database surface read-only and bounded', () => {
-    expect(conversationCanonicalTeamApiPathAllowed('GET', '/database-connections')).toBe(true)
-    expect(
-      conversationCanonicalTeamApiPathAllowed(
-        'POST',
-        '/database-connections/connection-1/query/mongodb',
-      ),
-    ).toBe(true)
-    expect(conversationCanonicalTeamApiPathAllowed('POST', '/database-connections')).toBe(false)
-    expect(
-      conversationCanonicalTeamApiPathAllowed(
-        'GET',
-        '/database-connections/connection-1/monitoring',
-      ),
-    ).toBe(false)
-    expect(
-      conversationCanonicalTeamApiPathAllowed(
-        'GET',
-        '/database-connections/connection-1/query/audit',
-      ),
-    ).toBe(false)
-    expect(
-      conversationCanonicalTeamApiPathAllowed('POST', '/database-connections/connection-1/changes'),
-    ).toBe(false)
+  test('denies retired database APIs, including read-only queries', () => {
+    for (const [method, path] of [
+      ['GET', '/database-connections'],
+      ['POST', '/database-connections/connection-1/query/mongodb'],
+      ['POST', '/database-connections'],
+      ['GET', '/database-connections/connection-1/monitoring'],
+      ['GET', '/database-connections/connection-1/query/audit'],
+      ['POST', '/database-connections/connection-1/changes'],
+    ] as const) {
+      expect(conversationTeamApiRoute(method, path), `${method} ${path}`).toBeNull()
+    }
   })
 })
 
@@ -381,20 +304,22 @@ describe('conversation connector selection scope', () => {
 })
 
 describe('conversation denial message', () => {
-  test('denies cloud binding management and points at the human surface', () => {
+  test('explains that retired connector management is unavailable', () => {
     expect(conversationTeamApiRoute('POST', '/gcp-projects')).toBeNull()
     const message = conversationDenialMessage('POST', '/gcp-projects')
 
     expect(message).toContain('POST on /gcp-projects')
-    expect(message).toContain('gcp-projects binding is deliberately reserved for a person')
-    expect(message).toContain('Settings -> Integrations')
+    expect(message).toContain('legacy connector API is no longer available')
+    expect(message).not.toContain('Settings -> Integrations')
   })
 
-  test('sends a denied connector read to the connector skill, not to a rebind', () => {
+  test('points denied legacy connector reads at selected app connections', () => {
     const message = conversationDenialMessage('GET', '/aws-accounts/123456789012/servers')
 
     expect(message).toContain('GET on /aws-accounts')
-    expect(message).toContain('do not send the user off to rebind')
+    expect(message).toContain('connector_list')
+    expect(message).toContain('connector_search_tools')
+    expect(message).not.toContain("connector's own skill")
     expect(message).not.toContain('Settings -> Integrations')
   })
 

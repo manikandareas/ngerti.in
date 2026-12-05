@@ -55,8 +55,10 @@ describe('a limited token on the /teams mount', () => {
       'This token is limited to credentials',
     )
     expect(await get('/teams/team-1/members')).toContain('This token is limited to credentials')
-    // A connector binding outside the limit fails the selection check.
-    expect(await get('/teams/team-1/github-installations/gh-1')).toMatch(/^403 /u)
+    // Retired connector routes are denied independently of the token's limit.
+    expect(await get('/teams/team-1/github-installations/gh-1')).toMatch(
+      /^403 .*conversation_api_forbidden/u,
+    )
   })
 
   test('an unlimited token still reaches the canonical routes', async () => {
@@ -71,8 +73,8 @@ const cloudReads = [
   '/teams/team-1/volcengine-accounts/volcengine-1/ecs-instances',
 ]
 
-describe('cloud instance reads on the /teams mount', () => {
-  test('refuses an account the conversation did not select', async () => {
+describe('retired cloud instance reads on the /teams mount', () => {
+  test('refuses retired routes without a stored selection', async () => {
     install({
       getAgentCredentialAccess: async () => ({
         tencentAccountIds: [],
@@ -82,11 +84,11 @@ describe('cloud instance reads on the /teams mount', () => {
     })
 
     for (const path of cloudReads) {
-      expect(await get(path), path).toContain('conversation_api_forbidden')
+      expect(await get(path), path).toMatch(/^403 .*conversation_api_forbidden/u)
     }
   })
 
-  test('reaches the account the conversation selected', async () => {
+  test('refuses retired routes even when the conversation selected the account', async () => {
     install({
       getAgentCredentialAccess: async () => ({
         tencentAccountIds: ['tencent-1'],
@@ -96,7 +98,7 @@ describe('cloud instance reads on the /teams mount', () => {
     })
 
     for (const path of cloudReads) {
-      expect(await get(path, false), path).toBe('200 reached')
+      expect(await get(path, false), path).toMatch(/^403 .*conversation_api_forbidden/u)
     }
   })
 })

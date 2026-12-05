@@ -21,10 +21,11 @@ export async function testProductRenderer(root: string) {
   if (!files.size) throw new Error("No adopted renderer or local runtime tests were found.");
   const node = Bun.which("node");
   if (nodeTests.length && !node) throw new Error("Node.js is required for the upstream renderer tests.");
+  let failedBatches = 0;
   const run = async (args: string[]) => {
     const child = Bun.spawn(args, { cwd, stdout: "inherit", stderr: "inherit", stdin: "ignore" });
     const code = await child.exited;
-    if (code) throw new Error(`Product renderer tests failed (${code}).`);
+    if (code) failedBatches++;
   };
   // Upstream Node tests depend on Node's test-module mocking and timers. One
   // worker at a time keeps the validation from overwhelming a small Mac.
@@ -33,6 +34,7 @@ export async function testProductRenderer(root: string) {
   }
   // Bun/TSX tests often replace window or document; isolate their globals.
   for (const path of bunTests) await run([process.execPath, "--smol", "test", path]);
+  if (failedBatches) throw new Error(`Product renderer tests failed in ${failedBatches} batch(es).`);
 }
 
 if (import.meta.main) await testProductRenderer(join(import.meta.dir, ".."));

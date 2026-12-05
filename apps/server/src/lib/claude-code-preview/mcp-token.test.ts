@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { config } from '@/config'
+
 import { mintRuntimeSkillsToken } from './runtime-skills-token'
 import {
   mintPreviewMcpToken,
@@ -23,7 +25,7 @@ describe('preview MCP token', () => {
       own: 'user-1',
       sid: 'conv-1',
       tid: 'team-1',
-      ori: 'http://127.0.0.1:8332',
+      ori: config.auth.publicBaseUrl.replace(/\/$/u, ''),
     })
     // Never the general session-token shape — only conversation-aware
     // middleware may accept it.

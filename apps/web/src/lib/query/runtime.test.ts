@@ -77,6 +77,7 @@ test('re-reads usage once when an agent or its first reading arrives after launc
     assert.equal(count('quotas'), 3)
   } finally {
     stop()
+    client.clear()
   }
 })
 
@@ -94,9 +95,13 @@ test('a change to the agents reads every shown team’s agents, usage and status
     }),
   ]
 
-  await settle()
-  reads.length = 0
-  await refreshRuntimeLists(client)
-  assert.deepEqual(reads.sort(), ['instances:t1', 'quotas:t2', 'status'])
-  for (const stop of stops) stop()
+  try {
+    await settle()
+    reads.length = 0
+    await refreshRuntimeLists(client)
+    assert.deepEqual(reads.sort(), ['instances:t1', 'quotas:t2', 'status'])
+  } finally {
+    for (const stop of stops) stop()
+    client.clear()
+  }
 })

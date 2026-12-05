@@ -1,0 +1,158 @@
+name: Build release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "New developer-preview tag (for example v0.2.0-beta.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate candidate
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          version=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
+          [[ "$RELEASE_TAG" == "v$version-beta."* && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "The release already exists"; exit 1
+          fi
+          if git ls-remote --exit-code --refs origin "refs/tags/$RELEASE_TAG" >/dev/null; then
+            echo "The tag already exists"; exit 1
+          else
+            test "$?" -eq 2
+          fi
+
+  checks:
+    needs: validate
+    uses: ./.github/workflows/checks.yml
+
+  desktop:
+    needs: checks
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/web/package.json
+      - run: rustup toolchain install 1.99.0 --profile minimal
+      - run: rustup default 1.99.0
+      - run: bun install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/web
+      - run: bun run package:desktop && bun run archive:desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-preview
+          path: .dev/release-preview/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  images:
+    needs: [checks, desktop]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        component: [backend, web, runtime-codex]
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: matrix.component == 'runtime-codex'
+        with:
+          node-version: 24.18.0
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.component == 'runtime-codex'
+        with:
+          bun-version-file: .bun-version
+      - uses: pnpm/action-setup@v4
+        if: matrix.component == 'runtime-codex'
+        with:
+          package_json_file: apps/web/package.json
+      - if: matrix.component == 'runtime-codex'
+        run: pnpm install --frozen-lockfile
+        working-directory: apps/web
+      - if: matrix.component == 'runtime-codex'
+        run: rustup toolchain install 1.94.0 --profile minimal
+      - name: Build image
+        env:
+          COMPONENT: ${{ matrix.component }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/$COMPONENT:$RELEASE_TAG"
+          case "$COMPONENT" in
+            backend) docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -f apps/server/Dockerfile -t "$image" . ;;
+            web) docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -f deploy/compose/Web.Dockerfile -t "$image" . ;;
+            runtime-codex) RUSTUP_TOOLCHAIN=1.94.0 sh scripts/build-runtime-image.sh "$image" ;;
+          esac
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Push versioned image and record immutable digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          digest=$(docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}')
+          jq -n --arg component "$COMPONENT" --arg image "$digest" --arg commit "$GITHUB_SHA" \
+            '{component: $component, image: $image, commit: $commit}' > "image-$COMPONENT.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.component }}
+          path: image-${{ matrix.component }}.json
+          if-no-files-found: error
+          retention-days: 1
+
+  draft:
+    needs: [desktop, images]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          cd release
+          sha256sum -c Ngertiin-*-developer-preview.zip.sha256
+          jq -e --arg commit "$GITHUB_SHA" '.commit == $commit and .dirty == false' desktop-preview.json
+          jq -es --arg commit "$GITHUB_SHA" 'length == 3 and all(.[]; .commit == $commit and (.image | contains("@sha256:")))' image-*.json
+          jq -s --arg version "$RELEASE_TAG" --arg commit "$GITHUB_SHA" \
+            '{version: $version, commit: $commit, images: .[1:], desktop: .[0]}' \
+            desktop-preview.json image-*.json > release-manifest.json
+          cat > release-notes.md <<'NOTES'
+          Developer preview for macOS Apple Silicon. The application is not Developer ID signed or notarized and is not a trusted public Mac installer. Source-build and deployment acceptance are separate release gates.
+          NOTES
+          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft --prerelease \
+            --title "Ngertiin $RELEASE_TAG" --notes-file release-notes.md \
+            Ngertiin-*-developer-preview.zip Ngertiin-*-developer-preview.zip.sha256 release-manifest.json

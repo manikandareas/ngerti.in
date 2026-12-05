@@ -396,12 +396,19 @@ async fn workspace_runtime_socket_stays_open_until_the_session_changes() {
         ))
         .header("origin", &gateway.origin)
         .header("x-ngertiin-client", "workspace")
-        .header("cookie", "ngertiin_session=fixture; unrelated=private; ngertiin_account_second=second")
+        .header(
+            "cookie",
+            "ngertiin_session=fixture; unrelated=private; ngertiin_account_second=second",
+        )
         .send()
         .await
         .unwrap();
     assert_eq!(
-        switched.headers().get_all(axum::http::header::SET_COOKIE).iter().count(),
+        switched
+            .headers()
+            .get_all(axum::http::header::SET_COOKIE)
+            .iter()
+            .count(),
         2
     );
     assert_eq!(switched.json::<String>().await.unwrap(), "switched");

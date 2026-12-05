@@ -159,7 +159,10 @@ export async function settleRoutine(
     if (!trigger?.heartbeatRun) return
     if (trigger.triggerType !== 'loop' || !trigger.loopSchedule) {
       await triggers.updateOne(binding, {
-        $set: settled,
+        $set: {
+          heartbeatOutcome: outcome,
+          ...(outcome !== 'failed' ? { lastRunAt: settledAt } : {}),
+        },
         $unset: { heartbeatRun: '' },
         ...(outcome !== 'failed' ? { $inc: { heartbeatCount: 1 } } : {}),
       })
@@ -200,24 +203,33 @@ export async function settleRoutine(
       settledAt,
     })
     if (!current && trigger.loopProgress?.reason) progress.reason = trigger.loopProgress.reason
-    const applied = await triggers.updateOne(
-      { ...binding, ...triggerConfigRevisionFilter(revision) },
+    const applied = await writeTrigger(
       {
-        $set: {
-          ...settled,
-          ...(current ? { heartbeatNextAt: nextAt } : {}),
-          loopProgress: progress,
-          ...(current && pacing ? { loopPacing: pacing } : {}),
-          ...(progress.reason ? { enabled: false } : {}),
-        },
-        $unset: { heartbeatRun: '', ...(progress.reason ? { heartbeatRequested: '' } : {}) },
-        $inc: {
-          ...(outcome !== 'failed' ? { heartbeatCount: 1 } : {}),
-          ...(progress.reason ? { configRevision: 1 } : {}),
-        },
+        before: trigger,
+        after: progress.reason ? { ...trigger, enabled: false } : trigger,
+        by: { actorId: 'system', via: 'routine_complete' },
+        reason: progress.reason,
       },
+      async (session) => (await triggers.updateOne(
+        { ...binding, ...triggerConfigRevisionFilter(revision) },
+        {
+          $set: {
+            ...settled,
+            ...(current ? { heartbeatNextAt: nextAt } : {}),
+            loopProgress: progress,
+            ...(current && pacing ? { loopPacing: pacing } : {}),
+            ...(progress.reason ? { enabled: false } : {}),
+          },
+          $unset: { heartbeatRun: '', ...(progress.reason ? { heartbeatRequested: '' } : {}) },
+          $inc: {
+            ...(outcome !== 'failed' ? { heartbeatCount: 1 } : {}),
+            ...(progress.reason ? { configRevision: 1 } : {}),
+          },
+        },
+        { session },
+      )).matchedCount > 0,
     )
-    if (applied.matchedCount) return
+    if (applied) return
   }
 }
 

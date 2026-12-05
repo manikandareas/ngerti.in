@@ -219,8 +219,8 @@ test('only an exact delivery-paused prefix can receive the recovered final suffi
     { type: 'turn-interrupted', id: 'stream:delivery-paused' },
   ]
   expect(recoveredDeliveryParts(parts, 'stream', 'Working.\nDone.')).toEqual([
-    parts[0],
-    parts[1],
+    parts[0]!,
+    parts[1]!,
     { type: 'text', text: 'Done.' },
   ])
   expect(recoveredDeliveryParts(parts, 'stream', 'Different answer')).toBeUndefined()

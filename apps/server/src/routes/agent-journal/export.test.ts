@@ -76,7 +76,7 @@ useDb({
       if (name === JOURNAL_COLLECTION)
         return {
           aggregate: (stages: { $match?: unknown; $group?: { maxSeq?: unknown } }[]) =>
-            cursor(
+            cursor<{ _id: string; maxSeq?: number }>(
               stages[1]?.$group?.maxSeq
                 ? [{ _id: 'shared', maxSeq: journalDocs.length }]
                 : rooms.map(({ sessionId }) => ({ _id: sessionId })),

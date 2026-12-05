@@ -1,7 +1,7 @@
-import { isPageVisible, subscribePageVisibility } from './lib/pixel-avatar/page-visibility'
-import { createWorkspaceNotificationCenter } from './workspace-notification-center'
-import { workspaceDesktopBridge } from './workspace-oauth'
-import { workspaceDocumentSignal } from './workspace-request'
+import { isPageVisible, subscribePageVisibility } from './lib/pixel-avatar/page-visibility.ts'
+import { createWorkspaceNotificationCenter } from './workspace-notification-center.ts'
+import { workspaceDesktopBridge } from './workspace-oauth.ts'
+import { workspaceDocumentSignal } from './workspace-request.ts'
 
 import type { AgentFocusSessionPayload } from './api/app-types'
 

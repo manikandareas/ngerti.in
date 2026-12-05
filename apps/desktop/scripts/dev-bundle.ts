@@ -1,7 +1,12 @@
 import { cp, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { bundleState } from "../../web/local-runtime/bundle-stamp.mjs";
-import { buildLocalRuntimeHostScripts, localRuntimeStage, prepareLocalRuntime, verifyLocalRuntime } from "./local-runtime";
+import {
+  buildLocalRuntimeHostScripts,
+  localRuntimeStage,
+  prepareLocalRuntime,
+  verifyLocalRuntime,
+} from "./local-runtime";
 import { desktop, native, run } from "./toolchain";
 
 /** Give the debug client its own macOS application identity without bundling a server. */
@@ -18,8 +23,12 @@ export async function developmentLaunchTarget() {
   await rename(temporary, target);
   await cp(join(desktop, "dist/app.icns"), join(contents, "Resources/app.icns"));
   const runtime = join(contents, "Resources/local-runtime");
-  const stageValid = bundleState(localRuntimeStage) === "ready" &&
-    await verifyLocalRuntime(localRuntimeStage).then(() => true, () => false);
+  const stageValid =
+    bundleState(localRuntimeStage) === "ready" &&
+    (await verifyLocalRuntime(localRuntimeStage).then(
+      () => true,
+      () => false,
+    ));
   if (!stageValid) await prepareLocalRuntime();
   const temporaryRuntime = `${runtime}.${crypto.randomUUID()}`;
   try {

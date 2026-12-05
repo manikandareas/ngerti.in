@@ -1,4 +1,4 @@
-import { workspaceDesktopBridge } from './workspace-oauth'
+import { workspaceDesktopBridge } from './workspace-oauth.ts'
 
 async function setup<T>(action: string, teamId?: string, input?: Record<string, unknown>): Promise<T> {
   const bridge = workspaceDesktopBridge()?.localSetup

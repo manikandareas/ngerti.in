@@ -6,7 +6,7 @@ import { localRuntimeStage, verifyLocalRuntime } from "./local-runtime";
 import { isWorkspaceRenderer } from "./renderer-identity";
 import { native, root } from "./toolchain";
 
-async function fingerprint(path: string) {
+export async function fingerprint(path: string) {
   const hash = createHash("sha256");
   const file = await open(path, "r");
   const buffer = Buffer.allocUnsafe(64 * 1024);
@@ -25,13 +25,23 @@ async function fingerprint(path: string) {
 async function sameFile(original: string, copy: string, checkMode = false) {
   const expected = await lstat(original);
   const bundled = await lstat(copy).catch(() => null);
-  return Boolean(expected.isFile() && bundled?.isFile() && expected.size === bundled.size &&
-    (!checkMode || (expected.mode & 0o111) === (bundled.mode & 0o111)) &&
-    await fingerprint(original) === await fingerprint(copy));
+  return Boolean(
+    expected.isFile() &&
+      bundled?.isFile() &&
+      expected.size === bundled.size &&
+      (!checkMode || (expected.mode & 0o111) === (bundled.mode & 0o111)) &&
+      (await fingerprint(original)) === (await fingerprint(copy)),
+  );
 }
 
 /** Compare all generated assets, not only files linked directly from index.html. */
-async function compareResourceTree(original: string, copy: string, kind: string, prefix = "", checkMode = false) {
+async function compareResourceTree(
+  original: string,
+  copy: string,
+  kind: string,
+  prefix = "",
+  checkMode = false,
+) {
   const expected = await readdir(original, { withFileTypes: true });
   const actual = await readdir(copy, { withFileTypes: true });
   const actualByName = new Map(actual.map((entry) => [entry.name, entry]));
@@ -40,10 +50,22 @@ async function compareResourceTree(original: string, copy: string, kind: string,
     const candidate = actualByName.get(entry.name);
     actualByName.delete(entry.name);
     if (entry.isDirectory() && candidate?.isDirectory()) {
-      await compareResourceTree(join(original, entry.name), join(copy, entry.name), kind, relative, checkMode);
-    } else if (!entry.isFile() || !candidate?.isFile() ||
-      !(await sameFile(join(original, entry.name), join(copy, entry.name), checkMode))) {
-      const asset = kind === "local runtime" && entry.name.endsWith(".node") ? "runtime addon" : `${kind} asset`;
+      await compareResourceTree(
+        join(original, entry.name),
+        join(copy, entry.name),
+        kind,
+        relative,
+        checkMode,
+      );
+    } else if (
+      !entry.isFile() ||
+      !candidate?.isFile() ||
+      !(await sameFile(join(original, entry.name), join(copy, entry.name), checkMode))
+    ) {
+      const asset =
+        kind === "local runtime" && entry.name.endsWith(".node")
+          ? "runtime addon"
+          : `${kind} asset`;
       throw new Error(`The bundled ${asset} differs: ${relative}`);
     }
   }
@@ -59,7 +81,7 @@ export async function verifyPackagedAppCopy(source: string, destination: string)
 }
 
 export async function verifyPackage(
-  bundle = join(native, "target/release/bundle/macos/Ngertiin Tauri.app/Contents"),
+  bundle = join(native, "target/release/bundle/macos/Ngertiin.app/Contents"),
   webDist = join(root, "apps/web/dist-workspace"),
   runtimeDist = localRuntimeStage,
 ) {
@@ -68,6 +90,10 @@ export async function verifyPackage(
     throw new Error("The bundle does not contain the current workspace renderer.");
   if (!isWorkspaceRenderer(await readFile(join(web, "index.html"), "utf8")))
     throw new Error("The bundle does not contain the adopted workspace renderer.");
+  for (const name of await readdir(web)) {
+    if (name.endsWith(".html") && name !== "index.html")
+      throw new Error(`Development-only HTML entry in the desktop package: ${name}`);
+  }
   await compareResourceTree(webDist, web, "renderer");
   const resources = await readdir(join(bundle, "Resources"));
   const binaries = await readdir(join(bundle, "MacOS"));

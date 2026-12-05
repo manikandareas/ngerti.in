@@ -29,10 +29,10 @@ export function createLocalSetupWorkspaceTransport(send: Send): LocalSetupTransp
       signal: AbortSignal.timeout(timeout),
     })
     if (!response.ok) {
-      const failure = await response.json().catch(() => null)
+      const failure = await response.json().catch(() => null) as { error?: { message?: string; code?: string } } | null
       throw buildAtlasError(failure?.error?.message ?? `Workspace request failed (${response.status}).`, failure?.error?.code)
     }
-    return response.status === 204 ? (undefined as T) : response.json()
+    return response.status === 204 ? (undefined as T) : response.json() as Promise<T>
   }
 
   return {

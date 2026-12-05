@@ -33,6 +33,10 @@ useAgentDb({
           messageCount: 1,
           createdAt: new Date(),
           lastActiveAt: new Date(),
+          claudeCodePreview: {
+            openabSessionId: id,
+            runtimeUrl: 'https://runtime.fixture.invalid',
+          },
         }
       : null,
 })
@@ -70,7 +74,7 @@ test('stop_thread stops the turn and drops what agents queued, keeping people', 
 
   expect(cancelled).toEqual([MINE])
   expect(result).toMatchObject({
-    structuredContent: { status: 'stopped', droppedQueuedMessages: 2 },
+    structuredContent: { status: 'stopped', nativeStop: 'requested', droppedQueuedMessages: 2 },
   })
   expect((await listPendingUserMessages('owner', MINE)).map((m) => m.source)).toEqual(['app'])
 })

@@ -238,7 +238,9 @@ test('a face never makes a Task a Bot', async () => {
   const response = await pick('07-ada')
 
   expect(response.status).toBe(400)
-  expect(await response.json()).toEqual({ error: 'Only a Bot has a face to change' })
+  expect(await response.json()).toEqual({
+    error: { code: 'invalid_request', message: 'Only a Bot has a face to change' },
+  })
   expect(saved).toEqual([])
 })
 
@@ -435,7 +437,7 @@ test('standing instructions use the Bot owner and verified workspace; agent cred
   const savedInstructions = await patch('  Watch releases.  ')
   expect(savedInstructions.status).toBe(200)
   expect(instructionsSaved).toBe('Watch releases.')
-  expect((await savedInstructions.json()).instructions).toBe('Watch releases.')
+  expect(await savedInstructions.json()).toMatchObject({ instructions: 'Watch releases.' })
   expect((await patch('x'.repeat(8001))).status).toBe(400)
   owner = 'another-user'
   expect((await patch('Not my Bot')).status).toBe(404)

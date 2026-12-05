@@ -409,9 +409,9 @@ function PatchDialog({
                     key={index}
                     className={
                       line.startsWith('+') && !line.startsWith('+++')
-                        ? 'text-green-600 dark:text-green-400'
+                        ? 'text-status-success'
                         : line.startsWith('-') && !line.startsWith('---')
-                          ? 'text-red-600 dark:text-red-400'
+                          ? 'text-status-danger'
                           : line.startsWith('@@')
                             ? 'text-tertiary'
                             : undefined

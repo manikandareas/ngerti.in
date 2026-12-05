@@ -20,6 +20,8 @@ export async function buildDesktop(bundle: boolean) {
             JSON.stringify({ bundle: { resources: { [localRuntimeResource]: "local-runtime/" } } }),
           ]
         : ["--no-bundle"]),
+      "--",
+      "--locked",
     ],
     desktop,
   );

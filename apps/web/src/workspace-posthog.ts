@@ -1,5 +1,5 @@
-import { request } from './workspace-request'
-import { cancelWorkspaceTeamOAuth, startWorkspaceTeamOAuth } from './workspace-team-oauth'
+import { request } from './workspace-request.ts'
+import { cancelWorkspaceTeamOAuth, startWorkspaceTeamOAuth } from './workspace-team-oauth.ts'
 
 import type { PosthogIntegration, PosthogProject } from './types/posthog'
 import type { WindowPosthogApi } from './api/window-posthog'

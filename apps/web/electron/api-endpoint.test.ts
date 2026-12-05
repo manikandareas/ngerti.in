@@ -10,7 +10,7 @@ process.env.NGERTIIN_CLI_CONFIG = path.join(dir, 'cli.dev.test.yaml')
 process.env.NGERTIIN_API_URL = 'http://127.0.0.1:3718'
 delete process.env.ATLAS_API_URL
 
-const { apiUrl, setApiUrl, deviceRegistrationAllowed } = await import('./api-endpoint.ts')
+const { apiUrl, setApiUrl, deviceRegistrationAllowed, managedServiceAvailable } = await import('./api-endpoint.ts')
 const { authSession } = await import('./auth-session.ts')
 
 test('resetting the endpoint returns to the launch-time one, not a hosted service', () => {
@@ -21,20 +21,12 @@ test('resetting the endpoint returns to the launch-time one, not a hosted servic
   assert.equal(fs.existsSync(path.join(dir, 'cli.dev.test.api-url')), false)
 })
 
-test('dev devices stay off Cloud, including normalized hostnames and alternate ports', () => {
-  for (const url of [
-    'http://127.0.0.1:8332',
-    'http://127.0.0.1:8332/',
-    'https://localhost.:443/path',
-    'http://127.0.0.1:8332:8080',
-  ]) {
-    setApiUrl(url)
-    assert.equal(deviceRegistrationAllowed(true), false, url)
-    assert.equal(deviceRegistrationAllowed(false), true, 'installed Desktop still registers')
-  }
-  for (const url of ['http://127.0.0.1:3718', 'http://localhost:3718', 'https://dev.example.com']) {
+test('development and installed devices can register with the selected self-hosted backend', () => {
+  for (const url of ['http://127.0.0.1:8332', 'http://localhost:3718', 'https://dev.example.com']) {
     setApiUrl(url)
     assert.equal(deviceRegistrationAllowed(true), true, url)
+    assert.equal(deviceRegistrationAllowed(false), true, url)
+    assert.equal(managedServiceAvailable(), false)
   }
   setApiUrl(null)
   assert.equal(deviceRegistrationAllowed(true), true)
@@ -42,15 +34,18 @@ test('dev devices stay off Cloud, including normalized hostnames and alternate p
 
 test('endpoint changes notify runtime listeners after the new endpoint takes effect', () => {
   setApiUrl(null)
-  const allowed: boolean[] = []
-  const unsubscribe = authSession.subscribe(() => allowed.push(deviceRegistrationAllowed(true)))
+  const endpoints: string[] = []
+  const unsubscribe = authSession.subscribe((next) => {
+    assert.equal(apiUrl(), next.api)
+    endpoints.push(next.api)
+  })
 
   setApiUrl('http://127.0.0.1:8332')
   setApiUrl('http://127.0.0.1:8332/')
   setApiUrl(null)
-  assert.deepEqual(allowed, [false, true])
+  assert.deepEqual(endpoints, ['http://127.0.0.1:8332', 'http://127.0.0.1:3718'])
   unsubscribe()
   setApiUrl('http://127.0.0.1:8332')
-  assert.deepEqual(allowed, [false, true])
+  assert.deepEqual(endpoints, ['http://127.0.0.1:8332', 'http://127.0.0.1:3718'])
   setApiUrl(null)
 })

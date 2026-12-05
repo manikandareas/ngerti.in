@@ -25,11 +25,11 @@ const startScript = new URL('../image/runtime-start.sh', import.meta.url).pathna
 const VECTORS = [
   [
     'correct-horse-battery-staple-0123456789',
-    '78e1724e5d59fee7238251e59f3571e4cb5587f14f649e324efae6f25b85ad8e',
+    'b4a52599ad7c41a7d753135a663ebfbd1a794f885d9f5b7aa1b5d3e7d3e723b1',
   ],
   [
     '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-    'c4838404cd7d81464a7ee6e518c24d3c1a5fc4a22525944d79956be27bb990f2',
+    '306b64920af9276fd3cc9e5d83382518c6976ef9cce106a62bf5ca48bac5edc8',
   ],
 ]
 
@@ -43,6 +43,7 @@ function run(env, home = mkdtempSync(join(tmpdir(), 'ngertiin-home-'))) {
     {
       env: {
         PATH: process.env.PATH,
+        HOME: home,
         NGERTIIN_RUNTIME_WORKSPACE: workspace,
         OPENAB_ACP_ENABLED: 'true',
         OPENAB_ACP_AUTH_KEY_FILE: keyFile,

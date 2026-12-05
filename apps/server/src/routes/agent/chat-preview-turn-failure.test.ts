@@ -159,7 +159,7 @@ test('a lost runtime connection hands the turn to the reattached session instead
   cause = new OpenAbConnectionLostError(offline, true)
   const run = createAgentRun('user-failure', 'session-failure', 'run-connection-lost')
 
-  await runClaudeCodePreviewChatTurn(turnArgs(run))
+  expect(await runClaudeCodePreviewChatTurn(turnArgs(run))).toBe('connection-lost')
 
   const parts = persisted.at(-1)!.messages.at(-1)!.parts
 

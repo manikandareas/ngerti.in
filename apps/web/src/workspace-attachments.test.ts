@@ -5,8 +5,8 @@ import {
   captureWorkspaceFolderDrop,
   clearWorkspaceAttachments,
   workspaceAttachments,
-} from './workspace-attachments'
-import { stageLocalSessionAttachment } from './workspace-local-sessions'
+} from './workspace-attachments.ts'
+import { stageLocalSessionAttachment } from './workspace-local-sessions.ts'
 
 const storage = 'https://storage.example.test/upload'
 const team = '/_workspace/teams/team/file-transfers'

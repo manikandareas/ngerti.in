@@ -258,9 +258,7 @@ export function AddProjectButton({ teamId }: { teamId: string }) {
         setArchived((rows) => rows.filter((row) => row.id !== project.id))
         void queryClient.invalidateQueries({ queryKey: queryKeys.projects(teamId) })
       })
-      .catch((error) =>
-        toast.error(error instanceof Error ? error.message : t('Could not restore project')),
-      )
+      .catch((error) => toast.apiError(t('Could not restore project'), error))
       .finally(() => setBusy(false))
   }
 

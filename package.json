@@ -7,8 +7,8 @@
   ],
   "scripts": {
     "dev": "env -u PORT -u NGERTIIN_PRODUCT_WEB_PORT -u NGERTIIN_DESKTOP_HOME bun scripts/guard-development.ts . bun --no-env-file scripts/development.ts",
-    "typecheck:server": "bun scripts/guard-development.ts apps/server pnpm run typecheck",
-    "lint:server": "bun scripts/guard-development.ts apps/server pnpm run lint",
+    "typecheck:server": "bun scripts/guard-development.ts apps/server bun run typecheck",
+    "lint:server": "bun scripts/guard-development.ts apps/server bun run lint",
     "dev:api": "cd apps/server && NODE_ENV=development NGERTIIN_BIND_HOST=127.0.0.1 PORT=${PORT:-8332} bun run dev",
     "build": "bun scripts/guard-development.ts . bun run build:web",
     "typecheck": "bun run typecheck:server && bun run typecheck:web && bun run typecheck:desktop",
@@ -18,6 +18,7 @@
     "test:server": "bun scripts/guard-development.ts apps/server bun --smol test",
     "setup:desktop": "bun apps/desktop/scripts/setup.ts",
     "dev:desktop": "NGERTIIN_DESKTOP_HOME=\"${NGERTIIN_DESKTOP_HOME:-$PWD/.dev/product-desktop}\" bun scripts/guard-development.ts . bun --no-env-file apps/desktop/scripts/dev.ts",
+    "archive:desktop": "bun --no-env-file apps/desktop/scripts/archive-preview.ts",
     "package:desktop": "bun --filter @ngertiin/desktop package",
     "install:desktop": "bun --filter @ngertiin/desktop install:local",
     "test:desktop": "bun scripts/guard-development.ts . bun --filter @ngertiin/desktop test",

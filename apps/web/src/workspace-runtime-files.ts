@@ -2,9 +2,9 @@ import {
   localWorkspaceFileGroup,
   localWorkspaceFileUrl,
   workspaceFileUrl,
-} from './workspace-attachments'
-import { workspaceDesktopBridge } from './workspace-oauth'
-import { request, withQuery, workspaceError } from './workspace-request'
+} from './workspace-attachments.ts'
+import { workspaceDesktopBridge } from './workspace-oauth.ts'
+import { request, withQuery, workspaceError } from './workspace-request.ts'
 
 const filesPath = (teamId: string, runtimeId: string) =>
   `/teams/${encodeURIComponent(teamId)}/agent-runtimes/${encodeURIComponent(runtimeId)}/files`

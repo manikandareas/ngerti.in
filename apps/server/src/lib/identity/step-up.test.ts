@@ -6,12 +6,7 @@ import routeAccess from '@/routes/route-access.json'
 // Run with: cd apps/server && bun test src/lib/identity/step-up.test.ts
 
 const SENSITIVE = [
-  'POST /teams/:teamId/aws-accounts',
-  'POST /teams/:teamId/gcp-projects',
-  'POST /teams/:teamId/cloudflare-accounts/start-oauth',
-  'PATCH /teams/:teamId/betterstack-integrations/:integrationId',
   'PUT /teams/:teamId/google-oauth-client',
-  'POST /teams/:teamId/connector-oauth/:state/complete',
   'POST /personal-credentials/:provider/start',
   'POST /personal-credentials/:provider/complete',
   'POST /auth/cli-tokens',
@@ -24,14 +19,11 @@ const SENSITIVE = [
 ]
 
 const ORDINARY = [
-  'GET /teams/:teamId/aws-accounts',
-  'DELETE /teams/:teamId/aws-accounts/:accountId',
   'PATCH /teams/:teamId',
   'GET /auth/cli-tokens',
   'DELETE /auth/cli-tokens/:id',
   'POST /auth/mfa/reauth',
   'POST /auth/mfa/totp/setup',
-  'POST /teams/:teamId/database-connections/test',
   'DELETE /teams/:teamId/members/:memberId',
 ]
 

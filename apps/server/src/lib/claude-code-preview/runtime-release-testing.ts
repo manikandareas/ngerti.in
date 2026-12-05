@@ -1,10 +1,7 @@
-// Test-only: stands in for the ngertiin-runtime GitHub Releases feed and the ghcr manifests
-// behind it, so a test can say which release is the latest one — and which tags the
-// registry actually serves — without reaching the network.
+// Test-only configured release feed; never contacts a deployment or registry.
+import { config } from '@/config'
 
-import { createHash } from 'node:crypto'
-
-import { OPENAB_PROVIDERS } from './runtime-provider'
+import { IMAGE_PROVIDERS } from './runtime-provider'
 import {
   latestRuntimeRelease,
   NGERTIIN_RUNTIME_REPOSITORY,
@@ -14,95 +11,43 @@ import {
 import type { OpenAbProvider } from './runtime-provider'
 
 const realFetch = globalThis.fetch
+const originalFeedUrl = config.releases.feedUrl
+const feedUrl = 'https://feed.fixture.invalid/releases'
 
-function digestOf(tag: string): string {
-  return `sha256:${createHash('sha256').update(tag).digest('hex')}`
-}
-
-/**
- * What the stubbed feed serves. `version` is the latest release, omitted for an outage;
- * `published` names the versions the registry serves manifests for, defaulting to
- * `version` alone; `advertises` names the providers the release body mentions an image
- * for, defaulting to both.
- */
 export type RuntimeFeed = {
   version?: string
-  published?: string[]
-  legacyPublished?: string[]
-  legacy?: boolean
   advertises?: OpenAbProvider[]
 }
 
-let requests = 0
-
-/** How many requests the stub has served since it was last installed. */
 export function runtimeFeedRequests(): number {
   return requests
 }
 
-function feed({
-  version,
-  published,
-  legacyPublished = [],
-  legacy = false,
-  advertises,
-}: RuntimeFeed) {
-  const tags = new Set(
-    (published ?? (version ? [version] : [])).flatMap((value) =>
-      OPENAB_PROVIDERS.map((provider) => `${value}-${provider}`),
-    ),
-  )
-  const legacyTags = new Set(
-    legacyPublished.flatMap((value) => OPENAB_PROVIDERS.map((provider) => `${value}-${provider}`)),
-  )
-  const repository = NGERTIIN_RUNTIME_REPOSITORY
-  const body = (advertises ?? OPENAB_PROVIDERS)
-    .map((provider) => `${repository}:${version}-${provider}`)
-    .join('\n')
+let requests = 0
 
-  return (input: string | URL | Request) => {
-    const url = input instanceof Request ? input.url : input.toString()
-    const manifest = /\/v2\/.+\/manifests\/(.+)$/.exec(url)
-
-    requests += 1
-    if (url.includes('/token?')) return Promise.resolve(Response.json({ token: 'anonymous' }))
-    if (manifest) {
-      const tag = manifest[1]!
-
-      return Promise.resolve(
-        (url.includes('/v2/zeabur/ngertiin-runtime/') ? legacyTags : tags).has(tag)
-          ? new Response(null, { headers: { 'docker-content-digest': digestOf(tag) } })
-          : new Response(null, { status: 404 }),
-      )
-    }
-
-    if (legacy && url.includes('/repos/ngertiin/ngertiin/releases?'))
-      return Promise.resolve(Response.json([]))
-    if (legacy && version && url.includes('/releases/latest')) {
-      return Promise.resolve(Response.json({ tag_name: `v${version}`, body }))
-    }
-
-    return Promise.resolve(
-      version && url.includes('/repos/ngertiin/ngertiin/releases?')
-        ? Response.json([{ tag_name: `runtime-v${version}`, body }])
-        : new Response('', { status: 500 }),
-    )
-  }
-}
-
-function serve(spec: RuntimeFeed): void {
+function serve({ version, advertises = IMAGE_PROVIDERS }: RuntimeFeed): void {
   requests = 0
-  globalThis.fetch = feed(spec) as unknown as typeof globalThis.fetch
+  config.releases.feedUrl = feedUrl
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    requests++
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    if (url.origin + url.pathname !== feedUrl) throw new Error('Unexpected release feed request')
+    return version
+      ? Response.json([{
+          tag_name: `runtime-v${version}`,
+          body: advertises.map((provider) => `${NGERTIIN_RUNTIME_REPOSITORY}:${version}-${provider}`).join('\n'),
+          html_url: `https://release.fixture.invalid/runtime-v${version}`,
+        }])
+      : new Response('', { status: 503 })
+  }) as typeof fetch
 }
 
-/** The whole fleet state: a resolver that has seen nothing else, now serving `spec`. */
 export async function publishRuntimeRelease(spec: RuntimeFeed = {}): Promise<void> {
   resetRuntimeReleaseCache()
   serve(spec)
   await latestRuntimeRelease('claude-code')
 }
 
-/** A later feed, served to a resolver that already saw a release — an outage, or a rollback. */
 export async function refreshRuntimeRelease(spec: RuntimeFeed = {}): Promise<void> {
   serve(spec)
   await latestRuntimeRelease('claude-code', true)
@@ -111,4 +56,5 @@ export async function refreshRuntimeRelease(spec: RuntimeFeed = {}): Promise<voi
 export function restoreRuntimeReleases(): void {
   resetRuntimeReleaseCache()
   globalThis.fetch = realFetch
+  config.releases.feedUrl = originalFeedUrl
 }

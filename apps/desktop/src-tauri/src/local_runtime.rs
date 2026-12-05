@@ -115,7 +115,7 @@ impl LocalRuntime {
             && !self
                 .owner
                 .as_ref()
-                .is_some_and(|(owner, _)| &owner.cookie == cookie)
+                .is_some_and(|(owner, _)| owner.cookie == cookie)
     }
 
     pub fn restore(&mut self, profile: &Path, session: Session) -> Result<bool> {
@@ -155,7 +155,7 @@ impl LocalRuntime {
             && self
                 .owner
                 .as_ref()
-                .is_some_and(|(owner, _)| &owner.cookie == cookie)
+                .is_some_and(|(owner, _)| owner.cookie == cookie)
     }
 
     pub async fn status(&mut self, cookie: &HeaderValue) -> Status {
@@ -173,7 +173,7 @@ impl LocalRuntime {
         let owner = self
             .owner
             .as_ref()
-            .filter(|(owner, _)| &owner.cookie == cookie);
+            .filter(|(owner, _)| owner.cookie == cookie);
         Status {
             phase: owner.and(self.phase).unwrap_or(Phase::Stopped),
             device_id: owner.and_then(|(session, home)| device_id(home, session)),
@@ -191,7 +191,7 @@ impl LocalRuntime {
         let Some((_, home)) = self
             .owner
             .as_ref()
-            .filter(|(owner, _)| &owner.cookie == cookie)
+            .filter(|(owner, _)| owner.cookie == cookie)
         else {
             return Ok(());
         };
@@ -208,7 +208,7 @@ impl LocalRuntime {
         if self
             .owner
             .as_ref()
-            .is_some_and(|(owner, _)| &owner.cookie == cookie)
+            .is_some_and(|(owner, _)| owner.cookie == cookie)
         {
             self.stop().await;
             self.owner = None;
@@ -456,14 +456,18 @@ pub fn supervise_desktop_memory(app: tauri::AppHandle, log: Log) {
         let mut unavailable = false;
         loop {
             interval.tick().await;
-            if app.try_state::<crate::host::Host>().is_none_or(|host| {
-                host.quitting.load(std::sync::atomic::Ordering::Acquire)
-            }) {
+            if app
+                .try_state::<crate::host::Host>()
+                .is_none_or(|host| host.quitting.load(std::sync::atomic::Ordering::Acquire))
+            {
                 break;
             }
             let Some(sample) = memory().await else {
                 if !unavailable {
-                    log.event("desktop.memory_guard.measurement_unavailable", serde_json::json!({}));
+                    log.event(
+                        "desktop.memory_guard.measurement_unavailable",
+                        serde_json::json!({}),
+                    );
                 }
                 unavailable = true;
                 continue;
@@ -472,21 +476,32 @@ pub fn supervise_desktop_memory(app: tauri::AppHandle, log: Log) {
             let rss = if table.iter().any(|process| process.pid == root) {
                 known = process_tree(&table, Some(root), &known);
                 unavailable = false;
-                Some(known.iter().map(|process: &Process| process.rss).sum::<u64>())
+                Some(
+                    known
+                        .iter()
+                        .map(|process: &Process| process.rss)
+                        .sum::<u64>(),
+                )
             } else {
                 if !unavailable {
-                    log.event("desktop.memory_guard.measurement_unavailable", serde_json::json!({}));
+                    log.event(
+                        "desktop.memory_guard.measurement_unavailable",
+                        serde_json::json!({}),
+                    );
                 }
                 unavailable = true;
                 None
             };
             if let Some(reason) = sample.stop_reason(rss.unwrap_or(0)) {
-                log.event("desktop.memory_guard.stopped", serde_json::json!({
-                    "reason": reason,
-                    "pressure": sample.pressure,
-                    "physical_ram_mib": sample.ram_kib / 1024,
-                    "owned_rss_mib": rss.map(|value| value / 1024),
-                }));
+                log.event(
+                    "desktop.memory_guard.stopped",
+                    serde_json::json!({
+                        "reason": reason,
+                        "pressure": sample.pressure,
+                        "physical_ram_mib": sample.ram_kib / 1024,
+                        "owned_rss_mib": rss.map(|value| value / 1024),
+                    }),
+                );
                 crate::host::quit(&app);
                 break;
             }
@@ -610,7 +625,10 @@ mod tests {
         );
         memory.ram_kib = 32 * 1024 * 1024;
         assert_eq!(memory.stop_reason(10 * 1024 * 1024 - 1), None);
-        assert_eq!(memory.stop_reason(10 * 1024 * 1024), Some("owned_resident_limit"));
+        assert_eq!(
+            memory.stop_reason(10 * 1024 * 1024),
+            Some("owned_resident_limit")
+        );
         memory.pressure = 2;
         assert_eq!(memory.stop_reason(0), None);
         memory.pressure = 4;

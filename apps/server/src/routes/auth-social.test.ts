@@ -389,6 +389,7 @@ test('ngertiin login uses its configured approval page with or without OIDC', as
     return ((await response.json()) as { verificationUri: string }).verificationUri
   }
   const saved = config.auth.publicBaseUrl
+  const savedOidc = { ...config.auth.oidc }
 
   try {
     config.auth.publicBaseUrl = 'https://backend.example.test'
@@ -402,11 +403,12 @@ test('ngertiin login uses its configured approval page with or without OIDC', as
     config.auth.oidc.issuer = undefined
     for (const base of ['http://127.0.0.1:8332', 'http://127.0.0.1:8331']) {
       config.auth.publicBaseUrl = base
-      expect(await verificationUri()).toBe('http://127.0.0.1:8331/device')
+      expect(await verificationUri()).toBe(`${base}/auth/social/device`)
     }
     config.auth.publicBaseUrl = 'https://localhost.example.test'
     expect(await verificationUri()).toBe(`${config.auth.publicBaseUrl}/auth/social/device`)
   } finally {
     config.auth.publicBaseUrl = saved
+    Object.assign(config.auth.oidc, savedOidc)
   }
 })

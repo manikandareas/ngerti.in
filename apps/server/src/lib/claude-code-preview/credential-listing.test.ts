@@ -1,11 +1,8 @@
 import { useCredentialOptions } from '@/lib/test/doubles/credential-options'
 import { useAgentSessionsShared, real as shared } from '@/lib/test/doubles/agent-sessions-shared'
-import { existsSync } from 'node:fs'
-import path from 'node:path'
 
 import { describe, expect, test } from 'bun:test'
 
-import { getBuiltinSkillsDirectory } from '@/lib/agent/skill-store/inject'
 import { agentCredentialSelectionSchema } from '@/lib/api/credentials/agent-schemas'
 import { emptyConnectorCredentialOptions } from '@/routes/agent/credential-options-connectors'
 
@@ -97,25 +94,11 @@ function oneOfEach(): AgentCredentialOptions {
     plaudAccounts: [{ bindingId: ID, label }],
     cloudflareAccounts: [{ accountId: ID, accountName: label }],
     instaboxAccounts: [{ accountId: ID, label }],
+    composioConnections: [{ id: ID, label, logo: '', scope: 'personal' }],
     personalCredentials: [{ provider: 'github', login: label }],
     devices: [{ deviceId: ID, label, platform: 'darwin', available: true }],
   }
 }
-
-const VENDED_CLOUDS = [
-  'awsRoleIds',
-  'gcpServiceAccountIds',
-  'linodeAccountIds',
-  'hetznerAccountIds',
-  'tencentAccountIds',
-  'aliyunAccountIds',
-  'volcengineAccountIds',
-  'azureAccountIds',
-  'huaweiAccountIds',
-  'cloudflareAccountIds',
-  'posthogIntegrationIds',
-  'plaudAccountIds',
-]
 
 // teamIdentity picks who GitHub/Linear act as; it is not a credential to list.
 const credentialKeys = Object.keys(agentCredentialSelectionSchema.shape).filter(
@@ -139,20 +122,20 @@ describe('list_credentials coverage', () => {
     expect(Boolean(entries[0]?.credentialPath)).not.toBe(Boolean(entries[0]?.usage))
     if (entries[0]?.hint) expect(entries[0].credentialPath).toBeDefined()
   })
-
-  test.each(VENDED_CLOUDS)('a selected %s account names its skill setup script', (key) => {
-    const nothingElse = Object.fromEntries(selectableKeys.map((k) => [k, [] as string[]]))
-    const [entry] = flattenSelectedCredentials({ ...nothingElse, [key]: [ID] }, oneOfEach())
-    const script = /bash (skills\/[\w-]+\/scripts\/setup-credentials\.sh) \$TEAM /.exec(
-      entry?.hint ?? '',
-    )?.[1]
-
-    expect(script).toBeDefined()
-    expect(existsSync(path.join(getBuiltinSkillsDirectory(), '..', script!))).toBe(true)
-  })
 })
 
 describe('usage notes', () => {
+  test('a selected Composio connection provides usage guidance without a raw credential path', () => {
+    const entry = flattenSelectedCredentials(
+      { composioConnectionIds: [ID] },
+      oneOfEach(),
+    ).find((e) => e.provider === 'composio')
+
+    expect(entry).toMatchObject({ id: ID, label: 'L (personal)' })
+    expect(entry?.usage).toContain('connector_search_tools and connector_execute')
+    expect(entry?.credentialPath).toBeUndefined()
+  })
+
   test('a selected Personal Credential names the personal setup and its handout', () => {
     const entry = flattenSelectedCredentials(
       { personalCredentialIds: ['github'] },

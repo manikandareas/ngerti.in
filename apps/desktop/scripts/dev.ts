@@ -56,8 +56,10 @@ try {
       const launchId = crypto.randomUUID();
       const macEnv = {
         ...Object.fromEntries(
-          ["HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "TERM", "SHELL"]
-            .map((key) => [key, process.env[key]]),
+          ["HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "TERM", "SHELL"].map((key) => [
+            key,
+            process.env[key],
+          ]),
         ),
         PATH: toolchainEnv.PATH,
         ...desktopEnv,
@@ -67,7 +69,10 @@ try {
       const mac = process.platform === "darwin";
       const command = mac
         ? [
-            "/usr/bin/open", "-n", "-a", target,
+            "/usr/bin/open",
+            "-n",
+            "-a",
+            target,
             ...Object.entries(macEnv).flatMap(([key, value]) =>
               value === undefined ? [] : ["--env", `${key}=${value}`],
             ),
@@ -84,7 +89,10 @@ try {
       const exited = await child.exited;
       process.exitCode = closing ? 0 : exited;
       if (mac && !exited && !closing) {
-        const receipt = join(desktopEnv.NGERTIIN_DESKTOP_HOME, `development-launch-${launchId}.json`);
+        const receipt = join(
+          desktopEnv.NGERTIIN_DESKTOP_HOME,
+          `development-launch-${launchId}.json`,
+        );
         let pid: number | undefined;
         try {
           const deadline = Date.now() + 30_000;
@@ -118,7 +126,10 @@ try {
             try {
               process.kill(pid, "SIGTERM");
             } catch (error) {
-              if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+              if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+                console.error("Could not stop the development desktop.", error);
+                process.exitCode = 1;
+              }
             }
           }
           await rm(receipt, { force: true });

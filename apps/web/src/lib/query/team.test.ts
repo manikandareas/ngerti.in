@@ -21,24 +21,27 @@ function counted(answer: (teamId: string, removed?: boolean) => Promise<TeamMemb
   return { calls, read }
 }
 
-test('every view asking at once shares one read', async () => {
+test('every view asking at once shares one read', async (t) => {
   const client = createQueryClient()
+  t.after(() => client.clear())
   const { calls, read } = counted(async () => [member('a')])
 
   await Promise.all([1, 2, 3, 4].map(() => client.query(teamMembersQuery('t1', read))))
   assert.deepEqual(calls, ['t1'])
 })
 
-test('one team never answers for another', async () => {
+test('one team never answers for another', async (t) => {
   const client = createQueryClient()
+  t.after(() => client.clear())
   const { read } = counted(async (teamId) => [member(`admin-of-${teamId}`)])
 
   assert.equal((await client.query(teamMembersQuery('t1', read)))[0]?.id, 'admin-of-t1')
   assert.equal((await client.query(teamMembersQuery('t2', read)))[0]?.id, 'admin-of-t2')
 })
 
-test('a failed read is not kept, so the next view asks again', async () => {
+test('a failed read is not kept, so the next view asks again', async (t) => {
   const client = createQueryClient()
+  t.after(() => client.clear())
   let fail = true
   const { calls, read } = counted(async () => {
     if (fail) throw refusal
@@ -52,8 +55,9 @@ test('a failed read is not kept, so the next view asks again', async () => {
   assert.deepEqual(calls, ['t1', 't1'])
 })
 
-test('a fresh answer is reused until the team is refreshed, roster included', async () => {
+test('a fresh answer is reused until the team is refreshed, roster included', async (t) => {
   const client = createQueryClient()
+  t.after(() => client.clear())
   const { calls, read } = counted(async () => [member('a')])
 
   await client.query(teamMembersQuery('t1', read))

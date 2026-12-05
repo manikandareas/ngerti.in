@@ -7,6 +7,4 @@ if (process.argv.includes("--install")) {
   const installed = await installDesktopPackage({ beforeReplace: quitInstalledDesktop });
   console.log(`Installed and verified Tauri application: ${installed}`);
 } else await verifyPackage();
-console.log(
-  "Tauri application: apps/desktop/src-tauri/target/release/bundle/macos/Ngertiin Tauri.app",
-);
+console.log("Tauri application: apps/desktop/src-tauri/target/release/bundle/macos/Ngertiin.app");

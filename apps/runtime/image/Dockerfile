@@ -199,19 +199,14 @@ ARG RUNTIME_PROVIDER
 
 COPY --from=openab /usr/local/bin/openab /usr/local/bin/openab
 
-# The `ngertiin agent` host from that CLI release. A container given NGERTIIN_JOIN_TOKEN runs
-# it instead of openab and joins Ngertiin as a device, the way a Box does (runtime-start.sh).
-ARG NGERTIIN_CLI_RELEASE_BASE_URL
-ARG NGERTIIN_AGENT_VERSION=0.8.3
-RUN arch=$(case "$(dpkg --print-architecture)" in amd64) echo x64 ;; *) dpkg --print-architecture ;; esac) \
- && asset="ngertiin-agent-linux-${arch}.tar.gz" \
- && base="${NGERTIIN_CLI_RELEASE_BASE_URL:?Configure the release asset URL}/cli/releases/${NGERTIIN_AGENT_VERSION}" \
- && cd /tmp \
- && curl -fsSLO "${base}/${asset}" && curl -fsSLO "${base}/${asset}.sha256" \
- && sha256sum -c "${asset}.sha256" \
+# The named build context contains the verified agent archive from this release.
+ARG NGERTIIN_AGENT_VERSION
+RUN --mount=from=agent,source=.,target=/release,ro \
+    test -n "${NGERTIIN_AGENT_VERSION}" \
+ && cd /release \
+ && sha256sum -c agent.tar.gz.sha256 \
  && install -d -m 755 /opt/ngertiin-agent \
- && tar -xzf "${asset}" -C /opt/ngertiin-agent \
- && rm -f "${asset}" "${asset}.sha256" \
+ && tar -xzf agent.tar.gz -C /opt/ngertiin-agent \
  && chmod -R a+rX /opt/ngertiin-agent
 ENV NGERTIIN_LOCAL_RUNTIME_DIR=/opt/ngertiin-agent \
     NGERTIIN_CLI_VERSION="${NGERTIIN_AGENT_VERSION}"

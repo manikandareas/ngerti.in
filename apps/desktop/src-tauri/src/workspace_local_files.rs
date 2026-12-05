@@ -234,7 +234,7 @@ impl LocalFiles {
             .iter()
             .find(|grant| {
                 grant.id == id
-                    && &grant.cookie == cookie
+                    && grant.cookie == cookie
                     && grant.expires > Instant::now()
                     && !grant.session.is_cancelled()
             })

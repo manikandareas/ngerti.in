@@ -1,7 +1,7 @@
 import { desktopPath } from '../electron/runtime-desktop-path.ts'
 
-import { workspaceBindingKey } from './api/workspace-binding'
-import { withQuery } from './workspace-request'
+import { workspaceBindingKey } from './api/workspace-binding.ts'
+import { withQuery } from './workspace-request.ts'
 
 import type {
   DesktopTarget,

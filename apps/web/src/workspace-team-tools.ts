@@ -1,4 +1,4 @@
-import { request, withQuery } from './workspace-request'
+import { request, withQuery } from './workspace-request.ts'
 
 import type { DiagramSummary } from './architecture/schema'
 import type { NgertiinDashboard } from './dashboards/schema'

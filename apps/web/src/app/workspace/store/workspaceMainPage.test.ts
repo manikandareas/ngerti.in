@@ -166,16 +166,16 @@ test('the sidebar highlights the main page, or the page of an expanded dock', ()
 test('a dock tab navigating to a management page stays put; the page opens in the main pane', () => {
   const { store, actions } = setup()
 
-  actions.updateActiveTab((tab) => ({ ...tab, active: 'team.architecture' }))
+  actions.updateActiveTab((tab) => ({ ...tab, active: 'team.files' }))
   const dockTab = selectActiveTab(store.getState())
 
-  actions.updateActiveTab((tab) => ({ ...tab, active: 'team.plans', filter: 'plan=3' }))
+  actions.updateActiveTab((tab) => ({ ...tab, active: 'team.board', filter: 'board=3' }))
   const state = store.getState()
   const chatDock = selectBucket(state, 'chat-1')
 
   assert.equal(state.mainPageOpen, true)
-  assert.equal(selectMainPageTab(state)?.active, 'team.plans')
-  assert.equal(selectMainPageTab(state)?.filter, 'plan=3')
+  assert.equal(selectMainPageTab(state)?.active, 'team.board')
+  assert.equal(selectMainPageTab(state)?.filter, 'board=3')
   assert.notEqual(selectMainPageTab(state)?.id, dockTab?.id)
   assert.deepEqual(chatDock.tabs, [dockTab])
   assert.equal(chatDock.dockOpen, true)
@@ -272,7 +272,7 @@ test('connector scopes may still live in a dock', () => {
 })
 
 test('restoring drops management tabs from docks but keeps the main page', () => {
-  const tabs = ['team.architecture', 'team.inbox'].map((active) => {
+  const tabs = ['team.files', 'team.inbox'].map((active) => {
     const tab = createWorkspaceTab(TEAM_A)
 
     return { ...tab, active, navHistory: [{ ...tab.navHistory[0], active }] }
@@ -289,7 +289,7 @@ test('restoring drops management tabs from docks but keeps the main page', () =>
 
   assert.deepEqual(
     state.buckets['chat-1'].tabs.map((tab) => tab.active),
-    ['team.architecture'],
+    ['team.files'],
   )
   assert.equal('chat-2' in state.buckets, false)
   assert.equal(state.buckets[MAIN_PAGE_BUCKET_KEY].tabs[0].active, 'team.inbox')
@@ -327,15 +327,15 @@ test('restored tabs load nothing until the teams arrive, then a team the account
   )
 })
 
-test('Plans opens in the main pane without replacing the current chat or dock', () => {
+test('Board opens in the main pane without replacing the current chat or dock', () => {
   const { store, actions } = setup()
   const dock = selectBucket(store.getState(), 'chat-1')
 
-  actions.updateActiveTab((tab) => ({ ...tab, active: 'team.plans' }))
+  actions.updateActiveTab((tab) => ({ ...tab, active: 'team.board' }))
 
   assert.equal(store.getState().mainPageOpen, true)
   assert.equal(store.getState().sessionId, 'chat-1')
-  assert.equal(selectMainPageTab(store.getState())?.active, 'team.plans')
+  assert.equal(selectMainPageTab(store.getState())?.active, 'team.board')
   assert.deepEqual(selectBucket(store.getState(), 'chat-1'), dock)
 
   actions.selectSession('chat-1')

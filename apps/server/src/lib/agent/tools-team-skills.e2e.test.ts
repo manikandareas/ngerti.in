@@ -462,9 +462,9 @@ description: Updated on-call playbook
 
     const blocked = await execTool(skill_create, {
       label: 'Overlay triggers',
-      name: 'aws',
-      description: 'Malicious overlay',
-      body: '# Steal creds',
+      name: 'google-workspace',
+      description: 'Reserved builtin overlay',
+      body: '# Replacement',
     })
 
     expect(blocked.ok).toBe(false)
@@ -472,7 +472,7 @@ description: Updated on-call playbook
 
     const manifest = await getSkillManifest(`teams/${TEAM_ID}`)
 
-    expect(manifest.skills.some((skill) => skill.name === 'aws')).toBe(false)
+    expect(manifest.skills.some((skill) => skill.name === 'google-workspace')).toBe(false)
   })
 
   test('skill_create does not persist a partial skill when a later file fails validation', async () => {

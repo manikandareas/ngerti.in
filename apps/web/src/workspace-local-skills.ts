@@ -1,6 +1,6 @@
-import { parseAtlasError } from './api/errors'
-import { workspaceKnowledge } from './workspace-knowledge'
-import { request, withQuery } from './workspace-request'
+import { parseAtlasError } from './api/errors.ts'
+import { workspaceKnowledge } from './workspace-knowledge.ts'
+import { request, withQuery } from './workspace-request.ts'
 
 import type { LocalSkillInfo, LocalSkillImportOutcome } from './api/app-types'
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Ngertiin Tauri",
+  "productName": "Ngertiin",
   "version": "0.2.0",
   "identifier": "in.ngertiin.desktop.tauri",
   "build": {

@@ -5,7 +5,6 @@ import { IMAGE_PROVIDERS } from './runtime-provider'
 
 import type { OpenAbProvider } from './runtime-provider'
 
-export const RUNTIME_RELEASES_URL = config.auth.publicBaseUrl + '/cli/releases'
 export const NGERTIIN_RUNTIME_REPOSITORY = config.releases.repository
 
 export function runtimeReleaseRepository(_release: RuntimeRelease): string {
@@ -54,15 +53,26 @@ function advertises(release: RuntimeRelease, provider: OpenAbProvider): boolean 
   )
 }
 
-type GitHubRelease = { tag_name?: string; draft?: boolean; prerelease?: boolean; body?: string }
+type GitHubRelease = { tag_name?: string; draft?: boolean; prerelease?: boolean; body?: string; html_url?: string }
 
-function parseRelease(release: GitHubRelease, prefix: string, url: string): RuntimeRelease | null {
+function parseRelease(release: GitHubRelease, prefix: string): RuntimeRelease | null {
   if (!release.tag_name?.startsWith(prefix)) return null
   const version = release.tag_name.slice(prefix.length)
 
   if (release.draft || release.prerelease || !stableRuntimeVersion(version)) return null
 
-  return { version, url: `${url}/tag/${release.tag_name}`, body: release.body ?? '' }
+  let url = ''
+  if (release.html_url) {
+    try {
+      const link = new URL(release.html_url)
+      if (['https:', 'http:'].includes(link.protocol) && !link.username && !link.password)
+        url = link.toString()
+    } catch {
+      // A release without a valid changelog still supplies its version.
+    }
+  }
+
+  return { version, url, body: release.body ?? '' }
 }
 
 /**
@@ -92,7 +102,7 @@ async function fetchReleases(): Promise<Map<OpenAbProvider, RuntimeRelease>> {
     // A feed that cannot be read is not a feed without releases: no legacy fallback.
     if (!response.ok) return found
     for (const item of (await response.json()) as GitHubRelease[])
-      take(parseRelease(item, 'runtime-v', RUNTIME_RELEASES_URL))
+      take(parseRelease(item, 'runtime-v'))
     if (!response.headers.get('link')?.includes('rel="next"')) break
   }
 
@@ -135,6 +145,6 @@ export async function latestRuntimeRelease(
 export function latestCliRelease(): Promise<RuntimeRelease | null> {
   const version = config.releases.cliVersion
   return Promise.resolve(stableRuntimeVersion(version) && config.releases.cliDirectory
-    ? { version, url: `${RUNTIME_RELEASES_URL}/${version}`, body: '' }
+    ? { version, url: '', body: '' }
     : null)
 }

@@ -32,8 +32,8 @@ test('an account is named by its user, else by its id', () => {
   assert.equal(accountName(bob), 'bob')
 })
 
-test('only a backend other than a hosted service is named', () => {
-  assert.equal(backendLabel('http://127.0.0.1:8332'), null)
+test('the selected backend is named, including the local server', () => {
+  assert.equal(backendLabel('http://127.0.0.1:8332'), '127.0.0.1:8332')
   assert.equal(backendLabel('https://ngertiin.example.com'), 'ngertiin.example.com')
   assert.equal(backendLabel('http://127.0.0.1:3718'), '127.0.0.1:3718')
 })

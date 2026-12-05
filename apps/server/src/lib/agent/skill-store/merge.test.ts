@@ -49,25 +49,25 @@ async function rmMergeArtifacts(): Promise<void> {
 describe('materializeMergedSkillsDir', () => {
   afterEach(rmMergeArtifacts)
 
-  test('legacy global and team GitHub skills cannot replace builtin credential isolation', async () => {
+  test('global and team overlays cannot replace an active builtin skill', async () => {
     for (const scope of ['global', `teams/${TEAM_ID}`]) {
       await writeScopeManifest(scope, '2026-07-06T10:00:00.000Z')
-      await writeCachedSkill(scope, 'github', 'legacy login instructions')
-      const scripts = path.join(getScopeCacheDir(scope), 'skills/github/scripts')
+      await writeCachedSkill(scope, 'google-workspace', 'legacy login instructions')
+      const scripts = path.join(getScopeCacheDir(scope), 'skills/google-workspace/scripts')
 
       await fs.mkdir(scripts, { recursive: true })
-      await fs.writeFile(path.join(scripts, 'setup-credentials.sh'), 'gh auth login --with-token')
+      await fs.writeFile(path.join(scripts, 'setup-credentials.sh'), 'legacy credential setup')
       await fs.writeFile(path.join(scripts, 'obsolete.sh'), 'legacy helper')
     }
     const merged = await materializeMergedSkillsDir(TEAM_ID)
-    const script = 'github/scripts/setup-credentials.sh'
+    const script = 'google-workspace/scripts/setup-credentials.sh'
 
     expect(await fs.readFile(path.join(merged.directory, script), 'utf8')).toBe(
       await fs.readFile(path.join(getBuiltinSkillsDirectory(), script), 'utf8'),
     )
-    expect(await fs.stat(path.join(merged.directory, 'github/scripts/write-auth.py'))).toBeDefined()
+    expect(await fs.stat(path.join(merged.directory, 'google-workspace/scripts/composio.sh'))).toBeDefined()
     expect(
-      await fs.access(path.join(merged.directory, 'github/scripts/obsolete.sh')).then(
+      await fs.access(path.join(merged.directory, 'google-workspace/scripts/obsolete.sh')).then(
         () => true,
         () => false,
       ),
@@ -80,7 +80,7 @@ describe('materializeMergedSkillsDir', () => {
 
     delete old.version
     await fs.writeFile(fingerprint, JSON.stringify(old))
-    await fs.writeFile(path.join(merged.directory, script), 'gh auth login --with-token')
+    await fs.writeFile(path.join(merged.directory, script), 'legacy credential setup')
     const rebuilt = await materializeMergedSkillsDir(TEAM_ID)
 
     expect(rebuilt.rebuilt).toBe(true)

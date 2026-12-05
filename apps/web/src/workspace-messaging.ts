@@ -1,5 +1,5 @@
-import { request, withQuery } from './workspace-request'
-import { cancelWorkspaceTeamOAuth, startWorkspaceTeamOAuth } from './workspace-team-oauth'
+import { request, withQuery } from './workspace-request.ts'
+import { cancelWorkspaceTeamOAuth, startWorkspaceTeamOAuth } from './workspace-team-oauth.ts'
 
 import type { SlackChannelMapping, SlackUserMapping } from './types/messaging'
 

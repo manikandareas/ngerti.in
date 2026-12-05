@@ -1,4 +1,4 @@
-import { WEB_BASE_URL } from './webBaseUrl'
+import { WEB_BASE_URL } from './webBaseUrl.ts'
 import type { ChangelogEntry } from '../types/team'
 
 // Keep in sync with apps/web/electron/main/changelog-feed.ts

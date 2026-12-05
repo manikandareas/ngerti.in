@@ -1,7 +1,7 @@
-import { sidebarShortcutAction } from '../electron/main/sidebar-shortcuts'
-import { computersShortcut } from './lib/computersShortcut'
-import { regionShortcut } from './lib/regionShortcut'
-import { matchSessionShortcut } from './lib/sessionShortcuts'
+import { sidebarShortcutAction } from '../electron/main/sidebar-shortcuts.ts'
+import { computersShortcut } from './lib/computersShortcut.ts'
+import { regionShortcut } from './lib/regionShortcut.ts'
+import { matchSessionShortcut } from './lib/sessionShortcuts.ts'
 
 import type { AppShortcutAction } from './api/window-shell'
 import type { ShortcutInput } from './lib/sessionShortcuts'

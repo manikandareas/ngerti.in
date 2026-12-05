@@ -8,11 +8,6 @@ import { logError } from '@/lib/observability'
 
 import type { Collection, ObjectId } from 'mongodb'
 
-// The links live on the landing site, whose /api/desktop/download endpoint is
-// a stable redirect to the current release — an email opened weeks later still
-// downloads the latest build.
-const SITE_URL = config.auth.workspaceOrigin ?? config.auth.publicBaseUrl
-
 const RESEND_COOLDOWN_MS = 60 * 1000
 
 type DownloadEmailDoc = {
@@ -48,6 +43,7 @@ export async function sendDownloadLinkEmail(email: string): Promise<void> {
       'Email delivery is not available on this server',
     )
   }
+  const message = buildDownloadLinkEmail()
 
   const now = new Date()
   // Atomic cooldown, same shape as email-otp: the filter only matches docs
@@ -74,7 +70,7 @@ export async function sendDownloadLinkEmail(email: string): Promise<void> {
   }
 
   try {
-    await sendEmail({ to: email, ...buildDownloadLinkEmail() })
+    await sendEmail({ to: email, ...message })
   } catch (err) {
     // Undo the cooldown so a delivery failure doesn't lock the user out of
     // retrying.
@@ -91,26 +87,18 @@ export async function sendDownloadLinkEmail(email: string): Promise<void> {
 }
 
 export function buildDownloadLinkEmail(): { subject: string; text: string; html: string } {
-  const downloadPageUrl = `${SITE_URL}/download`
-  const macArm64Url = `${SITE_URL}/api/desktop/download?arch=arm64`
-  const macX64Url = `${SITE_URL}/api/desktop/download?arch=x64`
-  const windowsX64Url = `${SITE_URL}/api/desktop/download?platform=windows`
+  const downloadPageUrl = config.releases.desktopDownloadUrl
+  if (!downloadPageUrl)
+    throw new AppError(503, 'desktop_release_unavailable', 'No desktop release is configured on this server')
 
   const text = [
     'Thanks for your interest in Ngertiin!',
     '',
-    'Ngertiin is a desktop app. Open this link on your Mac or Windows computer',
-    'and we’ll pick the right build for you:',
+    'Open the release page on your computer to see the available Ngertiin desktop builds:',
     '',
     `  ${downloadPageUrl}`,
     '',
-    'Or grab a specific build directly:',
-    '',
-    `  macOS (Apple Silicon): ${macArm64Url}`,
-    `  macOS (Intel):         ${macX64Url}`,
-    `  Windows (x64):         ${windowsX64Url}`,
-    '',
-    'You received this email because someone signed in to localhost and asked',
+    'You received this email because someone signed in to Ngertiin and asked',
     'for a download link. If that wasn’t you, you can safely ignore it.',
   ].join('\n')
 
@@ -122,20 +110,13 @@ export function buildDownloadLinkEmail(): { subject: string; text: string; html:
   <div style="max-width:420px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;border:1px solid #e6e6ea">
     <div style="font-size:16px;font-weight:600;margin-bottom:16px">Ngertiin is ready to download</div>
     <div style="font-size:14px;color:#55555e;line-height:1.6;margin-bottom:24px">
-      Ngertiin is a desktop app. Open this email on your Mac or Windows computer
-      and we&rsquo;ll pick the right build for you.
+      Open the release page on your computer to see the available Ngertiin desktop builds.
     </div>
     <div style="text-align:center;margin-bottom:24px">
-      <a href="${downloadPageUrl}" style="display:inline-block;background:#7d36ec;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 28px;border-radius:8px">Download Ngertiin</a>
+      <a href="${downloadPageUrl.replaceAll('&', '&amp;')}" style="display:inline-block;background:#7d36ec;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 28px;border-radius:8px">Download Ngertiin</a>
     </div>
-    <div style="font-size:13px;color:#55555e;margin-bottom:8px">Or grab a specific build:</div>
-    <ul style="margin:0 0 24px;padding-left:20px;font-size:13px;line-height:1.9">
-      <li><a href="${macArm64Url}" style="color:#7d36ec">macOS (Apple&nbsp;Silicon)</a></li>
-      <li><a href="${macX64Url}" style="color:#7d36ec">macOS (Intel)</a></li>
-      <li><a href="${windowsX64Url}" style="color:#7d36ec">Windows (x64)</a></li>
-    </ul>
     <div style="font-size:12.5px;color:#8a8a94;line-height:1.6">
-      You received this email because someone signed in to localhost and asked
+      You received this email because someone signed in to Ngertiin and asked
       for a download link. If that wasn&rsquo;t you, you can safely ignore it.
     </div>
   </div>

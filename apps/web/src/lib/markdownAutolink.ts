@@ -6,10 +6,8 @@
 //
 // The tell is the scheme GFM synthesizes: `http://` for a bare host, `mailto:`
 // for a bare address. Anything the author scheme'd themselves (`https://…`) or
-// wrote as an explicit `[label](url)` keeps its link. Comparing href to link
-// text does NOT work here — by the time it reaches the renderer the href has
-// been normalized (IDN punycode, percent-escapes, trailing slash) and no longer
-// matches the text it came from.
+// wrote as an explicit `[label](url)` keeps its link. Compare normalized URLs rather than their raw text: IDN
+// punycode, percent-escapes and a trailing slash may have changed the href.
 
 const EXPLICIT_SCHEME = /^(https?:\/\/|mailto:)/i
 
@@ -24,5 +22,10 @@ export function isSynthesizedAutolink(href: string, text: string): boolean {
 
   // GFM only ever synthesizes plain `http://`. An https href with a scheme-less
   // label is an explicit link and stays one.
-  return href.startsWith('http://')
+  if (!href.startsWith('http://')) return false
+  try {
+    return new URL(`http://${literal}`).href === new URL(href).href
+  } catch {
+    return false
+  }
 }

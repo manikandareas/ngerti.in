@@ -11,7 +11,13 @@ test('a workspace notification click raises the desktop and dispatches the exist
     onclick?: () => void
     onclose?: () => void
     onerror?: () => void
-    constructor(readonly title: string, readonly options: NotificationOptions) { notices.push(this) }
+    readonly title: string
+    readonly options: NotificationOptions
+    constructor(title: string, options: NotificationOptions) {
+      this.title = title
+      this.options = options
+      notices.push(this)
+    }
     close() { this.onclose?.() }
   }
   const window = Object.assign(new EventTarget(), {

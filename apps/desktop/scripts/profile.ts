@@ -19,6 +19,7 @@ export type Profile = {
   projectRoot: string;
   uiPort: number;
 };
+// Preserve the original profile location across the application display-name change.
 export function desktopHome(): string {
   return resolve(
     process.env.NGERTIIN_DESKTOP_HOME ??

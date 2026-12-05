@@ -37,14 +37,16 @@ export function RuntimeUpdateNotice({
           {view.version && update.state !== 'unknown' && ` · v${view.version}`}
         </p>
         <p className="mt-1 text-xs text-secondary">{view.detail}</p>
-        <a
-          className="mt-1 inline-block text-xs text-secondary hover:underline"
-          href={update.releaseUrl}
-          target="_blank"
-          rel="noreferrer"
-        >
-          {t('View changelog')}
-        </a>
+        {update.releaseUrl && (
+          <a
+            className="mt-1 inline-block text-xs text-secondary hover:underline"
+            href={update.releaseUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t('View changelog')}
+          </a>
+        )}
       </div>
       {view.showButton && (
         <Button

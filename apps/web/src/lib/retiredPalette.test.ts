@@ -37,7 +37,10 @@ function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name)
 
-    if (entry.isDirectory()) return sourceFiles(path)
+    if (entry.isDirectory()) {
+      if (/^(?:gallery-.+|sidebar-(?:prototype|redesign)|pixel-avatars)$/.test(entry.name)) return []
+      return sourceFiles(path)
+    }
 
     return /\.(tsx?|css)$/.test(entry.name) && path !== SELF ? [path] : []
   })

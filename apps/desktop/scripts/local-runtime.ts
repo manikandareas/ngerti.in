@@ -25,7 +25,17 @@ export const localRuntimeResource = `${relative(native, localRuntimeStage)}/`;
 
 export async function buildLocalRuntimeHostScripts(directory: string) {
   await run(
-    [process.execPath, "build", "electron/main/local-runtime/cli-host.ts", "--target=node", "--format=esm", "--outdir", directory, "--entry-naming", "host.mjs"],
+    [
+      process.execPath,
+      "build",
+      "electron/main/local-runtime/cli-host.ts",
+      "--target=node",
+      "--format=esm",
+      "--outdir",
+      directory,
+      "--entry-naming",
+      "host.mjs",
+    ],
     desktopSource,
   );
   for (const [entry, output] of [
@@ -33,7 +43,15 @@ export async function buildLocalRuntimeHostScripts(directory: string) {
     ["electron/main/local-setup-worker.ts", "local-setup-worker.mjs"],
   ]) {
     await run(
-      [process.execPath, "build", entry, "--target=node", "--format=esm", "--outfile", join(directory, output)],
+      [
+        process.execPath,
+        "build",
+        entry,
+        "--target=node",
+        "--format=esm",
+        "--outfile",
+        join(directory, output),
+      ],
       desktopSource,
     );
   }

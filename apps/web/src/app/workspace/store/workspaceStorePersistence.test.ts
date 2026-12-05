@@ -98,12 +98,12 @@ test('restores a tab saved on Connectors on the agent home, its history included
   assert.equal(detail.connectorDetail, null)
   assert.deepEqual(
     detail.navHistory.map((page) => page.active),
-    ['team.architecture', 'team.agent'],
+    ['team.new-tab', 'team.agent'],
   )
   assert.equal(legacy.active, 'team.agent')
 })
 
-test('restores a Cost Management tab as Dashboards with its open dashboard', () => {
+test('restores retired Cost Management tabs to New Tab', () => {
   const tab = createWorkspaceTab(TEAM)
   const legacySnapshot = {
     ...tab.navHistory[0],
@@ -121,13 +121,11 @@ test('restores a Cost Management tab as Dashboards with its open dashboard', () 
   })
   const [open, list] = state.buckets.s.tabs
 
-  assert.equal(open.active, 'team.dashboards')
-  assert.deepEqual(open.ngertiinDashboard, { dashboardId: 'dash-1', dashboardName: 'AWS spend' })
-  assert.equal(open.navHistory[0].active, 'team.dashboards')
-  assert.equal(open.restoredTitle, 'AWS spend')
-  assert.equal(list.active, 'team.dashboards')
+  assert.equal(open.active, 'team.new-tab')
+  assert.equal(open.ngertiinDashboard, null)
+  assert.equal(open.navHistory[0].active, 'team.new-tab')
+  assert.equal(list.active, 'team.new-tab')
   assert.equal(list.ngertiinDashboard, null)
-  assert.equal(list.restoredTitle, 'Dashboards')
 })
 
 test('writes every resident session and skips churn that does not change navigation', () => {
@@ -200,13 +198,13 @@ test('panes and windows each write only the docks they changed', () => {
   ]
 
   left.actions.selectSession('session-a')
-  left.actions.updateActiveTab((tab) => ({ ...tab, active: 'team.architecture' }))
+  left.actions.updateActiveTab((tab) => ({ ...tab, active: 'team.files' }))
   right.actions.selectSession('session-b')
   right.actions.updateActiveTab((tab) => ({ ...tab, active: 'team.browser' }))
 
   const reloaded = hydrateWorkspaceState(disk)
 
-  assert.equal(reloaded.buckets['session-a'].tabs[0].active, 'team.architecture')
+  assert.equal(reloaded.buckets['session-a'].tabs[0].active, 'team.files')
   assert.equal(reloaded.buckets['session-b'].tabs[0].active, 'team.browser')
 
   // A pane that closes its last tab in a dock removes that dock only.

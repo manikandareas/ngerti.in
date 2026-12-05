@@ -32,7 +32,7 @@ const KEYFRAMES = `@keyframes bot-body{
  */
 export function withBotAvatarMotion(svg: string, file: BotAvatarFile, loop = true): string {
   const delay = loop
-    ? -Math.round(((BOT_AVATARS.indexOf(file) * 0.618034) % 1) * PERIOD_S * 100) / 100
+    ? -Math.round(((BOT_AVATARS.findIndex((avatar) => avatar === file) * 0.618034) % 1) * PERIOD_S * 100) / 100
     : 0
   const repeat = loop ? 'infinite' : '1'
   const style =

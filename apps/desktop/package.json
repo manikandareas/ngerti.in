@@ -7,9 +7,9 @@
     "dev": "bun ../../scripts/guard-development.ts . bun scripts/dev.ts",
     "package": "bun ../../scripts/guard-development.ts . bun scripts/package.ts",
     "install:local": "bun ../../scripts/guard-development.ts . bun scripts/package.ts --install",
-    "test": "bun --smol test tests && bun scripts/cargo.ts test",
-    "typecheck": "tsc --noEmit && bun scripts/cargo.ts check",
-    "lint": "biome check scripts tests *.json src-tauri/tauri.conf.json src-tauri/capabilities && bun scripts/cargo.ts fmt --check && bun scripts/cargo.ts clippy --all-targets -- -D warnings",
+    "test": "bun --smol test tests && bun scripts/cargo.ts test --locked",
+    "typecheck": "tsc --noEmit && bun scripts/cargo.ts check --locked",
+    "lint": "biome check scripts tests *.json src-tauri/tauri.conf.json src-tauri/capabilities && bun scripts/cargo.ts fmt --check && bun scripts/cargo.ts clippy --locked --all-targets -- -D warnings",
     "tauri": "bun scripts/tauri.ts"
   },
   "devDependencies": {

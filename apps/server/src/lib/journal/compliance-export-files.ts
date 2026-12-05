@@ -66,7 +66,7 @@ export function buildComplianceExportFiles(bundle: ComplianceExportBundle): Comp
   }))
   const sessionSummary = bundle.sessions.map((session, index) => ({
     sessionId: session.sessionId,
-    evidenceFile: sessionFiles[index].name,
+    evidenceFile: sessionFiles[index]!.name,
     title: session.title,
     ownerUserId: session.ownerUserId,
     actors: session.actors,
@@ -199,7 +199,7 @@ export function buildComplianceExportFiles(bundle: ComplianceExportBundle): Comp
     },
   }
   const files: ComplianceExportFile[] = [
-    payloadFiles[0],
+    payloadFiles[0]!,
     { name: 'manifest.json', content: json(manifest) },
     ...payloadFiles.slice(1),
   ]

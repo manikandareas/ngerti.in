@@ -317,7 +317,7 @@ export async function persistInterruptedPreviewTurn(args: {
 /**
  * A draining replica lets go of a turn the runtime is still running. What
  * streamed so far is saved as-is; the replica that adopts the session saves
- * the rest as the next assistant message.
+ * the rest as the next assistant message. Delivery loss is not a terminal failure.
  */
 export async function persistHandedOffPreviewTurn(args: {
   run: AgentRun
@@ -339,13 +339,7 @@ export async function persistHandedOffPreviewTurn(args: {
       {
         id: replyMessageId(args.run),
         role: 'assistant' as const,
-        parts: [
-          ...args.orderedParts,
-          turnInterruptedPart(`${args.run.streamId}:delivery-paused`, {
-            reason: 'error',
-            message: 'Response delivery was interrupted. The runtime may still finish the turn; check the conversation before retrying.',
-          }) as unknown as UIMessage['parts'][number],
-        ],
+        parts: args.orderedParts,
       },
     ],
     args.fileRuntimeId

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { resolveChatExternalLink } from './chatExternalLink.ts'
+import { WEB_BASE_URL } from '../../lib/webBaseUrl.ts'
 
 const noLookup = {
   getLinearIssue: async () => {
@@ -14,63 +15,17 @@ const noLookup = {
 const github = '/teams/t/repository/installations/7/repos/ngertiin/ngertiin'
 const linear = '/teams/t/linear/workspaces/b'
 
-test('GitHub PR, repository and workflows use provider URLs', async () => {
-  for (const [path, target] of [
-    [`${github}/pull-requests/42`, 'https://github.com/ngertiin/ngertiin/pull/42'],
-    [`${github}/pull-requests`, 'https://github.com/ngertiin/ngertiin/pulls'],
-    [`${github}/workflows`, 'https://github.com/ngertiin/ngertiin/actions'],
-  ]) {
-    assert.equal(await resolveChatExternalLink(path, noLookup), target)
-    assert.equal(await resolveChatExternalLink(`https://localhost${path}`, noLookup), target)
-  }
-})
-
-test('Linear issue and team URLs come from the linked workspace', async () => {
-  const lookups: string[][] = []
-  const loaders = {
-    getLinearIssue: async (...args: string[]) => {
-      lookups.push(args)
-
-      return { url: 'https://linear.app/example/issue/EX-7/title' }
-    },
-    listLinearTeams: async (...args: string[]) => {
-      lookups.push(args)
-
-      return { teams: [{ id: 'team1', url: 'https://linear.app/example/team/EX' }] }
-    },
-  }
-
-  assert.equal(
-    await resolveChatExternalLink(`${linear}/issues/EX-7`, loaders),
-    'https://linear.app/example/issue/EX-7/title',
-  )
-  assert.equal(
-    await resolveChatExternalLink(`${linear}/teams/team1`, loaders),
-    'https://linear.app/example/team/EX',
-  )
-  assert.deepEqual(lookups, [
-    ['t', 'b', 'EX-7'],
-    ['t', 'b'],
-  ])
-})
-
-test('native pages, unknown paths, failed lookups and missing URLs retain the app link', async () => {
+test('native pages and retired provider routes retain the app link without a provider lookup', async () => {
   for (const path of [
     '/teams/t/agent/s',
-    `${github}/unknown`,
-    `${github}/pull-requests/42/unknown`,
+    `${github}/pull-requests/42`,
+    `${github}/workflows`,
     `${linear}/issues/EX-7`,
     `${linear}/teams/team1`,
   ]) {
-    assert.equal(await resolveChatExternalLink(path, noLookup), `https://localhost${path}`)
+    assert.equal(await resolveChatExternalLink(path, noLookup), `${WEB_BASE_URL}${path}`)
+    assert.equal(await resolveChatExternalLink(`${WEB_BASE_URL}${path}`, noLookup), `${WEB_BASE_URL}${path}`)
   }
-  assert.equal(
-    await resolveChatExternalLink(`${linear}/teams/missing`, {
-      ...noLookup,
-      listLinearTeams: async () => ({ teams: [] }),
-    }),
-    `https://localhost${linear}/teams/missing`,
-  )
 })
 
 test('external origins stay intact even with an app-looking pathname', async () => {

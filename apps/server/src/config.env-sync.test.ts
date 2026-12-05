@@ -18,6 +18,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { describe, expect, test } from 'bun:test'
+import ts from 'typescript'
 
 const SRC_DIR = import.meta.dir
 const APP_DIR = join(SRC_DIR, '..')
@@ -25,6 +26,30 @@ const SCRIPTS_DIR = join(APP_DIR, 'scripts')
 const CONFIG_PATH = join(SRC_DIR, 'config.ts')
 const CONFIG_SECTIONS_DIR = join(SRC_DIR, 'config')
 const ENV_EXAMPLE_PATH = join(APP_DIR, '.env.example')
+
+// Only these non-interpolated literals execute on the authorized project computer.
+const REMOTE_PROJECT_PROGRAMS: Record<string, string> = {
+  'src/lib/agent/projects/layout-command.ts': 'layoutProgram',
+  'src/lib/agent/projects/file-program.ts': 'PROJECT_FILE_PROGRAM',
+  'src/lib/agent/projects/retention-command.ts': 'program',
+  'src/lib/agent/projects/background-operation.ts': 'WORKER',
+}
+
+function withoutRemoteProjectProgram(file: string, text: string): string {
+  const name = REMOTE_PROJECT_PROGRAMS[file]
+  if (!name) return text
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const declaration = source.statements
+    .filter(ts.isVariableStatement)
+    .flatMap((statement) => [...statement.declarationList.declarations])
+    .find((entry) => entry.name.getText(source) === name)
+  const value = declaration?.initializer
+  if (!value || !ts.isTaggedTemplateExpression(value) ||
+      value.tag.getText(source) !== 'String.raw' || !ts.isNoSubstitutionTemplateLiteral(value.template))
+    throw new Error(`Remote project program ${file}:${name} must be a non-interpolated String.raw literal`)
+
+  return text.slice(0, value.getStart(source)) + text.slice(value.getEnd())
+}
 
 // Runtime/platform-injected vars that config.ts reads but that a user never
 // sets in .env — the container runtime, k8s, or the build supplies them. These
@@ -289,7 +314,7 @@ describe('the config module is the only reader of process.env', () => {
       if (allowed.has(base) || isTestFile(file)) continue
       const text = readFileSync(file, 'utf8')
 
-      if (reader.test(text)) offenders.push(base)
+      if (reader.test(withoutRemoteProjectProgram(base, text))) offenders.push(base)
     }
     expect(
       [...offenders].sort((a, b) => a.localeCompare(b)),
@@ -344,4 +369,14 @@ test('the remote runtime probe exemption contains only a non-interpolated source
   expect(match).not.toBeNull()
   // Never evaluate backend environment reads while constructing the remote program.
   expect(match?.[1]).not.toContain('${')
+})
+
+test('remote project program exemptions do not hide backend env reads or interpolation', () => {
+  const file = 'src/lib/agent/projects/layout-command.ts'
+  const source = 'const layoutProgram = String.raw`process.env.HOME`\nconst local = process.env.BACKEND'
+  const retained = withoutRemoteProjectProgram(file, source)
+
+  expect(retained).not.toContain('process.env.HOME')
+  expect(retained).toContain('process.env.BACKEND')
+  expect(() => withoutRemoteProjectProgram(file, 'const layoutProgram = String.raw`${process.env.HOME}`')).toThrow()
 })

@@ -97,7 +97,7 @@ test('same-origin relay reads ranges over the internal object endpoint', async (
     expect(object.contentRange).toBe('bytes 3-4/20')
     expect([...new Uint8Array(await new Response(object.body).arrayBuffer())]).toEqual([24, 25])
     expect(receivedPath).toBe('/test-transfers/team/group/file')
-    expect(receivedRange).toBe('bytes=3-4')
+    expect(receivedRange as string | null).toBe('bytes=3-4')
   } finally {
     config.fileTransfer.s3 = original
     await server.stop(true)

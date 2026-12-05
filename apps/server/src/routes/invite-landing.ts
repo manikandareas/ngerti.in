@@ -14,7 +14,7 @@ import { Hono } from 'hono'
  *    no invitation token needs to travel through the link; invitations are
  *    keyed to the invitee's email server-side.
  *  - App not installed: the deep link silently no-ops and the visible
- *    download button takes over. After installing and signing in with the
+ *    download button (when a release is configured) or workspace link takes over. After installing and signing in with the
  *    invited address, the invitation is the first thing the app shows.
  *
  * No auth and no invitation id: the page only ever reveals what the sender
@@ -32,13 +32,13 @@ function escapeHtml(value: string): string {
 }
 
 const OPEN_APP_URL = 'ngertiin://open'
-const DOWNLOAD_URL = config.auth.workspaceOrigin ?? config.auth.publicBaseUrl
 
-// Pure builder — no config, no network — so copy and escaping are
-// unit-testable (same split as desktop-callback-page / buildInvitationEmail).
+// Rendering needs only deployment configuration, not network or database access.
 export function inviteLandingPage(teamName: string | null): string {
   const team = teamName?.trim() ? escapeHtml(teamName.trim()) : ''
   const heading = team ? `Join <b>${team}</b> on Ngertiin` : 'Join your team on Ngertiin'
+  const download = config.releases.desktopDownloadUrl
+  const workspace = config.auth.workspaceOrigin ?? config.auth.publicBaseUrl
 
   return `<!doctype html>
 <html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -58,10 +58,9 @@ export function inviteLandingPage(teamName: string | null): string {
 <body><div class="card">
   <h1>${heading}</h1>
   <p class="sub">Open the Ngertiin desktop app and sign in with the email address this
-  invitation was sent to — your invitation will be waiting. Don't have the app yet?
-  Download it first.</p>
+  invitation was sent to — your invitation will be waiting. ${download ? 'Don’t have the app yet? Download it first.' : 'You can also open the workspace in your browser.'}</p>
   <a class="btn" href="${OPEN_APP_URL}">Open Ngertiin</a>
-  <a class="btn secondary" href="${DOWNLOAD_URL}">Download Ngertiin</a>
+  <a class="btn secondary" href="${escapeHtml(download ?? workspace)}">${download ? 'Download Ngertiin' : 'Open workspace'}</a>
 </div>
 <script>location.href = ${JSON.stringify(OPEN_APP_URL)}</script>
 </body></html>`

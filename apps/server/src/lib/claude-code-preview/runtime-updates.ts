@@ -1,7 +1,7 @@
 import { AppError } from '@/lib/errors'
 
 import { requestBoxUpdate } from './box-update'
-import { latestRuntimeRelease, newerRuntimeVersion, RUNTIME_RELEASES_URL } from './runtime-release'
+import { latestRuntimeRelease, newerRuntimeVersion } from './runtime-release'
 import { claudeCodePreviewRuntimeStatus } from './runtime-status'
 
 import type { RuntimeInstance } from './runtime-instances'
@@ -23,7 +23,7 @@ export async function runtimeUpdateStatus(
     state,
     currentVersion,
     latestVersion: release?.version,
-    releaseUrl: release?.url ?? RUNTIME_RELEASES_URL,
+    releaseUrl: release?.url ?? '',
   }
 }
 

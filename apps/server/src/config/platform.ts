@@ -29,6 +29,15 @@ function downloadHandoffRateLimitSecret(): string | undefined {
   return secret
 }
 
+function desktopDownloadUrl(): string | undefined {
+  const value = optional('NGERTIIN_DESKTOP_DOWNLOAD_URL')
+  if (!value) return undefined
+  const url = new URL(value)
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password)
+    throw new Error('NGERTIIN_DESKTOP_DOWNLOAD_URL must be an HTTP(S) release URL without credentials')
+  return url.toString()
+}
+
 // How this replica reaches the rest of the cluster: the on-prem relay, the
 // SIGTERM drain budget, and the shared redis.
 export function platformConfig() {
@@ -104,6 +113,7 @@ export function platformConfig() {
       repository: optional('NGERTIIN_RUNTIME_REPOSITORY') ?? 'ngertiin-runtime',
       cliVersion: optional('NGERTIIN_CLI_VERSION'),
       cliDirectory: optional('NGERTIIN_CLI_RELEASE_DIR'),
+      desktopDownloadUrl: desktopDownloadUrl(),
     },
     telemetry: {
       // Opt-in health reports to Ngertiin (lib/telemetry), issued per instance and

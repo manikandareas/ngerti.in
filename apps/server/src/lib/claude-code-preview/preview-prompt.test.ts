@@ -22,7 +22,7 @@ useAgentDeviceStore({
 })
 
 describe('buildPreviewSystemPrompt', () => {
-  test('routes architecture and Dashboards through native skills and risky changes through approval decisions', async () => {
+  test('uses selected connections and native skills, with approval decisions for risky changes', async () => {
     const prompt = await buildPreviewSystemPrompt({
       userId: 'user-1',
       teamId: 'team-1',
@@ -33,31 +33,26 @@ describe('buildPreviewSystemPrompt', () => {
     expect(prompt).toContain('installed in `.claude/skills`')
     expect(prompt).toContain('call `request_user_decision` with category `approval`')
     expect(prompt).not.toContain('ngertiin-plan')
-    expect(prompt).toContain('native `ngertiin-dashboards` skill FIRST')
+    expect(prompt).toContain('connector_list')
+    expect(prompt).toContain('connector_search_tools')
+    expect(prompt).toContain('connector_execute')
+    expect(prompt).not.toContain('native `ngertiin-dashboards` skill FIRST')
+    expect(prompt).not.toContain('native `architecture-diagram` skill FIRST')
     expect(prompt).toContain('canonical Ngertiin REST APIs')
-    expect(prompt).toContain('through its API script')
     expect(prompt).not.toContain('bound cost_dashboard_')
     expect(prompt).toContain('accepted by the ordinary `/teams/...` APIs')
-    expect(prompt).toContain('canonical `_links`/resource paths')
     expect(prompt).not.toContain('skill_load')
   })
 
-  // #4087: a running agent reloads when its system prompt changes, so where the person is as they
-  // send leads that turn, and a turn woken without it keeps the same system prompt.
-  test('the page, diagram and kubeconfig context lead the turn, not the system prompt', async () => {
+  test('preserves supplied turn context without injecting retired page context', async () => {
     const lead = await withPageContext('Earlier note', {
       diagramId: 'diagram-1',
       kubeContext: 'prod',
     })
 
-    expect(lead).toStartWith('Earlier note')
-    expect(lead).toContain('native `architecture-diagram` skill FIRST')
-    expect(lead).not.toContain('call the skill tool with "architecture-diagram"')
-    expect(lead).toContain('kubeconfig context "prod"')
+    expect(lead).toBe('Earlier note')
     expect(await withPageContext(undefined, {})).toBeUndefined()
-    expect(await withPageContext(undefined, { provider: 'codex', diagramId: 'd' })).toContain(
-      'Codex’s native `architecture-diagram` skill',
-    )
+    expect(await withPageContext(undefined, { provider: 'codex', diagramId: 'd' })).toBeUndefined()
   })
 
   test('carries the shared sandbox rules and no Codex-only section', async () => {
@@ -138,10 +133,11 @@ describe.each(['claude-code', 'codex'] as const)('%s tooling description', (prov
       locale: 'en',
     })
 
-  test('describes one Kubernetes setup and no classic sandbox', async () => {
+  test('describes current connection discovery without retired Kubernetes setup or classic sandbox', async () => {
     const prompt = await build()
 
-    expect(prompt).toContain('call `get_kubeconfig`')
+    expect(prompt).toContain('use list_credentials to refresh the authorized selection')
+    expect(prompt).not.toContain('get_kubeconfig')
     expect(prompt).not.toContain('NO setup step')
     expect(prompt).not.toContain('Never run a kubeconfig-loading script')
     expect(prompt).not.toContain('injected into KUBECONFIG')
@@ -151,10 +147,11 @@ describe.each(['claude-code', 'codex'] as const)('%s tooling description', (prov
     expect(prompt).not.toContain('bash access')
   })
 
-  test('states the Zeabur rule once, conditioned on an attached provider', async () => {
+  test('requires selected app connections without legacy Zeabur instructions', async () => {
     const prompt = await build()
 
-    expect(prompt).toContain('When no Zeabur provider is listed, do not use either of them.')
+    expect(prompt).toContain('If a connection is needed but is not selected')
+    expect(prompt).not.toContain('When no Zeabur provider is listed, do not use either of them.')
     expect(prompt).not.toContain('Do NOT use the `zeabur` CLI')
   })
 })

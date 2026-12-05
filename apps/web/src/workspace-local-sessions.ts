@@ -1,6 +1,6 @@
-import { workspaceAgent } from './workspace-agent'
-import { stageWorkspaceFile } from './workspace-attachments'
-import { workspaceDesktopBridge } from './workspace-oauth'
+import { workspaceAgent } from './workspace-agent.ts'
+import { stageWorkspaceFile } from './workspace-attachments.ts'
+import { workspaceDesktopBridge } from './workspace-oauth.ts'
 
 import type { LocalAgentSessionInfo } from './api/app-types'
 

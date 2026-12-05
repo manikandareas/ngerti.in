@@ -348,7 +348,7 @@ describe('what each token kind may call', () => {
     }
   })
 
-  test('a bot or task stays off the account, tokens, computers, agents, membership and billing', () => {
+  test('a bot or task stays off account, computer, agent, trigger, membership and billing management', () => {
     for (const [method, path] of [
       ['GET', '/auth/cli-tokens'],
       ['DELETE', '/auth/cli-tokens/abc'],
@@ -358,6 +358,8 @@ describe('what each token kind may call', () => {
       ['POST', '/push/devices'],
       ['POST', '/invitations/x/accept'],
       ['POST', '/personal-credentials/github'],
+      ['POST', '/agent/triggers'],
+      ['POST', `/teams/${TEAM}/agent-triggers`],
       ['POST', '/teams'],
       ['DELETE', `/teams/${TEAM}`],
       ['PATCH', `/teams/${TEAM}/members/u1`],
@@ -422,7 +424,6 @@ describe('what each token kind may call', () => {
       ['GET', `/teams/${TEAM}/runtime-fallback`],
       ['POST', `/teams/${TEAM}/agent-runtimes/r1/sign-in-requests`],
       ['GET', `/teams/${TEAM}/claude-code-runtimes`],
-      ['POST', `/teams/${TEAM}/agent-triggers`],
       ['GET', `/teams/${TEAM}/personal-credentials/linear/token`],
       ['POST', `/agent-sessions/s1/teams/${TEAM}/file-transfers`],
     ]) {

@@ -1,5 +1,6 @@
 import { describe, expect, setSystemTime, test } from 'bun:test'
 
+import { config } from '@/config'
 import { useCredentialListing } from '@/lib/test/doubles/claude-code-credential-listing'
 import { useTokenRevocation } from '@/lib/test/doubles/token-revocation'
 
@@ -72,6 +73,7 @@ describe('credentialsMcpTools', () => {
       NGERTIIN_RUNTIME_SKILLS_TOKEN: expect.any(String),
       NGERTIIN_TOKEN: 'scoped',
       NGERTIIN_BACKEND_URL: 'https://backend.example',
+      NGERTIIN_WEB_URL: config.auth.workspaceOrigin ?? config.auth.publicBaseUrl,
       NGERTIIN_SESSION_ID: 'conv-1',
       TEAM: 'team-1',
       NGERTIIN_TEAM_ID: 'team-1',

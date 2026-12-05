@@ -81,9 +81,5 @@ export function conversationDenialMessage(method: string, suffix: string | null)
   if (collection === null || !CONNECTOR_COLLECTIONS.has(collection)) {
     return `${opening} ${BOUNDARY} Do the work through a capability the conversation already has, or tell the user which step to take in the Ngertiin app.`
   }
-  if (MUTATIONS.has(normalizedMethod)) {
-    return `${opening} ${BOUNDARY} Creating, editing, or removing a ${collection} binding is deliberately reserved for a person: ask the user to do it in the Ngertiin app under Settings -> Integrations, and say exactly which values they need to enter.`
-  }
-
-  return `${opening} ${BOUNDARY} The binding itself may well be fine, so do not send the user off to rebind it: reach this data through the connector's own skill and the credentials selected for this conversation.`
+  return `${opening} ${BOUNDARY} This legacy connector API is no longer available to conversations. Use connector_list and connector_search_tools to discover capabilities in selected app connections. If no supported operation is available, explain the limitation rather than directing the user to a retired integration.`
 }

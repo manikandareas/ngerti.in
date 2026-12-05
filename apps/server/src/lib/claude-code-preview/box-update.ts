@@ -16,7 +16,7 @@ import { logError } from '@/lib/observability'
 
 import { resolveLocalRuntimeEndpoint } from './local-runtime-catalog'
 import { OpenAbAcpClient } from './openab-acp-client'
-import { RUNTIME_RELEASES_URL, latestCliRelease, newerRuntimeVersion } from './runtime-release'
+import { latestCliRelease, newerRuntimeVersion } from './runtime-release'
 
 import type { TeamRuntimeEndpoint } from './team-openab-runtime'
 import type { LocalAgentRef, LocalRuntimeRef } from '@/lib/agent/devices/local-runtime/address'
@@ -106,7 +106,7 @@ export async function boxUpdateStatus(runtimeId: string, deps = defaultDeps) {
     state,
     currentVersion,
     latestVersion: release?.version,
-    releaseUrl: release?.url ?? RUNTIME_RELEASES_URL,
+    releaseUrl: release?.url ?? '',
   }
 }
 

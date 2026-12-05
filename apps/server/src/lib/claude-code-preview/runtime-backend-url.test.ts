@@ -25,8 +25,8 @@ describe('runtime backend url', () => {
 
   test('hands an external runtime the public base, trailing slash trimmed', async () => {
     expect(
-      pickRuntimeBackendUrl(true, { ...inCluster, publicBackendUrl: 'http://127.0.0.1:8332/' }),
-    ).toBe('http://127.0.0.1:8332')
+      pickRuntimeBackendUrl(true, { ...inCluster, publicBackendUrl: 'https://runtime.fixture.invalid/' }),
+    ).toBe('https://runtime.fixture.invalid')
   })
 
   test('rejects a cluster-internal or loopback base as the public one', async () => {

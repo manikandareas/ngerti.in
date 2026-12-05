@@ -1,5 +1,5 @@
-import { request } from './workspace-request'
-import { buildAtlasError } from '../electron/atlas/error'
+import { request } from './workspace-request.ts'
+import { buildAtlasError } from '../electron/atlas/error.ts'
 
 // Transport adaptation of electron/atlas/voice.ts (5f19c1db).
 export async function voiceTranscribe(

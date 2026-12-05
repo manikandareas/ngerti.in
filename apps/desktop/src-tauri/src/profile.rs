@@ -41,6 +41,7 @@ pub fn desktop_home() -> Result<PathBuf> {
         }
         return Ok(path);
     }
+    // Keep the existing account profile when the application display name changes.
     Ok(dirs::data_dir()
         .context("The application data directory is unavailable.")?
         .join("Ngertiin Tauri"))
@@ -112,8 +113,9 @@ impl Profile {
         let path = home.join("profile.json");
         match fs::symlink_metadata(&path) {
             Ok(_) => {
-                let saved: serde_json::Value = private_json(&path)
-                    .context("Run bun run setup:desktop to configure an account-authenticated server.")?;
+                let saved: serde_json::Value = private_json(&path).context(
+                    "Run bun run setup:desktop to configure an account-authenticated server.",
+                )?;
                 if saved.get("version").and_then(serde_json::Value::as_u64) != Some(1) {
                     return Self::load(home);
                 }
@@ -127,7 +129,9 @@ impl Profile {
                             "A different legacy profile is already backed up."
                         );
                     }
-                    Err(error) => return Err(error).context("Could not preserve the legacy profile."),
+                    Err(error) => {
+                        return Err(error).context("Could not preserve the legacy profile.");
+                    }
                 }
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -220,9 +224,7 @@ impl RuntimePaths {
         let assets = if packaged {
             resource.join("web")
         } else {
-            profile
-                .project_root
-                .join("apps/web/dist-workspace")
+            profile.project_root.join("apps/web/dist-workspace")
         };
         Ok(Self { assets, packaged })
     }

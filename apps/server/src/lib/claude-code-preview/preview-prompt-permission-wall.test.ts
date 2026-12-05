@@ -27,7 +27,7 @@ useCredentialOptions({
 const { buildPreviewSystemPrompt } = await import('./preview-prompt')
 
 describe('buildPreviewSystemPrompt permission-wall section', () => {
-  test('guides cloud permission repair through the console or a selected local CLI', async () => {
+  test('keeps risky-change approvals without advertising the retired cloud permission workflow', async () => {
     const prompt = await buildPreviewSystemPrompt({
       userId: 'user-1',
       teamId: TEAM.toHexString(),
@@ -35,9 +35,12 @@ describe('buildPreviewSystemPrompt permission-wall section', () => {
       locale: 'en',
     })
 
-    expect(prompt).toContain('## Missing cloud permissions (AWS / GCP / Azure)')
-    expect(prompt).toContain('local_exec')
-    expect(prompt).toContain('cloud console')
+    expect(prompt).toContain('## Connections and computers')
+    expect(prompt).toContain('## Approval before risky cloud changes')
+    expect(prompt).toContain('call `request_user_decision` with category `approval`')
+    expect(prompt).not.toContain('Missing cloud permissions')
     expect(prompt).not.toContain('propose_permission_grant')
+    expect(prompt).not.toContain(ACCOUNT)
+    expect(prompt).not.toContain('/aws-accounts/')
   })
 })

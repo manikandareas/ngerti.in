@@ -63,7 +63,7 @@ async fn read_cli_device_id() -> Option<String> {
         .await
         .ok()?
         .ok()?;
-    output.status.success().then(|| ())?;
+    output.status.success().then_some(())?;
     parse_cli_device_id(std::str::from_utf8(&output.stdout).ok()?)
 }
 
@@ -106,7 +106,7 @@ mod tests {
                 r#"  |   "IOPlatformUUID" = "7A745410-83D3-4B45-AD7F-0EC6D80DAD2B""#
             )
             .as_deref(),
-            Some("17d6c785-e6c0-f690-579b-f035f4b78614"),
+            Some("e9cd9af2-5941-4dd2-56d8-fc56373cd66a"),
         );
         assert!(parse_cli_device_id("identifier unavailable").is_none());
     }

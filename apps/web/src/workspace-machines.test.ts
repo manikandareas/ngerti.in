@@ -1,6 +1,51 @@
 import { expect, test } from 'bun:test'
 
-import { refreshWorkspaceRuntimeModels, workspaceMachines } from './workspace-machines'
+import { refreshWorkspaceRuntimeModels, workspaceMachines } from './workspace-machines.ts'
+
+test('device lists and Box agent changes use the workspace transport', async () => {
+  const previous = globalThis.fetch
+  const teamId = 'team-1'
+  const devices = { devices: [{ deviceId: 'box/1', platform: 'linux' }], boxAvailable: true }
+  const calls: unknown[] = []
+  globalThis.fetch = (async (path, init) => {
+    calls.push([init?.method, path, init?.body ? JSON.parse(String(init.body)) : undefined])
+    return Response.json(String(path).startsWith('/_workspace/agent/devices?') ||
+      path === '/_workspace/agent/devices' ? devices : {})
+  }) as typeof fetch
+  try {
+    expect(await workspaceMachines.boxListDevices()).toEqual(devices)
+    expect(await workspaceMachines.boxListDevices({ metrics: false })).toEqual(devices)
+    expect(await workspaceMachines.boxListDevices({ metrics: true, teamId })).toEqual(devices)
+    await workspaceMachines.boxCreateAgent('box/1', teamId, 'codex', 'Review')
+    await workspaceMachines.boxRemoveAgent('box/1', teamId, 'uuid-1')
+    await workspaceMachines.localShareSet('box/1', teamId, {
+      level: 'full',
+      everyone: false,
+      userIds: ['member', 'manager'],
+      managerIds: ['manager'],
+    })
+    await workspaceMachines.localShareSet('box/1', teamId, {
+      level: 'approve',
+      everyone: true,
+      userIds: [],
+    })
+    expect(calls).toEqual([
+      ['GET', '/_workspace/agent/devices', undefined],
+      ['GET', '/_workspace/agent/devices', undefined],
+      ['GET', '/_workspace/agent/devices?metrics=true&teamId=team-1', undefined],
+      ['POST', '/_workspace/agent/devices/box%2F1/agents', { teamId, provider: 'codex', label: 'Review' }],
+      ['DELETE', '/_workspace/agent/devices/box%2F1/agents/uuid-1?teamId=team-1', undefined],
+      ['PUT', '/_workspace/agent/devices/box%2F1/share?teamId=team-1', {
+        level: 'full', everyone: false, userIds: ['member', 'manager'], managerIds: ['manager'],
+      }],
+      ['PUT', '/_workspace/agent/devices/box%2F1/share?teamId=team-1', {
+        level: 'approve', everyone: true, userIds: [],
+      }],
+    ])
+  } finally {
+    globalThis.fetch = previous
+  }
+})
 
 test('refreshing available models uses the selected runtime', async () => {
   const previous = globalThis.fetch

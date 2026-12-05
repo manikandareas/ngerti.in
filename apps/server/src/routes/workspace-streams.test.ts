@@ -1,12 +1,11 @@
-import { expect, mock, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { websocket } from 'hono/bun'
 
-import * as runtimeDesktop from '@/lib/claude-code-preview/runtime-desktop'
-import * as runtimeTerminal from '@/lib/claude-code-preview/runtime-terminal'
 import { AppError, errorHandler } from '@/lib/errors'
-import { buildDouble, makeInstaller } from '@/lib/test/double-registry'
 import { useIdentity } from '@/lib/test/doubles/identity'
+import { useRuntimeDesktop } from '@/lib/test/doubles/runtime-desktop'
+import { useRuntimeTerminal } from '@/lib/test/doubles/runtime-terminal'
 
 import type { WSEvents } from 'hono/ws'
 
@@ -42,13 +41,7 @@ const echo: WSEvents = {
   },
 }
 
-const desktopSpec = '@/lib/claude-code-preview/runtime-desktop'
-const terminalSpec = '@/lib/claude-code-preview/runtime-terminal'
-const desktopDouble = buildDouble(desktopSpec, runtimeDesktop)
-const terminalDouble = buildDouble(terminalSpec, runtimeTerminal)
-mock.module(desktopSpec, () => desktopDouble)
-mock.module(terminalSpec, () => terminalDouble)
-makeInstaller<typeof runtimeDesktop>(desktopSpec)({
+useRuntimeDesktop({
   runtimeDesktopTarget: async (team: string, user: string, owner: unknown, display: string) => {
     calls.push(['desktop', team, user, owner, display])
     if (user !== ownerId) throw new AppError(404, 'not_found', 'Conversation desktop not found')
@@ -56,7 +49,7 @@ makeInstaller<typeof runtimeDesktop>(desktopSpec)({
   },
   runtimeDesktopEvents: () => echo,
 })
-makeInstaller<typeof runtimeTerminal>(terminalSpec)({
+useRuntimeTerminal({
   runtimeTerminalTarget: async (
     team: string,
     user: string,

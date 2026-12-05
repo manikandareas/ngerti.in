@@ -1,11 +1,11 @@
-import { connectorCallbackError } from '../electron/connector-oauth-callback'
+import { connectorCallbackError } from '../electron/connector-oauth-callback.ts'
 
 import {
   authorizeWorkspaceOAuth,
   takeWorkspaceOAuthReturn,
   workspaceOAuthTarget,
-} from './workspace-oauth'
-import { request, withQuery } from './workspace-request'
+} from './workspace-oauth.ts'
+import { request, withQuery } from './workspace-request.ts'
 
 import type { OAuthCallback } from './workspace-oauth'
 import type { GithubInstallation } from './types/onprem-git'

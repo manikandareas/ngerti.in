@@ -65,6 +65,11 @@ test('release notes read the tagged runtime subtree and exclude unrelated monore
     const notes = execFileSync(process.execPath, [script, 'runtime-v0.1.1', 'all'], {
       cwd,
       encoding: 'utf8',
+      env: {
+        ...process.env,
+        NGERTIIN_RUNTIME_REPOSITORY: 'ghcr.io/ngertiin/runtime',
+        NGERTIIN_SOURCE_REPOSITORY_URL: 'https://github.com/ngertiin/ngertiin',
+      },
     })
 
     assert.match(notes, /runtime fix/)

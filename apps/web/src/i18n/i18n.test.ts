@@ -1,60 +1,37 @@
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { MESSAGES, matchLocale, t } from './index.ts'
 
-const SRC = join(import.meta.dirname, '..')
-/** The main process translates its menu bar and notifications the same way. */
-const ELECTRON = join(SRC, '..', 'electron')
-/** Where t() itself is defined, so its own calls are not app text. */
-const DEFINITIONS = new Set([import.meta.dirname, join(ELECTRON, 'main', 'i18n.ts')])
-
-/** Every literal passed to t() in the app, unescaped to its runtime value. */
-function scan(): { keys: Set<string>; dynamic: string[] } {
-  const keys = new Set<string>()
-  const dynamic: string[] = []
-  const call = /\bt\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1/g
-  const entries = [SRC, ELECTRON].flatMap((root) =>
-    readdirSync(root, { recursive: true, withFileTypes: true }),
-  )
-
-  for (const entry of entries) {
-    if (!entry.isFile() || !/\.tsx?$/.test(entry.name) || entry.name.includes('.test.')) continue
-    const path = join(entry.parentPath, entry.name)
-
-    if (DEFINITIONS.has(entry.parentPath) || DEFINITIONS.has(path)) continue
-    const source = readFileSync(path, 'utf8')
-
-    for (const m of source.matchAll(call)) {
-      keys.add(m[2].replace(/\\(.)/g, (_, c: string) => (c === 'n' ? '\n' : c)))
-    }
-    // A key this test cannot read could go missing from a locale unnoticed.
-    if (/\bt\(\s*[^'"\s]/.test(source)) dynamic.push(entry.name)
-  }
-
-  return { keys, dynamic }
-}
-
-const { keys: used, dynamic } = scan()
-
 const placeholders = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort()
 
-test('t() is only called with a string literal', () => {
-  assert.deepEqual(dynamic, [])
-})
-
-test('every locale translates exactly the strings the app uses', () => {
+// New product text is deliberately English-first. Partial locales remain
+// usable through the built-in fallback, but authored translations must be valid.
+test('every available translation preserves its interpolation contract', () => {
   for (const [code, messages] of Object.entries(MESSAGES)) {
-    const missing = [...used].filter((k) => !(k in messages))
-    const stale = Object.keys(messages).filter((k) => !used.has(k))
-
-    assert.deepEqual(missing, [], `${code} is missing translations`)
-    assert.deepEqual(stale, [], `${code} has translations no longer used`)
+    assert.ok(Object.keys(messages).length > 0, code)
     for (const [key, value] of Object.entries(messages)) {
+      assert.ok(value.trim(), `${code}: empty translation for "${key}"`)
       assert.deepEqual(placeholders(value), placeholders(key), `${code}: placeholders in "${key}"`)
     }
+  }
+})
+
+test('an untranslated string falls back to English in a non-English locale', async () => {
+  const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  try {
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { addEventListener() {} } })
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => 'id' } })
+    const translated = await import('./index.ts?locale=id-test')
+    assert.equal(translated.locale, 'id')
+    assert.equal(translated.t('Not a real key {n}', { n: 3 }), 'Not a real key 3')
+    assert.equal(translated.t('Open|state'), MESSAGES.id['Open|state'] ?? 'Open')
+  } finally {
+    if (windowDescriptor) Object.defineProperty(globalThis, 'window', windowDescriptor)
+    else Reflect.deleteProperty(globalThis, 'window')
+    if (storageDescriptor) Object.defineProperty(globalThis, 'localStorage', storageDescriptor)
+    else Reflect.deleteProperty(globalThis, 'localStorage')
   }
 })
 

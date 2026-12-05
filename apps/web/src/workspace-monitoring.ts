@@ -1,4 +1,4 @@
-import { request } from './workspace-request'
+import { request } from './workspace-request.ts'
 
 import type {
   BetterStackCollector,

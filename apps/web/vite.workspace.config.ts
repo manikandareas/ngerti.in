@@ -2,7 +2,23 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 export default defineConfig(({ command }) => ({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'workspace-product-only',
+      apply: 'build',
+      enforce: 'post',
+      generateBundle(_options, bundle) {
+        for (const output of Object.values(bundle)) {
+          if (output.type === 'chunk' && output.moduleIds.some(
+            (id) => /\/src\/(?:gallery-[^/]+|sidebar-(?:prototype|redesign)|pixel-avatars)\//.test(id),
+          )) this.error(`A development-only prototype entered the product build: ${output.fileName}`)
+          if (output.type === 'asset' && /^[^/]+\.html$/.test(output.fileName) && output.fileName !== 'index.html')
+            this.error(`Unexpected HTML entry in the product build: ${output.fileName}`)
+        }
+      },
+    },
+  ],
   cacheDir: 'node_modules/.vite-workspace',
   define: {
     __NGERTIIN_WORKSPACE_BUILD__: JSON.stringify({
@@ -24,13 +40,6 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     outDir: 'dist-workspace',
-    rollupOptions: { input: { main: 'index.html', pixelAvatars: 'pixel-avatars.html',
-        sidebarPrototype: 'sidebar-prototype.html',
-        sidebarRedesign: 'sidebar-redesign.html',
-        galleryChat: 'gallery-chat.html',
-        gallerySecondarySidebar: 'gallery-secondary-sidebar.html',
-        galleryComposer: 'gallery-composer.html',
-      },
-    },
+    rollupOptions: { input: 'index.html' },
   },
 }))

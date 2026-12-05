@@ -38,8 +38,8 @@ test('typed addresses resolve to a URL; plain words and searches do not', () => 
   for (const [input, expected] of [
     ['http://127.0.0.1:8787/index.html', 'http://127.0.0.1:8787/index.html'],
     ['localhost:3000', 'http://localhost:3000'],
-    ['localhost', 'http://127.0.0.1:8331'],
-    [' localhost/guide ', 'http://127.0.0.1:8331/guide'],
+    ['localhost', 'http://localhost'],
+    [' localhost/guide ', 'http://localhost/guide'],
   ])
     assert.equal(browserAddressUrl(input), expected)
   for (const input of ['', 'terminal', 'aws billing', 'localhost docs', '999.168.1.1'])

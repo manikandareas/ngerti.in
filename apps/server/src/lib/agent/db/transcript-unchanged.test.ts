@@ -84,7 +84,8 @@ test('an unchanged transcript issues no write at all', async () => {
 test('moving a stored message within a transcript preserves its file source', async () => {
   seen.writes = undefined
   await sync([{ id: 'm1', role: 'assistant', parts: [{ type: 'text', text: 'hello' }] }])
-  expect(seen.writes?.[0]?.updateOne.update.$set).toMatchObject({
+  const written = (seen.writes as Write[] | undefined)?.[0]
+  expect(written?.updateOne.update.$set).toMatchObject({
     messageId: 'm1',
     fileRuntimeId: 'original-runtime',
   })

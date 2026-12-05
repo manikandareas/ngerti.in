@@ -4,6 +4,7 @@ import { mock, test } from 'bun:test'
 import { Window } from 'happy-dom'
 import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type { Item, ItemMenuRequest } from './types'
 import type { ContextMenuItem } from '../ContextMenu'
@@ -93,9 +94,10 @@ test('a pinned Bot right-click shows all the normal Bot menu actions', async () 
 
   dom.document.body.append(container)
   const root = createRoot(container as unknown as HTMLElement)
+  const client = new QueryClient()
 
   try {
-    await act(() => root.render(createElement(Harness)))
+    await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(Harness))))
     const button = container.querySelector('[data-bot-pin-key]')
 
     assert.ok(button)
@@ -123,6 +125,7 @@ test('a pinned Bot right-click shows all the normal Bot menu actions', async () 
     )
   } finally {
     await act(() => root.unmount())
+    client.clear()
     await dom.happyDOM.close()
     for (const [key, descriptor] of original) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor)

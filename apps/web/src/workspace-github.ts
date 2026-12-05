@@ -1,5 +1,5 @@
-import { request, withQuery } from './workspace-request'
-import { startWorkspaceGithubInstall } from './workspace-team-oauth'
+import { request, withQuery } from './workspace-request.ts'
+import { startWorkspaceGithubInstall } from './workspace-team-oauth.ts'
 
 import type { GithubPRDetail } from './types/github-pr-detail'
 import type {

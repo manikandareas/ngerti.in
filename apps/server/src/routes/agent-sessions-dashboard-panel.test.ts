@@ -23,23 +23,24 @@ async function status(path: string, method = 'GET'): Promise<number> {
   return response.status
 }
 
-describe('dashboard panel token on the agent-session mount', () => {
-  test('cannot reach MCP servers, plans or writes', async () => {
-    expect(await status(`${mount}/mcp`, 'POST')).toBe(403)
-    expect(await status(`${mount}/mcp-tools`, 'POST')).toBe(403)
-    expect(await status(`${mount}/plans`)).toBe(403)
-    expect(await status(`${mount}/selected-credentials`)).toBe(403)
-    expect(await status(`${mount}/tailscale-clients/c-1/tailnet-sessions`, 'POST')).toBe(403)
+describe('retired dashboard panel token on the agent-session mount', () => {
+  test('is not accepted on active MCP servers, credentials or retired routes', async () => {
+    expect(await status(`${mount}/mcp`, 'POST')).toBe(401)
+    expect(await status(`${mount}/mcp-tools`, 'POST')).toBe(401)
+    expect(await status(`${mount}/plans`)).toBe(401)
+    expect(await status(`${mount}/selected-credentials`)).toBe(401)
+    expect(await status(`${mount}/tailscale-clients/c-1/tailnet-sessions`, 'POST')).toBe(401)
   })
 
-  test('is bound to its own panel and team', async () => {
+  test('is rejected for its own panel and for other panels or teams', async () => {
     const otherPanel = dashboardPanelSessionId(new ObjectId().toHexString())
 
-    expect(await status(`/${otherPanel}/teams/${teamId}/aws-accounts/1/credentials`)).toBe(403)
+    expect(await status(`/${dashboardPanelSessionId(panelId)}`)).toBe(401)
+    expect(await status(`/${otherPanel}/teams/${teamId}/selected-credentials`)).toBe(401)
     expect(
       await status(
-        `/${dashboardPanelSessionId(panelId)}/teams/${new ObjectId().toHexString()}/aws-accounts/1/credentials`,
+        `/${dashboardPanelSessionId(panelId)}/teams/${new ObjectId().toHexString()}/selected-credentials`,
       ),
-    ).toBe(403)
+    ).toBe(401)
   })
 })

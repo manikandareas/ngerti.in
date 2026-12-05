@@ -26,7 +26,7 @@ test('Computers, Skills and Memories open their Team Settings sections', () => {
 
 test('a tab saved on a page that moved into Settings reopens as Inbox', () => {
   assert.equal(withRenamedPage(emptyNavigation(team, 'team.triggers')).active, 'team.inbox')
-  assert.equal(withRenamedPage(emptyNavigation(team, 'team.plans')).active, 'team.plans')
+  assert.equal(withRenamedPage(emptyNavigation(team, 'team.plans')).active, 'team.inbox')
 })
 
 test("a Settings link opens the link's team, not the one on screen", () => {

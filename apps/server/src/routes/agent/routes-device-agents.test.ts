@@ -101,7 +101,7 @@ test('workspace session forwards the full device agent lifecycle to the scoped b
     'content-type': 'application/json',
   }
   const base = '/_workspace/agent/devices/box/agents'
-  const create = (requestHeaders: HeadersInit) => workspace.request(base, {
+  const create = (requestHeaders: Record<string, string>) => workspace.request(base, {
     method: 'POST',
     headers: requestHeaders,
     body: JSON.stringify({ teamId, provider: 'codex', instanceId: id }),

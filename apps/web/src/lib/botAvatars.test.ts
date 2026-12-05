@@ -32,35 +32,20 @@ test('Agent identities resolve consistently to one of the first 28 shipped vecto
   }
 })
 
-// Swift reads this same fixture in apps/ios/tests/BotAvatarTests.swift.
-test('Desktop and iOS share the exact ID mapping and SVG bytes', () => {
-  const fixtures = JSON.parse(
-    readFileSync(new URL('../../../ios/tests/fixtures/bot-avatars.json', import.meta.url), 'utf8'),
-  ) as { id: string; file: string }[]
+// The iOS app is no longer shipped. Keep a platform-independent mapping fixture.
+const stableMappings = [
+  ['agent-0', '28-the-sleeping-gypsy.svg'],
+  ['agent-1', '09-frida.svg'],
+  ['agent-2', '10-van-gogh.svg'],
+  ['agent-42', '16-athena.svg'],
+  ['agent-100', '13-shakespeare.svg'],
+  ['existing-bot', '01-vermeer-girl.svg'],
+] as const
 
-  for (const { id, file } of fixtures) assert.equal(botAvatarUrl(id), `/bot-avatars/${file}`)
-  assert.equal(new Set(fixtures.map(({ file }) => file)).size, 28)
-  for (const file of BOT_AVATARS) {
-    const ios = new URL(
-      `../../../ios/BotAvatars/BotAvatars.xcassets/bot-avatar-${file.slice(0, -4)}.imageset/${file}`,
-      import.meta.url,
-    )
-
-    assert.deepEqual(
-      readFileSync(ios),
-      readFileSync(new URL(`../../public/bot-avatars/${file}`, import.meta.url)),
-    )
-  }
-})
-
-// The fixture was recorded with 28 characters. It must keep passing as characters are appended.
 test('existing Agents keep their face; an appended character is pickable but never a default', () => {
-  const fixtures = JSON.parse(
-    readFileSync(new URL('../../../ios/tests/fixtures/bot-avatars.json', import.meta.url), 'utf8'),
-  ) as { id: string; file: string }[]
   const firstTwentyEight = new Set<string>(BOT_AVATARS.slice(0, DEFAULT_BOT_AVATAR_COUNT))
 
-  for (const { id, file } of fixtures) assert.equal(derivedBotAvatar(id), file, id)
+  for (const [id, file] of stableMappings) assert.equal(derivedBotAvatar(id), file, id)
   for (let i = 0; i < 1000; i++) {
     const file = derivedBotAvatar(`agent-${String(i)}`)
 

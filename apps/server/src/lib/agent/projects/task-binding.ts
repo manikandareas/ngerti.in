@@ -5,6 +5,7 @@ import { parseLocalRuntimeId } from '../devices/local-runtime/address'
 import { runProjectOperation } from './operations'
 
 import { agentConversations, getConversationBySessionId, upsertConversationShell } from '../db'
+import { updateConversationSettings } from '../db/settings-history'
 import { resolveProjectBinding } from './binding'
 import { assertProjectRuntime } from './computer'
 import { prepareProjectWorkspace } from './workspaces'
@@ -107,7 +108,7 @@ async function persistBinding(
     workspace,
   })
   // Transcript sync may have won the shell insert. Only an unused task can acquire a workspace.
-  await agentConversations().updateOne(
+  await updateConversationSettings(
     {
       sessionId,
       teamId: scope.teamId,
@@ -119,6 +120,7 @@ async function persistBinding(
       messageCount: { $lte: 1 },
     },
     { $set: { workspace, runtimeId } },
+    { actorId: scope.ownerId, via: 'placement' },
   )
   const stored = await getConversationBySessionId(sessionId)
   if (

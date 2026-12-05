@@ -19,7 +19,7 @@ type User = { id: string }
 function accountRequest(c: Context, dispatch: Dispatch, token: string, method = 'GET') {
   const path = method === 'DELETE' ? '/auth/sessions/current' : '/auth/me'
   return dispatch(
-    new Request(new URL(path, c.req.url), {
+    new Request(new URL(path, c.req.url).href, {
       method,
       headers: { authorization: `Bearer ${token}`, 'x-atlas-client': 'Ngertiin workspace' },
       signal: c.req.raw.signal,

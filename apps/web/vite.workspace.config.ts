@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 
 export default defineConfig(({ command }) => ({
   plugins: [react()],
+  cacheDir: 'node_modules/.vite-workspace',
   define: {
     __NGERTIIN_WORKSPACE_BUILD__: JSON.stringify({
       mode: command === 'serve' ? 'development' : 'production',
@@ -11,6 +12,8 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     host: '127.0.0.1',
+    // Revalidate optimized chunks even when the dependency browser hash is unchanged.
+    headers: { 'Cache-Control': 'no-cache' },
     proxy: {
       '/_workspace': {
         target:

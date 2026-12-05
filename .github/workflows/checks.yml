@@ -42,7 +42,7 @@ jobs:
         working-directory: apps/server
       - name: Test server
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun --no-env-file --smol test
+        run: bun --no-env-file --smol test --isolate --parallel=2
         working-directory: apps/server
 
   web:

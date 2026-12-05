@@ -4,6 +4,7 @@ import { beforeEach, expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { ObjectId } from 'mongodb'
 
+import { errorHandler } from '@/lib/errors'
 import { hostedAvatarOwner } from '@/lib/identity/avatar-url'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
 import { useConversationTurn } from '@/lib/test/doubles/conversation-turn'
@@ -132,9 +133,7 @@ useDb({
 })
 const app = new Hono().route('/agent', agent)
 
-app.onError((error, c) =>
-  c.json({ error: error.message }, (error as { status?: 400 | 404 }).status ?? 500),
-)
+app.onError(errorHandler)
 beforeEach(() => {
   left = []
   pruned = []

@@ -15,7 +15,7 @@
     "lint": "bun run lint:server && bun run lint:web && bun run lint:desktop",
     "format": "prettier --experimental-cli --write .",
     "check": "bun run lint && bun run typecheck && bun run test:server && bun run test:web && bun run test:desktop",
-    "test:server": "bun scripts/guard-development.ts apps/server bun --smol test",
+    "test:server": "bun scripts/guard-development.ts apps/server bun --no-env-file --smol test --isolate",
     "setup:desktop": "bun apps/desktop/scripts/setup.ts",
     "dev:desktop": "NGERTIIN_DESKTOP_HOME=\"${NGERTIIN_DESKTOP_HOME:-$PWD/.dev/product-desktop}\" bun scripts/guard-development.ts . bun --no-env-file apps/desktop/scripts/dev.ts",
     "archive:desktop": "bun --no-env-file apps/desktop/scripts/archive-preview.ts",

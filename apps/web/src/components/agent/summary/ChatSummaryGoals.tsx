@@ -1,3 +1,5 @@
+import { Check, CircleAlert, Loader2, Target } from 'lucide-react'
+import { Row, Chevron, Empty, fromNow } from '../../secondary-sidebar/rows'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
@@ -47,6 +49,7 @@ export function ChatSummaryGoals({
   const path = `/agent/conversations/${encodeURIComponent(sessionId)}/goals`
   const connected = usePushed(teamId)
   const [busy, setBusy] = useState(false)
+  const [expanded, setExpanded] = useState<string | null>(null)
   const { data, isError, refetch } = useQuery({
     queryKey: ['workspace-goals', teamId, sessionId],
     queryFn: () => request<{ goals: Goal[]; canManage: boolean }>(withQuery(path, { teamId })),
@@ -95,82 +98,150 @@ export function ChatSummaryGoals({
     if (!groupAgents) return null
     return (
       <SummarySection title={t('Goals')}>
-        <p className="px-1 text-xs text-tertiary">
-          {isError ? t('Could not load Goals') : data ? t('No Goals yet') : t('Loading…')}
-        </p>
+        {isError ? (
+          <Empty compact icon={<CircleAlert />} title={t('Could not load Goals')}>
+            <Button size="sm" variant="ghost" onClick={() => void refetch()}>
+              {t('Retry')}
+            </Button>
+          </Empty>
+        ) : data ? (
+          <Empty
+            compact
+            icon={<Target />}
+            title={t('No Goals yet')}
+            note={t('Ask a Bot here to work toward a goal.')}
+          />
+        ) : (
+          <Empty compact icon={<Loader2 className="animate-spin" />} title={t('Loading…')} />
+        )}
       </SummarySection>
     )
   }
 
   return (
     <SummarySection title={t('Goals')}>
-      {data.goals.map((goal) => (
-        <div key={goal.id} className="min-w-0 space-y-1 rounded-md py-2">
-          <div className="flex items-start justify-between gap-2">
-            <span className="min-w-0 break-words text-[13px] font-medium text-main">
-              {goal.title}
-            </span>
-            <span className="shrink-0 text-xs text-tertiary">{stateLabel(goal)}</span>
-          </div>
-          <p className="break-words text-xs text-secondary">{goal.progress || goal.objective}</p>
-          {goal.coordinatorId && groupAgents && (
-            <label className="flex items-center gap-2 text-xs text-tertiary">
-              {t('Coordinator')}
-              {data.canManage && (goal.state === 'active' || goal.state === 'paused') ? (
-                <select
-                  value={goal.coordinatorId}
-                  disabled={busy}
-                  onChange={(event) => void change(goal, { coordinator_id: event.target.value })}
-                  className="min-w-0 rounded-md border border-line-control bg-surface px-2 py-1 text-main"
-                >
-                  {!groupAgents.some(({ sessionId }) => sessionId === goal.coordinatorId) && (
-                    <option value={goal.coordinatorId} disabled>
-                      {t('Bot unavailable')}
-                    </option>
+      <ul>
+        {data.goals.map((goal) => {
+          const open = expanded === goal.id
+          const match = /(\d+) of (\d+)/.exec(goal.progress)
+          const done = match ? Number(match[1]) : 0
+          const total = match ? Number(match[2]) : 0
+          const ratio = total > 0 ? Math.max(0, Math.min(1, done / total)) : 0
+          return (
+            <Row
+              key={goal.id}
+              icon={goal.state === 'completed' ? <Check /> : <Target />}
+              title={goal.title}
+              note={
+                goal.state === 'active' && goal.nextRunAt
+                  ? `${stateLabel(goal)} · ${t('Next check')} ${fromNow(goal.nextRunAt)}`
+                  : stateLabel(goal)
+              }
+              expanded={open}
+              onClick={() => setExpanded(open ? null : goal.id)}
+              end={
+                total > 0 && goal.state !== 'completed' ? (
+                  <span className="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-tertiary">
+                    {done}/{total}
+                    <svg viewBox="0 0 18 18" className="size-[18px] -rotate-90" aria-hidden>
+                      <circle
+                        cx="9"
+                        cy="9"
+                        r="7"
+                        fill="none"
+                        strokeWidth="2.5"
+                        className="stroke-line-control"
+                      />
+                      <circle
+                        cx="9"
+                        cy="9"
+                        r="7"
+                        fill="none"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeDasharray={2 * Math.PI * 7}
+                        strokeDashoffset={2 * Math.PI * 7 * (1 - ratio)}
+                        className={goal.state === 'active' ? 'stroke-success' : 'stroke-current'}
+                      />
+                    </svg>
+                  </span>
+                ) : (
+                  <Chevron open={open} />
+                )
+              }
+            >
+              {open && (
+                <div className="space-y-2 pb-3 pl-[54px] pr-3 text-xs">
+                  <p className="break-words text-secondary">{goal.objective}</p>
+                  {goal.progress && <p className="break-words text-tertiary">{goal.progress}</p>}
+                  {goal.coordinatorId && groupAgents && (
+                    <label className="flex items-center gap-2 text-xs text-tertiary">
+                      {t('Coordinator')}
+                      {data.canManage && (goal.state === 'active' || goal.state === 'paused') ? (
+                        <select
+                          value={goal.coordinatorId}
+                          disabled={busy}
+                          onChange={(event) =>
+                            void change(goal, { coordinator_id: event.target.value })
+                          }
+                          className="min-w-0 rounded-md border border-line-control bg-surface px-2 py-1 text-main"
+                        >
+                          {!groupAgents.some(
+                            ({ sessionId }) => sessionId === goal.coordinatorId,
+                          ) && (
+                            <option value={goal.coordinatorId} disabled>
+                              {t('Bot unavailable')}
+                            </option>
+                          )}
+                          {groupAgents.map((bot) => (
+                            <option key={bot.sessionId} value={bot.sessionId}>
+                              {bot.title}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span>
+                          {groupAgents.find(({ sessionId }) => sessionId === goal.coordinatorId)
+                            ?.title ?? t('Bot unavailable')}
+                        </span>
+                      )}
+                    </label>
                   )}
-                  {groupAgents.map((bot) => (
-                    <option key={bot.sessionId} value={bot.sessionId}>
-                      {bot.title}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span>
-                  {groupAgents.find(({ sessionId }) => sessionId === goal.coordinatorId)?.title ??
-                    t('Bot unavailable')}
-                </span>
+                  {goal.state === 'active' && goal.nextRunAt && (
+                    <time dateTime={goal.nextRunAt} className="block text-xs text-tertiary">
+                      {t('Next run')} {new Date(goal.nextRunAt).toLocaleString()}
+                    </time>
+                  )}
+                  {data.canManage && (goal.state === 'active' || goal.state === 'paused') && (
+                    <div className="flex flex-wrap gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() =>
+                          void change(goal, {
+                            state: goal.state === 'active' ? 'paused' : 'active',
+                          })
+                        }
+                      >
+                        {goal.state === 'active' ? t('Pause') : t('Resume')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => void change(goal, { state: 'stopped' })}
+                      >
+                        {t('Stop')}
+                      </Button>
+                    </div>
+                  )}
+                </div>
               )}
-            </label>
-          )}
-          {goal.state === 'active' && goal.nextRunAt && (
-            <time dateTime={goal.nextRunAt} className="block text-xs text-tertiary">
-              {t('Next run')} {new Date(goal.nextRunAt).toLocaleString()}
-            </time>
-          )}
-          {data.canManage && (goal.state === 'active' || goal.state === 'paused') && (
-            <div className="flex flex-wrap gap-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() =>
-                  void change(goal, { state: goal.state === 'active' ? 'paused' : 'active' })
-                }
-              >
-                {goal.state === 'active' ? t('Pause') : t('Resume')}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => void change(goal, { state: 'stopped' })}
-              >
-                {t('Stop')}
-              </Button>
-            </div>
-          )}
-        </div>
-      ))}
+            </Row>
+          )
+        })}
+      </ul>
     </SummarySection>
   )
 }

@@ -1,4 +1,4 @@
-import { FileOutput as FileOutputIcon, MessageSquare } from 'lucide-react'
+import { FileOutput as FileOutputIcon } from 'lucide-react'
 // Standalone Audit log page: cross-conversation view of the
 // tamper-evident agent journal plus resource mutation events. Answers the
 // auditor's question — "who changed what, when" — without inventing
@@ -13,12 +13,10 @@ import { FileOutput as FileOutputIcon, MessageSquare } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import { JournalSidePanel } from '../components/agent/JournalPanel'
+import { JournalPanel } from '../components/secondary-sidebar/JournalPanel'
 import { BulkActionBar } from '../components/BulkActionBar'
-import { DetailSidebarTransition } from '../components/DetailSidebarTransition'
 import { PageHeader } from '../components/PageHeader'
 import { SearchBox } from '../components/Toolbar'
-import { Button } from '../components/ui/button'
 import { useToolbarSlot } from '../hooks/useToolbarControls'
 import { useWorkspaceTab } from '../hooks/useWorkspaceTab'
 import { t } from '../i18n'
@@ -199,42 +197,12 @@ export function AuditLogView({
           )}
         </div>
         {selected && (
-          <DetailSidebarTransition
+          <JournalPanel
+            teamId={teamId}
+            selected={selected}
             onClose={() => setSelected(null)}
-            className="flex-shrink-0 w-[44%] min-w-[300px] max-w-[680px] flex flex-col bg-surface-canvas min-h-0 overflow-hidden border-l border-line-control/60"
-          >
-            {/* Same journal panel the chat uses — single implementation. It is
-              read-only here (no onLocateInChat: there is no transcript beside
-              it); entering the chat is the explicit button below. */}
-            {(requestClose) => (
-              <div className="flex flex-1 min-h-0 flex-col">
-                <JournalSidePanel
-                  key={selected.sessionId}
-                  sessionId={selected.sessionId}
-                  teamId={teamId}
-                  onClose={requestClose}
-                  focusTarget={selected.focusTarget}
-                  onLocateInChat={
-                    onOpenConversation
-                      ? (target) => onOpenConversation(selected.sessionId, target)
-                      : undefined
-                  }
-                />
-                {onOpenConversation && (
-                  <div className="flex-shrink-0 border-t border-line-control/60 p-3">
-                    <Button
-                      variant="primary"
-                      onClick={() => onOpenConversation(selected.sessionId)}
-                      className="h-8 w-full gap-1.5 text-[13px]"
-                    >
-                      <MessageSquare className="h-3.5 w-3.5" strokeWidth={2} />
-                      {t('View task')}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </DetailSidebarTransition>
+            onOpenConversation={onOpenConversation}
+          />
         )}
       </div>
     </div>

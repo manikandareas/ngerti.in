@@ -7,6 +7,7 @@ import { usePrefetchRecentChannels } from '../../components/channels/useChannel'
 import { useAgentSessions } from '../../components/sidebar/agentSessions'
 import { useSidebarMode } from '../../components/sidebar/useSidebarMode'
 
+import { useConversationSidebar } from './ConversationSidebarContext'
 import { CORNER_TITLEBAR_CLASS, CornerSidebarToggle } from './CornerSidebarToggle'
 import { SplitPaneCloseButton } from './PaneCloseButton'
 import { PaneGrip } from './PaneGrip'
@@ -40,6 +41,7 @@ function TeamSessionPane({
   workspaceExpanded = false,
   onOpenTask,
 }: SessionPaneProps & { teamId: string }) {
+  const sidebar = useConversationSidebar()
   const bots = useAgentSessions(teamId)
   const firstBot =
     bots.data !== undefined && !bots.data.some((row) => row.avatar && row.kind !== 'channel')
@@ -92,7 +94,7 @@ function TeamSessionPane({
           inert={workspaceExpanded || !channelVisible}
           className={clsx(
             'workspace-content-surface min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-            ws.dockOpen && 'workspace-content-surface--leading',
+            (sidebar?.visible ?? ws.dockOpen) && 'workspace-content-surface--leading',
             workspaceExpanded && 'workspace-content-surface--collapsed',
             ws.mainPageOpen || !channelVisible ? 'hidden' : 'flex',
           )}

@@ -2,6 +2,7 @@ import { clsx } from 'clsx'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { api } from '../../api'
+import { useConversationSidebar } from '../../app/workspace/ConversationSidebarContext'
 import { usePaneId, useWorkspacePane } from '../../app/workspace/WorkspacePaneContext'
 import { t } from '../../i18n'
 import { botIsOnboarding } from '../../lib/agentInputRequests'
@@ -78,6 +79,7 @@ export function ChannelPane({
   const { detail, chat, agents, refresh } = useChannel(teamId, channelId)
   const summaryOpen = useChatSummaryOpen(usePaneId())
   const pane = useWorkspacePane()
+  const sidebar = useConversationSidebar()
   const groupSummary = usesWorkspaceClient && chat?.group === true
 
   useConversationRead(channelId, visible)
@@ -189,7 +191,7 @@ export function ChannelPane({
         className={clsx(
           'workspace-agent-titlebar sheet-titlebar-row relative flex flex-shrink-0 items-center gap-2 pl-3',
           titlebarClassName,
-          dockOpen ? 'pr-3' : 'pr-[var(--dock-toggle-pad)]',
+          sidebar || dockOpen ? 'pr-3' : 'pr-[var(--dock-toggle-pad)]',
         )}
       >
         {titlebarLeading}
@@ -225,7 +227,12 @@ export function ChannelPane({
             }
           />
         )}
-        {groupSummary && <ChatSummaryToggle active={visible && (pane?.active ?? true)} />}
+        {(groupSummary || (sidebar && bot)) && (
+          <ChatSummaryToggle
+            active={visible && (pane?.active ?? true) && (!sidebar || sidebar.owner === channelId)}
+            sessionId={bot ?? channelId}
+          />
+        )}
         {grip}
       </div>
       <div className="relative flex min-h-0 flex-1">
@@ -341,6 +348,7 @@ export function ChannelPane({
         </div>
         {bot && (
           <BotDetailsPanel
+            sidebarOwner={channelId}
             teamId={teamId}
             bot={bot}
             title={title}
@@ -360,12 +368,15 @@ export function ChannelPane({
         )}
         {groupSummary && (
           <ChatSummaryPanel
+            sidebarOwner={channelId}
+            sidebarAgents={detail ? agents : undefined}
             key={channelId}
             open={summaryOpen}
             sessionId={channelId}
             teamId={teamId}
             label={t('Group Chat summary')}
             groupAgents={agents}
+            groupTitle={title}
             lead={
               detail?.isOwner ? (
                 <section className="px-4 py-3">

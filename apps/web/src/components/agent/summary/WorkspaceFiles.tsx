@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { File, Folder, ArrowUp } from 'lucide-react'
+import { ArrowUp, CircleAlert, File, Folder, Loader2, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { t } from '../../../i18n'
 import { atlasErrorInfo } from '../../../../electron/atlas/error.ts'
@@ -15,6 +15,8 @@ import { Modal } from '../../Modal'
 import { Button } from '../../ui/button'
 import { toast } from '../../ui/toast'
 import { AppAlertDialog } from '../../ui/alert-dialog'
+import { Empty } from '../../secondary-sidebar/rows'
+
 import { SummaryRow } from './ChatSummaryRows'
 import type { WorkspaceFile, WorkspaceBinding } from '../../../lib/projectWorkspace'
 
@@ -24,9 +26,16 @@ type Props = {
   sessionId: string
   binding: WorkspaceBinding
   onReference?: (path: string) => void
+  fullPane?: boolean
 }
 
-export function WorkspaceFiles({ teamId, sessionId, binding, onReference }: Props) {
+export function WorkspaceFiles({
+  teamId,
+  sessionId,
+  binding,
+  onReference,
+  fullPane = false,
+}: Props) {
   const [folder, setFolder] = useState('')
   const [searchDraft, setSearchDraft] = useState('')
   const [search, setSearch] = useState('')
@@ -61,7 +70,13 @@ export function WorkspaceFiles({ teamId, sessionId, binding, onReference }: Prop
     } else setSelected({ path, create: false })
   }
   return (
-    <>
+    <div
+      className={
+        fullPane
+          ? 'ssr-stack flex min-h-0 flex-1 flex-col gap-2 pt-3 pb-4'
+          : 'flex min-w-0 flex-col gap-1'
+      }
+    >
       <form
         className="flex gap-1"
         onSubmit={(event) => {
@@ -71,7 +86,11 @@ export function WorkspaceFiles({ teamId, sessionId, binding, onReference }: Prop
       >
         <input
           aria-label={t('Find workspace files')}
-          className={inputClass + ' flex-1'}
+          className={
+            fullPane
+              ? 'h-9 min-w-0 flex-1 rounded-xl bg-state-selected px-3 text-[13px] text-main outline-none focus-visible:ring-2 focus-visible:ring-line-focus'
+              : inputClass + ' flex-1'
+          }
           value={searchDraft}
           onChange={(event) => setSearchDraft(event.target.value)}
           placeholder={t('Find files')}
@@ -102,9 +121,19 @@ export function WorkspaceFiles({ teamId, sessionId, binding, onReference }: Prop
             >
               <ArrowUp className="size-3.5" />
             </button>
-            <span className="flex-1 truncate" title={folder || '/'}>
-              {folder || '/'}
+            <span className="flex-1 truncate" title={folder || binding.path}>
+              {folder || (fullPane ? binding.path.split('/').filter(Boolean).at(-1) : '/')}
             </span>
+            {fullPane && (
+              <button
+                type="button"
+                aria-label={t('Refresh')}
+                onClick={() => void active.refetch()}
+                className="rounded-md p-1.5 hover:bg-state-hover"
+              >
+                <RefreshCw className="size-3.5" />
+              </button>
+            )}
             <Button size="sm" onClick={() => setNewName('')}>
               {t('New file')}
             </Button>
@@ -138,30 +167,48 @@ export function WorkspaceFiles({ teamId, sessionId, binding, onReference }: Prop
           </Button>
         </form>
       )}
-      <div className="max-h-64 overflow-y-auto">
-        {entries?.map((entry) => (
-          <SummaryRow
-            key={entry.path}
-            icon={
-              entry.kind === 'directory' ? (
-                <Folder className="size-3.5" />
-              ) : (
-                <File className="size-3.5" />
-              )
-            }
-            label={entry.name}
-            title={entry.path}
-            onClick={() => choose(entry.path, entry.kind)}
-          />
-        ))}
-      </div>
-      {active.isPending ? (
-        <p className="text-xs text-secondary">{t('Loading workspace…')}</p>
+      {entries?.length ? (
+        <div
+          className={
+            fullPane ? 'ssr-group min-h-0 flex-1 overflow-y-auto' : 'max-h-64 overflow-y-auto'
+          }
+        >
+          {entries.map((entry) => (
+            <SummaryRow
+              key={entry.path}
+              icon={
+                entry.kind === 'directory' ? (
+                  <Folder className="size-3.5" />
+                ) : (
+                  <File className="size-3.5" />
+                )
+              }
+              label={entry.name}
+              title={entry.path}
+              onClick={() => choose(entry.path, entry.kind)}
+            />
+          ))}
+        </div>
+      ) : active.isPending ? (
+        <Empty
+          compact={!fullPane}
+          icon={<Loader2 className="animate-spin" />}
+          title={t('Loading workspace…')}
+        />
       ) : active.isError ? (
-        <p className="text-xs text-secondary">{atlasErrorInfo(active.error).message}</p>
-      ) : !entries?.length ? (
-        <p className="text-xs text-secondary">{t('No files found')}</p>
-      ) : null}
+        <Empty
+          compact={!fullPane}
+          icon={<CircleAlert />}
+          title={t('Could not load workspace files')}
+          note={atlasErrorInfo(active.error).message}
+        />
+      ) : (
+        <Empty
+          compact={!fullPane}
+          icon={search ? <Search /> : <Folder />}
+          title={search ? t('Nothing matches') : t('This folder is empty')}
+        />
+      )}
       {active.data?.truncated && (
         <p className="text-xs text-tertiary">
           {t('Showing a limited result. Narrow the folder or search.')}
@@ -179,7 +226,7 @@ export function WorkspaceFiles({ teamId, sessionId, binding, onReference }: Prop
           onReference={onReference}
         />
       )}
-    </>
+    </div>
   )
 }
 

@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 
+import { useConversationSidebar } from '../../app/workspace/ConversationSidebarContext'
 import { useWorkspacePane } from '../../app/workspace/WorkspacePaneContext'
 import { t } from '../../i18n'
 import { dismissBotDetails, setBotDetailsOpen, useBotDetailsOpen } from '../../lib/botDetailsPanel'
@@ -71,8 +72,10 @@ export function ChannelHeading({
   visible: boolean
 }) {
   const bot = botOfChannel(chat)
+  const sidebar = useConversationSidebar()
 
-  if (bot) return <BotDetailsToggle bot={bot} faces={chat?.faces} title={title} visible={visible} />
+  if (bot && !sidebar)
+    return <BotDetailsToggle bot={bot} faces={chat?.faces} title={title} visible={visible} />
 
   return (
     <>
@@ -86,6 +89,7 @@ export function ChannelHeading({
 export function BotDetailsPanel({
   teamId,
   bot,
+  sidebarOwner,
   title,
   agents,
   loading,
@@ -100,6 +104,7 @@ export function BotDetailsPanel({
 }: {
   teamId: string
   bot: string
+  sidebarOwner?: string
   title: string
   agents: ChannelAgent[]
   loading: boolean
@@ -119,12 +124,15 @@ export function BotDetailsPanel({
   const listed = useAgentSessions(teamId).data?.find((row) => row.sessionId === bot)
   const agent = agents.find((face) => face.sessionId === bot) ?? {
     avatar: listed?.avatar,
+    avatarBackground: listed?.avatarBackground,
     isChiefOfStaff: listed?.isChiefOfStaff,
     provider: listed?.agentRuntime,
   }
 
   return (
     <ChatSummaryPanel
+      sidebarOwner={sidebarOwner}
+      onOpen={() => setBotDetailsOpen(true)}
       open={useBotDetailsOpen(bot)}
       label={t('Bot details')}
       onClose={() => setBotDetailsOpen(false)}

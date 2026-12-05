@@ -1,6 +1,6 @@
 import { clsx } from 'clsx'
 import { ArrowLeft } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { AgentPanel } from '../../components/agent/AgentPanel'
 import { AgentProviderIcon } from '../../components/agent/panel/icons'
@@ -10,11 +10,11 @@ import { useSessionInputRequests } from '../../components/agent/summary/useSessi
 import { SkeletonReveal } from '../../components/SkeletonReveal'
 import { useDetailSidebarTransition } from '../../hooks/useDetailSidebarTransition'
 import { t } from '../../i18n'
-import { setChatSummaryDocked } from '../../lib/chatSummaryPanel'
 
+import { useConversationSidebar } from './ConversationSidebarContext'
 import { CORNER_TITLEBAR_CLASS, CornerSidebarToggle } from './CornerSidebarToggle'
 import { useOwnPaneSummary } from './usePaneSummary'
-import { usePaneId, useWorkspacePane, WorkspacePaneContext } from './WorkspacePaneContext'
+import { useWorkspacePane, WorkspacePaneContext } from './WorkspacePaneContext'
 
 import type { WorkspaceController } from './useWorkspaceController'
 import type { UserInfo } from '../../types'
@@ -67,11 +67,10 @@ function BotTaskBody({
   onBack: () => void
 }) {
   const pane = useWorkspacePane()
-  const paneId = usePaneId()
+  const sidebar = useConversationSidebar()
   const { open: summaryOpen } = useOwnPaneSummary(sessionId)
   const inputQueue = useSessionInputRequests(sessionId, teamId)
 
-  useEffect(() => setChatSummaryDocked(paneId, ws.dockOpen), [paneId, ws.dockOpen])
   const [title, setTitle] = useState('')
   const [provider, setProvider] = useState<AgentProvider | undefined>()
   const corner = useWorkspacePane()?.cornerPane ?? false
@@ -90,7 +89,7 @@ function BotTaskBody({
       ref={panelRef}
       data-workspace-focus-surface="session"
       data-open={open ? 'true' : 'false'}
-      className={`t-bot-task-mode workspace-content-surface absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col overflow-hidden ${ws.dockOpen ? 'workspace-content-surface--leading' : ''}`}
+      className={`t-bot-task-mode workspace-content-surface absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col overflow-hidden ${(sidebar?.visible ?? ws.dockOpen) ? 'workspace-content-surface--leading' : ''}`}
     >
       <header
         className={clsx(
@@ -98,7 +97,7 @@ function BotTaskBody({
           corner && CORNER_TITLEBAR_CLASS,
           // The viewport-anchored dock toggle (see `.workspace-dock-toggle`) sits
           // over this header while the dock is closed, as over the Task chat's.
-          ws.dockOpen ? 'pr-3' : 'pr-[var(--dock-toggle-pad)]',
+          sidebar || ws.dockOpen ? 'pr-3' : 'pr-[var(--dock-toggle-pad)]',
         )}
       >
         <CornerSidebarToggle />
@@ -147,6 +146,7 @@ function BotTaskBody({
           />
         </SkeletonReveal>
         <ChatSummaryPanel
+          sidebarOwner={sessionId}
           key={sessionId}
           open={summaryOpen}
           sessionId={sessionId}

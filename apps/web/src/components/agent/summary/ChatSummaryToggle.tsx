@@ -1,3 +1,5 @@
+import { PanelRight } from 'lucide-react'
+import { useConversationSidebar } from '../../../app/workspace/ConversationSidebarContext'
 import { usePaneId } from '../../../app/workspace/WorkspacePaneContext'
 import { t } from '../../../i18n'
 import { useAgentRuntimeStates } from '../../../lib/agentRuntimeStates'
@@ -60,19 +62,22 @@ export function ChatSummaryToggle({
   sessionId?: string
 }) {
   const paneId = usePaneId()
-  const open = useChatSummaryOpen(paneId)
+  const summaryOpen = useChatSummaryOpen(paneId)
+  const sidebar = useConversationSidebar()
+  const open = sidebar?.visible ?? summaryOpen
+  const toggle = sidebar?.toggle ?? (() => toggleChatSummary(paneId))
   const runtimeStates = useAgentRuntimeStates()
   const taskCount = sessionId ? shellsFromRuntimeState(runtimeStates.get(sessionId)).length : 0
   const terminalCount = useSessionTerminalProcesses(sessionId ?? '').length
   const backgroundCount = taskCount + terminalCount
 
   useChatSummaryShortcut(active, () => {
-    toggleChatSummary(paneId)
+    toggle()
 
     return true
   })
 
-  if (hidden) return null
+  if (hidden && !sidebar) return null
   const background = backgroundLabel(taskCount, terminalCount)
 
   return (
@@ -80,7 +85,11 @@ export function ChatSummaryToggle({
       side="bottom"
       content={
         <span className="flex items-center gap-2">
-          {tooltipLabel(pendingCount, backgroundCount > 0 ? background : null, open)}
+          {sidebar && pendingCount === 0 && backgroundCount === 0
+            ? open
+              ? t('Hide sidebar')
+              : t('Show sidebar')
+            : tooltipLabel(pendingCount, backgroundCount > 0 ? background : null, open)}
           <Kbd combo="mod+i" />
         </span>
       }
@@ -88,13 +97,13 @@ export function ChatSummaryToggle({
       <button
         type="button"
         data-summary-toggle
-        aria-label={t('Toggle task summary')}
+        aria-label={sidebar ? t('Toggle sidebar') : t('Toggle task summary')}
         aria-pressed={open}
-        onClick={() => toggleChatSummary(paneId)}
+        onClick={toggle}
         className="titlebar-no-drag relative ml-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-secondary transition-colors hover:bg-state-hover hover:text-main aria-pressed:bg-state-selected aria-pressed:text-main motion-reduce:transition-none"
       >
         {/* One icon either way: the pressed background already says it is open. */}
-        <SummaryIcon />
+        {sidebar ? <PanelRight className="size-3.5" strokeWidth={1.7} /> : <SummaryIcon />}
         {pendingCount > 0 && (
           <CountBadge
             size="sm"

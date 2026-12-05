@@ -1,3 +1,4 @@
+import '../../secondary-sidebar/secondary-sidebar.css'
 import { clsx } from 'clsx'
 import { ArrowUpRight, ExternalLink, Link2, MoreVertical } from 'lucide-react'
 
@@ -17,11 +18,11 @@ import type { SessionResource } from '../../../api/session-resource-types'
 import type { SubAgentState } from '../../../lib/subAgentState'
 import type { ReactNode, Ref } from 'react'
 
-export const sectionClass = 'rounded-xl border border-line-control px-3.5 py-3'
+export const sectionClass = 'ssr-sec min-w-0'
 const focusClass =
   'outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-current'
 const hoverRowClass =
-  '-mx-1.5 rounded-md px-1.5 transition-colors hover:bg-state-hover motion-reduce:transition-none'
+  'rounded-xl px-2.5 transition-colors hover:bg-state-hover motion-reduce:transition-none'
 
 export const focusRingClass =
   'outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-line-focus'
@@ -41,9 +42,11 @@ export function SummarySection({
 }) {
   return (
     <section ref={ref} className={sectionClass} aria-label={title}>
-      <h3 className="text-[13px] font-medium text-main">{title}</h3>
-      {header}
-      <div className="flex flex-col gap-0.5 pt-2">{children}</div>
+      <h3 className="ssr-label">{title}</h3>
+      <div className="ssr-group">
+        {header && <div className="px-2.5 pb-1 pt-1">{header}</div>}
+        <div className="flex flex-col gap-0.5">{children}</div>
+      </div>
     </section>
   )
 }
@@ -62,17 +65,21 @@ function SummaryRowBody({
 }) {
   return (
     <>
-      <span className="flex size-4 shrink-0 items-center justify-center text-tertiary">{icon}</span>
-      <span className="flex min-w-0 flex-1">
-        <span className="truncate">{label}</span>
-        {labelEnd && <span className="shrink-0">{labelEnd}</span>}
+      <span className="ssr-icon flex size-8 shrink-0 items-center justify-center rounded-[10px] text-main [&>svg]:size-4">
+        {icon}
       </span>
-      {note != null && <span className="shrink-0 text-[12px] text-tertiary">{note}</span>}
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 text-[13px] font-medium leading-[18px]">
+          <span className="truncate">{label}</span>
+          {labelEnd && <span className="shrink-0">{labelEnd}</span>}
+        </span>
+        {note != null && <span className="block truncate text-[11.5px] text-tertiary">{note}</span>}
+      </span>
     </>
   )
 }
 
-const rowClass = 'flex h-7 min-w-0 items-center gap-3 text-left text-[13px] text-main'
+const rowClass = 'flex min-w-0 items-center gap-3 px-2.5 py-2 text-left text-[13px] text-main'
 
 const rowButtonClass = clsx(rowClass, hoverRowClass, rowFocusClass)
 
@@ -150,11 +157,16 @@ export function ChangeRow({
   return (
     <div
       className={clsx(
-        'group flex min-w-0 items-start gap-3 py-1 focus-within:bg-state-hover',
+        'group flex min-w-0 items-center gap-3 py-2 focus-within:bg-state-hover',
         hoverRowClass,
       )}
     >
-      <span className={clsx('flex size-4 shrink-0 items-center justify-center pt-1', color)}>
+      <span
+        className={clsx(
+          'ssr-icon flex size-8 shrink-0 items-center justify-center rounded-[10px]',
+          color,
+        )}
+      >
         {icon}
       </span>
       <button

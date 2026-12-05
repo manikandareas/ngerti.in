@@ -8,8 +8,8 @@ mock.module('../agent/AgentAvatar', () => ({
   AgentAvatar: ({ size }: { size: number }) =>
     createElement('span', { 'data-avatar-size': String(size) }),
 }))
-mock.module('../agent/panel/ConversationTitleEditor', () => ({
-  RenameConversationDialog: () => createElement('div', { role: 'dialog' }, 'Edit Bot dialog'),
+mock.module('../secondary-sidebar/EditBotDialog', () => ({
+  EditBotDialog: () => createElement('div', { role: 'dialog' }, 'Edit Bot dialog'),
 }))
 
 const dom = new Window()
@@ -64,10 +64,10 @@ async function render(props: Partial<Props>) {
 test("the card shows the Bot's face, name and where it runs, with Edit Bot for its owner", async () => {
   const card = await render({ onOpenTask: () => null, canOpenDesktop: true })
 
-  assert.ok(card.container.querySelector('[data-avatar-size="72"]'))
+  assert.ok(card.container.querySelector('[data-avatar-size="84"]'))
   assert.match(card.container.textContent, /Scout/)
   assert.match(card.container.textContent, /MacBook · Claude Code/)
-  assert.ok(card.button('Task'))
+  assert.ok(card.button('Open Task'))
   assert.ok(card.button('Desktop'))
   const edit = card.button('Edit Bot')
 
@@ -81,7 +81,7 @@ test("a teammate's Bot has no Edit Bot, and no Task or Desktop it may not open",
   const card = await render({ owned: false })
 
   assert.equal(card.button('Edit Bot'), undefined)
-  assert.equal(card.button('Task'), undefined)
+  assert.equal(card.button('Open Task'), undefined)
   assert.equal(card.button('Desktop'), undefined)
   await card.unmount()
 })

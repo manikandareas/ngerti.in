@@ -1,8 +1,20 @@
-import { File, Image as ImageIcon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Bot, File, Image as ImageIcon, ListTodo, Pencil, ScrollText, Users } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { useQueryClient } from '@tanstack/react-query'
+import { request, withQuery } from '../../../workspace-request'
+import { queryKeys } from '../../../lib/query/keys'
+import { usesWorkspaceClient } from '../../../workspace-client'
+import { Button } from '../../ui/button'
 import { api } from '../../../api'
+import { useConversationSidebar } from '../../../app/workspace/ConversationSidebarContext'
+import { AgentAvatar } from '../AgentAvatar'
+import { AgentProviderIcon } from '../panel/icons'
+import { threadRuntimeName } from '../panel/threadBadges'
+import { useAgentSessions } from '../../sidebar/agentSessions'
+import { runtimeTurnActive } from '../../../lib/runtimeExecution'
+import { Empty, Row, Section, LiveDot, presenceLabel, chip } from '../../secondary-sidebar/rows'
 import { usePaneId } from '../../../app/workspace/WorkspacePaneContext'
 import { t } from '../../../i18n'
 import { useAgentRuntimeStates } from '../../../lib/agentRuntimeStates'
@@ -34,7 +46,7 @@ import { useChatSummary } from './useChatSummary'
 
 import type { OutputFile } from './chatSummaryModel'
 import type { SessionInputRequest } from './sessionInputRequests'
-import type { AgentConversation } from '../../../api/agent-types'
+import type { AgentConversation, ChannelAgent } from '../../../api/agent-types'
 import type { JournalChatTarget } from '../../../lib/journalEvent'
 import type { KeyboardEvent, ReactNode } from 'react'
 
@@ -56,10 +68,14 @@ type Props = {
   access?: ReactNode
   /** The panel's accessible name; by default "Task summary". */
   label?: string
-  groupAgents?: { sessionId: string; title: string }[]
+  groupAgents?: ChannelAgent[]
+  groupTitle?: string
   groupRoutineBots?: { sessionId: string; title: string }[]
   /** Closes the panel; by default this pane's Task summary. */
   onClose?: () => void
+  onOpen?: () => void
+  sidebarOwner?: string
+  sidebarAgents?: ChannelAgent[]
   /** What a press outside the floating panel does; by default onClose. */
   onDismiss?: () => void
 }
@@ -71,10 +87,33 @@ const CLOSE_MS = 300
 export function ChatSummaryPanel({
   open,
   onClose,
+  onOpen,
   onDismiss,
+  sidebarOwner,
+  sidebarAgents,
   ...props
 }: Props & { open: boolean }) {
   const paneId = usePaneId()
+  const sidebar = useConversationSidebar()
+  const unified = Boolean(sidebar && sidebarOwner)
+  const active = unified && sidebar?.owner === sidebarOwner
+  const callbacks = useRef({ onOpen, onClose })
+  callbacks.current = { onOpen, onClose }
+  const register = sidebar?.register
+  const kind = props.groupAgents ? 'Group' : props.lead ? 'Agent' : 'Task'
+  useLayoutEffect(() => {
+    if (!active || !register || !sidebarOwner) return
+    return register({
+      owner: sidebarOwner,
+      sessionId: props.sessionId,
+      kind,
+      open,
+      agents: sidebarAgents,
+      openDetails: () => (callbacks.current.onOpen ?? (() => setChatSummaryOpen(paneId, true)))(),
+      closeDetails: () =>
+        (callbacks.current.onClose ?? (() => setChatSummaryOpen(paneId, false)))(),
+    })
+  }, [active, register, sidebarOwner, props.sessionId, kind, open, sidebarAgents, paneId])
   const [mounted, setMounted] = useState(open)
 
   if (open && !mounted) setMounted(true)
@@ -88,6 +127,20 @@ export function ChatSummaryPanel({
   }, [open, mounted])
 
   const close = onClose ?? (() => setChatSummaryOpen(paneId, false))
+
+  if (unified)
+    return active && open && sidebar?.detailsVisible && sidebar.target
+      ? createPortal(
+          <SummaryBody
+            {...props}
+            onClose={close}
+            onDismiss={onDismiss ?? close}
+            closing={false}
+            inline
+          />,
+          sidebar.target,
+        )
+      : null
 
   return mounted ? (
     <SummaryBody {...props} onClose={close} onDismiss={onDismiss ?? close} closing={!open} />
@@ -157,14 +210,108 @@ function OutputsSection({
 }
 
 /** A Bot's standing instructions in full, which its transcript only shows clipped. */
-function BotInstructionsSection({ conversation }: { conversation?: AgentConversation }) {
+function BotInstructionsSection({
+  conversation,
+  teamId,
+  inline,
+}: {
+  conversation?: AgentConversation
+  teamId: string
+  inline?: boolean
+}) {
+  const [draft, setDraft] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  const client = useQueryClient()
   if (!conversation?.avatar) return null
-
+  const canEdit = conversation.isOwner === true && usesWorkspaceClient
+  const text = conversation.instructions ?? ''
+  const save = async () => {
+    if (draft === undefined || saving || !canEdit) return
+    setSaving(true)
+    try {
+      const { instructions } = await request<{ instructions: string }>(
+        withQuery(
+          `/agent/conversations/${encodeURIComponent(conversation.sessionId)}/bot-instructions`,
+          { teamId },
+        ),
+        'PATCH',
+        { instructions: draft },
+      )
+      const queryKey = queryKeys.agentSessions(teamId)
+      await client.cancelQueries({ queryKey })
+      client.setQueryData<AgentConversation[]>(queryKey, (rows) =>
+        rows?.map((row) =>
+          row.sessionId === conversation.sessionId ? { ...row, instructions } : row,
+        ),
+      )
+      void client.invalidateQueries({ queryKey })
+      setDraft(undefined)
+    } catch (error) {
+      toast.apiError(t('Could not save instructions'), error)
+    } finally {
+      setSaving(false)
+    }
+  }
+  if (draft !== undefined)
+    return (
+      <div className="px-2">
+        <textarea
+          autoFocus
+          rows={5}
+          aria-label={t('Bot instructions')}
+          maxLength={8000}
+          disabled={saving}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.stopPropagation()
+              if (!saving) setDraft(undefined)
+            }
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault()
+              void save()
+            }
+          }}
+          className="w-full resize-y rounded-2xl bg-transparent px-3 py-2.5 text-[13px] leading-5 text-main ring-1 ring-line-control outline-none focus:ring-2 focus:ring-line-focus"
+        />
+        <div className="mt-1 flex items-center justify-end gap-1">
+          <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(undefined)}>
+            {t('Cancel')}
+          </Button>
+          <Button size="sm" disabled={saving} onClick={() => void save()}>
+            {saving ? t('Saving…') : t('Save')}
+          </Button>
+        </div>
+      </div>
+    )
+  if (inline)
+    return canEdit ? (
+      <button
+        type="button"
+        onClick={() => setDraft(text)}
+        aria-label={t('Edit instructions')}
+        className={`group relative rounded-2xl px-4 py-2.5 text-center text-[13px] leading-5 hover:bg-state-hover ${text ? 'text-secondary' : 'text-tertiary'}`}
+      >
+        <span className="line-clamp-3 whitespace-pre-wrap break-words">
+          {text || t('Add instructions…')}
+        </span>
+        <Pencil className="absolute right-2 top-2 size-3 text-tertiary opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+      </button>
+    ) : text ? (
+      <p className="whitespace-pre-wrap break-words px-4 text-center text-[13px] text-secondary">
+        {text}
+      </p>
+    ) : null
   return (
     <SummarySection title={t('Bot instructions')}>
-      <p className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words text-[13px] leading-5 text-main">
-        {conversation.instructions || <span className="text-tertiary">{t('None yet')}</span>}
-      </p>
+      {text ? (
+        <p className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words px-2 text-[13px] leading-5 text-main">
+          {text}
+        </p>
+      ) : (
+        <Empty compact icon={<ScrollText />} title={t('No instructions yet')} />
+      )}
     </SummarySection>
   )
 }
@@ -197,11 +344,13 @@ function SummaryBody({
   access,
   label,
   groupAgents,
+  groupTitle,
   groupRoutineBots,
   onClose: close,
   onDismiss: dismiss,
   closing,
-}: Props & { onClose: () => void; onDismiss: () => void; closing: boolean }) {
+  inline = false,
+}: Props & { onClose: () => void; onDismiss: () => void; closing: boolean; inline?: boolean }) {
   const paneId = usePaneId()
   const rootRef = useRef<HTMLElement>(null)
   const frameRef = useRef<HTMLSpanElement>(null)
@@ -215,26 +364,28 @@ function SummaryBody({
   const { loaded, conversation, threads, outputs } = useChatSummary(sessionId, teamId)
   // The lists that listed these threads published their states to the shared store.
   const runtimeStates = useAgentRuntimeStates()
+  const originId = conversation?.projectFork?.sourceSessionId ?? conversation?.parentSessionId
+  const origin = useAgentSessions(teamId).data?.find((row) => row.sessionId === originId)
   const subAgents = subAgentsOf(threads, runtimeStates)
   const triggerHome = summaryTriggerHome(sessionId, conversation)
   const changes = changesOf(conversation?.linkedResources ?? [])
   const background = shellsFromRuntimeState(runtimeStates.get(sessionId))
   const { floating, style } = useSummaryPlacement(frameRef, false, docked)
 
-  useDismissOutside(rootRef, dismiss, floating && !closing)
+  useDismissOutside(rootRef, dismiss, !inline && floating && !closing)
 
-  const panel = (
-    <aside
-      ref={rootRef}
-      aria-label={label ?? t('Task summary')}
-      inert={closing}
-      onKeyDown={(event) => closeOnEscape(event, frameRef.current, close)}
-      style={style}
-      data-origin="top-right"
-      className={panelClass(floating, closing, false)}
-    >
+  const content = (
+    <>
       {groupAgents ? (
         <>
+          {inline && (
+            <GroupHero
+              title={groupTitle || conversation?.title || t('Group Chat')}
+              agents={groupAgents}
+            />
+          )}
+          {lead}
+
           <ChatSummaryGoals teamId={teamId} sessionId={sessionId} groupAgents={groupAgents} />
           <ChatSummaryTriggers
             key={`${teamId}:${sessionId}`}
@@ -247,13 +398,76 @@ function SummaryBody({
       ) : (
         <>
           {lead}
+          {inline && lead && (
+            <BotInstructionsSection
+              key={sessionId}
+              conversation={conversation}
+              teamId={teamId}
+              inline={inline}
+            />
+          )}
+          {inline && !lead && (
+            <header className="relative flex shrink-0 flex-col items-center px-4 pt-5 pb-2 text-center">
+              {conversation && (
+                <div className="absolute top-0 right-0">
+                  <ChatSummaryTaskActions conversation={conversation} teamId={teamId} compact />
+                </div>
+              )}
+              <span className="relative flex size-[72px] items-center justify-center rounded-[22px] bg-[rgba(var(--color-text-base),0.05)]">
+                {conversation ? (
+                  <AgentProviderIcon provider={conversation.agentRuntime} className="size-9" />
+                ) : (
+                  <ListTodo className="size-8 text-tertiary" />
+                )}
+                {conversation && (
+                  <span
+                    className={`absolute -right-0.5 -bottom-0.5 size-3.5 rounded-full ring-[3px] ring-[rgb(var(--color-surface-sheet))] ${runtimeTurnActive(runtimeStates.get(sessionId)) ? 'bg-success' : 'bg-line-control'}`}
+                  />
+                )}
+              </span>
+              <h2 className="mt-3 line-clamp-2 w-full text-[17px] font-semibold text-main">
+                {conversation?.title || t('Task')}
+              </h2>
+              <p className="text-[12px] text-tertiary">
+                {[
+                  threadRuntimeName(conversation?.agentRuntime, conversation?.runtimeLabel),
+                  conversation &&
+                    (runtimeTurnActive(runtimeStates.get(sessionId)) ? t('Working') : t('Idle')),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              {origin && (
+                <button
+                  type="button"
+                  onClick={() => onOpenSession(origin.sessionId)}
+                  className={`${chip} mt-3 max-w-full pl-1`}
+                >
+                  <AgentAvatar
+                    agentId={origin.sessionId}
+                    avatar={origin.avatar}
+                    avatarBackground={origin.avatarBackground}
+                    provider={origin.agentRuntime}
+                    size={20}
+                    showBadge={false}
+                  />
+                  <span className="truncate">
+                    {conversation?.projectFork ? t('Forked from') : t('From')} {origin.title}
+                  </span>
+                </button>
+              )}
+            </header>
+          )}
           <SessionInputQueue
+            teamId={teamId}
             requests={requests}
             loaded={requestsLoaded}
             failed={requestsFailed}
             onSelect={select}
           />
-          {conversation && <ChatSummaryTaskActions conversation={conversation} teamId={teamId} />}
+          {!inline && conversation && (
+            <ChatSummaryTaskActions conversation={conversation} teamId={teamId} />
+          )}
           {conversation?.isOwner === true &&
             conversation.workspace?.computer &&
             (!conversation.workspace.state || conversation.workspace.state === 'ready') && (
@@ -279,8 +493,15 @@ function SummaryBody({
                 onOpenLink={(url) => onOpenLink(url, false)}
               />
             )}
-          <BotInstructionsSection conversation={conversation} />
-          {access}
+          {!inline && (
+            <BotInstructionsSection
+              key={sessionId}
+              conversation={conversation}
+              teamId={teamId}
+              inline={inline}
+            />
+          )}
+          {!inline && access}
           {background.length > 0 && <BackgroundTasksSection shells={background} />}
           <ChatSummaryGoals teamId={teamId} sessionId={sessionId} />
           <ChatSummaryTriggers
@@ -289,6 +510,7 @@ function SummaryBody({
             sessionId={triggerHome}
             canCreateHeartbeat={conversation?.kind !== 'channel' && conversation?.isOwner === true}
           />
+          {inline && access}
           {!loaded && <Skeleton />}
           {/* A Bot's details leave out a Task's pull requests and issues. */}
           {changes.length > 0 && !lead && (
@@ -302,17 +524,39 @@ function SummaryBody({
           )}
           {/* A Task's first reply fills it; a Bot's card already stands in. */}
           {loaded && !conversation && !lead && (
-            <div className="px-1 pt-1 text-[13px] leading-5">
-              <p className="text-main">{t('Nothing here yet')}</p>
-              <p className="text-tertiary">
-                {t(
-                  'Pull requests, sub-tasks and files from this task appear here after its first reply.',
-                )}
-              </p>
-            </div>
+            <Empty
+              icon={<ListTodo />}
+              title={t('Nothing here yet')}
+              note={t(
+                'Pull requests, sub-tasks and files from this task appear here after its first reply.',
+              )}
+            />
           )}
         </>
       )}
+    </>
+  )
+  if (inline)
+    return (
+      <div
+        className="secondary-summary ssr-stack flex min-h-0 flex-1 flex-col overflow-y-auto pb-6 pt-3"
+        onKeyDown={(event) => closeOnEscape(event, frameRef.current, close)}
+      >
+        {content}
+      </div>
+    )
+
+  const panel = (
+    <aside
+      ref={rootRef}
+      aria-label={label ?? t('Task summary')}
+      inert={closing}
+      onKeyDown={(event) => closeOnEscape(event, frameRef.current, close)}
+      style={style}
+      data-origin="top-right"
+      className={panelClass(floating, closing, false)}
+    >
+      {content}
     </aside>
   )
 
@@ -324,5 +568,93 @@ function SummaryBody({
       <span ref={frameRef} aria-hidden className="pointer-events-none absolute inset-0" />
       {floating ? createPortal(panel, document.body) : panel}
     </div>
+  )
+}
+
+function GroupHero({ title, agents }: { title: string; agents: ChannelAgent[] }) {
+  const online = agents.filter(
+    (agent) => agent.presence && agent.presence.state !== 'offline',
+  ).length
+  return (
+    <>
+      <header className="flex shrink-0 flex-col items-center px-4 pt-5 pb-2 text-center">
+        <div className="flex -space-x-5">
+          {agents.length === 0 && (
+            <span className="flex size-[72px] items-center justify-center rounded-[22px] bg-[rgba(var(--color-text-base),0.05)]">
+              <Users className="size-8 text-tertiary" />
+            </span>
+          )}
+          {agents.slice(0, 3).map((agent) => (
+            <span key={agent.sessionId} className="flex rounded-full bg-surface-sheet p-[3px]">
+              <span
+                className="flex rounded-full p-1.5"
+                style={{
+                  background: `rgba(var(--color-avatar-${agent.avatarBackground && agent.avatarBackground !== 'none' ? agent.avatarBackground : 'slate'}),0.3)`,
+                }}
+              >
+                <AgentAvatar
+                  agentId={agent.sessionId}
+                  avatar={agent.avatar}
+                  avatarBackground={agent.avatarBackground}
+                  provider={agent.provider}
+                  size={60}
+                  showBadge={false}
+                />
+              </span>
+            </span>
+          ))}
+          {agents.length > 3 && (
+            <span className="z-10 flex size-[78px] items-center justify-center rounded-full bg-surface-sheet p-1 text-[15px] font-semibold text-secondary">
+              +{agents.length - 3}
+            </span>
+          )}
+        </div>
+        <h2 className="mt-2 w-full truncate text-[17px] font-semibold text-main">{title}</h2>
+        <p className="text-[12px] text-tertiary">
+          {agents.length
+            ? `${agents.length} ${t('Bots')} · ${online} ${t('online')}`
+            : t('No Bots yet')}
+        </p>
+      </header>
+      <Section id="members" title={t('Bots')} count={agents.length}>
+        {agents.length === 0 ? (
+          <Empty
+            compact
+            icon={<Bot />}
+            title={t('No Bots yet')}
+            note={t('Bots added to this group show here.')}
+          />
+        ) : (
+          <ul>
+            {agents.map((agent) => (
+              <Row
+                key={agent.sessionId}
+                icon={
+                  <span className="relative">
+                    <AgentAvatar
+                      agentId={agent.sessionId}
+                      avatar={agent.avatar}
+                      avatarBackground={agent.avatarBackground}
+                      provider={agent.provider}
+                      size={24}
+                      showBadge={false}
+                    />
+                    {agent.presence && <LiveDot live={agent.presence.state !== 'offline'} />}
+                  </span>
+                }
+                title={agent.title}
+                note={[
+                  threadRuntimeName(agent.provider, undefined),
+                  agent.presence && presenceLabel(agent.presence),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                muted={agent.presence?.state === 'offline'}
+              />
+            ))}
+          </ul>
+        )}
+      </Section>
+    </>
   )
 }

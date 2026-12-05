@@ -1,11 +1,4 @@
-import {
-  Archive,
-  Bot,
-  Columns3,
-  Inbox,
-  ScrollText,
-  Users,
-} from 'lucide-react'
+import { Archive, Bot, Columns3, Inbox, ScrollText, Users } from 'lucide-react'
 
 import { t } from '../../i18n'
 import { ArchivedChatsView } from '../../views/ArchivedChatsView'
@@ -15,6 +8,7 @@ import { BoardView } from '../../views/BoardView'
 import { BrowserView } from '../../views/BrowserView'
 import { DesktopView } from '../../views/DesktopView'
 import { InboxView } from '../../views/InboxView'
+import { RuntimeTerminalView } from '../../views/RuntimeTerminalView'
 import { RuntimeFilesView } from '../../views/RuntimeFilesView'
 import { AgentSection } from '../../views/settings/AgentSection'
 import { TeamMembersView } from '../../views/TeamMembersView'
@@ -66,6 +60,7 @@ export function renderTeamToolPages(ctx: ScopeRenderContext): React.ReactNode | 
         teamId={scope.teamId}
         filePath={filter}
         onOpenConversation={onOpenConversation}
+        onReference={(path) => ctx.openInChat(' ' + JSON.stringify(path) + ' ', { mode: 'text' })}
       />
     )
   }
@@ -80,6 +75,11 @@ export function renderTeamToolPages(ctx: ScopeRenderContext): React.ReactNode | 
       />
     )
   }
+
+  if (active === 'team.terminal')
+    return (
+      <RuntimeTerminalView key={filter} teamId={scope.teamId} sessionId={filter || undefined} />
+    )
 
   if (active === 'team.desktop')
     return <DesktopView teamId={scope.teamId} filter={filter} onFilterChange={onFilterChange} />

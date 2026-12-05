@@ -1,4 +1,5 @@
 import './agents.css'
+import '../../components/secondary-sidebar/secondary-sidebar.css'
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -22,9 +23,10 @@ import { AGENT_SECTION_IDS, AGENT_SECTION_LABELS } from './sectionOrderPresentat
 import { TokenUsage } from './TokenUsage'
 import { useSectionOrder } from './useSectionOrder'
 
+import type { RuntimeInstance, RuntimeQuota } from '../../types/runtime'
 import type { CSSProperties, KeyboardEvent } from 'react'
 
-const PANEL_WIDTH = 'min(560px,48cqw)'
+const PANEL_WIDTH = 'min(420px,50cqw)'
 // Matches .t-agent-panel's width transition in agents.css.
 const PANEL_CLOSE_MS = 300
 
@@ -155,42 +157,72 @@ export function AgentSection({
       </div>
       {panelShown &&
         createPortal(
-          // Like the dock: the aside's width eases open and shut while the panel content
-          // keeps its final width, so the panel never reflows mid-animation.
-          <aside
-            aria-label={selected.label}
-            inert={!open}
+          <RuntimeDetailsPanel
+            teamId={teamId}
+            instance={selected}
+            quota={quotas.get(selected.id)}
+            isAdmin={isAdmin}
+            open={open}
+            onClose={close}
             onKeyDown={closeOnEscape}
-            style={{ '--agent-panel-w': open ? PANEL_WIDTH : '0px' } as CSSProperties}
-            className="t-agent-panel flex h-full shrink-0 overflow-hidden border-l border-line-control/60 sidebar-surface"
-          >
-            <div style={{ width: PANEL_WIDTH }} className="flex h-full shrink-0 flex-col">
-              <div className="titlebar-drag flex h-[42px] shrink-0 items-center gap-2 border-b border-line-control/60 px-3">
-                <button
-                  type="button"
-                  aria-label={t('Close')}
-                  onClick={close}
-                  className="titlebar-no-drag rounded-md p-1.5 text-tertiary outline-none hover:bg-state-hover hover:text-main focus-visible:ring-2 focus-visible:ring-line-focus"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-                <span className="truncate text-[12.5px] text-tertiary">{t('Runtime details')}</span>
-              </div>
-              <div
-                key={selected.id}
-                className="t-agent-panel-body min-h-0 flex-1 overflow-y-auto pb-6"
-              >
-                <RuntimeInstanceCard
-                  teamId={teamId}
-                  instance={selected}
-                  quota={quotas.get(selected.id)}
-                  isAdmin={isAdmin}
-                />
-              </div>
-            </div>
-          </aside>,
+          />,
           aside,
         )}
     </div>
+  )
+}
+
+/** The selected agent's details, in the page's aside. */
+function RuntimeDetailsPanel({
+  teamId,
+  instance,
+  quota,
+  isAdmin,
+  open,
+  onClose,
+  onKeyDown,
+}: {
+  teamId: string
+  instance: RuntimeInstance
+  quota?: RuntimeQuota
+  isAdmin: boolean
+  open: boolean
+  onClose: () => void
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
+}) {
+  return (
+    // Like the dock: the aside's width eases open and shut while the panel content
+    // keeps its final width, so the panel never reflows mid-animation.
+    <aside
+      aria-label={instance.label}
+      inert={!open}
+      onKeyDown={onKeyDown}
+      style={{ '--agent-panel-w': open ? PANEL_WIDTH : '0px' } as CSSProperties}
+      className="t-agent-panel flex h-full shrink-0 overflow-hidden border-l border-line-control/60 ssr-panel bg-[rgb(var(--color-surface-sheet))]"
+    >
+      <div style={{ width: PANEL_WIDTH }} className="flex h-full shrink-0 flex-col">
+        <div className="titlebar-drag flex h-[42px] shrink-0 items-center gap-1 border-b border-line-control/60 pl-4 pr-2">
+          <h2 className="min-w-0 flex-1 truncate text-[13px] font-medium text-main">
+            {t('Runtime')}
+          </h2>
+          <button
+            type="button"
+            aria-label={t('Close')}
+            onClick={onClose}
+            className="titlebar-no-drag flex size-7 items-center justify-center rounded-md text-secondary hover:bg-state-hover hover:text-main focus-visible:ring-2 focus-visible:ring-line-focus"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+        <div key={instance.id} className="t-agent-panel-body min-h-0 flex-1 overflow-y-auto pb-6">
+          <RuntimeInstanceCard
+            teamId={teamId}
+            instance={instance}
+            quota={quota}
+            isAdmin={isAdmin}
+          />
+        </div>
+      </div>
+    </aside>
   )
 }

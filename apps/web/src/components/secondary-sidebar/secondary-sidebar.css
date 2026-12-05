@@ -1,0 +1,42 @@
+/* ---------- Bot sidebar tabs ----------
+   sections.tsx draws every block as .ssr-sec > .ssr-label + .ssr-group of rows, each with an
+   .ssr-icon: a label over a soft filled group, its icons raised on the sheet's colour. */
+/* Only the sides: each tab sets its own top and bottom with utilities, which this would override. */
+.ssr-stack {
+  gap: 18px;
+  padding-inline: 12px;
+}
+.ssr-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 10px 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgb(var(--color-text-secondary));
+}
+.ssr-label > span {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgb(var(--color-text-tertiary));
+}
+.ssr-group {
+  padding: 4px;
+  border-radius: 18px;
+  background: rgba(var(--color-text-base), 0.04);
+}
+.ssr-icon {
+  background: rgb(var(--color-surface-sheet));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+/* ---------- List page detail panel (DetailPanel.tsx) ----------
+   The runtime card inside it keeps its own blocks; its small caps headings read as the
+   panel's section labels instead. */
+.ssr-panel h4.uppercase {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  color: rgb(var(--color-text-secondary));
+}

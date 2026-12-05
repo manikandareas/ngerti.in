@@ -9,6 +9,7 @@ import { ToolbarSlotsContext } from '../../hooks/useToolbarControls'
 import { ToolbarPrimaryActionContext } from '../../hooks/useToolbarPrimaryAction'
 import { reportPaneRender } from '../../lib/tabSwitchLog'
 
+import { useConversationSidebar } from './ConversationSidebarContext'
 import { usePaneOrder } from './usePaneOrder'
 import { WorkspacePageToolbar } from './WorkspacePageToolbar'
 import { useWorkspacePane } from './WorkspacePaneContext'
@@ -88,6 +89,7 @@ export const WorkspaceMainPane = memo(function WorkspaceMainPane({
   const [pageAsideEl, setPageAsideEl] = useState<HTMLDivElement | null>(null)
   const focusedTabRef = useRef<string | null>(null)
   const paneActive = useWorkspacePane()?.active ?? true
+  const sidebar = useConversationSidebar()
 
   // Keyboard focus follows the tab that just came to the front. Clicking a tab
   // already does this; a tab opened from elsewhere — a chat link, the sidebar, a
@@ -131,10 +133,15 @@ export const WorkspaceMainPane = memo(function WorkspaceMainPane({
           className={clsx(
             'flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden workspace-content-surface',
             mainPage && dockOpen && 'workspace-content-surface--leading',
-            mainPage && dockOpen && ws.workspaceDockExpanded && 'workspace-content-surface--collapsed',
+            mainPage &&
+              dockOpen &&
+              ws.workspaceDockExpanded &&
+              'workspace-content-surface--collapsed',
           )}
         >
-          <WorkspacePageToolbar ws={ws} mainPage={mainPage} />
+          {(mainPage || !sidebar?.owner || ws.activeTab?.active !== 'team.files') && (
+            <WorkspacePageToolbar ws={ws} mainPage={mainPage} />
+          )}
           <HeaderEdge className="flex-1 flex flex-col min-h-0">
             {error && (
               <div className="px-6 py-2 bg-error/15 text-error text-[12.5px] border-b border-error/30">

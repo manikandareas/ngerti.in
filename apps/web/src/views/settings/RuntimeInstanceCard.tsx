@@ -104,7 +104,7 @@ export function RuntimeInstanceCard({
     <section aria-label={instance.label} className="mx-auto w-full max-w-5xl">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-5">
         <div className="flex min-w-0 flex-1 basis-52 items-center gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line-control/70 bg-main shadow-sm">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-state-selected">
             <AgentProviderIcon provider={instance.provider} className="h-5 w-5 text-secondary" />
           </div>
           <div className="min-w-0">
@@ -197,9 +197,7 @@ export function RuntimeInstanceCard({
                   ...previous.runtimeUpdate,
                   state: 'waiting',
                   targetVersion: result.version,
-                  releaseUrl:
-                    previous.runtimeUpdate?.releaseUrl ??
-                    '',
+                  releaseUrl: previous.runtimeUpdate?.releaseUrl ?? '',
                 },
               },
           )
@@ -207,7 +205,7 @@ export function RuntimeInstanceCard({
           void queryClient.invalidateQueries({ queryKey: statusKey })
         }}
       />
-      <div className="divide-y divide-line-control/60 border-t border-line-control/60">
+      <div className="runtime-detail-stack flex flex-col gap-4 px-3 pb-4">
         {instance.deletion ? (
           <p className="px-4 py-3 text-xs leading-relaxed text-secondary" role="status">
             {instance.deletion.error ??
@@ -245,13 +243,13 @@ export function RuntimeInstanceCard({
                 />
               )
             )}
-            <div className="px-5 py-6">
+            <div className="runtime-detail-block rounded-2xl bg-state-selected px-3 py-3">
               <RuntimeUsageSection quota={quota} />
             </div>
-            <div className="px-5 py-6">
+            <div className="runtime-detail-block rounded-2xl bg-state-selected px-3 py-3">
               <RuntimeFallbackPicker teamId={teamId} instance={instance} canEdit={canEdit} />
             </div>
-            <div className="px-5 py-6">
+            <div className="runtime-detail-block rounded-2xl bg-state-selected px-3 py-3">
               <RuntimeOverview instance={instance} runtime={runtime} statusError={statusError} />
             </div>
             {hosted && enabled && <RuntimeMetricsCharts teamId={teamId} runtimeId={instance.id} />}

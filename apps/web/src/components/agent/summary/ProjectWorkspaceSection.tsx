@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Terminal } from 'lucide-react'
+import { FolderGit2, GitBranch, FileDiff, GitPullRequest, Play, Terminal } from 'lucide-react'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { t } from '../../../i18n'
 import { atlasErrorInfo } from '../../../../electron/atlas/error.ts'
@@ -15,6 +15,7 @@ import { queryKeys } from '../../../lib/query/keys'
 import { applyChange } from '../../channels/agentChanges'
 import { Button } from '../../ui/button'
 import { toast } from '../../ui/toast'
+import { Row, Chevron } from '../../secondary-sidebar/rows'
 import { SummarySection } from './ChatSummaryRows'
 import { WorkspaceFiles } from './WorkspaceFiles'
 import { WorkspaceGitPanel } from './WorkspaceGit'
@@ -61,7 +62,7 @@ export function ProjectWorkspaceSection({
   onOpenLink: (url: string) => void
 }) {
   const [fork, setFork] = useState<'fork' | 'side-chat' | null>(null)
-  const [tab, setTab] = useState<'files' | 'git' | 'changes' | 'actions' | 'pulls'>('files')
+  const [tab, setTab] = useState<'files' | 'git' | 'changes' | 'actions' | 'pulls' | null>(null)
   const [selection, setSelection] = useState<DiffSelection>()
   const [checking, setChecking] = useState(false)
   const [promoting, setPromoting] = useState(false)
@@ -100,7 +101,7 @@ export function ProjectWorkspaceSection({
     repositories.find((row) => row.relativePath === selectedRepository)?.relativePath ??
     repositories[0]?.relativePath
   const terminalRepository =
-    tab === 'files' ? undefined : tab === 'actions' ? actionRepository : currentRepository
+    !tab || tab === 'files' ? undefined : tab === 'actions' ? actionRepository : currentRepository
   const pending = useQuery({
     queryKey: [...base, 'operation'],
     queryFn: () => workspacePendingOperation(teamId, sessionId),
@@ -207,62 +208,71 @@ export function ProjectWorkspaceSection({
           {retention.data && (
             <WorkspaceRetention teamId={teamId} sessionId={sessionId} retention={retention.data} />
           )}
-          <div role="group" aria-label={t('Workspace tools')} className="flex flex-wrap gap-1">
+          <ul aria-label={t('Workspace tools')} className="-mx-2.5">
             {(
               [
-                { id: 'files', label: t('Files') },
-                { id: 'git', label: t('Git') },
-                { id: 'changes', label: t('Diffs') },
-                { id: 'pulls', label: t('PRs') },
+                {
+                  id: 'files',
+                  title: path.split('/').filter(Boolean).at(-1) ?? t('Workspace'),
+                  note: path,
+                  icon: <FolderGit2 />,
+                },
+                {
+                  id: 'git',
+                  title: t('Git'),
+                  note: t('Branches and history'),
+                  icon: <GitBranch />,
+                },
+                {
+                  id: 'changes',
+                  title: t('Changes'),
+                  note: t('Review, stage and commit'),
+                  icon: <FileDiff />,
+                },
+                {
+                  id: 'pulls',
+                  title: t('Pull requests'),
+                  note: t('Open or update one from this branch'),
+                  icon: <GitPullRequest />,
+                },
+                ...(projectId
+                  ? [
+                      {
+                        id: 'actions' as const,
+                        title: t('Actions'),
+                        note: t('The project’s own commands'),
+                        icon: <Play />,
+                      },
+                    ]
+                  : []),
               ] as const
             )
               .filter((item) => !retained || item.id === 'changes')
               .map((item) => (
-                <button
+                <Row
                   key={item.id}
-                  type="button"
-                  aria-pressed={activeTab === item.id}
-                  className={
-                    'rounded-md px-2 py-1 text-xs ' +
-                    (activeTab === item.id
-                      ? 'bg-surface-sunken text-main'
-                      : 'text-secondary hover:bg-state-hover')
-                  }
+                  icon={item.icon}
+                  title={item.title}
+                  note={item.note}
+                  expanded={activeTab === item.id}
                   onClick={() => {
                     setSelection(undefined)
-                    setTab(item.id)
+                    setTab(activeTab === item.id ? null : item.id)
                   }}
-                >
-                  {item.label}
-                </button>
+                  end={<Chevron open={activeTab === item.id} />}
+                />
               ))}
-            {projectId && !retained && (
-              <button
-                type="button"
-                aria-pressed={tab === 'actions'}
-                className={
-                  'rounded-md px-2 py-1 text-xs ' +
-                  (tab === 'actions'
-                    ? 'bg-surface-sunken text-main'
-                    : 'text-secondary hover:bg-state-hover')
-                }
-                onClick={() => setTab('actions')}
-              >
-                {t('Actions')}
-              </button>
-            )}
             {!retained && (
-              <button
-                type="button"
-                className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-secondary hover:bg-state-hover"
+              <Row
+                icon={<Terminal />}
+                title={t('Terminal')}
+                note={t('Workspace terminal')}
                 onClick={() => setTerminal({ repository: terminalRepository })}
-              >
-                <Terminal className="size-3.5" />
-                {t('Terminal')}
-              </button>
+                end={<Chevron open={false} />}
+              />
             )}
-          </div>
-          {repositories.length > 0 && (
+          </ul>
+          {activeTab && repositories.length > 0 && (
             <div className="grid gap-1 text-xs text-secondary">
               {activeTab === 'files' ? (
                 <p>

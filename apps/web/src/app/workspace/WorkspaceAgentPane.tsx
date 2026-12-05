@@ -1,6 +1,6 @@
 import { agentSessionUrl } from '../../components/agent/sessionUrl'
 import { clsx } from 'clsx'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 import { AgentAvatar } from '../../components/agent/AgentAvatar'
 import { AgentPanel } from '../../components/agent/AgentPanel'
@@ -13,16 +13,16 @@ import { ChatSummaryToggle } from '../../components/agent/summary/ChatSummaryTog
 import { useOpenQuestions } from '../../components/agent/summary/useOpenQuestions'
 import { useSessionInputRequests } from '../../components/agent/summary/useSessionInputRequests'
 import { HeaderEdge } from '../../components/ui/header-edge'
-import { setChatSummaryDocked } from '../../lib/chatSummaryPanel'
 import { t } from '../../i18n'
 
+import { useConversationSidebar } from './ConversationSidebarContext'
 import { CORNER_TITLEBAR_CLASS, CornerSidebarToggle } from './CornerSidebarToggle'
 import { PaneCloseButton } from './PaneCloseButton'
 import { PaneGrip } from './PaneGrip'
 import { PaneMenu } from './PaneMenu'
 import { SessionFindBar } from './SessionFindBar'
 import { useTitlebarFit } from './titlebarFit'
-import { useOwnPaneSummary } from './usePaneSummary'
+import { usePaneSummary } from './usePaneSummary'
 import { useSessionHeading } from './useSessionHeading'
 import { usePaneId, useWorkspacePane } from './WorkspacePaneContext'
 
@@ -45,6 +45,7 @@ export function WorkspaceAgentPane({
 }) {
   const pane = useWorkspacePane()
   const paneId = usePaneId()
+  const sidebar = useConversationSidebar()
   const paneActive = pane?.active ?? true
   const paneInFront = foreground && paneActive && !ws.mainPageOpen
   const {
@@ -71,10 +72,8 @@ export function WorkspaceAgentPane({
     stableOpenSessionResource,
   } = ws
   const { currentHeading, handleTitleChange } = useSessionHeading(selectedSessionId)
-  const { open: summaryOpen } = useOwnPaneSummary(selectedSessionId)
+  const { open: summaryOpen } = usePaneSummary()
 
-  // The open dock takes the right edge from the summary panel; see setChatSummaryDocked.
-  useEffect(() => setChatSummaryDocked(paneId, dockOpen), [paneId, dockOpen])
   const savedSessionId = currentHeading.saved ? selectedSessionId : null
   // The titlebar menu's Rename opens the same inline editor as clicking the title.
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null)
@@ -134,7 +133,7 @@ export function WorkspaceAgentPane({
       inert={workspaceExpanded || !foreground}
       className={clsx(
         'relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden workspace-content-surface',
-        dockOpen && 'workspace-content-surface--leading',
+        (sidebar?.visible ?? dockOpen) && 'workspace-content-surface--leading',
         workspaceExpanded && 'workspace-content-surface--collapsed',
         ws.mainPageOpen || !foreground ? 'hidden' : 'flex',
       )}
@@ -148,7 +147,7 @@ export function WorkspaceAgentPane({
             // The viewport-anchored dock toggle (see `.workspace-dock-toggle`)
             // sits over this header only while the dock is closed; once it is
             // open the toggle rides the dock's own tab strip instead.
-            dockOpen ? 'pr-3' : 'pr-[var(--dock-toggle-pad)]',
+            sidebar || dockOpen ? 'pr-3' : 'pr-[var(--dock-toggle-pad)]',
           )}
         >
           <CornerSidebarToggle />
@@ -214,7 +213,7 @@ export function WorkspaceAgentPane({
               onFork={() => setAgentSidebarPendingFork(savedSessionId)}
               canFork={!selectedSessionReadOnly}
               onClosePane={pane?.split ? pane.closePane : undefined}
-              summaryInMenu={tight}
+              summaryInMenu={tight && !sidebar}
             />
           )}
           {!savedSessionId && pane?.split && <PaneMenu onClosePane={pane.closePane} />}
@@ -272,6 +271,7 @@ export function WorkspaceAgentPane({
           </div>
           {savedSessionId && (
             <ChatSummaryPanel
+              sidebarOwner={savedSessionId}
               key={savedSessionId}
               open={summaryOpen}
               sessionId={savedSessionId}

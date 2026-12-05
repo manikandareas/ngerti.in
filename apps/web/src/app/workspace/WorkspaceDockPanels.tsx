@@ -5,6 +5,9 @@ import { useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { comboText } from '../../lib/platform'
 
+import { ConversationSidebarTabs } from './ConversationSidebarTabs'
+import { useConversationSidebar } from './ConversationSidebarContext'
+import type { SidebarDetails } from './ConversationSidebarContext'
 import { cycleFocusRegion, moveFocusWithDock } from './dockFocus'
 import { usePageWindow } from './pageWindow'
 import { WorkspaceMainPane } from './WorkspaceMainPane'
@@ -16,7 +19,20 @@ import type { WorkspaceController } from './useWorkspaceController'
 import type { UserInfo } from '../../types'
 
 /** The column beside the chat, or beside the management page shown in the chat's place. */
-export function WorkspaceDockPanels({ ws, user }: { ws: WorkspaceController; user: UserInfo }) {
+export function WorkspaceDockPanels({
+  ws,
+  user,
+  details,
+  summaryTarget,
+}: {
+  ws: WorkspaceController
+  user: UserInfo
+  details?: SidebarDetails | null
+  summaryTarget?: (node: HTMLDivElement | null) => void
+}) {
+  const sidebar = useConversationSidebar()
+  const visible = ws.dockOpen || Boolean(details?.open)
+  const unified = Boolean(details && sidebar)
   const {
     dockOpen,
     workspaceActions,
@@ -29,7 +45,7 @@ export function WorkspaceDockPanels({ ws, user }: { ws: WorkspaceController; use
   const [widthVw, setWidthVw] = useState(() => {
     const stored = Number(localStorage.getItem('ngertiin.workspaceDockWidthVw'))
 
-    return Number.isFinite(stored) && stored > 0 ? Math.min(60, Math.max(24, stored)) : 42
+    return Number.isFinite(stored) && stored > 0 ? Math.min(40, Math.max(24, stored)) : 32
   })
   const [dragging, setDragging] = useState(false)
   const resize = useRef<{
@@ -60,7 +76,10 @@ export function WorkspaceDockPanels({ ws, user }: { ws: WorkspaceController; use
     const drag = resize.current
 
     if (!drag || drag.pointer !== event.pointerId) return
-    drag.next = Math.min(60, Math.max(24, ((drag.right - event.clientX) / drag.width) * 100))
+    drag.next = Math.min(
+      unified ? 40 : 60,
+      Math.max(24, ((drag.right - event.clientX) / drag.width) * 100),
+    )
     if (drag.frame) return
     drag.frame = requestAnimationFrame(() => {
       drag.frame = 0
@@ -78,11 +97,11 @@ export function WorkspaceDockPanels({ ws, user }: { ws: WorkspaceController; use
   }
 
   useEffect(() => {
-    if (dockOpen && !workspaceDockExpanded) return
+    if (visible && !workspaceDockExpanded) return
     if (resize.current?.frame) cancelAnimationFrame(resize.current.frame)
     resize.current = null
     setDragging(false)
-  }, [dockOpen, workspaceDockExpanded])
+  }, [visible, workspaceDockExpanded])
   useEffect(
     () => () => {
       if (resize.current?.frame) cancelAnimationFrame(resize.current.frame)
@@ -112,16 +131,17 @@ export function WorkspaceDockPanels({ ws, user }: { ws: WorkspaceController; use
       if (action === 'focus-next-region' || action === 'focus-previous-region') {
         // Not behind Settings or a takeover, the gate the chat's own keys use.
         if (ws.chatShortcutsLive) {
-          cycleFocusRegion(dockRef.current, dockOpen, action === 'focus-next-region' ? 1 : -1)
+          cycleFocusRegion(dockRef.current, visible, action === 'focus-next-region' ? 1 : -1)
         }
 
         return
       }
       if (action === 'toggle-dock') {
         // Focus the still-visible chat before the closing dock becomes inert.
-        if (dockOpen) moveFocusWithDock(dockRef.current, false)
-        workspaceActions.toggleDock()
-        window.requestAnimationFrame(() => moveFocusWithDock(dockRef.current, !dockOpen))
+        if (visible) moveFocusWithDock(dockRef.current, false)
+        if (unified) sidebar?.toggle()
+        else workspaceActions.toggleDock()
+        window.requestAnimationFrame(() => moveFocusWithDock(dockRef.current, !visible))
 
         return
       }
@@ -134,32 +154,63 @@ export function WorkspaceDockPanels({ ws, user }: { ws: WorkspaceController; use
       workspaceActions.setDockOpen(true)
       setWorkspaceDockExpanded(true)
     })
-  }, [dockKeysLive, dockOpen, workspaceActions, setWorkspaceDockExpanded, ws.chatShortcutsLive])
+  }, [
+    dockKeysLive,
+    dockOpen,
+    workspaceActions,
+    setWorkspaceDockExpanded,
+    ws.chatShortcutsLive,
+    unified,
+    sidebar,
+    visible,
+  ])
 
   // Reserve the final space once. The dock fades independently of the chat's
   // layout, so neither the transcript nor a page is resized on every frame.
-  const dockWidth = workspaceDockExpanded ? '100%' : `${String(widthVw)}cqw`
+  const dockWidth =
+    workspaceDockExpanded && dockOpen
+      ? '100%'
+      : unified
+        ? `min(100cqw, max(320px, min(40cqw, ${String(widthVw)}cqw)))`
+        : `${String(widthVw)}cqw`
 
   return (
     <>
       {scope?.teamId && (
-        <div aria-hidden className="shrink-0" style={{ width: dockOpen ? dockWidth : 0 }} />
+        <div aria-hidden className="shrink-0" style={{ width: visible ? dockWidth : 0 }} />
       )}
       {scope?.teamId && (
         <aside
           data-workspace-focus-surface="tab"
-          data-dock-open={dockOpen}
+          data-dock-open={visible}
           ref={dockRef}
-          inert={!dockOpen}
+          inert={!visible}
           style={{ width: dockWidth }}
           className={clsx(
             'absolute inset-y-0 right-0 z-10 flex min-h-0 flex-col overflow-hidden',
             'transition-opacity duration-150 ease-out motion-reduce:transition-none',
-            !dockOpen && 'pointer-events-none opacity-0',
+            !visible && 'pointer-events-none opacity-0',
           )}
         >
-          {dockOpen && !workspaceDockExpanded && (
+          {visible && !workspaceDockExpanded && (
             <div
+              role="separator"
+              aria-label={t('Resize sidebar')}
+              aria-orientation="vertical"
+              aria-valuenow={Math.round(widthVw)}
+              aria-valuemin={24}
+              aria-valuemax={unified ? 40 : 60}
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+                event.preventDefault()
+                setWidthVw((width) =>
+                  Math.min(
+                    unified ? 40 : 60,
+                    Math.max(24, width + (event.key === 'ArrowLeft' ? 2 : -2)),
+                  ),
+                )
+              }}
               onPointerDown={startResize}
               onPointerMove={moveResize}
               onPointerUp={finishResize}
@@ -181,12 +232,30 @@ export function WorkspaceDockPanels({ ws, user }: { ws: WorkspaceController; use
               !workspaceDockExpanded && 'workspace-content-surface--trailing',
             )}
           >
-            <WorkspaceTabStrip ws={ws} userId={user.id} />
-            <WorkspaceMainPane ws={ws} user={user} />
+            {unified && details && (
+              <ConversationSidebarTabs key={details.owner} ws={ws} details={details} />
+            )}
+            <div
+              ref={summaryTarget}
+              className={clsx(
+                'flex min-h-0 flex-1 flex-col overflow-hidden',
+                (!unified || dockOpen) && 'hidden',
+              )}
+            />
+            <div
+              className={clsx(
+                'flex min-h-0 flex-1 flex-col overflow-hidden',
+                unified && !dockOpen && 'hidden',
+              )}
+            >
+              {/* Beside a chat the sidebar's own tabs are the only ones: no strip of dock tabs. */}
+              {!unified && <WorkspaceTabStrip ws={ws} userId={user.id} />}
+              <WorkspaceMainPane ws={ws} user={user} />
+            </div>
           </div>
         </aside>
       )}
-      {scope?.teamId && (
+      {scope?.teamId && !unified && (
         <button
           type="button"
           onClick={() => workspaceActions.toggleDock()}

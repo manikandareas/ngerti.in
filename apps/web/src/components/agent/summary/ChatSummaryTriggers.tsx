@@ -1,3 +1,4 @@
+import { Clock, Loader2, Repeat } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../../../api'
@@ -9,6 +10,8 @@ import { scheduleSummary } from '../../../views/triggers/cron'
 import { Switch } from '../../ui/Switch'
 import { Button } from '../../ui/button'
 import { toast } from '../../ui/toast'
+
+import { Empty } from '../../secondary-sidebar/rows'
 
 import { SummarySection } from './ChatSummaryRows'
 
@@ -207,30 +210,42 @@ export function ChatSummaryTriggers({
   )
 
   return (
-    <SummarySection title={t('Routine')}>
+    <SummarySection title={t('Routines')}>
       {error && (
-        <p role="alert" className="text-xs text-status-danger">
+        <p role="alert" className="px-2.5 py-2 text-[12px] text-status-danger">
           {t('Could not load or update this Routine. Try again.')}
         </p>
       )}
-      {!loaded && !error && <p className="text-xs text-tertiary">{t('Loading…')}</p>}
+      {!loaded && !error && (
+        <Empty compact icon={<Loader2 className="animate-spin" />} title={t('Loading…')} />
+      )}
       {loaded && triggers.length === 0 && (
-        <p className="text-xs text-tertiary">
-          {groupRoutineBots?.length === 0
-            ? t('Add a Bot you own to schedule recurring work.')
-            : t('No routines scheduled.')}
-        </p>
+        <Empty
+          compact
+          icon={<Repeat />}
+          title={t('No routines yet')}
+          note={
+            groupRoutineBots?.length === 0
+              ? t('Add a Bot you own to schedule recurring work.')
+              : t('Checks that run on a schedule show here.')
+          }
+        />
       )}
       {triggers.map((trigger) => (
-        <div key={trigger.id} className="flex items-start gap-3 py-2">
+        <div key={trigger.id} className="flex items-start gap-3 rounded-xl px-2.5 py-2">
+          <span className="ssr-icon flex size-8 shrink-0 items-center justify-center rounded-[10px] text-main">
+            {trigger.loopSchedule ? <Repeat className="size-4" /> : <Clock className="size-4" />}
+          </span>
           <div className="min-w-0 flex-1">
-            <p className="break-words text-[13px] text-main">{trigger.name}</p>
-            <p className="mt-1 text-xs leading-5 text-tertiary">
+            <p className="break-words text-[13px] font-medium leading-[18px] text-main">
+              {trigger.name}
+            </p>
+            <p className="text-[11.5px] leading-4 text-tertiary">
               {trigger.triggerType === 'heartbeat' || trigger.triggerType === 'loop'
                 ? scheduleSummary(trigger)
                 : (trigger.scheduleDescription ?? scheduleSummary(trigger))}
             </p>
-            <p className="text-xs leading-5 text-tertiary">{nextRunLabel(trigger)}</p>
+            <p className="text-[11.5px] leading-4 text-tertiary">{nextRunLabel(trigger)}</p>
             {trigger.groupRoutineExecutor && groupRoutineBots && (
               <label className="my-1 grid gap-1 text-xs">
                 {t('Bot')}

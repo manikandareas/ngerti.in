@@ -1,4 +1,4 @@
-import { Laptop, Lock, Shield, Unlock } from 'lucide-react'
+import { GitBranch, Laptop, Lock, Plug, Shield, Unlock } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 import { t } from '../../i18n'
@@ -6,6 +6,8 @@ import { takeBotAccessAsk, useBotAccessAsks } from '../../lib/botDetailsPanel'
 import { BypassControlMenu } from '../agent/panel/composerMenus'
 import { CredentialSelectorButton } from '../agent/panel/CredentialSelectorButton'
 import { countSelectedCredentials } from '../agent/panel/credentialSelectorButtonCounts'
+import { Row, LiveDot } from '../secondary-sidebar/rows'
+import { Switch } from '../ui/Switch'
 import { SummaryRow, SummarySection } from '../agent/summary/ChatSummaryRows'
 
 import type { CredentialSelectorControl } from '../agent/panel/credentialSections'
@@ -35,10 +37,81 @@ export function BotAccessSection({
 
   if (!credentials) return null
 
+  const { options, value, onChange, saving } = credentials
+  const change = (
+    key: 'githubInstallationIds' | 'composioConnectionIds' | 'deviceIds',
+    id: string,
+    enabled: boolean,
+  ) => {
+    const selected = value[key] ?? []
+    onChange({
+      ...value,
+      [key]: enabled ? [...new Set([...selected, id])] : selected.filter((each) => each !== id),
+    })
+  }
   return (
-    <SummarySection ref={ref} title={t('Access')}>
+    <SummarySection ref={ref} title={t('Tools')}>
       {owned ? (
         <>
+          <ul>
+            {options.githubInstallations.map((each) => (
+              <Row
+                key={each.installationId}
+                icon={<GitBranch />}
+                title="GitHub"
+                note={each.accountLogin}
+                end={
+                  <Switch
+                    checked={value.githubInstallationIds.includes(each.installationId)}
+                    disabled={saving}
+                    onChange={(enabled) =>
+                      change('githubInstallationIds', each.installationId, enabled)
+                    }
+                    label={t('GitHub access')}
+                  />
+                }
+              />
+            ))}
+            {options.composioConnections?.map((each) => (
+              <Row
+                key={each.id}
+                icon={<Plug />}
+                title={each.label}
+                note={each.scope === 'team' ? t('Team') : t('Personal')}
+                end={
+                  <Switch
+                    checked={value.composioConnectionIds?.includes(each.id) ?? false}
+                    disabled={saving}
+                    onChange={(enabled) => change('composioConnectionIds', each.id, enabled)}
+                    label={t('{name} access', { name: each.label })}
+                  />
+                }
+              />
+            ))}
+            {options.devices.map((each) => (
+              <Row
+                key={each.deviceId}
+                icon={
+                  <span className="relative">
+                    <Laptop className="size-4" />
+                    <LiveDot live={each.available === true} />
+                  </span>
+                }
+                title={each.label}
+                note={each.available ? t('Online') : t('Offline')}
+                end={
+                  <Switch
+                    checked={value.deviceIds.includes(each.deviceId)}
+                    disabled={
+                      saving || (!each.available && !value.deviceIds.includes(each.deviceId))
+                    }
+                    onChange={(enabled) => change('deviceIds', each.deviceId, enabled)}
+                    label={t('{name} access', { name: each.label })}
+                  />
+                }
+              />
+            ))}
+          </ul>
           <CredentialSelectorButton {...credentials} hero={false} personalIdentity asRow />
           {bypassControl && <BypassControlMenu bypassControl={bypassControl} hero={false} asRow />}
         </>

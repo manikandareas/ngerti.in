@@ -1,21 +1,19 @@
-import { clsx } from 'clsx'
-import { Monitor, Pencil } from 'lucide-react'
+import { ListTodo, Monitor, Pencil } from 'lucide-react'
 import { useState } from 'react'
 
 import { api } from '../../api'
 import { openSessionDesktop } from '../../app/workspace/openSessionDesktop'
 import { t } from '../../i18n'
 import { AgentAvatar } from '../agent/AgentAvatar'
-import { RenameConversationDialog } from '../agent/panel/ConversationTitleEditor'
 import { AgentProviderIcon } from '../agent/panel/icons'
 import { threadRuntimeName } from '../agent/panel/threadBadges'
 import { PresenceTag } from '../agent/PresenceTag'
-import { sectionClass } from '../agent/summary/ChatSummaryRows'
-import { Button } from '../ui/button'
+import { iconButton } from '../secondary-sidebar/rows'
+import { EditBotDialog } from '../secondary-sidebar/EditBotDialog'
+import { Tooltip } from '../ui/tooltip'
 import { toast } from '../ui/toast'
 
 import type { AgentFace } from '../../api/agent-types'
-import type { CSSProperties } from 'react'
 
 /** The Bot itself, first in its chat's details: who it is, where it runs, and its Task and Desktop. */
 export function BotDetailsCard({
@@ -46,10 +44,7 @@ export function BotDetailsCard({
 
   if (loading)
     return (
-      <section
-        aria-busy="true"
-        className={clsx(sectionClass, 'flex flex-col items-center gap-3 pt-5')}
-      >
+      <section aria-busy="true" className="flex flex-col items-center gap-3 pt-5">
         <span className="size-[72px] rounded-full bg-state-hover" />
         <span className="h-4 w-24 rounded bg-state-hover" />
       </section>
@@ -58,65 +53,79 @@ export function BotDetailsCard({
   return (
     <section
       aria-label={title}
-      className={clsx(
-        sectionClass,
-        'relative flex flex-col items-center pt-5 text-center chat-redesign-profile',
-      )}
+      className="relative flex shrink-0 flex-col items-center px-4 pt-8 pb-2 text-center"
     >
-      <div
-        className="cb-px-stage cb-px-tile flex w-full justify-center py-7"
-        style={
-          {
-            '--cb-tint': `var(--color-avatar-${agent?.avatarBackground && agent.avatarBackground !== 'none' ? agent.avatarBackground : 'slate'})`,
-          } as CSSProperties
-        }
+      <div className="absolute top-0 right-0 flex items-center gap-0.5">
+        {onOpenTask && (
+          <Tooltip side="bottom" content={t('Open Task')}>
+            <button
+              type="button"
+              aria-label={t('Open Task')}
+              onClick={onOpenTask}
+              className={iconButton}
+            >
+              <ListTodo className="size-4" />
+            </button>
+          </Tooltip>
+        )}
+        {canOpenDesktop && (
+          <Tooltip side="bottom" content={t('Desktop')}>
+            <button
+              type="button"
+              aria-label={t('Desktop')}
+              className={iconButton}
+              onClick={() =>
+                void openSessionDesktop(teamId, bot, api.openSessionDesktop).catch(
+                  (error: unknown) => toast.apiError(t('Could not open the desktop'), error),
+                )
+              }
+            >
+              <Monitor className="size-4" />
+            </button>
+          </Tooltip>
+        )}
+        {owned && (
+          <Tooltip side="bottom" content={t('Edit Bot')}>
+            <button
+              type="button"
+              aria-label={t('Edit Bot')}
+              onClick={() => setEditing(true)}
+              className={iconButton}
+            >
+              <Pencil className="size-3.5" />
+            </button>
+          </Tooltip>
+        )}
+      </div>
+      <span
+        className="relative flex rounded-full p-2"
+        style={{
+          background: `rgba(var(--color-avatar-${agent?.avatarBackground && agent.avatarBackground !== 'none' ? agent.avatarBackground : 'slate'}),0.3)`,
+        }}
       >
         <AgentAvatar
           agentId={bot}
           avatar={agent?.avatar}
           avatarBackground={agent?.avatarBackground}
           provider={agent?.provider}
-          size={72}
+          size={84}
+          showBadge={false}
         />
-      </div>
-      <p className="mt-3 max-w-full truncate px-6 text-[15px] font-semibold text-main">{title}</p>
-      {agent?.isChiefOfStaff && (
-        <p className="text-[12px] font-medium text-secondary">{t('Chief of Staff')}</p>
-      )}
+        {agent?.presence && (
+          <span
+            className={`absolute bottom-[12%] right-[12%] size-3.5 rounded-full ring-[3px] ring-[rgb(var(--color-surface-sheet))] ${agent.presence.state === 'offline' ? 'bg-line-control' : 'bg-success'}`}
+          />
+        )}
+      </span>
+      <h2 className="mt-2 w-full truncate text-[17px] font-semibold text-main">{title}</h2>
+      <p className="flex items-center justify-center gap-1.5 text-[12px] text-tertiary">
+        <AgentProviderIcon provider={agent?.provider} className="size-3.5" />
+        {runsOn}
+        {agent?.isChiefOfStaff && <span>· {t('Chief of Staff')}</span>}
+      </p>
       {agent?.presence && <PresenceTag presence={agent.presence} />}
-      {runsOn && (
-        <p className="max-w-full truncate text-[12px] leading-5 text-tertiary">{runsOn}</p>
-      )}
-      {(onOpenTask !== undefined || canOpenDesktop || owned) && (
-        <div className="mt-3 flex flex-wrap justify-center gap-2">
-          {onOpenTask && (
-            <Button variant="secondary" size="sm" title={t('Open session')} onClick={onOpenTask} className="chat-profile-tile">
-              <AgentProviderIcon provider={agent?.provider} className="size-3.5" />
-              {t('Task')}
-            </Button>
-          )}
-          {canOpenDesktop && (
-            <Button
-              variant="secondary"
-              size="sm"
-              className="chat-profile-tile"
-              onClick={() => {
-                openSessionDesktop(teamId, bot, api.openSessionDesktop).catch((error: unknown) =>
-                  toast.apiError(t('Could not open the desktop'), error),
-                )
-              }}
-            >
-              <Monitor className="size-3.5" />
-              {t('Desktop')}
-            </Button>
-          )}
-          {owned && (
-            <Button variant="secondary" size="sm" aria-label={t('Edit Bot')} className="chat-profile-tile" onClick={() => setEditing(true)}><Pencil className="size-3.5" />{t('Edit')}</Button>
-          )}
-        </div>
-      )}
       {editing && (
-        <RenameConversationDialog
+        <EditBotDialog
           sessionId={bot}
           teamId={teamId}
           title={title}

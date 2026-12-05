@@ -73,7 +73,7 @@ test('the choose-access banner opens Bot details at the Access section', async (
   assert.equal(isBotDetailsOpen('bot'), true, 'Choose opens Bot details')
   // The details draw the section after the press: it scrolls into view once.
   const opened = await mount(access())
-  const section = opened.container.querySelector('section[aria-label="Access"]')
+  const section = opened.container.querySelector('section[aria-label="Tools"]')
 
   assert.ok(section)
   assert.deepEqual(scrolled, [section])

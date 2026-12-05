@@ -1,3 +1,12 @@
+import { useQuery } from '@tanstack/react-query'
+import { Loader2, Monitor } from 'lucide-react'
+import { useState } from 'react'
+import { api } from '../api'
+import { PageMeta } from '../app/pageMeta'
+import { Button } from '../components/ui/button'
+import { Empty, Row, Section } from '../components/secondary-sidebar/rows'
+import { sessionDesktopsOf } from '../components/agent/panel/shells'
+import { useWorkspaceTab } from '../hooks/useWorkspaceTab'
 import { AppSelect } from '../components/ui/select'
 import { t } from '../i18n'
 import { desktopFilter, desktopScreens, parseDesktopFilter } from '../lib/desktopScreens'
@@ -63,11 +72,105 @@ export function DesktopView({
   filter: string
   onFilterChange: (filter: string) => void
 }) {
+  if (filter.startsWith('session:'))
+    return (
+      <ConversationDesktop
+        key={filter}
+        teamId={teamId}
+        sessionId={filter.slice('session:'.length)}
+      />
+    )
   const target = parseDesktopFilter(filter)
 
   return target.kind === 'session' ? (
     <SessionDesktopView teamId={teamId} display={target.display} />
   ) : (
     <BoxScreens teamId={teamId} filter={filter} onFilterChange={onFilterChange} />
+  )
+}
+
+/** A sidebar Computer tab starts with its conversation's actual screens, and can request one. */
+function ConversationDesktop({ teamId, sessionId }: { teamId: string; sessionId: string }) {
+  const { isActive } = useWorkspaceTab()
+  const state = useQuery({
+    queryKey: ['sidebar-desktop', teamId, sessionId],
+    queryFn: () => api.agentGetConversation(sessionId, teamId, { messages: 'omit' }),
+    enabled: isActive,
+    refetchInterval: isActive ? 5000 : false,
+    retry: false,
+  })
+  const screens = state.data
+    ? sessionDesktopsOf(teamId, {
+        runtimeState: state.data.runtimeState,
+        foreign: state.data.isOwner !== true,
+      })
+    : undefined
+  const [screen, setScreen] = useState<number>()
+  const [opening, setOpening] = useState(false)
+  const [error, setError] = useState<string>()
+  const display = screen ?? screens?.desktops[0]?.display
+  async function open() {
+    setOpening(true)
+    setError(undefined)
+    try {
+      const result = await api.openSessionDesktop(teamId, sessionId)
+      setScreen(result.display)
+      void state.refetch()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('Could not open the desktop'))
+    } finally {
+      setOpening(false)
+    }
+  }
+  return (
+    <PageMeta pageKey="team.desktop" title={t('Computer')} icon={<Monitor className="size-3.5" />}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {display !== undefined ? (
+          <SessionDesktopView
+            key={display}
+            teamId={teamId}
+            sessionId={sessionId}
+            display={display}
+          />
+        ) : (
+          <div className="mx-3 mt-3 flex aspect-[16/10] shrink-0 flex-col rounded-2xl bg-[rgba(var(--color-text-base),0.04)]">
+            <Empty
+              icon={state.isPending ? <Loader2 className="animate-spin" /> : <Monitor />}
+              title={state.isPending ? t('Loading…') : t('No desktop is open')}
+              note={
+                state.isError || error ? (
+                  <span role="alert" className="text-status-danger">
+                    {error ?? t('Could not load desktop information')}
+                  </span>
+                ) : screens && !screens.canOpen ? (
+                  t('The selected runtime does not offer a desktop.')
+                ) : undefined
+              }
+            >
+              <Button size="sm" disabled={opening || !screens?.canOpen} onClick={() => void open()}>
+                {opening ? t('Opening…') : t('Open desktop')}
+              </Button>
+            </Empty>
+          </div>
+        )}
+        {screens && screens.desktops.length > 0 && (
+          <div className="ssr-stack shrink-0 pb-4 pt-3">
+            <Section id="screens" title={t('Screens')} count={screens.desktops.length}>
+              <ul>
+                {screens.desktops.map((each) => (
+                  <Row
+                    key={each.display}
+                    icon={<Monitor />}
+                    title={each.title}
+                    pressed={display === each.display}
+                    onClick={() => setScreen(each.display)}
+                  />
+                ))}
+              </ul>
+            </Section>
+          </div>
+        )}
+      </div>
+    </PageMeta>
   )
 }

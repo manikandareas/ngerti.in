@@ -131,7 +131,7 @@ const routes: Record<string, RegExp[]> = {
     /^\/auth\/me$/,
     new RegExp(`^${team}(?:/members/[a-f0-9]{24})?$`),
     new RegExp(
-      `^${conversation}/(?:access|title|avatar|archive|credentials|model-config|chief-of-staff|lead|project-organization)$`,
+      `^${conversation}/(?:access|title|avatar|archive|credentials|model-config|chief-of-staff|bot-instructions|lead|project-organization)$`,
     ),
     new RegExp(`^${conversation}/goals/[a-f0-9-]{36}(?:/coordinator)?$`),
     new RegExp(`^${runtime}$`),

@@ -28,6 +28,8 @@ const caller = 'bbbbbbbbbbbbbbbbbbbbbbbb'
 const botId = 'dddddddddddddddddddddddd'
 
 let owner = caller
+let signedInPerson = false
+let instructionsSaved: string | undefined
 let managerIds: string[] = []
 let saved: (string | null)[] = []
 // The background each saved face was stored with; undefined leaves it as it was.
@@ -42,10 +44,18 @@ let claimWins = true
 let parentSessionId: string | undefined
 
 useIdentity({
-  authenticateToken: async () => ({ user: { id: caller } }),
+  authenticateToken: async () => ({
+    user: { id: caller },
+    ...(signedInPerson ? { sessionId: 'test-session' } : {}),
+  }),
   getTeamMembership: async () => (member ? { role: 'MEMBER' } : null),
 })
 useAgentDb({
+  updateBotSelf: async (session, user, team, update) => {
+    if (session !== 's1' || user !== owner || team !== teamId || !currentAvatar) return false
+    instructionsSaved = update.instructions
+    return true
+  },
   getReadableConversation: async (_session, _user, team) =>
     team === teamId
       ? {
@@ -129,6 +139,8 @@ beforeEach(() => {
   left = []
   pruned = []
   owner = caller
+  signedInPerson = false
+  instructionsSaved = undefined
   managerIds = []
   saved = []
   backgrounds = []
@@ -408,4 +420,28 @@ test('ordinary onboarding learns purpose and persists it', async () => {
 test('unknown starters and invalid onboarding values are rejected', async () => {
   expect((await createBot({ starter: 'admin' })).status).toBe(400)
   expect((await createBot({ onboarding: 'yes' })).status).toBe(400)
+})
+
+test('standing instructions use the Bot owner and verified workspace; agent credentials cannot edit them', async () => {
+  currentAvatar = '07-ada'
+  const patch = (instructions: unknown, team = teamId) =>
+    app.request(`/agent/conversations/s1/bot-instructions?teamId=${team}`, {
+      method: 'PATCH',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ instructions }),
+    })
+  expect((await patch('Watch releases.')).status).toBe(403)
+  signedInPerson = true
+  const savedInstructions = await patch('  Watch releases.  ')
+  expect(savedInstructions.status).toBe(200)
+  expect(instructionsSaved).toBe('Watch releases.')
+  expect((await savedInstructions.json()).instructions).toBe('Watch releases.')
+  expect((await patch('x'.repeat(8001))).status).toBe(400)
+  owner = 'another-user'
+  expect((await patch('Not my Bot')).status).toBe(404)
+  owner = caller
+  expect((await patch('Other workspace', otherTeam)).status).toBe(404)
+  currentAvatar = undefined
+  expect((await patch('Not a Bot')).status).toBe(404)
+  expect(instructionsSaved).toBe('Watch releases.')
 })

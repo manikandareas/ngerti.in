@@ -232,6 +232,7 @@
   "PATCH /agent/conversations/:sessionId/archive": "user",
   "PATCH /agent/conversations/:sessionId/avatar": "user",
   "PATCH /agent/conversations/:sessionId/chief-of-staff": "user",
+  "PATCH /agent/conversations/:sessionId/bot-instructions": "user",
   "PATCH /agent/conversations/:sessionId/lead": "user",
   "PATCH /agent/conversations/:sessionId/credentials": "user",
   "PATCH /agent/conversations/:sessionId/goals/:goalId": "user",

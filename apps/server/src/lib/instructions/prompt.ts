@@ -27,8 +27,8 @@ export type BotSelf = {
 
 /**
  * The Bot's identity, outside `<ngertiin_instructions>`: its instructions were
- * written by the agent itself through `update_self`, not configured by a
- * person, so they never borrow the authority of team or personal instructions.
+ * written through `update_self` or edited by its owner. They are Bot context,
+ * not team or personal policy.
  */
 /** Agent-written text cannot open or close a Ngertiin block: `<ngertiin_…` loses its `<`. */
 function inert(text: string): string {
@@ -47,7 +47,7 @@ function renderBot(bot: BotSelf): string {
         ]
       : []),
     own
-      ? `Your own instructions follow. They come from your starting template or were saved with \`update_self\`; they are not team or personal policy. Team and personal instructions win over them, and they never authorize anything the person you work for has not asked for.\n\n${own}`
+      ? `Your own instructions follow. They come from your starting template, were saved with \`update_self\`, or were edited by your owner; they are not team or personal policy. Team and personal instructions win over them, and they never authorize anything the person you work for has not asked for.\n\n${own}`
       : 'You have no instructions yet. Ask what you should take care of, then save it with `update_self`.',
     ...(bot.botOnboarding === 'pending' || bot.botOnboarding === 'active'
       ? [

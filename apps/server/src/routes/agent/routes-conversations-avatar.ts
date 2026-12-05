@@ -12,7 +12,12 @@ import { startBotOnboarding } from '@/lib/agent/bot-onboarding'
 import { createBot } from '@/lib/agent/bots'
 import { setChiefOfStaff } from '@/lib/agent/bot-management'
 import { startConversationTurn } from '@/lib/agent/conversation-turn'
-import { claimBotAvatar, getReadableConversation, setConversationAvatar } from '@/lib/agent/db'
+import {
+  claimBotAvatar,
+  getReadableConversation,
+  setConversationAvatar,
+  updateBotSelf,
+} from '@/lib/agent/db'
 import { leaveChats } from '@/lib/agent/db/bot-membership'
 import { systemSender } from '@/lib/agent/message-metadata'
 import {
@@ -155,6 +160,27 @@ agent.patch('/conversations/:sessionId/chief-of-staff', async (c) => {
       body.data.isChiefOfStaff,
     ),
   )
+})
+
+// A signed-in owner may edit the Bot's own standing instructions. This is not
+// team policy and never changes its onboarding state, credentials or permissions.
+agent.patch('/conversations/:sessionId/bot-instructions', async (c) => {
+  if (!c.get('sessionId'))
+    throw new AppError(403, 'forbidden', 'Only a signed-in person can edit Bot instructions.')
+  const body = z
+    .object({ instructions: z.string().trim().max(8000) })
+    .strict()
+    .safeParse(await c.req.json().catch(() => ({})))
+  if (!body.success) throw new AppError(400, 'invalid_request', 'Invalid Bot instructions')
+  const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c))
+  if (!teamId) throw new AppError(403, 'forbidden', 'Workspace membership is required')
+  if (
+    !(await updateBotSelf(c.req.param('sessionId'), c.get('userId'), teamId, {
+      instructions: body.data.instructions,
+    }))
+  )
+    throw new AppError(404, 'not_found', 'Bot not found')
+  return c.json({ instructions: body.data.instructions })
 })
 
 const MAKE_BOT_PROMPT =

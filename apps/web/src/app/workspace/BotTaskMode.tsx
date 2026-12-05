@@ -8,6 +8,7 @@ import { ChatSummaryPanel } from '../../components/agent/summary/ChatSummaryPane
 import { ChatSummaryToggle } from '../../components/agent/summary/ChatSummaryToggle'
 import { useSessionInputRequests } from '../../components/agent/summary/useSessionInputRequests'
 import { SkeletonReveal } from '../../components/SkeletonReveal'
+import { HeaderEdge } from '../../components/ui/header-edge'
 import { useDetailSidebarTransition } from '../../hooks/useDetailSidebarTransition'
 import { t } from '../../i18n'
 
@@ -89,11 +90,11 @@ function BotTaskBody({
       ref={panelRef}
       data-workspace-focus-surface="session"
       data-open={open ? 'true' : 'false'}
-      className={`t-bot-task-mode workspace-content-surface absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col overflow-hidden ${(sidebar?.visible ?? ws.dockOpen) ? 'workspace-content-surface--leading' : ''}`}
+      className={`t-bot-task-mode workspace-content-surface chat-titlebar-overlay-host absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col overflow-hidden ${(sidebar?.visible ?? ws.dockOpen) ? 'workspace-content-surface--leading' : ''}`}
     >
       <header
         className={clsx(
-          'sheet-titlebar-row titlebar-drag flex flex-shrink-0 items-center gap-3 pl-3',
+          'sheet-titlebar-row chat-titlebar-overlay titlebar-drag flex items-center gap-3 pl-3',
           corner && CORNER_TITLEBAR_CLASS,
           // The viewport-anchored dock toggle (see `.workspace-dock-toggle`) sits
           // over this header while the dock is closed, as over the Task chat's.
@@ -119,7 +120,7 @@ function BotTaskBody({
           pendingCount={inputQueue.requests.length}
         />
       </header>
-      <div className="relative flex min-h-0 flex-1">
+      <HeaderEdge className="header-edge--overlay relative flex min-h-0 flex-1">
         <SkeletonReveal
           ready={settled}
           skeleton={<TaskSkeleton />}
@@ -161,7 +162,7 @@ function BotTaskBody({
           requestsLoaded={inputQueue.loaded}
           requestsFailed={inputQueue.failed}
         />
-      </div>
+      </HeaderEdge>
     </section>
   )
 }

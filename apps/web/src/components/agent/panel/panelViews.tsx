@@ -213,6 +213,13 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
       ? { active: bypassBySession[activeTab.sessionId], onSelect: selectBypassMode }
       : undefined
 
+  const showWorkspaceStatusBar = Boolean(
+    (activeTab?.workspace?.projectId || activeTab?.workspace?.scratchId) &&
+      (workspaceRetained ||
+        stopUnconfirmed ||
+        ['preparing', 'failed', 'cancelled'].includes(preparationState ?? '')),
+  )
+
   return activeTab && !switchingConversation ? (
     // Keyed: nothing one chat's views hold carries into the next.
     <div key={activeTab.sessionId} className="flex min-h-0 flex-1">
@@ -231,71 +238,67 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
                 c.hideTranscript && 'hidden',
               )}
             >
-              {(activeTab.workspace?.projectId || activeTab.workspace?.scratchId) && (
-                <ChatColumn sidebar={isSidebarMode}>
-                  <div
-                    className="py-2 flex items-center gap-2 text-xs text-secondary"
-                    title={activeTab.workspace.path}
-                  >
-                    <span className="min-w-0 truncate" role="status">
-                      {workspaceRetained
-                        ? t('Workspace retained')
-                        : stopUnconfirmed
-                          ? t('Stop requested · waiting for Computer')
-                          : preparationState === 'preparing'
-                            ? preparing?.current
-                              ? t('Preparing: {name} ({current}/{total})', {
-                                  name: preparing.current,
-                                  current: preparing.completed + 1,
-                                  total: preparing.total,
-                                })
-                              : t('Preparing workspace…')
-                            : preparationState === 'failed'
-                              ? t('Workspace preparation failed')
-                              : preparationState === 'cancelled'
-                                ? t('Workspace preparation stopped')
-                                : t('Workspace: {name}', {
-                                    name:
-                                      activeTab.workspace.path.split('/').filter(Boolean).at(-1) ??
-                                      activeTab.workspace.path,
-                                  })}
+              {showWorkspaceStatusBar && activeTab.workspace && (
+                <div style={{ paddingTop: 'var(--chat-titlebar-inset, 0px)' }}>
+                  <ChatColumn sidebar={isSidebarMode}>
+                    <div
+                      className="py-2 flex items-center gap-2 text-xs text-secondary"
+                      title={activeTab.workspace.path}
+                    >
+                      <span className="min-w-0 truncate" role="status">
+                        {workspaceRetained
+                          ? t('Workspace retained')
+                          : stopUnconfirmed
+                            ? t('Stop requested · waiting for Computer')
+                            : preparationState === 'preparing'
+                              ? preparing?.current
+                                ? t('Preparing: {name} ({current}/{total})', {
+                                    name: preparing.current,
+                                    current: preparing.completed + 1,
+                                    total: preparing.total,
+                                  })
+                                : t('Preparing workspace…')
+                              : preparationState === 'failed'
+                                ? t('Workspace preparation failed')
+                                : t('Workspace preparation stopped')}
+                        {preparationState === 'preparing' &&
+                          setupOperation?.progress &&
+                          !stopUnconfirmed &&
+                          ` · ${Math.floor(setupOperation.progress.elapsedMs / 1000)}s`}
+                      </span>
                       {preparationState === 'preparing' &&
-                        setupOperation?.progress &&
+                        !activeTab.readOnly &&
+                        !activeTab.foreign && (
+                          <button
+                            type="button"
+                            className="shrink-0 rounded border border-line-control px-2 py-1 text-main"
+                            disabled={stoppingWorkspace || stopUnconfirmed}
+                            onClick={() => void stopPreparation()}
+                          >
+                            {t('Stop preparation')}
+                          </button>
+                        )}
+                      {['preparing', 'failed', 'cancelled'].includes(preparationState ?? '') &&
                         !stopUnconfirmed &&
-                        ` · ${Math.floor(setupOperation.progress.elapsedMs / 1000)}s`}
-                    </span>
-                    {preparationState === 'preparing' &&
-                      !activeTab.readOnly &&
-                      !activeTab.foreign && (
-                        <button
-                          type="button"
-                          className="shrink-0 rounded border border-line-control px-2 py-1 text-main"
-                          disabled={stoppingWorkspace || stopUnconfirmed}
-                          onClick={() => void stopPreparation()}
-                        >
-                          {t('Stop preparation')}
-                        </button>
-                      )}
-                    {['preparing', 'failed', 'cancelled'].includes(preparationState ?? '') &&
-                      !stopUnconfirmed &&
-                      !activeTab.streaming &&
-                      !activeTab.readOnly &&
-                      !activeTab.foreign &&
-                      activeTab.messages.length === 1 &&
-                      activeTab.messages[0]?.role === 'user' && (
-                        <button
-                          type="button"
-                          className="shrink-0 rounded border border-line-control px-2 py-1 text-main"
-                          disabled={retryingWorkspace}
-                          onClick={() => void retryPreparation()}
-                        >
-                          {preparationState === 'preparing'
-                            ? t('Resume preparation')
-                            : t('Retry preparation')}
-                        </button>
-                      )}
-                  </div>
-                </ChatColumn>
+                        !activeTab.streaming &&
+                        !activeTab.readOnly &&
+                        !activeTab.foreign &&
+                        activeTab.messages.length === 1 &&
+                        activeTab.messages[0]?.role === 'user' && (
+                          <button
+                            type="button"
+                            className="shrink-0 rounded border border-line-control px-2 py-1 text-main"
+                            disabled={retryingWorkspace}
+                            onClick={() => void retryPreparation()}
+                          >
+                            {preparationState === 'preparing'
+                              ? t('Resume preparation')
+                              : t('Retry preparation')}
+                          </button>
+                        )}
+                    </div>
+                  </ChatColumn>
+                </div>
               )}
               <ConnectCardContext.Provider
                 value={{
@@ -322,28 +325,35 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
               >
                 <TurnSwitchAgentContext.Provider value={turnSwitch}>
                   <TurnRetryContext.Provider value={turnRetry}>
-                    <Conversation
-                      tab={shownTab ?? activeTab}
-                      visible={c.visible && c.showingConversationPage}
-                      teamId={teamId}
-                      isTeamAdmin={isTeamAdmin}
-                      currentUrl={url}
-                      sidebar={isSidebarMode}
-                      composer={composer}
-                      onLoadEarlier={() => void loadEarlierMessages(activeTab.id)}
-                      onMessageFeedback={handleMessageFeedback}
-                      // Only show docking where a sidebar host exists.
-                      onDockToSidebar={
-                        variant === 'page' && onDockToSidebar ? dockCurrentSession : undefined
-                      }
-                      onStop={stopActive}
-                      onApprovePlan={approvePlan}
-                      onRejectPlan={rejectPlan}
-                      activePlanCanAct={activePlanCanAct}
-                      onOpenNgertiinLink={onOpenNgertiinLink}
-                      onOpenAgentSettings={onOpenAgentSettings}
-                      onEditMessage={editMessage}
-                    />
+                    <div
+                      className={clsx(
+                        'flex min-h-0 flex-1 flex-col',
+                        showWorkspaceStatusBar && '[--chat-titlebar-inset:0px]',
+                      )}
+                    >
+                      <Conversation
+                        tab={shownTab ?? activeTab}
+                        visible={c.visible && c.showingConversationPage}
+                        teamId={teamId}
+                        isTeamAdmin={isTeamAdmin}
+                        currentUrl={url}
+                        sidebar={isSidebarMode}
+                        composer={composer}
+                        onLoadEarlier={() => void loadEarlierMessages(activeTab.id)}
+                        onMessageFeedback={handleMessageFeedback}
+                        // Only show docking where a sidebar host exists.
+                        onDockToSidebar={
+                          variant === 'page' && onDockToSidebar ? dockCurrentSession : undefined
+                        }
+                        onStop={stopActive}
+                        onApprovePlan={approvePlan}
+                        onRejectPlan={rejectPlan}
+                        activePlanCanAct={activePlanCanAct}
+                        onOpenNgertiinLink={onOpenNgertiinLink}
+                        onOpenAgentSettings={onOpenAgentSettings}
+                        onEditMessage={editMessage}
+                      />
+                    </div>
                   </TurnRetryContext.Provider>
                 </TurnSwitchAgentContext.Provider>
               </ConnectCardContext.Provider>

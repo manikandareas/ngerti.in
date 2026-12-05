@@ -2350,8 +2350,88 @@ html.light {
 .header-edge[data-scrolled] {
   --header-edge-fade: 12px;
 }
+.header-edge--overlay[data-scrolled] {
+  --header-edge-fade: 22px;
+}
 @media (prefers-reduced-motion: reduce) {
   .header-edge {
+    transition: none;
+  }
+}
+
+/* Floating chat title bar: on wide panes, messages stay crisp as they rise into
+   the title bar and fade out softly through a thin top-edge blur + scrim. On
+   narrow panes (where the 760px chat column overlaps the left/right title bar
+   controls), scrolling promotes the title bar into a full 44px frosted bar. */
+.chat-titlebar-overlay-host {
+  --chat-titlebar-inset: 44px;
+  container-name: chat-pane;
+  container-type: inline-size;
+}
+.chat-titlebar-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  isolation: isolate;
+}
+.chat-titlebar-overlay::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  z-index: -1;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
+  transition: height 180ms ease-out, opacity 180ms ease-out;
+}
+.chat-titlebar-overlay::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 28px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(var(--color-surface-sheet), 0.9) 0%,
+    rgba(var(--color-surface-sheet), 0.45) 55%,
+    rgba(var(--color-surface-sheet), 0) 100%
+  );
+  transition: height 180ms ease-out, opacity 180ms ease-out;
+}
+@container chat-pane (max-width: 1140px) {
+  .header-edge--overlay[data-scrolled] {
+    --header-edge-fade: 56px;
+  }
+  .chat-titlebar-overlay-host:has(.header-edge--overlay[data-scrolled]) .chat-titlebar-overlay::before {
+    height: 58px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+  }
+  .chat-titlebar-overlay-host:has(.header-edge--overlay[data-scrolled]) .chat-titlebar-overlay::after {
+    height: 58px;
+    background: linear-gradient(
+      to bottom,
+      rgba(var(--color-surface-sheet), 0.96) 0%,
+      rgba(var(--color-surface-sheet), 0.92) 72%,
+      rgba(var(--color-surface-sheet), 0) 100%
+    );
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-titlebar-overlay::before,
+  .chat-titlebar-overlay::after {
     transition: none;
   }
 }

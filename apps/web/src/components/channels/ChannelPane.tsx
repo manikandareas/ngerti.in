@@ -186,10 +186,13 @@ export function ChannelPane({
   }
 
   return (
-    <FileDropZone target={dropRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <FileDropZone
+      target={dropRef}
+      className="chat-titlebar-overlay-host relative flex min-h-0 min-w-0 flex-1 flex-col"
+    >
       <div
         className={clsx(
-          'workspace-agent-titlebar sheet-titlebar-row relative flex flex-shrink-0 items-center gap-2 pl-3',
+          'workspace-agent-titlebar sheet-titlebar-row chat-titlebar-overlay flex items-center gap-2 pl-3',
           titlebarClassName,
           sidebar || dockOpen ? 'pr-3' : 'pr-[var(--dock-toggle-pad)]',
         )}
@@ -239,7 +242,7 @@ export function ChannelPane({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <HeaderEdge
             ref={scrollRef}
-            className="min-h-0 flex-1 overflow-y-auto scrollbar-thin pt-5 selectable"
+            className="header-edge--overlay min-h-0 flex-1 overflow-y-auto scrollbar-thin pt-[calc(44px+1.25rem)] scroll-pt-[calc(44px+1.25rem)] selectable"
           >
             {/* The column: one box, so its height says when anything below grows, and
             the one width every row takes, the composer's own. */}

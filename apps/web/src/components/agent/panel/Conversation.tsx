@@ -169,10 +169,16 @@ export function Conversation({
         onTouchMove={handleTouchMove}
         className={clsx(
           'h-full overflow-auto scrollbar-thin selectable',
-          hasHeaderOverlay ? 'pt-16' : 'pt-4',
+          hasHeaderOverlay && 'pt-16',
         )}
-        // Room at the end for the bars floating above the composer, so the last message stays whole.
-        style={{ paddingBottom: `calc(1rem + ${String(room)}px)` }}
+        // Room at the top for a floating title bar and at the end for bars floating above the composer.
+        style={{
+          paddingTop: hasHeaderOverlay ? undefined : 'calc(1rem + var(--chat-titlebar-inset, 0px))',
+          scrollPaddingTop: hasHeaderOverlay
+            ? '4rem'
+            : 'calc(1rem + var(--chat-titlebar-inset, 0px))',
+          paddingBottom: `calc(1rem + ${String(room)}px)`,
+        }}
       >
         <ChatColumn sidebar={sidebar}>
           <ConversationMessageList

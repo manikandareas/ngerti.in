@@ -138,11 +138,11 @@ export function WorkspaceAgentPane({
         ws.mainPageOpen || !foreground ? 'hidden' : 'flex',
       )}
     >
-      <div className="workspace-session-body flex min-h-0 w-full flex-1 flex-col">
+      <div className="workspace-session-body chat-titlebar-overlay-host relative flex min-h-0 w-full flex-1 flex-col">
         <div
           ref={titlebarRef}
           className={clsx(
-            'workspace-agent-titlebar sheet-titlebar-row relative flex flex-shrink-0 items-center pl-3',
+            'workspace-agent-titlebar sheet-titlebar-row chat-titlebar-overlay flex items-center pl-3',
             pane?.cornerPane && CORNER_TITLEBAR_CLASS,
             // The viewport-anchored dock toggle (see `.workspace-dock-toggle`)
             // sits over this header only while the dock is closed; once it is
@@ -235,7 +235,7 @@ export function WorkspaceAgentPane({
           rootRef={transcriptRef}
           active={paneInFront && !workspaceExpanded}
         />
-        <HeaderEdge className="@container relative flex min-h-0 min-w-0 flex-1">
+        <HeaderEdge className="header-edge--overlay @container relative flex min-h-0 min-w-0 flex-1">
           <div ref={transcriptRef} className="flex min-h-0 min-w-0 flex-1">
             <AgentPanel
               key={`agent-main-${teamId}`}

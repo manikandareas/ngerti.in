@@ -689,9 +689,22 @@ nonisolated final class Viewer: NSObject, SCStreamOutput, @unchecked Sendable {
         encoder.encode(frame.image, at: frame.time, keyframe: key) { [self] data in
             if let data {
                 // DesktopSize first when the picture changed size, then the frame (flags 1: a new stream).
-                let size: [UInt8] = announce ? be16(0) + be16(0) + be16(w) + be16(h) + be32(-223) : []
-                connection.send([0, 0] + be16(announce ? 2 : 1) + size + be16(0) + be16(0) + be16(w) + be16(h) + be32(50)
-                                + be32(data.count) + be32(announce ? 1 : 0) + data)
+                var rectangle = be16(0)
+                rectangle += be16(0)
+                rectangle += be16(w)
+                rectangle += be16(h)
+                var packet: [UInt8] = [0, 0]
+                packet += be16(announce ? 2 : 1)
+                if announce {
+                    packet += rectangle
+                    packet += be32(-223)
+                }
+                packet += rectangle
+                packet += be32(50)
+                packet += be32(data.count)
+                packet += be32(announce ? 1 : 0)
+                packet += data
+                connection.send(packet)
             } else if announce {
                 lock.lock()
                 resized = true

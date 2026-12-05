@@ -18,6 +18,9 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - name: Validate candidate
@@ -26,6 +29,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$GITHUB_REF" = refs/heads/main
+          # Reuse the successful checks on this exact immutable SHA instead of
+          # rerunning all tests when promoting an already-tested candidate.
+          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/checks.yml/runs" \
+            -f head_sha="$GITHUB_SHA" -f status=success -f per_page=20 | \
+            jq -e --arg sha "$GITHUB_SHA" 'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success")'
           version=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
           [[ "$RELEASE_TAG" == "v$version-beta."* && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
@@ -37,12 +45,8 @@ jobs:
             test "$?" -eq 2
           fi
 
-  checks:
-    needs: validate
-    uses: ./.github/workflows/checks.yml
-
   desktop:
-    needs: checks
+    needs: validate
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -70,7 +74,7 @@ jobs:
           retention-days: 1
 
   images:
-    needs: [checks, desktop]
+    needs: [validate, desktop]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

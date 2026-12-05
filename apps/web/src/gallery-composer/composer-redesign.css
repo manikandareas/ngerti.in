@@ -1,0 +1,670 @@
+/* Composer Redesign Gallery — harmonized surfaces & whisper-soft borders on Ngertiin tokens.
+ *
+ * Current composer critique:
+ *   Dark: sheet #1B1B1B -> card #282828 over shell #131313 with two solid #383838 borders.
+ *   Light: sheet #FCFCFC -> card #FFFFFF over shell #F1F1F1 with two solid #D0D0D0 borders.
+ *
+ * Redesign palette keeps tonal steps within 2%–5% of `--color-surface-sheet` and replaces
+ * solid `--color-line-control` borders with low-alpha hairlines or pure tonal contrast.
+ */
+
+:root {
+  --cr-ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Dark theme harmonized composer tokens (sheet #1B1B1B, canvas #121212) */
+  --cr-surface: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 3.6%);
+  --cr-surface-focus: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 4.8%);
+  --cr-surface-well: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 4.2%);
+  --cr-surface-well-focus: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 5.6%);
+  --cr-surface-shelf: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 1.6%);
+  --cr-surface-rail: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 1.9%);
+  --cr-surface-chip: rgba(245, 245, 245, 0.048);
+  --cr-surface-chip-hover: rgba(245, 245, 245, 0.088);
+
+  /* Whisper borders instead of solid #383838 */
+  --cr-edge: rgba(255, 255, 255, 0.068);
+  --cr-edge-hover: rgba(255, 255, 255, 0.11);
+  --cr-edge-focus: rgba(255, 255, 255, 0.16);
+  --cr-divider: rgba(255, 255, 255, 0.055);
+
+  /* Soft atmospheric lift (paired only with inset hairline on Capsule variant) */
+  --cr-shadow-soft: 0 2px 10px -3px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.16);
+  --cr-shadow-focus: 0 6px 22px -6px rgba(0, 0, 0, 0.38), 0 1px 3px rgba(0, 0, 0, 0.22);
+
+  /* Send button: calm, legible contrast without harsh glare */
+  --cr-send-bg: color-mix(in oklab, rgb(var(--color-text-primary)) 86%, rgb(var(--color-surface-sheet)));
+  --cr-send-fg: rgb(var(--color-surface-sheet));
+  --cr-send-bg-hover: rgb(var(--color-text-primary));
+  --cr-send-disabled-bg: rgba(245, 245, 245, 0.07);
+  --cr-send-disabled-fg: rgba(245, 245, 245, 0.3);
+}
+
+html.light {
+  /* Light theme harmonized composer tokens (sheet #FCFCFC, canvas #EDEDED) */
+  --cr-surface: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 2.4%);
+  --cr-surface-focus: #ffffff;
+  --cr-surface-well: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 4.4%);
+  --cr-surface-well-focus: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 3.2%);
+  --cr-surface-shelf: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 4.4%);
+  --cr-surface-rail: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 3.8%);
+  --cr-surface-chip: rgba(28, 28, 28, 0.045);
+  --cr-surface-chip-hover: rgba(28, 28, 28, 0.082);
+
+  /* Whisper borders instead of solid #D0D0D0 */
+  --cr-edge: rgba(28, 28, 28, 0.08);
+  --cr-edge-hover: rgba(28, 28, 28, 0.13);
+  --cr-edge-focus: rgba(28, 28, 28, 0.2);
+  --cr-divider: rgba(28, 28, 28, 0.065);
+
+  --cr-shadow-soft: 0 2px 10px -4px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
+  --cr-shadow-focus: 0 6px 22px -8px rgba(16, 24, 40, 0.13), 0 1px 3px rgba(16, 24, 40, 0.05);
+
+  --cr-send-bg: color-mix(in oklab, rgb(var(--color-text-primary)) 84%, rgb(var(--color-surface-sheet)));
+  --cr-send-fg: #ffffff;
+  --cr-send-bg-hover: rgb(var(--color-text-primary));
+  --cr-send-disabled-bg: rgba(28, 28, 28, 0.065);
+  --cr-send-disabled-fg: rgba(28, 28, 28, 0.34);
+}
+
+/* ---------- Page & Gallery Layout ---------- */
+
+.cr-page {
+  caret-color: rgb(var(--color-text-link));
+}
+
+.cr-page ::selection {
+  background-color: rgba(var(--color-action-primary), 0.24);
+  color: rgb(var(--color-text-primary));
+}
+
+.cr-divider-b {
+  border-bottom: 1px solid var(--cr-divider);
+}
+
+.cr-divider-t {
+  border-top: 1px solid var(--cr-divider);
+}
+
+.cr-vsep {
+  display: inline-block;
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--cr-divider);
+  flex-shrink: 0;
+}
+
+.cr-sticky-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in oklab, rgb(var(--color-surface-canvas)) 94%, transparent);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid var(--cr-divider);
+  border-bottom: 1px solid var(--cr-divider);
+}
+
+.cr-toolbar-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: color-mix(in oklab, rgb(var(--color-surface-sheet)) 60%, transparent);
+  border: 1px solid var(--cr-divider);
+}
+
+.cr-variants-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 36px 24px;
+}
+
+@media (min-width: 1180px) {
+  .cr-variants-grid[data-columns='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cr-focus-single {
+  max-width: 820px;
+}
+
+.cr-sheet-stage {
+  background: rgb(var(--color-surface-sheet));
+  border-radius: 14px;
+  box-shadow: var(--sheet-shadow);
+  padding: 18px 20px 20px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.cr-stage-inner {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  container: composer / inline-size;
+}
+
+.cr-stage-inner[data-narrow='true'] {
+  max-width: 380px;
+}
+
+/* ---------- Container-query responsive visibility inside composers ---------- */
+
+.cr-cq-effort {
+  display: none;
+}
+
+.cr-cq-reset {
+  display: none;
+}
+
+.cr-cq-auth-label {
+  display: none;
+}
+
+.cr-cq-tab-hint {
+  display: none;
+}
+
+@container composer (min-width: 360px) {
+  .cr-cq-effort {
+    display: inline;
+  }
+}
+
+@container composer (min-width: 430px) {
+  .cr-cq-auth-label {
+    display: inline;
+  }
+}
+
+@container composer (min-width: 580px) {
+  .cr-cq-reset {
+    display: inline;
+  }
+}
+
+.cr-editor-box {
+  position: relative;
+  container: editor / inline-size;
+}
+
+@container editor (min-width: 420px) {
+  .cr-cq-tab-hint {
+    display: inline-flex;
+  }
+}
+
+/* ---------- Textarea & Controls ---------- */
+
+.cr-textarea {
+  caret-color: rgb(var(--color-text-link));
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.cr-textarea::placeholder {
+  color: rgb(var(--color-text-tertiary));
+  opacity: 0.82;
+}
+
+.cr-press {
+  transition:
+    background-color 150ms var(--cr-ease),
+    color 150ms var(--cr-ease),
+    border-color 150ms var(--cr-ease),
+    transform 120ms var(--cr-ease),
+    opacity 150ms var(--cr-ease);
+}
+
+.cr-press:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.cr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1;
+  color: rgb(var(--color-text-secondary));
+  outline: none;
+  transition:
+    background-color 150ms var(--cr-ease),
+    color 150ms var(--cr-ease),
+    transform 120ms var(--cr-ease);
+}
+
+.cr-btn:hover:not(:disabled),
+.cr-btn[data-popup-open] {
+  background-color: var(--color-state-hover);
+  color: rgb(var(--color-text-primary));
+}
+
+.cr-btn[data-popup-open] {
+  background-color: var(--color-state-selected);
+}
+
+.cr-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.cr-btn:focus-visible {
+  box-shadow: inset 0 0 0 1.5px rgb(var(--color-line-focus));
+}
+
+.cr-btn-icon {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+
+.cr-btn-hero {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+}
+
+.cr-btn-hero.cr-btn-icon {
+  width: 30px;
+  padding: 0;
+}
+
+.cr-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 9999px;
+  font-size: 12px;
+  line-height: 1;
+  color: rgb(var(--color-text-secondary));
+  background: var(--cr-surface-chip);
+  outline: none;
+  transition:
+    background-color 150ms var(--cr-ease),
+    color 150ms var(--cr-ease),
+    transform 120ms var(--cr-ease);
+}
+
+.cr-pill:hover:not(:disabled),
+.cr-pill[data-popup-open] {
+  background: var(--cr-surface-chip-hover);
+  color: rgb(var(--color-text-primary));
+}
+
+.cr-pill:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.cr-pill:focus-visible {
+  box-shadow: inset 0 0 0 1.5px rgb(var(--color-line-focus));
+}
+
+.cr-pill-icon {
+  width: 27px;
+  padding: 0;
+  justify-content: center;
+}
+
+.cr-rail-btn {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: rgb(var(--color-text-secondary));
+  text-align: left;
+  outline: none;
+  transition:
+    background-color 150ms var(--cr-ease),
+    color 150ms var(--cr-ease),
+    transform 120ms var(--cr-ease);
+}
+
+.cr-rail-btn:hover:not(:disabled),
+.cr-rail-btn[data-popup-open] {
+  background: var(--color-state-hover);
+  color: rgb(var(--color-text-primary));
+}
+
+.cr-rail-btn[data-popup-open] {
+  background: var(--color-state-selected);
+}
+
+.cr-rail-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.cr-rail-btn:focus-visible {
+  box-shadow: inset 0 0 0 1.5px rgb(var(--color-line-focus));
+}
+
+/* Primary send button */
+.cr-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--cr-send-bg);
+  color: var(--cr-send-fg);
+  outline: none;
+  transition:
+    background-color 150ms var(--cr-ease),
+    color 150ms var(--cr-ease),
+    transform 120ms var(--cr-ease),
+    opacity 150ms var(--cr-ease);
+}
+
+.cr-send-pill {
+  border-radius: 9999px;
+}
+
+.cr-send:hover:not(:disabled) {
+  background: var(--cr-send-bg-hover);
+}
+
+.cr-send:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.cr-send:disabled {
+  background: var(--cr-send-disabled-bg);
+  color: var(--cr-send-disabled-fg);
+  cursor: default;
+}
+
+.cr-send:focus-visible {
+  box-shadow: 0 0 0 2px rgb(var(--color-line-focus));
+}
+
+/* Tool / Credential SVG Logo Badges */
+.cr-logo-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cr-logo-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  padding: 2px;
+  border-radius: 5px;
+  background: rgb(var(--color-surface-raised));
+  box-shadow: 0 0 0 1.5px rgb(var(--color-surface-sheet));
+  flex-shrink: 0;
+}
+
+.cr-logo-badge + .cr-logo-badge {
+  margin-left: -4px;
+}
+
+.cr-logo-badge img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.cr-logo-menu {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex-shrink: 0;
+  border-radius: 3px;
+  display: block;
+}
+
+.cr-unseen-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgb(var(--color-action-primary));
+  pointer-events: none;
+}
+
+/* ---------- Variant Surfaces ---------- */
+
+/* Variant A — Soft Unified */
+.cr-var-a {
+  border-radius: 18px;
+  border: 1px solid var(--cr-edge);
+  background: var(--cr-surface);
+  transition:
+    border-color 160ms var(--cr-ease),
+    background-color 160ms var(--cr-ease);
+}
+
+.cr-var-a:hover {
+  border-color: var(--cr-edge-hover);
+}
+
+.cr-var-a:focus-within {
+  border-color: var(--cr-edge-focus);
+  background: var(--cr-surface-focus);
+}
+
+/* Variant B — Recessed Well (borderless tonal fill, shadow-free calm) */
+.cr-var-b-well {
+  border-radius: 16px;
+  border: 1px solid transparent;
+  background: var(--cr-surface-well);
+  transition:
+    background-color 160ms var(--cr-ease),
+    border-color 160ms var(--cr-ease);
+}
+
+.cr-var-b-well:hover {
+  background: color-mix(in oklab, var(--cr-surface-well), rgb(var(--color-text-primary)) 1.4%);
+}
+
+.cr-var-b-well:focus-within {
+  background: var(--cr-surface-well-focus);
+  border-color: var(--cr-edge-hover);
+}
+
+/* Variant C — Split Dock (borderless at rest like B, with harmonized flush shelf) */
+.cr-var-c {
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid transparent;
+  background: var(--cr-surface-well);
+  transition:
+    border-color 160ms var(--cr-ease),
+    background-color 160ms var(--cr-ease);
+}
+
+.cr-var-c:hover {
+  background: color-mix(in oklab, var(--cr-surface-well), rgb(var(--color-text-primary)) 1.4%);
+}
+
+.cr-var-c:focus-within {
+  border-color: var(--cr-edge-hover);
+  background: var(--cr-surface-well-focus);
+}
+
+.cr-var-c-shelf {
+  background: var(--cr-surface-shelf);
+  border-top: 1px solid var(--cr-divider);
+}
+
+html.light .cr-var-c-shelf {
+  background: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 6.2%);
+}
+
+/* Variant D — Top Ribbon (structured environment header + quiet input canvas below) */
+.cr-var-d {
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--cr-edge);
+  background: var(--cr-surface);
+  transition:
+    border-color 160ms var(--cr-ease),
+    background-color 160ms var(--cr-ease);
+}
+
+.cr-var-d:hover {
+  border-color: var(--cr-edge-hover);
+}
+
+.cr-var-d:focus-within {
+  border-color: var(--cr-edge-focus);
+  background: var(--cr-surface-focus);
+}
+
+.cr-var-d-ribbon {
+  background: var(--cr-surface-shelf);
+  border-bottom: 1px solid var(--cr-divider);
+}
+
+/* Variant E — Side Cockpit (two-column desktop split: compose left, controls rail right) */
+.cr-var-e {
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--cr-edge);
+  background: var(--cr-surface);
+  transition:
+    border-color 160ms var(--cr-ease),
+    background-color 160ms var(--cr-ease);
+}
+
+.cr-var-e:hover {
+  border-color: var(--cr-edge-hover);
+}
+
+.cr-var-e:focus-within {
+  border-color: var(--cr-edge-focus);
+  background: var(--cr-surface-focus);
+}
+
+.cr-var-e-rail {
+  background: var(--cr-surface-rail);
+  border-top: 1px solid var(--cr-divider);
+}
+
+@container composer (min-width: 520px) {
+  .cr-var-e-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 224px;
+  }
+
+  .cr-var-e-rail {
+    border-top: 0;
+    border-left: 1px solid var(--cr-divider);
+  }
+}
+
+/* Variant F — Airy Capsule (minimal shadow-elevated capsule + detached ghost chips below) */
+.cr-var-f-capsule {
+  border-radius: 20px;
+  background: var(--cr-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--cr-edge),
+    var(--cr-shadow-soft);
+  transition:
+    background-color 160ms var(--cr-ease),
+    box-shadow 180ms var(--cr-ease);
+}
+
+.cr-var-f-capsule:hover {
+  box-shadow:
+    inset 0 0 0 1px var(--cr-edge-hover),
+    var(--cr-shadow-soft);
+}
+
+.cr-var-f-capsule:focus-within {
+  background: var(--cr-surface-focus);
+  box-shadow:
+    inset 0 0 0 1px var(--cr-edge-focus),
+    var(--cr-shadow-focus);
+}
+
+/* ---------- Soft attachment chips, popovers & overlays ---------- */
+
+.cr-attach-chip {
+  background: var(--cr-surface-chip);
+  border: 1px solid var(--cr-divider);
+}
+
+.cr-overlay-strip {
+  background: var(--cr-surface-shelf);
+  border: 1px solid var(--cr-edge);
+}
+
+.cr-picker-popup {
+  border: 1px solid var(--cr-edge-hover);
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.45);
+}
+
+.cr-wave-bar {
+  width: 3px;
+  flex: 1 1 0%;
+  border-radius: 9999px;
+  background: rgba(var(--color-text-primary), 0.72);
+  transition: height 110ms var(--cr-ease);
+}
+
+.cr-wave-bar[data-empty='true'] {
+  background: rgba(var(--color-text-tertiary), 0.3);
+}
+
+html.light .cr-picker-popup {
+  box-shadow: 0 12px 28px -8px rgba(16, 24, 40, 0.16);
+}
+
+.cr-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.cr-scroll::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+.cr-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-press,
+  .cr-btn,
+  .cr-pill,
+  .cr-rail-btn,
+  .cr-send,
+  .cr-var-a,
+  .cr-var-b-well,
+  .cr-var-c,
+  .cr-var-d,
+  .cr-var-e,
+  .cr-var-f-capsule {
+    transition: none;
+  }
+
+  .cr-press:active,
+  .cr-btn:active,
+  .cr-pill:active,
+  .cr-rail-btn:active,
+  .cr-send:active {
+    transform: none;
+  }
+}

@@ -1,0 +1,49 @@
+/* The redesign's sidebar takes the place of the production Bot details and Group Chat summary
+   beside the chat. A floating one is hidden by Sidebar.tsx. */
+.ssr-redesign div:has(> aside[aria-label='Bot details']),
+.ssr-redesign div:has(> aside[aria-label='Group Chat summary']) {
+  display: none;
+}
+
+/* One titlebar toggle opens the sidebar; the summary's own toggle stands aside (⌘I included).
+   The production Share button gives way to the redesigned one (SharePopover.tsx). */
+.ssr-redesign button[aria-label='Toggle task summary'],
+.ssr-redesign button[title='Share with a teammate']:not(.ssr-share) {
+  display: none;
+}
+
+/* The header toggle opens the sidebar now; the Bot name is only a name (⌘I still works). */
+.ssr-redesign button[aria-label='Bot details'] {
+  pointer-events: none;
+  background: none;
+}
+
+/* The Bot's cursor on the Computer tab's screen, wandering as a teammate's would. */
+@keyframes ssr-cursor {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  30% {
+    transform: translate(64px, -30px);
+  }
+  55% {
+    transform: translate(96px, 36px);
+  }
+  80% {
+    transform: translate(-24px, 22px);
+  }
+}
+.ssr-cursor {
+  animation: ssr-cursor 9s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ssr-cursor {
+    animation: none;
+  }
+}
+
+/* Chat and sidebar as two sheets on the desk with a gap between, as the workspace dock sits. */
+.ssr-redesign:has(> .ssr-sidebar) > main {
+  margin-right: calc(var(--sheet-inset) / 2);
+}

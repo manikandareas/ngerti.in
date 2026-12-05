@@ -25,6 +25,8 @@ export default defineConfig(({ command }) => ({
         sidebarPrototype: 'sidebar-prototype.html',
         sidebarRedesign: 'sidebar-redesign.html',
         galleryChat: 'gallery-chat.html',
+        gallerySecondarySidebar: 'gallery-secondary-sidebar.html',
+        galleryComposer: 'gallery-composer.html',
       },
     },
   },

@@ -50,6 +50,7 @@ import { markShuttingDown } from '@/lib/lifecycle'
 import { setupMcpOAuthIndexes } from '@/lib/oauth/store'
 import { logError, logEvent } from '@/lib/observability'
 import { shutdownPostHog } from '@/lib/posthog'
+import { assertProductionConfig } from '@/lib/production-config-guard'
 import { closeRedis } from '@/lib/redis'
 import { startHealthTelemetry } from '@/lib/telemetry/report'
 import {
@@ -66,6 +67,9 @@ watchDevLauncher(config.devLauncherPid, () => {
   logEvent('warn', 'backend.dev_launcher.exited')
   process.kill(process.pid, 'SIGTERM')
 })
+
+// Fail fast on missing or unsafe production configuration before connecting to datastores.
+assertProductionConfig(config)
 
 // Fail fast on a malformed signing key; load the conversation-token key first.
 

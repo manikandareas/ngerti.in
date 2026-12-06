@@ -1,0 +1,238 @@
+# Ngertiin single-host production deployment profile (P1.01).
+#
+# Standalone host (owns ports 80/443 with Caddy automatic HTTPS):
+#   ./init-env.sh && edit .env && ./preflight.sh && docker compose up -d
+#
+# Host with an existing Traefik reverse proxy (for example Dokploy on manik):
+#   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+#
+# Optional single-owner runtime (NEVER enable as a shared runtime for unrelated
+# multi-user beta accounts; each beta user connects their own Mac Computer):
+#   docker compose --profile single-owner-runtime up -d
+name: ngertiin-prod
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '20m'
+    max-file: '5'
+
+services:
+  mongo:
+    image: mongo:8.0.32
+    entrypoint: ['/bin/bash', '/opt/ngertiin/mongo-start.sh']
+    environment:
+      # Kernel 6.19+: let glibc own rseq so tcmalloc skips per-CPU caches (SERVER-121912).
+      GLIBC_TUNABLES: glibc.pthread.rseq=1
+      NGERTIIN_MONGO_HOST: mongo
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:-ngertiin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?run ./init-env.sh first}
+    networks: [data]
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      - ./mongo-start.sh:/opt/ngertiin/mongo-start.sh:ro
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - mongodb://127.0.0.1:27017/?directConnection=true
+        - --quiet
+        - --eval
+        - >-
+          if (!db.getSiblingDB("admin").auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD)) quit(1);
+          quit(db.hello().isWritablePrimary ? 0 : 1)
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 20s
+    logging: *default-logging
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4.11-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    command:
+      - /bin/sh
+      - -ec
+      - exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?run ./init-env.sh first}
+    networks: [data]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+    restart: unless-stopped
+
+  rustfs:
+    image: rustfs/rustfs:1.0.0
+    entrypoint: ['/bin/sh', '/opt/ngertiin/rustfs-start.sh']
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?run ./init-env.sh first}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?run ./init-env.sh first}
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?run ./init-env.sh first}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?run ./init-env.sh first}
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      # Presigned transfers use credentials:'omit' and short-lived SigV4 query
+      # signatures; '*' supports both the HTTPS web origin and Tauri desktop's
+      # ephemeral loopback webview origin. Override explicitly to restrict.
+      RUSTFS_CORS_ALLOWED_ORIGINS: ${RUSTFS_CORS_ALLOWED_ORIGINS:-*}
+      S3_ENDPOINT: http://127.0.0.1:9000
+      BUCKETS: ngertiin-file-transfers ngertiin-skills ngertiin-journal
+    networks: [data, edge]
+    volumes:
+      - rustfs-data:/data
+      - ./rustfs-start.sh:/opt/ngertiin/rustfs-start.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'test -f /tmp/buckets-ready && curl -fsS http://127.0.0.1:9000/health']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    logging: *default-logging
+    restart: unless-stopped
+
+  backend:
+    image: ${NGERTIIN_BACKEND_IMAGE:?pin an immutable backend image digest in .env}
+    init: true
+    networks: [data, edge]
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      TERMINATION_GRACE_SECONDS: '45'
+      AGENT_SHUTDOWN_LB_GRACE_MS: '5000'
+      AGENT_SHUTDOWN_DRAIN_DEADLINE_MS: '30000'
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME:-ngertiin}:${MONGO_PASSWORD}@mongo:27017/${MONGODB_DB:-ngertiin}?authSource=admin&replicaSet=rs0&directConnection=true
+      MONGODB_DB: ${MONGODB_DB:-ngertiin}
+      NGERTIIN_JWT_SECRET: ${NGERTIIN_JWT_SECRET:?run ./init-env.sh first}
+      OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY: ${OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY:?run ./init-env.sh first}
+      DATABASE_CREDENTIAL_ENCRYPTION_KEY: ${DATABASE_CREDENTIAL_ENCRYPTION_KEY:-}
+      DATABASE_CREDENTIAL_ENCRYPTION_KEY_ID: ${DATABASE_CREDENTIAL_ENCRYPTION_KEY_ID:-default}
+      NGERTIIN_INTERNAL_TOKEN_PRIVATE_KEY_BASE64: ${NGERTIIN_INTERNAL_TOKEN_PRIVATE_KEY_BASE64:-}
+      NGERTIIN_INTERNAL_TOKEN_PREVIOUS_PUBLIC_KEYS_BASE64: ${NGERTIIN_INTERNAL_TOKEN_PREVIOUS_PUBLIC_KEYS_BASE64:-}
+      NGERTIIN_AUTH_BASE_URL: https://${NGERTIIN_APP_HOST:?set NGERTIIN_APP_HOST in .env}
+      NGERTIIN_WORKSPACE_ORIGIN: https://${NGERTIIN_APP_HOST:?set NGERTIIN_APP_HOST in .env}
+      NGERTIIN_BACKEND_URL: http://backend:3000
+      NGERTIIN_PUBLIC_BACKEND_URL: https://${NGERTIIN_APP_HOST:?set NGERTIIN_APP_HOST in .env}
+      RESEND_API_KEY: ${RESEND_API_KEY:?set RESEND_API_KEY in .env for production Email OTP}
+      NGERTIIN_EMAIL_FROM: ${NGERTIIN_EMAIL_FROM:?set NGERTIIN_EMAIL_FROM in .env}
+      NGERTIIN_COMPOSIO_API_KEY: ${NGERTIIN_COMPOSIO_API_KEY:-}
+      ATLAS_ADMIN_TEAM_ID: ${ATLAS_ADMIN_TEAM_ID:-}
+      NGERTIIN_TELEMETRY_KEY: ${NGERTIIN_TELEMETRY_KEY:-}
+      NGERTIIN_TELEMETRY_URL: ${NGERTIIN_TELEMETRY_URL:-}
+      NGERTIIN_DESKTOP_DOWNLOAD_URL: ${NGERTIIN_DESKTOP_DOWNLOAD_URL:-}
+      NGERTIIN_CLI_VERSION: ${NGERTIIN_CLI_VERSION:-}
+      ATLAS_REDIS_ENABLED: 'true'
+      ATLAS_REDIS_HOST: redis
+      ATLAS_REDIS_PORT: '6379'
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?run ./init-env.sh first}
+      NGERTIIN_FILE_TRANSFER_S3_BUCKET: ngertiin-file-transfers
+      NGERTIIN_FILE_TRANSFER_S3_REGION: us-east-1
+      NGERTIIN_FILE_TRANSFER_S3_ENDPOINT: http://rustfs:9000
+      NGERTIIN_FILE_TRANSFER_S3_PUBLIC_ENDPOINT: https://${NGERTIIN_FILES_HOST:?set NGERTIIN_FILES_HOST in .env}
+      NGERTIIN_FILE_TRANSFER_S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      NGERTIIN_FILE_TRANSFER_S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      ATLAS_SKILLS_BUCKET: ngertiin-skills
+      ATLAS_SKILLS_S3_REGION: us-east-1
+      ATLAS_SKILLS_S3_ENDPOINT: http://rustfs:9000
+      ATLAS_SKILLS_S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      ATLAS_SKILLS_S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      JOURNAL_HMAC_KEY: ${JOURNAL_HMAC_KEY:-}
+      JOURNAL_S3_BUCKET: ngertiin-journal
+      JOURNAL_S3_REGION: us-east-1
+      JOURNAL_S3_ENDPOINT: http://rustfs:9000
+      JOURNAL_AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      JOURNAL_AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-ngertiin-backend}
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health/ready']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 25s
+    stop_grace_period: 45s
+    logging: *default-logging
+    restart: unless-stopped
+
+  web:
+    image: ${NGERTIIN_WEB_IMAGE:?pin an immutable web image digest in .env}
+    depends_on:
+      backend:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    environment:
+      NGERTIIN_APP_HOST: ${NGERTIIN_APP_HOST:?set NGERTIIN_APP_HOST in .env}
+      NGERTIIN_FILES_HOST: ${NGERTIIN_FILES_HOST:?set NGERTIIN_FILES_HOST in .env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    networks: [edge]
+    ports:
+      - 80:80
+      - 443:443
+      - 443:443/udp
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3001/health/ready']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *default-logging
+    restart: unless-stopped
+
+  # Opt-in single-owner remote runtime profile ONLY. Never expose as a shared
+  # execution environment across unrelated users or organizations (P1.03).
+  runtime:
+    profiles: ['single-owner-runtime']
+    image: ${NGERTIIN_RUNTIME_IMAGE:?pin an immutable runtime image digest in .env}
+    environment:
+      OPENAB_STREAM_EDIT_INTERVAL_MS: '300'
+      OPENAB_ACP_AUTH_KEY: ${NGERTIIN_RUNTIME_AUTH_KEY:?set NGERTIIN_RUNTIME_AUTH_KEY in .env}
+    networks:
+      edge:
+        aliases:
+          - runtime.ngertiin.svc
+    ports:
+      - 127.0.0.1:${RUNTIME_LOOPBACK_PORT:-18180}:8080
+    volumes:
+      - runtime-home:/home/node
+      - runtime-workspace:/workspace
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1:8080/']
+      interval: 15s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    logging: *default-logging
+    restart: unless-stopped
+
+networks:
+  # Internal-only datastore network; MongoDB and Redis never bind to host ports
+  # and the optional runtime container cannot join this network.
+  data:
+    internal: true
+  edge:
+
+volumes:
+  mongo-data:
+  mongo-config:
+  redis-data:
+  rustfs-data:
+  caddy-data:
+  caddy-config:
+  runtime-home:
+  runtime-workspace:

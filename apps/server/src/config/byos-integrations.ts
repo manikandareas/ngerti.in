@@ -38,10 +38,9 @@ export function byosIntegrationsConfig() {
       // (Grafana, GitLab, SonarQube, Uptime Kuma, databases) resolve to
       // private / loopback addresses. Off by default; development only.
       // GITLAB_ALLOW_PRIVATE_HOSTS is the previous name.
-      allowPrivateHosts: bool(
-        'OUTBOUND_ALLOW_PRIVATE_HOSTS',
-        bool('GITLAB_ALLOW_PRIVATE_HOSTS', false),
-      ),
+      allowPrivateHosts:
+        process.env.NODE_ENV !== 'production' &&
+        bool('OUTBOUND_ALLOW_PRIVATE_HOSTS', bool('GITLAB_ALLOW_PRIVATE_HOSTS', false)),
       // Address ranges refused besides the private / reserved ones: the
       // cluster's Service CIDR. Defaults to GKE's default Service range.
       blockedCidrs: process.env.OUTBOUND_BLOCKED_CIDRS

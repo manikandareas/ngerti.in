@@ -1,0 +1,66 @@
+# Overlay for Linux hosts that already run Traefik on ports 80/443 (for example
+# Dokploy's Traefik on `dokploy-network`).
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+services:
+  web:
+    ports: !override
+      - 127.0.0.1:${PROXY_WEB_PORT:-18080}:3000
+    volumes: !override
+      - ./Caddyfile.proxy:/etc/caddy/Caddyfile:ro
+    networks:
+      - edge
+      - proxy
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health/ready']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_DOCKER_NETWORK:-dokploy-network}
+      - traefik.http.routers.ngertiin-app-http.rule=Host(`${NGERTIIN_APP_HOST}`)
+      - traefik.http.routers.ngertiin-app-http.priority=100
+      - traefik.http.routers.ngertiin-app-http.entrypoints=web
+      - traefik.http.routers.ngertiin-app-http.middlewares=ngertiin-https-redirect
+      - traefik.http.middlewares.ngertiin-https-redirect.redirectscheme.scheme=https
+      - traefik.http.middlewares.ngertiin-https-redirect.redirectscheme.permanent=true
+      - traefik.http.routers.ngertiin-app.rule=Host(`${NGERTIIN_APP_HOST}`)
+      - traefik.http.routers.ngertiin-app.priority=100
+      - traefik.http.routers.ngertiin-app.entrypoints=websecure
+      - traefik.http.routers.ngertiin-app.tls=true
+      - traefik.http.routers.ngertiin-app.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-letsencrypt}
+      - traefik.http.routers.ngertiin-app.service=ngertiin-app
+      - traefik.http.services.ngertiin-app.loadbalancer.server.port=3000
+      - traefik.http.services.ngertiin-app.loadbalancer.passhostheader=true
+      - traefik.http.services.ngertiin-app.loadbalancer.responseforwarding.flushinterval=-1ms
+
+  rustfs:
+    ports:
+      - 127.0.0.1:${PROXY_FILES_PORT:-19000}:9000
+    networks:
+      - data
+      - edge
+      - proxy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_DOCKER_NETWORK:-dokploy-network}
+      - traefik.http.routers.ngertiin-files-http.rule=Host(`${NGERTIIN_FILES_HOST}`)
+      - traefik.http.routers.ngertiin-files-http.priority=100
+      - traefik.http.routers.ngertiin-files-http.entrypoints=web
+      - traefik.http.routers.ngertiin-files-http.middlewares=ngertiin-https-redirect
+      - traefik.http.routers.ngertiin-files.rule=Host(`${NGERTIIN_FILES_HOST}`)
+      - traefik.http.routers.ngertiin-files.priority=100
+      - traefik.http.routers.ngertiin-files.entrypoints=websecure
+      - traefik.http.routers.ngertiin-files.tls=true
+      - traefik.http.routers.ngertiin-files.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-letsencrypt}
+      - traefik.http.routers.ngertiin-files.service=ngertiin-files
+      - traefik.http.services.ngertiin-files.loadbalancer.server.port=9000
+      - traefik.http.services.ngertiin-files.loadbalancer.passhostheader=true
+      - traefik.http.services.ngertiin-files.loadbalancer.responseforwarding.flushinterval=-1ms
+
+networks:
+  proxy:
+    external: true
+    name: ${TRAEFIK_DOCKER_NETWORK:-dokploy-network}

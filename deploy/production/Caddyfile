@@ -1,0 +1,84 @@
+{
+	admin off
+	email {$ACME_EMAIL}
+}
+
+# Loopback-only plain HTTP listener for container healthcheck without TLS/DNS hairpins.
+http://127.0.0.1:3001 {
+	handle /health/* {
+		reverse_proxy backend:3000
+	}
+	respond 404
+}
+
+{$NGERTIIN_APP_HOST} {
+	root * /srv/web
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		?X-Frame-Options "SAMEORIGIN"
+		-Server
+	}
+
+	route {
+		handle / {
+			header Cache-Control "no-cache"
+			file_server
+		}
+
+		@hashedAsset {
+			method GET HEAD
+			path /assets/*
+			file {path}
+		}
+		handle @hashedAsset {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+
+		@asset {
+			method GET HEAD
+			file {path}
+		}
+		handle @asset {
+			file_server
+		}
+
+		@workspacePage {
+			method GET HEAD
+			path /teams /teams/* /invitations/*
+			header Accept *text/html*
+		}
+		handle @workspacePage {
+			rewrite * /index.html
+			header Cache-Control "no-cache"
+			file_server
+		}
+
+		handle {
+			reverse_proxy backend:3000 {
+				flush_interval -1
+			}
+		}
+	}
+}
+
+{$NGERTIIN_FILES_HOST} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	request_body {
+		max_size 110MB
+	}
+
+	reverse_proxy rustfs:9000 {
+		# Preserve the external Host header so AWS SigV4 presigned URLs validate.
+		header_up Host {http.request.host}
+		flush_interval -1
+	}
+}

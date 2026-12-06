@@ -1,0 +1,50 @@
+---
+title: AI Providers
+description: Supported AI providers, authentication vs billing modes, and provider troubleshooting for Ngertiin 0.2.0 Beta.
+---
+
+Ngertiin connects to AI harnesses running on your paired Computer. Authentication and effective billing are strictly separated: **Ngertiin uses only the provider and account you selected and never silently switches subscription billing to API-key billing.**
+
+## Provider compatibility matrix (`0.2.0 Beta`)
+
+| Provider | Protocol | 0.2.0 Beta status | Credentials supplied by user |
+| --- | --- | --- | --- |
+| **Codex (OpenAI / ChatGPT)** | ACP | **Verified primary beta journey** | Your ChatGPT/Codex CLI sign-in on the paired Mac (device-code login or existing terminal Codex session) |
+| **Claude Code** | ACP | Supported on paired Mac (requires local Claude login) | Your terminal Claude Code login on the paired Mac |
+| **OpenCode** | ACP | Supported on paired Mac (experimental) | Provider credentials configured in local OpenCode |
+| **Pi** | ACP | Supported on paired Mac (experimental) | Local Pi sign-in on the paired Mac |
+| **Muse Code** | SDK / MSP | Supported in **API-key billing mode** only | User-supplied Muse API key (Muse subscription mode remains unverified) |
+
+<Note>
+  Additional harnesses (such as Hermes) remain deferred in 0.2.0 Beta and are not part of the supported release scope.
+</Note>
+
+## Connecting Codex (primary journey)
+
+<Steps>
+  <Step title="Confirm Codex prerequisites on your Mac">
+    If you already use Codex in your terminal on the same Mac, Ngertiin detects that authenticated session automatically once your Computer is paired.
+  </Step>
+  <Step title="Or sign in from Ngertiin Settings">
+    Open **Settings → Local runtime**, select **Codex**, and click **Sign in**. Complete the one-time device-code sign-in in your browser (ensure device-code login is enabled in your ChatGPT security settings).
+  </Step>
+  <Step title="Verify readiness">
+    Wait until Codex shows **online** and **signed in** along with your active account plan.
+  </Step>
+</Steps>
+
+## Troubleshooting provider connections
+
+### `runtime_login_required` ("Sign in to ... before it can run conversations")
+
+The selected provider is installed on your Computer, but has no active sign-in session. Ngertiin intentionally stops instead of switching to another provider or billing mode. Sign in to that specific provider in **Settings → Local runtime** (or in your terminal) and retry your message.
+
+### Expired session or rate limit
+
+- Refresh your provider login from **Settings → Local runtime**; stored transcripts remain intact and you can resume once re-authenticated.
+- Quota or rate-limit errors come directly from your selected provider account and surface verbatim without hidden fallbacks.
+
+### Disconnecting or revoking a provider
+
+- Provider credentials live on your Mac (or in your terminal CLI config), not on the Ngertiin control-plane server.
+- Signing out of the CLI on your Mac or revoking the session in your provider's account settings immediately stops future turns on that provider.

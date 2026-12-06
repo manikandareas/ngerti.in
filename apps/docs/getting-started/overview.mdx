@@ -1,0 +1,27 @@
+---
+title: Overview
+description: How Ngertiin organizes accounts, workspaces, Computers, and AI providers.
+---
+
+Ngertiin is built around one clear boundary: the **Ngertiin server** owns workspace state, while your **registered Computer** executes agent tools and talks to your AI provider.
+
+## How the pieces fit together
+
+- **Control plane (`apps/server` + `apps/web`):** Manages verified accounts, team memberships, role permissions, durable conversation transcripts, Goals, Routine schedules, file transfers, and app connector grants (such as Composio).
+- **Registered Computer (Mac):** Runs local agent harnesses (`OpenAB` + ACP adapters) inside your own macOS user account, with access to your local folders, Git repositories, and authenticated provider CLI sessions.
+- **AI providers:** Execute model turns using the exact provider and billing mode you selected. Ngertiin never silently switches a subscription login to API-key billing or falls back to a different provider when one is offline or unauthenticated.
+
+## First-release scope (`0.2.0 Beta`)
+
+| Surface | Status in 0.2.0 Beta |
+| --- | --- |
+| Web workspace | Verified on supported HTTPS deployments (e.g. `https://demo.ngerti.in`) |
+| Desktop client | macOS 14+ Apple Silicon developer preview (source build / preview archive; not notarized) |
+| Computer runtime | User-owned registered Mac; multi-user beta does not expose a shared hosted runtime across unrelated users |
+| Primary AI provider | Codex (verified primary beta journey); Claude Code, OpenCode, Pi, and Muse API-key mode carry explicit status labels |
+| Self-hosting | Verified single-host Linux `x86_64` Docker Compose profile (`deploy/production/`) |
+
+## Next steps
+
+- Ready to start right away? Continue to [Install & Setup](/getting-started/install).
+- Want to deploy your own instance? Jump to [Self-Hosting Deployment](/self-hosting/deployment).

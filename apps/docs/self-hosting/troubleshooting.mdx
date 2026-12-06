@@ -1,0 +1,36 @@
+---
+title: Troubleshooting
+description: Diagnose common production, storage, provider, and session failures safely.
+---
+
+Use these checks to isolate failures without exposing secrets or reading private user conversations.
+
+## Backend fails to start in production
+
+Check startup logs (`docker compose logs --tail=80 backend`):
+
+- **Configuration guard failure:** Production startup refuses weak/missing `NGERTIIN_JWT_SECRET`, missing/invalid 32-byte `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, non-`https://` public URLs, or half-configured Resend/OAuth pairs. Run `./preflight.sh` to pinpoint the exact variable.
+- **`/health/ready` returns `503` (`db_unavailable` or `db_replica_set_required`):** Inspect `docker compose logs --tail=50 mongo`. Ensure `mongo` completed `rs.initiate` and is `PRIMARY`, and confirm `MONGO_PASSWORD` contains only URL-safe characters.
+
+## File upload or download errors (`files.example.com`)
+
+- **Browser or Desktop `PUT` fails with `403 SignatureDoesNotMatch`:** Your reverse proxy is rewriting the `Host` header before forwarding to RustFS. Confirm `passHostHeader: true` (Traefik) or `header_up Host {http.request.host}` (Caddy).
+- **Browser or Desktop `PUT` fails with CORS error:** Verify `RUSTFS_CORS_ALLOWED_ORIGINS` includes your web origin (or `*` when Tauri desktop clients connect from ephemeral loopback origins; presigned requests use `credentials: 'omit'`).
+- **Uploads above limit rejected:** File transfers cap at 100 MiB per file and 500 MiB per transfer batch (and `request_body max_size 110MB` in standalone Caddy).
+
+## Email OTP sign-in issues
+
+- **`email_not_configured` (HTTP 503):** Both `RESEND_API_KEY` and `NGERTIIN_EMAIL_FROM` must be set in `.env`.
+- **OTP email never arrives:** Verify the sender domain in Resend matches `NGERTIIN_EMAIL_FROM` and inspect backend logs for `Resend send failed` (status `422` indicates Resend rejected the recipient or sender domain).
+- **`otp_cooldown` (HTTP 429):** Wait 60 seconds before requesting a new code.
+
+## Redis or storage degradation
+
+- **`/health/redis` returns `503`:** `/health/ready` stays up during brief Redis blips while cross-replica pub/sub and rate limits degrade. Check `docker compose logs --tail=50 redis` and disk space (`df -h /`), then restart Redis (`docker compose restart redis`).
+- **Disk usage >= 90%:** Prune old Docker images (`docker image prune`), verify backup retention in `BACKUP_DIR`, and check container log sizes.
+
+## Support boundaries
+
+- **Beta feedback & bug reports:** Open an issue at [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues).
+- **Never attach** `.env`, API keys, session tokens (`nus_...`), or private conversation transcripts to public issues.
+- **Limited beta SLA:** Self-hosted instances are operated by their host owner; limited beta support is best-effort without a formal 24/7 SLA.

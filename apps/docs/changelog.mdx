@@ -1,0 +1,50 @@
+---
+title: Release Notes & Changelog
+description: Release notes, supported environments, known limitations, update paths, and uninstall/data preservation for Ngertiin 0.2.0 Beta.
+---
+
+Full versioned release assets, checksums, and immutable manifests are published on [GitHub Releases](https://github.com/manikandareas/ngerti.in/releases).
+
+## `v0.2.0-beta.1` (Limited Beta / Developer Preview)
+
+- **Candidate commit:** `bc8ac8646f85254ca3e7f759140d4a819f58d098`
+- **Target audience:** 5–10 invited limited-beta users and self-hosting operators
+
+### What's included
+
+- **Verified HTTPS web workspace & single-host production profile (`deploy/production/`):** Pinned `@sha256:` GHCR images for backend, web, and optional single-owner Codex runtime; authenticated MongoDB replica set, authenticated Redis, RustFS presigned HTTPS file transfers, Resend Email OTP, Composio catalog, daily backups, isolated restore verification, and health monitoring.
+- **User-owned Mac Computer + Codex primary journey:** Pair an Apple Silicon Mac via Ngertiin Desktop or `ngertiin agent`, stream real Codex Tasks over HTTPS SSE, and enforce explicit offline/unauthenticated errors without silent provider or billing switches.
+- **Self-contained macOS ARM64 developer preview:** Reproducible `Ngertiin.app` package bundling production renderer, Node `22.23.5`, OpenAB `0.10.0`, and ACP adapters.
+- **First-run onboarding improvements:** Automatic HTTPS normalization for bare server hostnames on Desktop first launch and clearer setup transitions.
+
+### Supported environments
+
+| Surface | Supported in `v0.2.0-beta.1` |
+| --- | --- |
+| Web browser | Modern Chromium, Safari, Firefox on HTTPS deployment |
+| Desktop preview | macOS 14+ on Apple Silicon (`arm64`), built from source or verified preview archive |
+| Self-hosted server | Single-host Linux `x86_64` with Docker Engine 24+ and Compose v2+ |
+| AI providers | Codex (primary verified journey); Claude Code, OpenCode, Pi, Muse (API-key mode) with explicit status labels |
+
+### Known limitations
+
+- **No Apple Developer ID signing or notarization:** macOS desktop artifacts are ad-hoc signed **developer previews** and will not pass Gatekeeper as a trusted public download. Do not disable macOS security protections. Windows, Intel Mac, and Linux desktop installers are out of scope.
+- **No shared multi-tenant hosted runtime:** Each beta user connects their own authorized Mac Computer.
+- **No automatic desktop updater:** Trusted downloadable desktop updates are deferred; update via source checkout + `bun run package:desktop` for the new release tag.
+- **Muse subscription mode & Hermes runtime:** Deferred/unverified in this release.
+- **Repository style lint debt:** Release correctness lint is enforced (`0` blocking errors); full stylistic lint cleanup remains tracked as a separate pre-public-production gate.
+
+### Updating and rebuilding
+
+- **Web users:** Refresh the browser once your operator updates the deployment.
+- **macOS Desktop developer preview:** Fetch the new Git tag, verify dependencies, and rebuild with `bun run package:desktop`. Your local profile and paired Computer identity are preserved across versions.
+- **Self-hosting operators:** Follow [Operations, Backups & Upgrades](/self-hosting/operations#upgrades-and-rollback) using the new pinned `@sha256:` image digests.
+
+### Signing out, uninstalling, and data preservation
+
+- **Sign out:** Use **Sign out** in workspace settings (`DELETE /auth/sessions/current`) to immediately revoke your session token. Server-side history stays intact until you delete conversations or request account deletion (`POST /auth/account-deletion`).
+- **Disconnect a Mac Computer:** Remove the Computer in **Settings → Computers** (`DELETE /agent/devices/:deviceId`), quit `Ngertiin.app` (or stop `ngertiin agent`), and delete the app bundle if uninstalling. Your local Git repositories, files, and terminal Codex/Claude sign-ins remain untouched on your Mac.
+
+### Feedback & support
+
+Report bugs, regressions, or onboarding friction at [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues) (never include secrets, `.env` files, or private chat transcripts).

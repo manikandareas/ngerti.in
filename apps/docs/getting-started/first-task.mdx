@@ -1,0 +1,39 @@
+---
+title: Your First Task
+description: Select a server, sign in, pair your Computer, connect Codex, and complete your first verified Task.
+---
+
+Follow this walkthrough from a fresh profile to your first completed Task.
+
+<Steps>
+  <Step title="Select your server and sign in">
+    - **Web:** Open your HTTPS workspace (e.g. `https://demo.ngerti.in`).
+    - **Desktop:** Enter your server URL (for example `https://demo.ngerti.in`) and click **Save**. Ngertiin saves the origin and opens the sign-in view.
+    - Enter your email address, click **Continue with email**, and paste or type the 6-digit OTP code from your email. Verification codes expire after 10 minutes and are single-use.
+  </Step>
+  <Step title="Create or join a team">
+    If you received an invitation email, open **Invitations** after signing in and accept it. Otherwise, create a new workspace team for your own projects.
+  </Step>
+  <Step title="Verify your Computer is ready">
+    - In **Ngertiin Desktop**, your local Computer starts automatically once signed in.
+    - From the **Web workspace** (without running Desktop), pair your Mac by issuing a one-time join token and running `ngertiin agent` on your Mac. See [Connect a Computer](/computers-and-providers/connect-computer).
+  </Step>
+  <Step title="Connect your AI provider (Codex)">
+    Open **Settings → Local runtime** (or click **Sign in** on the setup card in chat) and connect **Codex** using your ChatGPT / OpenAI sign-in. Wait until the runtime status shows **online** and **signed in**.
+  </Step>
+  <Step title="Send your first prompt">
+    Start a new Task, confirm your paired Mac's **Codex** runtime is selected, and send a simple prompt such as:
+
+    ```text
+    Summarize the current directory and suggest one small improvement without modifying files yet.
+    ```
+
+    Watch the reply stream live. If the agent proposes a consequential action (such as running a shell command or editing files in `auto` mode), review and approve or deny it directly in the conversation or **Inbox**.
+  </Step>
+</Steps>
+
+## Recovering from an interrupted setup
+
+- **Closed the browser during provider login:** Reopen **Settings → Local runtime** and click **Sign in** again; no partial state blocks retrying.
+- **OTP code expired or mistyped:** Click **Use a different email** or **Resend code** after the 60-second cooldown.
+- **Sent a message before signing into a provider:** Ngertiin refuses the run explicitly with a **Sign in** card instead of silently switching providers, and can resend your message once the provider is connected.

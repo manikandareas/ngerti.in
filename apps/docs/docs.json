@@ -1,0 +1,82 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Ngertiin",
+  "description": "Persistent agent workspace for teams, Computers, Projects, Goals, and Routine.",
+  "colors": {
+    "primary": "#0B62C4",
+    "light": "#7FC0FF",
+    "dark": "#0B5CB8"
+  },
+  "favicon": "/assets/favicon.svg",
+  "logo": {
+    "light": "/assets/logo-light.svg",
+    "dark": "/assets/logo-dark.svg"
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "GitHub",
+        "href": "https://github.com/manikandareas/ngerti.in"
+      },
+      {
+        "label": "Releases",
+        "href": "https://github.com/manikandareas/ngerti.in/releases"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Open Web App",
+      "href": "https://demo.ngerti.in"
+    }
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Getting Started",
+        "pages": [
+          "index",
+          "getting-started/overview",
+          "getting-started/install",
+          "getting-started/first-task"
+        ]
+      },
+      {
+        "group": "Using Ngertiin",
+        "pages": [
+          "use-ngertiin/bots-and-tasks",
+          "use-ngertiin/projects",
+          "use-ngertiin/goals-and-routine"
+        ]
+      },
+      {
+        "group": "Computers & Providers",
+        "pages": [
+          "computers-and-providers/connect-computer",
+          "computers-and-providers/providers"
+        ]
+      },
+      {
+        "group": "Self-hosting & Operations",
+        "pages": [
+          "self-hosting/deployment",
+          "self-hosting/operations",
+          "self-hosting/troubleshooting",
+          "self-hosting/data-and-privacy"
+        ]
+      },
+      {
+        "group": "Developers",
+        "pages": [
+          "developers/development",
+          "changelog"
+        ]
+      }
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/manikandareas/ngerti.in"
+    }
+  }
+}

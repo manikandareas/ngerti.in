@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="136" height="28" viewBox="0 0 136 28" fill="none">
+  <rect x="0" y="2" width="24" height="24" rx="6" fill="#F8DCCB"/>
+  <path d="M6.5 21V13.5C6.5 10.46 8.96 8 12 8C15.04 8 17.5 10.46 17.5 13.5V21L15.4 19.6L13.7 21L12 19.6L10.3 21L8.6 19.6L6.5 21Z" fill="#F47A3F"/>
+  <circle cx="10.2" cy="13.8" r="1.15" fill="#1C1C1C"/>
+  <circle cx="13.8" cy="13.8" r="1.15" fill="#1C1C1C"/>
+  <path d="M12 5.4V8" stroke="#1F784D" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="32" y="19.5" fill="#1C1C1C" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="16" font-weight="650" letter-spacing="-0.02em">Ngertiin</text>
+</svg>

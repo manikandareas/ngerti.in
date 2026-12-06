@@ -144,6 +144,12 @@ export function LoginView({ onLogin, accounts = [], notice, onCancel }: Props) {
   if (notice) title = t('Sign in again')
   else if (onCancel) title = t('Add an account')
 
+  let subtitle = t('The open source Grok Bot alternative')
+
+  if (notice) subtitle = notice
+  else if (needsServer) subtitle = t('Connect to your Ngertiin workspace server to sign in.')
+  else if (onCancel) subtitle = t('You stay signed in to the others, and can switch back any time.')
+
   const [codeBefore, codeAfter] = t('Enter the 6-digit code sent to {email}').split('{email}')
 
   return (
@@ -156,12 +162,7 @@ export function LoginView({ onLogin, accounts = [], notice, onCancel }: Props) {
             <NgertiinLogo className="h-12 w-12" variant="white-bg" />
           </div>
           <h1 className="text-[20px] font-semibold text-main mb-1.5">{title}</h1>
-          <p className="text-[13.5px] text-secondary leading-relaxed mb-8">
-            {notice ??
-              (onCancel
-                ? t('You stay signed in to the others, and can switch back any time.')
-                : t('The open source Grok Bot alternative'))}
-          </p>
+          <p className="text-[13.5px] text-secondary leading-relaxed mb-8">{subtitle}</p>
           {step === 'start' && <LoginAccounts accounts={accounts} />}
 
           <div

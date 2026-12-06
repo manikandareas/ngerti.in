@@ -1,0 +1,29 @@
+---
+title: Project Workspaces
+description: Attach local folders and Git repositories, work inside isolated worktrees, and inspect diffs before merging.
+---
+
+**Project Workspaces** connect Ngertiin Tasks directly to real folders and Git repositories on your paired Computer while protecting your main checkout from unintended edits.
+
+## Everyday repository workflow
+
+<Steps>
+  <Step title="Attach a folder or Git repository">
+    Add a project folder hosted on your paired Mac Computer. Ngertiin inspects the repository layout and current branch on that Computer — your source code stays on your machine rather than being mirrored to a shared cloud sandbox.
+  </Step>
+  <Step title="Run changes in an isolated worktree">
+    When starting a coding Task on a Git repository, Ngertiin can create an isolated Git worktree and branch so concurrent Tasks do not collide with your active working tree or uncommitted edits.
+  </Step>
+  <Step title="Review files, diffs, and terminal output">
+    Open the project file explorer and diff view inside the workspace to inspect every modified file line-by-line before committing or opening a pull request.
+  </Step>
+  <Step title="Keep or clean up worktrees">
+    Once your changes are committed or merged, remove finished worktrees from the project view to keep disk usage tidy.
+  </Step>
+</Steps>
+
+## Scope and safety boundaries
+
+- **Execution stays local:** Git commands, builds, tests, and file edits execute on the authorized Computer that hosts the repository.
+- **Original checkout preserved:** Isolated worktrees leave your main checkout untouched while the agent works.
+- **Team sharing:** Sharing a conversation or project view requires explicit team membership and Computer access grants; removing a member revokes future access immediately.

@@ -1,0 +1,31 @@
+---
+title: Data, Privacy & Responsibilities
+description: Where Ngertiin stores sessions, credentials, files, history, logs, and telemetry, and how users revoke or remove data.
+---
+
+This page documents the actual data footprint of the single-host Ngertiin production profile (`deploy/production/`).
+
+## Storage and custody map
+
+| Data category | Stored where | Protection | Revocation / removal |
+| --- | --- | --- | --- |
+| Accounts, teams, invitations, memberships | Control-plane MongoDB (`ngertiin`) | Authenticated replica set on internal-only network (`data`) | Account deletion (`POST /auth/account-deletion`), member removal (`DELETE /teams/:teamId/members/:memberId`) |
+| Sign-in sessions | Control-plane MongoDB (`user_sessions`) + HttpOnly cookie / local keychain | Revocable session tokens (`nus_...`) | Sign out current (`DELETE /auth/sessions/current`) or other devices (`DELETE /auth/sessions`) |
+| Conversations, Goals, Routine, triggers | Control-plane MongoDB | Team & owner scope checks on every request | Archive/delete conversations; pause/delete routines & goals |
+| Runtime & connector credentials | Control-plane MongoDB | AES-256-GCM at rest (`OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, `DATABASE_CREDENTIAL_ENCRYPTION_KEY`) | Removing the runtime or connector binding immediately revokes stored access |
+| File transfers & attachments | Control-plane RustFS S3 (`ngertiin-file-transfers`, 24h TTL) | Short-lived SigV4 presigned URLs (15m) over HTTPS | Automatic expiry + object deletion; never exposed without team check |
+| Audit journal & skill overlays | Control-plane RustFS (`ngertiin-journal`, `ngertiin-skills`) + MongoDB | HMAC redaction fingerprints (`JOURNAL_HMAC_KEY`) | Operator retention (`JOURNAL_RETENTION_DAYS`, default 400 days) |
+| Local files, Git repos, provider auth (Codex/Claude/etc.) | **User-owned Mac** | Local macOS user account & permissions; never centrally backed up | Stop/uninstall Ngertiin or remove Computer (`DELETE /agent/devices/:deviceId`); sign out of provider CLI locally |
+| Container operational logs | Host Docker `json-file` (20 MiB × 5 per service) | Automatic secret redaction (`observability-sanitize.ts`); no OTP codes or private chat bodies logged | Bounded rotation; inspected for operational health only |
+| Opt-in health telemetry | **Disabled by default** | Sends nothing while `NGERTIIN_TELEMETRY_URL` / `NGERTIIN_TELEMETRY_KEY` are unset | Unset or revoke key to disable immediately |
+
+## Backup and recovery boundary
+
+- **Centrally backed up:** Control-plane MongoDB `ngertiin` database and RustFS `/data` buckets (`03:00 UTC` daily schedule, 14-day default retention).
+- **Operator vault responsibility:** `.env` encryption and signing keys must be backed up separately by the operator; without them, encrypted credentials cannot be decrypted after a restore.
+- **User responsibility:** Code repositories, local files, and local AI provider sessions on user-owned Mac Computers are outside central backups.
+
+## Beta expectations and policy notice
+
+- Multi-user beta execution runs on separate user-owned Mac Computers (no shared multi-tenant runtime).
+- Formal external legal/privacy policy review and bulk self-service data export remain separate pre-public-launch (`P4`) commitments.

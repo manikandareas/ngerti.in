@@ -1,0 +1,95 @@
+---
+title: Production Deployment (Self-Hosting)
+description: Deploy the verified single-host Docker Compose production profile with HTTPS, MongoDB replica set, Redis, RustFS, and verified Email OTP sign-in.
+---
+
+Ngertiin supports a **single-host Linux Docker Compose** production profile in `deploy/production/`. Do **not** deploy the local development stack (`deploy/compose/`) as production.
+
+## Prerequisites and host sizing
+
+- **OS & architecture:** Linux `x86_64` (verified on Ubuntu 24.04) with Docker Engine 24+ and Docker Compose v2+
+- **Minimum sizing (5–10 beta users):** 4 vCPU, 8 GiB RAM, 40 GiB free SSD space
+- **DNS:** Two distinct DNS `A` records pointing to the server IP, **DNS-only** (disable proxy/orange-cloud so ACME HTTP-01 TLS issuance works directly):
+  - `NGERTIIN_APP_HOST` (for example `app.example.com`)
+  - `NGERTIIN_FILES_HOST` (for example `files.example.com`)
+- **Email OTP provider:** A verified sender domain and API key in [Resend](https://resend.com)
+- **Optional app connectors:** A Composio API key (`NGERTIIN_COMPOSIO_API_KEY`) if you want Composio app connectors enabled
+
+## Environment variable ownership
+
+| Group | Variables | Owner / guidance |
+| --- | --- | --- |
+| **Pinned release images** | `NGERTIIN_BACKEND_IMAGE`, `NGERTIIN_WEB_IMAGE` | Immutable `@sha256:` digests from the release manifest (`bc8ac864`) |
+| **Public hostnames & TLS** | `NGERTIIN_APP_HOST`, `NGERTIIN_FILES_HOST`, `ACME_EMAIL` | Operator-supplied public DNS hostnames; must be distinct |
+| **Sign-in & integrations** | `RESEND_API_KEY`, `NGERTIIN_EMAIL_FROM`, `NGERTIIN_COMPOSIO_API_KEY` | Operator-supplied; both Resend vars required for Email OTP |
+| **Generated secrets** | `MONGO_PASSWORD`, `REDIS_PASSWORD`, `S3_SECRET_KEY`, `NGERTIIN_JWT_SECRET`, `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, `DATABASE_CREDENTIAL_ENCRYPTION_KEY`, `NGERTIIN_INTERNAL_TOKEN_PRIVATE_KEY_BASE64`, `JOURNAL_HMAC_KEY` | Generated once by `./init-env.sh` (mode `0600`); back up separately in an encrypted vault |
+| **Optional admin / telemetry** | `ATLAS_ADMIN_TEAM_ID`, `NGERTIIN_TELEMETRY_KEY`, `NGERTIIN_TELEMETRY_URL` | Telemetry stays off unless explicitly set |
+
+## Clean-host deployment steps
+
+<Tabs>
+  <Tab title="Standalone Host (Caddy owns ports 80/443)">
+    <Steps>
+      <Step title="Copy the production profile and generate secrets">
+        ```bash
+        cd deploy/production
+        ./init-env.sh
+        ```
+        This creates a mode-`0600` `.env` with fresh cryptographic keys and never overwrites an existing `.env`.
+      </Step>
+      <Step title="Set operator-owned values in .env">
+        Edit `.env` and fill in `NGERTIIN_APP_HOST`, `NGERTIIN_FILES_HOST`, `ACME_EMAIL`, `RESEND_API_KEY`, `NGERTIIN_EMAIL_FROM` (quote display names, e.g. `"Ngertiin <noreply@example.com>"`), and optional `NGERTIIN_COMPOSIO_API_KEY`.
+      </Step>
+      <Step title="Run preflight validation">
+        ```bash
+        ./preflight.sh
+        ```
+        Preflight checks file permissions (`0600`), secret entropy, 32-byte encryption keys, distinct hostnames, immutable `@sha256:` digests, absence of dev flags, and Compose YAML validity.
+      </Step>
+      <Step title="Pull pinned images and start the stack">
+        ```bash
+        docker compose pull
+        docker compose up -d --wait --wait-timeout 300
+        ```
+      </Step>
+      <Step title="Verify HTTPS origins and health endpoints">
+        ```bash
+        ./healthcheck.sh
+        curl -fsS "https://${NGERTIIN_APP_HOST}/health/ready"
+        curl -fsS "https://${NGERTIIN_APP_HOST}/health/redis"
+        curl -fsS "https://${NGERTIIN_FILES_HOST}/health"
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Behind Existing Traefik (ports 80/443 already owned)">
+    If your Linux host already runs Traefik with Let's Encrypt (for example on `dokploy-network`), layer `docker-compose.traefik.yml` so Caddy serves HTTP on internal `:3000` while Traefik terminates TLS with `flushinterval=-1ms`:
+
+    ```bash
+    cd deploy/production
+    ./init-env.sh
+    # Fill in .env (including TRAEFIK_DOCKER_NETWORK and TRAEFIK_CERT_RESOLVER if different)
+    USE_TRAEFIK_OVERLAY=1 ./preflight.sh
+    docker compose -f docker-compose.yml -f docker-compose.traefik.yml pull
+    docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --wait --wait-timeout 300
+    USE_TRAEFIK_OVERLAY=1 ./healthcheck.sh
+    ```
+  </Tab>
+</Tabs>
+
+## Initial admin bootstrap (optional)
+
+To designate an operator admin team for `/admin`:
+
+```bash
+docker compose exec -T backend ngertiin-admin bootstrap \
+  --email you@example.com --team "Operations"
+```
+
+Record the printed `ATLAS_ADMIN_TEAM_ID` in `.env` and run `docker compose up -d backend`.
+
+## Runtime boundary warning
+
+<Warning>
+  Multi-user beta deployments must **not** enable `--profile single-owner-runtime` as a shared execution container across unrelated users or organizations. Each user connects their own authorized Mac Computer instead. The opt-in `single-owner-runtime` profile is strictly for isolated single-owner testing.
+</Warning>

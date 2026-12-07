@@ -4,17 +4,38 @@ import type { SshJoinResult } from './api/device-types'
 
 export type OAuthFlow = { provider: string; state: string }
 export type OAuthCallback = OAuthFlow & { code?: string | null; error?: string | null }
+export type DesktopMode = 'client_only' | 'device_bridge' | 'full_local_runtime'
+export type DesktopCliConflict = {
+  detected: boolean
+  cliDeviceId: string | null
+  cliRunning: boolean
+}
 export type DesktopRuntimeStatus = {
   phase:
     | 'unavailable'
     | 'stopped'
     | 'running'
+    | 'cli-conflict'
     | 'memory-pressure'
     | 'memory-measurement-unavailable'
     | 'disconnected'
     | 'failed'
+  mode?: DesktopMode
+  bridgeLocalFiles?: boolean
   deviceId: string | null
+  cliConflict?: DesktopCliConflict | null
+  cuaLeaseActive?: boolean
 }
+export type DesktopRuntimeCommand =
+  | 'status'
+  | 'start'
+  | 'stop'
+  | {
+      action: 'status' | 'start' | 'stop' | 'set_mode' | 'panic_stop'
+      mode?: DesktopMode
+      bridgeLocalFiles?: boolean
+      forceTakeover?: boolean
+    }
 
 type WorkspaceDesktopBridge = {
   appVersion?: string
@@ -36,7 +57,8 @@ type WorkspaceDesktopBridge = {
       dropped: number
     }>
   }
-  localRuntime?(this: void, action: 'status' | 'start' | 'stop'): Promise<DesktopRuntimeStatus>
+  localRuntime?(this: void, action: DesktopRuntimeCommand): Promise<DesktopRuntimeStatus>
+  panicStopCua?(this: void): Promise<void>
   localSetup?(this: void, action: Record<string, unknown>): Promise<unknown>
   sshJoin?(this: void, id: string, host: string): Promise<SshJoinResult>
   sshJoinCancel?(id: string): Promise<void>

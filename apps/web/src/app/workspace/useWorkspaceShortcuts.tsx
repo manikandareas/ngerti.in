@@ -1,12 +1,18 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect } from 'react'
 
 import { restorePersistedTab } from '../../app/workspacePersistence'
+import { useCurrentUser } from '../../hooks/useCurrentUser'
+import { desktopRuntimeKey } from '../../hooks/useThisComputer'
+import { refreshRuntimeLists } from '../../lib/query/runtime'
 import { OPEN_COMPUTERS } from '../../views/onboarding/setup/agentSetupStore'
 import {
   TEAM_SETTINGS_DEFAULT_SECTION,
   USER_SETTINGS_DEFAULT_SECTION,
 } from '../../views/settings/settingsNav'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
+
+import type { DesktopMode } from '../../workspace-oauth'
 
 import { useWorkspacePane } from './WorkspacePaneContext'
 
@@ -30,6 +36,8 @@ type Args = WorkspaceShellStateResult &
  */
 export function useWorkspaceShortcuts(a: Args) {
   const paneActive = useWorkspacePane()?.active ?? true
+  const queryClient = useQueryClient()
+  const currentUserId = useCurrentUser()?.id
   const {
     workspaceActions,
     settingsOpen,
@@ -67,9 +75,24 @@ export function useWorkspaceShortcuts(a: Args) {
         readOnly?: boolean
         boardId?: string
         cardId?: string
+        mode?: DesktopMode
       } | null>).detail
 
       if (!detail) return
+      if (detail.action === 'set-desktop-mode' && detail.mode) {
+        const bridge = workspaceDesktopBridge()
+        if (bridge?.localRuntime) {
+          void bridge
+            .localRuntime({ action: 'set_mode', mode: detail.mode })
+            .then((next) => {
+              queryClient.setQueryData(desktopRuntimeKey(currentUserId), next)
+              void refreshRuntimeLists(queryClient)
+              if (next.phase === 'cli-conflict') openSettingsSection('workspace.agent')
+            })
+            .catch(() => {})
+        }
+        return
+      }
       if (detail.action === 'settings') {
         openSettingsSection(USER_SETTINGS_DEFAULT_SECTION)
       } else if (detail.action === 'new-chat') {
@@ -105,6 +128,8 @@ export function useWorkspaceShortcuts(a: Args) {
   }, [
     paneActive,
     teamId,
+    currentUserId,
+    queryClient,
     onboardingActive,
     createOrJoinOpen,
     invitationTakeoverOpen,

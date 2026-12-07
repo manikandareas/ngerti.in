@@ -20,6 +20,7 @@ import type { RuntimeInstance } from '../../types/runtime'
 import type { DesktopRuntimeStatus } from '../../workspace-oauth'
 
 const HOST_MESSAGES: Partial<Record<DesktopRuntimeStatus['phase'], string>> = {
+  'cli-conflict': t('Ngertiin CLI is already active on this Mac; resolve the conflict above.'),
   'memory-pressure': t('Local runtime is off because the Mac is low on memory.'),
   'memory-measurement-unavailable': t('Local runtime is off because memory usage could not be measured.'),
   disconnected: t('This computer was disconnected from the workspace.'),

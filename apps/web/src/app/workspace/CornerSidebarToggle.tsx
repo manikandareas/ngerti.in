@@ -1,5 +1,6 @@
 import { useContext } from 'react'
 
+import { SidebarSearchButton } from '../../components/session-search/SidebarSearchButton'
 import { SidebarToggleButton } from '../../components/Sidebar'
 import { SidebarHistoryButtons } from '../../components/sidebar/history-buttons'
 
@@ -21,6 +22,7 @@ export function CornerSidebarToggle() {
   return (
     <div className="titlebar-no-drag mr-1 flex flex-shrink-0 items-center gap-1">
       <SidebarToggleButton collapsed onClick={pane.toggleSidebarCollapsed} />
+      {ws && <SidebarSearchButton onSearch={() => ws.setSessionSearchOpen(true)} />}
       {ws && (
         <SidebarHistoryButtons
           canGoBack={ws.canGoBack}

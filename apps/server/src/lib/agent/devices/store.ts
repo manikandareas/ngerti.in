@@ -50,6 +50,8 @@ export type AgentDevice = DeviceAgentRecords & {
   platform: string
   /** The machine's model as the OS names it, e.g. "MacBook Pro"; absent for a Box. */
   model?: string
+  /** Last advertised tunnel mode: `bridge` is strictly private to its owner and hosts no harnesses. */
+  mode?: 'bridge' | 'full_runtime'
   allowLocalExec: boolean
   box?: AgentDeviceBox
   /** Who besides its owner may use or manage it, one grant per team; see box-access. */
@@ -70,7 +72,7 @@ export type AgentDevice = DeviceAgentRecords & {
 
 export type AgentDeviceRegistration = Pick<
   AgentDevice,
-  'deviceId' | 'label' | 'platform' | 'model' | 'allowLocalExec'
+  'deviceId' | 'label' | 'platform' | 'model' | 'mode' | 'allowLocalExec'
 >
 
 export const agentDevices = (): Collection<AgentDevice> =>
@@ -123,6 +125,19 @@ export async function renameAgentDevice(
   const result = await agentDevices().updateOne(
     { userId, deviceId },
     { $set: { label, updatedAt: new Date() } },
+  )
+
+  return result.matchedCount === 1
+}
+
+export async function setAgentDeviceMode(
+  userId: string,
+  deviceId: string,
+  mode: 'bridge' | 'full_runtime',
+): Promise<boolean> {
+  const result = await agentDevices().updateOne(
+    { userId, deviceId, box: { $exists: false } },
+    { $set: { mode, updatedAt: new Date() } },
   )
 
   return result.matchedCount === 1

@@ -34,7 +34,7 @@ const cuaTool: DeviceTool = {
   audit: (args) => `[computer-use] ${String(args.code)}`,
   errorReason: 'computer_use_error',
   noDevice:
-    'No local device is usable in this conversation. Either no Mac is selected in its credential selector, or the selected one is offline: Ngertiin Desktop must be open and signed in on it, with local exec allowed. list_credentials shows which.',
+    'No local device or Device Bridge is usable in this conversation. Either no Mac is connected in Device Bridge / Local Runtime mode, or it is offline: open Ngertiin Desktop on that Mac and enable Device Bridge (or Local Runtime). list_credentials shows which devices are available.',
   unsupported:
     'The device disconnected or does not support Computer Use (it needs Ngertiin Desktop on macOS).',
 }
@@ -46,7 +46,7 @@ const definition = {
     "It runs JavaScript in the Codex App's `cua_repl` on that device; bindings persist between calls in this conversation until about a minute of idleness. " +
     'Start with exactly one entry call, e.g. `await cua.getState()` or `let app = await cua.getApp("Finder")`; its result documents the full API. ' +
     'The user approves each app the first time; a denied approval returns an error. ' +
-    'Prefer local_exec, a CLI, or an API when one can do the job, and your own native Computer Use tool when you have one; use this only for work that needs the GUI.',
+    'Prefer the headless browser inside the VPS runtime for standard web E2E testing and web automation, and prefer local_exec, a CLI, or an API when one can do the job. Use local_cua on the user’s Mac Device Bridge only when local GUI, native macOS apps, simulators, or local/VPN network access is required.',
   inputSchema: {
     type: 'object',
     properties: {

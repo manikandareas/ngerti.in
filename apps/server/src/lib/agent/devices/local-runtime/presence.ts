@@ -4,7 +4,7 @@ import { parseJson } from './protocol'
 import { processSingleton } from './singleton'
 
 import type { BoxMetrics } from '../metrics-schema'
-import type { LocalRuntimeStatus } from './protocol'
+import type { LocalRuntimeStatus, TunnelCapability, TunnelMode } from './protocol'
 
 export const RUNTIME_PRESENCE_TTL_SEC = 15
 export const RUNTIME_PRESENCE_HEARTBEAT_MS = 5_000
@@ -19,6 +19,10 @@ export type LocalRuntimePresence = {
   /** The app holding the tunnel, as it named itself in `x-atlas-client`
    *  (`ngertiin-desktop/0.94.0`). Absent from a host that sends no such header. */
   client?: string
+  /** Advertised tunnel execution mode (`bridge` or `full_runtime`). */
+  mode?: TunnelMode
+  /** Advertised tunnel capabilities (`cua`, `browser`, `files`, `exec`, `harness`). */
+  capabilities?: TunnelCapability[]
   status?: LocalRuntimeStatus
   seenAt: number
   metrics?: BoxMetrics

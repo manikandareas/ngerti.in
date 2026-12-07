@@ -8,6 +8,7 @@ import {
 import {
   deviceAccessDeps,
   deviceOwner,
+  isDeviceBridge,
   listAccessibleDevices,
 } from '@/lib/agent/devices/box-access'
 import {
@@ -18,6 +19,7 @@ import {
   parseLocalRuntimeId,
 } from '@/lib/agent/devices/local-runtime/address'
 import { runtimePresenceStore } from '@/lib/agent/devices/local-runtime/presence'
+import { tunnelModeOf } from '@/lib/agent/devices/local-runtime/protocol'
 import { requireAgentSignInAccess, requireDeviceUse } from '@/lib/agent/devices/manage-access'
 import { isActiveTeamMember } from '@/lib/agent/devices/store'
 import { AppError } from '@/lib/errors'
@@ -124,9 +126,12 @@ export async function listOwnLocalRuntimes(
   const devices = await listAccessibleDevices(userId, teamId, deps.access)
   const listed = await Promise.all(
     devices.map(async (device): Promise<LocalRuntimeInstance[]> => {
+      // A Device Bridge exposes only local companion tools (cua/browser/files), never harnesses.
+      if (isDeviceBridge(device)) return []
       // A teammate's computer: the desktop's approval wait still reads its level.
       const shared = !device.box && deviceOwner(device) !== userId
       const presence = await deps.getPresence(device.userId, device.deviceId)
+      if (presence?.status && tunnelModeOf(presence.status) === 'bridge') return []
       // Every agent this computer ever had signed in, plus whatever it reports now (an
       // added agent appears once signed in; until then only its sign-in reaches it).
       const known = new Map<string, RegisteredAgent>()
@@ -253,7 +258,11 @@ export async function resolveLocalRuntimeEndpoint(
     const device = await access(userId, teamId, ref.deviceId, deps.access)
 
     // One removed while its computer was offline is gone, not waiting for the computer.
-    if (device.userId !== ref.userId || isPendingRemoval(ref, device.removedAgents ?? []))
+    if (
+      device.userId !== ref.userId ||
+      isDeviceBridge(device) ||
+      isPendingRemoval(ref, device.removedAgents ?? [])
+    )
       throw runtimeGone()
     label = `${runtimeLabel(ref.provider)} in ${device.label}`
     kept = keepsAgent(ref, device)

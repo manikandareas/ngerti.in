@@ -2,11 +2,15 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { localRuntimeUrl } from './address'
 import { createLocalTunnelBus, guardedReconnect } from './bus'
-import { holderChannel, streamChannel } from './protocol'
+import {
+  holderChannel,
+  streamChannel,
+  TUNNEL_STREAM_USER_LOCAL_STOP,
+} from './protocol'
 import { attachRuntimeTunnel, connectedComputerCount, TUNNEL_CLOSE_SUPERSEDED } from './holder'
 import { createMemoryPresenceStore } from './presence'
 import { processSingleton } from './singleton'
-import { openLocalRuntimeSocket } from './socket'
+import { DeviceRuntimeSocket, openLocalRuntimeSocket } from './socket'
 
 import type { TunnelBus } from './bus'
 import type { RuntimeTunnel } from './holder'
@@ -843,5 +847,77 @@ describe('a tunnel that hears nothing on its channel', () => {
     check()
     await wait(60)
     expect(reconnects).toBe(0)
+  })
+})
+
+describe('device bridge capability scoping and panic stop', () => {
+  test('bridge tunnel enforces strict owner privacy and advertised capabilities', async () => {
+    const bus = createLocalTunnelBus()
+    const presence = createMemoryPresenceStore()
+    const desktop = await connectDesktop(bus, presence, new Set(['t1']), {
+      echo: true,
+      silent: true,
+    })
+
+    desktop.send({
+      t: 'status',
+      status: {
+        mode: 'bridge',
+        harnessHost: false,
+        capabilities: ['cua', 'browser'],
+        localCua: true,
+        localBrowser: true,
+        agents: {},
+      },
+    })
+    await tick()
+
+    const currentPresence = await presence.get(owner.userId, owner.deviceId)
+
+    expect(currentPresence?.mode).toBe('bridge')
+    expect(currentPresence?.capabilities).toEqual(['cua', 'browser'])
+
+    // Owner can open `cua` stream.
+    const ownerCua = new DeviceRuntimeSocket(
+      { userId: owner.userId, actorId: owner.userId, deviceId: owner.deviceId, teamId: 't1', purpose: 'cua' },
+      { bus, presence, livenessMs: 60_000, closeRetryMs: 5 },
+    )
+    const ownerCuaEvents: { type: string; code?: number; reason?: string }[] = []
+
+    for (const type of ['open', 'close'])
+      ownerCua.addEventListener(type, (e) => ownerCuaEvents.push({ type, code: e.code, reason: e.reason }))
+    await ownerCua.connect()
+    await eventually(() => ownerCuaEvents.some((e) => e.type === 'open'))
+
+    // Non-owner teammate is strictly rejected on a Device Bridge.
+    const teammateCua = new DeviceRuntimeSocket(
+      { userId: owner.userId, actorId: 'teammate', deviceId: owner.deviceId, teamId: 't1', purpose: 'cua' },
+      { bus, presence, livenessMs: 60_000, closeRetryMs: 5 },
+    )
+    const teammateEvents: { type: string; code?: number; reason?: string }[] = []
+
+    for (const type of ['open', 'close'])
+      teammateCua.addEventListener(type, (e) => teammateEvents.push({ type, code: e.code, reason: e.reason }))
+    await teammateCua.connect()
+    await eventually(() => teammateEvents.some((e) => e.type === 'close'))
+    expect(teammateEvents.some((e) => e.type === 'open')).toBe(false)
+
+    // Unadvertised capabilities (`exec` and `transport`) are refused on bridge mode.
+    const ownerExec = new DeviceRuntimeSocket(
+      { userId: owner.userId, actorId: owner.userId, deviceId: owner.deviceId, teamId: 't1', purpose: 'exec' },
+      { bus, presence, livenessMs: 60_000, closeRetryMs: 5 },
+    )
+    const execEvents: { type: string }[] = []
+
+    for (const type of ['open', 'close']) ownerExec.addEventListener(type, () => execEvents.push({ type }))
+    await ownerExec.connect()
+    await eventually(() => execEvents.some((e) => e.type === 'close'))
+    expect(execEvents.some((e) => e.type === 'open')).toBe(false)
+
+    // Local Panic Stop (`user_local_stop`) immediately closes active CUA streams with 4499.
+    desktop.send({ t: 'user_local_stop', reason: 'user_local_stop' })
+    await eventually(() =>
+      ownerCuaEvents.some((e) => e.type === 'close' && e.code === TUNNEL_STREAM_USER_LOCAL_STOP),
+    )
   })
 })

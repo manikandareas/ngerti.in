@@ -5,11 +5,17 @@
 import { randomUUID } from 'node:crypto'
 
 import { recordDeviceExecAudit } from '@/lib/agent/devices/audit'
+import { isDeviceBridge } from '@/lib/agent/devices/box-access'
 import { tunnelBus } from '@/lib/agent/devices/local-runtime/bus'
 import { runtimePresenceStore } from '@/lib/agent/devices/local-runtime/presence'
+import {
+  TUNNEL_STREAM_USER_LOCAL_STOP,
+  tunnelHasCapability,
+  tunnelModeOf,
+} from '@/lib/agent/devices/local-runtime/protocol'
 import { DeviceRuntimeSocket } from '@/lib/agent/devices/local-runtime/socket'
 import { requireShellAccess } from '@/lib/agent/devices/manage-access'
-import { isActiveTeamMember } from '@/lib/agent/devices/store'
+import { getAgentDevice, isActiveTeamMember } from '@/lib/agent/devices/store'
 import { describeDevices, pickDevice } from '@/lib/agent/tools-skilled/local-tools'
 import { toolError } from '@/lib/mcp/protocol'
 import { logError } from '@/lib/observability'
@@ -18,7 +24,7 @@ import { assertConversationSendable } from '@/routes/agent/team-scope'
 import { publishPreviewFrame } from '../run-frame-bridge'
 
 import { approveAppForComputerUse } from './local-cua-approval'
-import { resolveAvailableLocalExecDevices } from './local-exec'
+import { resolveAvailableDeviceToolTargets } from './local-exec'
 
 import type { PreviewToolContext } from '../preview-tool-context'
 import type { DeviceExecOutcome as DeviceOutcome } from '@/lib/agent/devices/audit'
@@ -34,10 +40,15 @@ type DeviceMessage =
 export type DeviceToolDeps = {
   devices: (
     ctx: PreviewToolContext,
-  ) => Promise<{ deviceId: string; label: string; box?: boolean }[]>
+    purpose?: DeviceTool['purpose'],
+  ) => Promise<{ deviceId: string; label: string; box?: boolean; bridge?: boolean }[]>
   isMember: (userId: string, teamId: string) => Promise<boolean>
   /** The device's transport owner when the actor may run commands on it now, else null. */
-  owner: (ctx: PreviewToolContext, deviceId: string) => Promise<string | null>
+  owner: (
+    ctx: PreviewToolContext,
+    deviceId: string,
+    purpose?: DeviceTool['purpose'],
+  ) => Promise<string | null>
   connect: (
     ctx: PreviewToolContext,
     deviceId: string,
@@ -74,19 +85,45 @@ export type DeviceTool = {
 }
 
 export const defaultDeviceToolDeps: DeviceToolDeps = {
-  devices: resolveAvailableLocalExecDevices,
+  devices: (ctx, purpose) => resolveAvailableDeviceToolTargets(ctx, purpose ?? 'cua'),
   isMember: isActiveTeamMember,
-  owner: (ctx, deviceId) =>
+  owner: async (ctx, deviceId, purpose) => {
+    const conversationOwner = ctx.conversationOwnerUserId ?? ctx.userId
+    // Check owner's own Device Bridge first: strictly private to ownerUserId, no local_exec required.
+    const own = await getAgentDevice(ctx.userId, deviceId).catch(() => null)
+    const ownPresence = own
+      ? await runtimePresenceStore()
+          .get(own.userId, own.deviceId)
+          .catch(() => null)
+      : null
+
+    if (own && (isDeviceBridge(own) || tunnelModeOf(ownPresence?.status) === 'bridge')) {
+      if (ctx.userId !== own.userId || conversationOwner !== own.userId) return null
+      if (!(await isActiveTeamMember(ctx.userId, ctx.teamId))) return null
+      if (purpose && !tunnelHasCapability(ownPresence?.status, purpose)) return null
+
+      return own.userId
+    }
     // Driving its screen or browser reaches what a shell does.
-    requireShellAccess(
-      ctx.conversationOwnerUserId ?? ctx.userId,
+    const device = await requireShellAccess(
+      conversationOwner,
       ctx.teamId,
       deviceId,
       'exec',
-    ).then(
-      (device) => device.userId,
-      () => null,
-    ),
+    ).catch(() => null)
+
+    if (!device) return null
+    const presence = await runtimePresenceStore()
+      .get(device.userId, device.deviceId)
+      .catch(() => null)
+
+    if (isDeviceBridge(device) || tunnelModeOf(presence?.status) === 'bridge') {
+      if (ctx.userId !== device.userId || conversationOwner !== device.userId) return null
+      if (purpose && !tunnelHasCapability(presence?.status, purpose)) return null
+    }
+
+    return device.userId
+  },
   connect: (ctx, deviceId, ownerUserId, purpose) =>
     new DeviceRuntimeSocket(
       { userId: ownerUserId, actorId: ctx.userId, deviceId, teamId: ctx.teamId, purpose },
@@ -110,15 +147,23 @@ function dispatch(
   socket: ReturnType<DeviceToolDeps['connect']>,
   call: Record<string, unknown>,
   deps: DeviceToolDeps,
-): Promise<{ status: DeviceOutcome; result?: ToolResult }> {
+): Promise<{ status: DeviceOutcome; result?: ToolResult; userLocalStop?: boolean }> {
   return new Promise((resolve) => {
     let settled = false
-    const finish = (status: DeviceOutcome, result?: ToolResult) => {
+    const finish = (
+      status: DeviceOutcome,
+      result?: ToolResult,
+      userLocalStop?: boolean,
+    ) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
       socket.close()
-      resolve({ status, ...(result ? { result } : {}) })
+      resolve({
+        status,
+        ...(result ? { result } : {}),
+        ...(userLocalStop ? { userLocalStop: true } : {}),
+      })
     }
     const timer = setTimeout(() => {
       finish('timeout')
@@ -135,7 +180,15 @@ function dispatch(
         }),
       )
     })
-    socket.addEventListener('close', () => {
+    socket.addEventListener('close', (event) => {
+      if (
+        event.code === TUNNEL_STREAM_USER_LOCAL_STOP ||
+        event.reason === 'user_local_stop'
+      ) {
+        finish('rejected', undefined, true)
+
+        return
+      }
       finish('device_offline')
     })
     socket.addEventListener('message', (event) => {
@@ -177,13 +230,16 @@ export async function resolveDevice(
 ): Promise<string | ToolResult> {
   if (!(await assertConversationSendable(ctx.sessionId, ctx.userId, ctx.teamId)))
     return toolError('This conversation is no longer available.')
-  const devices = await deps.devices(ctx)
+  const devices = await deps.devices(ctx, tool.purpose)
 
   if (devices.length === 0) return toolError(tool.noDevice)
-  // A page is opened for the user to see, so it defaults to their one screen, never a Box's.
+  // Prefer the user's own screen / Device Bridge when no specific device was requested.
+  const bridges = !requested ? devices.filter((device) => device.bridge) : []
   const screens =
-    tool.purpose === 'browser' && !requested ? devices.filter((device) => !device.box) : []
-  const deviceId = pickDevice(screens.length > 0 ? screens : devices, requested)
+    !requested ? devices.filter((device) => !device.box) : []
+  const preferred =
+    bridges.length > 0 ? bridges : tool.purpose === 'browser' && screens.length > 0 ? screens : devices
+  const deviceId = pickDevice(preferred, requested)
 
   if (!deviceId) {
     const problem = requested
@@ -217,7 +273,7 @@ export function createDeviceToolHandler(
     if (typeof target !== 'string') return target
     const deviceId = target
     // Rechecked on every call: a revoked person loses the next action.
-    const ownerUserId = await deps.owner(ctx, deviceId)
+    const ownerUserId = await deps.owner(ctx, deviceId, tool.purpose)
 
     if (!ownerUserId) return toolError('This device is not available to you.')
 
@@ -247,21 +303,32 @@ export function createDeviceToolHandler(
 
     await deps.audit({ ...intent, outcome: 'unknown', finishedAt: null })
     const socket = deps.connect(ctx, deviceId, ownerUserId, tool.purpose)
-    const { status, result } = await dispatch(ctx, socket, await tool.frame(args, ctx), deps)
+    const { status, result, userLocalStop } = await dispatch(
+      ctx,
+      socket,
+      await tool.frame(args, ctx),
+      deps,
+    )
 
     await deps.audit({
       ...intent,
       dispatchedAt: requestedAt,
       finishedAt: new Date(),
       outcome: status,
-      ...(result?.isError ? { reason: tool.errorReason } : {}),
+      ...(userLocalStop
+        ? { reason: 'user_local_stop' }
+        : result?.isError
+          ? { reason: tool.errorReason }
+          : {}),
     })
     const final =
       result ??
       toolError(
-        status === 'timeout'
-          ? `Timed out waiting for ${tool.label} on the device.`
-          : tool.unsupported,
+        userLocalStop
+          ? 'Stopped by user via local Panic Stop on the Mac (user_local_stop). Do not retry Computer Use unless the user explicitly asks again.'
+          : status === 'timeout'
+            ? `Timed out waiting for ${tool.label} on the device.`
+            : tool.unsupported,
       )
 
     await deps

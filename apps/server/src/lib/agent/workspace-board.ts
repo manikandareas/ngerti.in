@@ -274,6 +274,7 @@ export async function getBoardTrayActivity(scope: BoardScope) {
       card_id: card._id,
       key: card.key,
       title: card.title,
+      stage: card.stage,
       run_status: runStatus,
       session_id: sessionId,
       updated_at: card.updatedAt.toISOString(),

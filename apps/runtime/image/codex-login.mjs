@@ -16,6 +16,8 @@ import { createInterface } from 'node:readline'
 import { stripVTControlCharacters } from 'node:util'
 import { pathToFileURL } from 'node:url'
 
+import { providerSlotAdapterEnv } from './provider-slot.mjs'
+
 export function deviceCodePrompt(output) {
   const plain = stripVTControlCharacters(output)
   if (!plain.includes('https://auth.openai.com/codex/device')) return null
@@ -39,6 +41,14 @@ export function loginChoice(line) {
 }
 
 export const CODEX_AUTH_DIRECTORY = process.env.NGERTIIN_CODEX_AUTH_DIRECTORY ?? '/home/node/.codex'
+
+/** Resolves the Codex auth directory for an isolated provider slot or the default home. */
+export function resolveCodexAuthDirectory(slotId, runtimeEnv = process.env) {
+  if (slotId) {
+    return providerSlotAdapterEnv('codex', slotId, runtimeEnv).CODEX_HOME
+  }
+  return runtimeEnv.NGERTIIN_CODEX_AUTH_DIRECTORY ?? '/home/node/.codex'
+}
 
 /**
  * Move the credential into the directory the Codex CLI actually reads. The revision
@@ -203,6 +213,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.stdout.on('error', () => controller.abort())
   try {
     const install = process.argv.includes('--install')
+    const slotArgIndex = process.argv.indexOf('--slot')
+    const slotId =
+      (slotArgIndex >= 0 ? process.argv[slotArgIndex + 1] : undefined) ||
+      process.env.NGERTIIN_PROVIDER_CONNECTION_ID ||
+      undefined
+    const authDirectory = resolveCodexAuthDirectory(slotId)
     // The Desktop's own sign-in for this computer: one line on stdin, the key, or a sign-out.
     const direct = process.argv.includes('--api-key') || process.argv.includes('--sign-out')
     const line = direct
@@ -220,12 +236,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         ? { executable: process.env.CODEX_EXECUTABLE, args: [] }
         : {}),
       home: process.env.HOME ?? '/home/node',
+      authDirectory,
       signal: controller.signal,
       install,
     }
 
     if (process.argv.includes('--sign-out')) {
-      await removeApiKey()
+      await removeApiKey(authDirectory)
       process.stdout.write(`${JSON.stringify({ type: 'signedOut' })}\n`)
     } else if (direct) await runDeviceLogin({ ...login, apiKey: line })
     else await runDeviceLogin({ ...login, input: process.stdin })

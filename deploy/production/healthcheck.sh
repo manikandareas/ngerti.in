@@ -61,7 +61,13 @@ check_http_json_ok "backend readiness" "https://${NGERTIIN_APP_HOST}/health/read
 check_http_json_ok "redis health" "https://${NGERTIIN_APP_HOST}/health/redis"
 check_http_200 "rustfs health" "https://${NGERTIIN_FILES_HOST}/health"
 
-for svc in mongo redis rustfs backend web; do
+services=(mongo redis rustfs backend web)
+if [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] || [ "${ORG_RUNTIME_PROFILE:-0}" = "1" ]; then
+  COMPOSE_ARGS+=(--profile org-runtime)
+  services+=(org-runtime)
+fi
+
+for svc in "${services[@]}"; do
   cid="$(docker compose --env-file "$ENV_FILE" "${COMPOSE_ARGS[@]}" ps -q "$svc" 2>/dev/null || true)"
   if [ -z "$cid" ]; then
     record_fail "container ${svc} is missing"
@@ -72,6 +78,13 @@ for svc in mongo redis rustfs backend web; do
     record_fail "container ${svc} state is ${state}"
   fi
 done
+
+if [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] && [ -n "${NGERTIIN_ORG_RUNTIME_URL:-}" ]; then
+  ready_body="$(curl -fsS --max-time 10 "https://${NGERTIIN_APP_HOST}/health/ready" 2>/dev/null || true)"
+  if ! printf '%s' "$ready_body" | grep -q '"orgRuntime":{"status":"ready"'; then
+    record_fail "org-runtime not reported ready by /health/ready (${ready_body})"
+  fi
+fi
 
 disk_pct="$(df -P / | awk 'NR==2 { gsub("%", "", $5); print $5 }')"
 if [ -n "$disk_pct" ] && [ "$disk_pct" -ge 90 ]; then

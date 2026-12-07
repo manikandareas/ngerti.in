@@ -11,6 +11,8 @@ import {
 import { homedir as ngertiinHostHome, userInfo as ngertiinAccount } from 'node:os'
 import { join as ngertiinJoin, delimiter as ngertiinPathDelimiter } from 'node:path'
 
+import { providerSlotAdapterEnv } from './provider-slot.mjs'
+
 // Configuration isolation, not a filesystem security boundary: sessions still
 // run as the same OS user. Never mutate process.env or copy ambient credentials.
 // Use the conversation ID, not the ACP process/turn ID, so load/resume and token
@@ -132,18 +134,26 @@ export function ngertiinClaudeSessionEnv(
   runtimeEnv = process.env,
   now = Date.now(),
 ) {
+  const slotId =
+    typeof sessionEnv?.NGERTIIN_PROVIDER_CONNECTION_ID === 'string' &&
+    sessionEnv.NGERTIIN_PROVIDER_CONNECTION_ID.trim()
+      ? sessionEnv.NGERTIIN_PROVIDER_CONNECTION_ID.trim()
+      : undefined
+  const slotEnv = slotId ? providerSlotAdapterEnv('claude-code', slotId, runtimeEnv) : undefined
   const configDir =
+    slotEnv?.CLAUDE_CONFIG_DIR ||
     runtimeEnv.CLAUDE_CONFIG_DIR ||
     ngertiinJoin(runtimeEnv.HOME || runtimeEnv.USERPROFILE || ngertiinHostHome(), '.claude')
   // A token already in the environment was set on purpose and wins. Every spawn gets
   // it, a session-less one (the model probe) too, or that one would refresh the old login.
-  const token = runtimeEnv.CLAUDE_CODE_OAUTH_TOKEN ? null : ngertiinLongLivedToken(configDir, now)
+  const token =
+    slotId || runtimeEnv.CLAUDE_CODE_OAUTH_TOKEN ? null : ngertiinLongLivedToken(configDir, now)
   const withToken =
     token && !ngertiinClaudeApiKeyConfigured(configDir)
       ? { ...env, CLAUDE_CODE_OAUTH_TOKEN: token }
       : env
   const isolated = ngertiinSessionHomeEnv(sessionEnv, runtimeEnv)
-  if (!isolated.HOME) return withToken
+  if (!isolated.HOME) return slotEnv ? { ...withToken, CLAUDE_CONFIG_DIR: configDir } : withToken
   return { ...withToken, CLAUDE_CONFIG_DIR: configDir, ...isolated }
 }
 

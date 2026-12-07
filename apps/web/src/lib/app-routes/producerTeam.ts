@@ -168,7 +168,13 @@ export function teamPageLocation(
     return pageLocation(`/teams/${pathSegment(scope.teamId)}/inbox`)
   }
   if (active === 'team.board') {
-    return pageLocation(`/teams/${pathSegment(scope.teamId)}/board`)
+    const base = `/teams/${pathSegment(scope.teamId)}/board`
+    const parts = (navigation.filter ?? '')
+      .split('/')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .slice(0, 2)
+    return pageLocation(parts.length ? `${base}/${parts.map(pathSegment).join('/')}` : base)
   }
   if (active === 'team.audit') {
     return pageLocation(`/teams/${pathSegment(scope.teamId)}/audit`)

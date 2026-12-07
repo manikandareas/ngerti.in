@@ -17,6 +17,8 @@ test('retained workspace routes round-trip', () => {
     emptyNavigation(scope, 'team.archived-chats'),
     emptyNavigation(scope, 'team.inbox'),
     emptyNavigation(scope, 'team.board'),
+    emptyNavigation(scope, 'team.board', { filter: 'board-1' }),
+    emptyNavigation(scope, 'team.board', { filter: 'board-1/card-2' }),
     emptyNavigation(scope, 'team.audit'),
     emptyNavigation(scope, 'team.browser', { browserUrl: 'https://example.com/?x=1#section' }),
     emptyNavigation(scope, 'team.files', { filter: '/workspace/Report.md', fileSource: { sessionId: 'sess-1', messageId: 'reply:1' } }),

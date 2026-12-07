@@ -112,8 +112,10 @@ export function navigationFromAppPath(path: string): NavigationSnapshot | null {
       return emptyNavigation(teamScope, 'team.inbox')
     case 'inbox':
       return emptyNavigation(teamScope, 'team.inbox')
-    case 'board':
-      return emptyNavigation(teamScope, 'team.board')
+    case 'board': {
+      const boardFilter = [rest[1], rest[2]].filter(Boolean).join('/')
+      return emptyNavigation(teamScope, 'team.board', boardFilter ? { filter: boardFilter } : {})
+    }
     // Legacy: the Chats page merged into Agent, which now carries the
     // conversation list beside the chat. Links out there — shared URLs, older
     // clients — still resolve; nothing produces this path any more.

@@ -150,6 +150,8 @@ export function renderTeamToolPages(ctx: ScopeRenderContext): React.ReactNode | 
         key={`${scope.teamId}:${currentUserId}`}
         teamId={scope.teamId}
         currentUserId={currentUserId}
+        filter={filter}
+        onFilterChange={onFilterChange}
         onOpenConversation={onOpenConversation}
       />,
     )

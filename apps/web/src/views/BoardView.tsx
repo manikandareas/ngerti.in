@@ -1,409 +1,924 @@
-import { Dialog } from '@base-ui/react/dialog'
-import { useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { MotionConfig, motion } from 'framer-motion'
+import { Plus, Search, Zap } from 'lucide-react'
+import { useMemo, useState } from 'react'
 
-import { api } from '../api'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Button } from '../components/ui/button'
+import { AppSelect } from '../components/ui/select'
+import { Switch } from '../components/ui/Switch'
 import { toast } from '../components/ui/toast'
 import { t } from '../i18n'
 import { request, withQuery } from '../workspace-request'
 
-import type { FormEvent } from 'react'
+import {
+  BoardSettingsDialog,
+  CreateBoardDialog,
+  DeleteColumnDialog,
+  ResumeCardDialog,
+} from './board/BoardDialogs'
+import { BoardFilterMenu, BoardSwitcherMenu } from './board/BoardMenus'
+import { BoardTicketDetailView } from './board/BoardTicketDetailView'
+import { CardContextMenu } from './board/CardMenus'
+import { ColumnMenu } from './board/ColumnMenu'
+import { CategoryIcon } from './board/icons'
+import { TicketCard } from './board/TicketCard'
+import { CATEGORY_OPTIONS, NO_FILTERS, previewColumns } from './board/types'
+import { useBoardDrag } from './board/useBoardDrag'
 
-const columns = [
-  ['ready', t('Ready')],
-  ['waiting', t('Waiting')],
-  ['running', t('Running')],
-  ['review', t('Review')],
-  ['blocked', t('Blocked')],
-  ['done', t('Done')],
-] as const
+import type { CardMenuContext } from './board/CardMenus'
+import type {
+  BoardCardItem,
+  BoardColumnItem,
+  BoardDetailResponse,
+  BoardsListResponse,
+  BoardFilters,
+  ColumnCategory,
+} from './board/types'
+import type { ReactNode } from 'react'
 
-type Card = {
-  id: string
-  revision: number
-  title: string
-  state: (typeof columns)[number][0]
-  assignee_name: string
-  reviewer_name: string | null
-  start_requested: boolean
-  run_status: 'queued' | 'running' | 'cancel_requested' | 'unknown' | null
-  dependency_ids: string[]
-  required_artifact_name: string | null
-  claimed_at: string | null
-  blocker: string | null
-  submission: { summary: string } | null
-  review_feedback: string | null
-  review_decision: { decision: 'approve' | 'request_changes'; findings: string } | null
-  work_session_id: string | null
-  review_session_id: string | null
-  artifacts: { sessionId: string; groupId: string; fileId: string; name: string }[]
+function parseBoardFilter(filter?: string): { boardId?: string; cardId?: string } {
+  const parts = (filter ?? '')
+    .split('/')
+    .map((part) => part.trim())
+    .filter(Boolean)
+
+  return { boardId: parts[0], cardId: parts[1] }
 }
-type Board = { cards: Card[]; bots: { id: string; name: string }[] }
 
 export function BoardView({
   teamId,
   currentUserId,
+  filter,
+  onFilterChange,
   onOpenConversation,
 }: {
   teamId: string
   currentUserId: string | undefined
+  filter?: string
+  onFilterChange?: (next: string) => void
   onOpenConversation: (id: string) => void
 }) {
-  const [dialog, setDialog] = useState<{ createId: string } | Card | null>(null)
-  const [busy, setBusy] = useState(false)
-  const mutation = useRef(false)
-  const [error, setError] = useState('')
-  const board = useQuery({
-    queryKey: ['workspace-board', teamId, currentUserId],
-    queryFn: () => request<Board>(withQuery('/agent/board', { teamId })),
-    enabled: !!currentUserId,
+  const queryClient = useQueryClient()
+  const { boardId: routeBoardId, cardId: routeCardId } = parseBoardFilter(filter)
+
+  const [selectedBoardId, setSelectedBoardId] = useState<string | undefined>(routeBoardId)
+  const [selectedCardId, setSelectedCardId] = useState<string | undefined>(routeCardId)
+
+  // Follow route changes (back/forward, deep links) without an effect round-trip.
+  const routeKey = `${routeBoardId ?? ''}/${routeCardId ?? ''}`
+  const [syncedRoute, setSyncedRoute] = useState(routeKey)
+
+  if (routeKey !== syncedRoute) {
+    setSyncedRoute(routeKey)
+    setSelectedBoardId(routeBoardId)
+    setSelectedCardId(routeCardId)
+  }
+
+  const boardsList = useQuery({
+    queryKey: ['workspace-boards', teamId, currentUserId],
+    queryFn: () => request<BoardsListResponse>(withQuery('/agent/boards', { teamId })),
+    enabled: Boolean(currentUserId),
+  })
+
+  const effectiveBoardId = selectedBoardId ?? boardsList.data?.boards[0]?.id
+
+  const boardDetail = useQuery({
+    queryKey: ['workspace-board-detail', teamId, currentUserId, effectiveBoardId],
+    queryFn: () =>
+      request<BoardDetailResponse>(withQuery(`/agent/boards/${effectiveBoardId}`, { teamId })),
+    enabled: Boolean(currentUserId && effectiveBoardId),
     refetchInterval: (query) =>
       query.state.data?.cards.some((card) => card.start_requested) ? 2000 : false,
   })
 
-  async function save(path: string, body: unknown) {
-    if (mutation.current) return
-    mutation.current = true
+  // View & filter state
+  const [search, setSearch] = useState('')
+  const [filters, setFilters] = useState<BoardFilters>(NO_FILTERS)
+
+  // Menus & dialogs
+  const [busy, setBusy] = useState(false)
+  const [createBoardOpen, setCreateBoardOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [editingColId, setEditingColId] = useState<string | null>(null)
+  const [editingColName, setEditingColName] = useState('')
+  const [addingColumn, setAddingColumn] = useState(false)
+  const [newColName, setNewColName] = useState('')
+  const [newColCategory, setNewColCategory] = useState<ColumnCategory>('unstarted')
+  const [newColAutoStart, setNewColAutoStart] = useState(false)
+  const [deletingCol, setDeletingCol] = useState<BoardColumnItem | null>(null)
+  const [resumingCard, setResumingCard] = useState<BoardCardItem | null>(null)
+  const [deletingCard, setDeletingCard] = useState<BoardCardItem | null>(null)
+  const [cardMenuAt, setCardMenuAt] = useState<{ id: string; x: number; y: number } | null>(null)
+
+  // Quick-add card
+  const [quickAddColId, setQuickAddColId] = useState<string | null>(null)
+  const [quickAddTitle, setQuickAddTitle] = useState('')
+  const [quickAddAssignee, setQuickAddAssignee] = useState('')
+  const [quickAddProject, setQuickAddProject] = useState('')
+
+  function navigateBoard(boardId?: string, cardId?: string) {
+    setSelectedBoardId(boardId)
+    setSelectedCardId(cardId)
+    if (onFilterChange) {
+      const next = [boardId, cardId].filter(Boolean).join('/')
+
+      onFilterChange(next)
+    }
+  }
+
+  async function refreshAll() {
+    await Promise.all([
+      boardsList.refetch(),
+      effectiveBoardId ? boardDetail.refetch() : Promise.resolve(),
+    ])
+  }
+
+  async function mutate(
+    path: string,
+    method: 'POST' | 'PATCH' | 'DELETE',
+    body?: unknown,
+    onSuccess?: (result: unknown) => void,
+  ) {
+    if (busy) return
     setBusy(true)
-    setError('')
     try {
-      await request(withQuery(path, { teamId }), 'POST', body)
-      setDialog(null)
+      const result = await request(withQuery(path, { teamId }), method, body)
+
+      await refreshAll()
+      onSuccess?.(result)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('Could not save the card.'))
+      toast.apiError(t('Board action failed'), cause)
+      // Roll back optimistic drag updates to the server's truth.
+      void refreshAll()
     } finally {
-      await board.refetch()
-      mutation.current = false
       setBusy(false)
     }
   }
 
-  async function download(file: Card['artifacts'][number]) {
-    try {
-      await api.fileTransferDownloadOne({ teamId, ...file, fileName: file.name })
-    } catch (cause) {
-      toast.apiError(t('Download failed'), cause)
-    }
-  }
+  const data = boardDetail.data
+  const activeBoard = data?.board ?? boardsList.data?.boards[0]
+  const allBoards = data?.boards ?? boardsList.data?.boards ?? []
+  const columns = useMemo(
+    () => [...(data?.columns ?? [])].sort((a, b) => a.order - b.order),
+    [data?.columns],
+  )
+  const allCards = useMemo(
+    () => [...(data?.cards ?? [])].sort((a, b) => a.order - b.order),
+    [data?.cards],
+  )
+  const bots = data?.bots ?? boardsList.data?.bots ?? []
+  const projects = data?.projects ?? boardsList.data?.projects ?? []
+  const members = data?.members ?? boardsList.data?.members ?? []
 
-  function change(card: Card, action: 'start' | 'stop' | 'resume', information?: string) {
-    void save(`/agent/board/${card.id}/${action}`, {
+  const filteredCards = useMemo(() => {
+    const q = search.trim().toLowerCase()
+
+    return allCards.filter((card) => {
+      if (q && !card.title.toLowerCase().includes(q) && !card.key.toLowerCase().includes(q))
+        return false
+      if (filters.project !== 'all' && (card.project_id ?? 'none') !== filters.project) return false
+      if (filters.bot !== 'all' && (card.assignee_agent_id ?? 'none') !== filters.bot) return false
+      if (filters.exec !== 'all') {
+        const effectiveExec = card.run_status ?? (card.is_done ? 'done' : 'idle')
+
+        if (effectiveExec !== filters.exec) return false
+      }
+
+      return true
+    })
+  }, [allCards, search, filters])
+
+  const detailKey = ['workspace-board-detail', teamId, currentUserId, effectiveBoardId]
+
+  function handleMoveCard(cardId: string, targetColumnId: string, beforeCardId: string | null) {
+    if (!effectiveBoardId || busy) return
+    const card = allCards.find((c) => c.id === cardId)
+
+    if (!card) return
+    const colCards = allCards.filter((c) => c.column_id === targetColumnId && c.id !== cardId)
+    const idx = beforeCardId ? colCards.findIndex((c) => c.id === beforeCardId) : -1
+    const prevOrder = idx > 0 ? colCards[idx - 1].order : idx === 0 ? 0 : undefined
+    const nextOrder =
+      idx >= 0
+        ? (prevOrder! + colCards[idx].order) / 2
+        : (colCards[colCards.length - 1]?.order ?? 0) + 1000
+
+    // Optimistic: the card lands where it was dropped; a poll in flight must not undo it.
+    void queryClient.cancelQueries({ queryKey: detailKey })
+    queryClient.setQueryData<BoardDetailResponse>(
+      detailKey,
+      (prev) =>
+        prev && {
+          ...prev,
+          cards: prev.cards.map((item) =>
+            item.id === cardId ? { ...item, column_id: targetColumnId, order: nextOrder } : item,
+          ),
+        },
+    )
+
+    void mutate(`/agent/boards/${effectiveBoardId}/cards/${cardId}/move`, 'POST', {
       expected_revision: card.revision,
-      information,
+      column_id: targetColumnId,
+      order: nextOrder,
     })
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!dialog) return
-    const fields = new FormData(event.currentTarget)
-    if ('createId' in dialog) {
-      const artifact = fields.get('artifact')
-      void save('/agent/board', {
-        id: dialog.createId,
-        title: fields.get('title'),
-        instruction: fields.get('instruction'),
-        assignee_agent_id: fields.get('assignee'),
-        reviewer_agent_id: fields.get('reviewer') || null,
-        required_artifact_name: typeof artifact === 'string' ? artifact.trim() || null : null,
-        dependency_ids: fields.getAll('dependency'),
-      })
-    } else {
-      const information = fields.get('information')
-      change(dialog, 'resume', typeof information === 'string' ? information : '')
+  function handleMoveColumn(columnId: string, index: number) {
+    if (!effectiveBoardId || busy) return
+    const columnIds = columns.map((c) => c.id).filter((id) => id !== columnId)
+
+    columnIds.splice(index, 0, columnId)
+
+    void queryClient.cancelQueries({ queryKey: detailKey })
+    queryClient.setQueryData<BoardDetailResponse>(detailKey, (prev) => {
+      if (!prev) return prev
+      const orderMap = new Map(columnIds.map((id, i) => [id, (i + 1) * 1000]))
+
+      return {
+        ...prev,
+        columns: prev.columns.map((c) => ({ ...c, order: orderMap.get(c.id) ?? c.order })),
+      }
+    })
+
+    void mutate(`/agent/boards/${effectiveBoardId}/columns/reorder`, 'POST', {
+      column_ids: columnIds,
+    })
+  }
+
+  const {
+    preview,
+    overlay,
+    bindScroller,
+    bindColumn,
+    bindList,
+    bindCard,
+    startDrag,
+    shouldSuppressClick,
+  } = useBoardDrag({
+    columns,
+    cards: filteredCards,
+    onMoveCard: handleMoveCard,
+    onMoveColumn: handleMoveColumn,
+  })
+
+  function cardMenu(card: BoardCardItem): CardMenuContext {
+    const path = `/agent/boards/${effectiveBoardId}/cards/${card.id}`
+    const rev = { expected_revision: card.revision }
+
+    return {
+      columns,
+      bots,
+      busy,
+      actions: {
+        open: () => navigateBoard(effectiveBoardId, card.id),
+        move: (columnId) => handleMoveCard(card.id, columnId, null),
+        patch: (body) => void mutate(path, 'PATCH', { ...rev, ...body }),
+        start: () => void mutate(`${path}/start`, 'POST', rev),
+        stop: () => void mutate(`${path}/stop`, 'POST', rev),
+        resume: () => setResumingCard(card),
+        remove: () => setDeletingCard(card),
+      },
     }
   }
 
-  const cards = board.data?.cards ?? []
-  const bots = board.data?.bots ?? []
-  const creating = dialog && 'createId' in dialog
-  const inputClass =
-    'w-full rounded-md border border-line-control bg-surface px-2.5 py-1.5 text-main outline-none focus-visible:ring-1 focus-visible:ring-action-primary'
+  function createQuickCard(columnId: string) {
+    if (!effectiveBoardId || !quickAddTitle.trim()) return
+    void mutate(
+      `/agent/boards/${effectiveBoardId}/cards`,
+      'POST',
+      {
+        column_id: columnId,
+        title: quickAddTitle.trim(),
+        assignee_agent_id: quickAddAssignee || null,
+        project_id: quickAddProject || null,
+      },
+      () => {
+        setQuickAddTitle('')
+        setQuickAddColId(null)
+      },
+    )
+  }
+
+  function addColumn() {
+    if (!effectiveBoardId || !newColName.trim()) return
+    void mutate(
+      `/agent/boards/${effectiveBoardId}/columns`,
+      'POST',
+      { name: newColName.trim(), category: newColCategory, auto_start: newColAutoStart },
+      () => {
+        setNewColName('')
+        setNewColAutoStart(false)
+        setAddingColumn(false)
+      },
+    )
+  }
+
+  // Full-Page Ticket Detail View
+  if (effectiveBoardId && selectedCardId) {
+    return (
+      <BoardTicketDetailView
+        teamId={teamId}
+        boardId={effectiveBoardId}
+        cardId={selectedCardId}
+        boards={allBoards}
+        boardCards={filteredCards}
+        bots={bots}
+        projects={projects}
+        members={members}
+        onBack={() => navigateBoard(effectiveBoardId)}
+        onSelectCard={(nextCardId) => navigateBoard(effectiveBoardId, nextCardId)}
+        onSelectBoard={(nextBoardId) => navigateBoard(nextBoardId)}
+        onOpenConversation={onOpenConversation}
+        onBoardChanged={() => void refreshAll()}
+      />
+    )
+  }
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col" aria-label={t('Board')}>
-      <div className="flex items-center justify-between gap-3 py-3 pl-4 pr-[var(--dock-toggle-pad)]">
-        <p className="text-xs text-tertiary" role="status">
-          {board.isPending && t('Loading cards…')}
-          {!board.isPending && !board.isError && !bots.length && t('Create a Bot to assign work.')}
-        </p>
-        <Button
-          size="sm"
-          disabled={!bots.length || busy}
-          onClick={() => {
-            setError('')
-            setDialog({ createId: crypto.randomUUID() })
-          }}
-        >
-          {t('New card')}
-        </Button>
-      </div>
-      {board.isError && (
-        <div className="flex items-center gap-2 px-4 text-sm" role="alert">
-          {t('Could not load the board.')}
-          <Button size="sm" variant="secondary" onClick={() => void board.refetch()}>
+    <div
+      className="flex min-h-0 flex-1 flex-col bg-transparent text-primary"
+      aria-label={t('Board')}
+    >
+      {/* Top Bar — matches Ngertiin's 44px .sheet-titlebar-row rhythm */}
+      <header className="sheet-titlebar-row titlebar-drag flex shrink-0 items-center justify-between gap-3 pl-3 pr-3">
+        <div className="titlebar-no-drag flex min-w-0 items-center gap-1">
+          {activeBoard ? (
+            <BoardSwitcherMenu
+              activeBoard={activeBoard}
+              boards={allBoards}
+              onSelect={(boardId) => navigateBoard(boardId)}
+              onCreate={() => setCreateBoardOpen(true)}
+              onSettings={() => setSettingsOpen(true)}
+            />
+          ) : (
+            <span className="px-1.5 text-[13px] font-medium text-secondary" role="status">
+              {boardsList.isPending ? t('Loading boards…') : t('Board')}
+            </span>
+          )}
+        </div>
+
+        {/* Right: Ticket count, Search, Filter */}
+        <div className="titlebar-no-drag flex items-center gap-1.5">
+          <span className="hidden pr-1 text-[12px] text-tertiary tabular-nums sm:inline">
+            {filteredCards.length} {filteredCards.length === 1 ? t('ticket') : t('tickets')}
+          </span>
+
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-tertiary" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('Search')}
+              className="h-7 w-40 rounded-md border border-line-control/75 bg-surface-sunken/80 pl-8 pr-2.5 text-[12.5px] text-primary outline-none transition-colors placeholder:text-tertiary focus:border-line-focus sm:w-44"
+            />
+          </div>
+
+          <BoardFilterMenu
+            filters={filters}
+            projects={projects}
+            bots={bots}
+            onChange={setFilters}
+          />
+        </div>
+      </header>
+
+      {(boardsList.isError || boardDetail.isError) && (
+        <div className="flex items-center gap-2 px-4 py-3 text-sm text-secondary" role="alert">
+          <span>
+            {t('Could not load the board.')}
+            {(() => {
+              const cause = boardsList.error ?? boardDetail.error
+
+              return cause instanceof Error && cause.message ? ` (${cause.message})` : ''
+            })()}
+          </span>
+          <Button size="sm" variant="secondary" onClick={() => void refreshAll()}>
             {t('Retry')}
           </Button>
         </div>
       )}
-      {error && !dialog && (
-        <p role="alert" className="px-4 pb-3 text-sm text-error">
-          {error}
-        </p>
-      )}
-      {board.data && (
-        <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
-          <div className="grid min-w-[1210px] grid-cols-6 items-start gap-3">
-            {columns.map(([state, label]) => (
-              <section
-                key={state}
-                aria-label={label}
-                className="min-w-0 rounded-lg border border-line-control bg-surface-raised p-2.5"
-              >
-                <h2 className="px-1 pb-2 text-xs font-semibold text-secondary">{label}</h2>
-                <div className="grid gap-2">
-                  {cards
-                    .filter((card) => card.state === state)
-                    .map((card) => (
-                      <article
-                        key={card.id}
-                        aria-label={card.title}
-                        className="grid gap-2 rounded-md border border-line-control bg-surface-sheet p-2.5 text-xs text-secondary"
-                      >
-                        <h3 className="break-words text-sm font-semibold text-main">
-                          {card.title}
-                        </h3>
-                        <p className="break-words">{card.assignee_name}</p>
-                        {card.reviewer_name && (
-                          <p className="break-words">
-                            {card.review_decision?.decision === 'approve' && state === 'done'
-                              ? t('Approved by {name}', { name: card.reviewer_name })
-                              : t('Reviewer: {name}', { name: card.reviewer_name })}
-                          </p>
-                        )}
-                        {state === 'waiting' && card.dependency_ids.length > 0 && (
-                          <p>
-                            {card.dependency_ids
-                              .map(
-                                (id) =>
-                                  cards.find((item) => item.id === id)?.title ??
-                                  t('Unavailable card'),
-                              )
-                              .join(', ')}
-                          </p>
-                        )}
-                        {(state === 'running' || state === 'review') && (
-                          <p>
-                            {card.run_status === 'cancel_requested'
-                              ? t('Stopping…')
-                              : card.claimed_at
-                                ? t('Claimed')
-                                : t('Awaiting claim')}
-                          </p>
-                        )}
-                        {card.required_artifact_name && state !== 'done' && (
-                          <p className="break-all">{card.required_artifact_name}</p>
-                        )}
-                        {card.blocker && <p className="break-words text-main">{card.blocker}</p>}
-                        {card.review_feedback && (
-                          <p className="break-words">{card.review_feedback}</p>
-                        )}
-                        {state === 'done' && (
-                          <p className="break-words">{card.submission?.summary}</p>
-                        )}
-                        {card.artifacts.map((file) => (
-                          <button
-                            key={file.fileId}
-                            type="button"
-                            className="break-all text-left text-main underline"
-                            onClick={() => void download(file)}
+
+      {/* Kanban Canvas */}
+      {activeBoard && data && (
+        <MotionConfig
+          reducedMotion="user"
+          transition={{ type: 'spring', stiffness: 520, damping: 42, mass: 0.7 }}
+        >
+          <main
+            ref={bindScroller}
+            className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-4 pb-4 pt-2"
+          >
+            <div className="flex h-full items-start gap-3">
+              {previewColumns(columns, preview).map((col) => {
+                if (preview?.kind === 'column' && preview.id === col.id) {
+                  return (
+                    <motion.div
+                      layout="position"
+                      key={col.id}
+                      ref={bindColumn(col.id)}
+                      style={{ width: preview.width, height: preview.height }}
+                      className="shrink-0 rounded-xl border-2 border-dashed border-line-control bg-surface-sunken/40"
+                    />
+                  )
+                }
+                const colCards = filteredCards.filter(
+                  (c) =>
+                    c.column_id === col.id && !(preview?.kind === 'card' && c.id === preview.id),
+                )
+                const cardPlaceholder =
+                  preview?.kind === 'card' && preview.columnId === col.id ? preview : null
+                const placeholderAt = cardPlaceholder
+                  ? cardPlaceholder.beforeId
+                    ? colCards.findIndex((c) => c.id === cardPlaceholder.beforeId)
+                    : colCards.length
+                  : -1
+                const isDropTarget = cardPlaceholder !== null
+
+                return (
+                  <motion.section
+                    layout="position"
+                    key={col.id}
+                    ref={bindColumn(col.id)}
+                    aria-label={col.name}
+                    className={`flex max-h-full w-[316px] shrink-0 flex-col rounded-xl border transition-colors ${
+                      isDropTarget
+                        ? 'border-line-focus/60 bg-surface-sheet'
+                        : 'border-line-control/55 bg-surface-sunken'
+                    }`}
+                  >
+                    {/* Column Header — drag to reorder */}
+                    <div
+                      onPointerDown={
+                        editingColId === col.id ? undefined : startDrag('column', col.id)
+                      }
+                      className="group relative flex cursor-grab select-none items-center justify-between gap-2 px-3 py-2.5 active:cursor-grabbing"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <CategoryIcon category={col.category} />
+                        {editingColId === col.id ? (
+                          <input
+                            autoFocus
+                            value={editingColName}
+                            maxLength={60}
+                            onChange={(e) => setEditingColName(e.target.value)}
+                            onBlur={() => {
+                              const trimmed = editingColName.trim()
+
+                              setEditingColId(null)
+                              if (trimmed && trimmed !== col.name) {
+                                void mutate(
+                                  `/agent/boards/${activeBoard.id}/columns/${col.id}`,
+                                  'PATCH',
+                                  { expected_revision: col.revision, name: trimmed },
+                                )
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                              if (e.key === 'Escape') setEditingColId(null)
+                            }}
+                            className="w-32 rounded bg-surface-raised px-1.5 py-0.5 text-[13px] font-semibold text-primary outline-none ring-1 ring-line-focus"
+                          />
+                        ) : (
+                          <span
+                            onDoubleClick={() => {
+                              setEditingColId(col.id)
+                              setEditingColName(col.name)
+                            }}
+                            className="truncate text-[13px] font-semibold text-primary"
+                            title={t('Double-click to rename · Drag to reorder')}
                           >
-                            {file.name}
-                          </button>
-                        ))}
-                        <div className="flex flex-wrap gap-1">
-                          {(state === 'ready' ||
-                            (state === 'waiting' && !card.start_requested)) && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={busy}
-                              onClick={() => change(card, 'start')}
-                            >
-                              {state === 'waiting' ? t('Start when ready') : t('Start')}
-                            </Button>
-                          )}
-                          {card.start_requested && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={busy || card.run_status === 'cancel_requested'}
-                              onClick={() => change(card, 'stop')}
-                            >
-                              {t('Stop')}
-                            </Button>
-                          )}
-                          {state === 'blocked' && card.run_status !== 'unknown' && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={busy}
-                              onClick={() => {
-                                setError('')
-                                setDialog(card)
-                              }}
-                            >
-                              {t('Resume')}
-                            </Button>
-                          )}
-                          {card.work_session_id && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() =>
-                                card.work_session_id && onOpenConversation(card.work_session_id)
-                              }
-                            >
-                              {t('Task')}
-                            </Button>
-                          )}
-                          {card.review_session_id && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() =>
-                                card.review_session_id && onOpenConversation(card.review_session_id)
-                              }
-                            >
-                              {t('Review')}
-                            </Button>
-                          )}
-                        </div>
-                      </article>
-                    ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        </div>
-      )}
-      <Dialog.Root
-        open={!!dialog}
-        onOpenChange={(open) => {
-          if (!open && !busy) setDialog(null)
-        }}
-      >
-        <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-[1000] bg-black/40" />
-          <Dialog.Popup className="fixed left-1/2 top-1/2 z-[1001] max-h-[calc(100vh-32px)] w-[460px] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-xl border border-line-control bg-surface-sheet p-5 text-main shadow-2xl">
-            <Dialog.Title className="mb-3 text-sm font-semibold">
-              {creating ? t('New card') : t('Resume card')}
-            </Dialog.Title>
-            <form className="grid gap-3 text-xs" onSubmit={submit}>
-              {creating ? (
-                <>
-                  <label className="grid gap-1">
-                    {t('Title')}
-                    <input
-                      name="title"
-                      className={inputClass}
-                      required
-                      maxLength={120}
-                      disabled={busy}
-                    />
-                  </label>
-                  <label className="grid gap-1">
-                    {t('Assignee')}
-                    <select name="assignee" className={inputClass} required disabled={busy}>
-                      <option value="">{t('Choose a Bot')}</option>
-                      {bots.map(({ id, name }) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="grid gap-1">
-                    {t('Instructions')}
-                    <textarea
-                      name="instruction"
-                      className={inputClass}
-                      required
-                      rows={3}
-                      maxLength={12000}
-                      disabled={busy}
-                    />
-                  </label>
-                  <label className="grid gap-1">
-                    {t('Reviewer (optional)')}
-                    <select name="reviewer" className={inputClass} disabled={busy}>
-                      <option value="">{t('None')}</option>
-                      {bots.map(({ id, name }) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="grid gap-1">
-                    {t('Required filename (optional)')}
-                    <input name="artifact" className={inputClass} maxLength={180} disabled={busy} />
-                  </label>
-                  {cards.length > 0 && (
-                    <details>
-                      <summary className="cursor-pointer">{t('Prerequisites (optional)')}</summary>
-                      <div className="mt-2 grid max-h-32 gap-1 overflow-auto">
-                        {cards.map((card) => (
-                          <label key={card.id} className="flex items-center gap-2">
-                            <input
-                              type="checkbox"
-                              name="dependency"
-                              value={card.id}
-                              disabled={busy}
-                            />
-                            {card.title}
-                          </label>
-                        ))}
+                            {col.name}
+                          </span>
+                        )}
+                        <span className="text-[12px] font-medium text-tertiary tabular-nums">
+                          {colCards.length}
+                        </span>
+                        {col.auto_start && (
+                          <span
+                            title={t('Auto-start Bot when an assigned ticket enters this column')}
+                            className="inline-flex items-center text-status-warning"
+                          >
+                            <Zap className="h-3 w-3" />
+                          </span>
+                        )}
                       </div>
-                    </details>
-                  )}
-                </>
-              ) : (
-                <>
-                  {dialog && 'id' in dialog && (
-                    <Dialog.Description className="text-secondary">
-                      {dialog.blocker}
-                    </Dialog.Description>
-                  )}
-                  <label className="grid gap-1">
-                    {t('Additional information (optional)')}
-                    <textarea
-                      name="information"
-                      className={inputClass}
-                      rows={3}
-                      maxLength={8000}
+
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuickAddColId(col.id)
+                            setQuickAddTitle('')
+                            setQuickAddAssignee('')
+                            setQuickAddProject(activeBoard.default_project_id ?? '')
+                          }}
+                          className="rounded p-1 text-tertiary opacity-0 transition-opacity hover:bg-state-hover hover:text-primary focus-visible:opacity-100 group-hover:opacity-100"
+                          title={t('New ticket in {name}', { name: col.name })}
+                          aria-label={t('New ticket in {name}', { name: col.name })}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                        <ColumnMenu
+                          column={col}
+                          canDelete={columns.length > 1}
+                          disabled={busy}
+                          onRename={() => {
+                            setEditingColId(col.id)
+                            setEditingColName(col.name)
+                          }}
+                          onAutoStart={(next) =>
+                            void mutate(
+                              `/agent/boards/${activeBoard.id}/columns/${col.id}`,
+                              'PATCH',
+                              {
+                                expected_revision: col.revision,
+                                auto_start: next,
+                              },
+                            )
+                          }
+                          onCategory={(category) =>
+                            void mutate(
+                              `/agent/boards/${activeBoard.id}/columns/${col.id}`,
+                              'PATCH',
+                              {
+                                expected_revision: col.revision,
+                                category,
+                              },
+                            )
+                          }
+                          onDelete={() => {
+                            if (allCards.some((c) => c.column_id === col.id)) setDeletingCol(col)
+                            else
+                              void mutate(
+                                `/agent/boards/${activeBoard.id}/columns/${col.id}`,
+                                'DELETE',
+                                {},
+                              )
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Cards List */}
+                    <div
+                      ref={bindList(col.id)}
+                      className="min-h-[56px] flex-1 space-y-2 overflow-y-auto px-2 pb-2.5"
+                    >
+                      {[...colCards, null].map((card, i) => (
+                        <BoardSlot
+                          key={card?.id ?? 'end'}
+                          placeholderHeight={
+                            i === placeholderAt ? cardPlaceholder?.height : undefined
+                          }
+                        >
+                          {card && (
+                            <motion.div
+                              layout="position"
+                              ref={bindCard(card.id)}
+                              onPointerDown={startDrag('card', card.id)}
+                              onContextMenu={(e) => {
+                                e.preventDefault()
+                                setCardMenuAt({ id: card.id, x: e.clientX, y: e.clientY })
+                              }}
+                              onClick={() => {
+                                if (!shouldSuppressClick()) navigateBoard(activeBoard.id, card.id)
+                              }}
+                              aria-label={card.title}
+                              role="link"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                // Enter on a picker inside the card belongs to that picker.
+                                if (e.key === 'Enter' && e.target === e.currentTarget)
+                                  navigateBoard(activeBoard.id, card.id)
+                              }}
+                              className="select-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
+                            >
+                              <TicketCard
+                                card={card}
+                                category={col.category}
+                                project={projects.find((p) => p.id === card.project_id) ?? null}
+                                menu={cardMenu(card)}
+                              />
+                            </motion.div>
+                          )}
+                        </BoardSlot>
+                      ))}
+
+                      {/* Inline Quick-Add Card */}
+                      {quickAddColId === col.id && (
+                        <div className="rounded-xl border border-line-focus bg-surface-raised p-3 shadow-lg">
+                          <input
+                            autoFocus
+                            maxLength={120}
+                            value={quickAddTitle}
+                            disabled={busy}
+                            onChange={(e) => setQuickAddTitle(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && quickAddTitle.trim()) {
+                                createQuickCard(col.id)
+                              }
+                              if (e.key === 'Escape') setQuickAddColId(null)
+                            }}
+                            placeholder={t('Ticket title…')}
+                            className="w-full bg-transparent text-[13px] font-medium text-primary outline-none focus-visible:shadow-none placeholder:text-tertiary"
+                          />
+                          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                            <AppSelect
+                              size="sm"
+                              ariaLabel={t('Assignee')}
+                              value={quickAddAssignee}
+                              disabled={busy}
+                              onValueChange={setQuickAddAssignee}
+                              triggerClassName="w-full text-[12px]"
+                              options={[
+                                { value: '', label: t('Unassigned') },
+                                ...bots.map((b) => ({ value: b.id, label: b.name })),
+                              ]}
+                            />
+                            <AppSelect
+                              size="sm"
+                              ariaLabel={t('Project')}
+                              value={quickAddProject}
+                              disabled={busy}
+                              onValueChange={setQuickAddProject}
+                              triggerClassName="w-full text-[12px]"
+                              options={[
+                                { value: '', label: t('No project') },
+                                ...projects.map((p) => ({ value: p.id, label: p.name })),
+                              ]}
+                            />
+                          </div>
+                          <div className="mt-2.5 flex items-center justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setQuickAddColId(null)}
+                            >
+                              {t('Cancel')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              disabled={busy || !quickAddTitle.trim()}
+                              onClick={() => createQuickCard(col.id)}
+                            >
+                              {t('Create')}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </motion.section>
+                )
+              })}
+
+              {/* + Add Column */}
+              <div className="w-[276px] shrink-0">
+                {addingColumn ? (
+                  <div className="space-y-2.5 rounded-xl border border-line-control bg-surface-raised p-3">
+                    <input
+                      autoFocus
+                      maxLength={60}
+                      value={newColName}
                       disabled={busy}
+                      onChange={(e) => setNewColName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newColName.trim()) {
+                          addColumn()
+                        }
+                        if (e.key === 'Escape') setAddingColumn(false)
+                      }}
+                      placeholder={t('Column name')}
+                      className="w-full rounded-lg border border-line-control bg-surface-sheet px-2.5 py-1.5 text-[12.5px] text-primary outline-none placeholder:text-tertiary focus:border-line-focus"
                     />
-                  </label>
-                </>
-              )}
-              {error && (
-                <p role="alert" className="text-error">
-                  {error}
-                </p>
-              )}
-              <div className="flex justify-end gap-2">
-                <Dialog.Close render={<Button size="sm" variant="ghost" disabled={busy} />}>
-                  {t('Cancel')}
-                </Dialog.Close>
-                <Button size="sm" type="submit" disabled={busy}>
-                  {creating ? t('Create card') : t('Resume card')}
-                </Button>
+                    <AppSelect
+                      size="sm"
+                      ariaLabel={t('Status type')}
+                      value={newColCategory}
+                      disabled={busy}
+                      onValueChange={(value) => setNewColCategory(value as ColumnCategory)}
+                      triggerClassName="w-full text-[12.5px]"
+                      options={CATEGORY_OPTIONS.map((opt) => ({
+                        value: opt.value,
+                        label: t(opt.label),
+                      }))}
+                    />
+                    <div className="flex items-center justify-between pt-0.5 text-[12px] text-secondary">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Zap className="h-3.5 w-3.5 text-status-warning" />
+                        {t('Auto-start Bot')}
+                      </span>
+                      <Switch
+                        checked={newColAutoStart}
+                        disabled={busy}
+                        label={t('Auto-start Bot')}
+                        onChange={setNewColAutoStart}
+                      />
+                    </div>
+                    <div className="flex justify-end gap-1.5 pt-1">
+                      <Button size="sm" variant="ghost" onClick={() => setAddingColumn(false)}>
+                        {t('Cancel')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={busy || !newColName.trim()}
+                        onClick={() => addColumn()}
+                      >
+                        {t('Add column')}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAddingColumn(true)}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line-control bg-surface-sunken/60 py-3 text-[12.5px] font-medium text-secondary transition-colors hover:border-line-focus/60 hover:bg-surface-sheet hover:text-primary"
+                  >
+                    <Plus className="h-4 w-4" />
+                    {t('Add column')}
+                  </button>
+                )}
               </div>
-            </form>
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+            </div>
+          </main>
+        </MotionConfig>
+      )}
+
+      {/* Drag overlay: an opaque copy that follows the pointer */}
+      {preview && (
+        <motion.div
+          style={{ x: overlay.x, y: overlay.y, width: preview.width }}
+          className="pointer-events-none fixed left-0 top-0 z-[1000]"
+        >
+          {preview.kind === 'card'
+            ? (() => {
+                const card = allCards.find((c) => c.id === preview.id)
+
+                return card ? (
+                  <TicketCard
+                    card={card}
+                    category={columns.find((c) => c.id === card.column_id)?.category ?? 'unstarted'}
+                    project={projects.find((p) => p.id === card.project_id) ?? null}
+                    lifted
+                  />
+                ) : null
+              })()
+            : (() => {
+                const col = columns.find((c) => c.id === preview.id)
+
+                if (!col) return null
+                const colCards = filteredCards.filter((c) => c.column_id === col.id)
+
+                return (
+                  <div
+                    style={{ maxHeight: preview.height }}
+                    className="flex rotate-[1deg] flex-col overflow-hidden rounded-xl border border-line-control bg-surface-sunken shadow-[0_24px_60px_-16px_rgba(0,0,0,0.5)]"
+                  >
+                    <div className="flex items-center gap-2 px-3 py-2.5">
+                      <CategoryIcon category={col.category} />
+                      <span className="truncate text-[13px] font-semibold text-primary">
+                        {col.name}
+                      </span>
+                      <span className="text-[12px] font-medium text-tertiary tabular-nums">
+                        {colCards.length}
+                      </span>
+                    </div>
+                    <div className="space-y-2 px-2 pb-2.5">
+                      {colCards.map((card) => (
+                        <TicketCard
+                          key={card.id}
+                          card={card}
+                          category={col.category}
+                          project={projects.find((p) => p.id === card.project_id) ?? null}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )
+              })()}
+        </motion.div>
+      )}
+
+      {/* Dialogs */}
+      <CreateBoardDialog
+        open={createBoardOpen}
+        busy={busy}
+        projects={projects}
+        onClose={() => setCreateBoardOpen(false)}
+        onSubmit={(payload) =>
+          void mutate('/agent/boards', 'POST', payload, (res) => {
+            setCreateBoardOpen(false)
+            const created = (res as { board?: { id: string } })?.board
+
+            if (created?.id) navigateBoard(created.id)
+          })
+        }
+      />
+
+      <BoardSettingsDialog
+        key={activeBoard?.id}
+        board={settingsOpen ? (activeBoard ?? null) : null}
+        busy={busy}
+        projects={projects}
+        onClose={() => setSettingsOpen(false)}
+        onSubmit={(payload) => {
+          if (!activeBoard) return
+          void mutate(`/agent/boards/${activeBoard.id}`, 'PATCH', payload, () =>
+            setSettingsOpen(false),
+          )
+        }}
+      />
+
+      <DeleteColumnDialog
+        column={deletingCol}
+        otherColumns={columns.filter((c) => c.id !== deletingCol?.id)}
+        busy={busy}
+        onClose={() => setDeletingCol(null)}
+        onConfirm={(targetColumnId) => {
+          if (!activeBoard || !deletingCol) return
+          void mutate(
+            `/agent/boards/${activeBoard.id}/columns/${deletingCol.id}`,
+            'DELETE',
+            { target_column_id: targetColumnId },
+            () => setDeletingCol(null),
+          )
+        }}
+      />
+
+      <ResumeCardDialog
+        card={resumingCard}
+        busy={busy}
+        onClose={() => setResumingCard(null)}
+        onSubmit={(information) => {
+          if (!activeBoard || !resumingCard) return
+          void mutate(
+            `/agent/boards/${activeBoard.id}/cards/${resumingCard.id}/resume`,
+            'POST',
+            { expected_revision: resumingCard.revision, information },
+            () => setResumingCard(null),
+          )
+        }}
+      />
+      {cardMenuAt &&
+        (() => {
+          const card = allCards.find((c) => c.id === cardMenuAt.id)
+
+          return card ? (
+            <CardContextMenu
+              card={card}
+              x={cardMenuAt.x}
+              y={cardMenuAt.y}
+              onClose={() => setCardMenuAt(null)}
+              {...cardMenu(card)}
+            />
+          ) : null
+        })()}
+
+      <ConfirmDialog
+        open={deletingCard !== null}
+        destructive
+        title={t('Delete {key}?', { key: deletingCard?.key ?? '' })}
+        description={t(
+          'The ticket and its comments are removed for everyone. This cannot be undone.',
+        )}
+        confirmLabel={t('Delete ticket')}
+        onClose={() => setDeletingCard(null)}
+        onConfirm={() =>
+          deletingCard
+            ? mutate(
+                `/agent/boards/${effectiveBoardId}/cards/${deletingCard.id}`,
+                'DELETE',
+                undefined,
+                () => setDeletingCard(null),
+              )
+            : undefined
+        }
+      />
     </div>
+  )
+}
+
+/** A list slot that opens a gap where a dragged card would land. */
+function BoardSlot({
+  placeholderHeight,
+  children,
+}: {
+  placeholderHeight?: number
+  children: ReactNode
+}) {
+  return (
+    <>
+      {placeholderHeight !== undefined && (
+        <motion.div
+          layout="position"
+          style={{ height: placeholderHeight }}
+          className="rounded-xl border-2 border-dashed border-line-control/80 bg-surface-raised/40"
+        />
+      )}
+      {children}
+    </>
   )
 }

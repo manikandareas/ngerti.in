@@ -778,7 +778,7 @@ export function BoardView({
         className={
           showingDetail
             ? 'hidden'
-            : 'flex min-h-0 flex-1 flex-col bg-transparent text-primary'
+            : 'relative flex min-h-0 flex-1 flex-col bg-transparent text-primary'
         }
         aria-label={t('Board')}
         aria-hidden={showingDetail || undefined}
@@ -842,11 +842,8 @@ export function BoardView({
             )}
           </div>
 
-          {/* Right: Ticket count, Search, Filter */}
+          {/* Right: Search, Filter */}
           <div className="titlebar-no-drag flex min-w-0 shrink-0 items-center gap-1.5">
-            <span className="hidden pr-1 text-[12px] text-tertiary tabular-nums @lg:inline">
-              {filteredCards.length} {filteredCards.length === 1 ? t('ticket') : t('tickets')}
-            </span>
 
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-tertiary" />
@@ -1212,6 +1209,15 @@ export function BoardView({
               </div>
             </main>
           </MotionConfig>
+        )}
+
+        {activeBoard && data && (
+          <span
+            className="pointer-events-none absolute bottom-2 right-4 text-[12px] text-tertiary tabular-nums"
+            role="status"
+          >
+            {filteredCards.length} {filteredCards.length === 1 ? t('ticket') : t('tickets')}
+          </span>
         )}
 
         {dragOverlay}

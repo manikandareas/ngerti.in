@@ -4,6 +4,7 @@ import { KeyRound, Pause, Pencil, Play, Share2, Trash2 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
 import {
+  providerBackingLabel,
   providerBadgeLabel,
   providerShareSummary,
   providerStatusMeta,
@@ -39,6 +40,7 @@ function ProviderRow({
   const status = providerStatusMeta(connection.status)
   const canBrowserSignIn =
     connection.billingMode === 'subscription' &&
+    connection.backing !== 'local_device' &&
     ['codex', 'claude-code', 'opencode', 'pi'].includes(connection.provider)
 
   return (
@@ -60,6 +62,10 @@ function ProviderRow({
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-tertiary">
           <span>{providerShareSummary(connection)}</span>
+          <span>{providerBackingLabel(connection.backing)}</span>
+          {connection.backing === 'local_device' ? (
+            <span>{t('Managed on your Mac (Full Local Runtime)')}</span>
+          ) : null}
           {connection.slotRef?.planLabel ? (
             <span>{t('Plan: {plan}', { plan: connection.slotRef.planLabel })}</span>
           ) : null}

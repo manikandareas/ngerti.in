@@ -20,6 +20,7 @@ import type {
   ProviderConnectionLoginStatus,
   UpdateProviderConnectionAccessInput,
   UpdateProviderConnectionInput,
+  UserSandboxView,
 } from '../types/provider-connections.ts'
 import type { AtlasClustersResponse, AwsAccount, GcpProject } from '../types/provider-accounts.ts'
 import type {
@@ -110,6 +111,9 @@ export type WindowTeamApi = {
     connectionId: string,
     attemptId: string,
   ): Promise<void>
+  atlasGetUserSandbox(teamId: string): Promise<UserSandboxView>
+  atlasWakeUserSandbox(teamId: string): Promise<UserSandboxView>
+  atlasPauseUserSandbox(teamId: string): Promise<UserSandboxView>
   atlasListRuntimeQuotas(teamId: string): Promise<RuntimeQuota[]>
   atlasGetRuntimeQuotaHistory(
     teamId: string,

@@ -108,6 +108,14 @@ export type RuntimeInstance = {
   connection?: 'paired' | 'password'
   /** Set for `local`: one of the signed-in user's own computers. */
   local?: LocalRuntimeSummary
+  /** Set for `vps_user_sandbox`: strictly private to `ownerUserId`. */
+  sandbox?: {
+    sandboxId: string
+    status: 'provisioning' | 'running' | 'paused' | 'stopping' | 'deprovisioned'
+    ownerUserId: string
+    containerName: string
+    lastActiveAt?: string
+  }
   deletion?: { state: 'deleting'; error?: string }
   /** This computer's agent, known locally before the team catalog lists it. */
   starting?: boolean

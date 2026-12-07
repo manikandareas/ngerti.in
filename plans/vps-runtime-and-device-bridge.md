@@ -209,17 +209,17 @@ Goal: Make the macOS Desktop App lightweight by default, introduce an explicit *
 Goal: Deliver true multi-user execution privacy on a shared VPS so individual org members can run **Personal Subscription** and **Personal API-Key** providers 24/7 on the VPS without cross-user data or credential exposure.
 
 ### P3.1 — Per-User VPS Sandbox Orchestrator
-- [ ] Add a lightweight container orchestrator service/module for VPS deployments (Docker Engine API over scoped socket proxy, never exposed to runtime containers):
+- [x] Add a lightweight container orchestrator service/module for VPS deployments (Docker Engine API over scoped socket proxy, never exposed to runtime containers):
   - Provisions one isolated non-root container + dedicated persistent volume per `(teamId, userId)` on first use (`ngertiin-sandbox-<hash>`).
   - Enforces strict isolation: separate Linux namespaces, dropped capabilities (`--cap-drop=ALL`), read-only rootfs where feasible, no access to `data` network (Mongo/Redis) or other users' volumes, per-user CPU/RAM/disk quotas.
   - Supports **idle auto-pause** (stop container after configurable inactivity, preserving volume) and **automatic wake on demand** when a Task or Routine targets that user's sandbox.
 
 ### P3.2 — Personal Providers (BYOK) on VPS & Zero-Trust Local Parity
-- [ ] Enable `scope: 'personal'` Provider Connections backed by:
+- [x] Enable `scope: 'personal'` Provider Connections backed by:
   - **`vps_user_sandbox` (Personal Subscription):** User authenticates Codex / Claude Code / OpenCode / Pi via browser device-code/OAuth directly into their own isolated VPS container volume. Credentials are unreachable by other org members and by the shared Org VPS Runtime.
   - **`control_plane_proxy` (Personal API Key):** User saves personal API keys encrypted in the control plane; usable from their VPS sandbox (and Org runtime if permitted) via the Scoped Credential Proxy with strict `actorId === ownerId` enforcement.
   - **`local_device` (Zero-Trust Personal):** User enables `full_local_runtime` on their Mac if they do not want personal credentials stored on or routed through the org's VPS at all.
-- [ ] Enforce explicit connection identity across Tasks, Projects, and Routines:
+- [x] Enforce explicit connection identity across Tasks, Projects, and Routines:
   - Always display provider ownership badge (`Org Shared` vs `Personal`).
   - Never silently switch from an exhausted Org Provider to a user's Personal Provider (or vice versa).
   - Removing a user from an organization immediately revokes their Org Provider grants, halts their per-user sandbox, and queues volume retention/cleanup per org policy.

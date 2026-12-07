@@ -1,6 +1,7 @@
 import { t } from '../i18n/index.ts'
 
 import type {
+  ProviderBacking,
   ProviderBillingMode,
   ProviderConnection,
   ProviderConnectionKind,
@@ -85,6 +86,19 @@ export function providerSourceLabel(scope: ProviderConnectionScope): string {
 
 export function providerBillingLabel(mode: ProviderBillingMode): string {
   return mode === 'subscription' ? t('Subscription') : t('API Key')
+}
+
+export function providerBackingLabel(backing: ProviderBacking): string {
+  switch (backing) {
+    case 'vps_org_slot':
+      return t('Org VPS Slot')
+    case 'vps_user_sandbox':
+      return t('My VPS Sandbox')
+    case 'control_plane_proxy':
+      return t('Encrypted Proxy')
+    case 'local_device':
+      return t('Local Mac Only')
+  }
 }
 
 /**

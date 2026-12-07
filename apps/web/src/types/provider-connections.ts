@@ -123,3 +123,33 @@ export type UpdateProviderConnectionAccessInput = {
   userIds: string[]
   managerIds?: string[]
 }
+
+export type UserSandboxStatus =
+  | 'provisioning'
+  | 'running'
+  | 'paused'
+  | 'stopping'
+  | 'deprovisioned'
+
+export type UserSandboxQuotas = {
+  cpus: number
+  memoryMb: number
+  pidsLimit: number
+  diskMb: number
+}
+
+export type UserSandboxView = {
+  enabled: boolean
+  sandbox: {
+    sandboxId: string
+    teamId: string
+    userId: string
+    containerName: string
+    status: UserSandboxStatus
+    quotas: UserSandboxQuotas
+    lastActiveAt: string
+    pausedAt?: string
+    createdAt: string
+    updatedAt: string
+  } | null
+}

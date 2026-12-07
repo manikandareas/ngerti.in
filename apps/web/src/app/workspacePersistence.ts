@@ -173,7 +173,7 @@ type LegacyNavigationSnapshot = NavigationSnapshot & {
 // Dashboards was called Cost Management, with its open dashboard in `costDashboard`;
 // the Linear page was an issue-only `team.linear-issue` page carrying `linearIssue`.
 export function withRenamedPage(snapshot: LegacyNavigationSnapshot): NavigationSnapshot {
-  if (snapshot.scope && (snapshot.scope.kind !== 'team' || /^(?:team\.(?:home|terminal|architecture|designs|monitoring|dashboards|cost-management|repository|linear|linear-issue)|observability\.)/.test(snapshot.active))) {
+  if (snapshot.scope && (snapshot.scope.kind !== 'team' || /^(?:team\.(?:terminal|architecture|designs|monitoring|dashboards|cost-management|repository|linear|linear-issue)|observability\.)/.test(snapshot.active))) {
     return {
       ...snapshot,
       scope: { kind: 'team', teamId: snapshot.scope.teamId },

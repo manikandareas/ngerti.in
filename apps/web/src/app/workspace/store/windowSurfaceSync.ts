@@ -1,3 +1,5 @@
+import { emptyNavigation } from '../../../lib/appRoutes.ts'
+
 import {
   createWorkspaceState,
   selectCurrentBucket,
@@ -68,6 +70,34 @@ export function applyPaneSurface(store: WorkspaceStore, saved: PaneSurface) {
   if (saved.dockOpen && selectCurrentBucket(store.getState()).tabs.length > 0) {
     store.actions.setDockOpen(true)
   }
+}
+
+/**
+ * A launch lands on Home once the teams are known, unless something (a deep
+ * link, a click) already opened a chat or a page. Returns a stop for unmount.
+ */
+export function openHomeOnLaunch(store: WorkspaceStore): () => void {
+  const settle = () => {
+    const state = store.getState()
+    const teamId = state.teamScope?.teamId
+
+    if (!state.teamsKnown || !teamId) return false
+    if (state.sessionId === null && !state.mainPageOpen) {
+      store.actions.openMainPage(teamId, (tab) => ({
+        ...tab,
+        ...emptyNavigation({ kind: 'team', teamId }, 'team.home'),
+      }))
+    }
+
+    return true
+  }
+
+  if (settle()) return () => {}
+  const stop = store.subscribe(() => {
+    if (settle()) stop()
+  })
+
+  return stop
 }
 
 /** The saved window, its first pane renamed to the pane that is already mounted. */

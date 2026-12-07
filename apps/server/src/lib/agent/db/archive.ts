@@ -74,11 +74,17 @@ async function botUnit(conversation: Archivable, archiving = false): Promise<Arc
   ])
 
   if (!bot) return alone
-  // Removing a redundant chat must not archive the agent still used elsewhere.
+  // A redundant direct or shared Bot chat is not the same as a group membership.
   if (
     archiving &&
     chatOf &&
-    chats.some((chat) => chat.sessionId !== conversation.sessionId && !chat.archivedAt)
+    chats.some(
+      (chat) =>
+        !chat.group &&
+        chat.agentSessionIds?.length === 1 &&
+        chat.sessionId !== conversation.sessionId &&
+        !chat.archivedAt,
+    )
   )
     return alone
 

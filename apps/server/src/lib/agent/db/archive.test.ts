@@ -195,6 +195,7 @@ describe('a Bot is archived and restored as one thing with its chat', () => {
         userId: 'u',
         teamId: 't',
         kind: 'channel',
+        group: true,
         agentSessionIds: ['bot'],
         participantIds: ['u', 'v'],
       },
@@ -227,16 +228,14 @@ describe('a Bot is archived and restored as one thing with its chat', () => {
     expect(['group', 'two-agents'].map(archived)).toEqual([false, false])
   })
 
-  test('archiving its only chat archives the Bot', async () => {
-    conversations.docs = conversations.docs.filter(
-      (doc) => doc.sessionId !== 'group' && doc.sessionId !== 'two-agents',
-    )
+  test('archiving its only direct chat archives the Bot even when it belongs to groups', async () => {
     expect(await setConversationArchived('bot-chat', true)).toEqual({
       sessionIds: ['bot', 'bot-chat'],
       botSessionId: 'bot',
     })
 
     expect(['bot', 'bot-chat'].map(archived)).toEqual([true, true])
+    expect(['group', 'two-agents'].map(archived)).toEqual([false, false])
   })
 
   test('restoring either one restores both', async () => {

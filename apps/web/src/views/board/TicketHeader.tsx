@@ -46,6 +46,7 @@ export function TicketHeader({
   const prevCard = boardCards[cardIndex - 1]
   const nextCard = boardCards[cardIndex + 1]
   const otherBoards = boards.filter((b) => b.id !== board.id)
+  const running = card.run_status === 'running' || card.run_status === 'cancel_requested'
 
   return (
     <header className="sheet-titlebar-row titlebar-drag flex shrink-0 items-center justify-between gap-2 pl-3 pr-3">
@@ -119,7 +120,7 @@ export function TicketHeader({
             <MenuSeparator />
             <MenuItem
               destructive
-              disabled={busy}
+              disabled={busy || running}
               icon={<Trash2 className={ICON} />}
               onClick={onDelete}
             >

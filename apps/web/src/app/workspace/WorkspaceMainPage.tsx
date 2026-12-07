@@ -38,8 +38,11 @@ export function WorkspaceMainPage({
   const slots = useToolbarSlots()
   const tabs = useMemo(() => [tab], [tab])
   const setActiveFilter = useCallback(
-    (filter: string) => updateTab(tab.id, (cur) => ({ ...cur, filter }), { history: 'replace' }),
-    [tab.id, updateTab],
+    (filter: string) =>
+      updateTab(tab.id, (cur) => ({ ...cur, filter }), {
+        history: tab.active === 'team.board' ? 'record' : 'replace',
+      }),
+    [tab.active, tab.id, updateTab],
   )
   const onRefresh = useCallback(
     () => updateTab(tab.id, (cur) => ({ ...cur, refreshKey: cur.refreshKey + 1 })),

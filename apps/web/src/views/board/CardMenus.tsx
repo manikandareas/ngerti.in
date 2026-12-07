@@ -2,7 +2,6 @@ import {
   ChevronRight,
   CircleDot,
   Hash,
-  MoreHorizontal,
   PanelRightOpen,
   Play,
   RotateCcw,
@@ -13,7 +12,7 @@ import {
 } from 'lucide-react'
 import { useMemo } from 'react'
 
-import { Menu, MenuContent, MenuItem, MenuSubmenu, MenuTrigger } from '../../components/ui/menu'
+import { Menu, MenuContent, MenuItem, MenuSubmenu } from '../../components/ui/menu'
 import { MenuSeparator, MenuSubmenuTrigger } from '../../components/ui/menu-extras'
 import { t } from '../../i18n'
 
@@ -129,6 +128,8 @@ function CardActionItems({
 }: CardMenuContext & { card: BoardCardItem }) {
   const running = card.run_status === 'running' || card.run_status === 'cancel_requested'
   const status = useMemo(() => statusOptions(columns), [columns])
+  const priority = useMemo(() => priorityOptions(), [])
+  const botOpts = useMemo(() => botOptions(bots, t('Unassigned')), [bots])
 
   return (
     <>
@@ -149,15 +150,15 @@ function CardActionItems({
         icon={<Signal className={ICON} />}
         label={t('Priority')}
         value={card.priority}
-        options={priorityOptions()}
+        options={priority}
         disabled={busy}
-        onSelect={(priority) => actions.patch({ priority })}
+        onSelect={(nextPriority) => actions.patch({ priority: nextPriority })}
       />
       <OptionSubmenu
         icon={<UserRound className={ICON} />}
         label={t('Assignee')}
         value={card.assignee_agent_id ?? ''}
-        options={botOptions(bots, t('Unassigned'))}
+        options={botOpts}
         disabled={busy || running}
         onSelect={(id) => actions.patch({ assignee_agent_id: id || null })}
       />
@@ -180,27 +181,107 @@ function CardActionItems({
   )
 }
 
-/** The "…" button a card shows on hover. */
-export function CardHoverMenu(props: CardMenuContext & { card: BoardCardItem }) {
+const PINNED_DISMISS_REASONS = new Set([
+  'item-press',
+  'close-press',
+  'escape-key',
+  'outside-press',
+])
+
+export type CardPickerKind = 'actions' | 'assignee' | 'status' | 'priority'
+
+/**
+ * Single shared menu mounted lazily when a user clicks a card's "…" button or
+ * inline assignee/status/priority trigger — avoids mounting 4 Menu roots per card.
+ */
+export function AnchoredCardPicker({
+  kind,
+  anchorEl,
+  onClose,
+  ...props
+}: CardMenuContext & {
+  card: BoardCardItem
+  kind: CardPickerKind
+  anchorEl: HTMLElement
+  onClose: () => void
+}) {
+  const { card, columns, bots, actions } = props
+  const status = useMemo(() => statusOptions(columns), [columns])
+  const priority = useMemo(() => priorityOptions(), [])
+  const botOpts = useMemo(() => botOptions(bots, t('Unassigned')), [bots])
+
+  const align = kind === 'actions' || kind === 'assignee' ? 'end' : 'start'
+  const widthClass = kind === 'actions' ? 'w-52' : 'w-60'
+
+  const heading =
+    kind === 'assignee'
+      ? t('Assign to…')
+      : kind === 'status'
+        ? t('Change status')
+        : kind === 'priority'
+          ? t('Set priority')
+          : null
+
+  const currentValue =
+    kind === 'assignee'
+      ? (card.assignee_agent_id ?? '')
+      : kind === 'status'
+        ? card.column_id
+        : card.priority
+
+  const options =
+    kind === 'assignee' ? botOpts : kind === 'status' ? status : kind === 'priority' ? priority : []
+
+  function handleSelect(next: string) {
+    if (next === currentValue) return
+    if (kind === 'assignee') actions.patch({ assignee_agent_id: next || null })
+    else if (kind === 'status') actions.move(next)
+    else if (kind === 'priority') actions.patch({ priority: next })
+  }
+
   return (
-    <span
-      className="contents"
-      onClick={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
+    <Menu
+      open
+      onOpenChange={(open, details) => {
+        if (open) return
+        // Pinned open without a MenuTrigger: ignore hover/focus-out transitions into submenus
+        // and cancel Base UI's internal close dispatch so open submenus are not torn down.
+        if (PINNED_DISMISS_REASONS.has(details.reason)) {
+          onClose()
+        } else {
+          details.cancel()
+        }
+      }}
     >
-      <Menu>
-        <MenuTrigger
-          aria-label={t('Ticket actions')}
-          title={t('Ticket actions')}
-          className="flex h-5 w-5 items-center justify-center rounded text-tertiary opacity-0 outline-none transition-opacity hover:bg-state-hover hover:text-primary focus-visible:opacity-100 group-hover/card:opacity-100 data-[popup-open]:bg-state-selected data-[popup-open]:opacity-100"
-        >
-          <MoreHorizontal className={ICON} />
-        </MenuTrigger>
-        <MenuContent align="end" className="w-52">
+      <MenuContent
+        anchor={anchorEl}
+        align={align}
+        sideOffset={4}
+        className={`titlebar-no-drag ${widthClass}`}
+      >
+        {kind === 'actions' ? (
           <CardActionItems {...props} />
-        </MenuContent>
-      </Menu>
-    </span>
+        ) : (
+          <>
+            {heading && (
+              <div className="border-b border-line-control/60 px-2.5 pb-2 pt-1.5 text-[12.5px] text-tertiary">
+                {heading}
+              </div>
+            )}
+            {options.map((option) => (
+              <MenuItem
+                key={option.value}
+                icon={option.icon}
+                selected={option.value === currentValue}
+                onClick={() => handleSelect(option.value)}
+              >
+                <span className="block truncate">{option.label}</span>
+              </MenuItem>
+            ))}
+          </>
+        )}
+      </MenuContent>
+    </Menu>
   )
 }
 
@@ -223,9 +304,13 @@ export function CardContextMenu({
       open
       onOpenChange={(open, details) => {
         if (open) return
-        // Pinned open: close only on a pick, Escape or a press outside, as ContextMenu does.
-        if (['item-press', 'close-press', 'escape-key', 'outside-press'].includes(details.reason))
+        // Pinned open: close only on a pick, Escape or a press outside, and cancel internal
+        // hover/focus-out close dispatches so child submenus remain interactive.
+        if (PINNED_DISMISS_REASONS.has(details.reason)) {
           onClose()
+        } else {
+          details.cancel()
+        }
       }}
     >
       <MenuContent anchor={anchor} sideOffset={4} className="titlebar-no-drag w-52 !bg-elevated">

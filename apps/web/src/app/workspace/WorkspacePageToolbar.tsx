@@ -55,8 +55,11 @@ export function WorkspacePageToolbar({
         leading={corner ? <CornerSidebarToggle /> : undefined}
         headerClassName={clsx(
           corner && CORNER_TITLEBAR_CLASS,
-          // The dock toggle sits over this header while the dock is closed.
-          mainPage && !dockOpen && 'pr-[var(--dock-toggle-pad)]',
+          // The dock toggle sits over this header while the dock is closed (Board hides it when closed).
+          mainPage &&
+            !dockOpen &&
+            activeTab?.active !== 'team.board' &&
+            'pr-[var(--dock-toggle-pad)]',
         )}
         segments={toolbarSegments}
         filter={filter}

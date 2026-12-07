@@ -1,14 +1,13 @@
 import { Bot, ExternalLink, FileText, FolderGit2, UserRound } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import { StatusDot } from '../../components/ui/status-dot'
 import { t } from '../../i18n'
 
-import { AvatarCircle, CategoryIcon, PriorityBars } from './icons'
+import { BotFace, CategoryIcon, PriorityBars } from './icons'
 import { botOptions, priorityOptions, projectOptions, statusOptions } from './options'
 import { PropertyMenu } from './PropertyMenu'
 import { RunAction } from './TicketRunAction'
-import { formatShortDate, PRIORITY_OPTIONS, runStatusLabel, runStatusTone } from './types'
+import { formatShortDate, PRIORITY_OPTIONS } from './types'
 
 import type { BoardBotOption, BoardCardItem, BoardColumnItem, BoardProjectOption } from './types'
 import type { ReactNode } from 'react'
@@ -27,11 +26,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function BotValue({
   id,
   name,
+  bots,
   empty,
   suffix,
 }: {
   id: string | null
   name: string | null
+  bots: BoardBotOption[]
   empty: string
   suffix?: string
 }) {
@@ -45,7 +46,7 @@ function BotValue({
 
   return (
     <>
-      <AvatarCircle name={name} seed={id ?? name} size="xs" />
+      <BotFace id={id} name={name} bots={bots} size="xs" />
       <span className="truncate">{name}</span>
       {suffix && <span className="shrink-0 text-tertiary">{suffix}</span>}
     </>
@@ -93,19 +94,26 @@ export function TicketProperties({
   bots: BoardBotOption[]
   projects: BoardProjectOption[]
   busy: boolean
-  onPatch: (body: Record<string, unknown>) => void
+  onPatch: (body: Record<string, unknown>) => Promise<boolean>
   onMove: (columnId: string) => void
   onCommand: (command: 'start' | 'stop' | 'resume', information?: string) => void
   onOpenConversation: (sessionId: string) => void
 }) {
   const [artifactDraft, setArtifactDraft] = useState(card.required_artifact_name ?? '')
+  const artifactFocused = useRef(false)
+  const serverArtifact = card.required_artifact_name ?? ''
+
+  useEffect(() => {
+    if (!artifactFocused.current) setArtifactDraft(serverArtifact)
+  }, [serverArtifact])
+
   const column = columns.find((c) => c.id === card.column_id)
   const project = projects.find((p) => p.id === card.project_id)
   // Swapping the Bot mid-run would orphan the run; the server refuses it too.
   const running = card.run_status === 'running' || card.run_status === 'cancel_requested'
 
   return (
-    <aside className="space-y-7 lg:pt-1">
+    <aside className="space-y-7 @3xl:sticky @3xl:top-6 @3xl:max-h-[calc(100vh-7rem)] @3xl:self-start @3xl:-mx-2 @3xl:overflow-y-auto @3xl:overflow-x-hidden @3xl:px-2 @3xl:pt-1 scrollbar-thin">
       <Section title={t('Properties')}>
         <PropertyMenu
           label={t('Status')}
@@ -124,7 +132,7 @@ export function TicketProperties({
           label={t('Priority')}
           value={card.priority}
           disabled={busy}
-          onSelect={(priority) => onPatch({ priority })}
+          onSelect={(priority) => void onPatch({ priority })}
           options={priorityOptions()}
           display={
             <>
@@ -139,12 +147,13 @@ export function TicketProperties({
           label={t('Assignee')}
           value={card.assignee_agent_id ?? ''}
           disabled={busy || running}
-          onSelect={(id) => onPatch({ assignee_agent_id: id || null })}
+          onSelect={(id) => void onPatch({ assignee_agent_id: id || null })}
           options={botOptions(bots, t('Unassigned'))}
           display={
             <BotValue
               id={card.assignee_agent_id}
               name={card.assignee_name}
+              bots={bots}
               empty={t('Assign Bot')}
             />
           }
@@ -153,12 +162,13 @@ export function TicketProperties({
           label={t('Reviewer')}
           value={card.reviewer_agent_id ?? ''}
           disabled={busy || running}
-          onSelect={(id) => onPatch({ reviewer_agent_id: id || null })}
+          onSelect={(id) => void onPatch({ reviewer_agent_id: id || null })}
           options={botOptions(bots, t('No review'), card.assignee_agent_id)}
           display={
             <BotValue
               id={card.reviewer_agent_id}
               name={card.reviewer_name}
+              bots={bots}
               empty={t('Add reviewer')}
               suffix={t('reviews')}
             />
@@ -171,7 +181,7 @@ export function TicketProperties({
           label={t('Project')}
           value={card.project_id ?? ''}
           disabled={busy}
-          onSelect={(id) => onPatch({ project_id: id || null })}
+          onSelect={(id) => void onPatch({ project_id: id || null })}
           options={projectOptions(projects)}
           display={
             <>
@@ -191,14 +201,28 @@ export function TicketProperties({
             value={artifactDraft}
             disabled={busy}
             maxLength={180}
+            onFocus={() => {
+              artifactFocused.current = true
+            }}
             onChange={(e) => setArtifactDraft(e.target.value)}
             onBlur={() => {
+              artifactFocused.current = false
               const next = artifactDraft.trim() || null
 
-              if (next !== card.required_artifact_name) onPatch({ required_artifact_name: next })
+              if (next !== card.required_artifact_name) {
+                void onPatch({ required_artifact_name: next }).then((ok) => {
+                  if (!ok) setArtifactDraft(card.required_artifact_name ?? '')
+                })
+              } else {
+                setArtifactDraft(card.required_artifact_name ?? '')
+              }
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur()
+              if (e.key === 'Escape') {
+                setArtifactDraft(card.required_artifact_name ?? '')
+                e.currentTarget.blur()
+              }
             }}
             aria-label={t('Required output file')}
             placeholder={t('Require an output file')}
@@ -208,15 +232,7 @@ export function TicketProperties({
       </Section>
 
       <Section title={t('Execution')}>
-        <div className="mb-2.5 flex items-center gap-2 text-[13px]">
-          <StatusDot
-            tone={card.run_status ? runStatusTone(card.run_status) : 'unread'}
-            label={runStatusLabel(card)}
-            className={card.run_status === 'running' ? 'animate-pulse' : undefined}
-          />
-          <span className="text-primary">{runStatusLabel(card)}</span>
-        </div>
-        <RunAction key={card.revision} card={card} busy={busy} onCommand={onCommand} />
+        <RunAction card={card} busy={busy} onCommand={onCommand} />
         {(card.work_session_id || card.review_session_id) && (
           <div className="mt-2">
             {card.work_session_id && (

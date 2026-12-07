@@ -1,21 +1,12 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { Lock, Users } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '../../components/ui/button'
 import { AppSelect } from '../../components/ui/select'
 import { t } from '../../i18n'
 
-import type {
-  BoardCardItem,
-  BoardColumnItem,
-  BoardProjectOption,
-  BoardSummary,
-  BoardVisibility,
-} from './types'
-import type { FormEvent, ReactNode } from 'react'
-
-type BoardTemplate = 'standard' | 'simple' | 'empty'
+import type { BoardCardItem, BoardColumnItem } from './types'
+import type { ReactNode } from 'react'
 
 function DialogShell({
   open,
@@ -50,234 +41,6 @@ function DialogShell({
   )
 }
 
-export function CreateBoardDialog({
-  open,
-  busy,
-  projects,
-  onClose,
-  onSubmit,
-}: {
-  open: boolean
-  busy: boolean
-  projects: BoardProjectOption[]
-  onClose: () => void
-  onSubmit: (payload: {
-    name: string
-    visibility: BoardVisibility
-    key_prefix?: string
-    default_project_id: string | null
-    template: BoardTemplate
-  }) => void
-}) {
-  const [name, setName] = useState('')
-  const [visibility, setVisibility] = useState<BoardVisibility>('team')
-  const [template, setTemplate] = useState<BoardTemplate>('standard')
-  const [defaultProjectId, setDefaultProjectId] = useState('')
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-    const trimmed = name.trim()
-
-    if (!trimmed) return
-    onSubmit({
-      name: trimmed,
-      visibility,
-      default_project_id: defaultProjectId || null,
-      template,
-    })
-    setName('')
-    setVisibility('team')
-    setTemplate('standard')
-    setDefaultProjectId('')
-  }
-
-  return (
-    <DialogShell open={open} title={t('New board')} busy={busy} onClose={onClose}>
-      <form className="space-y-3 text-[12.5px]" onSubmit={handleSubmit}>
-        <label className="block space-y-1">
-          <span className="text-secondary">{t('Board name')}</span>
-          <input
-            autoFocus
-            required
-            maxLength={80}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            disabled={busy}
-            placeholder={t('e.g. Engineering, Personal Backlog')}
-            className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 text-primary outline-none focus:border-line-focus"
-          />
-        </label>
-
-        <div className="space-y-1">
-          <span className="text-secondary">{t('Visibility')}</span>
-          <div className="grid grid-cols-2 gap-2">
-            {(['team', 'private'] as const).map((vis) => (
-              <button
-                key={vis}
-                type="button"
-                disabled={busy}
-                onClick={() => setVisibility(vis)}
-                className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors ${
-                  visibility === vis
-                    ? 'border-line-focus bg-state-selected text-primary'
-                    : 'border-line-control bg-surface-sheet text-secondary hover:bg-state-hover'
-                }`}
-              >
-                {vis === 'team' ? (
-                  <Users className="h-4 w-4 text-link" />
-                ) : (
-                  <Lock className="h-4 w-4 text-status-warning" />
-                )}
-                <div>
-                  <div className="font-medium capitalize text-primary">{vis}</div>
-                  <div className="text-[10.5px] text-tertiary">
-                    {vis === 'team' ? t('Shared with Team') : t('Only visible to you')}
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <label className="block space-y-1">
-          <span className="text-secondary">{t('Column template')}</span>
-          <AppSelect
-            value={template}
-            disabled={busy}
-            onValueChange={(value) => setTemplate(value as BoardTemplate)}
-            triggerClassName="w-full"
-            positionerClassName="z-[1002]"
-            options={[
-              { value: 'standard', label: t('Standard (Todo, In Progress, In Review, Done)') },
-              { value: 'simple', label: t('Simple (Todo, In Progress, Done)') },
-              { value: 'empty', label: t('Minimal (Todo)') },
-            ]}
-          />
-        </label>
-
-        <label className="block space-y-1">
-          <span className="text-secondary">{t('Default Project (optional)')}</span>
-          <AppSelect
-            value={defaultProjectId}
-            disabled={busy}
-            onValueChange={setDefaultProjectId}
-            triggerClassName="w-full"
-            positionerClassName="z-[1002]"
-            options={[
-              { value: '', label: t('None (multi-project)') },
-              ...projects.map((p) => ({ value: p.id, label: p.name })),
-            ]}
-          />
-        </label>
-
-        <div className="flex justify-end gap-2 pt-2">
-          <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>
-            {t('Cancel')}
-          </Button>
-          <Button size="sm" variant="primary" type="submit" disabled={busy || !name.trim()}>
-            {t('Create board')}
-          </Button>
-        </div>
-      </form>
-    </DialogShell>
-  )
-}
-
-export function BoardSettingsDialog({
-  board,
-  busy,
-  projects,
-  onClose,
-  onSubmit,
-}: {
-  board: BoardSummary | null
-  busy: boolean
-  projects: BoardProjectOption[]
-  onClose: () => void
-  onSubmit: (payload: {
-    expected_revision: number
-    name: string
-    key_prefix: string
-    default_project_id: string | null
-  }) => void
-}) {
-  const [name, setName] = useState(board?.name ?? '')
-  const [prefix, setPrefix] = useState(board?.key_prefix ?? '')
-  const [projectId, setProjectId] = useState(board?.default_project_id ?? '')
-
-  if (!board) return null
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-    if (!board) return
-    const cleanName = name.trim()
-    const cleanPrefix = prefix
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '')
-
-    if (!cleanName || cleanPrefix.length < 2) return
-    onSubmit({
-      expected_revision: board.revision,
-      name: cleanName,
-      key_prefix: cleanPrefix,
-      default_project_id: projectId || null,
-    })
-  }
-
-  return (
-    <DialogShell open={Boolean(board)} title={t('Board settings')} busy={busy} onClose={onClose}>
-      <form className="space-y-3 text-[12.5px]" onSubmit={handleSubmit}>
-        <label className="block space-y-1">
-          <span className="text-secondary">{t('Board name')}</span>
-          <input
-            required
-            maxLength={80}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            disabled={busy}
-            className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 text-primary outline-none focus:border-line-focus"
-          />
-        </label>
-        <label className="block space-y-1">
-          <span className="text-secondary">{t('Ticket key prefix')}</span>
-          <input
-            required
-            minLength={2}
-            maxLength={8}
-            value={prefix}
-            onChange={(e) => setPrefix(e.target.value.toUpperCase())}
-            disabled={busy}
-            className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 font-mono text-primary outline-none focus:border-line-focus"
-          />
-        </label>
-        <label className="block space-y-1">
-          <span className="text-secondary">{t('Default Project')}</span>
-          <AppSelect
-            value={projectId}
-            disabled={busy}
-            onValueChange={setProjectId}
-            triggerClassName="w-full"
-            positionerClassName="z-[1002]"
-            options={[
-              { value: '', label: t('None (multi-project)') },
-              ...projects.map((p) => ({ value: p.id, label: p.name })),
-            ]}
-          />
-        </label>
-        <div className="flex justify-end gap-2 pt-2">
-          <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>
-            {t('Cancel')}
-          </Button>
-          <Button size="sm" variant="primary" type="submit" disabled={busy}>
-            {t('Save changes')}
-          </Button>
-        </div>
-      </form>
-    </DialogShell>
-  )
-}
-
 export function DeleteColumnDialog({
   column,
   otherColumns,
@@ -291,16 +54,41 @@ export function DeleteColumnDialog({
   onClose: () => void
   onConfirm: (targetColumnId: string) => void
 }) {
-  const [targetId, setTargetId] = useState(otherColumns[0]?.id ?? '')
-
   if (!column) return null
+
+  return (
+    <DeleteColumnDialogBody
+      key={column.id}
+      column={column}
+      otherColumns={otherColumns}
+      busy={busy}
+      onClose={onClose}
+      onConfirm={onConfirm}
+    />
+  )
+}
+
+function DeleteColumnDialogBody({
+  column,
+  otherColumns,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  column: BoardColumnItem
+  otherColumns: BoardColumnItem[]
+  busy: boolean
+  onClose: () => void
+  onConfirm: (targetColumnId: string) => void
+}) {
+  const [targetId, setTargetId] = useState(otherColumns[0]?.id ?? '')
   const resolvedTarget = otherColumns.some((c) => c.id === targetId)
     ? targetId
     : (otherColumns[0]?.id ?? '')
 
   return (
     <DialogShell
-      open={Boolean(column)}
+      open
       title={t('Delete "{name}"?', { name: column.name })}
       busy={busy}
       onClose={onClose}
@@ -347,26 +135,42 @@ export function ResumeCardDialog({
   card: BoardCardItem | null
   busy: boolean
   onClose: () => void
-  onSubmit: (information: string) => void
+  onSubmit: (information: string, done: () => void) => void
 }) {
-  const [info, setInfo] = useState('')
-
   if (!card) return null
 
   return (
-    <DialogShell
-      open={Boolean(card)}
-      title={t('Resume {key}', { key: card.key })}
+    <ResumeCardDialogBody
+      key={card.id}
+      card={card}
       busy={busy}
       onClose={onClose}
-    >
+      onSubmit={onSubmit}
+    />
+  )
+}
+
+function ResumeCardDialogBody({
+  card,
+  busy,
+  onClose,
+  onSubmit,
+}: {
+  card: BoardCardItem
+  busy: boolean
+  onClose: () => void
+  onSubmit: (information: string, done: () => void) => void
+}) {
+  const [info, setInfo] = useState('')
+
+  return (
+    <DialogShell open title={t('Resume {key}', { key: card.key })} busy={busy} onClose={onClose}>
       {card.blocker && <p className="text-[12.5px] text-secondary">{card.blocker}</p>}
       <form
         className="mt-3 space-y-3 text-[12.5px]"
         onSubmit={(e) => {
           e.preventDefault()
-          onSubmit(info.trim())
-          setInfo('')
+          onSubmit(info.trim(), () => setInfo(''))
         }}
       >
         <label className="block space-y-1">

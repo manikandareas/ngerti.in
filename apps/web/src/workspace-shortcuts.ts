@@ -23,11 +23,10 @@ export function workspaceShortcutAction(
   const key = input.key.toLowerCase()
   const code = input.code
   const { shift } = input
-  const commandOrControl = input.meta || input.control
   const modOnly = mac ? input.meta && !input.control : input.control && !input.meta
-  if (!commandOrControl || input.alt) return null
+  if (!modOnly || input.alt) return null
 
-  if (!shift && key === 'k' && modOnly) return 'search-sessions'
+  if (!shift && key === 'k') return 'search-sessions'
   if (!shift && key === 'n') return 'new-chat'
   if (!shift && key === 't') return 'new-tab'
   if (!shift && key === 'w') return 'close-tab'
@@ -37,7 +36,7 @@ export function workspaceShortcutAction(
   if (!shift && key === ',') return 'open-settings'
   if (!shift && key === 'b') return 'toggle-sidebar'
   if (shift && key === 'enter') return 'toggle-dock-expanded'
-  if (!shift && key === 'j' && modOnly) return 'toggle-dock'
+  if (!shift && key === 'j') return 'toggle-dock'
   if (!shift && (key === '/' || code === 'Slash')) return 'shortcuts-help'
   if (shift && key === 't') return 'reopen-closed-tab'
   if (!shift && /^[1-9]$/.test(key)) return `select-tab-${key}` as AppShortcutAction

@@ -2,7 +2,7 @@ import { FolderGit2, UserRound } from 'lucide-react'
 
 import { t } from '../../i18n'
 
-import { AvatarCircle, CategoryIcon, PriorityBars } from './icons'
+import { BotFace, CategoryIcon, PriorityBars } from './icons'
 import { PRIORITY_OPTIONS } from './types'
 
 import type { PropertyOption } from './PropertyMenu'
@@ -38,7 +38,7 @@ export function botOptions(
       .map((b) => ({
         value: b.id,
         label: b.name,
-        icon: <AvatarCircle name={b.name} seed={b.id} size="xs" />,
+        icon: <BotFace id={b.id} name={b.name} bots={bots} size="xs" />,
       })),
   ]
 }

@@ -65,6 +65,8 @@ export function useWorkspaceShortcuts(a: Args) {
         teamId?: string
         sessionId?: string
         readOnly?: boolean
+        boardId?: string
+        cardId?: string
       } | null>).detail
 
       if (!detail) return
@@ -81,6 +83,19 @@ export function useWorkspaceShortcuts(a: Args) {
       ) {
         setSettingsOpen(false)
         workspaceActions.selectSession(detail.sessionId, { teamId, readOnly: detail.readOnly })
+      } else if (
+        (detail.action === 'open-board' || detail.action === 'open-board-card') &&
+        teamId &&
+        detail.teamId === teamId
+      ) {
+        setSettingsOpen(false)
+        const nextFilter = [detail.boardId, detail.cardId].filter(Boolean).join('/')
+
+        workspaceActions.openMainPage(teamId, (tab) => ({
+          ...tab,
+          active: 'team.board',
+          filter: nextFilter,
+        }))
       }
     }
 

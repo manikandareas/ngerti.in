@@ -1,11 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { api } from '../../api'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
+import { isWorkspaceAgentChangesConnected, onWorkspaceAgentChanges } from '../../workspace-events'
 import { request, withQuery } from '../../workspace-request'
 
 import { TicketActivity } from './TicketActivity'
@@ -13,12 +14,15 @@ import { TicketDescription } from './TicketDescription'
 import { TicketHeader } from './TicketHeader'
 import { TicketProperties } from './TicketProperties'
 import { AttentionNote, Prerequisites, TicketResult } from './TicketSections'
+import { autoSizeTextarea, awaitingBots } from './types'
 
 import type {
   BoardArtifactItem,
   BoardBotOption,
   BoardCardDetailResponse,
   BoardCardItem,
+  BoardCommentItem,
+  BoardDetailResponse,
   BoardMemberOption,
   BoardProjectOption,
   BoardSummary,
@@ -26,10 +30,14 @@ import type {
 
 type BoardTicketDetailViewProps = {
   teamId: string
+  currentUserId: string | undefined
   boardId: string
   cardId: string
   boards: BoardSummary[]
+  /** Filtered cards for Prev/Next stepping. */
   boardCards: BoardCardItem[]
+  /** Complete board cards so Prerequisites stay visible regardless of board filters. */
+  allCards: BoardCardItem[]
   bots: BoardBotOption[]
   projects: BoardProjectOption[]
   members: BoardMemberOption[]
@@ -37,15 +45,17 @@ type BoardTicketDetailViewProps = {
   onSelectCard: (cardId: string) => void
   onSelectBoard: (boardId: string) => void
   onOpenConversation: (sessionId: string) => void
-  onBoardChanged: () => void
+  onBoardChanged: (updatedCard?: BoardCardItem) => void
 }
 
 export function BoardTicketDetailView({
   teamId,
+  currentUserId,
   boardId,
   cardId,
   boards,
   boardCards,
+  allCards,
   bots,
   projects,
   members,
@@ -55,13 +65,40 @@ export function BoardTicketDetailView({
   onOpenConversation,
   onBoardChanged,
 }: BoardTicketDetailViewProps) {
+  const queryClient = useQueryClient()
+  const cardQueryKey = ['workspace-board-card', teamId, currentUserId, boardId, cardId] as const
+  const [sseConnected, setSseConnected] = useState(() => isWorkspaceAgentChangesConnected(teamId))
+
+  useEffect(() => {
+    return onWorkspaceAgentChanges((change) => {
+      if (change.teamId === teamId && typeof change.connected === 'boolean') {
+        setSseConnected(change.connected)
+      }
+    })
+  }, [teamId])
+
   const detailQuery = useQuery({
-    queryKey: ['workspace-board-card', teamId, boardId, cardId],
-    queryFn: () =>
+    queryKey: cardQueryKey,
+    queryFn: ({ signal }) =>
       request<BoardCardDetailResponse>(
         withQuery(`/agent/boards/${boardId}/cards/${cardId}`, { teamId }),
+        'GET',
+        undefined,
+        30_000,
+        signal,
       ),
-    refetchInterval: (query) => (query.state.data?.card.start_requested ? 2000 : false),
+    enabled: Boolean(currentUserId),
+    // SSE pushes live card/comment updates; keep a light 15s safety poll when SSE is up, 2s if disconnected.
+    refetchInterval: (query) => {
+      const data = query.state.data
+      const active = Boolean(
+        data?.card.start_requested || awaitingBots(data?.comments ?? []).length,
+      )
+
+      if (!active) return false
+
+      return sseConnected ? 15_000 : 2000
+    },
   })
   const card = detailQuery.data?.card
   const board = detailQuery.data?.board
@@ -70,45 +107,81 @@ export function BoardTicketDetailView({
   const [titleDraft, setTitleDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const titleFocused = useRef(false)
+  const titleRef = useRef<HTMLTextAreaElement>(null)
 
-  // Drafts follow the server copy whenever it changes underneath them.
-  const [syncedRevision, setSyncedRevision] = useState<string | null>(null)
-  const revisionKey = card ? `${card.id}:${card.revision}` : null
+  const serverTitle = card?.title ?? ''
 
-  if (card && revisionKey !== syncedRevision) {
-    setSyncedRevision(revisionKey)
-    setTitleDraft(card.title)
-  }
+  useEffect(() => {
+    if (!titleFocused.current && card) setTitleDraft(serverTitle)
+  }, [card, serverTitle])
+
+  useLayoutEffect(() => {
+    autoSizeTextarea(titleRef.current)
+  }, [titleDraft])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      const typing = (e.target as HTMLElement | null)?.closest('input, textarea, [role="menu"]')
+      const target = e.target as HTMLElement | null
+      const blocked =
+        target?.closest('input, textarea, [role="menu"], [role="dialog"], [role="alertdialog"]') ||
+        document.querySelector('[role="dialog"], [role="alertdialog"]')
 
-      if (e.key === 'Escape' && !typing && !e.defaultPrevented) onBack()
+      if (e.key === 'Escape' && !blocked && !e.defaultPrevented) onBack()
     }
     window.addEventListener('keydown', onKeyDown)
 
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [onBack])
 
-  /** Runs one card action. `leaving` actions navigate away instead of reloading this card. */
+  /** Runs one card action and patches local caches without redundant full-board refetches. */
   async function mutate(
     path: string,
     method: 'POST' | 'PATCH' | 'DELETE',
     body?: unknown,
     after?: () => void,
     leaving = false,
-  ) {
-    if (busy) return
+  ): Promise<boolean> {
+    if (busy) return false
     setBusy(true)
     try {
-      await request(withQuery(path, { teamId }), method, body)
-      if (!leaving) await detailQuery.refetch()
-      onBoardChanged()
+      const result = await request<unknown>(withQuery(path, { teamId }), method, body)
+
+      if (!leaving) {
+        // Optimistically patch detail query from the response, then refresh comments/activity only when needed.
+        if (result && typeof result === 'object' && 'comment' in result) {
+          const comment = (result as { comment: BoardCommentItem }).comment
+
+          queryClient.setQueryData<BoardCardDetailResponse>(
+            cardQueryKey,
+            (prev) => prev && { ...prev, comments: [...prev.comments, comment] },
+          )
+        } else if (result && typeof result === 'object' && 'id' in result && 'revision' in result) {
+          const updatedCard = result as BoardCardItem
+
+          queryClient.setQueryData<BoardCardDetailResponse>(
+            cardQueryKey,
+            (prev) => prev && { ...prev, card: updatedCard },
+          )
+          onBoardChanged(updatedCard)
+          // Refresh card detail in background so newly recorded server activity entries appear.
+          void detailQuery.refetch()
+        } else {
+          await detailQuery.refetch()
+          onBoardChanged()
+        }
+      } else {
+        queryClient.removeQueries({ queryKey: cardQueryKey })
+        onBoardChanged()
+      }
       after?.()
+
+      return true
     } catch (cause) {
       toast.apiError(t('Board action failed'), cause)
       void detailQuery.refetch()
+
+      return false
     } finally {
       setBusy(false)
     }
@@ -123,23 +196,35 @@ export function BoardTicketDetailView({
   }
 
   async function moveToBoard(target: BoardSummary) {
-    if (!card) return
+    if (!card || busy) return
+    setBusy(true)
     try {
-      const dest = await request<{ columns: { id: string }[] }>(
+      const dest = await request<BoardDetailResponse>(
         withQuery(`/agent/boards/${target.id}`, { teamId }),
       )
       const firstCol = dest.columns[0]
 
-      if (!firstCol) return
-      await mutate(
-        `/agent/boards/${boardId}/cards/${card.id}/move`,
+      if (!firstCol) {
+        toast.error(t('Target board has no columns.'))
+
+        return
+      }
+      await request(
+        withQuery(`/agent/boards/${boardId}/cards/${card.id}/move`, { teamId }),
         'POST',
         { expected_revision: card.revision, target_board_id: target.id, column_id: firstCol.id },
-        () => onSelectBoard(target.id),
-        true,
       )
+      queryClient.removeQueries({ queryKey: cardQueryKey })
+      await queryClient.invalidateQueries({
+        queryKey: ['workspace-board-detail', teamId, currentUserId, target.id],
+      })
+      onBoardChanged()
+      onSelectBoard(target.id)
     } catch (cause) {
       toast.apiError(t('Could not move ticket'), cause)
+      void detailQuery.refetch()
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -169,7 +254,7 @@ export function BoardTicketDetailView({
 
   const cardPath = `/agent/boards/${boardId}/cards/${card.id}`
   const patch = (body: Record<string, unknown>) =>
-    void mutate(cardPath, 'PATCH', { expected_revision: card.revision, ...body })
+    mutate(cardPath, 'PATCH', { expected_revision: card.revision, ...body })
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-transparent text-primary">
@@ -185,36 +270,50 @@ export function BoardTicketDetailView({
         onDelete={() => setConfirmDelete(true)}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid w-full max-w-[1120px] grid-cols-1 gap-10 px-6 pb-16 pt-6 lg:grid-cols-[minmax(0,1fr)_260px] lg:gap-16 lg:px-12 lg:pt-10">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+        <div className="mx-auto grid w-full max-w-[1120px] grid-cols-1 gap-10 px-6 pb-16 pt-6 @3xl:grid-cols-[minmax(0,1fr)_260px] @3xl:gap-16 @3xl:px-12 @3xl:pt-10">
           <main className="min-w-0">
             <textarea
+              ref={titleRef}
               value={titleDraft}
               disabled={busy}
               maxLength={120}
               rows={1}
+              onFocus={() => {
+                titleFocused.current = true
+              }}
               onChange={(e) => setTitleDraft(e.target.value.replace(/\n/g, ''))}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault()
                   e.currentTarget.blur()
                 }
+                if (e.key === 'Escape') {
+                  setTitleDraft(card.title)
+                  e.currentTarget.blur()
+                }
               }}
               onBlur={() => {
+                titleFocused.current = false
                 const trimmed = titleDraft.trim()
 
-                if (trimmed && trimmed !== card.title) patch({ title: trimmed })
-                else setTitleDraft(card.title)
+                if (trimmed && trimmed !== card.title) {
+                  void patch({ title: trimmed }).then((ok) => {
+                    if (!ok) setTitleDraft(card.title)
+                  })
+                } else {
+                  setTitleDraft(card.title)
+                }
               }}
               aria-label={t('Ticket title')}
-              className="[field-sizing:content] w-full resize-none bg-transparent text-[26px] font-semibold leading-tight tracking-tight text-primary outline-none focus-visible:shadow-none placeholder:text-tertiary"
+              className="w-full resize-none overflow-hidden bg-transparent text-[26px] font-semibold leading-tight tracking-tight text-primary outline-none focus-visible:shadow-none placeholder:text-tertiary"
               placeholder={t('Ticket title')}
             />
 
             <AttentionNote card={card} />
 
             <TicketDescription
-              key={card.revision}
+              key={card.id}
               value={card.instruction}
               disabled={busy}
               onSave={(instruction) => patch({ instruction })}
@@ -224,14 +323,15 @@ export function BoardTicketDetailView({
 
             <Prerequisites
               card={card}
-              boardCards={boardCards}
+              boardCards={allCards}
               columns={columns}
               busy={busy}
-              onChange={(ids) => patch({ dependency_ids: ids })}
+              onChange={(ids) => void patch({ dependency_ids: ids })}
               onOpen={onSelectCard}
             />
 
             <TicketActivity
+              key={card.id}
               comments={detailQuery.data?.comments ?? []}
               teamBoard={board.visibility === 'team'}
               columns={columns}
@@ -278,7 +378,9 @@ export function BoardTicketDetailView({
         )}
         confirmLabel={t('Delete ticket')}
         onClose={() => setConfirmDelete(false)}
-        onConfirm={() => mutate(cardPath, 'DELETE', undefined, onBack, true)}
+        onConfirm={async () => {
+          await mutate(cardPath, 'DELETE', undefined, onBack, true)
+        }}
       />
     </div>
   )

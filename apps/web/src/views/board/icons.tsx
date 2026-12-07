@@ -1,9 +1,11 @@
 import clsx from 'clsx'
 import { CheckCircle2, Circle, CircleDashed, Clock, Eye, XCircle } from 'lucide-react'
 
+import { AgentAvatar } from '../../components/agent/AgentAvatar'
+
 import { getInitials } from './types'
 
-import type { ColumnCategory, TicketPriority } from './types'
+import type { BoardBotOption, ColumnCategory, TicketPriority } from './types'
 
 const AVATAR_TONES = [
   'bg-avatar-sky',
@@ -120,6 +122,40 @@ export function AvatarCircle({
       )}
     >
       {getInitials(name)}
+    </span>
+  )
+}
+
+const FACE_PX = { xs: 16, sm: 20, md: 24 } as const
+
+/** A Bot's own face when the board knows it; its initials otherwise. */
+export function BotFace({
+  id,
+  name,
+  bots,
+  bot: resolvedBot,
+  size = 'sm',
+}: {
+  id: string | null
+  name: string
+  bots?: BoardBotOption[]
+  bot?: BoardBotOption | null
+  size?: 'xs' | 'sm' | 'md'
+}) {
+  const bot = resolvedBot ?? (id && bots ? bots.find((b) => b.id === id) : undefined)
+
+  if (!bot?.avatar) return <AvatarCircle name={name} seed={id ?? name} size={size} />
+
+  return (
+    <span title={name} className="inline-flex shrink-0">
+      <AgentAvatar
+        agentId={bot.id}
+        avatar={bot.avatar}
+        avatarBackground={bot.avatar_background ?? undefined}
+        provider={bot.provider}
+        size={FACE_PX[size]}
+        showBadge={false}
+      />
     </span>
   )
 }

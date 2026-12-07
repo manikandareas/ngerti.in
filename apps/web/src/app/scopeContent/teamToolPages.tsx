@@ -1,15 +1,16 @@
 import { Archive, Bot, Columns3, Inbox, ScrollText, Users } from 'lucide-react'
+import { Suspense } from 'react'
 
 import { t } from '../../i18n'
 import { ArchivedChatsView } from '../../views/ArchivedChatsView'
 import { ArtifactView } from '../../views/ArtifactView'
 import { AuditLogView } from '../../views/AuditLogView'
-import { BoardView } from '../../views/BoardView'
+import { LazyBoardView } from '../../views/board/LazyBoardView'
 import { BrowserView } from '../../views/BrowserView'
 import { DesktopView } from '../../views/DesktopView'
 import { InboxView } from '../../views/InboxView'
-import { RuntimeTerminalView } from '../../views/RuntimeTerminalView'
 import { RuntimeFilesView } from '../../views/RuntimeFilesView'
+import { RuntimeTerminalView } from '../../views/RuntimeTerminalView'
 import { AgentSection } from '../../views/settings/AgentSection'
 import { TeamMembersView } from '../../views/TeamMembersView'
 
@@ -146,14 +147,24 @@ export function renderTeamToolPages(ctx: ScopeRenderContext): React.ReactNode | 
       'team.board',
       t('Board'),
       <Columns3 className="size-3.5 text-tertiary" strokeWidth={1.8} />,
-      <BoardView
-        key={`${scope.teamId}:${currentUserId}`}
-        teamId={scope.teamId}
-        currentUserId={currentUserId}
-        filter={filter}
-        onFilterChange={onFilterChange}
-        onOpenConversation={onOpenConversation}
-      />,
+      <Suspense
+        fallback={
+          <div className="flex flex-1 items-center justify-center text-sm text-tertiary">
+            {t('Loading boards…')}
+          </div>
+        }
+      >
+        <LazyBoardView
+          key={`${scope.teamId}:${currentUserId}`}
+          teamId={scope.teamId}
+          currentUserId={currentUserId}
+          filter={filter}
+          refreshKey={refreshKey}
+          onLoading={onLoading}
+          onFilterChange={onFilterChange}
+          onOpenConversation={onOpenConversation}
+        />
+      </Suspense>,
     )
   }
   if (active === 'team.audit') {

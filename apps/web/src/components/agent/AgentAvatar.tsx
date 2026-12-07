@@ -69,6 +69,7 @@ export function AgentAvatar({
             <img
               src={uploaded}
               alt=""
+              draggable={false}
               className="absolute left-0 top-0 rounded-full object-cover"
               style={{ width: box, height: box }}
             />

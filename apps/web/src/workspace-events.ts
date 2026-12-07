@@ -9,9 +9,13 @@ type AgentChange = {
   connected?: boolean
   projectRegistry?: true
   workspaceChanged?: true
+  boardChanged?: true
+  boardId?: string
+  cardId?: string
 }
 const changes = new Set<(change: AgentChange) => void>()
 const followed = new Map<string, { controller: AbortController; readers: number }>()
+const connectedTeams = new Set<string>()
 const silenceMs = 15_000
 const maxFrameChars = 8 * 1024 * 1024
 
@@ -41,6 +45,10 @@ export async function* workspaceEvents(body: ReadableStream<Uint8Array>, onChunk
   }
 }
 
+export function isWorkspaceAgentChangesConnected(teamId: string): boolean {
+  return connectedTeams.has(teamId)
+}
+
 export function onWorkspaceAgentChanges(listener: (change: AgentChange) => void) {
   changes.add(listener)
   return () => {
@@ -64,6 +72,7 @@ export function followWorkspaceAgentChanges(teamId: string): () => void {
     released = true
     if (--subscription.readers > 0 || followed.get(teamId) !== subscription) return
     followed.delete(teamId)
+    connectedTeams.delete(teamId)
     subscription.controller.abort()
     emit({ teamId, sessionId: null, connected: false })
   }
@@ -72,6 +81,7 @@ export function followWorkspaceAgentChanges(teamId: string): () => void {
 export function stopWorkspaceAgentChanges() {
   for (const [teamId, { controller }] of followed) {
     followed.delete(teamId)
+    connectedTeams.delete(teamId)
     controller.abort()
     emit({ teamId, sessionId: null, connected: false })
   }
@@ -102,6 +112,7 @@ async function follow(teamId: string, signal: AbortSignal) {
         throw new Error('Workspace change stream unavailable')
       }
       connected = true
+      connectedTeams.add(teamId)
       openedAt = Date.now()
       emit({ teamId, sessionId: null, connected: true })
       for await (const event of workspaceEvents(response.body, () => {
@@ -112,6 +123,15 @@ async function follow(teamId: string, signal: AbortSignal) {
         if (event.projectRegistry === true) {
           retryMs = 500
           emit({ teamId, sessionId: null, projectRegistry: true })
+        } else if (event.boardChanged === true && typeof event.boardId === 'string') {
+          retryMs = 500
+          emit({
+            teamId,
+            sessionId: null,
+            boardChanged: true,
+            boardId: event.boardId,
+            ...(typeof event.cardId === 'string' ? { cardId: event.cardId } : {}),
+          })
         } else if (typeof event.sessionId === 'string') {
           retryMs = 500
           emit({
@@ -126,7 +146,10 @@ async function follow(teamId: string, signal: AbortSignal) {
     } finally {
       clearTimeout(timer)
       if (connected && Date.now() - openedAt >= silenceMs) retryMs = 500
-      if (connected && !signal.aborted) emit({ teamId, sessionId: null, connected: false })
+      if (connected) {
+        connectedTeams.delete(teamId)
+        if (!signal.aborted) emit({ teamId, sessionId: null, connected: false })
+      }
     }
     await abortableSleep(retryMs, signal).catch(() => undefined)
     retryMs = Math.min(30_000, retryMs * 2)

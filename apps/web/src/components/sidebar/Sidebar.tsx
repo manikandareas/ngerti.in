@@ -1,13 +1,11 @@
 import clsx from 'clsx'
-import { Archive, Columns3, House, Inbox, Plus, SquarePen } from 'lucide-react'
+import { Archive, Columns3, House, Inbox, Plus } from 'lucide-react'
 import { memo, useState } from 'react'
 
 import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
 import { t } from '../../i18n'
 import { RenameConversationDialog } from '../agent/panel/ConversationTitleEditor'
 import { openBotChannel } from '../channels/botChannel'
-import { SidebarSearchField } from '../session-search/SidebarSearchField'
-import { IconButton } from '../ui/icon-button'
 import { SIDEBAR_PANEL_PADDING_CLASS } from '../SidebarNavItem'
 
 import { isChatSection, withChatSections, withSectionActions } from './chat-sections'
@@ -295,6 +293,7 @@ export const Sidebar = memo(function Sidebar({
             onForward={onForward}
             history={history}
             chatOf={(id) => agentSessions.find((chat) => chat.sessionId === id)}
+            onSearch={onSearch}
           />
           <div className="flex items-center gap-1 pl-2.5 pr-2 pb-2">
             <div className="min-w-0 flex-1">
@@ -307,24 +306,12 @@ export const Sidebar = memo(function Sidebar({
                 onCreateTeam={onCreateTeam}
               />
             </div>
-            <IconButton
-              label={t('New task')}
-              shortcut="mod+n"
-              icon={<SquarePen strokeWidth={1.8} />}
-              onClick={createTask}
-              className="titlebar-no-drag"
-            />
           </div>
           {teamView ? (
             <nav
               onScroll={chrome.handleNavScroll}
               className="workspace-flat-sidebar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 scrollbar-thin scrollbar-overlay"
             >
-              {onSearch && (
-                <div className="pb-3">
-                  <SidebarSearchField onSearch={onSearch} />
-                </div>
-              )}
               <SidebarSectionList {...listProps} compactRows sections={flatSections} />
             </nav>
           ) : (
@@ -336,11 +323,6 @@ export const Sidebar = memo(function Sidebar({
                 'border-t border-transparent transition-colors duration-200 data-[scrolled]:border-line-control/60',
               )}
             >
-              {onSearch && (
-                <div className="pb-3">
-                  <SidebarSearchField onSearch={onSearch} />
-                </div>
-              )}
               <SidebarNavStack viewKey={view.key} level={view.level}>
                 {dynamicNavigation && !settingsBack && onSidebarBack && (
                   <SidebarBackControl hierarchy={hierarchy} onBack={() => onSidebarBack()} />

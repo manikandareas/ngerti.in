@@ -1,13 +1,12 @@
 import { GeneralSection } from './GeneralSection'
 import { InstructionsSection } from './InstructionsSection'
-import { LocalExecSection } from './LocalExecSection'
-import { LocalRuntimeSection } from './LocalRuntimeSection'
 import { LocalSetupSection } from './LocalSetupSection'
 import { PersonalCredentialsSection } from './PersonalCredentialsSection'
 import { AppearanceSection } from './personalSections'
 import { PrivacySection } from './PrivacySection'
 import { ProfileSection } from './ProfileSection'
 import { SignedInDevicesSection } from './SignedInDevicesSection'
+import { ThisComputerCard } from './ThisComputerCard'
 import { TwoFactorSection } from './TwoFactorSection'
 import { UpdatesSection } from './UpdatesSection'
 
@@ -49,10 +48,18 @@ const SECTIONS: Partial<Record<string, (props: SectionProps) => ReactNode>> = {
   'device.updates': () => <UpdatesSection />,
   'device.privacy': () => <PrivacySection />,
   'device.localRuntime': ({ team, onOpenConversation }) => (
-    <LocalRuntimeSection currentTeamId={team?.id} onOpenConversation={onOpenConversation} />
+    <ThisComputerCard
+      teamId={team?.id}
+      onOpenConversation={onOpenConversation}
+      defaultExpanded
+    />
   ),
   'device.localExec': ({ team, onOpenConversation }) => (
-    <LocalExecSection currentTeamId={team?.id} onOpenConversation={onOpenConversation} />
+    <ThisComputerCard
+      teamId={team?.id}
+      onOpenConversation={onOpenConversation}
+      defaultExpanded
+    />
   ),
 }
 

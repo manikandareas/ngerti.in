@@ -1,6 +1,11 @@
 import type { SessionConfigPick } from './session-config-types.ts'
 import type { LarkBindInput } from '../types/messaging.ts'
 import type {
+  CreateProviderConnectionInput,
+  UpdateProviderConnectionAccessInput,
+  UpdateProviderConnectionInput,
+} from '../types/provider-connections.ts'
+import type {
   AgentProvider,
   ExternalRuntimeProviderProbe,
   PairExternalRuntimeInput,
@@ -56,6 +61,24 @@ export const teamApi = {
     code: string,
   ) => window.api.atlasSubmitRuntimeLoginCode(teamId, runtimeId, attemptId, code),
   atlasListRuntimeInstances: (teamId: string) => window.api.atlasListRuntimeInstances(teamId),
+  atlasListProviderConnections: (teamId: string) =>
+    window.api.atlasListProviderConnections(teamId),
+  atlasGetProviderConnection: (teamId: string, connectionId: string) =>
+    window.api.atlasGetProviderConnection(teamId, connectionId),
+  atlasCreateProviderConnection: (teamId: string, input: CreateProviderConnectionInput) =>
+    window.api.atlasCreateProviderConnection(teamId, input),
+  atlasUpdateProviderConnection: (
+    teamId: string,
+    connectionId: string,
+    patch: UpdateProviderConnectionInput,
+  ) => window.api.atlasUpdateProviderConnection(teamId, connectionId, patch),
+  atlasUpdateProviderConnectionAccess: (
+    teamId: string,
+    connectionId: string,
+    access: UpdateProviderConnectionAccessInput,
+  ) => window.api.atlasUpdateProviderConnectionAccess(teamId, connectionId, access),
+  atlasDeleteProviderConnection: (teamId: string, connectionId: string) =>
+    window.api.atlasDeleteProviderConnection(teamId, connectionId),
   atlasListRuntimeQuotas: (teamId: string) => window.api.atlasListRuntimeQuotas(teamId),
   atlasGetRuntimeQuotaHistory: (teamId: string, range: RuntimeQuotaHistoryRange) =>
     window.api.atlasGetRuntimeQuotaHistory(teamId, range),

@@ -54,3 +54,17 @@ test('Triggers are managed in conversations, not Team Settings', () => {
       .some((item) => item.key === 'workspace.triggers'),
   )
 })
+
+test('Settings has unified Computers and AI Providers pages without fragmented Local exec / Local runtime tabs', () => {
+  const teamKeys = new Set(
+    settingsNavGroups('team').flatMap((group) => group.items.map((item) => item.key)),
+  )
+  const userKeys = new Set(
+    settingsNavGroups('user').flatMap((group) => group.items.map((item) => item.key)),
+  )
+
+  assert.ok(teamKeys.has('workspace.computers'))
+  assert.ok(teamKeys.has('workspace.providers'))
+  assert.ok(!userKeys.has('device.localExec'))
+  assert.ok(!userKeys.has('device.localRuntime'))
+})

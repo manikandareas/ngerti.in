@@ -31,7 +31,7 @@ export function reachabilityCopy(
   const runFix = fixes.run
   const name = selectedAgentName(control)
   // A new chat has nothing to retry or reconnect yet: it just starts on another agent.
-  const switchAgent = onSwitchAgent && { label: t('Switch runtime'), run: onSwitchAgent }
+  const switchAgent = onSwitchAgent && { label: t('Switch computer'), run: onSwitchAgent }
 
   if (reachability === 'offline') {
     const box = control.options?.find((instance) => instance.id === control.value?.id)?.local
@@ -54,7 +54,7 @@ export function reachabilityCopy(
     }
 
   return {
-    text: t('{name} is signed out. Ask a workspace administrator to reconnect this runtime.', {
+    text: t('{name} is signed out. Ask a workspace administrator to reconnect this computer.', {
       name,
     }),
     action: null,
@@ -80,7 +80,7 @@ function askCopy(
 }
 
 function fixAction(fix: AgentFix, runFix: (fix: AgentFix) => void) {
-  const label = fix.kind === 'settings' ? t('Runtime settings') : agentFixLabel(fix)
+  const label = fix.kind === 'settings' ? t('Computer settings') : agentFixLabel(fix)
 
   return label ? { label, run: () => runFix(fix) } : null
 }

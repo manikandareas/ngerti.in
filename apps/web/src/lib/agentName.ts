@@ -1,22 +1,36 @@
 import { t } from '../i18n/index.ts'
 
-import type { LocalRuntimeSummary } from '../types/runtime.ts'
+import type { LocalRuntimeSummary, RuntimeTargetRef } from '../types/runtime.ts'
 
 export type ThisComputer = { userId: string; deviceId: string } | null
 
-/** Local: this computer. Remote: the owner's other computers. Cloud: the team's agents. */
+/** Local: this computer. Remote: another computer. Cloud: VPS / team-hosted runtimes. */
 export type AgentTier = 'local' | 'remote' | 'cloud'
 
-type NamedAgent = { id?: string; label: string; local?: LocalRuntimeSummary }
+type NamedAgent = {
+  id?: string
+  label: string
+  kind?: 'managed' | 'external' | 'development' | 'local'
+  local?: LocalRuntimeSummary
+  ref?: Pick<RuntimeTargetRef, 'kind' | 'ownerId' | 'deviceId'>
+}
 
-const LOCAL_ID =
-  /^local_([A-Za-z0-9-]+)_([A-Za-z0-9-]+)(?:_(?:codex|grok|opencode|dsh|hermes|pi))?$/u
-
-function localRef(agent: NamedAgent): { userId: string; deviceId: string } | null {
+function computerRef(agent: NamedAgent): { userId: string; deviceId: string } | null {
   if (agent.local) return { userId: agent.local.ownerUserId, deviceId: agent.local.deviceId }
-  const match = agent.id ? LOCAL_ID.exec(agent.id) : null
+  if (agent.ref?.ownerId && agent.ref.deviceId) {
+    return { userId: agent.ref.ownerId, deviceId: agent.ref.deviceId }
+  }
 
-  return match?.[1] && match[2] ? { userId: match[1], deviceId: match[2] } : null
+  return null
+}
+
+/** Whether an agent runs on an always-on VPS / cloud runtime rather than a personal laptop. */
+export function isVpsRuntime(agent: NamedAgent): boolean {
+  if (agent.ref?.kind === 'vps_org' || agent.ref?.kind === 'vps_user_sandbox') return true
+  if (agent.local?.box) return true
+  if (agent.kind === 'managed' || agent.kind === 'external') return true
+
+  return !computerRef(agent) && agent.kind !== 'development'
 }
 
 /**
@@ -31,7 +45,8 @@ export function isThisComputer(
 }
 
 export function agentTier(agent: NamedAgent, owner: ThisComputer): AgentTier {
-  const ref = localRef(agent)
+  if (agent.ref?.kind === 'vps_org' || agent.ref?.kind === 'vps_user_sandbox') return 'cloud'
+  const ref = computerRef(agent)
 
   if (!ref) return 'cloud'
 
@@ -39,15 +54,9 @@ export function agentTier(agent: NamedAgent, owner: ThisComputer): AgentTier {
 }
 
 /**
- * The one name for an agent everywhere it is shown. A local agent is named for
- * its computer — "Local" on this one — and its provider is the subtitle.
+ * The one name for an agent everywhere it is shown.
  */
-export function agentName(agent: NamedAgent, owner: ThisComputer): string {
-  const tier = agentTier(agent, owner)
-
-  if (tier === 'cloud') return agent.label
-  if (tier === 'local') return agent.label
-
+export function agentName(agent: NamedAgent, _owner: ThisComputer): string {
   return agent.label
 }
 
@@ -58,7 +67,6 @@ export function groupAgentsByTier<T extends NamedAgent>(
   agents: readonly T[],
   _owner: ThisComputer,
 ): AgentTierGroup<T>[] {
-  // Every machine is a Box now: one list, no This Computer / Remote / Cloud split.
   return agents.length ? [{ tier: 'local' as const, title: '', agents: [...agents] }] : []
 }
 
@@ -90,17 +98,19 @@ export function listedAgents<T extends SelectableAgent>(agents: readonly T[]): T
   return agents.filter(listable)
 }
 
-// This computer's Claude Code, then its other agents, then any other: the one
-// the person most likely just set up comes first.
-function nearness(agent: SelectableAgent, owner: ThisComputer): number {
-  if (agentTier(agent, owner) !== 'local') return 2
+// Always-on VPS runtimes come first for standalone tasks and routines, followed by
+// this computer, and finally other computers.
+function defaultPreferenceRank(agent: SelectableAgent, owner: ThisComputer): number {
+  if (isVpsRuntime(agent)) return 0
+  if (agentTier(agent, owner) === 'local') return agent.provider === 'claude-code' ? 1 : 2
 
-  return agent.provider === 'claude-code' ? 0 : 1
+  return 3
 }
 
 /**
- * A new conversation starts on the nearest usable agent; among equally near
- * ones, the one with the most quota left, unknown counting as full.
+ * A new standalone conversation defaults to an available VPS runtime rather than a
+ * sleeping laptop; among equally preferred runtimes, the one with the most quota left
+ * wins, unknown counting as full.
  */
 export function defaultAgent<T extends SelectableAgent & { id: string }>(
   agents: readonly T[],
@@ -112,7 +122,7 @@ export function defaultAgent<T extends SelectableAgent & { id: string }>(
 
   for (const agent of agents) {
     if (!usable(agent)) continue
-    const rank: [number, number] = [nearness(agent, owner), usedPercent(agent) ?? 0]
+    const rank: [number, number] = [defaultPreferenceRank(agent, owner), usedPercent(agent) ?? 0]
 
     if (rank[0] < bestRank[0] || (rank[0] === bestRank[0] && rank[1] < bestRank[1])) {
       best = agent

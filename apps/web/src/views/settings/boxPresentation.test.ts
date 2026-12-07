@@ -47,7 +47,7 @@ test('each Box state has a badge', () => {
       creating: 'Starting',
       connecting: 'Connecting',
       running: 'Running',
-      hostOffline: 'Host offline',
+      hostOffline: 'Disconnected',
       paused: 'Paused',
       stopped: 'Offline',
       error: "Didn't start",
@@ -137,7 +137,7 @@ test('a machine reads as its OS and model', () => {
 
   assert.equal(machineLine(mac), 'macOS · MacBook Pro')
   assert.equal(machineLine({ ...mac, model: undefined }), 'macOS')
-  assert.equal(machineLine(box('a', 'running')), 'Linux · instabox')
+  assert.equal(machineLine(box('a', 'running')), 'Linux · VPS (Team)')
 })
 
 const named = (agentLabel?: string) =>

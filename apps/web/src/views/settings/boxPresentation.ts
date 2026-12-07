@@ -28,7 +28,7 @@ export const BOX_BADGE: Record<MachineState, RuntimeStatusView> = {
   creating: { label: t('Starting'), tone: 'pending' },
   connecting: { label: t('Connecting'), tone: 'pending' },
   running: { label: t('Running'), tone: 'online' },
-  hostOffline: { label: t('Host offline'), tone: 'pending' },
+  hostOffline: { label: t('Disconnected'), tone: 'pending' },
   paused: { label: t('Paused'), tone: 'off' },
   stopped: { label: t('Offline'), tone: 'off' },
   error: { label: t("Didn't start"), tone: 'error' },
@@ -43,7 +43,7 @@ export function providerPause(device: AgentDevice): string | undefined {
   const reason = device.box?.state === 'paused' ? device.box.pausedBy : undefined
 
   if (reason === 'memory_pressure')
-    return t('Paused by the provider (host out of memory). It resumes when you use it.')
+    return t('Paused by the provider (out of memory). It resumes when you use it.')
 
   return reason && WAKES_ON_USE.has(reason)
     ? t('Paused by the provider. It resumes when you use it.')
@@ -107,7 +107,7 @@ const OS_LABEL: Record<string, string> = { darwin: 'macOS', linux: 'Linux', win3
 export function machineLine(device: AgentDevice): string {
   const os = OS_LABEL[device.platform] ?? device.platform
 
-  if (device.box) return `${os} · instabox`
+  if (device.box) return `${os} · ${t('VPS (Team)')}`
 
   return device.model ? `${os} · ${device.model}` : os
 }
@@ -198,10 +198,10 @@ export function boxSetupPhase(
 /** Why a setup flow's Box did not come up, or null while it still may. */
 export function boxSetupProblem(phase: BoxSetupPhase): string | null {
   if (phase === 'error')
-    return t('The computer could not start. Delete it on the Runtimes page and try again.')
+    return t('The computer could not start. Delete it on the Computers page and try again.')
   if (phase === 'timeout')
     return t(
-      'The computer has not started after 5 minutes. Delete it on the Runtimes page and try again.',
+      'The computer has not started after 5 minutes. Delete it on the Computers page and try again.',
     )
 
   return null

@@ -198,6 +198,15 @@ export type DeviceMetricsStatus = 'offline' | 'unsupported' | 'waiting' | 'stale
 export type AgentDeviceListOptions = { metrics?: boolean; teamId?: string }
 
 export type AgentDevice = {
+  /** Stable opaque UUID identifying this computer. */
+  computerId?: string
+  /** Structured target reference metadata for this computer. */
+  ref?: {
+    kind: 'vps_org' | 'vps_user_sandbox' | 'local_device'
+    ownerId?: string
+    teamId?: string
+    deviceId?: string
+  }
   metricsStatus?: DeviceMetricsStatus
   metricsReceivedAt?: string | null
   metrics?: DeviceMetrics | null

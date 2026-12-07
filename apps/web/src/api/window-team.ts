@@ -14,6 +14,12 @@ import type {
   SlackUserMapping,
   DiscordConnection,
 } from '../types/messaging.ts'
+import type {
+  CreateProviderConnectionInput,
+  ProviderConnection,
+  UpdateProviderConnectionAccessInput,
+  UpdateProviderConnectionInput,
+} from '../types/provider-connections.ts'
 import type { AtlasClustersResponse, AwsAccount, GcpProject } from '../types/provider-accounts.ts'
 import type {
   AgentProvider,
@@ -67,6 +73,23 @@ export type WindowTeamApi = {
     code: string,
   ): Promise<RuntimeLoginStatus>
   atlasListRuntimeInstances(teamId: string): Promise<RuntimeInstance[]>
+  atlasListProviderConnections(teamId: string): Promise<ProviderConnection[]>
+  atlasGetProviderConnection(teamId: string, connectionId: string): Promise<ProviderConnection>
+  atlasCreateProviderConnection(
+    teamId: string,
+    input: CreateProviderConnectionInput,
+  ): Promise<ProviderConnection>
+  atlasUpdateProviderConnection(
+    teamId: string,
+    connectionId: string,
+    patch: UpdateProviderConnectionInput,
+  ): Promise<ProviderConnection>
+  atlasUpdateProviderConnectionAccess(
+    teamId: string,
+    connectionId: string,
+    access: UpdateProviderConnectionAccessInput,
+  ): Promise<ProviderConnection>
+  atlasDeleteProviderConnection(teamId: string, connectionId: string): Promise<void>
   atlasListRuntimeQuotas(teamId: string): Promise<RuntimeQuota[]>
   atlasGetRuntimeQuotaHistory(
     teamId: string,

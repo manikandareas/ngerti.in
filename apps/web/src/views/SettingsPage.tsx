@@ -5,6 +5,7 @@ import { HeaderEdge } from '../components/ui/header-edge'
 import { ArchivedChatsSection } from './settings/ArchivedChatsSection'
 import { BillingSection } from './settings/BillingSection'
 import { ComputersSection } from './settings/ComputersSection'
+import { ProvidersSection } from './settings/ProvidersSection'
 import { AuditSection, MembersSection } from './settings/personalSections'
 import {
   TEAM_SETTINGS_DEFAULT_SECTION,
@@ -77,7 +78,10 @@ export function SettingsPage({
     : undefined
   const pageProps = { teamId: team?.id, currentUserId: user.id, onOpenAgentChat }
   const fullHeightSections: Partial<Record<string, ReactNode>> = {
-    'workspace.computers': <ComputersSection team={team} />,
+    'workspace.computers': (
+      <ComputersSection team={team} onOpenConversation={onOpenConversation} />
+    ),
+    'workspace.providers': <ProvidersSection team={team} />,
     'workspace.members': <MembersSection teamId={team?.id} currentUserId={user.id} />,
     'workspace.billing': team ? (
       <BillingSection teamId={team.id} isAdmin={team.role === 'ADMINISTRATOR'} />

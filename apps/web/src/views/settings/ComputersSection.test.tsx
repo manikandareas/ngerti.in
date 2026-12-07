@@ -28,7 +28,7 @@ void mock.module('./AgentSection', () => ({
 const { ComputersSection } = await import('./ComputersSection')
 const { createRoot } = await import('react-dom/client')
 
-test('the Computers page shows no item count, and its search says it searches runtimes', async () => {
+test('the Computers page shows no item count, and uses clean non-technical search labels', async () => {
   const container = dom.document.createElement('div')
 
   dom.document.body.append(container)
@@ -39,14 +39,13 @@ test('the Computers page shows no item count, and its search says it searches ru
       root.render(
         createElement(ComputersSection, {
           team: { id: 'team-1', role: 'ADMINISTRATOR' } as never,
-          onOpenSection: () => {},
         }),
       ),
     )
     const search = container.querySelector('input')
 
-    assert.equal(search?.getAttribute('aria-label'), 'Search runtimes')
-    assert.equal(search?.getAttribute('placeholder'), 'Runtimes')
+    assert.equal(search?.getAttribute('aria-label'), 'Search computers')
+    assert.equal(search?.getAttribute('placeholder'), 'Computers')
     assert.doesNotMatch(container.textContent ?? '', /items?\b/)
   } finally {
     await act(() => root.unmount())

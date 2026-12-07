@@ -63,9 +63,16 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     ) : undefined
   const projectRuntimes = registered
     ? runtimeInstances.filter(
-        (agent) => agent.kind === 'local' && projectMatchesRuntime(registered, agent.id),
+        (agent) => agent.kind === 'local' && projectMatchesRuntime(registered, agent),
       )
     : runtimeInstances
+  const lockedComputer = registered
+    ? {
+        label:
+          projectRuntimes[0]?.local?.deviceLabel ??
+          registered.computer.deviceId,
+      }
+    : undefined
   const addAgent = useAddAgent(teamId, selectConversationRuntime)
   const { importSession } = useLocalSessionImport({
     teamId,
@@ -88,6 +95,7 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     value: newConversationRuntime,
     options: projectRuntimes,
     quotas: runtimeQuotas,
+    lockedComputer,
     onSelect: (runtimeId: string) => {
       const agent = runtimeInstances.find((instance) => instance.id === runtimeId)
 
@@ -96,7 +104,7 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
         !agent ||
           (agent.kind === 'local' &&
             (registered
-              ? projectMatchesRuntime(registered, agent.id)
+              ? projectMatchesRuntime(registered, agent)
               : agentTier(agent, projectComputer) === 'local')),
       )
       selectConversationRuntime(runtimeId)

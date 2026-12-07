@@ -153,8 +153,12 @@ export function decideEndOfStream(
     !['shutdown', 'model-silence', 'tool-execution-timeout'].includes(args.sawTurnPaused.reason)
 
   decision.completedDraft = Boolean(
-    tabSnapshot && args.sawTurnComplete && !args.sawTurnPaused && !args.stopRequested &&
-    !tabSnapshot.error && !tabSnapshot.retracting,
+    tabSnapshot &&
+    args.sawTurnComplete &&
+    !args.sawTurnPaused &&
+    !args.stopRequested &&
+    !tabSnapshot.error &&
+    !tabSnapshot.retracting,
   )
 
   if (

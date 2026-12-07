@@ -199,20 +199,35 @@ function SelectionButton({
           <DeviceOptions options={options} value={value} unseen={unseen} onChange={onChange} />
         ) : (
           <>
-          {(options.composioConnections ?? []).map((row) => (
-            <MenuCheckboxItem key={row.id} checked={(value.composioConnectionIds ?? []).includes(row.id)} onCheckedChange={(checked) => onChange({ ...value, composioConnectionIds: checked ? [...(value.composioConnectionIds ?? []), row.id] : (value.composioConnectionIds ?? []).filter((id) => id !== row.id) })}>
-              {row.logo && <img src={row.logo} alt="" className="size-4 rounded object-contain" />}
-              <span className="min-w-0 flex-1 truncate">{row.label} · {row.scope === 'personal' ? t('Personal') : t('Team')}</span>
-            </MenuCheckboxItem>
-          ))}
-          <CredentialSelectorSectionList
-            sections={sections}
-            value={value}
-            unseen={unseen}
-            personal={personalIdentity && menuOpen ? personal : null}
-            ownCredentials={options.personalCredentials ?? []}
-            onChange={onChange}
-          />
+            {(options.composioConnections ?? []).map((row) => (
+              <MenuCheckboxItem
+                key={row.id}
+                checked={(value.composioConnectionIds ?? []).includes(row.id)}
+                onCheckedChange={(checked) =>
+                  onChange({
+                    ...value,
+                    composioConnectionIds: checked
+                      ? [...(value.composioConnectionIds ?? []), row.id]
+                      : (value.composioConnectionIds ?? []).filter((id) => id !== row.id),
+                  })
+                }
+              >
+                {row.logo && (
+                  <img src={row.logo} alt="" className="size-4 rounded object-contain" />
+                )}
+                <span className="min-w-0 flex-1 truncate">
+                  {row.label} · {row.scope === 'personal' ? t('Personal') : t('Team')}
+                </span>
+              </MenuCheckboxItem>
+            ))}
+            <CredentialSelectorSectionList
+              sections={sections}
+              value={value}
+              unseen={unseen}
+              personal={personalIdentity && menuOpen ? personal : null}
+              ownCredentials={options.personalCredentials ?? []}
+              onChange={onChange}
+            />
           </>
         )}
       </MenuContent>

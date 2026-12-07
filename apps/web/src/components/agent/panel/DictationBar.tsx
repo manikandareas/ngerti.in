@@ -18,7 +18,8 @@ const HEIGHT = 56
 
 const ROUND =
   'flex size-[30px] shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-40'
-const GREY = 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-secondary enabled:hover:bg-state-hover disabled:opacity-40'
+const GREY =
+  'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-secondary enabled:hover:bg-state-hover disabled:opacity-40'
 
 /**
  * The live microphone level, newest at the right; the part not yet recorded is a

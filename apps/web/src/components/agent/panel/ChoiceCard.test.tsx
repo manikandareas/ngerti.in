@@ -119,7 +119,11 @@ test('the card leads with its question, answers with its buttons, and is snoozed
     assert.equal(button('Snooze'), undefined)
     assert.notEqual(button('Dismiss'), undefined)
     await render(ctx)
-    assert.equal(container.querySelectorAll('.chat-ask-option').length, 2, 'both answer options use the prompt style')
+    assert.equal(
+      container.querySelectorAll('.chat-ask-option').length,
+      2,
+      'both answer options use the prompt style',
+    )
 
     await click('Wait')
     assert.deepEqual(answers, [{ choices: ['Wait'] }])

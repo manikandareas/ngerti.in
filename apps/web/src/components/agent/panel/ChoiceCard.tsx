@@ -106,7 +106,16 @@ export function ChoiceCard({
       className="chat-ask flex min-w-0 max-w-[34rem] flex-col py-1 font-mono"
     >
       {ctx?.source && <div className="pb-1.5">{ctx.source}</div>}
-      <DecisionTitle kind={form.length > 1 || form.some((q) => q.multiSelect) ? t('multiselect') : form.some((q) => q.options.length) ? t('select') : t('input')} className="chat-ask-title text-[12.5px] font-semibold leading-6 text-main">
+      <DecisionTitle
+        kind={
+          form.length > 1 || form.some((q) => q.multiSelect)
+            ? t('multiselect')
+            : form.some((q) => q.options.length)
+              ? t('select')
+              : t('input')
+        }
+        className="chat-ask-title text-[12.5px] font-semibold leading-6 text-main"
+      >
         {question}
       </DecisionTitle>
       <DecisionBody

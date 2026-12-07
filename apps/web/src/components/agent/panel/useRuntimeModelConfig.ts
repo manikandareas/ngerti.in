@@ -68,7 +68,9 @@ export function useRuntimeModelConfig(
       if (!next) return
       setRevision((previous) => previous + 1)
       refreshLocalModels(
-        usesWorkspaceClient ? () => refreshWorkspaceRuntimeModels(teamId, runtimeId) : api.localRuntimeRefreshModels,
+        usesWorkspaceClient
+          ? () => refreshWorkspaceRuntimeModels(teamId, runtimeId)
+          : api.localRuntimeRefreshModels,
         () => setRevision((previous) => previous + 1),
       )
     },

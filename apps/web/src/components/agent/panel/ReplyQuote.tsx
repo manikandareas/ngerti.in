@@ -22,7 +22,9 @@ export function ReplyQuote({ reply, mine }: { reply: AgentMessageReply; mine: bo
         mine ? 'text-inherit' : 'text-secondary',
       )}
     >
-      <span className="cb-quote-name shrink-0 max-w-[45%] truncate font-semibold opacity-90">{reply.authorName}</span>
+      <span className="cb-quote-name shrink-0 max-w-[45%] truncate font-semibold opacity-90">
+        {reply.authorName}
+      </span>
       <span className="min-w-0 line-clamp-2 opacity-75">{reply.text}</span>
     </button>
   )

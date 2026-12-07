@@ -427,9 +427,7 @@ export function WorkspacePullRequests({
                 <div className="grid gap-1 rounded border border-line-control p-2">
                   <p>
                     {ciLabel(review.ci)}
-                    {review.checkCount !== null
-                      ? ` · ${review.checkCount} ${t('checks')}`
-                      : ''}
+                    {review.checkCount !== null ? ` · ${review.checkCount} ${t('checks')}` : ''}
                   </p>
                   {review.health === 'conflict' && <p>{t('Merge conflict')}</p>}
                   {review.reviews === null ? (

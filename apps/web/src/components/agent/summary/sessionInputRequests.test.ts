@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { inputRequestKey, openQuestionsInChannel, openQuestionsUnder } from './sessionInputRequests.ts'
+import {
+  inputRequestKey,
+  openQuestionsInChannel,
+  openQuestionsUnder,
+} from './sessionInputRequests.ts'
 
 import type { AgentConversation } from '../../../api/agent-types.ts'
 

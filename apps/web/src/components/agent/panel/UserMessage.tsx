@@ -242,7 +242,9 @@ export const UserMessage = memo(
                     ),
                   )}
                 </div>
-                {typeof message.createdAt === 'number' && <span className="cb-clock">{formatMessageTimestamp(message.createdAt)}</span>}
+                {typeof message.createdAt === 'number' && (
+                  <span className="cb-clock">{formatMessageTimestamp(message.createdAt)}</span>
+                )}
               </div>
             )}
             <PastedTextDialog text={viewingPaste} onClose={() => setViewingPaste(null)} />

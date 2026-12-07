@@ -87,7 +87,6 @@ test('an approval without an action label still explains the cancelled request',
   )
 })
 
-
 test('historical errors remain folded with pixels only on the parent header', () => {
   const document = rendered('Command failed', false)
   const toggle = document.querySelector('[data-chat-fold-toggle]')
@@ -99,7 +98,6 @@ test('historical errors remain folded with pixels only on the parent header', ()
   assert.equal(document.querySelectorAll('.tt-px').length, 1)
   assert.doesNotMatch(document.body.textContent, /Command failed/)
 })
-
 
 test('one parent pixel reflects aggregate state, prioritizing approval and ongoing work', () => {
   const tool = (state: ToolPart['state']): ToolPart => ({
@@ -117,7 +115,11 @@ test('one parent pixel reflects aggregate state, prioritizing approval and ongoi
 
   for (const [states, kind] of cases) {
     const html = renderToStaticMarkup(
-      createElement(CollapsedWorkView, { seconds: 3, steps: states.map(tool), children: () => null }),
+      createElement(CollapsedWorkView, {
+        seconds: 3,
+        steps: states.map(tool),
+        children: () => null,
+      }),
     )
     const window = new Window()
     window.document.body.innerHTML = html

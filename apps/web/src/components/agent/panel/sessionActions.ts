@@ -4,7 +4,10 @@ type StoredTab = Partial<Pick<Tab, 'connected' | 'messages' | 'unsaved' | 'opene
 
 type GateTab = StoredTab &
   Partial<
-    Pick<Tab, 'sessionId' | 'readOnly' | 'foreign' | 'canManage' | 'canArchive' | 'archived' | 'watching'>
+    Pick<
+      Tab,
+      'sessionId' | 'readOnly' | 'foreign' | 'canManage' | 'canArchive' | 'archived' | 'watching'
+    >
   >
 
 /** Which titlebar session actions the active chat allows. Participants, pin,

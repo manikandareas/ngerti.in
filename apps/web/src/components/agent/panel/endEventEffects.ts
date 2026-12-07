@@ -74,9 +74,9 @@ export function runEndEventEffects(
 
   if (decision.completedDraft && outcome === 'clean_end') {
     const draft = takeDispatchedDraft(streamId)
-    const queuedPaths = new Set(tabsRef.current.flatMap((tab) =>
-      (tab.queued ?? []).flatMap((item) => item.filePaths),
-    ))
+    const queuedPaths = new Set(
+      tabsRef.current.flatMap((tab) => (tab.queued ?? []).flatMap((item) => item.filePaths)),
+    )
     for (const path of draft?.filePaths ?? [])
       if (!queuedPaths.has(path)) discardWorkspaceAttachment(path)
   }

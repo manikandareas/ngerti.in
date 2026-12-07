@@ -84,8 +84,7 @@ export function HistoryPageList({
   const unreadSessions = useAgentUnreadSessions()
 
   // Rename and Slack pick-up belong to the owner. Mine can include shared Tasks.
-  const isOwn = (conversation: AgentConversation) =>
-    conversation.isOwner ?? (historyScope === 'mine')
+  const isOwn = (conversation: AgentConversation) => conversation.isOwner ?? historyScope === 'mine'
   const canArchive = (conversation: AgentConversation) =>
     conversation.canArchive ?? (isOwn(conversation) || conversation.canManage === true)
 

@@ -100,9 +100,17 @@ export function DecisionOptions({
                   }}
                 >
                   <span aria-hidden className="chat-ask-cursor" />
-                  {!instant && <span aria-hidden className="chat-ask-pick" data-pick={q.multiSelect ? (on ? '[x]' : '[ ]') : (on ? '(•)' : '( )')} />}
+                  {!instant && (
+                    <span
+                      aria-hidden
+                      className="chat-ask-pick"
+                      data-pick={q.multiSelect ? (on ? '[x]' : '[ ]') : on ? '(•)' : '( )'}
+                    />
+                  )}
                   {option}
-                  {instant && (showDigitKeys || keyTitle?.(at)) && at < 9 && <span aria-hidden className="chat-ask-number" data-number={at + 1} />}
+                  {instant && (showDigitKeys || keyTitle?.(at)) && at < 9 && (
+                    <span aria-hidden className="chat-ask-number" data-number={at + 1} />
+                  )}
                 </Button>
               )
             })}

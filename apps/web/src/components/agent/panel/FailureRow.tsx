@@ -1,4 +1,3 @@
-
 import { t } from '../../../i18n'
 import { Button } from '../../ui/button'
 import { PX_ERROR, PX_HOURGLASS } from '../../ui/chatGlyphs'
@@ -36,8 +35,16 @@ export function FailureRow({
 }) {
   return (
     <div className="flex justify-start py-1">
-      <div className={`cb-px-frame ${tone === 'error' ? 'tt-frame-error' : ''} flex w-full max-w-[560px] items-start gap-2 px-3.5 py-2.5 text-[12.5px] text-secondary`} role="alert">
-        <PixelIcon rows={tone === 'error' ? PX_ERROR : PX_HOURGLASS} className={tone === 'error' ? 'mt-0.5 shrink-0 text-error' : 'mt-0.5 shrink-0 text-warning'} />
+      <div
+        className={`cb-px-frame ${tone === 'error' ? 'tt-frame-error' : ''} flex w-full max-w-[560px] items-start gap-2 px-3.5 py-2.5 text-[12.5px] text-secondary`}
+        role="alert"
+      >
+        <PixelIcon
+          rows={tone === 'error' ? PX_ERROR : PX_HOURGLASS}
+          className={
+            tone === 'error' ? 'mt-0.5 shrink-0 text-error' : 'mt-0.5 shrink-0 text-warning'
+          }
+        />
         <div className="flex min-w-0 flex-col gap-1.5">
           <span>{children}</span>
           {(fix || onSwitchAgent || onRetry || copyText) && (

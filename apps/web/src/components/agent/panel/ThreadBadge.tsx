@@ -102,7 +102,9 @@ export function ThreadBadge({
   rememberThreadTitle(info.threadId, title ?? info.title)
   const known = title ?? info.title ?? knownThreadTitle(info.threadId)
   const name = known ?? (status === 'unavailable' ? t('Task unavailable') : t('Task'))
-  const verb = { started: t('Started'), messaged: t('Messaged'), assigned: t('Assigned') }[info.verb]
+  const verb = { started: t('Started'), messaged: t('Messaged'), assigned: t('Assigned') }[
+    info.verb
+  ]
   const href = threadHref(teamId, info.threadId, status)
   const body = (
     <>
@@ -134,7 +136,8 @@ export function ThreadBadge({
   )
 
   return (
-    <div className="tt-branch t-chat-card-in flex min-w-0 items-center gap-2"><PixelIcon rows={PX_BRANCH} className="shrink-0 text-link" />
+    <div className="tt-branch t-chat-card-in flex min-w-0 items-center gap-2">
+      <PixelIcon rows={PX_BRANCH} className="shrink-0 text-link" />
       {href ? (
         <ChatLink
           link={href}

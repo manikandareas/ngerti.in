@@ -5,7 +5,11 @@ import { refreshInputRequests, runtimeStatesKey } from '../../../lib/inputReques
 import { useAnsweredOnDevice, useInboxListing } from '../../../views/inbox/useInbox.ts'
 import { useAgentSessions } from '../../sidebar/agentSessions.ts'
 
-import { openQuestionsInChannel, openQuestionsUnder, relatedSessionIds } from './sessionInputRequests.ts'
+import {
+  openQuestionsInChannel,
+  openQuestionsUnder,
+  relatedSessionIds,
+} from './sessionInputRequests.ts'
 
 /**
  * The open questions of a session and every agent under it that the viewer may
@@ -28,11 +32,12 @@ export function useSessionInputRequests(
   const rows = [...(known ?? []), ...(pending ?? [])]
   // Shared sessions: whoever may reply in a conversation may answer its questions.
   const replyable = pending?.filter((conversation) => !conversation.readOnly)
-  const requests = channelId && pending
-    ? openQuestionsInChannel(channelId, pending, answered)
-    : sessionId && replyable
-      ? openQuestionsUnder(sessionId, replyable, known ?? [], answered)
-      : []
+  const requests =
+    channelId && pending
+      ? openQuestionsInChannel(channelId, pending, answered)
+      : sessionId && replyable
+        ? openQuestionsUnder(sessionId, replyable, known ?? [], answered)
+        : []
 
   // A sub-agent starting, stopping or waiting is when it asks or takes an answer.
   useRefreshOnRuntimeChange(

@@ -128,7 +128,12 @@ test('a thread names the computer and agent it runs on, once each', () => {
 test("a Chief of Staff's assignment opens the Bot it went to", () => {
   const info = threadBadgeInfo(
     part('assign_bot_task', {
-      input: { workerBotId: ID, requestId: 'r1', instruction: 'Research', completionCriteria: ['x'] },
+      input: {
+        workerBotId: ID,
+        requestId: 'r1',
+        instruction: 'Research',
+        completionCriteria: ['x'],
+      },
       output: { assignmentId: 'a'.repeat(64), status: 'working' },
     }),
   )

@@ -18,16 +18,18 @@ type Props = {
 export function ConversationPlaceholder({ unavailable, onNewChat }: Props) {
   if (unavailable) {
     return (
-      <div className="flex flex-1 items-center justify-center px-6"><div className="cb-px-tile p-6">
-      <EmptyState
-        icon={MessageSquareOff}
-        title={t('You can’t open this chat')}
-        description={t(
-          'It may be private, or it may have been deleted. If someone shared it with you, ask them to invite you.',
-        )}
-        primaryAction={{ label: t('New task'), icon: SquarePen, onClick: onNewChat }}
-      />
-      </div></div>
+      <div className="flex flex-1 items-center justify-center px-6">
+        <div className="cb-px-tile p-6">
+          <EmptyState
+            icon={MessageSquareOff}
+            title={t('You can’t open this chat')}
+            description={t(
+              'It may be private, or it may have been deleted. If someone shared it with you, ask them to invite you.',
+            )}
+            primaryAction={{ label: t('New task'), icon: SquarePen, onClick: onNewChat }}
+          />
+        </div>
+      </div>
     )
   }
 

@@ -40,9 +40,7 @@ export function anchorDownloadGroups(
       group.label === 'Reply image' &&
       messages.some((message) =>
         message.parts.some(
-          (part) =>
-            part.type === 'text' &&
-            part.text.includes(`/_reply-images/${group.groupId}`),
+          (part) => part.type === 'text' && part.text.includes(`/_reply-images/${group.groupId}`),
         ),
       )
     )

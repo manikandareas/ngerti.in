@@ -80,22 +80,32 @@ export function CollapsedWorkView({
   let kind: 'wait' | 'run' | 'fail' | 'ok' | 'think' | undefined
 
   if (tools.some((part) => part.state === 'approval-requested')) kind = 'wait'
-  else if (tools.some((part) => part.state !== 'output-available' && part.state !== 'output-error')) kind = 'run'
+  else if (tools.some((part) => part.state !== 'output-available' && part.state !== 'output-error'))
+    kind = 'run'
   else if (errors > 0) kind = 'fail'
   else if (tools.length > 0) kind = 'ok'
   else if (steps.some((part) => part.type === 'reasoning')) kind = 'think'
 
-  const status = kind && {
-    wait: t('Needs approval'),
-    run: t('Working'),
-    fail: t('Error'),
-    ok: t('Done'),
-    think: t('Thinking'),
-  }[kind]
-  const [open, setOpen] = useRowDisclosure<boolean>(`fold:${label ?? ''}:${messageIds[0] ?? toolCallIds[0] ?? ''}`, false)
+  const status =
+    kind &&
+    {
+      wait: t('Needs approval'),
+      run: t('Working'),
+      fail: t('Error'),
+      ok: t('Done'),
+      think: t('Thinking'),
+    }[kind]
+  const [open, setOpen] = useRowDisclosure<boolean>(
+    `fold:${label ?? ''}:${messageIds[0] ?? toolCallIds[0] ?? ''}`,
+    false,
+  )
 
   return (
-    <div className="tt" data-chat-fold="" data-collapsed-activity={label === 'Activity' && !open ? '' : undefined}>
+    <div
+      className="tt"
+      data-chat-fold=""
+      data-collapsed-activity={label === 'Activity' && !open ? '' : undefined}
+    >
       {!open && (
         <div hidden>
           {messageIds.map((id) => (
@@ -124,7 +134,15 @@ export function CollapsedWorkView({
             'inline-flex min-w-0 flex-wrap items-center gap-1.5 text-[13px] text-tertiary hover:text-main/80',
           )}
         >
-          {kind && <span className="tt-px" data-kind={kind} role="img" aria-label={status} title={status} />}
+          {kind && (
+            <span
+              className="tt-px"
+              data-kind={kind}
+              role="img"
+              aria-label={status}
+              title={status}
+            />
+          )}
           {/* 'Activity' doubles as the fold's id above, so it is translated only here. */}
           {label === 'Activity'
             ? t('Activity')
@@ -133,7 +151,9 @@ export function CollapsedWorkView({
                 ? t('Worked')
                 : t('Worked for {duration}', { duration: formatWorkDuration(seconds) })))}
           {!open && errors > 0 && (
-            <span className="text-tertiary">· {errors === 1 ? t('1 error') : t('{n} errors', { n: String(errors) })}</span>
+            <span className="text-tertiary">
+              · {errors === 1 ? t('1 error') : t('{n} errors', { n: String(errors) })}
+            </span>
           )}
           <ChevronRight
             className={clsx('h-3.5 w-3.5 transition-transform', open && 'rotate-90')}
@@ -208,7 +228,14 @@ export function PlanBookkeepingPart({ part, now }: { part: ToolPart; now: number
 }
 
 /** The task reply stays a document, with its actual runtime identity above it. */
-export function AssistantReplyChrome({ agentId, provider, title, streaming, at, children }: {
+export function AssistantReplyChrome({
+  agentId,
+  provider,
+  title,
+  streaming,
+  at,
+  children,
+}: {
   agentId: string
   provider?: AgentProvider
   title?: string
@@ -223,14 +250,18 @@ export function AssistantReplyChrome({ agentId, provider, title, streaming, at, 
       <AgentAvatar agentId={agentId} provider={provider} face={false} size={26} />
       <div className="tt-prose min-w-0 flex-1">
         <div className="mb-2 flex items-baseline gap-2 text-[12.5px]">
-          <span className="font-semibold text-main">{provider ? AGENT_PROVIDER[provider].label : title}</span>
+          <span className="font-semibold text-main">
+            {provider ? AGENT_PROVIDER[provider].label : title}
+          </span>
           {streaming ? (
             <span className="inline-flex items-center gap-1.5 text-tertiary">
               <span className="tt-px" data-kind="run" aria-hidden />
               {t('Working')}
             </span>
           ) : at ? (
-            <span className="text-tertiary">{new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+            <span className="text-tertiary">
+              {new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            </span>
           ) : null}
         </div>
         {children}

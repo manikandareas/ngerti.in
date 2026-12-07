@@ -15,7 +15,12 @@ import { MemoryIngestPartView } from './MemoryIngestPartView'
 import { MemoryProvenancePartView } from './MemoryProvenancePartView'
 import { AssistantMessageActions } from './messageActions'
 import { withoutQuestionRows } from './openQuestionParts'
-import { AssistantReplyChrome, CollapsedWorkView, PlanBookkeepingPart, ThinkingPartView } from './partChrome'
+import {
+  AssistantReplyChrome,
+  CollapsedWorkView,
+  PlanBookkeepingPart,
+  ThinkingPartView,
+} from './partChrome'
 import { isHiddenMemoryIngestPart } from './parts'
 import { renderPartRange, renderSelectedParts, withApprovalNotice } from './renderPartRange'
 import { steeringMessage } from './steering'
@@ -293,9 +298,10 @@ export const AssistantMessage = memo(
         )
     body.push(...planIndices.map((i) => renderMessagePart(displayParts[i], i)))
 
-    const runtime = message.metadata?.sender.type === 'agent'
-      ? message.metadata.sender.agentRuntime ?? provider
-      : provider
+    const runtime =
+      message.metadata?.sender.type === 'agent'
+        ? (message.metadata.sender.agentRuntime ?? provider)
+        : provider
     const content = (
       <div className="group/message space-y-2">
         {withApprovalNotice(body, orderedParts)}

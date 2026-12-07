@@ -67,7 +67,10 @@ test('a desktop tab the user closed stays closed for the rest of that turn', () 
 
   surfaceAgentDesktop({ ...turn, messages })
   store.actions.closeTab('desktop:chat:3')
-  surfaceAgentDesktop({ ...turn, messages: [...messages, reply('mcp__ngertiin-desktop__type_text')] })
+  surfaceAgentDesktop({
+    ...turn,
+    messages: [...messages, reply('mcp__ngertiin-desktop__type_text')],
+  })
   assert.deepEqual(dock().tabs, [])
   // The next turn that drives the desktop brings it back.
   surfaceAgentDesktop({

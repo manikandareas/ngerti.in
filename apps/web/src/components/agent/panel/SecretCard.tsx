@@ -110,7 +110,9 @@ export function SecretCard({
               {t('Secret needed:')} <span className="font-mono">{name}</span>
             </>
           )}
-          <span className="ml-1 font-normal text-tertiary">({fields ? t('login') : t('password')})</span>
+          <span className="ml-1 font-normal text-tertiary">
+            ({fields ? t('login') : t('password')})
+          </span>
         </div>
         {reason && <AgentQuote text={reason} />}
       </div>
@@ -173,7 +175,9 @@ export function SecretCard({
               void submit()
             }}
           >
-            <span aria-hidden className="text-link">❯</span>
+            <span aria-hidden className="text-link">
+              ❯
+            </span>
             <input
               type="password"
               autoComplete="off"

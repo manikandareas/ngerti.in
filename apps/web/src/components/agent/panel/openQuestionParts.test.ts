@@ -82,7 +82,10 @@ test('a failed stored tool does not hide a question that is still open', () => {
   part.state = 'output-error'
   part.errorText = 'The runtime disconnected before receiving the result.'
 
-  assert.deepEqual(openQuestionParts([message], [shipIt]).map((card) => card.toolCallId), ['q1'])
+  assert.deepEqual(
+    openQuestionParts([message], [shipIt]).map((card) => card.toolCallId),
+    ['q1'],
+  )
 })
 
 test("a plan's question is its plan card, so it is not drawn twice", () => {

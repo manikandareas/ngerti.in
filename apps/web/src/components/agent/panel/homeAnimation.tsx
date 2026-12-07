@@ -65,7 +65,9 @@ export function AgentHomeAnimation({ title = t('What should we work on?') }: { t
         }
         className="origin-center"
       >
-        <span className="text-link"><PixelIcon rows={PX_SPARK} size={3} /></span>
+        <span className="text-link">
+          <PixelIcon rows={PX_SPARK} size={3} />
+        </span>
       </motion.div>
 
       <span className="text-[22px] font-semibold leading-snug text-main" aria-label={title}>

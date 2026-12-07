@@ -64,9 +64,9 @@ export function useComposerState({
     const wanted = new Set(filePaths.filter(isImageAttachmentPath))
     const previous = imageThumbsRef.current
     if (Object.keys(previous).some((path) => !wanted.has(path))) {
-      setImageThumbs((current) => Object.fromEntries(
-        Object.entries(current).filter(([path]) => wanted.has(path)),
-      ))
+      setImageThumbs((current) =>
+        Object.fromEntries(Object.entries(current).filter(([path]) => wanted.has(path))),
+      )
     }
     const missing = [...wanted].filter((path) => !(path in previous))
 

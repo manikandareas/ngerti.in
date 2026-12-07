@@ -18,7 +18,10 @@ import {
   waitingMessages,
 } from './queuedAutoSend.ts'
 
-import { discardWorkspaceAttachment, stagedWorkspaceAttachments } from '../../../workspace-attachment-store.ts'
+import {
+  discardWorkspaceAttachment,
+  stagedWorkspaceAttachments,
+} from '../../../workspace-attachment-store.ts'
 
 import type { Tab } from './model.ts'
 import type { RuntimeExecution } from '../../../lib/runtimeExecution.ts'
@@ -28,7 +31,11 @@ test('completing one draft releases its selected file without retaining the fini
   const waitingPath = 'workspace-files/fixture-waiting/notes.txt'
   stagedWorkspaceAttachments.set(completePath, new File(['report'], 'report.txt'))
   stagedWorkspaceAttachments.set(waitingPath, new File(['notes'], 'notes.txt'))
-  rememberDispatchedDraft('fixture-completed-stream', { id: 'message', text: '', filePaths: [completePath] })
+  rememberDispatchedDraft('fixture-completed-stream', {
+    id: 'message',
+    text: '',
+    filePaths: [completePath],
+  })
   try {
     const completed = takeDispatchedDraft('fixture-completed-stream')
     for (const path of completed?.filePaths ?? []) discardWorkspaceAttachment(path)

@@ -19,6 +19,8 @@ FROM node:22-trixie-slim AS common
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+ARG INSTALL_HEADLESS_BROWSER=true
+
 # Only what the agent loop, the helpers and the skills need on every turn.
 # Everything else is in tools/manifest.json and installs on first use.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -26,6 +28,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         bash coreutils util-linux acct \
         git openssh-client jq \
         python3 python3-venv \
+        $([ "${INSTALL_HEADLESS_BROWSER}" = "true" ] && printf '%s' 'chromium') \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
         -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
@@ -34,6 +37,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && rm /etc/apt/apt.conf.d/docker-clean \
     && ln -s /usr/bin/python3 /usr/local/bin/python
+
+ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
 
 COPY tools/ /opt/ngertiin-runtime/tools/
 RUN chmod -R a+rX /opt/ngertiin-runtime \
@@ -45,7 +50,7 @@ RUN chmod -R a+rX /opt/ngertiin-runtime \
 COPY --chmod=755 sync-skills.sh /usr/local/bin/ngertiin-sync-skills
 COPY --chmod=755 seed-codex-auth.sh /usr/local/bin/ngertiin-seed-codex-auth
 COPY reply-image-stream.mjs reply-images.mjs runtime-defaults.mjs mcp-bridge-config.mjs session-home.mjs \
-     process-death.mjs acp-shim.mjs hermes-session.mjs opencode-session.mjs pi-session.mjs native-question.mjs /opt/
+     provider-slot.mjs process-death.mjs acp-shim.mjs hermes-session.mjs opencode-session.mjs pi-session.mjs native-question.mjs /opt/
 # Sourced via BASH_ENV, so it is read, never executed.
 COPY --chmod=644 runtime-guard.sh /opt/ngertiin-runtime/runtime-guard.sh
 COPY codex-login.mjs claude-login.mjs mcp-http-bridge.mjs panel-job.mjs /opt/ngertiin-runtime/
@@ -277,7 +282,8 @@ RUN install -d -m 755 /etc/openab \
 
 # `node` cannot create a directory at the root, and a self-hosted container has
 # nothing mounted here. A volume at this path replaces it.
-RUN install -d -o node -g node -m 755 /workspace
+RUN install -d -o node -g node -m 755 /workspace \
+ && install -d -o node -g node -m 700 /var/lib/ngertiin /var/lib/ngertiin/providers
 
 COPY --chmod=755 runtime-start.sh /usr/local/bin/ngertiin-runtime-start
 WORKDIR /home/node
@@ -305,7 +311,9 @@ RUN test -x /opt/ngertiin-runtime \
  && test -r /opt/ngertiin-runtime/panel-job.mjs \
  && test -r /opt/ngertiin-agent/host.mjs \
  && test -r /etc/openab/config.toml \
+ && test -r /opt/provider-slot.mjs \
  && test -x /usr/local/bin/ngertiin-runtime-start \
  && test -w /workspace \
+ && test -w /var/lib/ngertiin/providers \
  && openab --version \
  && command -v "${OPENAB_AGENT_COMMAND%% *}"

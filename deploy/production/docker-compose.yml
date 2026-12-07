@@ -9,6 +9,10 @@
 # Optional single-owner runtime (NEVER enable as a shared runtime for unrelated
 # multi-user beta accounts; each beta user connects their own Mac Computer):
 #   docker compose --profile single-owner-runtime up -d
+#
+# Optional always-on Org VPS Runtime for shared team workloads (P1.1; explicitly
+# scoped as shared team execution, not private multi-user OS isolation):
+#   docker compose --profile org-runtime up -d
 name: ngertiin-prod
 
 x-logging: &default-logging
@@ -133,6 +137,8 @@ services:
       NGERTIIN_TELEMETRY_URL: ${NGERTIIN_TELEMETRY_URL:-}
       NGERTIIN_DESKTOP_DOWNLOAD_URL: ${NGERTIIN_DESKTOP_DOWNLOAD_URL:-}
       NGERTIIN_CLI_VERSION: ${NGERTIIN_CLI_VERSION:-}
+      NGERTIIN_ORG_RUNTIME_URL: ${NGERTIIN_ORG_RUNTIME_URL:-}
+      NGERTIIN_ORG_RUNTIME_REQUIRED: ${NGERTIIN_ORG_RUNTIME_REQUIRED:-false}
       ATLAS_REDIS_ENABLED: 'true'
       ATLAS_REDIS_HOST: redis
       ATLAS_REDIS_PORT: '6379'
@@ -220,6 +226,47 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
+  # Always-on Org VPS Runtime profile (P1.1) for shared team workloads.
+  # Never joins the internal `data` network (MongoDB/Redis) and enforces strict
+  # resource limits so heavy agent runs cannot starve the control plane.
+  org-runtime:
+    profiles: ['org-runtime']
+    image: ${NGERTIIN_ORG_RUNTIME_IMAGE:-${NGERTIIN_RUNTIME_IMAGE:?pin an immutable runtime image digest in .env}}
+    init: true
+    user: '1000:1000'
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${ORG_RUNTIME_MEM_LIMIT:-4g}
+    cpus: ${ORG_RUNTIME_CPUS:-2.0}
+    pids_limit: ${ORG_RUNTIME_PIDS_LIMIT:-512}
+    environment:
+      OPENAB_STREAM_EDIT_INTERVAL_MS: '300'
+      OPENAB_ACP_AUTH_KEY: ${NGERTIIN_ORG_RUNTIME_AUTH_KEY:?run ./init-env.sh or set NGERTIIN_ORG_RUNTIME_AUTH_KEY in .env}
+      NGERTIIN_RUNTIME_PROFILE: org-runtime
+      NGERTIIN_BACKEND_URL: http://backend:3000
+      NGERTIIN_PROVIDERS_DIR: /var/lib/ngertiin/providers
+      NGERTIIN_RUNTIME_WORKSPACE: /workspace
+      PLAYWRIGHT_BROWSERS_PATH: /home/node/.cache/ms-playwright
+    networks:
+      edge:
+        aliases:
+          - org-runtime.ngertiin.svc
+    ports:
+      - 127.0.0.1:${ORG_RUNTIME_LOOPBACK_PORT:-18181}:8080
+    volumes:
+      - org-runtime-providers:/var/lib/ngertiin/providers
+      - org-runtime-workspaces:/workspace
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1:8080/']
+      interval: 15s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    logging: *default-logging
+    restart: unless-stopped
+
 networks:
   # Internal-only datastore network; MongoDB and Redis never bind to host ports
   # and the optional runtime container cannot join this network.
@@ -236,3 +283,5 @@ volumes:
   caddy-config:
   runtime-home:
   runtime-workspace:
+  org-runtime-providers:
+  org-runtime-workspaces:

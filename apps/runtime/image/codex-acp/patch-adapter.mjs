@@ -13,8 +13,15 @@ import { patchCodexTurnUsage } from './turn-usage.mjs'
 import { patchCodexUltrafast } from './ultrafast.mjs'
 
 export function patchAdapter(source, helper) {
+  const providerSlot = readFileSync(new URL('../provider-slot.mjs', import.meta.url), 'utf8').replaceAll(
+    /^export /gmu,
+    '',
+  )
   const sessionHome = readFileSync(new URL('../session-home.mjs', import.meta.url), 'utf8')
-  helper = helper.replace("import { ngertiinSessionHomeEnv } from '../session-home.mjs'", '')
+    .replace("import { providerSlotAdapterEnv } from './provider-slot.mjs'", '')
+  helper = helper
+    .replace("import { sanitizeShellEnv } from '../provider-slot.mjs'", '')
+    .replace("import { ngertiinSessionHomeEnv } from '../session-home.mjs'", '')
   const digest = createHash('sha256').update(source).digest('hex')
   if (digest !== '7534a0ad3cc4c9affd0b2da5007fa53ea0f1d6fcd71b2c5ef202e2056a976a97')
     throw new Error(
@@ -167,7 +174,7 @@ export function patchAdapter(source, helper) {
         )
         .replace(
           '// src/index.ts',
-          `${restoreHistory}\n${sessionHome}\n${processDeath}\n${codexDeath}\n${helper}\n${steering}\n${mcpBridge}\n${nativeQuestion}\n// src/index.ts`,
+          `${restoreHistory}\n${providerSlot}\n${sessionHome}\n${processDeath}\n${codexDeath}\n${helper}\n${steering}\n${mcpBridge}\n${nativeQuestion}\n// src/index.ts`,
         ),
     ),
   )

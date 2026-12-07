@@ -11,6 +11,9 @@ COMPOSE_ARGS=(-f docker-compose.yml)
 if [ "${USE_TRAEFIK_OVERLAY:-0}" = "1" ]; then
   COMPOSE_ARGS+=(-f docker-compose.traefik.yml)
 fi
+if [ "${ORG_RUNTIME_PROFILE:-0}" = "1" ]; then
+  COMPOSE_ARGS+=(--profile org-runtime)
+fi
 
 if [ ! -f "$ENV_FILE" ]; then
   echo "FAIL: $ENV_FILE not found (run ./init-env.sh first)" >&2
@@ -146,6 +149,28 @@ if [ -z "${NGERTIIN_COMPOSIO_API_KEY:-}" ]; then
   warn "NGERTIIN_COMPOSIO_API_KEY is unset; Composio app connectors will remain disabled"
 fi
 
+# Validate optional always-on Org VPS Runtime profile when enabled.
+org_runtime_enabled=0
+if [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] || [ "${ORG_RUNTIME_PROFILE:-0}" = "1" ]; then
+  org_runtime_enabled=1
+  COMPOSE_ARGS+=(--profile org-runtime)
+  if [ -n "${NGERTIIN_ORG_RUNTIME_IMAGE:-}" ]; then
+    require_digest_image NGERTIIN_ORG_RUNTIME_IMAGE
+  else
+    require_digest_image NGERTIIN_RUNTIME_IMAGE
+  fi
+  require_min_len NGERTIIN_ORG_RUNTIME_AUTH_KEY 32
+  check_32byte_key DATABASE_CREDENTIAL_ENCRYPTION_KEY 1
+  if [ -n "${NGERTIIN_ORG_RUNTIME_URL:-}" ]; then
+    case "${NGERTIIN_ORG_RUNTIME_URL}" in
+      http://* | https://*) ;;
+      *) fail "NGERTIIN_ORG_RUNTIME_URL must be an http(s) URL (for example http://org-runtime.ngertiin.svc:8080)" ;;
+    esac
+  else
+    warn "NGERTIIN_ORG_RUNTIME_URL is unset; /health/ready will not probe org-runtime readiness"
+  fi
+fi
+
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   if ! docker compose --env-file "$ENV_FILE" "${COMPOSE_ARGS[@]}" config -q >/dev/null 2>&1; then
     fail "docker compose config failed for ${COMPOSE_ARGS[*]}"
@@ -159,4 +184,8 @@ if [ "$errors" -gt 0 ]; then
   exit 1
 fi
 
-echo "PASS: production preflight checks succeeded for https://${NGERTIIN_APP_HOST} and https://${NGERTIIN_FILES_HOST}."
+if [ "$org_runtime_enabled" -eq 1 ]; then
+  echo "PASS: production preflight checks succeeded (org-runtime enabled) for https://${NGERTIIN_APP_HOST} and https://${NGERTIIN_FILES_HOST}."
+else
+  echo "PASS: production preflight checks succeeded for https://${NGERTIIN_APP_HOST} and https://${NGERTIIN_FILES_HOST}."
+fi

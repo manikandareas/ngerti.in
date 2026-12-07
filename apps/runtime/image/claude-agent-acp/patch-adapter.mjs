@@ -137,13 +137,20 @@ patched = patched.replace(
   dispose,
   '        for (const session of Object.values(this.sessions)) this.closeQueryStream(session);',
 )
-const sessionHome = readFileSync(new URL('../session-home.mjs', import.meta.url), 'utf8')
+const providerSlot = readFileSync(new URL('../provider-slot.mjs', import.meta.url), 'utf8').replaceAll(
+  /^export /gmu,
+  '',
+)
+const sessionHome = readFileSync(new URL('../session-home.mjs', import.meta.url), 'utf8').replace(
+  "import { providerSlotAdapterEnv } from './provider-slot.mjs'",
+  '',
+)
 const helper = readFileSync(new URL('../mcp-bridge-config.mjs', import.meta.url), 'utf8')
 const instructions = readFileSync(new URL('./project-instructions.mjs', import.meta.url), 'utf8')
 const processDeath = readFileSync(new URL('../process-death.mjs', import.meta.url), 'utf8')
 const nativeQuestion = readFileSync(new URL('../native-question.mjs', import.meta.url), 'utf8')
 patched = patchRuntimeDefaults(
-  `${sessionHome}\n${helper}\n${instructions}\n${processDeath}\n${nativeQuestion}\n${patched}`,
+  `${providerSlot}\n${sessionHome}\n${helper}\n${instructions}\n${processDeath}\n${nativeQuestion}\n${patched}`,
 )
 // A live session keeps its query, and with it the HOME it started in, until its
 // fingerprint changes. Make the session home part of it, so a load for another

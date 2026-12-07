@@ -5,7 +5,7 @@ import { api } from '../../api'
 import { t } from '../../i18n'
 import { request, withQuery } from '../../workspace-request'
 
-import { Ghost, Loading, POLL_MS, Quiet, Tray, TrayRow } from './parts'
+import { Ghost, Loading, PIXEL_ART, POLL_MS, Quiet, Tray, TrayRow } from './parts'
 
 import type { HomeProps } from './parts'
 import type { AgentTrigger } from '../../api/agent-trigger-types'
@@ -49,7 +49,7 @@ export function GoalsPanel({ teamId, onOpenConversation }: Omit<HomeProps, 'onOp
       ) : !goals ? (
         <Quiet>{t('Could not load Goals')}</Quiet>
       ) : goals.length === 0 ? (
-        <Ghost note={t('No Goals yet')}>
+        <Ghost art={PIXEL_ART.goals} note={t('No Goals yet')}>
           <GoalRows goals={sampleGoals()} />
         </Ghost>
       ) : (
@@ -87,7 +87,7 @@ export function RoutinePanel({ teamId, onOpenConversation }: Omit<HomeProps, 'on
       ) : !routines ? (
         <Quiet>{t('Could not load Routines')}</Quiet>
       ) : routines.length === 0 ? (
-        <Ghost note={t('No Routines yet')}>
+        <Ghost art={PIXEL_ART.routines} note={t('No Routines yet')}>
           <RoutineRows routines={sampleRoutines()} />
         </Ghost>
       ) : (

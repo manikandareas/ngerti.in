@@ -1,4 +1,3 @@
-import { Check } from 'lucide-react'
 
 import { useAgentSessions } from '../../components/sidebar/agentSessions'
 import { toast } from '../../components/ui/toast'
@@ -17,7 +16,7 @@ import { useInboxQuestions } from '../inbox/useInboxQuestions'
 import { BoardSection } from './HomeBoard'
 import { EmptyHeader, Header } from './HomeHeader'
 import { GoalsPanel, RoutinePanel } from './HomePanels'
-import { Ghost, Loading, Pill, SectionHead } from './parts'
+import { Ghost, Loading, PIXEL_ART, Pill, SectionHead } from './parts'
 
 import type { HomeProps, OpenPage } from './parts'
 import type { InboxQuestion } from '../inbox/inboxItems'
@@ -121,14 +120,7 @@ function InboxSection({
           {rows.length > 2 && <div className="mx-8 -mt-3 h-5 rounded-b-[16px] bg-surface-sunken/50" />}
         </div>
       ) : (
-        <Ghost
-          note={
-            <>
-              <Check className="size-5 text-status-success" />
-              {t('Nothing needs you yet')}
-            </>
-          }
-        >
+        <Ghost art={PIXEL_ART.inbox} note={t('Nothing needs you yet')}>
           <SampleDecision />
         </Ghost>
       )}

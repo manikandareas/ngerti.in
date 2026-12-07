@@ -22,13 +22,59 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 const RESUME_PREFERENCE: &str = "resume-on-open.json";
+const MODE_PREFERENCE: &str = "desktop-mode.json";
 
-#[derive(Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DesktopMode {
+    #[default]
+    ClientOnly,
+    DeviceBridge,
+    FullLocalRuntime,
+}
+
+impl DesktopMode {
+    pub fn host_mode(self) -> Option<&'static str> {
+        match self {
+            Self::ClientOnly => None,
+            Self::DeviceBridge => Some("bridge"),
+            Self::FullLocalRuntime => Some("full_runtime"),
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "client_only" => Some(Self::ClientOnly),
+            "device_bridge" => Some(Self::DeviceBridge),
+            "full_local_runtime" => Some(Self::FullLocalRuntime),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModePreference {
+    pub mode: DesktopMode,
+    #[serde(default)]
+    pub bridge_local_files: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CliConflict {
+    pub detected: bool,
+    pub cli_device_id: Option<String>,
+    pub cli_running: bool,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Phase {
     Unavailable,
     Stopped,
     Running,
+    CliConflict,
     MemoryPressure,
     MemoryMeasurementUnavailable,
     Disconnected,
@@ -38,8 +84,12 @@ pub enum Phase {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    phase: Phase,
-    device_id: Option<String>,
+    pub phase: Phase,
+    pub mode: DesktopMode,
+    pub bridge_local_files: bool,
+    pub device_id: Option<String>,
+    pub cli_conflict: Option<CliConflict>,
+    pub cua_lease_active: bool,
 }
 
 #[derive(Deserialize)]
@@ -61,6 +111,8 @@ pub struct Session {
 }
 
 struct Run {
+    pid: i32,
+    mode: DesktopMode,
     stop: CancellationToken,
     task: JoinHandle<Phase>,
 }
@@ -71,6 +123,9 @@ pub struct LocalRuntime {
     owner: Option<(Session, PathBuf)>,
     run: Option<Run>,
     phase: Option<Phase>,
+    preference: ModePreference,
+    cli_conflict: Option<CliConflict>,
+    cua_lease_active: bool,
 }
 
 impl LocalRuntime {
@@ -128,11 +183,63 @@ impl LocalRuntime {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
         }
-        let resume = device_id(&home, &session).is_some()
-            && private_json::<bool>(&home.join(RESUME_PREFERENCE)).unwrap_or(false);
+        let preference = read_mode_preference(&home);
+        let resume = match preference.mode {
+            DesktopMode::ClientOnly => false,
+            DesktopMode::DeviceBridge | DesktopMode::FullLocalRuntime => {
+                device_id(&home, &session).is_some()
+                    && private_json::<bool>(&home.join(RESUME_PREFERENCE)).unwrap_or(true)
+            }
+        };
         self.owner = Some((session, home));
+        self.preference = preference;
+        self.cli_conflict = None;
         self.phase = Some(Phase::Stopped);
         Ok(resume)
+    }
+
+    pub fn mode(&self) -> DesktopMode {
+        self.preference.mode
+    }
+
+    pub fn preference(&self) -> ModePreference {
+        self.preference.clone()
+    }
+
+    pub fn save_preference(&mut self, home: &Path, pref: ModePreference) -> Result<()> {
+        write_private(&home.join(MODE_PREFERENCE), &pref)?;
+        self.preference = pref;
+        Ok(())
+    }
+
+    pub fn set_cli_conflict(&mut self, conflict: Option<CliConflict>) {
+        if conflict.as_ref().is_some_and(|c| c.detected) {
+            self.phase = Some(Phase::CliConflict);
+        }
+        self.cli_conflict = conflict;
+    }
+
+    pub fn set_cua_lease_active(&mut self, active: bool) {
+        self.cua_lease_active = active;
+    }
+
+    /// Sends SIGUSR1 to the running host process to immediately kill active CUA streams
+    /// and emit an explicit `user_local_stop` frame back to the control plane / VPS run.
+    pub fn panic_stop_cua(&mut self) -> bool {
+        self.cua_lease_active = false;
+        let Some(run) = self.run.as_ref() else {
+            return false;
+        };
+        unsafe {
+            libc::kill(run.pid, libc::SIGUSR1);
+        }
+        true
+    }
+
+    pub fn active_mode(&self, cookie: &HeaderValue) -> Option<DesktopMode> {
+        self.active(cookie)
+            .then(|| self.run.as_ref().map(|run| run.mode))
+            .flatten()
     }
 
     pub fn needs_join(home: &Path, session: &Session) -> Result<bool> {
@@ -163,24 +270,37 @@ impl LocalRuntime {
             && let Some(run) = self.run.take()
         {
             self.phase = Some(run.task.await.unwrap_or(Phase::Failed));
-        }
-        if self.bundle.is_none() {
-            return Status {
-                phase: Phase::Unavailable,
-                device_id: None,
-            };
+            self.cua_lease_active = false;
         }
         let owner = self
             .owner
             .as_ref()
             .filter(|(owner, _)| owner.cookie == cookie);
+        let preference = owner
+            .map(|(_, home)| read_mode_preference(home))
+            .unwrap_or_default();
+        if self.bundle.is_none() && preference.mode != DesktopMode::ClientOnly {
+            return Status {
+                phase: Phase::Unavailable,
+                mode: preference.mode,
+                bridge_local_files: preference.bridge_local_files,
+                device_id: None,
+                cli_conflict: None,
+                cua_lease_active: false,
+            };
+        }
         Status {
             phase: owner.and(self.phase).unwrap_or(Phase::Stopped),
+            mode: preference.mode,
+            bridge_local_files: preference.bridge_local_files,
             device_id: owner.and_then(|(session, home)| device_id(home, session)),
+            cli_conflict: owner.and_then(|_| self.cli_conflict.clone()),
+            cua_lease_active: owner.is_some() && self.cua_lease_active,
         }
     }
 
     pub async fn stop(&mut self) {
+        self.cua_lease_active = false;
         if let Some(run) = self.run.take() {
             run.stop.cancel();
             self.phase = Some(run.task.await.unwrap_or(Phase::Failed));
@@ -192,10 +312,14 @@ impl LocalRuntime {
             .owner
             .as_ref()
             .filter(|(owner, _)| owner.cookie == cookie)
+            .map(|(session, home)| (session.clone(), home.clone()))
         else {
             return Ok(());
         };
         let removed = fs::remove_file(home.join(RESUME_PREFERENCE));
+        self.preference.mode = DesktopMode::ClientOnly;
+        let _ = write_private(&home.join(MODE_PREFERENCE), &self.preference);
+        self.cli_conflict = None;
         self.stop().await;
         match removed {
             Ok(()) => Ok(()),
@@ -213,23 +337,52 @@ impl LocalRuntime {
             self.stop().await;
             self.owner = None;
             self.phase = None;
+            self.preference = ModePreference::default();
+            self.cli_conflict = None;
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn start(
         &mut self,
         session: Session,
         home: PathBuf,
+        mode: DesktopMode,
+        bridge_local_files: bool,
         token: Option<String>,
         certificate: Option<&Path>,
+        control_url: Option<&str>,
+        control_token: Option<&str>,
         log: &Log,
     ) -> Result<()> {
+        let Some(host_mode) = mode.host_mode() else {
+            self.stop().await;
+            self.save_preference(
+                &home,
+                ModePreference {
+                    mode: DesktopMode::ClientOnly,
+                    bridge_local_files,
+                },
+            )?;
+            self.owner = Some((session, home));
+            self.cli_conflict = None;
+            self.phase = Some(Phase::Stopped);
+            return Ok(());
+        };
         ensure!(self.run.is_none(), "A local runtime is already running.");
         let bundle = self
             .bundle
-            .as_ref()
+            .clone()
             .context("The local runtime is unavailable.")?;
+        self.save_preference(
+            &home,
+            ModePreference {
+                mode,
+                bridge_local_files,
+            },
+        )?;
         self.owner = Some((session.clone(), home.clone()));
+        self.cli_conflict = None;
         self.phase = Some(Phase::Failed);
         let Some(memory) = memory().await else {
             log_memory_stop(log, "memory_measurement_unavailable", None, None);
@@ -273,14 +426,31 @@ impl LocalRuntime {
                 ),
             )
             .env("NGERTIIN_AGENT_HOME", &home)
-            .env("NGERTIIN_LOCAL_RUNTIME_DIR", bundle)
+            .env("NGERTIIN_LOCAL_RUNTIME_DIR", &bundle)
             .env("NGERTIIN_API_URL", &session.origin)
-            .env("NGERTIIN_DESKTOP_RUNTIME", "1");
+            .env("NGERTIIN_DESKTOP_RUNTIME", "1")
+            .env(
+                "NGERTIIN_DESKTOP_MODE",
+                match mode {
+                    DesktopMode::DeviceBridge => "device_bridge",
+                    DesktopMode::FullLocalRuntime => "full_local_runtime",
+                    DesktopMode::ClientOnly => "client_only",
+                },
+            );
+        if bridge_local_files {
+            command.env("NGERTIIN_BRIDGE_LOCAL_FILES", "1");
+        }
         if let Some(path) = certificate {
             command.env("NODE_EXTRA_CA_CERTS", path);
         }
         let bootstrap = serde_json::to_vec(&serde_json::json!({
-            "userId": session.user_id, "joinToken": token, "parentPid": std::process::id(),
+            "userId": session.user_id,
+            "joinToken": token,
+            "parentPid": std::process::id(),
+            "mode": host_mode,
+            "bridgeLocalFiles": bridge_local_files,
+            "controlUrl": control_url,
+            "controlToken": control_token,
         }))?;
         write_private(&home.join(RESUME_PREFERENCE), &true)?;
         let mut child = command.spawn()?;
@@ -296,12 +466,93 @@ impl LocalRuntime {
         drop(stdin);
         let stop = CancellationToken::new();
         self.run = Some(Run {
+            pid,
+            mode,
             task: tokio::spawn(supervise(child, pid, session, stop.clone(), log.clone())),
             stop,
         });
         self.phase = Some(Phase::Running);
         Ok(())
     }
+}
+
+pub fn read_mode_preference(home: &Path) -> ModePreference {
+    if let Ok(pref) = private_json::<ModePreference>(&home.join(MODE_PREFERENCE)) {
+        return pref;
+    }
+    // Backward compatibility: existing accounts that opted into resuming the local runtime
+    // stay on FullLocalRuntime; fresh accounts default to thin ClientOnly mode.
+    if private_json::<bool>(&home.join(RESUME_PREFERENCE)).unwrap_or(false) {
+        return ModePreference {
+            mode: DesktopMode::FullLocalRuntime,
+            bridge_local_files: false,
+        };
+    }
+    ModePreference::default()
+}
+
+/// Detects an active standalone Ngertiin CLI agent/tunnel or matching `deviceId` on this Mac
+/// so Desktop can surface a clear status choice instead of silently superseding it.
+pub async fn detect_cli_conflict(
+    desktop_home: &Path,
+    session: &Session,
+    cli_device_id: Option<&str>,
+) -> CliConflict {
+    let desktop_device_id = device_id(desktop_home, session);
+    let cli_home = std::env::var_os("NGERTIIN_CLI_HOME")
+        .map(PathBuf::from)
+        .or_else(|| dirs::home_dir().map(|home| home.join(".ngertiin")));
+    let cli_saved_device = cli_home.as_deref().and_then(|dir| {
+        device_id(dir, session).or_else(|| {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Identity {
+                device_id: String,
+            }
+            private_json::<Identity>(&dir.join("device-identity.json"))
+                .ok()
+                .map(|id| id.device_id)
+        })
+    });
+    let effective_cli_id = cli_saved_device
+        .or_else(|| cli_device_id.map(ToOwned::to_owned));
+    let same_device_id = desktop_device_id
+        .as_deref()
+        .zip(effective_cli_id.as_deref())
+        .is_some_and(|(desktop_id, cli_id)| desktop_id == cli_id);
+    let cli_running = is_cli_agent_running().await;
+    let detected = same_device_id || (cli_running && effective_cli_id.is_some());
+    CliConflict {
+        detected,
+        cli_device_id: effective_cli_id,
+        cli_running,
+    }
+}
+
+async fn is_cli_agent_running() -> bool {
+    let Some(output) = system_output("/bin/ps", &["-axo", "pid=,ppid=,args="]).await else {
+        return false;
+    };
+    let my_pid = std::process::id() as i32;
+    cli_agent_in_process_list(&output, my_pid)
+}
+
+fn cli_agent_in_process_list(ps_output: &str, desktop_pid: i32) -> bool {
+    ps_output.lines().any(|line| {
+        let mut fields = line.split_whitespace();
+        let Some(pid) = fields.next().and_then(|s| s.parse::<i32>().ok()) else {
+            return false;
+        };
+        let Some(ppid) = fields.next().and_then(|s| s.parse::<i32>().ok()) else {
+            return false;
+        };
+        if pid == desktop_pid || ppid == desktop_pid {
+            return false;
+        }
+        let args = fields.collect::<Vec<_>>().join(" ");
+        (args.contains("ngertiin agent") || args.contains("cli-host.ts"))
+            && !args.contains("NGERTIIN_DESKTOP_RUNTIME")
+    })
 }
 
 fn device_id(home: &Path, session: &Session) -> Option<String> {
@@ -736,5 +987,40 @@ mod tests {
         assert!(supervise(child, pid, session("owner"), stop, log).await == Phase::Stopped);
         assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
         std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn desktop_mode_defaults_to_client_only_and_detects_standalone_cli_processes() {
+        let profile =
+            std::env::temp_dir().join(format!("ngertiin-mode-{}", uuid::Uuid::new_v4()));
+        prepare_home(&profile).unwrap();
+        let owner = session("owner");
+        let home = LocalRuntime::home(&profile, &owner).unwrap();
+        // Fresh account defaults to ClientOnly and never auto-spawns a local runtime on restore.
+        assert_eq!(read_mode_preference(&home).mode, DesktopMode::ClientOnly);
+        let mut runtime = LocalRuntime {
+            bundle: Some(profile.clone()),
+            ..LocalRuntime::default()
+        };
+        assert!(!runtime.restore(&profile, owner.clone()).unwrap());
+        assert_eq!(runtime.mode(), DesktopMode::ClientOnly);
+        // Switching to DeviceBridge persists across restores with bridge_local_files flag.
+        runtime
+            .save_preference(
+                &home,
+                ModePreference {
+                    mode: DesktopMode::DeviceBridge,
+                    bridge_local_files: true,
+                },
+            )
+            .unwrap();
+        let pref = read_mode_preference(&home);
+        assert_eq!(pref.mode, DesktopMode::DeviceBridge);
+        assert!(pref.bridge_local_files);
+        // Standalone CLI agent process is detected; Desktop's own children are ignored.
+        let ps = "100 1 /usr/local/bin/ngertiin agent\n200 50 /app/node host.mjs\n";
+        assert!(cli_agent_in_process_list(ps, 50));
+        assert!(!cli_agent_in_process_list("200 50 /app/node host.mjs\n", 50));
+        std::fs::remove_dir_all(profile).unwrap();
     }
 }

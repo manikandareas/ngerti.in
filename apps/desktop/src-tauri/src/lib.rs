@@ -1,5 +1,6 @@
 mod app_icon;
 mod credential_store;
+mod cua_guard;
 mod desktop_session;
 mod gateway;
 mod host;

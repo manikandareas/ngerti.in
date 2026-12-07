@@ -13,6 +13,14 @@ type Listener = (event: SocketEvent) => void
 
 const hosts = new Map<string, CuaHost>()
 
+export type CuaLeaseChange = (active: boolean, info?: { session: string; title?: string }) => void
+
+/** Immediately terminates every active Computer Use host process on this Mac. */
+export function forceStopAllCuaHosts(): void {
+  for (const host of [...hosts.values()]) host.forceKill()
+  hosts.clear()
+}
+
 /** Computer Use only answers a `cua_repl` whose parent is a trusted OpenAI process (#3838). */
 const UNDER_CODEX = [
   'sandbox',
@@ -89,10 +97,15 @@ export class LocalCuaStream implements SocketLike {
   private readonly deps: {
     config: () => ServerConfig | null
     host: (session: string, config: ServerConfig) => CuaHost
+    onLeaseChange?: CuaLeaseChange
   }
 
   constructor(
-    deps = {
+    deps: {
+      config: () => ServerConfig | null
+      host: (session: string, config: ServerConfig) => CuaHost
+      onLeaseChange?: CuaLeaseChange
+    } = {
       config: () => cuaServerConfig(),
       host: (session: string, config: ServerConfig): CuaHost => {
         const host: CuaHost = new CuaHost(session, config, () => {
@@ -178,10 +191,19 @@ export class LocalCuaStream implements SocketLike {
         this.emit('message', { data: JSON.stringify({ t: 'elicit', id, ...request }) })
       })
 
+    this.deps.onLeaseChange?.(true, {
+      session: call.session,
+      ...(call.title ? { title: call.title } : {}),
+    })
     try {
       return await host.run(call, this.abort.signal, elicit)
     } catch (error) {
       return failed(error instanceof Error ? error.message : String(error))
+    } finally {
+      this.deps.onLeaseChange?.(false, {
+        session: call.session,
+        ...(call.title ? { title: call.title } : {}),
+      })
     }
   }
 
@@ -190,8 +212,24 @@ export class LocalCuaStream implements SocketLike {
   }
 }
 
+/** Creates a LocalCuaStream factory with optional foreground input lease notifications. */
+export function createCuaStreamFactory(onLeaseChange?: CuaLeaseChange): () => SocketLike {
+  return () =>
+    new LocalCuaStream({
+      config: () => cuaServerConfig(),
+      host: (session: string, config: ServerConfig): CuaHost => {
+        const host: CuaHost = new CuaHost(session, config, () => {
+          if (hosts.get(session) === host) hosts.delete(session)
+        })
+
+        return host
+      },
+      ...(onLeaseChange ? { onLeaseChange } : {}),
+    })
+}
+
 /** Tool streams a device tunnel serves; Computer Use only where the Codex App runs. */
 export const localToolStreams = {
   connectExec: (): SocketLike => new LocalExecStream(),
-  ...(process.platform === 'darwin' ? { connectCua: (): SocketLike => new LocalCuaStream() } : {}),
+  ...(process.platform === 'darwin' ? { connectCua: createCuaStreamFactory() } : {}),
 }

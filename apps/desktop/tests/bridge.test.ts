@@ -8,7 +8,8 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
     workspaceServer(action: string, origin?: string): Promise<Response>;
     selectProjectFolders(): Promise<string[]>;
     projectDeviceId(): Promise<string | null>;
-    localRuntime(action: string): Promise<{ phase: string }>;
+    localRuntime(action: string | Record<string, unknown>): Promise<{ phase: string }>;
+    panicStopCua(): Promise<void>;
     localSetup(action: Record<string, unknown>): Promise<{ autoSync: boolean }>;
   };
   const window = {} as { top?: unknown; self?: unknown; ngertiinDesktop?: ServerBridge };
@@ -28,6 +29,7 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
       if (path === "/_desktop/project-folders") return Response.json(["/Users/fixture/release"]);
       if (path === "/_desktop/project-device") return Response.json("fixture-device");
       if (path === "/_workspace/desktop-local-runtime") return Response.json({ phase: "stopped" });
+      if (path === "/_desktop/cua-panic-stop") return new Response(null, { status: 204 });
       if (path === "/_desktop/local-setup")
         return Response.json({ ok: true, result: { autoSync: false } });
       return new Response();
@@ -45,6 +47,14 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
   expect(await desktop.projectDeviceId()).toBe("fixture-device");
   await expect(desktop.localRuntime("/other")).rejects.toThrow();
   expect(await desktop.localRuntime("start")).toEqual({ phase: "stopped" });
+  expect(
+    await desktop.localRuntime({
+      action: "set_mode",
+      mode: "device_bridge",
+      bridgeLocalFiles: true,
+    }),
+  ).toEqual({ phase: "stopped" });
+  await desktop.panicStopCua();
   expect(await desktop.localSetup({ action: "status", teamId: "fixture" })).toEqual({
     autoSync: false,
   });
@@ -78,6 +88,21 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
       request: {
         method: "POST",
         body: '"start"',
+        headers: { "x-ngertiin-desktop": "local-only" },
+      },
+    },
+    {
+      path: "/_workspace/desktop-local-runtime",
+      request: {
+        method: "POST",
+        body: '{"action":"set_mode","mode":"device_bridge","bridgeLocalFiles":true}',
+        headers: { "x-ngertiin-desktop": "local-only" },
+      },
+    },
+    {
+      path: "/_desktop/cua-panic-stop",
+      request: {
+        method: "POST",
         headers: { "x-ngertiin-desktop": "local-only" },
       },
     },

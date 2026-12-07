@@ -19,6 +19,7 @@ export type DesktopRuntimeStatus = {
 type WorkspaceDesktopBridge = {
   appVersion?: string
   appIcon?(this: void, icon?: string): Promise<string>
+  trayScope?(teamId: string | null): Promise<void>
   focusWindow?(): Promise<void>
   webBaseUrl?: string
   openExternal(url: string): Promise<void>

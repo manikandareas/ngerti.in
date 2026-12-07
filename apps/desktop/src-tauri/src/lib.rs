@@ -16,6 +16,7 @@ mod remote;
 mod ssh_join;
 #[cfg(test)]
 mod tests;
+mod tray_menu;
 mod workspace_html;
 mod workspace_local_files;
 

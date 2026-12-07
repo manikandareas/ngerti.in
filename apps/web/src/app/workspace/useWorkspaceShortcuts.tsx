@@ -6,15 +6,18 @@ import {
   TEAM_SETTINGS_DEFAULT_SECTION,
   USER_SETTINGS_DEFAULT_SECTION,
 } from '../../views/settings/settingsNav'
+import { workspaceDesktopBridge } from '../../workspace-oauth'
 
 import { useWorkspacePane } from './WorkspacePaneContext'
 
+import type { WorkspaceActiveTabResult } from './useWorkspaceActiveTab'
 import type { WorkspaceShellStateResult } from './useWorkspaceShellState'
 import type { WorkspaceTabSyncResult } from './useWorkspaceTabSync'
 import type { WorkspaceTakeoverResult } from './useWorkspaceTakeover'
 
 type Args = WorkspaceShellStateResult &
   WorkspaceTabSyncResult &
+  Pick<WorkspaceActiveTabResult, 'currentTeam'> &
   Pick<WorkspaceTakeoverResult, 'invitationTakeoverOpen'>
 
 /**
@@ -42,6 +45,58 @@ export function useWorkspaceShortcuts(a: Args) {
     invitationTakeoverOpen,
     closedTabSnapshotsRef,
   } = a
+
+  const teamId = a.currentTeam?.id ?? null
+
+  useEffect(() => {
+    if (!paneActive) return
+    void workspaceDesktopBridge()?.trayScope?.(teamId).catch(() => {
+      // The native menu remains unavailable until the workspace supplies its scope.
+    })
+  }, [paneActive, teamId])
+
+  useEffect(() => {
+    if (!paneActive || !workspaceDesktopBridge()?.trayScope) return
+
+    const open = (event: Event) => {
+      if (onboardingActive || createOrJoinOpen || invitationTakeoverOpen) return
+      const detail = (event as CustomEvent<{
+        action: string
+        teamId?: string
+        sessionId?: string
+        readOnly?: boolean
+      } | null>).detail
+
+      if (!detail) return
+      if (detail.action === 'settings') {
+        openSettingsSection(USER_SETTINGS_DEFAULT_SECTION)
+      } else if (detail.action === 'new-chat') {
+        setSettingsOpen(false)
+        workspaceActions.selectSession(null)
+      } else if (
+        detail.action === 'open-chat' &&
+        teamId &&
+        detail.teamId === teamId &&
+        detail.sessionId
+      ) {
+        setSettingsOpen(false)
+        workspaceActions.selectSession(detail.sessionId, { teamId, readOnly: detail.readOnly })
+      }
+    }
+
+    window.addEventListener('ngertiin:tray-action', open)
+
+    return () => window.removeEventListener('ngertiin:tray-action', open)
+  }, [
+    paneActive,
+    teamId,
+    onboardingActive,
+    createOrJoinOpen,
+    invitationTakeoverOpen,
+    openSettingsSection,
+    setSettingsOpen,
+    workspaceActions,
+  ])
 
   const reopenLastClosedTab = useCallback(() => {
     const snapshot = closedTabSnapshotsRef.current.pop()

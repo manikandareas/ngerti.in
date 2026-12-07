@@ -11,6 +11,7 @@ import { deriveDefaultWorkspaceName } from './flow/shared'
 import { useJoinOptionsSync, useWorkspaceActions } from './flow/use-join-options'
 import { readyLocalAgents } from './setup/agentSetup'
 import { AgentSetupFlow } from './setup/AgentSetupFlow'
+import { hasReadyOrgVpsWorkspace } from './setup/orgOnboardingReady'
 
 import type { ChatStep, OnboardingFlowProps } from './flow/shared'
 import type { AtlasTeam, DiscoverableTeam, TeamInvitation } from '../../types'
@@ -115,8 +116,17 @@ export function OnboardingFlow({
         setSetupTeamId(team.id)
       },
       onFinish: (teamId) => {
-        if (teamId && readyLocalAgents(localState).length === 0) setSetupTeamId(teamId)
-        else onFinish(teamId)
+        if (!teamId || readyLocalAgents(localState).length > 0) {
+          onFinish(teamId)
+
+          return
+        }
+        // Zero-install org member onboarding (P1.4): skip mandatory Mac pairing when
+        // an Org VPS Runtime and at least one granted Org Provider are already online.
+        void hasReadyOrgVpsWorkspace(teamId).then((orgReady) => {
+          if (orgReady) onFinish(teamId)
+          else setSetupTeamId(teamId)
+        })
       },
     })
 

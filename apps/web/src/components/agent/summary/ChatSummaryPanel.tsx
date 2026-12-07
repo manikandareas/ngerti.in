@@ -509,6 +509,11 @@ function SummaryBody({
             teamId={teamId}
             sessionId={triggerHome}
             canCreateHeartbeat={conversation?.kind !== 'channel' && conversation?.isOwner === true}
+            isPersonalLocalComputer={Boolean(
+              conversation?.runtimeId?.startsWith('local_') &&
+                !conversation.runtimeLabel?.toLowerCase().includes('vps') &&
+                !conversation.runtimeLabel?.toLowerCase().includes('box'),
+            )}
           />
           {inline && access}
           {!loaded && <Skeleton />}

@@ -17,6 +17,7 @@ import type {
 import type {
   CreateProviderConnectionInput,
   ProviderConnection,
+  ProviderConnectionLoginStatus,
   UpdateProviderConnectionAccessInput,
   UpdateProviderConnectionInput,
 } from '../types/provider-connections.ts'
@@ -90,6 +91,25 @@ export type WindowTeamApi = {
     access: UpdateProviderConnectionAccessInput,
   ): Promise<ProviderConnection>
   atlasDeleteProviderConnection(teamId: string, connectionId: string): Promise<void>
+  atlasStartProviderConnectionLogin(
+    teamId: string,
+    connectionId: string,
+  ): Promise<ProviderConnectionLoginStatus>
+  atlasGetProviderConnectionLogin(
+    teamId: string,
+    connectionId: string,
+  ): Promise<ProviderConnectionLoginStatus>
+  atlasSubmitProviderConnectionLoginCode(
+    teamId: string,
+    connectionId: string,
+    attemptId: string,
+    code: string,
+  ): Promise<ProviderConnectionLoginStatus>
+  atlasCancelProviderConnectionLogin(
+    teamId: string,
+    connectionId: string,
+    attemptId: string,
+  ): Promise<void>
   atlasListRuntimeQuotas(teamId: string): Promise<RuntimeQuota[]>
   atlasGetRuntimeQuotaHistory(
     teamId: string,

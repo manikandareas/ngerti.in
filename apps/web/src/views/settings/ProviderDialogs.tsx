@@ -67,7 +67,7 @@ export function ProviderShareDialog({
         {connection.billingMode === 'subscription' && (
           <p className="rounded-lg border border-line-control bg-surface-sunken px-3 py-2 text-[12px] text-secondary">
             {t(
-              'Shared subscription connections share provider rate limits across authorized team members. Never silently falls back to personal providers.',
+              'Shared subscription connections share provider rate limits across authorized team members. You are responsible for compliance with your AI provider’s Terms of Service. Ngertiin never silently falls back to another connection when rate-limited.',
             )}
           </p>
         )}

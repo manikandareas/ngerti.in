@@ -31,6 +31,8 @@ const providers = [
     hasSecret: false,
     canManage: true,
     access: { everyone: false, userIds: ['user-a'], managerIds: [] },
+    slotRef: { hostId: 'org-vps-1', slotId: '11111111-1111-4111-8111-111111111111', planLabel: 'Team Pro' },
+    runtime: { activeTurns: 1, maxConcurrentTurns: 4 },
     createdAt: '2026-12-07T00:00:00Z',
     updatedAt: '2026-12-07T00:00:00Z',
   },
@@ -93,6 +95,9 @@ test('AI Providers page separates Team / Org Providers and My Personal Providers
     assert.match(text, /Team Codex/)
     assert.match(text, /Codex · Org Shared \(Subscription\)/)
     assert.match(text, /Shared with 1 member/)
+    assert.match(text, /Plan: Team Pro/)
+    assert.match(text, /Active turns: 1\/4/)
+    assert.match(text, /Reconnect/)
     assert.match(text, /Share with…/)
     assert.match(text, /My OpenAI/)
     assert.match(text, /OpenAI · Personal \(API Key\)/)

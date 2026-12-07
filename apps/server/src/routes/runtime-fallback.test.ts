@@ -103,3 +103,14 @@ test('null clears a fallback; an agent cannot be its own', async () => {
   expect((await put(LAPTOP, LAPTOP)).status).toBe(400)
   expect((await put(LAPTOP, 3)).status).toBe(400)
 })
+
+test('blocks cross-scope fallback between a Personal VPS Sandbox and an Org runtime (P3.2)', async () => {
+  teamRole = 'ADMINISTRATOR'
+  const sandbox = `sandbox_${TEAM_ID.toHexString()}_owner_codex`
+  const res1 = await put(sandbox, 'team-runtime')
+  const res2 = await put('team-runtime', sandbox)
+
+  expect(res1.status).toBe(400)
+  expect(res2.status).toBe(400)
+  expect(documents.size).toBe(0)
+})

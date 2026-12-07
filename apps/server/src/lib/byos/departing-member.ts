@@ -1,6 +1,7 @@
 import { ObjectId } from 'mongodb'
 
 import { revokeTeamMemberAccess } from '@/lib/agent/devices/local-share-revoke'
+import { offboardMemberProvidersAndSandbox } from '@/lib/agent/providers'
 import { bindingOwner, isPrivateAccess } from '@/lib/byos/access'
 import { logEvent } from '@/lib/observability'
 import { teamByosBindings } from '@/models'
@@ -13,6 +14,7 @@ type Departure = { actorUserId: string; via: 'team_removal' | 'team_leave' }
 /** What a member loses on leaving a team or being removed from it. */
 export async function revokeDepartedMember(teamId: string, userId: string, by: Departure) {
   await revokeTeamMemberAccess(teamId, userId, by)
+  await offboardMemberProvidersAndSandbox(teamId, userId, by)
   await disconnectDepartedMemberBindings(new ObjectId(teamId), userId, by)
 }
 

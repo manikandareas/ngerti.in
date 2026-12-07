@@ -5,7 +5,7 @@ import {
   resolveShutdownBudget,
 } from '@/lib/shutdown-budget'
 
-import { bool, boundedInt, optional, optionalList } from './env'
+import { bool, boundedFloat, boundedInt, optional, optionalList } from './env'
 
 function relayTokenSecret(): string | undefined {
   const secret = optional('NGERTIIN_RELAY_TOKEN_SECRET')?.trim()
@@ -127,6 +127,27 @@ export function platformConfig() {
       url: optional('NGERTIIN_ORG_RUNTIME_URL')?.trim().replace(/\/$/u, '') || undefined,
       // When true, an unreachable Org VPS Runtime flips `/health/ready` to 503.
       required: bool('NGERTIIN_ORG_RUNTIME_REQUIRED', false),
+    },
+    userSandbox: {
+      // Scoped Docker Engine API proxy URL (e.g. `http://docker-socket-proxy:2375`).
+      // Unset leaves per-user VPS sandboxes dormant. Never exposed to runtime containers.
+      dockerProxyUrl:
+        optional('NGERTIIN_DOCKER_PROXY_URL')?.trim().replace(/\/$/u, '') || undefined,
+      // Immutable runtime image used to provision each user's isolated VPS sandbox container.
+      image: optional('NGERTIIN_USER_SANDBOX_IMAGE')?.trim() || undefined,
+      // Isolated Docker network for user sandboxes (must never be `data` or `sandbox-control`).
+      network: optional('NGERTIIN_USER_SANDBOX_NETWORK')?.trim() || 'ngertiin-sandbox',
+      cpus: boundedFloat('NGERTIIN_USER_SANDBOX_CPUS', 1.5, { min: 0.25, max: 32 }),
+      memoryMb: boundedInt('NGERTIIN_USER_SANDBOX_MEMORY_MB', 2048, { min: 256, max: 65536 }),
+      pidsLimit: boundedInt('NGERTIIN_USER_SANDBOX_PIDS_LIMIT', 256, { min: 32, max: 4096 }),
+      diskMb: boundedInt('NGERTIIN_USER_SANDBOX_DISK_MB', 10240, { min: 512, max: 524288 }),
+      idlePauseMs:
+        boundedInt('NGERTIIN_USER_SANDBOX_IDLE_PAUSE_SECONDS', 1800, { min: 60, max: 86400 }) *
+        1000,
+      offboardRetentionDays: boundedInt('NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS', 7, {
+        min: 0,
+        max: 365,
+      }),
     },
   }
 }

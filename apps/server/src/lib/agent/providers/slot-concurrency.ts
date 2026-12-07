@@ -56,7 +56,11 @@ export function getProviderSlotRuntimeState(
  * Never falls back to another connection when rate-limited, disabled, or full.
  */
 export function acquireProviderSlotTurn(
-  connection: Pick<ProviderConnection, 'connectionId' | 'label' | 'status' | 'billingMode' | 'rateLimit'>,
+  connection: Pick<
+    ProviderConnection,
+    'connectionId' | 'label' | 'status' | 'billingMode' | 'rateLimit'
+  > &
+    Partial<Pick<ProviderConnection, 'scope'>>,
   options: { runId: string; maxConcurrentTurns?: number; now?: number },
 ): { release: () => void; activeTurns: number } {
   const now = options.now ?? Date.now()
@@ -77,16 +81,34 @@ export function acquireProviderSlotTurn(
   }
 
   const limited = activeRateLimit(connection, now)
+  const noFallbackNote =
+    connection.scope === 'personal'
+      ? 'Ngertiin will not silently fall back to an Org provider.'
+      : connection.scope === 'org'
+        ? 'Ngertiin will not silently fall back to a Personal provider.'
+        : 'Ngertiin will not silently switch to another provider.'
 
   if (limited) {
     throw new AppError(
       429,
       'provider_rate_limited',
-      `${connection.label} is currently rate-limited until ${limited.resetsAt.toISOString()}. Ngertiin will not silently switch to another provider.`,
+      `${connection.label} is currently rate-limited until ${limited.resetsAt.toISOString()}. ${noFallbackNote}`,
       {
         connectionId: connection.connectionId,
+        ...(connection.scope ? { scope: connection.scope } : {}),
         resetsAt: limited.resetsAt.toISOString(),
         ...(limited.reason ? { reason: limited.reason } : {}),
+      },
+    )
+  }
+  if (connection.status === 'rate_limited') {
+    throw new AppError(
+      429,
+      'provider_quota_exhausted',
+      `${connection.label} quota is exhausted. ${noFallbackNote}`,
+      {
+        connectionId: connection.connectionId,
+        ...(connection.scope ? { scope: connection.scope } : {}),
       },
     )
   }

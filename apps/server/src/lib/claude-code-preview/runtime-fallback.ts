@@ -5,6 +5,7 @@ import { ObjectId } from 'mongodb'
 import { startConversationTurn } from '@/lib/agent/conversation-turn'
 import { agentConversations, getConversationBySessionId } from '@/lib/agent/db'
 import { pushTimelineEvent } from '@/lib/agent/db/participants'
+import { isUserSandboxRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import { systemSender } from '@/lib/agent/message-metadata'
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
@@ -48,6 +49,13 @@ export function runtimeFailed(error: unknown): boolean {
  * computer is never chosen without a person choosing it.
  */
 function usableBy(instance: RuntimeInstance, conversation: Conversation, actorId: string) {
+  // Never silently cross the Personal VPS Sandbox <-> Org/Shared runtime boundary.
+  const currentIsUserSandbox = isUserSandboxRuntimeId(conversation.runtimeId)
+  const targetIsUserSandbox =
+    instance.ref?.kind === 'vps_user_sandbox' || isUserSandboxRuntimeId(instance.id)
+
+  if (currentIsUserSandbox !== targetIsUserSandbox) return false
+  if (targetIsUserSandbox) return instance.sandbox?.ownerUserId === actorId && actorId === conversation.userId
   if (instance.kind !== 'local') return true
 
   return (
@@ -173,6 +181,10 @@ export async function fallBackBeforeTurn<T extends AgentConversation | null>(
   claimed = false,
 ): Promise<T | AgentConversation> {
   if (!placed(conversation)) return conversation
+  // Explicit ProviderConnection or personal VPS sandbox conversations never silently switch providers.
+  if (conversation.providerConnectionId || isUserSandboxRuntimeId(conversation.runtimeId)) {
+    return conversation
+  }
   try {
     const list = await fallbackList(conversation)
 
@@ -222,6 +234,8 @@ export async function fallBackAfterFailure(
     const conversation = await getConversationBySessionId(sessionId)
 
     if (!placed(conversation)) return
+    // Explicit ProviderConnection or personal VPS sandbox turns fail explicitly on quota/errors without silent fallback.
+    if (conversation.providerConnectionId || isUserSandboxRuntimeId(conversation.runtimeId)) return
     const list = await fallbackList(conversation)
 
     const cause = turnFailureCause(error)

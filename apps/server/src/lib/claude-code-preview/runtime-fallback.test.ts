@@ -335,3 +335,29 @@ test('a Codex usage limit counts as the agent failing, so the turn can fall back
     ),
   ).toBe(true)
 })
+
+test('bound ProviderConnection or Personal VPS Sandbox conversations never silently fall back (P3.2)', async () => {
+  const sandboxId = `sandbox_${TEAM_ID}_owner_codex`
+
+  usedPercent = { [sandboxId]: 99, a: 99 }
+  conversation = {
+    sessionId: 'session',
+    userId: 'owner',
+    teamId: TEAM_ID,
+    runtimeId: sandboxId,
+  } as AgentConversation
+  expect(await fallBackBeforeTurn(conversation, 'owner')).toBe(conversation)
+  await fallBackAfterFailure('session', new AppError(503, 'runtime_offline', ''), 'owner')
+  expect(moves).toEqual([])
+
+  conversation = {
+    sessionId: 'session',
+    userId: 'owner',
+    teamId: TEAM_ID,
+    runtimeId: 'a',
+    providerConnectionId: 'conn-personal-1',
+  } as AgentConversation
+  expect(await fallBackBeforeTurn(conversation, 'owner')).toBe(conversation)
+  await fallBackAfterFailure('session', new AppError(503, 'runtime_offline', ''), 'owner')
+  expect(moves).toEqual([])
+})

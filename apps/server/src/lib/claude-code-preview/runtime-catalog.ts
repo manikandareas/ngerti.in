@@ -1,5 +1,14 @@
 import { config } from '@/config'
-import { isLocalRuntimeId, opaqueRuntimeId } from '@/lib/agent/devices/local-runtime/address'
+import {
+  isLocalRuntimeId,
+  opaqueRuntimeId,
+  userSandboxRuntimeId,
+} from '@/lib/agent/devices/local-runtime/address'
+import {
+  defaultUserSandboxStore,
+  isUserSandboxConfigured,
+  userSandboxContainerName,
+} from '@/lib/agent/sandboxes'
 
 import { listOwnLocalRuntimes, resolveLocalRuntimeEndpoint } from './local-runtime-catalog'
 import { runtimeLogins } from './runtime-login-store'
@@ -38,7 +47,58 @@ export function developmentRuntimeEndpoint(
   return { ...endpoint, authKey, provider, runtimeId: `development-${provider}` }
 }
 
-/** Local agents appear only for their owner; without a user, only the team's own agents. */
+const SANDBOX_SUBSCRIPTION_PROVIDERS: readonly OpenAbProvider[] = [
+  'codex',
+  'claude-code',
+  'opencode',
+  'pi',
+]
+
+async function listOwnUserSandboxRuntimes(
+  teamId: string,
+  userId: string,
+): Promise<RuntimeInstance[]> {
+  const configured = isUserSandboxConfigured()
+  const existing = await defaultUserSandboxStore.findByOwner(teamId, userId).catch(() => null)
+  const activeDoc = existing && existing.status !== 'deprovisioned' ? existing : null
+
+  if (!configured && !activeDoc) return []
+
+  const containerName = activeDoc?.containerName ?? userSandboxContainerName(teamId, userId)
+  const sandboxId = activeDoc?.sandboxId ?? opaqueRuntimeId({
+    kind: 'vps_user_sandbox',
+    teamId,
+    ownerId: userId,
+    provider: 'sandbox',
+  })
+  const status = activeDoc?.status ?? 'paused'
+
+  return SANDBOX_SUBSCRIPTION_PROVIDERS.map((provider) => ({
+    id: userSandboxRuntimeId(teamId, userId, provider),
+    runtimeId: opaqueRuntimeId({ kind: 'vps_user_sandbox', teamId, ownerId: userId, provider }),
+    computerId: sandboxId,
+    ref: {
+      kind: 'vps_user_sandbox' as const,
+      ownerId: userId,
+      teamId,
+      provider,
+    },
+    provider,
+    label: `${runtimeLabel(provider)} · My VPS Sandbox`,
+    status: 'active' as const,
+    kind: 'external' as const,
+    sandbox: {
+      sandboxId,
+      status,
+      ownerUserId: userId,
+      containerName,
+      ...(activeDoc?.lastActiveAt ? { lastActiveAt: activeDoc.lastActiveAt.toISOString() } : {}),
+    },
+    createdAt: activeDoc?.createdAt.toISOString() ?? '',
+  }))
+}
+
+/** Local agents and per-user VPS sandboxes appear only for their owner; without a user, only the team's own agents. */
 export async function listRuntimeInstances(
   teamId: string,
   userId?: string,
@@ -94,7 +154,14 @@ export async function listRuntimeInstances(
     }),
   )
 
-  return [...groups.flat(), ...(userId ? await listOwnLocalRuntimes(teamId, userId) : [])]
+  const [ownLocal, ownSandbox] = userId
+    ? await Promise.all([
+        listOwnLocalRuntimes(teamId, userId),
+        listOwnUserSandboxRuntimes(teamId, userId),
+      ])
+    : [[], []]
+
+  return [...groups.flat(), ...ownSandbox, ...ownLocal]
 }
 
 /**
@@ -115,7 +182,10 @@ export async function withRuntimeReadiness(
   const reachable = new Set(endpoints.flat().map((endpoint) => endpoint.runtimeId))
 
   return instances.map((instance) =>
-    instance.kind === 'external' && instance.status === 'active' && !reachable.has(instance.id)
+    instance.kind === 'external' &&
+    instance.ref?.kind !== 'vps_user_sandbox' &&
+    instance.status === 'active' &&
+    !reachable.has(instance.id)
       ? { ...instance, notReady: true as const }
       : instance,
   )

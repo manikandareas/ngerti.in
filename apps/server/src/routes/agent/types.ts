@@ -33,6 +33,8 @@ export type AgentChatBody = {
   permissionMode?: 'auto' | 'bypass'
   agentRuntime?: OpenAbProvider
   runtimeId?: string
+  /** Optional explicit ProviderConnection ID bound to this conversation/turn. */
+  providerConnectionId?: string
   /** Model settings picked before the conversation had a session; applied when one starts. */
   initialSessionConfig?: RuntimeDefaults
   /** The folder a new task works in, on the runtime it starts on. Honoured only on the owner's first turn. */

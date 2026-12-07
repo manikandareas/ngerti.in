@@ -123,6 +123,8 @@ export type AgentConversation = ConversationTaskState & {
   agentRuntime?: OpenAbProvider
   runtimeId?: string
   runtimeLabel?: string
+  /** Explicit ProviderConnection ID bound to this conversation; never silently switches Org <-> Personal. */
+  providerConnectionId?: string
   /** Runtimes this conversation left, so its files there stay readable after a move. */
   previousRuntimeUrls?: string[]
   runtimeOperation?: { token: string; expiresAt: Date }

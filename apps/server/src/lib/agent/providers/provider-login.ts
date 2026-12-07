@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
+import { ensureUserSandboxRunning } from '@/lib/agent/sandboxes'
 import { controlRegistry } from '@/lib/claude-code-preview/agent-chat-registry'
 import { driveControlRuntimeLogin } from '@/lib/claude-code-preview/runtime-login-control'
 import { resolveTeamRuntimeEndpoints } from '@/lib/claude-code-preview/runtime-registry'
@@ -153,6 +154,32 @@ const defaultProviderLoginDriver: ProviderLoginDriver = {
         `Browser sign-in relay is not supported for ${connection.provider}`,
       )
     }
+    if (connection.backing === 'local_device') {
+      throw new AppError(
+        400,
+        'provider_login_local_only',
+        'Zero-trust local providers authenticate directly on your Mac (Full Local Runtime) so credentials never touch the VPS.',
+      )
+    }
+    if (connection.backing === 'vps_user_sandbox') {
+      if (connection.scope !== 'personal') {
+        throw new AppError(
+          403,
+          'invalid_provider_backing',
+          'Per-user VPS sandboxes only host personal provider connections',
+        )
+      }
+      const { doc, endpoint } = await ensureUserSandboxRunning(teamId, connection.ownerId, {
+        provider: openabProvider,
+        purpose: 'control',
+      })
+
+      return {
+        hostId: doc.containerName,
+        endpoint,
+      }
+    }
+
     const endpoints = await resolveTeamRuntimeEndpoints(teamId, openabProvider, 'control')
     const endpoint = endpoints[0]
 
@@ -219,6 +246,13 @@ export const defaultProviderLoginDeps: ProviderLoginDeps = {
 }
 
 function assertSubscriptionLoginEligible(connection: ProviderConnection): void {
+  if (connection.backing === 'local_device') {
+    throw new AppError(
+      400,
+      'provider_login_local_only',
+      'Zero-trust local providers authenticate directly on your Mac (Full Local Runtime) so credentials never touch the VPS.',
+    )
+  }
   if (connection.billingMode !== 'subscription') {
     throw new AppError(
       400,

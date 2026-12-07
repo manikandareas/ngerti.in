@@ -13,6 +13,11 @@
 # Optional always-on Org VPS Runtime for shared team workloads (P1.1; explicitly
 # scoped as shared team execution, not private multi-user OS isolation):
 #   docker compose --profile org-runtime up -d
+#
+# Optional Per-User Isolated VPS Sandboxes (P3.1; Docker Engine API behind a
+# scoped socket proxy on an internal control network never reachable from
+# runtime or sandbox containers):
+#   docker compose --profile user-sandboxes up -d
 name: ngertiin-prod
 
 x-logging: &default-logging
@@ -103,7 +108,7 @@ services:
   backend:
     image: ${NGERTIIN_BACKEND_IMAGE:?pin an immutable backend image digest in .env}
     init: true
-    networks: [data, edge]
+    networks: [data, edge, sandbox-control, sandbox-net]
     depends_on:
       mongo:
         condition: service_healthy
@@ -139,6 +144,15 @@ services:
       NGERTIIN_CLI_VERSION: ${NGERTIIN_CLI_VERSION:-}
       NGERTIIN_ORG_RUNTIME_URL: ${NGERTIIN_ORG_RUNTIME_URL:-}
       NGERTIIN_ORG_RUNTIME_REQUIRED: ${NGERTIIN_ORG_RUNTIME_REQUIRED:-false}
+      NGERTIIN_DOCKER_PROXY_URL: ${NGERTIIN_DOCKER_PROXY_URL:-}
+      NGERTIIN_USER_SANDBOX_IMAGE: ${NGERTIIN_USER_SANDBOX_IMAGE:-}
+      NGERTIIN_USER_SANDBOX_NETWORK: ${NGERTIIN_USER_SANDBOX_NETWORK:-ngertiin-prod_sandbox-net}
+      NGERTIIN_USER_SANDBOX_CPUS: ${NGERTIIN_USER_SANDBOX_CPUS:-1.5}
+      NGERTIIN_USER_SANDBOX_MEMORY_MB: ${NGERTIIN_USER_SANDBOX_MEMORY_MB:-2048}
+      NGERTIIN_USER_SANDBOX_PIDS_LIMIT: ${NGERTIIN_USER_SANDBOX_PIDS_LIMIT:-256}
+      NGERTIIN_USER_SANDBOX_DISK_MB: ${NGERTIIN_USER_SANDBOX_DISK_MB:-10240}
+      NGERTIIN_USER_SANDBOX_IDLE_PAUSE_SECONDS: ${NGERTIIN_USER_SANDBOX_IDLE_PAUSE_SECONDS:-1800}
+      NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS: ${NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS:-7}
       ATLAS_REDIS_ENABLED: 'true'
       ATLAS_REDIS_HOST: redis
       ATLAS_REDIS_PORT: '6379'
@@ -267,11 +281,62 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
+  # Scoped Docker Engine API proxy for Per-User Isolated VPS Sandboxes (P3.1).
+  # Attached ONLY to the internal `sandbox-control` network shared exclusively
+  # with `backend`. Never exposed to `org-runtime`, `runtime`, or user sandboxes.
+  docker-socket-proxy:
+    profiles: ['user-sandboxes']
+    image: ${NGERTIIN_DOCKER_PROXY_IMAGE:-tecnativa/docker-socket-proxy:0.3.0}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /run
+      - /tmp
+    environment:
+      CONTAINERS: '1'
+      VOLUMES: '1'
+      NETWORKS: '1'
+      IMAGES: '1'
+      INFO: '1'
+      PING: '1'
+      POST: '1'
+      ALLOW_START: '1'
+      ALLOW_STOP: '1'
+      ALLOW_RESTARTS: '0'
+      EXEC: '0'
+      BUILD: '0'
+      AUTH: '0'
+      SECRETS: '0'
+      SERVICES: '0'
+      SWARM: '0'
+      SYSTEM: '0'
+      TASKS: '0'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [sandbox-control]
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:2375/_ping | grep -qx OK']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    logging: *default-logging
+    restart: unless-stopped
+
 networks:
   # Internal-only datastore network; MongoDB and Redis never bind to host ports
-  # and the optional runtime container cannot join this network.
+  # and runtime/sandbox containers cannot join this network.
   data:
     internal: true
+  # Internal-only Docker control plane network shared ONLY by `backend` and
+  # `docker-socket-proxy`; runtime and user sandbox containers never join it.
+  sandbox-control:
+    internal: true
+  # Isolated bridge network for per-user VPS sandboxes (separate from `data` and
+  # `sandbox-control`).
+  sandbox-net:
   edge:
 
 volumes:

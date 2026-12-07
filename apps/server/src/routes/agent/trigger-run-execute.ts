@@ -4,7 +4,8 @@ import { config } from '@/config'
 import { initializeSessionBypass } from '@/lib/agent/auto-mode/store'
 import { agentConversations, getConversationBySessionId } from '@/lib/agent/db'
 import { keepFirstSessionPick } from '@/lib/agent/db/conversations-runtime'
-import { prepareProviderTurnDispatch } from '@/lib/agent/providers'
+import { userSandboxRuntimeId } from '@/lib/agent/devices/local-runtime/address'
+import { prepareProviderTurnDispatch, requireProviderAccess } from '@/lib/agent/providers'
 import { startTraceSpan } from '@/lib/agent/tracing'
 import { recordRuntimeTurnUsage } from '@/lib/agent/turn-usage-record'
 import { registry } from '@/lib/claude-code-preview/agent-chat-registry'
@@ -113,12 +114,38 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
     userId,
     true,
   )
+  const effectiveProviderConnectionId =
+    params.providerConnectionId ?? existingConversation?.providerConnectionId
+  let effectiveRuntimeId = params.runtimeId
+
+  if (effectiveProviderConnectionId && teamId) {
+    // Recheck provider access before runtime resolution so revoked or exhausted
+    // personal/org connections never wake a runtime or fall back silently.
+    const { connection } = await requireProviderAccess(
+      userId,
+      teamId,
+      effectiveProviderConnectionId,
+      'use',
+    )
+
+    if (
+      !effectiveRuntimeId &&
+      !existingConversation?.runtimeId &&
+      connection.backing === 'vps_user_sandbox' &&
+      (connection.provider === 'codex' ||
+        connection.provider === 'claude-code' ||
+        connection.provider === 'opencode' ||
+        connection.provider === 'pi')
+    ) {
+      effectiveRuntimeId = userSandboxRuntimeId(teamId, userId, connection.provider)
+    }
+  }
   const chatRuntime = await resolveConversationChatRuntime(teamId, existingConversation, {
     userId,
     ownerUserId: conversationOwnerUserId,
     sessionId,
     source,
-    ...(params.runtimeId ? { runtimeId: params.runtimeId } : {}),
+    ...(effectiveRuntimeId ? { runtimeId: effectiveRuntimeId } : {}),
   })
   const runtimeProvider = chatRuntime.runtime
   const runtimeModelId = chatRuntime.runtime
@@ -185,13 +212,14 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
   let providerTurn: Awaited<ReturnType<typeof prepareProviderTurnDispatch>> | undefined
 
   try {
-    if (params.providerConnectionId && teamId) {
+    if (effectiveProviderConnectionId && teamId) {
       providerTurn = await prepareProviderTurnDispatch({
         actorId: userId,
         teamId,
-        connectionId: params.providerConnectionId,
+        connectionId: effectiveProviderConnectionId,
         runId: streamId,
         backendBaseUrl: config.agent.backendUrl ?? config.auth.publicBaseUrl,
+        ...(chatRuntime.runtimeId ? { targetRuntimeId: chatRuntime.runtimeId } : {}),
       })
     }
     if (fullAccessDefault) await initializeSessionBypass(sessionId, userId, true)

@@ -24,6 +24,7 @@ import {
   setupProviderConnectionIndexes,
   setupProviderUsageIndexes,
 } from '@/lib/agent/providers'
+import { setupUserSandboxIndexes } from '@/lib/agent/sandboxes'
 import { setupSkillMetadataIndexes } from '@/lib/agent/skill-store/metadata'
 import { setupTokenUsageIndexes } from '@/lib/agent/token-usage'
 import { setupTriggerIndexes } from '@/lib/agent/trigger-db'
@@ -144,6 +145,7 @@ export async function setupIndexes(): Promise<void> {
     ['agent-provider-connections', setupProviderConnectionIndexes],
     ['agent-provider-audit', setupProviderAuditIndexes],
     ['agent-provider-usage', setupProviderUsageIndexes],
+    ['agent-user-sandboxes', setupUserSandboxIndexes],
     ['agent-instructions', setupAgentInstructionIndexes],
     // Idempotent backfill, not an index; remove once every deployment ran it.
     ['conversation-watchers', backfillConversationWatchers],

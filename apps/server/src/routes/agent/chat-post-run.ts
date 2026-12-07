@@ -3,9 +3,11 @@
 // routes-chat-post.ts so the route reads as request orchestration and stays
 // within the file-size budget.
 
+import { config } from '@/config'
 import { agentConversations } from '@/lib/agent/db'
 import { keepFirstSessionPick } from '@/lib/agent/db/conversations-runtime'
 import { trackAgentProducer } from '@/lib/agent/producer-drain'
+import { prepareProviderTurnDispatch } from '@/lib/agent/providers'
 import { recordRuntimeTurnUsage } from '@/lib/agent/turn-usage-record'
 import { noteLostTurn } from '@/lib/agent/undelivered-send'
 import { runtimeModelCatalog } from '@/lib/claude-code-preview/runtime-models'
@@ -89,12 +91,26 @@ export function launchAcceptedChatTurn(args: {
   direct?: boolean
   /** A new conversation's turn, already stored by the route before the run was accepted. */
   storedTurn?: { isNew: boolean } | null
+  /** Explicit ProviderConnection ID bound to this turn/conversation. */
+  providerConnectionId?: string
 }): void {
   const { run, chatCtx, chatSpan, body, teamId, messages, chatRuntime } = args
   const sessionId = body.id
 
   void trackAgentProducer(async () => {
+    let providerTurn: Awaited<ReturnType<typeof prepareProviderTurnDispatch>> | undefined
+
     try {
+      if (args.providerConnectionId && teamId) {
+        providerTurn = await prepareProviderTurnDispatch({
+          actorId: chatCtx.userId,
+          teamId,
+          connectionId: args.providerConnectionId,
+          runId: run.streamId,
+          backendBaseUrl: config.agent.backendUrl ?? config.auth.publicBaseUrl,
+          ...(chatRuntime.runtimeId ? { targetRuntimeId: chatRuntime.runtimeId } : {}),
+        })
+      }
       appendAgentRunPhase(run, 'saving-turn')
       void restoreArchivedSession(sessionId, 'user')
       // The user-turn persist joins the parallel prep group: handleChatRequest
@@ -177,6 +193,12 @@ export function launchAcceptedChatTurn(args: {
         firstMessage: args.firstMessage,
         locale: args.locale,
         endpoint: chatRuntime.endpoint,
+        ...(providerTurn
+          ? {
+              providerConnectionId: providerTurn.connection.connectionId,
+              providerAdapterEnv: providerTurn.adapterEnv,
+            }
+          : {}),
         onTurnUsage: (report) => {
           recordRuntimeTurnUsage({
             sessionId,
@@ -223,6 +245,7 @@ export function launchAcceptedChatTurn(args: {
       }
       finishAgentRun(run)
     } finally {
+      providerTurn?.release()
       args.releaseClaim?.()
     }
   })

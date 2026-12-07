@@ -66,6 +66,10 @@ if [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] || [ "${ORG_RUNTIME_PROFILE:-0
   COMPOSE_ARGS+=(--profile org-runtime)
   services+=(org-runtime)
 fi
+if [ "${NGERTIIN_USER_SANDBOX_ENABLED:-0}" = "1" ] || [ "${USER_SANDBOX_PROFILE:-0}" = "1" ]; then
+  COMPOSE_ARGS+=(--profile user-sandboxes)
+  services+=(docker-socket-proxy)
+fi
 
 for svc in "${services[@]}"; do
   cid="$(docker compose --env-file "$ENV_FILE" "${COMPOSE_ARGS[@]}" ps -q "$svc" 2>/dev/null || true)"

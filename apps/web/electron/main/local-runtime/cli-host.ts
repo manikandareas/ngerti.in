@@ -30,6 +30,7 @@ import { cliSessionToken, hostOwner, readCliConfig } from './cli-host-session.ts
 import { signInClaude } from './cli-sign-in.ts'
 import { readBundle } from './config.ts'
 import { LocalRuntimeController } from './controller.ts'
+import { createCuaStreamFactory, forceStopAllCuaHosts } from './cua-stream.ts'
 import {
   enableDesktopPool,
   desktopStatus,
@@ -68,6 +69,10 @@ const desktop = isDesktop
       userId: string
       joinToken: string | null
       parentPid: number
+      mode?: 'bridge' | 'full_runtime'
+      bridgeLocalFiles?: boolean
+      controlUrl?: string
+      controlToken?: string
     } | null)
   : null
 if (
@@ -78,6 +83,33 @@ if (
     process.ppid !== desktop.parentPid)
 )
   process.exit(1)
+const bridgeMode =
+  desktop?.mode === 'bridge' || process.env.NGERTIIN_DESKTOP_MODE === 'device_bridge'
+const bridgeLocalFiles =
+  desktop?.bridgeLocalFiles === true || process.env.NGERTIIN_BRIDGE_LOCAL_FILES === '1'
+let activeCuaLeases = 0
+function notifyDesktopCuaLease(active: boolean, info?: { session?: string; title?: string }): void {
+  if (!desktop?.controlUrl || !desktop.controlToken) return
+  void fetch(desktop.controlUrl, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-ngertiin-desktop': desktop.controlToken,
+    },
+    body: JSON.stringify({
+      active,
+      ...(info?.session ? { sessionId: info.session } : {}),
+      ...(info?.title ? { title: info.title } : {}),
+    }),
+    signal: AbortSignal.timeout(2_000),
+  }).catch(() => {})
+}
+function handleCuaLeaseChange(active: boolean, info?: { session: string; title?: string }): void {
+  activeCuaLeases = Math.max(0, activeCuaLeases + (active ? 1 : -1))
+  notifyDesktopCuaLease(activeCuaLeases > 0, info)
+}
+const connectCua =
+  process.platform === 'darwin' ? createCuaStreamFactory(handleCuaLeaseChange) : undefined
 let desktopClosed: () => void = () => process.exit(1)
 if (desktop)
   setInterval(() => {
@@ -137,7 +169,7 @@ const desktopPool = e2eMacScreenHost ? null : enableDesktopPool(bundleRoot, data
 const desktopWrapper = path.join(bundleRoot, 'desktop-session.mjs')
 
 if (desktopPool) console.log('Each session gets its own desktop on this computer.')
-if (!bundle()) {
+if (!bridgeMode && !bundle()) {
   console.error(`No local runtime bundle at ${bundleRoot}.`)
   process.exit(1)
 }
@@ -169,6 +201,102 @@ if ('error' in resolved) {
   process.exit(1)
 }
 const owner = resolved.userId
+
+// Immediate local Panic / Emergency Stop from Tauri (⌘⇧. or tray menu): kills CUA immediately
+// and notifies the backend / VPS run with an explicit `user_local_stop` frame.
+process.on('SIGUSR1', () => {
+  forceStopAllCuaHosts()
+  activeCuaLeases = 0
+  tunnel?.sendUserLocalStop('Stopped by user via local Panic Stop (⌘⇧.)')
+  notifyDesktopCuaLease(false)
+})
+
+if (bridgeMode) {
+  // Lightweight Device Bridge mode: opens a single capability-scoped reverse tunnel with zero
+  // local AI harnesses, zero OpenAB daemons, and zero local provider credentials.
+  if (!deviceCredential) {
+    await callJson('PUT', '/agent/devices', {
+      deviceId: device.deviceId,
+      label: device.label,
+      platform: process.platform,
+      model: await machineModel(),
+      mode: 'bridge',
+      allowLocalExec: false,
+    }).catch(() => {})
+  }
+  const stopBridge = (message = 'Stopping the Device Bridge…'): void => {
+    if (stopping) process.exit(130)
+    stopping = true
+    console.log(message)
+    forceStopAllCuaHosts()
+    notifyDesktopCuaLease(false)
+    tunnel?.stop()
+    process.exit(0)
+  }
+  if (desktop) {
+    if (process.ppid !== desktop.parentPid) process.exit(1)
+    desktopClosed = () => {
+      if (!stopping) stopBridge('The desktop app closed.')
+    }
+  } else if (!deviceCredential) {
+    setInterval(() => {
+      const fresh = currentToken()
+
+      if (!stopping && fresh !== signedIn) stopBridge('Signed out of Ngertiin; stopping Device Bridge.')
+    }, 2_000)
+  }
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
+    process.on(signal, () => stopBridge())
+
+  tunnel = new RuntimeTunnelClient({
+    mode: 'bridge',
+    connectBackend: (reclaim) => {
+      const fresh = deviceCredential?.credential ?? currentToken()
+
+      if (!fresh || (!deviceCredential && fresh !== signedIn)) throw new Error('Signed out')
+
+      const headers = {
+        authorization: `Bearer ${fresh}`,
+        [CLIENT_VERSION_HEADER]: CLIENT_VERSION_VALUE,
+      }
+
+      return dialBackend(tunnelUrlFor(apiUrl(), deviceId, reclaim), headers)
+    },
+    onRevoked: () => {
+      forceStopAllCuaHosts()
+      tunnel?.stop()
+      exitRevoked()
+    },
+    connectRuntime: () => null,
+    ...(connectCua ? { connectCua } : {}),
+    ...cliBrowser(dataDir, findBrowser()),
+    ...(bridgeLocalFiles
+      ? localFileConnectors(
+          () => ({
+            online: true,
+            connection: 'online',
+            userId: owner,
+            deviceId,
+            agents: {} as never,
+          }),
+          bundleRoot,
+        )
+      : {}),
+    status: () => ({
+      mode: 'bridge',
+      harnessHost: false,
+      agents: {},
+      backendUrl: apiUrl(),
+    }),
+    onChange: (_connected, superseded) => {
+      if (superseded) stopBridge('Another Ngertiin app on this computer took over the Device Bridge.')
+    },
+  })
+  console.log(`Running Ngertiin Device Bridge as "${device.label}" (no local AI harnesses).`)
+  tunnel.start()
+  // Keep alive until stopped by signal, parent exit, or revocation.
+  await new Promise<never>(() => {})
+}
 
 const prepareAgentHome = podOwnerAgentHome(owner, dataDir)
 const deps: ConstructorParameters<typeof LocalRuntimeController>[0] = {
@@ -220,6 +348,7 @@ const deps: ConstructorParameters<typeof LocalRuntimeController>[0] = {
       },
       ...localFileConnectors(() => controller.state(), bundleRoot),
       connectExec: () => new LocalExecStream(),
+      ...(connectCua ? { connectCua } : {}),
       ...cliBrowser(dataDir, findBrowser()),
       connectRuntime: (purpose, provider, instanceId) => {
         const running = runtime(provider, instanceId)

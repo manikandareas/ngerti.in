@@ -1,4 +1,7 @@
-use crate::host::{Host, show};
+use crate::{
+    host::{Host, show},
+    local_runtime::DesktopMode,
+};
 use anyhow::{Result, ensure};
 use futures_util::StreamExt;
 use reqwest::header::HeaderValue;
@@ -7,7 +10,7 @@ use serde_json::json;
 use std::{
     collections::HashSet,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, AtomicU8, Ordering},
     },
     time::Duration,
@@ -27,6 +30,15 @@ pub(crate) struct Scope {
 }
 
 struct TrayScope(watch::Sender<Option<Scope>>, AtomicU8);
+
+#[derive(Clone, Default)]
+struct TrayDesktopMeta {
+    mode: DesktopMode,
+    cua_active: bool,
+    cua_title: Option<String>,
+}
+
+struct TrayMeta(Mutex<TrayDesktopMeta>);
 
 const IDLE: u8 = 0;
 const ATTENTION: u8 = 1;
@@ -365,6 +377,42 @@ fn submenu(
     Ok(builder.build()?)
 }
 
+fn mode_submenu(app: &AppHandle, mode: DesktopMode, connected: bool) -> Result<Submenu<tauri::Wry>> {
+    let mark = |target: DesktopMode, label: &str| {
+        if mode == target {
+            format!("✓  {label}")
+        } else {
+            format!("    {label}")
+        }
+    };
+    let title = match mode {
+        DesktopMode::ClientOnly => "This Mac: Thin Client",
+        DesktopMode::DeviceBridge => "This Mac: Device Bridge",
+        DesktopMode::FullLocalRuntime => "This Mac: Full Local Runtime",
+    };
+    let client_only = MenuItemBuilder::with_id(
+        "tray-mode:client_only",
+        mark(DesktopMode::ClientOnly, "Thin Client (Default)"),
+    )
+    .enabled(connected)
+    .build(app)?;
+    let device_bridge = MenuItemBuilder::with_id(
+        "tray-mode:device_bridge",
+        mark(DesktopMode::DeviceBridge, "Device Bridge (CUA & Browser)"),
+    )
+    .enabled(connected)
+    .build(app)?;
+    let full_local = MenuItemBuilder::with_id(
+        "tray-mode:full_local_runtime",
+        mark(DesktopMode::FullLocalRuntime, "Full Local Runtime"),
+    )
+    .enabled(connected)
+    .build(app)?;
+    Ok(SubmenuBuilder::new(app, title)
+        .items(&[&client_only, &device_bridge, &full_local])
+        .build()?)
+}
+
 fn menu(
     app: &AppHandle,
     status: &str,
@@ -372,6 +420,10 @@ fn menu(
     activity: Option<&Activity>,
 ) -> Result<Menu<tauri::Wry>> {
     let connected = scope.is_some();
+    let meta = app
+        .try_state::<TrayMeta>()
+        .and_then(|state| state.0.lock().ok().map(|guard| guard.clone()))
+        .unwrap_or_default();
     let heading = MenuItemBuilder::new(match activity {
         Some(activity) => format!("{status} — {}", summary(activity)),
         None => status.to_string(),
@@ -387,6 +439,7 @@ fn menu(
     )
     .enabled(connected)
     .build(app)?;
+    let mode_menu = mode_submenu(app, meta.mode, connected)?;
     let settings = MenuItemBuilder::with_id("tray-settings", "Settings…")
         .enabled(connected)
         .build(app)?;
@@ -396,6 +449,14 @@ fn menu(
         .text("data", "Open Data Folder")
         .build()?;
     let mut builder = MenuBuilder::new(app).item(&heading);
+    if meta.cua_active {
+        let stop_label = match meta.cua_title.as_deref().filter(|s| !s.is_empty()) {
+            Some(title) => format!("⚠ Remote agent controlling this Mac ({title}) — Stop (⌘⇧.)"),
+            None => "⚠ Remote agent controlling this Mac — Stop (⌘⇧.)".into(),
+        };
+        let stop_item = MenuItemBuilder::with_id("tray-cua-panic-stop", stop_label).build(app)?;
+        builder = builder.separator().item(&stop_item);
+    }
     if let (Some(activity), Some(scope)) = (activity, scope) {
         // Waiting chats & blocked Board tickets sit at the top level: one click opens them.
         if !activity.attention.is_empty() {
@@ -438,6 +499,7 @@ fn menu(
         builder = builder.items(&[&working, &unread]).separator();
     }
     Ok(builder
+        .item(&mode_menu)
         .item(&settings)
         .item(&diagnostics)
         .separator()
@@ -462,16 +524,26 @@ fn publish(
             menu(&handle, status, scope.as_ref(), activity.as_ref()),
         ) && tray.set_menu(Some(menu)).is_ok()
         {
-            // Surface attention without showing chat content in the menu bar itself.
+            let meta = handle
+                .try_state::<TrayMeta>()
+                .and_then(|state| state.0.lock().ok().map(|guard| guard.clone()))
+                .unwrap_or_default();
+            // Surface remote CUA control or attention without showing chat content in the menu bar.
             let count = activity.as_ref().map_or(0, |state| state.attention.len());
-            let _ = tray.set_title(if count > 0 {
+            let _ = tray.set_title(if meta.cua_active {
+                Some("CUA".into())
+            } else if count > 0 {
                 Some(count.to_string())
             } else {
                 None
             });
-            let _ = tray.set_tooltip(Some(match activity.as_ref() {
-                Some(activity) => format!("Ngertiin · {}", summary(activity)),
-                None => format!("Ngertiin · {}", status.trim_start_matches("○ ")),
+            let _ = tray.set_tooltip(Some(if meta.cua_active {
+                "Remote agent controlling this Mac — Press ⌘⇧. to stop".into()
+            } else {
+                match activity.as_ref() {
+                    Some(activity) => format!("Ngertiin · {}", summary(activity)),
+                    None => format!("Ngertiin · {}", status.trim_start_matches("○ ")),
+                }
             }));
             let state = match activity.as_ref() {
                 None => OFFLINE,
@@ -532,9 +604,32 @@ pub(crate) fn refresh(app: &AppHandle) {
     }
 }
 
+pub(crate) fn set_mode(app: &AppHandle, mode: DesktopMode) {
+    if let Some(meta) = app.try_state::<TrayMeta>()
+        && let Ok(mut guard) = meta.0.lock()
+        && guard.mode != mode
+    {
+        guard.mode = mode;
+        drop(guard);
+        refresh(app);
+    }
+}
+
+pub(crate) fn set_cua_active(app: &AppHandle, active: bool, title: Option<String>) {
+    if let Some(meta) = app.try_state::<TrayMeta>()
+        && let Ok(mut guard) = meta.0.lock()
+    {
+        guard.cua_active = active;
+        guard.cua_title = if active { title } else { None };
+        drop(guard);
+        refresh(app);
+    }
+}
+
 pub(crate) fn install(app: &tauri::App) -> Result<()> {
     let (scope, mut receiver) = watch::channel(None::<Scope>);
     app.manage(TrayScope(scope, AtomicU8::new(OFFLINE)));
+    app.manage(TrayMeta(Mutex::new(TrayDesktopMeta::default())));
     TrayIconBuilder::with_id("workspace")
         .icon(Image::from_bytes(include_bytes!(
             "../../dist/tray-offline.png"
@@ -706,6 +801,21 @@ pub(crate) fn install(app: &tauri::App) -> Result<()> {
 }
 
 pub(crate) fn action(app: &AppHandle, id: &str) {
+    if id == "tray-cua-panic-stop" {
+        crate::cua_guard::trigger_panic_stop(app);
+        return;
+    }
+    if let Some(mode_name) = id.strip_prefix("tray-mode:")
+        && DesktopMode::parse(mode_name).is_some()
+    {
+        if let Some(window) = app.get_webview_window("main") {
+            let detail = json!({"action": "set-desktop-mode", "mode": mode_name});
+            let _ = window.eval(format!(
+                "window.dispatchEvent(new CustomEvent('ngertiin:tray-action', {{detail: {detail}}}))"
+            ));
+        }
+        return;
+    }
     let action = match id {
         "tray-quick-chat" => json!({"action": "new-chat"}),
         "tray-settings" => json!({"action": "settings"}),

@@ -3,6 +3,8 @@ import type { AppUpdateStatus } from './app-update-request.ts'
 import type { LocalModelCatalog } from './model-probe.ts'
 
 export type TunnelPurpose = 'transport' | 'control'
+export type TunnelMode = 'bridge' | 'full_runtime'
+export type TunnelCapability = 'cua' | 'browser' | 'files' | 'exec' | 'harness'
 /** What a backend stream may ask this computer for: an agent, one of its local tools, or its agent inventory. */
 export type StreamPurpose =
   | TunnelPurpose
@@ -51,6 +53,9 @@ export function parseFrame(raw: unknown): BackendFrame | null {
 
 /** Lists only the agents running right now; the owner sees exactly these. */
 export type LocalRuntimeTunnelStatus = {
+  mode?: TunnelMode
+  capabilities?: TunnelCapability[]
+  harnessHost?: boolean
   agents: Partial<
     Record<
       LocalAgentProvider,

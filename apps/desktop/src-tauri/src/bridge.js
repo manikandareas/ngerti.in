@@ -94,7 +94,12 @@
         },
       } : {}),
       async localRuntime(action) {
-        if (!["status", "start", "stop"].includes(action)) throw new TypeError("Unknown local runtime action.");
+        const allowed = ["status", "start", "stop", "set_mode", "panic_stop"];
+        const isString = typeof action === "string";
+        const isObject = action && typeof action === "object" && typeof action.action === "string";
+        if (isString ? !["status", "start", "stop"].includes(action) : !(isObject && allowed.includes(action.action))) {
+          throw new TypeError("Unknown local runtime action.");
+        }
         const response = await fetch("/_workspace/desktop-local-runtime", {
           method: "POST",
           cache: "no-store",
@@ -104,6 +109,15 @@
         });
         if (!response.ok) throw new Error("The local runtime action could not finish.");
         return response.json();
+      },
+      async panicStopCua() {
+        const response = await fetch("/_desktop/cua-panic-stop", {
+          method: "POST",
+          cache: "no-store",
+          headers: { "x-ngertiin-desktop": workspaceServerToken },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) throw new Error("Could not trigger remote control stop.");
       },
       async sshJoin(id, host) {
         const cancellation = new AbortController();

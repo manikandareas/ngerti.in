@@ -151,6 +151,21 @@ export class CuaHost {
     this.process.kill()
   }
 
+  /** Immediate emergency stop (local Panic Stop hotkey): kills the CUA process without waiting. */
+  forceKill(): void {
+    clearTimeout(this.idle)
+    this.onExit()
+    this.access.close()
+    for (const resolve of this.pending.values())
+      resolve({ error: { message: 'Stopped by user via local Panic Stop (user_local_stop)' } })
+    this.pending.clear()
+    try {
+      this.process.kill('SIGKILL')
+    } catch {
+      // Already exited.
+    }
+  }
+
   /** Clears the App's cursor and per-turn state, as Codex's Stop hook and notify do. */
   private async endTurn(): Promise<void> {
     const turn = this.turn

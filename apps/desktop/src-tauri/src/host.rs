@@ -234,6 +234,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     }
     menus(app)?;
     crate::tray_menu::install(app)?;
+    crate::cua_guard::install(app);
     crate::power::observe(app.handle())?;
     #[cfg(target_os = "macos")]
     app.show()?;
@@ -312,6 +313,7 @@ fn shutdown(app: &tauri::AppHandle, restart: bool) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let host = app.state::<Host>();
+        crate::cua_guard::clear(&app);
         host.gateway.shutdown.cancel();
         host.gateway.local_runtime.lock().await.stop().await;
         host.gateway.local_setup.lock().await.stop().await;
@@ -380,6 +382,9 @@ pub fn save_geometry(window: &tauri::Window) {
 
 fn menus(app: &tauri::App) -> Result<()> {
     let show_item = MenuItemBuilder::with_id("show", "Show Workspace").build(app)?;
+    let panic_stop_item = MenuItemBuilder::with_id("cua-panic-stop", "Stop Remote Control")
+        .accelerator("CmdOrCtrl+Shift+.")
+        .build(app)?;
     let quit_item = MenuItemBuilder::with_id("quit", "Quit Ngertiin")
         .accelerator("CmdOrCtrl+Q")
         .build(app)?;
@@ -387,6 +392,7 @@ fn menus(app: &tauri::App) -> Result<()> {
         .about(None)
         .separator()
         .item(&show_item)
+        .item(&panic_stop_item)
         .hide()
         .hide_others()
         .show_all()
@@ -441,6 +447,7 @@ fn menus(app: &tauri::App) -> Result<()> {
     app.set_menu(menu)?;
     app.on_menu_event(|app, event| match event.id().as_ref() {
         "show" => show(app),
+        "cua-panic-stop" => crate::cua_guard::trigger_panic_stop(app),
         "quit" => quit(app),
         "reload" => {
             if let Some(window) = app.get_webview_window("main") {

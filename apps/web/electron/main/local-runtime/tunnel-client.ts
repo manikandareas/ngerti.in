@@ -4,7 +4,12 @@ import { parseFrame } from './tunnel-protocol.ts'
 import { connectLocalStream } from './tunnel-streams.ts'
 
 import type { LocalAgentProvider } from './agent-cli.ts'
-import type { BackendFrame, StreamPurpose, TunnelDrop } from './tunnel-protocol.ts'
+import type {
+  BackendFrame,
+  StreamPurpose,
+  TunnelCapability,
+  TunnelDrop,
+} from './tunnel-protocol.ts'
 import type { SocketLike, TunnelClientDeps } from './tunnel-streams.ts'
 
 export type { SocketEvent, SocketLike } from './tunnel-streams.ts'
@@ -21,7 +26,10 @@ const CLOSE_REVOKED = 4003
 export class RuntimeTunnelClient {
   private readonly instanceStreams: InstanceStreams
   private socket: SocketLike | undefined
-  private readonly streams = new Map<string, { runtime: SocketLike; pending: string[] }>()
+  private readonly streams = new Map<
+    string,
+    { runtime: SocketLike; pending: string[]; purpose: StreamPurpose }
+  >()
   private stopMetrics: (() => void) | undefined
   private running = false
   /** Another app on this computer took the tunnel; dial back only once it is gone. */
@@ -64,11 +72,32 @@ export class RuntimeTunnelClient {
 
   /** Re-announces the runtime's state, e.g. after the claude login changed. */
   sendStatus(): void {
+    const base = this.deps.status()
+    const mode = this.deps.mode ?? base.mode ?? 'full_runtime'
+    const harnessHost = mode === 'bridge' ? false : (base.harnessHost ?? true)
+    const capabilities: TunnelCapability[] = [
+      ...(base.capabilities ?? []),
+      ...(this.deps.connectCua ? (['cua'] as const) : []),
+      ...(this.deps.connectBrowser || this.deps.connectBrowserView ? (['browser'] as const) : []),
+      ...(this.deps.connectUpload ||
+      this.deps.connectDownload ||
+      this.deps.connectFile ||
+      this.deps.connectAttachments
+        ? (['files'] as const)
+        : []),
+      ...(this.deps.connectExec || this.deps.connectTerminal ? (['exec'] as const) : []),
+      ...(harnessHost ? (['harness'] as const) : []),
+    ]
+    const uniqueCapabilities = [...new Set(capabilities)]
+
     this.send({
       t: 'status',
       status: {
-        ...this.deps.status(),
-        agentInstances: Boolean(this.deps.instances),
+        ...base,
+        mode,
+        harnessHost,
+        capabilities: uniqueCapabilities,
+        agentInstances: mode === 'bridge' ? false : Boolean(this.deps.instances),
         localMetrics: Boolean(this.deps.sampleMetrics),
         localExec: Boolean(this.deps.connectExec),
         localUpload: Boolean(this.deps.connectUpload),
@@ -81,6 +110,20 @@ export class RuntimeTunnelClient {
         fileImport: Boolean(this.deps.connectFile),
       },
     })
+  }
+
+  /**
+   * Immediately terminates every active `cua` stream on this computer and emits an explicit
+   * `user_local_stop` frame back to the control plane / VPS run.
+   */
+  sendUserLocalStop(reason = 'user_local_stop'): void {
+    for (const [s, stream] of [...this.streams.entries()]) {
+      if (stream.purpose !== 'cua') continue
+      this.streams.delete(s)
+      this.deps.activity?.close(s)
+      stream.runtime.close(1000, reason)
+    }
+    this.send({ t: 'user_local_stop', reason })
   }
 
   private drop(reason?: TunnelDrop['reason'], code?: number): void {
@@ -249,7 +292,7 @@ export class RuntimeTunnelClient {
 
       return
     }
-    const stream = { runtime, pending: [] as string[] }
+    const stream = { runtime, pending: [] as string[], purpose }
 
     this.streams.set(s, stream)
     this.deps.activity?.open(s, purpose)

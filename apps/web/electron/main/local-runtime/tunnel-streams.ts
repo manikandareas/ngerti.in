@@ -1,5 +1,10 @@
 import type { LocalAgentProvider } from './agent-cli.ts'
-import type { LocalRuntimeTunnelStatus, StreamPurpose, TunnelPurpose } from './tunnel-protocol.ts'
+import type {
+  LocalRuntimeTunnelStatus,
+  StreamPurpose,
+  TunnelMode,
+  TunnelPurpose,
+} from './tunnel-protocol.ts'
 import type { DeviceMetrics } from '../../../src/api/device-types.ts'
 
 export type SocketEvent = { data?: unknown; code?: number }
@@ -11,6 +16,8 @@ export type SocketLike = {
   addEventListener(type: string, listener: (event: SocketEvent) => void): void
 }
 export type TunnelClientDeps = {
+  /** Execution mode advertised in status frames (`bridge` or `full_runtime`). */
+  mode?: TunnelMode
   /** Opens the backend tunnel as the signed-in user; `reclaim` only takes a free computer. */
   connectBackend: (reclaim: boolean) => SocketLike
   /** Opens one ACP WebSocket to that agent's loopback openab with the key for `purpose`. */

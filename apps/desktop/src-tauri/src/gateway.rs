@@ -1,5 +1,7 @@
 use crate::desktop_session::DesktopSession;
-use crate::local_runtime::{LocalRuntime, Session as RuntimeSession};
+use crate::local_runtime::{
+    DesktopMode, LocalRuntime, ModePreference, Session as RuntimeSession, detect_cli_conflict,
+};
 use crate::local_sessions::{
     LocalSessions, Output as LocalSessionOutput, Query as LocalSessionQuery,
 };
@@ -196,6 +198,68 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         || !valid_path(path)
     {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    if path == "/_desktop/cua-hud" {
+        if request.method() != Method::GET || origin.is_some() {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let title = state
+            .app
+            .as_ref()
+            .and_then(|app| {
+                use tauri::Manager;
+                app.try_state::<crate::cua_guard::CuaGuardState>()
+                    .and_then(|guard| guard.current_title())
+            });
+        let html = crate::cua_guard::hud_html(&state.workspace_server_token, title.as_deref());
+        let mut response = Response::new(Body::from(html));
+        response.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/html; charset=utf-8"),
+        );
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        );
+        return response;
+    }
+    if path == "/_desktop/cua-lease" {
+        if request.method() != Method::POST || !has_desktop_token(&state, headers) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct LeasePayload {
+            active: bool,
+            session_id: Option<String>,
+            title: Option<String>,
+        }
+        let Ok(body) = to_bytes(request.into_body(), 2048).await else {
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        };
+        let Ok(payload) = serde_json::from_slice::<LeasePayload>(&body) else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+        state
+            .local_runtime
+            .lock()
+            .await
+            .set_cua_lease_active(payload.active);
+        if let Some(app) = &state.app {
+            crate::cua_guard::set_lease(app, payload.active, payload.session_id, payload.title);
+        }
+        return StatusCode::NO_CONTENT.into_response();
+    }
+    if path == "/_desktop/cua-panic-stop" {
+        if request.method() != Method::POST || !has_desktop_token(&state, headers) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        if let Some(app) = &state.app {
+            crate::cua_guard::trigger_panic_stop(app);
+        } else {
+            state.local_runtime.lock().await.panic_stop_cua();
+        }
+        return StatusCode::NO_CONTENT.into_response();
     }
     if path == "/_desktop/local-setup" {
         if origin != Some(&state.origin) || !has_desktop_token(&state, headers) {
@@ -707,26 +771,72 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     let Some(cookie) = workspace_session_cookie(request.headers()) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    let Ok(body) = to_bytes(request.into_body(), 64).await else {
+    let Ok(body) = to_bytes(request.into_body(), 1024).await else {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     };
-    let Ok(action) = serde_json::from_slice::<String>(&body) else {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct RuntimeCommand {
+        action: String,
+        mode: Option<DesktopMode>,
+        bridge_local_files: Option<bool>,
+        #[serde(default)]
+        force_takeover: bool,
+    }
+    let command = if let Ok(action) = serde_json::from_slice::<String>(&body) {
+        RuntimeCommand {
+            action,
+            mode: None,
+            bridge_local_files: None,
+            force_takeover: false,
+        }
+    } else if let Ok(parsed) = serde_json::from_slice::<RuntimeCommand>(&body) {
+        parsed
+    } else {
         return StatusCode::BAD_REQUEST.into_response();
     };
     let mut runtime = state.local_runtime.lock().await;
     let status = runtime.status(&cookie).await;
-    match action.as_str() {
-        "status" if !runtime.needs_restore(&cookie) => return axum::Json(status).into_response(),
+    match command.action.as_str() {
+        "panic_stop" => {
+            runtime.panic_stop_cua();
+            if let Some(app) = &state.app {
+                crate::cua_guard::set_lease(app, false, None, None);
+            }
+            return axum::Json(runtime.status(&cookie).await).into_response();
+        }
+        "status" if !runtime.needs_restore(&cookie) => {
+            if let Some(app) = &state.app {
+                crate::tray_menu::set_mode(app, status.mode);
+            }
+            return axum::Json(status).into_response();
+        }
         "stop" if !runtime.needs_restore(&cookie) => {
             if runtime.stop_by_request(&cookie).await.is_err() {
                 return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
             }
-            return axum::Json(runtime.status(&cookie).await).into_response();
+            let updated = runtime.status(&cookie).await;
+            if let Some(app) = &state.app {
+                crate::tray_menu::set_mode(app, updated.mode);
+            }
+            return axum::Json(updated).into_response();
         }
         "status" | "stop" => {}
         "start" => {
-            if runtime.bundle.is_none() || runtime.active(&cookie) {
+            let target_mode = command.mode.unwrap_or_else(|| match runtime.mode() {
+                DesktopMode::ClientOnly => DesktopMode::FullLocalRuntime,
+                other => other,
+            });
+            if runtime.bundle.is_none()
+                || (runtime.active_mode(&cookie) == Some(target_mode)
+                    && command.bridge_local_files.is_none())
+            {
                 return axum::Json(status).into_response();
+            }
+        }
+        "set_mode" => {
+            if command.mode.is_none() {
+                return StatusCode::BAD_REQUEST.into_response();
             }
         }
         _ => return StatusCode::BAD_REQUEST.into_response(),
@@ -743,24 +853,88 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
         origin: remote.origin.clone(),
         cookie: cookie.clone(),
     };
-    if action != "start" {
+    if command.action == "status" || command.action == "stop" {
         let Ok(resume) = runtime.restore(&state.profile_home, session.clone()) else {
             return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
         };
-        if action == "stop" {
+        if command.action == "stop" {
             if runtime.stop_by_request(&cookie).await.is_err() {
                 return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
             }
-            return axum::Json(runtime.status(&cookie).await).into_response();
+            let updated = runtime.status(&cookie).await;
+            if let Some(app) = &state.app {
+                crate::tray_menu::set_mode(app, updated.mode);
+            }
+            return axum::Json(updated).into_response();
         }
         if !resume {
-            return axum::Json(runtime.status(&cookie).await).into_response();
+            let updated = runtime.status(&cookie).await;
+            if let Some(app) = &state.app {
+                crate::tray_menu::set_mode(app, updated.mode);
+            }
+            return axum::Json(updated).into_response();
         }
     }
-    runtime.stop().await;
     let Ok(home) = LocalRuntime::home(&state.profile_home, &session) else {
         return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
     };
+    let current_pref = runtime.preference();
+    let target_mode = match command.action.as_str() {
+        "set_mode" => command.mode.unwrap_or(DesktopMode::ClientOnly),
+        "start" => command.mode.unwrap_or_else(|| match current_pref.mode {
+            DesktopMode::ClientOnly => DesktopMode::FullLocalRuntime,
+            other => other,
+        }),
+        _ => current_pref.mode,
+    };
+    let bridge_local_files = command
+        .bridge_local_files
+        .unwrap_or(current_pref.bridge_local_files);
+    if target_mode == DesktopMode::ClientOnly {
+        runtime.stop().await;
+        if runtime
+            .save_preference(
+                &home,
+                ModePreference {
+                    mode: DesktopMode::ClientOnly,
+                    bridge_local_files,
+                },
+            )
+            .is_err()
+        {
+            return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+        let _ = std::fs::remove_file(home.join("resume-on-open.json"));
+        runtime.set_cli_conflict(None);
+        let updated = runtime.status(&cookie).await;
+        if let Some(app) = &state.app {
+            crate::tray_menu::set_mode(app, updated.mode);
+        }
+        return axum::Json(updated).into_response();
+    }
+    // Check for an active standalone CLI agent/tunnel collision before spawning unless the user
+    // explicitly chose to take over.
+    if !command.force_takeover {
+        let cli_id = state.project_folders.cli_device_id().await;
+        let conflict = detect_cli_conflict(&home, &session, cli_id).await;
+        if conflict.detected {
+            runtime.stop().await;
+            let _ = runtime.save_preference(
+                &home,
+                ModePreference {
+                    mode: target_mode,
+                    bridge_local_files,
+                },
+            );
+            runtime.set_cli_conflict(Some(conflict));
+            let updated = runtime.status(&cookie).await;
+            if let Some(app) = &state.app {
+                crate::tray_menu::set_mode(app, updated.mode);
+            }
+            return axum::Json(updated).into_response();
+        }
+    }
+    runtime.stop().await;
     let token = match LocalRuntime::needs_join(&home, &session) {
         Ok(true) => {
             let Some(join) = issue_device_join_token(state, cookie.clone()).await else {
@@ -774,19 +948,28 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     if state.shutdown.is_cancelled() {
         return unavailable(StatusCode::SERVICE_UNAVAILABLE);
     }
+    let control_url = format!("{}/_desktop/cua-lease", state.origin);
     let result = runtime
         .start(
             session,
             home,
+            target_mode,
+            bridge_local_files,
             token,
             state.session.profile.server_certificate.as_deref(),
+            Some(&control_url),
+            Some(&state.workspace_server_token),
             &state.session.log,
         )
         .await;
     if result.is_err() {
         return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
     }
-    axum::Json(runtime.status(&cookie).await).into_response()
+    let updated = runtime.status(&cookie).await;
+    if let Some(app) = &state.app {
+        crate::tray_menu::set_mode(app, updated.mode);
+    }
+    axum::Json(updated).into_response()
 }
 
 async fn prepare_workspace_local_file(

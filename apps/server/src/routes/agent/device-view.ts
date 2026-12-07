@@ -3,6 +3,7 @@
 import { deviceOwner } from '@/lib/agent/devices/box-access'
 import { boxUpdatingSince } from '@/lib/agent/devices/box-updating'
 import { teamUse } from '@/lib/agent/devices/device-grants'
+import { opaqueComputerId } from '@/lib/agent/devices/local-runtime/address'
 
 import type { AgentDeviceRouteDependencies } from './routes-devices'
 import type { DeviceAccessLevel } from '@/lib/agent/devices/box-access'
@@ -28,15 +29,26 @@ export async function deviceView(
     return null
   }
 
+  const ownerUserId = deviceOwner(device)
+  const computerId =
+    device.computerId ?? opaqueComputerId({ userId: device.userId, deviceId: device.deviceId })
+
   return {
+    computerId,
     deviceId: device.deviceId,
+    ref: {
+      kind: device.box ? ('vps_org' as const) : ('local_device' as const),
+      ownerId: ownerUserId,
+      ...(device.box ? { teamId: device.box.teamId } : {}),
+      deviceId: device.deviceId,
+    },
     label: device.label,
     platform: device.platform,
     ...(device.model ? { model: device.model } : {}),
     allowLocalExec: device.allowLocalExec,
     online,
     access: level,
-    ownerUserId: deviceOwner(device),
+    ownerUserId,
     createdAt: device.createdAt.toISOString(),
     // The IP is personal data: only for those who manage the machine.
     ...(level !== 'use' && device.lastSeenAt

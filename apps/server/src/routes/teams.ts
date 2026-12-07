@@ -13,6 +13,7 @@ import { getTeamMembership } from '@/lib/identity'
 import { zv } from '@/lib/validate'
 import { requireTeamMember } from '@/middleware/auth'
 import { SSE_HEARTBEAT_INTERVAL_MS } from '@/routes/agent/constants'
+import { createProviderRoutes } from '@/routes/agent/routes-providers'
 import { agentTriggersRoutes } from '@/routes/agent-triggers'
 import { fileTransfersRoutes } from '@/routes/file-transfers'
 import { googleOAuthClientRoutes } from '@/routes/google-oauth-client'
@@ -166,6 +167,7 @@ teamScoped.get(
   async (c) => c.json(await listBoxUsageHistory(c.get('teamId'), c.req.valid('query').range)),
 )
 teamScoped.route('/favorites', sidebarFavoritesRoutes)
+teamScoped.route('/providers', createProviderRoutes())
 teamScoped.route('/runtime-fallbacks', runtimeFallbackRoutes)
 teamScoped.route('/instructions', instructionsRoutes)
 teamScoped.route('/voice-transcriptions', voiceTranscriptionsRoutes)

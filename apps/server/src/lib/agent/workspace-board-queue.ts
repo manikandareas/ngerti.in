@@ -4,7 +4,11 @@ export const BOARD_QUEUE_PAGE_SIZE = 32
 export type BoardQueueCursor = Pick<BoardCard, '_id' | 'updatedAt'>
 export type BoardQueueScan = { after?: BoardQueueCursor }
 
-export function boardQueuePipeline(collectionName: string, after?: BoardQueueCursor) {
+export function boardQueuePipeline(
+  collectionName: string,
+  after?: BoardQueueCursor,
+  now = new Date(),
+) {
   return [
     {
       $match: {
@@ -12,22 +16,41 @@ export function boardQueuePipeline(collectionName: string, after?: BoardQueueCur
         runState: { $in: ['waiting_deps', 'queued'] },
         archivedAt: { $eq: null },
         currentRun: { $exists: false },
-        ...(after
-          ? {
-              $or: [
-                { updatedAt: { $gt: after.updatedAt } },
-                { updatedAt: after.updatedAt, _id: { $gt: after._id } },
-              ],
-            }
-          : {}),
+        $and: [
+          {
+            $or: [
+              { nextAttemptAt: { $exists: false } },
+              { nextAttemptAt: null },
+              { nextAttemptAt: { $lte: now } },
+            ],
+          },
+          ...(after
+            ? [
+                {
+                  $or: [
+                    { updatedAt: { $gt: after.updatedAt } },
+                    { updatedAt: after.updatedAt, _id: { $gt: after._id } },
+                  ],
+                },
+              ]
+            : []),
+        ],
       },
     },
     { $sort: { updatedAt: 1, _id: 1 } },
     {
       $lookup: {
         from: collectionName,
-        localField: 'dependency_ids',
-        foreignField: '_id',
+        let: { depIds: '$dependency_ids' },
+        pipeline: [
+          {
+            $match: {
+              $expr: { $in: ['$_id', '$$depIds'] },
+              archivedAt: { $eq: null },
+            },
+          },
+          { $project: { _id: 1, isDone: 1 } },
+        ],
         as: 'prerequisites',
       },
     },

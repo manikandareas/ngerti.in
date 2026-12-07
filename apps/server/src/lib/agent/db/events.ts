@@ -63,6 +63,11 @@ export async function setupAgentIndexes(): Promise<void> {
       { runtimeId: 1 },
       { background: true, partialFilterExpression: { runtimeId: { $exists: true } } },
     )
+    // Owned root Bots listed by Board / pickers (avoids scanning every task conversation).
+    await c.createIndex(
+      { teamId: 1, userId: 1, title: 1 },
+      { background: true, partialFilterExpression: { avatar: { $type: 'string' } } },
+    )
     await c.createIndex({ teamId: 1, 'claudeCodePreview.runtimeUrl': 1 }, { background: true })
     await c.createIndex({ teamId: 1, previousRuntimeUrls: 1 }, { background: true })
     // Every conversation listing now discriminates on the trigger stamp: a

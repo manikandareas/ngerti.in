@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto'
 
+import { MongoServerError } from 'mongodb'
+
+import { runtimeProvider } from '@/lib/claude-code-preview/runtime-provider'
 import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 import { getNgertiinUserById, getTeamMembers } from '@/lib/identity'
+import { logEvent } from '@/lib/observability'
 
+import { publishBoardChange } from './conversation-changes'
 import { agentConversations, getConversationBySessionId } from './db'
 import { isBot } from './db/read-state'
 import { canReplyIn } from './devices/conversation-computer'
@@ -31,21 +36,122 @@ export const workspaceBoard = () => db().collection<BoardCard>('agent_workspace_
 export const workspaceBoardComments = () =>
   db().collection<BoardComment>('agent_workspace_board_comments')
 
+async function createIndexSafely(create: () => Promise<unknown>, label: string) {
+  try {
+    await create()
+  } catch (error) {
+    if (error instanceof MongoServerError && (error.code === 85 || error.code === 86)) {
+      logEvent('warn', 'backend.mongodb.index_conflict_ignored', {
+        label,
+        message: error.message,
+      })
+      return
+    }
+    throw error
+  }
+}
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return error instanceof MongoServerError && error.code === 11000
+}
+
 export async function setupWorkspaceBoardIndexes() {
-  await workspaceBoards().createIndex({ teamId: 1, archivedAt: 1, updatedAt: -1 })
-  await workspaceBoards().createIndex({ teamId: 1, visibility: 1, ownerId: 1 })
-  await workspaceBoardColumns().createIndex({ boardId: 1, order: 1, _id: 1 })
-  await workspaceBoard().createIndex({ boardId: 1, archivedAt: 1, columnId: 1, order: 1 })
-  await workspaceBoard().createIndex({ teamId: 1, boardId: 1, key: 1 })
-  await workspaceBoard().createIndex({ startRequested: 1, runState: 1, updatedAt: 1 })
-  await workspaceBoard().createIndex({ 'currentRun.streamId': 1 }, { sparse: true })
-  await workspaceBoardComments().createIndex({ cardId: 1, createdAt: 1 })
+  const indexes: [string, () => Promise<unknown>][] = [
+    [
+      'boards.team_archived_updated',
+      () => workspaceBoards().createIndex({ teamId: 1, archivedAt: 1, updatedAt: -1 }),
+    ],
+    [
+      'boards.team_visibility_owner',
+      () => workspaceBoards().createIndex({ teamId: 1, visibility: 1, ownerId: 1 }),
+    ],
+    [
+      'boards.team_default_unique',
+      () =>
+        workspaceBoards().createIndex(
+          { teamId: 1, isDefault: 1 },
+          {
+            unique: true,
+            partialFilterExpression: { isDefault: true, archivedAt: null },
+          },
+        ),
+    ],
+    [
+      'board_columns.board_order',
+      () => workspaceBoardColumns().createIndex({ boardId: 1, order: 1, _id: 1 }),
+    ],
+    [
+      'board_cards.board_archived_column_order',
+      () => workspaceBoard().createIndex({ boardId: 1, archivedAt: 1, columnId: 1, order: 1 }),
+    ],
+    [
+      'board_cards.board_archived_order',
+      () => workspaceBoard().createIndex({ boardId: 1, archivedAt: 1, order: 1 }),
+    ],
+    [
+      'board_cards.board_dependencies',
+      () => workspaceBoard().createIndex({ boardId: 1, dependency_ids: 1 }),
+    ],
+    [
+      'board_cards.team_board_key',
+      () => workspaceBoard().createIndex({ teamId: 1, boardId: 1, key: 1 }),
+    ],
+    [
+      'board_cards.queue_partial',
+      () =>
+        workspaceBoard().createIndex(
+          { startRequested: 1, updatedAt: 1, _id: 1 },
+          { partialFilterExpression: { startRequested: true } },
+        ),
+    ],
+    [
+      'board_cards.current_run_started_partial',
+      () =>
+        workspaceBoard().createIndex(
+          { 'currentRun.startedAt': 1 },
+          { partialFilterExpression: { 'currentRun.startedAt': { $exists: true } } },
+        ),
+    ],
+    [
+      'board_cards.current_run_stream',
+      () => workspaceBoard().createIndex({ 'currentRun.streamId': 1 }, { sparse: true }),
+    ],
+    [
+      'board_comments.card_created',
+      () => workspaceBoardComments().createIndex({ cardId: 1, createdAt: 1 }),
+    ],
+  ]
+  for (const [label, create] of indexes) {
+    await createIndexSafely(create, `workspace-board.${label}`)
+  }
 }
 
 export function changedBoardResource(
   message = 'The board resource changed or cannot perform this action. Reload and try again.',
 ) {
   return new AppError(409, 'board_card_changed', message)
+}
+
+export function emitBoardChange(
+  board: Pick<Board, '_id' | 'teamId' | 'visibility' | 'ownerId'>,
+  cardId?: string,
+) {
+  publishBoardChange({
+    boardChanged: true,
+    teamId: board.teamId,
+    boardId: board._id,
+    ...(cardId ? { cardId } : {}),
+    ...(board.visibility === 'private' ? { ownerId: board.ownerId } : {}),
+  })
+}
+
+export function emitBoardChangeById(boardId: string, cardId?: string) {
+  void workspaceBoards()
+    .findOne({ _id: boardId }, { projection: { _id: 1, teamId: 1, visibility: 1, ownerId: 1 } })
+    .then((board) => {
+      if (board) emitBoardChange(board, cardId)
+    })
+    .catch(() => undefined)
 }
 
 export function accessibleBoardFilter(scope: BoardScope): Filter<Board> {
@@ -216,12 +322,13 @@ async function seedBoardColumns(
 }
 
 export async function ensureDefaultBoard(scope: BoardScope): Promise<Board> {
-  const existing = await workspaceBoards()
-    .find(accessibleBoardFilter(scope))
+  // Prefer an active Team board so private boards never shadow or hijack the team default.
+  const existingTeam = await workspaceBoards()
+    .find({ teamId: scope.teamId, visibility: 'team', archivedAt: { $eq: null } })
     .sort({ isDefault: -1, createdAt: 1 })
     .limit(1)
     .toArray()
-  if (existing[0]) return existing[0]
+  if (existingTeam[0]) return existingTeam[0]
 
   const now = new Date()
   const board: Board = {
@@ -241,9 +348,21 @@ export async function ensureDefaultBoard(scope: BoardScope): Promise<Board> {
     createdAt: now,
     updatedAt: now,
   }
-  await workspaceBoards().insertOne(board)
-  await seedBoardColumns(board._id, scope.teamId, 'standard')
-  return board
+  try {
+    await workspaceBoards().insertOne(board)
+    await seedBoardColumns(board._id, scope.teamId, 'standard')
+    return board
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      const winner = await workspaceBoards()
+        .find({ teamId: scope.teamId, visibility: 'team', archivedAt: { $eq: null } })
+        .sort({ isDefault: -1, createdAt: 1 })
+        .limit(1)
+        .toArray()
+      if (winner[0]) return winner[0]
+    }
+    throw error
+  }
 }
 
 export async function requireBoard(scope: BoardScope, boardId: string): Promise<Board> {
@@ -259,6 +378,14 @@ export async function requireBoard(scope: BoardScope, boardId: string): Promise<
   return board
 }
 
+export async function requireWritableBoard(scope: BoardScope, boardId: string): Promise<Board> {
+  const board = await requireBoard(scope, boardId)
+  if (board.visibility === 'team' && scope.teamRole === 'VIEWER') {
+    throw new AppError(403, 'board_read_only', 'Viewers cannot modify Team boards')
+  }
+  return board
+}
+
 export async function resolveUserDisplayName(userId: string): Promise<string> {
   const user = await getNgertiinUserById(userId).catch(() => null)
   return user?.name?.trim() || user?.email?.split('@')[0] || 'Member'
@@ -270,6 +397,7 @@ export async function getBoardBot(scope: BoardScope, id: string) {
     !bot ||
     bot.teamId !== scope.teamId ||
     bot.userId !== scope.ownerId ||
+    bot.parentSessionId ||
     bot.archivedAt ||
     !isBot(bot) ||
     !(await canReplyIn(bot, scope.ownerId))
@@ -286,10 +414,21 @@ export async function listBoardResources(scope: BoardScope) {
           teamId: scope.teamId,
           userId: scope.ownerId,
           avatar: { $type: 'string' },
+          parentSessionId: { $exists: false },
           kind: { $ne: 'channel' },
           archivedAt: { $exists: false },
         },
-        { projection: { _id: 0, sessionId: 1, title: 1, runtimeLabel: 1 } },
+        {
+          projection: {
+            _id: 0,
+            sessionId: 1,
+            title: 1,
+            runtimeLabel: 1,
+            avatar: 1,
+            avatarBackground: 1,
+            agentRuntime: 1,
+          },
+        },
       )
       .sort({ title: 1 })
       .toArray(),
@@ -297,10 +436,13 @@ export async function listBoardResources(scope: BoardScope) {
     getTeamMembers(scope.teamId).catch(() => []),
   ])
   return {
-    bots: bots.map(({ sessionId, title, runtimeLabel }) => ({
+    bots: bots.map(({ sessionId, title, runtimeLabel, avatar, avatarBackground, agentRuntime }) => ({
       id: sessionId,
       name: title,
       runtime_label: runtimeLabel ?? null,
+      avatar: avatar ?? null,
+      avatar_background: avatarBackground ?? null,
+      provider: runtimeProvider(agentRuntime),
     })),
     projects: projects
       .filter((project) => !project.archivedAt)
@@ -319,14 +461,20 @@ export async function listBoardResources(scope: BoardScope) {
 }
 
 export async function listBoards(scope: BoardScope) {
-  await ensureDefaultBoard(scope)
-  const [boards, resources] = await Promise.all([
+  const [initialBoards, resources] = await Promise.all([
     workspaceBoards()
       .find(accessibleBoardFilter(scope))
       .sort({ visibility: -1, isDefault: -1, createdAt: 1 })
       .toArray(),
     listBoardResources(scope),
   ])
+  let boards = initialBoards
+  if (!boards.some((b) => b.visibility === 'team')) {
+    const defaultBoard = await ensureDefaultBoard(scope)
+    if (!boards.some((b) => b._id === defaultBoard._id)) {
+      boards = [defaultBoard, ...boards]
+    }
+  }
   return {
     boards: boards.map(boardView),
     ...resources,
@@ -334,6 +482,9 @@ export async function listBoards(scope: BoardScope) {
 }
 
 export async function createBoard(scope: BoardScope, input: z.infer<typeof newBoardSchema>) {
+  if (input.visibility === 'team' && scope.teamRole === 'VIEWER') {
+    throw new AppError(403, 'board_read_only', 'Viewers cannot create Team boards')
+  }
   if (input.default_project_id) {
     await requireProject(scope, input.default_project_id)
   }
@@ -356,8 +507,16 @@ export async function createBoard(scope: BoardScope, input: z.infer<typeof newBo
     createdAt: now,
     updatedAt: now,
   }
-  await workspaceBoards().insertOne(board)
+  try {
+    await workspaceBoards().insertOne(board)
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      throw new AppError(409, 'board_already_exists', 'A board with this ID already exists')
+    }
+    throw error
+  }
   const columns = await seedBoardColumns(board._id, scope.teamId, input.template)
+  emitBoardChange(board)
   return {
     board: boardView(board),
     columns: columns.map(columnView),
@@ -369,25 +528,59 @@ export async function updateBoard(
   boardId: string,
   input: z.infer<typeof updateBoardSchema>,
 ) {
-  const existing = await requireBoard(scope, boardId)
+  const existing = await requireWritableBoard(scope, boardId)
   if (existing.revision !== input.expected_revision) throw changedBoardResource()
+  if (input.archived) {
+    if (existing.isDefault) {
+      throw new AppError(400, 'board_default_protected', 'The default team board cannot be archived')
+    }
+    const runningCard = await workspaceBoard().findOne(
+      { boardId, teamId: scope.teamId, archivedAt: { $eq: null }, currentRun: { $exists: true } },
+      { projection: { _id: 1 } },
+    )
+    if (runningCard) {
+      throw new AppError(
+        409,
+        'board_card_running',
+        'Stop all running Bots on this board before archiving it',
+      )
+    }
+  }
   if (input.default_project_id) {
     await requireProject(scope, input.default_project_id)
   }
-  const updates: Partial<Board> = { updatedAt: new Date() }
+  const now = new Date()
+  const updates: Partial<Board> = { updatedAt: now }
   if (input.name !== undefined) updates.name = input.name
   if (input.key_prefix !== undefined) updates.keyPrefix = input.key_prefix
   if (input.description !== undefined) updates.description = input.description
   if (input.default_project_id !== undefined) updates.defaultProjectId = input.default_project_id
   if (input.starred !== undefined) updates.starred = input.starred
-  if (input.archived !== undefined) updates.archivedAt = input.archived ? new Date() : null
+  if (input.archived !== undefined) updates.archivedAt = input.archived ? now : null
 
   const saved = await workspaceBoards().findOneAndUpdate(
-    { _id: boardId, teamId: scope.teamId, revision: input.expected_revision },
+    {
+      _id: boardId,
+      teamId: scope.teamId,
+      revision: input.expected_revision,
+      ...(existing.visibility === 'private' ? { ownerId: scope.ownerId } : {}),
+    },
     { $set: updates, $inc: { revision: 1 } },
     { returnDocument: 'after' },
   )
   if (!saved) throw changedBoardResource()
+
+  if (input.archived) {
+    // Ensure queued/waiting cards on an archived board are never dispatched by the scheduler.
+    await workspaceBoard().updateMany(
+      { boardId, teamId: scope.teamId, archivedAt: { $eq: null } },
+      {
+        $set: { archivedAt: now, startRequested: false, runState: 'idle', updatedAt: now },
+        $inc: { revision: 1 },
+      },
+    )
+  }
+  emitBoardChange(saved)
   return boardView(saved)
 }
 
@@ -400,8 +593,11 @@ export async function createBoardColumn(
   boardId: string,
   input: z.infer<typeof newBoardColumnSchema>,
 ) {
-  await requireBoard(scope, boardId)
+  const board = await requireWritableBoard(scope, boardId)
   const existing = await listBoardColumns(boardId)
+  if (existing.length >= 50) {
+    throw new AppError(400, 'board_column_limit', 'A board can have at most 50 columns')
+  }
   const maxOrder = existing.reduce((max, col) => Math.max(max, col.order), 0)
   const now = new Date()
   const column: BoardColumn = {
@@ -417,7 +613,15 @@ export async function createBoardColumn(
     createdAt: now,
     updatedAt: now,
   }
-  await workspaceBoardColumns().insertOne(column)
+  try {
+    await workspaceBoardColumns().insertOne(column)
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      throw new AppError(409, 'board_column_exists', 'A column with this ID already exists')
+    }
+    throw error
+  }
+  emitBoardChange(board)
   return columnView(column)
 }
 
@@ -427,7 +631,7 @@ export async function updateBoardColumn(
   columnId: string,
   input: z.infer<typeof updateBoardColumnSchema>,
 ) {
-  await requireBoard(scope, boardId)
+  const board = await requireWritableBoard(scope, boardId)
   const existing = await workspaceBoardColumns().findOne({ _id: columnId, boardId })
   if (!existing) throw new AppError(404, 'board_column_not_found', 'Column not found')
   if (existing.revision !== input.expected_revision) throw changedBoardResource()
@@ -449,11 +653,17 @@ export async function updateBoardColumn(
   if (input.category !== undefined && input.category !== existing.category) {
     const isDone = input.category === 'done'
     await workspaceBoard().updateMany(
-      { boardId, columnId, archivedAt: { $eq: null } },
-      { $set: { isDone, updatedAt: new Date() } },
+      {
+        boardId,
+        columnId,
+        archivedAt: { $eq: null },
+        ...(isDone ? { currentRun: { $exists: false } } : {}),
+      },
+      { $set: { isDone, updatedAt: new Date() }, $inc: { revision: 1 } },
     )
   }
 
+  emitBoardChange(board)
   return columnView(saved)
 }
 
@@ -462,21 +672,30 @@ export async function reorderBoardColumns(
   boardId: string,
   columnIds: string[],
 ) {
-  await requireBoard(scope, boardId)
+  const board = await requireWritableBoard(scope, boardId)
   const existing = await listBoardColumns(boardId)
   const byId = new Map(existing.map((col) => [col._id, col]))
   const uniqueIds = [...new Set(columnIds)].filter((id) => byId.has(id))
   const missing = existing.filter((col) => !uniqueIds.includes(col._id)).map((col) => col._id)
   const ordered = [...uniqueIds, ...missing]
   const now = new Date()
-  await Promise.all(
-    ordered.map((id, idx) =>
-      workspaceBoardColumns().updateOne(
-        { _id: id, boardId },
-        { $set: { order: (idx + 1) * 1000, updatedAt: now }, $inc: { revision: 1 } },
-      ),
-    ),
-  )
+  const ops = ordered.flatMap((id, idx) => {
+    const nextOrder = (idx + 1) * 1000
+    const col = byId.get(id)
+    if (!col || col.order === nextOrder) return []
+    return [
+      {
+        updateOne: {
+          filter: { _id: id, boardId },
+          update: { $set: { order: nextOrder, updatedAt: now }, $inc: { revision: 1 } },
+        },
+      },
+    ]
+  })
+  if (ops.length) {
+    await workspaceBoardColumns().bulkWrite(ops)
+    emitBoardChange(board)
+  }
   const updated = await listBoardColumns(boardId)
   return updated.map(columnView)
 }
@@ -487,7 +706,7 @@ export async function deleteBoardColumn(
   columnId: string,
   targetColumnId?: string,
 ) {
-  await requireBoard(scope, boardId)
+  const board = await requireWritableBoard(scope, boardId)
   const cols = await listBoardColumns(boardId)
   const deleting = cols.find((c) => c._id === columnId)
   if (!deleting) throw new AppError(404, 'board_column_not_found', 'Column not found')
@@ -511,20 +730,42 @@ export async function deleteBoardColumn(
     )
   }
   const destination = target ?? fallback
-  // Archived cards move too, so restoring one never points at a deleted column.
-  await workspaceBoard().updateMany(
-    { boardId, columnId },
-    {
-      $set: {
-        columnId: destination._id,
-        isDone: destination.category === 'done',
-        updatedAt: new Date(),
-      },
-      $inc: { revision: 1 },
-    },
-  )
+  const [destLast, movingCards] = await Promise.all([
+    workspaceBoard()
+      .find({ boardId, columnId: destination._id, archivedAt: { $eq: null } })
+      .sort({ order: -1 })
+      .limit(1)
+      .project<{ order: number }>({ order: 1 })
+      .toArray(),
+    workspaceBoard()
+      .find({ boardId, columnId })
+      .sort({ order: 1, createdAt: 1 })
+      .project<{ _id: string; currentRun?: unknown }>({ _id: 1, currentRun: 1 })
+      .toArray(),
+  ])
+  const now = new Date()
+  if (movingCards.length) {
+    const baseOrder = destLast[0]?.order ?? 0
+    await workspaceBoard().bulkWrite(
+      movingCards.map((card, idx) => ({
+        updateOne: {
+          filter: { _id: card._id, boardId, columnId },
+          update: {
+            $set: {
+              columnId: destination._id,
+              order: baseOrder + (idx + 1) * 1000,
+              ...(card.currentRun ? {} : { isDone: destination.category === 'done' }),
+              updatedAt: now,
+            },
+            $inc: { revision: 1 },
+          },
+        },
+      })),
+    )
+  }
 
   await workspaceBoardColumns().deleteOne({ _id: columnId, boardId })
+  emitBoardChange(board)
   return { deleted: true }
 }
 

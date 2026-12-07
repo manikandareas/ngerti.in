@@ -47,11 +47,16 @@ import type { PreviewToolContext } from '../preview-tool-context'
 
 async function authorizeBoardTool(ctx: PreviewToolContext, requireChief = false) {
   const conversation = await getConversationBySessionId(ctx.sessionId)
+  const membership =
+    conversation && !conversation.archivedAt
+      ? await getTeamMembership(ctx.userId, ctx.teamId)
+      : null
   if (
     !conversation ||
+    conversation.archivedAt ||
     conversation.userId !== ctx.userId ||
     conversation.teamId !== ctx.teamId ||
-    !(await getTeamMembership(ctx.userId, ctx.teamId))
+    !membership
   ) {
     throw new AppError(403, 'board_forbidden', 'Board tool requires an authorized team session')
   }
@@ -67,7 +72,7 @@ async function authorizeBoardTool(ctx: PreviewToolContext, requireChief = false)
     ? await getConversationBySessionId(conversation.parentSessionId).catch(() => null)
     : null
   return {
-    scope: { teamId: ctx.teamId, ownerId: ctx.userId },
+    scope: { teamId: ctx.teamId, ownerId: ctx.userId, teamRole: membership.role },
     conversation,
     actor: {
       type: 'bot' as const,
@@ -165,7 +170,9 @@ export function boardTools(ctx: PreviewToolContext) {
           {
             ...rest,
             project_id: projectId,
-            ...(link_current_task ? { link_session_id: ctx.sessionId } : {}),
+            ...(link_current_task && conversation.parentSessionId
+              ? { link_session_id: ctx.sessionId }
+              : {}),
           },
           actor,
         )
@@ -174,7 +181,7 @@ export function boardTools(ctx: PreviewToolContext) {
     board_update_card: tool({
       description:
         'Update a ticket’s title, instruction, priority, project, assignee, reviewer, dependencies, or required artifact.',
-      inputSchema: updateBoardCardSchema.extend({
+      inputSchema: updateBoardCardSchema.omit({ archived: true }).extend({
         label: labelField,
         board_id: boardIdSchema,
         card_id: boardCardId,

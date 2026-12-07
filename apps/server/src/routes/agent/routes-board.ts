@@ -10,6 +10,7 @@ import {
   deleteBoardColumn,
   getBoardCardDetail,
   getBoardDetail,
+  getBoardTrayActivity,
   listBoardComments,
   listBoards,
   moveBoardCard,
@@ -37,6 +38,7 @@ import {
 } from '@/lib/agent/workspace-board-contracts'
 import { dispatchBoardCommentMentions } from '@/lib/agent/workspace-board-scheduler'
 import { AppError } from '@/lib/errors'
+import { getTeamMembership } from '@/lib/identity'
 import { tokenTeamScope } from '@/lib/identity/token-team-scope'
 import { zv } from '@/lib/validate'
 
@@ -51,7 +53,10 @@ async function boardScope(c: Context<{ Variables: AuthVariables }>) {
     throw new AppError(403, 'board_account_required', 'The Board requires an account session')
   const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c))
   if (!teamId) throw new AppError(400, 'team_required', 'Choose a Team to open its Board')
-  return { teamId, ownerId: c.get('userId') }
+  const ownerId = c.get('userId')
+  const membership = await getTeamMembership(ownerId, teamId)
+  if (!membership) throw new AppError(403, 'forbidden', 'You are not a member of this Team')
+  return { teamId, ownerId, teamRole: membership.role }
 }
 
 const boardParams = z.object({ boardId: boardIdSchema })
@@ -60,6 +65,7 @@ const cardParams = z.object({ boardId: boardIdSchema, cardId: boardCardId })
 
 // ---- Multi-Board Endpoints ----
 agent.get('/boards', async (c) => c.json(await listBoards(await boardScope(c))))
+agent.get('/boards/activity', async (c) => c.json(await getBoardTrayActivity(await boardScope(c))))
 agent.post('/boards', zv('json', newBoardSchema), async (c) =>
   c.json(await createBoard(await boardScope(c), c.req.valid('json')), 201),
 )
@@ -111,22 +117,25 @@ agent.patch(
     )
   },
 )
-agent.delete(
-  '/boards/:boardId/columns/:columnId',
-  zv('param', columnParams),
-  zv('json', deleteBoardColumnSchema),
-  async (c) => {
-    const { boardId, columnId } = c.req.valid('param')
-    return c.json(
-      await deleteBoardColumn(
-        await boardScope(c),
-        boardId,
-        columnId,
-        c.req.valid('json').target_column_id,
-      ),
-    )
-  },
-)
+agent.delete('/boards/:boardId/columns/:columnId', zv('param', columnParams), async (c) => {
+  const { boardId, columnId } = c.req.valid('param')
+  const raw = await c.req.text()
+  let parsed: z.infer<typeof deleteBoardColumnSchema> = {}
+  if (raw.trim()) {
+    let json: unknown
+    try {
+      json = JSON.parse(raw)
+    } catch {
+      throw new AppError(400, 'invalid_json', 'Request body must be valid JSON')
+    }
+    const result = deleteBoardColumnSchema.safeParse(json)
+    if (!result.success) {
+      throw new AppError(400, 'invalid_request', result.error.issues[0]?.message ?? 'Invalid body')
+    }
+    parsed = result.data
+  }
+  return c.json(await deleteBoardColumn(await boardScope(c), boardId, columnId, parsed.target_column_id))
+})
 
 // ---- Cards (Tickets) ----
 agent.post(

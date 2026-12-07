@@ -46,7 +46,7 @@ export function useNewConversationRuntime(teamId?: string) {
   const savedChoice = readNewChatChoice(choiceKey)
   const eligible = project
     ? instances.filter(
-        (instance) => instance.kind === 'local' && projectMatchesRuntime(project, instance.id),
+        (instance) => instance.kind === 'local' && projectMatchesRuntime(project, instance),
       )
     : instances
   const choice =

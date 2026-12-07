@@ -1,10 +1,12 @@
 import { t } from '../../../i18n/index.ts'
-import { listedAgents } from '../../../lib/agentName.ts'
+import { isThisComputer, listedAgents } from '../../../lib/agentName.ts'
+import { computerCategoryLabel } from '../../../lib/providerPresentation.ts'
 import { quotaSignedOut } from '../../../lib/runtimeQuota.ts'
 import { agentDisplayName, canManage } from '../../../views/settings/agentPresentation.ts'
 import { diskWarning } from '../../../views/settings/boxMetricsPresentation.ts'
 import { computerOwner, ownerName } from '../../../views/settings/computerOwner.ts'
 
+import type { ThisComputer } from '../../../lib/agentName.ts'
 import type { AgentDevice } from '../../../api/device-types'
 import type { RuntimeInstance, RuntimeQuota } from '../../../types/runtime'
 import type { TeamMember } from '../../../types/team'
@@ -12,6 +14,8 @@ import type { TeamMember } from '../../../types/team'
 export type SelectorBox = {
   id: string
   label: string
+  /** Standardized category: `VPS (Team)` · `My VPS Sandbox` · `This computer` · `Other computers`. */
+  category?: string
   device?: AgentDevice
   agents: RuntimeInstance[]
   /** Its computer is offline: one row, with the way to bring it back. A state, never shown. */
@@ -19,18 +23,19 @@ export type SelectorBox = {
 }
 
 /**
- * Listed runtimes, grouped by device id (never display name); a computer that is offline is one
+ * Listed providers, grouped by device id (never display name); a computer that is offline is one
  * row and goes last. `signInChoices` folds each computer's signed-out ones away.
  */
 export function selectorBoxes(
   agents: RuntimeInstance[],
   devices: AgentDevice[] = [],
+  thisComputer: ThisComputer = null,
 ): SelectorBox[] {
   const groups = new Map<string, SelectorBox>()
   const listed = listedAgents(agents)
 
   for (const agent of listed) {
-    const deviceId = agent.local?.deviceId
+    const deviceId = agent.local?.deviceId ?? agent.ref?.deviceId
     const id = deviceId
       ? `device:${deviceId}`
       : agent.kind === 'managed'
@@ -40,12 +45,24 @@ export function selectorBoxes(
 
     if (!group) {
       const device = devices.find((item) => item.deviceId === deviceId)
+      const here = isThisComputer(thisComputer, {
+        userId: device?.ownerUserId ?? agent.local?.ownerUserId ?? agent.ref?.ownerId,
+        deviceId,
+      })
 
       group = {
         id,
         device,
+        category: computerCategoryLabel({
+          refKind: agent.ref?.kind ?? device?.ref?.kind,
+          isThisComputer: here,
+          isBox: Boolean(device?.box ?? agent.local?.box),
+          runtimeKind: agent.kind,
+        }),
         label:
-          device?.label ?? agent.local?.deviceLabel ?? (id === 'cloud' ? t('Cloud') : agent.label),
+          device?.label ??
+          agent.local?.deviceLabel ??
+          (id === 'cloud' ? t('VPS (Team)') : agent.label),
         agents: [],
         unavailable: null,
       }

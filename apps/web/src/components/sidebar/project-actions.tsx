@@ -501,7 +501,7 @@ export function ProjectSettingsButton({
       .then((rows) => {
         if (live)
           setAgents(
-            rows.filter((row) => row.kind === 'local' && projectMatchesRuntime(project, row.id)),
+            rows.filter((row) => row.kind === 'local' && projectMatchesRuntime(project, row)),
           )
       })
       .catch(() => {})

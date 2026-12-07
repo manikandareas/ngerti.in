@@ -28,14 +28,34 @@ const studio = {
 const managed = { id: 'rt-1', label: 'Team Claude' }
 const external = { id: 'rt-2', label: 'Self-hosted' }
 
-test('this computer is Local, my other computers are Remote, team agents are Cloud', () => {
+test('this computer is Local, other computers are Remote, VPS/team agents are Cloud', () => {
   assert.equal(agentTier(here, me), 'local')
   assert.equal(agentTier(studio, me), 'remote')
   assert.equal(agentTier(managed, me), 'cloud')
   assert.equal(agentTier(here, null), 'remote')
-  // Known by id alone, before the catalog says whose computer it is.
-  for (const provider of ['codex', 'grok', 'opencode'])
-    assert.equal(agentTier({ id: `local_u1_mac_${provider}`, label: '' }, me), 'local')
+  // Uses structured ref metadata returned by the runtime catalog, never string-ID regexes.
+  assert.equal(
+    agentTier(
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        label: 'MacBook · Codex',
+        ref: { kind: 'local_device', ownerId: 'u1', deviceId: 'mac' },
+      },
+      me,
+    ),
+    'local',
+  )
+  assert.equal(
+    agentTier(
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        label: 'Team VPS · Codex',
+        ref: { kind: 'vps_org', ownerId: 'u1', deviceId: 'vps-1' },
+      },
+      me,
+    ),
+    'cloud',
+  )
 })
 
 test('every agent goes by its own label', () => {
@@ -58,31 +78,35 @@ test('the picker lists every agent in one untitled group', () => {
   assert.deepEqual(groupAgentsByTier([], me), [])
 })
 
-test('a new conversation starts on the nearest usable agent, quota breaking ties', () => {
-  const cloud = { ...managed, status: 'active' as const }
-  const local = { ...here, status: 'active' as const }
-  const remote = { ...studio, status: 'active' as const }
+test('a new standalone conversation defaults to an available VPS runtime over a laptop, quota breaking ties', () => {
+  const vps = { ...managed, kind: 'external' as const, status: 'active' as const }
+  const local = { ...here, kind: 'local' as const, status: 'active' as const }
+  const remote = { ...studio, kind: 'local' as const, status: 'active' as const }
   const used = new Map([
     ['rt-1', 80],
     ['local_u1_mac', 40],
   ])
 
-  // This computer comes first, however much quota the others have left.
-  assert.equal(defaultAgent([cloud, remote, local], me)?.id, 'local_u1_mac')
+  // Always-on VPS runtime comes before a sleeping laptop.
+  assert.equal(defaultAgent([local, remote, vps], me)?.id, 'rt-1')
   assert.equal(
-    defaultAgent([cloud, remote, local], me, (agent) => used.get(agent.id))?.id,
-    'local_u1_mac',
+    defaultAgent([local, remote, vps], me, (agent) => used.get(agent.id))?.id,
+    'rt-1',
   )
-  // Among the rest, the most quota left.
+  // Without a VPS runtime, this computer comes before other computers.
+  assert.equal(defaultAgent([remote, local], me)?.id, 'local_u1_mac')
+  // Among equally ranked VPS runtimes, the one with the most quota left wins.
+  const vps2 = { id: 'rt-2', label: 'VPS 2', kind: 'external' as const, status: 'active' as const }
+
   assert.equal(
-    defaultAgent([cloud, remote], me, (agent) => used.get(agent.id))?.id,
-    'local_u1_studio',
+    defaultAgent([vps, vps2], me, (agent) => (agent.id === 'rt-1' ? 80 : 20))?.id,
+    'rt-2',
   )
   assert.equal(
     defaultAgent([{ ...local, local: { ...local.local, signedIn: false } }], me),
     undefined,
   )
-  assert.equal(defaultAgent([{ ...cloud, status: 'disabled' as const }], me), undefined)
+  assert.equal(defaultAgent([{ ...vps, status: 'disabled' as const }], me), undefined)
 })
 
 test('one rule decides what the picker lists and what a new conversation starts on', () => {
@@ -126,25 +150,24 @@ test('an offline computer is never the default, though its unread quota looks em
   )
 })
 
-test('new chats pick: last used, then Claude Code here, other agents here, any other', () => {
-  const claude = { ...here, provider: 'claude-code', status: 'active' as const }
-  const codex = { ...hereCodex, provider: 'codex', status: 'active' as const }
-  const remote = { ...studio, provider: 'claude-code', status: 'active' as const }
-  const cloud = { ...managed, provider: 'claude-code', status: 'active' as const }
+test('new chats pick: last used, then VPS runtime, then this computer, then other computers', () => {
+  const claude = { ...here, kind: 'local' as const, provider: 'claude-code', status: 'active' as const }
+  const codex = { ...hereCodex, kind: 'local' as const, provider: 'codex', status: 'active' as const }
+  const remote = { ...studio, kind: 'local' as const, provider: 'claude-code', status: 'active' as const }
+  const cloud = { ...managed, kind: 'external' as const, provider: 'claude-code', status: 'active' as const }
   const all = [cloud, remote, codex, claude]
 
-  assert.equal(newChatAgent(all, 'rt-1', me)?.id, 'rt-1')
-  assert.equal(newChatAgent(all, undefined, me)?.id, 'local_u1_mac')
-  assert.equal(newChatAgent([cloud, remote, codex], undefined, me)?.id, 'local_u1_mac_codex')
-  // Any other: quota decides, then list order.
+  assert.equal(newChatAgent(all, 'local_u1_mac', me)?.id, 'local_u1_mac')
+  assert.equal(newChatAgent(all, undefined, me)?.id, 'rt-1')
+  assert.equal(newChatAgent([remote, codex], undefined, me)?.id, 'local_u1_mac_codex')
   assert.equal(newChatAgent([cloud, remote], undefined, me)?.id, 'rt-1')
   // The last pick stands only while it can run: offline, disabled or gone, it is passed over.
   const disabled = { ...cloud, id: 'rt-9', status: 'disabled' as const }
   const offline = { ...remote, local: { ...remote.local, online: false } }
 
-  assert.equal(newChatAgent([disabled, ...all], 'rt-9', me)?.id, 'local_u1_mac')
+  assert.equal(newChatAgent([disabled, remote, claude], 'rt-9', me)?.id, 'local_u1_mac')
   assert.equal(newChatAgent([offline, cloud], 'local_u1_studio', me)?.id, 'rt-1')
-  assert.equal(newChatAgent(all, 'deleted-id', me)?.id, 'local_u1_mac')
+  assert.equal(newChatAgent(all, 'deleted-id', me)?.id, 'rt-1')
   assert.equal(newChatAgent([], 'rt-1', me), undefined)
 })
 

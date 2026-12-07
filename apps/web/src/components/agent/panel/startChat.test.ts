@@ -112,16 +112,31 @@ test('a Task carries its project folder only to the chosen agent on this compute
   state.ctx.projectComputer = { userId: 'viewer', deviceId: 'mac' }
   startNextTaskIn('same-workspace', folder)
   const runtime = state.ctx.newConversationRuntime!
-  state.ctx.newConversationRuntime = { ...runtime, kind: 'local', id: 'local_viewer_vps_codex' }
+  state.ctx.newConversationRuntime = {
+    ...runtime,
+    kind: 'local',
+    id: 'local_viewer_vps_codex',
+    ref: { kind: 'local_device', ownerId: 'viewer', deviceId: 'vps', provider: 'codex' },
+  }
   assert.equal(runStartChatWith(state.ctx, 'review changes'), false)
   assert.equal(nextTaskProject('same-workspace'), folder)
   assert.deepEqual(requests, [])
 
-  state.ctx.newConversationRuntime = { ...runtime, kind: 'local', id: 'local_other_mac_codex' }
+  state.ctx.newConversationRuntime = {
+    ...runtime,
+    kind: 'local',
+    id: 'local_other_mac_codex',
+    ref: { kind: 'local_device', ownerId: 'other', deviceId: 'mac', provider: 'codex' },
+  }
   assert.equal(runStartChatWith(state.ctx, 'review changes'), false)
   assert.deepEqual(requests, [])
 
-  state.ctx.newConversationRuntime = { ...runtime, kind: 'local', id: 'local_viewer_mac_codex' }
+  state.ctx.newConversationRuntime = {
+    ...runtime,
+    kind: 'local',
+    id: 'local_viewer_mac_codex',
+    ref: { kind: 'local_device', ownerId: 'viewer', deviceId: 'mac', provider: 'codex' },
+  }
   assert.equal(runStartChatWith(state.ctx, 'review changes'), true)
   assert.deepEqual(requests[0]?.workspace, { kind: 'folder', path: folder })
   assert.equal(nextTaskProject('same-workspace'), null)

@@ -98,7 +98,7 @@ export function runStartChatWith(
   const onThisComputer =
     newConversationRuntime.kind === 'local' &&
     (registered
-      ? projectMatchesRuntime(registered, newConversationRuntime.id)
+      ? projectMatchesRuntime(registered, newConversationRuntime)
       : agentTier(newConversationRuntime, projectComputer) === 'local')
   if (nextTaskProject(teamId) && !onThisComputer) {
     toast.error(t('This project needs a runtime on this computer.'))

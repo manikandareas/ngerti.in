@@ -67,10 +67,37 @@ export type LocalRuntimeSummary = {
   shared?: { level: 'approve' | 'full' }
 }
 
+export type ExecutionTargetKind =
+  | 'vps_org'
+  | 'vps_user_sandbox'
+  | 'local_device'
+  | 'external'
+  | 'development'
+  | 'managed'
+
+/** Structured target reference returned by the runtime catalog API. */
+export type RuntimeTargetRef = {
+  kind: ExecutionTargetKind
+  ownerId?: string
+  teamId?: string
+  deviceId?: string
+  provider: string
+  providerConnectionId?: string
+  instanceId?: string
+}
+
 export type RuntimeInstance = {
   /** Registered but not reachable yet, so nothing can move onto it. */
   notReady?: boolean
   id: string
+  /** Stable opaque UUID identifying this runtime. */
+  runtimeId?: string
+  /** Stable opaque UUID for the underlying computer when bound to a computer/VPS host. */
+  computerId?: string
+  /** Opaque UUID of the backing ProviderConnection when routed through Provider Registry. */
+  providerConnectionId?: string
+  /** Structured reference metadata so the UI never parses composite string IDs. */
+  ref?: RuntimeTargetRef
   provider: AgentProvider
   label: string
   /** The image a managed runtime runs. */

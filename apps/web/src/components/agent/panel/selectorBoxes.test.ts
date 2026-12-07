@@ -61,7 +61,7 @@ test('agents group by device id in first-seen order; Cloud agents share one grou
     groups.map((group) => [group.id, group.label, group.agents.map((item) => item.id)]),
     [
       ['device:m5', 'm5 label', ['a', 'c']],
-      ['cloud', 'Cloud', ['cloud-1', 'cloud-2']],
+      ['cloud', 'VPS (Team)', ['cloud-1', 'cloud-2']],
       ['device:box', 'box device', ['b']],
     ],
   )

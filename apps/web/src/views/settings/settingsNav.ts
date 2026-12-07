@@ -15,7 +15,6 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
-  SquareTerminal,
   SunMedium,
   Users,
 } from 'lucide-react'
@@ -75,6 +74,7 @@ const TEAM_GROUPS: SettingsNavGroup[] = [
     items: [
       { key: 'workspace.general', label: t('General'), icon: Settings },
       { key: 'workspace.computers', label: t('Computers'), icon: Monitor },
+      { key: 'workspace.providers', label: t('AI Providers'), icon: KeyRound },
       { key: 'workspace.members', label: t('Members'), icon: Users },
       { key: 'workspace.billing', label: t('Billing'), icon: CreditCard },
       { key: 'workspace.instructions', label: t('Instructions'), icon: FileText },
@@ -108,8 +108,6 @@ const USER_GROUPS: SettingsNavGroup[] = [
     items: [
       { key: 'device.appearance', label: t('Appearance'), icon: SunMedium },
       { key: 'device.updates', label: t('Updates'), icon: Download },
-      { key: 'device.localExec', label: t('Local exec'), icon: SquareTerminal },
-      { key: 'device.localRuntime', label: t('Local runtime'), icon: Monitor },
       { key: 'device.privacy', label: t('Privacy'), icon: ShieldCheck },
     ],
   },

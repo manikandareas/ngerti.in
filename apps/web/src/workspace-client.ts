@@ -17,6 +17,7 @@ import { workspaceMessaging } from './workspace-messaging'
 import { workspaceMonitoring } from './workspace-monitoring'
 import { closeWorkspaceNotifications, workspaceNotifications } from './workspace-notifications'
 import { workspacePosthog } from './workspace-posthog'
+import { workspaceProviders } from './workspace-providers'
 import { workspaceDesktopBridge } from './workspace-oauth'
 import {
   followWorkspaceAgentChanges,
@@ -93,6 +94,7 @@ if (usesWorkspaceClient) {
     ...workspaceMonitoring,
     ...workspaceNotifications,
     ...workspacePosthog,
+    ...workspaceProviders,
     ...workspaceRuntimeFiles,
     ...workspaceRuntimeStreams,
     ...workspaceTeam,

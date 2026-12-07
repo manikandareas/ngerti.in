@@ -101,10 +101,38 @@ export function nextTaskProject(teamId: string | undefined): string | null {
   return next && teamId && next.scope === accountScoped(storageKey(teamId)) ? next.path : null
 }
 
-export function projectMatchesRuntime(project: Project, runtimeId: string) {
+export type RuntimeComputerCandidate =
+  | string
+  | {
+      id?: string
+      ref?: { ownerId?: string; deviceId?: string }
+      local?: { ownerUserId?: string; deviceId?: string }
+    }
+
+export function projectMatchesRuntime(project: Project, runtime: RuntimeComputerCandidate) {
+  let candidateId: string
+
+  if (typeof runtime === 'string') {
+    candidateId = runtime
+  } else {
+    if (runtime.ref?.ownerId && runtime.ref.deviceId) {
+      return (
+        runtime.ref.ownerId === project.computer.ownerId &&
+        runtime.ref.deviceId === project.computer.deviceId
+      )
+    }
+    if (
+      runtime.local?.ownerUserId === project.computer.ownerId &&
+      runtime.local.deviceId === project.computer.deviceId
+    ) {
+      return true
+    }
+    if (!runtime.id) return false
+    candidateId = runtime.id
+  }
   const prefix = `local_${project.computer.ownerId}_${project.computer.deviceId}`
 
-  return runtimeId === prefix || runtimeId.startsWith(`${prefix  }_`)
+  return candidateId === prefix || candidateId.startsWith(`${prefix}_`)
 }
 
 export function nextRegisteredProject(teamId: string | undefined): Project | undefined {

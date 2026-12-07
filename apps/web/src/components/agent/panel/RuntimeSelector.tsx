@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { ChevronDown, Plus, Settings2 } from 'lucide-react'
+import { ChevronDown, Lock, Plus, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { useAgentUpdates } from '../../../hooks/useAgentUpdates'
@@ -60,6 +60,8 @@ export type RuntimeControl = {
   onAddAgent?: () => void
   /** New conversation, and the team has no agent to run: sending sets one up, the draft waits. */
   onConnectAgent?: () => void
+  /** When composing inside a Project, the computer is pinned and only its eligible AI providers are offered. */
+  lockedComputer?: { label: string }
   /** A pick that needs the user's go-ahead before it takes effect. */
   projectMove?: ProjectMoveDialogProps
   confirm?: {
@@ -73,8 +75,8 @@ export type RuntimeControl = {
 }
 
 const AGENT_DOT = {
-  ready: { color: 'bg-success', label: t('Computer online · runtime ready') },
-  signIn: { color: 'bg-warning', label: t('Computer online · runtime needs sign-in') },
+  ready: { color: 'bg-success', label: t('Computer online · ready') },
+  signIn: { color: 'bg-warning', label: t('Computer online · sign-in required') },
   offline: { color: 'bg-error', label: t('Computer offline') },
 } as const
 
@@ -94,6 +96,7 @@ export function RuntimeSelector({
   onSettings,
   sessionId,
   onAddAgent,
+  lockedComputer,
   confirm,
   projectMove,
   hero = false,
@@ -124,12 +127,12 @@ export function RuntimeSelector({
     enabled: open && Boolean(teamId),
     teamId,
   })
-  const groups = selectorBoxes(options, devices.list?.devices)
+  const groups = selectorBoxes(options, devices.list?.devices, owner)
   const label = value
     ? agentName(selected ?? { ...(value.id ? { id: value.id } : {}), label: value.label }, owner)
     : loading
-      ? t('Loading runtimes…')
-      : (emptyLabel ?? t('Choose runtime'))
+      ? t('Loading computers…')
+      : (emptyLabel ?? (lockedComputer ? t('Choose AI provider') : t('Choose computer')))
   const updates = useAgentUpdates(teamId, options, canUpdateTeamAgents)
   const { fixes, dialogs } = usePickerFixes({
     teamId,
@@ -191,18 +194,41 @@ export function RuntimeSelector({
       <Menu open={open} onOpenChange={setOpen}>
         <MenuTrigger
           data-keep=""
-          aria-label={t('Runtime: {label}', { label })}
-          title={`${label} · ${providerName}`}
+          aria-label={
+            lockedComputer
+              ? t('AI Provider on {computer}: {label}', {
+                  computer: lockedComputer.label,
+                  label,
+                })
+              : t('Computer and AI Provider: {label}', { label })
+          }
+          title={
+            lockedComputer
+              ? `${lockedComputer.label} · ${providerName}`
+              : `${label} · ${providerName}`
+          }
           className={`${classes} transition-colors hover:bg-state-hover hover:text-main`}
         >
           {content}
           <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
         </MenuTrigger>
         <MenuContent side="top" align="end" className="w-72">
+          {lockedComputer && (
+            <div className="flex items-center gap-1.5 border-b border-line-control/70 px-2.5 py-2 text-[11px] text-secondary">
+              <Lock className="h-3 w-3 shrink-0 text-tertiary" />
+              <span className="min-w-0 truncate">
+                {t('Pinned to {computer} (Project)', { computer: lockedComputer.label })}
+              </span>
+            </div>
+          )}
           {error && <p className="px-2 py-2 text-xs text-error">{error}</p>}
           {!loading && !error && groups.length === 0 && (
             <p className="px-2 py-2 text-xs text-tertiary">
-              {t('Connect a runtime in Settings → Computers to get started.')}
+              {lockedComputer
+                ? t('No eligible AI providers on {computer}. Connect one in Settings → Computers.', {
+                    computer: lockedComputer.label,
+                  })
+                : t('Connect a computer in Settings → Computers to get started.')}
             </p>
           )}
           <div className="max-h-96 overflow-auto">
@@ -222,6 +248,7 @@ export function RuntimeSelector({
                 fixes={fixes}
                 selectDisabled={selectDisabled}
                 onSelect={onSelect}
+                flat={Boolean(lockedComputer) && groups.length === 1}
               />
             ))}
           </div>
@@ -236,7 +263,7 @@ export function RuntimeSelector({
                     onAddAgent()
                   }}
                 >
-                  {t('Add new runtime')}
+                  {t('Add AI provider')}
                 </MenuItem>
               ) : (
                 <MenuItem
@@ -246,7 +273,7 @@ export function RuntimeSelector({
                     onSettings?.()
                   }}
                 >
-                  {t('Manage computers and runtimes')}
+                  {t('Manage computers and AI providers')}
                 </MenuItem>
               )}
             </>

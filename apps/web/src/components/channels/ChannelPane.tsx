@@ -52,7 +52,6 @@ export function ChannelPane({
   teamId,
   channelId,
   user,
-  dockOpen,
   visible = true,
   grip,
   titlebarLeading,
@@ -65,7 +64,6 @@ export function ChannelPane({
   teamId: string
   channelId: string
   user: UserInfo
-  dockOpen: boolean
   visible?: boolean
   grip?: ReactNode
   titlebarLeading?: ReactNode
@@ -192,9 +190,8 @@ export function ChannelPane({
     >
       <div
         className={clsx(
-          'workspace-agent-titlebar sheet-titlebar-row chat-titlebar-overlay flex items-center gap-2 pl-3',
+          'workspace-agent-titlebar sheet-titlebar-row chat-titlebar-overlay flex items-center gap-2 pl-3 pr-3',
           titlebarClassName,
-          sidebar || dockOpen ? 'pr-3' : 'pr-[var(--dock-toggle-pad)]',
         )}
       >
         {titlebarLeading}

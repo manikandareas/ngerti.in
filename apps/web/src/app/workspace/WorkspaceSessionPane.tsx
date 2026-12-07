@@ -105,7 +105,6 @@ function TeamSessionPane({
             channelId={views.channelId}
             visible={channelVisible && !ws.mainPageOpen && !workspaceExpanded}
             user={user}
-            dockOpen={ws.dockOpen}
             grip={
               // A Bot's chat in a split closes like a task's: the pane's close, then its grip.
               <>

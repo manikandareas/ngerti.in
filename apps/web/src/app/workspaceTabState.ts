@@ -269,11 +269,4 @@ export const FULL_BLEED_PAGE_KEYS = new Set([
   'team.desktop',
   'team.board',
 ])
-/** Pages that offer no dock toggle while the dock is closed (⌘J still opens it). */
-export const NO_DOCK_TOGGLE_PAGE_KEYS = new Set([
-  'team.board',
-  'team.home',
-  'team.inbox',
-  'team.archived-chats',
-])
 export const CLUSTER_NAMESPACE_STORAGE_PREFIX = 'ngertiin.k8s.lastNamespace.'

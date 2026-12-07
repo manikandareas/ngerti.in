@@ -1,4 +1,3 @@
-import { clsx } from 'clsx'
 import { memo, Profiler, useEffect, useRef, useState } from 'react'
 
 import { WorkspaceTabPane } from '../../app/workspace/WorkspaceTabPane'
@@ -80,10 +79,6 @@ export const WorkspaceMainPane = memo(function WorkspaceMainPane({
     stableEnterCluster,
     stableOpenInChat,
     stableOpenAgentChatWithPrompt,
-    rootIntegrations,
-    scopeChipForPath,
-    onSidebarOpenPath,
-    onSidebarOpenKey,
   } = ws
   const surfaceRef = useRef<HTMLElement | null>(null)
   const [pageAsideEl, setPageAsideEl] = useState<HTMLDivElement | null>(null)
@@ -124,21 +119,10 @@ export const WorkspaceMainPane = memo(function WorkspaceMainPane({
       tabIndex={-1}
       // The management page stands where the chat does, so it is that region.
       data-workspace-focus-surface={mainPage ? 'session' : 'tab'}
-      // An expanded dock shrinks this column to zero width, as it does the chat.
-      inert={mainPage && dockOpen && ws.workspaceDockExpanded}
       className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none"
     >
       <div className="flex flex-1 min-h-0">
-        <div
-          className={clsx(
-            'flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden workspace-content-surface',
-            mainPage && dockOpen && 'workspace-content-surface--leading',
-            mainPage &&
-              dockOpen &&
-              ws.workspaceDockExpanded &&
-              'workspace-content-surface--collapsed',
-          )}
-        >
+        <div className="flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden workspace-content-surface">
           {(mainPage || !sidebar?.owner || ws.activeTab?.active !== 'team.files') && (
             <WorkspacePageToolbar ws={ws} mainPage={mainPage} />
           )}
@@ -178,11 +162,6 @@ export const WorkspaceMainPane = memo(function WorkspaceMainPane({
                           gitlabBindings={gitlabBindingsByTeam[tab.scope.teamId] ?? EMPTY_LIST}
                           grafanaInstances={grafanaInstancesByTeam[tab.scope.teamId] ?? EMPTY_LIST}
                           user={user}
-                          rootIntegrations={rootIntegrations}
-                          rootIntegrationsLoading={accounts === undefined}
-                          scopeChipForPath={scopeChipForPath}
-                          onOpenPath={onSidebarOpenPath}
-                          onOpenKey={onSidebarOpenKey}
                           onDockAgentToSidebar={stableDockAgentToSidebar}
                           pendingPageImport={sidebarAgentPagePendingImport}
                           onPagePendingImportConsumed={clearSidebarAgentPagePendingImport}
@@ -212,11 +191,7 @@ export const WorkspaceMainPane = memo(function WorkspaceMainPane({
                           onRequestBindGitlab={setBindGitlabTarget}
                           onOpenSettingsSection={openSettingsSection}
                           renderAgentPage={false}
-                          dockVisible={
-                            mainPage
-                              ? !(dockOpen && ws.workspaceDockExpanded)
-                              : dockOpen && tab.id === activeTabId
-                          }
+                          dockVisible={mainPage ? true : dockOpen && tab.id === activeTabId}
                         />
                       </Profiler>
                     ))}

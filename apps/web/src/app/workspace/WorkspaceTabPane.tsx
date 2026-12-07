@@ -18,7 +18,6 @@ import { useTabDetailSetters } from './useTabDetailSetters'
 import { useTabPageMeta } from './useTabPageMeta'
 import { useTabViewSetters } from './useTabViewSetters'
 import { paneLayout, useWatchedDockTab } from './watchedDockTabs'
-import { WorkspaceNewTabPage } from './WorkspaceNewTabPage'
 
 import type { WorkspaceTabPaneProps } from './paneTypes'
 
@@ -38,11 +37,6 @@ export const WorkspaceTabPane = memo(
     gitlabBindings,
     grafanaInstances,
     user,
-    rootIntegrations,
-    rootIntegrationsLoading,
-    scopeChipForPath,
-    onOpenPath,
-    onOpenKey,
     onDockAgentToSidebar,
     pendingPageImport,
     onPagePendingImportConsumed,
@@ -158,19 +152,7 @@ export const WorkspaceTabPane = memo(
                   <div className="h-full min-w-0 flex flex-col">
                     <PageMetaContext.Provider value={pageMetaContext}>
                       <KubeContextProvider context={tab.kubeconfigContext}>
-                        {tab.active === 'team.new-tab' ? (
-                          <WorkspaceNewTabPage
-                            focusSearch={active && dockVisible}
-                            userId={user.id}
-                            teamId={tab.scope.teamId}
-                            rootIntegrations={rootIntegrations}
-                            loading={rootIntegrationsLoading}
-                            currentHref={pageHref}
-                            scopeChipForPath={scopeChipForPath}
-                            onOpenPath={onOpenPath}
-                            onOpenKey={onOpenKey}
-                          />
-                        ) : (
+                        {tab.active === 'team.new-tab' ? null : (
                           <ScopeContent
                             {...detailSetters}
                             {...viewSetters}

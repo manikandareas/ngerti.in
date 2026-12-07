@@ -1,10 +1,7 @@
 import { clsx } from 'clsx'
-import { PanelRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import { NO_DOCK_TOGGLE_PAGE_KEYS } from '../../app/workspaceTabState'
 import { t } from '../../i18n'
-import { comboText } from '../../lib/platform'
 
 import { useConversationSidebar } from './ConversationSidebarContext'
 import { ConversationSidebarTabs } from './ConversationSidebarTabs'
@@ -12,14 +9,13 @@ import { cycleFocusRegion, moveFocusWithDock } from './dockFocus'
 import { usePageWindow } from './pageWindow'
 import { WorkspaceMainPane } from './WorkspaceMainPane'
 import { useWorkspacePane } from './WorkspacePaneContext'
-import { WorkspaceTabStrip } from './WorkspaceTabStrip'
 
 import type { SidebarDetails } from './ConversationSidebarContext'
 import type { WorkspaceController } from './useWorkspaceController'
 import type { UserInfo } from '../../types'
 import type { PointerEvent } from 'react'
 
-/** The column beside the chat, or beside the management page shown in the chat's place. */
+/** The unified secondary sidebar beside a conversation (details + workspace tools). */
 export function WorkspaceDockPanels({
   ws,
   user,
@@ -32,8 +28,8 @@ export function WorkspaceDockPanels({
   summaryTarget?: (node: HTMLDivElement | null) => void
 }) {
   const sidebar = useConversationSidebar()
-  const visible = ws.dockOpen || Boolean(details?.open)
   const unified = Boolean(details && sidebar)
+  const visible = unified && (ws.dockOpen || Boolean(details?.open))
   const {
     dockOpen,
     workspaceActions,
@@ -42,7 +38,6 @@ export function WorkspaceDockPanels({
     scope,
     stableOpenNgertiinLinkFromChat,
   } = ws
-  const noDockToggle = NO_DOCK_TOGGLE_PAGE_KEYS.has(ws.mainPageTab?.active ?? '')
   const dockRef = useRef<HTMLElement | null>(null)
   const [widthVw, setWidthVw] = useState(() => {
     const stored = Number(localStorage.getItem('ngertiin.workspaceDockWidthVw'))
@@ -78,10 +73,7 @@ export function WorkspaceDockPanels({
     const drag = resize.current
 
     if (drag?.pointer !== event.pointerId) return
-    drag.next = Math.min(
-      unified ? 40 : 60,
-      Math.max(24, ((drag.right - event.clientX) / drag.width) * 100),
-    )
+    drag.next = Math.min(40, Math.max(24, ((drag.right - event.clientX) / drag.width) * 100))
     if (drag.frame) return
     drag.frame = requestAnimationFrame(() => {
       drag.frame = 0
@@ -121,8 +113,8 @@ export function WorkspaceDockPanels({
     if (!dockOpen) setWorkspaceDockExpanded(false)
   }, [dockOpen, setWorkspaceDockExpanded])
 
-  // ⌘J opens or closes the dock, taking the caret along. ⇧⌘↩ expands or
-  // restores it; from closed it opens straight to expanded.
+  // ⌘J opens or closes the conversation sidebar, taking the caret along. ⇧⌘↩
+  // expands or restores the workspace tool panel when open.
   const paneActive = useWorkspacePane()?.active ?? true
   const dockKeysLive = paneActive && Boolean(scope?.teamId)
 
@@ -138,11 +130,11 @@ export function WorkspaceDockPanels({
 
         return
       }
+      if (!unified) return
       if (action === 'toggle-dock') {
-        // Focus the still-visible chat before the closing dock becomes inert.
+        // Focus the still-visible chat before the closing sidebar becomes inert.
         if (visible) moveFocusWithDock(dockRef.current, false)
-        if (unified) sidebar?.toggle()
-        else workspaceActions.toggleDock()
+        sidebar?.toggle()
         window.requestAnimationFrame(() => moveFocusWithDock(dockRef.current, !visible))
 
         return
@@ -153,125 +145,104 @@ export function WorkspaceDockPanels({
 
         return
       }
-      workspaceActions.setDockOpen(true)
-      setWorkspaceDockExpanded(true)
+      if (ws.activeTab && ws.activeTab.active !== 'team.new-tab') {
+        workspaceActions.setDockOpen(true)
+        setWorkspaceDockExpanded(true)
+      }
     })
   }, [
     dockKeysLive,
     dockOpen,
     workspaceActions,
     setWorkspaceDockExpanded,
+    ws.activeTab,
     ws.chatShortcutsLive,
     unified,
     sidebar,
     visible,
   ])
 
-  // Reserve the final space once. The dock fades independently of the chat's
-  // layout, so neither the transcript nor a page is resized on every frame.
+  // Reserve the final space once. The sidebar fades independently of the chat's
+  // layout, so the transcript is not resized on every frame.
   const dockWidth =
     workspaceDockExpanded && dockOpen
       ? '100%'
-      : unified
-        ? `min(100cqw, max(320px, min(40cqw, ${String(widthVw)}cqw)))`
-        : `${String(widthVw)}cqw`
+      : `min(100cqw, max(320px, min(40cqw, ${String(widthVw)}cqw)))`
+
+  if (!scope?.teamId) return null
 
   return (
     <>
-      {scope?.teamId && (
-        <div aria-hidden className="shrink-0" style={{ width: visible ? dockWidth : 0 }} />
-      )}
-      {scope?.teamId && (
-        <aside
-          data-workspace-focus-surface="tab"
-          data-dock-open={visible}
-          ref={dockRef}
-          inert={!visible}
-          style={{ width: dockWidth }}
-          className={clsx(
-            'absolute inset-y-0 right-0 z-10 flex min-h-0 flex-col overflow-hidden',
-            'transition-opacity duration-150 ease-out motion-reduce:transition-none',
-            !visible && 'pointer-events-none opacity-0',
-          )}
-        >
-          {visible && !workspaceDockExpanded && (
+      <div aria-hidden className="shrink-0" style={{ width: visible ? dockWidth : 0 }} />
+      <aside
+        data-workspace-focus-surface="tab"
+        data-dock-open={visible}
+        ref={dockRef}
+        inert={!visible}
+        style={{ width: dockWidth }}
+        className={clsx(
+          'absolute inset-y-0 right-0 z-10 flex min-h-0 flex-col overflow-hidden',
+          'transition-opacity duration-150 ease-out motion-reduce:transition-none',
+          !visible && 'pointer-events-none opacity-0',
+        )}
+      >
+        {visible && !workspaceDockExpanded && (
+          <div
+            role="separator"
+            aria-label={t('Resize sidebar')}
+            aria-orientation="vertical"
+            aria-valuenow={Math.round(widthVw)}
+            aria-valuemin={24}
+            aria-valuemax={40}
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+              event.preventDefault()
+              setWidthVw((width) =>
+                Math.min(40, Math.max(24, width + (event.key === 'ArrowLeft' ? 2 : -2))),
+              )
+            }}
+            onPointerDown={startResize}
+            onPointerMove={moveResize}
+            onPointerUp={finishResize}
+            onPointerCancel={finishResize}
+            onLostPointerCapture={finishResize}
+            className="group absolute bottom-0 left-0 top-0 z-20 w-2 cursor-col-resize touch-none select-none"
+          >
             <div
-              role="separator"
-              aria-label={t('Resize sidebar')}
-              aria-orientation="vertical"
-              aria-valuenow={Math.round(widthVw)}
-              aria-valuemin={24}
-              aria-valuemax={unified ? 40 : 60}
-              tabIndex={0}
-              onKeyDown={(event) => {
-                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-                event.preventDefault()
-                setWidthVw((width) =>
-                  Math.min(
-                    unified ? 40 : 60,
-                    Math.max(24, width + (event.key === 'ArrowLeft' ? 2 : -2)),
-                  ),
-                )
-              }}
-              onPointerDown={startResize}
-              onPointerMove={moveResize}
-              onPointerUp={finishResize}
-              onPointerCancel={finishResize}
-              onLostPointerCapture={finishResize}
-              className="group absolute bottom-0 left-0 top-0 z-20 w-2 cursor-col-resize touch-none select-none"
-            >
-              <div
-                className={clsx(
-                  'h-full w-1 transition-colors',
-                  dragging ? 'bg-action-primary/30' : 'group-hover:bg-state-hover',
-                )}
-              />
-            </div>
-          )}
+              className={clsx(
+                'h-full w-1 transition-colors',
+                dragging ? 'bg-action-primary/30' : 'group-hover:bg-state-hover',
+              )}
+            />
+          </div>
+        )}
+        {unified && details && (
           <div
             className={clsx(
               'workspace-content-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
               !workspaceDockExpanded && 'workspace-content-surface--trailing',
             )}
           >
-            {unified && details && (
-              <ConversationSidebarTabs key={details.owner} ws={ws} details={details} />
-            )}
+            <ConversationSidebarTabs key={details.owner} ws={ws} details={details} />
             <div
               ref={summaryTarget}
               className={clsx(
                 'flex min-h-0 flex-1 flex-col overflow-hidden',
-                (!unified || dockOpen) && 'hidden',
+                dockOpen && 'hidden',
               )}
             />
             <div
               className={clsx(
                 'flex min-h-0 flex-1 flex-col overflow-hidden',
-                unified && !dockOpen && 'hidden',
+                !dockOpen && 'hidden',
               )}
             >
-              {/* Beside a chat the sidebar's own tabs are the only ones: no strip of dock tabs. */}
-              {!unified && <WorkspaceTabStrip ws={ws} userId={user.id} />}
               <WorkspaceMainPane ws={ws} user={user} />
             </div>
           </div>
-        </aside>
-      )}
-      {scope?.teamId && !unified && !(noDockToggle && !dockOpen) && (
-        <button
-          type="button"
-          onClick={() => workspaceActions.toggleDock()}
-          className={clsx(
-            'workspace-dock-toggle titlebar-no-drag flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-state-hover hover:text-main',
-            dockOpen ? 'bg-state-selected text-main' : 'text-secondary',
-          )}
-          title={`${dockOpen ? t('Close workspace panel') : t('Open workspace panel')} (${comboText('mod+j')})`}
-          aria-label={dockOpen ? t('Close workspace panel') : t('Open workspace panel')}
-          aria-pressed={dockOpen}
-        >
-          <PanelRight className="h-4 w-4" strokeWidth={1.7} />
-        </button>
-      )}
+        )}
+      </aside>
     </>
   )
 }

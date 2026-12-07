@@ -3,7 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { clsx } from 'clsx'
 import { Profiler } from 'react'
 
-import { FULL_BLEED_PAGE_KEYS, NO_DOCK_TOGGLE_PAGE_KEYS } from '../../app/workspaceTabState'
+import { FULL_BLEED_PAGE_KEYS } from '../../app/workspaceTabState'
 import { Toolbar } from '../../components/Toolbar'
 import { Button } from '../../components/ui/button'
 import { reportShellRender } from '../../lib/tabSwitchLog'
@@ -22,7 +22,6 @@ export function WorkspacePageToolbar({
   mainPage: boolean
 }) {
   const {
-    dockOpen,
     activeTab,
     activeExternalLink,
     toolbarPageUrl,
@@ -55,14 +54,7 @@ export function WorkspacePageToolbar({
     <Profiler id="toolbar" onRender={(id, _p, ms) => reportShellRender(id, ms)}>
       <Toolbar
         leading={corner ? <CornerSidebarToggle /> : undefined}
-        headerClassName={clsx(
-          corner && CORNER_TITLEBAR_CLASS,
-          // The dock toggle sits over this header while the dock is closed, on pages that show it.
-          mainPage &&
-            !dockOpen &&
-            !NO_DOCK_TOGGLE_PAGE_KEYS.has(activeTab?.active ?? '') &&
-            'pr-[var(--dock-toggle-pad)]',
-        )}
+        headerClassName={clsx(corner && CORNER_TITLEBAR_CLASS)}
         segments={toolbarSegments}
         filter={filter}
         onFilterChange={setActiveFilter}

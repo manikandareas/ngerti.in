@@ -13,6 +13,7 @@ import {
 import type { ConnectorsDialogState } from './connectorsDialog'
 import type {
   OpenTabOptions,
+  TabDropPlacement,
   TabHistoryMode,
   TabUpdater,
   WorkspaceAction,
@@ -20,7 +21,6 @@ import type {
 } from './workspaceActions'
 import type { TabBucket, WorkspaceState } from './workspaceState'
 import type { WorkspaceTabState } from '../../workspaceTabState'
-import type { TabDropPlacement } from '../tabs/tabsTypes'
 
 type CurrentSessionAction = WorkspaceAction extends infer A
   ? A extends { sessionKey: string }

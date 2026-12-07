@@ -2,7 +2,6 @@ import { useCallback, useEffect } from 'react'
 
 import { api } from '../../api'
 import { restorePersistedTab } from '../../app/workspacePersistence'
-import { logNewTabRequested } from '../../lib/tabSwitchLog'
 import { collectLocalTerminalTabIds, planSshTeardownForLogout } from '../../lib/terminalTabTeardown'
 
 import {
@@ -84,7 +83,6 @@ export function useWorkspaceTabLifecycle(a: Args) {
     toolbarPrimaryAction,
     toolbarLeftOccupied,
     toolbarRightOccupied,
-    newTab,
     stableOpenNgertiinLinkFromChat,
   } = a
   const { closeOtherTabs, reorderTab, selectAdjacentTab } = workspaceActions
@@ -153,10 +151,7 @@ export function useWorkspaceTabLifecycle(a: Args) {
   useEffect(() => {
     if (!paneActive || typeof window.api.onAppShortcut !== 'function') return
     const off = window.api.onAppShortcut((action) => {
-      if (action === 'new-tab') {
-        logNewTabRequested('cmd+t')
-        newTab()
-      } else if (action === 'close-tab') {
+      if (action === 'close-tab') {
         const state = workspaceStore.getState()
         // With no tab in its dock, the management page is what closes.
         const activeTabId = selectCurrentBucket(state).activeTabId ?? selectMainPageTab(state)?.id
@@ -186,7 +181,6 @@ export function useWorkspaceTabLifecycle(a: Args) {
     closePane,
     isTabFocused,
     closeTab,
-    newTab,
     selectAdjacentTab,
     setWorkspaceDockExpanded,
     workspaceStore,

@@ -15,8 +15,6 @@ export const legacySolidIconFiles = new Set([
   'app/scopeContent/integrationPages.tsx',
   'app/workspace/WorkspacePageToolbar.tsx',
   'app/workspace/breadcrumb/navPickerCrumbs.tsx',
-  'app/workspace/tabs/WorkspaceTabItem.tsx',
-  'app/workspace/tabs/WorkspaceTabs.tsx',
   'architecture/canvas/Inspector.tsx',
   'architecture/canvas/Toolbar.tsx',
   'components/BulkActionBar.tsx',

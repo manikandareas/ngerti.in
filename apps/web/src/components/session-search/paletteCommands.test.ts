@@ -19,8 +19,8 @@ test('every action carries its shortcut from the cheat sheet', () => {
 test('a label that starts with the query ranks ahead of one that only contains it', () => {
   const ids = matchPaletteCommands('t').map(({ id }) => id)
 
-  // "New tab" (a word starts with t) is declared after Connectors (t inside a word).
-  assert.ok(ids.indexOf('new-tab') < ids.indexOf('team.integrations'), ids.join(', '))
+  // "Toggle sidebar" (a word starts with t) is declared after Connectors (t inside a word).
+  assert.ok(ids.indexOf('toggle-sidebar') < ids.indexOf('team.integrations'), ids.join(', '))
 })
 
 test('an empty query lists no commands', () => {

@@ -40,9 +40,6 @@ import { SkillsSection, MemoriesSection } from '../views/settings/TeamPageSectio
 import { AuditSection } from '../views/settings/personalSections'
 import { useTransferDownloads } from '../components/agent/panel/useTransferDownloads'
 import type { Tab } from '../components/agent/panel/model'
-import { WorkspaceDockPanels } from '../app/workspace/WorkspaceDockPanels'
-import { createWorkspaceTab } from '../app/workspaceTabFactory'
-import { useGalleryWorkspace } from './workspace'
 import { BotSidebar } from './redesign/BotSidebar'
 import { GroupSidebar } from './redesign/GroupSidebar'
 import { SidebarToggle } from './redesign/Sidebar'
@@ -108,12 +105,6 @@ const pages = [
     label: 'Audit Log',
     panel: 'Audit journal',
     hint: 'Select a task name, or switch to All events and open an event.',
-  },
-  {
-    id: 'dock',
-    label: 'Workspace Panel',
-    panel: 'Workspace dock',
-    hint: 'Open, resize, expand, and switch tabs in the real dock.',
   },
 ] as const
 type Page = (typeof pages)[number]['id']
@@ -185,10 +176,6 @@ const REDESIGN: Partial<
       <AuditSection teamId={TEAM} onOpenConversation={openTask} />
     </ListPanels>
   ),
-  // The workspace panel is gone: its Files, Computer, Browser and Terminal are the sidebar's tabs.
-  dock: (openTask, { sessionId }) => (
-    <TaskRedesign sessionId={sessionId} onOpenSession={openTask} />
-  ),
 }
 function ListPanels({ children }: { children: ReactNode }) { return <>{children}</> }
 const notify = (label: string) => toast.success('Gallery only', label)
@@ -230,7 +217,6 @@ function ChannelPage({
         teamId={TEAM}
         channelId={group ? GROUP : DM}
         user={USER}
-        dockOpen={false}
         onOpenSession={onOpenSession}
         onOpenTask={onOpenSession}
         onOpenNgertiinLink={openLink}
@@ -368,27 +354,6 @@ function TaskRedesign({
   )
 }
 
-function DockPage() {
-  const ws = useGalleryWorkspace(() => [
-    createWorkspaceTab(TEAM),
-    { ...createWorkspaceTab(TEAM), active: 'team.files', filter: '/workspace/' },
-    { ...createWorkspaceTab(TEAM), active: 'team.artifact', filter: '~file-gallery-report' },
-    { ...createWorkspaceTab(TEAM), active: 'team.desktop', filter: 'demo-box' },
-  ])
-  const { dockOpen, workspaceDockExpanded } = ws
-  return (
-    <div className="workspace-conversation-surface relative flex min-h-0 min-w-0 flex-1 overflow-hidden @container">
-      <TaskPage
-        sessionId={TASK}
-        onOpenSession={() => notify('Task selected')}
-        dockOpen={dockOpen}
-        expanded={dockOpen && workspaceDockExpanded}
-      />
-      <WorkspaceDockPanels ws={ws} user={USER} />
-    </div>
-  )
-}
-
 class PreviewBoundary extends Component<{ children: ReactNode }, { error?: Error }> {
   state: { error?: Error } = {}
   static getDerivedStateFromError(error: Error) {
@@ -438,7 +403,6 @@ function Gallery() {
     if (next === 'bot') setBotDetailsOpen(true)
     if (next === 'group' || next === 'task' || next === 'bot-task')
       setChatSummaryOpen(PRIMARY_PANE_ID, true)
-    if (next === 'dock') setChatSummaryOpen(PRIMARY_PANE_ID, false)
     setChatSummaryDocked(PRIMARY_PANE_ID, false)
   }
   const task = (id: string) => {
@@ -466,7 +430,6 @@ function Gallery() {
       {page === 'skills' && <SkillsSection teamId={TEAM} currentUserId={USER.id} />}
       {page === 'memories' && <MemoriesSection teamId={TEAM} />}
       {page === 'audit' && <AuditSection teamId={TEAM} onOpenConversation={task} />}
-      {page === 'dock' && <DockPage />}
     </PreviewBoundary>
   )
   const renderRedesign = REDESIGN[page]

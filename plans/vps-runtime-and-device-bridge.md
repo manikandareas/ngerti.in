@@ -175,22 +175,22 @@ Goal: Enable a single-host VPS deployment (`deploy/production/`) to run 24/7 sha
 Goal: Make the macOS Desktop App lightweight by default, introduce an explicit **Device Bridge** mode so VPS-hosted agents can drive local GUI/browser/files for E2E testing, and keep Full Local Runtime strictly opt-in.
 
 ### P2.1 — Desktop Execution Modes (`apps/desktop/src-tauri/`)
-- [ ] Introduce a persistent per-account Desktop mode preference in `apps/desktop/src-tauri/src/local_runtime.rs` & tray menu (`tray_menu.rs`):
+- [x] Introduce a persistent per-account Desktop mode preference in `apps/desktop/src-tauri/src/local_runtime.rs` & tray menu (`tray_menu.rs`):
   1. **`client_only` (Default when VPS runtime is available):** Pure thin client. Does **not** spawn bundled `node` / `openab` / local harness daemons; minimal RAM/CPU footprint.
   2. **`device_bridge` (Opt-in lightweight companion):** Opens a single authenticated reverse tunnel advertising **bridge capabilities only** (`capabilities: ['cua', 'local_browser', 'local_files?']`, `harnessHost: false`). No AI provider credentials live on the Mac.
   3. **`full_local_runtime` (Opt-in):** Runs the full local harness runtime (Codex/Claude/OpenCode/Pi locally) for zero-trust local credentials or offline-capable local coding.
-- [ ] Prevent Desktop + CLI `deviceId` collisions: detect active local CLI credential/tunnel and surface a clear status choice instead of silently kicking the other off with `TUNNEL_CLOSE_SUPERSEDED`.
+- [x] Prevent Desktop + CLI `deviceId` collisions: detect active local CLI credential/tunnel and surface a clear status choice instead of silently kicking the other off with `TUNNEL_CLOSE_SUPERSEDED`.
 
 ### P2.2 — Capability-Scoped Tunnel & Strict Owner Privacy
-- [ ] Extend device tunnel handshake (`apps/server/src/lib/agent/devices/local-runtime/protocol.ts` and `holder.ts`) to advertise explicit `mode` (`'bridge' | 'full_runtime'`) and `capabilities` (`'cua' | 'browser' | 'files' | 'exec' | 'harness'`).
-- [ ] Enforce strict **Device Bridge privacy** in `apps/server/src/lib/agent/devices/box-access.ts` and `preview-tools/device-tool.ts`:
+- [x] Extend device tunnel handshake (`apps/server/src/lib/agent/devices/local-runtime/protocol.ts` and `holder.ts`) to advertise explicit `mode` (`'bridge' | 'full_runtime'`) and `capabilities` (`'cua' | 'browser' | 'files' | 'exec' | 'harness'`).
+- [x] Enforce strict **Device Bridge privacy** in `apps/server/src/lib/agent/devices/box-access.ts` and `preview-tools/device-tool.ts`:
   - A `device_bridge` device is **strictly private to its `ownerUserId`** — cannot be granted to other org members and is never listed as a shared team Computer.
   - Only sessions whose `actorId === device.userId` (and matching `teamId`) may invoke `local_cua`, `local_browser`, or `local_files` over that bridge.
 
 ### P2.3 — Hardened Remote Computer Use (`VPS Runtime → Desktop Bridge`)
-- [ ] Connect VPS Runtime turns to the owner's active Desktop Bridge via existing `local_cua` (`apps/server/src/lib/claude-code-preview/preview-tools/local-cua.ts`) and `local_browser` (`device-tool.ts`) dispatch:
+- [x] Connect VPS Runtime turns to the owner's active Desktop Bridge via existing `local_cua` (`apps/server/src/lib/claude-code-preview/preview-tools/local-cua.ts`) and `local_browser` (`device-tool.ts`) dispatch:
   - When a user asks a VPS-hosted agent to run E2E tests against a local macOS app, iOS Simulator, Tauri app, or VPN-gated local browser, the VPS runtime invokes `local_cua` / `local_browser` → Control Plane validates owner & capability → routes frame over the owner's Device Bridge tunnel → Desktop executes and returns screenshot/DOM/result back to the VPS runtime.
-- [ ] Implement mandatory Desktop safety UX for remote control:
+- [x] Implement mandatory Desktop safety UX for remote control:
   - **Per-app approval card** (reusing `approveAppForComputerUse`) before touching any native macOS app for the first time in a session.
   - **Persistent native HUD/tray indicator** while a remote VPS agent holds a `local_cua` foreground input lease (*"Remote agent controlling this Mac — Press ⌘⇧. to stop"*).
   - **Local Panic / Emergency Stop hotkey** in Tauri (`apps/desktop/src-tauri/`) that immediately kills the active `cua` stream on the Mac and emits an explicit `user_local_stop` frame back to the VPS run.

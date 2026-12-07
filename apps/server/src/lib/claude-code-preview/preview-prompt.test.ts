@@ -87,6 +87,19 @@ describe('buildPreviewSystemPrompt', () => {
     expect(prompt).toContain('Nothing you leave running inside this process survives it')
     expect(prompt).toContain('does not register a durable monitor or future wakeup')
   })
+
+  test('guides agents to prefer VPS headless browser and reserve local_cua/local_browser for Mac Device Bridge needs', async () => {
+    const prompt = await buildPreviewSystemPrompt({
+      userId: 'user-1',
+      teamId: 'team-1',
+      sessionId: 'conv-1',
+      locale: 'en',
+    })
+
+    expect(prompt).toContain('Prefer the headless browser inside the VPS runtime')
+    expect(prompt).toContain('local_cua')
+    expect(prompt).toContain('user_local_stop')
+  })
 })
 
 test('Codex receives native skill paths and its runtime identity', async () => {

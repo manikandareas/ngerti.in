@@ -5,7 +5,14 @@ import { errorTelemetryProperties, logEvent } from '@/lib/observability'
 import { parseLocalRuntimeUrl, purposeFromProtocols } from './address'
 import { tunnelBus } from './bus'
 import { runtimePresenceStore } from './presence'
-import { holderChannel, parseJson, streamChannel } from './protocol'
+import {
+  capabilityForPurpose,
+  holderChannel,
+  parseJson,
+  streamChannel,
+  tunnelHasCapability,
+  tunnelModeOf,
+} from './protocol'
 
 import type { TunnelBus } from './bus'
 import type { LocalRuntimePresence, LocalRuntimePresenceStore } from './presence'
@@ -65,9 +72,26 @@ const CAPABILITY: Partial<Record<TunnelPurpose, keyof LocalRuntimeStatus>> = {
 
 /** Why a connected computer cannot take this stream; the person still reads "offline". */
 function refusal(status: LocalRuntimeStatus | undefined, target: DeviceStreamTarget) {
+  if (status && tunnelModeOf(status) === 'bridge') {
+    if (target.actorId !== target.userId) return 'bridge_owner_only'
+    const requiredCap = capabilityForPurpose(target.purpose)
+
+    if (requiredCap && !tunnelHasCapability(status, requiredCap)) return 'capability_missing'
+  }
   const capability = CAPABILITY[target.purpose]
 
-  if (capability && status?.[capability] !== true) return 'capability_missing'
+  if (capability && status?.[capability] !== true) {
+    const requiredCap = capabilityForPurpose(target.purpose)
+
+    if (!requiredCap || !tunnelHasCapability(status, requiredCap)) return 'capability_missing'
+  }
+  if (
+    status?.capabilities !== undefined &&
+    capabilityForPurpose(target.purpose) &&
+    !tunnelHasCapability(status, capabilityForPurpose(target.purpose)!)
+  ) {
+    return 'capability_missing'
+  }
   if (
     target.instanceId !== undefined &&
     !status?.instances?.some(

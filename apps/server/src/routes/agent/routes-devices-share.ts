@@ -5,6 +5,7 @@ import { agentConversations } from '@/lib/agent/db/shared'
 import {
   chosenManagers,
   deviceAccessDeps,
+  isDeviceBridge,
   losingUse,
   memberAccess,
   requireDeviceAccess,
@@ -168,6 +169,12 @@ export function createDeviceShareRoutes(deps: DeviceShareRouteDependencies = def
         readTeamIdCandidate(c),
         c.req.valid('param').deviceId,
       )
+      if (isDeviceBridge(device))
+        throw new AppError(
+          403,
+          'device_bridge_private',
+          'A Device Bridge is strictly private to its owner and cannot be shared with other team members.',
+        )
       const input = c.req.valid('json')
       const memberIds = (await deps.teamMembers(teamId)).map((member) => member.id)
       const ask =

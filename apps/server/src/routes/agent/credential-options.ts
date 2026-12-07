@@ -1,4 +1,6 @@
-import { listAccessibleDevices } from '@/lib/agent/devices/box-access'
+import { isDeviceBridge, listAccessibleDevices } from '@/lib/agent/devices/box-access'
+import { runtimePresenceStore } from '@/lib/agent/devices/local-runtime/presence'
+import { tunnelHasCapability, tunnelModeOf } from '@/lib/agent/devices/local-runtime/protocol'
 import { isDevicePresent } from '@/lib/agent/devices/presence'
 import { isActiveTeamMember } from '@/lib/agent/devices/store'
 import { parseObjectId } from '@/lib/objectid'
@@ -21,14 +23,27 @@ export async function resolveDeviceOptions(
   const devices = await listAccessibleDevices(userId, teamId)
 
   return await Promise.all(
-    devices.map(async (device) => ({
-      deviceId: device.deviceId,
-      label: device.label,
-      platform: device.platform,
-      available: device.allowLocalExec && (await isDevicePresent(device.userId, device.deviceId)),
-      // A Box with a machine can be woken when it is offline; a person's computer cannot.
-      ...(device.box ? { box: { ready: Boolean(device.box.sandboxId) } } : {}),
-    })),
+    devices.map(async (device) => {
+      const presence = await runtimePresenceStore().get(device.userId, device.deviceId)
+      const bridge = isDeviceBridge(device) || tunnelModeOf(presence?.status) === 'bridge'
+      const bridgeReady =
+        bridge &&
+        Boolean(presence) &&
+        (tunnelHasCapability(presence?.status, 'cua') ||
+          tunnelHasCapability(presence?.status, 'browser') ||
+          tunnelHasCapability(presence?.status, 'files'))
+
+      return {
+        deviceId: device.deviceId,
+        label: device.label,
+        platform: device.platform,
+        available:
+          bridgeReady ||
+          (device.allowLocalExec && (await isDevicePresent(device.userId, device.deviceId))),
+        // A Box with a machine can be woken when it is offline; a person's computer cannot.
+        ...(device.box ? { box: { ready: Boolean(device.box.sandboxId) } } : {}),
+      }
+    }),
   )
 }
 

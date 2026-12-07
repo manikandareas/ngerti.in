@@ -18,7 +18,7 @@ import { settlePendingRemovals } from '@/lib/agent/devices/pending-removals'
 import { presenceChanged } from '@/lib/agent/devices/presence-alerts'
 import { wakeMissedPosts } from '@/lib/agent/channel-missed-posts'
 import { deliverWaitingAnswersOn, onDevice } from '@/lib/agent/deliver-waiting-answers'
-import { getAgentDevice, isActiveTeamMember } from '@/lib/agent/devices/store'
+import { getAgentDevice, isActiveTeamMember, setAgentDeviceMode } from '@/lib/agent/devices/store'
 import { recordDeviceMetricSample } from '@/lib/claude-code-preview/runtime-metrics-store'
 import { AppError } from '@/lib/errors'
 import { requestOrigin } from '@/lib/request-origin'
@@ -68,6 +68,9 @@ function defaultDependencies(): DeviceRuntimeRouteDependencies {
           void deliverWaitingAnswersOn(onDevice(userId, deviceId))
           void wakeMissedPosts(onDevice(userId, deviceId))
         } else void noteBoxEviction(userId, deviceId, getAgentDevice)
+      },
+      recordMode: async (userId, deviceId, mode) => {
+        await setAgentDeviceMode(userId, deviceId, mode)
       },
       recordMetrics: recordDeviceMetricSample,
     },

@@ -34,6 +34,11 @@ export function deviceOwner(device: AgentDevice): string {
   return device.box?.createdBy ?? device.userId
 }
 
+/** Whether a device is a lightweight Desktop Device Bridge (strictly private to its owner). */
+export function isDeviceBridge(device: AgentDevice): boolean {
+  return !device.box && device.mode === 'bridge'
+}
+
 /** Who among these members can no longer use the computer under this team's new use list. */
 export function losingUse(
   memberIds: string[],
@@ -135,6 +140,8 @@ export function deviceAccess(
 ): DeviceAccessLevel | null {
   if (device.box && device.box.teamId !== teamId) return null
   if (deviceOwner(device) === actorId) return 'owner'
+  // A Desktop Device Bridge is strictly private to its owner and never shared with other members.
+  if (isDeviceBridge(device)) return null
   const grant = teamId ? teamGrant(device, teamId) : undefined
 
   if (!grant) return null

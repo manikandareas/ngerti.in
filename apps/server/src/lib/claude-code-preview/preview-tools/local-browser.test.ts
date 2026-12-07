@@ -6,6 +6,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { createLocalBrowserHandler, localBrowserToolModule } from './local-browser'
 import { fillScript } from './local-browser-fill'
+import { createLocalCuaHandler } from './local-cua'
+import { TUNNEL_STREAM_USER_LOCAL_STOP } from '@/lib/agent/devices/local-runtime/protocol'
 
 import type { DeviceToolDeps } from './device-tool'
 import type { PreviewToolContext } from '../preview-tool-context'
@@ -469,5 +471,45 @@ describe('local_browser fill', () => {
     expect(onPage('https://www.clinic.example', 'www.clinic.example:8443').input.value).toBe('')
     expect(onPage('http://localhost:5199', 'localhost:5199').input.value).toBe(VALUE)
     expect(onPage('http://localhost:5200', 'localhost:5199').input.value).toBe('')
+  })
+})
+
+describe('local_cua panic stop', () => {
+  test('surfaces explicit user_local_stop error and records rejected audit on Panic Stop close', async () => {
+    const audits: { outcome: string; reason?: string }[] = []
+    const connect: DeviceToolDeps['connect'] = () => {
+      const listeners = new Map<string, ((event: { data?: unknown; code?: number; reason?: string }) => void)[]>()
+      const emit = (type: string, event: { data?: unknown; code?: number; reason?: string } = {}) => {
+        for (const listener of listeners.get(type) ?? []) listener(event)
+      }
+
+      return {
+        addEventListener: (type, listener) => {
+          listeners.set(type, [...(listeners.get(type) ?? []), listener])
+        },
+        send: () => {
+          emit('close', { code: TUNNEL_STREAM_USER_LOCAL_STOP, reason: 'user_local_stop' })
+        },
+        close: () => {},
+        connect: async () => {
+          emit('open')
+        },
+      }
+    }
+
+    const result = await createLocalCuaHandler(
+      ctx,
+      deps({
+        devices: async () => [{ deviceId: 'mac-bridge', label: 'MacBook', bridge: true }],
+        connect,
+        audit: async (entry) => {
+          audits.push({ outcome: entry.outcome, ...(entry.reason ? { reason: entry.reason } : {}) })
+        },
+      }),
+    )({ code: 'await cua.getState()' })
+
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result)).toContain('user_local_stop')
+    expect(audits[1]).toEqual({ outcome: 'rejected', reason: 'user_local_stop' })
   })
 })

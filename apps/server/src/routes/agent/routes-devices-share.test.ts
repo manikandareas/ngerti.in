@@ -500,3 +500,25 @@ test('teammates who lose the share lose the trust too', async () => {
   })
   expect(calls).toContainEqual({ untrusted: ['other'] })
 })
+
+test('a Device Bridge cannot be shared with teammates', async () => {
+  const bridge = {
+    userId: 'owner',
+    deviceId: 'mac-bridge',
+    label: 'Mac Bridge',
+    platform: 'darwin',
+    mode: 'bridge' as const,
+    allowLocalExec: false,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+  }
+  const { server } = app({ device: bridge })
+  const response = await server.request(`/devices/mac-bridge/share?teamId=${TEAM}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ level: 'full', everyone: true, userIds: [] }),
+  })
+
+  expect(response.status).toBe(403)
+  expect(await response.json()).toMatchObject({ error: 'device_bridge_private' })
+})

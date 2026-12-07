@@ -5,12 +5,20 @@ import { logEvent } from '@/lib/observability'
 import { reportedAgentsKey } from '../agent-registry'
 
 import { RUNTIME_PRESENCE_HEARTBEAT_MS } from './presence'
-import { desktopFrameSchema, holderChannel, parseJson } from './protocol'
+import {
+  capabilityForPurpose,
+  desktopFrameSchema,
+  holderChannel,
+  parseJson,
+  TUNNEL_STREAM_USER_LOCAL_STOP,
+  tunnelHasCapability,
+  tunnelModeOf,
+} from './protocol'
 import { streamRelay } from './stream-relay'
 
 import type { RuntimeTunnel, TunnelConnection, TunnelHolderDeps } from './holder-types'
 import type { BoxMetrics } from '../metrics-schema'
-import type { HolderMessage, LocalRuntimeStatus } from './protocol'
+import type { HolderMessage, LocalRuntimeStatus, TunnelMode } from './protocol'
 
 export type { RuntimeTunnel, TunnelConnection, TunnelHolderDeps } from './holder-types'
 
@@ -47,6 +55,7 @@ export async function attachRuntimeTunnel(
   const channel = holderChannel(userId, deviceId)
   let status: LocalRuntimeStatus | undefined
   let recorded: string | undefined
+  let recordedMode: TunnelMode | undefined
   let metrics: BoxMetrics | undefined
   let metricsReceivedAt: number | undefined
   const heartbeatMs = deps.heartbeatMs ?? RUNTIME_PRESENCE_HEARTBEAT_MS
@@ -62,7 +71,13 @@ export async function attachRuntimeTunnel(
     conn,
     // Fixed for the life of this tunnel: what opened it, not what it reports.
     ...(client ? { client } : {}),
-    ...(status ? { status } : {}),
+    ...(status
+      ? {
+          mode: tunnelModeOf(status),
+          ...(status.capabilities ? { capabilities: status.capabilities } : {}),
+          status,
+        }
+      : {}),
     ...(metrics ? { metrics, metricsReceivedAt } : {}),
     usedAt: usedAt(),
     seenAt: Date.now(),
@@ -137,6 +152,31 @@ export async function attachRuntimeTunnel(
     if (ended) return
     if (!allowed) {
       await toStream(message.s, { t: 'close', reason: 'You are not in this team' })
+
+      return
+    }
+    if (status && tunnelModeOf(status) === 'bridge' && message.actorId !== userId) {
+      await toStream(message.s, {
+        t: 'close',
+        code: 4003,
+        reason: 'This Device Bridge is strictly private to its owner',
+      })
+
+      return
+    }
+    const requiredCap = capabilityForPurpose(message.purpose)
+
+    if (
+      status &&
+      requiredCap &&
+      (tunnelModeOf(status) === 'bridge' || status.capabilities !== undefined) &&
+      !tunnelHasCapability(status, requiredCap)
+    ) {
+      await toStream(message.s, {
+        t: 'close',
+        code: 4400,
+        reason: `This device tunnel does not advertise the "${requiredCap}" capability`,
+      })
 
       return
     }
@@ -252,12 +292,27 @@ export async function attachRuntimeTunnel(
           break
         case 'status': {
           const reported = frame.status
+          const nextMode = tunnelModeOf(reported)
+          const modeChanged =
+            status !== undefined &&
+            (nextMode !== tunnelModeOf(status) ||
+              JSON.stringify(reported.capabilities ?? []) !==
+                JSON.stringify(status.capabilities ?? []))
           const desktopsChanged =
             reported.desktopOpen !== status?.desktopOpen ||
             JSON.stringify(reported.desktops ?? []) !== JSON.stringify(status?.desktops ?? [])
 
           status = reported
           const agents = reportedAgentsKey(reported)
+
+          if (deps.recordMode && nextMode !== recordedMode) {
+            const recordMode = deps.recordMode
+
+            recordedMode = nextMode
+            void recordMode(userId, deviceId, nextMode).catch(() => {
+              recordedMode = undefined
+            })
+          }
 
           if (deps.recordAgents && agents !== recorded) {
             const record = deps.recordAgents
@@ -269,10 +324,32 @@ export async function attachRuntimeTunnel(
               .catch(() => {
                 recorded = undefined
               })
-          } else if (desktopsChanged) {
-            // A viewer opens its WebSocket as soon as the host returns a display.
+          } else if (desktopsChanged || modeChanged) {
+            // A viewer opens its WebSocket as soon as the host returns a display or updates capabilities.
             presenceAt = Date.now()
             void refreshPresence()
+          }
+          break
+        }
+        case 'user_local_stop': {
+          const reason = frame.reason || 'user_local_stop'
+
+          logEvent('warn', 'agent.local_runtime.user_local_stop', {
+            user_id: userId,
+            device_id: deviceId,
+            ...(frame.s ? { stream_id: frame.s } : {}),
+            reason,
+          })
+          deps.onUserLocalStop?.(userId, deviceId, reason)
+          for (const [s, meta] of [...streams.entries()]) {
+            if (frame.s ? s === frame.s : meta.purpose === 'cua') {
+              streams.delete(s)
+              void toStream(s, {
+                t: 'close',
+                code: TUNNEL_STREAM_USER_LOCAL_STOP,
+                reason,
+              })
+            }
           }
           break
         }

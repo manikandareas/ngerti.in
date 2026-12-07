@@ -6,6 +6,17 @@ import type { TunnelPurpose } from './tunnel-purpose'
 
 export type { TunnelPurpose }
 
+/** Execution mode advertised by a device tunnel during status handshake. */
+export const TUNNEL_MODES = ['bridge', 'full_runtime'] as const
+export type TunnelMode = (typeof TUNNEL_MODES)[number]
+
+/** Explicit capability set advertised by a device tunnel. */
+export const TUNNEL_CAPABILITIES = ['cua', 'browser', 'files', 'exec', 'harness'] as const
+export type TunnelCapability = (typeof TUNNEL_CAPABILITIES)[number]
+
+/** Close code emitted when the user triggers local Panic / Emergency Stop on their Mac. */
+export const TUNNEL_STREAM_USER_LOCAL_STOP = 4499
+
 export const LOCAL_AGENT_PROVIDERS = [
   'claude-code',
   'codex',
@@ -142,6 +153,12 @@ export const localAgentInstanceStatusSchema = localAgentStatusSchema.merge(agent
 export type LocalAgentInstanceStatus = z.infer<typeof localAgentInstanceStatusSchema>
 
 export const localRuntimeStatusSchema = z.object({
+  /** Execution mode: `bridge` exposes only local companion tools (strictly owner-private, no harnesses). */
+  mode: z.enum(TUNNEL_MODES).optional(),
+  /** Explicit capabilities advertised by the device tunnel. */
+  capabilities: z.array(z.enum(TUNNEL_CAPABILITIES)).max(16).optional(),
+  /** Explicitly false for Device Bridge tunnels that host no local AI harness daemons. */
+  harnessHost: z.boolean().optional(),
   agentInstances: z.boolean().optional(),
   instances: z
     .array(localAgentInstanceStatusSchema)
@@ -228,6 +245,12 @@ export const desktopFrameSchema = z.discriminatedUnion('t', [
     code: z.number().int().optional(),
     silentMs: z.number().int().nonnegative(),
   }),
+  // User pressed the local Panic / Emergency Stop hotkey on the Desktop App to halt remote CUA.
+  z.object({
+    t: z.literal('user_local_stop'),
+    s: streamIdSchema.optional(),
+    reason: z.string().max(500).optional(),
+  }),
 ])
 
 export type DesktopFrame = z.infer<typeof desktopFrameSchema>
@@ -293,3 +316,68 @@ export function parseJson<T>(raw: string): T | undefined {
 
 /** An added agent by its instance id, or a Box's default agent by its provider. */
 export type RemovableAgent = { instanceId: string } | { provider: LocalAgentProvider }
+
+/** Effective tunnel mode; legacy hosts omitting `mode` are treated as full runtimes. */
+export function tunnelModeOf(status?: LocalRuntimeStatus): TunnelMode {
+  return status?.mode === 'bridge' || status?.harnessHost === false ? 'bridge' : 'full_runtime'
+}
+
+/**
+ * Whether a connected device tunnel advertises a given capability.
+ * Supports both the explicit `capabilities` array and legacy boolean flags on `status`.
+ */
+export function tunnelHasCapability(
+  status: LocalRuntimeStatus | undefined,
+  capability: TunnelCapability,
+): boolean {
+  if (!status) return false
+  if (status.capabilities !== undefined) {
+    if (capability === 'harness' && (status.mode === 'bridge' || status.harnessHost === false)) {
+      return false
+    }
+
+    return status.capabilities.includes(capability)
+  }
+  switch (capability) {
+    case 'cua':
+      return status.localCua === true
+    case 'browser':
+      return status.localBrowser === true
+    case 'exec':
+      return status.localExec === true
+    case 'files':
+      return (
+        status.localUpload === true ||
+        status.localDownload === true ||
+        status.fileImport === true ||
+        status.localAttachments === true
+      )
+    case 'harness':
+      return status.mode !== 'bridge' && status.harnessHost !== false
+  }
+}
+
+/** Maps a tunnel stream purpose to its required high-level capability. */
+export function capabilityForPurpose(purpose: TunnelPurpose): TunnelCapability | undefined {
+  switch (purpose) {
+    case 'cua':
+      return 'cua'
+    case 'browser':
+    case 'browserView':
+      return 'browser'
+    case 'exec':
+    case 'terminal':
+      return 'exec'
+    case 'upload':
+    case 'download':
+    case 'file':
+    case 'attachments':
+      return 'files'
+    case 'transport':
+    case 'control':
+    case 'instances':
+      return 'harness'
+    case 'vnc':
+      return undefined
+  }
+}

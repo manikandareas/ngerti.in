@@ -1,7 +1,7 @@
 import type { BoxMetrics } from '../metrics-schema'
 import type { TunnelBus } from './bus'
 import type { LocalRuntimePresenceStore } from './presence'
-import type { BackendFrame, LocalRuntimeStatus } from './protocol'
+import type { BackendFrame, LocalRuntimeStatus, TunnelMode } from './protocol'
 import type { RequestOrigin } from '@/lib/request-origin'
 
 export type TunnelConnection = {
@@ -28,6 +28,10 @@ export type TunnelHolderDeps = {
   ) => Promise<void>
   /** Told when the tunnel opens and when it ends, however it ends; it may not throw. */
   connectionChanged?: (userId: string, deviceId: string, online: boolean) => void
+  /** Persists the device's advertised tunnel mode (`bridge` | `full_runtime`) when it changes. */
+  recordMode?: (userId: string, deviceId: string, mode: TunnelMode) => Promise<void>
+  /** Notified when the user triggers local Panic / Emergency Stop on their Mac. */
+  onUserLocalStop?: (userId: string, deviceId: string, reason: string) => void
   recordMetrics?: (userId: string, deviceId: string, metrics: BoxMetrics) => void
 }
 

@@ -148,3 +148,22 @@ test('losing use spares the owner, managers and whoever stays on the list', () =
   expect(losingUse(members, box, 't1', { everyone: false, userIds: [] })).toEqual(['mate', 'other'])
   expect(losingUse(members, box, 't1', { everyone: true, userIds: [] })).toEqual([])
 })
+
+test('a Device Bridge is strictly private to its owner and never visible to teammates', async () => {
+  const bridge: AgentDevice = {
+    ...laptop,
+    deviceId: 'mac-bridge',
+    mode: 'bridge',
+    access: [grant({ everyone: true, userIds: ['mate'], managerIds: ['lead'] })],
+  }
+  const d = deps({ own: [bridge], granted: [bridge] })
+
+  expect(deviceAccess(bridge, 'owner', 't1')).toBe('owner')
+  expect(deviceAccess(bridge, 'mate', 't1')).toBeNull()
+  expect(deviceAccess(bridge, 'lead', 't1')).toBeNull()
+  expect(await listAccessibleDevices('mate', 't1', d)).toEqual([])
+  await expect(requireDeviceAccess('mate', 't1', 'mac-bridge', 'use', d)).rejects.toMatchObject({
+    status: 404,
+  })
+  expect(await requireDeviceAccess('owner', 't1', 'mac-bridge', 'owner', d)).toBe(bridge)
+})

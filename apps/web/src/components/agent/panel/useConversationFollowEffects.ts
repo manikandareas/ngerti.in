@@ -66,14 +66,11 @@ export function useConversationFollowEffects({
   // follows only a reader at the bottom. Keyed on the last message, not the count,
   // so an earlier page loading above is not new content.
   const lastMessageId = useRef(lastMsg?.id)
-  useEffect(
-    () => {
-      const ownNew = lastMessageId.current !== lastMsg?.id && lastMsgIsOwn
-      lastMessageId.current = lastMsg?.id
-      return followLatestOrMarkUnseen(ownNew)
-    },
-    [followLatestOrMarkUnseen, lastMsg?.id, lastMsgIsOwn, lastStreamToken],
-  )
+  useEffect(() => {
+    const ownNew = lastMessageId.current !== lastMsg?.id && lastMsgIsOwn
+    lastMessageId.current = lastMsg?.id
+    return followLatestOrMarkUnseen(ownNew)
+  }, [followLatestOrMarkUnseen, lastMsg?.id, lastMsgIsOwn, lastStreamToken])
 
   // Timeline lines (invites, removals, a move in flight) are new content too.
   useEffect(

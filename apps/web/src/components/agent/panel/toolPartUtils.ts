@@ -49,10 +49,7 @@ export function trimDisplayBlock(text: string): string {
 }
 
 export function isCommandTool(part: ToolPart): boolean {
-  return (
-    /^(bash|local_exec)$/i.test(part.toolName) &&
-    getCommandFromInput(part.input) !== null
-  )
+  return /^(bash|local_exec)$/i.test(part.toolName) && getCommandFromInput(part.input) !== null
 }
 
 export type CommandOutput = {

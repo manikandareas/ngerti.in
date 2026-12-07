@@ -100,7 +100,9 @@ function UploadedFilesList({
               />
               <span className="flex min-w-0 flex-col leading-tight">
                 <span className="truncate font-medium">{f.fileName}</span>
-                {f.size != null && !failed && <span className="text-[11px] text-tertiary">{formatTransferBytes(f.size)}</span>}
+                {f.size != null && !failed && (
+                  <span className="text-[11px] text-tertiary">{formatTransferBytes(f.size)}</span>
+                )}
               </span>
               {failed ? (
                 <span className="flex-shrink-0 text-[12px]">{t('Upload failed')}</span>

@@ -123,9 +123,7 @@ export function ComposerAttachmentMenu({
   onSelectFolderAttachment: () => void
 }) {
   const showLocalSessions =
-    typeof window !== 'undefined' &&
-    window.api &&
-    'listLocalAgentSessions' in window.api
+    typeof window !== 'undefined' && window.api && 'listLocalAgentSessions' in window.api
   const sessionSubmenu = (
     source: LocalSessionSource,
     label: string,
@@ -187,18 +185,20 @@ export function ComposerAttachmentMenu({
             </MenuItem>
           </MenuContent>
         </MenuSubmenu>
-        {showLocalSessions && sessionSubmenu(
-          'claude-code',
-          onImportSession ? t('Continue a Claude Code session') : t('Claude Code session'),
-          t('Claude Code sessions'),
-          ClaudeCodeIcon,
-        )}
-        {showLocalSessions && sessionSubmenu(
-          'codex',
-          onImportSession ? t('Continue a Codex session') : t('Codex session'),
-          t('Codex sessions'),
-          CodexIcon,
-        )}
+        {showLocalSessions &&
+          sessionSubmenu(
+            'claude-code',
+            onImportSession ? t('Continue a Claude Code session') : t('Claude Code session'),
+            t('Claude Code sessions'),
+            ClaudeCodeIcon,
+          )}
+        {showLocalSessions &&
+          sessionSubmenu(
+            'codex',
+            onImportSession ? t('Continue a Codex session') : t('Codex session'),
+            t('Codex sessions'),
+            CodexIcon,
+          )}
       </MenuContent>
     </Menu>
   )

@@ -2,7 +2,6 @@ import { t } from '../../../i18n'
 import { PX_STOP } from '../../ui/chatGlyphs'
 import { PixelIcon } from '../../ui/PixelIcon'
 
-
 /** Closes a turn the user stopped, in the muted style of the fold header. */
 export function StoppedTurnEnding({ calls }: { calls: number }) {
   return (

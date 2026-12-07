@@ -232,7 +232,7 @@ export const AgentPanel = memo(function AgentPanel({
   const { activeId, setActiveId } = c
   const previousTabIds = useRef(new Set<string>())
   useEffect(() => {
-    const current = new Set(c.tabs.map(tab => tab.sessionId))
+    const current = new Set(c.tabs.map((tab) => tab.sessionId))
     for (const id of previousTabIds.current) {
       if (current.has(id)) continue
       c.lastSyncedRef.current.delete(id)
@@ -247,10 +247,15 @@ export const AgentPanel = memo(function AgentPanel({
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      c.setTabs(previous => {
-        const active = previous.find(tab => tab.id === activeId)
-        const retained = new Set(retainOpenedTabs(previous.filter(tab => tab !== active), c.uploadingTabsRef.current))
-        const next = previous.filter(tab => tab === active || retained.has(tab))
+      c.setTabs((previous) => {
+        const active = previous.find((tab) => tab.id === activeId)
+        const retained = new Set(
+          retainOpenedTabs(
+            previous.filter((tab) => tab !== active),
+            c.uploadingTabsRef.current,
+          ),
+        )
+        const next = previous.filter((tab) => tab === active || retained.has(tab))
         return next.length === previous.length ? previous : next
       })
     }, 60_000)

@@ -75,16 +75,22 @@ export function useTurnRail(
 
     const observed = new Set<HTMLElement>()
     const sync = () => {
-      const rendered = new Set([...root.querySelectorAll<HTMLElement>('[data-message-id]')].filter(el => turnOf.has(el.dataset.messageId ?? '')))
-      for (const el of observed) if (!rendered.has(el)) {
-        observer.unobserve(el)
-        observed.delete(el)
-        visible.delete(el.dataset.messageId ?? '')
-      }
-      for (const el of rendered) if (!observed.has(el)) {
-        observed.add(el)
-        observer.observe(el)
-      }
+      const rendered = new Set(
+        [...root.querySelectorAll<HTMLElement>('[data-message-id]')].filter((el) =>
+          turnOf.has(el.dataset.messageId ?? ''),
+        ),
+      )
+      for (const el of observed)
+        if (!rendered.has(el)) {
+          observer.unobserve(el)
+          observed.delete(el)
+          visible.delete(el.dataset.messageId ?? '')
+        }
+      for (const el of rendered)
+        if (!observed.has(el)) {
+          observed.add(el)
+          observer.observe(el)
+        }
       pick()
     }
     sync()

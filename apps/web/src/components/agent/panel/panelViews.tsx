@@ -215,9 +215,9 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
 
   const showWorkspaceStatusBar = Boolean(
     (activeTab?.workspace?.projectId || activeTab?.workspace?.scratchId) &&
-      (workspaceRetained ||
-        stopUnconfirmed ||
-        ['preparing', 'failed', 'cancelled'].includes(preparationState ?? '')),
+    (workspaceRetained ||
+      stopUnconfirmed ||
+      ['preparing', 'failed', 'cancelled'].includes(preparationState ?? '')),
   )
 
   return activeTab && !switchingConversation ? (

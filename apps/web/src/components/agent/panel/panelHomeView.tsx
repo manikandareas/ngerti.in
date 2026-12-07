@@ -57,9 +57,10 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
   const projectComputer = useThisComputer()
   const project = useTaskProject(c, projectComputer)
   const registered = useNextRegisteredProject(teamId)
-  const projectControl = registered && teamId ? (
-    <ProjectCheckoutControl teamId={teamId} project={registered} />
-  ) : undefined
+  const projectControl =
+    registered && teamId ? (
+      <ProjectCheckoutControl teamId={teamId} project={registered} />
+    ) : undefined
   const projectRuntimes = registered
     ? runtimeInstances.filter(
         (agent) => agent.kind === 'local' && projectMatchesRuntime(registered, agent.id),

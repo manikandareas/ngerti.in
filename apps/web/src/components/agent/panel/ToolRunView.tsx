@@ -35,7 +35,10 @@ export function ToolRunView({
   /** One mounted tree in wire order; folding only hides it. */
   items: ToolRunItem[]
 }) {
-  const [userOpen, setUserOpen] = useRowDisclosure<boolean | null>(`run:${parts[0]?.toolCallId ?? ''}`, null)
+  const [userOpen, setUserOpen] = useRowDisclosure<boolean | null>(
+    `run:${parts[0]?.toolCallId ?? ''}`,
+    null,
+  )
   const latest = parts[parts.length - 1]
   const attention = pendingApproval(parts)
   const needsAttention = attention !== undefined
@@ -105,7 +108,9 @@ export function ToolRunView({
           </span>
         )}
         {!open && errors > 0 && (
-          <span className="shrink-0 text-tertiary">· {errors === 1 ? t('1 error') : t('{n} errors', { n: String(errors) })}</span>
+          <span className="shrink-0 text-tertiary">
+            · {errors === 1 ? t('1 error') : t('{n} errors', { n: String(errors) })}
+          </span>
         )}
         <ChevronRight
           className={clsx(

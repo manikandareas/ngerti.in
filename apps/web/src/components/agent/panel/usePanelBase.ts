@@ -98,7 +98,11 @@ export function usePanelBase(acc: Acc) {
       return selected
     }
   }, [localTabs])
-  const runtimeStates = useSyncExternalStore(subscribeRuntimeStates, readRelevantRuntimeStates, readRelevantRuntimeStates)
+  const runtimeStates = useSyncExternalStore(
+    subscribeRuntimeStates,
+    readRelevantRuntimeStates,
+    readRelevantRuntimeStates,
+  )
   const [withRuntime] = useState(() => new WeakMap<Tab, Tab>())
   const tabs = useMemo(
     () =>

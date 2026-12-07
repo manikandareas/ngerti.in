@@ -29,7 +29,9 @@ export function QueuedStrip({
 
   return (
     <div className="tt tt-queue flex flex-col gap-2 px-3 pt-2 pb-5">
-      <div className="text-[10.5px] font-semibold uppercase tracking-wide text-tertiary">{t('Up next')} · {items.length}</div>
+      <div className="text-[10.5px] font-semibold uppercase tracking-wide text-tertiary">
+        {t('Up next')} · {items.length}
+      </div>
       {approval && (
         <div role="status" className="flex min-w-0 items-start gap-1.5 text-[12px] text-secondary">
           {approval.status === 'pending' ? (

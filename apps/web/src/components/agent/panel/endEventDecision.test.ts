@@ -52,9 +52,18 @@ test('only an acknowledged clean local turn releases its dispatched attachment d
   assert.equal(runDecision({ sawTurnComplete: true }).completedDraft, true)
   assert.equal(runDecision().completedDraft, false)
   assert.equal(runDecision({ sawTurnComplete: true, stopRequested: true }).completedDraft, false)
-  assert.equal(runDecision({ sawTurnComplete: true, sawTurnPaused: { reason: 'shutdown' } }).completedDraft, false)
-  assert.equal(runDecision({ sawTurnComplete: true }, { error: 'Provider failed' }).completedDraft, false)
-  assert.equal(runDecision({ sawTurnComplete: true }, { retracting: 'message-1' }).completedDraft, false)
+  assert.equal(
+    runDecision({ sawTurnComplete: true, sawTurnPaused: { reason: 'shutdown' } }).completedDraft,
+    false,
+  )
+  assert.equal(
+    runDecision({ sawTurnComplete: true }, { error: 'Provider failed' }).completedDraft,
+    false,
+  )
+  assert.equal(
+    runDecision({ sawTurnComplete: true }, { retracting: 'message-1' }).completedDraft,
+    false,
+  )
 })
 
 test('confirmed runtime turn completion produces a native notification', () => {

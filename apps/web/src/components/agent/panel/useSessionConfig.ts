@@ -26,7 +26,10 @@ export function useSessionConfig(session: ModelSession | undefined, streaming: b
   const teamId = session?.teamId
   const runtimeId = session?.runtimeId
   const refreshModels = useCallback(
-    () => usesWorkspaceClient ? refreshWorkspaceRuntimeModels(teamId, runtimeId) : api.localRuntimeRefreshModels(),
+    () =>
+      usesWorkspaceClient
+        ? refreshWorkspaceRuntimeModels(teamId, runtimeId)
+        : api.localRuntimeRefreshModels(),
     [teamId, runtimeId],
   )
   const sync = useMemo(

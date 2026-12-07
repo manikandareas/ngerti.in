@@ -8,7 +8,8 @@ export function jumpTo(id: string, attempt = 0) {
   )
 
   if (!target) {
-    if (attempt < 8 && revealVirtualRow(document, id)) requestAnimationFrame(() => jumpTo(id, attempt + 1))
+    if (attempt < 8 && revealVirtualRow(document, id))
+      requestAnimationFrame(() => jumpTo(id, attempt + 1))
     return
   }
   target.scrollIntoView({ block: 'center', behavior: 'smooth' })

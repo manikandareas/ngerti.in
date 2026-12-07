@@ -54,7 +54,6 @@ export function usePlan(
       if (!next || next.id !== planId) return
       if (teamId && next.teamId !== teamId) return
       setPlan(next)
-
     }
     window.addEventListener(PLAN_UPDATED_EVENT, onPlanUpdated)
 
@@ -64,11 +63,18 @@ export function usePlan(
   useEffect(() => {
     if (!planId) return
     let cancelled = false
-    void api.agentGetPlan(planId, teamId)
-      .then((next) => { if (!cancelled) setPlan(next) })
+    void api
+      .agentGetPlan(planId, teamId)
+      .then((next) => {
+        if (!cancelled) setPlan(next)
+      })
       .catch(() => {})
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [planId, teamId])
 
   return { plan, loading }

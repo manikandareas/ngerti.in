@@ -175,7 +175,12 @@ export function Composer({
           <AgentStatusBanner control={runtimeControl} hero={hero} onSwitchAgent={switchAgent} />
         )}
         <div className="bc-shell">
-          <div className={clsx('bc-card relative composer-surface', hero ? 'px-4 pt-3.5 pb-2.5' : 'px-3.5 pt-3 pb-2')}>
+          <div
+            className={clsx(
+              'bc-card relative composer-surface',
+              hero ? 'px-4 pt-3.5 pb-2.5' : 'px-3.5 pt-3 pb-2',
+            )}
+          >
             {mentions.ui}
             {slash.ui}
             {filePaths.length > 0 && (
@@ -218,56 +223,67 @@ export function Composer({
                 }}
               />
             )}
-            <div className="@container flex items-start gap-1 mt-1 min-w-0 @[320px]:gap-2" data-read-only={readOnly || undefined}>
-              {!readOnly && <ComposerTools>
-                <ComposerAttachmentMenu
-                  open={state.attachmentMenuOpen}
-                  onOpenChange={state.setAttachmentMenuOpen}
+            <div
+              className="@container flex items-start gap-1 mt-1 min-w-0 @[320px]:gap-2"
+              data-read-only={readOnly || undefined}
+            >
+              {!readOnly && (
+                <ComposerTools>
+                  <ComposerAttachmentMenu
+                    open={state.attachmentMenuOpen}
+                    onOpenChange={state.setAttachmentMenuOpen}
+                    readOnly={readOnly}
+                    hero={hero}
+                    localSessionsBySource={state.localSessionsBySource}
+                    localSessionsLoading={state.localSessionsLoading}
+                    localSessionsError={state.localSessionsError}
+                    onOpenSource={actions.ensureLocalSessions}
+                    onAttachSession={actions.attachSession}
+                    onImportSession={onImportSession}
+                    onSelectAttachment={actions.selectAttachment}
+                    onSelectFolderAttachment={actions.selectFolderAttachment}
+                  />
+                  {bypassControl && <BypassControlMenu bypassControl={bypassControl} hero={hero} />}
+                </ComposerTools>
+              )}
+              {!readOnly &&
+                (modelSession ? (
+                  <ModelSelector
+                    control={modelControl}
+                    disabled={readOnly || Boolean(modelSession.lockedHint)}
+                    disabledHint={modelSession.lockedHint}
+                    hero={hero}
+                  />
+                ) : (
+                  newConversationModelControl
+                ))}
+              {(!readOnly || slackThread) && (
+                <ComposerSendControls
+                  runtimeCanCancel={runtimeCanCancel}
+                  canSteer={
+                    runtimeAllows(runtimeState, 'steer') && !runtimeAllows(runtimeState, 'reply')
+                  }
+                  executing={executing}
+                  hero={hero}
                   readOnly={readOnly}
-                  hero={hero}
-                  localSessionsBySource={state.localSessionsBySource}
-                  localSessionsLoading={state.localSessionsLoading}
-                  localSessionsError={state.localSessionsError}
-                  onOpenSource={actions.ensureLocalSessions}
-                  onAttachSession={actions.attachSession}
-                  onImportSession={onImportSession}
-                  onSelectAttachment={actions.selectAttachment}
-                  onSelectFolderAttachment={actions.selectFolderAttachment}
+                  slackThread={slackThread}
+                  hasQueueablePayload={!(isEmpty && filePaths.length === 0)}
+                  sendDisabled={sendDisabled}
+                  sendBlockedReason={agentSendBlock ?? runtimeSendBlock}
+                  onConnectAgent={runtimeControl?.onConnectAgent}
+                  onSubmit={() => actions.submit()}
+                  onQueue={() => actions.submit('queue')}
+                  onStop={onStop}
+                  voice={{ editor: state.ref, teamId: mentionScope?.teamId }}
                 />
-                {bypassControl && <BypassControlMenu bypassControl={bypassControl} hero={hero} />}
-              </ComposerTools>}
-              {!readOnly && (modelSession ? (
-                <ModelSelector
-                  control={modelControl}
-                  disabled={readOnly || Boolean(modelSession.lockedHint)}
-                  disabledHint={modelSession.lockedHint}
-                  hero={hero}
-                />
-              ) : (
-                newConversationModelControl
-              ))}
-              {(!readOnly || slackThread) && <ComposerSendControls
-                runtimeCanCancel={runtimeCanCancel}
-                canSteer={
-                  runtimeAllows(runtimeState, 'steer') && !runtimeAllows(runtimeState, 'reply')
-                }
-                executing={executing}
-                hero={hero}
-                readOnly={readOnly}
-                slackThread={slackThread}
-                hasQueueablePayload={!(isEmpty && filePaths.length === 0)}
-                sendDisabled={sendDisabled}
-                sendBlockedReason={agentSendBlock ?? runtimeSendBlock}
-                onConnectAgent={runtimeControl?.onConnectAgent}
-                onSubmit={() => actions.submit()}
-                onQueue={() => actions.submit('queue')}
-                onStop={onStop}
-                voice={{ editor: state.ref, teamId: mentionScope?.teamId }}
-              />}
+              )}
             </div>
           </div>
-          {(!readOnly || credentialSelector || runtimeControl?.onSelect) && (setupAction || credentialSelector || (runtimeControl && !runtimeControl.offlineAgent)) && (
-            <div className="chat-composer-setup flex min-w-0 flex-wrap items-center gap-1">
+          {(!readOnly || credentialSelector || runtimeControl?.onSelect) &&
+            (setupAction ||
+              credentialSelector ||
+              (runtimeControl && !runtimeControl.offlineAgent)) && (
+              <div className="chat-composer-setup flex min-w-0 flex-wrap items-center gap-1">
                 {runtimeControl && !runtimeControl.offlineAgent && (
                   <RuntimeSelector
                     {...runtimeControl}
@@ -284,8 +300,8 @@ export function Composer({
                 {credentialSelector && (
                   <CredentialSelectorButton {...credentialSelector} hero={hero} personalIdentity />
                 )}
-            </div>
-          )}
+              </div>
+            )}
         </div>
       </div>
     </div>

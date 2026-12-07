@@ -29,7 +29,10 @@ export function ToolPartView({
   const commandTool = isCommandTool(part)
   const hasLiveOutput = Boolean(part.liveOutput?.stdout || part.liveOutput?.stderr)
   // Historical output is available on demand; active output and approvals remain visible.
-  const [open, setOpen] = useRowDisclosure(`tool:${part.toolCallId}:${done ? 'done' : part.state}`, initiallyOpen || part.state === 'approval-requested' || (!done && hasLiveOutput))
+  const [open, setOpen] = useRowDisclosure(
+    `tool:${part.toolCallId}:${done ? 'done' : part.state}`,
+    initiallyOpen || part.state === 'approval-requested' || (!done && hasLiveOutput),
+  )
 
   const [openedFor, setOpenedFor] = useState({
     commandTool,
@@ -89,9 +92,16 @@ export function ToolPartView({
             <ToolElapsedBadge part={part} now={now} />
           </>
         )}
-        {part.state === 'output-error' && <span className="shrink-0 text-tertiary">{t('Error')}</span>}
+        {part.state === 'output-error' && (
+          <span className="shrink-0 text-tertiary">{t('Error')}</span>
+        )}
         {part.authorization?.decision === 'allow' && part.authorization.triggeredBy && (
-          <span className="shrink-0 text-[11px] text-tertiary" title={describeAutoAuthorization(part.authorization.triggeredBy)}>{t('Auto')}</span>
+          <span
+            className="shrink-0 text-[11px] text-tertiary"
+            title={describeAutoAuthorization(part.authorization.triggeredBy)}
+          >
+            {t('Auto')}
+          </span>
         )}
         <ChevronRight
           className={clsx(

@@ -159,16 +159,19 @@ export function BoardFilterMenu({
   return (
     <Menu>
       <MenuTrigger
+        aria-label={active > 0 ? `${t('Filter')} (${String(active)})` : t('Filter')}
+        title={t('Filter')}
         className={clsx(
-          'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12.5px] font-medium outline-none transition-colors data-[popup-open]:bg-state-selected',
+          'relative inline-flex size-7 items-center justify-center rounded-md outline-none transition-colors data-[popup-open]:bg-state-selected',
           active > 0
             ? 'bg-state-selected text-primary'
             : 'text-secondary hover:bg-state-hover hover:text-primary',
         )}
       >
         <Filter className={ICON} />
-        <span>{t('Filter')}</span>
-        {active > 0 && <span className="text-[11.5px] tabular-nums text-tertiary">{active}</span>}
+        {active > 0 && (
+          <span className="absolute right-1 top-1 size-1.5 rounded-full bg-action-primary" aria-hidden />
+        )}
       </MenuTrigger>
       <MenuContent align="end" className="w-60">
         <FilterSubmenu

@@ -263,5 +263,10 @@ export const LEGACY_WORKSPACE_TABS_STORAGE_KEY = 'ngertiin.workspace.tabs.v1'
 // is a new identity, which alone is enough to defeat the memo below.
 export const EMPTY_LIST: never[] = []
 /** Pages that are a surface of their own, with no toolbar above them. */
-export const FULL_BLEED_PAGE_KEYS = new Set(['team.browser', 'team.terminal', 'team.desktop'])
+export const FULL_BLEED_PAGE_KEYS = new Set([
+  'team.browser',
+  'team.terminal',
+  'team.desktop',
+  'team.board',
+])
 export const CLUSTER_NAMESPACE_STORAGE_PREFIX = 'ngertiin.k8s.lastNamespace.'

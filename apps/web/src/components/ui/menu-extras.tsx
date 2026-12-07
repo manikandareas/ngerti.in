@@ -100,24 +100,29 @@ type MenuSubmenuTriggerProps = {
   /** Trailing chevron node; defaults to none so callers control the glyph. */
   chevron?: React.ReactNode
   disabled?: boolean
+  /** Whether hovering the trigger opens the submenu. @default true */
+  openOnHover?: boolean
   title?: string
   className?: string
   /** Optional click handler on the trigger itself (the submenu still opens on
-   *  hover). Call preventDefault to suppress the click-to-open toggle. */
+   *  hover unless `openOnHover` is false). Call preventDefault to suppress the click-to-open toggle. */
   onClick?: (event: React.MouseEvent) => void
+  onMouseEnter?: MenuPrimitive.SubmenuTrigger.Props['onMouseEnter']
 }
 
 export const MenuSubmenuTrigger = React.forwardRef<HTMLDivElement, MenuSubmenuTriggerProps>(
   function MenuSubmenuTrigger(
-    { children, icon, chevron, disabled, title, className, onClick },
+    { children, icon, chevron, disabled, openOnHover, title, className, onClick, onMouseEnter },
     ref,
   ) {
     return (
       <MenuPrimitive.SubmenuTrigger
         ref={ref}
         disabled={disabled}
+        openOnHover={openOnHover}
         title={title}
         onClick={onClick}
+        onMouseEnter={onMouseEnter}
         className={(state) =>
           clsx(
             'flex min-h-8 cursor-default select-none items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] text-main outline-none transition-colors',

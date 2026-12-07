@@ -61,8 +61,11 @@ export async function request<T>(
   method = 'GET',
   body?: unknown,
   timeoutMs = 30_000,
+  signal?: AbortSignal,
 ): Promise<T> {
-  const response = await workspaceFetch(path, method, body, AbortSignal.timeout(timeoutMs))
+  const timeout = AbortSignal.timeout(timeoutMs)
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
+  const response = await workspaceFetch(path, method, body, combined)
 
   if (!response.ok) throw await workspaceError(response)
 

@@ -18,7 +18,7 @@ import { INLINE_LINK } from '../ui/inline-link'
 import { ChatLinkMenuContext, isChatMenuLink } from './chatLinkMenuContext'
 import { standaloneLocalLink } from './localPreviewLink'
 import { MarkdownImage, ReplyImage } from './ReplyImage'
-import { streamdownSetup } from './streamdownSetup'
+import { useStreamdownSetup } from './streamdownSetup'
 
 import type { LinkRenderOptions } from './localPreviewLink'
 import type { ContextMenuItem } from '../ContextMenu'
@@ -246,6 +246,7 @@ export const MessageResponse = memo(
     diagrams = false,
   }: Props) => {
     const dark = useContext(ThemeContext)?.resolved === 'dark'
+    const setup = useStreamdownSetup(diagrams, dark, children)
     const components = useMemo(
       () => createComponents(teamId, onLinkClick, renderLink),
       [teamId, onLinkClick, renderLink],
@@ -268,7 +269,7 @@ export const MessageResponse = memo(
           mode={streaming ? 'streaming' : 'static'}
           isAnimating={streaming}
           lineNumbers={false}
-          {...streamdownSetup(diagrams, dark)}
+          {...setup}
           remarkPlugins={messageRemarkPlugins}
           rehypePlugins={messageRehypePlugins}
           components={components}

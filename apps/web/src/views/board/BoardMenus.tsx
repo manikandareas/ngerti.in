@@ -12,6 +12,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { useState } from 'react'
 
 import {
   Menu,
@@ -23,17 +24,15 @@ import {
 } from '../../components/ui/menu'
 import {
   MenuGroupLabel,
-  MenuRadioGroup,
-  MenuRadioItem,
   MenuSeparator,
   MenuSubmenuTrigger,
 } from '../../components/ui/menu-extras'
 import { t } from '../../i18n'
 
+import { BoardForm, FilterSubmenu } from './BoardForm'
 import { NO_FILTERS } from './types'
 
 import type { BoardBotOption, BoardFilters, BoardProjectOption, BoardSummary } from './types'
-import type { ReactNode } from 'react'
 
 const ICON = 'h-3.5 w-3.5'
 const chevron = <ChevronRight className={ICON} />
@@ -42,7 +41,7 @@ function BoardRow({ board }: { board: BoardSummary }) {
   return (
     <span className="flex min-w-0 items-center justify-between gap-3">
       <span className="truncate">{board.name}</span>
-      <span className="font-mono text-[11px] text-tertiary">{board.key_prefix}</span>
+      <span className="font-mono text-[11px] text-tertiary">#{board.key_prefix}</span>
     </span>
   )
 }
@@ -52,15 +51,23 @@ export function BoardSwitcherMenu({
   activeBoard,
   boards,
   onSelect,
+  busy,
+  projects,
   onCreate,
-  onSettings,
+  onSaveSettings,
 }: {
   activeBoard: BoardSummary
   boards: BoardSummary[]
   onSelect: (boardId: string) => void
-  onCreate: () => void
-  onSettings: () => void
+  busy: boolean
+  projects: BoardProjectOption[]
+  /** `done` closes the menu once the board exists. */
+  onCreate: (payload: Record<string, unknown>, done: () => void) => void
+  onSaveSettings: (payload: Record<string, unknown>, done: () => void) => void
 }) {
+  const [open, setOpen] = useState(false)
+  const close = () => setOpen(false)
+
   const groups = [
     {
       label: t('Team boards'),
@@ -75,7 +82,7 @@ export function BoardSwitcherMenu({
   ].filter((group) => group.items.length > 0)
 
   return (
-    <Menu>
+    <Menu open={open} onOpenChange={setOpen}>
       <MenuTrigger className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-primary outline-none transition-colors hover:bg-state-hover data-[popup-open]:bg-state-selected">
         {activeBoard.visibility === 'private' ? (
           <Lock className={clsx(ICON, 'shrink-0 text-tertiary')} />
@@ -89,7 +96,7 @@ export function BoardSwitcherMenu({
         {groups.map((group, index) => (
           <MenuGroup key={group.label}>
             {index > 0 && <MenuSeparator />}
-            <MenuGroupLabel>{group.label}</MenuGroupLabel>
+            <MenuGroupLabel className="!normal-case !tracking-normal">{group.label}</MenuGroupLabel>
             {group.items.map((board) => (
               <MenuItem
                 key={board.id}
@@ -103,54 +110,35 @@ export function BoardSwitcherMenu({
           </MenuGroup>
         ))}
         <MenuSeparator />
-        <MenuItem icon={<Settings2 className={ICON} />} onClick={onSettings}>
-          {t('Board settings')}
-        </MenuItem>
-        <MenuItem icon={<Plus className={ICON} />} onClick={onCreate}>
-          {t('New board')}
-        </MenuItem>
+        <MenuSubmenu highlightItemOnHover={false}>
+          <MenuSubmenuTrigger icon={<Settings2 className={ICON} />} chevron={chevron}>
+            {t('Board settings')}
+          </MenuSubmenuTrigger>
+          <MenuContent alignOffset={-4} className="w-72">
+            <BoardForm
+              key={activeBoard.id}
+              board={activeBoard}
+              busy={busy}
+              projects={projects}
+              onSubmit={(payload) => onSaveSettings(payload, close)}
+            />
+          </MenuContent>
+        </MenuSubmenu>
+        <MenuSubmenu highlightItemOnHover={false}>
+          <MenuSubmenuTrigger icon={<Plus className={ICON} />} chevron={chevron}>
+            {t('New board')}
+          </MenuSubmenuTrigger>
+          <MenuContent alignOffset={-4} className="w-72">
+            <BoardForm
+              board={null}
+              busy={busy}
+              projects={projects}
+              onSubmit={(payload) => onCreate(payload, close)}
+            />
+          </MenuContent>
+        </MenuSubmenu>
       </MenuContent>
     </Menu>
-  )
-}
-
-function FilterSubmenu({
-  icon,
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  icon: ReactNode
-  label: string
-  value: string
-  options: { value: string; label: string }[]
-  onChange: (value: string) => void
-}) {
-  const current = options.find((option) => option.value === value)
-
-  return (
-    <MenuSubmenu>
-      <MenuSubmenuTrigger icon={icon} chevron={chevron}>
-        <span className="flex items-center justify-between gap-3">
-          <span>{label}</span>
-          {value !== 'all' && (
-            <span className="max-w-[110px] truncate text-[12px] text-tertiary">
-              {current?.label}
-            </span>
-          )}
-        </span>
-      </MenuSubmenuTrigger>
-      <MenuContent alignOffset={-4} className="w-56">
-        <MenuRadioGroup value={value} onValueChange={onChange}>
-          {options.map((option) => (
-            <MenuRadioItem key={option.value} value={option.value}>
-              <span className="block truncate">{option.label}</span>
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </MenuContent>
-    </MenuSubmenu>
   )
 }
 

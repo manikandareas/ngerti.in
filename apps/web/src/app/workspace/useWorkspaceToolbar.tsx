@@ -230,9 +230,11 @@ export function useWorkspaceToolbar(a: Args) {
   // Back must exit the page, not replay keystrokes.
   const setActiveFilter = useCallback(
     (nextFilter: string) => {
-      updateActiveTab((tab) => ({ ...tab, filter: nextFilter }), { history: 'replace' })
+      updateActiveTab((tab) => ({ ...tab, filter: nextFilter }), {
+        history: active === 'team.board' ? 'record' : 'replace',
+      })
     },
-    [updateActiveTab],
+    [active, updateActiveTab],
   )
   const slots = useToolbarSlots()
 

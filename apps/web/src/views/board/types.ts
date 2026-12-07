@@ -1,6 +1,7 @@
 import { t } from '../../i18n'
 
 import type { StatusDotTone } from '../../components/ui/status-dot'
+import type { AgentProvider } from '../../types/runtime'
 
 export type BoardVisibility = 'team' | 'private'
 export type ColumnCategory = 'backlog' | 'unstarted' | 'started' | 'review' | 'done' | 'canceled'
@@ -106,6 +107,9 @@ export type BoardBotOption = {
   id: string
   name: string
   runtime_label: string | null
+  avatar?: string | null
+  avatar_background?: string | null
+  provider?: AgentProvider
 }
 
 export type BoardProjectOption = {
@@ -243,3 +247,54 @@ export function previewColumns(columns: BoardColumnItem[], preview: DragPreview 
 
 export type BoardFilters = { project: string; bot: string; exec: string }
 export const NO_FILTERS: BoardFilters = { project: 'all', bot: 'all', exec: 'all' }
+
+// A mention left unanswered this long is no longer shown as in progress.
+export const REPLY_WINDOW_MS = 10 * 60_000
+
+/**
+ * Cross-browser auto-size helper for textareas (WKWebView on macOS 14/15 does
+ * not support CSS `field-sizing: content`).
+ */
+export function autoSizeTextarea(el: HTMLTextAreaElement | null) {
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight}px`
+}
+
+/**
+ * Bots @mentioned in a recent comment that have not commented since: the
+ * server wakes them in the background, so their reply is the only signal.
+ */
+export function awaitingBots(comments: BoardCommentItem[], now = Date.now()) {
+  const waiting = new Map<string, BoardCommentMention>()
+
+  for (const entry of comments) {
+    if (entry.kind !== 'comment') continue
+    if (entry.author_type === 'bot') waiting.delete(entry.author_id)
+    else if (now - Date.parse(entry.created_at) < REPLY_WINDOW_MS)
+      for (const m of entry.mentions) if (m.type === 'bot') waiting.set(m.id, m)
+  }
+
+  return [...waiting.values()]
+}
+
+/** Milliseconds until the earliest active awaiting-bot window expires, or null if none. */
+export function nextAwaitingExpiryMs(comments: BoardCommentItem[], now = Date.now()): number | null {
+  const active = new Map<string, number>()
+
+  for (const entry of comments) {
+    if (entry.kind !== 'comment') continue
+    if (entry.author_type === 'bot') active.delete(entry.author_id)
+    else {
+      const expiresAt = Date.parse(entry.created_at) + REPLY_WINDOW_MS
+
+      if (expiresAt > now) {
+        for (const m of entry.mentions) if (m.type === 'bot') active.set(m.id, expiresAt)
+      }
+    }
+  }
+  if (!active.size) return null
+  const earliest = Math.min(...active.values())
+
+  return Math.max(0, earliest - now)
+}

@@ -3,6 +3,10 @@ import { intersectTriggerCredentialAccess } from '../trigger-credential-access'
 import { credentialSource } from '../db/credential-source'
 import { ObjectId } from 'mongodb'
 
+import {
+  listVisibleProviderConnections,
+  requireProviderAccess,
+} from '@/lib/agent/providers'
 import { isValidCronExpression } from '@/lib/cron'
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
@@ -120,6 +124,20 @@ export async function createTrigger(
   if (input.enabled !== false) await assertTriggerCreationQuota(ctx)
 
   const now = new Date()
+  let providerConnectionId = input.providerConnectionId?.trim() || undefined
+
+  if (providerConnectionId && ctx.teamId) {
+    await requireProviderAccess(ctx.userId, ctx.teamId, providerConnectionId, 'use')
+  } else if (!providerConnectionId && ctx.teamId) {
+    // Default new Routines to an active authorized Org Provider Connection when available.
+    const visible = await listVisibleProviderConnections(ctx.userId, ctx.teamId).catch(() => [])
+    const defaultOrg = visible.find(
+      ({ connection }) => connection.scope === 'org' && connection.status === 'ready',
+    )
+
+    if (defaultOrg) providerConnectionId = defaultOrg.connection.connectionId
+  }
+
   const webhookSecret = input.triggerType === 'webhook' ? generateWebhookSecret() : undefined
   let credentials = await resolveTriggerCredentialSelection(ctx)
   if (ctx.sessionId && ctx.sessionId !== target.sessionId) {
@@ -157,6 +175,7 @@ export async function createTrigger(
     ...(webhookSecret ? { webhookSecret } : {}),
     targetSessionId: input.targetSessionId,
     ...(groupRoutineExecutor ? { groupRoutineExecutor } : {}),
+    ...(providerConnectionId ? { providerConnectionId } : {}),
     messageTemplate,
     enabled: input.enabled ?? true,
     ...(ctx.source !== 'user' ? { source: ctx.source } : {}),

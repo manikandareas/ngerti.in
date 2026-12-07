@@ -64,6 +64,24 @@ export const auditQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 })
 
+export const loginCodeSchema = z
+  .object({
+    attemptId: z.string().uuid(),
+    code: z
+      .string()
+      .trim()
+      .min(1)
+      .max(4096)
+      .regex(/^[^\r\n]+$/u),
+  })
+  .strict()
+
+export const loginCancelSchema = z
+  .object({
+    attemptId: z.string().uuid(),
+  })
+  .strict()
+
 export type CreateProviderInput = z.infer<typeof createProviderSchema>
 export type UpdateProviderInput = z.infer<typeof updateProviderSchema>
 export type AccessInput = z.infer<typeof accessSchema>

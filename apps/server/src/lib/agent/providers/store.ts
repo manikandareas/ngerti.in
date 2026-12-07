@@ -9,6 +9,7 @@ import type {
   ProviderConnectionAccess,
   ProviderConnectionLimits,
   ProviderKind,
+  ProviderRateLimitState,
   ProviderScope,
   ProviderSlotRef,
   ProviderStatus,
@@ -114,6 +115,7 @@ export type UpdateProviderConnectionPatch = {
   encryptedSecret?: EncryptedEnvelope
   baseUrl?: string | null
   slotRef?: ProviderSlotRef | null
+  rateLimit?: ProviderRateLimitState | null
 }
 
 export async function updateProviderConnection(
@@ -133,6 +135,8 @@ export async function updateProviderConnection(
   else if (patch.baseUrl !== undefined) $set.baseUrl = patch.baseUrl
   if (patch.slotRef === null) $unset.slotRef = ''
   else if (patch.slotRef !== undefined) $set.slotRef = patch.slotRef
+  if (patch.rateLimit === null) $unset.rateLimit = ''
+  else if (patch.rateLimit !== undefined) $set.rateLimit = patch.rateLimit
 
   return agentProviderConnections().findOneAndUpdate(
     { teamId, connectionId, archivedAt: null },

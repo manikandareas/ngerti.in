@@ -12,6 +12,30 @@ export {
   recordProviderAuditEvent,
   setupProviderAuditIndexes,
 } from './audit'
+export { mintLlmProxyToken, verifyLlmProxyToken } from './llm-proxy-token'
+export {
+  agentProviderUsage,
+  defaultProviderUsageStore,
+  enforceProviderProxyLimits,
+  extractUpstreamTokenUsage,
+  setupProviderUsageIndexes,
+} from './llm-proxy-usage'
+export {
+  cancelProviderConnectionLogin,
+  defaultProviderLoginDeps,
+  getProviderConnectionLogin,
+  startProviderConnectionLogin,
+  submitProviderConnectionLoginCode,
+  toProviderLoginStatusView,
+} from './provider-login'
+export {
+  DEFAULT_MAX_CONCURRENT_SLOT_TURNS,
+  acquireProviderSlotTurn,
+  clearProviderSlotRateLimit,
+  getProviderSlotRuntimeState,
+  markProviderSlotRateLimited,
+  resetProviderSlotStateForTest,
+} from './slot-concurrency'
 export {
   agentProviderConnections,
   findProviderConnection,
@@ -22,6 +46,7 @@ export {
   updateProviderConnection,
   updateProviderConnectionAccess,
 } from './store'
+export { prepareProviderTurnDispatch } from './turn-dispatch'
 export {
   PROVIDER_BACKINGS,
   PROVIDER_BILLING_MODES,
@@ -35,6 +60,17 @@ export {
 
 export type { ProviderAccessDeps, ProviderAccessNeeded } from './access'
 export type { ProviderAuditAction, ProviderAuditEntry } from './audit'
+export type { LlmProxyTokenClaims } from './llm-proxy-token'
+export type { ProviderProxyUsageRecord, ProviderUsageStore } from './llm-proxy-usage'
+export type { PreparedProviderTurn } from './turn-dispatch'
+export type {
+  ProviderLoginCompletion,
+  ProviderLoginDeps,
+  ProviderLoginDoc,
+  ProviderLoginDriver,
+  ProviderLoginState,
+  ProviderLoginStatusView,
+} from './provider-login'
 export type { CreateProviderConnectionRecord, UpdateProviderConnectionPatch } from './store'
 export type {
   ProviderBacking,
@@ -44,7 +80,9 @@ export type {
   ProviderConnectionLimits,
   ProviderConnectionView,
   ProviderKind,
+  ProviderRateLimitState,
   ProviderScope,
   ProviderSlotRef,
+  ProviderSlotRuntimeState,
   ProviderStatus,
 } from './types'

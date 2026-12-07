@@ -19,7 +19,11 @@ import { setupMemoryAttributionIndexes } from '@/lib/agent/memory-slots/attribut
 import { setupMemoryIngestEventIndexes } from '@/lib/agent/memory-slots/ingest-events'
 import { setupPreviewMemoryActivityIndexes } from '@/lib/agent/memory-slots/preview-activity-store'
 import { setupPlanIndexes } from '@/lib/agent/plans'
-import { setupProviderAuditIndexes, setupProviderConnectionIndexes } from '@/lib/agent/providers'
+import {
+  setupProviderAuditIndexes,
+  setupProviderConnectionIndexes,
+  setupProviderUsageIndexes,
+} from '@/lib/agent/providers'
 import { setupSkillMetadataIndexes } from '@/lib/agent/skill-store/metadata'
 import { setupTokenUsageIndexes } from '@/lib/agent/token-usage'
 import { setupTriggerIndexes } from '@/lib/agent/trigger-db'
@@ -139,6 +143,7 @@ export async function setupIndexes(): Promise<void> {
     ['agent-device-runtime-sessions', setupLocalRuntimeActivityIndexes],
     ['agent-provider-connections', setupProviderConnectionIndexes],
     ['agent-provider-audit', setupProviderAuditIndexes],
+    ['agent-provider-usage', setupProviderUsageIndexes],
     ['agent-instructions', setupAgentInstructionIndexes],
     // Idempotent backfill, not an index; remove once every deployment ran it.
     ['conversation-watchers', backfillConversationWatchers],

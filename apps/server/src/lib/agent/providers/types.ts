@@ -56,6 +56,19 @@ export type ProviderSlotRef = {
   lastVerifiedAt?: Date
 }
 
+export type ProviderRateLimitState = {
+  resetsAt: Date
+  reason?: string
+  recordedAt: Date
+}
+
+export type ProviderSlotRuntimeState = {
+  activeTurns: number
+  maxConcurrentTurns: number
+  rateLimitedUntil?: string
+  rateLimitReason?: string
+}
+
 export type ProviderConnection = {
   _id?: ObjectId
   /** Stable opaque UUID for this provider connection. */
@@ -77,6 +90,8 @@ export type ProviderConnection = {
   baseUrl?: string
   /** Subscription slot metadata on VPS host. */
   slotRef?: ProviderSlotRef
+  /** Live rate-limit window reported by the provider; never triggers silent fallback. */
+  rateLimit?: ProviderRateLimitState
   archivedAt?: Date | null
   createdAt: Date
   updatedAt: Date
@@ -104,6 +119,7 @@ export type ProviderConnectionView = {
     planLabel?: string
     lastVerifiedAt?: string
   }
+  runtime?: ProviderSlotRuntimeState
   createdAt: string
   updatedAt: string
 }
@@ -129,7 +145,17 @@ export function defaultStatusFor(
 export function toProviderConnectionView(
   connection: ProviderConnection,
   canManage: boolean,
+  runtime?: ProviderSlotRuntimeState,
 ): ProviderConnectionView {
+  const effectiveStatus: ProviderStatus =
+    runtime?.rateLimitedUntil && connection.status === 'ready'
+      ? 'rate_limited'
+      : connection.status === 'rate_limited' &&
+          connection.rateLimit &&
+          connection.rateLimit.resetsAt.getTime() <= Date.now()
+        ? 'ready'
+        : connection.status
+
   return {
     connectionId: connection.connectionId,
     teamId: connection.teamId,
@@ -139,7 +165,7 @@ export function toProviderConnectionView(
     billingMode: connection.billingMode,
     backing: connection.backing,
     label: connection.label,
-    status: connection.status,
+    status: effectiveStatus,
     hasSecret: Boolean(connection.encryptedSecret),
     canManage,
     ...(connection.scope === 'org' && canManage && connection.access
@@ -162,6 +188,7 @@ export function toProviderConnectionView(
           },
         }
       : {}),
+    ...(runtime ? { runtime } : {}),
     createdAt: connection.createdAt.toISOString(),
     updatedAt: connection.updatedAt.toISOString(),
   }

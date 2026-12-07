@@ -5,7 +5,7 @@ import {
   resolveShutdownBudget,
 } from '@/lib/shutdown-budget'
 
-import { boundedInt, optional, optionalList } from './env'
+import { bool, boundedInt, optional, optionalList } from './env'
 
 function relayTokenSecret(): string | undefined {
   const secret = optional('NGERTIIN_RELAY_TOKEN_SECRET')?.trim()
@@ -120,6 +120,13 @@ export function platformConfig() {
       // revocable. Unset = nothing is collected or sent.
       key: optional('NGERTIIN_TELEMETRY_URL') ? optional('NGERTIIN_TELEMETRY_KEY') : undefined,
       url: optional('NGERTIIN_TELEMETRY_URL') ?? '',
+    },
+    orgRuntime: {
+      // Optional internal URL for the always-on Org VPS Runtime (`--profile org-runtime`).
+      // When set, `/health/ready` probes it and reports `{ orgRuntime: { status } }`.
+      url: optional('NGERTIIN_ORG_RUNTIME_URL')?.trim().replace(/\/$/u, '') || undefined,
+      // When true, an unreachable Org VPS Runtime flips `/health/ready` to 503.
+      required: bool('NGERTIIN_ORG_RUNTIME_REQUIRED', false),
     },
   }
 }

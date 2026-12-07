@@ -2,7 +2,10 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 
 import { requireDeviceAccess } from '@/lib/agent/devices/box-access'
-import { parseLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
+import {
+  isUserSandboxRuntimeId,
+  parseLocalRuntimeId,
+} from '@/lib/agent/devices/local-runtime/address'
 import { AppError } from '@/lib/errors'
 import { parseObjectId } from '@/lib/objectid'
 import { zv } from '@/lib/validate'
@@ -45,6 +48,16 @@ runtimeFallbackRoutes.put('/:runtimeId', zv('json', putSchema), async (c) => {
 
   if (fallbackRuntimeId === runtimeId)
     throw new AppError(400, 'invalid_request', 'An agent cannot be its own fallback.')
+  if (
+    fallbackRuntimeId &&
+    isUserSandboxRuntimeId(runtimeId) !== isUserSandboxRuntimeId(fallbackRuntimeId)
+  ) {
+    throw new AppError(
+      400,
+      'cross_scope_fallback_forbidden',
+      'Cannot configure fallback between a Personal VPS Sandbox and an Org or shared runtime.',
+    )
+  }
   await requireManage(c, runtimeId)
   if (fallbackRuntimeId)
     await teamRuntimeFallbacks().updateOne(

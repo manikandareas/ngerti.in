@@ -21,6 +21,10 @@ export {
   setupProviderUsageIndexes,
 } from './llm-proxy-usage'
 export {
+  defaultMemberOffboardDeps,
+  offboardMemberProvidersAndSandbox,
+} from './offboarding'
+export {
   cancelProviderConnectionLogin,
   defaultProviderLoginDeps,
   getProviderConnectionLogin,
@@ -63,6 +67,11 @@ export type { ProviderAuditAction, ProviderAuditEntry } from './audit'
 export type { LlmProxyTokenClaims } from './llm-proxy-token'
 export type { ProviderProxyUsageRecord, ProviderUsageStore } from './llm-proxy-usage'
 export type { PreparedProviderTurn } from './turn-dispatch'
+export type {
+  MemberOffboardDeps,
+  MemberOffboardSummary,
+  MemberOffboardTrigger,
+} from './offboarding'
 export type {
   ProviderLoginCompletion,
   ProviderLoginDeps,

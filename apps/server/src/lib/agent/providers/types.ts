@@ -136,7 +136,10 @@ export function defaultBackingFor(
 export function defaultStatusFor(
   billingMode: ProviderBillingMode,
   hasSecret: boolean,
+  backing?: ProviderBacking,
 ): ProviderStatus {
+  // Zero-trust local_device providers manage credentials exclusively on the owner's Mac.
+  if (backing === 'local_device') return 'ready'
   if (billingMode === 'api_key') return hasSecret ? 'ready' : 'sign_in_required'
 
   return 'sign_in_required'

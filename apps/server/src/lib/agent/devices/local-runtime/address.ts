@@ -60,16 +60,23 @@ export function opaqueComputerId(ref: LocalRuntimeRef): string {
   return deterministicOpaqueUuid('ngertiin.computer', `${ref.userId}:${ref.deviceId}`)
 }
 
-/** Stable opaque UUID for a runtime target (local agent, external runtime, or development runtime). */
+/** Stable opaque UUID for a runtime target (local agent, user sandbox, external, or development runtime). */
 export function opaqueRuntimeId(
   ref:
     | { kind: 'local'; userId: string; deviceId: string; provider: string; instanceId?: string }
+    | { kind: 'vps_user_sandbox'; teamId: string; ownerId: string; provider: string }
     | { kind: 'external' | 'development' | 'managed'; teamId?: string; id: string; provider: string },
 ): string {
   if (ref.kind === 'local') {
     const key = [ref.userId, ref.deviceId, ref.provider, ref.instanceId ?? 'default'].join(':')
 
     return deterministicOpaqueUuid('ngertiin.runtime.local', key)
+  }
+  if (ref.kind === 'vps_user_sandbox') {
+    return deterministicOpaqueUuid(
+      'ngertiin.runtime.vps_user_sandbox',
+      `${ref.teamId}:${ref.ownerId}:${ref.provider}`,
+    )
   }
 
   return isOpaqueUuid(ref.id)
@@ -78,6 +85,43 @@ export function opaqueRuntimeId(
         `ngertiin.runtime.${ref.kind}`,
         `${ref.teamId ?? ''}:${ref.provider}:${ref.id}`,
       )
+}
+
+const USER_SANDBOX_RUNTIME_PREFIX = 'sandbox_'
+
+export type UserSandboxRuntimeRef = {
+  teamId: string
+  userId: string
+  provider: LocalAgentProvider
+}
+
+/** Canonical runtime catalog ID for a user's isolated VPS sandbox + provider. */
+export function userSandboxRuntimeId(
+  teamId: string,
+  userId: string,
+  provider: string,
+): string {
+  return `${USER_SANDBOX_RUNTIME_PREFIX}${teamId}_${userId}_${provider}`
+}
+
+export function parseUserSandboxRuntimeId(runtimeId: string): UserSandboxRuntimeRef | undefined {
+  if (!runtimeId.startsWith(USER_SANDBOX_RUNTIME_PREFIX)) return undefined
+  const [teamId, userId, rawProvider, ...rest] = runtimeId
+    .slice(USER_SANDBOX_RUNTIME_PREFIX.length)
+    .split('_')
+
+  if (rest.length || !teamId || !userId || !SEGMENT.test(teamId) || !SEGMENT.test(userId)) {
+    return undefined
+  }
+  const provider = localProvider(rawProvider)
+
+  if (!provider) return undefined
+
+  return { teamId, userId, provider }
+}
+
+export function isUserSandboxRuntimeId(runtimeId: string | undefined): boolean {
+  return runtimeId !== undefined && parseUserSandboxRuntimeId(runtimeId) !== undefined
 }
 
 /**

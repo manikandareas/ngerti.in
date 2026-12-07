@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 
 import { initializeSessionBypass } from '@/lib/agent/auto-mode/store'
 import { agentConversations } from '@/lib/agent/db'
+import { userSandboxRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import {
   beginProjectPreparation,
   projectPreparationIsPending,
 } from '@/lib/agent/projects/preparation'
+import { requireProviderAccess } from '@/lib/agent/providers'
 import { startTraceSpan } from '@/lib/agent/tracing'
 import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/agent-chat-runtime'
 import { conversationExecutionState } from '@/lib/claude-code-preview/session-execution-state'
@@ -234,6 +236,30 @@ agent.post('/chat', async (c) => {
       },
     )
   }
+  const boundProviderConnectionId =
+    body.providerConnectionId?.trim() || conversationForResume?.providerConnectionId || undefined
+  let requestedRuntimeId = body.runtimeId
+
+  if (boundProviderConnectionId && teamId && !readOnlyResume) {
+    const { connection } = await requireProviderAccess(
+      userId,
+      teamId,
+      boundProviderConnectionId,
+      'use',
+    )
+
+    if (
+      !requestedRuntimeId &&
+      !conversationForResume?.runtimeId &&
+      connection.backing === 'vps_user_sandbox' &&
+      (connection.provider === 'codex' ||
+        connection.provider === 'claude-code' ||
+        connection.provider === 'opencode' ||
+        connection.provider === 'pi')
+    ) {
+      requestedRuntimeId = userSandboxRuntimeId(teamId, userId, connection.provider)
+    }
+  }
   // Someone was asked to sign this agent in: the send waits for them.
   const chatRuntime =
     (await queueForSignIn(resumeParams)) ??
@@ -241,7 +267,7 @@ agent.post('/chat', async (c) => {
       userId,
       sessionId: id,
       ...(body.agentRuntime ? { runtime: body.agentRuntime } : {}),
-      ...(body.runtimeId ? { runtimeId: body.runtimeId } : {}),
+      ...(requestedRuntimeId ? { runtimeId: requestedRuntimeId } : {}),
     }).catch((error: unknown) => queueForWaitingRuntime(error, resumeParams)))
 
   if (isQueued(chatRuntime)) return queuedChatReply(body, queuedReply(streamId, chatRuntime))
@@ -416,6 +442,7 @@ agent.post('/chat', async (c) => {
       queued: queuedItem,
       direct: true,
       storedTurn,
+      ...(boundProviderConnectionId ? { providerConnectionId: boundProviderConnectionId } : {}),
     })
 
     return streamAgentRunResponse(run, body.resumeFrom)

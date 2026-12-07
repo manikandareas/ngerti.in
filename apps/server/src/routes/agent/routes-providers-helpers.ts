@@ -107,6 +107,42 @@ export function assertCreateProviderAllowed(
       'Personal provider connections cannot be shared with other members',
     )
   }
+  if (input.backing) {
+    if (input.scope === 'personal' && input.backing === 'vps_org_slot') {
+      throw new AppError(
+        400,
+        'invalid_provider_backing',
+        'Personal provider connections cannot use the shared Org VPS slot; choose vps_user_sandbox, control_plane_proxy, or local_device',
+      )
+    }
+    if (
+      input.scope === 'org' &&
+      (input.backing === 'vps_user_sandbox' || input.backing === 'local_device')
+    ) {
+      throw new AppError(
+        400,
+        'invalid_provider_backing',
+        'Organization provider connections cannot use a personal sandbox or local device backing',
+      )
+    }
+    if (input.billingMode === 'subscription' && input.backing === 'control_plane_proxy') {
+      throw new AppError(
+        400,
+        'invalid_provider_backing',
+        'Subscription connections cannot use control_plane_proxy backing',
+      )
+    }
+    if (
+      input.billingMode === 'api_key' &&
+      (input.backing === 'vps_org_slot' || input.backing === 'vps_user_sandbox')
+    ) {
+      throw new AppError(
+        400,
+        'invalid_provider_backing',
+        'API-key connections must use control_plane_proxy or local_device backing so raw keys never live in VPS slots',
+      )
+    }
+  }
 }
 
 export function sanitizeProviderAccess(

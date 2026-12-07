@@ -1,3 +1,10 @@
+import {
+  isLocalRuntimeId,
+  parseUserSandboxRuntimeId,
+} from '@/lib/agent/devices/local-runtime/address'
+import { touchUserSandboxActivity } from '@/lib/agent/sandboxes'
+import { AppError } from '@/lib/errors'
+
 import { defaultProviderAccessDeps, requireProviderAccess } from './access'
 import { mintLlmProxyToken } from './llm-proxy-token'
 import { acquireProviderSlotTurn } from './slot-concurrency'
@@ -13,13 +20,51 @@ export type PreparedProviderTurn = {
   release: () => void
 }
 
+function assertProviderTargetIsolation(
+  connection: ProviderConnection,
+  actorId: string,
+  teamId: string,
+  targetRuntimeId: string | undefined,
+): void {
+  if (connection.scope === 'personal' && actorId !== connection.ownerId) {
+    throw new AppError(
+      403,
+      'provider_access_denied',
+      'Personal provider connections can only be used by their owner',
+    )
+  }
+  if (!targetRuntimeId) return
+  const sandboxTarget = parseUserSandboxRuntimeId(targetRuntimeId)
+  const localTarget = isLocalRuntimeId(targetRuntimeId)
+
+  if (connection.backing === 'vps_user_sandbox') {
+    if (!sandboxTarget || sandboxTarget.userId !== connection.ownerId || sandboxTarget.teamId !== teamId) {
+      throw new AppError(
+        403,
+        'provider_sandbox_isolation_required',
+        'Personal VPS subscription connections must run inside your own isolated VPS sandbox and never on the shared Org VPS Runtime.',
+      )
+    }
+  }
+  if (connection.backing === 'local_device' && !localTarget) {
+    throw new AppError(
+      403,
+      'provider_local_device_required',
+      'Zero-trust local providers must run on your local Mac (Full Local Runtime) and are never routed through the VPS.',
+    )
+  }
+}
+
 /**
  * Admits a turn against a bound ProviderConnection:
  * - Rechecks org membership and active ProviderGrant via `requireProviderAccess`
  *   (revoked connections immediately fail with `provider_access_revoked`).
- * - Enforces concurrency and rate-limit guards without silent fallback.
+ * - Enforces strict owner/backing isolation (personal subscription slots never
+ *   execute on the shared Org VPS Runtime; zero-trust local providers never route to VPS).
+ * - Enforces concurrency and rate-limit guards without silent fallback between
+ *   Personal and Org providers.
  * - For Subscription connections, supplies `NGERTIIN_PROVIDER_CONNECTION_ID` so
- *   the VPS runtime isolates the adapter to `/var/lib/ngertiin/providers/<id>/home`.
+ *   the VPS runtime isolates the adapter to `<providersDir>/<id>/home`.
  * - For API-Key connections, mints a short-lived per-run JWT and points the
  *   adapter at `/internal/llm-proxy/:provider` — raw API keys never enter runtime env.
  */
@@ -29,8 +74,10 @@ export async function prepareProviderTurnDispatch(args: {
   connectionId: string
   runId: string
   backendBaseUrl: string
+  targetRuntimeId?: string
   accessDeps?: ProviderAccessDeps
   maxConcurrentTurns?: number
+  touchSandbox?: (teamId: string, userId: string) => Promise<void>
 }): Promise<PreparedProviderTurn> {
   const { connection } = await requireProviderAccess(
     args.actorId,
@@ -40,10 +87,18 @@ export async function prepareProviderTurnDispatch(args: {
     args.accessDeps ?? defaultProviderAccessDeps,
   )
 
+  assertProviderTargetIsolation(connection, args.actorId, args.teamId, args.targetRuntimeId)
+
   const lease = acquireProviderSlotTurn(connection, {
     runId: args.runId,
     ...(args.maxConcurrentTurns ? { maxConcurrentTurns: args.maxConcurrentTurns } : {}),
   })
+
+  if (connection.backing === 'vps_user_sandbox') {
+    const touch = args.touchSandbox ?? touchUserSandboxActivity
+
+    void touch(args.teamId, connection.ownerId).catch(() => undefined)
+  }
 
   try {
     if (connection.billingMode === 'api_key') {
@@ -60,6 +115,7 @@ export async function prepareProviderTurnDispatch(args: {
         connection,
         adapterEnv: {
           NGERTIIN_PROVIDER_CONNECTION_ID: connection.connectionId,
+          NGERTIIN_PROVIDER_SCOPE: connection.scope,
           NGERTIIN_LLM_PROXY_URL: `${base}/internal/llm-proxy/${connection.provider}`,
           NGERTIIN_LLM_PROXY_TOKEN: proxyToken,
         },
@@ -71,6 +127,7 @@ export async function prepareProviderTurnDispatch(args: {
       connection,
       adapterEnv: {
         NGERTIIN_PROVIDER_CONNECTION_ID: connection.connectionId,
+        NGERTIIN_PROVIDER_SCOPE: connection.scope,
       },
       release: lease.release,
     }

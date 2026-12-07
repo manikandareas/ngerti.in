@@ -31,7 +31,7 @@ export async function handleCreateProvider(
   const encryptedSecret =
     input.billingMode === 'api_key' && input.apiKey ? deps.encryptSecret(input.apiKey) : undefined
   const backing = input.backing ?? defaultBackingFor(input.scope, input.billingMode)
-  const status = defaultStatusFor(input.billingMode, Boolean(encryptedSecret))
+  const status = defaultStatusFor(input.billingMode, Boolean(encryptedSecret), backing)
   let access: { everyone: boolean; userIds: string[]; managerIds: string[] } | undefined
 
   if (input.scope === 'org') {

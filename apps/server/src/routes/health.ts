@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 
 import { config } from '@/config'
+import { isUserSandboxConfigured, probeUserSandboxOrchestrator } from '@/lib/agent/sandboxes'
 import { db } from '@/lib/db'
 import { isShuttingDown } from '@/lib/lifecycle'
 import { pingRedis, redisClientEnded, redisEnabled } from '@/lib/redis'
@@ -85,17 +86,24 @@ health.get('/ready', async (c) => {
   }
 
   const orgRuntimeUrl = config.orgRuntime.url
+  const userSandboxEnabled = isUserSandboxConfigured()
+  const extras: Record<string, unknown> = {}
 
   if (orgRuntimeUrl) {
     const ready = await orgRuntimeProbe(orgRuntimeUrl)
     const orgRuntime = { status: ready ? 'ready' : 'unavailable' } as const
 
+    extras.orgRuntime = orgRuntime
     if (!ready && config.orgRuntime.required) {
-      return c.json({ status: 'org_runtime_unavailable', orgRuntime }, 503)
+      return c.json({ status: 'org_runtime_unavailable', ...extras }, 503)
     }
-
-    return c.json({ status: 'ok', orgRuntime })
   }
 
-  return c.json({ status: 'ok' })
+  if (userSandboxEnabled) {
+    const ready = await probeUserSandboxOrchestrator().catch(() => false)
+
+    extras.userSandbox = { status: ready ? 'ready' : 'unavailable' }
+  }
+
+  return c.json({ status: 'ok', ...extras })
 })

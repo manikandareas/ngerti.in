@@ -1,12 +1,41 @@
 import { z } from 'zod'
 
-import { changeBoardCard, createBoardCard, listBoard } from '@/lib/agent/workspace-board'
+import {
+  addBoardComment,
+  changeBoardCard,
+  createBoard,
+  createBoardCard,
+  createBoardColumn,
+  deleteBoardCard,
+  deleteBoardColumn,
+  getBoardCardDetail,
+  getBoardDetail,
+  listBoardComments,
+  listBoards,
+  moveBoardCard,
+  reorderBoardColumns,
+  updateBoard,
+  updateBoardCard,
+  updateBoardColumn,
+} from '@/lib/agent/workspace-board'
 import {
   boardCardId,
+  boardColumnIdSchema,
   boardCommand,
+  boardIdSchema,
   boardResume,
+  deleteBoardColumnSchema,
+  moveBoardCardSchema,
   newBoardCard,
+  newBoardColumnSchema,
+  newBoardCommentSchema,
+  newBoardSchema,
+  reorderBoardColumnsSchema,
+  updateBoardCardSchema,
+  updateBoardColumnSchema,
+  updateBoardSchema,
 } from '@/lib/agent/workspace-board-contracts'
+import { dispatchBoardCommentMentions } from '@/lib/agent/workspace-board-scheduler'
 import { AppError } from '@/lib/errors'
 import { tokenTeamScope } from '@/lib/identity/token-team-scope'
 import { zv } from '@/lib/validate'
@@ -25,39 +54,188 @@ async function boardScope(c: Context<{ Variables: AuthVariables }>) {
   return { teamId, ownerId: c.get('userId') }
 }
 
-const cardParams = z.object({ cardId: boardCardId })
+const boardParams = z.object({ boardId: boardIdSchema })
+const columnParams = z.object({ boardId: boardIdSchema, columnId: boardColumnIdSchema })
+const cardParams = z.object({ boardId: boardIdSchema, cardId: boardCardId })
 
-agent.get('/board', async (c) => c.json(await listBoard(await boardScope(c))))
-agent.post('/board', zv('json', newBoardCard), async (c) =>
-  c.json(await createBoardCard(await boardScope(c), c.req.valid('json')), 201),
+// ---- Multi-Board Endpoints ----
+agent.get('/boards', async (c) => c.json(await listBoards(await boardScope(c))))
+agent.post('/boards', zv('json', newBoardSchema), async (c) =>
+  c.json(await createBoard(await boardScope(c), c.req.valid('json')), 201),
 )
+agent.get('/boards/:boardId', zv('param', boardParams), async (c) =>
+  c.json(await getBoardDetail(await boardScope(c), c.req.valid('param').boardId)),
+)
+agent.patch('/boards/:boardId', zv('param', boardParams), zv('json', updateBoardSchema), async (c) =>
+  c.json(
+    await updateBoard(await boardScope(c), c.req.valid('param').boardId, c.req.valid('json')),
+  ),
+)
+
+// ---- Dynamic Columns ----
+agent.post(
+  '/boards/:boardId/columns',
+  zv('param', boardParams),
+  zv('json', newBoardColumnSchema),
+  async (c) =>
+    c.json(
+      await createBoardColumn(
+        await boardScope(c),
+        c.req.valid('param').boardId,
+        c.req.valid('json'),
+      ),
+      201,
+    ),
+)
+agent.post(
+  '/boards/:boardId/columns/reorder',
+  zv('param', boardParams),
+  zv('json', reorderBoardColumnsSchema),
+  async (c) =>
+    c.json({
+      columns: await reorderBoardColumns(
+        await boardScope(c),
+        c.req.valid('param').boardId,
+        c.req.valid('json').column_ids,
+      ),
+    }),
+)
+agent.patch(
+  '/boards/:boardId/columns/:columnId',
+  zv('param', columnParams),
+  zv('json', updateBoardColumnSchema),
+  async (c) => {
+    const { boardId, columnId } = c.req.valid('param')
+    return c.json(
+      await updateBoardColumn(await boardScope(c), boardId, columnId, c.req.valid('json')),
+    )
+  },
+)
+agent.delete(
+  '/boards/:boardId/columns/:columnId',
+  zv('param', columnParams),
+  zv('json', deleteBoardColumnSchema),
+  async (c) => {
+    const { boardId, columnId } = c.req.valid('param')
+    return c.json(
+      await deleteBoardColumn(
+        await boardScope(c),
+        boardId,
+        columnId,
+        c.req.valid('json').target_column_id,
+      ),
+    )
+  },
+)
+
+// ---- Cards (Tickets) ----
+agent.post(
+  '/boards/:boardId/cards',
+  zv('param', boardParams),
+  zv('json', newBoardCard),
+  async (c) =>
+    c.json(
+      await createBoardCard(
+        await boardScope(c),
+        c.req.valid('param').boardId,
+        c.req.valid('json'),
+      ),
+      201,
+    ),
+)
+agent.get('/boards/:boardId/cards/:cardId', zv('param', cardParams), async (c) => {
+  const { boardId, cardId } = c.req.valid('param')
+  return c.json(await getBoardCardDetail(await boardScope(c), boardId, cardId))
+})
+agent.patch(
+  '/boards/:boardId/cards/:cardId',
+  zv('param', cardParams),
+  zv('json', updateBoardCardSchema),
+  async (c) => {
+    const { boardId, cardId } = c.req.valid('param')
+    return c.json(
+      await updateBoardCard(await boardScope(c), boardId, cardId, c.req.valid('json')),
+    )
+  },
+)
+agent.post(
+  '/boards/:boardId/cards/:cardId/move',
+  zv('param', cardParams),
+  zv('json', moveBoardCardSchema),
+  async (c) => {
+    const { boardId, cardId } = c.req.valid('param')
+    return c.json(await moveBoardCard(await boardScope(c), boardId, cardId, c.req.valid('json')))
+  },
+)
+agent.delete('/boards/:boardId/cards/:cardId', zv('param', cardParams), async (c) => {
+  const { boardId, cardId } = c.req.valid('param')
+  return c.json(await deleteBoardCard(await boardScope(c), boardId, cardId))
+})
 
 for (const action of ['start', 'stop'] as const) {
   agent.post(
-    `/board/:cardId/${action}`,
+    `/boards/:boardId/cards/:cardId/${action}`,
     zv('param', cardParams),
     zv('json', boardCommand),
-    async (c) =>
-      c.json(
+    async (c) => {
+      const { boardId, cardId } = c.req.valid('param')
+      return c.json(
         await changeBoardCard(
           await boardScope(c),
-          c.req.valid('param').cardId,
+          boardId,
+          cardId,
           c.req.valid('json').expected_revision,
           action,
         ),
-      ),
+      )
+    },
   )
 }
 
-agent.post('/board/:cardId/resume', zv('param', cardParams), zv('json', boardResume), async (c) => {
-  const { expected_revision, information } = c.req.valid('json')
-  return c.json(
-    await changeBoardCard(
-      await boardScope(c),
-      c.req.valid('param').cardId,
-      expected_revision,
-      'resume',
-      information,
-    ),
-  )
+agent.post(
+  '/boards/:boardId/cards/:cardId/resume',
+  zv('param', cardParams),
+  zv('json', boardResume),
+  async (c) => {
+    const { boardId, cardId } = c.req.valid('param')
+    const { expected_revision, information } = c.req.valid('json')
+    return c.json(
+      await changeBoardCard(
+        await boardScope(c),
+        boardId,
+        cardId,
+        expected_revision,
+        'resume',
+        information,
+      ),
+    )
+  },
+)
+
+// ---- Ticket Comments ----
+agent.get('/boards/:boardId/cards/:cardId/comments', zv('param', cardParams), async (c) => {
+  const { boardId, cardId } = c.req.valid('param')
+  return c.json({ comments: await listBoardComments(await boardScope(c), boardId, cardId) })
 })
+
+agent.post(
+  '/boards/:boardId/cards/:cardId/comments',
+  zv('param', cardParams),
+  zv('json', newBoardCommentSchema),
+  async (c) => {
+    const scope = await boardScope(c)
+    const { boardId, cardId } = c.req.valid('param')
+    const input = c.req.valid('json')
+    const result = await addBoardComment(scope, boardId, cardId, input)
+    if (result.mentionedBotIds.length) {
+      dispatchBoardCommentMentions({
+        scope,
+        card: result.card,
+        authorName: result.comment.author_name,
+        commentBody: input.body,
+        mentionedBotIds: result.mentionedBotIds,
+      })
+    }
+    return c.json({ comment: result.comment }, 201)
+  },
+)

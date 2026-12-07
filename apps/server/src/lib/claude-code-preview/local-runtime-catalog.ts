@@ -13,6 +13,8 @@ import {
 import {
   localRuntimeId,
   localRuntimeUrl,
+  opaqueComputerId,
+  opaqueRuntimeId,
   parseLocalRuntimeId,
 } from '@/lib/agent/devices/local-runtime/address'
 import { runtimePresenceStore } from '@/lib/agent/devices/local-runtime/presence'
@@ -28,7 +30,7 @@ import type { PreviewRuntimeStatus } from './runtime-status'
 import type { TeamRuntimeEndpoint } from './team-openab-runtime'
 import type { RegisteredAgent } from '@/lib/agent/devices/agent-registry'
 import type { DeviceAccessDeps } from '@/lib/agent/devices/box-access'
-import type { LocalAgentRef } from '@/lib/agent/devices/local-runtime/address'
+import type { LocalAgentRef, RuntimeTargetRef } from '@/lib/agent/devices/local-runtime/address'
 import type { LocalRuntimePresence } from '@/lib/agent/devices/local-runtime/presence'
 import type {
   LocalAgentProvider,
@@ -73,6 +75,10 @@ export type LocalRuntimeSummary = {
 
 export type LocalRuntimeInstance = {
   id: string
+  runtimeId: string
+  computerId: string
+  providerConnectionId?: string
+  ref: RuntimeTargetRef
   provider: LocalAgentProvider
   label: string
   status: 'active'
@@ -161,15 +167,37 @@ export async function listOwnLocalRuntimes(
           const added =
             instanceId && device.addedAgents?.find((entry) => entry.instanceId === instanceId)
 
+          const ownerId = deviceOwner(device)
+          const computerId =
+            device.computerId ??
+            opaqueComputerId({ userId: device.userId, deviceId: device.deviceId })
+          const runtimeId = opaqueRuntimeId({
+            kind: 'local',
+            userId: device.userId,
+            deviceId: device.deviceId,
+            provider,
+            instanceId,
+          })
+
           return {
             id,
+            runtimeId,
+            computerId,
+            ref: {
+              kind: device.box ? 'vps_org' : 'local_device',
+              ownerId: device.userId,
+              teamId: device.box?.teamId ?? teamId,
+              deviceId: device.deviceId,
+              provider,
+              ...(instanceId ? { instanceId } : {}),
+            },
             provider,
             label: `${label ?? runtimeLabel(provider)} in ${device.label}`,
             status: 'active',
             kind: 'local',
             createdAt: device.createdAt.toISOString(),
             local: {
-              ownerUserId: deviceOwner(device),
+              ownerUserId: ownerId,
               deviceId: device.deviceId,
               deviceLabel: device.label,
               ...(label ? { agentLabel: label } : {}),

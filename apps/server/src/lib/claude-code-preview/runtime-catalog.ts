@@ -1,5 +1,5 @@
 import { config } from '@/config'
-import { isLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
+import { isLocalRuntimeId, opaqueRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 
 import { listOwnLocalRuntimes, resolveLocalRuntimeEndpoint } from './local-runtime-catalog'
 import { runtimeLogins } from './runtime-login-store'
@@ -49,6 +49,12 @@ export async function listRuntimeInstances(
       const registered: RuntimeInstance[] = (await listTeamRuntimes(teamId, provider)).map(
         (runtime) => ({
           id: runtime.id,
+          runtimeId: opaqueRuntimeId({ kind: 'external', teamId, id: runtime.id, provider }),
+          ref: {
+            kind: 'external' as const,
+            teamId,
+            provider,
+          },
           provider,
           label: runtime.label ?? `${runtimeLabel(provider)} · ${runtime.id.slice(0, 6)}`,
           status: runtime.status,
@@ -65,6 +71,17 @@ export async function listRuntimeInstances(
           ? [
               {
                 id: development.runtimeId,
+                runtimeId: opaqueRuntimeId({
+                  kind: 'development',
+                  teamId,
+                  id: development.runtimeId,
+                  provider,
+                }),
+                ref: {
+                  kind: 'development' as const,
+                  teamId,
+                  provider,
+                },
                 provider,
                 label: `${runtimeLabel(provider)} (local development)`,
                 status: 'active' as const,
@@ -110,7 +127,7 @@ export async function requireRuntimeInstance(
   userId?: string,
 ): Promise<RuntimeInstance> {
   const instance = (await listRuntimeInstances(teamId, userId)).find(
-    (candidate) => candidate.id === runtimeId,
+    (candidate) => candidate.id === runtimeId || candidate.runtimeId === runtimeId,
   )
 
   if (!instance && userId && isLocalRuntimeId(runtimeId))

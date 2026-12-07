@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import { db } from '@/lib/db'
 
 import type { DeviceAgentRecords } from './agent-registry'
@@ -38,6 +40,8 @@ export type DeviceGrant = {
 }
 
 export type AgentDevice = DeviceAgentRecords & {
+  /** Stable opaque UUID identifying this computer independently of legacy composite IDs. */
+  computerId?: string
   userId: string
   deviceId: string
   label: string
@@ -103,7 +107,10 @@ export async function upsertAgentDevice(
 
   await agentDevices().updateOne(
     { userId, deviceId: device.deviceId },
-    { $set: { ...device, userId, updatedAt: now }, $setOnInsert: { label, createdAt: now } },
+    {
+      $set: { ...device, userId, updatedAt: now },
+      $setOnInsert: { computerId: randomUUID(), label, createdAt: now },
+    },
     { upsert: true },
   )
 }
@@ -131,6 +138,7 @@ export async function insertJoinedAgentDevice(
 
   await agentDevices().insertOne({
     ...device,
+    computerId: randomUUID(),
     userId,
     credentialHash,
     credentialIssuedAt: now,
@@ -151,6 +159,7 @@ export async function insertBoxAgentDevice(
   const now = new Date()
   const created: AgentDevice = {
     ...device,
+    computerId: randomUUID(),
     userId,
     box: { ...device.box, createdBy: userId },
     access: [
@@ -177,6 +186,7 @@ export async function insertManagedRuntimeDevice(
 ): Promise<AgentDevice> {
   const now = new Date()
   const created: AgentDevice = {
+    computerId: randomUUID(),
     deviceId: device.deviceId,
     label: device.label,
     platform: 'linux',

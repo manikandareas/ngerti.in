@@ -1,10 +1,19 @@
 import type { LocalRuntimeSummary } from './local-runtime-catalog'
 import type { OpenAbProvider } from './runtime-provider'
+import type { RuntimeTargetRef } from '@/lib/agent/devices/local-runtime/address'
 
 export type RuntimeInstance = {
   /** Registered but not reachable from here yet, so nothing can move onto it. */
   notReady?: true
   id: string
+  /** Stable opaque UUID identifying this runtime independently of legacy composite IDs. */
+  runtimeId?: string
+  /** Stable opaque UUID for the underlying computer when bound to a computer/VPS host. */
+  computerId?: string
+  /** Opaque UUID of the backing ProviderConnection when routed via Provider Registry. */
+  providerConnectionId?: string
+  /** Structured target metadata so clients never parse composite string IDs. */
+  ref?: RuntimeTargetRef
   provider: OpenAbProvider
   label: string
   status: 'active' | 'disabled'

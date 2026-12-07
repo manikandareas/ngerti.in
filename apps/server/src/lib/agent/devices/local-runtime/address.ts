@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { LOCAL_AGENT_PROVIDERS } from './protocol'
 
 import type { LocalAgentProvider, TunnelPurpose } from './protocol'
@@ -7,12 +9,109 @@ export type LocalRuntimeRef = { userId: string; deviceId: string }
 /** One agent on one computer: each provider the computer runs is its own agent. */
 export type LocalAgentRef = LocalRuntimeRef & { provider: LocalAgentProvider; instanceId?: string }
 
+export type ExecutionTargetKind =
+  | 'vps_org'
+  | 'vps_user_sandbox'
+  | 'local_device'
+  | 'external'
+  | 'development'
+  | 'managed'
+
+/** Structured reference carried alongside opaque runtime/computer/provider UUIDs. */
+export type RuntimeTargetRef = {
+  kind: ExecutionTargetKind
+  ownerId?: string
+  teamId?: string
+  deviceId?: string
+  provider: string
+  providerConnectionId?: string
+  instanceId?: string
+}
+
 const RUNTIME_ID_PREFIX = 'local_'
 // Claude Code's ids predate the others and carry no provider.
 const DEFAULT_PROVIDER = 'claude-code'
-const INSTANCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
+const INSTANCE_ID = UUID_PATTERN
 const URL_SCHEME = 'ngertiin-device:'
 const SEGMENT = /^[A-Za-z0-9-]{1,128}$/u
+
+/** Deterministic RFC 4122-shaped opaque UUID from a canonical key (used for legacy rows without a persisted UUID). */
+function deterministicOpaqueUuid(namespace: string, key: string): string {
+  const bytes = createHash('sha256').update(`${namespace}:${key}`).digest().subarray(0, 16)
+
+  // Version 5 (SHA-derived) and RFC 4122 variant bits.
+  const b6 = bytes[6] ?? 0
+  const b8 = bytes[8] ?? 0
+
+  bytes[6] = (b6 & 0x0f) | 0x50
+  bytes[8] = (b8 & 0x3f) | 0x80
+  const hex = bytes.toString('hex')
+
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+}
+
+export function isOpaqueUuid(value: string | undefined): boolean {
+  return value !== undefined && UUID_PATTERN.test(value)
+}
+
+/** Stable opaque UUID for a computer record `(userId, deviceId)`. */
+export function opaqueComputerId(ref: LocalRuntimeRef): string {
+  return deterministicOpaqueUuid('ngertiin.computer', `${ref.userId}:${ref.deviceId}`)
+}
+
+/** Stable opaque UUID for a runtime target (local agent, external runtime, or development runtime). */
+export function opaqueRuntimeId(
+  ref:
+    | { kind: 'local'; userId: string; deviceId: string; provider: string; instanceId?: string }
+    | { kind: 'external' | 'development' | 'managed'; teamId?: string; id: string; provider: string },
+): string {
+  if (ref.kind === 'local') {
+    const key = [ref.userId, ref.deviceId, ref.provider, ref.instanceId ?? 'default'].join(':')
+
+    return deterministicOpaqueUuid('ngertiin.runtime.local', key)
+  }
+
+  return isOpaqueUuid(ref.id)
+    ? ref.id.toLowerCase()
+    : deterministicOpaqueUuid(
+        `ngertiin.runtime.${ref.kind}`,
+        `${ref.teamId ?? ''}:${ref.provider}:${ref.id}`,
+      )
+}
+
+/**
+ * Backward-compatible resolver for runtime identifiers:
+ * - Legacy composite `local_<userId>_<deviceId>[_<provider>][_<instanceId>]` strings resolve directly.
+ * - Structured references resolve without parsing string IDs.
+ * - Opaque UUIDs resolve through an optional lookup callback against persisted/active runtime catalogs.
+ */
+export async function resolveLocalRuntimeRef(
+  target: string | Partial<RuntimeTargetRef> | undefined,
+  lookupByOpaqueId?: (opaqueId: string) => Promise<LocalAgentRef | undefined> | LocalAgentRef | undefined,
+): Promise<LocalAgentRef | undefined> {
+  if (!target) return undefined
+  if (typeof target !== 'string') {
+    const provider = localProvider(target.provider)
+
+    if (target.ownerId && target.deviceId && provider) {
+      return {
+        userId: target.ownerId,
+        deviceId: target.deviceId,
+        provider,
+        ...(target.instanceId ? { instanceId: target.instanceId } : {}),
+      }
+    }
+
+    return undefined
+  }
+  const legacy = parseLocalRuntimeId(target)
+
+  if (legacy) return legacy
+  if (isOpaqueUuid(target) && lookupByOpaqueId) return await lookupByOpaqueId(target)
+
+  return undefined
+}
 
 /** A local agent's id in a team's runtime list: owner, device and provider, never a team. */
 export function localRuntimeId({ userId, deviceId, provider, instanceId }: LocalAgentRef): string {

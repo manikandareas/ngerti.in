@@ -14,7 +14,6 @@ export function usePaletteCommand(ws: WorkspaceController) {
     setSessionSearchOpen,
     onSidebarSelect,
     workspaceActions,
-    newTab,
     toggleSidebarCollapsed,
     openSettingsSection,
     setShortcutsHelpOpen,
@@ -25,7 +24,6 @@ export function usePaletteCommand(ws: WorkspaceController) {
     (id: string) => {
       setSessionSearchOpen(false)
       if (id === 'new-chat') workspaceActions.selectSession(null)
-      else if (id === 'new-tab') newTab()
       else if (id === 'toggle-sidebar') toggleSidebarCollapsed()
       else if (id === 'open-settings') openSettingsSection(USER_SETTINGS_DEFAULT_SECTION)
       else if (id === 'open-team-settings') openSettingsSection(TEAM_SETTINGS_DEFAULT_SECTION)
@@ -37,7 +35,6 @@ export function usePaletteCommand(ws: WorkspaceController) {
       setSessionSearchOpen,
       onSidebarSelect,
       workspaceActions,
-      newTab,
       toggleSidebarCollapsed,
       openSettingsSection,
       setShortcutsHelpOpen,

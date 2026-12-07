@@ -94,11 +94,8 @@ function BotTaskBody({
     >
       <header
         className={clsx(
-          'sheet-titlebar-row chat-titlebar-overlay titlebar-drag flex items-center gap-3 pl-3',
+          'sheet-titlebar-row chat-titlebar-overlay titlebar-drag flex items-center gap-3 pl-3 pr-3',
           corner && CORNER_TITLEBAR_CLASS,
-          // The viewport-anchored dock toggle (see `.workspace-dock-toggle`) sits
-          // over this header while the dock is closed, as over the Task chat's.
-          sidebar || ws.dockOpen ? 'pr-3' : 'pr-[var(--dock-toggle-pad)]',
         )}
       >
         <CornerSidebarToggle />

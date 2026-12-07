@@ -1,5 +1,4 @@
 import type { AgentSessionSnapshot } from '../../components/agent/AgentPanel'
-import type { Item } from '../../components/sidebar/types'
 import type { JournalChatTarget } from '../../lib/journalEvent'
 import type { KubernetesClusterSelection } from '../../lib/kubernetesCluster'
 import type {
@@ -37,11 +36,6 @@ export type WorkspaceTabPaneProps = {
   gitlabBindings: GitlabBinding[]
   grafanaInstances: GrafanaInstance[]
   user: UserInfo
-  rootIntegrations: Item[]
-  rootIntegrationsLoading: boolean
-  scopeChipForPath: (href: string) => { label: string; icon: React.ReactNode } | null
-  onOpenPath: (href: string, label: string, newTab: boolean) => void
-  onOpenKey: (key: string, favoriteLabel: string | null, newTab: boolean) => void
   onDockAgentToSidebar: (snapshot: AgentSessionSnapshot | null) => void
   pendingPageImport: { tabId: string; snapshot: AgentSessionSnapshot } | null
   onPagePendingImportConsumed: () => void

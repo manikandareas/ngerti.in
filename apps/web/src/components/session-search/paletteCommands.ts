@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Keyboard, PanelLeft, Plus, Settings, SquarePen, Users } from 'lucide-react'
+import { ArrowLeftRight, Keyboard, PanelLeft, Settings, SquarePen, Users } from 'lucide-react'
 
 import { t } from '../../i18n/index.ts'
 import { launcherMatchRank } from '../../lib/launcherMatch.ts'
@@ -16,7 +16,6 @@ import type { LucideIcon } from 'lucide-react'
 export type PaletteAction = Extract<
   AppShortcutAction,
   | 'new-chat'
-  | 'new-tab'
   | 'toggle-sidebar'
   | 'open-settings'
   | 'open-team-settings'
@@ -34,7 +33,6 @@ export type PaletteCommand = {
 
 const ACTIONS: { id: PaletteAction; label: string; icon: LucideIcon }[] = [
   { id: 'new-chat', label: `${t('New Bot')} / ${t('New task')}`, icon: SquarePen },
-  { id: 'new-tab', label: t('New tab'), icon: Plus },
   { id: 'toggle-sidebar', label: t('Toggle sidebar'), icon: PanelLeft },
   { id: 'open-settings', label: t('User settings'), icon: Settings },
   { id: 'open-team-settings', label: t('Team settings'), icon: Users },

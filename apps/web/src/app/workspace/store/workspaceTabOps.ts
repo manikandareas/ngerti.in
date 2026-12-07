@@ -3,10 +3,9 @@ import { isFreshTeamTab, navigationSnapshot } from '../../workspaceTabFactory.ts
 
 import { MAIN_PAGE_BUCKET_KEY, MAIN_PAGE_DOCK_KEY } from './workspaceState.ts'
 
-import type { OpenTabOptions, TabHistoryMode, TabUpdater } from './workspaceActions'
+import type { OpenTabOptions, TabDropPlacement, TabHistoryMode, TabUpdater } from './workspaceActions'
 import type { TabBucket } from './workspaceState'
 import type { WorkspaceTabState } from '../../workspaceTabState'
-import type { TabDropPlacement } from '../tabs/tabsTypes'
 
 export function openTabIn(
   bucket: TabBucket,

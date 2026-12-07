@@ -142,12 +142,8 @@ export function WorkspaceAgentPane({
         <div
           ref={titlebarRef}
           className={clsx(
-            'workspace-agent-titlebar sheet-titlebar-row chat-titlebar-overlay flex items-center pl-3',
+            'workspace-agent-titlebar sheet-titlebar-row chat-titlebar-overlay flex items-center pl-3 pr-3',
             pane?.cornerPane && CORNER_TITLEBAR_CLASS,
-            // The viewport-anchored dock toggle (see `.workspace-dock-toggle`)
-            // sits over this header only while the dock is closed; once it is
-            // open the toggle rides the dock's own tab strip instead.
-            sidebar || dockOpen ? 'pr-3' : 'pr-[var(--dock-toggle-pad)]',
           )}
         >
           <CornerSidebarToggle />

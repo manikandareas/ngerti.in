@@ -61,7 +61,6 @@ export function PaneAgentPage({
         teamId={teamId}
         channelId={tab.agentSessionId}
         user={user}
-        dockOpen
         onOpenSession={(sid) => updateTab(tabId, (cur) => ({ ...cur, agentSessionId: sid }))}
         onOpenNgertiinLink={onOpenNgertiinLink}
         fixes={{

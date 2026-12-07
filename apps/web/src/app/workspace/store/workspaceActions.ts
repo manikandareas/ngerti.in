@@ -1,7 +1,8 @@
 import type { ConnectorsDialogState } from './connectorsDialog'
 import type { TabBucket } from './workspaceState'
 import type { WorkspaceTabState } from '../../workspaceTabState'
-import type { TabDropPlacement } from '../tabs/tabsTypes'
+
+export type TabDropPlacement = 'before' | 'after'
 
 export type TabHistoryMode = 'record' | 'replace' | 'restore'
 

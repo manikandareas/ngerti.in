@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Users } from 'lucide-react'
+import { Box, KeyRound, Pause, Play, Users } from 'lucide-react'
 import { useState } from 'react'
 
 import { api } from '../../api'
@@ -75,16 +75,46 @@ function ProvidersSectionBody({
   const [editing, setEditing] = useState<ProviderConnection | null>(null)
   const [revoking, setRevoking] = useState<ProviderConnection | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [sandboxBusy, setSandboxBusy] = useState(false)
 
   const queryKey = ['provider-connections', teamId] as const
   const query = useQuery({
     queryKey,
     queryFn: () => api.atlasListProviderConnections(teamId),
   })
+  const sandboxQueryKey = ['user-sandbox', teamId] as const
+  const sandboxQuery = useQuery({
+    queryKey: sandboxQueryKey,
+    queryFn: async () =>
+      typeof window.api?.atlasGetUserSandbox === 'function'
+        ? api.atlasGetUserSandbox(teamId)
+        : { enabled: false, sandbox: null },
+  })
 
   useToolbarPrimaryAction(t('Add provider'), () => onOpenAdd(isAdmin ? 'org' : 'personal'))
 
-  const reload = () => void client.invalidateQueries({ queryKey })
+  const reload = () => {
+    void client.invalidateQueries({ queryKey })
+    void client.invalidateQueries({ queryKey: sandboxQueryKey })
+  }
+
+  async function toggleSandbox(action: 'wake' | 'pause') {
+    setSandboxBusy(true)
+    try {
+      if (action === 'wake') {
+        await api.atlasWakeUserSandbox(teamId)
+        toast.success(t('Your personal VPS sandbox is running'))
+      } else {
+        await api.atlasPauseUserSandbox(teamId)
+        toast.success(t('Your personal VPS sandbox is paused (volume preserved)'))
+      }
+      reload()
+    } catch (error) {
+      toast.apiError(t('Could not update personal VPS sandbox'), error)
+    } finally {
+      setSandboxBusy(false)
+    }
+  }
   const needle = filter.trim().toLowerCase()
   const filtered = (query.data ?? []).filter((connection) => {
     if (!needle) return true
@@ -171,6 +201,66 @@ function ProvidersSectionBody({
               onToggleDisabled={(conn) => void toggleDisabled(conn)}
               onRevoke={setRevoking}
             />
+
+            {sandboxQuery.data?.enabled && (
+              <section
+                aria-label={t('My VPS Sandbox')}
+                className="rounded-xl border border-line-control bg-surface px-4 py-3.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Box className="h-4 w-4 text-tertiary" />
+                      <h2 className="text-[14px] font-semibold text-main">{t('My VPS Sandbox')}</h2>
+                      <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] font-medium text-secondary">
+                        {sandboxQuery.data.sandbox?.status === 'running'
+                          ? t('Running')
+                          : sandboxQuery.data.sandbox?.status === 'paused'
+                            ? t('Paused · auto-wakes on demand')
+                            : t('Provisions on first use')}
+                      </span>
+                    </div>
+                    <p className="text-[12px] text-tertiary">
+                      {t(
+                        'Isolated non-root container and private volume for your Personal Subscription providers and private repositories. Auto-pauses when idle.',
+                      )}
+                    </p>
+                    {sandboxQuery.data.sandbox && (
+                      <p className="text-[11.5px] text-tertiary">
+                        {t('{cpus} vCPU · {memory} MB RAM · {pids} max PIDs', {
+                          cpus: String(sandboxQuery.data.sandbox.quotas.cpus),
+                          memory: String(sandboxQuery.data.sandbox.quotas.memoryMb),
+                          pids: String(sandboxQuery.data.sandbox.quotas.pidsLimit),
+                        })}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {sandboxQuery.data.sandbox?.status === 'running' ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={sandboxBusy}
+                        onClick={() => void toggleSandbox('pause')}
+                      >
+                        <Pause className="mr-1.5 h-3.5 w-3.5" />
+                        {t('Pause')}
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={sandboxBusy}
+                        onClick={() => void toggleSandbox('wake')}
+                      >
+                        <Play className="mr-1.5 h-3.5 w-3.5" />
+                        {sandboxQuery.data.sandbox ? t('Wake sandbox') : t('Provision sandbox')}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </section>
+            )}
 
             <ProviderGroup
               title={t('My Personal Providers')}

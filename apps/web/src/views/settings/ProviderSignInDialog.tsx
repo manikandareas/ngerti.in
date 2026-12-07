@@ -130,15 +130,20 @@ export function ProviderSignInDialog({
   }
 
   const waiting = status.state === 'starting' || status.state === 'awaiting_authorization'
+  const isPersonalSandbox = connection.backing === 'vps_user_sandbox'
 
   return (
     <Modal
       open
       onClose={() => void handleCancel()}
       title={t('Sign in to {name}', { name: connection.label })}
-      description={t(
-        'Credentials are stored exclusively inside this connection’s isolated VPS provider slot.',
-      )}
+      description={
+        isPersonalSandbox
+          ? t(
+              'Credentials are stored exclusively inside your private per-user VPS sandbox volume. Neither other org members nor the shared Org VPS Runtime can access them.',
+            )
+          : t('Credentials are stored exclusively inside this connection’s isolated VPS provider slot.')
+      }
       width={500}
       footer={
         <div className="flex justify-end gap-2 px-5 py-3">
@@ -152,7 +157,11 @@ export function ProviderSignInDialog({
         {status.state === 'starting' && (
           <div className="flex items-center gap-2.5 text-[13px] text-secondary">
             <Loader2 className="h-4 w-4 animate-spin text-tertiary" />
-            <span>{t('Starting sign-in relay on Org VPS Runtime…')}</span>
+            <span>
+              {isPersonalSandbox
+                ? t('Waking your isolated VPS sandbox and starting sign-in relay…')
+                : t('Starting sign-in relay on Org VPS Runtime…')}
+            </span>
           </div>
         )}
 
@@ -235,7 +244,10 @@ export function ProviderSignInDialog({
 
         {status.state === 'failed' && (
           <p role="alert" className="rounded-xl border border-error/30 bg-error/10 p-3.5 text-[13px] text-error">
-            {status.error ?? t('Sign-in failed. Retry and check that the Org VPS Runtime is online.')}
+            {status.error ??
+              (isPersonalSandbox
+                ? t('Sign-in failed. Retry and check that per-user VPS sandboxes are enabled.')
+                : t('Sign-in failed. Retry and check that the Org VPS Runtime is online.'))}
           </p>
         )}
       </div>

@@ -91,6 +91,9 @@ export const teamApi = {
   ) => window.api.atlasSubmitProviderConnectionLoginCode(teamId, connectionId, attemptId, code),
   atlasCancelProviderConnectionLogin: (teamId: string, connectionId: string, attemptId: string) =>
     window.api.atlasCancelProviderConnectionLogin(teamId, connectionId, attemptId),
+  atlasGetUserSandbox: (teamId: string) => window.api.atlasGetUserSandbox(teamId),
+  atlasWakeUserSandbox: (teamId: string) => window.api.atlasWakeUserSandbox(teamId),
+  atlasPauseUserSandbox: (teamId: string) => window.api.atlasPauseUserSandbox(teamId),
   atlasListRuntimeQuotas: (teamId: string) => window.api.atlasListRuntimeQuotas(teamId),
   atlasGetRuntimeQuotaHistory: (teamId: string, range: RuntimeQuotaHistoryRange) =>
     window.api.atlasGetRuntimeQuotaHistory(teamId, range),

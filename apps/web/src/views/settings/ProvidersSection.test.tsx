@@ -51,7 +51,38 @@ const providers = [
     createdAt: '2026-12-07T00:00:00Z',
     updatedAt: '2026-12-07T00:00:00Z',
   },
+  {
+    connectionId: '33333333-3333-4333-8333-333333333333',
+    teamId: 'team-1',
+    ownerId: 'admin-1',
+    scope: 'personal' as const,
+    provider: 'codex' as const,
+    billingMode: 'subscription' as const,
+    backing: 'local_device' as const,
+    label: 'Mac Zero-Trust Codex',
+    status: 'ready' as const,
+    hasSecret: false,
+    canManage: true,
+    createdAt: '2026-12-07T00:00:00Z',
+    updatedAt: '2026-12-07T00:00:00Z',
+  },
 ]
+
+const sandboxView = {
+  enabled: true,
+  sandbox: {
+    sandboxId: 'sbx-1',
+    teamId: 'team-1',
+    userId: 'admin-1',
+    containerName: 'ngertiin-sandbox-0123456789abcdef',
+    status: 'paused' as const,
+    quotas: { cpus: 1.5, memoryMb: 2048, pidsLimit: 256, diskMb: 10240 },
+    lastActiveAt: '2026-12-07T00:00:00Z',
+    pausedAt: '2026-12-07T00:30:00Z',
+    createdAt: '2026-12-07T00:00:00Z',
+    updatedAt: '2026-12-07T00:30:00Z',
+  },
+}
 
 ;(dom as unknown as { api: Record<string, unknown> }).api = {
   atlasListProviderConnections: async () => providers,
@@ -59,6 +90,12 @@ const providers = [
   atlasUpdateProviderConnection: async () => providers[0],
   atlasUpdateProviderConnectionAccess: async () => providers[0],
   atlasDeleteProviderConnection: async () => {},
+  atlasGetUserSandbox: async () => sandboxView,
+  atlasWakeUserSandbox: async () => ({
+    ...sandboxView,
+    sandbox: { ...sandboxView.sandbox, status: 'running' as const },
+  }),
+  atlasPauseUserSandbox: async () => sandboxView,
 }
 
 const { ProvidersSection } = await import('./ProvidersSection')
@@ -101,6 +138,13 @@ test('AI Providers page separates Team / Org Providers and My Personal Providers
     assert.match(text, /Share with…/)
     assert.match(text, /My OpenAI/)
     assert.match(text, /OpenAI · Personal \(API Key\)/)
+    assert.match(text, /Encrypted Proxy/)
+    assert.match(text, /Mac Zero-Trust Codex/)
+    assert.match(text, /Local Mac Only/)
+    assert.match(text, /Managed on your Mac/)
+    assert.match(text, /My VPS Sandbox/)
+    assert.match(text, /Paused · auto-wakes on demand/)
+    assert.match(text, /Wake sandbox/)
     assert.match(text, /Only you/)
   } finally {
     await act(() => root.unmount())

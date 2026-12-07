@@ -6,9 +6,11 @@ import type {
   ProviderConnectionLoginStatus,
   UpdateProviderConnectionAccessInput,
   UpdateProviderConnectionInput,
+  UserSandboxView,
 } from './types/provider-connections.ts'
 
 const base = (teamId: string) => `/teams/${encodeURIComponent(teamId)}/providers`
+const sandboxBase = (teamId: string) => `/teams/${encodeURIComponent(teamId)}/sandbox`
 const item = (teamId: string, connectionId: string) =>
   `${base(teamId)}/${encodeURIComponent(connectionId)}`
 
@@ -62,4 +64,10 @@ export const workspaceProviders = {
   ) => {
     await request(`${item(teamId, connectionId)}/login`, 'DELETE', { attemptId })
   },
+  atlasGetUserSandbox: async (teamId: string) =>
+    request<UserSandboxView>(sandboxBase(teamId)),
+  atlasWakeUserSandbox: async (teamId: string) =>
+    request<UserSandboxView>(`${sandboxBase(teamId)}/wake`, 'POST'),
+  atlasPauseUserSandbox: async (teamId: string) =>
+    request<UserSandboxView>(`${sandboxBase(teamId)}/pause`, 'POST'),
 } satisfies Partial<Window['api']>

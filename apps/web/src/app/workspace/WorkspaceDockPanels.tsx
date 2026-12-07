@@ -5,18 +5,18 @@ import { useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { comboText } from '../../lib/platform'
 
-import { ConversationSidebarTabs } from './ConversationSidebarTabs'
 import { useConversationSidebar } from './ConversationSidebarContext'
-import type { SidebarDetails } from './ConversationSidebarContext'
+import { ConversationSidebarTabs } from './ConversationSidebarTabs'
 import { cycleFocusRegion, moveFocusWithDock } from './dockFocus'
 import { usePageWindow } from './pageWindow'
 import { WorkspaceMainPane } from './WorkspaceMainPane'
 import { useWorkspacePane } from './WorkspacePaneContext'
 import { WorkspaceTabStrip } from './WorkspaceTabStrip'
 
-import type { PointerEvent } from 'react'
+import type { SidebarDetails } from './ConversationSidebarContext'
 import type { WorkspaceController } from './useWorkspaceController'
 import type { UserInfo } from '../../types'
+import type { PointerEvent } from 'react'
 
 /** The column beside the chat, or beside the management page shown in the chat's place. */
 export function WorkspaceDockPanels({
@@ -41,6 +41,8 @@ export function WorkspaceDockPanels({
     scope,
     stableOpenNgertiinLinkFromChat,
   } = ws
+  // The board fills the window on its own; it offers no dock toggle unless the dock is already open.
+  const boardPage = ws.mainPageTab?.active === 'team.board'
   const dockRef = useRef<HTMLElement | null>(null)
   const [widthVw, setWidthVw] = useState(() => {
     const stored = Number(localStorage.getItem('ngertiin.workspaceDockWidthVw'))
@@ -75,7 +77,7 @@ export function WorkspaceDockPanels({
   const moveResize = (event: PointerEvent<HTMLDivElement>) => {
     const drag = resize.current
 
-    if (!drag || drag.pointer !== event.pointerId) return
+    if (drag?.pointer !== event.pointerId) return
     drag.next = Math.min(
       unified ? 40 : 60,
       Math.max(24, ((drag.right - event.clientX) / drag.width) * 100),
@@ -89,7 +91,7 @@ export function WorkspaceDockPanels({
   const finishResize = (event: PointerEvent<HTMLDivElement>) => {
     const drag = resize.current
 
-    if (!drag || drag.pointer !== event.pointerId) return
+    if (drag?.pointer !== event.pointerId) return
     if (drag.frame) cancelAnimationFrame(drag.frame)
     resize.current = null
     setWidthVw(drag.next)
@@ -255,7 +257,7 @@ export function WorkspaceDockPanels({
           </div>
         </aside>
       )}
-      {scope?.teamId && !unified && (
+      {scope?.teamId && !unified && !(boardPage && !dockOpen) && (
         <button
           type="button"
           onClick={() => workspaceActions.toggleDock()}

@@ -1,24 +1,24 @@
-import { cjk as cjkPlugin } from '@streamdown/cjk'
-import { createCodePlugin } from '@streamdown/code'
 import clsx from 'clsx'
 import { ExternalLink, Link2, PanelRight } from 'lucide-react'
 import { isValidElement, memo, useContext, useMemo, useState } from 'react'
 import { Streamdown, defaultRemarkPlugins } from 'streamdown'
 import 'streamdown/styles.css'
 
+import { ThemeContext } from '../../hooks/useTheme'
 import { t } from '../../i18n'
-import { isAppWebUrl } from '../../lib/webBaseUrl'
 import { remarkCodexDirectives } from '../../lib/codexDirectives'
 import { linkClickMode } from '../../lib/linkClickMode'
 import { isSynthesizedAutolink } from '../../lib/markdownAutolink'
 import { messageRehypePlugins } from '../../lib/messageRehypePlugins'
 import { isMac } from '../../lib/platform'
+import { isAppWebUrl } from '../../lib/webBaseUrl'
 import { ContextMenu } from '../ContextMenu'
 import { INLINE_LINK } from '../ui/inline-link'
 
 import { ChatLinkMenuContext, isChatMenuLink } from './chatLinkMenuContext'
 import { standaloneLocalLink } from './localPreviewLink'
 import { MarkdownImage, ReplyImage } from './ReplyImage'
+import { streamdownSetup } from './streamdownSetup'
 
 import type { LinkRenderOptions } from './localPreviewLink'
 import type { ContextMenuItem } from '../ContextMenu'
@@ -134,7 +134,9 @@ function createComponents(
   return {
     img: ({ src, alt, width, height }) => {
       const url = typeof src === 'string' ? src : undefined
-      const groupId = /^\/_reply-images\/([a-f0-9]{24})$/.exec(isAppWebUrl(url ?? '')?.pathname ?? '')?.[1]
+      const groupId = /^\/_reply-images\/([a-f0-9]{24})$/.exec(
+        isAppWebUrl(url ?? '')?.pathname ?? '',
+      )?.[1]
 
       return groupId ? (
         <ReplyImage
@@ -220,8 +222,6 @@ function createComponents(
   }
 }
 
-const codePlugin = createCodePlugin({ themes: ['github-light', 'night-owl'] })
-
 type Props = {
   children: string
   className?: string
@@ -231,10 +231,21 @@ type Props = {
   onLinkClick?: (href: string, beside: boolean) => boolean
   /** Render a link as a custom node instead of the default anchor (return null to fall through). */
   renderLink?: (href: string, children: ReactNode, options?: LinkRenderOptions) => ReactNode | null
+  /** Render ```mermaid fences as diagrams instead of code. */
+  diagrams?: boolean
 }
 
 export const MessageResponse = memo(
-  ({ children, className, streaming = false, teamId, onLinkClick, renderLink }: Props) => {
+  ({
+    children,
+    className,
+    streaming = false,
+    teamId,
+    onLinkClick,
+    renderLink,
+    diagrams = false,
+  }: Props) => {
+    const dark = useContext(ThemeContext)?.resolved === 'dark'
     const components = useMemo(
       () => createComponents(teamId, onLinkClick, renderLink),
       [teamId, onLinkClick, renderLink],
@@ -256,11 +267,8 @@ export const MessageResponse = memo(
         <Streamdown
           mode={streaming ? 'streaming' : 'static'}
           isAnimating={streaming}
-          controls={{ code: { copy: true, download: false }, table: false, mermaid: false }}
           lineNumbers={false}
-          // cjk: ends an autolink at CJK punctuation. Without it `https://…/ec2，然後`
-          // swallows the rest of the sentence into the href.
-          plugins={{ code: codePlugin, cjk: cjkPlugin }}
+          {...streamdownSetup(diagrams, dark)}
           remarkPlugins={messageRemarkPlugins}
           rehypePlugins={messageRehypePlugins}
           components={components}
@@ -276,7 +284,8 @@ export const MessageResponse = memo(
     prev.teamId === next.teamId &&
     prev.streaming === next.streaming &&
     prev.onLinkClick === next.onLinkClick &&
-    prev.renderLink === next.renderLink,
+    prev.renderLink === next.renderLink &&
+    prev.diagrams === next.diagrams,
 )
 
 MessageResponse.displayName = 'MessageResponse'

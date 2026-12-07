@@ -16,13 +16,25 @@ test('a full page of busy cards does not starve the rest of the Board', async ()
   const firstPage = cards.slice(0, BOARD_QUEUE_PAGE_SIZE)
   await visitBoardQueuePage(firstPage, scan, () => false, dispatch)
   expect(scan.after).toEqual(cards[31])
-  const pipeline = boardQueuePipeline('agent_workspace_board', scan.after)
+  const now = new Date('2026-01-01T00:05:00.000Z')
+  const pipeline = boardQueuePipeline('agent_workspace_board', scan.after, now)
   expect(pipeline[0]).toEqual({ $match: {
     startRequested: true,
     runState: { $in: ['waiting_deps', 'queued'] },
     archivedAt: { $eq: null },
     currentRun: { $exists: false },
-    $or: [{ updatedAt: { $gt: updatedAt } }, { updatedAt, _id: { $gt: 'card-031' } }],
+    $and: [
+      {
+        $or: [
+          { nextAttemptAt: { $exists: false } },
+          { nextAttemptAt: null },
+          { nextAttemptAt: { $lte: now } },
+        ],
+      },
+      {
+        $or: [{ updatedAt: { $gt: updatedAt } }, { updatedAt, _id: { $gt: 'card-031' } }],
+      },
+    ],
   } })
   expect(pipeline[1]).toEqual({ $sort: { updatedAt: 1, _id: 1 } })
   expect(pipeline[3]).toEqual({ $match: { prerequisites: { $not: { $elemMatch: { isDone: { $ne: true } } } } } })
@@ -32,11 +44,20 @@ test('a full page of busy cards does not starve the rest of the Board', async ()
   await visitBoardQueuePage(cards.slice(64), scan, () => false, dispatch)
   expect(scan.after).toBeUndefined()
   expect(attempts).toEqual(cards.map(({ _id }) => _id))
-  expect(boardQueuePipeline('agent_workspace_board')[0]).toEqual({ $match: {
+  expect(boardQueuePipeline('agent_workspace_board', undefined, now)[0]).toEqual({ $match: {
     startRequested: true,
     runState: { $in: ['waiting_deps', 'queued'] },
     archivedAt: { $eq: null },
     currentRun: { $exists: false },
+    $and: [
+      {
+        $or: [
+          { nextAttemptAt: { $exists: false } },
+          { nextAttemptAt: null },
+          { nextAttemptAt: { $lte: now } },
+        ],
+      },
+    ],
   } })
 })
 

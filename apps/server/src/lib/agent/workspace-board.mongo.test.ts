@@ -12,6 +12,7 @@ import {
   deleteBoardColumn,
   getBoardCardDetail,
   getBoardDetail,
+  getBoardTrayActivity,
   listBoards,
   moveBoardCard,
   reorderBoardColumns,
@@ -211,6 +212,180 @@ describe.skipIf(!process.env.TEST_MONGODB_URI && !process.env.MONGODB_URI)(
       // Deleting a prerequisite unlinks it so the dependent can still start.
       const unlinked = await getBoardCardDetail(ownerA, board.id, dependent.id)
       expect(unlinked.card.dependency_ids).toEqual([])
+    })
+
+    test('enforces VIEWER RBAC, circular prerequisite checks, cross-board keys, and archive/queued guards', async () => {
+      const viewer = { teamId, ownerId: `viewer-${randomUUID()}`, teamRole: 'VIEWER' as const }
+      const { board: teamBoard, columns: teamCols } = await createBoard(ownerA, {
+        name: 'Security Checks',
+        visibility: 'team',
+        key_prefix: 'SEC',
+        template: 'simple',
+      })
+      const { board: destBoard, columns: destCols } = await createBoard(ownerA, {
+        name: 'Destination',
+        visibility: 'team',
+        key_prefix: 'DST',
+        template: 'simple',
+      })
+
+      // VIEWER can read Team boards, create Private boards, but cannot mutate Team boards.
+      const viewerDetail = await getBoardDetail(viewer, teamBoard.id)
+      expect(viewerDetail.board.id).toBe(teamBoard.id)
+      await expect(
+        createBoard(viewer, { name: 'Viewer Team', visibility: 'team', template: 'empty' }),
+      ).rejects.toMatchObject({ status: 403 })
+      await expect(
+        createBoardColumn(viewer, teamBoard.id, {
+          name: 'Blocked',
+          category: 'unstarted',
+          auto_start: false,
+        }),
+      ).rejects.toMatchObject({ status: 403 })
+      await expect(
+        createBoardCard(viewer, teamBoard.id, {
+          column_id: teamCols[0]!.id,
+          title: 'Unauthorized',
+          instruction: '',
+          priority: 'none',
+          assignee_agent_id: null,
+          reviewer_agent_id: null,
+          dependency_ids: [],
+          required_artifact_name: null,
+        }),
+      ).rejects.toMatchObject({ status: 403 })
+
+      // Circular prerequisites (A -> B -> A) are rejected.
+      const cardA = await createBoardCard(ownerA, teamBoard.id, {
+        column_id: teamCols[0]!.id,
+        title: 'Card A',
+        instruction: 'Do A',
+        priority: 'none',
+        assignee_agent_id: null,
+        reviewer_agent_id: null,
+        dependency_ids: [],
+        required_artifact_name: null,
+      })
+      const cardB = await createBoardCard(ownerA, teamBoard.id, {
+        column_id: teamCols[0]!.id,
+        title: 'Card B',
+        instruction: 'Do B',
+        priority: 'none',
+        assignee_agent_id: null,
+        reviewer_agent_id: null,
+        dependency_ids: [cardA.id],
+        required_artifact_name: null,
+      })
+      await expect(
+        updateBoardCard(ownerA, teamBoard.id, cardA.id, {
+          expected_revision: cardA.revision,
+          dependency_ids: [cardB.id],
+        }),
+      ).rejects.toMatchObject({ status: 400 })
+
+      // Non-owner cannot tamper with instructions while a card has startRequested=true.
+      await workspaceBoard().updateOne(
+        { _id: cardA.id },
+        { $set: { startRequested: true, runState: 'queued' } },
+      )
+      await expect(
+        updateBoardCard(ownerB, teamBoard.id, cardA.id, {
+          expected_revision: cardA.revision,
+          instruction: 'Injected instructions',
+        }),
+      ).rejects.toMatchObject({ status: 403 })
+      await workspaceBoard().updateOne(
+        { _id: cardA.id },
+        { $set: { startRequested: false, runState: 'idle' } },
+      )
+
+      // Archiving a prerequisite unlinks dependents.
+      await updateBoardCard(ownerA, teamBoard.id, cardA.id, {
+        expected_revision: cardA.revision,
+        archived: true,
+      })
+      const cardBAfterArchive = await getBoardCardDetail(ownerA, teamBoard.id, cardB.id)
+      expect(cardBAfterArchive.card.dependency_ids).toEqual([])
+
+      // Cross-board move allocates a fresh key under the destination board's prefix.
+      const movedAcross = await moveBoardCard(ownerA, teamBoard.id, cardB.id, {
+        expected_revision: cardBAfterArchive.card.revision,
+        target_board_id: destBoard.id,
+        column_id: destCols[0]!.id,
+      })
+      expect(movedAcross.board_id).toBe(destBoard.id)
+      expect(movedAcross.key).toBe('DST-1')
+
+      // Archiving a board also archives its remaining cards so the scheduler skips them.
+      await updateBoard(ownerA, destBoard.id, {
+        expected_revision: destBoard.revision,
+        archived: true,
+      })
+      const archivedCard = await workspaceBoard().findOne({ _id: cardB.id })
+      expect(archivedCard?.archivedAt).toBeTruthy()
+      expect(archivedCard?.startRequested).toBe(false)
+    })
+
+    test('getBoardTrayActivity surfaces blocked/unknown as attention, active as working, and isolates private boards', async () => {
+      const { board: privBoard, columns: privCols } = await createBoard(ownerA, {
+        name: 'Tray Private',
+        visibility: 'private',
+        key_prefix: 'TRV',
+        template: 'simple',
+      })
+      const blockedCard = await createBoardCard(ownerA, privBoard.id, {
+        column_id: privCols[0]!.id,
+        title: 'Needs credential',
+        instruction: '',
+        priority: 'high',
+        assignee_agent_id: null,
+        reviewer_agent_id: null,
+        dependency_ids: [],
+        required_artifact_name: null,
+      })
+      const runningCard = await createBoardCard(ownerA, privBoard.id, {
+        column_id: privCols[1]!.id,
+        title: 'Executing job',
+        instruction: '',
+        priority: 'medium',
+        assignee_agent_id: null,
+        reviewer_agent_id: null,
+        dependency_ids: [],
+        required_artifact_name: null,
+      })
+      await workspaceBoard().updateOne(
+        { _id: blockedCard.id },
+        { $set: { runState: 'blocked', startRequested: false, blocker: 'Missing token' } },
+      )
+      await workspaceBoard().updateOne(
+        { _id: runningCard.id },
+        {
+          $set: {
+            runState: 'running',
+            startRequested: true,
+            workSessionId: 'tray-sess-1',
+            workStarted: true,
+            currentRun: { streamId: 's1', sessionId: 'tray-sess-1', startedAt: new Date() },
+          },
+        },
+      )
+
+      const trayA = await getBoardTrayActivity(ownerA)
+      expect(trayA.attention.some((c) => c.card_id === blockedCard.id && c.run_status === 'blocked')).toBe(
+        true,
+      )
+      expect(
+        trayA.working.some(
+          (c) =>
+            c.card_id === runningCard.id &&
+            c.run_status === 'running' &&
+            c.session_id === 'tray-sess-1',
+        ),
+      ).toBe(true)
+
+      const trayB = await getBoardTrayActivity(ownerB)
+      expect(trayB.attention.some((c) => c.card_id === blockedCard.id)).toBe(false)
+      expect(trayB.working.some((c) => c.card_id === runningCard.id)).toBe(false)
     })
   },
 )

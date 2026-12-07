@@ -55,7 +55,7 @@ const routes: Record<string, RegExp[]> = {
       `^${team}/(?:members|invitations|favorites|agent-runtimes|agent-changes|runtime-fallbacks|usage/query)$`,
     ),
     /^\/agent\/(?:conversations|channels\/mentions|credential-options|devices|triggers)$/,
-    /^\/agent\/boards(?:\/[a-f0-9-]{36}(?:\/cards\/[a-f0-9-]{36}(?:\/comments)?)?)?$/,
+    /^\/agent\/boards(?:\/activity|\/[a-f0-9-]{36}(?:\/cards\/[a-f0-9-]{36}(?:\/comments)?)?)?$/,
     new RegExp(`^/agent-journal(?:/${id})?$`),
     new RegExp(
       `^${conversation}(?:/(?:agents|participants|messages|model-config|goals|queue|resources|runtime-move|file-source|attachments/${id}))?$`,

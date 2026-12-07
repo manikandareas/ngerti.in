@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
+import { MongoServerError } from 'mongodb'
+
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 import { logError } from '@/lib/observability'
@@ -16,12 +18,15 @@ import {
   changedBoardResource,
   columnView,
   commentView,
+  emitBoardChange,
+  emitBoardChangeById,
   ensureDefaultBoard,
   getBoardBot,
   listBoardColumns,
   listBoardResources,
   recordBoardActivity,
   requireBoard,
+  requireWritableBoard,
   resolveUserDisplayName,
   workspaceBoard,
   workspaceBoardColumns,
@@ -62,8 +67,15 @@ export {
   workspaceBoards,
 } from './workspace-board-store'
 
-async function findBoardCard(scope: BoardScope, boardId: string, cardId: string) {
-  await requireBoard(scope, boardId)
+async function findBoardCardWithBoard(
+  scope: BoardScope,
+  boardId: string,
+  cardId: string,
+  writable = false,
+) {
+  const board = writable
+    ? await requireWritableBoard(scope, boardId)
+    : await requireBoard(scope, boardId)
   const card = await workspaceBoard().findOne({
     _id: cardId,
     boardId,
@@ -71,7 +83,58 @@ async function findBoardCard(scope: BoardScope, boardId: string, cardId: string)
     archivedAt: { $eq: null },
   })
   if (!card) throw new AppError(404, 'board_card_not_found', 'Card not found')
-  return card
+  return { board, card }
+}
+
+async function findBoardCard(
+  scope: BoardScope,
+  boardId: string,
+  cardId: string,
+  writable = false,
+) {
+  return (await findBoardCardWithBoard(scope, boardId, cardId, writable)).card
+}
+
+async function assertNoDependencyCycle(
+  teamId: string,
+  boardId: string,
+  cardId: string,
+  dependencyIds: string[],
+) {
+  if (!dependencyIds.length) return
+  if (dependencyIds.includes(cardId)) {
+    throw new AppError(400, 'invalid_board_assignment', 'A card cannot depend on itself')
+  }
+  const rows = await workspaceBoard()
+    .find(
+      { teamId, boardId, archivedAt: { $eq: null } },
+      { projection: { _id: 1, dependency_ids: 1 } },
+    )
+    .toArray()
+  const depsByCard = new Map(rows.map((row) => [row._id, row.dependency_ids ?? []]))
+  const visited = new Set<string>()
+  const queue = [...dependencyIds]
+  while (queue.length) {
+    const current = queue.shift()!
+    if (current === cardId) {
+      throw new AppError(400, 'invalid_board_assignment', 'Circular prerequisites are not allowed')
+    }
+    if (visited.has(current)) continue
+    visited.add(current)
+    for (const next of depsByCard.get(current) ?? []) {
+      if (!visited.has(next)) queue.push(next)
+    }
+  }
+}
+
+async function nextColumnOrder(boardId: string, columnId: string): Promise<number> {
+  const last = await workspaceBoard()
+    .find({ boardId, columnId, archivedAt: { $eq: null } })
+    .sort({ order: -1 })
+    .limit(1)
+    .project<{ order: number }>({ order: 1 })
+    .toArray()
+  return (last[0]?.order ?? 0) + 1000
 }
 
 export async function boardPrerequisites(
@@ -112,9 +175,119 @@ export async function getBoardDetail(scope: BoardScope, boardId?: string) {
   }
 }
 
+export async function getBoardTrayActivity(scope: BoardScope) {
+  const boards = await workspaceBoards()
+    .find(accessibleBoardFilter(scope), { projection: { _id: 1 } })
+    .toArray()
+  const boardIds = boards.map((b) => b._id)
+  if (!boardIds.length) return { attention: [], working: [] }
+
+  const ownedExecutionFilter = {
+    $or: [
+      { stage: { $ne: 'review' as const }, ownerId: scope.ownerId },
+      { stage: 'review' as const, reviewerOwnerId: scope.ownerId },
+      {
+        stage: 'review' as const,
+        ownerId: scope.ownerId,
+        $or: [{ reviewerOwnerId: null }, { reviewerOwnerId: { $exists: false } }],
+      },
+    ],
+  }
+  const projection = {
+    _id: 1,
+    boardId: 1,
+    key: 1,
+    title: 1,
+    runState: 1,
+    outcomeUnknown: 1,
+    stopRequested: 1,
+    currentRun: 1,
+    startRequested: 1,
+    stage: 1,
+    workSessionId: 1,
+    reviewSessionId: 1,
+    workStarted: 1,
+    reviewStarted: 1,
+    updatedAt: 1,
+  } as const
+
+  const [attentionCards, workingCards] = await Promise.all([
+    workspaceBoard()
+      .find(
+        {
+          teamId: scope.teamId,
+          boardId: { $in: boardIds },
+          archivedAt: { $eq: null },
+          $and: [
+            ownedExecutionFilter,
+            {
+              $or: [
+                { outcomeUnknown: true },
+                { startRequested: false, runState: { $in: ['blocked', 'unknown'] } },
+              ],
+            },
+          ],
+        },
+        { projection },
+      )
+      .sort({ updatedAt: -1 })
+      .limit(20)
+      .toArray(),
+    workspaceBoard()
+      .find(
+        {
+          teamId: scope.teamId,
+          boardId: { $in: boardIds },
+          archivedAt: { $eq: null },
+          startRequested: true,
+          ...ownedExecutionFilter,
+        },
+        { projection },
+      )
+      .sort({ updatedAt: -1 })
+      .limit(20)
+      .toArray(),
+  ])
+
+  const toTrayItem = (card: BoardCard) => {
+    const runStatus = card.outcomeUnknown
+      ? 'unknown'
+      : card.stopRequested
+        ? 'cancel_requested'
+        : card.currentRun
+          ? 'running'
+          : card.startRequested
+            ? card.runState === 'waiting_deps'
+              ? 'waiting_deps'
+              : 'queued'
+            : 'blocked'
+    const sessionId =
+      card.stage === 'review'
+        ? card.reviewStarted
+          ? card.reviewSessionId
+          : null
+        : card.workStarted
+          ? card.workSessionId
+          : null
+    return {
+      board_id: card.boardId,
+      card_id: card._id,
+      key: card.key,
+      title: card.title,
+      run_status: runStatus,
+      session_id: sessionId,
+      updated_at: card.updatedAt.toISOString(),
+    }
+  }
+
+  return {
+    attention: attentionCards.map(toTrayItem),
+    working: workingCards.map(toTrayItem),
+  }
+}
+
 export async function getBoardCardDetail(scope: BoardScope, boardId: string, cardId: string) {
-  const board = await requireBoard(scope, boardId)
-  const card = await findBoardCard(scope, boardId, cardId)
+  const { board, card } = await findBoardCardWithBoard(scope, boardId, cardId)
   const [columns, comments, canWork, canReview] = await Promise.all([
     listBoardColumns(boardId),
     workspaceBoardComments().find({ cardId: card._id, boardId }).sort({ createdAt: 1 }).toArray(),
@@ -139,7 +312,7 @@ export async function createBoardCard(
   input: z.infer<typeof newBoardCard>,
   actor?: { type: 'user' | 'bot'; id: string; name: string },
 ) {
-  const board = await requireBoard(scope, boardId)
+  const board = await requireWritableBoard(scope, boardId)
   const id = input.id ?? randomUUID()
   const dependencyIds = [...new Set(input.dependency_ids)]
 
@@ -154,7 +327,12 @@ export async function createBoardCard(
     )
   }
 
-  const existing = await workspaceBoard().findOne({ _id: id, boardId, teamId: scope.teamId })
+  const existing = await workspaceBoard().findOne({
+    _id: id,
+    boardId,
+    teamId: scope.teamId,
+    archivedAt: { $eq: null },
+  })
   if (existing) return cardView(existing)
 
   const columns = await listBoardColumns(boardId)
@@ -171,28 +349,42 @@ export async function createBoardCard(
     await requireProject(scope, projectId)
   }
 
-  const [worker, reviewer, prerequisites, maxOrderDoc, seqDoc, creatorName] = await Promise.all([
+  let linkedSession: string | null = null
+  if (input.link_session_id) {
+    const linked = await getConversationBySessionId(input.link_session_id)
+    if (
+      !linked ||
+      linked.archivedAt ||
+      linked.teamId !== scope.teamId ||
+      linked.userId !== scope.ownerId ||
+      linked.kind === 'channel' ||
+      !linked.parentSessionId ||
+      (input.assignee_agent_id && linked.parentSessionId !== input.assignee_agent_id)
+    ) {
+      throw new AppError(400, 'invalid_board_link_session', 'Linked task session is unavailable')
+    }
+    linkedSession = linked.sessionId
+  }
+
+  const [worker, reviewer, prerequisites, order, creatorName] = await Promise.all([
     input.assignee_agent_id ? getBoardBot(scope, input.assignee_agent_id) : null,
     input.reviewer_agent_id ? getBoardBot(scope, input.reviewer_agent_id) : null,
     boardPrerequisites({ teamId: scope.teamId, boardId, dependency_ids: dependencyIds }),
-    workspaceBoard()
-      .find({ boardId, columnId: targetColumn._id, archivedAt: { $eq: null } })
-      .sort({ order: -1 })
-      .limit(1)
-      .toArray(),
-    workspaceBoards().findOneAndUpdate(
-      { _id: boardId },
-      { $inc: { nextSequence: 1 } },
-      { returnDocument: 'before' },
-    ),
+    nextColumnOrder(boardId, targetColumn._id),
     actor ? Promise.resolve(actor.name) : resolveUserDisplayName(scope.ownerId),
   ])
 
+  // Increment sequence only after all validations pass to avoid burning ticket numbers.
+  const seqDoc = await workspaceBoards().findOneAndUpdate(
+    { _id: boardId },
+    { $inc: { nextSequence: 1 } },
+    { returnDocument: 'before' },
+  )
+
   const number = seqDoc?.nextSequence ?? board.nextSequence ?? 1
-  const key = `${board.keyPrefix}-${number}`
+  const key = `${seqDoc?.keyPrefix ?? board.keyPrefix}-${number}`
   const hasUnfinishedDeps = prerequisites.some((item) => !item.isDone)
   const shouldAutoStart = Boolean(targetColumn.autoStart && worker)
-  const linkedSession = input.link_session_id ?? null
 
   const now = new Date()
   const card: BoardCard = {
@@ -205,7 +397,7 @@ export async function createBoardCard(
     key,
     number,
     columnId: targetColumn._id,
-    order: (maxOrderDoc[0]?.order ?? 0) + 1000,
+    order,
     isDone: targetColumn.category === 'done',
     title: input.title,
     instruction: input.instruction,
@@ -215,6 +407,7 @@ export async function createBoardCard(
     assigneeName: worker?.title ?? null,
     reviewer_agent_id: reviewer ? input.reviewer_agent_id : null,
     reviewerName: reviewer?.title ?? null,
+    reviewerOwnerId: reviewer ? scope.ownerId : null,
     dependency_ids: dependencyIds,
     required_artifact_name: input.required_artifact_name,
     // Lazy Task creation: remains null until execution starts unless explicitly linked from an existing Task.
@@ -230,7 +423,21 @@ export async function createBoardCard(
     updatedAt: now,
   }
 
-  await workspaceBoard().insertOne(card)
+  try {
+    await workspaceBoard().insertOne(card)
+  } catch (error) {
+    if (error instanceof MongoServerError && error.code === 11000) {
+      const raced = await workspaceBoard().findOne({
+        _id: id,
+        boardId,
+        teamId: scope.teamId,
+        archivedAt: { $eq: null },
+      })
+      if (raced) return cardView(raced)
+      throw new AppError(409, 'board_card_exists', 'A card with this ID already exists')
+    }
+    throw error
+  }
   await recordBoardActivity({
     boardId,
     cardId: card._id,
@@ -242,6 +449,7 @@ export async function createBoardCard(
       ? `created the ticket in ${targetColumn.name} (autoStart enabled)`
       : `created the ticket in ${targetColumn.name}`,
   })
+  emitBoardChange(board, card._id)
 
   return cardView(card)
 }
@@ -253,8 +461,23 @@ export async function updateBoardCard(
   input: z.infer<typeof updateBoardCardSchema>,
   actor?: { type: 'user' | 'bot'; id: string; name: string },
 ) {
-  const card = await findBoardCard(scope, boardId, cardId)
+  const { board, card } = await findBoardCardWithBoard(scope, boardId, cardId, true)
   if (card.revision !== input.expected_revision) throw changedBoardResource()
+
+  const executionSensitiveEdit =
+    (input.title !== undefined && input.title !== card.title) ||
+    (input.instruction !== undefined && input.instruction !== card.instruction) ||
+    (input.project_id !== undefined && input.project_id !== card.projectId) ||
+    (input.required_artifact_name !== undefined &&
+      input.required_artifact_name !== card.required_artifact_name) ||
+    input.dependency_ids !== undefined
+  if ((card.startRequested || card.currentRun) && card.ownerId !== scope.ownerId && executionSensitiveEdit) {
+    throw new AppError(
+      403,
+      'board_owner_required',
+      'Only the execution owner can edit instructions or inputs while a card is queued or running',
+    )
+  }
 
   const nextAssigneeId =
     input.assignee_agent_id !== undefined ? input.assignee_agent_id : card.assignee_agent_id
@@ -273,6 +496,7 @@ export async function updateBoardCard(
   }
 
   const updates: Partial<BoardCard> = { updatedAt: new Date() }
+  const unsets: Record<string, ''> = {}
   const activityNotes: string[] = []
 
   if (input.title !== undefined && input.title !== card.title) {
@@ -298,10 +522,15 @@ export async function updateBoardCard(
       updates.assignee_agent_id = input.assignee_agent_id
       updates.assigneeName = bot.title
       updates.ownerId = scope.ownerId
+      // Reset prior work task binding so the newly assigned Bot creates its own task.
+      updates.workSessionId = null
+      unsets.workStarted = ''
       activityNotes.push(`assigned to ${bot.title}`)
     } else {
       updates.assignee_agent_id = null
       updates.assigneeName = null
+      updates.workSessionId = null
+      unsets.workStarted = ''
       activityNotes.push('removed assignee')
     }
   }
@@ -310,20 +539,31 @@ export async function updateBoardCard(
       const rev = await getBoardBot(scope, input.reviewer_agent_id)
       updates.reviewer_agent_id = input.reviewer_agent_id
       updates.reviewerName = rev.title
+      updates.reviewerOwnerId = scope.ownerId
+      updates.reviewSessionId = null
+      unsets.reviewStarted = ''
       activityNotes.push(`set reviewer to ${rev.title}`)
     } else {
       updates.reviewer_agent_id = null
       updates.reviewerName = null
+      updates.reviewerOwnerId = null
+      updates.reviewSessionId = null
+      unsets.reviewStarted = ''
       activityNotes.push('removed reviewer')
     }
   }
   if (input.dependency_ids !== undefined) {
     const depIds = [...new Set(input.dependency_ids)]
-    if (depIds.includes(cardId)) {
-      throw new AppError(400, 'invalid_board_assignment', 'A card cannot depend on itself')
-    }
-    await boardPrerequisites({ teamId: scope.teamId, boardId, dependency_ids: depIds })
+    await assertNoDependencyCycle(scope.teamId, boardId, cardId, depIds)
+    const prereqs = await boardPrerequisites({
+      teamId: scope.teamId,
+      boardId,
+      dependency_ids: depIds,
+    })
     updates.dependency_ids = depIds
+    if (card.startRequested && !card.currentRun && card.stage === 'work') {
+      updates.runState = prereqs.some((p) => !p.isDone) ? 'waiting_deps' : 'queued'
+    }
   }
   if (input.required_artifact_name !== undefined) {
     updates.required_artifact_name = input.required_artifact_name
@@ -333,15 +573,35 @@ export async function updateBoardCard(
     if (input.archived && card.currentRun) {
       throw new AppError(409, 'board_card_running', 'Stop the running Bot before archiving')
     }
+    if (
+      input.archived &&
+      card.startRequested &&
+      card.ownerId !== scope.ownerId &&
+      scope.teamRole !== 'ADMINISTRATOR'
+    ) {
+      throw new AppError(403, 'board_owner_required', 'Only the execution owner can archive a queued card')
+    }
     updates.archivedAt = input.archived ? new Date() : null
+    if (input.archived) {
+      updates.startRequested = false
+      updates.runState = 'idle'
+    }
   }
 
   const saved = await workspaceBoard().findOneAndUpdate(
     { _id: cardId, boardId, revision: input.expected_revision },
-    { $set: updates, $inc: { revision: 1 } },
+    {
+      $set: updates,
+      ...(Object.keys(unsets).length ? { $unset: unsets } : {}),
+      $inc: { revision: 1 },
+    },
     { returnDocument: 'after' },
   )
   if (!saved) throw changedBoardResource()
+
+  if (input.archived) {
+    await unlinkDependents(boardId, cardId)
+  }
 
   if (activityNotes.length) {
     const actorName = actor?.name ?? (await resolveUserDisplayName(scope.ownerId))
@@ -355,6 +615,7 @@ export async function updateBoardCard(
       body: activityNotes.join(', '),
     })
   }
+  emitBoardChange(board, cardId)
   return cardView(saved)
 }
 
@@ -365,39 +626,73 @@ export async function moveBoardCard(
   input: z.infer<typeof moveBoardCardSchema>,
   actor?: { type: 'user' | 'bot'; id: string; name: string },
 ) {
-  const card = await findBoardCard(scope, boardId, cardId)
+  const { board: sourceBoard, card } = await findBoardCardWithBoard(scope, boardId, cardId, true)
   if (card.revision !== input.expected_revision) throw changedBoardResource()
 
   const destBoardId = input.target_board_id ?? boardId
-  if (destBoardId !== boardId) {
-    await requireBoard(scope, destBoardId)
+  const crossBoard = destBoardId !== boardId
+  const destBoard = crossBoard ? await requireWritableBoard(scope, destBoardId) : sourceBoard
+
+  if (crossBoard) {
+    if (card.currentRun) {
+      throw new AppError(
+        409,
+        'board_card_running',
+        'Stop the running Bot before moving this card to another board',
+      )
+    }
+    if (card.startRequested && card.ownerId !== scope.ownerId && scope.teamRole !== 'ADMINISTRATOR') {
+      throw new AppError(
+        403,
+        'board_owner_required',
+        'Only the execution owner can move a queued card to another board',
+      )
+    }
+    if (
+      sourceBoard.visibility === 'team' &&
+      destBoard.visibility === 'private' &&
+      card.ownerId !== scope.ownerId &&
+      card.createdBy !== scope.ownerId &&
+      scope.teamRole !== 'ADMINISTRATOR'
+    ) {
+      throw new AppError(
+        403,
+        'board_move_forbidden',
+        'Only the ticket owner or an administrator can move a team ticket to a private board',
+      )
+    }
   }
+
   const targetColumn = await workspaceBoardColumns().findOne({
     _id: input.column_id,
     boardId: destBoardId,
   })
   if (!targetColumn) throw new AppError(404, 'board_column_not_found', 'Target column not found')
 
-  let order = input.order
-  if (order === undefined) {
-    const last = await workspaceBoard()
-      .find({ boardId: destBoardId, columnId: targetColumn._id, archivedAt: { $eq: null } })
-      .sort({ order: -1 })
-      .limit(1)
-      .toArray()
-    order = (last[0]?.order ?? 0) + 1000
-  }
-
-  const crossBoard = destBoardId !== boardId
+  const order = input.order ?? (await nextColumnOrder(destBoardId, targetColumn._id))
   const columnChanged = card.columnId !== targetColumn._id || crossBoard
+  const nextIsDone = card.currentRun ? card.isDone : targetColumn.category === 'done'
   const updates: Partial<BoardCard> = {
     boardId: destBoardId,
     columnId: targetColumn._id,
     order,
-    isDone: targetColumn.category === 'done',
+    isDone: nextIsDone,
+    // Reopening a done card into an active column resets stage so the worker runs next.
+    ...(card.isDone && !nextIsDone && !card.currentRun ? { stage: 'work' } : {}),
     // Prerequisites are board-scoped, so links cannot follow the card to another board.
     ...(crossBoard ? { dependency_ids: [] } : {}),
     updatedAt: new Date(),
+  }
+
+  if (crossBoard) {
+    const seqDoc = await workspaceBoards().findOneAndUpdate(
+      { _id: destBoardId },
+      { $inc: { nextSequence: 1 } },
+      { returnDocument: 'before' },
+    )
+    const nextNumber = seqDoc?.nextSequence ?? destBoard.nextSequence ?? 1
+    updates.number = nextNumber
+    updates.key = `${seqDoc?.keyPrefix ?? destBoard.keyPrefix}-${nextNumber}`
   }
 
   let autoStarted = false
@@ -416,6 +711,7 @@ export async function moveBoardCard(
         dependency_ids: crossBoard ? [] : card.dependency_ids,
       }).catch(() => [])
       updates.ownerId = scope.ownerId
+      updates.stage = 'work'
       updates.startRequested = true
       updates.runState = prereqs.some((p) => !p.isDone) ? 'waiting_deps' : 'queued'
       autoStarted = true
@@ -426,7 +722,7 @@ export async function moveBoardCard(
     { _id: cardId, boardId, revision: input.expected_revision },
     {
       $set: updates,
-      ...(autoStarted ? { $unset: { blocker: '', outcomeUnknown: '' } } : {}),
+      ...(autoStarted ? { $unset: { blocker: '', outcomeUnknown: '', nextAttemptAt: '' } } : {}),
       $inc: { revision: 1 },
     },
     { returnDocument: 'after' },
@@ -455,19 +751,26 @@ export async function moveBoardCard(
     })
   }
 
+  emitBoardChange(destBoard, cardId)
+  if (crossBoard) emitBoardChange(sourceBoard, cardId)
+
   return cardView(saved)
 }
 
 export async function deleteBoardCard(scope: BoardScope, boardId: string, cardId: string) {
-  const card = await findBoardCard(scope, boardId, cardId)
+  const { board, card } = await findBoardCardWithBoard(scope, boardId, cardId, true)
   if (card.currentRun) {
     throw new AppError(409, 'board_card_running', 'Stop the running Bot before deleting this card')
+  }
+  if (card.startRequested && card.ownerId !== scope.ownerId && scope.teamRole !== 'ADMINISTRATOR') {
+    throw new AppError(403, 'board_owner_required', 'Only the execution owner can delete a queued card')
   }
   await Promise.all([
     workspaceBoard().deleteOne({ _id: cardId, boardId }),
     workspaceBoardComments().deleteMany({ cardId, boardId }),
     unlinkDependents(boardId, cardId),
   ])
+  emitBoardChange(board, cardId)
   return { deleted: true }
 }
 
@@ -488,20 +791,23 @@ export async function changeBoardCard(
   information = '',
   actor?: { type: 'user' | 'bot'; id: string; name: string },
 ) {
-  const card = await findBoardCard(scope, boardId, cardId)
+  const { board, card } = await findBoardCardWithBoard(scope, boardId, cardId, true)
   if (card.revision !== revision) throw changedBoardResource()
+
+  const activeOwnerId = card.stage === 'review' ? (card.reviewerOwnerId ?? card.ownerId) : card.ownerId
 
   if (command === 'stop') {
     if (!card.startRequested || card.stopRequested) throw changedBoardResource()
-    if (card.ownerId !== scope.ownerId && card.currentRun) {
+    if (activeOwnerId !== scope.ownerId && scope.teamRole !== 'ADMINISTRATOR') {
       throw new AppError(403, 'board_owner_required', 'Only the execution owner can stop this run')
     }
   } else if (command === 'resume') {
     if (card.runState !== 'blocked' || card.outcomeUnknown) throw changedBoardResource()
-    if (!card.assignee_agent_id) {
+    const targetBotId = card.stage === 'review' ? card.reviewer_agent_id : card.assignee_agent_id
+    if (!targetBotId) {
       throw new AppError(400, 'board_assignee_required', 'Assign a Bot before resuming this card')
     }
-    await getBoardBot(scope, card.assignee_agent_id)
+    await getBoardBot(scope, targetBotId)
   } else {
     if (card.startRequested || !['idle', 'blocked', 'unknown'].includes(card.runState)) {
       throw changedBoardResource()
@@ -512,6 +818,7 @@ export async function changeBoardCard(
     await getBoardBot(scope, card.assignee_agent_id)
   }
 
+  const nextStage = command === 'start' ? 'work' : card.stage
   const prereqs =
     command === 'stop'
       ? []
@@ -520,7 +827,7 @@ export async function changeBoardCard(
           boardId,
           dependency_ids: card.dependency_ids,
         })
-  const waitingDeps = card.stage === 'work' && prereqs.some((item) => !item.isDone)
+  const waitingDeps = nextStage === 'work' && prereqs.some((item) => !item.isDone)
 
   const change: Partial<BoardCard> =
     command === 'stop'
@@ -532,7 +839,10 @@ export async function changeBoardCard(
             blocker: 'The card was stopped before the turn began.',
           }
       : {
-          ownerId: scope.ownerId,
+          ...(nextStage === 'review'
+            ? { reviewerOwnerId: scope.ownerId }
+            : { ownerId: scope.ownerId }),
+          stage: nextStage,
           runState: waitingDeps ? 'waiting_deps' : 'queued',
           startRequested: true,
           ...(information ? { resumeContext: information } : {}),
@@ -542,7 +852,9 @@ export async function changeBoardCard(
     { _id: cardId, boardId, revision },
     {
       $set: { ...change, updatedAt: new Date() },
-      ...(command === 'stop' ? {} : { $unset: { blocker: '', outcomeUnknown: '' } }),
+      ...(command === 'stop'
+        ? {}
+        : { $unset: { blocker: '', outcomeUnknown: '', nextAttemptAt: '' } }),
       $inc: { revision: 1 },
     },
     { returnDocument: 'after' },
@@ -551,10 +863,12 @@ export async function changeBoardCard(
 
   if (command === 'stop' && saved.currentRun) {
     const { streamId } = saved.currentRun
-    const local = agentRuns.get(`${saved.ownerId}:${streamId}`)
+    const runOwnerId =
+      saved.stage === 'review' ? (saved.reviewerOwnerId ?? saved.ownerId) : saved.ownerId
+    const local = agentRuns.get(`${runOwnerId}:${streamId}`)
     if (local && !local.done) local.abortController.abort()
     else
-      await requestAgentRunCancellation(saved.ownerId, streamId).catch((error: unknown) => {
+      await requestAgentRunCancellation(runOwnerId, streamId).catch((error: unknown) => {
         logError('agent.board.cancel_failed', error, { stream_id: streamId })
       })
   }
@@ -578,6 +892,7 @@ export async function changeBoardCard(
             ? 'queued execution (waiting on prerequisites)'
             : 'started execution',
   })
+  emitBoardChange(board, cardId)
 
   return cardView(saved)
 }
@@ -598,7 +913,7 @@ export async function addBoardComment(
   input: z.infer<typeof newBoardCommentSchema>,
   actor?: { type: 'user' | 'bot'; id: string; name: string },
 ) {
-  const card = await findBoardCard(scope, boardId, cardId)
+  const { board, card } = await findBoardCardWithBoard(scope, boardId, cardId)
   const authorName = actor?.name ?? (await resolveUserDisplayName(scope.ownerId))
   const now = new Date()
   const doc: BoardComment = {
@@ -616,6 +931,7 @@ export async function addBoardComment(
     updatedAt: now,
   }
   await workspaceBoardComments().insertOne(doc)
+  emitBoardChange(board, cardId)
   const mentionedBotIds =
     actor?.type === 'bot'
       ? []
@@ -686,13 +1002,18 @@ export async function reportBoardCard(ctx: PreviewToolContext, report: BoardRepo
       'A card report requires its current authorized run',
     )
   const binding = {
-    ...scope,
+    teamId: scope.teamId,
+    $or: [{ ownerId: scope.ownerId }, { stage: 'review' as const, reviewerOwnerId: scope.ownerId }],
     'currentRun.sessionId': ctx.sessionId,
     'currentRun.streamId': active.streamId,
     stopRequested: { $ne: true },
   }
   const card = await workspaceBoard().findOne(binding)
-  if (!card || !card.currentRun || (card.stage === 'review') !== (report.kind === 'review'))
+  if (
+    !card ||
+    !card.currentRun ||
+    (report.kind !== 'block' && (card.stage === 'review') !== (report.kind === 'review'))
+  )
     throw new AppError(
       403,
       'board_requires_run',
@@ -730,15 +1051,22 @@ export async function settleBoardRun(
   scope: BoardScope & { sessionId: string },
   streamId: string,
   outcome: 'completed' | 'interrupted' | 'unknown',
+  attempt = 0,
 ) {
-  const { sessionId, ...owner } = scope
-  const binding = { ...owner, 'currentRun.sessionId': sessionId, 'currentRun.streamId': streamId }
+  const { sessionId, teamId, ownerId } = scope
+  const binding = {
+    teamId,
+    $or: [{ ownerId }, { stage: 'review' as const, reviewerOwnerId: ownerId }],
+    'currentRun.sessionId': sessionId,
+    'currentRun.streamId': streamId,
+  }
   const card = await workspaceBoard().findOne(binding)
   if (!card?.currentRun) return
   const report = card.report
 
   let changes: Partial<BoardCard> = { runState: 'blocked', startRequested: false }
   let activityText = 'blocked during execution'
+  let clearFeedback = false
 
   if (outcome === 'unknown') {
     changes.runState = 'unknown'
@@ -763,8 +1091,18 @@ export async function settleBoardRun(
       activityText = 'submission failed deliverable verification'
     } else if (card.reviewer_agent_id) {
       const reviewCol = await findCategoryColumn(card.boardId, 'review')
+      const movePatch =
+        reviewCol && reviewCol._id !== card.columnId
+          ? {
+              columnId: reviewCol._id,
+              order: await nextColumnOrder(card.boardId, reviewCol._id),
+              isDone: false,
+            }
+          : reviewCol
+            ? { isDone: false }
+            : {}
       changes = {
-        ...(reviewCol ? { columnId: reviewCol._id, isDone: false } : {}),
+        ...movePatch,
         runState: 'queued',
         stage: 'review',
         startRequested: true,
@@ -776,14 +1114,20 @@ export async function settleBoardRun(
         : 'submitted work for review'
     } else {
       const doneCol = await findCategoryColumn(card.boardId, 'done')
+      const movePatch =
+        doneCol && doneCol._id !== card.columnId
+          ? { columnId: doneCol._id, order: await nextColumnOrder(card.boardId, doneCol._id) }
+          : {}
       changes = {
-        ...(doneCol ? { columnId: doneCol._id } : {}),
+        ...movePatch,
         isDone: true,
         runState: 'idle',
+        stage: 'work',
         startRequested: false,
         candidate,
         summary: report.summary,
       }
+      clearFeedback = true
       activityText = doneCol ? `submitted work → moved to ${doneCol.name}` : 'completed work'
     }
   } else if (card.stage === 'review' && report?.kind === 'review') {
@@ -791,8 +1135,18 @@ export async function settleBoardRun(
     const review = { decision, findings }
     if (decision === 'request_changes') {
       const startedCol = await findCategoryColumn(card.boardId, 'started')
+      const movePatch =
+        startedCol && startedCol._id !== card.columnId
+          ? {
+              columnId: startedCol._id,
+              order: await nextColumnOrder(card.boardId, startedCol._id),
+              isDone: false,
+            }
+          : startedCol
+            ? { isDone: false }
+            : {}
       changes = {
-        ...(startedCol ? { columnId: startedCol._id, isDone: false } : {}),
+        ...movePatch,
         runState: 'queued',
         stage: 'work',
         startRequested: true,
@@ -804,15 +1158,22 @@ export async function settleBoardRun(
         : 'requested changes'
     } else if (await verifyBoardCandidate(card)) {
       const doneCol = await findCategoryColumn(card.boardId, 'done')
+      const movePatch =
+        doneCol && doneCol._id !== card.columnId
+          ? { columnId: doneCol._id, order: await nextColumnOrder(card.boardId, doneCol._id) }
+          : {}
       changes = {
-        ...(doneCol ? { columnId: doneCol._id } : {}),
+        ...movePatch,
         isDone: true,
         runState: 'idle',
+        stage: 'work',
         startRequested: false,
         review,
       }
+      clearFeedback = true
       activityText = doneCol ? `approved review → moved to ${doneCol.name}` : 'approved review'
     } else {
+      changes.stage = 'work'
       changes.blocker = 'The submitted files are no longer available to approve.'
       activityText = 'could not approve — submitted files expired'
     }
@@ -832,14 +1193,19 @@ export async function settleBoardRun(
         currentRun: '',
         report: '',
         stopRequested: '',
+        resumeContext: '',
+        nextAttemptAt: '',
+        ...(clearFeedback ? { feedback: '' } : {}),
         ...(changes.blocker ? {} : { blocker: '' }),
       },
       $inc: { revision: 1 },
     },
   )
   if (!written.modifiedCount) {
-    // A concurrent write bumped the revision: re-read and settle again (the sweep retries unknown runs).
-    if (outcome !== 'unknown') await settleBoardRun(scope, streamId, outcome)
+    // A concurrent write bumped the revision: re-read and settle again (bounded retries).
+    if (outcome !== 'unknown' && attempt < 5) {
+      await settleBoardRun(scope, streamId, outcome, attempt + 1)
+    }
     return
   }
 
@@ -859,4 +1225,5 @@ export async function settleBoardRun(
     authorName: actorName,
     body: activityText,
   })
+  emitBoardChangeById(card.boardId, card._id)
 }

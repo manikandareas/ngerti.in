@@ -2,14 +2,20 @@ import { describe, expect, test } from 'bun:test'
 
 import { MEMBERSHIP_RECHECK_MS, conversationChangesBody } from './conversation-changes'
 
-import type { ChangedConversation, ChangedProjectRegistry } from './conversation-changes'
+import type {
+  ChangedBoardResource,
+  ChangedConversation,
+  ChangedProjectRegistry,
+} from './conversation-changes'
+
+type TestResource = ChangedConversation | ChangedProjectRegistry | ChangedBoardResource
 
 const TEAM = 'team-a'
 const VIEWER = 'viewer'
 
 /** One member's stream, with the changes it hears pushed by hand. */
 function open(options: { isMember?: () => Promise<boolean>; clock?: { at: number } } = {}) {
-  let listener: ((resource: ChangedConversation | ChangedProjectRegistry) => void) | undefined
+  let listener: ((resource: TestResource) => void) | undefined
   let unavailable: (() => void) | undefined
   let unsubscribed = false
   const clock = options.clock ?? { at: 0 }
@@ -48,6 +54,8 @@ function open(options: { isMember?: () => Promise<boolean>; clock?: { at: number
   return {
     change: (conversation: Partial<ChangedConversation>) =>
       listener?.({ sessionId: 's', userId: 'owner', teamId: TEAM, ...conversation }),
+    boardChange: (board: Omit<ChangedBoardResource, 'boardChanged'>) =>
+      listener?.({ boardChanged: true, ...board }),
     project: (project: Partial<ChangedProjectRegistry>) =>
       listener?.({ projectRegistry: true, teamId: TEAM, ownerId: VIEWER, ...project }),
     frames: () => [...text.matchAll(/^data: (.+)$/gm)].map((match) => JSON.parse(match[1]!)),
@@ -199,8 +207,22 @@ describe('conversation changes, as one member hears them', () => {
     expect(stream.heard()).toEqual([])
   })
 
+  test('delivers team board changes to members and isolates private board changes to their owner', async () => {
+    const stream = open()
+    stream.boardChange({ teamId: TEAM, boardId: 'team-board', cardId: 'card-1' })
+    stream.boardChange({ teamId: TEAM, boardId: 'priv-other', ownerId: 'someone-else' })
+    stream.boardChange({ teamId: TEAM, boardId: 'priv-mine', cardId: 'card-2', ownerId: VIEWER })
+    stream.boardChange({ teamId: 'other-team', boardId: 'other-team-board' })
+    await stream.settle()
+    expect(stream.frames()).toEqual([
+      { boardChanged: true, boardId: 'team-board', cardId: 'card-1' },
+      { boardChanged: true, boardId: 'priv-mine', cardId: 'card-2' },
+    ])
+    await stream.close()
+  })
+
   test('a stalled reader is detached as soon as its queue fills', async () => {
-    let listener: ((resource: ChangedConversation | ChangedProjectRegistry) => void) | undefined
+    let listener: ((resource: TestResource) => void) | undefined
     let unsubscribed = false
     const body = conversationChangesBody({
       teamId: TEAM,

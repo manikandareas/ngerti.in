@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import type { NgertiinTeamRole } from '@/lib/identity/types'
+
 export const boardIdSchema = z.string().uuid()
 export const boardColumnIdSchema = z.string().uuid()
 export const boardCardId = z.string().uuid()
@@ -147,7 +149,7 @@ export const boardReview = z.strictObject({
   findings: z.string().trim().min(1).max(2000),
 })
 
-export type BoardScope = { teamId: string; ownerId: string }
+export type BoardScope = { teamId: string; ownerId: string; teamRole?: NgertiinTeamRole }
 export type BoardVisibility = z.infer<typeof boardVisibilitySchema>
 export type ColumnCategory = z.infer<typeof columnCategorySchema>
 export type TicketPriority = z.infer<typeof ticketPrioritySchema>
@@ -217,6 +219,7 @@ export type BoardCard = {
   assigneeName: string | null
   reviewer_agent_id: string | null
   reviewerName: string | null
+  reviewerOwnerId?: string | null
   dependency_ids: string[]
   required_artifact_name: string | null
   workSessionId: string | null
@@ -227,6 +230,7 @@ export type BoardCard = {
   runState: BoardRunState
   stage: BoardStage
   startRequested: boolean
+  nextAttemptAt?: Date | null
   currentRun?: { streamId: string; sessionId: string; startedAt: Date }
   stopRequested?: boolean
   outcomeUnknown?: boolean

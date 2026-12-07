@@ -22,7 +22,7 @@ import {
   workspaceBoard,
 } from './workspace-board'
 import { boardQueuePipeline, visitBoardQueuePage } from './workspace-board-queue'
-import { recordBoardActivity } from './workspace-board-store'
+import { emitBoardChangeById, recordBoardActivity } from './workspace-board-store'
 
 import type { BoardCard, BoardScope } from './workspace-board-contracts'
 import type { BoardQueueScan } from './workspace-board-queue'
@@ -35,12 +35,28 @@ async function blockBeforeDispatch(card: BoardCard, blocker: string) {
       $inc: { revision: 1 },
     },
   )
+  emitBoardChangeById(card.boardId, card._id)
+}
+
+const RUNTIME_OFFLINE_BACKOFF_MS = 30_000
+
+async function blockClaimedRun(card: BoardCard, streamId: string, blocker: string) {
+  await workspaceBoard().updateOne(
+    { _id: card._id, teamId: card.teamId, 'currentRun.streamId': streamId },
+    {
+      $set: { runState: 'blocked', startRequested: false, blocker, updatedAt: new Date() },
+      $unset: { currentRun: '', report: '', stopRequested: '', nextAttemptAt: '' },
+      $inc: { revision: 1 },
+    },
+  )
+  emitBoardChangeById(card.boardId, card._id)
 }
 
 async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () => boolean) {
-  const { ownerId, teamId } = card
-  const scope = { ownerId, teamId }
+  const { teamId } = card
   const reviewing = card.stage === 'review'
+  const ownerId = reviewing ? (card.reviewerOwnerId ?? card.ownerId) : card.ownerId
+  const scope = { ownerId, teamId }
   const parentId = reviewing ? card.reviewer_agent_id : card.assignee_agent_id
   if (!parentId) {
     await blockBeforeDispatch(card, 'The assigned Bot is unavailable.')
@@ -72,7 +88,21 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
   if (prerequisites.some(({ isDone }) => !isDone)) return
 
   const sources = reviewing ? [card] : prerequisites
-  const candidates = await Promise.all(sources.map(verifyBoardCandidate))
+  const candidates = await Promise.all(
+    sources.map((item) => {
+      // A prerequisite completed manually (dragged to Done with no Bot submission or required file)
+      // has no candidate deliverable to verify and should unblock dependent cards.
+      if (!reviewing && !item.candidate && !item.required_artifact_name) {
+        return Promise.resolve({
+          sessionId: '',
+          startedAt: item.updatedAt,
+          groupIds: [],
+          files: [],
+        })
+      }
+      return verifyBoardCandidate(item)
+    }),
+  )
   if (candidates.some((evidence) => !evidence)) {
     if (reviewing) {
       await workspaceBoard().updateOne(
@@ -97,72 +127,24 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
     return
   }
 
-  // Lazy Task materialization: allocate sessionId on first dispatch and persist it on claim.
-  const sessionId =
-    (reviewing ? card.reviewSessionId : card.workSessionId) ?? randomUUID()
+  // Validate any existing Task before claiming, and avoid creating shells/worktrees until claimed.
+  const existingSessionId = reviewing ? card.reviewSessionId : card.workSessionId
+  const sessionId = existingSessionId ?? randomUUID()
   const locale = bot.metadata?.locale ?? 'en-US'
-  let target = await getConversationBySessionId(sessionId)
-  if (!target) {
-    const { isNew } = await upsertConversationShell({
-      ...scope,
-      userId: ownerId,
-      sessionId,
-      title: `${card.key}: ${card.title}`,
-      firstMessage: card.title,
-      source: 'agent.resource',
-      locale,
-      parentSessionId: parentId,
-      agentRuntime: bot.agentRuntime,
-      runtimeId: bot.runtimeId,
-      runtimeLabel: bot.runtimeLabel,
-    })
-    if (isNew) {
-      await initializeSessionBypass(sessionId, ownerId, await getSessionBypass(parentId, ownerId))
-      await setThreadModel(sessionId, ownerId, currentPick(bot), {
-        actorId: ownerId,
-        agentSessionId: parentId,
-        via: 'create_thread',
-      }).catch((error: unknown) => {
-        logError('agent.board.parent_model_failed', error, { session_id: sessionId })
-      })
-    }
-    target = await getConversationBySessionId(sessionId)
-  }
-
+  let target = existingSessionId ? await getConversationBySessionId(existingSessionId) : null
   if (
-    !target ||
-    target.archivedAt ||
-    target.teamId !== teamId ||
-    target.userId !== ownerId ||
-    target.parentSessionId !== parentId
+    existingSessionId &&
+    (!target ||
+      target.archivedAt ||
+      target.teamId !== teamId ||
+      target.userId !== ownerId ||
+      target.parentSessionId !== parentId)
   ) {
     await blockBeforeDispatch(card, 'The card’s Task is unavailable.')
     return
   }
 
-  // Bind Project workspace if ticket references a Project and work Task is not yet bound.
-  if (!reviewing && card.projectId && !target.workspace?.projectId && bot.runtimeId) {
-    try {
-      await bindProjectTask({
-        scope,
-        sessionId,
-        runtimeId: bot.runtimeId,
-        firstMessage: card.title,
-        locale,
-        existing: target,
-        projectId: card.projectId,
-      })
-    } catch (error) {
-      const msg =
-        error instanceof AppError
-          ? error.message
-          : 'Could not bind the linked Project workspace for this card.'
-      await blockBeforeDispatch(card, msg)
-      return
-    }
-  }
-
-  if (await hasPendingUserMessages(ownerId, sessionId)) return
+  if (existingSessionId && (await hasPendingUserMessages(ownerId, sessionId))) return
   const release = await claimAgentRunForSession(ownerId, sessionId).catch((error: unknown) => {
     logError('agent.board.claim_failed', error, { session_id: sessionId })
     return null
@@ -195,7 +177,7 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
             : { workSessionId: sessionId, workStarted: true }),
           updatedAt: new Date(),
         },
-        $unset: { report: '' },
+        $unset: { report: '', nextAttemptAt: '' },
         $inc: { revision: 1 },
       },
     )
@@ -207,19 +189,75 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
     release()
     return
   }
+  emitBoardChangeById(card.boardId, card._id)
 
-  if (isFirstMaterialization) {
-    await recordBoardActivity({
-      boardId: card.boardId,
-      cardId: card._id,
-      teamId,
-      authorType: 'bot',
-      authorId: parentId,
-      authorName: bot.title,
-      body: reviewing
-        ? `started review task (${sessionId})`
-        : `started work task (${sessionId})`,
-    }).catch(() => undefined)
+  if (!target) {
+    try {
+      const { isNew } = await upsertConversationShell({
+        ...scope,
+        userId: ownerId,
+        sessionId,
+        title: `${card.key}: ${card.title}`,
+        firstMessage: card.title,
+        source: 'agent.resource',
+        locale,
+        parentSessionId: parentId,
+        agentRuntime: bot.agentRuntime,
+        runtimeId: bot.runtimeId,
+        runtimeLabel: bot.runtimeLabel,
+      })
+      if (isNew) {
+        await initializeSessionBypass(sessionId, ownerId, await getSessionBypass(parentId, ownerId))
+        await setThreadModel(sessionId, ownerId, currentPick(bot), {
+          actorId: ownerId,
+          agentSessionId: parentId,
+          via: 'create_thread',
+        }).catch((error: unknown) => {
+          logError('agent.board.parent_model_failed', error, { session_id: sessionId })
+        })
+      }
+      target = await getConversationBySessionId(sessionId)
+    } catch (error) {
+      logError('agent.board.materialize_failed', error, { session_id: sessionId })
+      await blockClaimedRun(card, streamId, 'Could not prepare the card’s Task.')
+      release()
+      return
+    }
+  }
+
+  if (
+    !target ||
+    target.archivedAt ||
+    target.teamId !== teamId ||
+    target.userId !== ownerId ||
+    target.parentSessionId !== parentId
+  ) {
+    await blockClaimedRun(card, streamId, 'The card’s Task is unavailable.')
+    release()
+    return
+  }
+
+  // Bind Project workspace if ticket references a Project and work Task is not yet bound.
+  if (!reviewing && card.projectId && !target.workspace?.projectId && bot.runtimeId) {
+    try {
+      await bindProjectTask({
+        scope,
+        sessionId,
+        runtimeId: bot.runtimeId,
+        firstMessage: card.title,
+        locale,
+        existing: target,
+        projectId: card.projectId,
+      })
+    } catch (error) {
+      const msg =
+        error instanceof AppError
+          ? error.message
+          : 'Could not bind the linked Project workspace for this card.'
+      await blockClaimedRun(card, streamId, msg)
+      release()
+      return
+    }
   }
 
   const context = [
@@ -291,6 +329,19 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
               throw new AppError(409, 'board_card_changed', 'This card no longer admits a turn')
             await getBoardBot(scope, parentId)
             admitted = true
+            if (isFirstMaterialization) {
+              await recordBoardActivity({
+                boardId: card.boardId,
+                cardId: card._id,
+                teamId,
+                authorType: 'bot',
+                authorId: parentId,
+                authorName: bot.title,
+                body: reviewing
+                  ? `started review task (${sessionId})`
+                  : `started work task (${sessionId})`,
+              }).catch(() => undefined)
+            }
           },
         },
       })
@@ -306,6 +357,7 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
           {
             $set: {
               runState: 'queued',
+              nextAttemptAt: new Date(Date.now() + RUNTIME_OFFLINE_BACKOFF_MS),
               ...(reviewing
                 ? { reviewStarted: card.reviewStarted ?? false }
                 : { workStarted: card.workStarted ?? false }),
@@ -318,7 +370,9 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
         if (queued.modifiedCount) return
       }
       logError('agent.board.turn_failed', error, { session_id: sessionId })
-      if (!admitted) await settleBoardRun({ ...scope, sessionId }, streamId, 'interrupted')
+      // settleBoardRun is idempotent: if the turn already settled, this is a no-op;
+      // if an unexpected post-admission error skipped settlement, this prevents a 47-min hang.
+      await settleBoardRun({ ...scope, sessionId }, streamId, 'interrupted')
     } finally {
       release()
       running.delete(streamId)
@@ -351,6 +405,7 @@ export function dispatchBoardCommentMentions(args: {
         botId === card.assignee_agent_id && card.workStarted && card.workSessionId
           ? card.workSessionId
           : botId
+      if (await hasPendingUserMessages(scope.ownerId, targetSessionId)) return
       const release = await claimAgentRunForSession(scope.ownerId, targetSessionId).catch(
         () => null,
       )
@@ -417,7 +472,11 @@ async function sweep(running: Set<string>, scan: BoardQueueScan, stopped: () => 
   for (const card of stale) {
     if (card.currentRun && !running.has(card.currentRun.streamId))
       await settleBoardRun(
-        { ownerId: card.ownerId, teamId: card.teamId, sessionId: card.currentRun.sessionId },
+        {
+          ownerId: card.stage === 'review' ? (card.reviewerOwnerId ?? card.ownerId) : card.ownerId,
+          teamId: card.teamId,
+          sessionId: card.currentRun.sessionId,
+        },
         card.currentRun.streamId,
         'unknown',
       )

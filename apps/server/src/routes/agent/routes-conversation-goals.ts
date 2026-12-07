@@ -4,6 +4,7 @@ import {
   controlWorkspaceGoal,
   goalAssignmentInput,
   goalControlInput,
+  listTeamGoals,
   listWorkspaceGoals,
 } from '@/lib/agent/workspace-goals'
 import { AppError } from '@/lib/errors'
@@ -25,6 +26,14 @@ async function goalScope(c: Context<{ Variables: AuthVariables }>) {
     throw new AppError(404, 'not_found', 'Conversation not found')
   return { viewerId, scope: { teamId, sessionId, ownerId: conversation.userId } }
 }
+
+agent.get('/goals', async (c) => {
+  const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c))
+
+  if (!teamId) throw new AppError(404, 'not_found', 'Team not found')
+
+  return c.json({ goals: await listTeamGoals(teamId, c.get('userId')) })
+})
 
 agent.get('/conversations/:sessionId/goals', async (c) => {
   const { scope, viewerId } = await goalScope(c)

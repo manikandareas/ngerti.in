@@ -129,6 +129,7 @@ test('workspace forwards signed-in Team settings, preferences, usage, and worksp
   const calls: string[] = []
   const expected = [
     `GET ${team}/usage/query?groupBy=model`,
+    `GET /agent/goals?teamId=${team.split('/').at(-1)}`,
     `GET ${team}/runtime-fallbacks`,
     `POST ${team}/agent-runtimes/local-owner/models/refresh`,
     `PUT ${team}/runtime-fallbacks/local_owner_device_codex`,

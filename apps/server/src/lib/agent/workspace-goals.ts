@@ -91,6 +91,7 @@ export const workspaceGoals = () => db().collection<WorkspaceGoal>('agent_worksp
 
 export async function setupWorkspaceGoalIndexes() {
   await workspaceGoals().createIndex({ teamId: 1, sessionId: 1, ownerId: 1, updatedAt: -1 })
+  await workspaceGoals().createIndex({ teamId: 1, ownerId: 1, updatedAt: -1 })
   await workspaceGoals().createIndex({ state: 1, 'wake.at': 1 }, { sparse: true })
   await workspaceGoals().createIndex({ sessionId: 1, 'report.streamId': 1 })
   await workspaceGoals().createIndex({ teamId: 1, 'coordinator.sessionId': 1 }, { sparse: true })
@@ -152,6 +153,17 @@ export async function listWorkspaceGoals(scope: GoalScope, forAgent = false) {
         }
       : {}),
   }))
+}
+
+/** The viewer's own Goals across a team, newest first, for Home. */
+export async function listTeamGoals(teamId: string, ownerId: string, limit = 20) {
+  const goals = await workspaceGoals()
+    .find({ teamId, ownerId })
+    .sort({ updatedAt: -1 })
+    .limit(limit)
+    .toArray()
+
+  return goals.map((goal) => ({ ...goalView(goal), sessionId: goal.sessionId }))
 }
 
 export async function liveGoalTurn(ctx: PreviewToolContext) {

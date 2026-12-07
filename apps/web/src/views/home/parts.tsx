@@ -1,6 +1,8 @@
 import clsx from 'clsx'
 import { Loader2 } from 'lucide-react'
 
+import { PixelIcon } from '../../components/ui/PixelIcon'
+
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -79,10 +81,13 @@ export function Quiet({ children }: { children: ReactNode }) {
  * what will show there, so the page still reads as a page.
  */
 export function Ghost({
+  art,
   note,
   action,
   children,
 }: {
+  /** A `PIXEL_ART` sprite drawn above the note. */
+  art: string[]
   note: ReactNode
   action?: ReactNode
   children: ReactNode
@@ -98,12 +103,65 @@ export function Ghost({
       </div>
       <div className="absolute inset-0 grid place-items-center p-4">
         <div className="flex max-w-xs flex-col items-center gap-3 rounded-2xl bg-surface-raised/90 px-5 py-4 text-center text-[13px] text-secondary shadow-[var(--surface-shadow-raised)] backdrop-blur-sm">
+          <PixelIcon rows={art} size={2} className="text-tertiary" />
           {note}
           {action}
         </div>
       </div>
     </div>
   )
+}
+
+/** Sprites for the empty sections: `#` is one pixel. */
+export const PIXEL_ART = {
+  // A sleeping cat: nothing needs you.
+  inbox: [
+    '#.........#',
+    '##.......##',
+    '###########',
+    '###########',
+    '#..#####..#',
+    '###########',
+    '#####.#####',
+    '####.#.####',
+    '.#########.',
+    '..#######..',
+  ],
+  board: [
+    '###.###.###',
+    '###.###.###',
+    '...........',
+    '###.###....',
+    '###.###....',
+    '...........',
+    '###........',
+    '###........',
+  ],
+  goals: [
+    '##.......',
+    '########.',
+    '#########',
+    '########.',
+    '##.......',
+    '#........',
+    '#........',
+    '#........',
+    '#........',
+    '###......',
+  ],
+  routines: [
+    '...#####...',
+    '.##.....##.',
+    '.#...#...#.',
+    '#....#....#',
+    '#....#....#',
+    '#....###..#',
+    '#.........#',
+    '#.........#',
+    '.#.......#.',
+    '.##.....##.',
+    '...#####...',
+  ],
 }
 
 export function Loading() {

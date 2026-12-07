@@ -1,6 +1,7 @@
 (() => {
   if (window.top !== window.self || location.pathname.startsWith("/_desktop/html/")) return;
   let visible = true;
+  let trayScopeUpdate = Promise.resolve();
   const listeners = new Set();
   const sshJoins = new Map();
   const sshJoinRequest = (method, body, signal) =>
@@ -35,6 +36,19 @@
         });
         if (!response.ok) throw new Error("The application icon could not be updated.");
         return response.json();
+      },
+      trayScope(teamId) {
+        const update = async () => {
+          const response = await fetch("/_workspace/desktop-tray-scope", {
+            method: "POST", cache: "no-store",
+            headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+            body: JSON.stringify({ teamId }),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!response.ok) throw new Error("The tray workspace could not be updated.");
+        };
+        trayScopeUpdate = trayScopeUpdate.then(update, update);
+        return trayScopeUpdate;
       },
       async focusWindow() {
         await fetch("/_desktop/focus", { method: "POST", signal: AbortSignal.timeout(5000) });

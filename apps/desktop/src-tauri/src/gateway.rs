@@ -59,8 +59,15 @@ struct GatewayState {
     local_setup: Arc<Mutex<LocalSetup>>,
     local_sessions: Option<LocalSessions>,
     workspace_streams: Mutex<CancellationToken>,
+    tray_session: Mutex<TraySession>,
     workspace_html: Arc<HtmlPreviews>,
     local_files: LocalFiles,
+}
+
+enum TraySession {
+    Unobserved,
+    SignedOut,
+    Current(HeaderValue),
 }
 
 pub async fn start(
@@ -145,6 +152,7 @@ pub async fn start(
         local_setup: local_setup.clone(),
         local_sessions,
         workspace_streams: Mutex::new(CancellationToken::new()),
+        tray_session: Mutex::new(TraySession::Unobserved),
         workspace_html: Arc::new(HtmlPreviews::default()),
         local_files: LocalFiles::default(),
     });
@@ -252,6 +260,52 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             Ok(icon) => axum::Json(icon).into_response(),
             Err(_) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
         };
+    }
+    if path == "/_workspace/desktop-tray-scope" {
+        if request.method() != Method::POST
+            || origin != Some(&state.origin)
+            || !has_desktop_token(&state, headers)
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let Some(app) = &state.app else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        let cookie = workspace_session_cookie(headers);
+        let Ok(body) = to_bytes(request.into_body(), 512).await else {
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        };
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct TrayScopeRequest {
+            team_id: Option<String>,
+        }
+        let Ok(input) = serde_json::from_slice::<TrayScopeRequest>(&body) else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+        let scope = match input.team_id {
+            Some(team_id)
+                if team_id.len() == 24 && team_id.bytes().all(|b| b.is_ascii_hexdigit()) =>
+            {
+                let Some(cookie) = cookie else {
+                    crate::tray_menu::set_scope(app, None);
+                    return StatusCode::UNAUTHORIZED.into_response();
+                };
+                Some(crate::tray_menu::Scope { team_id, cookie })
+            }
+            Some(_) => return StatusCode::BAD_REQUEST.into_response(),
+            None => None,
+        };
+        let _streams = state.workspace_streams.lock().await;
+        if let Some(scope) = &scope {
+            match &*state.tray_session.lock().await {
+                TraySession::Unobserved => {}
+                TraySession::Current(cookie) if cookie == scope.cookie => {}
+                _ => return StatusCode::UNAUTHORIZED.into_response(),
+            }
+        }
+        crate::tray_menu::set_scope(app, scope);
+        return StatusCode::NO_CONTENT.into_response();
     }
     if path == "/_workspace/desktop-ssh-join" {
         if origin != Some(&state.origin) || !has_desktop_token(&state, headers) {
@@ -550,6 +604,27 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                     .iter()
                     .any(|value| value.as_bytes().starts_with(b"ngertiin_session="));
             if response.status().is_success() && changed {
+                // A request from the old document may be queued behind this account switch.
+                let cookie = response
+                    .headers()
+                    .get_all(header::SET_COOKIE)
+                    .iter()
+                    .filter_map(|value| value.to_str().ok())
+                    .filter_map(|value| value.split(';').next())
+                    .find(|pair| {
+                        pair.strip_prefix("ngertiin_session=")
+                            .is_some_and(|value| !value.is_empty())
+                    })
+                    .and_then(|pair| HeaderValue::from_str(pair).ok())
+                    .map(|mut cookie| {
+                        cookie.set_sensitive(true);
+                        cookie
+                    });
+                *state.tray_session.lock().await =
+                    cookie.map_or(TraySession::SignedOut, TraySession::Current);
+                if let Some(app) = &state.app {
+                    crate::tray_menu::set_scope(app, None);
+                }
                 streams.cancel();
                 *streams = CancellationToken::new();
                 if let Some(cookie) = previous_cookie {

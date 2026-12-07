@@ -49,15 +49,34 @@ export async function generateIcons(desktop: string): Promise<void> {
       await rm(output, { recursive: true, force: true });
     }
   }
-  // The menu bar uses a monochrome template in both system appearances.
-  await writeFile(
-    join(desktop, "dist/tray.png"),
-    await sharp(
-      Buffer.from(
-        '<svg width="36" height="36" xmlns="http://www.w3.org/2000/svg"><path d="M6 29V7h5l14 15V7h5v22h-5L11 14v15z" fill="black"/></svg>',
-      ),
-    )
-      .png()
-      .toBuffer(),
-  );
+  // The menu bar uses monochrome templates (alpha only) in both system appearances.
+  const line =
+    'fill="none" stroke="black" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"';
+  const bubble = `<path d="M11 5.5h14a6.5 6.5 0 0 1 6.5 6.5v7a6.5 6.5 0 0 1-6.5 6.5H17l-6 5v-5A6.5 6.5 0 0 1 4.5 19v-7A6.5 6.5 0 0 1 11 5.5z" ${line}/>`;
+  const letter = `<path d="M13.5 20.5V10.5l9 10V10.5" ${line}/>`;
+  const dots = (lifted: number) =>
+    [12, 18, 24]
+      .map((x, index) =>
+        index === lifted
+          ? `<circle cx="${x}" cy="14" r="2.6"/>`
+          : `<circle cx="${x}" cy="15.5" r="2" opacity="0.5"/>`,
+      )
+      .join("");
+  const tray = {
+    tray: bubble + letter,
+    "tray-attention": `<mask id="m"><rect width="36" height="36" fill="white"/><circle cx="29.5" cy="7" r="8.5"/></mask><g mask="url(#m)">${bubble}${letter}</g><circle cx="29.5" cy="7" r="5.5"/>`,
+    "tray-offline": `<g opacity="0.4">${bubble}${letter}</g>`,
+    "tray-working-0": bubble + dots(0),
+    "tray-working-1": bubble + dots(1),
+    "tray-working-2": bubble + dots(2),
+  };
+  for (const [name, body] of Object.entries(tray))
+    await writeFile(
+      join(desktop, `dist/${name}.png`),
+      await sharp(
+        Buffer.from(`<svg width="36" height="36" xmlns="http://www.w3.org/2000/svg">${body}</svg>`),
+      )
+        .png()
+        .toBuffer(),
+    );
 }

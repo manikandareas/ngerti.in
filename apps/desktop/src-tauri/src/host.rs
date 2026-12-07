@@ -20,7 +20,6 @@ use std::{
 use tauri::{
     Manager, WebviewUrl, WebviewWindowBuilder,
     menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::{DownloadEvent, NewWindowResponse},
 };
 
@@ -234,7 +233,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         let _ = window.maximize();
     }
     menus(app)?;
-    tray(app)?;
+    crate::tray_menu::install(app)?;
     crate::power::observe(app.handle())?;
     #[cfg(target_os = "macos")]
     app.show()?;
@@ -278,6 +277,7 @@ pub fn visibility(app: &tauri::AppHandle, visible: bool) {
         let _ = window.eval(format!("window.__ngertiinDesktopVisibility?.({visible})"));
     }
     if !visible {
+        crate::tray_menu::refresh(app);
         let session = host.session.clone();
         tauri::async_runtime::spawn(async move {
             session.release_views().await;
@@ -469,6 +469,7 @@ fn menus(app: &tauri::App) -> Result<()> {
             }
         }
         "reconnect" => {
+            crate::tray_menu::refresh(app);
             let session = app.state::<Host>().session.clone();
             tauri::async_runtime::spawn(async move {
                 let _ = session.remote.metadata().await;
@@ -480,38 +481,8 @@ fn menus(app: &tauri::App) -> Result<()> {
         "data" => {
             let _ = open::that_detached(&app.state::<Host>().home);
         }
-        _ => {}
+        _ => crate::tray_menu::action(app, event.id().as_ref()),
     });
-    Ok(())
-}
-
-fn tray(app: &tauri::App) -> Result<()> {
-    let menu = MenuBuilder::new(app)
-        .text("show", "Open Ngertiin")
-        .text("logs", "Open Desktop Logs")
-        .separator()
-        .text("quit", "Quit Ngertiin")
-        .build()?;
-    TrayIconBuilder::with_id("workspace")
-        .icon(tauri::image::Image::from_bytes(include_bytes!(
-            "../../dist/tray.png"
-        ))?)
-        .icon_as_template(true)
-        .tooltip("Ngertiin · agents can work while the window is closed")
-        .menu(&menu)
-        .on_tray_icon_event(|tray, event| {
-            if matches!(
-                event,
-                TrayIconEvent::Click {
-                    button: MouseButton::Left,
-                    button_state: MouseButtonState::Up,
-                    ..
-                }
-            ) {
-                show(tray.app_handle());
-            }
-        })
-        .build(app)?;
     Ok(())
 }
 

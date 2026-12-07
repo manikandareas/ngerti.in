@@ -45,6 +45,34 @@ export type ProviderConnectionSlotRef = {
   lastVerifiedAt?: string
 }
 
+export type ProviderSlotRuntimeState = {
+  activeTurns: number
+  maxConcurrentTurns: number
+  rateLimitedUntil?: string
+  rateLimitReason?: string
+}
+
+export type ProviderConnectionLoginState =
+  | 'idle'
+  | 'starting'
+  | 'awaiting_authorization'
+  | 'connected'
+  | 'failed'
+  | 'cancelled'
+
+export type ProviderConnectionLoginStatus = {
+  state: ProviderConnectionLoginState
+  attemptId?: string
+  provider?: ProviderConnectionKind
+  verificationUri?: string
+  userCode?: string
+  authorizationUrl?: string
+  accountLabel?: string
+  planLabel?: string
+  error?: string
+  expiresAt?: string
+}
+
 export type ProviderConnection = {
   connectionId: string
   teamId: string
@@ -61,6 +89,7 @@ export type ProviderConnection = {
   limits?: ProviderConnectionLimits
   baseUrl?: string
   slotRef?: ProviderConnectionSlotRef
+  runtime?: ProviderSlotRuntimeState
   createdAt: string
   updatedAt: string
 }

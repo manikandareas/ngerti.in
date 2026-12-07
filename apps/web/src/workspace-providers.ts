@@ -3,6 +3,7 @@ import { request } from './workspace-request.ts'
 import type {
   CreateProviderConnectionInput,
   ProviderConnection,
+  ProviderConnectionLoginStatus,
   UpdateProviderConnectionAccessInput,
   UpdateProviderConnectionInput,
 } from './types/provider-connections.ts'
@@ -39,5 +40,26 @@ export const workspaceProviders = {
     ).provider,
   atlasDeleteProviderConnection: async (teamId: string, connectionId: string) => {
     await request(item(teamId, connectionId), 'DELETE')
+  },
+  atlasStartProviderConnectionLogin: async (teamId: string, connectionId: string) =>
+    request<ProviderConnectionLoginStatus>(`${item(teamId, connectionId)}/login`, 'POST'),
+  atlasGetProviderConnectionLogin: async (teamId: string, connectionId: string) =>
+    request<ProviderConnectionLoginStatus>(`${item(teamId, connectionId)}/login`),
+  atlasSubmitProviderConnectionLoginCode: async (
+    teamId: string,
+    connectionId: string,
+    attemptId: string,
+    code: string,
+  ) =>
+    request<ProviderConnectionLoginStatus>(`${item(teamId, connectionId)}/login/code`, 'POST', {
+      attemptId,
+      code,
+    }),
+  atlasCancelProviderConnectionLogin: async (
+    teamId: string,
+    connectionId: string,
+    attemptId: string,
+  ) => {
+    await request(`${item(teamId, connectionId)}/login`, 'DELETE', { attemptId })
   },
 } satisfies Partial<Window['api']>

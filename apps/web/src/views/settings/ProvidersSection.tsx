@@ -13,6 +13,7 @@ import { providerBadgeLabel } from '../../lib/providerPresentation'
 import { AddProviderDialog } from './AddProviderDialog'
 import { EditProviderDialog, ProviderShareDialog } from './ProviderDialogs'
 import { ProviderGroup } from './ProviderGroupList'
+import { ProviderSignInDialog } from './ProviderSignInDialog'
 import { LoadFailed } from './shared'
 import { NoTeam, SettingsPageFrame } from './TeamPageSections'
 
@@ -70,6 +71,7 @@ function ProvidersSectionBody({
 }) {
   const client = useQueryClient()
   const [sharing, setSharing] = useState<ProviderConnection | null>(null)
+  const [signingIn, setSigningIn] = useState<ProviderConnection | null>(null)
   const [editing, setEditing] = useState<ProviderConnection | null>(null)
   const [revoking, setRevoking] = useState<ProviderConnection | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -163,6 +165,7 @@ function ProvidersSectionBody({
               }
               providers={orgProviders}
               busyId={busyId}
+              onSignIn={setSigningIn}
               onShare={setSharing}
               onEdit={setEditing}
               onToggleDisabled={(conn) => void toggleDisabled(conn)}
@@ -183,6 +186,7 @@ function ProvidersSectionBody({
               }
               providers={personalProviders}
               busyId={busyId}
+              onSignIn={setSigningIn}
               onEdit={setEditing}
               onToggleDisabled={(conn) => void toggleDisabled(conn)}
               onRevoke={setRevoking}
@@ -207,6 +211,15 @@ function ProvidersSectionBody({
           connection={sharing}
           onClose={() => setSharing(null)}
           onSaved={reload}
+        />
+      )}
+
+      {signingIn && (
+        <ProviderSignInDialog
+          teamId={teamId}
+          connection={signingIn}
+          onClose={() => setSigningIn(null)}
+          onSignedIn={reload}
         />
       )}
 

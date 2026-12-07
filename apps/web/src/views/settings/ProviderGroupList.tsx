@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Pause, Pencil, Play, Share2, Trash2 } from 'lucide-react'
+import { KeyRound, Pause, Pencil, Play, Share2, Trash2 } from 'lucide-react'
 
 import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
@@ -22,6 +22,7 @@ const TONE_CLASS = {
 function ProviderRow({
   connection,
   busy,
+  onSignIn,
   onShare,
   onEdit,
   onToggleDisabled,
@@ -29,12 +30,16 @@ function ProviderRow({
 }: {
   connection: ProviderConnection
   busy: boolean
+  onSignIn?: (connection: ProviderConnection) => void
   onShare?: (connection: ProviderConnection) => void
   onEdit: (connection: ProviderConnection) => void
   onToggleDisabled: (connection: ProviderConnection) => void
   onRevoke: (connection: ProviderConnection) => void
 }) {
   const status = providerStatusMeta(connection.status)
+  const canBrowserSignIn =
+    connection.billingMode === 'subscription' &&
+    ['codex', 'claude-code', 'opencode', 'pi'].includes(connection.provider)
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5">
@@ -55,6 +60,24 @@ function ProviderRow({
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-tertiary">
           <span>{providerShareSummary(connection)}</span>
+          {connection.slotRef?.planLabel ? (
+            <span>{t('Plan: {plan}', { plan: connection.slotRef.planLabel })}</span>
+          ) : null}
+          {connection.runtime ? (
+            <span>
+              {t('Active turns: {active}/{max}', {
+                active: String(connection.runtime.activeTurns),
+                max: String(connection.runtime.maxConcurrentTurns),
+              })}
+            </span>
+          ) : null}
+          {connection.runtime?.rateLimitedUntil ? (
+            <span className="text-warning">
+              {t('Rate limited until {time}', {
+                time: new Date(connection.runtime.rateLimitedUntil).toLocaleTimeString(),
+              })}
+            </span>
+          ) : null}
           {connection.limits?.allowedModels?.length ? (
             <span>
               {t('Models: {models}', { models: connection.limits.allowedModels.join(', ') })}
@@ -73,6 +96,17 @@ function ProviderRow({
 
       {connection.canManage && (
         <div className="flex flex-wrap items-center gap-1.5">
+          {canBrowserSignIn && onSignIn && (
+            <Button
+              size="sm"
+              variant={connection.status === 'sign_in_required' ? 'primary' : 'secondary'}
+              disabled={busy}
+              onClick={() => onSignIn(connection)}
+            >
+              <KeyRound className="mr-1.5 h-3.5 w-3.5" />
+              {connection.status === 'sign_in_required' ? t('Sign in') : t('Reconnect')}
+            </Button>
+          )}
           {connection.scope === 'org' && onShare && (
             <Button size="sm" variant="secondary" disabled={busy} onClick={() => onShare(connection)}>
               <Share2 className="mr-1.5 h-3.5 w-3.5" />
@@ -128,6 +162,7 @@ export function ProviderGroup({
   action,
   providers,
   busyId,
+  onSignIn,
   onShare,
   onEdit,
   onToggleDisabled,
@@ -140,6 +175,7 @@ export function ProviderGroup({
   action?: ReactNode
   providers: ProviderConnection[]
   busyId: string | null
+  onSignIn?: (connection: ProviderConnection) => void
   onShare?: (connection: ProviderConnection) => void
   onEdit: (connection: ProviderConnection) => void
   onToggleDisabled: (connection: ProviderConnection) => void
@@ -169,6 +205,7 @@ export function ProviderGroup({
               key={connection.connectionId}
               connection={connection}
               busy={busyId === connection.connectionId}
+              onSignIn={onSignIn}
               onShare={onShare}
               onEdit={onEdit}
               onToggleDisabled={onToggleDisabled}

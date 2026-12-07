@@ -129,37 +129,37 @@ Goal: Establish clean data contracts and remove UI/terminology friction before a
 Goal: Enable a single-host VPS deployment (`deploy/production/`) to run 24/7 shared org workloads with Subscription harnesses as the primary path, API-key proxy as the secondary path, and zero-install onboarding for org members.
 
 ### P1.1 — Production Org VPS Runtime Profile
-- [ ] Extend `deploy/production/docker-compose.yml` with an explicit `org-runtime` profile (distinct from `single-owner-runtime` and never attached to the internal `data` network containing MongoDB/Redis):
+- [x] Extend `deploy/production/docker-compose.yml` with an explicit `org-runtime` profile (distinct from `single-owner-runtime` and never attached to the internal `data` network containing MongoDB/Redis):
   - Runs non-root OpenAB/ACP host daemon connected to the control plane over the internal network using a scoped VPS host credential.
   - Enforces container resource limits (`mem_limit`, `cpus`, `pids_limit`) so heavy agent jobs cannot starve MongoDB/Redis/Backend.
   - Mounts persistent volumes: `org-runtime-providers` (isolated per-connection credential homes) and `org-runtime-workspaces` (shared team repos/worktrees).
   - Includes headless Chromium/Playwright capability for web E2E testing directly inside the VPS without touching any user laptop.
-- [ ] Update `deploy/production/init-env.sh`, `preflight.sh`, and `healthcheck.sh` to validate optional `org-runtime` configuration and report runtime readiness via `/health/ready`.
+- [x] Update `deploy/production/init-env.sh`, `preflight.sh`, and `healthcheck.sh` to validate optional `org-runtime` configuration and report runtime readiness via `/health/ready`.
 
 ### P1.2 — Subscription-First Harness Slots on Org VPS Runtime
-- [ ] Implement **Provider Slot Isolation** in the VPS runtime host:
+- [x] Implement **Provider Slot Isolation** in the VPS runtime host:
   - Each Org Subscription `ProviderConnection` gets an isolated credential home directory (`/var/lib/ngertiin/providers/<connectionId>/home`, mode `0700`, files `0600`).
   - When dispatching a turn on connection `X`, the ACP adapter spawns/attaches with `HOME` / provider config paths scoped exclusively to slot `X` — never inheriting another connection's auth directory.
   - Enforce that agent shell/workspace tools execute with a separate workspace `HOME` / working directory so agent bash commands cannot read `/var/lib/ngertiin/providers/*` (isolated UID/GID or unprivileged wrapper for tool execution vs credential-holding ACP adapter process).
-- [ ] Implement **Headless Browser Sign-In Relay** for Org Subscription connections:
+- [x] Implement **Headless Browser Sign-In Relay** for Org Subscription connections:
   - Admin/Manager clicks **Sign in** on an Org Subscription connection (Codex device-code primary; Claude Code / OpenCode / Pi OAuth flow) from the Web UI.
   - Control plane streams device-code / auth URL from the VPS runtime slot to the Admin's browser, tracks completion, and updates `slotRef` status + plan metadata.
-- [ ] Add **Shared Subscription Transparency & Concurrency Guard**:
+- [x] Add **Shared Subscription Transparency & Concurrency Guard**:
   - Surface clear UI notice when sharing a Subscription connection with multiple org members (explaining shared rate limits and provider ToS responsibility).
   - Track active concurrent turns per subscription slot, expose live quota/rate-limit state (`rate_limited` with `resetsAt`), and never fall back to another connection when rate-limited.
 
 ### P1.3 — Scoped LLM Credential Proxy for API-Key Providers
-- [ ] Add an internal control-plane proxy endpoint (`/internal/llm-proxy/:provider/*`) authenticated by a **short-lived per-run JWT** minted by the backend when admitting a turn:
+- [x] Add an internal control-plane proxy endpoint (`/internal/llm-proxy/:provider/*`) authenticated by a **short-lived per-run JWT** minted by the backend when admitting a turn:
   - Token claims: `{ runId, teamId, actorId, connectionId, allowedModels, exp }`.
   - Backend proxy verifies signature, rechecks `requireProviderAccess`, checks spend/daily limits, decrypts the stored API key in memory, forwards the request upstream, and records token/cost usage against `(teamId, actorId, connectionId)`.
   - Raw API keys are **never** written to VPS runtime disk or injected into container environment variables.
-- [ ] Support OpenAI API, Anthropic API, Muse Code (API-key mode), and custom OpenAI-compatible endpoints through this proxy.
+- [x] Support OpenAI API, Anthropic API, Muse Code (API-key mode), and custom OpenAI-compatible endpoints through this proxy.
 
 ### P1.4 — Always-On Routine, Goals & Zero-Install Org Member Flow
-- [ ] Update Routine and Goal creation flows (`apps/server/src/routes/agent/trigger-run-execute.ts` and Web Routine UI):
+- [x] Update Routine and Goal creation flows (`apps/server/src/routes/agent/trigger-run-execute.ts` and Web Routine UI):
   - Default target execution to an active **Org VPS Runtime** + user's authorized Provider Connection.
   - If a user explicitly binds a Routine to a personal laptop (`This computer` / `Other computer`), show a clear inline warning: *"This computer may sleep when closed. For 24/7 schedules, choose a VPS runtime."* Keep fail-fast `runtime_offline` behavior if offline when triggered.
-- [ ] Update post-login onboarding for new org members:
+- [x] Update post-login onboarding for new org members:
   - When an Org VPS Runtime and at least one granted Org Provider are online, skip mandatory Mac pairing and land the member directly in a ready-to-chat workspace on Web/Mobile/Desktop.
 
 **P1 Acceptance Criteria:**

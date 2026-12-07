@@ -37,11 +37,14 @@ export function ChatSummaryTriggers({
   sessionId,
   canCreateHeartbeat,
   groupRoutineBots,
+  isPersonalLocalComputer,
 }: {
   teamId: string
   sessionId: string
   canCreateHeartbeat?: boolean
   groupRoutineBots?: { sessionId: string; title: string }[]
+  /** True when the target session is bound to a personal laptop (`This computer` / `Other computer`). */
+  isPersonalLocalComputer?: boolean
 }) {
   const [triggers, setTriggers] = useState<AgentTrigger[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -319,6 +322,16 @@ export function ChatSummaryTriggers({
             className="grid gap-2 py-2 text-xs"
             onSubmit={(event) => void saveRoutine(event)}
           >
+            {isPersonalLocalComputer && (
+              <p
+                role="note"
+                className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-[11.5px] leading-snug text-warning"
+              >
+                {t(
+                  'This computer may sleep when closed. For 24/7 schedules, choose a VPS runtime.',
+                )}
+              </p>
+            )}
             <label className="grid gap-1">
               {t('Name')}
               <input

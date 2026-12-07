@@ -9,7 +9,8 @@ export function boardQueuePipeline(collectionName: string, after?: BoardQueueCur
     {
       $match: {
         startRequested: true,
-        state: { $in: ['waiting', 'running', 'review'] },
+        runState: { $in: ['waiting_deps', 'queued'] },
+        archivedAt: { $eq: null },
         currentRun: { $exists: false },
         ...(after
           ? {
@@ -30,7 +31,7 @@ export function boardQueuePipeline(collectionName: string, after?: BoardQueueCur
         as: 'prerequisites',
       },
     },
-    { $match: { prerequisites: { $not: { $elemMatch: { state: { $ne: 'done' } } } } } },
+    { $match: { prerequisites: { $not: { $elemMatch: { isDone: { $ne: true } } } } } },
     { $limit: BOARD_QUEUE_PAGE_SIZE },
     { $unset: 'prerequisites' },
   ]

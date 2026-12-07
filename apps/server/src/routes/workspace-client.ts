@@ -54,7 +54,8 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(
       `^${team}/(?:members|invitations|favorites|agent-runtimes|agent-changes|runtime-fallbacks|usage/query)$`,
     ),
-    /^\/agent\/(?:conversations|channels\/mentions|credential-options|devices|triggers|board)$/,
+    /^\/agent\/(?:conversations|channels\/mentions|credential-options|devices|triggers)$/,
+    /^\/agent\/boards(?:\/[a-f0-9-]{36}(?:\/cards\/[a-f0-9-]{36}(?:\/comments)?)?)?$/,
     new RegExp(`^/agent-journal(?:/${id})?$`),
     new RegExp(
       `^${conversation}(?:/(?:agents|participants|messages|model-config|goals|queue|resources|runtime-move|file-source|attachments/${id}))?$`,
@@ -93,14 +94,14 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^${team}/(?:invitations(?:/[a-f0-9]{24}/resend)?|leave)$`),
     teamZipExport,
     /^\/teams\/migration\/(?:preview|import)$/,
-    /^\/agent\/(?:channels|bots|chat|devices\/(?:join-tokens|boxes)|board|triggers)$/,
+    /^\/agent\/(?:channels|bots|chat|devices\/(?:join-tokens|boxes)|triggers)$/,
+    /^\/agent\/boards(?:\/[a-f0-9-]{36}\/(?:columns(?:\/reorder)?|cards(?:\/[a-f0-9-]{36}\/(?:move|start|stop|resume|comments))?))?$/,
     new RegExp(`^${device}/(?:agents|box/(?:pause|resume))$`),
     new RegExp(`^${computer}/(?:app-update|clear-caches)$`),
     new RegExp(`^${team}/runtime-desktop/(?:${id}|runtime/${runtimeId})$`),
     new RegExp(`^${team}/box-billing/page$`),
     new RegExp(`^${instabox}$`),
     new RegExp(`^${trigger}/test-fire$`),
-    /^\/agent\/board\/[a-f0-9-]{36}\/(?:start|resume|stop)$/,
     new RegExp(`^/agent/chat/${id}/(?:abort|report-failure)$`),
     new RegExp(
       `^${conversation}/(?:agents(?:/${id}/wake)?|participants|channel-messages|bot-onboarding|bot|read|runtime|forks|edit-forks|cancel-runtime|steer)$`,
@@ -128,6 +129,7 @@ const routes: Record<string, RegExp[]> = {
   ],
   PATCH: [
     new RegExp(`^${project}$`),
+    /^\/agent\/boards\/[a-f0-9-]{36}(?:\/(?:columns|cards)\/[a-f0-9-]{36})?$/,
     /^\/auth\/me$/,
     new RegExp(`^${team}(?:/members/[a-f0-9]{24})?$`),
     new RegExp(
@@ -141,6 +143,7 @@ const routes: Record<string, RegExp[]> = {
   ],
   DELETE: [
     new RegExp(`^${team}/composio-connectors/[a-f0-9]{24}$`),
+    /^\/agent\/boards\/[a-f0-9-]{36}\/(?:columns|cards)\/[a-f0-9-]{36}$/,
     new RegExp(`^${conversation}$`),
     new RegExp(`^/slack/(?:mappings|user-mappings)/${id}/${id}$`),
     new RegExp(`^/lark/(?:mappings|user-mappings)/${id}$`),

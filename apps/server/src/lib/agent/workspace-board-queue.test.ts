@@ -19,12 +19,13 @@ test('a full page of busy cards does not starve the rest of the Board', async ()
   const pipeline = boardQueuePipeline('agent_workspace_board', scan.after)
   expect(pipeline[0]).toEqual({ $match: {
     startRequested: true,
-    state: { $in: ['waiting', 'running', 'review'] },
+    runState: { $in: ['waiting_deps', 'queued'] },
+    archivedAt: { $eq: null },
     currentRun: { $exists: false },
     $or: [{ updatedAt: { $gt: updatedAt } }, { updatedAt, _id: { $gt: 'card-031' } }],
   } })
   expect(pipeline[1]).toEqual({ $sort: { updatedAt: 1, _id: 1 } })
-  expect(pipeline[3]).toEqual({ $match: { prerequisites: { $not: { $elemMatch: { state: { $ne: 'done' } } } } } })
+  expect(pipeline[3]).toEqual({ $match: { prerequisites: { $not: { $elemMatch: { isDone: { $ne: true } } } } } })
   expect(pipeline[4]).toEqual({ $limit: 32 })
   await visitBoardQueuePage(cards.slice(32, 64), scan, () => false, dispatch)
   expect(scan.after).toEqual(cards[63])
@@ -33,7 +34,8 @@ test('a full page of busy cards does not starve the rest of the Board', async ()
   expect(attempts).toEqual(cards.map(({ _id }) => _id))
   expect(boardQueuePipeline('agent_workspace_board')[0]).toEqual({ $match: {
     startRequested: true,
-    state: { $in: ['waiting', 'running', 'review'] },
+    runState: { $in: ['waiting_deps', 'queued'] },
+    archivedAt: { $eq: null },
     currentRun: { $exists: false },
   } })
 })

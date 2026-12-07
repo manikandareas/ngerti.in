@@ -28,7 +28,7 @@ import { boxToolModule } from './boxes'
 import { composioTools } from './composio'
 import { decisionToolModule } from './decisions'
 import { goalTools } from './goals'
-import { boardTools } from './board'
+import { boardTools, chiefBoardTools } from './board'
 import { channelToolModule } from './channels'
 import { localBrowserToolModule } from './local-browser'
 import { localCuaToolModule } from './local-cua'
@@ -161,7 +161,12 @@ export async function previewAiSdkToolSets(
     ...((conversation?.avatar || conversation?.projectAssignment) && !conversation.kind
       ? { assignment: { report_assignment: createAssignmentReportTool(ctx) } }
       : {}),
-    ...(isActiveChief(conversation, ctx) ? { chief: createBotManagementTools(ctx) } : {}),
+    ...(isActiveChief(conversation, ctx)
+      ? {
+          chief: createBotManagementTools(ctx),
+          chief_board: chiefBoardTools(ctx),
+        }
+      : {}),
   }
 }
 

@@ -1,10 +1,35 @@
 import { Hono } from 'hono'
 
+import { config } from '@/config'
 import { db } from '@/lib/db'
 import { isShuttingDown } from '@/lib/lifecycle'
 import { pingRedis, redisClientEnded, redisEnabled } from '@/lib/redis'
 
 export const health = new Hono()
+
+export type OrgRuntimeProbe = (url: string) => Promise<boolean>
+
+async function defaultOrgRuntimeProbe(url: string): Promise<boolean> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 2_500)
+
+  try {
+    const response = await fetch(url, { method: 'GET', signal: controller.signal })
+
+    return response.ok
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+let orgRuntimeProbe: OrgRuntimeProbe = defaultOrgRuntimeProbe
+
+/** Test hook to override the Org VPS Runtime HTTP readiness probe. */
+export function setOrgRuntimeProbeForTest(probe: OrgRuntimeProbe | null): void {
+  orgRuntimeProbe = probe ?? defaultOrgRuntimeProbe
+}
 
 // Liveness probe. A Redis client that reached `end` fails every later command
 // while the pod still serves traffic, so restarting is the only recovery.
@@ -57,6 +82,19 @@ health.get('/ready', async (c) => {
     if (!hello.isWritablePrimary) return c.json({ status: 'db_unavailable' }, 503)
   } catch {
     return c.json({ status: 'db_unavailable' }, 503)
+  }
+
+  const orgRuntimeUrl = config.orgRuntime.url
+
+  if (orgRuntimeUrl) {
+    const ready = await orgRuntimeProbe(orgRuntimeUrl)
+    const orgRuntime = { status: ready ? 'ready' : 'unavailable' } as const
+
+    if (!ready && config.orgRuntime.required) {
+      return c.json({ status: 'org_runtime_unavailable', orgRuntime }, 503)
+    }
+
+    return c.json({ status: 'ok', orgRuntime })
   }
 
   return c.json({ status: 'ok' })

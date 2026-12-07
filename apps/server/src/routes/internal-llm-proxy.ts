@@ -1,0 +1,293 @@
+import { Hono } from 'hono'
+
+import {
+  defaultProviderAccessDeps,
+  defaultProviderUsageStore,
+  enforceProviderProxyLimits,
+  extractUpstreamTokenUsage,
+  requireProviderAccess,
+  verifyLlmProxyToken,
+} from '@/lib/agent/providers'
+import { decryptDatabaseCredential } from '@/lib/database-credentials'
+import { AppError } from '@/lib/errors'
+import { logError } from '@/lib/observability'
+
+import type { ProviderAccessDeps, ProviderKind, ProviderUsageStore } from '@/lib/agent/providers'
+import type { Context } from 'hono'
+
+export const PROXY_SUPPORTED_PROVIDERS = [
+  'openai-api',
+  'anthropic-api',
+  'muse-code',
+  'custom-openai',
+] as const
+
+export type ProxyProviderKind = (typeof PROXY_SUPPORTED_PROVIDERS)[number]
+
+const UPSTREAM_BASE: Record<Exclude<ProxyProviderKind, 'custom-openai'>, string> = {
+  'openai-api': 'https://api.openai.com',
+  'anthropic-api': 'https://api.anthropic.com',
+  'muse-code': 'https://api.musecode.ai',
+}
+
+const BLOCKED_METADATA_HOSTS = new Set([
+  '169.254.169.254',
+  'metadata.google.internal',
+  'metadata.goog',
+])
+
+const FORWARD_REQUEST_HEADERS = [
+  'content-type',
+  'accept',
+  'anthropic-version',
+  'anthropic-beta',
+  'openai-beta',
+  'openai-organization',
+  'openai-project',
+]
+
+export type UpstreamFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
+
+export type LlmProxyDeps = {
+  access: ProviderAccessDeps
+  usage: ProviderUsageStore
+  decryptSecret: typeof decryptDatabaseCredential
+  fetchUpstream: UpstreamFetch
+}
+
+const defaultLlmProxyDeps: LlmProxyDeps = {
+  access: defaultProviderAccessDeps,
+  usage: defaultProviderUsageStore,
+  decryptSecret: decryptDatabaseCredential,
+  fetchUpstream: (input, init) => fetch(input, init),
+}
+
+function isProxyProvider(value: string): value is ProxyProviderKind {
+  return (PROXY_SUPPORTED_PROVIDERS as readonly string[]).includes(value)
+}
+
+function resolveUpstreamUrl(
+  provider: ProxyProviderKind,
+  baseUrl: string | undefined,
+  suffix: string,
+  search: string,
+): string {
+  const rawBase =
+    provider === 'custom-openai'
+      ? baseUrl
+      : provider === 'muse-code'
+        ? baseUrl || UPSTREAM_BASE['muse-code']
+        : UPSTREAM_BASE[provider]
+
+  if (!rawBase) {
+    throw new AppError(400, 'provider_base_url_required', 'Custom OpenAI provider requires a baseUrl')
+  }
+
+  let parsed: URL
+
+  try {
+    parsed = new URL(rawBase)
+  } catch {
+    throw new AppError(400, 'provider_base_url_invalid', 'Invalid upstream baseUrl configured')
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new AppError(400, 'provider_base_url_invalid', 'Upstream baseUrl must use http(s)')
+  }
+  if (BLOCKED_METADATA_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new AppError(403, 'provider_base_url_blocked', 'Upstream host is not permitted')
+  }
+
+  const cleanBase = rawBase.replace(/\/+$/u, '')
+  const cleanSuffix = suffix.replace(/^\/+/u, '')
+
+  return `${cleanBase}/${cleanSuffix}${search}`
+}
+
+function extractBearerToken(header: string | undefined): string | null {
+  if (!header) return null
+  const match = /^Bearer\s+([^\s]+)$/iu.exec(header.trim())
+
+  return match?.[1] ?? null
+}
+
+function extractRequestedModel(rawBody: string | undefined, contentType: string | undefined): string | undefined {
+  if (!rawBody || !contentType?.toLowerCase().includes('application/json')) return undefined
+  try {
+    const parsed = JSON.parse(rawBody) as { model?: unknown }
+
+    return typeof parsed?.model === 'string' && parsed.model.trim() ? parsed.model.trim() : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Response> {
+  const token = extractBearerToken(c.req.header('authorization'))
+  const claims = token ? verifyLlmProxyToken(token) : null
+
+  if (!claims) {
+    throw new AppError(401, 'invalid_proxy_token', 'A valid short-lived per-run LLM proxy token is required')
+  }
+
+  const providerParam = c.req.param('provider') ?? ''
+
+  if (!isProxyProvider(providerParam)) {
+    throw new AppError(404, 'provider_proxy_unsupported', `Unsupported proxy provider: ${providerParam}`)
+  }
+
+  const { connection } = await requireProviderAccess(
+    claims.actorId,
+    claims.teamId,
+    claims.connectionId,
+    'use',
+    deps.access,
+  )
+
+  if (connection.billingMode !== 'api_key') {
+    throw new AppError(400, 'provider_billing_mismatch', 'LLM credential proxy only serves API-key connections')
+  }
+  if (connection.provider !== providerParam) {
+    throw new AppError(
+      403,
+      'provider_mismatch',
+      `Token connection is bound to ${connection.provider}, not ${providerParam}`,
+    )
+  }
+  if (connection.status === 'disabled') {
+    throw new AppError(403, 'provider_disabled', 'This provider connection is currently disabled')
+  }
+  if (!connection.encryptedSecret) {
+    throw new AppError(409, 'provider_secret_missing', 'No API key is configured for this provider connection')
+  }
+
+  const method = c.req.method.toUpperCase()
+  const contentType = c.req.header('content-type')
+  const bodyText = method === 'GET' || method === 'HEAD' ? undefined : await c.req.text()
+  const requestedModel = extractRequestedModel(bodyText, contentType)
+
+  await enforceProviderProxyLimits({
+    connection,
+    tokenAllowedModels: claims.allowedModels,
+    requestedModel,
+    store: deps.usage,
+  })
+
+  const reqUrl = new URL(c.req.url)
+  const prefixMatch = new RegExp(`/${providerParam}/(.*)$`, 'u').exec(reqUrl.pathname)
+  const suffix = prefixMatch?.[1] ?? ''
+  const upstreamUrl = resolveUpstreamUrl(providerParam, connection.baseUrl, suffix, reqUrl.search)
+
+  // Decrypt in memory only; never persist to disk or return in logs/headers.
+  const apiKey = deps.decryptSecret(connection.encryptedSecret)
+  const upstreamHeaders = new Headers()
+
+  for (const name of FORWARD_REQUEST_HEADERS) {
+    const val = c.req.header(name)
+
+    if (val) upstreamHeaders.set(name, val)
+  }
+  if (providerParam === 'anthropic-api') {
+    upstreamHeaders.set('x-api-key', apiKey)
+    if (!upstreamHeaders.has('anthropic-version')) {
+      upstreamHeaders.set('anthropic-version', '2023-06-01')
+    }
+  } else {
+    upstreamHeaders.set('authorization', `Bearer ${apiKey}`)
+  }
+
+  const upstream = await deps.fetchUpstream(upstreamUrl, {
+    method,
+    headers: upstreamHeaders,
+    ...(bodyText !== undefined ? { body: bodyText } : {}),
+  })
+
+  const responseContentType = upstream.headers.get('content-type') ?? ''
+  const isEventStream = responseContentType.toLowerCase().includes('text/event-stream')
+  const responseHeaders = new Headers()
+
+  for (const headerName of ['content-type', 'cache-control', 'x-request-id', 'retry-after']) {
+    const val = upstream.headers.get(headerName)
+
+    if (val) responseHeaders.set(headerName, val)
+  }
+
+  if (isEventStream) {
+    // Record run invocation immediately for daily-run accounting; stream body untouched.
+    void deps.usage
+      .recordUsage({
+        teamId: claims.teamId,
+        actorId: claims.actorId,
+        connectionId: claims.connectionId,
+        runId: claims.runId,
+        provider: connection.provider as ProviderKind,
+        ...(requestedModel ? { model: requestedModel } : {}),
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        costUsd: 0,
+      })
+      .catch((error: unknown) => {
+        logError('agent.llm_proxy.usage_record_failed', error, {
+          team_id: claims.teamId,
+          connection_id: claims.connectionId,
+        })
+      })
+
+    return new Response(upstream.body, {
+      status: upstream.status,
+      headers: responseHeaders,
+    })
+  }
+
+  const responseText = await upstream.text()
+
+  if (upstream.ok && responseContentType.toLowerCase().includes('application/json')) {
+    try {
+      const parsed = JSON.parse(responseText) as unknown
+      const usage = extractUpstreamTokenUsage(parsed)
+
+      void deps.usage
+        .recordUsage({
+          teamId: claims.teamId,
+          actorId: claims.actorId,
+          connectionId: claims.connectionId,
+          runId: claims.runId,
+          provider: connection.provider as ProviderKind,
+          ...(usage.model ?? requestedModel ? { model: usage.model ?? requestedModel } : {}),
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+          totalTokens: usage.totalTokens,
+          costUsd: usage.costUsd,
+        })
+        .catch((error: unknown) => {
+          logError('agent.llm_proxy.usage_record_failed', error, {
+            team_id: claims.teamId,
+            connection_id: claims.connectionId,
+          })
+        })
+    } catch {
+      /* Non-JSON body or partial payload; do not block upstream response. */
+    }
+  }
+
+  return new Response(responseText, {
+    status: upstream.status,
+    headers: responseHeaders,
+  })
+}
+
+/**
+ * Internal Scoped LLM Credential Proxy mounted at `/internal/llm-proxy`.
+ * Authenticates via short-lived per-run JWT and decrypts API keys in memory only.
+ */
+export function createInternalLlmProxyRoutes(deps: LlmProxyDeps = defaultLlmProxyDeps) {
+  const routes = new Hono()
+
+  routes.post('/:provider/*', (c) => handleProxyRequest(c, deps))
+  routes.get('/:provider/*', (c) => handleProxyRequest(c, deps))
+
+  return routes
+}
+
+export const internalLlmProxyRoutes = createInternalLlmProxyRoutes()

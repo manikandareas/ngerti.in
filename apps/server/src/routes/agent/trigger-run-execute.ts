@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 
+import { config } from '@/config'
 import { initializeSessionBypass } from '@/lib/agent/auto-mode/store'
 import { agentConversations, getConversationBySessionId } from '@/lib/agent/db'
 import { keepFirstSessionPick } from '@/lib/agent/db/conversations-runtime'
+import { prepareProviderTurnDispatch } from '@/lib/agent/providers'
 import { startTraceSpan } from '@/lib/agent/tracing'
 import { recordRuntimeTurnUsage } from '@/lib/agent/turn-usage-record'
 import { registry } from '@/lib/claude-code-preview/agent-chat-registry'
@@ -68,6 +70,8 @@ export type TriggerRunParams = {
   client?: AgentClientMeta
   /** The agent a new conversation runs on, already checked against the caller. */
   runtimeId?: string
+  /** Optional ProviderConnection ID rechecked on admission (revocation fails immediately with provider_access_revoked). */
+  providerConnectionId?: string
   /** The model and effort a new conversation starts with, already checked against its agent. */
   initialSessionConfig?: RuntimeDefaults
   /** The Bot a new conversation starts under, already checked against the caller: its credentials and mode apply. */
@@ -178,7 +182,18 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
 
   attachFrameSink(run)
 
+  let providerTurn: Awaited<ReturnType<typeof prepareProviderTurnDispatch>> | undefined
+
   try {
+    if (params.providerConnectionId && teamId) {
+      providerTurn = await prepareProviderTurnDispatch({
+        actorId: userId,
+        teamId,
+        connectionId: params.providerConnectionId,
+        runId: streamId,
+        backendBaseUrl: config.agent.backendUrl ?? config.auth.publicBaseUrl,
+      })
+    }
     if (fullAccessDefault) await initializeSessionBypass(sessionId, userId, true)
     appendAgentRunPhase(run, 'saving-turn')
     const isNewConversationPromise = heartbeat
@@ -257,6 +272,12 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
       firstMessage,
       locale,
       endpoint: chatRuntime.endpoint,
+      ...(providerTurn
+        ? {
+            providerConnectionId: providerTurn.connection.connectionId,
+            providerAdapterEnv: providerTurn.adapterEnv,
+          }
+        : {}),
       onRunHandoff: attachFrameSink,
       onTurnUsage: (report) => {
         recordRuntimeTurnUsage({
@@ -305,5 +326,7 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
     }
     finishAgentRun(run)
     throw err
+  } finally {
+    providerTurn?.release()
   }
 }

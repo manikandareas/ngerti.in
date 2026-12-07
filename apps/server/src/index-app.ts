@@ -25,6 +25,7 @@ import { desktopRoutes } from '@/routes/desktop'
 import { downloadHandoffRateLimitRoutes } from '@/routes/download-handoff-rate-limit'
 import { feedbackRoutes } from '@/routes/feedback'
 import { health } from '@/routes/health'
+import { internalLlmProxyRoutes } from '@/routes/internal-llm-proxy'
 import { invitationsRoutes } from '@/routes/invitations'
 import { inviteLandingRoutes } from '@/routes/invite-landing'
 import { mcp } from '@/routes/mcp'
@@ -90,6 +91,7 @@ app.route('/avatars', avatarsRoutes)
 // authenticates its caller and fails closed when shared Redis is unavailable.
 app.route('/internal/download-handoff-rate-limit', downloadHandoffRateLimitRoutes)
 app.route('/internal/claude-code-runtime-skills', claudeCodeRuntimeSkills)
+app.route('/internal/llm-proxy', internalLlmProxyRoutes)
 app.route('/cli', cliRoutes)
 app.route('/desktop', desktopRoutes)
 app.route('/feedback', feedbackRoutes)

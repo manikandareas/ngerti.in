@@ -148,7 +148,12 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
       freshSessionMessage: prepared.freshSessionMessage,
       endpoint: args.endpoint,
       mcpServers: access.mcpServers,
-      runtime: { provider: args.endpoint.provider ?? 'claude-code', env: access.runtimeEnv },
+      runtime: {
+        provider: args.endpoint.provider ?? 'claude-code',
+        env: args.providerAdapterEnv
+          ? { ...access.runtimeEnv, ...args.providerAdapterEnv }
+          : access.runtimeEnv,
+      },
       renewRuntimeEnv: renewPreviewTurnEnv(args, prepared),
       ...(prepared.systemPrompt ? { systemPrompt: prepared.systemPrompt } : {}),
       signal: state.signal,

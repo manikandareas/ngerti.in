@@ -64,6 +64,10 @@ export type PreviewChatTurnArgs = {
   queued?: PendingUserMessage
   /** `queued` was sent just now and never waited there, so a Stop is aimed at it. */
   direct?: boolean
+  /** Optional bound ProviderConnection ID rechecked on every turn admission. */
+  providerConnectionId?: string
+  /** Adapter-only env variables for bound ProviderConnection (slot ID or proxy JWT; never raw API keys). */
+  providerAdapterEnv?: Record<string, string>
   onRunHandoff?: (next: AgentRun) => void
   /** The usage the runtime reported for this turn, for per-turn accounting. */
   onTurnUsage?: (report: TurnUsageReport) => void

@@ -1,13 +1,19 @@
 import { Hono } from 'hono'
 
 import {
+  cancelProviderConnectionLogin,
   defaultProviderAccessDeps,
+  defaultProviderLoginDeps,
+  getProviderConnectionLogin,
+  getProviderSlotRuntimeState,
   insertProviderConnection,
   listProviderAuditEvents,
   listVisibleProviderConnections,
   recordProviderAuditEvent,
   requireProviderAccess,
   revokeProviderConnection,
+  startProviderConnectionLogin,
+  submitProviderConnectionLoginCode,
   toProviderConnectionView,
   updateProviderConnection,
   updateProviderConnectionAccess,
@@ -27,14 +33,17 @@ import {
   auditQuerySchema,
   connectionParamSchema,
   createProviderSchema,
+  loginCancelSchema,
+  loginCodeSchema,
   updateProviderSchema,
 } from './routes-providers-helpers'
 
-import type { ProviderAccessDeps } from '@/lib/agent/providers'
+import type { ProviderAccessDeps, ProviderLoginDeps } from '@/lib/agent/providers'
 import type { TeamAuthVariables } from '@/middleware/auth'
 
 export type ProviderRouteDependencies = {
   access: ProviderAccessDeps
+  login?: ProviderLoginDeps
   teamMembers: (teamId: string) => Promise<{ id: string }[]>
   insertConnection: typeof insertProviderConnection
   updateConnection: typeof updateProviderConnection
@@ -72,7 +81,13 @@ export function createProviderRoutes(deps: ProviderRouteDependencies = defaultDe
 
     return c.json({
       providers: visible.map(({ connection, canManage }) =>
-        toProviderConnectionView(connection, canManage),
+        toProviderConnectionView(
+          connection,
+          canManage,
+          connection.billingMode === 'subscription'
+            ? getProviderSlotRuntimeState(connection)
+            : undefined,
+        ),
       ),
     })
   })
@@ -86,7 +101,15 @@ export function createProviderRoutes(deps: ProviderRouteDependencies = defaultDe
       deps.access,
     )
 
-    return c.json({ provider: toProviderConnectionView(connection, canManage) })
+    return c.json({
+      provider: toProviderConnectionView(
+        connection,
+        canManage,
+        connection.billingMode === 'subscription'
+          ? getProviderSlotRuntimeState(connection)
+          : undefined,
+      ),
+    })
   })
 
   routes.post('/', zv('json', createProviderSchema), async (c) => {
@@ -184,6 +207,75 @@ export function createProviderRoutes(deps: ProviderRouteDependencies = defaultDe
           changedAt: entry.changedAt.toISOString(),
         })),
       })
+    },
+  )
+
+  const loginDeps = (): ProviderLoginDeps =>
+    deps.login ?? {
+      ...defaultProviderLoginDeps,
+      access: deps.access,
+      updateConnection: deps.updateConnection,
+      recordAudit: deps.recordAudit,
+    }
+
+  routes.post('/:connectionId/login', zv('param', connectionParamSchema), async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const status = await startProviderConnectionLogin(
+      c.get('teamId'),
+      c.req.valid('param').connectionId,
+      c.get('userId'),
+      loginDeps(),
+    )
+
+    return c.json(status, 202)
+  })
+
+  routes.get('/:connectionId/login', zv('param', connectionParamSchema), async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const status = await getProviderConnectionLogin(
+      c.get('teamId'),
+      c.req.valid('param').connectionId,
+      c.get('userId'),
+      loginDeps(),
+    )
+
+    return c.json(status)
+  })
+
+  routes.post(
+    '/:connectionId/login/code',
+    zv('param', connectionParamSchema),
+    zv('json', loginCodeSchema),
+    async (c) => {
+      c.header('Cache-Control', 'no-store')
+      const { attemptId, code } = c.req.valid('json')
+      const status = await submitProviderConnectionLoginCode(
+        c.get('teamId'),
+        c.req.valid('param').connectionId,
+        c.get('userId'),
+        attemptId,
+        code,
+        loginDeps(),
+      )
+
+      return c.json(status)
+    },
+  )
+
+  routes.delete(
+    '/:connectionId/login',
+    zv('param', connectionParamSchema),
+    zv('json', loginCancelSchema),
+    async (c) => {
+      await cancelProviderConnectionLogin(
+        c.get('teamId'),
+        c.req.valid('param').connectionId,
+        c.get('userId'),
+        c.req.valid('json').attemptId,
+        loginDeps(),
+      )
+
+      return c.body(null, 204)
     },
   )
 

@@ -38,6 +38,8 @@ type ConversationTurn = {
   locale: string
   /** The Trigger fire this turn answers, when it came from one. */
   trigger?: ConversationTriggerRun
+  /** Optional ProviderConnection ID rechecked before dispatching this turn. */
+  providerConnectionId?: string
   queueOnly?: boolean
   /** The question this message answers, when it carries a person's answer to one. */
   answers?: NonNullable<PendingUserMessage['answers']>
@@ -124,7 +126,7 @@ type DeliveredTo = Pick<ConversationTurn, 'userId' | 'teamId' | 'targetSessionId
  * thread message it takes and cannot run is reported to its sender.
  */
 export async function runTurn(
-  data: DeliveredTo & Pick<ConversationTurn, 'trigger'>,
+  data: DeliveredTo & Pick<ConversationTurn, 'trigger' | 'providerConnectionId'>,
   target: AgentConversation,
   source: string,
   pending: PendingUserMessage[],
@@ -180,6 +182,7 @@ export async function runTurn(
         // Not recorded as interrupted: the messages go back on the queue below.
         clientResendsRefusal: true,
         ...(data.trigger ? { trigger: data.trigger } : {}),
+        ...(data.providerConnectionId ? { providerConnectionId: data.providerConnectionId } : {}),
       })
       .catch(async (error: unknown) => {
         // The runtime took another turn after the check, its computer is reconnecting, or

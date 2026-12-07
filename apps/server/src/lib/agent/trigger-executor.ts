@@ -126,6 +126,7 @@ async function deliverToTargetSession(
         messageId,
         locale: target.metadata?.locale ?? 'en-US',
         trigger: delivery.trigger,
+        ...(trigger.providerConnectionId ? { providerConnectionId: trigger.providerConnectionId } : {}),
       },
       target,
       text,

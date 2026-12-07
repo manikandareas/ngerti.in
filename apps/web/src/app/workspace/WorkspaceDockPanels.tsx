@@ -2,6 +2,7 @@ import { clsx } from 'clsx'
 import { PanelRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { NO_DOCK_TOGGLE_PAGE_KEYS } from '../../app/workspaceTabState'
 import { t } from '../../i18n'
 import { comboText } from '../../lib/platform'
 
@@ -41,8 +42,7 @@ export function WorkspaceDockPanels({
     scope,
     stableOpenNgertiinLinkFromChat,
   } = ws
-  // The board fills the window on its own; it offers no dock toggle unless the dock is already open.
-  const boardPage = ws.mainPageTab?.active === 'team.board'
+  const noDockToggle = NO_DOCK_TOGGLE_PAGE_KEYS.has(ws.mainPageTab?.active ?? '')
   const dockRef = useRef<HTMLElement | null>(null)
   const [widthVw, setWidthVw] = useState(() => {
     const stored = Number(localStorage.getItem('ngertiin.workspaceDockWidthVw'))
@@ -257,7 +257,7 @@ export function WorkspaceDockPanels({
           </div>
         </aside>
       )}
-      {scope?.teamId && !unified && !(boardPage && !dockOpen) && (
+      {scope?.teamId && !unified && !(noDockToggle && !dockOpen) && (
         <button
           type="button"
           onClick={() => workspaceActions.toggleDock()}

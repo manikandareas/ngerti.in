@@ -3,7 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { clsx } from 'clsx'
 import { Profiler } from 'react'
 
-import { FULL_BLEED_PAGE_KEYS } from '../../app/workspaceTabState'
+import { FULL_BLEED_PAGE_KEYS, NO_DOCK_TOGGLE_PAGE_KEYS } from '../../app/workspaceTabState'
 import { Toolbar } from '../../components/Toolbar'
 import { Button } from '../../components/ui/button'
 import { reportShellRender } from '../../lib/tabSwitchLog'
@@ -46,6 +46,8 @@ export function WorkspacePageToolbar({
   const cornerPane = useWorkspacePane()?.cornerPane ?? false
   // In the dock this page sits right of the chat; only as the main page does it own the corner.
   const corner = mainPage && cornerPane
+  // Home is live and offers no dock toggle, so its header carries no page actions.
+  const home = activeTab?.active === 'team.home'
 
   if (!scope || (!corner && FULL_BLEED_PAGE_KEYS.has(activeTab?.active ?? ''))) return null
 
@@ -55,10 +57,10 @@ export function WorkspacePageToolbar({
         leading={corner ? <CornerSidebarToggle /> : undefined}
         headerClassName={clsx(
           corner && CORNER_TITLEBAR_CLASS,
-          // The dock toggle sits over this header while the dock is closed (Board hides it when closed).
+          // The dock toggle sits over this header while the dock is closed, on pages that show it.
           mainPage &&
             !dockOpen &&
-            activeTab?.active !== 'team.board' &&
+            !NO_DOCK_TOGGLE_PAGE_KEYS.has(activeTab?.active ?? '') &&
             'pr-[var(--dock-toggle-pad)]',
         )}
         segments={toolbarSegments}
@@ -99,6 +101,7 @@ export function WorkspacePageToolbar({
           </>
         }
         onRefresh={onRefresh}
+        pageActions={!home}
         hasControls={toolbarHasControls}
         showFilter={showListControls}
         namespaces={showListControls && scope.kind === 'cluster' ? namespaces : undefined}

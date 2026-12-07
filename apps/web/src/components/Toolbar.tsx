@@ -29,6 +29,8 @@ type Props = {
   hasControls?: boolean
   showFilter?: boolean
   onRefresh: () => void
+  /** Shows Refresh and Copy page URL; pages with nothing to reload turn it off. */
+  pageActions?: boolean
   namespaces?: string[]
   namespacesLoading?: boolean
   /** True when the cluster holds more namespaces than the fetched page. */
@@ -68,6 +70,7 @@ export function Toolbar({
   hasControls = false,
   showFilter = true,
   onRefresh,
+  pageActions = true,
   namespaces,
   namespacesLoading,
   namespacesTruncated,
@@ -124,20 +127,22 @@ export function Toolbar({
           {/* flex-shrink-0: an uncapped trailing crumb shrinks the drag spacer
               to nothing before it truncates, and these must not be next. */}
           <div className="titlebar-no-drag flex flex-shrink-0 items-center gap-1">
-            <RefreshButton onRefresh={onRefresh} loading={loading} />
-            <button
-              onClick={() => void copyCurrentPageUrl()}
-              disabled={!currentPageUrl}
-              className="w-7 h-7 rounded-md hover:bg-state-hover disabled:hover:bg-transparent text-secondary hover:text-main disabled:text-tertiary disabled:opacity-50 flex items-center justify-center"
-              title={copiedPageUrl ? t('Copied') : t('Copy page URL')}
-              aria-label={copiedPageUrl ? t('Copied page URL') : t('Copy page URL')}
-            >
-              {copiedPageUrl ? (
-                <Check className="w-3.5 h-3.5 text-primary" strokeWidth={2} />
-              ) : (
-                <Copy className="w-3.5 h-3.5" strokeWidth={2} />
-              )}
-            </button>
+            {pageActions && <RefreshButton onRefresh={onRefresh} loading={loading} />}
+            {pageActions && (
+              <button
+                onClick={() => void copyCurrentPageUrl()}
+                disabled={!currentPageUrl}
+                className="w-7 h-7 rounded-md hover:bg-state-hover disabled:hover:bg-transparent text-secondary hover:text-main disabled:text-tertiary disabled:opacity-50 flex items-center justify-center"
+                title={copiedPageUrl ? t('Copied') : t('Copy page URL')}
+                aria-label={copiedPageUrl ? t('Copied page URL') : t('Copy page URL')}
+              >
+                {copiedPageUrl ? (
+                  <Check className="w-3.5 h-3.5 text-primary" strokeWidth={2} />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" strokeWidth={2} />
+                )}
+              </button>
+            )}
             {externalLink && <ExternalPageLinkButton link={externalLink} />}
             {onToggleAgentSidebar && (
               <button

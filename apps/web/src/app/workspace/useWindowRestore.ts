@@ -7,6 +7,7 @@ import { useStableCallback } from '../../hooks/useStableCallback'
 
 import {
   applyPaneSurface,
+  openHomeOnLaunch,
   createWindowSurfaceReporter,
   restoredPaneBucketKeys,
   restoredPaneSeed,
@@ -90,6 +91,7 @@ export function useWindowRestore({
 
   useEffect(() => {
     let stopped = false
+    let stopHome = () => {}
     // Only a conversation the backend says is gone or forbidden is skipped. An
     // outage at launch is retried, and nothing is saved until it is answered.
     const check = (id: string, pane: PaneSurface & { sessionId: string }) => {
@@ -136,9 +138,10 @@ export function useWindowRestore({
           const loaded = first?.getState() ?? hydrateWorkspaceState()
 
           for (const [id, pane] of Object.entries(surface.panes)) {
+            // The first pane opens on Home (below); split panes reopen as they were left.
+            if (id === 'primary') continue
             handle.pending.set(id, pane)
             if (pane.sessionId) check(id, { ...pane, sessionId: pane.sessionId })
-            if (id === 'primary') continue
             // The first pane loaded every dock; each split pane takes its own over.
             seeds.set(id, restoredPaneSeed(pane, loaded))
             first?.actions.releaseBuckets(restoredPaneBucketKeys(pane))
@@ -150,11 +153,15 @@ export function useWindowRestore({
           })
           for (const [id, store] of stores) handle.fill(id, store)
         }
+        const primary = stores.get('primary')
+
+        if (primary) stopHome = openHomeOnLaunch(primary)
         setRestored(true)
       })
 
     return () => {
       stopped = true
+      stopHome()
     }
   }, [closeGone, handle, seeds, setActiveId, setLayout, stores])
 

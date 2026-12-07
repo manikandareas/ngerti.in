@@ -34,7 +34,7 @@ test('retained workspace routes round-trip', () => {
 })
 
 test('retired pages land on supported surfaces', () => {
-  const expected = { home: 'team.agent', plans: 'team.inbox', 'plans/42': 'team.inbox', terminal: 'team.new-tab', 'terminal/runtime': 'team.new-tab', architecture: 'team.new-tab', designs: 'team.new-tab', dashboards: 'team.new-tab', monitoring: 'team.new-tab', repository: 'team.new-tab', 'infra/aws/123': 'team.new-tab', 'k8s/aws/123': 'team.new-tab', 'connectors/github/42': 'team.integrations' }
+  const expected = { home: 'team.home', plans: 'team.inbox', 'plans/42': 'team.inbox', terminal: 'team.new-tab', 'terminal/runtime': 'team.new-tab', architecture: 'team.new-tab', designs: 'team.new-tab', dashboards: 'team.new-tab', monitoring: 'team.new-tab', repository: 'team.new-tab', 'infra/aws/123': 'team.new-tab', 'k8s/aws/123': 'team.new-tab', 'connectors/github/42': 'team.integrations' }
   for (const [path, key] of Object.entries(expected)) assert.equal(navigationFromAppPath(`/teams/${T}/${path}`)?.active, key, path)
 })
 test('legacy /chats paths resolve to the Agent page', () => {

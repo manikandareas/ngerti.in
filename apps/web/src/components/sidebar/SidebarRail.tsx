@@ -206,7 +206,7 @@ export function SidebarRail({
         )}
         <div className="my-1 h-px w-6 shrink-0 bg-line-control/60" />
         {sections[0]?.items
-          .filter((item) => item.key === 'team.inbox' || item.key === 'team.board')
+          .filter((item) => ['team.home', 'team.inbox', 'team.board'].includes(item.key))
           .map(
             (item) =>
               item.icon && (

@@ -164,6 +164,9 @@ export function teamPageLocation(
   if (active === 'team.triggers') {
     return pageLocation(`/teams/${pathSegment(scope.teamId)}/inbox`)
   }
+  if (active === 'team.home') {
+    return pageLocation(`/teams/${pathSegment(scope.teamId)}/home`)
+  }
   if (active === 'team.inbox') {
     return pageLocation(`/teams/${pathSegment(scope.teamId)}/inbox`)
   }

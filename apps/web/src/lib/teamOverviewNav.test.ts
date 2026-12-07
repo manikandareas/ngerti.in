@@ -47,7 +47,7 @@ test('Connectors is a dialog, not a page that replaces the chat surface', () => 
 })
 
 test('retired pages are not management or workspace entries', () => {
-  for (const key of ['team.plans', 'team.home', 'team.terminal', 'team.architecture', 'team.designs', 'team.monitoring', 'team.dashboards']) {
+  for (const key of ['team.plans', 'team.terminal', 'team.architecture', 'team.designs', 'team.monitoring', 'team.dashboards']) {
     assert.equal(teamOverviewNavItemFor(key), undefined)
     assert.equal(isTeamManagementKey(key), false)
     assert.equal(isTeamWorkspaceKey(key), false)

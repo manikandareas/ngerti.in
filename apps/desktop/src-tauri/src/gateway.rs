@@ -1210,6 +1210,9 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
     let presentation = state.session.remote.presentation();
     let forget_view =
         api && request.method() == Method::DELETE && path.starts_with("/v1/machine/views/");
+    let board_mutation = workspace
+        && path.starts_with("/_workspace/agent/boards")
+        && !matches!(request.method(), &Method::GET | &Method::HEAD);
     let (parts, body) = request.into_parts();
     let mut headers = parts.headers;
     let organization = headers
@@ -1341,6 +1344,11 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
             .remote
             .forget_view(path.trim_start_matches("/v1/machine/views/"))
             .await;
+    }
+    if board_mutation && status.is_success()
+        && let Some(app) = &state.app
+    {
+        crate::tray_menu::refresh(app);
     }
     let body = if track_view && status.is_success() {
         // Only this bounded control response is decoded; files and event streams stay streaming.
@@ -1485,7 +1493,7 @@ async fn static_asset(state: &GatewayState, request: Request<Body>) -> Response 
     let Ok(root) = tokio::fs::canonicalize(root).await else {
         return unavailable(StatusCode::SERVICE_UNAVAILABLE);
     };
-    if !canonical.starts_with(root) {
+    if !canonical.starts_with(&root) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let Ok(stream) = tokio::fs::File::open(&canonical).await else {
@@ -1508,7 +1516,13 @@ async fn static_asset(state: &GatewayState, request: Request<Body>) -> Response 
         header::CONTENT_LENGTH,
         HeaderValue::from_str(&metadata.len().to_string()).unwrap(),
     );
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    let cache_control = if relative.starts_with("assets") && canonical != root.join("index.html") {
+        // Vite content-hashed assets are safe to cache immutably across desktop reloads.
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache_control));
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),

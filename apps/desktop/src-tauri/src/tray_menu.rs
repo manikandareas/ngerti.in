@@ -1,11 +1,15 @@
 use crate::host::{Host, show};
 use anyhow::{Result, ensure};
+use futures_util::StreamExt;
 use reqwest::header::HeaderValue;
 use serde::Deserialize;
 use serde_json::json;
 use std::{
     collections::HashSet,
-    sync::atomic::{AtomicU8, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU8, Ordering},
+    },
     time::Duration,
 };
 use tauri::{
@@ -14,7 +18,7 @@ use tauri::{
     menu::{Menu, MenuBuilder, MenuItemBuilder, Submenu, SubmenuBuilder},
     tray::TrayIconBuilder,
 };
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Scope {
@@ -92,11 +96,35 @@ struct Conversation {
     last_active_at: String,
 }
 
+#[derive(Deserialize)]
+struct BoardTrayItem {
+    board_id: String,
+    card_id: String,
+    key: String,
+    title: String,
+    #[allow(dead_code)]
+    run_status: String,
+    session_id: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct BoardActivity {
+    #[serde(default)]
+    attention: Vec<BoardTrayItem>,
+    #[serde(default)]
+    working: Vec<BoardTrayItem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum EntryTarget {
+    Chat { session_id: String, read_only: bool },
+    BoardCard { board_id: String, card_id: String },
+}
+
 #[derive(Clone, PartialEq, Eq)]
 struct Entry {
-    id: String,
+    target: EntryTarget,
     title: String,
-    read_only: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -106,21 +134,59 @@ struct Activity {
     unread: Vec<Entry>,
 }
 
-fn activity(mut rows: Vec<Conversation>) -> Activity {
+fn clean_title(raw: &str) -> String {
+    raw.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(100)
+        .collect()
+}
+
+fn board_entry(item: &BoardTrayItem) -> Entry {
+    let label = if item.title.trim().is_empty() {
+        item.key.clone()
+    } else {
+        format!("{} · {}", item.key, item.title)
+    };
+    Entry {
+        target: EntryTarget::BoardCard {
+            board_id: item.board_id.clone(),
+            card_id: item.card_id.clone(),
+        },
+        title: clean_title(&label),
+    }
+}
+
+#[cfg(test)]
+fn activity(rows: Vec<Conversation>) -> Activity {
+    activity_with_board(rows, BoardActivity::default())
+}
+
+fn activity_with_board(mut rows: Vec<Conversation>, board: BoardActivity) -> Activity {
     rows.sort_by(|a, b| b.last_active_at.cmp(&a.last_active_at));
     let mut result = Activity::default();
+    let mut board_sessions = HashSet::new();
+    for item in &board.attention {
+        if let Some(session_id) = &item.session_id {
+            board_sessions.insert(session_id.clone());
+        }
+        result.attention.push(board_entry(item));
+    }
+    for item in &board.working {
+        if let Some(session_id) = &item.session_id {
+            board_sessions.insert(session_id.clone());
+        }
+        result.working.push(board_entry(item));
+    }
     for row in rows {
+        let session_id = row.session_id.clone();
         let entry = Entry {
-            id: row.session_id,
-            title: row
-                .title
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .chars()
-                .take(100)
-                .collect(),
-            read_only: row.read_only,
+            target: EntryTarget::Chat {
+                session_id: row.session_id,
+                read_only: row.read_only,
+            },
+            title: clean_title(&row.title),
         };
         let waiting = row.input_requests.iter().any(|request| {
             request.status == "open"
@@ -137,7 +203,7 @@ fn activity(mut rows: Vec<Conversation>) -> Activity {
                 }));
         if waiting {
             result.attention.push(entry.clone());
-        } else if working {
+        } else if working && !board_sessions.contains(&session_id) {
             result.working.push(entry.clone());
         }
         if row.parent_session_id.is_none()
@@ -159,7 +225,7 @@ struct Page {
     next_cursor: Option<String>,
 }
 
-async fn fetch_activity(app: &AppHandle, scope: &Scope) -> Result<Activity> {
+async fn fetch_conversations(app: &AppHandle, scope: &Scope) -> Result<Vec<Conversation>> {
     let host = app.state::<Host>();
     let remote = &host.session.remote;
     let mut rows = Vec::new();
@@ -210,18 +276,62 @@ async fn fetch_activity(app: &AppHandle, scope: &Scope) -> Result<Activity> {
             cursor = next;
         }
     }
-    Ok(activity(rows))
+    Ok(rows)
 }
 
-fn chat_id(scope: &Scope, entry: &Entry) -> String {
-    format!(
-        "tray-chat:{}",
-        json!({
-            "teamId": scope.team_id,
-            "sessionId": entry.id,
-            "readOnly": entry.read_only,
-        })
-    )
+async fn fetch_board_activity(app: &AppHandle, scope: &Scope) -> Result<BoardActivity> {
+    let host = app.state::<Host>();
+    let remote = &host.session.remote;
+    let response = remote
+        .client
+        .get(format!("{}/_workspace/agent/boards/activity", remote.origin))
+        .header(reqwest::header::COOKIE, scope.cookie.clone())
+        .header("x-ngertiin-client", "workspace")
+        .query(&[("teamId", scope.team_id.as_str())])
+        .timeout(Duration::from_secs(6))
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(response.json().await?)
+}
+
+async fn fetch_activity(app: &AppHandle, scope: &Scope) -> Result<Activity> {
+    let (conversations, board) = tokio::join!(
+        fetch_conversations(app, scope),
+        fetch_board_activity(app, scope),
+    );
+    let rows = conversations?;
+    // Fail-soft on older backends that do not expose /agent/boards/activity yet.
+    let board = board.unwrap_or_default();
+    Ok(activity_with_board(rows, board))
+}
+
+fn entry_id(scope: &Scope, entry: &Entry) -> String {
+    match &entry.target {
+        EntryTarget::Chat {
+            session_id,
+            read_only,
+        } => format!(
+            "tray-chat:{}",
+            json!({
+                "teamId": scope.team_id,
+                "sessionId": session_id,
+                "readOnly": read_only,
+            })
+        ),
+        EntryTarget::BoardCard { board_id, card_id } => format!(
+            "tray-board:{}",
+            json!({
+                "teamId": scope.team_id,
+                "boardId": board_id,
+                "cardId": card_id,
+            })
+        ),
+    }
+}
+
+fn board_home_id(scope: &Scope) -> String {
+    format!("tray-board:{}", json!({ "teamId": scope.team_id }))
 }
 
 fn chat_label(mark: &str, entry: &Entry) -> String {
@@ -243,7 +353,7 @@ fn submenu(
     let mut builder = SubmenuBuilder::new(app, title).enabled(!entries.is_empty());
     if let Some(scope) = scope {
         for entry in entries.iter().take(12) {
-            builder = builder.text(chat_id(scope, entry), chat_label(mark, entry));
+            builder = builder.text(entry_id(scope, entry), chat_label(mark, entry));
         }
         if entries.len() > 12 {
             builder = builder.separator().text(
@@ -271,6 +381,12 @@ fn menu(
     let quick = MenuItemBuilder::with_id("tray-quick-chat", "Quick Chat…")
         .enabled(connected)
         .build(app)?;
+    let board_item = MenuItemBuilder::with_id(
+        scope.map_or_else(|| "tray-board-disabled".into(), board_home_id),
+        "Open Board",
+    )
+    .enabled(connected)
+    .build(app)?;
     let settings = MenuItemBuilder::with_id("tray-settings", "Settings…")
         .enabled(connected)
         .build(app)?;
@@ -281,14 +397,14 @@ fn menu(
         .build()?;
     let mut builder = MenuBuilder::new(app).item(&heading);
     if let (Some(activity), Some(scope)) = (activity, scope) {
-        // Waiting chats sit at the top level: answering them is one click, not two.
+        // Waiting chats & blocked Board tickets sit at the top level: one click opens them.
         if !activity.attention.is_empty() {
             let label = MenuItemBuilder::new("Waiting for your reply")
                 .enabled(false)
                 .build(app)?;
             builder = builder.separator().item(&label);
             for entry in activity.attention.iter().take(5) {
-                builder = builder.text(chat_id(scope, entry), chat_label("⚠︎", entry));
+                builder = builder.text(entry_id(scope, entry), chat_label("⚠︎", entry));
             }
             if activity.attention.len() > 5 {
                 builder = builder.text(
@@ -302,6 +418,7 @@ fn menu(
         .separator()
         .text("show", "Open Ngertiin")
         .item(&quick)
+        .item(&board_item)
         .separator();
     if let Some(activity) = activity {
         let working = submenu(
@@ -445,6 +562,98 @@ pub(crate) fn install(app: &tauri::App) -> Result<()> {
             }
         }
     });
+    let sse_connected = Arc::new(AtomicBool::new(false));
+    let sse_wake = Arc::new(Notify::new());
+    // Follow /_workspace/teams/:teamId/agent-changes over SSE so board & chat transitions
+    // wake the tray immediately (even with the window closed) instead of polling every 12s.
+    {
+        let mut sse_scope_rx = receiver.clone();
+        let sse_handle = handle.clone();
+        let sse_stop = shutdown.clone();
+        let sse_flag = sse_connected.clone();
+        let sse_notify = sse_wake.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut retry_ms = 1_000u64;
+            loop {
+                let current_scope = sse_scope_rx.borrow_and_update().clone();
+                let Some(active) = current_scope else {
+                    sse_flag.store(false, Ordering::Relaxed);
+                    tokio::select! {
+                        _ = sse_stop.cancelled() => break,
+                        changed = sse_scope_rx.changed() => {
+                            if changed.is_err() { break; }
+                        }
+                    }
+                    continue;
+                };
+                let url = format!(
+                    "{}/_workspace/teams/{}/agent-changes",
+                    sse_handle.state::<Host>().session.remote.origin,
+                    active.team_id
+                );
+                let client = sse_handle.state::<Host>().session.remote.client.clone();
+                let response = tokio::select! {
+                    _ = sse_stop.cancelled() => break,
+                    _ = sse_scope_rx.changed() => {
+                        sse_flag.store(false, Ordering::Relaxed);
+                        continue;
+                    }
+                    res = client
+                        .get(&url)
+                        .header(reqwest::header::COOKIE, active.cookie.clone())
+                        .header(reqwest::header::ACCEPT, "text/event-stream")
+                        .header("x-ngertiin-client", "workspace")
+                        .send() => res,
+                };
+                match response {
+                    Ok(resp) if resp.status().is_success() => {
+                        sse_flag.store(true, Ordering::Relaxed);
+                        retry_ms = 1_000;
+                        let mut stream = resp.bytes_stream();
+                        let mut buf = String::new();
+                        loop {
+                            let next_chunk = tokio::select! {
+                                _ = sse_stop.cancelled() => break,
+                                _ = sse_scope_rx.changed() => break,
+                                chunk = tokio::time::timeout(Duration::from_secs(45), stream.next()) => chunk,
+                            };
+                            let Ok(Some(Ok(bytes))) = next_chunk else {
+                                break;
+                            };
+                            buf.push_str(&String::from_utf8_lossy(&bytes));
+                            let mut saw_data = false;
+                            while let Some(pos) = buf.find('\n') {
+                                let line = buf[..pos].trim_end_matches('\r');
+                                if line.starts_with("data:") {
+                                    saw_data = true;
+                                }
+                                buf.drain(..=pos);
+                            }
+                            if buf.len() > 64 * 1024 {
+                                buf.clear();
+                            }
+                            if saw_data {
+                                sse_notify.notify_one();
+                            }
+                        }
+                        sse_flag.store(false, Ordering::Relaxed);
+                    }
+                    _ => {
+                        sse_flag.store(false, Ordering::Relaxed);
+                    }
+                }
+                tokio::select! {
+                    _ = sse_stop.cancelled() => break,
+                    _ = sse_scope_rx.changed() => { retry_ms = 1_000; }
+                    _ = tokio::time::sleep(Duration::from_millis(retry_ms)) => {
+                        retry_ms = (retry_ms * 2).min(30_000);
+                    }
+                }
+            }
+        });
+    }
+    let poll_sse = sse_connected.clone();
+    let poll_wake = sse_wake.clone();
     tauri::async_runtime::spawn(async move {
         let mut previous = None;
         loop {
@@ -474,10 +683,22 @@ pub(crate) fn install(app: &tauri::App) -> Result<()> {
             } else {
                 previous = None;
             }
+            let wait_secs = if poll_sse.load(Ordering::Relaxed) {
+                60
+            } else {
+                12
+            };
             tokio::select! {
                 _ = shutdown.cancelled() => break,
                 _ = receiver.changed() => { previous = None; },
-                _ = tokio::time::sleep(Duration::from_secs(12)) => {},
+                _ = poll_wake.notified() => {
+                    // Coalesce burst SSE events (e.g., card claim + activity log) into one fetch.
+                    tokio::select! {
+                        _ = shutdown.cancelled() => break,
+                        _ = tokio::time::sleep(Duration::from_millis(350)) => {}
+                    }
+                }
+                _ = tokio::time::sleep(Duration::from_secs(wait_secs)) => {},
             }
         }
     });
@@ -497,6 +718,16 @@ pub(crate) fn action(app: &AppHandle, id: &str) {
             value["action"] = json!("open-chat");
             value
         }
+        id if id.starts_with("tray-board:") => {
+            let Ok(mut value) =
+                serde_json::from_str::<serde_json::Value>(&id["tray-board:".len()..])
+            else {
+                return;
+            };
+            let has_card = value.get("cardId").and_then(|v| v.as_str()).is_some();
+            value["action"] = json!(if has_card { "open-board-card" } else { "open-board" });
+            value
+        }
         _ => return,
     };
     show(app);
@@ -514,9 +745,11 @@ mod tests {
     #[test]
     fn summarises_attention_first_and_quiet_when_empty() {
         let entry = Entry {
-            id: "a".into(),
+            target: EntryTarget::Chat {
+                session_id: "a".into(),
+                read_only: false,
+            },
             title: String::new(),
-            read_only: false,
         };
         assert_eq!(summary(&Activity::default()), "All quiet");
         let busy = Activity {
@@ -539,29 +772,65 @@ mod tests {
             {"sessionId":"onboarding","title":"Onboarding","lastActiveAt":"6","botOnboarding":"active","inputRequests":[{"status":"open","category":"preference"}]}
         ])).unwrap();
         let result = activity(rows);
+        fn id_of(e: &Entry) -> &str {
+            match &e.target {
+                EntryTarget::Chat { session_id, .. } => session_id.as_str(),
+                EntryTarget::BoardCard { card_id, .. } => card_id.as_str(),
+            }
+        }
         assert_eq!(
-            result
-                .working
-                .iter()
-                .map(|e| e.id.as_str())
-                .collect::<Vec<_>>(),
+            result.working.iter().map(id_of).collect::<Vec<_>>(),
             ["working", "background"]
         );
         assert_eq!(
-            result
-                .attention
-                .iter()
-                .map(|e| e.id.as_str())
-                .collect::<Vec<_>>(),
+            result.attention.iter().map(id_of).collect::<Vec<_>>(),
             ["waiting"]
         );
         assert_eq!(
-            result
-                .unread
-                .iter()
-                .map(|e| e.id.as_str())
-                .collect::<Vec<_>>(),
+            result.unread.iter().map(id_of).collect::<Vec<_>>(),
             ["channel"]
         );
+    }
+
+    #[test]
+    fn merges_board_attention_and_working_while_deduplicating_running_board_sessions() {
+        let rows: Vec<Conversation> = serde_json::from_value(json!([
+            {"sessionId":"board-run-sess","title":"ENG-2: Running ticket","lastActiveAt":"5","parentSessionId":"bot-1","activeRun":{"streamId":"r1"}},
+            {"sessionId":"chat-run-sess","title":"Regular chat","lastActiveAt":"4","activeRun":{"streamId":"r2"}}
+        ])).unwrap();
+        let board: BoardActivity = serde_json::from_value(json!({
+            "attention": [
+                {"board_id":"b1","card_id":"c1","key":"ENG-1","title":"Need API key","run_status":"blocked","session_id":null}
+            ],
+            "working": [
+                {"board_id":"b1","card_id":"c2","key":"ENG-2","title":"Running ticket","run_status":"running","session_id":"board-run-sess"}
+            ]
+        })).unwrap();
+        let result = activity_with_board(rows, board);
+        assert_eq!(result.attention.len(), 1);
+        assert_eq!(result.attention[0].title, "ENG-1 · Need API key");
+        assert_eq!(
+            result.attention[0].target,
+            EntryTarget::BoardCard {
+                board_id: "b1".into(),
+                card_id: "c1".into()
+            }
+        );
+        // board-run-sess is deduplicated so only the BoardCard entry + Regular chat remain.
+        assert_eq!(result.working.len(), 2);
+        assert_eq!(result.working[0].title, "ENG-2 · Running ticket");
+        assert_eq!(result.working[1].title, "Regular chat");
+
+        let scope = Scope {
+            team_id: "team-1".into(),
+            cookie: HeaderValue::from_static("ngertiin_session=test"),
+        };
+        let encoded = entry_id(&scope, &result.attention[0]);
+        assert!(encoded.starts_with("tray-board:"));
+        let payload: serde_json::Value =
+            serde_json::from_str(&encoded["tray-board:".len()..]).unwrap();
+        assert_eq!(payload["teamId"], "team-1");
+        assert_eq!(payload["boardId"], "b1");
+        assert_eq!(payload["cardId"], "c1");
     }
 }

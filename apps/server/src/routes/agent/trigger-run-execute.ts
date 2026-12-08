@@ -14,6 +14,7 @@ import { startTraceSpan } from '@/lib/agent/tracing'
 import { recordRuntimeTurnUsage } from '@/lib/agent/turn-usage-record'
 import { registry } from '@/lib/claude-code-preview/agent-chat-registry'
 import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/agent-chat-runtime'
+import { previewMcpBaseUrl } from '@/lib/claude-code-preview/credentials-mcp'
 import { fallBackBeforeTurn } from '@/lib/claude-code-preview/runtime-fallback'
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
@@ -216,7 +217,10 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
         teamId,
         connectionId: effectiveProviderConnectionId,
         runId: streamId,
-        backendBaseUrl: config.agent.backendUrl ?? config.auth.publicBaseUrl,
+        // A runtime on another host gets the public backend, as for MCP and skills.
+          backendBaseUrl:
+            previewMcpBaseUrl(chatRuntime.endpoint.external, chatRuntime.endpoint.backendUrl) ??
+            config.auth.publicBaseUrl,
         harness: chatRuntime.endpoint.provider ?? 'claude-code',
         ...(chatRuntime.runtimeId ? { targetRuntimeId: chatRuntime.runtimeId } : {}),
       })

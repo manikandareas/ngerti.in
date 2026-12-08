@@ -1,95 +1,108 @@
 ---
-title: Production Deployment (Self-Hosting)
-description: Deploy the verified single-host Docker Compose production profile with HTTPS, MongoDB replica set, Redis, RustFS, and verified Email OTP sign-in.
+title: Self-Hosting Guide
+description: Deploy Ngertiin for one organization on a single Linux host, from an empty VPS to members chatting from Web, Mobile, or Desktop.
 ---
 
-Ngertiin supports a **single-host Linux Docker Compose** production profile in `deploy/production/`. Do **not** deploy the local development stack (`deploy/compose/`) as production.
+Ngertiin self-hosts as one Docker Compose stack in `deploy/production/`: the control plane (backend, web, MongoDB, Redis, RustFS) plus always-on runtimes. Members sign in and chat without installing anything. Do **not** run the local development stack (`deploy/compose/`) in production.
 
-## Prerequisites and host sizing
+## Prerequisites
 
-- **OS & architecture:** Linux `x86_64` (verified on Ubuntu 24.04) with Docker Engine 24+ and Docker Compose v2+
-- **Minimum sizing (5–10 beta users):** 4 vCPU, 8 GiB RAM, 40 GiB free SSD space
-- **DNS:** Two distinct DNS `A` records pointing to the server IP, **DNS-only** (disable proxy/orange-cloud so ACME HTTP-01 TLS issuance works directly):
-  - `NGERTIIN_APP_HOST` (for example `app.example.com`)
-  - `NGERTIIN_FILES_HOST` (for example `files.example.com`)
-- **Email OTP provider:** A verified sender domain and API key in [Resend](https://resend.com)
-- **Optional app connectors:** A Composio API key (`NGERTIIN_COMPOSIO_API_KEY`) if you want Composio app connectors enabled
+- **Host:** Linux `x86_64` (verified on Ubuntu 24.04), Docker Engine 24+, Docker Compose v2+
+- **Sizing:** 4 vCPU, 8 GiB RAM, 40 GiB free SSD for about 10 members. The org runtime is capped at 2 CPU / 4 GiB and each member's sandbox at 1.5 CPU / 2 GiB (idle sandboxes pause after 30 minutes); add capacity for members who use personal providers at the same time.
+- **DNS:** two distinct `A` records pointing to the host, DNS-only (no proxy) so Caddy can issue certificates: `NGERTIIN_APP_HOST` (for example `app.example.com`) and `NGERTIIN_FILES_HOST` (for example `files.example.com`)
+- **Email:** a [Resend](https://resend.com) API key and verified sender for sign-in codes
+- **Optional:** a Composio API key (`NGERTIIN_COMPOSIO_API_KEY`) for app connectors
 
-## Environment variable ownership
+## Install
 
-| Group | Variables | Owner / guidance |
-| --- | --- | --- |
-| **Pinned release images** | `NGERTIIN_BACKEND_IMAGE`, `NGERTIIN_WEB_IMAGE` | Immutable `@sha256:` digests from the release manifest (`bc8ac864`) |
-| **Public hostnames & TLS** | `NGERTIIN_APP_HOST`, `NGERTIIN_FILES_HOST`, `ACME_EMAIL` | Operator-supplied public DNS hostnames; must be distinct |
-| **Sign-in & integrations** | `RESEND_API_KEY`, `NGERTIIN_EMAIL_FROM`, `NGERTIIN_COMPOSIO_API_KEY` | Operator-supplied; both Resend vars required for Email OTP |
-| **Generated secrets** | `MONGO_PASSWORD`, `REDIS_PASSWORD`, `S3_SECRET_KEY`, `NGERTIIN_JWT_SECRET`, `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, `DATABASE_CREDENTIAL_ENCRYPTION_KEY`, `NGERTIIN_INTERNAL_TOKEN_PRIVATE_KEY_BASE64`, `JOURNAL_HMAC_KEY` | Generated once by `./init-env.sh` (mode `0600`); back up separately in an encrypted vault |
-| **Optional admin / telemetry** | `ATLAS_ADMIN_TEAM_ID`, `NGERTIIN_TELEMETRY_KEY`, `NGERTIIN_TELEMETRY_URL` | Telemetry stays off unless explicitly set |
-
-## Clean-host deployment steps
-
-<Tabs>
-  <Tab title="Standalone Host (Caddy owns ports 80/443)">
-    <Steps>
-      <Step title="Copy the production profile and generate secrets">
-        ```bash
-        cd deploy/production
-        ./init-env.sh
-        ```
-        This creates a mode-`0600` `.env` with fresh cryptographic keys and never overwrites an existing `.env`.
-      </Step>
-      <Step title="Set operator-owned values in .env">
-        Edit `.env` and fill in `NGERTIIN_APP_HOST`, `NGERTIIN_FILES_HOST`, `ACME_EMAIL`, `RESEND_API_KEY`, `NGERTIIN_EMAIL_FROM` (quote display names, e.g. `"Ngertiin <noreply@example.com>"`), and optional `NGERTIIN_COMPOSIO_API_KEY`.
-      </Step>
-      <Step title="Run preflight validation">
-        ```bash
-        ./preflight.sh
-        ```
-        Preflight checks file permissions (`0600`), secret entropy, 32-byte encryption keys, distinct hostnames, immutable `@sha256:` digests, absence of dev flags, and Compose YAML validity.
-      </Step>
-      <Step title="Pull pinned images and start the stack">
-        ```bash
-        docker compose pull
-        docker compose up -d --wait --wait-timeout 300
-        ```
-      </Step>
-      <Step title="Verify HTTPS origins and health endpoints">
-        ```bash
-        ./healthcheck.sh
-        curl -fsS "https://${NGERTIIN_APP_HOST}/health/ready"
-        curl -fsS "https://${NGERTIIN_APP_HOST}/health/redis"
-        curl -fsS "https://${NGERTIIN_FILES_HOST}/health"
-        ```
-      </Step>
-    </Steps>
-  </Tab>
-  <Tab title="Behind Existing Traefik (ports 80/443 already owned)">
-    If your Linux host already runs Traefik with Let's Encrypt (for example on `dokploy-network`), layer `docker-compose.traefik.yml` so Caddy serves HTTP on internal `:3000` while Traefik terminates TLS with `flushinterval=-1ms`:
-
+<Steps>
+  <Step title="Generate .env">
     ```bash
     cd deploy/production
     ./init-env.sh
-    # Fill in .env (including TRAEFIK_DOCKER_NETWORK and TRAEFIK_CERT_RESOLVER if different)
-    USE_TRAEFIK_OVERLAY=1 ./preflight.sh
-    docker compose -f docker-compose.yml -f docker-compose.traefik.yml pull
-    docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --wait --wait-timeout 300
-    USE_TRAEFIK_OVERLAY=1 ./healthcheck.sh
     ```
-  </Tab>
-</Tabs>
+    Answer `single_org` (the default). The script writes a mode-`0600` `.env` with fresh secrets and enables the org runtime and per-user sandboxes through `COMPOSE_PROFILES`. It never overwrites an existing `.env`.
+  </Step>
+  <Step title="Fill in operator values">
+    Edit `.env`: `NGERTIIN_APP_HOST`, `NGERTIIN_FILES_HOST`, `ACME_EMAIL`, `RESEND_API_KEY`, `NGERTIIN_EMAIL_FROM` (quote display names, for example `"Ngertiin <noreply@example.com>"`). Keep the pinned `@sha256:` image digests from the release.
+  </Step>
+  <Step title="Preflight">
+    ```bash
+    ./preflight.sh
+    ```
+    Checks file permissions, secret strength, image digests, hostnames, runtime and sandbox settings, and Compose validity. Fix every `FAIL` before continuing.
+  </Step>
+  <Step title="Start">
+    ```bash
+    docker compose pull
+    docker compose up -d --wait --wait-timeout 300
+    ./healthcheck.sh
+    ```
+    No `--profile` flag is needed. `./healthcheck.sh` checks the public endpoints, every container (including `org-runtime` and `docker-socket-proxy`), and that `/health/ready` reports the org runtime and sandboxes as ready.
+  </Step>
+</Steps>
 
-## Initial admin bootstrap (optional)
+## First run
 
-To designate an operator admin team for `/admin`:
+1. **Create the org.** Open `https://$NGERTIIN_APP_HOST` and sign in. The first verified account becomes the owner and names the org; setup then locks. The org runtime binds to the org automatically within a minute.
+2. **Add an AI provider.** Go to **Settings → AI Providers**. The stack starts with none. An org API key is the recommended shared option; usage is billed to the org and attributed per member. See [AI Providers](/computers-and-providers/providers).
+3. **Invite members.** Members join by invitation or by an email domain the org allows. Anyone else is refused at sign-up, and members never create extra orgs.
+4. **Members chat.** An invited member signs in and can chat right away from Web, Mobile, or Desktop. Members with a personal subscription sign in to it from **Settings → AI Providers**; it runs in their own sandbox.
+
+Members may also connect their own computer (Settings → Computers). Admins can turn this off with *Allow members to connect personal computers*. A personal computer is never shared with other members.
+
+## What runs where
+
+| Service | Purpose |
+| --- | --- |
+| `backend`, `web`, `mongo`, `redis`, `rustfs` | Control plane: accounts, org, schedules, files, LLM proxy |
+| `org-runtime` | Always-on runtime for org work: Routine, Goals, bots, and chats on org providers. Shared by the org; not private between members. |
+| `docker-socket-proxy` | Scoped Docker API the backend uses to create per-user and per-subscription sandbox containers. Reachable only from the backend. |
+| Sandbox containers | Created on demand: one per member for personal providers and private files, one per org-shared subscription. |
+
+API keys stay encrypted in the control plane; runtimes only receive short-lived per-run proxy tokens.
+
+## Behind an existing Traefik
+
+If Traefik already owns ports 80/443 (for example Dokploy on `dokploy-network`), add the overlay:
 
 ```bash
-docker compose exec -T backend ngertiin-admin bootstrap \
-  --email you@example.com --team "Operations"
+USE_TRAEFIK_OVERLAY=1 ./preflight.sh
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --wait --wait-timeout 300
+USE_TRAEFIK_OVERLAY=1 ./healthcheck.sh
 ```
 
-Record the printed `ATLAS_ADMIN_TEAM_ID` in `.env` and run `docker compose up -d backend`.
+Set `TRAEFIK_DOCKER_NETWORK` and `TRAEFIK_CERT_RESOLVER` in `.env` if they differ from the defaults.
 
-## Runtime boundary warning
+## Org runtime on a separate host
 
-<Warning>
-  Multi-user beta deployments must **not** enable `--profile single-owner-runtime` as a shared execution container across unrelated users or organizations. Each user connects their own authorized Mac Computer instead. The opt-in `single-owner-runtime` profile is strictly for isolated single-owner testing.
-</Warning>
+To keep agent work off the database host, run the org runtime on a second server. Per-user sandboxes stay on the control-plane host, because the Docker API is never exposed between servers.
+
+**Runtime host:** copy `deploy/production/` and create a mode-`0600` `.env` with:
+
+```env
+NGERTIIN_RUNTIME_IMAGE=<the same pinned runtime digest>
+NGERTIIN_ORG_RUNTIME_AUTH_KEY=<copied from the control-plane .env>
+NGERTIIN_RUNTIME_HOST=runtime.example.com
+NGERTIIN_APP_HOST=app.example.com
+ACME_EMAIL=ops@example.com
+```
+
+```bash
+RUNTIME_HOST_ONLY=1 ./preflight.sh
+docker compose -f docker-compose.runtime-host.yml up -d
+```
+
+Caddy issues the certificate for `NGERTIIN_RUNTIME_HOST` and exposes only `/`, `/health`, and `/acp`.
+
+**Control-plane host:** in `.env`, set `COMPOSE_PROFILES=user-sandboxes`, `NGERTIIN_ORG_RUNTIME_ENABLED=0` (no local container), and `NGERTIIN_ORG_RUNTIME_URL=https://runtime.example.com`. Then run `./preflight.sh && docker compose up -d --remove-orphans`. The backend binds the remote runtime over `wss://`, and the runtime reaches the backend at `https://$NGERTIIN_APP_HOST`.
+
+## Switching an existing install to single_org
+
+Set `NGERTIIN_INSTANCE_MODE=single_org`, `COMPOSE_PROFILES=org-runtime,user-sandboxes`, and the `NGERTIIN_ORG_RUNTIME_*` / `NGERTIIN_USER_SANDBOX_*` / `NGERTIIN_DOCKER_PROXY_URL` values that `init-env.sh` writes (see `.env.example`). If the database already holds several orgs, set `NGERTIIN_PRIMARY_TEAM_ID` to the org that should receive the runtimes; the others stay readable. Run `./preflight.sh`, then `docker compose up -d`.
+
+The former `single-owner-runtime` profile is retired; `org-runtime` replaces it.
+
+## Operations
+
+Backups, restore drills, upgrades, and rollback are covered in [Operations](/self-hosting/operations). Upgrade by taking a backup, updating the pinned digests in `.env`, then `./preflight.sh && docker compose pull && docker compose up -d`.

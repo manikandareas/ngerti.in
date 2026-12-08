@@ -1,0 +1,18 @@
+{
+	admin off
+	email {$ACME_EMAIL}
+}
+
+# Only what the control plane uses: the readiness probe (`/`, `/health`) and the
+# key-authenticated ACP socket. The runtime console and pairing routes stay private.
+{$NGERTIIN_RUNTIME_HOST} {
+	header -Server
+
+	@backend path / /health /acp
+	handle @backend {
+		reverse_proxy org-runtime:8080 {
+			flush_interval -1
+		}
+	}
+	respond 404
+}

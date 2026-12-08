@@ -10,6 +10,7 @@ import { trackAgentProducer } from '@/lib/agent/producer-drain'
 import { prepareProviderTurnDispatch } from '@/lib/agent/providers'
 import { recordRuntimeTurnUsage } from '@/lib/agent/turn-usage-record'
 import { noteLostTurn } from '@/lib/agent/undelivered-send'
+import { previewMcpBaseUrl } from '@/lib/claude-code-preview/credentials-mcp'
 import { runtimeModelCatalog } from '@/lib/claude-code-preview/runtime-models'
 import { offeredSessionConfig } from '@/lib/claude-code-preview/session-config-catalog'
 
@@ -107,7 +108,10 @@ export function launchAcceptedChatTurn(args: {
           teamId,
           connectionId: args.providerConnectionId,
           runId: run.streamId,
-          backendBaseUrl: config.agent.backendUrl ?? config.auth.publicBaseUrl,
+          // A runtime on another host gets the public backend, as for MCP and skills.
+          backendBaseUrl:
+            previewMcpBaseUrl(chatRuntime.endpoint.external, chatRuntime.endpoint.backendUrl) ??
+            config.auth.publicBaseUrl,
           harness: chatRuntime.endpoint.provider ?? 'claude-code',
           ...(chatRuntime.runtimeId ? { targetRuntimeId: chatRuntime.runtimeId } : {}),
         })

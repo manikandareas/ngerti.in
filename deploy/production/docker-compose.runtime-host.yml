@@ -1,0 +1,79 @@
+# Split topology: the Org VPS Runtime on its own host, away from the control plane.
+#
+# Runtime host (this file, its own .env):
+#   RUNTIME_HOST_ONLY=1 ./preflight.sh
+#   docker compose -f docker-compose.runtime-host.yml up -d
+#
+# Control-plane host (docker-compose.yml): leave `org-runtime` out of
+# COMPOSE_PROFILES, set NGERTIIN_ORG_RUNTIME_ENABLED=0 and NGERTIIN_ORG_RUNTIME_URL=https://$NGERTIIN_RUNTIME_HOST
+# with the same NGERTIIN_ORG_RUNTIME_AUTH_KEY. Per-user sandboxes stay on the
+# control-plane host: the Docker API is never exposed between hosts.
+name: ngertiin-runtime
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '20m'
+    max-file: '5'
+
+services:
+  org-runtime:
+    image: ${NGERTIIN_ORG_RUNTIME_IMAGE:-${NGERTIIN_RUNTIME_IMAGE:?pin an immutable runtime image digest in .env}}
+    init: true
+    user: '1000:1000'
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${ORG_RUNTIME_MEM_LIMIT:-4g}
+    cpus: ${ORG_RUNTIME_CPUS:-2.0}
+    pids_limit: ${ORG_RUNTIME_PIDS_LIMIT:-512}
+    environment:
+      OPENAB_STREAM_EDIT_INTERVAL_MS: '300'
+      OPENAB_ACP_AUTH_KEY: ${NGERTIIN_ORG_RUNTIME_AUTH_KEY:?copy NGERTIIN_ORG_RUNTIME_AUTH_KEY from the control-plane .env}
+      NGERTIIN_RUNTIME_PROFILE: org-runtime
+      NGERTIIN_BACKEND_URL: https://${NGERTIIN_APP_HOST:?set NGERTIIN_APP_HOST to the control-plane hostname}
+      NGERTIIN_PROVIDERS_DIR: /var/lib/ngertiin/providers
+      NGERTIIN_RUNTIME_WORKSPACE: /workspace
+      PLAYWRIGHT_BROWSERS_PATH: /home/node/.cache/ms-playwright
+    networks: [edge]
+    volumes:
+      - org-runtime-providers:/var/lib/ngertiin/providers
+      - org-runtime-workspaces:/workspace
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1:8080/']
+      interval: 15s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    logging: *default-logging
+    restart: unless-stopped
+
+  # TLS front: the backend refuses plain ws:// to a runtime outside its network.
+  proxy:
+    image: ${NGERTIIN_RUNTIME_PROXY_IMAGE:-caddy:2.10.2-alpine}
+    depends_on:
+      org-runtime:
+        condition: service_healthy
+    environment:
+      NGERTIIN_RUNTIME_HOST: ${NGERTIIN_RUNTIME_HOST:?set NGERTIIN_RUNTIME_HOST in .env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    networks: [edge]
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - ./Caddyfile.runtime-host:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *default-logging
+    restart: unless-stopped
+
+networks:
+  edge:
+
+volumes:
+  org-runtime-providers:
+  org-runtime-workspaces:
+  caddy-data:
+  caddy-config:

@@ -1,6 +1,8 @@
 import {
   isLocalRuntimeId,
+  orgSlotSandboxKey,
   parseUserSandboxRuntimeId,
+  userSandboxRuntimeId,
 } from '@/lib/agent/devices/local-runtime/address'
 import { touchUserSandboxActivity } from '@/lib/agent/sandboxes'
 import { AppError } from '@/lib/errors'
@@ -20,6 +22,37 @@ export type PreparedProviderTurn = {
   release: () => void
 }
 
+const SANDBOX_SUBSCRIPTION_PROVIDERS = new Set(['codex', 'claude-code', 'opencode', 'pi'])
+
+/**
+ * The sandbox that holds a subscription's credentials: the owner's own sandbox for a
+ * personal subscription, a dedicated container for an org-shared one. Undefined otherwise.
+ */
+export function providerSandboxKey(
+  connection: Pick<ProviderConnection, 'backing' | 'billingMode' | 'ownerId' | 'connectionId'>,
+): string | undefined {
+  if (connection.billingMode !== 'subscription') return undefined
+  if (connection.backing === 'vps_user_sandbox') return connection.ownerId
+  if (connection.backing === 'vps_org_slot') return orgSlotSandboxKey(connection.connectionId)
+
+  return undefined
+}
+
+/** The runtime a subscription connection must run on, whatever agent the composer had picked. */
+export function providerConnectionRuntimeId(
+  teamId: string,
+  connection: Pick<
+    ProviderConnection,
+    'backing' | 'billingMode' | 'ownerId' | 'connectionId' | 'provider'
+  >,
+): string | undefined {
+  const key = providerSandboxKey(connection)
+
+  return key && SANDBOX_SUBSCRIPTION_PROVIDERS.has(connection.provider)
+    ? userSandboxRuntimeId(teamId, key, connection.provider)
+    : undefined
+}
+
 function assertProviderTargetIsolation(
   connection: ProviderConnection,
   actorId: string,
@@ -37,6 +70,19 @@ function assertProviderTargetIsolation(
   const sandboxTarget = parseUserSandboxRuntimeId(targetRuntimeId)
   const localTarget = isLocalRuntimeId(targetRuntimeId)
 
+  if (connection.backing === 'vps_org_slot' && connection.billingMode === 'subscription') {
+    if (
+      !sandboxTarget ||
+      sandboxTarget.userId !== orgSlotSandboxKey(connection.connectionId) ||
+      sandboxTarget.teamId !== teamId
+    ) {
+      throw new AppError(
+        403,
+        'provider_slot_isolation_required',
+        'An org subscription runs only in its own isolated container, never on the shared Org VPS Runtime.',
+      )
+    }
+  }
   if (connection.backing === 'vps_user_sandbox') {
     if (!sandboxTarget || sandboxTarget.userId !== connection.ownerId || sandboxTarget.teamId !== teamId) {
       throw new AppError(
@@ -115,10 +161,12 @@ export async function prepareProviderTurnDispatch(args: {
     ...(args.maxConcurrentTurns ? { maxConcurrentTurns: args.maxConcurrentTurns } : {}),
   })
 
-  if (connection.backing === 'vps_user_sandbox') {
+  const sandboxKey = providerSandboxKey(connection)
+
+  if (sandboxKey) {
     const touch = args.touchSandbox ?? touchUserSandboxActivity
 
-    void touch(args.teamId, connection.ownerId).catch(() => undefined)
+    void touch(args.teamId, sandboxKey).catch(() => {})
   }
 
   try {
@@ -149,8 +197,9 @@ export async function prepareProviderTurnDispatch(args: {
     return {
       connection,
       // A local_device connection signs in with the Mac's own credential store, not a VPS slot.
+      // An org slot owns its whole container, so its sign-in and turns share the container's own home.
       adapterEnv:
-        connection.backing === 'local_device'
+        connection.backing === 'local_device' || connection.backing === 'vps_org_slot'
           ? { NGERTIIN_PROVIDER_SCOPE: connection.scope }
           : {
               NGERTIIN_PROVIDER_CONNECTION_ID: connection.connectionId,

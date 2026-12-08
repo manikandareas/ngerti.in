@@ -51,7 +51,11 @@ export {
   updateProviderConnection,
   updateProviderConnectionAccess,
 } from './store'
-export { prepareProviderTurnDispatch } from './turn-dispatch'
+export {
+  prepareProviderTurnDispatch,
+  providerConnectionRuntimeId,
+  providerSandboxKey,
+} from './turn-dispatch'
 export {
   PROVIDER_BACKINGS,
   PROVIDER_BILLING_MODES,

@@ -9,6 +9,7 @@ import {
   insertProviderConnection,
   listProviderAuditEvents,
   listVisibleProviderConnections,
+  providerSandboxKey,
   recordProviderAuditEvent,
   requireProviderAccess,
   revokeProviderConnection,
@@ -18,6 +19,7 @@ import {
   updateProviderConnection,
   updateProviderConnectionAccess,
 } from '@/lib/agent/providers'
+import { deprovisionUserSandboxOnOffboard } from '@/lib/agent/sandboxes'
 import { encryptDatabaseCredential } from '@/lib/database-credentials'
 import { AppError } from '@/lib/errors'
 import { getTeamMembers } from '@/lib/identity'
@@ -52,6 +54,8 @@ export type ProviderRouteDependencies = {
   encryptSecret: typeof encryptDatabaseCredential
   recordAudit: typeof recordProviderAuditEvent
   listAudit: typeof listProviderAuditEvents
+  /** Removes a revoked org subscription's container so its login leaves the VPS. */
+  releaseSlot?: (teamId: string, sandboxKey: string) => Promise<unknown>
 }
 
 const defaultDependencies: ProviderRouteDependencies = {
@@ -64,6 +68,7 @@ const defaultDependencies: ProviderRouteDependencies = {
   encryptSecret: encryptDatabaseCredential,
   recordAudit: recordProviderAuditEvent,
   listAudit: listProviderAuditEvents,
+  releaseSlot: (teamId, sandboxKey) => deprovisionUserSandboxOnOffboard(teamId, sandboxKey, 'manual'),
 }
 
 /**
@@ -168,6 +173,11 @@ export function createProviderRoutes(deps: ProviderRouteDependencies = defaultDe
     const revoked = await deps.revokeConnection(teamId, connectionId)
 
     if (!revoked) throw new AppError(404, 'provider_not_found', 'Provider connection not found')
+    if (revoked.backing === 'vps_org_slot' && deps.releaseSlot) {
+      const sandboxKey = providerSandboxKey(revoked)
+
+      if (sandboxKey) await deps.releaseSlot(teamId, sandboxKey)
+    }
 
     await deps.recordAudit({
       connectionId: revoked.connectionId,

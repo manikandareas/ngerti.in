@@ -3,12 +3,11 @@ import { randomUUID } from 'node:crypto'
 import { initializeSessionBypass } from '@/lib/agent/auto-mode/store'
 import { agentConversations } from '@/lib/agent/db'
 import { boundProviderConnectionId as boundProviderConnectionIdOf } from '@/lib/agent/db/credential-source'
-import { userSandboxRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import {
   beginProjectPreparation,
   projectPreparationIsPending,
 } from '@/lib/agent/projects/preparation'
-import { requireProviderAccess } from '@/lib/agent/providers'
+import { providerConnectionRuntimeId, requireProviderAccess } from '@/lib/agent/providers'
 import { startTraceSpan } from '@/lib/agent/tracing'
 import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/agent-chat-runtime'
 import { conversationExecutionState } from '@/lib/claude-code-preview/session-execution-state'
@@ -53,6 +52,7 @@ agent.post('/chat', async (c) => {
   const streamId = body.streamId?.trim() || randomUUID()
   const localToolsEnabled = body.clientCapabilities?.localTools === true
   let conversationForResume = await resolveChatConversation(body, userId, teamId)
+
   if (conversationForResume?.projectFork?.state === 'copying')
     throw new AppError(409, 'project_fork_preparing', 'Wait for the fork history to be copied.')
   const runOwnerUserId = conversationForResume?.userId ?? userId
@@ -102,6 +102,7 @@ agent.post('/chat', async (c) => {
       locale,
       existing: conversationForResume,
     }
+
     conversationForResume = body.workspace.projectId
       ? await bindProjectTask({
           ...binding,
@@ -112,6 +113,7 @@ agent.post('/chat', async (c) => {
   }
 
   const boundWorkspace = conversationForResume?.workspace
+
   if (!body.resume && teamId && boundWorkspace?.projectId && boundWorkspace.workspaceId) {
     const { requireProjectWorkspace } = await import('@/lib/agent/projects/workspaces')
     const row = await requireProjectWorkspace(
@@ -119,6 +121,7 @@ agent.post('/chat', async (c) => {
       boundWorkspace.projectId,
       boundWorkspace.workspaceId,
     )
+
     if (row.retention)
       throw new AppError(
         409,
@@ -148,6 +151,7 @@ agent.post('/chat', async (c) => {
       if (error instanceof AppError && error.code === 'project_preparation_pending') return null
       throw error
     })
+
     if (!preparation) return c.json({ status: 'preparing' }, 202)
     try {
       await persistAcceptedConversationTurn({
@@ -173,6 +177,7 @@ agent.post('/chat', async (c) => {
       if (error instanceof AppError && error.code === 'project_preparation_pending') {
         try {
           await preparation.pending()
+
           return c.json({ status: 'preparing' }, 202)
         } catch (pendingError) {
           await preparation.failed(pendingError)
@@ -223,6 +228,7 @@ agent.post('/chat', async (c) => {
       (await projectPreparationIsPending({ teamId, ownerId: userId }, id, streamId))
     )
       return c.json({ status: 'preparing' }, 202)
+
     return await resumeFromRedisOrThrow(resumeParams)
   }
   if (
@@ -250,17 +256,10 @@ agent.post('/chat', async (c) => {
       'use',
     )
 
-    if (
-      // A personal subscription runs only in its owner's sandbox, whatever agent the composer had picked.
-      !conversationForResume?.runtimeId &&
-      connection.backing === 'vps_user_sandbox' &&
-      (connection.provider === 'codex' ||
-        connection.provider === 'claude-code' ||
-        connection.provider === 'opencode' ||
-        connection.provider === 'pi')
-    ) {
-      requestedRuntimeId = userSandboxRuntimeId(teamId, userId, connection.provider)
-    }
+    // A subscription runs only in the sandbox holding its credentials.
+    const subscriptionRuntimeId = providerConnectionRuntimeId(teamId, connection)
+
+    if (!conversationForResume?.runtimeId && subscriptionRuntimeId) requestedRuntimeId = subscriptionRuntimeId
   }
   // Someone was asked to sign this agent in: the send waits for them.
   const chatRuntime =

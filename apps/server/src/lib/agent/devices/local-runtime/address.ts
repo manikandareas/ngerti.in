@@ -120,6 +120,23 @@ export function parseUserSandboxRuntimeId(runtimeId: string): UserSandboxRuntime
   return { teamId, userId, provider }
 }
 
+const ORG_SLOT_SANDBOX_PREFIX = 'slot-'
+
+/**
+ * Sandbox owner key for an org-shared subscription: each slot gets its own container,
+ * so slots never share a uid with another slot's credentials.
+ */
+export function orgSlotSandboxKey(connectionId: string): string {
+  return `${ORG_SLOT_SANDBOX_PREFIX}${connectionId}`
+}
+
+/** The connectionId an org-slot sandbox key belongs to, or undefined for a member's own sandbox. */
+export function orgSlotConnectionIdOf(sandboxKey: string): string | undefined {
+  return sandboxKey.startsWith(ORG_SLOT_SANDBOX_PREFIX)
+    ? sandboxKey.slice(ORG_SLOT_SANDBOX_PREFIX.length)
+    : undefined
+}
+
 export function isUserSandboxRuntimeId(runtimeId: string | undefined): boolean {
   return runtimeId !== undefined && parseUserSandboxRuntimeId(runtimeId) !== undefined
 }

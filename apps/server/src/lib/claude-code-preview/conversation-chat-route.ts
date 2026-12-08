@@ -3,7 +3,11 @@ import {
   stampConversationAgentRuntime,
   stampConversationRuntimeInstance,
 } from '@/lib/agent/db'
-import { parseUserSandboxRuntimeId } from '@/lib/agent/devices/local-runtime/address'
+import {
+  orgSlotConnectionIdOf,
+  parseUserSandboxRuntimeId,
+} from '@/lib/agent/devices/local-runtime/address'
+import { requireProviderAccess } from '@/lib/agent/providers/access'
 import { ensureUserSandboxRunning } from '@/lib/agent/sandboxes'
 import { AppError } from '@/lib/errors'
 import { getTeamAgentRuntime } from '@/lib/identity'
@@ -122,8 +126,19 @@ async function resolveChatRuntime(
   const sandboxTarget = selectedId ? parseUserSandboxRuntimeId(selectedId) : undefined
 
   if (sandboxTarget && teamId) {
-    // Strict per-user isolation: even team admins cannot route into another member's private VPS sandbox.
-    if (sandboxTarget.teamId !== teamId || !actor || sandboxTarget.userId !== actor) {
+    const slotConnectionId = orgSlotConnectionIdOf(sandboxTarget.userId)
+    let runtimeLabel = `${providerLabel(sandboxTarget.provider)} · My VPS Sandbox`
+
+    if (sandboxTarget.teamId !== teamId || !actor) {
+      throw new AppError(403, 'sandbox_access_denied', 'This VPS sandbox belongs to another workspace.')
+    }
+    if (slotConnectionId) {
+      // An org subscription's container serves every member granted that connection.
+      const { connection } = await requireProviderAccess(actor, teamId, slotConnectionId, 'use')
+
+      runtimeLabel = `${providerLabel(sandboxTarget.provider)} · ${connection.label}`
+    } else if (sandboxTarget.userId !== actor) {
+      // Strict per-user isolation: even team admins cannot route into another member's private VPS sandbox.
       throw new AppError(
         403,
         'sandbox_access_denied',
@@ -134,7 +149,6 @@ async function resolveChatRuntime(
       provider: sandboxTarget.provider,
       purpose,
     })
-    const runtimeLabel = `${providerLabel(sandboxTarget.provider)} · My VPS Sandbox`
 
     if (conversation && !conversation.runtimeId) {
       await stampConversationRuntimeInstance(conversation.sessionId, selectedId!, runtimeLabel)

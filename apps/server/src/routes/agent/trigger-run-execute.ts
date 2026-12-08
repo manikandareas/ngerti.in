@@ -5,8 +5,11 @@ import { initializeSessionBypass } from '@/lib/agent/auto-mode/store'
 import { agentConversations, getConversationBySessionId } from '@/lib/agent/db'
 import { keepFirstSessionPick } from '@/lib/agent/db/conversations-runtime'
 import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
-import { userSandboxRuntimeId } from '@/lib/agent/devices/local-runtime/address'
-import { prepareProviderTurnDispatch, requireProviderAccess } from '@/lib/agent/providers'
+import {
+  prepareProviderTurnDispatch,
+  providerConnectionRuntimeId,
+  requireProviderAccess,
+} from '@/lib/agent/providers'
 import { startTraceSpan } from '@/lib/agent/tracing'
 import { recordRuntimeTurnUsage } from '@/lib/agent/turn-usage-record'
 import { registry } from '@/lib/claude-code-preview/agent-chat-registry'
@@ -130,17 +133,10 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
       'use',
     )
 
-    if (
-      // A personal subscription runs only in its owner's sandbox, whatever agent the composer had picked.
-      !existingConversation?.runtimeId &&
-      connection.backing === 'vps_user_sandbox' &&
-      (connection.provider === 'codex' ||
-        connection.provider === 'claude-code' ||
-        connection.provider === 'opencode' ||
-        connection.provider === 'pi')
-    ) {
-      effectiveRuntimeId = userSandboxRuntimeId(teamId, userId, connection.provider)
-    }
+    // A subscription runs only in the sandbox holding its credentials.
+    const subscriptionRuntimeId = providerConnectionRuntimeId(teamId, connection)
+
+    if (!existingConversation?.runtimeId && subscriptionRuntimeId) effectiveRuntimeId = subscriptionRuntimeId
   }
   const chatRuntime = await resolveConversationChatRuntime(teamId, existingConversation, {
     userId,

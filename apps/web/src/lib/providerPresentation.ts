@@ -109,7 +109,7 @@ export function providerBilledToLabel(scope: ProviderConnectionScope): string {
 /** Tooltip on the share control of a subscription connection. */
 export const SHARED_SUBSCRIPTION_TOOLTIP = () =>
   t(
-    'Members share this account’s rate limits; you are responsible for the provider’s terms. No fallback to another provider.',
+    'Members share this account’s rate limits and can read its sign-in; you are responsible for the provider’s terms. No fallback to another provider.',
   )
 
 /**

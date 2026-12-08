@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 
-import { localRuntimeId, userSandboxRuntimeId } from '@/lib/agent/devices/local-runtime/address'
+import {
+  localRuntimeId,
+  orgSlotSandboxKey,
+  userSandboxRuntimeId,
+} from '@/lib/agent/devices/local-runtime/address'
 import { assertCreateProviderAllowed } from '@/routes/agent/routes-providers-helpers'
 
 import {
   markProviderSlotRateLimited,
   offboardMemberProvidersAndSandbox,
   prepareProviderTurnDispatch,
+  providerConnectionRuntimeId,
   resetProviderSlotStateForTest,
   startProviderConnectionLogin,
 } from './index'
@@ -171,6 +176,60 @@ describe('Personal BYOK Providers, no-fallback quota enforcement, and org offboa
     prepared.release()
   })
 
+  test('runs each org subscription in its own container, never on the shared runtime or another slot', async () => {
+    const slotA = makeConnection({
+      connectionId: 'conn-org-a',
+      ownerId: 'admin-1',
+      scope: 'org',
+      backing: 'vps_org_slot',
+      access: { everyone: false, userIds: ['user-b'], managerIds: [] },
+    })
+    const accessDeps: ProviderAccessDeps = {
+      getRole: async (actorId) => (actorId === 'admin-1' ? 'ADMINISTRATOR' : 'EDITOR'),
+      findConnection: async () => slotA,
+      listTeamConnections: async () => [slotA],
+    }
+    const ownRuntime = providerConnectionRuntimeId(TEAM_ID, slotA)
+    const base = {
+      actorId: 'user-b',
+      teamId: TEAM_ID,
+      connectionId: slotA.connectionId,
+      backendBaseUrl: 'http://backend:3000',
+      accessDeps,
+    }
+
+    expect(ownRuntime).toBe(userSandboxRuntimeId(TEAM_ID, orgSlotSandboxKey('conn-org-a'), 'codex'))
+    for (const targetRuntimeId of [
+      'org-vps-runtime-1',
+      userSandboxRuntimeId(TEAM_ID, orgSlotSandboxKey('conn-org-b'), 'codex'),
+      userSandboxRuntimeId(TEAM_ID, 'user-b', 'codex'),
+    ]) {
+      await expect(
+        prepareProviderTurnDispatch({ ...base, runId: `run-${targetRuntimeId}`, targetRuntimeId }),
+      ).rejects.toMatchObject({ status: 403, code: 'provider_slot_isolation_required' })
+    }
+
+    let touchedKey = ''
+    const prepared = await prepareProviderTurnDispatch({
+      ...base,
+      runId: 'run-own-slot',
+      targetRuntimeId: ownRuntime,
+      touchSandbox: async (_teamId, key) => {
+        touchedKey = key
+      },
+    })
+
+    // The slot owns its container: sign-in and turns share the container's own home.
+    expect(prepared.adapterEnv.NGERTIIN_PROVIDER_CONNECTION_ID).toBeUndefined()
+    expect(touchedKey).toBe(orgSlotSandboxKey('conn-org-a'))
+    prepared.release()
+
+    // Member C has no grant.
+    await expect(
+      prepareProviderTurnDispatch({ ...base, actorId: 'user-c', runId: 'run-c', targetRuntimeId: ownRuntime }),
+    ).rejects.toMatchObject({ status: 404 })
+  })
+
   test('enforces zero-trust local_device parity: rejects VPS login relay and VPS runtime dispatch', async () => {
     const localPersonal = makeConnection({
       connectionId: 'conn-local-mac',
@@ -187,10 +246,10 @@ describe('Personal BYOK Providers, no-fallback quota enforcement, and org offboa
     const loginDeps: ProviderLoginDeps = {
       access: accessDeps,
       updateConnection: async () => localPersonal,
-      recordAudit: async () => undefined,
+      recordAudit: async () => {},
       driver: {
         resolveHost: async () => ({ hostId: 'should-not-run' }),
-        run: async () => undefined,
+        run: async () => {},
       },
     }
 

@@ -1,6 +1,6 @@
 # VPS Runtime, Provider Sharing, and Desktop Device Bridge Plan
 
-Status: **Revised 2026-12-08 — self-hosted org first.** P0, P1.1, P2 and P3.1 foundations are implemented and deployed for testing. S1 and S2 are implemented (VPS acceptance pending). Forward work is tracked as phases **S1–S4** below.
+Status: **Revised 2026-12-08 — self-hosted org first.** P0, P1.1, P2 and P3.1 foundations are implemented and deployed for testing. S1, S2 and S3 are implemented (VPS acceptance pending). Forward work is tracked as phases **S1–S4** below.
 
 ## Objective
 
@@ -141,10 +141,12 @@ Implemented 2026-12-08. Local dev check (Mac, Tauri + Full Local Runtime): compo
 **Acceptance:** the original P1 and P3 acceptance criteria pass for the API-key and personal-subscription paths (share with B only → C denied; revoke B → B's next turn and Routine fail explicitly; no credential visible from an agent shell; personal quota exhaustion never falls back to an org provider).
 
 ### S3 — Org-shared subscription slots
-- [ ] **One container per org subscription slot**, reusing the P3 sandbox orchestrator keyed by `connectionId`. Slots in the shared `org-runtime` share uid 1000, so a member's agent shell could read another slot's refresh token; S3 must not ship on shared slots. A member granted a slot can still read that slot's login (inherent to sharing an account; stated in the share tooltip).
-- [ ] Reuse S2 dispatch; sign-in relay writes credentials into the slot container's `/var/lib/ngertiin/providers/<connectionId>`.
-- [ ] Per-slot concurrency guard, `rate_limited` with `resetsAt`, no fallback.
-- [ ] Shared-subscription caveat (shared rate limits, provider ToS) shown as a tooltip on the share control (see UI Copy Principles).
+- [x] **One container per org subscription slot**, reusing the P3 sandbox orchestrator under the key `slot-<connectionId>` (runtime id `sandbox_<teamId>_slot-<connectionId>_<provider>`). Dispatch refuses any other target with `provider_slot_isolation_required`, including the shared `org-runtime`. Any member granted the connection may use its container; a member granted a slot can still read that slot's login (inherent to sharing an account; stated in the share tooltip).
+- [x] Reuse S2 dispatch: chat, queued sends and Routine/Bot turns route an org subscription to its container. Sign-in relay targets the same container; because the container holds one connection, turns omit `NGERTIIN_PROVIDER_CONNECTION_ID` and use the container's own credential home, where sign-in writes. Revoking the connection removes the container; its volume follows the sandbox retention policy.
+- [x] Per-slot concurrency guard, `rate_limited` with `resetsAt`, no fallback (S2 `acquireProviderSlotTurn`).
+- [x] Shared-subscription caveat (shared rate limits, readable sign-in, provider ToS) shown as a tooltip on the share control.
+
+Implemented 2026-12-08; VPS acceptance pending.
 
 **Acceptance:** two org subscription connections (different accounts) run concurrently without reading each other's credentials.
 

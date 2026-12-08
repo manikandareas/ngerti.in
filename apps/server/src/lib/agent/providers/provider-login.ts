@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto'
 import { ensureUserSandboxRunning } from '@/lib/agent/sandboxes'
 import { controlRegistry } from '@/lib/claude-code-preview/agent-chat-registry'
 import { driveControlRuntimeLogin } from '@/lib/claude-code-preview/runtime-login-control'
-import { resolveTeamRuntimeEndpoints } from '@/lib/claude-code-preview/runtime-registry'
 import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 
@@ -11,6 +10,7 @@ import { defaultProviderAccessDeps, requireProviderAccess } from './access'
 import { recordProviderAuditEvent } from './audit'
 import { clearProviderSlotRateLimit } from './slot-concurrency'
 import { updateProviderConnection } from './store'
+import { providerSandboxKey } from './turn-dispatch'
 
 import type { ProviderAccessDeps } from './access'
 import type { ProviderConnection, ProviderKind } from './types'
@@ -161,38 +161,30 @@ const defaultProviderLoginDriver: ProviderLoginDriver = {
         'Zero-trust local providers authenticate directly on your Mac (Full Local Runtime) so credentials never touch the VPS.',
       )
     }
-    if (connection.backing === 'vps_user_sandbox') {
-      if (connection.scope !== 'personal') {
-        throw new AppError(
-          403,
-          'invalid_provider_backing',
-          'Per-user VPS sandboxes only host personal provider connections',
-        )
-      }
-      const { doc, endpoint } = await ensureUserSandboxRunning(teamId, connection.ownerId, {
-        provider: openabProvider,
-        purpose: 'control',
-      })
-
-      return {
-        hostId: doc.containerName,
-        endpoint,
-      }
-    }
-
-    const endpoints = await resolveTeamRuntimeEndpoints(teamId, openabProvider, 'control')
-    const endpoint = endpoints[0]
-
-    if (!endpoint) {
+    if (connection.backing === 'vps_user_sandbox' && connection.scope !== 'personal') {
       throw new AppError(
-        503,
-        'org_runtime_unavailable',
-        'No Org VPS Runtime is connected for this provider. Start the Org VPS Runtime profile and connect it first.',
+        403,
+        'invalid_provider_backing',
+        'Per-user VPS sandboxes only host personal provider connections',
       )
     }
+    // The login lands in the container that will run the turns: the owner's sandbox, or the org slot's own.
+    const sandboxKey = providerSandboxKey(connection)
+
+    if (!sandboxKey) {
+      throw new AppError(
+        400,
+        'provider_login_unsupported',
+        'Browser sign-in relay applies only to VPS subscription connections',
+      )
+    }
+    const { doc, endpoint } = await ensureUserSandboxRunning(teamId, sandboxKey, {
+      provider: openabProvider,
+      purpose: 'control',
+    })
 
     return {
-      hostId: endpoint.runtimeId ?? endpoint.url,
+      hostId: doc.containerName,
       endpoint,
     }
   },
@@ -218,7 +210,7 @@ const defaultProviderLoginDriver: ProviderLoginDriver = {
         state: 'starting',
         expiresAt: new Date(Date.now() + LOGIN_TTL_MS),
       },
-      'Sign-in did not complete. Retry and verify the Org VPS Runtime is reachable.',
+      'Sign-in did not complete. Retry shortly.',
       openabProvider === 'opencode' || openabProvider === 'pi',
     )
 
@@ -315,7 +307,7 @@ export async function startProviderConnectionLogin(
 
   activeAttempts.set(id, { controller, hostId, endpoint })
 
-  const timeout = setTimeout(() => controller.abort(), LOGIN_TTL_MS)
+  const timeout = setTimeout(() => { controller.abort(); }, LOGIN_TTL_MS)
 
   void (async () => {
     let authenticated = false
@@ -408,7 +400,7 @@ export async function startProviderConnectionLogin(
       const message =
         error instanceof AppError
           ? error.message
-          : 'Sign-in did not complete. Retry and check that the Org VPS Runtime is online.'
+          : 'Sign-in did not complete. Retry shortly.'
 
       await col
         .updateOne(
@@ -422,7 +414,7 @@ export async function startProviderConnectionLogin(
             $unset: { verificationUri: '', userCode: '', authorizationUrl: '', step: '' },
           },
         )
-        .catch(() => undefined)
+        .catch(() => {})
     } finally {
       clearTimeout(timeout)
       if (activeAttempts.get(id)?.controller === controller) {

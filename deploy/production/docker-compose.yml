@@ -6,18 +6,13 @@
 # Host with an existing Traefik reverse proxy (for example Dokploy on manik):
 #   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 #
-# Optional single-owner runtime (NEVER enable as a shared runtime for unrelated
-# multi-user beta accounts; each beta user connects their own Mac Computer):
-#   docker compose --profile single-owner-runtime up -d
-#
-# Optional always-on Org VPS Runtime for shared team workloads (P1.1; explicitly
-# scoped as shared team execution, not private multi-user OS isolation):
-#   docker compose --profile org-runtime up -d
-#
-# Optional Per-User Isolated VPS Sandboxes (P3.1; Docker Engine API behind a
-# scoped socket proxy on an internal control network never reachable from
-# runtime or sandbox containers):
-#   docker compose --profile user-sandboxes up -d
+# Runtimes are Compose profiles. `./init-env.sh` in single_org writes
+# COMPOSE_PROFILES=org-runtime,user-sandboxes so a plain `docker compose up -d`
+# starts them; elsewhere add `--profile <name>` explicitly.
+#   org-runtime:    always-on Org VPS Runtime for shared org workloads (shared
+#                   execution, not private multi-user OS isolation)
+#   user-sandboxes: per-user sandbox containers via a scoped Docker socket proxy
+#                   on an internal network no runtime or sandbox can reach
 name: ngertiin-prod
 
 x-logging: &default-logging
@@ -217,32 +212,6 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
-  # Opt-in single-owner remote runtime profile ONLY. Never expose as a shared
-  # execution environment across unrelated users or organizations (P1.03).
-  runtime:
-    profiles: ['single-owner-runtime']
-    image: ${NGERTIIN_RUNTIME_IMAGE:?pin an immutable runtime image digest in .env}
-    environment:
-      OPENAB_STREAM_EDIT_INTERVAL_MS: '300'
-      OPENAB_ACP_AUTH_KEY: ${NGERTIIN_RUNTIME_AUTH_KEY:?set NGERTIIN_RUNTIME_AUTH_KEY in .env}
-    networks:
-      edge:
-        aliases:
-          - runtime.ngertiin.svc
-    ports:
-      - 127.0.0.1:${RUNTIME_LOOPBACK_PORT:-18180}:8080
-    volumes:
-      - runtime-home:/home/node
-      - runtime-workspace:/workspace
-    healthcheck:
-      test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1:8080/']
-      interval: 15s
-      timeout: 5s
-      retries: 30
-      start_period: 20s
-    logging: *default-logging
-    restart: unless-stopped
-
   # Always-on Org VPS Runtime profile (P1.1) for shared team workloads.
   # Never joins the internal `data` network (MongoDB/Redis) and enforces strict
   # resource limits so heavy agent runs cannot starve the control plane.
@@ -286,7 +255,7 @@ services:
 
   # Scoped Docker Engine API proxy for Per-User Isolated VPS Sandboxes (P3.1).
   # Attached ONLY to the internal `sandbox-control` network shared exclusively
-  # with `backend`. Never exposed to `org-runtime`, `runtime`, or user sandboxes.
+  # with `backend`. Never exposed to `org-runtime` or user sandboxes.
   docker-socket-proxy:
     profiles: ['user-sandboxes']
     image: ${NGERTIIN_DOCKER_PROXY_IMAGE:-tecnativa/docker-socket-proxy:0.3.0}
@@ -349,7 +318,5 @@ volumes:
   rustfs-data:
   caddy-data:
   caddy-config:
-  runtime-home:
-  runtime-workspace:
   org-runtime-providers:
   org-runtime-workspaces:

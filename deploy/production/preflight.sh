@@ -33,6 +33,14 @@ warn() {
   echo "WARN: $1" >&2
 }
 
+# A plain `docker compose up -d` only starts profiles listed in COMPOSE_PROFILES.
+warn_unless_default_profile() {
+  case ",${COMPOSE_PROFILES:-}," in
+    *",$1,"*) ;;
+    *) warn "$1 is enabled but missing from COMPOSE_PROFILES; start it with --profile $1" ;;
+  esac
+}
+
 # Check file permissions (must not be group/world readable).
 perm="$(stat -c '%a' "$ENV_FILE" 2>/dev/null || stat -f '%Lp' "$ENV_FILE" 2>/dev/null || echo '')"
 if [ -n "$perm" ] && [ "$perm" != "600" ] && [ "$perm" != "400" ]; then
@@ -107,6 +115,26 @@ check_32byte_key() {
   fi
 }
 
+# Split topology: the runtime host only needs its image, key, and hostnames.
+if [ "${RUNTIME_HOST_ONLY:-0}" = "1" ]; then
+  if [ -n "${NGERTIIN_ORG_RUNTIME_IMAGE:-}" ]; then
+    require_digest_image NGERTIIN_ORG_RUNTIME_IMAGE
+  else
+    require_digest_image NGERTIIN_RUNTIME_IMAGE
+  fi
+  require_min_len NGERTIIN_ORG_RUNTIME_AUTH_KEY 32
+  require_hostname NGERTIIN_RUNTIME_HOST
+  require_hostname NGERTIIN_APP_HOST
+  require_non_empty ACME_EMAIL
+  if command -v docker >/dev/null 2>&1 &&
+    ! docker compose --env-file "$ENV_FILE" -f docker-compose.runtime-host.yml config -q >/dev/null 2>&1; then
+    fail "docker compose config failed for docker-compose.runtime-host.yml"
+  fi
+  [ "$errors" -eq 0 ] || { echo "Preflight failed with $errors error(s)." >&2; exit 1; }
+  echo "PASS: runtime host preflight succeeded for https://${NGERTIIN_RUNTIME_HOST} (control plane https://${NGERTIIN_APP_HOST})."
+  exit 0
+fi
+
 require_digest_image NGERTIIN_BACKEND_IMAGE
 require_digest_image NGERTIIN_WEB_IMAGE
 
@@ -155,7 +183,7 @@ fi
 case "${NGERTIIN_INSTANCE_MODE:-multi_tenant}" in
   multi_tenant) ;;
   single_org)
-    [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] ||
+    [ -n "${NGERTIIN_ORG_RUNTIME_URL:-}" ] ||
       warn "single_org without org-runtime: members need their own computers until an admin connects one"
     if [ -n "${NGERTIIN_PRIMARY_TEAM_ID:-}" ] && ! [[ "${NGERTIIN_PRIMARY_TEAM_ID}" =~ ^[0-9a-f]{24}$ ]]; then
       fail "NGERTIIN_PRIMARY_TEAM_ID must be a 24-character hex org id"
@@ -169,6 +197,7 @@ org_runtime_enabled=0
 if [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] || [ "${ORG_RUNTIME_PROFILE:-0}" = "1" ]; then
   org_runtime_enabled=1
   COMPOSE_ARGS+=(--profile org-runtime)
+  warn_unless_default_profile org-runtime
   if [ -n "${NGERTIIN_ORG_RUNTIME_IMAGE:-}" ]; then
     require_digest_image NGERTIIN_ORG_RUNTIME_IMAGE
   else
@@ -191,6 +220,7 @@ user_sandbox_enabled=0
 if [ "${NGERTIIN_USER_SANDBOX_ENABLED:-0}" = "1" ] || [ "${USER_SANDBOX_PROFILE:-0}" = "1" ]; then
   user_sandbox_enabled=1
   COMPOSE_ARGS+=(--profile user-sandboxes)
+  warn_unless_default_profile user-sandboxes
   if [ -n "${NGERTIIN_USER_SANDBOX_IMAGE:-}" ]; then
     require_digest_image NGERTIIN_USER_SANDBOX_IMAGE
   else

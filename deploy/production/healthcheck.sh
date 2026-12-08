@@ -83,11 +83,13 @@ for svc in "${services[@]}"; do
   fi
 done
 
-if [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] && [ -n "${NGERTIIN_ORG_RUNTIME_URL:-}" ]; then
-  ready_body="$(curl -fsS --max-time 10 "https://${NGERTIIN_APP_HOST}/health/ready" 2>/dev/null || true)"
-  if ! printf '%s' "$ready_body" | grep -q '"orgRuntime":{"status":"ready"'; then
-    record_fail "org-runtime not reported ready by /health/ready (${ready_body})"
-  fi
+ready_body="$(curl -fsS --max-time 10 "https://${NGERTIIN_APP_HOST}/health/ready" 2>/dev/null || true)"
+if [ -n "${NGERTIIN_ORG_RUNTIME_URL:-}" ] && ! printf '%s' "$ready_body" | grep -q '"orgRuntime":{"status":"ready"'; then
+  record_fail "org-runtime not reported ready by /health/ready (${ready_body})"
+fi
+if [ -n "${NGERTIIN_DOCKER_PROXY_URL:-}" ] && [ -n "${NGERTIIN_USER_SANDBOX_IMAGE:-}" ] &&
+  ! printf '%s' "$ready_body" | grep -q '"userSandbox":{"status":"ready"'; then
+  record_fail "user sandboxes not reported ready by /health/ready (${ready_body})"
 fi
 
 disk_pct="$(df -P / | awk 'NR==2 { gsub("%", "", $5); print $5 }')"

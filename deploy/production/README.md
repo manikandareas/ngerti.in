@@ -1,11 +1,11 @@
 # Ngertiin Single-Host Production Profile
 
-This directory defines the supported single-host Docker Compose production profile for Ngertiin limited beta (`P1.01`, `P1.04`, `P1.06`–`P1.08`). Keep `deploy/compose/` for local development only.
+This directory defines the supported single-host Docker Compose production profile for Ngertiin (`P1.01`, `P1.04`, `P1.06`–`P1.08`). Keep `deploy/compose/` for local development only. The user-facing guide is `apps/docs/self-hosting/deployment.mdx`.
 
 ## Minimum host requirements
 
 - Linux `x86_64` with Docker Engine 24+ and Docker Compose v2+
-- Minimum 4 vCPU, 8 GiB RAM, 40 GiB SSD free space (for 5–10 invited beta users, MongoDB replica set, Redis, RustFS object storage, and backups)
+- Minimum 4 vCPU, 8 GiB RAM, 40 GiB SSD free space (about 10 members, the org runtime, per-user sandboxes, and backups)
 - Public DNS A records for two distinct hostnames (`NGERTIIN_APP_HOST` and `NGERTIIN_FILES_HOST`), DNS-only (no orange-cloud TLS proxy when using Caddy/Traefik ACME)
 - Outbound HTTPS to Resend (`api.resend.com`), GHCR (`ghcr.io`), and optional Composio endpoints
 
@@ -14,6 +14,8 @@ This directory defines the supported single-host Docker Compose production profi
 - **Generated once by `./init-env.sh` (keep stable, back up in an encrypted operator vault):**
   - `MONGO_PASSWORD`, `REDIS_PASSWORD`, `S3_SECRET_KEY`
   - `NGERTIIN_JWT_SECRET` (signs run/MCP tokens & OTP hashes)
+  - `NGERTIIN_ORG_RUNTIME_AUTH_KEY` (ACP transport key of `org-runtime`)
+  - `NGERTIIN_INSTANCE_MODE` and, for `single_org`, `COMPOSE_PROFILES=org-runtime,user-sandboxes` plus the org runtime and sandbox URLs
   - `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY` (32-byte key sealing runtime credentials at rest; required in `NODE_ENV=production`)
   - `DATABASE_CREDENTIAL_ENCRYPTION_KEY` (32-byte key sealing stored database credentials)
   - `NGERTIIN_INTERNAL_TOKEN_PRIVATE_KEY_BASE64` (PKCS#8 EC P-256 private key for ES256 conversation tokens)
@@ -23,7 +25,8 @@ This directory defines the supported single-host Docker Compose production profi
   - `RESEND_API_KEY`, `NGERTIIN_EMAIL_FROM` (both required for Email OTP sign-in)
   - `NGERTIIN_COMPOSIO_API_KEY` (optional; enables Composio app connectors)
   - `ATLAS_ADMIN_TEAM_ID` (optional; printed by `ngertiin-admin bootstrap`)
-  - `NGERTIIN_BACKEND_IMAGE`, `NGERTIIN_WEB_IMAGE` (pinned `@sha256:` release digests)
+  - `NGERTIIN_BACKEND_IMAGE`, `NGERTIIN_WEB_IMAGE`, `NGERTIIN_RUNTIME_IMAGE` (pinned `@sha256:` release digests; the runtime image also backs sandboxes)
+  - `NGERTIIN_PRIMARY_TEAM_ID` (only when switching a database with several orgs to `single_org`)
 
 ## Bootstrap and deploy
 
@@ -47,13 +50,15 @@ USE_TRAEFIK_OVERLAY=1 ./preflight.sh
 docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 ```
 
-### Optional single-owner remote runtime
+### Runtimes
 
-Multi-user beta accounts must connect their own authorized Computers (for example, user-owned Macs). Do not enable the remote `runtime` container as a shared execution environment across unrelated users or organizations. For explicit single-owner testing only:
+`init-env.sh` in `single_org` writes `COMPOSE_PROFILES=org-runtime,user-sandboxes`, so a plain `docker compose up -d` starts the shared Org VPS Runtime and the Docker socket proxy for per-user sandboxes. The backend binds `org-runtime` to the org on start. In `multi_tenant`, leave `COMPOSE_PROFILES` empty and let each user connect their own Computer.
 
-```bash
-docker compose --profile single-owner-runtime up -d
-```
+`org-runtime` is shared execution for the org, never private multi-user isolation; personal providers and private files run in per-user sandbox containers. The former `single-owner-runtime` profile is retired: on an existing host, drop `--profile single-owner-runtime`, enable `org-runtime`, then remove the stale container with `docker compose up -d --remove-orphans` (its `runtime-home` / `runtime-workspace` volumes stay until you delete them).
+
+### Split topology (org runtime on its own host)
+
+`docker-compose.runtime-host.yml` + `Caddyfile.runtime-host` run `org-runtime` behind TLS on a second host (`RUNTIME_HOST_ONLY=1 ./preflight.sh`, then `docker compose -f docker-compose.runtime-host.yml up -d`). On the control-plane host, drop `org-runtime` from `COMPOSE_PROFILES`, set `NGERTIIN_ORG_RUNTIME_ENABLED=0` and `NGERTIIN_ORG_RUNTIME_URL=https://$NGERTIIN_RUNTIME_HOST`. Per-user sandboxes stay with the backend. Steps: `apps/docs/self-hosting/deployment.mdx`.
 
 ## Operations
 

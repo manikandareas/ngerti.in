@@ -45,7 +45,6 @@ set_key OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY "$(b64_32)" "$tmp_env"
 set_key DATABASE_CREDENTIAL_ENCRYPTION_KEY "$(b64_32)" "$tmp_env"
 set_key NGERTIIN_INTERNAL_TOKEN_PRIVATE_KEY_BASE64 "$(es256_key_b64)" "$tmp_env"
 set_key JOURNAL_HMAC_KEY "$(hex 32)" "$tmp_env"
-set_key NGERTIIN_RUNTIME_AUTH_KEY "$(hex 32)" "$tmp_env"
 set_key NGERTIIN_ORG_RUNTIME_AUTH_KEY "$(hex 32)" "$tmp_env"
 
 # Instance mode: single_org (self-hosted org, default) or multi_tenant.

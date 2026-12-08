@@ -69,6 +69,7 @@ export const ADAPTERS = {
 /** The shim and the modules it imports, as the image ships them. */
 const SHIM_SOURCES = [
   'acp-shim.mjs',
+  'provider-slot.mjs',
   'hermes-session.mjs',
   'opencode-session.mjs',
   'pi-session.mjs',
@@ -273,6 +274,7 @@ export async function prepare({ targets, openab, skipOpenab, require }) {
     // Each agent's sign-in wrapper openab runs on request from Ngertiin, the ones the runtime image ships.
     cpSync(join(RUNTIME_DIR, 'claude-login.mjs'), join(out, 'claude-login.mjs'))
     cpSync(join(RUNTIME_DIR, 'codex-login.mjs'), join(out, 'codex-login.mjs'))
+    cpSync(join(RUNTIME_DIR, 'provider-slot.mjs'), join(out, 'provider-slot.mjs'))
     cpSync(join(RUNTIME_DIR, 'grok-login.mjs'), join(out, 'grok-login.mjs'))
     cpSync(join(RUNTIME_DIR, 'antigravity-login.mjs'), join(out, 'antigravity-login.mjs'))
     cpSync(join(RUNTIME_DIR, 'opencode-login.mjs'), join(out, 'opencode-login.mjs'))

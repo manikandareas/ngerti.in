@@ -43,6 +43,7 @@ export const RUNTIME_SOURCES = [
   'hermes-login.mjs',
   'hermes-providers.json',
   'acp-shim.mjs',
+  'provider-slot.mjs',
   'hermes-session.mjs',
   'opencode-session.mjs',
   'pi-login.mjs',

@@ -11,7 +11,7 @@ const build = readFileSync(
 const LOGIN_COMMAND = 'node /opt/ngertiin-runtime/codex-login.mjs --install'
 const AUTH_FILE = '/home/node/.codex/auth.json'
 const CLAUDE_AUTH_FILE =
-  '/home/node/.claude/settings.json#/env/ANTHROPIC_API_KEY:/home/node/.claude/.ngertiin-oauth-token.json:/home/node/.claude/.credentials.json'
+  '/home/node/.claude/settings.json#/env/ANTHROPIC_API_KEY:/home/node/.claude/.credentials.json'
 
 test('the image hands OpenAB the sign-in command and the credential path', () => {
   assert.match(dockerfile, /^ARG RUNTIME_LOGIN_COMMAND$/mu)

@@ -10,7 +10,8 @@
 # resolving it; a value here would shadow that env var.
 
 [agent]
-inherit_env = ["CLAUDE_CODE_OAUTH_TOKEN"]
+# Subscription logins live in Claude Code's native credential store (`claude auth login --claudeai`),
+# never inherited via CLAUDE_CODE_OAUTH_TOKEN.
 # openab ignores the cwd a client sends and spawns the agent here, defaulting to
 # $HOME. Skills and the agent's files live under /workspace, as on a provisioned pod.
 working_dir = "/workspace"

@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url'
 import { patchSkillsRefresh, patchRuntimeDefaults } from '../runtime-defaults.mjs'
 import { patchClaudeAskUserQuestion } from './ask-user-question.mjs'
 import { patchClaudeDefaultEffort } from './default-effort.mjs'
+import { patchClaudeRateLimitUpdates } from './rate-limit-updates.mjs'
+import { patchClaudeRefreshGate } from './refresh-gate.mjs'
 import { patchClaudeSessionState } from './session-state.mjs'
 import { patchClaudeTurnCompletion } from './turn-completion.mjs'
 
@@ -31,8 +33,12 @@ if (
   throw new Error('Claude ACP bundle changed; review the Ngertiin adapter patches.')
 const mcpAnchor = '            for (const server of params.mcpServers) {'
 if (source.split(mcpAnchor).length !== 2) throw new Error('Expected one Claude MCP server handoff.')
-let patched = patchClaudeAskUserQuestion(
-  patchClaudeDefaultEffort(patchClaudeSessionState(patchClaudeTurnCompletion(source))),
+let patched = patchClaudeRateLimitUpdates(
+  patchClaudeRefreshGate(
+    patchClaudeAskUserQuestion(
+      patchClaudeDefaultEffort(patchClaudeSessionState(patchClaudeTurnCompletion(source))),
+    ),
+  ),
 ).replace(
   mcpAnchor,
   '            for (const server of ngertiinBridgeMcpServers(params.mcpServers)) {',
@@ -137,6 +143,10 @@ patched = patched.replace(
   dispose,
   '        for (const session of Object.values(this.sessions)) this.closeQueryStream(session);',
 )
+const refreshGate = readFileSync(new URL('./refresh-gate.mjs', import.meta.url), 'utf8').replaceAll(
+  /^export /gmu,
+  '',
+)
 const providerSlot = readFileSync(new URL('../provider-slot.mjs', import.meta.url), 'utf8').replaceAll(
   /^export /gmu,
   '',
@@ -150,7 +160,7 @@ const instructions = readFileSync(new URL('./project-instructions.mjs', import.m
 const processDeath = readFileSync(new URL('../process-death.mjs', import.meta.url), 'utf8')
 const nativeQuestion = readFileSync(new URL('../native-question.mjs', import.meta.url), 'utf8')
 patched = patchRuntimeDefaults(
-  `${providerSlot}\n${sessionHome}\n${helper}\n${instructions}\n${processDeath}\n${nativeQuestion}\n${patched}`,
+  `${refreshGate}\n${providerSlot}\n${sessionHome}\n${helper}\n${instructions}\n${processDeath}\n${nativeQuestion}\n${patched}`,
 )
 // A live session keeps its query, and with it the HOME it started in, until its
 // fingerprint changes. Make the session home part of it, so a load for another

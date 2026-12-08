@@ -26,6 +26,9 @@ export type { RuntimeQuota, RuntimeQuotaWindow } from './runtime-quota-shape'
 // provider itself answered — a usable reading or its own refusal — is held for
 // ten minutes, which is as fresh as these numbers ever need to be.
 const PROVIDER_HOLD_MS = 600_000
+// Serve a previously usable reading immediately while revalidating in the background
+// so pre-turn fallback (`fallBackBeforeTurn`) never stalls on a cold SDK probe.
+const STALE_GRACE_MS = 30 * 60_000
 // Everything else never reached the provider: an offline agent, an image
 // without the job, a lost connection. Asking again costs one local job, so an
 // agent that comes back shows its usage in seconds rather than minutes.
@@ -33,11 +36,17 @@ const RETRY_HOLD_MS = 30_000
 
 const claudeWindow = z
   .object({
-    utilization: z.number().optional(),
+    utilization: z.number().nullable().optional(),
     resets_at: z.string().nullable().optional(),
   })
   .nullable()
   .optional()
+
+const claudeModelScopedWindow = z.object({
+  display_name: z.string(),
+  utilization: z.number().nullable().optional(),
+  resets_at: z.string().nullable().optional(),
+})
 
 const claudeUsageSchema = z
   .object({
@@ -45,6 +54,7 @@ const claudeUsageSchema = z
     seven_day: claudeWindow,
     seven_day_opus: claudeWindow,
     seven_day_sonnet: claudeWindow,
+    model_scoped: z.array(claudeModelScopedWindow).nullable().optional(),
   })
   .passthrough()
 
@@ -94,6 +104,19 @@ export function normalizeClaudeUsage(
       label,
       usedPercent: clampPercent(window.utilization),
       resetsAt: window.resets_at ?? null,
+    })
+  }
+  for (const entry of parsed.data.model_scoped ?? []) {
+    if (typeof entry.utilization !== 'number') continue
+    const token = entry.display_name.toLowerCase().replace(/[^a-z0-9]+/g, '_')
+    const id = `seven_day_${token}`
+
+    if (windows.some((existing) => existing.id === id)) continue
+    windows.push({
+      id,
+      label: `Weekly · ${entry.display_name}`,
+      usedPercent: clampPercent(entry.utilization),
+      resetsAt: entry.resets_at ?? null,
     })
   }
 
@@ -254,7 +277,15 @@ function localQuota(instance: RuntimeInstance, deps: RuntimeQuotaDeps): RuntimeQ
   return quota
 }
 
-const cache = new Map<string, { expires: number; result: Promise<RuntimeQuota> }>()
+type CacheEntry = {
+  expires: number
+  staleUntil: number
+  resolved?: RuntimeQuota
+  refreshing?: boolean
+  result: Promise<RuntimeQuota>
+}
+
+const cache = new Map<string, CacheEntry>()
 
 /** `signIn` names the agent's latest completed sign-in. A new one changes what the
  *  agent can read, so it starts a fresh entry on every replica instead of serving a
@@ -282,21 +313,130 @@ export function fetchRuntimeQuota(
   if (instance.status === 'disabled')
     return Promise.resolve(unavailable(instance, new Date().toISOString(), 'Agent is disabled'))
   const key = `${teamId}:${instance.id}:${signIn}`
+  const currentTime = now()
   const previous = cache.get(key)
 
-  if (previous && previous.expires > now()) return previous.result
-  for (const [id, entry] of cache) if (entry.expires <= now()) cache.delete(id)
+  if (previous && previous.expires > currentTime) return previous.result
+
+  // Stale-while-revalidate for previously usable readings: serve the last known
+  // windows immediately while triggering a single background refresh so pre-turn
+  // fallback never stalls waiting on a cold SDK CLI probe.
+  if (previous && previous.resolved?.available && previous.staleUntil > currentTime) {
+    if (!previous.refreshing) {
+      previous.refreshing = true
+      const held = fetchUncached(teamId, instance, deps)
+
+      void held.then((h) => {
+        if (cache.get(key) !== previous) return
+        previous.refreshing = false
+        previous.resolved = h.quota
+        previous.result = Promise.resolve(h.quota)
+        previous.expires = now() + h.holdMs
+        previous.staleUntil = h.quota.available ? previous.expires + STALE_GRACE_MS : previous.expires
+      })
+    }
+
+    return previous.result
+  }
+
+  for (const [id, entry] of cache)
+    if (entry.expires <= currentTime && entry.staleUntil <= currentTime) cache.delete(id)
   const held = fetchUncached(teamId, instance, deps)
   // The hold the reading earns is known only once it arrives, so the entry
   // starts with the shorter one and the reading extends it.
-  const entry = { expires: now() + RETRY_HOLD_MS, result: held.then((h) => h.quota) }
+  const entry: CacheEntry = {
+    expires: currentTime + RETRY_HOLD_MS,
+    staleUntil: currentTime + RETRY_HOLD_MS,
+    result: held.then((h) => h.quota),
+  }
 
   cache.set(key, entry)
   void held.then((h) => {
-    if (cache.get(key) === entry) entry.expires = now() + h.holdMs
+    if (cache.get(key) !== entry) return
+    entry.resolved = h.quota
+    entry.expires = now() + h.holdMs
+    entry.staleUntil = h.quota.available ? entry.expires + STALE_GRACE_MS : entry.expires
   })
 
   return entry.result
+}
+
+const STREAMED_CLAUDE_WINDOW_LABELS = new Map<string, string>(CLAUDE_WINDOWS)
+
+/**
+ * Applies a passive mid-turn `SDKRateLimitInfo` update streamed over ACP to cached
+ * quota entries for `(teamId, runtimeId)`, avoiding redundant cold SDK probes while
+ * sessions are active. Streamed `utilization` is 0..1; `resetsAt` is epoch seconds.
+ */
+export function applyStreamedClaudeRateLimit(
+  teamId: string,
+  runtimeId: string,
+  info: { rateLimitType: string; utilization: number; resetsAt?: number },
+  now: () => number = Date.now,
+  deps: Pick<RuntimeQuotaDeps, 'record'> = defaultDeps,
+): void {
+  const label = STREAMED_CLAUDE_WINDOW_LABELS.get(info.rateLimitType)
+
+  if (!label || !Number.isFinite(info.utilization)) return
+  const currentTime = now()
+  const fetchedAt = new Date(currentTime).toISOString()
+  const resetsAt =
+    typeof info.resetsAt === 'number' && Number.isFinite(info.resetsAt) && info.resetsAt > 0
+      ? new Date(info.resetsAt * 1000).toISOString()
+      : null
+  const updatedWindow: RuntimeQuotaWindow = {
+    id: info.rateLimitType,
+    label,
+    usedPercent: clampPercent(info.utilization * 100),
+    resetsAt,
+  }
+  const prefix = `${teamId}:${runtimeId}:`
+  let matched = false
+
+  for (const [key, entry] of cache) {
+    if (!key.startsWith(prefix)) continue
+    matched = true
+    const base = entry.resolved
+    const windows = [...(base?.windows ?? [])]
+    const existingIndex = windows.findIndex((w) => w.id === updatedWindow.id)
+
+    if (existingIndex >= 0) windows[existingIndex] = updatedWindow
+    else windows.push(updatedWindow)
+    const next: RuntimeQuota = {
+      ...(base ?? { runtimeId, provider: 'claude-code' as const }),
+      runtimeId,
+      provider: 'claude-code',
+      fetchedAt,
+      available: true,
+      windows,
+    }
+
+    delete next.reason
+    delete next.offline
+    entry.resolved = next
+    entry.result = Promise.resolve(next)
+    entry.expires = currentTime + PROVIDER_HOLD_MS
+    entry.staleUntil = entry.expires + STALE_GRACE_MS
+    record(next, { probe: probeRuntimeQuota, record: deps.record })
+  }
+
+  if (!matched) {
+    const seeded: RuntimeQuota = {
+      runtimeId,
+      provider: 'claude-code',
+      fetchedAt,
+      available: true,
+      windows: [updatedWindow],
+    }
+
+    cache.set(`${prefix}`, {
+      expires: currentTime + PROVIDER_HOLD_MS,
+      staleUntil: currentTime + PROVIDER_HOLD_MS + STALE_GRACE_MS,
+      resolved: seeded,
+      result: Promise.resolve(seeded),
+    })
+    record(seeded, { probe: probeRuntimeQuota, record: deps.record })
+  }
 }
 
 export function clearRuntimeQuotaCache() {

@@ -15,6 +15,7 @@ import type { TeamSession } from './team-openab-runtime'
 import type { SessionExecutionState } from './runtime-execution-snapshot'
 
 import { redactStreamedUpdates } from './streamed-token-redaction'
+import { applyStreamedClaudeRateLimit } from './runtime-quota'
 import { closeAutonomousTranscript } from './team-openab-runtime'
 export type ClaudeCodeAutonomousContext = {
   teamId: string
@@ -231,6 +232,13 @@ export function observeAutonomousUpdates(session: TeamSession): void {
       ).catch((error: unknown) => {
         logHandlerError(error, session)
       })
+
+      return
+    }
+    if (update.kind === 'rate-limit') {
+      if (session.endpoint.runtimeId) {
+        applyStreamedClaudeRateLimit(session.teamId, session.endpoint.runtimeId, update.rateLimit)
+      }
 
       return
     }

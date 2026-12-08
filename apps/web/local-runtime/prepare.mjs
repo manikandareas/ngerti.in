@@ -273,6 +273,7 @@ export async function prepare({ targets, openab, skipOpenab, require }) {
     cpSync(join(RUNTIME_DIR, SESSION_HOMES_JOB), join(out, 'session-home-reclaim-job.mjs'))
     // Each agent's sign-in wrapper openab runs on request from Ngertiin, the ones the runtime image ships.
     cpSync(join(RUNTIME_DIR, 'claude-login.mjs'), join(out, 'claude-login.mjs'))
+    cpSync(join(RUNTIME_DIR, 'claude-usage-probe.mjs'), join(out, 'claude-usage-probe.mjs'))
     cpSync(join(RUNTIME_DIR, 'codex-login.mjs'), join(out, 'codex-login.mjs'))
     cpSync(join(RUNTIME_DIR, 'provider-slot.mjs'), join(out, 'provider-slot.mjs'))
     cpSync(join(RUNTIME_DIR, 'grok-login.mjs'), join(out, 'grok-login.mjs'))

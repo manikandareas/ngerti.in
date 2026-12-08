@@ -5,11 +5,19 @@ import { parseSessionExecutionState } from './runtime-execution-snapshot'
 import type { PreviewAgentUpdate, PreviewTextMetadata } from './preview-agent-update'
 import type { SessionExecutionState } from './runtime-execution-snapshot'
 
+export type ClaudeRateLimitUpdate = {
+  rateLimitType: string
+  utilization: number
+  resetsAt?: number
+  status?: string
+}
+
 export type OpenAbSessionUpdate =
   | ({ kind: 'text'; text: string } & PreviewTextMetadata)
   | { kind: 'agent'; update: PreviewAgentUpdate }
   | { kind: 'status'; status: string; runtimeSnapshot?: SessionExecutionState }
   | { kind: 'prompt-suggestion'; suggestion: string }
+  | { kind: 'rate-limit'; rateLimit: ClaudeRateLimitUpdate }
   | {
       kind: 'async-task'
       asyncTaskId: string
@@ -181,11 +189,33 @@ function normalizeUpdate(payload: Record<string, unknown>): OpenAbSessionUpdate 
       : null
   }
   if (kind === 'session_info_update') {
-    const suggestion = (payload._meta as Record<string, { suggestion?: unknown }> | undefined)?.[
-      'ai.ngertiin/promptSuggestion'
-    ]?.suggestion
+    const meta = payload._meta as Record<string, Record<string, unknown>> | undefined
+    const suggestion = meta?.['ai.ngertiin/promptSuggestion']?.suggestion
 
     if (typeof suggestion === 'string') return { kind: 'prompt-suggestion', suggestion }
+    const rateLimit = meta?.['ai.ngertiin/rateLimit']
+
+    if (
+      rateLimit &&
+      typeof rateLimit.rateLimitType === 'string' &&
+      rateLimit.rateLimitType &&
+      typeof rateLimit.utilization === 'number' &&
+      Number.isFinite(rateLimit.utilization)
+    ) {
+      return {
+        kind: 'rate-limit',
+        rateLimit: {
+          rateLimitType: rateLimit.rateLimitType,
+          utilization: rateLimit.utilization,
+          ...(typeof rateLimit.resetsAt === 'number' && Number.isFinite(rateLimit.resetsAt)
+            ? { resetsAt: rateLimit.resetsAt }
+            : {}),
+          ...(typeof rateLimit.status === 'string' && rateLimit.status
+            ? { status: rateLimit.status }
+            : {}),
+        },
+      }
+    }
     const status = runtimeThreadStatus(payload)
 
     return status ? { kind: 'status', status } : null
@@ -242,7 +272,8 @@ export function deliverOpenAbSessionUpdate(args: {
   if (
     update.kind === 'async-task' ||
     update.kind === 'status' ||
-    update.kind === 'prompt-suggestion'
+    update.kind === 'prompt-suggestion' ||
+    update.kind === 'rate-limit'
   ) {
     if (args.cancelledSessions.has(sessionId)) return
     args.notify(sessionId, update)

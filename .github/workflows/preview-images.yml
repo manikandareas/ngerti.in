@@ -1,0 +1,65 @@
+name: Build preview images
+
+# Branch preview images for deployment testing. Triggered by pushing a
+# `preview-*` tag (workflow_dispatch only works once a workflow exists on main).
+on:
+  push:
+    tags: ['preview-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        component: [backend, web, runtime-codex]
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: matrix.component == 'runtime-codex'
+        with:
+          node-version: 24.18.0
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.component == 'runtime-codex'
+        with:
+          bun-version-file: .bun-version
+      - uses: pnpm/action-setup@v4
+        if: matrix.component == 'runtime-codex'
+        with:
+          package_json_file: apps/web/package.json
+      - if: matrix.component == 'runtime-codex'
+        run: pnpm install --frozen-lockfile
+        working-directory: apps/web
+      - if: matrix.component == 'runtime-codex'
+        run: rustup toolchain install 1.94.0 --profile minimal
+      - name: Build image
+        env:
+          COMPONENT: ${{ matrix.component }}
+          PREVIEW_TAG: ${{ github.ref_name }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/$COMPONENT:$PREVIEW_TAG"
+          case "$COMPONENT" in
+            backend) docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -f apps/server/Dockerfile -t "$image" . ;;
+            web) docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -f deploy/compose/Web.Dockerfile -t "$image" . ;;
+            runtime-codex) RUSTUP_TOOLCHAIN=1.94.0 sh scripts/build-runtime-image.sh "$image" ;;
+          esac
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Push image and record immutable digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          digest=$(docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}')
+          echo "$digest"
+          echo "### ${{ matrix.component }}: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"

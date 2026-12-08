@@ -749,3 +749,45 @@ test('account switching keeps both verified sessions and ends the selected sessi
   expect(accounts.size).toBe(0)
   expect(cookies.size).toBe(0)
 })
+
+test('AI Providers and My VPS Sandbox requests reach the backend through the workspace client', async () => {
+  const team = '/teams/0123456789abcdef01234567'
+  const item = `${team}/providers/3f2b8c1e-7d4a-4b9e-9c1f-2a6d5e8b0c47`
+  const calls: [string, string][] = [
+    ['GET', `${team}/providers`],
+    ['POST', `${team}/providers`],
+    ['GET', item],
+    ['PATCH', item],
+    ['DELETE', item],
+    ['PUT', `${item}/access`],
+    ['GET', `${item}/audit`],
+    ['GET', `${item}/login`],
+    ['POST', `${item}/login`],
+    ['POST', `${item}/login/code`],
+    ['DELETE', `${item}/login`],
+    ['GET', `${team}/sandbox`],
+    ['POST', `${team}/sandbox/wake`],
+    ['POST', `${team}/sandbox/pause`],
+  ]
+  const forwarded: string[] = []
+  const app = new Hono().route(
+    '/_workspace',
+    workspaceClient((request) => {
+      forwarded.push(`${request.method} ${new URL(request.url).pathname}`)
+      return Response.json({})
+    }),
+  )
+  for (const [method, path] of calls) {
+    const response = await app.request(`/_workspace${path}`, {
+      method,
+      headers: {
+        cookie: 'ngertiin_session=fixture-session',
+        'x-ngertiin-client': 'workspace',
+        ...(method === 'GET' ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(method === 'GET' ? {} : { body: '{}' }),
+    })
+    expect(`${method} ${path} ${response.status}`).toBe(`${method} ${path} 200`)
+  }
+  expect(forwarded).toEqual(calls.map(([method, path]) => `${method} ${path}`))
+})

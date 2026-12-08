@@ -22,6 +22,8 @@ const runtimes = `${team}/agent-runtimes`
 const runtimeId = '[A-Za-z0-9_-]{1,320}'
 const runtime = `${runtimes}/${runtimeId}`
 const device = '/agent/devices/[A-Za-z0-9_-]{1,128}'
+const providers = `${team}/providers`
+const providerConnection = `${providers}/[A-Za-z0-9_-]{1,128}`
 const computer = `${team}/computers/[A-Za-z0-9_-]{1,128}`
 const instabox = `${team}/instabox-accounts`
 const instructions = `${team}/instructions`
@@ -40,6 +42,8 @@ const teamZipExport = new RegExp(`^${team}/migration/export$`)
 const auditExport = '/agent-journal/export'
 const routes: Record<string, RegExp[]> = {
   GET: [
+    new RegExp(`^${providers}(?:/[A-Za-z0-9_-]{1,128}(?:/(?:login|audit))?)?$`),
+    new RegExp(`^${team}/sandbox$`),
     new RegExp(
       `^/agent/projects(?:/${id}(?:/(?:checkouts|config|repositories))?|/operations/${id})?$`,
     ),
@@ -77,6 +81,8 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^/agent-sessions/${id}${fileTransfers}/(?:downloads|[a-f0-9]{24}/download)$`),
   ],
   POST: [
+    new RegExp(`^${providers}(?:/[A-Za-z0-9_-]{1,128}/login(?:/code)?)?$`),
+    new RegExp(`^${team}/sandbox/(?:wake|pause)$`),
     new RegExp(
       `^${conversation}/project-workspace/pulls/(?:lookup|inspect|link|create|reconcile|settle)$`,
     ),
@@ -118,6 +124,7 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^${fileTransfers}(?:/[a-f0-9]{24}/finalize)?$`),
   ],
   PUT: [
+    new RegExp(`^${providerConnection}/access$`),
     /^\/auth\/me\/avatar$/,
     new RegExp(
       `^${team}/(?:avatar|allowed-email-domains|agent-runtime|favorites|runtime-fallbacks/${runtimeId})$`,
@@ -128,6 +135,7 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^(?:${googleClient}|${team}/binding-share-default)$`),
   ],
   PATCH: [
+    new RegExp(`^${providerConnection}$`),
     new RegExp(`^${project}$`),
     /^\/agent\/boards\/[a-f0-9-]{36}(?:\/(?:columns|cards)\/[a-f0-9-]{36})?$/,
     /^\/auth\/me$/,
@@ -142,6 +150,7 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^${instructions}/[a-f0-9]{24}$`),
   ],
   DELETE: [
+    new RegExp(`^${providerConnection}(?:/login)?$`),
     new RegExp(`^${team}/composio-connectors/[a-f0-9]{24}$`),
     /^\/agent\/boards\/[a-f0-9-]{36}\/(?:columns|cards)\/[a-f0-9-]{36}$/,
     new RegExp(`^${conversation}$`),

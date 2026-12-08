@@ -461,6 +461,7 @@
   "PUT /push/live-activities": "user",
   "PUT /teams/:teamId/agent-runtime": "admin",
   "PUT /teams/:teamId/allowed-email-domains": "admin",
+  "PUT /teams/:teamId/personal-computers": "admin",
   "PUT /teams/:teamId/avatar": "editor",
   "PUT /teams/:teamId/binding-share-default": "admin",
   "PUT /teams/:teamId/claude-code-runtimes/:runtimeId/keys": "admin",

@@ -54,7 +54,7 @@ In Ngertiin Desktop choose "Continue with email", enter ${email}, then this code
 async function bootstrap(): Promise<string> {
   const email = need('email')
   const name = need('team')
-  const user = await signInWithVerifiedEmail(email)
+  const user = await signInWithVerifiedEmail(email, { operator: true })
   const team =
     (await getMyTeams(user.id)).find((t) => t.name === name && t.role === 'ADMINISTRATOR') ??
     (await createTeamForUser(user.id, name))

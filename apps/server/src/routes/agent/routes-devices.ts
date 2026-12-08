@@ -30,6 +30,7 @@ import {
   issueDeviceJoinToken,
 } from '@/lib/agent/devices/join-tokens'
 import { tunnelBus } from '@/lib/agent/devices/local-runtime/bus'
+import { assertPersonalComputersAllowed } from '@/lib/instance/policy'
 import { holderChannel } from '@/lib/agent/devices/local-runtime/protocol'
 import { forgetDeviceShares } from '@/lib/agent/devices/local-share-revoke'
 import { isDevicePresent } from '@/lib/agent/devices/presence'
@@ -165,6 +166,7 @@ export function createAgentDeviceRoutes(deps: AgentDeviceRouteDependencies = def
 
     if ((await deps.getAgentDevice(c.get('userId'), registration.deviceId))?.box)
       throw new AppError(409, 'device_is_box', 'A computer from Ngertiin is not registered this way')
+    await assertPersonalComputersAllowed(c.get('userId'))
     await deps.upsertAgentDevice(c.get('userId'), registration)
 
     return c.json({ ok: true })
@@ -174,6 +176,8 @@ export function createAgentDeviceRoutes(deps: AgentDeviceRouteDependencies = def
   // this user's device, as if they had signed in there.
   routes.post('/devices/join-tokens', zv('json', joinTokenSchema), async (c) => {
     const { label, expiresInSec } = c.req.valid('json')
+
+    await assertPersonalComputersAllowed(c.get('userId'))
     const { token, expiresAt } = await deps.issueJoinToken(c.get('userId'), {
       ...(label ? { label } : {}),
       expiresInSec,

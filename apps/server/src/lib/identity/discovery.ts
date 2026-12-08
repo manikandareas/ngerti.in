@@ -9,6 +9,25 @@ import type { NgertiinTeamDoc } from '@/lib/identity/shared'
 import type { NgertiinTeam } from '@/lib/identity/types'
 import type { ObjectId } from 'mongodb'
 
+export async function setTeamAllowPersonalComputers(
+  teamId: string,
+  allowed: boolean,
+): Promise<NgertiinTeam | null> {
+  if (!MongoObjectId.isValid(teamId)) return null
+  const result = await teams().findOneAndUpdate(
+    { _id: new MongoObjectId(teamId), deletedAt: { $exists: false } },
+    { $set: { allowPersonalComputers: allowed, updatedAt: new Date() } },
+    { returnDocument: 'after' },
+  )
+
+  if (!result) return null
+  const mapped = mapTeam(result)
+
+  upsertCachedTeam(mapped)
+
+  return mapped
+}
+
 export async function setTeamAllowedEmailDomains(
   teamId: string,
   domains: string[],

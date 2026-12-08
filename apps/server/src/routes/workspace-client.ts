@@ -127,7 +127,7 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^${providerConnection}/access$`),
     /^\/auth\/me\/avatar$/,
     new RegExp(
-      `^${team}/(?:avatar|allowed-email-domains|agent-runtime|favorites|runtime-fallbacks/${runtimeId})$`,
+      `^${team}/(?:avatar|allowed-email-domains|personal-computers|agent-runtime|favorites|runtime-fallbacks/${runtimeId})$`,
     ),
     new RegExp(`^${conversation}/(?:avatar/image|transcript|watch)$`),
     new RegExp(`^${device}/(?:share|box/access)$`),

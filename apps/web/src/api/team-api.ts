@@ -143,6 +143,8 @@ export const teamApi = {
     window.api.atlasUpdateTeam(teamId, input),
   atlasSetTeamAvatar: (teamId: string, image: Uint8Array | null) =>
     window.api.atlasSetTeamAvatar(teamId, image),
+  atlasSetTeamPersonalComputers: (teamId: string, allowed: boolean) =>
+    window.api.atlasSetTeamPersonalComputers(teamId, allowed),
   atlasSetTeamEmailDomainDiscovery: (teamId: string, enabled: boolean) =>
     window.api.atlasSetTeamEmailDomainDiscovery(teamId, enabled),
   atlasSetTeamAgentRuntime: (teamId: string, runtime: AgentProvider) =>

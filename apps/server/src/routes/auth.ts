@@ -12,6 +12,7 @@ import { readAIConsent, saveAIConsent } from '@/lib/identity/ai-consent'
 import { MAX_AVATAR_UPLOAD_BYTES, removeAvatar, uploadAvatar } from '@/lib/identity/avatar-upload'
 import { setPasswordWithEmailCode, signInFromRequest } from '@/lib/identity/password'
 import { updateProfile } from '@/lib/identity/profile'
+import { canCreateTeam } from '@/lib/instance/policy'
 import { FIRST_TOUCH_COOKIE, recordSignupSource } from '@/lib/identity/signup-source'
 import { startSession } from '@/lib/identity/start-session'
 import {
@@ -40,10 +41,14 @@ auth.route('/social', socialAuth)
 auth.route('/sessions', authSessions)
 auth.route('/mfa', authMfa)
 
-auth.get('/me', requireAuth, (c) => {
+auth.get('/me', requireAuth, async (c) => {
   const cliToken = c.get('cliToken')
 
-  return c.json({ ...c.get('user'), ...(cliToken ? { cliToken } : {}) })
+  return c.json({
+    ...c.get('user'),
+    canCreateTeam: await canCreateTeam(),
+    ...(cliToken ? { cliToken } : {}),
+  })
 })
 
 auth.get('/account-deletion', requireAuth, async (c) =>

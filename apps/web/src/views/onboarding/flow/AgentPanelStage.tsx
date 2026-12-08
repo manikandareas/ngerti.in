@@ -48,7 +48,8 @@ export function AgentPanelStage({
   onToggleInvitation: (invitation: TeamInvitation) => void
   onToggleTeam: (team: DiscoverableTeam) => void
   workspaceMode: 'pick' | 'create'
-  onShowCreateWorkspace: () => void
+  /** Absent when this server allows no new workspace. */
+  onShowCreateWorkspace?: () => void
   joinedTeams: { id: string; name: string }[]
   onContinueJoined: () => void
 }) {

@@ -152,6 +152,18 @@ if [ -z "${NGERTIIN_COMPOSIO_API_KEY:-}" ]; then
   warn "NGERTIIN_COMPOSIO_API_KEY is unset; Composio app connectors will remain disabled"
 fi
 
+case "${NGERTIIN_INSTANCE_MODE:-multi_tenant}" in
+  multi_tenant) ;;
+  single_org)
+    [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] ||
+      warn "single_org without org-runtime: members need their own computers until an admin connects one"
+    if [ -n "${NGERTIIN_PRIMARY_TEAM_ID:-}" ] && ! [[ "${NGERTIIN_PRIMARY_TEAM_ID}" =~ ^[0-9a-f]{24}$ ]]; then
+      fail "NGERTIIN_PRIMARY_TEAM_ID must be a 24-character hex org id"
+    fi
+    ;;
+  *) fail "NGERTIIN_INSTANCE_MODE must be single_org or multi_tenant" ;;
+esac
+
 # Validate optional always-on Org VPS Runtime profile when enabled.
 org_runtime_enabled=0
 if [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] || [ "${ORG_RUNTIME_PROFILE:-0}" = "1" ]; then
@@ -170,7 +182,7 @@ if [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] || [ "${ORG_RUNTIME_PROFILE:-0
       *) fail "NGERTIIN_ORG_RUNTIME_URL must be an http(s) URL (for example http://org-runtime.ngertiin.svc:8080)" ;;
     esac
   else
-    warn "NGERTIIN_ORG_RUNTIME_URL is unset; /health/ready will not probe org-runtime readiness"
+    warn "NGERTIIN_ORG_RUNTIME_URL is unset; /health/ready will not probe org-runtime readiness and single_org cannot auto-bind it"
   fi
 fi
 

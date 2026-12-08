@@ -177,7 +177,12 @@ export function CreateOrJoinTeamView({ user, onClose, onJoin, onCreate }: Props)
                   })}
                 </div>
 
-                <div className="my-8 flex items-center gap-3">
+                <div
+                  className={clsx(
+                    'my-8 flex items-center gap-3',
+                    user.canCreateTeam === false && 'hidden',
+                  )}
+                >
                   <div className="h-px flex-1 bg-state-selected" />
                   <span className="text-[12px] text-tertiary">{t('or')}</span>
                   <div className="h-px flex-1 bg-state-selected" />
@@ -185,47 +190,51 @@ export function CreateOrJoinTeamView({ user, onClose, onJoin, onCreate }: Props)
               </>
             )}
 
-            <h1
-              className={clsx(
-                'font-semibold text-main',
-                hasDiscoverable ? 'text-[16px]' : 'text-[20px]',
-              )}
-            >
-              {t('Create a team')}
-            </h1>
-            <p className="mt-1.5 text-[13px] text-tertiary">
-              {t('Your team will see this name in the sidebar.')}
-            </p>
-            <form onSubmit={(e) => void create(e)} className="mt-6 space-y-5">
-              <label className="block">
-                <span className="block text-[12.5px] text-tertiary mb-1.5">{t('Name')}</span>
-                <input
-                  type="text"
-                  required
-                  autoFocus={!hasDiscoverable}
-                  maxLength={80}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={t('Engineering')}
-                  className="w-full h-10 rounded-md border border-line-control bg-surface px-3 text-[13px] text-main outline-none transition-colors focus:border-line-focus placeholder:text-tertiary"
-                />
-              </label>
-              {/* Enabled fill per design: soft off-white in dark mode, overridden to pure white on the light theme
-                via the html.light ancestor variant. The hairline black/10
-                border keeps it visible on light's near-white canvas. */}
-              <button
-                type="submit"
-                disabled={!name.trim() || creating}
-                className={clsx(
-                  'w-full h-10 rounded-md text-[13px] font-medium transition-colors',
-                  name.trim() && !creating
-                    ? 'bg-action-primary text-inverse hover:bg-action-primary/90'
-                    : 'border border-line-control text-secondary opacity-50 cursor-default',
-                )}
-              >
-                {creating ? t('Creating…') : t('Create')}
-              </button>
-            </form>
+            {user.canCreateTeam !== false && (
+              <>
+                <h1
+                  className={clsx(
+                    'font-semibold text-main',
+                    hasDiscoverable ? 'text-[16px]' : 'text-[20px]',
+                  )}
+                >
+                  {t('Create a team')}
+                </h1>
+                <p className="mt-1.5 text-[13px] text-tertiary">
+                  {t('Your team will see this name in the sidebar.')}
+                </p>
+                <form onSubmit={(e) => void create(e)} className="mt-6 space-y-5">
+                  <label className="block">
+                    <span className="block text-[12.5px] text-tertiary mb-1.5">{t('Name')}</span>
+                    <input
+                      type="text"
+                      required
+                      autoFocus={!hasDiscoverable}
+                      maxLength={80}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder={t('Engineering')}
+                      className="w-full h-10 rounded-md border border-line-control bg-surface px-3 text-[13px] text-main outline-none transition-colors focus:border-line-focus placeholder:text-tertiary"
+                    />
+                  </label>
+                  {/* Enabled fill per design: soft off-white in dark mode, overridden to pure white on the light theme
+                  via the html.light ancestor variant. The hairline black/10
+                  border keeps it visible on light's near-white canvas. */}
+                  <button
+                    type="submit"
+                    disabled={!name.trim() || creating}
+                    className={clsx(
+                      'w-full h-10 rounded-md text-[13px] font-medium transition-colors',
+                      name.trim() && !creating
+                        ? 'bg-action-primary text-inverse hover:bg-action-primary/90'
+                        : 'border border-line-control text-secondary opacity-50 cursor-default',
+                    )}
+                  >
+                    {creating ? t('Creating…') : t('Create')}
+                  </button>
+                </form>
+              </>
+            )}
           </div>
         </div>
         {/* The name shows in the sidebar as it is typed (wide windows only). The

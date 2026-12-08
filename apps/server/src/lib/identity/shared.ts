@@ -1,3 +1,4 @@
+import { config } from '@/config'
 import { runtimeProvider } from '@/lib/claude-code-preview/runtime-provider'
 import { db } from '@/lib/db'
 
@@ -48,6 +49,8 @@ export type NgertiinTeamDoc = {
   ownerID: ObjectId
   contactEmails: string[]
   allowedEmailDomains?: string[]
+  /** `single_org` policy; unset allows members to connect personal computers. */
+  allowPersonalComputers?: boolean
   /** Stored value; the retired `ngertiin` and absent both map to Claude Code. */
   agentRuntime?: string
   /** Unset is `private`. */
@@ -96,6 +99,10 @@ export function mapTeam(team: NgertiinTeamDoc): NgertiinTeam {
     ownerID: team.ownerID.toHexString(),
     contactEmails: team.contactEmails,
     allowedEmailDomains: team.allowedEmailDomains ?? [],
+    // A single-org policy; absent elsewhere so clients only offer it there.
+    ...(config.instance.mode === 'single_org'
+      ? { allowPersonalComputers: team.allowPersonalComputers !== false }
+      : {}),
     agentRuntime: runtimeProvider(team.agentRuntime),
     bindingShareDefault: team.bindingShareDefault === 'team' ? 'team' : 'private',
     createdAt: team.createdAt.toISOString(),

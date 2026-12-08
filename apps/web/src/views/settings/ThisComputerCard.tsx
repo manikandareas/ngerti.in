@@ -140,7 +140,7 @@ export function ThisComputerCard({
             <span>{t('Remote agent controlling this Mac — Press ⌘⇧. to stop')}</span>
           </div>
           <Button
-            variant="danger"
+            variant="destructive"
             size="sm"
             disabled={panicMutation.isPending}
             onClick={() => panicMutation.mutate()}

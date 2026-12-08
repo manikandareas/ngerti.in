@@ -278,6 +278,7 @@ if (bridgeMode) {
             userId: owner,
             deviceId,
             agents: {} as never,
+            workspace: null,
           }),
           bundleRoot,
         )

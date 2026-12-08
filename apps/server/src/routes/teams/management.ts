@@ -17,6 +17,7 @@ import {
   updateTeamMemberRole,
 } from '@/lib/identity'
 import { setTeamAvatar } from '@/lib/identity/avatar-upload'
+import { setTeamAllowPersonalComputers } from '@/lib/identity/discovery'
 import { zv } from '@/lib/validate'
 import { requireTeamRole } from '@/middleware/auth'
 import { avatarBodyLimit } from '@/routes/auth'
@@ -141,6 +142,17 @@ export function registerTeamManagementRoutes(teamScoped: Hono<{ Variables: TeamA
 
       return teamJson(c, team)
     },
+  )
+
+  teamScoped.put(
+    '/personal-computers',
+    requireTeamRole('ADMINISTRATOR'),
+    zv('json', z.object({ allowed: z.boolean() }).strict()),
+    async (c) =>
+      teamJson(
+        c,
+        await setTeamAllowPersonalComputers(c.get('teamId'), c.req.valid('json').allowed),
+      ),
   )
 
   teamScoped.get('/members', async (c) => {

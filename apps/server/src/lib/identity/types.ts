@@ -21,6 +21,7 @@ export type NgertiinTeam = {
   ownerID: string | null
   contactEmails: string[]
   allowedEmailDomains: string[]
+  allowPersonalComputers?: boolean
   agentRuntime: OpenAbProvider
   /** Who a newly connected binding is shared with when its owner does not say. */
   bindingShareDefault?: BindingShareDefault

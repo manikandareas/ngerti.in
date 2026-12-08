@@ -8,6 +8,8 @@ export type UserInfo = {
   avatarURL?: string
   language?: string
   createdAt?: string
+  /** False once a single-org server already has its organization. */
+  canCreateTeam?: boolean
 }
 
 export type SocialProvider = 'google' | 'apple' | 'oidc'
@@ -92,6 +94,8 @@ export type AtlasTeam = {
   ownerID?: string
   contactEmails?: string[]
   allowedEmailDomains?: string[]
+  /** Present only on a self-hosted single-org server. */
+  allowPersonalComputers?: boolean
   agentRuntime?: AgentProvider
   createdAt?: string
   isOwner?: boolean

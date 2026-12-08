@@ -6,6 +6,7 @@ import { usesWorkspaceClient } from '../../workspace-client'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
 import { AgentSection } from './AgentSection'
+import { PersonalComputersPolicy } from './PersonalComputersPolicy'
 import { NoTeam, SettingsPageFrame } from './TeamPageSections'
 import { ThisComputerCard } from './ThisComputerCard'
 
@@ -38,6 +39,13 @@ export function ComputersSection({
       <PageAsideContext.Provider value={aside}>
         <div className="flex min-h-0 flex-1 @container">
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {team.role === 'ADMINISTRATOR' && team.allowPersonalComputers !== undefined && (
+              <div className="shrink-0 px-5 pt-5 lg:px-8 lg:pt-6">
+                <div className="mx-auto w-full max-w-5xl">
+                  <PersonalComputersPolicy team={team} />
+                </div>
+              </div>
+            )}
             {showThisComputer && (
               <div className="shrink-0 px-5 pt-5 lg:px-8 lg:pt-6">
                 <div className="mx-auto w-full max-w-5xl">

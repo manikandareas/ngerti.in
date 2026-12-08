@@ -148,6 +148,8 @@ export const teamChannels = {
     atlas.updateTeam(teamId, input),
   'atlas:setTeamAvatar': (_e: unknown, teamId: string, image: Uint8Array | null) =>
     atlas.setTeamAvatar(teamId, image),
+  'atlas:setTeamPersonalComputers': (_e: unknown, teamId: string, allowed: boolean) =>
+    atlas.setTeamPersonalComputers(teamId, allowed),
   'atlas:setTeamEmailDomainDiscovery': (_e: unknown, teamId: string, enabled: boolean) =>
     atlas.setTeamEmailDomainDiscovery(teamId, enabled),
   'atlas:setTeamAgentRuntime': (_e: unknown, teamId: string, runtime: AgentProvider) =>

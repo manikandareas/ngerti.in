@@ -38,6 +38,18 @@ function desktopDownloadUrl(): string | undefined {
   return url.toString()
 }
 
+export type InstanceMode = 'single_org' | 'multi_tenant'
+
+/** Only provisioning, onboarding and policy code may branch on this. */
+function instanceMode(): InstanceMode {
+  const value = optional('NGERTIIN_INSTANCE_MODE')?.trim() ?? 'multi_tenant'
+
+  if (value !== 'single_org' && value !== 'multi_tenant')
+    throw new Error('NGERTIIN_INSTANCE_MODE must be single_org or multi_tenant')
+
+  return value
+}
+
 // How this replica reaches the rest of the cluster: the on-prem relay, the
 // SIGTERM drain budget, and the shared redis.
 export function platformConfig() {
@@ -127,6 +139,15 @@ export function platformConfig() {
       url: optional('NGERTIIN_ORG_RUNTIME_URL')?.trim().replace(/\/$/u, '') || undefined,
       // When true, an unreachable Org VPS Runtime flips `/health/ready` to 503.
       required: bool('NGERTIIN_ORG_RUNTIME_REQUIRED', false),
+      // ACP transport key of the org runtime. In `single_org` the backend binds the
+      // runtime to the org with it on start; unset leaves the binding to an admin.
+      authKey: optional('NGERTIIN_ORG_RUNTIME_AUTH_KEY')?.trim() || undefined,
+    },
+    instance: {
+      mode: instanceMode(),
+      // `single_org` with several existing orgs: the one that receives auto-bound
+      // runtimes and the sign-up policy. Unset picks the oldest live org.
+      primaryTeamId: optional('NGERTIIN_PRIMARY_TEAM_ID')?.trim() || undefined,
     },
     userSandbox: {
       // Scoped Docker Engine API proxy URL (e.g. `http://docker-socket-proxy:2375`).

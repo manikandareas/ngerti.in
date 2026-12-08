@@ -8,6 +8,7 @@ import { getGoogleAccessToken, getGoogleProfile } from '@/lib/identity/google'
 import { findLiveSession, isSessionToken } from '@/lib/identity/sessions'
 import { mapUser, teams, users } from '@/lib/identity/shared'
 import { MAX_RUN_TOKEN_TTL_SEC, verifyNgertiinToken } from '@/lib/identity/token'
+import { assertSignupAllowed } from '@/lib/instance/policy'
 
 import type { NgertiinUserDoc } from '@/lib/identity/shared'
 import type { AuthenticatedIdentity, NgertiinUser } from '@/lib/identity/types'
@@ -96,6 +97,7 @@ export async function signInWithGoogleCode(code: string, redirectUri: string): P
     await users().updateOne({ _id: user._id }, { $set: update })
     user = { ...user, ...update }
   } else {
+    await assertSignupAllowed(normalizedEmail)
     const _id = new MongoObjectId()
 
     user = {
@@ -130,11 +132,16 @@ export async function signInWithGoogleCode(code: string, redirectUri: string): P
 
 // Sign in (or sign up) with an email address whose ownership has already been
 // proven — e.g. via an OTP code. Callers must never pass an unverified email.
-export async function signInWithVerifiedEmail(email: string): Promise<NgertiinUser> {
+// `operator` (the admin CLI) bypasses the instance sign-up policy.
+export async function signInWithVerifiedEmail(
+  email: string,
+  { operator = false }: { operator?: boolean } = {},
+): Promise<NgertiinUser> {
   const normalizedEmail = email.toLowerCase()
   let user = refuseDisabled(await users().findOne({ email: normalizedEmail }))
 
   if (!user) {
+    if (!operator) await assertSignupAllowed(normalizedEmail)
     const now = new Date()
     const candidate: NgertiinUserDoc = {
       _id: new MongoObjectId(),

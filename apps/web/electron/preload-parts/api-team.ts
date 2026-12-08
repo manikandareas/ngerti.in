@@ -151,6 +151,8 @@ export const teamApi = {
   ...teamDataApi,
   atlasSetTeamAvatar: (teamId: string, image: Uint8Array | null) =>
     ipcRenderer.invoke('atlas:setTeamAvatar', teamId, image),
+  atlasSetTeamPersonalComputers: (teamId: string, allowed: boolean) =>
+    ipcRenderer.invoke('atlas:setTeamPersonalComputers', teamId, allowed),
   atlasSetTeamEmailDomainDiscovery: (teamId: string, enabled: boolean) =>
     ipcRenderer.invoke('atlas:setTeamEmailDomainDiscovery', teamId, enabled),
   atlasSetTeamAgentRuntime: (teamId: string, runtime: AgentProvider) =>

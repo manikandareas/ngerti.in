@@ -113,12 +113,14 @@ Fixed during deployment testing: runtime image missing `provider-slot.mjs`; `ter
 ### S1 — `single_org` instance mode (install-to-chat experience)
 Goal: empty VPS → `./init-env.sh && docker compose up -d` → first admin creates the org → invites members → members chat, with no manual API calls.
 
-- [ ] Config: `NGERTIIN_INSTANCE_MODE` (default `multi_tenant`); `init-env.sh` asks for the mode and writes `single_org` for self-hosting; preflight validates it.
-- [ ] First-run setup: when no org exists, the first verified user becomes owner and names the org; setup then locks.
-- [ ] Sign-up policy in `single_org`: invitation or allowed email domain only (reuse `allowed-email-domains`); hide the "create workspace" step so members never create stray orgs.
-- [ ] Auto-bind runtimes: on backend start, register `org-runtime` as the org's team runtime through the existing `registerExternalRuntime` path (backend receives `NGERTIIN_ORG_RUNTIME_AUTH_KEY`); per-user sandboxes enabled by default.
-- [ ] Admin policy: *Allow members to connect personal computers* (default on) in Settings → Computers.
-- [ ] Migration for existing multi-org deployments switching to `single_org`: `NGERTIIN_PRIMARY_TEAM_ID` selects the org that receives auto-bound runtimes; other orgs remain readable.
+- [x] Config: `NGERTIIN_INSTANCE_MODE` (default `multi_tenant`); `init-env.sh` asks for the mode and writes `single_org` for self-hosting; preflight validates it.
+- [x] First-run setup: when no org exists, the first verified user becomes owner and names the org; setup then locks.
+- [x] Sign-up policy in `single_org`: invitation or allowed email domain only (reuse `allowed-email-domains`); hide the "create workspace" step so members never create stray orgs.
+- [x] Auto-bind runtimes: on backend start, register `org-runtime` as the org's team runtime through the existing `registerExternalRuntime` path (backend receives `NGERTIIN_ORG_RUNTIME_AUTH_KEY`); per-user sandboxes enabled by default.
+- [x] Admin policy: *Allow members to connect personal computers* (default on) in Settings → Computers.
+- [x] Migration for existing multi-org deployments switching to `single_org`: `NGERTIIN_PRIMARY_TEAM_ID` selects the org that receives auto-bound runtimes; other orgs remain readable.
+
+Implemented 2026-12-08 (`apps/server/src/lib/instance/`); end-to-end acceptance on a clean VPS still pending.
 
 **Acceptance:** a clean VPS reaches "member B chats from Web" within 10 minutes without API calls; an uninvited sign-up is refused.
 

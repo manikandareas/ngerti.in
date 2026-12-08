@@ -48,6 +48,28 @@ set_key JOURNAL_HMAC_KEY "$(hex 32)" "$tmp_env"
 set_key NGERTIIN_RUNTIME_AUTH_KEY "$(hex 32)" "$tmp_env"
 set_key NGERTIIN_ORG_RUNTIME_AUTH_KEY "$(hex 32)" "$tmp_env"
 
+# Instance mode: single_org (self-hosted org, default) or multi_tenant.
+mode="${NGERTIIN_INSTANCE_MODE:-}"
+if [ -z "$mode" ] && [ -t 0 ]; then
+  read -r -p "Instance mode [single_org/multi_tenant] (single_org): " mode
+fi
+mode="${mode:-single_org}"
+case "$mode" in
+  single_org | multi_tenant) ;;
+  *) echo "Instance mode must be single_org or multi_tenant" >&2; exit 1 ;;
+esac
+set_key NGERTIIN_INSTANCE_MODE "$mode" "$tmp_env"
+if [ "$mode" = "single_org" ]; then
+  # Org runtime + per-user sandboxes start with a plain `docker compose up -d`.
+  runtime_image="$(awk -F= '$1 == "NGERTIIN_RUNTIME_IMAGE" { print substr($0, index($0, "=") + 1) }' "$tmp_env")"
+  set_key COMPOSE_PROFILES "org-runtime,user-sandboxes" "$tmp_env"
+  set_key NGERTIIN_ORG_RUNTIME_ENABLED 1 "$tmp_env"
+  set_key NGERTIIN_ORG_RUNTIME_URL "http://org-runtime.ngertiin.svc:8080" "$tmp_env"
+  set_key NGERTIIN_USER_SANDBOX_ENABLED 1 "$tmp_env"
+  set_key NGERTIIN_DOCKER_PROXY_URL "http://docker-socket-proxy:2375" "$tmp_env"
+  set_key NGERTIIN_USER_SANDBOX_IMAGE "$runtime_image" "$tmp_env"
+fi
+
 chmod 600 "$tmp_env"
 mv "$tmp_env" .env
 trap - EXIT

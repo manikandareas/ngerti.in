@@ -83,7 +83,10 @@ export function OnboardingFlow({
   // exists while there is something to join, so an empty list falls back to the
   // create form. Shared by the stage prop and the Back control below.
   const hasJoinOptions = invitations.length > 0 || discoverableTeams.length > 0
-  const effectiveWorkspaceMode = !explicitCreate && hasJoinOptions ? 'pick' : 'create'
+  // A single-org server that already has its org only offers joining it.
+  const canCreate = user.canCreateTeam !== false
+  const effectiveWorkspaceMode =
+    !canCreate || (!explicitCreate && hasJoinOptions) ? 'pick' : 'create'
 
   // Back returns from the create form to the team list — the only screen
   // there is to go back to.
@@ -178,7 +181,7 @@ export function OnboardingFlow({
             onToggleInvitation={toggleInvitationSelected}
             onToggleTeam={toggleTeamSelected}
             workspaceMode={effectiveWorkspaceMode}
-            onShowCreateWorkspace={handleShowCreateWorkspace}
+            onShowCreateWorkspace={canCreate ? handleShowCreateWorkspace : undefined}
             joinedTeams={joinedTeams}
             onContinueJoined={() => void handleContinueSelected()}
           />

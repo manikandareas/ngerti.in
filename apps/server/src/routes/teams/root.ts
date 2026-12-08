@@ -8,6 +8,8 @@ import {
   getMyTeams,
   joinTeamByEmailDomain,
 } from '@/lib/identity'
+import { bindOrgRuntime } from '@/lib/instance/org-runtime'
+import { claimTeamCreation } from '@/lib/instance/policy'
 import { zv } from '@/lib/validate'
 
 import type { AuthVariables } from '@/middleware/auth'
@@ -30,7 +32,12 @@ export function registerTeamsRootRoutes(teamsRoutes: Hono<{ Variables: AuthVaria
   teamsRoutes.post('/', zv('json', createTeamSchema), async (c) => {
     const userId = c.get('userId')
     const { name } = c.req.valid('json')
+
+    await claimTeamCreation()
     const team = await createTeamForUser(userId, name)
+
+    // single_org first run: bind the org runtime now rather than on the next retry.
+    void bindOrgRuntime().catch(() => false) // the boot retry loop logs and retries
 
     // `createTeamForUser` reports the creator's seeded role, so this response
     // carries the same fields GET / does. Clients adopt it as the active team

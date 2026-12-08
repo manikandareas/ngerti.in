@@ -28,6 +28,8 @@ export const workspaceTeam = {
           new Blob([new Uint8Array(image)], { type: 'application/octet-stream' }),
         )
       : request(`${team(id)}/avatar`, 'DELETE'),
+  atlasSetTeamPersonalComputers: (id, allowed) =>
+    request(`${team(id)}/personal-computers`, 'PUT', { allowed }),
   atlasSetTeamEmailDomainDiscovery: (id, enabled) =>
     request(`${team(id)}/allowed-email-domains`, 'PUT', { enabled }),
   atlasSetTeamAgentRuntime: (id, runtime) =>

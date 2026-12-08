@@ -53,7 +53,8 @@ export function PanelComposer({
   onToggleTeam: (team: DiscoverableTeam) => void
   joinedTeams: { id: string; name: string }[]
   onContinueJoined: () => void
-  onShowCreateWorkspace: () => void
+  /** Absent when this server allows no new workspace. */
+  onShowCreateWorkspace?: () => void
 }) {
   const selectedCount = selectedInvitationIds.size + selectedTeamIds.size
 
@@ -156,21 +157,25 @@ export function PanelComposer({
               )}
             </Button>
           </div>
-          <div className="mt-4 flex items-center gap-3" aria-hidden>
-            <div className="h-px flex-1 bg-state-selected" />
-            <span className="text-[11.5px] text-tertiary">{t('or')}</span>
-            <div className="h-px flex-1 bg-state-selected" />
-          </div>
-          <div className="mt-3 flex justify-center">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onShowCreateWorkspace}
-              className="titlebar-no-drag"
-            >
-              {t('Create a new workspace instead')}
-            </Button>
-          </div>
+          {onShowCreateWorkspace && (
+            <>
+              <div className="mt-4 flex items-center gap-3" aria-hidden>
+                <div className="h-px flex-1 bg-state-selected" />
+                <span className="text-[11.5px] text-tertiary">{t('or')}</span>
+                <div className="h-px flex-1 bg-state-selected" />
+              </div>
+              <div className="mt-3 flex justify-center">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onShowCreateWorkspace}
+                  className="titlebar-no-drag"
+                >
+                  {t('Create a new workspace instead')}
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

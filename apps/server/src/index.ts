@@ -24,6 +24,7 @@ import { startQueuedTurn } from '@/lib/agent/queued-turn'
 import { flushGuardWrites } from '@/lib/agent/run-store'
 import { startRoutineHeartbeats } from '@/lib/agent/routine-heartbeat-scheduler'
 import { startUserSandboxSweep } from '@/lib/agent/sandboxes'
+import { startOrgRuntimeBinding } from '@/lib/instance/org-runtime'
 import { installQueuedTurnStarter } from '@/lib/agent/session-released'
 import { initStuckTurnProbe, shutdownStuckTurnProbe } from '@/lib/agent/stuck-turn-probe'
 import { flushTraceWrites, setupTraceIndexes } from '@/lib/agent/trace-store/store'
@@ -133,6 +134,7 @@ startAgentRunStallSweeper()
 startBotImportCleanup()
 startFreeBoxSweep()
 const stopUserSandboxSweep = startUserSandboxSweep()
+const stopOrgRuntimeBinding = startOrgRuntimeBinding()
 const stopRuntimeHandoffAdoption = startRuntimeHandoffAdoption()
 
 startHealthTelemetry()
@@ -211,6 +213,7 @@ async function shutdown(sig: string) {
   stopWorkspaceBoard()
   stopRoutineHeartbeats()
   stopUserSandboxSweep()
+  stopOrgRuntimeBinding()
   shutdownRuntimeMetricsSampler()
   const workersStopped = quiesceAgentWorkers()
 

@@ -72,23 +72,20 @@ const CAPABILITY: Partial<Record<TunnelPurpose, keyof LocalRuntimeStatus>> = {
 
 /** Why a connected computer cannot take this stream; the person still reads "offline". */
 function refusal(status: LocalRuntimeStatus | undefined, target: DeviceStreamTarget) {
-  if (status && tunnelModeOf(status) === 'bridge') {
-    if (target.actorId !== target.userId) return 'bridge_owner_only'
-    const requiredCap = capabilityForPurpose(target.purpose)
-
-    if (requiredCap && !tunnelHasCapability(status, requiredCap)) return 'capability_missing'
+  if (status && tunnelModeOf(status) === 'bridge' && target.actorId !== target.userId) {
+    return 'bridge_owner_only'
   }
   const capability = CAPABILITY[target.purpose]
 
-  if (capability && status?.[capability] !== true) {
-    const requiredCap = capabilityForPurpose(target.purpose)
+  // The per-purpose flag stays mandatory (e.g. `terminal` never rides on `localExec`);
+  // an advertised capability set can only narrow it further.
+  if (capability && status?.[capability] !== true) return 'capability_missing'
+  const requiredCap = capabilityForPurpose(target.purpose)
 
-    if (!requiredCap || !tunnelHasCapability(status, requiredCap)) return 'capability_missing'
-  }
   if (
-    status?.capabilities !== undefined &&
-    capabilityForPurpose(target.purpose) &&
-    !tunnelHasCapability(status, capabilityForPurpose(target.purpose)!)
+    requiredCap &&
+    (status?.capabilities !== undefined || tunnelModeOf(status) === 'bridge') &&
+    !tunnelHasCapability(status, requiredCap)
   ) {
     return 'capability_missing'
   }

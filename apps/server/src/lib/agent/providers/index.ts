@@ -37,6 +37,7 @@ export {
   acquireProviderSlotTurn,
   clearProviderSlotRateLimit,
   getProviderSlotRuntimeState,
+  isProviderTurnActive,
   markProviderSlotRateLimited,
   resetProviderSlotStateForTest,
 } from './slot-concurrency'

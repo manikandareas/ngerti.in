@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import { initializeSessionBypass } from '@/lib/agent/auto-mode/store'
 import { agentConversations } from '@/lib/agent/db'
+import { boundProviderConnectionId as boundProviderConnectionIdOf } from '@/lib/agent/db/credential-source'
 import { userSandboxRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import {
   beginProjectPreparation,
@@ -237,7 +238,8 @@ agent.post('/chat', async (c) => {
     )
   }
   const boundProviderConnectionId =
-    body.providerConnectionId?.trim() || conversationForResume?.providerConnectionId || undefined
+    body.providerConnectionId?.trim() ||
+    (conversationForResume ? await boundProviderConnectionIdOf(conversationForResume) : undefined)
   let requestedRuntimeId = body.runtimeId
 
   if (boundProviderConnectionId && teamId && !readOnlyResume) {
@@ -249,7 +251,7 @@ agent.post('/chat', async (c) => {
     )
 
     if (
-      !requestedRuntimeId &&
+      // A personal subscription runs only in its owner's sandbox, whatever agent the composer had picked.
       !conversationForResume?.runtimeId &&
       connection.backing === 'vps_user_sandbox' &&
       (connection.provider === 'codex' ||

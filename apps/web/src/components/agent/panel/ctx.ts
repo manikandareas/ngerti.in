@@ -139,6 +139,8 @@ export type PanelCtx = {
   newConversationRuntime: RuntimeInstance | null
   newConversationSessionConfig: SessionConfigPick
   pickNewConversationSessionConfig: (pick: SessionConfigPick) => void
+  newConversationProviderConnectionId: string | undefined
+  pickNewConversationProvider: (providerConnectionId: string) => void
   runtimeInstances: RuntimeInstance[]
   runtimeInstancesLoading: boolean
   runtimeInstancesError: string | null

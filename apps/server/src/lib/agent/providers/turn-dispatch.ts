@@ -55,6 +55,24 @@ function assertProviderTargetIsolation(
   }
 }
 
+// ACP harnesses that can reach each API-key proxy provider. Codex, OpenCode and Pi
+// read their auth from spawn-time config the backend cannot set per session yet.
+const PROXY_HARNESSES: Partial<Record<ProviderConnection['provider'], readonly string[]>> = {
+  'anthropic-api': ['claude-code'],
+}
+const ACP_HARNESSES = new Set(['claude-code', 'codex', 'opencode', 'pi'])
+
+function assertHarnessCanUseConnection(connection: ProviderConnection, harness: string | undefined) {
+  if (connection.billingMode !== 'api_key' || !harness || !ACP_HARNESSES.has(harness)) return
+  if (PROXY_HARNESSES[connection.provider]?.includes(harness)) return
+  throw new AppError(
+    409,
+    'provider_harness_unsupported',
+    `${connection.label} cannot run on this agent yet. Choose a Claude Code agent or another provider.`,
+    { connectionId: connection.connectionId, provider: connection.provider, harness },
+  )
+}
+
 /**
  * Admits a turn against a bound ProviderConnection:
  * - Rechecks org membership and active ProviderGrant via `requireProviderAccess`
@@ -75,6 +93,8 @@ export async function prepareProviderTurnDispatch(args: {
   runId: string
   backendBaseUrl: string
   targetRuntimeId?: string
+  /** The runtime's agent (e.g. `claude-code`), checked against API-key proxy support. */
+  harness?: string
   accessDeps?: ProviderAccessDeps
   maxConcurrentTurns?: number
   touchSandbox?: (teamId: string, userId: string) => Promise<void>
@@ -88,6 +108,7 @@ export async function prepareProviderTurnDispatch(args: {
   )
 
   assertProviderTargetIsolation(connection, args.actorId, args.teamId, args.targetRuntimeId)
+  assertHarnessCanUseConnection(connection, args.harness)
 
   const lease = acquireProviderSlotTurn(connection, {
     runId: args.runId,
@@ -108,6 +129,8 @@ export async function prepareProviderTurnDispatch(args: {
         actorId: args.actorId,
         connectionId: connection.connectionId,
         allowedModels: connection.limits?.allowedModels,
+        // shortcut: adapters read the token from spawn env, so it must outlive the turn; upgrade to a per-call helper reading OPENAB_CREDENTIALS_DIR when turns exceed 1h.
+        ttlSec: 60 * 60,
       })
       const base = args.backendBaseUrl.replace(/\/+$/u, '')
 

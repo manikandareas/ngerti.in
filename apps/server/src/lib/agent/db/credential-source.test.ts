@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { useDb } from '@/lib/test/doubles/db'
 
-import { credentialHeirs, credentialSource, credentialSourceOf } from './credential-source'
+import {
+  boundProviderConnectionId,
+  credentialHeirs,
+  credentialSource,
+  credentialSourceOf,
+} from './credential-source'
 
 import type * as dbActual from '@/lib/db'
 
@@ -94,4 +99,17 @@ describe('credentialHeirs', () => {
   test('lists the conversation and every same-owner Task below it', async () => {
     expect(await credentialHeirs(docs[0] as never)).toEqual(['bot', 'task', 'subtask'])
   })
+})
+
+test('a Task runs on its Bot\'s provider unless it has its own binding', async () => {
+  docs[0]!.providerConnectionId = 'conn-bot'
+  const subtask = docs.find((doc) => doc.sessionId === 'subtask') as never
+
+  expect(await boundProviderConnectionId(subtask)).toBe('conn-bot')
+  expect(
+    await boundProviderConnectionId({ ...(subtask as Doc), providerConnectionId: 'own' } as never),
+  ).toBe('own')
+  expect(await boundProviderConnectionId(docs.find((d) => d.sessionId === 'theirs') as never)).toBe(
+    undefined,
+  )
 })

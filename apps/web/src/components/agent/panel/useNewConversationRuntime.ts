@@ -74,13 +74,34 @@ export function useNewConversationRuntime(teamId?: string) {
   const selectedRuntimeId = selected?.id
 
   function pickNewConversationSessionConfig(pick: SessionConfigPick) {
-    if (selectedRuntimeId) save({ runtimeId: selectedRuntimeId, pick })
+    if (selectedRuntimeId)
+      save({
+        runtimeId: selectedRuntimeId,
+        pick,
+        ...(chosen && choice?.providerConnectionId
+          ? { providerConnectionId: choice.providerConnectionId }
+          : {}),
+      })
+  }
+
+  /** The AI provider a new chat on the selected agent runs on; '' for the agent's own sign-in. */
+  function pickNewConversationProvider(providerConnectionId: string) {
+    if (!selectedRuntimeId) return
+    const pick = chosen ? choice?.pick : undefined
+
+    save({
+      runtimeId: selectedRuntimeId,
+      ...(pick ? { pick } : {}),
+      ...(providerConnectionId ? { providerConnectionId } : {}),
+    })
   }
 
   return {
     newConversationRuntime: selected ?? null,
     newConversationSessionConfig: (chosen === selected && choice?.pick) || NO_PICK,
     pickNewConversationSessionConfig,
+    newConversationProviderConnectionId: (chosen && choice?.providerConnectionId) || undefined,
+    pickNewConversationProvider,
     runtimeInstances: instances,
     runtimeInstancesLoading: catalog.loading && instances.length === 0,
     runtimeInstancesError: catalog.error,

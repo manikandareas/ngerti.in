@@ -4,6 +4,7 @@ import { config } from '@/config'
 import { initializeSessionBypass } from '@/lib/agent/auto-mode/store'
 import { agentConversations, getConversationBySessionId } from '@/lib/agent/db'
 import { keepFirstSessionPick } from '@/lib/agent/db/conversations-runtime'
+import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
 import { userSandboxRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import { prepareProviderTurnDispatch, requireProviderAccess } from '@/lib/agent/providers'
 import { startTraceSpan } from '@/lib/agent/tracing'
@@ -115,7 +116,8 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
     true,
   )
   const effectiveProviderConnectionId =
-    params.providerConnectionId ?? existingConversation?.providerConnectionId
+    params.providerConnectionId ??
+    (existingConversation ? await boundProviderConnectionId(existingConversation) : undefined)
   let effectiveRuntimeId = params.runtimeId
 
   if (effectiveProviderConnectionId && teamId) {
@@ -129,7 +131,7 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
     )
 
     if (
-      !effectiveRuntimeId &&
+      // A personal subscription runs only in its owner's sandbox, whatever agent the composer had picked.
       !existingConversation?.runtimeId &&
       connection.backing === 'vps_user_sandbox' &&
       (connection.provider === 'codex' ||
@@ -219,6 +221,7 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
         connectionId: effectiveProviderConnectionId,
         runId: streamId,
         backendBaseUrl: config.agent.backendUrl ?? config.auth.publicBaseUrl,
+        harness: chatRuntime.endpoint.provider ?? 'claude-code',
         ...(chatRuntime.runtimeId ? { targetRuntimeId: chatRuntime.runtimeId } : {}),
       })
     }

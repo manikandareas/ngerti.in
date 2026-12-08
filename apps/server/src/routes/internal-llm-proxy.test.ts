@@ -52,6 +52,7 @@ function buildApp(options: {
   dailyRuns?: number
   monthlySpend?: number
   upstreamResponse?: (url: string, init?: RequestInit) => Promise<Response>
+  isRunActive?: (connectionId: string, runId: string) => boolean
 }) {
   const recorded: Omit<ProviderProxyUsageRecord, '_id' | 'createdAt'>[] = []
   const captured: { url: string; headers: Headers; body?: string }[] = []
@@ -98,6 +99,7 @@ function buildApp(options: {
       usage,
       decryptSecret: (envelope) => decryptDatabaseCredentialWithKey(envelope, MASTER_KEY),
       fetchUpstream,
+      ...(options.isRunActive ? { isRunActive: options.isRunActive } : {}),
     }),
   )
 
@@ -129,6 +131,26 @@ describe('internal LLM credential proxy (P1.3)', () => {
     })
 
     expect(badAuth.status).toBe(401)
+  })
+
+  test('refuses a token whose run has ended, before touching the key', async () => {
+    const connection = makeConnection()
+    const { app, captured } = buildApp({
+      connection,
+      isRunActive: (connectionId, runId) => connectionId === connection.connectionId && runId === 'live',
+    })
+    const tokenFor = (runId: string) =>
+      mintLlmProxyToken({ runId, teamId: TEAM_ID, actorId: USER_A, connectionId: connection.connectionId })
+    const call = async (runId: string) =>
+      app.request('/internal/llm-proxy/openai-api/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${await tokenFor(runId)}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'gpt-5.4' }),
+      })
+
+    expect((await call('ended')).status).toBe(401)
+    expect(captured).toHaveLength(0)
+    expect((await call('live')).status).toBe(200)
   })
 
   test('decrypts API key in memory, forwards to OpenAI, strips proxy JWT, and records usage', async () => {

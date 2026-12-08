@@ -10,6 +10,7 @@ import { nextOccurrencesAfter } from '../../../views/triggers/calendar/occurrenc
 import { scheduleSummary } from '../../../views/triggers/cron'
 import { Switch } from '../../ui/Switch'
 import { Button } from '../../ui/button'
+import { Tooltip } from '../../ui/tooltip'
 import { toast } from '../../ui/toast'
 
 import { Empty } from '../../secondary-sidebar/rows'
@@ -357,14 +358,9 @@ export function ChatSummaryTriggers({
             onSubmit={(event) => void saveRoutine(event)}
           >
             {isPersonalLocalComputer && (
-              <p
-                role="note"
-                className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-[11.5px] leading-snug text-warning"
-              >
-                {t(
-                  'This computer may sleep when closed. For 24/7 schedules, choose a VPS runtime.',
-                )}
-              </p>
+              <Tooltip content={t('May be offline when the laptop sleeps')}>
+                <span className="w-fit text-[11.5px] text-warning">{t('Runs on this laptop')}</span>
+              </Tooltip>
             )}
             <label className="grid gap-1">
               {t('Name')}

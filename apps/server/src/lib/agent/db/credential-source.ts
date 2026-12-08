@@ -3,7 +3,8 @@ import { agentConversations, withTeamScope } from './shared'
 import type { AgentConversation } from './shared'
 
 type Link = Pick<AgentConversation, 'sessionId' | 'userId' | 'teamId' | 'parentSessionId'>
-export type CredentialSource = Link & Pick<AgentConversation, 'credentialAccess' | 'metadata'>
+export type CredentialSource = Link &
+  Pick<AgentConversation, 'credentialAccess' | 'metadata' | 'providerConnectionId'>
 
 const projection = {
   sessionId: 1,
@@ -11,6 +12,7 @@ const projection = {
   teamId: 1,
   parentSessionId: 1,
   credentialAccess: 1,
+  providerConnectionId: 1,
   'metadata.source': 1,
 }
 
@@ -51,6 +53,21 @@ export async function credentialSourceOf(sessionId: string): Promise<CredentialS
   const conversation = await agentConversations().findOne({ sessionId }, { projection })
 
   return conversation && credentialSource(conversation)
+}
+
+/**
+ * The ProviderConnection a conversation's turns run on: its own binding, else
+ * the one its Bot (topmost same-owner ancestor) is bound to.
+ */
+export async function boundProviderConnectionId(
+  conversation: Link & Pick<AgentConversation, 'providerConnectionId'>,
+): Promise<string | undefined> {
+  return (
+    conversation.providerConnectionId ??
+    (conversation.parentSessionId
+      ? (await credentialSource(conversation)).providerConnectionId
+      : undefined)
+  )
 }
 
 /** Every conversation that uses `source`'s selection: itself and the Tasks below it. */

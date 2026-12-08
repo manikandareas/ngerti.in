@@ -101,6 +101,17 @@ export function providerBackingLabel(backing: ProviderBacking): string {
   }
 }
 
+/** Tooltip on the Org / Personal label: who pays for turns on this connection. */
+export function providerBilledToLabel(scope: ProviderConnectionScope): string {
+  return scope === 'org' ? t('Usage is billed to the org') : t('Usage is billed to its owner')
+}
+
+/** Tooltip on the share control of a subscription connection. */
+export const SHARED_SUBSCRIPTION_TOOLTIP = () =>
+  t(
+    'Members share this account’s rate limits; you are responsible for the provider’s terms. No fallback to another provider.',
+  )
+
 /**
  * Canonical user-facing badge for a provider connection:
  * e.g. `Codex · Org Shared (Subscription)`, `Codex · Personal (Subscription)`, `OpenAI · Org Shared (API Key)`.
@@ -167,4 +178,18 @@ export function computerCategoryLabel(input: {
   if (input.isThisComputer) return t('This computer')
 
   return t('Other computers')
+}
+
+/** Connections a new chat on `runtime` can run on; mirrors the server's harness check. */
+export function providersForRuntime(connections: ProviderConnection[],
+  runtime: Pick<RuntimeInstance, 'kind' | 'provider'>,
+) {
+  return connections.filter(
+    (connection) =>
+      connection.status !== 'revoked' &&
+      (connection.backing !== 'local_device' || runtime.kind === 'local') &&
+      (connection.billingMode === 'subscription'
+        ? connection.provider === runtime.provider
+        : connection.provider === 'anthropic-api' && runtime.provider === 'claude-code'),
+  )
 }

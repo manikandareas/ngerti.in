@@ -133,6 +133,7 @@ const REFRESHED_CREDENTIALS = [
   'NGERTIIN_TOKEN',
   'NGERTIIN_PLAN_API_TOKEN',
   'NGERTIIN_RUNTIME_SKILLS_TOKEN',
+  'NGERTIIN_LLM_PROXY_TOKEN',
 ] as const
 
 // OpenAB rewrites these as per-session files on every prompt, so a live agent

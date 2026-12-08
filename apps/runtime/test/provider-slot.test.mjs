@@ -114,3 +114,29 @@ test('ACP adapters scope provider auth home strictly to bound slot without leaki
   )
   assert.deepEqual(sanitized, { SAFE: 'ok' })
 })
+
+test('API-key connections point Claude Code at the LLM proxy and drop every other credential', () => {
+  const session = {
+    NGERTIIN_SESSION_ID: 'session-3',
+    NGERTIIN_PROVIDER_CONNECTION_ID: 'conn-anthropic-1',
+    NGERTIIN_LLM_PROXY_URL: 'https://cp.example/internal/llm-proxy/anthropic-api',
+    NGERTIIN_LLM_PROXY_TOKEN: 'proxy-jwt',
+  }
+  const env = ngertiinClaudeSessionEnv(
+    { ...session, ANTHROPIC_API_KEY: 'sk-ant-ambient', CLAUDE_CODE_OAUTH_TOKEN: 'oauth' },
+    session,
+    runtimeEnv,
+  )
+  assert.equal(env.ANTHROPIC_BASE_URL, session.NGERTIIN_LLM_PROXY_URL)
+  assert.equal(env.ANTHROPIC_AUTH_TOKEN, 'proxy-jwt')
+  for (const key of [
+    'ANTHROPIC_API_KEY',
+    'CLAUDE_CODE_OAUTH_TOKEN',
+    'NGERTIIN_LLM_PROXY_TOKEN',
+    'NGERTIIN_LLM_PROXY_URL',
+  ])
+    assert.equal(env[key], undefined, key)
+  // A subscription session keeps its own login untouched.
+  const sub = ngertiinClaudeSessionEnv({}, { NGERTIIN_SESSION_ID: 'session-4' }, runtimeEnv)
+  assert.equal(sub.ANTHROPIC_BASE_URL, undefined)
+})

@@ -33,6 +33,7 @@ type Acc = Pick<
   | 'lastCredentialSyncedRef'
   | 'newConversationRuntime'
   | 'newConversationSessionConfig'
+  | 'newConversationProviderConnectionId'
   | 'newConversationCredentialAccess'
   | 'onOpenAgentSettings'
   | 'sendableCredentialAccess'
@@ -59,6 +60,7 @@ export function useTurnDispatch(acc: Acc) {
     lastCredentialSyncedRef,
     newConversationRuntime,
     newConversationSessionConfig,
+    newConversationProviderConnectionId,
     newConversationCredentialAccess,
     onOpenAgentSettings,
     sendableCredentialAccess,
@@ -93,6 +95,7 @@ export function useTurnDispatch(acc: Acc) {
             defaultPermissionMode,
             newConversationRuntime: runtime,
             newConversationSessionConfig,
+            newConversationProviderConnectionId,
             newConversationCredentialAccess,
             credentialAccessRef,
             lastCredentialSyncedRef,
@@ -136,6 +139,7 @@ export function useTurnDispatch(acc: Acc) {
       defaultPermissionMode,
       newConversationRuntime,
       newConversationSessionConfig,
+      newConversationProviderConnectionId,
       newConversationCredentialAccess,
       credentialAccessRef,
       credentialOptions,

@@ -8,6 +8,7 @@ import {
   acquireProviderSlotTurn,
   getProviderSlotRuntimeState,
   markProviderSlotRateLimited,
+  isProviderTurnActive,
   prepareProviderTurnDispatch,
   resetProviderSlotStateForTest,
   startProviderConnectionLogin,
@@ -187,7 +188,22 @@ describe('subscription slot concurrency, rate-limit guard, login relay, and turn
 
     expect(claims?.connectionId).toBe(apiConn.connectionId)
     expect(claims?.allowedModels).toEqual(['gpt-5.4'])
+    expect(isProviderTurnActive(apiConn.connectionId, 'run-api-1')).toBe(true)
     prepared.release()
+    expect(isProviderTurnActive(apiConn.connectionId, 'run-api-1')).toBe(false)
+
+    // An API key no agent can reach through the proxy fails loudly instead of at the agent's login.
+    await expect(
+      prepareProviderTurnDispatch({
+        actorId: USER_A,
+        teamId: TEAM_ID,
+        connectionId: apiConn.connectionId,
+        runId: 'run-api-codex',
+        backendBaseUrl: 'http://backend:3000',
+        harness: 'codex',
+        accessDeps: access,
+      }),
+    ).rejects.toMatchObject({ code: 'provider_harness_unsupported', status: 409 })
 
     const revokedAccess: ProviderAccessDeps = {
       getRole: async () => 'VIEWER',

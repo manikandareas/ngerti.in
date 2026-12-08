@@ -22,6 +22,8 @@ export type AgentStartArgs = {
   permissionMode?: 'auto' | 'bypass'
   agentRuntime?: AgentProvider
   runtimeId?: string
+  /** The AI provider connection a new conversation runs on (rechecked every turn). */
+  providerConnectionId?: string
   /** Model settings picked before this conversation existed. */
   initialSessionConfig?: SessionConfigPick
   /** The project folder a new task works in. */

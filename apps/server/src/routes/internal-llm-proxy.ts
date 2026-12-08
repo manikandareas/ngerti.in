@@ -5,6 +5,7 @@ import {
   defaultProviderUsageStore,
   enforceProviderProxyLimits,
   extractUpstreamTokenUsage,
+  isProviderTurnActive,
   requireProviderAccess,
   verifyLlmProxyToken,
 } from '@/lib/agent/providers'
@@ -53,6 +54,8 @@ export type LlmProxyDeps = {
   usage: ProviderUsageStore
   decryptSecret: typeof decryptDatabaseCredential
   fetchUpstream: UpstreamFetch
+  /** When set, a token whose run no longer holds its turn lease is refused. */
+  isRunActive?: (connectionId: string, runId: string) => boolean
 }
 
 const defaultLlmProxyDeps: LlmProxyDeps = {
@@ -60,6 +63,8 @@ const defaultLlmProxyDeps: LlmProxyDeps = {
   usage: defaultProviderUsageStore,
   decryptSecret: decryptDatabaseCredential,
   fetchUpstream: (input, init) => fetch(input, init),
+  // shortcut: leases are per backend process; move them to Redis before running several backend replicas.
+  isRunActive: isProviderTurnActive,
 }
 
 function isProxyProvider(value: string): value is ProxyProviderKind {
@@ -128,6 +133,11 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
 
   if (!claims) {
     throw new AppError(401, 'invalid_proxy_token', 'A valid short-lived per-run LLM proxy token is required')
+  }
+
+  // A token read out of a finished turn (e.g. from another process's environ) is worthless.
+  if (deps.isRunActive && !deps.isRunActive(claims.connectionId, claims.runId)) {
+    throw new AppError(401, 'proxy_token_run_ended', 'This LLM proxy token belongs to a finished run')
   }
 
   const providerParam = c.req.param('provider') ?? ''

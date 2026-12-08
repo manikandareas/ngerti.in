@@ -34,6 +34,7 @@ export type StartChatCtx = Pick<
   | 'lastCredentialSyncedRef'
   | 'newConversationRuntime'
   | 'newConversationSessionConfig'
+  | 'newConversationProviderConnectionId'
   | 'newConversationCredentialAccess'
   | 'setActiveId'
   | 'setBypassBySession'
@@ -66,6 +67,7 @@ export function runStartChatWith(
     lastCredentialSyncedRef,
     newConversationRuntime,
     newConversationSessionConfig,
+    newConversationProviderConnectionId,
     newConversationCredentialAccess,
     setActiveId,
     setBypassBySession,
@@ -203,6 +205,9 @@ export function runStartChatWith(
         agentRuntime: newConversationRuntime.provider,
         runtimeId: newConversationRuntime.id,
         workspace,
+        ...(newConversationProviderConnectionId
+          ? { providerConnectionId: newConversationProviderConnectionId }
+          : {}),
         ...(Object.keys(newConversationSessionConfig).length
           ? { initialSessionConfig: newConversationSessionConfig }
           : {}),

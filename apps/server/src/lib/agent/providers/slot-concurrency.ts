@@ -34,6 +34,11 @@ function activeRateLimit(
   return null
 }
 
+/** True while `runId` holds a turn lease on the connection: a proxy token outside its run is dead. */
+export function isProviderTurnActive(connectionId: string, runId: string): boolean {
+  return activeTurnsByConnection.get(connectionId)?.has(runId) ?? false
+}
+
 /** Live concurrency and rate-limit snapshot for a subscription slot. */
 export function getProviderSlotRuntimeState(
   connection: Pick<ProviderConnection, 'connectionId' | 'billingMode' | 'rateLimit'>,

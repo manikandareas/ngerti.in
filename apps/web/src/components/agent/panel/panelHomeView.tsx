@@ -20,6 +20,7 @@ import { Welcome } from './homeAnimation'
 import { useLocalSessionImport } from './importLocalSession'
 import { ModelSelector } from './ModelSelector'
 import { ProjectCheckoutControl } from './ProjectCheckoutControl'
+import { ProviderSelector } from './ProviderSelector'
 import { noAgentToRun } from './runtimeControlSignOut'
 import { useAddAgent } from './useAddAgent'
 import { useRuntimeModelConfig } from './useRuntimeModelConfig'
@@ -36,6 +37,8 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     newConversationRuntime,
     newConversationSessionConfig,
     pickNewConversationSessionConfig,
+    newConversationProviderConnectionId,
+    pickNewConversationProvider,
     runtimeInstances,
     runtimeInstancesLoading,
     runtimeInstancesError,
@@ -126,8 +129,16 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     newConversationSessionConfig,
     pickNewConversationSessionConfig,
   )
-  const newConversationModelControl = modelRuntimeId && (
-    <ModelSelector control={modelControl} disabled={false} hero={variant === 'page'} />
+  const newConversationModelControl = modelRuntimeId && newConversationRuntime && (
+    <>
+      <ProviderSelector
+        teamId={teamId}
+        runtime={newConversationRuntime}
+        value={newConversationProviderConnectionId}
+        onChange={pickNewConversationProvider}
+      />
+      <ModelSelector control={modelControl} disabled={false} hero={variant === 'page'} />
+    </>
   )
 
   const bypassControl = {

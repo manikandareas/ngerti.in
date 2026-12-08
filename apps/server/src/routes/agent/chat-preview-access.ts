@@ -34,11 +34,14 @@ export async function previewTurnAccess(
 export function renewPreviewTurnEnv(args: PreviewChatTurnArgs, prepared: PreparedPreviewTurn) {
   const { sessionId, teamId, userId } = args
 
-  return async () =>
-    (
+  // A renewal replaces the whole env: keep the turn's provider binding in it.
+  return async () => ({
+    ...(
       await previewSessionAccess(sessionId, teamId, args.actorUserId ?? userId, userId, {
         ...args.endpoint,
         ...prepared.accessOptions,
       })
-    ).runtimeEnv
+    ).runtimeEnv,
+    ...args.providerAdapterEnv,
+  })
 }

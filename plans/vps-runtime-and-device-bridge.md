@@ -1,6 +1,6 @@
 # VPS Runtime, Provider Sharing, and Desktop Device Bridge Plan
 
-Status: **Revised 2026-12-08 — self-hosted org first.** P0, P1.1, P2 and P3.1 foundations are implemented and deployed for testing. Provider dispatch wiring (P1.2–P1.4, P3.2) is **partial**: building blocks exist but turns do not yet use them. Forward work is tracked as phases **S1–S4** below.
+Status: **Revised 2026-12-08 — self-hosted org first.** P0, P1.1, P2 and P3.1 foundations are implemented and deployed for testing. S1 and S2 are implemented (VPS acceptance pending). Forward work is tracked as phases **S1–S4** below.
 
 ## Objective
 
@@ -93,7 +93,7 @@ Legend: `[x]` done and wired · `[~]` building blocks exist, not wired end-to-en
 - [~] P1.2 Subscription slots: `provider-slot.mjs` maps `NGERTIIN_PROVIDER_CONNECTION_ID` to a slot home and the login relay exists, **but** the backend never sends a `connectionId` to the runtime, and the login relay only works once a runtime is registered to the team.
 - [~] P1.3 LLM proxy endpoint and per-run token minting exist (`/internal/llm-proxy`, `llm-proxy-token.ts`), **but** no turn mints a token or routes through the proxy.
 - [~] P1.4 Routine/Goal defaults and onboarding skip exist in UI/storage, **but** depend on P1.2/P1.3 dispatch.
-- **Root gap:** `prepareProviderTurnDispatch` (`apps/server/src/lib/agent/providers/turn-dispatch.ts`) is never called by turn admission, and the `org-runtime` container is not bound to any team (`NGERTIIN_ORG_RUNTIME_URL` is only used by `/health/ready`).
+- Root gap closed in S1/S2: S1 binds `org-runtime` to the org; S2 runs `prepareProviderTurnDispatch` on every turn (see S2).
 
 ### P2 — Desktop thin client & Device Bridge
 - [x] `client_only` / `device_bridge` / `full_local_runtime` modes, CLI conflict handling, capability-scoped tunnel, owner-only bridge, per-app approval, HUD, ⌘⇧. panic stop.
@@ -127,19 +127,22 @@ Implemented 2026-12-08 (`apps/server/src/lib/instance/`); end-to-end acceptance 
 ### S2 — Provider dispatch wiring (Org API key + Personal subscription)
 Goal: grants, revocation, limits, and isolation apply to every turn.
 
-- [ ] **Verify first:** whether one ACP adapter process can switch credential home per session or needs one process per slot (`openab` `write_session_credentials` / `session_credentials_dir`). This decides the S2/S3 transport.
-- [ ] Call `prepareProviderTurnDispatch` on admission for chat, Task, Routine, and Bot turns and recheck before each turn; revoked access fails with `provider_access_revoked`.
-- [ ] Carry `connectionId` per ACP session (not via container process env); the runtime resolves the slot home through `provider-slot.mjs`.
-- [ ] API-key connections: runtime receives `NGERTIIN_LLM_PROXY_URL` + per-run token only; usage recorded per `(teamId, actorId, connectionId)` with `maxMonthlySpendUsd` / `maxDailyRuns` enforced.
-- [ ] Personal subscription: login and turns target the owner's sandbox (`ensureUserSandboxRunning`).
-- [ ] Composer/provider pickers list only connections the actor may use.
-- [ ] Apply the UI Copy Principles to copy already shipped: convert the Routine laptop inline warning and the shared-subscription notice into tooltips; add the billed-to tooltip on the `Org` / `Personal` provider label.
-- [ ] Verify agent shell turns cannot read API keys, other slots' credential files, or `OPENAB_ACP_AUTH_KEY` (requires the tool-execution UID split from P1.2 to be confirmed).
+- [x] **Verify first (2026-12-08):** no process-per-slot service needed. The connection rides each ACP session's `_meta` env: the Claude SDK spawns Claude Code per session with that env, and `acp-shim` restarts its adapter when the session home changes. Exception: OpenAB spawns `codex-acp` once per runtime, so per-session meta only reaches Codex shells, not Codex's own auth.
+- [x] `prepareProviderTurnDispatch` runs on admission for chat, queued sends, Task (inherits its Bot's binding through `boundProviderConnectionId`), Routine and Bot turns; each turn rechecks; revoked access fails with `provider_access_revoked`. An explicit pick in chat now persists on the conversation.
+- [x] `connectionId` is carried per ACP session; mid-turn credential renewal keeps the provider env.
+- [x] API-key connections: proxy URL + per-run token mapped to `ANTHROPIC_BASE_URL`/`ANTHROPIC_AUTH_TOKEN` for Claude Code. The proxy refuses a token once its run releases the turn lease (`proxy_token_run_ended`). Other agents with an API-key connection fail at admission with `provider_harness_unsupported` (never at the agent's login). Codex/OpenCode/Pi proxy support is a follow-up (Codex needs a per-session model-provider config).
+- [x] Personal subscription: login and turns target the owner's sandbox (`ensureUserSandboxRunning`, `userSandboxRuntimeId`).
+- [x] Chat composer has an AI provider picker (only connections the member may use and the selected agent can run); the pick binds the conversation. A personal subscription routes a new chat to its owner's sandbox. Routine picker unchanged.
+- [x] UI Copy Principles applied: Routine laptop label + tooltip; shared-subscription caveat moved to the share control's tooltip; billed-to tooltip on the provider label.
+- [x] Shell credential exposure, decided 2026-12-08: no in-container UID split (the runtime runs as uid 1000 with `cap_drop: ALL` + `no-new-privileges`, and Claude's Read/Edit tools run in-process). Raw API keys never reach a runtime; `runtime-guard.sh` unsets proxy/Anthropic variables in agent shells; a proxy token is only usable while its run holds the lease. Accepted residual risk on the shared Org VPS Runtime: a concurrent turn's shell may read another live turn's proxy token through `/proc` (same invariant: the shared runtime never claims private multi-user isolation). Personal subscriptions are isolated by their per-user sandbox. Claude Code's bubblewrap sandbox was not enabled: it needs `enableWeakerNestedSandbox` in Docker (container `/proc` stays visible) and its network policy would restrict agents.
+
+Implemented 2026-12-08; native run against the proxy and the VPS acceptance pass still pending.
 
 **Acceptance:** the original P1 and P3 acceptance criteria pass for the API-key and personal-subscription paths (share with B only → C denied; revoke B → B's next turn and Routine fail explicitly; no credential visible from an agent shell; personal quota exhaustion never falls back to an org provider).
 
 ### S3 — Org-shared subscription slots
-- [ ] Reuse S2 dispatch; sign-in relay writes credentials into `/var/lib/ngertiin/providers/<connectionId>`.
+- [ ] **One container per org subscription slot**, reusing the P3 sandbox orchestrator keyed by `connectionId`. Slots in the shared `org-runtime` share uid 1000, so a member's agent shell could read another slot's refresh token; S3 must not ship on shared slots. A member granted a slot can still read that slot's login (inherent to sharing an account; stated in the share tooltip).
+- [ ] Reuse S2 dispatch; sign-in relay writes credentials into the slot container's `/var/lib/ngertiin/providers/<connectionId>`.
 - [ ] Per-slot concurrency guard, `rate_limited` with `resetsAt`, no fallback.
 - [ ] Shared-subscription caveat (shared rate limits, provider ToS) shown as a tooltip on the share control (see UI Copy Principles).
 
@@ -175,6 +178,8 @@ Keep BYO computers as the default; managed per-user sandboxes become a paid add-
 3. Tunnel data-plane upgrade (Redis Streams or direct routing with backpressure).
 4. Legacy Electron removal after Tauri/Device Bridge parity.
 5. SaaS-only modules (billing for managed sandboxes, tenant quotas, abuse handling).
+6. Stronger credential isolation: exec broker / tool-execution UID split, or control-plane-held subscription OAuth behind the proxy (ToS review required).
+7. Proxy turn leases in Redis before running several backend replicas (they are per process today). Also: a backend restart drops leases, so an API-key turn still running on a runtime fails its next proxy call with `proxy_token_run_ended`; check whether reattach after restart re-acquires the lease.
 
 ## Delivery Order
 

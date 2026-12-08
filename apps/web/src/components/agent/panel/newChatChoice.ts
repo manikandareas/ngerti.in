@@ -1,7 +1,7 @@
 import type { SessionConfigPick, SessionConfigState } from '../../../api/session-config-types'
 
 /** The agent and model settings the next new chat starts with, saved per team. */
-export type NewChatChoice = { runtimeId: string; pick?: SessionConfigPick }
+export type NewChatChoice = { runtimeId: string; pick?: SessionConfigPick; providerConnectionId?: string }
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
 
 export const newChatChoiceKey = (teamId?: string) =>
@@ -19,7 +19,13 @@ export function parseNewChatChoice(raw: string | null): NewChatChoice | undefine
     const value = JSON.parse(raw) as Partial<NewChatChoice> | null
 
     return typeof value?.runtimeId === 'string'
-      ? { runtimeId: value.runtimeId, ...(value.pick ? { pick: value.pick } : {}) }
+      ? {
+          runtimeId: value.runtimeId,
+          ...(value.pick ? { pick: value.pick } : {}),
+          ...(typeof value.providerConnectionId === 'string'
+            ? { providerConnectionId: value.providerConnectionId }
+            : {}),
+        }
       : undefined
   } catch {
     return undefined

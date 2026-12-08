@@ -108,6 +108,7 @@ export function launchAcceptedChatTurn(args: {
           connectionId: args.providerConnectionId,
           runId: run.streamId,
           backendBaseUrl: config.agent.backendUrl ?? config.auth.publicBaseUrl,
+          harness: chatRuntime.endpoint.provider ?? 'claude-code',
           ...(chatRuntime.runtimeId ? { targetRuntimeId: chatRuntime.runtimeId } : {}),
         })
       }
@@ -153,6 +154,14 @@ export function launchAcceptedChatTurn(args: {
           : undefined
 
       await isNewConversationPromise
+      // The owner's explicit pick binds the conversation, so later turns recheck the same connection.
+      const picked = body.providerConnectionId?.trim()
+
+      if (picked && chatCtx.userId === run.userId)
+        await agentConversations().updateOne(
+          { sessionId, teamId, userId: run.userId },
+          { $set: { providerConnectionId: picked } },
+        )
       const kept = await initialPick
 
       if (kept && Object.keys(kept).length)

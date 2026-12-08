@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { agentMessages } from '@/lib/agent/db'
+import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
 import { parseMessageMetadata } from '@/lib/agent/message-metadata'
 import { buildPendingUserMessage, enqueuePendingUserMessage } from '@/lib/agent/pending-messages'
 import { hasQueuedTranscriptMessage } from '@/lib/agent/pending-queue'
@@ -233,6 +234,8 @@ export async function launchQueuedChatTurn(
   const chatRuntime = await resolveConversationChatRuntime(teamId, conversation, {
     userId: actorUserId,
   })
+  // A queued send runs on the conversation's (or its Bot's) provider, rechecked like a direct one.
+  const providerConnectionId = await boundProviderConnectionId(conversation)
   const requestId = randomUUID()
   const chatSpan = startTraceSpan({
     name: 'turn',
@@ -288,5 +291,6 @@ export async function launchQueuedChatTurn(
     releaseClaim,
     chatRuntime,
     queued: item,
+    ...(providerConnectionId ? { providerConnectionId } : {}),
   })
 }

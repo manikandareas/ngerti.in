@@ -2,10 +2,13 @@ import clsx from 'clsx'
 import { KeyRound, Pause, Pencil, Play, Share2, Trash2 } from 'lucide-react'
 
 import { Button } from '../../components/ui/button'
+import { Tooltip } from '../../components/ui/tooltip'
 import { t } from '../../i18n'
 import {
   providerBackingLabel,
   providerBadgeLabel,
+  providerBilledToLabel,
+  SHARED_SUBSCRIPTION_TOOLTIP,
   providerShareSummary,
   providerStatusMeta,
 } from '../../lib/providerPresentation'
@@ -48,9 +51,11 @@ function ProviderRow({
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="truncate text-[13.5px] font-medium text-main">{connection.label}</span>
-          <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] font-medium text-secondary">
-            {providerBadgeLabel(connection)}
-          </span>
+          <Tooltip content={providerBilledToLabel(connection.scope)}>
+            <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] font-medium text-secondary">
+              {providerBadgeLabel(connection)}
+            </span>
+          </Tooltip>
           <span
             className={clsx(
               'rounded-full px-2 py-0.5 text-[11px] font-medium',
@@ -114,10 +119,15 @@ function ProviderRow({
             </Button>
           )}
           {connection.scope === 'org' && onShare && (
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => onShare(connection)}>
-              <Share2 className="mr-1.5 h-3.5 w-3.5" />
-              {t('Share with…')}
-            </Button>
+            <Tooltip
+              content={SHARED_SUBSCRIPTION_TOOLTIP()}
+              disabled={connection.billingMode !== 'subscription'}
+            >
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => onShare(connection)}>
+                <Share2 className="mr-1.5 h-3.5 w-3.5" />
+                {t('Share with…')}
+              </Button>
+            </Tooltip>
           )}
           <Button
             size="sm"

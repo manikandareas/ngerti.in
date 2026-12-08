@@ -302,49 +302,17 @@ test('real gcloud active configuration and gh token reads remain session scoped'
   }
 })
 
-test('sessions get the long-lived token until it lapses, and an explicit one wins', (t) => {
+test('legacy one-year token files are never injected into CLAUDE_CODE_OAUTH_TOKEN', (t) => {
   const host = runtime(t)
   const configDir = join(host.HOME, '.claude')
-  const context = { NGERTIIN_SESSION_ID: 'long-lived' }
-  const now = Date.parse('2026-10-29T00:00:00Z')
+  const context = { NGERTIIN_SESSION_ID: 'legacy-token-ignored' }
   put(
     join(configDir, '.ngertiin-oauth-token.json'),
-    JSON.stringify({ token: 'sk-ant-oat01-fixture', expiresAt: '2027-10-29T00:00:00Z' }),
+    JSON.stringify({ token: 'sk-ant-oat01-fixture', expiresAt: '2099-10-29T00:00:00Z' }),
   )
 
-  assert.equal(
-    ngertiinClaudeSessionEnv({}, context, host, now).CLAUDE_CODE_OAUTH_TOKEN,
-    'sk-ant-oat01-fixture',
-  )
-  // Lapsed: the session falls back to whatever ordinary login the runtime still has.
-  assert.equal(
-    ngertiinClaudeSessionEnv({}, context, host, Date.parse('2027-10-30T00:00:00Z'))
-      .CLAUDE_CODE_OAUTH_TOKEN,
-    undefined,
-  )
-  assert.equal(
-    ngertiinClaudeSessionEnv({}, context, { ...host, CLAUDE_CODE_OAUTH_TOKEN: 'set-on-purpose' }, now)
-      .CLAUDE_CODE_OAUTH_TOKEN,
-    undefined,
-  )
-  // A spawn with no Ngertiin session (the model probe) gets the token too.
-  assert.equal(
-    ngertiinClaudeSessionEnv({ PATH: 'x' }, {}, host, now).CLAUDE_CODE_OAUTH_TOKEN,
-    'sk-ant-oat01-fixture',
-  )
-  assert.equal(ngertiinClaudeSessionEnv({ PATH: 'x' }, {}, host, now).PATH, 'x')
-  // A key that was deliberately installed in this runtime's settings is its billing method.
-  put(
-    join(configDir, 'settings.json'),
-    JSON.stringify({ env: { ANTHROPIC_API_KEY: 'fixture-api-key' } }),
-  )
-  assert.equal(ngertiinClaudeSessionEnv({}, context, host, now).CLAUDE_CODE_OAUTH_TOKEN, undefined)
-  rmSync(join(configDir, 'settings.json'))
-  assert.equal(
-    ngertiinClaudeSessionEnv({}, context, host, now).CLAUDE_CODE_OAUTH_TOKEN,
-    'sk-ant-oat01-fixture',
-  )
-  // An ordinary login alone adds nothing to the environment.
-  rmSync(join(configDir, '.ngertiin-oauth-token.json'))
-  assert.equal(ngertiinClaudeSessionEnv({}, context, host, now).CLAUDE_CODE_OAUTH_TOKEN, undefined)
+  assert.equal(ngertiinClaudeSessionEnv({}, context, host).CLAUDE_CODE_OAUTH_TOKEN, undefined)
+  assert.equal(ngertiinClaudeSessionEnv({ PATH: 'x' }, {}, host).CLAUDE_CODE_OAUTH_TOKEN, undefined)
+  assert.equal(ngertiinClaudeSessionEnv({ PATH: 'x' }, {}, host).PATH, 'x')
+  assert.equal(ngertiinClaudeSessionEnv({}, context, host).CLAUDE_CONFIG_DIR, configDir)
 })

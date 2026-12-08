@@ -53,14 +53,14 @@ COPY reply-image-stream.mjs reply-images.mjs runtime-defaults.mjs mcp-bridge-con
      provider-slot.mjs process-death.mjs acp-shim.mjs hermes-session.mjs opencode-session.mjs pi-session.mjs native-question.mjs /opt/
 # Sourced via BASH_ENV, so it is read, never executed.
 COPY --chmod=644 runtime-guard.sh /opt/ngertiin-runtime/runtime-guard.sh
-COPY codex-login.mjs claude-login.mjs mcp-http-bridge.mjs panel-job.mjs /opt/ngertiin-runtime/
+COPY codex-login.mjs claude-login.mjs claude-usage-probe.mjs mcp-http-bridge.mjs panel-job.mjs /opt/ngertiin-runtime/
 COPY grok-login.mjs antigravity-login.mjs antigravity-status.mjs antigravity-status-cli.mjs opencode-login.mjs \
      hermes-login.mjs hermes-providers.json dsh-login.mjs dsh-sign-in.mjs /opt/ngertiin-runtime/
 # COPY --chmod also affects newly created destination directories.
 # Runtime helpers must be traversable by the non-root init and agent containers.
 RUN chmod 755 /opt/ngertiin-runtime \
  && chmod 644 /opt/ngertiin-runtime/runtime-guard.sh /opt/ngertiin-runtime/codex-login.mjs \
-      /opt/ngertiin-runtime/claude-login.mjs /opt/ngertiin-runtime/grok-login.mjs \
+      /opt/ngertiin-runtime/claude-login.mjs /opt/ngertiin-runtime/claude-usage-probe.mjs /opt/ngertiin-runtime/grok-login.mjs \
       /opt/ngertiin-runtime/antigravity-login.mjs /opt/ngertiin-runtime/opencode-login.mjs \
       /opt/ngertiin-runtime/hermes-login.mjs /opt/ngertiin-runtime/hermes-providers.json \
       /opt/ngertiin-runtime/dsh-login.mjs /opt/ngertiin-runtime/dsh-sign-in.mjs \
@@ -75,6 +75,7 @@ COPY claude-agent-acp/package.json claude-agent-acp/package-lock.json \
      claude-agent-acp/patch-adapter.mjs claude-agent-acp/session-state.mjs \
      claude-agent-acp/turn-completion.mjs claude-agent-acp/default-effort.mjs \
      claude-agent-acp/project-instructions.mjs claude-agent-acp/ask-user-question.mjs \
+     claude-agent-acp/refresh-gate.mjs claude-agent-acp/rate-limit-updates.mjs \
      /opt/ngertiin-claude-agent-acp/
 # The lockfile carries no libc field, so npm installs the musl build of the
 # SDK's native CLI beside the glibc one this Debian image runs.
@@ -299,6 +300,7 @@ RUN test -x /opt/ngertiin-runtime \
  && test -r /opt/ngertiin-runtime/runtime-guard.sh \
  && test -r /opt/ngertiin-runtime/codex-login.mjs \
  && test -r /opt/ngertiin-runtime/claude-login.mjs \
+ && test -r /opt/ngertiin-runtime/claude-usage-probe.mjs \
  && test -r /opt/ngertiin-runtime/grok-login.mjs \
  && test -r /opt/ngertiin-runtime/antigravity-login.mjs \
  && test -r /opt/ngertiin-runtime/antigravity-status.mjs \

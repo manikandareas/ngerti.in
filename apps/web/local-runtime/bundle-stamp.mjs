@@ -33,6 +33,7 @@ export const OPENAB_DIR = join(here, '../../runtime/openab')
 export const RUNTIME_SOURCES = [
   'runtime-defaults.mjs',
   'claude-login.mjs',
+  'claude-usage-probe.mjs',
   'codex-login.mjs',
   'panel-job.mjs',
   'grok-login.mjs',
@@ -69,6 +70,8 @@ export const RUNTIME_SOURCES = [
     'default-effort.mjs',
     'project-instructions.mjs',
     'ask-user-question.mjs',
+    'refresh-gate.mjs',
+    'rate-limit-updates.mjs',
   ].map((file) => `claude-agent-acp/${file}`),
   ...[
     'package.json',

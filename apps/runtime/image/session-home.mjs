@@ -2,7 +2,6 @@ import { spawn as ngertiinSpawn } from 'node:child_process'
 import { createHash as ngertiinHomeHash } from 'node:crypto'
 import {
   mkdirSync as ngertiinMkdir,
-  readFileSync as ngertiinReadFile,
   lstatSync as ngertiinLstat,
   symlinkSync as ngertiinSymlink,
   utimesSync as ngertiinUtimes,
@@ -128,11 +127,12 @@ export function ngertiinSessionHomeEnv(sessionEnv = {}, runtimeEnv = process.env
 
 // Claude's own login/session store belongs to the runtime. Pin its location
 // before giving the SDK child (and its shell tools) the conversation's HOME.
+// Subscription sign-ins always live in Claude Code's native credential store
+// (`claude auth login --claudeai`), never injected via CLAUDE_CODE_OAUTH_TOKEN.
 export function ngertiinClaudeSessionEnv(
   env,
   sessionEnv,
   runtimeEnv = process.env,
-  now = Date.now(),
 ) {
   const slotId =
     typeof sessionEnv?.NGERTIIN_PROVIDER_CONNECTION_ID === 'string' &&
@@ -144,45 +144,9 @@ export function ngertiinClaudeSessionEnv(
     slotEnv?.CLAUDE_CONFIG_DIR ||
     runtimeEnv.CLAUDE_CONFIG_DIR ||
     ngertiinJoin(runtimeEnv.HOME || runtimeEnv.USERPROFILE || ngertiinHostHome(), '.claude')
-  // A token already in the environment was set on purpose and wins. Every spawn gets
-  // it, a session-less one (the model probe) too, or that one would refresh the old login.
-  const token =
-    slotId || runtimeEnv.CLAUDE_CODE_OAUTH_TOKEN ? null : ngertiinLongLivedToken(configDir, now)
-  const withToken =
-    token && !ngertiinClaudeApiKeyConfigured(configDir)
-      ? { ...env, CLAUDE_CODE_OAUTH_TOKEN: token }
-      : env
   const isolated = ngertiinSessionHomeEnv(sessionEnv, runtimeEnv)
-  if (!isolated.HOME) return slotEnv ? { ...withToken, CLAUDE_CONFIG_DIR: configDir } : withToken
-  return { ...withToken, CLAUDE_CONFIG_DIR: configDir, ...isolated }
-}
-
-function ngertiinClaudeApiKeyConfigured(configDir) {
-  try {
-    const settings = JSON.parse(ngertiinReadFile(ngertiinJoin(configDir, 'settings.json'), 'utf8'))
-    return (
-      typeof settings?.env?.ANTHROPIC_API_KEY === 'string' &&
-      Boolean(settings.env.ANTHROPIC_API_KEY)
-    )
-  } catch {
-    return false
-  }
-}
-
-// The one-year token claude-login.mjs --long-lived stores. It never refreshes, so
-// sessions starting together cannot spend a refresh token another one still holds.
-// Read at every session start: a new sign-in reaches the next session, and a lapsed
-// token falls back to the runtime's ordinary login, if it still has one.
-export function ngertiinLongLivedToken(configDir, now = Date.now()) {
-  try {
-    const record = JSON.parse(
-      ngertiinReadFile(ngertiinJoin(configDir, '.ngertiin-oauth-token.json'), 'utf8'),
-    )
-    if (typeof record.token !== 'string' || !record.token) return null
-    return Date.parse(record.expiresAt) > now ? record.token : null
-  } catch {
-    return null
-  }
+  if (!isolated.HOME) return slotEnv ? { ...env, CLAUDE_CONFIG_DIR: configDir } : env
+  return { ...env, CLAUDE_CONFIG_DIR: configDir, ...isolated }
 }
 
 // Homes are never removed when a conversation ends, so a runtime sweeps the

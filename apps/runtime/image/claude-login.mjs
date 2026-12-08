@@ -3,7 +3,7 @@
 // (`_openab/runtime/login/input`). The credential stays in this container's
 // `~/.claude/.credentials.json`, where the agent reads it; no frame carries it.
 import { execFile, spawn } from 'node:child_process'
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
@@ -11,80 +11,15 @@ import { stripVTControlCharacters } from 'node:util'
 
 const AUTHORIZE_HOSTS = new Set(['claude.com', 'claude.ai'])
 const CODE_LINE = /^[\w.~-]{1,2048}#[\w.~-]{1,512}$/u
-// `claude setup-token` prints its one-year token once; nothing else it prints looks like one.
-const LONG_LIVED_TOKEN = /\bsk-ant-oat\d*-[\w-]{20,}/u
-/** Where a long-lived sign-in lives, beside Claude's own store. session-home.mjs reads it. */
-export const LONG_LIVED_TOKEN_FILE = '.ngertiin-oauth-token.json'
-const LONG_LIVED_MS = 365 * 24 * 60 * 60 * 1000
-// Where and as whom the pinned CLI revokes a sign-in it gives up (its /logout).
-const REVOKE_URL = 'https://platform.claude.com/v1/oauth/token/revoke'
-const CLAUDE_CODE_CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e'
+/** Legacy one-year token file retired in favor of standard `claude auth login --claudeai`. */
+const LEGACY_LONG_LIVED_TOKEN_FILE = '.ngertiin-oauth-token.json'
 
-/** The one-year token stored before this sign-in, if any. */
-export function storedLongLivedToken(configDir) {
+/** Best-effort cleanup of any leftover legacy setup-token file on sign-in or sign-out. */
+function removeLegacyLongLivedToken(configDir) {
   try {
-    const { token } = JSON.parse(readFileSync(join(configDir, LONG_LIVED_TOKEN_FILE), 'utf8'))
-    return typeof token === 'string' && token ? token : null
+    rmSync(join(configDir, LEGACY_LONG_LIVED_TOKEN_FILE), { force: true })
   } catch {
-    return null
-  }
-}
-
-/** True once the provider confirmed it; never throws, and never logs the token. */
-export async function revokeLongLivedToken(token, request = fetch) {
-  try {
-    const response = await request(REVOKE_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        token,
-        token_type_hint: 'access_token',
-        client_id: CLAUDE_CODE_CLIENT_ID,
-      }),
-      signal: AbortSignal.timeout(5_000),
-    })
-    return response.ok
-  } catch {
-    return false
-  }
-}
-
-/** The token `claude setup-token` printed, or null. The caller never logs or relays it. */
-export function longLivedToken(output) {
-  return LONG_LIVED_TOKEN.exec(stripVTControlCharacters(output))?.[0] ?? null
-}
-
-/** Atomically, owner-only: the token plus when it lapses, so the runtime can say so. */
-export function storeLongLivedToken(configDir, token, now = Date.now()) {
-  const file = join(configDir, LONG_LIVED_TOKEN_FILE)
-  const temporary = `${file}.${process.pid}.tmp`
-  const record = {
-    token,
-    createdAt: new Date(now).toISOString(),
-    // setup-token prints no expiry of its own; a year from the sign-in is what it grants.
-    expiresAt: new Date(now + LONG_LIVED_MS).toISOString(),
-  }
-
-  mkdirSync(configDir, { recursive: true, mode: 0o700 })
-  writeFileSync(temporary, `${JSON.stringify(record)}\n`, { mode: 0o600 })
-  chmodSync(temporary, 0o600)
-  renameSync(temporary, file)
-}
-
-/**
- * `setup-token` is an interactive screen that prints nothing without a terminal, so it
- * runs under util-linux `script`. A wide terminal keeps the token on one line.
- */
-export function inTerminal(executable, args) {
-  const quote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`
-
-  return {
-    command: 'script',
-    args: [
-      '-qfec',
-      `stty cols 1000 rows 50; exec ${[executable, ...args].map(quote).join(' ')}`,
-      '/dev/null',
-    ],
+    /* Already gone or directory does not exist yet. */
   }
 }
 
@@ -200,12 +135,6 @@ export async function runClaudeLogin({
   input = process.stdin,
   emit = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`),
   signal,
-  // A one-year token that never refreshes, instead of a login whose refresh token
-  // rotates on every use (see the cloud runtime image).
-  longLived = false,
-  terminal = inTerminal,
-  revoke = revokeLongLivedToken,
-  log = (line) => process.stderr.write(`${line}\n`),
 }) {
   // Not the gateway's environment: no transport keys, and no CLAUDE_CODE_OAUTH_TOKEN,
   // which would shadow the login this writes. USER names the macOS Keychain account the
@@ -220,11 +149,8 @@ export async function runClaudeLogin({
       : {}),
     ...(user ? { USER: user, LOGNAME: user } : {}),
   }
-  const run = longLived
-    ? terminal(executable, [...args, 'setup-token'])
-    : { command: executable, args: [...args, 'auth', 'login', '--claudeai'] }
-  const child = spawn(run.command, run.args, {
-    env: longLived ? { ...env, TERM: 'xterm' } : env,
+  const child = spawn(executable, [...args, 'auth', 'login', '--claudeai'], {
+    env,
     stdio: ['pipe', 'pipe', 'ignore'],
     detached: process.platform !== 'win32',
   })
@@ -246,10 +172,8 @@ export async function runClaudeLogin({
 
   child.stdin.on('error', () => stop('failed'))
   child.stdout.on('data', (chunk) => {
-    // After the URL, only a long-lived sign-in still needs the output: the token.
-    if (announced && !longLived) return
-    output = (output + chunk.toString()).slice(-65_536)
     if (announced) return
+    output = (output + chunk.toString()).slice(-65_536)
     const url = authorizeUrl(output)
 
     if (url) {
@@ -260,8 +184,7 @@ export async function runClaudeLogin({
   lines.on('line', (line) => {
     const code = line.trim()
 
-    // A terminal submits on carriage return.
-    if (isAuthorizationCode(code)) child.stdin.write(`${code}${longLived ? '\r' : '\n'}`)
+    if (isAuthorizationCode(code)) child.stdin.write(`${code}\n`)
     else if (!choice && (choice = loginChoice(code) ?? undefined)) {
       // A key or a sign-out replaces the account sign-in that is waiting.
       try {
@@ -293,12 +216,14 @@ export async function runClaudeLogin({
     if (failure) throw failure
     if (choice?.signOut) {
       removeApiKey(configDir)
+      removeLegacyLongLivedToken(configDir)
       emit({ type: 'signedOut' })
 
       return
     }
     if (choice?.apiKey) {
       storeApiKey(configDir, choice.apiKey)
+      removeLegacyLongLivedToken(configDir)
       if (!(await signedIn(executable, args, env))) throw new LoginError('failed')
       emit({ type: 'authenticated' })
 
@@ -307,24 +232,8 @@ export async function runClaudeLogin({
     if (code !== 0) throw new LoginError('failed')
     // The account just signed in replaces a key, which would otherwise outrank it.
     removeApiKey(configDir)
-    let checkEnv = env
-
-    if (longLived) {
-      const token = longLivedToken(output)
-
-      output = ''
-      if (!token) throw new LoginError('failed')
-      checkEnv = { ...env, CLAUDE_CODE_OAUTH_TOKEN: token }
-      // Checked before it is stored, so a token the CLI rejects never replaces a working one.
-      if (!(await signedIn(executable, args, checkEnv))) throw new LoginError('failed')
-      const previous = storedLongLivedToken(configDir)
-
-      storeLongLivedToken(configDir, token)
-      // One one-year token per runtime: the one it replaces stops working. A failed revoke
-      // keeps the new sign-in; the old token then lapses on its own date.
-      if (previous && previous !== token && !(await revoke(previous)))
-        log('claude-login: signed in, but the previous one-year token could not be revoked')
-    } else if (!(await signedIn(executable, args, checkEnv))) {
+    removeLegacyLongLivedToken(configDir)
+    if (!(await signedIn(executable, args, env))) {
       // The same check the agent's host runs, with the same environment, on every platform.
       throw new LoginError('failed')
     }
@@ -345,8 +254,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.env.CLAUDE_CONFIG_DIR || join(process.env.HOME ?? '/home/node', '.claude')
 
   try {
-    if (process.argv.includes('--sign-out')) {
+    if (process.argv.includes('--long-lived')) {
+      throw new LoginError('failed')
+    } else if (process.argv.includes('--sign-out')) {
       removeApiKey(configDir)
+      removeLegacyLongLivedToken(configDir)
       process.stdout.write(`${JSON.stringify({ type: 'signedOut' })}\n`)
     } else if (process.argv.includes('--api-key')) {
       const line = await new Promise((resolve) => {
@@ -361,6 +273,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 
       if (!key) throw new LoginError('failed')
       storeApiKey(configDir, key)
+      removeLegacyLongLivedToken(configDir)
       process.stdout.write(`${JSON.stringify({ type: 'authenticated' })}\n`)
     } else
       // The only place the environment is read: the runtime's own home and config dir.
@@ -371,7 +284,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         secureStorageConfigDir: process.env.CLAUDE_SECURESTORAGE_CONFIG_DIR,
         user: process.env.USER || process.env.LOGNAME,
         signal: controller.signal,
-        longLived: process.argv.includes('--long-lived'),
       })
   } catch (error) {
     // Provider output can contain sensitive values; report only a fixed reason.

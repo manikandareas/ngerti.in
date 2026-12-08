@@ -14,8 +14,18 @@ afterEach(() => {
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
 })
 
-/** Runs the probe the way the runtime does, with the provider's answer faked. */
-function probe(files: Record<string, unknown>, status: number) {
+type FakeSdkSpec = {
+  init: unknown
+  usage?: unknown
+  omitUsageMethod?: boolean
+}
+
+/** Runs the probe the way the runtime does, with a fake Claude Agent SDK module. */
+function probe(
+  files: Record<string, unknown>,
+  sdkSpec: FakeSdkSpec,
+  claudeJson?: Record<string, unknown>,
+) {
   const home = mkdtempSync(join(tmpdir(), 'quota-probe-'))
 
   homes.push(home)
@@ -23,132 +33,135 @@ function probe(files: Record<string, unknown>, status: number) {
     mkdirSync(join(home, '.claude'), { recursive: true })
     writeFileSync(join(home, '.claude', name), JSON.stringify(value))
   }
+  if (claudeJson) {
+    writeFileSync(join(home, '.claude.json'), JSON.stringify(claudeJson))
+  }
+  const sdkPath = join(home, 'fake-claude-sdk.mjs')
+
+  writeFileSync(
+    sdkPath,
+    `export function query({ prompt, options }) {
+      void prompt.next().catch(() => {});
+      const handle = {
+        async initializationResult() { return ${JSON.stringify(sdkSpec.init)}; },
+      };
+      ${
+        sdkSpec.omitUsageMethod
+          ? ''
+          : `handle.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET = async () => (${JSON.stringify(sdkSpec.usage ?? null)});`
+      }
+      return handle;
+    }\n`,
+  )
   writeFileSync(join(home, 'params.json'), JSON.stringify({ provider: 'claude-code' }))
   writeFileSync(join(home, 'probe.mjs'), RUNTIME_QUOTA_PROBE)
+  // Guard that the Claude probe never uses direct HTTP fetch.
   writeFileSync(
-    join(home, 'fake-fetch.mjs'),
-    `globalThis.fetch = async (url, init) => { globalThis.__seen = init.headers.authorization; return new Response('{}', { status: ${status} }) }`,
+    join(home, 'ban-fetch.mjs'),
+    `globalThis.fetch = async () => { throw new Error('unexpected direct HTTP fetch'); }`,
   )
-  // The test runner's own binary: Bun preloads the fake before the probe runs.
   const run = spawnSync(
     process.execPath,
-    ['--preload', join(home, 'fake-fetch.mjs'), join(home, 'probe.mjs'), home],
-    { env: { HOME: home, PATH: process.env.PATH }, encoding: 'utf8' },
+    ['--preload', join(home, 'ban-fetch.mjs'), join(home, 'probe.mjs'), home],
+    {
+      env: { HOME: home, PATH: process.env.PATH, NGERTIIN_CLAUDE_SDK_PATH: sdkPath },
+      encoding: 'utf8',
+    },
   )
 
-  return parseQuotaReading(run.stdout)
+  return { reading: parseQuotaReading(run.stdout), stdout: run.stdout }
 }
 
-test('a one-year token the usage API refuses says why instead of an HTTP code', () => {
+test('probes Claude subscription usage through the SDK control API without direct HTTP fetch', () => {
+  const rateLimits = {
+    five_hour: { utilization: 18, resets_at: '2026-12-08T18:00:00Z' },
+    seven_day: { utilization: 44, resets_at: '2026-12-14T00:00:00Z' },
+  }
+  const { reading } = probe(
+    {},
+    {
+      init: { account: { tokenSource: 'keychain', subscriptionType: 'max' } },
+      usage: { subscription_type: 'max', rate_limits_available: true, rate_limits: rateLimits },
+    },
+  )
+
+  expect(reading).toEqual({
+    usage: rateLimits,
+    plan: 'max',
+  })
+})
+
+test('a runtime with no Claude sign-in reports Sign in required', () => {
+  const { reading } = probe(
+    {},
+    {
+      init: { account: { tokenSource: 'none', apiKeySource: 'none' } },
+      usage: { rate_limits_available: false, rate_limits: null },
+    },
+  )
+
+  expect(reading).toEqual({ error: 'Sign in required', asked: true })
+})
+
+test('an API key in Claude settings is signed in, with no usage to read, before spawning SDK', () => {
+  const key = 'sk-ant-api03-not-a-real-key-0123456789'
+
   expect(
     probe(
-      {
-        '.ngertiin-oauth-token.json': {
-          token: 'sk-ant-oat01-fixture',
-          expiresAt: '2999-01-01T00:00:00Z',
-        },
-      },
-      403,
-    ),
+      { 'settings.json': { env: { ANTHROPIC_API_KEY: key } } },
+      { init: { account: { tokenSource: 'none' } } },
+    ).reading,
   ).toEqual({
-    error: 'Usage is unavailable with this sign-in type (a one-year token)',
+    error: 'Subscription usage is unavailable for API-key runtimes',
+  })
+  // Settings without a key fall through to the SDK check.
+  expect(
+    probe(
+      { 'settings.json': { env: {} } },
+      { init: { account: { tokenSource: 'none', apiKeySource: 'none' } } },
+    ).reading,
+  ).toEqual({ error: 'Sign in required', asked: true })
+})
+
+test('an API key reported by the SDK account returns the API-key unavailable reason', () => {
+  const { reading } = probe(
+    {},
+    {
+      init: { account: { tokenSource: 'none', apiKeySource: 'ANTHROPIC_API_KEY' } },
+      usage: { rate_limits_available: false, rate_limits: null },
+    },
+  )
+
+  expect(reading).toEqual({
+    error: 'Subscription usage is unavailable for API-key runtimes',
     asked: true,
   })
 })
 
-test('an ordinary login keeps its plain HTTP reason', () => {
-  expect(
-    probe({ '.credentials.json': { claudeAiOauth: { accessToken: 'fixture-access' } } }, 403),
-  ).toEqual({ error: 'HTTP 403', asked: true })
-})
-
-test('a lapsed one-year token is not used: the ordinary login beside it is', () => {
-  expect(
-    probe(
-      {
-        '.ngertiin-oauth-token.json': {
-          token: 'sk-ant-oat01-fixture',
-          expiresAt: '2020-01-01T00:00:00Z',
-        },
-        '.credentials.json': { claudeAiOauth: { accessToken: 'fixture-access' } },
-      },
-      403,
-    ),
-  ).toEqual({ error: 'HTTP 403', asked: true })
-})
-
-test('a runtime with no sign-in at all reports Sign in required', () => {
-  expect(probe({}, 200)).toEqual({ error: 'Sign in required' })
-})
-
-test('a lapsed one-year token with no login beside it reports Sign in required', () => {
-  expect(
-    probe(
-      {
-        '.ngertiin-oauth-token.json': {
-          token: 'sk-ant-oat01-fixture',
-          expiresAt: '2020-01-01T00:00:00Z',
-        },
-      },
-      200,
-    ),
-  ).toEqual({ error: 'Sign in required' })
-})
-
-test('an API key in Claude settings is signed in, with no usage to read, before any login', () => {
-  const key = 'sk-ant-api03-not-a-real-key-0123456789'
-
-  expect(probe({ 'settings.json': { env: { ANTHROPIC_API_KEY: key } } }, 200)).toEqual({
-    error: 'Subscription usage is unavailable for API-key runtimes',
-  })
-  // It outranks an account sign-in beside it, as it does for the agent.
-  expect(
-    probe(
-      {
-        'settings.json': { env: { ANTHROPIC_API_KEY: key } },
-        '.credentials.json': { claudeAiOauth: { accessToken: 'fixture-access' } },
-      },
-      403,
-    ),
-  ).toEqual({ error: 'Subscription usage is unavailable for API-key runtimes' })
-  // Settings without a key leave the sign-in as it was.
-  expect(probe({ 'settings.json': { env: {} } }, 200)).toEqual({ error: 'Sign in required' })
-})
-
 test('the probe names the Claude account by a hash of its UUID, never the email', () => {
-  const home = mkdtempSync(join(tmpdir(), 'quota-probe-'))
-
-  homes.push(home)
-  mkdirSync(join(home, '.claude'), { recursive: true })
-  writeFileSync(
-    join(home, '.claude', '.credentials.json'),
-    JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-access' } }),
-  )
-  writeFileSync(
-    join(home, '.claude.json'),
-    JSON.stringify({ oauthAccount: { accountUuid: 'acc-1', emailAddress: 'a@example.com' } }),
-  )
-  writeFileSync(join(home, 'params.json'), JSON.stringify({ provider: 'claude-code' }))
-  writeFileSync(join(home, 'probe.mjs'), RUNTIME_QUOTA_PROBE)
-  writeFileSync(
-    join(home, 'fake-fetch.mjs'),
-    `globalThis.fetch = async () => new Response('{}', { status: 200 })`,
-  )
-  const run = spawnSync(
-    process.execPath,
-    ['--preload', join(home, 'fake-fetch.mjs'), join(home, 'probe.mjs'), home],
-    { env: { HOME: home, PATH: process.env.PATH }, encoding: 'utf8' },
+  const { reading, stdout } = probe(
+    {},
+    {
+      init: {
+        account: { tokenSource: 'oauth', subscriptionType: 'pro', email: 'a@example.com' },
+      },
+      usage: { subscription_type: 'pro', rate_limits_available: true, rate_limits: {} },
+    },
+    { oauthAccount: { accountUuid: 'acc-1', emailAddress: 'a@example.com' } },
   )
 
-  expect(run.stdout).not.toContain('a@example.com')
-  expect(parseQuotaReading(run.stdout)).toEqual({
+  expect(stdout).not.toContain('a@example.com')
+  expect(reading).toEqual({
     usage: {},
+    plan: 'pro',
     accountKey: createHash('sha256').update('claude-code:acc-1').digest('hex').slice(0, 16),
   })
 })
 
 test('a reading keeps only a 16-hex account key', () => {
-  expect(parseQuotaReading('__NGERTIIN_QUOTA__{"usage":{},"accountKey":"a@example.com"}\n')).toEqual({
-    usage: {},
-  })
+  expect(parseQuotaReading('__NGERTIIN_QUOTA__{"usage":{},"accountKey":"a@example.com"}\n')).toEqual(
+    {
+      usage: {},
+    },
+  )
 })

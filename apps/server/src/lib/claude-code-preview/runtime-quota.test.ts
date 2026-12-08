@@ -1,11 +1,13 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import {
+  applyStreamedClaudeRateLimit,
   clearRuntimeQuotaCache,
   fetchRuntimeQuota,
   normalizeClaudeUsage,
   normalizeCodexUsage,
 } from './runtime-quota'
+import { deliverOpenAbSessionUpdate } from './openab-acp-updates'
 import {
   parseQuotaReading,
   RUNTIME_QUOTA_SENTINEL,
@@ -395,4 +397,131 @@ test('an agent on your own computer keeps its readings in the history like any o
   // No instant to key it by, so nothing is kept rather than a row per poll.
   await fetchRuntimeQuota('t', onOwnComputer(usage), Date.now, { ...deps, record })
   expect(recorded).toEqual(['local-1@2026-09-15T12:00:00.000Z'])
+})
+
+test('normalizes model_scoped Claude usage windows from SDK get_usage responses', () => {
+  const quota = normalizeClaudeUsage(
+    claude,
+    {
+      five_hour: { utilization: 15, resets_at: '2026-09-15T14:30:00Z' },
+      model_scoped: [
+        { display_name: 'Sonnet', utilization: 62.4, resets_at: '2026-09-20T00:00:00Z' },
+      ],
+    },
+    fetchedAt,
+  )
+
+  expect(quota.available).toBe(true)
+  expect(quota.windows).toEqual([
+    { id: 'five_hour', label: '5-hour', usedPercent: 15, resetsAt: '2026-09-15T14:30:00Z' },
+    {
+      id: 'seven_day_sonnet',
+      label: 'Weekly · Sonnet',
+      usedPercent: 62.4,
+      resetsAt: '2026-09-20T00:00:00Z',
+    },
+  ])
+})
+
+test('streamed Claude rate-limit events update the quota cache in place without probing', async () => {
+  let clock = 10_000
+  const now = () => clock
+  const { deps, calls } = probing({
+    usage: { five_hour: { utilization: 10, resets_at: '2026-09-15T14:00:00Z' } },
+    plan: 'max',
+  })
+
+  await fetchRuntimeQuota('t', claude, now, deps)
+  expect(calls()).toBe(1)
+
+  clock += 60_000
+  applyStreamedClaudeRateLimit(
+    't',
+    claude.id,
+    {
+      rateLimitType: 'five_hour',
+      utilization: 0.725,
+      resetsAt: Math.floor(Date.parse('2026-09-15T15:00:00Z') / 1000),
+    },
+    now,
+    { record: undefined },
+  )
+
+  const updated = await fetchRuntimeQuota('t', claude, now, deps)
+
+  expect(calls()).toBe(1)
+  expect(updated.plan).toBe('max')
+  expect(updated.windows).toEqual([
+    {
+      id: 'five_hour',
+      label: '5-hour',
+      usedPercent: 72.5,
+      resetsAt: '2026-09-15T15:00:00.000Z',
+    },
+  ])
+})
+
+test('stale-while-revalidate serves the last usable quota immediately while refreshing once', async () => {
+  let clock = 1_000
+  const now = () => clock
+  let reading: RuntimeQuotaReading = {
+    usage: { five_hour: { utilization: 20, resets_at: null } },
+  }
+  const { deps, calls } = probing(() => Promise.resolve(reading))
+
+  const first = await fetchRuntimeQuota('t', claude, now, deps)
+
+  expect(first.windows[0]?.usedPercent).toBe(20)
+  expect(calls()).toBe(1)
+
+  // Move past the 10-minute fresh window but inside the 30-minute stale grace window.
+  clock += 601_000
+  reading = { usage: { five_hour: { utilization: 55, resets_at: null } } }
+  const stale = await fetchRuntimeQuota('t', claude, now, deps)
+
+  expect(stale.windows[0]?.usedPercent).toBe(20)
+  expect(calls()).toBe(2)
+
+  // Flush the background revalidation promise; subsequent reads see the refreshed quota.
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const refreshed = await fetchRuntimeQuota('t', claude, now, deps)
+
+  expect(refreshed.windows[0]?.usedPercent).toBe(55)
+  expect(calls()).toBe(2)
+})
+
+test('openab-acp-updates routes ai.ngertiin/rateLimit notifications to session observers', () => {
+  const delivered: unknown[] = []
+
+  deliverOpenAbSessionUpdate({
+    cancelledSessions: new Set(),
+    pending: [],
+    params: {
+      sessionId: 'sess-1',
+      update: {
+        sessionUpdate: 'session_info_update',
+        _meta: {
+          'ai.ngertiin/rateLimit': {
+            rateLimitType: 'seven_day',
+            utilization: 0.42,
+            resetsAt: 1790000000,
+            status: 'allowed',
+          },
+        },
+      },
+    },
+    notify: (_sessionId, update) => delivered.push(update),
+  })
+
+  expect(delivered).toEqual([
+    {
+      kind: 'rate-limit',
+      rateLimit: {
+        rateLimitType: 'seven_day',
+        utilization: 0.42,
+        resetsAt: 1790000000,
+        status: 'allowed',
+      },
+    },
+  ])
 })

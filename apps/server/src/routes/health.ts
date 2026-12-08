@@ -89,20 +89,26 @@ health.get('/ready', async (c) => {
   const userSandboxEnabled = isUserSandboxConfigured()
   const extras: Record<string, unknown> = {}
 
-  if (orgRuntimeUrl) {
-    const ready = await orgRuntimeProbe(orgRuntimeUrl)
-    const orgRuntime = { status: ready ? 'ready' : 'unavailable' } as const
+  // Probes run in parallel and stay bounded so an optional dependency can never
+  // push readiness past the container healthcheck timeout (5s).
+  const [orgReady, sandboxReady] = await Promise.all([
+    orgRuntimeUrl ? orgRuntimeProbe(orgRuntimeUrl) : undefined,
+    userSandboxEnabled
+      ? Promise.race([
+          probeUserSandboxOrchestrator().catch(() => false),
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2_500)),
+        ])
+      : undefined,
+  ])
 
-    extras.orgRuntime = orgRuntime
-    if (!ready && config.orgRuntime.required) {
+  if (sandboxReady !== undefined) {
+    extras.userSandbox = { status: sandboxReady ? 'ready' : 'unavailable' }
+  }
+  if (orgReady !== undefined) {
+    extras.orgRuntime = { status: orgReady ? 'ready' : 'unavailable' }
+    if (!orgReady && config.orgRuntime.required) {
       return c.json({ status: 'org_runtime_unavailable', ...extras }, 503)
     }
-  }
-
-  if (userSandboxEnabled) {
-    const ready = await probeUserSandboxOrchestrator().catch(() => false)
-
-    extras.userSandbox = { status: ready ? 'ready' : 'unavailable' }
   }
 
   return c.json({ status: 'ok', ...extras })

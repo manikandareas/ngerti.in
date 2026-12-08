@@ -287,7 +287,7 @@ services:
   docker-socket-proxy:
     profiles: ['user-sandboxes']
     image: ${NGERTIIN_DOCKER_PROXY_IMAGE:-tecnativa/docker-socket-proxy:0.3.0}
-    read_only: true
+    # Not read_only: the image renders haproxy.cfg next to its template at start.
     cap_drop:
       - ALL
     security_opt:

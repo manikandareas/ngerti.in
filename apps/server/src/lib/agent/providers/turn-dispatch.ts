@@ -148,10 +148,14 @@ export async function prepareProviderTurnDispatch(args: {
 
     return {
       connection,
-      adapterEnv: {
-        NGERTIIN_PROVIDER_CONNECTION_ID: connection.connectionId,
-        NGERTIIN_PROVIDER_SCOPE: connection.scope,
-      },
+      // A local_device connection signs in with the Mac's own credential store, not a VPS slot.
+      adapterEnv:
+        connection.backing === 'local_device'
+          ? { NGERTIIN_PROVIDER_SCOPE: connection.scope }
+          : {
+              NGERTIIN_PROVIDER_CONNECTION_ID: connection.connectionId,
+              NGERTIIN_PROVIDER_SCOPE: connection.scope,
+            },
       release: lease.release,
     }
   } catch (error) {

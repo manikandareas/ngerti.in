@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 
-import { userSandboxRuntimeId } from '@/lib/agent/devices/local-runtime/address'
+import { localRuntimeId, userSandboxRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import { assertCreateProviderAllowed } from '@/routes/agent/routes-providers-helpers'
 
 import {
@@ -209,6 +209,20 @@ describe('Personal BYOK Providers, no-fallback quota enforcement, and org offboa
         accessDeps,
       }),
     ).rejects.toMatchObject({ status: 403, code: 'provider_local_device_required' })
+
+    // On the owner's Mac it uses the Mac's own sign-in: no VPS slot is named.
+    const local = await prepareProviderTurnDispatch({
+      actorId: 'user-a',
+      teamId: TEAM_ID,
+      connectionId: localPersonal.connectionId,
+      runId: 'run-mac',
+      backendBaseUrl: 'http://backend:3000',
+      targetRuntimeId: localRuntimeId({ userId: 'user-a', deviceId: 'mac-1', provider: 'claude-code' }),
+      accessDeps,
+    })
+
+    expect(local.adapterEnv.NGERTIIN_PROVIDER_CONNECTION_ID).toBeUndefined()
+    local.release()
   })
 
   test('stops with explicit quota error when Personal Provider is exhausted and never falls back to Org Provider', async () => {

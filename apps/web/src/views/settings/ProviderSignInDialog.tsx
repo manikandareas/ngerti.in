@@ -2,6 +2,7 @@ import { CheckCircle2, Copy, ExternalLink, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../../api'
+import { parseAtlasError } from '../../api/errors'
 import { Modal } from '../../components/Modal'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
@@ -54,7 +55,7 @@ export function ProviderSignInDialog({
         if (!active) return
         setStatus({
           state: 'failed',
-          error: error instanceof Error ? error.message : t('Could not check sign-in status.'),
+          error: parseAtlasError(error).message || t('Could not check sign-in status.'),
         })
       }
     }
@@ -76,7 +77,7 @@ export function ProviderSignInDialog({
         if (!active) return
         setStatus({
           state: 'failed',
-          error: error instanceof Error ? error.message : t('Could not start provider sign-in.'),
+          error: parseAtlasError(error).message || t('Could not start provider sign-in.'),
         })
       }
     }

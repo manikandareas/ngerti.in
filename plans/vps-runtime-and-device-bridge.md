@@ -136,7 +136,7 @@ Goal: grants, revocation, limits, and isolation apply to every turn.
 - [x] UI Copy Principles applied: Routine laptop label + tooltip; shared-subscription caveat moved to the share control's tooltip; billed-to tooltip on the provider label.
 - [x] Shell credential exposure, decided 2026-12-08: no in-container UID split (the runtime runs as uid 1000 with `cap_drop: ALL` + `no-new-privileges`, and Claude's Read/Edit tools run in-process). Raw API keys never reach a runtime; `runtime-guard.sh` unsets proxy/Anthropic variables in agent shells; a proxy token is only usable while its run holds the lease. Accepted residual risk on the shared Org VPS Runtime: a concurrent turn's shell may read another live turn's proxy token through `/proc` (same invariant: the shared runtime never claims private multi-user isolation). Personal subscriptions are isolated by their per-user sandbox. Claude Code's bubblewrap sandbox was not enabled: it needs `enableWeakerNestedSandbox` in Docker (container `/proc` stays visible) and its network policy would restrict agents.
 
-Implemented 2026-12-08; native run against the proxy and the VPS acceptance pass still pending.
+Implemented 2026-12-08. Local dev check (Mac, Tauri + Full Local Runtime): composer picker, Local Mac Only personal subscription, provider settings tooltips. Native run against the proxy (needs an Anthropic API key) and the VPS acceptance pass still pending.
 
 **Acceptance:** the original P1 and P3 acceptance criteria pass for the API-key and personal-subscription paths (share with B only → C denied; revoke B → B's next turn and Routine fail explicitly; no credential visible from an agent shell; personal quota exhaustion never falls back to an org provider).
 

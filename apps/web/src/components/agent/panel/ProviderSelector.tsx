@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 
 import { api } from '../../../api'
 import { t } from '../../../i18n'
@@ -10,7 +10,6 @@ import {
 import { AppSelect } from '../../ui/select'
 import { Tooltip } from '../../ui/tooltip'
 
-import type { ProviderConnection } from '../../../types/provider-connections'
 import type { RuntimeInstance } from '../../../types/runtime'
 
 // The agent's own sign-in: no connection is bound.
@@ -28,21 +27,12 @@ export function ProviderSelector({
   value: string | undefined
   onChange: (providerConnectionId: string) => void
 }) {
-  const [connections, setConnections] = useState<ProviderConnection[]>([])
-
-  useEffect(() => {
-    if (!teamId || typeof window.api?.atlasListProviderConnections !== 'function') return
-    let active = true
-
-    void api
-      .atlasListProviderConnections(teamId)
-      .then((rows) => active && setConnections(rows))
-      .catch(() => undefined)
-
-    return () => {
-      active = false
-    }
-  }, [teamId])
+  // Shares Settings' cache key, so a connection added or revoked there shows here at once.
+  const { data: connections = [] } = useQuery({
+    queryKey: ['provider-connections', teamId] as const,
+    queryFn: () => api.atlasListProviderConnections(teamId!),
+    enabled: Boolean(teamId) && typeof window.api?.atlasListProviderConnections === 'function',
+  })
 
   const usable = providersForRuntime(connections, runtime)
   const selected = usable.find((connection) => connection.connectionId === value)
@@ -56,12 +46,14 @@ export function ProviderSelector({
         ariaLabel={t('AI provider')}
         value={selected?.connectionId ?? OWN}
         onValueChange={(next) => onChange(next === OWN ? '' : next)}
-        triggerClassName="max-w-[180px] text-[12px]"
+        className="min-w-0 max-w-[180px]"
+        triggerClassName="w-full text-[12px]"
         options={[
           { value: OWN, label: t('Agent sign-in') },
           ...usable.map((connection) => ({
             value: connection.connectionId,
-            label: `${connection.label} · ${providerSourceLabel(connection.scope)}`,
+            label: connection.label,
+            description: providerSourceLabel(connection.scope),
           })),
         ]}
       />

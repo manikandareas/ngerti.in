@@ -17,7 +17,10 @@ export type AgentReachability = 'ready' | 'signIn' | 'offline'
  * it keeps the offline banner rather than a promise the send cannot keep.
  */
 export function pausedBoxLabel(local: RuntimeInstance['local']): string | null {
-  return local?.online === false && local.box?.provider === 'instabox' ? local.deviceLabel : null
+  // A cloud computer (`docker`) is started by a send the same way.
+  const wakes = local?.box?.provider === 'instabox' || local?.box?.provider === 'docker'
+
+  return local?.online === false && wakes ? local.deviceLabel : null
 }
 
 /**

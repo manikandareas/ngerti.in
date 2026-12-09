@@ -703,6 +703,53 @@ describe('agent device routes', () => {
     expect(calls).toEqual([])
   })
 
+  test('with cloud computers on this host a member makes their own, once per team', async () => {
+    const calls: string[] = []
+    const base = fakeBox(calls)
+    const box: BoxDeps = {
+      ...base,
+      selfServe: () => true,
+      create: async (...args) => {
+        const device = await base.create(...args)
+
+        device.box = { provider: 'docker', teamId: args[1], createdBy: args[0], sandboxId: 'c1' }
+
+        return device
+      },
+    }
+    const app = buildApp(box)
+    const create = () =>
+      app.request('/agent/devices/boxes?teamId=team-1', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ label: 'Mine' }),
+      })
+
+    role = 'EDITOR'
+    expect(
+      ((await (await app.request('/agent/devices?teamId=team-1')).json()) as { canCreateBox: boolean })
+        .canCreateBox,
+    ).toBe(true)
+    expect((await create()).status).toBe(201)
+    expect((await create()).status).toBe(409)
+    expect(
+      ((await (await app.request('/agent/devices?teamId=team-1')).json()) as { canCreateBox: boolean })
+        .canCreateBox,
+    ).toBe(false)
+    expect(calls).toEqual(['create team-1 Mine'])
+    // Without them, creating stays an administrator's.
+    role = 'EDITOR'
+    expect(
+      (
+        await buildApp(fakeBox([])).request('/agent/devices/boxes?teamId=team-1', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ label: 'x' }),
+        })
+      ).status,
+    ).toBe(403)
+  })
+
   test('Box pause, resume and delete go through the provider for the caller device', async () => {
     const calls: string[] = []
     const app = buildApp(fakeBox(calls))

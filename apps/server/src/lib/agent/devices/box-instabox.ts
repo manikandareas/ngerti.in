@@ -13,6 +13,12 @@ import { Sandbox } from '@insforge/instabox-sdk'
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
 
+import {
+  destroyDockerBox,
+  dockerBoxState,
+  pauseDockerBox,
+  resumeDockerBox,
+} from './box-docker'
 import { boxConnection } from './box-instabox-account'
 import {
   AGENT_COMMAND,
@@ -23,6 +29,7 @@ import {
   unavailable,
 } from './box-instabox-client'
 import { startBox } from './box-instabox-start'
+import { boxPausedBy as instaboxPausedBy, boxState as instaboxState } from './box-instabox-state'
 import { boxUpdatingSince, clearBoxUpdateStarted } from './box-updating'
 import { noteBoxUsage } from './box-usage-history'
 import { deleteDeviceJoinTokens } from './join-tokens'
@@ -35,7 +42,6 @@ import type { AgentDevice, AgentDeviceBox } from './store'
 
 export { boxBackendUrl, boxesAvailable } from './box-instabox-client'
 export { createBox } from './box-instabox-create'
-export { boxPausedBy, boxState } from './box-instabox-state'
 export type { BoxState } from './box-instabox-state'
 
 /** What the device routes call on the Box provider. */
@@ -49,6 +55,8 @@ export type BoxProvider = {
   heal: (userId: string, deviceId: string) => void
   /** Whether Boxes can be ordered here: a provider and a public URL for the machine to dial. */
   available: () => boolean
+  /** Whether each member may make their own cloud computer (one per team) on this host. */
+  selfServe?: () => boolean
   state: (device: AgentDevice, online: boolean) => Promise<BoxState | 'gone'>
   /** Why instabox paused the machine on its own (`memory_pressure`, …); undefined if a person did. */
   pausedBy: (device: AgentDevice) => Promise<string | undefined>
@@ -88,6 +96,12 @@ export function healBox(userId: string, deviceId: string): void {
 
 export async function pauseBox(userId: string, deviceId: string): Promise<AgentDevice> {
   const device = requireBox(await getAgentDevice(userId, deviceId), deviceId)
+
+  if (device.box.provider === 'docker') {
+    await pauseDockerBox(device)
+
+    return device
+  }
   const sandboxId = requireMachine(device)
 
   try {
@@ -111,6 +125,13 @@ export async function pauseBox(userId: string, deviceId: string): Promise<AgentD
  */
 export async function resumeBox(userId: string, deviceId: string, command = AGENT_COMMAND) {
   const device = requireBox(await getAgentDevice(userId, deviceId), deviceId)
+
+  // A cloud computer's host starts with its container; it updates with the image.
+  if (device.box.provider === 'docker') {
+    await resumeDockerBox(device)
+
+    return device
+  }
   const sandboxId = requireMachine(device)
 
   // Starting the host mid-update would run the old CLI while the new one installs.
@@ -142,6 +163,9 @@ export async function resumeBox(userId: string, deviceId: string, command = AGEN
 /** Runs a command on a Box that is running. A paused machine stays paused: the command fails. */
 export async function runOnBox(userId: string, deviceId: string, command: string): Promise<void> {
   const device = requireBox(await getAgentDevice(userId, deviceId), deviceId)
+
+  if (device.box.provider === 'docker')
+    throw new AppError(409, 'box_unsupported', 'A cloud computer does not run this command')
   const sandboxId = requireMachine(device)
 
   try {
@@ -166,6 +190,8 @@ export async function runOnBox(userId: string, deviceId: string, command: string
  */
 export async function destroyBox(userId: string, deviceId: string): Promise<boolean> {
   const device = requireBox(await getAgentDevice(userId, deviceId), deviceId)
+
+  if (device.box.provider === 'docker') return destroyDockerBox(device)
 
   await deleteDeviceJoinTokens(deviceId)
   try {
@@ -202,4 +228,16 @@ export async function wakeBox(userId: string, deviceId: string): Promise<boolean
   if (!boxUpdatingSince(device)) await resumeBox(userId, deviceId)
 
   return waitForPresence(userId, deviceId, WAKE_TIMEOUT_MS)
+}
+
+/** The machine's state; a cloud computer's from Docker, any other Box's from instabox. */
+export function boxState(device: AgentDevice, online: boolean): Promise<BoxState | 'gone'> {
+  return device.box?.provider === 'docker'
+    ? dockerBoxState(device, online)
+    : instaboxState(device, online)
+}
+
+/** Why instabox paused the machine on its own; a cloud computer is only ever paused by Ngertiin. */
+export async function boxPausedBy(device: AgentDevice): Promise<string | undefined> {
+  return device.box?.provider === 'docker' ? undefined : instaboxPausedBy(device)
 }

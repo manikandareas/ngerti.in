@@ -16,12 +16,12 @@ import {
   boxPausedBy,
   boxState,
   boxesAvailable,
-  createBox,
   destroyBox,
   healBox,
   pauseBox,
   resumeBox,
 } from '@/lib/agent/devices/box-instabox'
+import { createTeamBox, dockerBoxesAvailable } from '@/lib/agent/devices/box-docker'
 import { readBoxMetrics } from '@/lib/agent/devices/box-metrics'
 import { setTeamUse } from '@/lib/agent/devices/device-grants'
 import {
@@ -143,12 +143,13 @@ const defaultDependencies: AgentDeviceRouteDependencies = {
   publicUrl: boxBackendUrl,
   // Always on: a team may bring its own instabox account when the deployment has none.
   box: {
-    create: createBox,
+    create: createTeamBox,
     pause: pauseBox,
     resume: resumeBox,
     destroy: destroyBox,
     heal: healBox,
-    available: boxesAvailable,
+    available: () => dockerBoxesAvailable() || boxesAvailable(),
+    selfServe: dockerBoxesAvailable,
     state: boxState,
     pausedBy: boxPausedBy,
   },

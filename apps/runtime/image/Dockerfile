@@ -10,7 +10,7 @@
 # No default: a baked-in default would publish the operator's registry path in
 # the image config, and every caller already knows which base it is taking from.
 ARG BASE_IMAGE
-# Selects the final stage below: claude-code, codex, grok, antigravity, opencode, hermes or dsh.
+# Selects the final stage below: claude-code, codex, cloud-computer, grok, antigravity, opencode, hermes or dsh.
 ARG RUNTIME_PROVIDER=claude-code
 
 FROM ${BASE_IMAGE:?BASE_IMAGE-build-arg-is-required-see-the-README} AS openab
@@ -111,6 +111,22 @@ ENV PATH="/opt/ngertiin-codex-acp/node_modules/.bin:${PATH}" \
     OPENAB_AGENT_COMMAND="codex-acp" \
     OPENAB_AGENT_AUTH_COMMAND="codex login --device-auth" \
     OPENAB_ADAPTER_VERSION="codex-acp@1.1.4"
+
+# A member's cloud computer: started with NGERTIIN_JOIN_TOKEN it runs the agent host, as a
+# Mac does, which finds each agent CLI on PATH. Codex comes from the stage below it, Claude
+# Code is the pinned, unmodified binary of the claude-code stage, Pi installs from npm, and
+# OpenCode, Grok and Antigravity install on first use (tools/manifest.json).
+FROM codex AS cloud-computer
+ARG PI_VERSION=1.8.0
+COPY --from=claude-code /opt/ngertiin-claude-agent-acp /opt/ngertiin-claude-agent-acp
+RUN ln -s "/opt/ngertiin-claude-agent-acp/node_modules/@anthropic-ai/claude-agent-sdk-linux-$(node -p process.arch)/claude" \
+      /usr/local/bin/claude \
+ && claude --version \
+ && npm install -g --prefix /usr/local --cache /tmp/npm-cache "@earendil-works/pi-coding-agent@${PI_VERSION}" \
+ && rm -rf /tmp/npm-cache \
+ && pi --version \
+ && codex --version
+ENV ENABLE_CLAUDEAI_MCP_SERVERS=false
 
 # Grok Build, Antigravity and OpenCode speak ACP themselves, so they take no adapter:
 # the shim adds the Ngertiin layer in front of the agent. None is in this image (the
@@ -277,9 +293,11 @@ ENV OPENAB_RUNTIME_LABEL="${RUNTIME_LABEL}" \
 COPY openab-config.claude-code.toml openab-config.codex.toml openab-config.grok.toml \
      openab-config.antigravity.toml openab-config.opencode.toml openab-config.hermes.toml \
      openab-config.dsh.toml /tmp/ngertiin-config/
-RUN install -d -m 755 /etc/openab \
- && install -m 644 "/tmp/ngertiin-config/openab-config.${RUNTIME_PROVIDER}.toml" \
-      /etc/openab/config.toml \
+# A cloud computer without a join token starts as the Codex runtime it is built on.
+RUN config="/tmp/ngertiin-config/openab-config.${RUNTIME_PROVIDER}.toml" \
+ && if [ "${RUNTIME_PROVIDER}" = cloud-computer ]; then config=/tmp/ngertiin-config/openab-config.codex.toml; fi \
+ && install -d -m 755 /etc/openab \
+ && install -m 644 "$config" /etc/openab/config.toml \
  && rm -rf /tmp/ngertiin-config
 
 # `node` cannot create a directory at the root, and a self-hosted container has

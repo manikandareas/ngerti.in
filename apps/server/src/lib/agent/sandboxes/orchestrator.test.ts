@@ -117,6 +117,9 @@ function createFakeDockerAndStore(initialNow = new Date('2026-12-07T12:00:00Z'))
 
       return { id }
     },
+    createCloudComputer: async () => Promise.reject(new Error('not used by sandboxes')),
+    listContainers: async () => [],
+    ensureNetwork: async () => {},
     async startContainer(idOrName) {
       const found =
         containers.get(idOrName) ??

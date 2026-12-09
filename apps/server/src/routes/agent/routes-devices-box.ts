@@ -46,6 +46,9 @@ export function nextBoxLabel(labels: string[]): string {
   return `Computer ${String(Math.max(0, ...taken) + 1)}`
 }
 
+const ownCloudComputer = (device: AgentDevice, userId: string, teamId: string | undefined) =>
+  device.box?.provider === 'docker' && device.box.teamId === teamId && device.box.createdBy === userId
+
 export function createAgentDeviceBoxRoutes(deps: AgentDeviceRouteDependencies) {
   const routes = new Hono<{ Variables: AuthVariables }>()
   const viewOrGone = async (device: AgentDevice, online?: boolean) => {
@@ -71,9 +74,14 @@ export function createAgentDeviceBoxRoutes(deps: AgentDeviceRouteDependencies) {
     const role = teamId ? await deps.access.role(userId, teamId) : null
     const demand = c.req.query('metrics') === 'true'
 
+    const selfServe = deps.box?.selfServe?.() ?? false
+
     return c.json({
       boxAvailable: deps.box?.available() ?? false,
-      canCreateBox: role === 'ADMINISTRATOR',
+      // With cloud computers on this host every member may make their own, once per team.
+      canCreateBox:
+        role === 'ADMINISTRATOR' ||
+        (selfServe && role !== null && !devices.some((d) => ownCloudComputer(d, userId, teamId))),
       devices: (
         await Promise.all(
           devices.map(async (device) => {
@@ -119,12 +127,21 @@ export function createAgentDeviceBoxRoutes(deps: AgentDeviceRouteDependencies) {
 
     if (!teamId)
       throw new AppError(400, 'team_required', 'A computer from Ngertiin is made in a team')
-    if ((await deps.access.role(c.get('userId'), teamId)) !== 'ADMINISTRATOR')
+    const role = await deps.access.role(c.get('userId'), teamId)
+    // A member's own cloud computer on this host; an instabox account stays the admins'.
+    const selfServe = (box.selfServe?.() ?? false) && !c.req.valid('json').instaboxAccountId
+
+    if (role !== 'ADMINISTRATOR' && !(selfServe && role !== null))
       throw new AppError(
         403,
         'forbidden',
         'Only team administrators can create a computer from Ngertiin',
       )
+    if (
+      selfServe &&
+      (await deps.listDevices(c.get('userId'))).some((d) => ownCloudComputer(d, c.get('userId'), teamId))
+    )
+      throw new AppError(409, 'cloud_computer_exists', 'You already have a cloud computer in this team')
     // Stored with the Box itself, so a Box is never made without the access asked for.
     const shared = requested && memberAccess(await deps.teamMembers(teamId), requested)
     const device = await box.create(

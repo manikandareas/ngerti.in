@@ -3,7 +3,8 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$root"
-image=${1:?Usage: build-runtime-image.sh image-tag}
+image=${1:?Usage: build-runtime-image.sh image-tag [codex|cloud-computer]}
+provider=${2:-codex}
 test "$(uname -s)" = Linux || { echo "Build the runtime image on a native Linux runner." >&2; exit 1; }
 case "$(uname -m)" in
   x86_64) platform=linux-x64 ;;
@@ -28,7 +29,7 @@ mkdir "$work/agent"
 cp "$release/ngertiin-agent-$platform.tar.gz" "$work/agent/agent.tar.gz"
 (cd "$work/agent" && sha256sum agent.tar.gz > agent.tar.gz.sha256)
 docker build --build-context agent="$work/agent" \
-  --build-arg BASE_IMAGE="$base" --build-arg RUNTIME_PROVIDER=codex \
+  --build-arg BASE_IMAGE="$base" --build-arg RUNTIME_PROVIDER="$provider" \
   --build-arg NGERTIIN_AGENT_VERSION="$version" \
   --build-arg RUNTIME_LABEL=Codex \
   --build-arg 'RUNTIME_LOGIN_COMMAND=node /opt/ngertiin-runtime/codex-login.mjs --install' \

@@ -6,7 +6,8 @@ import type { BoxState } from './device-types.ts'
 export type BoxAccess = { everyone: boolean; userIds: string[] }
 
 export type BoxStatus = {
-  provider: 'instabox'
+  /** `docker`: a member's cloud computer on the deployment's own host. */
+  provider: 'instabox' | 'docker'
   /** Only for those who manage the Box. */
   access?: BoxAccess
   /** Set once the machine exists. */

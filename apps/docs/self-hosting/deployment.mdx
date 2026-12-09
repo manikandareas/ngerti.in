@@ -51,6 +51,8 @@ Ngertiin self-hosts as one Docker Compose stack in `deploy/production/`: the con
 
 Members may also connect their own computer (Settings → Computers). Admins can turn this off with *Allow members to connect personal computers*. A personal computer is never shared with other members.
 
+**Cloud computers.** Set `NGERTIIN_CLOUD_COMPUTER_IMAGE` to the `cloud-computer` image digest (it needs the `user-sandboxes` profile). Each member can then add one cloud computer in Settings → Computers: a container on this server that works like their Mac, where they sign their own agents in. It keeps its sign-ins and files on its own volume, starts when a message or Routine needs it (a few minutes before a scheduled Routine), and stops after 15 idle minutes. It uses the sandbox CPU and memory limits; `NGERTIIN_CLOUD_COMPUTER_MAX_RUNNING` (default 8) caps how many run at once, and a start is refused while the server is low on memory. Inside the container, the app and files hostnames resolve to this server, so the public URLs work without hairpin NAT. If your firewall blocks containers from reaching the host's ports 80/443, set `NGERTIIN_CLOUD_COMPUTER_NETWORK=ngertiin-prod_sandbox-net` and `NGERTIIN_CLOUD_COMPUTER_API_URL=http://backend:3000` instead (file downloads by agents then still need the files host reachable).
+
 ## What runs where
 
 | Service | Purpose |

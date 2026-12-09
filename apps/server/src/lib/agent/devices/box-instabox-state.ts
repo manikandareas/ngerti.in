@@ -88,6 +88,8 @@ export async function noteBoxEviction(
   getDevice: (userId: string, deviceId: string) => Promise<AgentDevice | null>,
 ): Promise<void> {
   const device = await getDevice(userId, deviceId).catch(() => null)
+
+  if (device?.box?.provider === 'docker') return // not on instabox
   const sandboxId = device?.box?.sandboxId
   const trigger = device && (await boxPausedBy(device))
 

@@ -170,5 +170,17 @@ export function platformConfig() {
         max: 365,
       }),
     },
+    cloudComputer: {
+      // Image of a member's cloud computer: the runtime image with every agent CLI. Set
+      // together with NGERTIIN_DOCKER_PROXY_URL, it makes Boxes containers on this host.
+      // Its CPU, memory and PID limits are the user sandbox's.
+      image: optional('NGERTIIN_CLOUD_COMPUTER_IMAGE')?.trim() || undefined,
+      // Bridge network the containers join; created when missing.
+      network: optional('NGERTIIN_CLOUD_COMPUTER_NETWORK')?.trim() || 'ngertiin-cloud-computers',
+      // Where a cloud computer dials Ngertiin; unset is the public URL, whose host (and the
+      // files host) resolve to this Docker host inside the container, avoiding the hairpin.
+      apiUrl: optional('NGERTIIN_CLOUD_COMPUTER_API_URL')?.trim().replace(/\/$/u, '') || undefined,
+      maxRunning: boundedInt('NGERTIIN_CLOUD_COMPUTER_MAX_RUNNING', 8, { min: 1, max: 1000 }),
+    },
   }
 }

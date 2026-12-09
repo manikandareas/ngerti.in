@@ -333,7 +333,8 @@ export async function transferTeamComputers(
   await auditEach(
     teamId,
     by,
-    { 'box.teamId': teamId, 'box.createdBy': fromId, 'box.provider': { $ne: 'k8s' } },
+    // A member's cloud computer holds their own sign-ins, so it never passes to anyone.
+    { 'box.teamId': teamId, 'box.createdBy': fromId, 'box.provider': { $nin: ['k8s', 'docker'] } },
     { $set: { 'box.createdBy': toId, updatedAt: new Date() } },
     ({ everyone, userIds, managerIds }) => ({ everyone, userIds, managerIds }),
     undefined,

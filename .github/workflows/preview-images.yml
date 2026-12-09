@@ -21,26 +21,26 @@ jobs:
       packages: write
     strategy:
       matrix:
-        component: [backend, web, runtime-codex]
+        component: [backend, web, runtime-codex, cloud-computer]
       fail-fast: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        if: matrix.component == 'runtime-codex'
+        if: matrix.component == 'runtime-codex' || matrix.component == 'cloud-computer'
         with:
           node-version: 24.18.0
       - uses: oven-sh/setup-bun@v2
-        if: matrix.component == 'runtime-codex'
+        if: matrix.component == 'runtime-codex' || matrix.component == 'cloud-computer'
         with:
           bun-version-file: .bun-version
       - uses: pnpm/action-setup@v4
-        if: matrix.component == 'runtime-codex'
+        if: matrix.component == 'runtime-codex' || matrix.component == 'cloud-computer'
         with:
           package_json_file: apps/web/package.json
-      - if: matrix.component == 'runtime-codex'
+      - if: matrix.component == 'runtime-codex' || matrix.component == 'cloud-computer'
         run: pnpm install --frozen-lockfile
         working-directory: apps/web
-      - if: matrix.component == 'runtime-codex'
+      - if: matrix.component == 'runtime-codex' || matrix.component == 'cloud-computer'
         run: rustup toolchain install 1.94.0 --profile minimal
       - name: Build image
         env:
@@ -52,6 +52,7 @@ jobs:
             backend) docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -f apps/server/Dockerfile -t "$image" . ;;
             web) docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -f deploy/compose/Web.Dockerfile -t "$image" . ;;
             runtime-codex) RUSTUP_TOOLCHAIN=1.94.0 sh scripts/build-runtime-image.sh "$image" ;;
+            cloud-computer) RUSTUP_TOOLCHAIN=1.94.0 sh scripts/build-runtime-image.sh "$image" cloud-computer ;;
           esac
           echo "IMAGE=$image" >> "$GITHUB_ENV"
       - name: Push image and record immutable digest

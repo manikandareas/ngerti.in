@@ -1,3 +1,4 @@
+import { assertDockerCapacity } from './box-docker'
 import { healBox } from './box-instabox'
 import { assertCanResume } from './box-instabox-limit'
 import { parseLocalRuntimeId } from './local-runtime/address'
@@ -18,8 +19,10 @@ export async function wakeOfflineBox(runtimeId: string | undefined): Promise<boo
   const box = (await getAgentDevice(ref.userId, ref.deviceId))?.box
 
   if (!box?.sandboxId) return false
+  // A cloud computer is bounded by this host's capacity instead.
+  if (box.provider === 'docker') await assertDockerCapacity(undefined, ref.deviceId)
   // Only the deployment's account has a vCPU limit; a team's own account bills it.
-  if (!box.accountId) await assertCanResume(box.teamId, box.sandboxId)
+  else if (!box.accountId) await assertCanResume(box.teamId, box.sandboxId)
   healBox(ref.userId, ref.deviceId)
 
   return true

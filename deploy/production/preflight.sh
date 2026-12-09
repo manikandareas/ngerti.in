@@ -241,6 +241,18 @@ if [ "${NGERTIIN_USER_SANDBOX_ENABLED:-0}" = "1" ] || [ "${USER_SANDBOX_PROFILE:
   esac
 fi
 
+# Cloud computers need the Docker socket proxy and a pinned image.
+if [ -n "${NGERTIIN_CLOUD_COMPUTER_IMAGE:-}" ]; then
+  require_digest_image NGERTIIN_CLOUD_COMPUTER_IMAGE
+  [ "$user_sandbox_enabled" = "1" ] && [ -n "${NGERTIIN_DOCKER_PROXY_URL:-}" ] \
+    || fail "NGERTIIN_CLOUD_COMPUTER_IMAGE needs the user-sandboxes profile and NGERTIIN_DOCKER_PROXY_URL"
+  case "${NGERTIIN_CLOUD_COMPUTER_NETWORK:-}" in
+    data | *_data | host | sandbox-control | *_sandbox-control)
+      fail "NGERTIIN_CLOUD_COMPUTER_NETWORK must never target data, host, or sandbox-control networks"
+      ;;
+  esac
+fi
+
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   if ! docker compose --env-file "$ENV_FILE" "${COMPOSE_ARGS[@]}" config -q >/dev/null 2>&1; then
     fail "docker compose config failed for ${COMPOSE_ARGS[*]}"

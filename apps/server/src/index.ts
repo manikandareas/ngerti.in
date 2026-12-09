@@ -11,6 +11,7 @@ import { config } from '@/config'
 import { app, websocket } from '@/index-app'
 import { startBotImportCleanup } from '@/lib/agent/bot-import/cleanup'
 import { wakeOnRuntime } from '@/lib/agent/channel-missed-posts'
+import { startDockerBoxSweep } from '@/lib/agent/devices/box-docker-sweep'
 import { startFreeBoxSweep } from '@/lib/agent/devices/box-free-sweep'
 import { conversationAutoArchive } from '@/lib/agent/conversation-auto-archive'
 import { assertRegistryInvariants } from '@/lib/agent/memory-slots'
@@ -133,6 +134,7 @@ initRuntimeMetricsSampler()
 startAgentRunStallSweeper()
 startBotImportCleanup()
 startFreeBoxSweep()
+startDockerBoxSweep()
 const stopUserSandboxSweep = startUserSandboxSweep()
 const stopOrgRuntimeBinding = startOrgRuntimeBinding()
 const stopRuntimeHandoffAdoption = startRuntimeHandoffAdoption()

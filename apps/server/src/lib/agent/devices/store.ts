@@ -14,8 +14,9 @@ export { isActiveTeamMember } from './team-membership'
  * which the team reaches through that runtime, so it is never listed as one of the team's Boxes.
  */
 export type AgentDeviceBox = {
-  provider: 'instabox' | 'k8s'
-  /** Set once the machine is ordered; a row without one is still being created. */
+  /** `docker`: a member's cloud computer, a container on this deployment's own host (box-docker). */
+  provider: 'instabox' | 'k8s' | 'docker'
+  /** Set once the machine is ordered; a row without one is still being created. For `docker`, the container name. */
   sandboxId?: string
   /** The vCPUs it was ordered with; they count against the team's limit until the machine is listed. */
   vcpus?: number

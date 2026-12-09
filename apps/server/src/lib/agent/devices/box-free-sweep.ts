@@ -36,6 +36,20 @@ export type FreeSweepDeps = {
   noteUsage: (teamId: string) => void
 }
 
+/** When data last moved on the Box's tunnel; undefined while its host is not connected. */
+export const boxUsedAt = async (userId: string, deviceId: string) =>
+  (await runtimePresenceStore().get(userId, deviceId))?.usedAt
+
+/** Whether one of the Box's agents is mid-turn: a tool can run long without output. */
+export async function boxBusy(teamId: string, userId: string, deviceId: string): Promise<boolean> {
+  const status = (await runtimePresenceStore().get(userId, deviceId))?.status
+
+  for (const id of status ? hostAgents({ userId, deviceId }, status) : [])
+    if (await boxAgentBusy(teamId, id, userId)) return true
+
+  return false
+}
+
 const defaultDeps: FreeSweepDeps = {
   running: async () =>
     (await Sandbox.list(connection(QUICK_TIMEOUT_MS))).flatMap(({ state, metadata }) =>
@@ -57,15 +71,8 @@ const defaultDeps: FreeSweepDeps = {
     return new Set(found.map((team) => team._id.toHexString()))
   },
   monthVcpuHours,
-  usedAt: async (userId, deviceId) => (await runtimePresenceStore().get(userId, deviceId))?.usedAt,
-  busy: async (teamId, userId, deviceId) => {
-    const status = (await runtimePresenceStore().get(userId, deviceId))?.status
-
-    for (const id of status ? hostAgents({ userId, deviceId }, status) : [])
-      if (await boxAgentBusy(teamId, id, userId)) return true
-
-    return false
-  },
+  usedAt: boxUsedAt,
+  busy: boxBusy,
   pause: pauseBox,
   noteUsage: noteBoxUsage,
 }

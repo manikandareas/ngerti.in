@@ -71,7 +71,12 @@ export async function boxAgentBusy(teamId: string, runtimeId: string, actorId: s
 }
 
 const defaultDeps: BoxUpdateDeps = {
-  isBox: async ({ userId, deviceId }) => Boolean((await getAgentDevice(userId, deviceId))?.box),
+  // A cloud computer updates with its image, not in place.
+  isBox: async ({ userId, deviceId }) => {
+    const box = (await getAgentDevice(userId, deviceId))?.box
+
+    return Boolean(box) && box?.provider !== 'docker'
+  },
   canManage: async (actorId, teamId, { userId, deviceId }) => {
     const device = await requireDeviceAccess(actorId, teamId, deviceId, 'manage')
 

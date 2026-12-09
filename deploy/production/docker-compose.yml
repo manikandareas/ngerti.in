@@ -12,7 +12,9 @@
 #   org-runtime:    always-on Org VPS Runtime for shared org workloads (shared
 #                   execution, not private multi-user OS isolation)
 #   user-sandboxes: per-user sandbox containers via a scoped Docker socket proxy
-#                   on an internal network no runtime or sandbox can reach
+#                   on an internal network no runtime or sandbox can reach; with
+#                   NGERTIIN_CLOUD_COMPUTER_IMAGE set, also each member's cloud
+#                   computer (created by the backend on its own bridge network)
 name: ngertiin-prod
 
 x-logging: &default-logging
@@ -151,6 +153,10 @@ services:
       NGERTIIN_USER_SANDBOX_DISK_MB: ${NGERTIIN_USER_SANDBOX_DISK_MB:-10240}
       NGERTIIN_USER_SANDBOX_IDLE_PAUSE_SECONDS: ${NGERTIIN_USER_SANDBOX_IDLE_PAUSE_SECONDS:-1800}
       NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS: ${NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS:-7}
+      NGERTIIN_CLOUD_COMPUTER_IMAGE: ${NGERTIIN_CLOUD_COMPUTER_IMAGE:-}
+      NGERTIIN_CLOUD_COMPUTER_NETWORK: ${NGERTIIN_CLOUD_COMPUTER_NETWORK:-ngertiin-cloud-computers}
+      NGERTIIN_CLOUD_COMPUTER_API_URL: ${NGERTIIN_CLOUD_COMPUTER_API_URL:-}
+      NGERTIIN_CLOUD_COMPUTER_MAX_RUNNING: ${NGERTIIN_CLOUD_COMPUTER_MAX_RUNNING:-8}
       ATLAS_REDIS_ENABLED: 'true'
       ATLAS_REDIS_HOST: redis
       ATLAS_REDIS_PORT: '6379'

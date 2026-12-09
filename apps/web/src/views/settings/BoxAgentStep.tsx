@@ -7,7 +7,7 @@ import { t } from '../../i18n'
 import { AGENT_PROVIDER } from '../../types/runtime'
 
 import { Choice } from './AddAgentChoice'
-import { NEW_BOX_DESCRIPTION } from './boxCreatePresentation'
+import { CLOUD_COMPUTER_DESCRIPTION, NEW_BOX_DESCRIPTION } from './boxCreatePresentation'
 import { boxSetupProblem } from './boxPresentation'
 import { NEW_BOX_FORM, NewBoxFields } from './NewBoxFields'
 import { StepActions } from './StepActions'
@@ -28,11 +28,14 @@ export function BoxAgentForm({
   onCreated,
   accounts,
   deployment,
+  cloudComputer = false,
 }: {
   teamId: string
   /** The team's own instabox accounts, and whether Ngertiin's own can make Boxes here. */
   accounts: InstaboxAccount[]
   deployment: boolean
+  /** A cloud computer on the organization's server: one per member, nothing to size or share. */
+  cloudComputer?: boolean
   footer: HTMLElement | null
   /** Hands the dialog whether it may close now: not while creating, nor on an Escape meant for the plans. */
   onCloseGuard: (canClose: (() => boolean) | null) => void
@@ -51,6 +54,7 @@ export function BoxAgentForm({
     onCreated: onCreated ?? setDeviceId,
     accounts,
     deployment,
+    defaultName: cloudComputer ? t('Cloud computer') : undefined,
   })
   const { creating, canClose } = newBox
 
@@ -65,7 +69,10 @@ export function BoxAgentForm({
 
   return (
     <div className="space-y-4">
-      {box.phase === 'idle' && (
+      {box.phase === 'idle' && cloudComputer && (
+        <p className="text-[12.5px] leading-5 text-secondary">{CLOUD_COMPUTER_DESCRIPTION}</p>
+      )}
+      {box.phase === 'idle' && !cloudComputer && (
         <>
           {/* Its vCPU line is about the plan; a team's instabox account bills the computer itself. */}
           {!newBox.account.accountId && (
@@ -104,7 +111,12 @@ export function BoxAgentForm({
         <button type="button" onClick={onBack} disabled={creating} className={button}>
           {t('Back')}
         </button>
-        {box.phase === 'idle' && (
+        {box.phase === 'idle' && cloudComputer && (
+          <Button size="sm" disabled={creating} onClick={() => void newBox.create()}>
+            {creating ? t('Creating…') : t('Create computer')}
+          </Button>
+        )}
+        {box.phase === 'idle' && !cloudComputer && (
           <Button size="sm" type="submit" form={NEW_BOX_FORM} disabled={creating}>
             {creating ? t('Creating…') : t('Create computer')}
           </Button>

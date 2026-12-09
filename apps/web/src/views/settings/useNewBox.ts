@@ -41,6 +41,7 @@ export function useNewBox({
   onCreated,
   accounts = [],
   deployment = true,
+  defaultName,
 }: {
   teamId: string
   usage: BoxUsage | null
@@ -48,6 +49,8 @@ export function useNewBox({
   accounts?: InstaboxAccount[]
   /** Whether Ngertiin's own account can make Boxes here. */
   deployment?: boolean
+  /** The name it gets when left empty, instead of the next "Computer N". */
+  defaultName?: string
   /** The names already taken, to suggest the next "Box N". */
   labels: string[]
   /** Also after the paywall, when the plan bought there lets the Box be made. */
@@ -62,7 +65,7 @@ export function useNewBox({
   const vcpus = boxCreateSize(choices, picked, quota?.left ?? null)
   const access = useBoxAccessChoice()
   const [creating, setCreating] = useState(false)
-  const placeholder = nextBoxName(labels)
+  const placeholder = defaultName ?? nextBoxName(labels)
   const plansOpen = useBoxPlansOpen()
 
   const create = async (): Promise<NewBoxResult> => {

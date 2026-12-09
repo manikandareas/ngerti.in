@@ -19,6 +19,22 @@ for (const [key, value] of Object.entries(browser))
 
 const providers = [
   {
+    connectionId: '44444444-4444-4444-8444-444444444444',
+    teamId: 'team-1',
+    ownerId: 'admin-1',
+    scope: 'org' as const,
+    provider: 'anthropic-api' as const,
+    billingMode: 'api_key' as const,
+    backing: 'control_plane_proxy' as const,
+    label: 'Org Anthropic',
+    status: 'ready' as const,
+    hasSecret: true,
+    canManage: true,
+    access: { everyone: false, userIds: ['user-a'], managerIds: [] },
+    createdAt: '2026-12-07T00:00:00Z',
+    updatedAt: '2026-12-07T00:00:00Z',
+  },
+  {
     connectionId: '11111111-1111-4111-8111-111111111111',
     teamId: 'team-1',
     ownerId: 'admin-1',
@@ -68,40 +84,18 @@ const providers = [
   },
 ]
 
-const sandboxView = {
-  enabled: true,
-  sandbox: {
-    sandboxId: 'sbx-1',
-    teamId: 'team-1',
-    userId: 'admin-1',
-    containerName: 'ngertiin-sandbox-0123456789abcdef',
-    status: 'paused' as const,
-    quotas: { cpus: 1.5, memoryMb: 2048, pidsLimit: 256, diskMb: 10240 },
-    lastActiveAt: '2026-12-07T00:00:00Z',
-    pausedAt: '2026-12-07T00:30:00Z',
-    createdAt: '2026-12-07T00:00:00Z',
-    updatedAt: '2026-12-07T00:30:00Z',
-  },
-}
-
 ;(dom as unknown as { api: Record<string, unknown> }).api = {
   atlasListProviderConnections: async () => providers,
   atlasCreateProviderConnection: async () => providers[0],
   atlasUpdateProviderConnection: async () => providers[0],
   atlasUpdateProviderConnectionAccess: async () => providers[0],
   atlasDeleteProviderConnection: async () => {},
-  atlasGetUserSandbox: async () => sandboxView,
-  atlasWakeUserSandbox: async () => ({
-    ...sandboxView,
-    sandbox: { ...sandboxView.sandbox, status: 'running' as const },
-  }),
-  atlasPauseUserSandbox: async () => sandboxView,
 }
 
 const { ProvidersSection } = await import('./ProvidersSection')
 const { createRoot } = await import('react-dom/client')
 
-test('AI Providers page separates Team / Org Providers and My Personal Providers with source & billing badges', async () => {
+test('AI Providers lists only the org API keys: no subscriptions, personal providers or sandbox', async () => {
   const container = dom.document.createElement('div')
 
   dom.document.body.append(container)
@@ -127,25 +121,16 @@ test('AI Providers page separates Team / Org Providers and My Personal Providers
     const text = container.textContent ?? ''
 
     assert.match(text, /AI Providers/)
-    assert.match(text, /Team \/ Org Providers/)
-    assert.match(text, /My Personal Providers/)
-    assert.match(text, /Team Codex/)
-    assert.match(text, /Codex · Org Shared \(Subscription\)/)
+    assert.match(text, /API keys/)
+    assert.match(text, /Org Anthropic/)
+    assert.match(text, /Anthropic · Org Shared \(API Key\)/)
     assert.match(text, /Shared with 1 member/)
-    assert.match(text, /Plan: Team Pro/)
-    assert.match(text, /Active turns: 1\/4/)
-    assert.match(text, /Reconnect/)
     assert.match(text, /Share with…/)
-    assert.match(text, /My OpenAI/)
-    assert.match(text, /OpenAI · Personal \(API Key\)/)
-    assert.match(text, /Encrypted Proxy/)
-    assert.match(text, /Mac Zero-Trust Codex/)
-    assert.match(text, /Local Mac Only/)
-    assert.match(text, /Managed on your Mac/)
-    assert.match(text, /My VPS Sandbox/)
-    assert.match(text, /Paused · auto-wakes on demand/)
-    assert.match(text, /Wake sandbox/)
-    assert.match(text, /Only you/)
+    assert.doesNotMatch(text, /Team Codex/)
+    assert.doesNotMatch(text, /My OpenAI/)
+    assert.doesNotMatch(text, /Mac Zero-Trust Codex/)
+    assert.doesNotMatch(text, /Personal Providers/)
+    assert.doesNotMatch(text, /Sandbox/)
   } finally {
     await act(() => root.unmount())
     client.clear()

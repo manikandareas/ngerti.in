@@ -34,6 +34,7 @@ const TITLE: Record<Step, string> = {
   local: t('This computer'),
   box: t('Rent a computer from Ngertiin'),
 }
+const CLOUD_TITLE = t('Cloud computer')
 
 /** The one place to add a computer (and so its runtimes), from the Runtimes page or the composer's agent picker. */
 export function AddAgentDialog({
@@ -57,9 +58,10 @@ export function AddAgentDialog({
     Boolean(workspaceDesktopBridge()?.localRuntime) && host.data?.phase !== 'unavailable'
   const devices = useAgentDevices(() => 0, teamId, { teamId }).list
   const deploymentBoxes = devices?.boxAvailable === true
+  const cloudComputer = devices?.cloudComputers === true
   const instaboxAccounts = useInstaboxAccounts(teamId)
-  // Only administrators create one, on the deployment's or the team's own instabox account;
-  // everyone else adds their own computer.
+  // Administrators create one on the deployment's or the team's own instabox account; with
+  // cloud computers each member makes their own, once. Everyone may add their own computer.
   const boxAvailable =
     devices?.canCreateBox === true && (deploymentBoxes || instaboxAccounts.length > 0)
   const [signingIn, setSigningIn] = useState<RuntimeInstance | null>(null)
@@ -77,7 +79,9 @@ export function AddAgentDialog({
   const closeGuard = useRef<(() => boolean) | null>(null)
   const [footer, setFooter] = useState<HTMLDivElement | null>(null)
   const autoHeight = useAutoHeight<HTMLDivElement>()
-  const { ref: titleRef, text: title } = useTextSwap<HTMLSpanElement>(TITLE[step])
+  const { ref: titleRef, text: title } = useTextSwap<HTMLSpanElement>(
+    step === 'box' && cloudComputer ? CLOUD_TITLE : TITLE[step],
+  )
   const added = (runtimeId: string) => {
     window.dispatchEvent(new Event(RUNTIME_INSTANCES_CHANGED))
     onAdded?.(runtimeId)
@@ -129,6 +133,7 @@ export function AddAgentDialog({
                   {step === 'choose' && (
                     <AddAgentChoices
                       boxAvailable={boxAvailable}
+                      cloudComputer={cloudComputer}
                       footer={footer}
                       onCloud={() => go('box')}
                       onLocal={localAvailable ? () => go('local') : undefined}
@@ -160,6 +165,7 @@ export function AddAgentDialog({
                       teamId={teamId}
                       accounts={instaboxAccounts}
                       deployment={deploymentBoxes}
+                      cloudComputer={cloudComputer}
                       footer={footer}
                       onCloseGuard={(guard) => {
                         closeGuard.current = guard

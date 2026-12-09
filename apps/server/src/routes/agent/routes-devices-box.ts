@@ -78,10 +78,12 @@ export function createAgentDeviceBoxRoutes(deps: AgentDeviceRouteDependencies) {
 
     return c.json({
       boxAvailable: deps.box?.available() ?? false,
-      // With cloud computers on this host every member may make their own, once per team.
-      canCreateBox:
-        role === 'ADMINISTRATOR' ||
-        (selfServe && role !== null && !devices.some((d) => ownCloudComputer(d, userId, teamId))),
+      /** New ones are cloud computers on this host rather than instabox machines. */
+      cloudComputers: selfServe,
+      // With cloud computers on this host every member, administrators too, makes their own, once per team.
+      canCreateBox: selfServe
+        ? role !== null && !devices.some((d) => ownCloudComputer(d, userId, teamId))
+        : role === 'ADMINISTRATOR',
       devices: (
         await Promise.all(
           devices.map(async (device) => {

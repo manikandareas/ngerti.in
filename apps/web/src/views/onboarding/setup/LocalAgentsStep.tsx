@@ -8,7 +8,7 @@ import { useLocalRuntimeState } from '../../../hooks/useLocalRuntimeState'
 import { t } from '../../../i18n'
 import { isMac } from '../../../lib/platform'
 import { usesWorkspaceClient } from '../../../workspace-client'
-import { RENTED_COMPUTER_DESCRIPTION } from '../../settings/boxCreatePresentation'
+import { CLOUD_COMPUTER_DESCRIPTION, RENTED_COMPUTER_DESCRIPTION } from '../../settings/boxCreatePresentation'
 import { ClaudeSignInCode } from '../../settings/ClaudeSignInCode'
 import { InstallButton } from '../../settings/LocalAgentCard'
 import { RegisteredLocalRuntimes } from '../../settings/RegisteredLocalRuntimes'
@@ -276,9 +276,11 @@ function LocalAgentControllerCards({
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[13.5px] font-medium text-main">
-              {t('Rent a computer from Ngertiin')}
+              {devices.cloudComputers ? t('Cloud computer') : t('Rent a computer from Ngertiin')}
             </span>
-            <span className="block text-[12px] text-tertiary">{RENTED_COMPUTER_DESCRIPTION}</span>
+            <span className="block text-[12px] text-tertiary">
+              {devices.cloudComputers ? CLOUD_COMPUTER_DESCRIPTION : RENTED_COMPUTER_DESCRIPTION}
+            </span>
           </span>
         </button>
       )}

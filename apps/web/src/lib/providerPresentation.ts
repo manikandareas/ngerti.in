@@ -180,16 +180,19 @@ export function computerCategoryLabel(input: {
   return t('Other computers')
 }
 
-/** Connections a new chat on `runtime` can run on; mirrors the server's harness check. */
+/**
+ * API keys a new chat on `runtime` can run on; mirrors the server's harness check. A
+ * subscription is never picked here: choosing the agent on a computer uses its own sign-in.
+ */
 export function providersForRuntime(connections: ProviderConnection[],
   runtime: Pick<RuntimeInstance, 'kind' | 'provider'>,
 ) {
   return connections.filter(
     (connection) =>
       connection.status !== 'revoked' &&
+      connection.billingMode === 'api_key' &&
       (connection.backing !== 'local_device' || runtime.kind === 'local') &&
-      (connection.billingMode === 'subscription'
-        ? connection.provider === runtime.provider
-        : connection.provider === 'anthropic-api' && runtime.provider === 'claude-code'),
+      connection.provider === 'anthropic-api' &&
+      runtime.provider === 'claude-code',
   )
 }

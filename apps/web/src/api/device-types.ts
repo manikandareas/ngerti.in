@@ -237,8 +237,10 @@ export type AgentDeviceList = {
   devices: AgentDevice[]
   /** False or missing when this backend cannot create Boxes. */
   boxAvailable?: boolean
-  /** Whether the viewer may create a Box in the team asked about: only its administrators. */
+  /** Whether the viewer may create a Box in the team asked about: its administrators, or each member once with cloud computers. */
   canCreateBox?: boolean
+  /** New ones are cloud computers on the organization's own server. */
+  cloudComputers?: boolean
 }
 
 export type BoxSize = { vcpus: number; memMiB: number }

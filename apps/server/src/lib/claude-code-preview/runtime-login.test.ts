@@ -336,6 +336,21 @@ test('a page OpenCode watches itself takes no answer; one that ends on loopback 
   expect(doc.attemptId).toBe(docs[0]!.attemptId)
 })
 
+test("Antigravity's Google sign-in takes the code Google's callback page shows", async () => {
+  const { acceptsAnswer } = await import('./runtime-login-step')
+  await claimRuntimeLogin('team', 'runtime', 'admin')
+  const code = '4/0Abco6Ukwxrb_y5EiL0YO5gi2rh6vBt6jxYPSOEmr-AbC'
+
+  docs[0]!.state = 'awaiting_authorization'
+  docs[0]!.authorizationUrl =
+    'https://accounts.google.com/o/oauth2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=s'
+  expect(acceptsAnswer(docs[0]!, code)).toBe(true)
+  expect(acceptsAnswer(docs[0]!, '4/has space')).toBe(false)
+  // A Claude sign-in still takes only its own `code#state`.
+  docs[0]!.authorizationUrl = 'https://claude.ai/oauth/authorize?state=s'
+  expect(acceptsAnswer(docs[0]!, code)).toBe(false)
+})
+
 test('a sealed answer opens only for the attempt it was sealed for', async () => {
   const { openAnswer, sealAnswer } = await import('./runtime-login-store')
   const sealed = sealAnswer('attempt-1', 'AKIA-secret')

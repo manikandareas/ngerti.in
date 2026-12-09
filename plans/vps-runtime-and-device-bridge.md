@@ -1,6 +1,6 @@
 # VPS Runtime, Provider Sharing, and Desktop Device Bridge Plan
 
-Status: **Revised 2026-12-08 — self-hosted org first.** P0, P1.1, P2 and P3.1 foundations are implemented and deployed for testing. S1–S4 are implemented (VPS acceptance pending). Forward work is tracked as phases **S1–S4** below.
+Status: **Revised 2026-12-09 — everything is a Computer.** S1 and S4 stand. The VPS acceptance pass on 2026-12-09 showed that the S2/S3 subscription path (`ProviderConnection` → per-user sandbox / org slot → per-connection credential home) cannot work as built (see *VPS acceptance audit*). A spike the same day ran the unchanged Ngertiin agent host (the one a Mac and a Box run) in a container on the VPS: it joined as the member's computer, detected all agents, signed Claude Code in through the normal computer sign-in, ran a turn, and kept the sign-in across a container restart. Forward work is now **C1–C4**, which replace S2/S3's subscription routing with a **cloud computer per member**.
 
 ## Objective
 
@@ -8,26 +8,29 @@ Make Ngertiin easy to **self-host for an organization**: one operator deploys th
 
 1. **Always-on VPS execution:** Proactive work, Routine, Goals, and Bots run 24/7 on the org's VPS, independent of member laptops.
 2. **Zero-install member onboarding:** An invited member signs in and can chat immediately.
-3. **Clear provider ownership:** `ProviderConnection` access is separate from `Computer` access. Org API keys (via proxy) are the primary shared path; personal subscriptions run in each member's own sandbox; an org-shared subscription remains an explicit admin option.
-4. **Optional personal computers:** Members may still connect their own Mac (Device Bridge or Full Local Runtime), privately, when the admin allows it.
+3. **Provider sign-ins live on a computer:** a member signs an agent in on their own computer — a Mac, or a **cloud computer** the org's VPS runs for them — exactly as on a Mac today. The org's shared runtime carries the org's own sign-ins. Org API keys through the proxy remain an optional path, not the primary one.
+4. **Personal computers, local or cloud:** Members may connect their own Mac (Device Bridge or Full Local Runtime) and/or get a cloud computer on the org's VPS that keeps Routine, Bots and Goals running while the Mac sleeps.
 5. **One codebase for self-hosted and SaaS:** Differences live in provisioning, onboarding, and policy — not in core agent/turn/provider logic.
 
 ---
 
 ## Decisions
 
-### Locked (2026-12-07, revised 2026-12-08)
+### Locked (2026-12-07, revised 2026-12-08 and 2026-12-09)
 
 | Area | Decision |
 | :--- | :--- |
 | **Primary target (Q6, new)** | **Self-hosted org first** (adoption, community, feedback). SaaS stays in this repo and follows later. |
 | **Instance mode (Q7, new)** | `NGERTIIN_INSTANCE_MODE=single_org \| multi_tenant` (default `multi_tenant` so existing deployments are unchanged). The mode only affects provisioning, onboarding, and policy. Core agent/turn/provider/grant logic must not branch on it. SaaS-only modules (billing, tenant quotas, abuse handling) activate only in `multi_tenant`. |
-| **VPS runtime isolation (Q1)** | Unchanged: shared **Org VPS Runtime** for org workloads (never claimed as private multi-user isolation) + **per-user sandbox containers** for personal providers and private workspaces. |
-| **Org provider priority (Q1 — revised, supersedes "Subscription-first")** | 1) **Org API key via Scoped LLM Credential Proxy** — primary shared path (clear billing, ToS-safe). 2) **Personal subscription in the member's own sandbox** — primary path for private coding (fits per-seat Business/Team plans). 3) **Org-shared subscription slot** — kept as an explicit admin option (e.g. an org-owned bot account), delivered after 1 and 2. |
+| **VPS runtime isolation (Q1 — revised 2026-12-09)** | Shared **Org VPS Runtime** for org workloads (never claimed as private multi-user isolation) + **one cloud computer per (org, member)**: a container running the same agent host as a Mac, joined as that member's computer. Its volume holds the member's sign-ins and workspace. |
+| **Provider priority (Q1 — revised 2026-12-09, supersedes the 2026-12-08 order)** | 1) **Member's own subscription on their own computer** (cloud or Mac), signed in through the provider's own flow on the unmodified CLI. 2) **Org runtime signed in by an admin** for org-owned work. 3) **Org API key via the proxy** — optional, for orgs that prefer API billing; it runs only on Pi, for every provider (C4). The **org-shared subscription slot (S3) is dropped**: Anthropic does not permit routing requests through one person's subscription on behalf of others (see Q12). |
+| **Subscription credentials (Q11, new 2026-12-09)** | The backend never collects, stores or proxies a subscription's OAuth tokens. Sign-in completes through the provider's flow inside the computer's CLI; the backend may relay the one-time code the user pastes, never keep it. Rejected alternative: backend-held subscription tokens behind the LLM proxy (Anthropic: "developers may not collect, store, or intermediate Claude.ai credentials or session tokens"). |
+| **Provider terms (Q12, new 2026-12-09)** | Anthropic (code.claude.com/docs/en/legal-and-compliance, read 2026-12-09): an end user may sign the unmodified Claude Code binary in with their own subscription "including where a platform hosts Claude Code"; third parties may not "route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users"; running Claude Code in hosted sandboxes requires the Commercial Terms. Consequences: one member's subscription is used only by that member's turns; the Claude Code binary is never patched (adapter patches only); org-shared Claude subscriptions are not offered. Other providers' terms must be read before offering anything beyond "own account on own computer". |
 | **Who pays for shared bots/tasks (Q8, new)** | **The provider bound to the bot pays**, never the person talking to it. Personal provider → its owner. Org provider → the org, with usage attributed per `(teamId, actorId, connectionId)` and enforced by connection limits. Never switch a bot's provider per speaker (breaks native session/memory and the no-silent-switch invariant). Existing behavior already resolves credentials from the bot's top-level selection (`apps/server/src/lib/agent/db/credential-source.ts`). |
 | **Personal computers in `single_org` (Q9, new)** | Allowed by default; admin policy toggle *Allow members to connect personal computers*. Device Bridge stays strictly private to its owner. |
 | **Desktop app role (Q2)** | Unchanged: thin client by default + optional Device Bridge + opt-in Full Local Runtime. No bundled MongoDB/Redis/RustFS. |
-| **Provider storage (Q3)** | Unchanged: unified `ProviderConnection`; subscription credentials live in isolated slot homes (org slot or user sandbox volume); API keys stay encrypted in the control plane and reach runtimes only as short-lived per-run proxy tokens. |
+| **Provider storage (Q3 — revised 2026-12-09)** | Subscription credentials live where the agent host keeps them on the computer (`users/<userId>/<agent>-home` on the cloud computer's volume, or the Mac). `ProviderConnection` remains only for API-key connections; they stay encrypted in the control plane and reach runtimes only as short-lived per-run proxy tokens. |
+| **Settings placement (Q13, new 2026-12-09)** | Admin settings show only org-owned things (org runtime sign-ins, org API keys, policies). A member's own sign-ins are managed on their computer (Settings → Computers → that computer), as for a Mac; no "Personal providers" section and no sandbox card in admin settings. |
 | **Refactor scope (Q4)** | Unchanged (see Deferred). |
 | **Offline local device (Q5)** | Unchanged: Routine/Goals default to VPS; explicitly targeted offline laptops fail fast with `runtime_offline`. |
 | **UI copy (Q10, new)** | See *UI Copy Principles*. No explanatory banners/badges for secondary facts; use tooltips only when the fact matters. |
@@ -62,7 +65,7 @@ flowchart LR
   subgraph VPS["Self-hosted stack (single_org)"]
     CP["Control Plane<br/>Auth · Grants · Schedules · LLM Proxy"]
     OrgRT["Org VPS Runtime (shared)<br/>auto-bound to the org"]
-    UserRT["Per-user sandbox<br/>personal subscription + private workspace"]
+    CloudPC["Cloud computer per member<br/>same agent host as a Mac · own sign-ins + workspace"]
   end
 
   Web --> CP
@@ -71,8 +74,9 @@ flowchart LR
   Desktop -.->|opt-in| FullLocal
   DevBridge -->|reverse tunnel| CP
   FullLocal -->|reverse tunnel| CP
-  CP -->|turn + connectionId + per-run proxy token| OrgRT
-  CP -->|turn + connectionId| UserRT
+  CloudPC -->|reverse tunnel, like a Box| CP
+  CP -->|turn + optional per-run proxy token| OrgRT
+  CP -->|start on demand · pause when idle| CloudPC
   OrgRT -.->|local_cua / local_browser| CP
 ```
 
@@ -105,6 +109,23 @@ Legend: `[x]` done and wired · `[~]` building blocks exist, not wired end-to-en
 
 ### Deployment verification log (manik, demo.ngerti.in)
 Fixed during deployment testing: runtime image missing `provider-slot.mjs`; `terminal` streams reaching legacy exec-only clients (capability regression); `docker-socket-proxy` crash-looping under `read_only`; `/health/ready` exceeding the 5 s healthcheck when an optional probe hung; providers/sandbox routes missing from the `/_workspace` allowlist (404).
+Fixed 2026-12-09: Claude/Codex adapters crashed on a duplicate inlined import (empty model lists); Antigravity's Google code (`4/0A…`) refused by the login step; Antigravity's string-id permission requests dropped by OpenAB (turn stuck); `codex-login.mjs` missing `provider-slot.mjs` beside it (every VPS sign-in failed).
+
+### VPS acceptance audit (2026-12-09)
+End-to-end review against this plan after the fixes above. The S2/S3 subscription path fails for structural reasons, not one bug:
+
+- **K1 One provider per runtime image.** Only `runtime-codex` is built; OpenAB runs one agent command and one login command per process, yet sandboxes and slots use that image for every provider and the catalog lists codex/claude-code/opencode/pi sandboxes. Every sign-in opened Codex's. Pi has no image stage.
+- **K2 Org API key cannot run on the VPS.** The proxy supports only the Claude Code harness (`turn-dispatch.ts` `PROXY_HARNESSES`), the auto-bound org runtime is Codex, and API-key connections never route to a sandbox; the web picker shows the Anthropic key only for a Claude Code runtime.
+- **K3 Sign-in and turns use different credential homes.** The login relay sends only an attempt id, so `codex-login.mjs` writes `/home/node/.codex` (read-only root in a sandbox); personal turns send `NGERTIIN_PROVIDER_CONNECTION_ID`, so Claude looks in `providers/<id>/home`; Codex ignores the variable and reads `$HOME/.codex`.
+- **K4 The idle sweep can stop a sandbox mid-turn or mid-sign-in.** `isBusy` is always false and activity is touched only at admission (`IDLE_PAUSE_SECONDS=300` on manik).
+- **T1** `markProviderSlotRateLimited` has no caller, and a persisted `rate_limited` status never returns to `ready` after `resetsAt` (`slot-concurrency.ts`).
+- **T2** Streamed (SSE) proxy responses record 0 tokens, so connection token limits never bind for Claude Code.
+- **T3** A new runtime image never reaches an existing sandbox container (reused as is).
+- **T4** A Bot/Task bound to a personal connection fails for every member but its owner (`provider_access_denied`), contrary to Q8.
+- Medium: an admin may use org connections not granted to them; `assertSignupAllowed` accepts an invitation to any org; `custom-openai` `baseUrl` blocks only metadata hosts (internal hosts reachable with the key attached); proxy leases are per process; a runtime registration left by `single-owner-runtime` is never removed.
+- UX: every member sees four "My VPS Sandbox" runtimes; connections needing sign-in appear in the picker; sign-in failures surface only as "Sign-in did not complete".
+
+C1–C4 below retire K1, K3, K4, T1, T3 and the S3 caveats by removing that path. K2, T2 and the medium items stay relevant to the optional API-key path (C4).
 
 ---
 
@@ -125,6 +146,8 @@ Implemented 2026-12-08 (`apps/server/src/lib/instance/`); end-to-end acceptance 
 **Acceptance:** a clean VPS reaches "member B chats from Web" within 10 minutes without API calls; an uninvited sign-up is refused.
 
 ### S2 — Provider dispatch wiring (Org API key + Personal subscription)
+**Superseded 2026-12-09 for subscriptions** by C1–C3: personal subscriptions move to the member's cloud computer, and the sandbox routing below is removed in C3. The API-key half (proxy, per-run token, `prepareProviderTurnDispatch` for API-key connections) continues as C4.
+
 Goal: grants, revocation, limits, and isolation apply to every turn.
 
 - [x] **Verify first (2026-12-08):** no process-per-slot service needed. The connection rides each ACP session's `_meta` env: the Claude SDK spawns Claude Code per session with that env, and `acp-shim` restarts its adapter when the session home changes. Exception: OpenAB spawns `codex-acp` once per runtime, so per-session meta only reaches Codex shells, not Codex's own auth.
@@ -141,6 +164,8 @@ Implemented 2026-12-08. Local dev check (Mac, Tauri + Full Local Runtime): compo
 **Acceptance:** the original P1 and P3 acceptance criteria pass for the API-key and personal-subscription paths (share with B only → C denied; revoke B → B's next turn and Routine fail explicitly; no credential visible from an agent shell; personal quota exhaustion never falls back to an org provider).
 
 ### S3 — Org-shared subscription slots
+**Dropped 2026-12-09** (Q12): sharing one subscription across members is not permitted for Claude and unverified for other providers. Its containers, routing and UI are removed in C3. Org-owned work runs on the org runtime with the org's own sign-in.
+
 - [x] **One container per org subscription slot**, reusing the P3 sandbox orchestrator under the key `slot-<connectionId>` (runtime id `sandbox_<teamId>_slot-<connectionId>_<provider>`). Dispatch refuses any other target with `provider_slot_isolation_required`, including the shared `org-runtime`. Any member granted the connection may use its container; a member granted a slot can still read that slot's login (inherent to sharing an account; stated in the share tooltip).
 - [x] Reuse S2 dispatch: chat, queued sends and Routine/Bot turns route an org subscription to its container. Sign-in relay targets the same container; because the container holds one connection, turns omit `NGERTIIN_PROVIDER_CONNECTION_ID` and use the container's own credential home, where sign-in writes. Revoking the connection removes the container; its volume follows the sandbox retention policy.
 - [x] Per-slot concurrency guard, `rate_limited` with `resetsAt`, no fallback (S2 `acquireProviderSlotTurn`).
@@ -158,6 +183,44 @@ Implemented 2026-12-08; VPS acceptance pending.
 Implemented 2026-12-08; clean-VPS and two-host acceptance pending.
 
 **Acceptance:** `./init-env.sh && ./preflight.sh && docker compose up -d` (no `--profile`) yields a healthy control plane + runtimes with zero providers until an admin adds one; `./healthcheck.sh` and `/health/ready` cover all of them.
+
+### C1 — Cloud computer image and Docker Box backend
+Goal: a member gets a cloud computer on the org's VPS that behaves exactly like a Box: the same agent host, joined through a device join token, woken by work and paused when idle.
+
+- [ ] **Image `cloud-computer`:** the runtime image plus every agent CLI the host looks for (`claude`, `codex`, `opencode`, `pi`, `grok`, `agy`), built and pinned in CI next to the other images. Spike: `runtime-codex` + `npm i -g @anthropic-ai/claude-code @earendil-works/pi-coding-agent` was enough; the host found all six agents.
+- [ ] **Docker backend for Box:** Box today is instabox-only (`box-instabox-*.ts`). Add a backend that creates, starts, stops and removes one container per `(teamId, userId)` through the existing scoped Docker socket proxy (`sandboxes/docker-client.ts` hardening: non-root, `cap_drop: ALL`, `no-new-privileges`, CPU/memory/PID limits), with one named volume at `/home/node`. The container gets a fresh join token (`issueDeviceJoinToken`) and `NGERTIIN_API_URL`; once joined, the saved device credential wins (spike: a restart reconnected without a token and kept Claude signed in).
+- [ ] **Reach the control plane:** a container on the VPS cannot reach the deployment's own public URL (hairpin). The backend passes a URL the container can reach (spike: the reverse proxy's network), configured once in `init-env.sh`/preflight.
+- [ ] **Wake and idle reuse Box:** `wakeOfflineBox` already wakes a Box on a send, queued turn, thread or runtime call; `box-free-sweep.ts` already treats a Box as busy while its tunnel moves data or an agent is mid-turn. Make both backend-agnostic instead of writing new lifecycle code. Add Openbot's pre-wake: start the computer shortly before a Routine targeting it is due.
+- [ ] **Image upgrades:** a container whose image differs from the configured one is recreated on its next start (volume kept), so upgrades need no manual `docker rm`.
+- [ ] **Capacity guard:** cap concurrently running cloud computers per instance and hold new turns while host memory is low (Openbot pattern), with an explicit, actionable error.
+
+**Acceptance:** member B creates a cloud computer from Settings → Computers, signs Claude Code in on it, chats; with every Mac offline, B's Routine on it runs at its scheduled time (computer woken beforehand); after 15 idle minutes the container stops and the next message wakes it with B still signed in; member C cannot see or use B's computer.
+
+### C2 — Settings and composer
+- [ ] **Computers → Add computer** offers "Cloud computer" (when the instance has the Docker backend) beside pairing a Mac. One per member per org.
+- [ ] A member signs agents in and out on their computer's page, as for a Mac. No "Personal providers" in admin settings; no "My VPS Sandbox" card; no provider picker for subscriptions in the composer (choosing the agent on a computer is the choice).
+- [ ] Admin → AI Providers keeps org API keys (C4) and the org runtime's sign-ins only.
+- [ ] Copy follows the UI Copy Principles: "Cloud computer", never sandbox/container/box/slot.
+
+### C3 — Remove the subscription `ProviderConnection` path
+- [ ] Remove subscription routing: `providerSandboxKey`/`providerConnectionRuntimeId`, sandbox targets in `conversation-chat-route.ts`, the `vps_user_sandbox`/`vps_org_slot` backings, per-connection homes (`NGERTIIN_PROVIDER_CONNECTION_ID` in `session-home.mjs`, `acp-shim.mjs`, `codex-login.mjs`, `provider-slot.mjs` slot homes), the provider login relay for subscriptions, slot concurrency/rate-limit code, the sandbox catalog entries and routes, and the sandbox UI.
+- [ ] Migrate: existing subscription connections are archived; conversations bound to them unbind and keep their computer pin. Deprecated sandbox containers and volumes are removed after the retention window.
+- [ ] Keep `ProviderConnection` for API keys only.
+
+### C4 — Optional org API key path (after C1–C3)
+Decided 2026-12-09: **API-key connections run only on Pi**, for every provider. Subscriptions run the vendor CLI on the member's own computer; API keys run Pi on the org runtime. No other harness takes an API-key connection.
+
+Why Pi: one harness covers every API-key provider (Anthropic, OpenAI, Gemini, OpenRouter, OpenAI-compatible endpoints, Muse), and its configuration is per session. Pi 1.8.0 `models.json` takes per-provider `baseUrl`, `api` (`anthropic-messages`, `openai-completions`, `openai-responses`) and `apiKey` with `"$NAME"` environment interpolation, and a `baseUrl` on a built-in provider also applies to its built-in models. `pi-session.mjs` already gives each session home its own agent directory (`PI_CODING_AGENT_DIR` with `auth.json`, `models.json`, `mcp.json`), so the proxy route reaches Pi per session, which Codex and OpenCode (spawn-time auth) cannot do. Product tools keep arriving through the session's `mcp.json`.
+
+- [ ] Run the org runtime on the multi-agent cloud-computer image (C1), so it hosts Pi (K2).
+- [ ] For an API-key turn on Pi, write the session's `models.json` with the connection's provider pointed at `NGERTIIN_LLM_PROXY_URL` and `apiKey: "$NGERTIIN_LLM_PROXY_TOKEN"`; the token stays in the adapter's environment, never on disk, and `runtime-guard.sh` keeps it out of agent shells. Admission (`prepareProviderTurnDispatch`) accepts an API-key connection only for Pi and refuses every other harness with `provider_harness_unsupported`.
+- [ ] Remove the Claude Code proxy wiring (`PROXY_HARNESSES['anthropic-api']`, `llmProxyAdapterEnv`'s `ANTHROPIC_BASE_URL`/`ANTHROPIC_AUTH_TOKEN` mapping in `session-home.mjs`/`provider-slot.mjs`, and the web picker's Claude Code rule in `providersForRuntime`).
+- [ ] Proxy: verify each API shape Pi sends end to end (Anthropic messages; OpenAI responses and chat completions; OpenAI-compatible base URLs), and count streamed usage from the SSE stream (T2), so connection limits and per-actor attribution hold.
+- [ ] Restrict `custom-openai` targets to public addresses; move proxy leases to Redis before multiple backend replicas.
+
+Accepted trade-off: Pi is deliberately minimal (read, bash, edit, write; no Claude Code subagents or plan mode). Claude Code, Codex and the other vendor CLIs run only with a member's own subscription on their own computer.
+
+**Acceptance:** an admin adds an Anthropic key and an OpenAI key; member B (granted) runs a Pi turn on each through the org runtime, the usage view shows non-zero tokens per actor, and C (not granted) is refused; picking the key with a Claude Code or Codex agent is refused with `provider_harness_unsupported`; revoking B fails B's next turn with `provider_access_revoked`; `env` in B's agent shell shows no key or proxy token.
 
 ### Later — SaaS (`multi_tenant`)
 Keep BYO computers as the default; managed per-user sandboxes become a paid add-on with tenant quotas and abuse handling. No shared runtime across orgs.
@@ -187,8 +250,12 @@ Keep BYO computers as the default; managed per-user sandboxes become a paid add-
 
 ## Delivery Order
 
-1. **S1** `single_org` instance mode.
-2. **S2** dispatch wiring for Org API key + Personal subscription (starts with the ACP per-session credential verification).
-3. **S3** org-shared subscription slots.
-4. **S4** consolidation and operator docs.
-5. **Later** SaaS `multi_tenant` add-ons.
+1. **S1** `single_org` instance mode — done.
+2. **S4** consolidation and operator docs — done.
+3. **C1** cloud computer image and Docker Box backend.
+4. **C2** settings and composer.
+5. **C3** remove the subscription `ProviderConnection` path (S2 subscriptions, S3).
+6. **C4** optional org API key path.
+7. **Later** SaaS `multi_tenant` add-ons.
+
+Each phase closes only after its acceptance runs on the VPS (sign in → turn → idle → wake), not on unit tests alone: the S2/S3 path passed its unit tests and failed its first real sign-in.

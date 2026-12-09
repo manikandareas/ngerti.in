@@ -134,6 +134,8 @@ export function parseLoginStep(frame: Record<string, unknown>): RuntimeLoginStep
  */
 export const AUTHORIZATION_CODE =
   /^(?:[\w.~-]{1,2048}#[\w.~-]{1,512}|http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}\/\?[\w.~%&=/+:-]{1,4096})$/u
+/** The code Google's hosted callback page shows (`4/0A…`), as Antigravity's CLI now asks for. */
+export const GOOGLE_AUTHORIZATION_CODE = /^4\/[\w-]{10,2048}$/u
 /** In place of the account sign-in: an API key for the runtime's CLI, or removing it. */
 export const API_KEY_ANSWER = /^(?:sk-[\w-]{20,400}|sign-out)$/u
 const LOOPBACK_ADDRESS = /^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}\/\S*$/u
@@ -142,7 +144,12 @@ const LOOPBACK_ADDRESS = /^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}\/\S*$/u
 export function acceptsAnswer(doc: RuntimeLoginDoc, answer: string): boolean {
   const { step } = doc
 
-  if (!step) return AUTHORIZATION_CODE.test(answer) || API_KEY_ANSWER.test(answer)
+  if (!step)
+    return (
+      AUTHORIZATION_CODE.test(answer) ||
+      API_KEY_ANSWER.test(answer) ||
+      (isGoogleAuthorizeUrl(doc.authorizationUrl) && GOOGLE_AUTHORIZATION_CODE.test(answer))
+    )
   if (step.kind === 'choose') return step.options.some((option) => option.value === answer)
   if (step.kind === 'browser' && step.paste === 'address') return LOOPBACK_ADDRESS.test(answer)
 

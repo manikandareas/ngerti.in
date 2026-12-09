@@ -97,8 +97,10 @@ export function BoxSection({
 
   // Everything ever registered stays listed; only its status follows presence.
   const owned = list?.devices ?? []
-  // Members cannot create a Box: say who can, where the button would be.
-  const admin = useAdminName(teamId, !canCreate && Boolean(list?.boxAvailable))
+  // Members cannot create a Box: say who can, where the button would be. With cloud
+  // computers on this deployment the server lets each member make their own.
+  const canCreateHere = canCreate || list?.canCreateBox === true
+  const admin = useAdminName(teamId, !canCreateHere && Boolean(list?.boxAvailable))
 
   return (
     <section aria-label={t('Computers')} className="min-w-0">
@@ -106,7 +108,7 @@ export function BoxSection({
         title={t('Computers')}
         right={
           list?.boxAvailable &&
-          !canCreate && (
+          !canCreateHere && (
             <span className="text-[11.5px] text-tertiary">
               {admin
                 ? t('Ask {name} to rent a computer from Ngertiin.', { name: admin })

@@ -6,7 +6,7 @@
 #
 # Control-plane host (docker-compose.yml): leave `org-runtime` out of
 # COMPOSE_PROFILES, set NGERTIIN_ORG_RUNTIME_ENABLED=0 and NGERTIIN_ORG_RUNTIME_URL=https://$NGERTIIN_RUNTIME_HOST
-# with the same NGERTIIN_ORG_RUNTIME_AUTH_KEY. Per-user sandboxes stay on the
+# with the same NGERTIIN_ORG_RUNTIME_AUTH_KEY. Cloud computers stay on the
 # control-plane host: the Docker API is never exposed between hosts.
 name: ngertiin-runtime
 
@@ -33,12 +33,10 @@ services:
       OPENAB_ACP_AUTH_KEY: ${NGERTIIN_ORG_RUNTIME_AUTH_KEY:?copy NGERTIIN_ORG_RUNTIME_AUTH_KEY from the control-plane .env}
       NGERTIIN_RUNTIME_PROFILE: org-runtime
       NGERTIIN_BACKEND_URL: https://${NGERTIIN_APP_HOST:?set NGERTIIN_APP_HOST to the control-plane hostname}
-      NGERTIIN_PROVIDERS_DIR: /var/lib/ngertiin/providers
       NGERTIIN_RUNTIME_WORKSPACE: /workspace
       PLAYWRIGHT_BROWSERS_PATH: /home/node/.cache/ms-playwright
     networks: [edge]
     volumes:
-      - org-runtime-providers:/var/lib/ngertiin/providers
       - org-runtime-workspaces:/workspace
     healthcheck:
       test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1:8080/']
@@ -73,7 +71,6 @@ networks:
   edge:
 
 volumes:
-  org-runtime-providers:
   org-runtime-workspaces:
   caddy-data:
   caddy-config:

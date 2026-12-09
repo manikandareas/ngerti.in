@@ -22,7 +22,6 @@ import { hermesProfile } from './hermes-session.mjs'
 import { ngertiinBridgeMcpServers } from './mcp-bridge-config.mjs'
 import { openCodeRefusal } from './opencode-session.mjs'
 import { piAgentDir, piTurnError, writePiMcpServers } from './pi-session.mjs'
-import { providerSlotAdapterEnv } from './provider-slot.mjs'
 import { ngertiinApplyRuntimeDefaults, ngertiinSyncRuntimeSkills } from './runtime-defaults.mjs'
 import { ngertiinSessionHomeEnv } from './session-home.mjs'
 
@@ -149,27 +148,16 @@ export function agentEnv(provider, context, runtimeEnv = process.env) {
       ([key, value]) => SESSION_ENV.has(key) && typeof value === 'string',
     ),
   )
-  const providerConnectionId =
-    typeof context?.env?.NGERTIIN_PROVIDER_CONNECTION_ID === 'string' &&
-    context.env.NGERTIIN_PROVIDER_CONNECTION_ID.trim()
-      ? context.env.NGERTIIN_PROVIDER_CONNECTION_ID.trim()
-      : undefined
   const sessionHome = ngertiinSessionHomeEnv(env, runtimeEnv)
-  const slotEnv = providerConnectionId
-    ? providerSlotAdapterEnv(provider, providerConnectionId, runtimeEnv)
-    : null
-  const credentialHome = slotEnv?.NGERTIIN_PROVIDER_SLOT_HOME ?? runtimeHome
-  if (sessionHome.NGERTIIN_SESSION_HOME && !slotEnv)
+  if (sessionHome.NGERTIIN_SESSION_HOME)
     for (const path of PROVIDERS[provider].shared ?? [])
-      shareFromRuntimeHome(path, sessionHome.NGERTIIN_SESSION_HOME, credentialHome)
-  // The provider's home is pinned to the isolated slot (when bound) or the runtime's
-  // home, after the session home moves HOME.
-  const providerHomeEnv = slotEnv
-    ? {
-        ...PROVIDERS[provider].home(credentialHome, sessionHome.NGERTIIN_SESSION_HOME, runtimeEnv),
-        ...slotEnv,
-      }
-    : PROVIDERS[provider].home(runtimeHome, sessionHome.NGERTIIN_SESSION_HOME, runtimeEnv)
+      shareFromRuntimeHome(path, sessionHome.NGERTIIN_SESSION_HOME, runtimeHome)
+  // The provider's home is pinned to the runtime's home after the session home moves HOME.
+  const providerHomeEnv = PROVIDERS[provider].home(
+    runtimeHome,
+    sessionHome.NGERTIIN_SESSION_HOME,
+    runtimeEnv,
+  )
 
   return {
     ...runtimeEnv,

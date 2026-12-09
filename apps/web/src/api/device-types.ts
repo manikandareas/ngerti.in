@@ -202,7 +202,7 @@ export type AgentDevice = {
   computerId?: string
   /** Structured target reference metadata for this computer. */
   ref?: {
-    kind: 'vps_org' | 'vps_user_sandbox' | 'local_device'
+    kind: 'vps_org' | 'local_device'
     ownerId?: string
     teamId?: string
     deviceId?: string

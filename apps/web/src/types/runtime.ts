@@ -69,7 +69,6 @@ export type LocalRuntimeSummary = {
 
 export type ExecutionTargetKind =
   | 'vps_org'
-  | 'vps_user_sandbox'
   | 'local_device'
   | 'external'
   | 'development'
@@ -82,7 +81,6 @@ export type RuntimeTargetRef = {
   teamId?: string
   deviceId?: string
   provider: string
-  providerConnectionId?: string
   instanceId?: string
 }
 
@@ -94,8 +92,6 @@ export type RuntimeInstance = {
   runtimeId?: string
   /** Stable opaque UUID for the underlying computer when bound to a computer/VPS host. */
   computerId?: string
-  /** Opaque UUID of the backing ProviderConnection when routed through Provider Registry. */
-  providerConnectionId?: string
   /** Structured reference metadata so the UI never parses composite string IDs. */
   ref?: RuntimeTargetRef
   provider: AgentProvider
@@ -108,14 +104,6 @@ export type RuntimeInstance = {
   connection?: 'paired' | 'password'
   /** Set for `local`: one of the signed-in user's own computers. */
   local?: LocalRuntimeSummary
-  /** Set for `vps_user_sandbox`: strictly private to `ownerUserId`. */
-  sandbox?: {
-    sandboxId: string
-    status: 'provisioning' | 'running' | 'paused' | 'stopping' | 'deprovisioned'
-    ownerUserId: string
-    containerName: string
-    lastActiveAt?: string
-  }
   deletion?: { state: 'deleting'; error?: string }
   /** This computer's agent, known locally before the team catalog lists it. */
   starting?: boolean

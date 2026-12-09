@@ -7,7 +7,7 @@ import {
   beginProjectPreparation,
   projectPreparationIsPending,
 } from '@/lib/agent/projects/preparation'
-import { providerConnectionRuntimeId, requireProviderAccess } from '@/lib/agent/providers'
+import { requireProviderAccess } from '@/lib/agent/providers'
 import { startTraceSpan } from '@/lib/agent/tracing'
 import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/agent-chat-runtime'
 import { conversationExecutionState } from '@/lib/claude-code-preview/session-execution-state'
@@ -246,20 +246,10 @@ agent.post('/chat', async (c) => {
   const boundProviderConnectionId =
     body.providerConnectionId?.trim() ||
     (conversationForResume ? await boundProviderConnectionIdOf(conversationForResume) : undefined)
-  let requestedRuntimeId = body.runtimeId
+  const requestedRuntimeId = body.runtimeId
 
   if (boundProviderConnectionId && teamId && !readOnlyResume) {
-    const { connection } = await requireProviderAccess(
-      userId,
-      teamId,
-      boundProviderConnectionId,
-      'use',
-    )
-
-    // A subscription runs only in the sandbox holding its credentials.
-    const subscriptionRuntimeId = providerConnectionRuntimeId(teamId, connection)
-
-    if (!conversationForResume?.runtimeId && subscriptionRuntimeId) requestedRuntimeId = subscriptionRuntimeId
+    await requireProviderAccess(userId, teamId, boundProviderConnectionId, 'use')
   }
   // Someone was asked to sign this agent in: the send waits for them.
   const chatRuntime =

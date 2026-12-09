@@ -12,10 +12,6 @@ import { inputClasses } from './styles'
 
 import type { ProviderConnectionKind } from '../../types/provider-connections'
 
-// Subscriptions are signed in on a computer; the organization adds API keys only.
-const API_KEY_KINDS = PROVIDER_KIND_LIST.filter(
-  (kind) => PROVIDER_KIND_META[kind].defaultBillingMode === 'api_key',
-)
 
 /** Adds an organization API key, served to runs through the proxy. */
 export function AddProviderDialog({
@@ -27,7 +23,7 @@ export function AddProviderDialog({
   onClose: () => void
   onSaved: () => void
 }) {
-  const [provider, setProvider] = useState<ProviderConnectionKind>(API_KEY_KINDS[0])
+  const [provider, setProvider] = useState<ProviderConnectionKind>(PROVIDER_KIND_LIST[0])
   const [label, setLabel] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
@@ -90,7 +86,7 @@ export function AddProviderDialog({
             onChange={(e) => setProvider(e.target.value as ProviderConnectionKind)}
             className={inputClasses}
           >
-            {API_KEY_KINDS.map((kind) => (
+            {PROVIDER_KIND_LIST.map((kind) => (
               <option key={kind} value={kind}>
                 {PROVIDER_KIND_META[kind].label}
               </option>

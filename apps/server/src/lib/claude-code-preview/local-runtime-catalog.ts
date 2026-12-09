@@ -79,7 +79,6 @@ export type LocalRuntimeInstance = {
   id: string
   runtimeId: string
   computerId: string
-  providerConnectionId?: string
   ref: RuntimeTargetRef
   provider: LocalAgentProvider
   label: string

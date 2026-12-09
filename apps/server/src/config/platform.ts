@@ -149,22 +149,17 @@ export function platformConfig() {
       // runtimes and the sign-up policy. Unset picks the oldest live org.
       primaryTeamId: optional('NGERTIIN_PRIMARY_TEAM_ID')?.trim() || undefined,
     },
+    // The Docker host members' cloud computers run on. The env names predate cloud
+    // computers, when the same proxy and limits served per-user sandboxes.
     userSandbox: {
       // Scoped Docker Engine API proxy URL (e.g. `http://docker-socket-proxy:2375`).
-      // Unset leaves per-user VPS sandboxes dormant. Never exposed to runtime containers.
+      // Never exposed to runtime containers.
       dockerProxyUrl:
         optional('NGERTIIN_DOCKER_PROXY_URL')?.trim().replace(/\/$/u, '') || undefined,
-      // Immutable runtime image used to provision each user's isolated VPS sandbox container.
-      image: optional('NGERTIIN_USER_SANDBOX_IMAGE')?.trim() || undefined,
-      // Isolated Docker network for user sandboxes (must never be `data` or `sandbox-control`).
-      network: optional('NGERTIIN_USER_SANDBOX_NETWORK')?.trim() || 'ngertiin-sandbox',
       cpus: boundedFloat('NGERTIIN_USER_SANDBOX_CPUS', 1.5, { min: 0.25, max: 32 }),
       memoryMb: boundedInt('NGERTIIN_USER_SANDBOX_MEMORY_MB', 2048, { min: 256, max: 65536 }),
       pidsLimit: boundedInt('NGERTIIN_USER_SANDBOX_PIDS_LIMIT', 256, { min: 32, max: 4096 }),
-      diskMb: boundedInt('NGERTIIN_USER_SANDBOX_DISK_MB', 10240, { min: 512, max: 524288 }),
-      idlePauseMs:
-        boundedInt('NGERTIIN_USER_SANDBOX_IDLE_PAUSE_SECONDS', 1800, { min: 60, max: 86400 }) *
-        1000,
+      // How long a retired per-user sandbox's volume (which may hold a sign-in) is kept.
       offboardRetentionDays: boundedInt('NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS', 7, {
         min: 0,
         max: 365,

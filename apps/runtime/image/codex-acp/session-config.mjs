@@ -67,10 +67,7 @@ export function ngertiinCodexSessionConfig(config, meta, processEnv = process.en
     skills: { ...config.skills, max_context_tokens: 10_000 },
     shell_environment_policy: {
       inherit: 'none',
-      set: sanitizeShellEnv(
-        { ...baseline, ...env, ...ngertiinSessionHomeEnv(env, processEnv) },
-        processEnv,
-      ),
+      set: sanitizeShellEnv({ ...baseline, ...env, ...ngertiinSessionHomeEnv(env, processEnv) }),
     },
     // Codex's Browser plugin drives only the Codex App's own browser (`iab`), which
     // never exists here, so every call fails with "Browser is not available: iab".

@@ -35,24 +35,6 @@ const providers = [
     updatedAt: '2026-12-07T00:00:00Z',
   },
   {
-    connectionId: '11111111-1111-4111-8111-111111111111',
-    teamId: 'team-1',
-    ownerId: 'admin-1',
-    scope: 'org' as const,
-    provider: 'codex' as const,
-    billingMode: 'subscription' as const,
-    backing: 'vps_org_slot' as const,
-    label: 'Team Codex',
-    status: 'ready' as const,
-    hasSecret: false,
-    canManage: true,
-    access: { everyone: false, userIds: ['user-a'], managerIds: [] },
-    slotRef: { hostId: 'org-vps-1', slotId: '11111111-1111-4111-8111-111111111111', planLabel: 'Team Pro' },
-    runtime: { activeTurns: 1, maxConcurrentTurns: 4 },
-    createdAt: '2026-12-07T00:00:00Z',
-    updatedAt: '2026-12-07T00:00:00Z',
-  },
-  {
     connectionId: '22222222-2222-4222-8222-222222222222',
     teamId: 'team-1',
     ownerId: 'admin-1',
@@ -63,21 +45,6 @@ const providers = [
     label: 'My OpenAI',
     status: 'ready' as const,
     hasSecret: true,
-    canManage: true,
-    createdAt: '2026-12-07T00:00:00Z',
-    updatedAt: '2026-12-07T00:00:00Z',
-  },
-  {
-    connectionId: '33333333-3333-4333-8333-333333333333',
-    teamId: 'team-1',
-    ownerId: 'admin-1',
-    scope: 'personal' as const,
-    provider: 'codex' as const,
-    billingMode: 'subscription' as const,
-    backing: 'local_device' as const,
-    label: 'Mac Zero-Trust Codex',
-    status: 'ready' as const,
-    hasSecret: false,
     canManage: true,
     createdAt: '2026-12-07T00:00:00Z',
     updatedAt: '2026-12-07T00:00:00Z',
@@ -95,7 +62,7 @@ const providers = [
 const { ProvidersSection } = await import('./ProvidersSection')
 const { createRoot } = await import('react-dom/client')
 
-test('AI Providers lists only the org API keys: no subscriptions, personal providers or sandbox', async () => {
+test('AI Providers lists only the org API keys, not personal ones', async () => {
   const container = dom.document.createElement('div')
 
   dom.document.body.append(container)
@@ -126,9 +93,7 @@ test('AI Providers lists only the org API keys: no subscriptions, personal provi
     assert.match(text, /Anthropic · Org Shared \(API Key\)/)
     assert.match(text, /Shared with 1 member/)
     assert.match(text, /Share with…/)
-    assert.doesNotMatch(text, /Team Codex/)
     assert.doesNotMatch(text, /My OpenAI/)
-    assert.doesNotMatch(text, /Mac Zero-Trust Codex/)
     assert.doesNotMatch(text, /Personal Providers/)
     assert.doesNotMatch(text, /Sandbox/)
   } finally {

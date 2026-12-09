@@ -1,25 +1,17 @@
 import { Hono } from 'hono'
 
 import {
-  cancelProviderConnectionLogin,
   defaultProviderAccessDeps,
-  defaultProviderLoginDeps,
-  getProviderConnectionLogin,
-  getProviderSlotRuntimeState,
   insertProviderConnection,
   listProviderAuditEvents,
   listVisibleProviderConnections,
-  providerSandboxKey,
   recordProviderAuditEvent,
   requireProviderAccess,
   revokeProviderConnection,
-  startProviderConnectionLogin,
-  submitProviderConnectionLoginCode,
   toProviderConnectionView,
   updateProviderConnection,
   updateProviderConnectionAccess,
 } from '@/lib/agent/providers'
-import { deprovisionUserSandboxOnOffboard } from '@/lib/agent/sandboxes'
 import { encryptDatabaseCredential } from '@/lib/database-credentials'
 import { AppError } from '@/lib/errors'
 import { getTeamMembers } from '@/lib/identity'
@@ -35,17 +27,14 @@ import {
   auditQuerySchema,
   connectionParamSchema,
   createProviderSchema,
-  loginCancelSchema,
-  loginCodeSchema,
   updateProviderSchema,
 } from './routes-providers-helpers'
 
-import type { ProviderAccessDeps, ProviderLoginDeps } from '@/lib/agent/providers'
+import type { ProviderAccessDeps } from '@/lib/agent/providers'
 import type { TeamAuthVariables } from '@/middleware/auth'
 
 export type ProviderRouteDependencies = {
   access: ProviderAccessDeps
-  login?: ProviderLoginDeps
   teamMembers: (teamId: string) => Promise<{ id: string }[]>
   insertConnection: typeof insertProviderConnection
   updateConnection: typeof updateProviderConnection
@@ -54,8 +43,6 @@ export type ProviderRouteDependencies = {
   encryptSecret: typeof encryptDatabaseCredential
   recordAudit: typeof recordProviderAuditEvent
   listAudit: typeof listProviderAuditEvents
-  /** Removes a revoked org subscription's container so its login leaves the VPS. */
-  releaseSlot?: (teamId: string, sandboxKey: string) => Promise<unknown>
 }
 
 const defaultDependencies: ProviderRouteDependencies = {
@@ -68,7 +55,6 @@ const defaultDependencies: ProviderRouteDependencies = {
   encryptSecret: encryptDatabaseCredential,
   recordAudit: recordProviderAuditEvent,
   listAudit: listProviderAuditEvents,
-  releaseSlot: (teamId, sandboxKey) => deprovisionUserSandboxOnOffboard(teamId, sandboxKey, 'manual'),
 }
 
 /**
@@ -86,13 +72,7 @@ export function createProviderRoutes(deps: ProviderRouteDependencies = defaultDe
 
     return c.json({
       providers: visible.map(({ connection, canManage }) =>
-        toProviderConnectionView(
-          connection,
-          canManage,
-          connection.billingMode === 'subscription'
-            ? getProviderSlotRuntimeState(connection)
-            : undefined,
-        ),
+        toProviderConnectionView(connection, canManage),
       ),
     })
   })
@@ -107,13 +87,7 @@ export function createProviderRoutes(deps: ProviderRouteDependencies = defaultDe
     )
 
     return c.json({
-      provider: toProviderConnectionView(
-        connection,
-        canManage,
-        connection.billingMode === 'subscription'
-          ? getProviderSlotRuntimeState(connection)
-          : undefined,
-      ),
+      provider: toProviderConnectionView(connection, canManage),
     })
   })
 
@@ -173,11 +147,6 @@ export function createProviderRoutes(deps: ProviderRouteDependencies = defaultDe
     const revoked = await deps.revokeConnection(teamId, connectionId)
 
     if (!revoked) throw new AppError(404, 'provider_not_found', 'Provider connection not found')
-    if (revoked.backing === 'vps_org_slot' && deps.releaseSlot) {
-      const sandboxKey = providerSandboxKey(revoked)
-
-      if (sandboxKey) await deps.releaseSlot(teamId, sandboxKey)
-    }
 
     await deps.recordAudit({
       connectionId: revoked.connectionId,
@@ -217,75 +186,6 @@ export function createProviderRoutes(deps: ProviderRouteDependencies = defaultDe
           changedAt: entry.changedAt.toISOString(),
         })),
       })
-    },
-  )
-
-  const loginDeps = (): ProviderLoginDeps =>
-    deps.login ?? {
-      ...defaultProviderLoginDeps,
-      access: deps.access,
-      updateConnection: deps.updateConnection,
-      recordAudit: deps.recordAudit,
-    }
-
-  routes.post('/:connectionId/login', zv('param', connectionParamSchema), async (c) => {
-    c.header('Cache-Control', 'no-store')
-    const status = await startProviderConnectionLogin(
-      c.get('teamId'),
-      c.req.valid('param').connectionId,
-      c.get('userId'),
-      loginDeps(),
-    )
-
-    return c.json(status, 202)
-  })
-
-  routes.get('/:connectionId/login', zv('param', connectionParamSchema), async (c) => {
-    c.header('Cache-Control', 'no-store')
-    const status = await getProviderConnectionLogin(
-      c.get('teamId'),
-      c.req.valid('param').connectionId,
-      c.get('userId'),
-      loginDeps(),
-    )
-
-    return c.json(status)
-  })
-
-  routes.post(
-    '/:connectionId/login/code',
-    zv('param', connectionParamSchema),
-    zv('json', loginCodeSchema),
-    async (c) => {
-      c.header('Cache-Control', 'no-store')
-      const { attemptId, code } = c.req.valid('json')
-      const status = await submitProviderConnectionLoginCode(
-        c.get('teamId'),
-        c.req.valid('param').connectionId,
-        c.get('userId'),
-        attemptId,
-        code,
-        loginDeps(),
-      )
-
-      return c.json(status)
-    },
-  )
-
-  routes.delete(
-    '/:connectionId/login',
-    zv('param', connectionParamSchema),
-    zv('json', loginCancelSchema),
-    async (c) => {
-      await cancelProviderConnectionLogin(
-        c.get('teamId'),
-        c.req.valid('param').connectionId,
-        c.get('userId'),
-        c.req.valid('json').attemptId,
-        loginDeps(),
-      )
-
-      return c.body(null, 204)
     },
   )
 

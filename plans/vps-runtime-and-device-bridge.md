@@ -207,9 +207,11 @@ Implemented 2026-12-09 (`box-docker.ts`, `box-docker-sweep.ts`; `docker` Box pro
 Implemented 2026-12-09. `GET /agent/devices` reports `cloudComputers`; on a Docker host `canCreateBox` is once per member for administrators too, so instabox accounts are not offered there. The Cloud computer step has no name, size, plan or sharing fields; it is named "Cloud computer" and goes straight to agent sign-in. AI Providers lists only org API-key connections and adds only those; existing subscription connections stay hidden until C3 archives them. The org runtime's sign-ins stay on its computer page under Computers. The "My VPS Sandbox" runtimes in the catalog leave with C3. VPS acceptance pending.
 
 ### C3 — Remove the subscription `ProviderConnection` path
-- [ ] Remove subscription routing: `providerSandboxKey`/`providerConnectionRuntimeId`, sandbox targets in `conversation-chat-route.ts`, the `vps_user_sandbox`/`vps_org_slot` backings, per-connection homes (`NGERTIIN_PROVIDER_CONNECTION_ID` in `session-home.mjs`, `acp-shim.mjs`, `codex-login.mjs`, `provider-slot.mjs` slot homes), the provider login relay for subscriptions, slot concurrency/rate-limit code, the sandbox catalog entries and routes, and the sandbox UI.
-- [ ] Migrate: existing subscription connections are archived; conversations bound to them unbind and keep their computer pin. Deprecated sandbox containers and volumes are removed after the retention window.
-- [ ] Keep `ProviderConnection` for API keys only.
+- [x] Remove subscription routing: `providerSandboxKey`/`providerConnectionRuntimeId`, sandbox targets in `conversation-chat-route.ts`, the `vps_user_sandbox`/`vps_org_slot` backings, per-connection homes (`NGERTIIN_PROVIDER_CONNECTION_ID` in `session-home.mjs`, `acp-shim.mjs`, `codex-login.mjs`, `provider-slot.mjs` slot homes), the provider login relay for subscriptions, slot concurrency/rate-limit code, the sandbox catalog entries and routes, and the sandbox UI.
+- [x] Migrate: existing subscription connections are archived; conversations bound to them unbind and keep their computer pin. Deprecated sandbox containers and volumes are removed after the retention window.
+- [x] Keep `ProviderConnection` for API keys only.
+
+Implemented 2026-12-10. `ProviderConnection` accepts only `billingMode: api_key` / `backing: control_plane_proxy` for `muse-code`, `openai-api`, `anthropic-api`, `custom-openai`; `local_device` subscriptions went with the rest. `retireSubscriptionConnections` (backend start, idempotent) archives subscription connections and unsets them on conversations and Routines; `runtimeId` is left alone, so a conversation pinned to an old sandbox runtime reports it unavailable (or follows its configured fallback). The sandbox orchestrator is replaced by `retireLegacyUserSandboxes`: on start and hourly it removes every old sandbox container, then each volume after `NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS`. The API-key turn lease stays (`turn-lease.ts`; the proxy refuses a token outside its run) without rate-limit state. Consequences: a Routine no longer holds a provider connection of its own: it runs on its target conversation's binding (its Bot's, via `boundProviderConnectionId`) and computer, so it never bills differently from its Bot (Q8); the migration drops every Routine binding and the Routine form has no provider picker; onboarding skips Mac pairing once an org runtime is online, without requiring an org provider; `/health/ready` reports `cloudComputers` (the Docker proxy) instead of `userSandbox`; the org runtime's `providers` volume and `NGERTIIN_USER_SANDBOX_IMAGE`/`_NETWORK`/`_DISK_MB`/`_IDLE_PAUSE_SECONDS` are gone, while the other `NGERTIIN_USER_SANDBOX_*` names keep configuring cloud computers. `provider-slot.mjs` keeps its name and now holds only shell-credential redaction and the C4-bound proxy env. VPS acceptance pending.
 
 ### C4 — Optional org API key path (after C1–C3)
 Decided 2026-12-09: **API-key connections run only on Pi**, for every provider. Subscriptions run the vendor CLI on the member's own computer; API keys run Pi on the org runtime. No other harness takes an API-key connection.
@@ -258,7 +260,7 @@ Keep BYO computers as the default; managed per-user sandboxes become a paid add-
 2. **S4** consolidation and operator docs — done.
 3. **C1** cloud computer image and Docker Box backend.
 4. **C2** settings and composer.
-5. **C3** remove the subscription `ProviderConnection` path (S2 subscriptions, S3).
+5. **C3** remove the subscription `ProviderConnection` path (S2 subscriptions, S3) — done, VPS acceptance pending.
 6. **C4** optional org API key path.
 7. **Later** SaaS `multi_tenant` add-ons.
 

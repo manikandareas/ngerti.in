@@ -1,5 +1,4 @@
-import { deprovisionUserSandboxOnOffboard } from '@/lib/agent/sandboxes'
-import { logError, logEvent } from '@/lib/observability'
+import { logEvent } from '@/lib/observability'
 
 import { recordProviderAuditEvent } from './audit'
 import {
@@ -18,11 +17,6 @@ export type MemberOffboardDeps = {
   updateAccess: typeof updateProviderConnectionAccess
   revokeConnection: typeof revokeProviderConnection
   recordAudit: typeof recordProviderAuditEvent
-  deprovisionSandbox: (
-    teamId: string,
-    userId: string,
-    reason: 'team_removal' | 'team_leave',
-  ) => Promise<unknown>
 }
 
 export const defaultMemberOffboardDeps: MemberOffboardDeps = {
@@ -30,14 +24,11 @@ export const defaultMemberOffboardDeps: MemberOffboardDeps = {
   updateAccess: updateProviderConnectionAccess,
   revokeConnection: revokeProviderConnection,
   recordAudit: recordProviderAuditEvent,
-  deprovisionSandbox: (teamId, userId, reason) =>
-    deprovisionUserSandboxOnOffboard(teamId, userId, reason),
 }
 
 export type MemberOffboardSummary = {
   revokedOrgGrants: string[]
   revokedPersonalConnections: string[]
-  sandboxDeprovisioned: boolean
 }
 
 /**
@@ -46,10 +37,8 @@ export type MemberOffboardSummary = {
  *    and records an `access_changed` audit event.
  * 2. Revokes the departing user's team-scoped Personal ProviderConnections so no scheduled
  *    Routines can continue firing against the departed team.
- * 3. Halts and removes their per-user VPS sandbox container and queues volume retention/cleanup
- *    according to org policy.
  */
-export async function offboardMemberProvidersAndSandbox(
+export async function offboardMemberProviders(
   teamId: string,
   userId: string,
   by: MemberOffboardTrigger,
@@ -107,35 +96,16 @@ export async function offboardMemberProvidersAndSandbox(
     }
   }
 
-  let sandboxDeprovisioned = false
-
-  try {
-    const result = await deps.deprovisionSandbox(teamId, userId, by.via)
-
-    sandboxDeprovisioned = Boolean(result)
-  } catch (error) {
-    logError('agent.member.offboard_sandbox_failed', error, {
-      team_id: teamId,
-      user_id: userId,
-      via: by.via,
-    })
-  }
-
-  if (revokedOrgGrants.length || revokedPersonalConnections.length || sandboxDeprovisioned) {
-    logEvent('info', 'agent.member.offboarded_providers_and_sandbox', {
+  if (revokedOrgGrants.length || revokedPersonalConnections.length) {
+    logEvent('info', 'agent.member.offboarded_providers', {
       team_id: teamId,
       user_id: userId,
       actor_user_id: by.actorUserId,
       via: by.via,
       revoked_org_grants: revokedOrgGrants.length,
       revoked_personal_connections: revokedPersonalConnections.length,
-      sandbox_deprovisioned: sandboxDeprovisioned,
     })
   }
 
-  return {
-    revokedOrgGrants,
-    revokedPersonalConnections,
-    sandboxDeprovisioned,
-  }
+  return { revokedOrgGrants, revokedPersonalConnections }
 }

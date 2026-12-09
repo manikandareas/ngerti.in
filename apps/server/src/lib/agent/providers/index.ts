@@ -20,27 +20,13 @@ export {
   extractUpstreamTokenUsage,
   setupProviderUsageIndexes,
 } from './llm-proxy-usage'
+export { defaultMemberOffboardDeps, offboardMemberProviders } from './offboarding'
 export {
-  defaultMemberOffboardDeps,
-  offboardMemberProvidersAndSandbox,
-} from './offboarding'
-export {
-  cancelProviderConnectionLogin,
-  defaultProviderLoginDeps,
-  getProviderConnectionLogin,
-  startProviderConnectionLogin,
-  submitProviderConnectionLoginCode,
-  toProviderLoginStatusView,
-} from './provider-login'
-export {
-  DEFAULT_MAX_CONCURRENT_SLOT_TURNS,
-  acquireProviderSlotTurn,
-  clearProviderSlotRateLimit,
-  getProviderSlotRuntimeState,
+  DEFAULT_MAX_CONCURRENT_TURNS,
+  acquireProviderTurnLease,
   isProviderTurnActive,
-  markProviderSlotRateLimited,
-  resetProviderSlotStateForTest,
-} from './slot-concurrency'
+  resetProviderTurnLeasesForTest,
+} from './turn-lease'
 export {
   agentProviderConnections,
   findProviderConnection,
@@ -51,19 +37,14 @@ export {
   updateProviderConnection,
   updateProviderConnectionAccess,
 } from './store'
-export {
-  prepareProviderTurnDispatch,
-  providerConnectionRuntimeId,
-  providerSandboxKey,
-} from './turn-dispatch'
+export { retireSubscriptionConnections } from './retire-subscriptions'
+export { prepareProviderTurnDispatch } from './turn-dispatch'
 export {
   PROVIDER_BACKINGS,
   PROVIDER_BILLING_MODES,
   PROVIDER_KINDS,
   PROVIDER_SCOPES,
   PROVIDER_STATUSES,
-  defaultBackingFor,
-  defaultStatusFor,
   toProviderConnectionView,
 } from './types'
 
@@ -77,14 +58,6 @@ export type {
   MemberOffboardSummary,
   MemberOffboardTrigger,
 } from './offboarding'
-export type {
-  ProviderLoginCompletion,
-  ProviderLoginDeps,
-  ProviderLoginDoc,
-  ProviderLoginDriver,
-  ProviderLoginState,
-  ProviderLoginStatusView,
-} from './provider-login'
 export type { CreateProviderConnectionRecord, UpdateProviderConnectionPatch } from './store'
 export type {
   ProviderBacking,
@@ -94,9 +67,6 @@ export type {
   ProviderConnectionLimits,
   ProviderConnectionView,
   ProviderKind,
-  ProviderRateLimitState,
   ProviderScope,
-  ProviderSlotRef,
-  ProviderSlotRuntimeState,
   ProviderStatus,
 } from './types'

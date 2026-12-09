@@ -22,8 +22,6 @@ export type AgentTrigger = {
   timeZone?: string
   /** Every fire is delivered into this conversation instead of a new one. */
   targetSessionId?: string
-  /** Optional explicit ProviderConnection ID bound to this Routine. */
-  providerConnectionId?: string | null
   messageTemplate: string
   enabled: boolean
   source?: AgentTriggerSource

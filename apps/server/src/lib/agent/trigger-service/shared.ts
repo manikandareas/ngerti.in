@@ -35,7 +35,6 @@ export type CreateTriggerInput = {
   heartbeatIntervalSeconds?: number
   loopSchedule?: unknown
   groupRoutineExecutor?: unknown
-  providerConnectionId?: string
 }
 
 export type UpdateTriggerPatch = {
@@ -48,7 +47,6 @@ export type UpdateTriggerPatch = {
   heartbeatIntervalSeconds?: number
   loopSchedule?: unknown
   groupRoutineExecutor?: unknown
-  providerConnectionId?: string | null
 }
 
 /** A Trigger is created in a Task its creator owns, and that Task's owner owns it from then on. */

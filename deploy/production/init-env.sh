@@ -59,14 +59,12 @@ case "$mode" in
 esac
 set_key NGERTIIN_INSTANCE_MODE "$mode" "$tmp_env"
 if [ "$mode" = "single_org" ]; then
-  # Org runtime + per-user sandboxes start with a plain `docker compose up -d`.
-  runtime_image="$(awk -F= '$1 == "NGERTIIN_RUNTIME_IMAGE" { print substr($0, index($0, "=") + 1) }' "$tmp_env")"
+  # Org runtime + the Docker socket proxy for cloud computers start with a plain `docker compose up -d`.
   set_key COMPOSE_PROFILES "org-runtime,user-sandboxes" "$tmp_env"
   set_key NGERTIIN_ORG_RUNTIME_ENABLED 1 "$tmp_env"
   set_key NGERTIIN_ORG_RUNTIME_URL "http://org-runtime.ngertiin.svc:8080" "$tmp_env"
   set_key NGERTIIN_USER_SANDBOX_ENABLED 1 "$tmp_env"
   set_key NGERTIIN_DOCKER_PROXY_URL "http://docker-socket-proxy:2375" "$tmp_env"
-  set_key NGERTIIN_USER_SANDBOX_IMAGE "$runtime_image" "$tmp_env"
 fi
 
 chmod 600 "$tmp_env"

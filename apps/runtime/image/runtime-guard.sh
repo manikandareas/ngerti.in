@@ -1,9 +1,9 @@
 # Sourced by every non-interactive bash through BASH_ENV (set in the runtime
 # ConfigMap). Not executable on its own.
 
-# Ensure agent shell sub-processes never inherit provider slot paths, raw API
+# Ensure agent shell sub-processes never inherit provider credential paths, raw API
 # keys, or short-lived LLM proxy tokens (P1.2 / P1.3).
-unset NGERTIIN_PROVIDER_CONNECTION_ID NGERTIIN_PROVIDER_SLOT_HOME NGERTIIN_PROVIDERS_DIR \
+unset \
   NGERTIIN_LLM_PROXY_TOKEN NGERTIIN_LLM_PROXY_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL \
   CODEX_HOME CLAUDE_CONFIG_DIR CLAUDE_CODE_OAUTH_TOKEN \
   OPENAI_API_KEY ANTHROPIC_API_KEY \

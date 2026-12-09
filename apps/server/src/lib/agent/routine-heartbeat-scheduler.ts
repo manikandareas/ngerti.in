@@ -207,7 +207,6 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
             scheduledFor,
           }),
         ].join('\n'),
-        ...(trigger.providerConnectionId ? { providerConnectionId: trigger.providerConnectionId } : {}),
         guardedTurn: {
           kind: 'heartbeat',
           streamId,

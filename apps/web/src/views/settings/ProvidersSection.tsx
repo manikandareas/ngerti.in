@@ -80,9 +80,8 @@ function ProvidersSectionBody({
   const reload = () => void client.invalidateQueries({ queryKey })
 
   const needle = filter.trim().toLowerCase()
-  // Subscription connections are retired: members sign in on their own computer.
   const orgProviders = (query.data ?? []).filter((connection) => {
-    if (connection.scope !== 'org' || connection.billingMode !== 'api_key') return false
+    if (connection.scope !== 'org') return false
     if (!needle) return true
     const haystack =
       `${connection.label} ${providerBadgeLabel(connection)} ${connection.provider}`.toLowerCase()

@@ -1,9 +1,4 @@
-import {
-  defaultBackingFor,
-  defaultStatusFor,
-  requireProviderAccess,
-  toProviderConnectionView,
-} from '@/lib/agent/providers'
+import { requireProviderAccess, toProviderConnectionView } from '@/lib/agent/providers'
 import { AppError } from '@/lib/errors'
 
 import {
@@ -28,10 +23,7 @@ export async function handleCreateProvider(
   input: CreateProviderInput,
 ): Promise<ProviderConnectionView> {
   assertCreateProviderAllowed(input, actor.role)
-  const encryptedSecret =
-    input.billingMode === 'api_key' && input.apiKey ? deps.encryptSecret(input.apiKey) : undefined
-  const backing = input.backing ?? defaultBackingFor(input.scope, input.billingMode)
-  const status = defaultStatusFor(input.billingMode, Boolean(encryptedSecret), backing)
+  const encryptedSecret = input.apiKey ? deps.encryptSecret(input.apiKey) : undefined
   let access: { everyone: boolean; userIds: string[]; managerIds: string[] } | undefined
 
   if (input.scope === 'org') {
@@ -47,10 +39,10 @@ export async function handleCreateProvider(
     ownerId: actor.userId,
     scope: input.scope,
     provider: input.provider,
-    billingMode: input.billingMode,
-    backing,
+    billingMode: 'api_key',
+    backing: 'control_plane_proxy',
     label: input.label,
-    status,
+    status: encryptedSecret ? 'ready' : 'sign_in_required',
     ...(access ? { access } : {}),
     ...(input.limits ? { limits: input.limits } : {}),
     ...(encryptedSecret ? { encryptedSecret } : {}),
@@ -104,10 +96,6 @@ export async function handleUpdateProvider(
     'manage',
     deps.access,
   )
-
-  if (input.apiKey && connection.billingMode !== 'api_key') {
-    throw new AppError(400, 'invalid_request', 'Subscription connections cannot store an API key')
-  }
 
   const encryptedSecret = input.apiKey ? deps.encryptSecret(input.apiKey) : undefined
   const patch = buildUpdatePatch(input, connection.status, encryptedSecret)

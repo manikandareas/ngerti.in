@@ -161,15 +161,15 @@ describe('provider connections registry and access control', () => {
   test('Org provider shared with User A only is visible to User A and returns 404/403 to User B', async () => {
     const { as, audit, store } = createHarness([admin, userA, userB])
 
-    // Admin creates an Org subscription provider.
+    // Admin creates an Org API-key provider; the key comes later.
     const createdRes = await as(admin).request('/providers', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         scope: 'org',
-        provider: 'codex',
-        billingMode: 'subscription',
-        label: 'Team Codex',
+        provider: 'anthropic-api',
+        billingMode: 'api_key',
+        label: 'Team Anthropic',
       }),
     })
 
@@ -178,7 +178,7 @@ describe('provider connections registry and access control', () => {
       provider: { connectionId: string; status: string; backing: string; hasSecret: boolean }
     }
 
-    expect(provider.backing).toBe('vps_org_slot')
+    expect(provider.backing).toBe('control_plane_proxy')
     expect(provider.status).toBe('sign_in_required')
     expect(provider.hasSecret).toBe(false)
 
@@ -321,9 +321,10 @@ describe('provider connections registry and access control', () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         scope: 'org',
-        provider: 'claude-code',
-        billingMode: 'subscription',
-        label: 'Shared Claude',
+        provider: 'anthropic-api',
+        billingMode: 'api_key',
+        label: 'Shared Anthropic',
+        apiKey: 'sk-ant-test',
         access: { everyone: true, userIds: [] },
       }),
     })
@@ -351,7 +352,7 @@ describe('provider connections registry and access control', () => {
     expect(audit.at(-1)?.action).toBe('revoked')
   })
 
-  test('subscription connections reject API keys to preserve strict billing separation', async () => {
+  test('subscription connections are refused: they are signed in on a computer', async () => {
     const { as } = createHarness([admin])
     const res = await as(admin).request('/providers', {
       method: 'POST',
@@ -360,8 +361,7 @@ describe('provider connections registry and access control', () => {
         scope: 'org',
         provider: 'codex',
         billingMode: 'subscription',
-        label: 'Invalid Mixed Billing',
-        apiKey: 'sk-should-reject',
+        label: 'Team Codex',
       }),
     })
 

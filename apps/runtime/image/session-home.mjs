@@ -10,7 +10,7 @@ import {
 import { homedir as ngertiinHostHome, userInfo as ngertiinAccount } from 'node:os'
 import { join as ngertiinJoin, delimiter as ngertiinPathDelimiter } from 'node:path'
 
-import { llmProxyAdapterEnv, providerSlotAdapterEnv } from './provider-slot.mjs'
+import { llmProxyAdapterEnv } from './provider-slot.mjs'
 
 // Configuration isolation, not a filesystem security boundary: sessions still
 // run as the same OS user. Never mutate process.env or copy ambient credentials.
@@ -134,22 +134,11 @@ export function ngertiinClaudeSessionEnv(
   sessionEnv,
   runtimeEnv = process.env,
 ) {
-  const slotId =
-    typeof sessionEnv?.NGERTIIN_PROVIDER_CONNECTION_ID === 'string' &&
-    sessionEnv.NGERTIIN_PROVIDER_CONNECTION_ID.trim()
-      ? sessionEnv.NGERTIIN_PROVIDER_CONNECTION_ID.trim()
-      : undefined
-  const slotEnv = slotId ? providerSlotAdapterEnv('claude-code', slotId, runtimeEnv) : undefined
   const configDir =
-    slotEnv?.CLAUDE_CONFIG_DIR ||
     runtimeEnv.CLAUDE_CONFIG_DIR ||
     ngertiinJoin(runtimeEnv.HOME || runtimeEnv.USERPROFILE || ngertiinHostHome(), '.claude')
   const isolated = ngertiinSessionHomeEnv(sessionEnv, runtimeEnv)
-  const out = !isolated.HOME
-    ? slotEnv
-      ? { ...env, CLAUDE_CONFIG_DIR: configDir }
-      : env
-    : { ...env, CLAUDE_CONFIG_DIR: configDir, ...isolated }
+  const out = !isolated.HOME ? env : { ...env, CLAUDE_CONFIG_DIR: configDir, ...isolated }
   const proxy = llmProxyAdapterEnv('claude-code', sessionEnv)
   if (!proxy) return out
   // An API-key connection bills through the control-plane proxy only: no other key or login applies.

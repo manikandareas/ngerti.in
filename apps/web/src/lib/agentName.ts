@@ -26,7 +26,7 @@ function computerRef(agent: NamedAgent): { userId: string; deviceId: string } | 
 
 /** Whether an agent runs on an always-on VPS / cloud runtime rather than a personal laptop. */
 export function isVpsRuntime(agent: NamedAgent): boolean {
-  if (agent.ref?.kind === 'vps_org' || agent.ref?.kind === 'vps_user_sandbox') return true
+  if (agent.ref?.kind === 'vps_org') return true
   if (agent.local?.box) return true
   if (agent.kind === 'managed' || agent.kind === 'external') return true
 
@@ -45,7 +45,7 @@ export function isThisComputer(
 }
 
 export function agentTier(agent: NamedAgent, owner: ThisComputer): AgentTier {
-  if (agent.ref?.kind === 'vps_org' || agent.ref?.kind === 'vps_user_sandbox') return 'cloud'
+  if (agent.ref?.kind === 'vps_org') return 'cloud'
   const ref = computerRef(agent)
 
   if (!ref) return 'cloud'

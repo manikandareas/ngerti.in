@@ -7,7 +7,6 @@ import { keepFirstSessionPick } from '@/lib/agent/db/conversations-runtime'
 import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
 import {
   prepareProviderTurnDispatch,
-  providerConnectionRuntimeId,
   requireProviderAccess,
 } from '@/lib/agent/providers'
 import { startTraceSpan } from '@/lib/agent/tracing'
@@ -122,22 +121,12 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
   const effectiveProviderConnectionId =
     params.providerConnectionId ??
     (existingConversation ? await boundProviderConnectionId(existingConversation) : undefined)
-  let effectiveRuntimeId = params.runtimeId
+  const effectiveRuntimeId = params.runtimeId
 
   if (effectiveProviderConnectionId && teamId) {
-    // Recheck provider access before runtime resolution so revoked or exhausted
-    // personal/org connections never wake a runtime or fall back silently.
-    const { connection } = await requireProviderAccess(
-      userId,
-      teamId,
-      effectiveProviderConnectionId,
-      'use',
-    )
-
-    // A subscription runs only in the sandbox holding its credentials.
-    const subscriptionRuntimeId = providerConnectionRuntimeId(teamId, connection)
-
-    if (!existingConversation?.runtimeId && subscriptionRuntimeId) effectiveRuntimeId = subscriptionRuntimeId
+    // Recheck provider access before runtime resolution so a revoked connection
+    // never wakes a runtime or falls back silently.
+    await requireProviderAccess(userId, teamId, effectiveProviderConnectionId, 'use')
   }
   const chatRuntime = await resolveConversationChatRuntime(teamId, existingConversation, {
     userId,
@@ -222,7 +211,6 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
             previewMcpBaseUrl(chatRuntime.endpoint.external, chatRuntime.endpoint.backendUrl) ??
             config.auth.publicBaseUrl,
         harness: chatRuntime.endpoint.provider ?? 'claude-code',
-        ...(chatRuntime.runtimeId ? { targetRuntimeId: chatRuntime.runtimeId } : {}),
       })
     }
     if (fullAccessDefault) await initializeSessionBypass(sessionId, userId, true)

@@ -1,8 +1,6 @@
 import { t } from '../i18n/index.ts'
 
 import type {
-  ProviderBacking,
-  ProviderBillingMode,
   ProviderConnection,
   ProviderConnectionKind,
   ProviderConnectionScope,
@@ -10,95 +8,17 @@ import type {
 } from '../types/provider-connections.ts'
 import type { ExecutionTargetKind, RuntimeInstance } from '../types/runtime.ts'
 
-export const PROVIDER_KIND_META: Record<
-  ProviderConnectionKind,
-  {
-    label: string
-    defaultBillingMode: ProviderBillingMode
-    supportsSubscription: boolean
-    supportsApiKey: boolean
-  }
-> = {
-  codex: {
-    label: 'Codex',
-    defaultBillingMode: 'subscription',
-    supportsSubscription: true,
-    supportsApiKey: true,
-  },
-  'claude-code': {
-    label: 'Claude Code',
-    defaultBillingMode: 'subscription',
-    supportsSubscription: true,
-    supportsApiKey: true,
-  },
-  opencode: {
-    label: 'OpenCode',
-    defaultBillingMode: 'subscription',
-    supportsSubscription: true,
-    supportsApiKey: true,
-  },
-  pi: {
-    label: 'Pi',
-    defaultBillingMode: 'subscription',
-    supportsSubscription: true,
-    supportsApiKey: true,
-  },
-  'muse-code': {
-    label: 'Muse Code',
-    defaultBillingMode: 'api_key',
-    supportsSubscription: false,
-    supportsApiKey: true,
-  },
-  'openai-api': {
-    label: 'OpenAI',
-    defaultBillingMode: 'api_key',
-    supportsSubscription: false,
-    supportsApiKey: true,
-  },
-  'anthropic-api': {
-    label: 'Anthropic',
-    defaultBillingMode: 'api_key',
-    supportsSubscription: false,
-    supportsApiKey: true,
-  },
-  'custom-openai': {
-    label: 'Custom OpenAI',
-    defaultBillingMode: 'api_key',
-    supportsSubscription: false,
-    supportsApiKey: true,
-  },
+export const PROVIDER_KIND_META: Record<ProviderConnectionKind, { label: string }> = {
+  'muse-code': { label: 'Muse Code' },
+  'openai-api': { label: 'OpenAI' },
+  'anthropic-api': { label: 'Anthropic' },
+  'custom-openai': { label: 'Custom OpenAI' },
 }
 
-export const PROVIDER_KIND_LIST: ProviderConnectionKind[] = [
-  'codex',
-  'claude-code',
-  'opencode',
-  'pi',
-  'muse-code',
-  'openai-api',
-  'anthropic-api',
-  'custom-openai',
-]
+export const PROVIDER_KIND_LIST = Object.keys(PROVIDER_KIND_META) as ProviderConnectionKind[]
 
 export function providerSourceLabel(scope: ProviderConnectionScope): string {
   return scope === 'org' ? t('Org Shared') : t('Personal')
-}
-
-export function providerBillingLabel(mode: ProviderBillingMode): string {
-  return mode === 'subscription' ? t('Subscription') : t('API Key')
-}
-
-export function providerBackingLabel(backing: ProviderBacking): string {
-  switch (backing) {
-    case 'vps_org_slot':
-      return t('Org VPS Slot')
-    case 'vps_user_sandbox':
-      return t('My VPS Sandbox')
-    case 'control_plane_proxy':
-      return t('Encrypted Proxy')
-    case 'local_device':
-      return t('Local Mac Only')
-  }
 }
 
 /** Tooltip on the Org / Personal label: who pays for turns on this connection. */
@@ -106,22 +26,11 @@ export function providerBilledToLabel(scope: ProviderConnectionScope): string {
   return scope === 'org' ? t('Usage is billed to the org') : t('Usage is billed to its owner')
 }
 
-/** Tooltip on the share control of a subscription connection. */
-export const SHARED_SUBSCRIPTION_TOOLTIP = () =>
-  t(
-    'Members share this account’s rate limits and can read its sign-in; you are responsible for the provider’s terms. No fallback to another provider.',
-  )
+/** Canonical user-facing badge for a provider connection, e.g. `OpenAI · Org Shared (API Key)`. */
+export function providerBadgeLabel(connection: Pick<ProviderConnection, 'provider' | 'scope'>): string {
+  const providerName = PROVIDER_KIND_META[connection.provider]?.label ?? connection.provider
 
-/**
- * Canonical user-facing badge for a provider connection:
- * e.g. `Codex · Org Shared (Subscription)`, `Codex · Personal (Subscription)`, `OpenAI · Org Shared (API Key)`.
- */
-export function providerBadgeLabel(
-  connection: Pick<ProviderConnection, 'provider' | 'scope' | 'billingMode'>,
-): string {
-  const providerName = PROVIDER_KIND_META[connection.provider].label
-
-  return `${providerName} · ${providerSourceLabel(connection.scope)} (${providerBillingLabel(connection.billingMode)})`
+  return `${providerName} · ${providerSourceLabel(connection.scope)} (${t('API Key')})`
 }
 
 export function providerStatusMeta(status: ProviderConnectionStatus): {
@@ -132,9 +41,7 @@ export function providerStatusMeta(status: ProviderConnectionStatus): {
     case 'ready':
       return { label: t('Ready'), tone: 'online' }
     case 'sign_in_required':
-      return { label: t('Sign-in required'), tone: 'pending' }
-    case 'rate_limited':
-      return { label: t('Rate limited'), tone: 'pending' }
+      return { label: t('API key required'), tone: 'pending' }
     case 'disabled':
       return { label: t('Disabled'), tone: 'off' }
     case 'revoked':
@@ -158,7 +65,7 @@ export function providerShareSummary(
 
 /**
  * Canonical computer category labels used across Settings, pickers, and banners:
- * `VPS (Team)` · `My VPS Sandbox` · `This computer` · `Other computers`.
+ * `VPS (Team)` · `This computer` · `Other computers`.
  */
 export function computerCategoryLabel(input: {
   refKind?: ExecutionTargetKind
@@ -166,7 +73,6 @@ export function computerCategoryLabel(input: {
   isBox?: boolean
   runtimeKind?: RuntimeInstance['kind']
 }): string {
-  if (input.refKind === 'vps_user_sandbox') return t('My VPS Sandbox')
   if (
     input.refKind === 'vps_org' ||
     input.isBox ||
@@ -190,8 +96,6 @@ export function providersForRuntime(connections: ProviderConnection[],
   return connections.filter(
     (connection) =>
       connection.status !== 'revoked' &&
-      connection.billingMode === 'api_key' &&
-      (connection.backing !== 'local_device' || runtime.kind === 'local') &&
       connection.provider === 'anthropic-api' &&
       runtime.provider === 'claude-code',
   )

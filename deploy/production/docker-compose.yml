@@ -11,10 +11,10 @@
 # starts them; elsewhere add `--profile <name>` explicitly.
 #   org-runtime:    always-on Org VPS Runtime for shared org workloads (shared
 #                   execution, not private multi-user OS isolation)
-#   user-sandboxes: per-user sandbox containers via a scoped Docker socket proxy
-#                   on an internal network no runtime or sandbox can reach; with
-#                   NGERTIIN_CLOUD_COMPUTER_IMAGE set, also each member's cloud
-#                   computer (created by the backend on its own bridge network)
+#   user-sandboxes: a scoped Docker socket proxy on an internal network no
+#                   runtime can reach; with NGERTIIN_CLOUD_COMPUTER_IMAGE set,
+#                   the backend creates each member's cloud computer through it
+#                   (on its own bridge network)
 name: ngertiin-prod
 
 x-logging: &default-logging
@@ -145,13 +145,9 @@ services:
       NGERTIIN_INSTANCE_MODE: ${NGERTIIN_INSTANCE_MODE:-multi_tenant}
       NGERTIIN_PRIMARY_TEAM_ID: ${NGERTIIN_PRIMARY_TEAM_ID:-}
       NGERTIIN_DOCKER_PROXY_URL: ${NGERTIIN_DOCKER_PROXY_URL:-}
-      NGERTIIN_USER_SANDBOX_IMAGE: ${NGERTIIN_USER_SANDBOX_IMAGE:-}
-      NGERTIIN_USER_SANDBOX_NETWORK: ${NGERTIIN_USER_SANDBOX_NETWORK:-ngertiin-prod_sandbox-net}
       NGERTIIN_USER_SANDBOX_CPUS: ${NGERTIIN_USER_SANDBOX_CPUS:-1.5}
       NGERTIIN_USER_SANDBOX_MEMORY_MB: ${NGERTIIN_USER_SANDBOX_MEMORY_MB:-2048}
       NGERTIIN_USER_SANDBOX_PIDS_LIMIT: ${NGERTIIN_USER_SANDBOX_PIDS_LIMIT:-256}
-      NGERTIIN_USER_SANDBOX_DISK_MB: ${NGERTIIN_USER_SANDBOX_DISK_MB:-10240}
-      NGERTIIN_USER_SANDBOX_IDLE_PAUSE_SECONDS: ${NGERTIIN_USER_SANDBOX_IDLE_PAUSE_SECONDS:-1800}
       NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS: ${NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS:-7}
       NGERTIIN_CLOUD_COMPUTER_IMAGE: ${NGERTIIN_CLOUD_COMPUTER_IMAGE:-}
       NGERTIIN_CLOUD_COMPUTER_NETWORK: ${NGERTIIN_CLOUD_COMPUTER_NETWORK:-ngertiin-cloud-computers}
@@ -238,7 +234,6 @@ services:
       OPENAB_ACP_AUTH_KEY: ${NGERTIIN_ORG_RUNTIME_AUTH_KEY:?run ./init-env.sh or set NGERTIIN_ORG_RUNTIME_AUTH_KEY in .env}
       NGERTIIN_RUNTIME_PROFILE: org-runtime
       NGERTIIN_BACKEND_URL: http://backend:3000
-      NGERTIIN_PROVIDERS_DIR: /var/lib/ngertiin/providers
       NGERTIIN_RUNTIME_WORKSPACE: /workspace
       PLAYWRIGHT_BROWSERS_PATH: /home/node/.cache/ms-playwright
     networks:
@@ -248,7 +243,6 @@ services:
     ports:
       - 127.0.0.1:${ORG_RUNTIME_LOOPBACK_PORT:-18181}:8080
     volumes:
-      - org-runtime-providers:/var/lib/ngertiin/providers
       - org-runtime-workspaces:/workspace
     healthcheck:
       test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1:8080/']
@@ -259,9 +253,9 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
-  # Scoped Docker Engine API proxy for Per-User Isolated VPS Sandboxes (P3.1).
+  # Scoped Docker Engine API proxy for members' cloud computers.
   # Attached ONLY to the internal `sandbox-control` network shared exclusively
-  # with `backend`. Never exposed to `org-runtime` or user sandboxes.
+  # with `backend`. Never exposed to `org-runtime` or cloud computers.
   docker-socket-proxy:
     profiles: ['user-sandboxes']
     image: ${NGERTIIN_DOCKER_PROXY_IMAGE:-tecnativa/docker-socket-proxy:0.3.0}
@@ -324,5 +318,4 @@ volumes:
   rustfs-data:
   caddy-data:
   caddy-config:
-  org-runtime-providers:
   org-runtime-workspaces:

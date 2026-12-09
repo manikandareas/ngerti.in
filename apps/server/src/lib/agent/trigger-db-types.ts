@@ -60,8 +60,6 @@ export type AgentTrigger = {
   targetSessionId?: string
   /** Group Chat Routines keep their owner and target when their Bot changes. */
   groupRoutineExecutor?: string
-  /** Optional bound ProviderConnection ID rechecked on every scheduled/manual fire. */
-  providerConnectionId?: string
   messageTemplate: string
   enabled: boolean
   source?: TriggerSource

@@ -113,7 +113,6 @@ export function launchAcceptedChatTurn(args: {
             previewMcpBaseUrl(chatRuntime.endpoint.external, chatRuntime.endpoint.backendUrl) ??
             config.auth.publicBaseUrl,
           harness: chatRuntime.endpoint.provider ?? 'claude-code',
-          ...(chatRuntime.runtimeId ? { targetRuntimeId: chatRuntime.runtimeId } : {}),
         })
       }
       appendAgentRunPhase(run, 'saving-turn')

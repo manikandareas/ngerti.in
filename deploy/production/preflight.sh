@@ -215,30 +215,20 @@ if [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] || [ "${ORG_RUNTIME_PROFILE:-0
   fi
 fi
 
-# Validate optional Per-User Isolated VPS Sandboxes profile when enabled (P3.1).
+# Validate the Docker socket proxy profile (cloud computers) when enabled.
 user_sandbox_enabled=0
 if [ "${NGERTIIN_USER_SANDBOX_ENABLED:-0}" = "1" ] || [ "${USER_SANDBOX_PROFILE:-0}" = "1" ]; then
   user_sandbox_enabled=1
   COMPOSE_ARGS+=(--profile user-sandboxes)
   warn_unless_default_profile user-sandboxes
-  if [ -n "${NGERTIIN_USER_SANDBOX_IMAGE:-}" ]; then
-    require_digest_image NGERTIIN_USER_SANDBOX_IMAGE
-  else
-    fail "NGERTIIN_USER_SANDBOX_IMAGE must be set to an immutable @sha256: digest when user sandboxes are enabled"
-  fi
   if [ -z "${NGERTIIN_DOCKER_PROXY_URL:-}" ]; then
-    fail "NGERTIIN_DOCKER_PROXY_URL must be set (for example http://docker-socket-proxy:2375) when user sandboxes are enabled"
+    fail "NGERTIIN_DOCKER_PROXY_URL must be set (for example http://docker-socket-proxy:2375) when the user-sandboxes profile is enabled"
   else
     case "${NGERTIIN_DOCKER_PROXY_URL}" in
       http://* | https://*) ;;
       *) fail "NGERTIIN_DOCKER_PROXY_URL must use http(s) over the internal sandbox-control network" ;;
     esac
   fi
-  case "${NGERTIIN_USER_SANDBOX_NETWORK:-}" in
-    data | *_data | host | sandbox-control | *_sandbox-control)
-      fail "NGERTIIN_USER_SANDBOX_NETWORK must never target data, host, or sandbox-control networks"
-      ;;
-  esac
 fi
 
 # Cloud computers need the Docker socket proxy and a pinned image.

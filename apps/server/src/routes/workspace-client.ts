@@ -42,8 +42,7 @@ const teamZipExport = new RegExp(`^${team}/migration/export$`)
 const auditExport = '/agent-journal/export'
 const routes: Record<string, RegExp[]> = {
   GET: [
-    new RegExp(`^${providers}(?:/[A-Za-z0-9_-]{1,128}(?:/(?:login|audit))?)?$`),
-    new RegExp(`^${team}/sandbox$`),
+    new RegExp(`^${providers}(?:/[A-Za-z0-9_-]{1,128}(?:/audit)?)?$`),
     new RegExp(
       `^/agent/projects(?:/${id}(?:/(?:checkouts|config|repositories))?|/operations/${id})?$`,
     ),
@@ -81,8 +80,7 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^/agent-sessions/${id}${fileTransfers}/(?:downloads|[a-f0-9]{24}/download)$`),
   ],
   POST: [
-    new RegExp(`^${providers}(?:/[A-Za-z0-9_-]{1,128}/login(?:/code)?)?$`),
-    new RegExp(`^${team}/sandbox/(?:wake|pause)$`),
+    new RegExp(`^${providers}$`),
     new RegExp(
       `^${conversation}/project-workspace/pulls/(?:lookup|inspect|link|create|reconcile|settle)$`,
     ),
@@ -150,7 +148,7 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^${instructions}/[a-f0-9]{24}$`),
   ],
   DELETE: [
-    new RegExp(`^${providerConnection}(?:/login)?$`),
+    new RegExp(`^${providerConnection}$`),
     new RegExp(`^${team}/composio-connectors/[a-f0-9]{24}$`),
     /^\/agent\/boards\/[a-f0-9-]{36}\/(?:columns|cards)\/[a-f0-9-]{36}$/,
     new RegExp(`^${conversation}$`),

@@ -24,7 +24,8 @@ import { drainHttpAndAgentProducers } from '@/lib/agent/producer-drain'
 import { startQueuedTurn } from '@/lib/agent/queued-turn'
 import { flushGuardWrites } from '@/lib/agent/run-store'
 import { startRoutineHeartbeats } from '@/lib/agent/routine-heartbeat-scheduler'
-import { startUserSandboxSweep } from '@/lib/agent/sandboxes'
+import { retireSubscriptionConnections } from '@/lib/agent/providers'
+import { startLegacyUserSandboxRetirement } from '@/lib/agent/sandboxes'
 import { startOrgRuntimeBinding } from '@/lib/instance/org-runtime'
 import { installQueuedTurnStarter } from '@/lib/agent/session-released'
 import { initStuckTurnProbe, shutdownStuckTurnProbe } from '@/lib/agent/stuck-turn-probe'
@@ -106,6 +107,10 @@ if (cancelledPlans > 0) {
 
 await backfillPersonalTokenExpiry()
 
+// Subscriptions moved to the member's computer (plan C3): the old connections are
+// archived and their conversations unbound. Idempotent.
+await retireSubscriptionConnections()
+
 // A queued message starts when the turn ahead lets go; a runtime back wakes its agents.
 installQueuedTurnStarter(startQueuedTurn)
 installRuntimeWake(wakeOnRuntime)
@@ -135,7 +140,7 @@ startAgentRunStallSweeper()
 startBotImportCleanup()
 startFreeBoxSweep()
 startDockerBoxSweep()
-const stopUserSandboxSweep = startUserSandboxSweep()
+const stopUserSandboxRetirement = startLegacyUserSandboxRetirement()
 const stopOrgRuntimeBinding = startOrgRuntimeBinding()
 const stopRuntimeHandoffAdoption = startRuntimeHandoffAdoption()
 
@@ -214,7 +219,7 @@ async function shutdown(sig: string) {
   stopWorkspaceGoals()
   stopWorkspaceBoard()
   stopRoutineHeartbeats()
-  stopUserSandboxSweep()
+  stopUserSandboxRetirement()
   stopOrgRuntimeBinding()
   shutdownRuntimeMetricsSampler()
   const workersStopped = quiesceAgentWorkers()

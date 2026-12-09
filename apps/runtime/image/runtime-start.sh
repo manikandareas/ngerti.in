@@ -172,11 +172,6 @@ if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
   export OPENAB_RUNTIME_LOGIN_COMMAND= OPENAB_RUNTIME_AUTH_FILE=
 fi
 
-# Prepare isolated Org VPS provider slots directory when configured (mode 0700).
-if [ -n "${NGERTIIN_PROVIDERS_DIR:-}" ]; then
-  (umask 077 && mkdir -p "$NGERTIIN_PROVIDERS_DIR" && chmod 700 "$NGERTIIN_PROVIDERS_DIR") 2>/dev/null || true
-fi
-
 # The workspace layout a provisioned pod's init container builds, so a self-hosted
 # runtime's skills land where each agent reads them. Idempotent, and never fatal: a
 # workspace that is not writable still lets the runtime chat.

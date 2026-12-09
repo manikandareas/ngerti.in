@@ -110,9 +110,6 @@ function AgentRow({
             {[
               name !== provider && provider,
               providerBillingBadge(instance),
-              instance.ref?.kind === 'vps_user_sandbox' &&
-                instance.sandbox?.status === 'paused' &&
-                t('Paused · auto-wakes'),
               problem?.reason,
               problem?.fix?.kind === 'ask' && agentAskText(problem.fix),
               !problem && update?.state === 'available' && !update.start && askToUpdate,

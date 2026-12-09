@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 
 import { config } from '@/config'
-import { isUserSandboxConfigured, probeUserSandboxOrchestrator } from '@/lib/agent/sandboxes'
+import { createDockerProxyClient } from '@/lib/agent/sandboxes'
 import { db } from '@/lib/db'
 import { isShuttingDown } from '@/lib/lifecycle'
 import { pingRedis, redisClientEnded, redisEnabled } from '@/lib/redis'
@@ -86,23 +86,26 @@ health.get('/ready', async (c) => {
   }
 
   const orgRuntimeUrl = config.orgRuntime.url
-  const userSandboxEnabled = isUserSandboxConfigured()
+  const dockerProxyUrl = config.userSandbox.dockerProxyUrl
   const extras: Record<string, unknown> = {}
 
   // Probes run in parallel and stay bounded so an optional dependency can never
   // push readiness past the container healthcheck timeout (5s).
-  const [orgReady, sandboxReady] = await Promise.all([
+  const [orgReady, dockerReady] = await Promise.all([
     orgRuntimeUrl ? orgRuntimeProbe(orgRuntimeUrl) : undefined,
-    userSandboxEnabled
+    dockerProxyUrl
       ? Promise.race([
-          probeUserSandboxOrchestrator().catch(() => false),
+          createDockerProxyClient(dockerProxyUrl)
+            .ping()
+            .catch(() => false),
           new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2_500)),
         ])
       : undefined,
   ])
 
-  if (sandboxReady !== undefined) {
-    extras.userSandbox = { status: sandboxReady ? 'ready' : 'unavailable' }
+  // The Docker host that runs members' cloud computers.
+  if (dockerReady !== undefined) {
+    extras.cloudComputers = { status: dockerReady ? 'ready' : 'unavailable' }
   }
   if (orgReady !== undefined) {
     extras.orgRuntime = { status: orgReady ? 'ready' : 'unavailable' }

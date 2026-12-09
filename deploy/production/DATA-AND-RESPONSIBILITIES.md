@@ -26,7 +26,7 @@ This document describes where data is stored in the Ngertiin single-host product
 ## Service scope, limitations, and support
 
 - **Beta scope:** Limited invited beta (5–10 users), single-server control plane without HA SLA. Dedicated incident owner is omitted for this solo-operated limited beta.
-- **Execution domains:** Personal providers and private workspaces run in per-user sandbox containers or on user-owned Computers (separate execution domains). The shared `org-runtime` serves org workloads and never claims private multi-user isolation.
+- **Execution domains:** A member's own sign-ins and private workspaces live on their own computer: a Mac or a cloud computer, one container per member (separate execution domains). The shared `org-runtime` serves org workloads and never claims private multi-user isolation.
 - **Desktop distribution:** macOS desktop artifacts are developer previews (not Apple Developer ID signed or notarized).
 - **Support & feedback channel:** https://github.com/manikandareas/ngerti.in/issues (do not include tokens, `.env`, or private conversation content in issue reports).
 - **Legal/policy boundary:** Formal external privacy/terms legal review and self-service bulk data export remain separate pre-public-launch (`P4`) commitments.

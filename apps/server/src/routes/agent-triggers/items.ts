@@ -81,9 +81,6 @@ export function registerTriggerItemRoutes(agentTriggersRoutes: Hono<{ Variables:
         ...(typeof body.minIntervalSeconds === 'number'
           ? { minIntervalSeconds: body.minIntervalSeconds }
           : {}),
-        ...(typeof body.providerConnectionId === 'string' && body.providerConnectionId.trim()
-          ? { providerConnectionId: body.providerConnectionId.trim() }
-          : {}),
       },
       {
         ...actor,

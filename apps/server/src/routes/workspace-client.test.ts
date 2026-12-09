@@ -750,7 +750,7 @@ test('account switching keeps both verified sessions and ends the selected sessi
   expect(cookies.size).toBe(0)
 })
 
-test('AI Providers and My VPS Sandbox requests reach the backend through the workspace client', async () => {
+test('AI Providers requests reach the backend through the workspace client', async () => {
   const team = '/teams/0123456789abcdef01234567'
   const item = `${team}/providers/3f2b8c1e-7d4a-4b9e-9c1f-2a6d5e8b0c47`
   const calls: [string, string][] = [
@@ -761,13 +761,6 @@ test('AI Providers and My VPS Sandbox requests reach the backend through the wor
     ['DELETE', item],
     ['PUT', `${item}/access`],
     ['GET', `${item}/audit`],
-    ['GET', `${item}/login`],
-    ['POST', `${item}/login`],
-    ['POST', `${item}/login/code`],
-    ['DELETE', `${item}/login`],
-    ['GET', `${team}/sandbox`],
-    ['POST', `${team}/sandbox/wake`],
-    ['POST', `${team}/sandbox/pause`],
   ]
   const forwarded: string[] = []
   const app = new Hono().route(

@@ -14,7 +14,7 @@ import type { TeamMember } from '../../../types/team'
 export type SelectorBox = {
   id: string
   label: string
-  /** Standardized category: `VPS (Team)` · `My VPS Sandbox` · `This computer` · `Other computers`. */
+  /** Standardized category: `VPS (Team)` · `This computer` · `Other computers`. */
   category?: string
   device?: AgentDevice
   agents: RuntimeInstance[]

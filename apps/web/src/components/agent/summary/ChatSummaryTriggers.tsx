@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../../../api'
 import { t } from '../../../i18n'
-import { providerBadgeLabel } from '../../../lib/providerPresentation'
 import { usesWorkspaceClient } from '../../../workspace-client'
 import { request, withQuery } from '../../../workspace-request'
 import { nextOccurrencesAfter } from '../../../views/triggers/calendar/occurrences'
@@ -18,7 +17,6 @@ import { Empty } from '../../secondary-sidebar/rows'
 import { SummarySection } from './ChatSummaryRows'
 
 import type { AgentTrigger, UpdateAgentTriggerInput } from '../../../api/agent-trigger-types'
-import type { ProviderConnection } from '../../../types/provider-connections'
 import type { FormEvent } from 'react'
 
 function nextRunLabel(trigger: AgentTrigger): string {
@@ -50,7 +48,6 @@ export function ChatSummaryTriggers({
   isPersonalLocalComputer?: boolean
 }) {
   const [triggers, setTriggers] = useState<AgentTrigger[]>([])
-  const [providers, setProviders] = useState<ProviderConnection[]>([])
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState(false)
   const [pending, setPending] = useState<Set<string>>(new Set())
@@ -98,21 +95,6 @@ export function ChatSummaryTriggers({
     }
   }, [teamId, sessionId])
 
-  useEffect(() => {
-    let active = true
-
-    if (typeof window.api?.atlasListProviderConnections !== 'function') return
-    void api
-      .atlasListProviderConnections(teamId)
-      .then((rows) => {
-        if (active) setProviders(rows.filter((row) => row.status !== 'revoked'))
-      })
-      .catch(() => undefined)
-
-    return () => {
-      active = false
-    }
-  }, [teamId])
 
   async function update(trigger: AgentTrigger, patch: UpdateAgentTriggerInput) {
     if (updating.current.has(trigger.id)) return
@@ -163,7 +145,6 @@ export function ChatSummaryTriggers({
     event.preventDefault()
     if (saving || !creating) return
     const fields = new FormData(event.currentTarget)
-    const providerConnectionId = String(fields.get('providerConnectionId') ?? '').trim()
 
     setSaving(true)
     revision.current++
@@ -174,7 +155,6 @@ export function ChatSummaryTriggers({
         triggerType: creating,
         name: fields.get('name'),
         messageTemplate: fields.get('instructions'),
-        ...(providerConnectionId ? { providerConnectionId } : {}),
         ...(groupRoutineBots ? { groupRoutineExecutor: fields.get('executor') } : {}),
         ...(creating === 'heartbeat'
           ? { heartbeatIntervalSeconds: Number(fields.get('interval')) * 60 }
@@ -272,18 +252,6 @@ export function ChatSummaryTriggers({
                 : (trigger.scheduleDescription ?? scheduleSummary(trigger))}
             </p>
             <p className="text-[11.5px] leading-4 text-tertiary">{nextRunLabel(trigger)}</p>
-            {trigger.providerConnectionId &&
-              (() => {
-                const bound = providers.find(
-                  (item) => item.connectionId === trigger.providerConnectionId,
-                )
-
-                return bound ? (
-                  <p className="text-[11px] leading-4 text-secondary">
-                    {bound.label} · {providerBadgeLabel(bound)}
-                  </p>
-                ) : null
-              })()}
             {trigger.groupRoutineExecutor && groupRoutineBots && (
               <label className="my-1 grid gap-1 text-xs">
                 {t('Bot')}
@@ -380,27 +348,6 @@ export function ChatSummaryTriggers({
                   className="rounded-md border border-line-control bg-surface p-1.5"
                 >
                   {executorOptions}
-                </select>
-              </label>
-            )}
-            {providers.length > 0 && (
-              <label className="grid gap-1">
-                {t('AI Provider')}
-                <select
-                  name="providerConnectionId"
-                  defaultValue={
-                    providers.find((p) => p.scope === 'org' && p.status === 'ready')?.connectionId ??
-                    providers.find((p) => p.status === 'ready')?.connectionId ??
-                    ''
-                  }
-                  className="rounded-md border border-line-control bg-surface p-1.5"
-                >
-                  <option value="">{t('Automatic (VPS default)')}</option>
-                  {providers.map((connection) => (
-                    <option key={connection.connectionId} value={connection.connectionId}>
-                      {connection.label} ({providerBadgeLabel(connection)})
-                    </option>
-                  ))}
                 </select>
               </label>
             )}

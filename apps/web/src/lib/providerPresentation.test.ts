@@ -8,24 +8,19 @@ import {
   providersForRuntime,
 } from './providerPresentation.ts'
 
-test('providerBadgeLabel clearly identifies provider, source, and billing mode', () => {
+test('providerBadgeLabel identifies provider and source of an API key', () => {
   assert.equal(
-    providerBadgeLabel({ provider: 'codex', scope: 'org', billingMode: 'subscription' }),
-    'Codex · Org Shared (Subscription)',
-  )
-  assert.equal(
-    providerBadgeLabel({ provider: 'codex', scope: 'personal', billingMode: 'subscription' }),
-    'Codex · Personal (Subscription)',
-  )
-  assert.equal(
-    providerBadgeLabel({ provider: 'openai-api', scope: 'org', billingMode: 'api_key' }),
+    providerBadgeLabel({ provider: 'openai-api', scope: 'org' }),
     'OpenAI · Org Shared (API Key)',
+  )
+  assert.equal(
+    providerBadgeLabel({ provider: 'anthropic-api', scope: 'personal' }),
+    'Anthropic · Personal (API Key)',
   )
 })
 
 test('computerCategoryLabel uses canonical non-technical computer labels', () => {
   assert.equal(computerCategoryLabel({ refKind: 'vps_org' }), 'VPS (Team)')
-  assert.equal(computerCategoryLabel({ refKind: 'vps_user_sandbox' }), 'My VPS Sandbox')
   assert.equal(computerCategoryLabel({ isThisComputer: true }), 'This computer')
   assert.equal(computerCategoryLabel({ isThisComputer: false }), 'Other computers')
 })
@@ -46,12 +41,10 @@ test('providerShareSummary summarizes personal and org grants clearly', () => {
   )
 })
 
-test('providersForRuntime offers API keys only, never a subscription, as the server checks', () => {
+test('providersForRuntime offers only the API keys the agent can run, as the server checks', () => {
   const conn = (connectionId: string, extra: Record<string, unknown>) =>
     ({ connectionId, status: 'ready', backing: 'control_plane_proxy', ...extra }) as never
   const all = [
-    conn('codex-sub', { provider: 'codex', billingMode: 'subscription', backing: 'vps_org_slot' }),
-    conn('claude-sub', { provider: 'claude-code', billingMode: 'subscription', backing: 'vps_org_slot' }),
     conn('anthropic-key', { provider: 'anthropic-api', billingMode: 'api_key' }),
     conn('openai-key', { provider: 'openai-api', billingMode: 'api_key' }),
     conn('revoked', { provider: 'anthropic-api', billingMode: 'api_key', status: 'revoked' }),

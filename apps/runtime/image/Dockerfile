@@ -53,13 +53,14 @@ COPY reply-image-stream.mjs reply-images.mjs runtime-defaults.mjs mcp-bridge-con
      provider-slot.mjs process-death.mjs acp-shim.mjs hermes-session.mjs opencode-session.mjs pi-session.mjs native-question.mjs /opt/
 # Sourced via BASH_ENV, so it is read, never executed.
 COPY --chmod=644 runtime-guard.sh /opt/ngertiin-runtime/runtime-guard.sh
-COPY codex-login.mjs claude-login.mjs claude-usage-probe.mjs mcp-http-bridge.mjs panel-job.mjs /opt/ngertiin-runtime/
+# codex-login.mjs imports provider-slot.mjs from its own directory.
+COPY codex-login.mjs provider-slot.mjs claude-login.mjs claude-usage-probe.mjs mcp-http-bridge.mjs panel-job.mjs /opt/ngertiin-runtime/
 COPY grok-login.mjs antigravity-login.mjs antigravity-status.mjs antigravity-status-cli.mjs opencode-login.mjs \
      hermes-login.mjs hermes-providers.json dsh-login.mjs dsh-sign-in.mjs /opt/ngertiin-runtime/
 # COPY --chmod also affects newly created destination directories.
 # Runtime helpers must be traversable by the non-root init and agent containers.
 RUN chmod 755 /opt/ngertiin-runtime \
- && chmod 644 /opt/ngertiin-runtime/runtime-guard.sh /opt/ngertiin-runtime/codex-login.mjs \
+ && chmod 644 /opt/ngertiin-runtime/runtime-guard.sh /opt/ngertiin-runtime/codex-login.mjs /opt/ngertiin-runtime/provider-slot.mjs \
       /opt/ngertiin-runtime/claude-login.mjs /opt/ngertiin-runtime/claude-usage-probe.mjs /opt/ngertiin-runtime/grok-login.mjs \
       /opt/ngertiin-runtime/antigravity-login.mjs /opt/ngertiin-runtime/opencode-login.mjs \
       /opt/ngertiin-runtime/hermes-login.mjs /opt/ngertiin-runtime/hermes-providers.json \
@@ -299,6 +300,7 @@ RUN test -x /opt/ngertiin-runtime \
  && test -r /opt/ngertiin-runtime/mcp-http-bridge.mjs \
  && test -r /opt/ngertiin-runtime/runtime-guard.sh \
  && test -r /opt/ngertiin-runtime/codex-login.mjs \
+ && node -e "import('/opt/ngertiin-runtime/codex-login.mjs')" \
  && test -r /opt/ngertiin-runtime/claude-login.mjs \
  && test -r /opt/ngertiin-runtime/claude-usage-probe.mjs \
  && test -r /opt/ngertiin-runtime/grok-login.mjs \

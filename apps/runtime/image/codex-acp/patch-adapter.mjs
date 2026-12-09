@@ -17,11 +17,14 @@ export function patchAdapter(source, helper) {
     /^export /gmu,
     '',
   )
+  // Both modules are inlined, so imports of them must go whatever they name.
   const sessionHome = readFileSync(new URL('../session-home.mjs', import.meta.url), 'utf8')
-    .replace("import { providerSlotAdapterEnv } from './provider-slot.mjs'", '')
+    .replace(/^import \{[^}]*\} from '\.\/provider-slot\.mjs'\n/mu, '')
   helper = helper
-    .replace("import { sanitizeShellEnv } from '../provider-slot.mjs'", '')
-    .replace("import { ngertiinSessionHomeEnv } from '../session-home.mjs'", '')
+    .replace(/^import \{[^}]*\} from '\.\.\/provider-slot\.mjs'\n/mu, '')
+    .replace(/^import \{[^}]*\} from '\.\.\/session-home\.mjs'\n/mu, '')
+  if (/(provider-slot|session-home)\.mjs'/u.test(sessionHome + helper))
+    throw new Error('Expected inlined provider-slot/session-home imports to be removed.')
   const digest = createHash('sha256').update(source).digest('hex')
   if (digest !== '7534a0ad3cc4c9affd0b2da5007fa53ea0f1d6fcd71b2c5ef202e2056a976a97')
     throw new Error(

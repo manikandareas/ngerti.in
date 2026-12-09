@@ -151,10 +151,13 @@ const providerSlot = readFileSync(new URL('../provider-slot.mjs', import.meta.ur
   /^export /gmu,
   '',
 )
+// provider-slot.mjs is inlined above, so its import must go whatever it names.
 const sessionHome = readFileSync(new URL('../session-home.mjs', import.meta.url), 'utf8').replace(
-  "import { providerSlotAdapterEnv } from './provider-slot.mjs'",
+  /^import \{[^}]*\} from '\.\/provider-slot\.mjs'\n/mu,
   '',
 )
+if (sessionHome.includes('./provider-slot.mjs'))
+  throw new Error('Expected one provider-slot import in session-home.mjs.')
 const helper = readFileSync(new URL('../mcp-bridge-config.mjs', import.meta.url), 'utf8')
 const instructions = readFileSync(new URL('./project-instructions.mjs', import.meta.url), 'utf8')
 const processDeath = readFileSync(new URL('../process-death.mjs', import.meta.url), 'utf8')

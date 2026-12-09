@@ -165,3 +165,59 @@ export function extractUpstreamTokenUsage(payload: unknown): {
     costUsd,
   }
 }
+
+type TokenUsage = ReturnType<typeof extractUpstreamTokenUsage>
+
+/**
+ * Passes an SSE body through untouched and reports the usage it carried once it ends
+ * (or breaks off). Anthropic sends input on `message_start` and the running output on
+ * `message_delta`; OpenAI sends it on the last chunk or `response.completed`. Each field's
+ * largest value across events is the request's usage.
+ */
+export function meterEventStream(
+  body: ReadableStream<Uint8Array>,
+  onUsage: (usage: TokenUsage) => void,
+): ReadableStream<Uint8Array> {
+  const [client, meter] = body.tee()
+  const usage: TokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 }
+  const take = (line: string) => {
+    if (!line.startsWith('data:')) return
+    let event: Record<string, unknown>
+    try {
+      event = JSON.parse(line.slice(5)) as Record<string, unknown>
+    } catch {
+      return // `[DONE]` or a partial line
+    }
+    for (const source of [event, event.message, event.response]) {
+      const found = extractUpstreamTokenUsage(source)
+      usage.model ??= found.model
+      usage.inputTokens = Math.max(usage.inputTokens, found.inputTokens)
+      usage.outputTokens = Math.max(usage.outputTokens, found.outputTokens)
+      usage.costUsd = Math.max(usage.costUsd, found.costUsd)
+      usage.totalTokens = Math.max(
+        usage.totalTokens,
+        found.totalTokens,
+        usage.inputTokens + usage.outputTokens,
+      )
+    }
+  }
+
+  void (async () => {
+    const decoder = new TextDecoder()
+    let pending = ''
+    try {
+      for await (const chunk of meter as unknown as AsyncIterable<Uint8Array>) {
+        const lines = (pending + decoder.decode(chunk, { stream: true })).split('\n')
+        pending = lines.pop() ?? ''
+        lines.forEach((line) => take(line.trim()))
+      }
+      take(pending.trim())
+    } catch {
+      /* Upstream broke off: report what arrived. */
+    } finally {
+      onUsage(usage)
+    }
+  })()
+
+  return client
+}

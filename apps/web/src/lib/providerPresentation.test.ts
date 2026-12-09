@@ -5,7 +5,7 @@ import {
   computerCategoryLabel,
   providerBadgeLabel,
   providerShareSummary,
-  providersForRuntime,
+  withApiKeyAgents,
 } from './providerPresentation.ts'
 
 test('providerBadgeLabel identifies provider and source of an API key', () => {
@@ -41,18 +41,35 @@ test('providerShareSummary summarizes personal and org grants clearly', () => {
   )
 })
 
-test('providersForRuntime offers only the API keys the agent can run, as the server checks', () => {
+test('withApiKeyAgents lists each API key by its name on every Pi, never the team Pi itself', () => {
   const conn = (connectionId: string, extra: Record<string, unknown>) =>
-    ({ connectionId, status: 'ready', backing: 'control_plane_proxy', ...extra }) as never
-  const all = [
-    conn('anthropic-key', { provider: 'anthropic-api', billingMode: 'api_key' }),
-    conn('openai-key', { provider: 'openai-api', billingMode: 'api_key' }),
-    conn('revoked', { provider: 'anthropic-api', billingMode: 'api_key', status: 'revoked' }),
+    ({ connectionId, label: connectionId, scope: 'org', status: 'ready', ...extra }) as never
+  const keys = [
+    conn('Anthropic Tim', { provider: 'anthropic-api' }),
+    conn('muse', { provider: 'muse-code' }),
+    conn('revoked', { provider: 'openai-api', status: 'revoked' }),
   ]
-  const ids = (runtime: { kind: 'managed' | 'local'; provider: string }) =>
-    providersForRuntime(all, runtime as never).map((c) => c.connectionId)
+  const agents = [
+    { id: 'org-pi', kind: 'external', provider: 'pi', label: 'Pi' },
+    { id: 'mac-pi', kind: 'local', provider: 'pi', label: 'Pi', local: { signedIn: false } },
+    { id: 'mac-claude', kind: 'local', provider: 'claude-code', label: 'Claude Code' },
+  ] as never
+  const listed = withApiKeyAgents(agents, keys)
 
-  assert.deepEqual(ids({ kind: 'managed', provider: 'claude-code' }), ['anthropic-key'])
-  assert.deepEqual(ids({ kind: 'managed', provider: 'codex' }), [])
-  assert.deepEqual(ids({ kind: 'local', provider: 'claude-code' }), ['anthropic-key'])
+  assert.deepEqual(
+    listed.map((agent) => [agent.id, agent.label]),
+    [
+      ['org-pi#key:Anthropic Tim', 'Anthropic Tim'],
+      ['mac-pi', 'Pi'],
+      ['mac-pi#key:Anthropic Tim', 'Anthropic Tim'],
+      ['mac-claude', 'Claude Code'],
+    ],
+  )
+  assert.deepEqual(listed[0]!.apiKeyOf, {
+    runtimeId: 'org-pi',
+    connectionId: 'Anthropic Tim',
+    scope: 'org',
+  })
+  // The key needs no sign-in on a computer whose own Pi is signed out.
+  assert.equal(listed[2]!.local?.signedIn, true)
 })

@@ -72,5 +72,5 @@ mv "$tmp_env" .env
 trap - EXIT
 
 echo "Wrote $(pwd)/.env (mode 0600)."
-[ "$mode" = "single_org" ] && echo "Set NGERTIIN_CLOUD_COMPUTER_IMAGE (cloud-computer image digest) to give each member a cloud computer."
+[ "$mode" = "single_org" ] && echo "Set NGERTIIN_CLOUD_COMPUTER_IMAGE (cloud-computer image digest): the org runtime runs it, and each member can add a cloud computer."
 echo "Next: fill in NGERTIIN_APP_HOST, NGERTIIN_FILES_HOST, ACME_EMAIL, RESEND_API_KEY, NGERTIIN_EMAIL_FROM (and optional NGERTIIN_COMPOSIO_API_KEY), then run ./preflight.sh."

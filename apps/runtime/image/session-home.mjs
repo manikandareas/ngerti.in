@@ -10,8 +10,6 @@ import {
 import { homedir as ngertiinHostHome, userInfo as ngertiinAccount } from 'node:os'
 import { join as ngertiinJoin, delimiter as ngertiinPathDelimiter } from 'node:path'
 
-import { llmProxyAdapterEnv } from './provider-slot.mjs'
-
 // Configuration isolation, not a filesystem security boundary: sessions still
 // run as the same OS user. Never mutate process.env or copy ambient credentials.
 // Use the conversation ID, not the ACP process/turn ID, so load/resume and token
@@ -138,18 +136,7 @@ export function ngertiinClaudeSessionEnv(
     runtimeEnv.CLAUDE_CONFIG_DIR ||
     ngertiinJoin(runtimeEnv.HOME || runtimeEnv.USERPROFILE || ngertiinHostHome(), '.claude')
   const isolated = ngertiinSessionHomeEnv(sessionEnv, runtimeEnv)
-  const out = !isolated.HOME ? env : { ...env, CLAUDE_CONFIG_DIR: configDir, ...isolated }
-  const proxy = llmProxyAdapterEnv('claude-code', sessionEnv)
-  if (!proxy) return out
-  // An API-key connection bills through the control-plane proxy only: no other key or login applies.
-  const {
-    ANTHROPIC_API_KEY: _key,
-    CLAUDE_CODE_OAUTH_TOKEN: _oauth,
-    NGERTIIN_LLM_PROXY_TOKEN: _token,
-    NGERTIIN_LLM_PROXY_URL: _url,
-    ...rest
-  } = out
-  return { ...rest, ...proxy }
+  return !isolated.HOME ? env : { ...env, CLAUDE_CONFIG_DIR: configDir, ...isolated }
 }
 
 // Homes are never removed when a conversation ends, so a runtime sweeps the

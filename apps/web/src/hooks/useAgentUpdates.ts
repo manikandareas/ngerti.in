@@ -212,7 +212,10 @@ export function useAgentUpdates(
   const [statuses, setStatuses] = useState<ReadonlyMap<string, RemoteStatus>>(new Map())
   // Another computer's agent cannot be asked from here; team agents report their own.
   const remoteKey = instances
-    .filter((i) => agentTier(i, owner) === 'cloud' && i.status === 'active' && !i.deletion)
+    // An API key's entry is its runtime's Pi, asked under the runtime's own id.
+    .filter(
+      (i) => agentTier(i, owner) === 'cloud' && i.status === 'active' && !i.deletion && !i.apiKeyOf,
+    )
     .map((i) => i.id)
     .join(',')
 

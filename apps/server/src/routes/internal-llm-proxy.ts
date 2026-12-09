@@ -6,11 +6,13 @@ import {
   enforceProviderProxyLimits,
   extractUpstreamTokenUsage,
   isProviderTurnActive,
+  meterEventStream,
   requireProviderAccess,
   verifyLlmProxyToken,
 } from '@/lib/agent/providers'
 import { decryptDatabaseCredential } from '@/lib/database-credentials'
 import { AppError } from '@/lib/errors'
+import { blockedUrlReason, OutboundBlockedError, pinnedFetch } from '@/lib/net/safe-outbound'
 import { logError } from '@/lib/observability'
 
 import type { ProviderAccessDeps, ProviderKind, ProviderUsageStore } from '@/lib/agent/providers'
@@ -31,11 +33,7 @@ const UPSTREAM_BASE: Record<Exclude<ProxyProviderKind, 'custom-openai'>, string>
   'muse-code': 'https://api.musecode.ai',
 }
 
-const BLOCKED_METADATA_HOSTS = new Set([
-  '169.254.169.254',
-  'metadata.google.internal',
-  'metadata.goog',
-])
+const FIXED_UPSTREAMS = new Set(Object.values(UPSTREAM_BASE))
 
 const FORWARD_REQUEST_HEADERS = [
   'content-type',
@@ -62,7 +60,19 @@ const defaultLlmProxyDeps: LlmProxyDeps = {
   access: defaultProviderAccessDeps,
   usage: defaultProviderUsageStore,
   decryptSecret: decryptDatabaseCredential,
-  fetchUpstream: (input, init) => fetch(input, init),
+  // A team-configured base URL (custom-openai, a Muse host) is resolved, checked to be
+  // public and pinned per request, so the key is never sent to an internal host.
+  fetchUpstream: (input, init) => {
+    const url = String(input)
+
+    return FIXED_UPSTREAMS.has(new URL(url).origin)
+      ? fetch(url, init)
+      : pinnedFetch(url, {
+          method: init?.method,
+          headers: init?.headers,
+          body: init?.body as string | undefined,
+        })
+  },
   // shortcut: leases are per backend process; move them to Redis before running several backend replicas.
   isRunActive: isProviderTurnActive,
 }
@@ -99,8 +109,10 @@ function resolveUpstreamUrl(
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
     throw new AppError(400, 'provider_base_url_invalid', 'Upstream baseUrl must use http(s)')
   }
-  if (BLOCKED_METADATA_HOSTS.has(parsed.hostname.toLowerCase())) {
-    throw new AppError(403, 'provider_base_url_blocked', 'Upstream host is not permitted')
+  const blocked = blockedUrlReason(rawBase)
+
+  if (blocked) {
+    throw new AppError(403, 'provider_base_url_blocked', `Upstream host is not permitted: ${blocked}`)
   }
 
   const cleanBase = rawBase.replace(/\/+$/u, '')
@@ -128,7 +140,8 @@ function extractRequestedModel(rawBody: string | undefined, contentType: string 
 }
 
 async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Response> {
-  const token = extractBearerToken(c.req.header('authorization'))
+  // Anthropic clients send their key as x-api-key, OpenAI clients as a bearer token.
+  const token = extractBearerToken(c.req.header('authorization')) ?? c.req.header('x-api-key')?.trim()
   const claims = token ? verifyLlmProxyToken(token) : null
 
   if (!claims) {
@@ -206,11 +219,18 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
     upstreamHeaders.set('authorization', `Bearer ${apiKey}`)
   }
 
-  const upstream = await deps.fetchUpstream(upstreamUrl, {
-    method,
-    headers: upstreamHeaders,
-    ...(bodyText !== undefined ? { body: bodyText } : {}),
-  })
+  const upstream = await deps
+    .fetchUpstream(upstreamUrl, {
+      method,
+      headers: upstreamHeaders,
+      ...(bodyText !== undefined ? { body: bodyText } : {}),
+    })
+    .catch((error: unknown) => {
+      if (!(error instanceof OutboundBlockedError)) throw error
+      throw error.status === 400
+        ? new AppError(403, 'provider_base_url_blocked', `Upstream host is not permitted: ${error.message}`)
+        : new AppError(502, 'provider_upstream_unreachable', error.message)
+    })
 
   const responseContentType = upstream.headers.get('content-type') ?? ''
   const isEventStream = responseContentType.toLowerCase().includes('text/event-stream')
@@ -222,8 +242,7 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
     if (val) responseHeaders.set(headerName, val)
   }
 
-  if (isEventStream) {
-    // Record run invocation immediately for daily-run accounting; stream body untouched.
+  const record = (usage: ReturnType<typeof extractUpstreamTokenUsage>) =>
     void deps.usage
       .recordUsage({
         teamId: claims.teamId,
@@ -231,11 +250,11 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
         connectionId: claims.connectionId,
         runId: claims.runId,
         provider: connection.provider as ProviderKind,
-        ...(requestedModel ? { model: requestedModel } : {}),
-        inputTokens: 0,
-        outputTokens: 0,
-        totalTokens: 0,
-        costUsd: 0,
+        ...(usage.model ?? requestedModel ? { model: usage.model ?? requestedModel } : {}),
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        totalTokens: usage.totalTokens,
+        costUsd: usage.costUsd,
       })
       .catch((error: unknown) => {
         logError('agent.llm_proxy.usage_record_failed', error, {
@@ -244,7 +263,9 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
         })
       })
 
-    return new Response(upstream.body, {
+  if (isEventStream && upstream.body) {
+    // Recorded once the stream ends, with the usage its events carried (T2).
+    return new Response(meterEventStream(upstream.body, record), {
       status: upstream.status,
       headers: responseHeaders,
     })
@@ -254,28 +275,7 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
 
   if (upstream.ok && responseContentType.toLowerCase().includes('application/json')) {
     try {
-      const parsed = JSON.parse(responseText) as unknown
-      const usage = extractUpstreamTokenUsage(parsed)
-
-      void deps.usage
-        .recordUsage({
-          teamId: claims.teamId,
-          actorId: claims.actorId,
-          connectionId: claims.connectionId,
-          runId: claims.runId,
-          provider: connection.provider as ProviderKind,
-          ...(usage.model ?? requestedModel ? { model: usage.model ?? requestedModel } : {}),
-          inputTokens: usage.inputTokens,
-          outputTokens: usage.outputTokens,
-          totalTokens: usage.totalTokens,
-          costUsd: usage.costUsd,
-        })
-        .catch((error: unknown) => {
-          logError('agent.llm_proxy.usage_record_failed', error, {
-            team_id: claims.teamId,
-            connection_id: claims.connectionId,
-          })
-        })
+      record(extractUpstreamTokenUsage(JSON.parse(responseText) as unknown))
     } catch {
       /* Non-JSON body or partial payload; do not block upstream response. */
     }

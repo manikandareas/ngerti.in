@@ -34,15 +34,57 @@ export function writeJson(file, value) {
   renameSync(temporary, file)
 }
 
+// An org API key reaches Pi only through the control-plane LLM proxy (C4): the session's
+// NGERTIIN_LLM_PROXY_URL ends with the connection's provider, and Pi sends the per-run
+// token where it would send the key. Each entry is Pi's provider and its models.json entry.
+const PROXIED = {
+  'anthropic-api': (url) => ['anthropic', { baseUrl: url }],
+  'openai-api': (url) => ['openai', { baseUrl: `${url}/v1` }],
+  'custom-openai': (url, models) => [
+    'custom-openai',
+    { baseUrl: url, api: 'openai-completions', models: models.map((id) => ({ id })) },
+  ],
+}
+
+/**
+ * The models.json and default provider of a session bound to an API-key connection, or
+ * undefined. The token is read per request from the file OpenAB rewrites before every
+ * prompt, so a later turn's token replaces this one's without restarting Pi.
+ */
+export function piProxyConfig(sessionEnv = {}, runtimeEnv = process.env) {
+  const url = sessionEnv.NGERTIIN_LLM_PROXY_URL
+  if (typeof url !== 'string' || !url) return undefined
+  const kind = url.slice(url.lastIndexOf('/') + 1)
+  if (!PROXIED[kind]) return undefined
+  const models = (sessionEnv.NGERTIIN_LLM_PROXY_MODELS ?? '').split(',').filter(Boolean)
+  const [provider, entry] = PROXIED[kind](url.replace(/\/+$/u, ''), models)
+  const dir = runtimeEnv.OPENAB_CREDENTIALS_DIR
+  const apiKey = dir
+    ? `!cat '${join(dir, 'NGERTIIN_LLM_PROXY_TOKEN').replace(/'/gu, `'\\''`)}'`
+    : '$NGERTIIN_LLM_PROXY_TOKEN'
+  return {
+    provider,
+    model: models[0],
+    models: { providers: { [provider]: { ...entry, apiKey } } },
+  }
+}
+
 /** Prepares the agent directory for `sessionHome` and returns it (PI_CODING_AGENT_DIR). */
-export function piAgentDir(runtimeHome, sessionHome, workspace = process.cwd()) {
+export function piAgentDir(runtimeHome, sessionHome, workspace = process.cwd(), proxy = undefined) {
   const root = join(runtimeHome, '.pi', 'agent')
   const dir = join(sessionHome, '.pi', 'agent')
   mkdirSync(root, { recursive: true, mode: 0o700 })
   mkdirSync(dir, { recursive: true, mode: 0o700 })
-  // The login and the user's own model providers, as the sign-in last left them: copied,
-  // as Windows links files only for administrators.
-  if (dir !== root)
+  // An API-key session gets no login at all: a stored one would beat the proxy (Pi reads
+  // auth.json before models.json) and bill the wrong account.
+  if (proxy && dir === root) throw new Error('An API-key session needs a session home')
+  if (proxy) {
+    rmSync(join(dir, 'auth.json'), { force: true })
+    writeJson(join(dir, 'models.json'), proxy.models)
+  }
+  // Otherwise the login and the user's own model providers, as the sign-in last left them:
+  // copied, as Windows links files only for administrators.
+  else if (dir !== root)
     for (const name of ['auth.json', 'models.json']) {
       rmSync(join(dir, name), { force: true })
       try {
@@ -51,7 +93,14 @@ export function piAgentDir(runtimeHome, sessionHome, workspace = process.cwd()) 
         // None yet.
       }
     }
-  const chosen = readJson(join(root, 'settings.json'))
+  const signedIn = readJson(join(root, 'settings.json'))
+  // An API-key session starts on the proxied provider: its first allowed model, or the
+  // sign-in's model when that is the same provider.
+  const proxyModel =
+    proxy?.model ?? (signedIn.defaultProvider === proxy?.provider ? signedIn.defaultModel : undefined)
+  const chosen = proxy
+    ? { defaultProvider: proxy.provider, ...(proxyModel ? { defaultModel: proxyModel } : {}) }
+    : signedIn
   writeJson(join(dir, 'settings.json'), {
     ...(dir === root ? chosen : {}),
     ...Object.fromEntries(

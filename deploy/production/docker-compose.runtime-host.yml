@@ -18,7 +18,9 @@ x-logging: &default-logging
 
 services:
   org-runtime:
-    image: ${NGERTIIN_ORG_RUNTIME_IMAGE:-${NGERTIIN_RUNTIME_IMAGE:?pin an immutable runtime image digest in .env}}
+    # The cloud-computer image with Pi as its agent: org API keys run only on Pi (C4).
+    # preflight.sh requires NGERTIIN_ORG_RUNTIME_IMAGE or NGERTIIN_CLOUD_COMPUTER_IMAGE.
+    image: ${NGERTIIN_ORG_RUNTIME_IMAGE:-${NGERTIIN_CLOUD_COMPUTER_IMAGE:-${NGERTIIN_RUNTIME_IMAGE:?pin an immutable runtime image digest in .env}}}
     init: true
     user: '1000:1000'
     cap_drop:
@@ -32,6 +34,11 @@ services:
       OPENAB_STREAM_EDIT_INTERVAL_MS: '300'
       OPENAB_ACP_AUTH_KEY: ${NGERTIIN_ORG_RUNTIME_AUTH_KEY:?copy NGERTIIN_ORG_RUNTIME_AUTH_KEY from the control-plane .env}
       NGERTIIN_RUNTIME_PROFILE: org-runtime
+      OPENAB_AGENT_COMMAND: node /opt/acp-shim.mjs pi
+      OPENAB_ADAPTER_VERSION: pi-acp@0.0.34
+      # The image's sign-in is Codex's; Pi here runs on org API keys through the proxy.
+      OPENAB_RUNTIME_LOGIN_COMMAND: ''
+      OPENAB_RUNTIME_AUTH_FILE: ''
       NGERTIIN_BACKEND_URL: https://${NGERTIIN_APP_HOST:?set NGERTIIN_APP_HOST to the control-plane hostname}
       NGERTIIN_RUNTIME_WORKSPACE: /workspace
       PLAYWRIGHT_BROWSERS_PATH: /home/node/.cache/ms-playwright

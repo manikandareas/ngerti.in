@@ -52,28 +52,16 @@ test('agent shells never inherit credential paths, raw API keys, or proxy tokens
   )
 })
 
-test('API-key connections point Claude Code at the LLM proxy and drop every other credential', () => {
-  const session = {
-    NGERTIIN_SESSION_ID: 'session-3',
-    NGERTIIN_LLM_PROXY_URL: 'https://cp.example/internal/llm-proxy/anthropic-api',
-    NGERTIIN_LLM_PROXY_TOKEN: 'proxy-jwt',
-  }
+test('Claude Code keeps the computer\'s own login; an API key never reaches it', () => {
   const env = ngertiinClaudeSessionEnv(
-    { ...session, ANTHROPIC_API_KEY: 'sk-ant-ambient', CLAUDE_CODE_OAUTH_TOKEN: 'oauth' },
-    session,
+    {},
+    {
+      NGERTIIN_SESSION_ID: 'session-4',
+      NGERTIIN_LLM_PROXY_URL: 'https://cp.example/internal/llm-proxy/anthropic-api',
+    },
     runtimeEnv,
   )
-  assert.equal(env.ANTHROPIC_BASE_URL, session.NGERTIIN_LLM_PROXY_URL)
-  assert.equal(env.ANTHROPIC_AUTH_TOKEN, 'proxy-jwt')
-  for (const key of [
-    'ANTHROPIC_API_KEY',
-    'CLAUDE_CODE_OAUTH_TOKEN',
-    'NGERTIIN_LLM_PROXY_TOKEN',
-    'NGERTIIN_LLM_PROXY_URL',
-  ])
-    assert.equal(env[key], undefined, key)
-  // A subscription session keeps the computer's own login, in the runtime's config dir.
-  const sub = ngertiinClaudeSessionEnv({}, { NGERTIIN_SESSION_ID: 'session-4' }, runtimeEnv)
-  assert.equal(sub.ANTHROPIC_BASE_URL, undefined)
-  assert.equal(sub.CLAUDE_CONFIG_DIR, join(runtimeHome, '.claude'))
+  assert.equal(env.ANTHROPIC_BASE_URL, undefined)
+  assert.equal(env.ANTHROPIC_AUTH_TOKEN, undefined)
+  assert.equal(env.CLAUDE_CONFIG_DIR, join(runtimeHome, '.claude'))
 })

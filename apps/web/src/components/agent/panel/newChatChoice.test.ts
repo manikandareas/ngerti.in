@@ -136,13 +136,13 @@ test('an unknown current model is not saved as an empty new-chat selection', () 
   )
 })
 
-test('the AI provider picked for a new chat is saved with its agent', () => {
-  assert.deepEqual(
-    parseNewChatChoice(JSON.stringify({ runtimeId: 'claude', providerConnectionId: 'conn-1' })),
-    { runtimeId: 'claude', providerConnectionId: 'conn-1' },
-  )
-  // Another agent starts from its own sign-in.
-  assert.deepEqual(chooseAgent({ runtimeId: 'claude', providerConnectionId: 'conn-1' }, 'codex'), {
-    runtimeId: 'codex',
+test('an API key is saved as its own picker entry, with its own model', () => {
+  assert.deepEqual(parseNewChatChoice(JSON.stringify({ runtimeId: 'pi#key:conn-1' })), {
+    runtimeId: 'pi#key:conn-1',
   })
+  // Another key on the same Pi starts from its own defaults.
+  assert.deepEqual(
+    chooseAgent({ runtimeId: 'pi#key:conn-1', pick: { model: 'claude-sonnet' } }, 'pi#key:conn-2'),
+    { runtimeId: 'pi#key:conn-2' },
+  )
 })

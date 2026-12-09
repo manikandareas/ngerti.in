@@ -18,6 +18,7 @@ export {
   defaultProviderUsageStore,
   enforceProviderProxyLimits,
   extractUpstreamTokenUsage,
+  meterEventStream,
   setupProviderUsageIndexes,
 } from './llm-proxy-usage'
 export { defaultMemberOffboardDeps, offboardMemberProviders } from './offboarding'

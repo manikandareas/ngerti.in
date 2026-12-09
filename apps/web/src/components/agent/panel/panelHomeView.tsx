@@ -20,7 +20,6 @@ import { Welcome } from './homeAnimation'
 import { useLocalSessionImport } from './importLocalSession'
 import { ModelSelector } from './ModelSelector'
 import { ProjectCheckoutControl } from './ProjectCheckoutControl'
-import { ProviderSelector } from './ProviderSelector'
 import { noAgentToRun } from './runtimeControlSignOut'
 import { useAddAgent } from './useAddAgent'
 import { useRuntimeModelConfig } from './useRuntimeModelConfig'
@@ -37,9 +36,8 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     newConversationRuntime,
     newConversationSessionConfig,
     pickNewConversationSessionConfig,
-    newConversationProviderConnectionId,
-    pickNewConversationProvider,
-    runtimeInstances,
+    newConversationAgent,
+    newConversationOptions,
     runtimeInstancesLoading,
     runtimeInstancesError,
     runtimeQuotas,
@@ -65,10 +63,10 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
       <ProjectCheckoutControl teamId={teamId} project={registered} />
     ) : undefined
   const projectRuntimes = registered
-    ? runtimeInstances.filter(
+    ? newConversationOptions.filter(
         (agent) => agent.kind === 'local' && projectMatchesRuntime(registered, agent),
       )
-    : runtimeInstances
+    : newConversationOptions
   const lockedComputer = registered
     ? {
         label:
@@ -95,12 +93,12 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
   const runtimeControl = {
     teamId,
     canUpdateTeamAgents: isTeamAdmin,
-    value: newConversationRuntime,
+    value: newConversationAgent,
     options: projectRuntimes,
     quotas: runtimeQuotas,
     lockedComputer,
     onSelect: (runtimeId: string) => {
-      const agent = runtimeInstances.find((instance) => instance.id === runtimeId)
+      const agent = newConversationOptions.find((instance) => instance.id === runtimeId)
 
       pickNextTaskAgent(
         teamId,
@@ -130,15 +128,7 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     pickNewConversationSessionConfig,
   )
   const newConversationModelControl = modelRuntimeId && newConversationRuntime && (
-    <>
-      <ProviderSelector
-        teamId={teamId}
-        runtime={newConversationRuntime}
-        value={newConversationProviderConnectionId}
-        onChange={pickNewConversationProvider}
-      />
-      <ModelSelector control={modelControl} disabled={false} hero={variant === 'page'} />
-    </>
+    <ModelSelector control={modelControl} disabled={false} hero={variant === 'page'} />
   )
 
   const bypassControl = {

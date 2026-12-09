@@ -107,6 +107,8 @@ export type RuntimeInstance = {
   deletion?: { state: 'deleting'; error?: string }
   /** This computer's agent, known locally before the team catalog lists it. */
   starting?: boolean
+  /** A picker entry for an org API key: Pi on `runtimeId` runs it, never shown as Pi. */
+  apiKeyOf?: { runtimeId: string; connectionId: string; scope: 'org' | 'personal' }
   createdAt: string
 }
 

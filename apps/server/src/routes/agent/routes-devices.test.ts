@@ -737,6 +737,12 @@ describe('agent device routes', () => {
         .canCreateBox,
     ).toBe(false)
     expect(calls).toEqual(['create team-1 Mine'])
+    // An administrator who already has one gets no second.
+    role = 'ADMINISTRATOR'
+    expect(
+      ((await (await app.request('/agent/devices?teamId=team-1')).json()) as { canCreateBox: boolean })
+        .canCreateBox,
+    ).toBe(false)
     // Without them, creating stays an administrator's.
     role = 'EDITOR'
     expect(

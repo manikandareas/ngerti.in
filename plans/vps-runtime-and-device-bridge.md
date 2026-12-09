@@ -199,10 +199,12 @@ Implemented 2026-12-09 (`box-docker.ts`, `box-docker-sweep.ts`; `docker` Box pro
 **Acceptance:** member B creates a cloud computer from Settings → Computers, signs Claude Code in on it, chats; with every Mac offline, B's Routine on it runs at its scheduled time (computer woken beforehand); after 15 idle minutes the container stops and the next message wakes it with B still signed in; member C cannot see or use B's computer.
 
 ### C2 — Settings and composer
-- [ ] **Computers → Add computer** offers "Cloud computer" (when the instance has the Docker backend) beside pairing a Mac. One per member per org.
-- [ ] A member signs agents in and out on their computer's page, as for a Mac. No "Personal providers" in admin settings; no "My VPS Sandbox" card; no provider picker for subscriptions in the composer (choosing the agent on a computer is the choice).
-- [ ] Admin → AI Providers keeps org API keys (C4) and the org runtime's sign-ins only.
-- [ ] Copy follows the UI Copy Principles: "Cloud computer", never sandbox/container/box/slot.
+- [x] **Computers → Add computer** offers "Cloud computer" (when the instance has the Docker backend) beside pairing a Mac. One per member per org.
+- [x] A member signs agents in and out on their computer's page, as for a Mac. No "Personal providers" in admin settings; no "My VPS Sandbox" card; no provider picker for subscriptions in the composer (choosing the agent on a computer is the choice).
+- [x] Admin → AI Providers keeps org API keys (C4) and the org runtime's sign-ins only.
+- [x] Copy follows the UI Copy Principles: "Cloud computer", never sandbox/container/box/slot.
+
+Implemented 2026-12-09. `GET /agent/devices` reports `cloudComputers`; on a Docker host `canCreateBox` is once per member for administrators too, so instabox accounts are not offered there. The Cloud computer step has no name, size, plan or sharing fields; it is named "Cloud computer" and goes straight to agent sign-in. AI Providers lists only org API-key connections and adds only those; existing subscription connections stay hidden until C3 archives them. The org runtime's sign-ins stay on its computer page under Computers. The "My VPS Sandbox" runtimes in the catalog leave with C3. VPS acceptance pending.
 
 ### C3 — Remove the subscription `ProviderConnection` path
 - [ ] Remove subscription routing: `providerSandboxKey`/`providerConnectionRuntimeId`, sandbox targets in `conversation-chat-route.ts`, the `vps_user_sandbox`/`vps_org_slot` backings, per-connection homes (`NGERTIIN_PROVIDER_CONNECTION_ID` in `session-home.mjs`, `acp-shim.mjs`, `codex-login.mjs`, `provider-slot.mjs` slot homes), the provider login relay for subscriptions, slot concurrency/rate-limit code, the sandbox catalog entries and routes, and the sandbox UI.

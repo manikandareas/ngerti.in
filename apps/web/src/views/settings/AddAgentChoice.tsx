@@ -1,9 +1,9 @@
 import clsx from 'clsx'
-import { Box, Laptop, Monitor } from 'lucide-react'
+import { Box, Cloud, Laptop, Monitor } from 'lucide-react'
 
 import { t } from '../../i18n'
 
-import { RENTED_COMPUTER_DESCRIPTION } from './boxCreatePresentation'
+import { CLOUD_COMPUTER_DESCRIPTION, RENTED_COMPUTER_DESCRIPTION } from './boxCreatePresentation'
 import { StepActions } from './StepActions'
 
 import type { ReactNode } from 'react'
@@ -49,6 +49,7 @@ export function Choice({
 /** Add computer's first step: a computer rented from Ngertiin or your own. */
 export function AddAgentChoices({
   boxAvailable,
+  cloudComputer,
   footer,
   onCloud,
   onLocal,
@@ -56,6 +57,8 @@ export function AddAgentChoices({
   onCancel,
 }: {
   boxAvailable: boolean
+  /** The computer offered is a cloud computer on the organization's own server. */
+  cloudComputer?: boolean
   footer: HTMLElement | null
   onCloud: () => void
   onLocal?: () => void
@@ -73,14 +76,22 @@ export function AddAgentChoices({
           onClick={onLocal}
         />
       )}
-      {boxAvailable && (
-        <Choice
-          icon={<Box className="h-4 w-4" />}
-          title={t('Rent a computer from Ngertiin')}
-          description={RENTED_COMPUTER_DESCRIPTION}
-          onClick={onCloud}
-        />
-      )}
+      {boxAvailable &&
+        (cloudComputer ? (
+          <Choice
+            icon={<Cloud className="h-4 w-4" />}
+            title={t('Cloud computer')}
+            description={CLOUD_COMPUTER_DESCRIPTION}
+            onClick={onCloud}
+          />
+        ) : (
+          <Choice
+            icon={<Box className="h-4 w-4" />}
+            title={t('Rent a computer from Ngertiin')}
+            description={RENTED_COMPUTER_DESCRIPTION}
+            onClick={onCloud}
+          />
+        ))}
       <Choice
         icon={<Laptop className="h-4 w-4" />}
         title={t('Your own computer')}

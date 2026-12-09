@@ -7,6 +7,11 @@ export const RENTED_COMPUTER_DESCRIPTION = t(
   'Ngertiin runs it for you, with Claude Code, Codex, OpenCode and more.',
 )
 
+/** A member's cloud computer on the organization's own server, as an option next to their Mac. */
+export const CLOUD_COMPUTER_DESCRIPTION = t(
+  "Runs on your organization's server, so Routine and Bots keep running while your laptop sleeps.",
+)
+
 /** What New computer says it makes. */
 export const NEW_BOX_DESCRIPTION = t(
   "A Linux computer Ngertiin runs, with Claude Code, Codex, OpenCode and more on it. Running computers count against your plan's vCPU; paused ones do not.",

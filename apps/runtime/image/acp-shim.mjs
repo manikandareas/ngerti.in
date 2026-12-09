@@ -287,6 +287,12 @@ export function runShim({
   // The session home the agent was last started in; null until a session binds it.
   let boundHome = null
   let nextId = 0
+  // Antigravity asks the client with string ids ("jetski-acp-front:2"), which OpenAB's
+  // numeric JSON-RPC ids cannot carry: its permission request was dropped and the tool
+  // call waited forever. Such a request goes on under a numeric alias, far above the
+  // agent's own ids, and the client's answer returns under the agent's id.
+  const foreignIds = new Map()
+  let nextForeignId = 2 ** 40
 
   const start = (env) => {
     agent?.kill('SIGTERM')
@@ -334,6 +340,11 @@ export function runShim({
   }
   const prompting = (sessionId) => [...prompts.values()].includes(sessionId)
   const fromAgent = (message) => {
+    if (message.method && typeof message.id === 'string') {
+      const alias = nextForeignId++
+      foreignIds.set(alias, message.id)
+      message = { ...message, id: alias }
+    }
     const sessionId = message.params?.sessionId
     if (sessionId) heard.set(sessionId, Date.now())
     const kind = message.params?.update?.sessionUpdate
@@ -500,6 +511,11 @@ export function runShim({
   }
 
   const handle = async (message) => {
+    if (message.method === undefined && foreignIds.has(message.id)) {
+      const id = foreignIds.get(message.id)
+      foreignIds.delete(message.id)
+      return send({ ...message, id })
+    }
     if (message.method === 'initialize') {
       // OpenAB offers to run terminals itself, in the gateway's environment rather
       // than this session's. The agent runs its own commands, as Claude and Codex do.

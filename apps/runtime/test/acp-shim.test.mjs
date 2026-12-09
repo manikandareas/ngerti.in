@@ -69,7 +69,7 @@ async function withShim(provider, run, agentScript = FAKE_AGENT) {
       input.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
     })
   try {
-    await run({ call, children, home, notifications, outputs, exits })
+    await run({ call, children, home, notifications, outputs, exits, input })
   } finally {
     for (const { child } of children) child.kill()
     await rm(home, { recursive: true, force: true })
@@ -767,5 +767,42 @@ rl.on('line', (line) => {
       assert.equal(text, 'x'.repeat(12), 'only the agent’s own words')
     },
     streaming,
+  )
+})
+
+// Antigravity asks for a tool's permission under a string id, which OpenAB's numeric
+// JSON-RPC ids cannot carry; its turn ends only once that exact id is answered.
+const STRING_ID_PERMISSION = `
+const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
+let prompt
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const m = JSON.parse(line)
+  if (m.method === 'session/prompt') {
+    prompt = m.id
+    send({ jsonrpc: '2.0', id: 'jetski-acp-front:2', method: 'session/request_permission', params: { sessionId: 's1', toolCall: { toolCallId: 'call-1' }, options: [{ optionId: 'allow', kind: 'allow_once' }] } })
+  } else if (m.method === undefined && m.id === 'jetski-acp-front:2') {
+    send({ jsonrpc: '2.0', id: prompt, result: { stopReason: 'end_turn', answer: m.result } })
+  } else if (m.id !== undefined) {
+    send({ jsonrpc: '2.0', id: m.id, result: m.method === 'session/new' ? { sessionId: 's1', configOptions: [] } : {} })
+  }
+})
+`
+
+test("antigravity's string-id permission request reaches the client and returns its answer", async () => {
+  await withShim(
+    'antigravity',
+    async ({ call, notifications, input }) => {
+      await call('initialize', { protocolVersion: 1 })
+      await call('session/new', session(''))
+      const turn = call('session/prompt', { sessionId: 's1', prompt: [{ type: 'text', text: 'go' }] })
+      let request
+      while (!(request = notifications.find((m) => m.method === 'session/request_permission')))
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      assert.equal(typeof request.id, 'number')
+      const outcome = { outcome: { outcome: 'selected', optionId: 'allow' } }
+      input.write(`${JSON.stringify({ jsonrpc: '2.0', id: request.id, result: outcome })}\n`)
+      assert.deepEqual((await turn).result, { stopReason: 'end_turn', answer: outcome })
+    },
+    STRING_ID_PERMISSION,
   )
 })

@@ -125,6 +125,13 @@ RUN ln -s "/opt/ngertiin-claude-agent-acp/node_modules/@anthropic-ai/claude-agen
  && rm -rf /tmp/npm-cache \
  && pi --version \
  && codex --version
+# The org runtime runs this image with Pi as its agent (C4): the shim at /opt runs Pi
+# through pi-acp, installed beside it.
+COPY pi-acp/package.json pi-acp/package-lock.json /opt/
+RUN cd /opt \
+ && npm ci --omit=dev --ignore-scripts --cache /tmp/npm-cache \
+ && rm -rf /tmp/npm-cache \
+ && test -r /opt/node_modules/pi-acp/dist/index.js
 ENV ENABLE_CLAUDEAI_MCP_SERVERS=false
 
 # Grok Build, Antigravity and OpenCode speak ACP themselves, so they take no adapter:

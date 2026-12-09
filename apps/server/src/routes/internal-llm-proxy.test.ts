@@ -195,13 +195,20 @@ describe('internal LLM credential proxy (P1.3)', () => {
       provider: 'anthropic-api',
       encryptedSecret: encryptDatabaseCredentialWithKey('sk-ant-secret-key', MASTER_KEY),
     })
-    const { app, captured } = buildApp({
+    const { app, captured, recorded } = buildApp({
       connection,
       upstreamResponse: async () =>
-        new Response('data: {"type":"message_start"}\n\n', {
-          status: 200,
-          headers: { 'content-type': 'text/event-stream' },
-        }),
+        new Response(
+          [
+            'event: message_start',
+            'data: {"type":"message_start","message":{"model":"claude-sonnet-4-6","usage":{"input_tokens":200,"output_tokens":1}}}',
+            '',
+            'event: message_delta',
+            'data: {"type":"message_delta","usage":{"output_tokens":37}}',
+            '',
+          ].join('\n'),
+          { status: 200, headers: { 'content-type': 'text/event-stream' } },
+        ),
     })
     const token = await mintLlmProxyToken({
       runId: 'run-2',
@@ -210,10 +217,11 @@ describe('internal LLM credential proxy (P1.3)', () => {
       connectionId: connection.connectionId,
     })
 
+    // Pi's Anthropic client sends the run token as its key.
     const res = await app.request('/internal/llm-proxy/anthropic-api/v1/messages', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${token}`,
+        'x-api-key': token,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ model: 'claude-sonnet-4-6', stream: true }),
@@ -224,6 +232,13 @@ describe('internal LLM credential proxy (P1.3)', () => {
     expect(captured[0]!.url).toBe('https://api.anthropic.com/v1/messages')
     expect(captured[0]!.headers.get('x-api-key')).toBe('sk-ant-secret-key')
     expect(captured[0]!.headers.get('authorization')).toBeNull()
+    await Bun.sleep(1)
+    expect(recorded.at(-1)).toMatchObject({
+      model: 'claude-sonnet-4-6',
+      inputTokens: 200,
+      outputTokens: 37,
+      totalTokens: 237,
+    })
   })
 
   test('fails immediately with provider_access_revoked when connection is revoked mid-session', async () => {

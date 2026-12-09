@@ -115,13 +115,20 @@ check_32byte_key() {
   fi
 }
 
-# Split topology: the runtime host only needs its image, key, and hostnames.
-if [ "${RUNTIME_HOST_ONLY:-0}" = "1" ]; then
+# The org runtime runs Pi from the cloud-computer image (C4); a single-agent runtime image has no Pi.
+require_org_runtime_image() {
   if [ -n "${NGERTIIN_ORG_RUNTIME_IMAGE:-}" ]; then
     require_digest_image NGERTIIN_ORG_RUNTIME_IMAGE
+  elif [ -n "${NGERTIIN_CLOUD_COMPUTER_IMAGE:-}" ]; then
+    require_digest_image NGERTIIN_CLOUD_COMPUTER_IMAGE
   else
-    require_digest_image NGERTIIN_RUNTIME_IMAGE
+    fail "the org runtime runs the cloud-computer image: set NGERTIIN_CLOUD_COMPUTER_IMAGE (or NGERTIIN_ORG_RUNTIME_IMAGE to a cloud-computer digest)"
   fi
+}
+
+# Split topology: the runtime host only needs its image, key, and hostnames.
+if [ "${RUNTIME_HOST_ONLY:-0}" = "1" ]; then
+  require_org_runtime_image
   require_min_len NGERTIIN_ORG_RUNTIME_AUTH_KEY 32
   require_hostname NGERTIIN_RUNTIME_HOST
   require_hostname NGERTIIN_APP_HOST
@@ -198,11 +205,7 @@ if [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] || [ "${ORG_RUNTIME_PROFILE:-0
   org_runtime_enabled=1
   COMPOSE_ARGS+=(--profile org-runtime)
   warn_unless_default_profile org-runtime
-  if [ -n "${NGERTIIN_ORG_RUNTIME_IMAGE:-}" ]; then
-    require_digest_image NGERTIIN_ORG_RUNTIME_IMAGE
-  else
-    require_digest_image NGERTIIN_RUNTIME_IMAGE
-  fi
+  require_org_runtime_image
   require_min_len NGERTIIN_ORG_RUNTIME_AUTH_KEY 32
   check_32byte_key DATABASE_CREDENTIAL_ENCRYPTION_KEY 1
   if [ -n "${NGERTIIN_ORG_RUNTIME_URL:-}" ]; then

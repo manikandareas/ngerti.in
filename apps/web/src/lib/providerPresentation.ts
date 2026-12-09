@@ -86,17 +86,46 @@ export function computerCategoryLabel(input: {
   return t('Other computers')
 }
 
+// Mirrors the server's harness check: org API keys run only on Pi.
+const PI_API_KEY_PROVIDERS = new Set(['anthropic-api', 'openai-api', 'custom-openai'])
+
 /**
- * API keys a new chat on `runtime` can run on; mirrors the server's harness check. A
- * subscription is never picked here: choosing the agent on a computer uses its own sign-in.
+ * The picker's agents with each usable API key listed by its owner's name on every computer
+ * that runs Pi; Pi runs the key, but is never shown for it. A team runtime's own Pi has no
+ * sign-in of its own, so only a member's computer keeps its Pi listed.
  */
-export function providersForRuntime(connections: ProviderConnection[],
-  runtime: Pick<RuntimeInstance, 'kind' | 'provider'>,
-) {
-  return connections.filter(
+export function withApiKeyAgents(
+  instances: RuntimeInstance[],
+  connections: ProviderConnection[],
+): RuntimeInstance[] {
+  const keys = connections.filter(
     (connection) =>
-      connection.status !== 'revoked' &&
-      connection.provider === 'anthropic-api' &&
-      runtime.provider === 'claude-code',
+      connection.status !== 'revoked' && PI_API_KEY_PROVIDERS.has(connection.provider),
   )
+
+  return instances.flatMap((instance) => {
+    if (instance.provider !== 'pi' || instance.apiKeyOf) return [instance]
+
+    return [
+      ...(instance.kind === 'local' ? [instance] : []),
+      ...keys.map((key) => ({
+        ...instance,
+        id: `${instance.id}#key:${key.connectionId}`,
+        label: key.label,
+        apiKeyOf: { runtimeId: instance.id, connectionId: key.connectionId, scope: key.scope },
+        // The key needs no sign-in on that computer.
+        ...(instance.local
+          ? {
+              local: {
+                ...instance.local,
+                agentLabel: key.label,
+                accountLabel: undefined,
+                signedIn: true,
+                apiKey: true as const,
+              },
+            }
+          : {}),
+      })),
+    ]
+  })
 }

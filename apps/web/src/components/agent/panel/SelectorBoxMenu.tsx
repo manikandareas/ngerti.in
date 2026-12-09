@@ -1,7 +1,8 @@
 import clsx from 'clsx'
-import { Box, Check, ChevronRight, Laptop, LogIn } from 'lucide-react'
+import { Box, Check, ChevronRight, KeyRound, Laptop, LogIn } from 'lucide-react'
 
 import { t } from '../../../i18n'
+import { providerBilledToLabel, providerSourceLabel } from '../../../lib/providerPresentation'
 import { quotaSharedWith } from '../../../lib/runtimeQuota'
 import { SHARED_COMPUTER_PRIVACY } from '../../../lib/sharedComputerDisclosure'
 import { AGENT_PROVIDER } from '../../../types/runtime'
@@ -45,6 +46,7 @@ function QuietLine({ text }: { text: string | null }) {
 
 /** Billing & source badge for one AI provider row in the picker. */
 function providerBillingBadge(instance: RuntimeInstance): string {
+  if (instance.apiKeyOf) return `${providerSourceLabel(instance.apiKeyOf.scope)} (${t('API Key')})`
   const billing =
     instance.local?.apiKey || instance.local?.customProvider ? t('API Key') : t('Subscription')
   const source =
@@ -81,13 +83,21 @@ function AgentRow({
   const name = boxAgentName(instance)
   const admin = instance.kind === 'managed' && adminName(fixes.viewer.members)
   const askToUpdate = admin && t('Ask {name} to update', { name: admin })
-  const provider = AGENT_PROVIDER[instance.provider].label
+  // An API key goes by its own name: Pi runs it, but is not shown.
+  const provider = instance.apiKeyOf ? name : AGENT_PROVIDER[instance.provider].label
 
   return (
     <MenuItem
       selected={instance.id === selectedId}
       disabled={Boolean(selectDisabled) || Boolean(instance.deletion)}
-      icon={<AgentProviderIcon provider={instance.provider} className="h-3.5 w-3.5" />}
+      icon={
+        instance.apiKeyOf ? (
+          <KeyRound className="h-3.5 w-3.5" />
+        ) : (
+          <AgentProviderIcon provider={instance.provider} className="h-3.5 w-3.5" />
+        )
+      }
+      {...(instance.apiKeyOf ? { title: providerBilledToLabel(instance.apiKeyOf.scope) } : {})}
       // A row that cannot take a turn starts its fix instead.
       closeOnClick={pickable}
       onClick={() => {

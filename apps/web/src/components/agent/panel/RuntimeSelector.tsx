@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { ChevronDown, Lock, Plus, Settings2 } from 'lucide-react'
+import { ChevronDown, KeyRound, Lock, Plus, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { useAgentUpdates } from '../../../hooks/useAgentUpdates'
@@ -113,9 +113,11 @@ export function RuntimeSelector({
   /** Offers a first item that clears the choice, labelled with emptyLabel. */
   onClear?: () => void
 }) {
-  const providerName = AGENT_PROVIDER[value?.provider ?? 'claude-code'].label
   const owner = useThisComputer()
   const selected = value?.id ? options.find((instance) => instance.id === value.id) : undefined
+  // An API key's entry names the key, never the Pi that runs it.
+  const apiKey = Boolean(selected?.apiKeyOf)
+  const providerName = AGENT_PROVIDER[value?.provider ?? 'claude-code'].label
   const [internalOpen, setInternalOpen] = useState(false)
   const open = menuOpen ?? internalOpen
   const setOpen = (next: boolean) => {
@@ -146,7 +148,11 @@ export function RuntimeSelector({
   const dot = reachability ? AGENT_DOT[reachability] : null
   const content = (
     <>
-      <AgentProviderIcon provider={value?.provider} className="h-3.5 w-3.5 shrink-0" />
+      {apiKey ? (
+        <KeyRound className="h-3.5 w-3.5 shrink-0" />
+      ) : (
+        <AgentProviderIcon provider={value?.provider} className="h-3.5 w-3.5 shrink-0" />
+      )}
       {loading && !value ? (
         <span
           aria-label={t('Loading runtime')}
@@ -204,8 +210,10 @@ export function RuntimeSelector({
           }
           title={
             lockedComputer
-              ? `${lockedComputer.label} · ${providerName}`
-              : `${label} · ${providerName}`
+              ? `${lockedComputer.label} · ${apiKey ? label : providerName}`
+              : apiKey
+                ? label
+                : `${label} · ${providerName}`
           }
           className={`${classes} transition-colors hover:bg-state-hover hover:text-main`}
         >

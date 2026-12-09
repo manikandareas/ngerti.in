@@ -405,3 +405,68 @@ test('a provider error shown in the conversation carries no part of a key', () =
     '401 {"type":"authentication_error","message":"invalid x-api-key"}',
   )
 })
+
+test('an org API key reaches Pi only through the proxy, never beside the runtime login', () => {
+  const home = mkdtempSync(join(tmpdir(), 'pi-proxy-'))
+  try {
+    const root = join(home, '.pi', 'agent')
+    mkdirSync(root, { recursive: true })
+    writeFileSync(join(root, 'auth.json'), JSON.stringify({ anthropic: { type: 'oauth' } }))
+    writeFileSync(
+      join(root, 'settings.json'),
+      JSON.stringify({ defaultProvider: 'deepseek', defaultModel: 'deepseek-chat' }),
+    )
+    const proxy = 'https://cp.example/internal/llm-proxy'
+    const env = (session, extra = {}) =>
+      agentEnv(
+        'pi',
+        { env: { NGERTIIN_SESSION_ID: 'conversation-k', NGERTIIN_TOKEN: 't', ...session } },
+        { HOME: home, PATH: '/bin', ...extra },
+      )
+
+    const anthropic = env(
+      { NGERTIIN_LLM_PROXY_URL: `${proxy}/anthropic-api`, NGERTIIN_LLM_PROXY_TOKEN: 'jwt' },
+      { OPENAB_CREDENTIALS_DIR: '/run/creds/abc' },
+    )
+    const dir = anthropic.PI_CODING_AGENT_DIR
+    assert.equal(existsSync(join(dir, 'auth.json')), false)
+    assert.deepEqual(readJson(join(dir, 'models.json')), {
+      providers: {
+        anthropic: {
+          baseUrl: `${proxy}/anthropic-api`,
+          // Read per request, so the next turn's token replaces this one's.
+          apiKey: "!cat '/run/creds/abc/NGERTIIN_LLM_PROXY_TOKEN'",
+        },
+      },
+    })
+    assert.equal(readJson(join(dir, 'settings.json')).defaultProvider, 'anthropic')
+    assert.equal(readJson(join(dir, 'settings.json')).defaultModel, undefined)
+
+    const openai = env({ NGERTIIN_LLM_PROXY_URL: `${proxy}/openai-api` })
+    assert.deepEqual(readJson(join(openai.PI_CODING_AGENT_DIR, 'models.json')).providers.openai, {
+      baseUrl: `${proxy}/openai-api/v1`,
+      apiKey: '$NGERTIIN_LLM_PROXY_TOKEN',
+    })
+
+    const custom = env({
+      NGERTIIN_LLM_PROXY_URL: `${proxy}/custom-openai`,
+      NGERTIIN_LLM_PROXY_MODELS: 'qwen-coder,llama-4',
+    })
+    const customDir = custom.PI_CODING_AGENT_DIR
+    assert.deepEqual(readJson(join(customDir, 'models.json')).providers['custom-openai'].models, [
+      { id: 'qwen-coder' },
+      { id: 'llama-4' },
+    ])
+    assert.equal(readJson(join(customDir, 'settings.json')).defaultModel, 'qwen-coder')
+
+    // Unbound again, the conversation signs in with the runtime's login.
+    const signedIn = env({})
+    assert.deepEqual(readJson(join(signedIn.PI_CODING_AGENT_DIR, 'auth.json')), {
+      anthropic: { type: 'oauth' },
+    })
+    assert.equal(existsSync(join(signedIn.PI_CODING_AGENT_DIR, 'models.json')), false)
+    assert.equal(readJson(join(signedIn.PI_CODING_AGENT_DIR, 'settings.json')).defaultProvider, 'deepseek')
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})

@@ -140,7 +140,9 @@ export type PanelCtx = {
   newConversationSessionConfig: SessionConfigPick
   pickNewConversationSessionConfig: (pick: SessionConfigPick) => void
   newConversationProviderConnectionId: string | undefined
-  pickNewConversationProvider: (providerConnectionId: string) => void
+  /** The new-chat picker's entry and list: an API key is an entry of its own. */
+  newConversationAgent: RuntimeInstance | null
+  newConversationOptions: RuntimeInstance[]
   runtimeInstances: RuntimeInstance[]
   runtimeInstancesLoading: boolean
   runtimeInstancesError: string | null

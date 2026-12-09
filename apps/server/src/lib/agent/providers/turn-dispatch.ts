@@ -25,20 +25,20 @@ function assertOwnerUsesPersonalConnection(connection: ProviderConnection, actor
   }
 }
 
-// ACP harnesses that can reach each API-key proxy provider. Codex, OpenCode and Pi
-// read their auth from spawn-time config the backend cannot set per session yet.
-const PROXY_HARNESSES: Partial<Record<ProviderConnection['provider'], readonly string[]>> = {
-  'anthropic-api': ['claude-code'],
-}
-const ACP_HARNESSES = new Set(['claude-code', 'codex', 'opencode', 'pi'])
+// API-key connections run only on Pi (C4), which takes a per-session models.json; every
+// other agent signs in with a member's own subscription on their own computer.
+const PI_PROXY_PROVIDERS = new Set<ProviderConnection['provider']>([
+  'anthropic-api',
+  'openai-api',
+  'custom-openai',
+])
 
 function assertHarnessCanUseConnection(connection: ProviderConnection, harness: string | undefined) {
-  if (!harness || !ACP_HARNESSES.has(harness)) return
-  if (PROXY_HARNESSES[connection.provider]?.includes(harness)) return
+  if (harness === 'pi' && PI_PROXY_PROVIDERS.has(connection.provider)) return
   throw new AppError(
     409,
     'provider_harness_unsupported',
-    `${connection.label} cannot run on this agent yet. Choose a Claude Code agent or another provider.`,
+    `${connection.label} cannot be used with this agent. Choose ${connection.label} in the agent picker instead.`,
     { connectionId: connection.connectionId, provider: connection.provider, harness },
   )
 }
@@ -57,7 +57,7 @@ export async function prepareProviderTurnDispatch(args: {
   connectionId: string
   runId: string
   backendBaseUrl: string
-  /** The runtime's agent (e.g. `claude-code`), checked against API-key proxy support. */
+  /** The runtime's agent; only `pi` takes an API-key connection. */
   harness?: string
   accessDeps?: ProviderAccessDeps
   maxConcurrentTurns?: number
@@ -72,6 +72,15 @@ export async function prepareProviderTurnDispatch(args: {
 
   assertOwnerUsesPersonalConnection(connection, args.actorId)
   assertHarnessCanUseConnection(connection, args.harness)
+  // Pi lists a custom endpoint's models only from what it is told.
+  const models = connection.limits?.allowedModels ?? []
+  if (connection.provider === 'custom-openai' && models.length === 0)
+    throw new AppError(
+      409,
+      'provider_models_required',
+      `Add the model IDs ${connection.label} serves (Allowed models) to run it.`,
+      { connectionId: connection.connectionId },
+    )
 
   const lease = acquireProviderTurnLease(connection, {
     runId: args.runId,
@@ -95,6 +104,7 @@ export async function prepareProviderTurnDispatch(args: {
       adapterEnv: {
         NGERTIIN_LLM_PROXY_URL: `${base}/internal/llm-proxy/${connection.provider}`,
         NGERTIIN_LLM_PROXY_TOKEN: proxyToken,
+        ...(models.length ? { NGERTIIN_LLM_PROXY_MODELS: models.join(',') } : {}),
       },
       release: lease.release,
     }

@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { PROVIDER_KINDS, PROVIDER_SCOPES } from '@/lib/agent/providers'
 import { AppError } from '@/lib/errors'
+import { blockedUrlReason } from '@/lib/net/safe-outbound'
 
 import type {
   ProviderAuditAction,
@@ -31,6 +32,18 @@ export const accessSchema = z
   })
   .strict()
 
+// The proxy sends the org's key here, so it must be a public host (checked again per request).
+const baseUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .max(500)
+  .superRefine((url, ctx) => {
+    const reason = blockedUrlReason(url)
+
+    if (reason) ctx.addIssue({ code: 'custom', message: reason })
+  })
+
 export const createProviderSchema = z
   .object({
     scope: z.enum(PROVIDER_SCOPES),
@@ -40,7 +53,7 @@ export const createProviderSchema = z
     backing: z.literal('control_plane_proxy').optional(),
     label: z.string().trim().min(1).max(120),
     apiKey: z.string().trim().min(1).max(4096).optional(),
-    baseUrl: z.string().trim().url().max(500).optional(),
+    baseUrl: baseUrlSchema.optional(),
     access: accessSchema.optional(),
     limits: limitsSchema.optional(),
   })
@@ -52,7 +65,7 @@ export const updateProviderSchema = z
     status: z.enum(['ready', 'sign_in_required', 'disabled']).optional(),
     limits: limitsSchema.nullable().optional(),
     apiKey: z.string().trim().min(1).max(4096).optional(),
-    baseUrl: z.string().trim().url().max(500).nullable().optional(),
+    baseUrl: baseUrlSchema.nullable().optional(),
   })
   .strict()
 

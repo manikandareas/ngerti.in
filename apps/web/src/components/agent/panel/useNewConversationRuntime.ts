@@ -1,4 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useReducer } from 'react'
+
+import { api } from '../../../api'
 
 import { useAccountLabelledInstances } from '../../../hooks/useAccountLabelledInstances'
 import { useLocalRuntimeState } from '../../../hooks/useLocalRuntimeState'
@@ -8,6 +11,7 @@ import { useThisComputer } from '../../../hooks/useThisComputer'
 import { newChatAgent, usable } from '../../../lib/agentName'
 import { projectMatchesRuntime, useNextRegisteredProject } from '../../../lib/taskProjects'
 import { pendingLocalAgents } from '../../../lib/localAgentReady'
+import { withApiKeyAgents } from '../../../lib/providerPresentation'
 
 import {
   chooseAgent,
@@ -33,6 +37,14 @@ export function useNewConversationRuntime(teamId?: string) {
   const instances = teamId
     ? [...listed, ...pendingLocalAgents(localState, catalog.instances)]
     : listed
+  // Shares Settings' cache key, so a key added or revoked there shows here at once.
+  const { data: connections = [] } = useQuery({
+    queryKey: ['provider-connections', teamId] as const,
+    queryFn: () => api.atlasListProviderConnections(teamId!),
+    enabled: Boolean(teamId) && typeof window.api?.atlasListProviderConnections === 'function',
+  })
+  // What the new-chat picker lists: an API key is an entry of its own (see withApiKeyAgents).
+  const options = withApiKeyAgents(instances, connections)
   const project = useNextRegisteredProject(teamId)
   const choiceKey = newChatChoiceKey(teamId) + (project ? `:project:${project.id}` : '')
   const defaultChoice: NewChatChoice | undefined = project?.settings.defaultRuntimeId
@@ -45,10 +57,10 @@ export function useNewConversationRuntime(teamId?: string) {
     : undefined
   const savedChoice = readNewChatChoice(choiceKey)
   const eligible = project
-    ? instances.filter(
+    ? options.filter(
         (instance) => instance.kind === 'local' && projectMatchesRuntime(project, instance),
       )
-    : instances
+    : options
   const choice =
     defaultChoice && !eligible.some((agent) => agent.id === savedChoice?.runtimeId && usable(agent))
       ? defaultChoice
@@ -61,6 +73,10 @@ export function useNewConversationRuntime(teamId?: string) {
     return windows.length ? Math.max(...windows.map((window) => window.usedPercent)) : undefined
   })
   const chosen = selected?.id === choice?.runtimeId ? selected : undefined
+  // The agent that runs the chat: an API key's entry stands for its computer's Pi.
+  const runtime = selected?.apiKeyOf
+    ? instances.find((instance) => instance.id === selected.apiKeyOf?.runtimeId)
+    : selected
 
   function save(next: NewChatChoice) {
     saveNewChatChoice(choiceKey, next)
@@ -74,34 +90,17 @@ export function useNewConversationRuntime(teamId?: string) {
   const selectedRuntimeId = selected?.id
 
   function pickNewConversationSessionConfig(pick: SessionConfigPick) {
-    if (selectedRuntimeId)
-      save({
-        runtimeId: selectedRuntimeId,
-        pick,
-        ...(chosen && choice?.providerConnectionId
-          ? { providerConnectionId: choice.providerConnectionId }
-          : {}),
-      })
-  }
-
-  /** The AI provider a new chat on the selected agent runs on; '' for the agent's own sign-in. */
-  function pickNewConversationProvider(providerConnectionId: string) {
-    if (!selectedRuntimeId) return
-    const pick = chosen ? choice?.pick : undefined
-
-    save({
-      runtimeId: selectedRuntimeId,
-      ...(pick ? { pick } : {}),
-      ...(providerConnectionId ? { providerConnectionId } : {}),
-    })
+    if (selectedRuntimeId) save({ runtimeId: selectedRuntimeId, pick })
   }
 
   return {
-    newConversationRuntime: selected ?? null,
+    newConversationRuntime: runtime ?? null,
+    /** The picker's entry for it: the API key's own when one is chosen. */
+    newConversationAgent: selected ?? null,
+    newConversationOptions: options,
     newConversationSessionConfig: (chosen === selected && choice?.pick) || NO_PICK,
     pickNewConversationSessionConfig,
-    newConversationProviderConnectionId: (chosen && choice?.providerConnectionId) || undefined,
-    pickNewConversationProvider,
+    newConversationProviderConnectionId: selected?.apiKeyOf?.connectionId,
     runtimeInstances: instances,
     runtimeInstancesLoading: catalog.loading && instances.length === 0,
     runtimeInstancesError: catalog.error,

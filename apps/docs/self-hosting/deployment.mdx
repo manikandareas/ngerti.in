@@ -53,6 +53,8 @@ Members may also connect their own computer (Settings → Computers). Admins can
 
 **Cloud computers.** Set `NGERTIIN_CLOUD_COMPUTER_IMAGE` to the `cloud-computer` image digest (it needs the `user-sandboxes` profile). Each member can then add one cloud computer in Settings → Computers: a container on this server that works like their Mac, where they sign their own agents in. It keeps its sign-ins and files on its own volume, starts when a message or Routine needs it (a few minutes before a scheduled Routine), and stops after 15 idle minutes. It uses the `NGERTIIN_USER_SANDBOX_*` CPU and memory limits; `NGERTIIN_CLOUD_COMPUTER_MAX_RUNNING` (default 8) caps how many run at once, and a start is refused while the server is low on memory. Inside the container, the app and files hostnames resolve to this server, so the public URLs work without hairpin NAT. If your firewall blocks containers from reaching the host's ports 80/443, set `NGERTIIN_CLOUD_COMPUTER_NETWORK=ngertiin-prod_sandbox-net` and `NGERTIIN_CLOUD_COMPUTER_API_URL=http://backend:3000` instead (file downloads by agents then still need the files host reachable).
 
+**Org API keys.** An admin can add Anthropic, OpenAI or OpenAI-compatible API keys in Settings → AI Providers and choose who may use each. They run only on the Pi agent of the org runtime, which runs the `cloud-computer` image (`NGERTIIN_CLOUD_COMPUTER_IMAGE`, or `NGERTIIN_ORG_RUNTIME_IMAGE` set to a `cloud-computer` digest). The key never leaves the control plane: Pi reaches the provider through the LLM proxy with a token valid only while its turn runs, and usage is recorded per member. An OpenAI-compatible endpoint must be a public host and needs its model IDs listed under *Allowed models*.
+
 ## What runs where
 
 | Service | Purpose |
@@ -83,7 +85,7 @@ To keep agent work off the database host, run the org runtime on a second server
 **Runtime host:** copy `deploy/production/` and create a mode-`0600` `.env` with:
 
 ```env
-NGERTIIN_RUNTIME_IMAGE=<the same pinned runtime digest>
+NGERTIIN_ORG_RUNTIME_IMAGE=<the same pinned cloud-computer digest>
 NGERTIIN_ORG_RUNTIME_AUTH_KEY=<copied from the control-plane .env>
 NGERTIIN_RUNTIME_HOST=runtime.example.com
 NGERTIIN_APP_HOST=app.example.com

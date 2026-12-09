@@ -21,7 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { hermesProfile } from './hermes-session.mjs'
 import { ngertiinBridgeMcpServers } from './mcp-bridge-config.mjs'
 import { openCodeRefusal } from './opencode-session.mjs'
-import { piAgentDir, piTurnError, writePiMcpServers } from './pi-session.mjs'
+import { piAgentDir, piProxyConfig, piTurnError, writePiMcpServers } from './pi-session.mjs'
 import { ngertiinApplyRuntimeDefaults, ngertiinSyncRuntimeSkills } from './runtime-defaults.mjs'
 import { ngertiinSessionHomeEnv } from './session-home.mjs'
 
@@ -47,6 +47,10 @@ const SESSION_ENV = new Set([
   'AWS_PROFILE',
   'GH_TOKEN',
   'GITHUB_TOKEN',
+  // An org API key's proxy binding; the backend sends it only to Pi (pi-session.mjs).
+  'NGERTIIN_LLM_PROXY_URL',
+  'NGERTIIN_LLM_PROXY_TOKEN',
+  'NGERTIIN_LLM_PROXY_MODELS',
 ])
 
 export const PROVIDERS = {
@@ -123,8 +127,13 @@ export const PROVIDERS = {
       fileURLToPath(new URL('./node_modules/pi-acp/dist/index.js', import.meta.url)),
     ],
     // An agent directory of the session home's own: see pi-session.mjs.
-    home: (runtimeHome, sessionHome, runtimeEnv) => ({
-      PI_CODING_AGENT_DIR: piAgentDir(runtimeHome, sessionHome ?? runtimeHome),
+    home: (runtimeHome, sessionHome, runtimeEnv, sessionEnv) => ({
+      PI_CODING_AGENT_DIR: piAgentDir(
+        runtimeHome,
+        sessionHome ?? runtimeHome,
+        undefined,
+        piProxyConfig(sessionEnv, runtimeEnv),
+      ),
       PI_ACP_PI_COMMAND: runtimeEnv.NGERTIIN_AGENT_EXECUTABLE || 'pi',
     }),
     // pi-acp passes a session's MCP servers nowhere; Pi reads them from its agent directory.
@@ -157,6 +166,7 @@ export function agentEnv(provider, context, runtimeEnv = process.env) {
     runtimeHome,
     sessionHome.NGERTIIN_SESSION_HOME,
     runtimeEnv,
+    env,
   )
 
   return {
@@ -457,11 +467,13 @@ export function runShim({
   const openSession = async (message) => {
     const context = sessionContext(message.params)
     const env = context?.env ? agentEnv(provider, context, runtimeEnv) : undefined
-    if (env && (env.NGERTIIN_SESSION_HOME ?? '') !== boundHome) {
+    // A conversation that gains or drops an API key restarts too: the agent's login changes.
+    const binding = env ? `${env.NGERTIIN_SESSION_HOME ?? ''}\n${env.NGERTIIN_LLM_PROXY_URL ?? ''}` : ''
+    if (env && binding !== boundHome) {
       // The agent runs under the runtime's own env, or the previous actor's when
       // a teammate now acts in the conversation; restart it under this one's
       // before it opens the session. The client already holds the initialize answer.
-      boundHome = env.NGERTIIN_SESSION_HOME ?? ''
+      boundHome = binding
       start(env)
       if (initialize) await request('initialize', initialize.params)
     }

@@ -44,7 +44,7 @@ function depsFor(connection: ProviderConnection): ProviderAccessDeps {
   }
 }
 
-const dispatch = (connection: ProviderConnection, actorId: string, harness = 'claude-code') =>
+const dispatch = (connection: ProviderConnection, actorId: string, harness = 'pi') =>
   prepareProviderTurnDispatch({
     actorId,
     teamId: TEAM_ID,
@@ -93,10 +93,29 @@ describe('API-key provider dispatch and offboarding', () => {
     await expect(dispatch(makeConnection({ status: 'revoked' }), 'user-b')).rejects.toMatchObject({
       code: 'provider_access_revoked',
     })
-    await expect(dispatch(connection, 'user-b', 'codex')).rejects.toMatchObject({
-      code: 'provider_harness_unsupported',
-    })
+    for (const harness of ['claude-code', 'codex', 'opencode'])
+      await expect(dispatch(connection, 'user-b', harness)).rejects.toMatchObject({
+        code: 'provider_harness_unsupported',
+      })
+    await expect(
+      dispatch(makeConnection({ provider: 'muse-code' }), 'user-b'),
+    ).rejects.toMatchObject({ code: 'provider_harness_unsupported' })
     expect(isProviderTurnActive(connection.connectionId, 'run-user-b')).toBe(false)
+  })
+
+  test('a custom endpoint needs its model IDs, which reach Pi beside the proxy URL', async () => {
+    const custom = makeConnection({ provider: 'custom-openai', baseUrl: 'https://llm.example/v1' })
+
+    await expect(dispatch(custom, 'user-b')).rejects.toMatchObject({
+      code: 'provider_models_required',
+    })
+    const prepared = await dispatch(
+      { ...custom, limits: { allowedModels: ['qwen-coder', 'llama-4'] } },
+      'user-b',
+    )
+
+    expect(prepared.adapterEnv.NGERTIIN_LLM_PROXY_MODELS).toBe('qwen-coder,llama-4')
+    prepared.release()
   })
 
   test('a personal connection runs only for its owner', async () => {

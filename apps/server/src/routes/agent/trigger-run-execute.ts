@@ -7,7 +7,7 @@ import { keepFirstSessionPick } from '@/lib/agent/db/conversations-runtime'
 import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
 import {
   prepareProviderTurnDispatch,
-  requireProviderAccess,
+  requireBoundProviderAccess,
 } from '@/lib/agent/providers'
 import { startTraceSpan } from '@/lib/agent/tracing'
 import { recordRuntimeTurnUsage } from '@/lib/agent/turn-usage-record'
@@ -126,7 +126,7 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
   if (effectiveProviderConnectionId && teamId) {
     // Recheck provider access before runtime resolution so a revoked connection
     // never wakes a runtime or falls back silently.
-    await requireProviderAccess(userId, teamId, effectiveProviderConnectionId, 'use')
+    await requireBoundProviderAccess(userId, teamId, effectiveProviderConnectionId)
   }
   const chatRuntime = await resolveConversationChatRuntime(teamId, existingConversation, {
     userId,

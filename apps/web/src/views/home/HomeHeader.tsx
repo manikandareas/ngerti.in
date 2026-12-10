@@ -44,14 +44,16 @@ export function Header({ bots, teamId }: { bots: AgentConversation[]; teamId: st
           <span
             key={bot.sessionId}
             style={{ zIndex: bots.length - i }}
-            className="relative -ml-3 rounded-full ring-[3px] ring-[rgb(var(--color-surface-sheet))] transition-[margin,transform] duration-200 ease-out first:ml-0 hover:-translate-y-0.5 group-hover:ml-3 group-hover:first:ml-0"
+            className="relative -ml-6 transition-[margin,transform] duration-200 ease-out first:ml-0 hover:-translate-y-0.5 group-hover:ml-3 group-hover:first:ml-0"
           >
             <AgentAvatar
               agentId={bot.sessionId}
               avatar={bot.avatar}
               avatarBackground={bot.avatarBackground}
-              size={44}
+              size={56}
               animated
+              // Overlapping sprites: no ring to slice them, no badge to cover the next face.
+              showBadge={false}
             />
           </span>
         ))}

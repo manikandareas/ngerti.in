@@ -53,7 +53,9 @@ export function AvatarStack({
           key={participant.id}
           person={participant}
           size={AVATAR_SIZE}
-          className={clsx(AVATAR_CHROME, participant.deactivated && 'opacity-50')}
+          showBadge={false}
+          // A Bot's sprite is not a disc: a ring would slice through it.
+          className={clsx(participant.agent ? 'shrink-0' : AVATAR_CHROME, participant.deactivated && 'opacity-50')}
         />
       ))}
       {hidden > 0 && (
@@ -275,7 +277,8 @@ export function AddedReceipt({
             key={member.id}
             person={member}
             size={32}
-            className="!rounded-full border-2 border-main"
+            showBadge={false}
+            className={clsx('!rounded-full', !member.agent && 'border-2 border-main')}
           />
         ))}
         <CheckBadge className="-bottom-0.5 -right-1 bg-success" />

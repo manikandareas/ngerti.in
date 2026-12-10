@@ -17,10 +17,13 @@ export function PersonFace({
   person,
   size,
   className,
+  showBadge,
 }: {
   person: Pickable
   size: number
   className?: string
+  /** False in an overlapping stack, where the badge would cover the next face. */
+  showBadge?: boolean
 }) {
   if (!person.agent)
     return <Avatar src={person.avatarURL} name={person.name} size={size} className={className} />
@@ -39,6 +42,7 @@ export function PersonFace({
         avatarBackground={person.agent.avatarBackground}
         provider={person.agent.provider}
         size={size}
+        showBadge={showBadge}
       />
     </span>
   )

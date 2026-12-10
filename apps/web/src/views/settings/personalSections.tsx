@@ -11,62 +11,11 @@ import { LOCALES, locale, setLocale, t } from '../../i18n'
 import { isMac } from '../../lib/platform'
 import { usesWorkspaceClient } from '../../workspace-client'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
-import { AuditLogView } from '../AuditLogView'
-import { TeamMembersView } from '../TeamMembersView'
 
-import { Field, SectionHeader } from './shared'
+import { SectionHeader, SettingsGroup, SettingsRow } from './shared'
 
 import type { ThemePreference } from '../../hooks/useTheme'
-import type { JournalChatTarget } from '../../lib/journalEvent'
 import type { LucideIcon } from 'lucide-react'
-
-export function MembersSection({
-  teamId,
-  currentUserId,
-}: {
-  teamId: string | undefined
-  currentUserId: string
-}) {
-  if (!teamId) {
-    return (
-      <div className="max-w-[640px] mx-auto py-10 px-8 text-[13px] text-tertiary">
-        {t('No workspace selected.')}
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex-1 min-h-0">
-      {/* No `filter` prop: the Settings overlay hides the main shell, so there
-          is no toolbar search to drive it — the view renders its own instead. */}
-      <TeamMembersView teamId={teamId} currentUserId={currentUserId} refreshKey={0} />
-    </div>
-  )
-}
-
-export function AuditSection({
-  teamId,
-  onOpenConversation,
-}: {
-  teamId: string | undefined
-  onOpenConversation?: (sessionId: string, locate?: JournalChatTarget) => void
-}) {
-  if (!teamId) {
-    return (
-      <div className="max-w-[640px] mx-auto py-10 px-8 text-[13px] text-tertiary">
-        {t('No workspace selected.')}
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex-1 min-h-0 min-w-0">
-      {/* No `filter` prop: the Settings overlay has no toolbar to drive it, so
-          the view renders its own search box instead. */}
-      <AuditLogView teamId={teamId} refreshKey={0} onOpenConversation={onOpenConversation} />
-    </div>
-  )
-}
 
 const THEME_OPTIONS: { value: ThemePreference; label: string; icon: LucideIcon }[] = [
   { value: 'system', label: t('System'), icon: MonitorIcon },
@@ -116,9 +65,12 @@ function AppIconPicker() {
   }
 
   return (
-    <fieldset className="mt-8">
-      <legend className="mb-1.5 text-[12.5px] font-medium text-secondary">{t('App icon')}</legend>
-      <div className="grid grid-cols-8 gap-2" role="group" aria-label={t('App icon')}>
+    <SettingsRow
+      stacked
+      label={t('App icon')}
+      description={t('Shown in the Dock while Ngertiin runs.')}
+    >
+      <div className="grid w-full grid-cols-8 gap-2" role="group" aria-label={t('App icon')}>
         {APP_ICONS.map(({ id, name }) => (
           <button
             key={id}
@@ -131,18 +83,15 @@ function AppIconPicker() {
             className={clsx(
               'aspect-square rounded-xl border-2 transition-colors',
               selected === id
-                ? 'border-action-primary/70 bg-state-selected'
-                : 'border-transparent hover:border-line-control',
+                ? 'border-line-active bg-state-selected'
+                : 'border-transparent hover:bg-state-hover',
             )}
           >
             <img src={usesWorkspaceClient && id === 'A' ? '/ngertiin.png' : `/app-icons/${id}.png`} alt="" className="w-full h-full" draggable={false} />
           </button>
         ))}
       </div>
-      <p className="mt-1.5 text-[12px] text-tertiary">
-        {t('Shown in the Dock while Ngertiin runs.')}
-      </p>
-    </fieldset>
+    </SettingsRow>
   )
 }
 
@@ -155,45 +104,49 @@ export function AppearanceSection() {
         title={t('Appearance')}
         description={t('Choose how the app looks on this device.')}
       />
-      <Field label={t('Theme')}>
-        <div className="grid grid-cols-3 gap-2">
-          {THEME_OPTIONS.map((option) => {
-            const active = preference === option.value
+      <SettingsGroup>
+        <SettingsRow label={t('Theme')} description={t('Follow the system, or keep one look.')}>
+          <div
+            role="radiogroup"
+            aria-label={t('Theme')}
+            className="flex h-8 items-center gap-0.5 rounded-lg bg-surface-sunken p-0.5"
+          >
+            {THEME_OPTIONS.map((option) => {
+              const active = preference === option.value
 
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => setPreference(option.value)}
-                className={clsx(
-                  'flex flex-col items-center justify-center gap-2 h-[88px] rounded-lg border text-[13px] font-medium transition-colors',
-                  active
-                    ? 'border-action-primary/70 bg-state-selected text-main'
-                    : 'border-line-control bg-surface text-secondary hover:border-line-control hover:text-main',
-                )}
-              >
-                <UiIcon
-                  size={16}
-                  icon={option.icon}
-                  className={clsx('w-4 h-4', active ? 'text-primary' : 'text-tertiary')}
-                />
-                {option.label}
-              </button>
-            )
-          })}
-        </div>
-      </Field>
-      <div className="mt-5">
-        <Field label={t('Language')}>
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setPreference(option.value)}
+                  className={clsx(
+                    'flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium transition-colors',
+                    active
+                      ? 'bg-surface-raised text-main shadow-[0_0_0_1px_rgb(var(--color-line-control))]'
+                      : 'text-tertiary hover:text-main',
+                  )}
+                >
+                  <UiIcon size={14} icon={option.icon} className="h-3.5 w-3.5" />
+                  {option.label}
+                </button>
+              )
+            })}
+          </div>
+        </SettingsRow>
+        <SettingsRow label={t('Language')} description={t('Used for menus and messages in the app.')}>
           <AppSelect
             value={locale}
             onValueChange={(next) => setLocale(next as typeof locale)}
             options={LOCALES.map((l) => ({ value: l.code, label: l.name }))}
             ariaLabel={t('Language')}
+            size="sm"
+            triggerClassName="w-[200px]"
           />
-        </Field>
-      </div>
-      {isMac && (!usesWorkspaceClient || workspaceDesktopBridge()?.appIcon) && <AppIconPicker />}
+        </SettingsRow>
+        {isMac && (!usesWorkspaceClient || workspaceDesktopBridge()?.appIcon) && <AppIconPicker />}
+      </SettingsGroup>
     </div>
   )
 }

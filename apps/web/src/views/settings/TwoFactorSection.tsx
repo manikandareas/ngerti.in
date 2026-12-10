@@ -10,7 +10,7 @@ import { t } from '../../i18n'
 import { formatDate } from '../members/memberRows'
 
 import { PasskeyList } from './PasskeyList'
-import { SectionHeader } from './shared'
+import { SettingsCard, SettingsGroup, SettingsRow } from './shared'
 import { TotpSetup } from './TotpSetup'
 
 import type { MfaSetup, MfaStatus } from '../../types'
@@ -27,7 +27,7 @@ type View =
   | { state: 'unavailable' }
   | { state: 'failed' }
 
-const card = 'rounded-lg border border-line-control/70 bg-surface px-4 py-3.5'
+const card = 'rounded-[10px] border border-line-control/80 bg-surface-raised px-4 py-3.5'
 
 export function TwoFactorSection({ onSignOut }: { onSignOut: () => void }) {
   const [view, setView] = useState<View>({ state: 'loading' })
@@ -68,98 +68,102 @@ export function TwoFactorSection({ onSignOut }: { onSignOut: () => void }) {
   }
 
   return (
-    <div>
-      <SectionHeader
+    <>
+      <SettingsGroup
         title={t('Two-factor authentication')}
         description={t(
           'Ask for a code from an authenticator app each time you sign in, so a stolen password or email is not enough.',
         )}
-      />
-      {view.state === 'signInAgain' && (
-        <div className={card}>
-          <p className="text-[13px] text-main">
-            {t('Sign in again to turn on two-factor authentication.')}
-          </p>
-          <p className="mt-1 text-[12.5px] text-tertiary">
-            {t('For your security, this needs a sign-in from the last 10 minutes.')}
-          </p>
-          <Button type="button" size="sm" className="mt-3" onClick={onSignOut}>
-            {t('Sign out and sign in again')}
-          </Button>
-        </div>
-      )}
-      {view.state === 'unavailable' && (
-        <p className="text-[12.5px] text-tertiary">
-          {t('Two-factor authentication isn’t available on this server yet.')}
-        </p>
-      )}
-      {view.state === 'failed' && (
-        <p className="text-[12.5px] text-tertiary">
-          {t('Couldn’t load two-factor authentication.')}{' '}
-          <Button type="button" size="sm" variant="secondary" onClick={refresh}>
-            {t('Retry')}
-          </Button>
-        </p>
-      )}
-      {(view.state === 'loading' || view.state === 'ready') && (
-        <SkeletonReveal
-          ready={view.state === 'ready'}
-          skeleton={<div aria-busy="true" className="h-[74px] rounded-lg bg-state-selected" />}
-        >
-          {view.state === 'ready' && (
-            <div className={`${card} flex items-center gap-4`}>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13.5px] font-medium text-main">
-                  {view.status.enabled ? t('On') : t('Off')}
-                </p>
-                <p className="mt-0.5 text-[12.5px] text-tertiary">
-                  {view.status.enabled
-                    ? t('Since {date} · {n} recovery codes left', {
-                        date: formatDate(view.status.enabledAt ?? ''),
-                        n: view.status.recoveryCodesRemaining,
-                      })
-                    : t('Sign-in asks only for your email, password or Google account.')}
-                </p>
-              </div>
-              {view.status.enabled ? (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setConfirming('codes')}
-                  >
-                    {t('New recovery codes')}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setConfirming('disable')}
-                  >
-                    {t('Turn off')}
-                  </Button>
-                </>
-              ) : (
-                <Button type="button" size="sm" disabled={busy} onClick={() => void startSetup()}>
-                  {t('Turn on')}
-                </Button>
-              )}
-            </div>
-          )}
-          {view.state === 'ready' && view.status.enabled && view.status.passkeys && (
-            <PasskeyList passkeys={view.status.passkeys} className={card} onChange={refresh} />
-          )}
-        </SkeletonReveal>
-      )}
-      {view.state === 'setup' && (
+        bare
+      >
+        {view.state === 'signInAgain' && (
+          <SettingsCard>
+            <SettingsRow
+              label={t('Sign in again to turn on two-factor authentication.')}
+              description={t('For your security, this needs a sign-in from the last 10 minutes.')}
+            >
+              <Button type="button" size="sm" onClick={onSignOut}>
+                {t('Sign out and sign in again')}
+              </Button>
+            </SettingsRow>
+          </SettingsCard>
+        )}
+        {view.state === 'unavailable' && (
+          <SettingsCard>
+            <SettingsRow
+              label={t('Two-factor authentication isn’t available on this server yet.')}
+              disabled
+            />
+          </SettingsCard>
+        )}
+        {view.state === 'failed' && (
+          <SettingsCard>
+            <SettingsRow label={t('Couldn’t load two-factor authentication.')}>
+              <Button type="button" size="sm" variant="secondary" onClick={refresh}>
+                {t('Retry')}
+              </Button>
+            </SettingsRow>
+          </SettingsCard>
+        )}
+        {(view.state === 'loading' || view.state === 'ready') && (
+          <SkeletonReveal
+            ready={view.state === 'ready'}
+            skeleton={<div aria-busy="true" className="h-[58px] rounded-[10px] bg-state-selected" />}
+          >
+            {view.state === 'ready' && (
+              <SettingsCard>
+                <SettingsRow
+                  label={t('Authenticator app')}
+                  description={
+                    view.status.enabled
+                      ? t('Since {date} · {n} recovery codes left', {
+                          date: formatDate(view.status.enabledAt ?? ''),
+                          n: view.status.recoveryCodesRemaining,
+                        })
+                      : t('Sign-in asks only for your email, password or Google account.')
+                  }
+                >
+                  {view.status.enabled ? (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setConfirming('codes')}
+                      >
+                        {t('New recovery codes')}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setConfirming('disable')}
+                      >
+                        {t('Turn off')}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button type="button" size="sm" disabled={busy} onClick={() => void startSetup()}>
+                      {t('Turn on')}
+                    </Button>
+                  )}
+                </SettingsRow>
+              </SettingsCard>
+            )}
+          </SkeletonReveal>
+        )}
+        {view.state === 'setup' && (
         <TotpSetup
           setup={view.setup}
           onEnabled={(codes) => setView({ state: 'codes', codes })}
           onCancel={refresh}
         />
       )}
-      {view.state === 'codes' && <RecoveryCodes codes={view.codes} onDone={refresh} />}
+        {view.state === 'codes' && <RecoveryCodes codes={view.codes} onDone={refresh} />}
+      </SettingsGroup>
+      {view.state === 'ready' && view.status.enabled && view.status.passkeys && (
+        <PasskeyList passkeys={view.status.passkeys} onChange={refresh} />
+      )}
       <MfaCodeDialog
         open={confirming !== null}
         title={
@@ -185,7 +189,7 @@ export function TwoFactorSection({ onSignOut }: { onSignOut: () => void }) {
         }}
         onClose={() => setConfirming(null)}
       />
-    </div>
+    </>
   )
 }
 

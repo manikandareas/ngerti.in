@@ -1,13 +1,12 @@
-import { Share2 as ShareIcon } from 'lucide-react'
 import { useState } from 'react'
 
 import { api } from '../../api'
 import { Switch } from '../../components/ui/Switch'
 import { toast } from '../../components/ui/toast'
-import { UiIcon } from '../../components/ui/ui-icon'
 import { t } from '../../i18n'
 
-import { AdminOnlyHint } from './shared'
+import { SettingsGroup, SettingsRow, adminOnlyText } from './shared'
+import { useAdminName } from './useAdminName'
 
 import type { TeamShareDefault } from '../../lib/bindingShare'
 import type { AtlasTeam } from '../../types'
@@ -23,6 +22,7 @@ export function BindingShareDefaultCard({
   const isAdmin = team.role === 'ADMINISTRATOR'
   const shared = team.bindingShareDefault === 'team'
   const [saving, setSaving] = useState(false)
+  const admin = useAdminName(team.id, !isAdmin)
 
   async function toggle(next: boolean) {
     if (saving || !isAdmin) return
@@ -37,29 +37,23 @@ export function BindingShareDefaultCard({
   }
 
   return (
-    <div className="mt-10">
-      <div className="mb-4">
-        <h2 className="text-[15px] font-semibold text-main">{t('New connections')}</h2>
-        <p className="mt-1 text-[13px] text-tertiary">
-          {t(
-            'New connections start private to the member who adds them. Turn this on to share them with everyone by default; cloud accounts, clusters and other high-privilege connections still start private.',
-          )}
-        </p>
-      </div>
-
-      <div className="flex items-center gap-4 rounded-lg border border-line-control/70 bg-surface px-4 py-3.5">
-        <UiIcon size={14} icon={ShareIcon} className="w-3.5 h-3.5 flex-shrink-0 text-tertiary" />
-        <div className="min-w-0 flex-1 text-[12.5px] text-main">
-          {t('Share new connections with everyone in the team')}
-        </div>
+    <SettingsGroup
+      title={t('New connections')}
+      description={t(
+        'New connections start private to the member who adds them. Turn this on to share them with everyone by default; cloud accounts, clusters and other high-privilege connections still start private.',
+      )}
+    >
+      <SettingsRow
+        label={t('Share new connections with everyone in the team')}
+        description={isAdmin ? undefined : adminOnlyText(admin)}
+      >
         <Switch
           checked={shared}
           disabled={!isAdmin || saving}
           label={t('Share new connections with everyone in the team')}
           onChange={(next) => void toggle(next)}
         />
-      </div>
-      {!isAdmin && <AdminOnlyHint teamId={team.id} />}
-    </div>
+      </SettingsRow>
+    </SettingsGroup>
   )
 }

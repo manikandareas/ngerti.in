@@ -5,8 +5,8 @@ import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
 
-import { LoadFailed } from './shared'
-import { inputClasses } from './styles'
+import { LoadFailed, SettingsEmptyRow, SettingsGroup, SettingsRow } from './shared'
+import { rowInputClasses } from './styles'
 import { useAdminName } from './useAdminName'
 
 import type { AtlasTeam } from '../../types'
@@ -70,81 +70,90 @@ export function GoogleOAuthClientCard({ team }: { team: AtlasTeam }) {
   const optional = composio && savedClientId === null
 
   return (
-    <div className="mt-10">
-      <div className="mb-4">
-        <h2 className="text-[15px] font-semibold text-main">
+    <SettingsGroup
+      title={
+        <>
           {t('Google OAuth client')}
           {optional && isAdmin && (
             <span className="ml-2 text-[12px] font-normal text-tertiary">{t('Optional')}</span>
           )}
-        </h2>
-        <p className="mt-1 text-[13px] text-tertiary">
-          {optional
-            ? t(
-                'Members can connect Gmail and Google Drive in Personal Credentials through Composio. Add your own Google Cloud OAuth client to connect through it instead.',
-              )
-            : t(
-                'Members connect Gmail and Google Drive through your own Google Cloud OAuth client.',
-              )}{' '}
-
-        </p>
-      </div>
-
+        </>
+      }
+      description={
+        optional
+          ? t(
+              'Members can connect Gmail and Google Drive in Personal Credentials through Composio. Add your own Google Cloud OAuth client to connect through it instead.',
+            )
+          : t('Members connect Gmail and Google Drive through your own Google Cloud OAuth client.')
+      }
+      bare={failed}
+    >
       {failed ? (
-        <LoadFailed
-          message={t('Couldn’t load the Google OAuth client.')}
-          onRetry={() => setAttempt((value) => value + 1)}
-        />
+        <div>
+          <LoadFailed
+            message={t('Couldn’t load the Google OAuth client.')}
+            onRetry={() => setAttempt((value) => value + 1)}
+          />
+        </div>
       ) : isAdmin ? (
         <form
-          className="space-y-3 rounded-lg border border-line-control/70 bg-surface px-4 py-3.5"
           onSubmit={(e) => {
             e.preventDefault()
             void save()
           }}
         >
-          <input
-            type="text"
-            required
-            value={clientId}
-            onChange={(e) => setClientId(e.target.value)}
-            placeholder={t('Client ID (…apps.googleusercontent.com)')}
-            aria-label={t('Client ID')}
-            className={inputClasses}
-          />
-          <input
-            type="password"
-            required
-            value={clientSecret}
-            onChange={(e) => setClientSecret(e.target.value)}
-            placeholder={
-              savedClientId
-                ? t('Client secret (saved, enter a new one to replace)')
-                : t('Client secret')
-            }
-            aria-label={t('Client secret')}
-            autoComplete="off"
-            className={inputClasses}
-          />
-          <div className="flex justify-end gap-2">
+          <SettingsRow label={t('Client ID')} htmlFor="google-client-id">
+            <input
+              id="google-client-id"
+              type="text"
+              required
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
+              placeholder="…apps.googleusercontent.com"
+              className={rowInputClasses}
+            />
+          </SettingsRow>
+          <div className="border-t border-line-control/50">
+            <SettingsRow
+              label={t('Client secret')}
+              description={savedClientId ? t('Saved. Enter a new one to replace it.') : undefined}
+              htmlFor="google-client-secret"
+            >
+              <input
+                id="google-client-secret"
+                type="password"
+                required
+                value={clientSecret}
+                onChange={(e) => setClientSecret(e.target.value)}
+                autoComplete="off"
+                className={rowInputClasses}
+              />
+            </SettingsRow>
+          </div>
+          <div className="flex justify-end gap-2 border-t border-line-control/50 px-4 py-3">
             {savedClientId && (
               <Button
                 type="button"
                 size="sm"
-                variant="secondary"
+                variant="ghost"
                 disabled={saving}
                 onClick={() => void remove()}
               >
                 {t('Remove')}
               </Button>
             )}
-            <Button size="sm" type="submit" disabled={saving || !clientId.trim() || !clientSecret}>
+            <Button
+              size="sm"
+              variant="secondary"
+              type="submit"
+              disabled={saving || !clientId.trim() || !clientSecret}
+            >
               {saving ? t('Saving…') : t('Save')}
             </Button>
           </div>
         </form>
       ) : (
-        <div className="rounded-lg border border-line-control/70 bg-surface px-4 py-3.5 text-[12.5px] text-secondary">
+        <SettingsEmptyRow>
           {savedClientId === undefined
             ? '—'
             : savedClientId
@@ -154,8 +163,8 @@ export function GoogleOAuthClientCard({ team }: { team: AtlasTeam }) {
                 : admin
                   ? t('Not configured. Ask {name} to add one.', { name: admin })
                   : t('Not configured. Ask a workspace administrator to add one.')}
-        </div>
+        </SettingsEmptyRow>
       )}
-    </div>
+    </SettingsGroup>
   )
 }

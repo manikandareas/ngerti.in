@@ -37,7 +37,7 @@ import {
 import { queryClient } from '../lib/query/client'
 import { ComputersSection } from '../views/settings/ComputersSection'
 import { SkillsSection, MemoriesSection } from '../views/settings/TeamPageSections'
-import { AuditSection } from '../views/settings/personalSections'
+import { AuditSection } from '../views/settings/TeamPageSections'
 import { useTransferDownloads } from '../components/agent/panel/useTransferDownloads'
 import type { Tab } from '../components/agent/panel/model'
 import { BotSidebar } from './redesign/BotSidebar'

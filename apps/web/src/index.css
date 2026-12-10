@@ -2577,3 +2577,21 @@ html.light .workspace-desk {
   display: inline-block;
   transform-origin: 70% 70%;
 }
+
+/* A setting opened from Settings search: the row glows once so the eye finds it. */
+@keyframes settings-row-flash {
+  from {
+    background-color: rgba(var(--color-text-primary), 0.08);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.settings-row-flash {
+  animation: settings-row-flash 1.6s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-row-flash {
+    animation: none;
+  }
+}

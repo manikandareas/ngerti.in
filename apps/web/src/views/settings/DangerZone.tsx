@@ -5,6 +5,8 @@ import { AppAlertDialog } from '../../components/ui/alert-dialog'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
 
+import { SettingsGroup, SettingsRow } from './shared'
+
 import type { AtlasTeam } from '../../types'
 
 // Owners disband the workspace; everyone else leaves it.
@@ -43,26 +45,23 @@ export function DangerZone({
   }
 
   return (
-    <div className="mt-8 rounded-lg border border-error/25 bg-error/[0.04] p-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="text-[13px] font-medium text-main">
-            {canDelete ? t('Delete workspace') : t('Leave workspace')}
-          </div>
-          <div className="mt-0.5 text-[12.5px] leading-relaxed text-tertiary">
-            {canDelete
-              ? t('Deletes this workspace for every member.')
-              : t("You'll lose access until someone invites you back.")}
-          </div>
-        </div>
+    <SettingsGroup title={t('Danger zone')}>
+      <SettingsRow
+        label={canDelete ? t('Delete workspace') : t('Leave workspace')}
+        description={
+          canDelete
+            ? t('Deletes this workspace for every member.')
+            : t("You'll lose access until someone invites you back.")
+        }
+      >
         <button
           type="button"
           onClick={() => setConfirmOpen(true)}
-          className="h-9 flex-shrink-0 rounded-md border border-error/40 px-3 text-[13px] font-medium text-error transition-colors hover:bg-error/10"
+          className="h-8 flex-shrink-0 rounded-lg px-2.5 text-[13px] font-medium text-error transition-colors hover:bg-error/10"
         >
-          {canDelete ? t('Delete') : t('Leave')}
+          {canDelete ? t('Delete workspace') : t('Leave workspace')}
         </button>
-      </div>
+      </SettingsRow>
 
       <AppAlertDialog
         open={confirmOpen}
@@ -82,6 +81,6 @@ export function DangerZone({
         onConfirm={confirmAction}
         onClose={() => setConfirmOpen(false)}
       />
-    </div>
+    </SettingsGroup>
   )
 }

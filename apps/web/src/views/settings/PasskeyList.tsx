@@ -7,6 +7,8 @@ import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
 import { formatDate } from '../members/memberRows'
 
+import { SettingsEmptyRow, SettingsGroup, SettingsRow } from './shared'
+
 import type { MfaStatus } from '../../types'
 
 type Passkey = NonNullable<MfaStatus['passkeys']>[number]
@@ -17,11 +19,9 @@ type Passkey = NonNullable<MfaStatus['passkeys']>[number]
  */
 export function PasskeyList({
   passkeys,
-  className,
   onChange,
 }: {
   passkeys: Passkey[]
-  className: string
   onChange: () => void
 }) {
   const [busy, setBusy] = useState(false)
@@ -41,40 +41,43 @@ export function PasskeyList({
   }
 
   return (
-    <div className={`${className} mt-2`}>
-      <div className="flex items-center gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="text-[13.5px] font-medium text-main">{t('Passkeys')}</p>
-          <p className="mt-0.5 text-[12.5px] text-tertiary">
-            {t('Use Touch ID, Windows Hello or a security key instead of a code.')}
-          </p>
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          disabled={busy}
-          onClick={() => void add()}
+    <SettingsGroup
+      title={t('Passkeys')}
+      description={t('Use Touch ID, Windows Hello or a security key instead of a code.')}
+    >
+      {passkeys.length === 0 ? (
+        <SettingsEmptyRow
+          action={
+            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void add()}>
+              {busy ? t('Waiting for the browser…') : t('Add a passkey')}
+            </Button>
+          }
         >
-          {busy ? t('Waiting for the browser…') : t('Add a passkey')}
-        </Button>
-      </div>
-      {passkeys.length > 0 && (
-        <ul className="mt-3 divide-y divide-line-control/70 border-t border-line-control/70">
+          {t('No passkeys added')}
+        </SettingsEmptyRow>
+      ) : (
+        <>
           {passkeys.map((p) => (
-            <li key={p.id} className="flex items-center gap-4 pt-2.5 [&:not(:last-child)]:pb-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] text-main">{p.name}</p>
-                <p className="text-[12px] text-tertiary">
-                  {t('Added {date}', { date: formatDate(p.createdAt) })}
-                </p>
-              </div>
-              <Button type="button" size="sm" variant="secondary" onClick={() => setRemoving(p)}>
+            <SettingsRow
+              key={p.id}
+              label={p.name}
+              description={t('Added {date}', { date: formatDate(p.createdAt) })}
+            >
+              <Button type="button" size="sm" variant="ghost" onClick={() => setRemoving(p)}>
                 {t('Remove')}
               </Button>
-            </li>
+            </SettingsRow>
           ))}
-        </ul>
+          <SettingsEmptyRow
+            action={
+              <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void add()}>
+                {busy ? t('Waiting for the browser…') : t('Add a passkey')}
+              </Button>
+            }
+          >
+            {null}
+          </SettingsEmptyRow>
+        </>
       )}
       <MfaCodeDialog
         open={removing !== null}
@@ -90,6 +93,6 @@ export function PasskeyList({
         }}
         onClose={() => setRemoving(null)}
       />
-    </div>
+    </SettingsGroup>
   )
 }

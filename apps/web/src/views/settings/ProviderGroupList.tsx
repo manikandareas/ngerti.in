@@ -155,7 +155,7 @@ export function ProviderGroup({
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             {icon}
-            <h2 className="text-[14px] font-semibold text-main">{title}</h2>
+            <h2 className="text-[15px] font-medium text-main">{title}</h2>
           </div>
           <p className="mt-0.5 text-[12.5px] text-tertiary">{description}</p>
         </div>
@@ -163,11 +163,11 @@ export function ProviderGroup({
       </div>
 
       {providers.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line-control px-5 py-6 text-[13px] text-tertiary">
+        <div className="rounded-[10px] border border-line-control/80 bg-surface-raised px-4 py-4 text-[13px] text-tertiary">
           {empty}
         </div>
       ) : (
-        <div className="divide-y divide-line-control/70 rounded-xl border border-line-control bg-surface">
+        <div className="divide-y divide-line-control/50 overflow-hidden rounded-[10px] border border-line-control/80 bg-surface-raised">
           {providers.map((connection) => (
             <ProviderRow
               key={connection.connectionId}

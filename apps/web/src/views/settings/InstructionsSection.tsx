@@ -9,7 +9,7 @@ import { t } from '../../i18n'
 
 import { InstructionCard } from './InstructionCard'
 import { InstructionEditorDialog } from './InstructionEditorDialog'
-import { LoadFailed, SectionHeader } from './shared'
+import { LoadFailed, SectionHeader, SettingsEmptyRow, SettingsGroup } from './shared'
 import { useAdminName } from './useAdminName'
 
 import type { InstructionEditorTarget } from './InstructionEditorDialog'
@@ -93,10 +93,7 @@ export function InstructionsSection({
     <div>
       <SectionHeader title={GROUPS[scope].header} description={GROUPS[scope].headerDescription} />
       {loading && !listing && (
-        <div aria-busy="true" className="space-y-3">
-          <div className="h-16 animate-pulse rounded-xl bg-state-selected" />
-          <div className="h-16 animate-pulse rounded-xl bg-state-selected" />
-        </div>
+        <div aria-busy="true" className="h-[116px] animate-pulse rounded-[10px] bg-state-selected" />
       )}
       {failed && !listing && (
         <LoadFailed message={t('Couldn’t load instructions.')} onRetry={refresh} />
@@ -167,24 +164,25 @@ function InstructionGroup({
   const group = GROUPS[scope]
 
   return (
-    <section>
-      <div className="mb-3 flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-[15px] font-semibold text-main">{group.title}</h2>
-          <p className="mt-0.5 text-[12.5px] text-tertiary">
-            {group.description}
-            {!editable &&
-              ` ${admin ? t('Ask {name} or an editor to change them.', { name: admin }) : t('Only administrators and editors can change them.')}`}
-          </p>
-        </div>
-        {editable && (
-          <Button type="button" size="sm" disabled={full} onClick={onAdd}>
-            + {t('Add')}
+    <SettingsGroup
+      title={group.title}
+      description={
+        <>
+          {group.description}
+          {!editable &&
+            ` ${admin ? t('Ask {name} or an editor to change them.', { name: admin }) : t('Only administrators and editors can change them.')}`}
+        </>
+      }
+      actions={
+        editable && (
+          <Button type="button" size="sm" variant="secondary" disabled={full} onClick={onAdd}>
+            {t('Add instruction')}
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       {items.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-line-control p-6 text-sm text-tertiary">
+        <SettingsEmptyRow>
           {editable
             ? scope === 'team'
               ? t('No team instructions yet.')
@@ -192,22 +190,20 @@ function InstructionGroup({
             : admin
               ? t('No team instructions yet. Ask {name} to add some.', { name: admin })
               : t('No team instructions yet. Ask a workspace administrator to add some.')}
-        </p>
+        </SettingsEmptyRow>
       ) : (
-        <div className="space-y-3">
-          {items.map((instruction) => (
-            <InstructionCard
-              key={instruction.id}
-              instruction={instruction}
-              canEdit={editable}
-              busy={busyId === instruction.id}
-              onToggle={(enabled) => onToggle(instruction, enabled)}
-              onOpen={() => onOpen(instruction, editable)}
-              onDelete={() => onDelete(instruction)}
-            />
-          ))}
-        </div>
+        items.map((instruction) => (
+          <InstructionCard
+            key={instruction.id}
+            instruction={instruction}
+            canEdit={editable}
+            busy={busyId === instruction.id}
+            onToggle={(enabled) => onToggle(instruction, enabled)}
+            onOpen={() => onOpen(instruction, editable)}
+            onDelete={() => onDelete(instruction)}
+          />
+        ))
       )}
-    </section>
+    </SettingsGroup>
   )
 }

@@ -24,7 +24,7 @@ import { TokenUsage } from './TokenUsage'
 import { useSectionOrder } from './useSectionOrder'
 
 import type { RuntimeInstance, RuntimeQuota } from '../../types/runtime'
-import type { CSSProperties, KeyboardEvent } from 'react'
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
 
 const PANEL_WIDTH = 'min(420px,50cqw)'
 // Matches .t-agent-panel's width transition in agents.css.
@@ -37,6 +37,7 @@ export function AgentSection({
   refreshKey,
   onCount,
   onLoading,
+  header,
 }: {
   teamId: string
   isAdmin: boolean
@@ -44,6 +45,8 @@ export function AgentSection({
   refreshKey: number
   onCount: (count: number) => void
   onLoading: (loading: boolean) => void
+  /** Settings shown above the computers, scrolling with them rather than pinned. */
+  header?: ReactNode
 }) {
   const [adding, setAdding] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -120,8 +123,9 @@ export function AgentSection({
           </button>
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto p-5 lg:p-8">
+      <div className="min-h-0 flex-1 overflow-y-auto p-5 pt-2 lg:p-8 lg:pt-2">
         <div className="mx-auto w-full max-w-5xl">
+          {header}
           <ReorderableSections
             {...sectionOrder}
             labels={AGENT_SECTION_LABELS}

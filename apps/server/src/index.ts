@@ -26,7 +26,7 @@ import { flushGuardWrites } from '@/lib/agent/run-store'
 import { startRoutineHeartbeats } from '@/lib/agent/routine-heartbeat-scheduler'
 import { retireSubscriptionConnections } from '@/lib/agent/providers'
 import { startLegacyUserSandboxRetirement } from '@/lib/agent/sandboxes'
-import { startOrgRuntimeBinding } from '@/lib/instance/org-runtime'
+import { retireSingleOwnerRuntimes, startOrgRuntimeBinding } from '@/lib/instance/org-runtime'
 import { installQueuedTurnStarter } from '@/lib/agent/session-released'
 import { initStuckTurnProbe, shutdownStuckTurnProbe } from '@/lib/agent/stuck-turn-probe'
 import { flushTraceWrites, setupTraceIndexes } from '@/lib/agent/trace-store/store'
@@ -110,6 +110,7 @@ await backfillPersonalTokenExpiry()
 // Subscriptions moved to the member's computer (plan C3): the old connections are
 // archived and their conversations unbound. Idempotent.
 await retireSubscriptionConnections()
+await retireSingleOwnerRuntimes()
 
 // A queued message starts when the turn ahead lets go; a runtime back wakes its agents.
 installQueuedTurnStarter(startQueuedTurn)

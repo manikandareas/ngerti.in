@@ -7,7 +7,11 @@ import {
   beginProjectPreparation,
   projectPreparationIsPending,
 } from '@/lib/agent/projects/preparation'
-import { requireProviderAccess } from '@/lib/agent/providers'
+import {
+  assertHarnessCanUseConnection,
+  requireBoundProviderAccess,
+  requireProviderAccess,
+} from '@/lib/agent/providers'
 import { startTraceSpan } from '@/lib/agent/tracing'
 import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/agent-chat-runtime'
 import { conversationExecutionState } from '@/lib/claude-code-preview/session-execution-state'
@@ -243,13 +247,21 @@ agent.post('/chat', async (c) => {
       },
     )
   }
+  const pickedProviderConnectionId = body.providerConnectionId?.trim()
   const boundProviderConnectionId =
-    body.providerConnectionId?.trim() ||
+    pickedProviderConnectionId ||
     (conversationForResume ? await boundProviderConnectionIdOf(conversationForResume) : undefined)
   const requestedRuntimeId = body.runtimeId
 
   if (boundProviderConnectionId && teamId && !readOnlyResume) {
-    await requireProviderAccess(userId, teamId, boundProviderConnectionId, 'use')
+    const { connection } = pickedProviderConnectionId
+      ? await requireProviderAccess(userId, teamId, boundProviderConnectionId, 'use')
+      : await requireBoundProviderAccess(userId, teamId, boundProviderConnectionId)
+    // Before the runtime checks: a key picked with another agent is refused for the key,
+    // not for that agent's sign-in.
+    const harness = body.agentRuntime ?? conversationForResume?.agentRuntime
+
+    if (harness) assertHarnessCanUseConnection(connection, harness)
   }
   // Someone was asked to sign this agent in: the send waits for them.
   const chatRuntime =

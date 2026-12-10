@@ -115,6 +115,29 @@ export async function requireProviderAccess(
   return { connection, canManage: manageable }
 }
 
+/**
+ * `use` access to the connection a conversation or Routine is already bound to. Its member
+ * has seen that connection, so a removed grant reads as revoked instead of missing.
+ */
+export async function requireBoundProviderAccess(
+  actorId: string,
+  teamId: string,
+  connectionId: string,
+  deps: ProviderAccessDeps = defaultProviderAccessDeps,
+): Promise<{ connection: ProviderConnection; canManage: boolean }> {
+  try {
+    return await requireProviderAccess(actorId, teamId, connectionId, 'use', deps)
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'provider_not_found')
+      throw new AppError(
+        403,
+        'provider_access_revoked',
+        'Your access to this provider connection was removed',
+      )
+    throw error
+  }
+}
+
 /** Returns visible Org connections the user may use or manage plus the user's own Personal connections. */
 export async function listVisibleProviderConnections(
   actorId: string,

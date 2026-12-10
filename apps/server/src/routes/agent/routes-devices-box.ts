@@ -149,7 +149,11 @@ export function createAgentDeviceBoxRoutes(deps: AgentDeviceRouteDependencies) {
     const device = await box.create(
       c.get('userId'),
       teamId,
-      label ?? nextBoxLabel((await deps.listDevices(c.get('userId'))).map((d) => d.label)),
+      // One per member, named as the web names it.
+      label ??
+        (selfServe
+          ? 'Cloud computer'
+          : nextBoxLabel((await deps.listDevices(c.get('userId'))).map((d) => d.label))),
       { vcpus, shared, accountId: c.req.valid('json').instaboxAccountId },
     )
 

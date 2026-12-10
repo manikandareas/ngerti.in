@@ -14,8 +14,8 @@ fi
 if [ "${ORG_RUNTIME_PROFILE:-0}" = "1" ]; then
   COMPOSE_ARGS+=(--profile org-runtime)
 fi
-if [ "${USER_SANDBOX_PROFILE:-0}" = "1" ]; then
-  COMPOSE_ARGS+=(--profile user-sandboxes)
+if [ "${CLOUD_COMPUTERS_PROFILE:-${USER_SANDBOX_PROFILE:-0}}" = "1" ]; then
+  COMPOSE_ARGS+=(--profile cloud-computers)
 fi
 
 if [ ! -f "$ENV_FILE" ]; then
@@ -34,11 +34,13 @@ warn() {
 }
 
 # A plain `docker compose up -d` only starts profiles listed in COMPOSE_PROFILES.
+# Warns unless COMPOSE_PROFILES names the profile (or one of the other names it accepts).
 warn_unless_default_profile() {
-  case ",${COMPOSE_PROFILES:-}," in
-    *",$1,"*) ;;
-    *) warn "$1 is enabled but missing from COMPOSE_PROFILES; start it with --profile $1" ;;
-  esac
+  local name
+  for name in "$@"; do
+    case ",${COMPOSE_PROFILES:-}," in *",$name,"*) return ;; esac
+  done
+  warn "$1 is enabled but missing from COMPOSE_PROFILES; start it with --profile $1"
 }
 
 # Check file permissions (must not be group/world readable).
@@ -220,12 +222,12 @@ fi
 
 # Validate the Docker socket proxy profile (cloud computers) when enabled.
 user_sandbox_enabled=0
-if [ "${NGERTIIN_USER_SANDBOX_ENABLED:-0}" = "1" ] || [ "${USER_SANDBOX_PROFILE:-0}" = "1" ]; then
+if [ "${NGERTIIN_USER_SANDBOX_ENABLED:-0}" = "1" ] || [ "${CLOUD_COMPUTERS_PROFILE:-${USER_SANDBOX_PROFILE:-0}}" = "1" ]; then
   user_sandbox_enabled=1
-  COMPOSE_ARGS+=(--profile user-sandboxes)
-  warn_unless_default_profile user-sandboxes
+  COMPOSE_ARGS+=(--profile cloud-computers)
+  warn_unless_default_profile cloud-computers user-sandboxes
   if [ -z "${NGERTIIN_DOCKER_PROXY_URL:-}" ]; then
-    fail "NGERTIIN_DOCKER_PROXY_URL must be set (for example http://docker-socket-proxy:2375) when the user-sandboxes profile is enabled"
+    fail "NGERTIIN_DOCKER_PROXY_URL must be set (for example http://docker-socket-proxy:2375) when the cloud-computers profile is enabled"
   else
     case "${NGERTIIN_DOCKER_PROXY_URL}" in
       http://* | https://*) ;;
@@ -238,7 +240,7 @@ fi
 if [ -n "${NGERTIIN_CLOUD_COMPUTER_IMAGE:-}" ]; then
   require_digest_image NGERTIIN_CLOUD_COMPUTER_IMAGE
   [ "$user_sandbox_enabled" = "1" ] && [ -n "${NGERTIIN_DOCKER_PROXY_URL:-}" ] \
-    || fail "NGERTIIN_CLOUD_COMPUTER_IMAGE needs the user-sandboxes profile and NGERTIIN_DOCKER_PROXY_URL"
+    || fail "NGERTIIN_CLOUD_COMPUTER_IMAGE needs the cloud-computers profile and NGERTIIN_DOCKER_PROXY_URL"
   case "${NGERTIIN_CLOUD_COMPUTER_NETWORK:-}" in
     data | *_data | host | sandbox-control | *_sandbox-control)
       fail "NGERTIIN_CLOUD_COMPUTER_NETWORK must never target data, host, or sandbox-control networks"

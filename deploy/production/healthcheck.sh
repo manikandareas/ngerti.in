@@ -66,8 +66,8 @@ if [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" = "1" ] || [ "${ORG_RUNTIME_PROFILE:-0
   COMPOSE_ARGS+=(--profile org-runtime)
   services+=(org-runtime)
 fi
-if [ "${NGERTIIN_USER_SANDBOX_ENABLED:-0}" = "1" ] || [ "${USER_SANDBOX_PROFILE:-0}" = "1" ]; then
-  COMPOSE_ARGS+=(--profile user-sandboxes)
+if [ "${NGERTIIN_USER_SANDBOX_ENABLED:-0}" = "1" ] || [ "${CLOUD_COMPUTERS_PROFILE:-${USER_SANDBOX_PROFILE:-0}}" = "1" ]; then
+  COMPOSE_ARGS+=(--profile cloud-computers)
   services+=(docker-socket-proxy)
 fi
 

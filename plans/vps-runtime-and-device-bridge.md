@@ -194,7 +194,7 @@ Implemented 2026-12-08 and removed in C3; never accepted.
 **Acceptance:** two org subscription connections (different accounts) run concurrently without reading each other's credentials.
 
 ### S4 — Consolidation & operator docs (former P4)
-- [x] In `single_org`, `org-runtime` and `user-sandboxes` start by default (`init-env.sh` writes `COMPOSE_PROFILES`; preflight warns when an enabled runtime is missing from it). `single-owner-runtime` retired: `org-runtime` covers it (auto-bound in `single_org`, admin-registered otherwise).
+- [x] In `single_org`, `org-runtime` and `user-sandboxes` (renamed `cloud-computers` on 2026-12-10; the old name still selects it) start by default (`init-env.sh` writes `COMPOSE_PROFILES`; preflight warns when an enabled runtime is missing from it). `single-owner-runtime` retired: `org-runtime` covers it (auto-bound in `single_org`, admin-registered otherwise).
 - [x] Split topology: `docker-compose.runtime-host.yml` + `Caddyfile.runtime-host` run `org-runtime` behind TLS on a second host (`RUNTIME_HOST_ONLY=1 ./preflight.sh`). The control-plane host needs no overlay: drop `org-runtime` from `COMPOSE_PROFILES`, set `NGERTIIN_ORG_RUNTIME_ENABLED=0` and point `NGERTIIN_ORG_RUNTIME_URL` at `https://`. Per-user sandboxes stay with the backend (no Docker API between hosts). API-key turns hand a remote runtime the public LLM proxy URL, as MCP/skills already did.
 - [x] One-page self-hosting guide (`apps/docs/self-hosting/deployment.mdx`) plus updated `deploy/production/README.md`. `./healthcheck.sh` also checks `/health/ready` reports `userSandbox` ready.
 

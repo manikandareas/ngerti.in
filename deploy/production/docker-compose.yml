@@ -7,14 +7,15 @@
 #   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 #
 # Runtimes are Compose profiles. `./init-env.sh` in single_org writes
-# COMPOSE_PROFILES=org-runtime,user-sandboxes so a plain `docker compose up -d`
+# COMPOSE_PROFILES=org-runtime,cloud-computers so a plain `docker compose up -d`
 # starts them; elsewhere add `--profile <name>` explicitly.
 #   org-runtime:    always-on Org VPS Runtime for shared org workloads (shared
 #                   execution, not private multi-user OS isolation)
-#   user-sandboxes: a scoped Docker socket proxy on an internal network no
+#   cloud-computers: a scoped Docker socket proxy on an internal network no
 #                   runtime can reach; with NGERTIIN_CLOUD_COMPUTER_IMAGE set,
 #                   the backend creates each member's cloud computer through it
-#                   (on its own bridge network)
+#                   (on its own bridge network). `user-sandboxes`, its earlier
+#                   name, still selects it.
 name: ngertiin-prod
 
 x-logging: &default-logging
@@ -264,7 +265,7 @@ services:
   # Attached ONLY to the internal `sandbox-control` network shared exclusively
   # with `backend`. Never exposed to `org-runtime` or cloud computers.
   docker-socket-proxy:
-    profiles: ['user-sandboxes']
+    profiles: ['cloud-computers', 'user-sandboxes']
     image: ${NGERTIIN_DOCKER_PROXY_IMAGE:-tecnativa/docker-socket-proxy:0.3.0}
     # Not read_only: the image renders haproxy.cfg next to its template at start.
     cap_drop:
@@ -313,8 +314,8 @@ networks:
   # `docker-socket-proxy`; runtime and user sandbox containers never join it.
   sandbox-control:
     internal: true
-  # Isolated bridge network for per-user VPS sandboxes (separate from `data` and
-  # `sandbox-control`).
+  # Bridge network a cloud computer can join instead of its own when the firewall
+  # blocks containers from the host (NGERTIIN_CLOUD_COMPUTER_NETWORK, see the docs).
   sandbox-net:
   edge:
 

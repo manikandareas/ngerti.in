@@ -250,7 +250,7 @@ export function TencentBindWizard({
                     value={label}
                     onChange={(e) => onLabelChange(e.target.value)}
                     placeholder="Acme Tencent"
-                    className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+                    className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
                   />
                 </Field>
                 <Field
@@ -262,7 +262,7 @@ export function TencentBindWizard({
                     value={roleArn}
                     onChange={(e) => onRoleArnChange(e.target.value)}
                     placeholder="qcs::cam::uin/123456789:roleName/Ngertiin"
-                    className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+                    className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
                   />
                 </Field>
                 <Field
@@ -274,7 +274,7 @@ export function TencentBindWizard({
                     value={providerId}
                     onChange={(e) => onProviderIdChange(e.target.value)}
                     placeholder="ngertiin"
-                    className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+                    className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
                   />
                 </Field>
               </div>

@@ -273,7 +273,7 @@ function BotInstructionsSection({
               void save()
             }
           }}
-          className="w-full resize-y rounded-2xl bg-transparent px-3 py-2.5 text-[13px] leading-5 text-main ring-1 ring-line-control outline-none focus:ring-2 focus:ring-line-focus"
+          className="w-full resize-y rounded-2xl bg-transparent px-3 py-2.5 text-[13px] leading-5 text-main ring-1 ring-line-control outline-none focus:ring-line-active"
         />
         <div className="mt-1 flex items-center justify-end gap-1">
           <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(undefined)}>

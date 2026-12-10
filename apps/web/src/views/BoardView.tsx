@@ -851,7 +851,7 @@ export function BoardView({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t('Search')}
-                className="h-7 w-28 rounded-md border border-line-control/75 bg-surface-sunken/80 pl-8 pr-2.5 text-[12.5px] text-primary outline-none transition-colors placeholder:text-tertiary focus:border-line-focus @md:w-40 @lg:w-44"
+                className="h-7 w-28 rounded-md border border-line-control/75 bg-surface-sunken/80 pl-8 pr-2.5 text-[12.5px] text-primary outline-none transition-colors placeholder:text-tertiary focus:border-line-active @md:w-40 @lg:w-44"
               />
             </div>
 
@@ -1155,7 +1155,7 @@ export function BoardView({
                           if (e.key === 'Escape') resetAddColumn()
                         }}
                         placeholder={t('Column name')}
-                        className="w-full rounded-lg border border-line-control bg-surface-sheet px-2.5 py-1.5 text-[12.5px] text-primary outline-none placeholder:text-tertiary focus:border-line-focus"
+                        className="w-full rounded-lg border border-line-control bg-surface-sheet px-2.5 py-1.5 text-[12.5px] text-primary outline-none placeholder:text-tertiary focus:border-line-active"
                       />
                       <AppSelect
                         size="sm"

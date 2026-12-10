@@ -4,7 +4,7 @@ import type { Ref } from 'react'
 
 export const codeInputClasses =
   'w-full px-3 py-2 rounded-md bg-surface border border-line-control text-main text-[14px] ' +
-  'outline-none focus:border-line-focus placeholder:text-secondary titlebar-no-drag t-input'
+  'outline-none focus:border-line-active placeholder:text-secondary titlebar-no-drag t-input'
 
 /**
  * A six-digit code field: digits only, a pasted code ("123-456", "Your code:

@@ -142,7 +142,7 @@ export function SecretCard({
                   value={values[index] ?? ''}
                   disabled={!interactive || phase === 'saving'}
                   onChange={(event) => setValue(event.target.value, index)}
-                  className="min-w-0 chat-ask-input bg-transparent px-2.5 py-1.5 font-mono text-[12.5px] text-main outline-none focus:border-line-focus"
+                  className="min-w-0 chat-ask-input bg-transparent px-2.5 py-1.5 font-mono text-[12.5px] text-main outline-none focus:border-line-active"
                 />
               </label>
             ))}
@@ -187,7 +187,7 @@ export function SecretCard({
               value={value}
               disabled={!interactive || phase === 'saving'}
               onChange={(event) => setValue(event.target.value)}
-              className="min-w-0 flex-1 chat-ask-input bg-transparent px-2.5 py-1.5 font-mono text-[12.5px] text-main outline-none focus:border-line-focus"
+              className="min-w-0 flex-1 chat-ask-input bg-transparent px-2.5 py-1.5 font-mono text-[12.5px] text-main outline-none focus:border-line-active"
             />
             <Button
               type="submit"

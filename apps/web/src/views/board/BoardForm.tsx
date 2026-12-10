@@ -19,7 +19,7 @@ type BoardTemplate = 'standard' | 'simple' | 'empty'
 const ICON = 'h-3.5 w-3.5'
 const chevron = <ChevronRight className={ICON} />
 const FIELD =
-  'h-8 w-full min-w-0 rounded-md border border-line-control/70 bg-surface-sunken px-2.5 text-[13px] text-primary outline-none transition-colors placeholder:text-tertiary focus:border-line-focus disabled:opacity-60'
+  'h-8 w-full min-w-0 rounded-md border border-line-control/70 bg-surface-sunken px-2.5 text-[13px] text-primary outline-none transition-colors placeholder:text-tertiary focus:border-line-active disabled:opacity-60'
 
 /** A menu row naming a setting, its current value on the right, choices in a submenu. */
 export function FilterSubmenu({

@@ -214,7 +214,7 @@ export function CreateOrJoinTeamView({ user, onClose, onJoin, onCreate }: Props)
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder={t('Engineering')}
-                      className="w-full h-10 rounded-md border border-line-control bg-surface px-3 text-[13px] text-main outline-none transition-colors focus:border-line-focus placeholder:text-tertiary"
+                      className="w-full h-10 rounded-md border border-line-control bg-surface px-3 text-[13px] text-main outline-none transition-colors focus:border-line-active placeholder:text-tertiary"
                     />
                   </label>
                   {/* Enabled fill per design: soft off-white in dark mode, overridden to pure white on the light theme

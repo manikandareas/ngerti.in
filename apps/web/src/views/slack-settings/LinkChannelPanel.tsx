@@ -14,7 +14,7 @@ import { t } from '../../i18n'
 import type { FormEvent, ReactNode } from 'react'
 
 const inputClasses =
-  'w-full h-9 rounded-md border border-line-control bg-surface px-3 text-[13px] text-main outline-none transition-colors focus:border-line-focus placeholder:text-tertiary'
+  'w-full h-9 rounded-md border border-line-control bg-surface px-3 text-[13px] text-main outline-none transition-colors focus:border-line-active placeholder:text-tertiary'
 
 function InstallButton({
   oauthAvailable,

@@ -259,7 +259,7 @@ function AddSection({ share, chat }: { share: Share; chat: boolean }) {
   return (
     <>
       <Section id="share-add" title={chat ? 'Add to this chat' : 'Add people'} count={count}>
-        <label className="mb-1 flex h-9 items-center gap-2 rounded-[14px] bg-surface-sheet px-3 text-[13px] shadow-[0_1px_2px_rgba(0,0,0,0.06)] focus-within:ring-2 focus-within:ring-line-focus">
+        <label className="mb-1 flex h-9 items-center gap-2 rounded-[14px] bg-surface-sheet px-3 text-[13px] shadow-[0_1px_2px_rgba(0,0,0,0.06)] focus-within:ring-1 focus-within:ring-line-active">
           <Search className="size-3.5 shrink-0 text-tertiary" />
           <input
             aria-label="Search teammates"

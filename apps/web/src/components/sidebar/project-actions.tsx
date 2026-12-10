@@ -51,7 +51,7 @@ import type { ReactNode } from 'react'
 const popupClass =
   't-dropdown flex max-h-[80vh] w-80 flex-col overflow-hidden rounded-xl border border-line-control bg-surface-raised shadow-xl outline-none'
 const fieldClass =
-  'h-8 w-full min-w-0 rounded-lg border border-line-control bg-surface px-2.5 text-[13px] font-normal text-primary outline-none placeholder:text-tertiary focus:border-line-focus disabled:opacity-60'
+  'h-8 w-full min-w-0 rounded-lg border border-line-control bg-surface px-2.5 text-[13px] font-normal text-primary outline-none placeholder:text-tertiary focus:border-line-active disabled:opacity-60'
 const labelClass = 'grid gap-1.5 text-[12px] font-medium text-secondary'
 const hintClass = 'text-[11px] leading-relaxed text-tertiary'
 const sectionTitleClass = 'text-[11px] font-medium uppercase tracking-wide text-tertiary'

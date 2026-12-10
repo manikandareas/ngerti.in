@@ -122,7 +122,7 @@ function LabelAndRegion({
           onChange={(event) => onLabelChange(event.target.value)}
           placeholder="production-analytics"
           autoFocus
-          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control text-main outline-none focus:border-line-focus"
+          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control text-main outline-none focus:border-line-active"
         />
       </label>
       <div>

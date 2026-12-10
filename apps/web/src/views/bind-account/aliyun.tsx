@@ -204,7 +204,7 @@ export function AliyunBindWizard({
                     value={label}
                     onChange={(e) => onLabelChange(e.target.value)}
                     placeholder="Acme Alibaba Cloud"
-                    className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+                    className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
                   />
                 </Field>
                 <Field
@@ -216,7 +216,7 @@ export function AliyunBindWizard({
                     value={roleArn}
                     onChange={(e) => onRoleArnChange(e.target.value)}
                     placeholder="acs:ram::123456789012345:role/NgertiinConnector"
-                    className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+                    className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
                   />
                 </Field>
                 <Field
@@ -228,7 +228,7 @@ export function AliyunBindWizard({
                     value={oidcProviderArn}
                     onChange={(e) => onOidcProviderArnChange(e.target.value)}
                     placeholder="acs:ram::123456789012345:oidc-provider/ngertiin"
-                    className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+                    className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
                   />
                 </Field>
               </div>

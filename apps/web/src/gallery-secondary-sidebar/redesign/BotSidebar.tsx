@@ -59,7 +59,7 @@ function InstructionNote({ text }: { text: string }) {
             if (event.key === 'Escape') setDraft(undefined)
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) save()
           }}
-          className="w-full resize-none rounded-2xl bg-transparent px-3.5 py-2.5 text-[13px] leading-5 text-main ring-1 ring-line-control outline-none focus:ring-2 focus:ring-line-focus"
+          className="w-full resize-none rounded-2xl bg-transparent px-3.5 py-2.5 text-[13px] leading-5 text-main ring-1 ring-line-control outline-none focus:ring-line-active"
         />
         <div className="mt-1.5 flex items-center gap-1">
           <span className="mr-auto flex items-center gap-1.5 pl-1 text-[11px] text-tertiary">

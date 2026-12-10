@@ -40,7 +40,7 @@ export function TailscaleForm({ st, teamId }: { st: BindState; teamId: string })
           value={tailscaleLabel}
           onChange={(e) => setTailscaleLabel(e.target.value)}
           placeholder="Production tailnet"
-          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
         />
       </Field>
       <Field
@@ -105,7 +105,7 @@ export function TailscaleForm({ st, teamId }: { st: BindState; teamId: string })
           value={tailscaleClientId}
           onChange={(e) => setTailscaleClientId(e.target.value)}
           placeholder={t('Tailscale OAuth client ID')}
-          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
         />
       </Field>
       {!tailscaleFederated && (
@@ -118,7 +118,7 @@ export function TailscaleForm({ st, teamId }: { st: BindState; teamId: string })
             value={tailscaleClientSecret}
             onChange={(e) => setTailscaleClientSecret(e.target.value)}
             placeholder={t('Tailscale OAuth client secret')}
-            className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+            className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
           />
         </Field>
       )}
@@ -170,7 +170,7 @@ export function VantaForm({ st }: { st: BindState }) {
           value={vantaLabel}
           onChange={(e) => setVantaLabel(e.target.value)}
           placeholder="Acme Vanta"
-          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
         />
       </Field>
       <Field
@@ -184,7 +184,7 @@ export function VantaForm({ st }: { st: BindState }) {
           value={vantaClientId}
           onChange={(e) => setVantaClientId(e.target.value)}
           placeholder="vci_…"
-          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
         />
       </Field>
       <Field
@@ -198,7 +198,7 @@ export function VantaForm({ st }: { st: BindState }) {
           value={vantaClientSecret}
           onChange={(e) => setVantaClientSecret(e.target.value)}
           placeholder="vcs_…"
-          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
         />
       </Field>
     </>
@@ -255,7 +255,7 @@ export function SecureframeForm({ st }: { st: BindState }) {
           value={secureframeLabel}
           onChange={(e) => setSecureframeLabel(e.target.value)}
           placeholder="Acme Secureframe"
-          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
         />
       </Field>
       <Field
@@ -280,7 +280,7 @@ export function SecureframeForm({ st }: { st: BindState }) {
           value={secureframeApiKey}
           onChange={(e) => setSecureframeApiKey(e.target.value)}
           placeholder={t('Secureframe API key')}
-          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
         />
       </Field>
       <Field
@@ -292,7 +292,7 @@ export function SecureframeForm({ st }: { st: BindState }) {
           value={secureframeApiSecret}
           onChange={(e) => setSecureframeApiSecret(e.target.value)}
           placeholder={t('Secureframe API secret')}
-          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
+          className="w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main"
         />
       </Field>
     </>

@@ -32,6 +32,8 @@ export const themes = {
     // Lines belong to controls only; areas are separated by surfaces, not dividers.
     'line.control': '#D0D0D0',
     'line.focus': '#0B62C4',
+    // A text field being typed in: a quiet neutral step, since the caret already marks it.
+    'line.active': '#8F8F8F',
 
     'action.primary': '#0B62C4',
 
@@ -72,6 +74,7 @@ export const themes = {
 
     'line.control': '#383838',
     'line.focus': '#459FFE',
+    'line.active': '#626262',
 
     'action.primary': '#0B62C4',
 

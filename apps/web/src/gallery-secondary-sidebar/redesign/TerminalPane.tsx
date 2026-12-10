@@ -188,7 +188,7 @@ export function TerminalPane() {
             </button>
           ))}
         </div>
-        <label className="flex h-10 items-center gap-2 rounded-xl bg-[rgba(var(--color-text-base),0.05)] px-3 font-mono text-[12.5px] focus-within:ring-2 focus-within:ring-line-focus">
+        <label className="flex h-10 items-center gap-2 rounded-xl bg-[rgba(var(--color-text-base),0.05)] px-3 font-mono text-[12.5px] focus-within:ring-1 focus-within:ring-line-active">
           <span aria-hidden className="text-tertiary">
             ❯
           </span>

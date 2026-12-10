@@ -9,10 +9,10 @@ import type {
 } from '../../types'
 
 export const envInputClass =
-  'h-8 w-full min-w-0 rounded border border-line-control bg-surface-canvas px-2 font-mono text-[12px] text-main outline-none focus:border-line-focus'
-export const envSelectTriggerClass = 'h-8 rounded px-2 text-[12px] focus:border-line-focus'
+  'h-8 w-full min-w-0 rounded border border-line-control bg-surface-canvas px-2 font-mono text-[12px] text-main outline-none focus:border-line-active'
+export const envSelectTriggerClass = 'h-8 rounded px-2 text-[12px] focus:border-line-active'
 export const envMonoSelectTriggerClass =
-  'h-8 rounded px-2 font-mono text-[12px] focus:border-line-focus'
+  'h-8 rounded px-2 font-mono text-[12px] focus:border-line-active'
 export const envCheckboxClass =
   'h-4 w-4 rounded border-line-control bg-surface-canvas accent-action-primary'
 

@@ -114,7 +114,7 @@ export function Input({
       spellCheck={false}
       autoComplete="off"
       className={clsx(
-        'h-9 w-full rounded-md border border-line-control bg-surface-sheet px-2.5 text-[12.5px] text-main outline-none transition-colors placeholder:text-tertiary focus:border-line-focus',
+        'h-9 w-full rounded-md border border-line-control bg-surface-sheet px-2.5 text-[12.5px] text-main outline-none transition-colors placeholder:text-tertiary focus:border-line-active',
         mono && 'font-mono',
       )}
     />

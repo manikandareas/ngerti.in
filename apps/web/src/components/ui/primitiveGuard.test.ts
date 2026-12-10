@@ -11,10 +11,13 @@ const inputGroup = readFileSync(join(import.meta.dirname, 'input-group.tsx'), 'u
 
 test('native interactive controls have a visible keyboard focus fallback', () => {
   assert.match(css, /:where\(\s*button,[\s\S]*?\):focus-visible\s*\{[^}]*box-shadow:[^}]*--color-line-focus/)
-  assert.match(css, /:where\(input, textarea\):focus-visible\s*\{[^}]*box-shadow:[^}]*--color-line-focus/)
 })
 
-test('shared chrome-less inputs have a focus ring on their wrapper', () => {
-  assert.match(inputGroup, /inputGroupFocusClass = '[^']*focus-within:ring-line-focus/)
+test('text fields never get the blue focus ring', () => {
+  assert.match(css, /:where\(input, textarea\):focus-visible\s*\{\s*outline: none;\s*\}/)
+})
+
+test('shared chrome-less inputs mark focus on their wrapper with the neutral line', () => {
+  assert.match(inputGroup, /inputGroupFocusClass = '[^']*focus-within:ring-line-active/)
   assert.match(inputGroup, /className: clsx\(inputGroupFocusClass, className\)/)
 })

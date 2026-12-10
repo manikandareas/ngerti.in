@@ -42,7 +42,7 @@ export function ClaudeSignInCode() {
         autoComplete="off"
         value={code}
         onChange={(event) => setCode(event.target.value)}
-        className="w-full rounded-md border border-line-control bg-transparent px-3 py-2 outline-none focus:border-line-focus focus:ring-1 focus:ring-line-focus"
+        className="w-full rounded-md border border-line-control bg-transparent px-3 py-2 outline-none focus:border-line-active"
       />
       <Button size="sm" type="submit" disabled={submitting || !code.trim()}>
         {t('Submit code')}

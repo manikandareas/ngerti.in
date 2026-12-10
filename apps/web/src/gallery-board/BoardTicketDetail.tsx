@@ -303,7 +303,7 @@ export function BoardTicketDetail({
                     onChange={(e) => setResumeInfo(e.target.value)}
                     rows={2}
                     placeholder="Additional information or unblock instructions for the Bot..."
-                    className="w-full rounded-lg border border-line-control bg-surface-sheet px-2.5 py-2 text-[13px] text-primary outline-none focus:border-line-focus"
+                    className="w-full rounded-lg border border-line-control bg-surface-sheet px-2.5 py-2 text-[13px] text-primary outline-none focus:border-line-active"
                   />
                   <div className="flex justify-end gap-2">
                     <Button size="sm" variant="ghost" onClick={() => setShowResumeBox(false)}>
@@ -508,7 +508,7 @@ export function BoardTicketDetail({
             </div>
 
             {/* Comment Composer with @mention Autocomplete */}
-            <div className="relative mt-4 rounded-xl border border-line-control bg-surface-raised p-3 focus-within:border-line-focus">
+            <div className="relative mt-4 rounded-xl border border-line-control bg-surface-raised p-3 focus-within:border-line-active">
               {mentionMatch && (
                 <div className="absolute bottom-full left-0 z-30 mb-2 w-72 overflow-hidden rounded-xl border border-line-control bg-surface-raised p-1 shadow-xl">
                   <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-tertiary">

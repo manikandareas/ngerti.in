@@ -465,8 +465,19 @@ test('an org API key reaches Pi only through the proxy, never beside the runtime
       anthropic: { type: 'oauth' },
     })
     assert.equal(existsSync(join(signedIn.PI_CODING_AGENT_DIR, 'models.json')), false)
-    assert.equal(readJson(join(signedIn.PI_CODING_AGENT_DIR, 'settings.json')).defaultProvider, 'deepseek')
+    assert.equal(
+      readJson(join(signedIn.PI_CODING_AGENT_DIR, 'settings.json')).defaultProvider,
+      'deepseek',
+    )
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
+})
+
+test('pi-acp patch drops the startup update notice', async () => {
+  const { patchAdapter } = await import('../image/pi-acp/patch-adapter.mjs')
+  const source = 'a\n    const updateNotice = buildUpdateNotice();\nb'
+
+  assert.equal(patchAdapter(source), 'a\n    const updateNotice = null;\nb')
+  assert.throws(() => patchAdapter('a'), /found 0/)
 })

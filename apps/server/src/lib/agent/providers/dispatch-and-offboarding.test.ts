@@ -89,7 +89,7 @@ describe('API-key provider dispatch and offboarding', () => {
   test('refuses members without a grant, revoked connections, and unsupported agents', async () => {
     const connection = makeConnection({})
 
-    await expect(dispatch(connection, 'user-c')).rejects.toMatchObject({ status: 404 })
+    await expect(dispatch(connection, 'user-c')).rejects.toMatchObject({ status: 403, code: 'provider_access_revoked' })
     await expect(dispatch(makeConnection({ status: 'revoked' }), 'user-b')).rejects.toMatchObject({
       code: 'provider_access_revoked',
     })
@@ -121,7 +121,7 @@ describe('API-key provider dispatch and offboarding', () => {
   test('a personal connection runs only for its owner', async () => {
     const personal = makeConnection({ scope: 'personal', ownerId: 'user-a', access: undefined })
 
-    await expect(dispatch(personal, 'admin-1')).rejects.toMatchObject({ status: 404 })
+    await expect(dispatch(personal, 'admin-1')).rejects.toMatchObject({ status: 403, code: 'provider_access_revoked' })
     await expect(dispatch(personal, 'user-a')).resolves.toBeDefined()
   })
 

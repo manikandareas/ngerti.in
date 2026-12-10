@@ -138,8 +138,9 @@ export function writePiMcpServers(agentDir, servers = []) {
         ...(server.url
           ? { url: server.url, headers: pairs(server.headers) }
           : { command: server.command, args: server.args ?? [], env: pairs(server.env) }),
-        // Offered as tools of their own, as every other agent offers them.
-        exposure: 'direct',
+        // Found through Pi's tool_search, as Claude Code defers large MCP tool sets: declaring
+        // the product tools (~60, ~115 KB of schema) put ~30k tokens on every model call.
+        exposure: 'deferred',
       },
     ]),
   )

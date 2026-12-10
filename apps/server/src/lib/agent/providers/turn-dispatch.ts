@@ -1,6 +1,6 @@
 import { AppError } from '@/lib/errors'
 
-import { defaultProviderAccessDeps, requireProviderAccess } from './access'
+import { defaultProviderAccessDeps, requireBoundProviderAccess } from './access'
 import { mintLlmProxyToken } from './llm-proxy-token'
 import { acquireProviderTurnLease } from './turn-lease'
 
@@ -33,7 +33,10 @@ const PI_PROXY_PROVIDERS = new Set<ProviderConnection['provider']>([
   'custom-openai',
 ])
 
-function assertHarnessCanUseConnection(connection: ProviderConnection, harness: string | undefined) {
+export function assertHarnessCanUseConnection(
+  connection: ProviderConnection,
+  harness: string | undefined,
+) {
   if (harness === 'pi' && PI_PROXY_PROVIDERS.has(connection.provider)) return
   throw new AppError(
     409,
@@ -62,11 +65,11 @@ export async function prepareProviderTurnDispatch(args: {
   accessDeps?: ProviderAccessDeps
   maxConcurrentTurns?: number
 }): Promise<PreparedProviderTurn> {
-  const { connection } = await requireProviderAccess(
+  // Every caller passes the conversation's (or Routine's) binding.
+  const { connection } = await requireBoundProviderAccess(
     args.actorId,
     args.teamId,
     args.connectionId,
-    'use',
     args.accessDeps ?? defaultProviderAccessDeps,
   )
 

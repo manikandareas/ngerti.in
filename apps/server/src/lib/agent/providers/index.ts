@@ -3,6 +3,7 @@ export {
   canUseProviderConnection,
   defaultProviderAccessDeps,
   listVisibleProviderConnections,
+  requireBoundProviderAccess,
   requireProviderAccess,
 } from './access'
 export {
@@ -39,7 +40,7 @@ export {
   updateProviderConnectionAccess,
 } from './store'
 export { retireSubscriptionConnections } from './retire-subscriptions'
-export { prepareProviderTurnDispatch } from './turn-dispatch'
+export { assertHarnessCanUseConnection, prepareProviderTurnDispatch } from './turn-dispatch'
 export {
   PROVIDER_BACKINGS,
   PROVIDER_BILLING_MODES,

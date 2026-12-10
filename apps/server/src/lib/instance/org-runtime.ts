@@ -2,7 +2,11 @@
 // org as an ordinary team runtime, through the same registry an admin uses.
 import { config } from '@/config'
 import { probeExternalRuntimeProvider } from '@/lib/claude-code-preview/runtime-provider-probe'
-import { registerTeamRuntime, runtimes } from '@/lib/claude-code-preview/runtime-registry'
+import {
+  registerTeamRuntime,
+  removeTeamRuntime,
+  runtimes,
+} from '@/lib/claude-code-preview/runtime-registry'
 import { rotateRuntimeKeys } from '@/lib/claude-code-preview/runtime-registry-credentials'
 import { logError, logEvent } from '@/lib/observability'
 
@@ -86,4 +90,18 @@ export function startOrgRuntimeBinding(): () => void {
     stopped = true
     clearTimeout(timer)
   }
+}
+
+/** The compose `runtime` service of `single-owner-runtime`, retired in S4 (org-runtime replaces it). */
+const RETIRED_SINGLE_OWNER_URL = 'ws://runtime.ngertiin.svc:8080/acp'
+
+/** Removes team runtimes registered against the retired service: members saw them as active. Idempotent. */
+export async function retireSingleOwnerRuntimes(): Promise<void> {
+  const docs = await runtimes()
+    .find({ url: RETIRED_SINGLE_OWNER_URL }, { projection: { _id: 1, teamId: 1 } })
+    .toArray()
+
+  for (const doc of docs) await removeTeamRuntime(doc.teamId, doc._id)
+  if (docs.length)
+    logEvent('info', 'backend.migration.single_owner_runtimes_removed', { runtimes: docs.length })
 }

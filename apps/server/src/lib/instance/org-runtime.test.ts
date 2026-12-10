@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb'
 import { config } from '@/config'
 import { useDb } from '@/lib/test/doubles/db'
 import { useRuntimeProviderProbe } from '@/lib/test/doubles/runtime-provider-probe'
+import { useRuntimeRegistry } from '@/lib/test/doubles/runtime-registry'
 import { useRuntimeRegistryCredentials } from '@/lib/test/doubles/runtime-registry-credentials'
 
 const team = { _id: new ObjectId(), ownerID: new ObjectId(), members: [] }
@@ -20,6 +21,12 @@ useDb({
         claude_code_runtimes: {
           deleteOne: (q: unknown) => (deleted.push(q), Promise.resolve({})),
           findOne: () => Promise.resolve(stored),
+          find: (q: { url?: string }) => ({
+            toArray: () =>
+              Promise.resolve(
+                q.url === 'ws://runtime.ngertiin.svc:8080/acp' ? [{ _id: 'old', teamId }] : [],
+              ),
+          }),
           updateOne: (_q: unknown, u: unknown) => (updates.push(u), Promise.resolve({})),
         },
       })[name] ?? {},
@@ -27,8 +34,12 @@ useDb({
 })
 useRuntimeProviderProbe({ probeExternalRuntimeProvider: () => Promise.resolve('pi') })
 useRuntimeRegistryCredentials({ rotateRuntimeKeys: () => Promise.resolve() })
+const removed: unknown[] = []
+useRuntimeRegistry({
+  removeTeamRuntime: (t: string, id: string) => (removed.push([t, id]), Promise.resolve(true)),
+})
 
-const { bindOrgRuntime } = await import('./org-runtime')
+const { bindOrgRuntime, retireSingleOwnerRuntimes } = await import('./org-runtime')
 
 afterEach(() => {
   config.instance.mode = 'multi_tenant'
@@ -51,4 +62,9 @@ test('an existing org runtime drops the legacy id and follows the image agent', 
   updates.length = 0
   await bindOrgRuntime()
   expect(updates).toHaveLength(0)
+})
+
+test('removes runtimes registered against the retired single-owner service', async () => {
+  await retireSingleOwnerRuntimes()
+  expect(removed).toEqual([[teamId, 'old']])
 })

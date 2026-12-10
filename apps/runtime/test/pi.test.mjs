@@ -89,9 +89,9 @@ test("a session's MCP servers become the mcp.json Pi reads", () => {
           command: '/usr/bin/node',
           args: ['bridge.mjs'],
           env: { OPENAB_CREDENTIALS_DIR: '/run/creds' },
-          exposure: 'direct',
+          exposure: 'deferred',
         },
-        web: { url: 'https://example.com/mcp', headers: { 'X-Key': 'v' }, exposure: 'direct' },
+        web: { url: 'https://example.com/mcp', headers: { 'X-Key': 'v' }, exposure: 'deferred' },
       },
     })
   } finally {

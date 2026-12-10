@@ -29,15 +29,26 @@ export async function bindOrgRuntime(): Promise<boolean> {
 
   if (!team) return false // first-run: no org yet
   const teamId = team._id.toHexString()
-  const id = `org-runtime:${teamId}`
+  // Runtime ids in requests allow only [A-Za-z0-9_-]; the `org-runtime:` id of
+  // earlier releases could never be picked for a chat, so it is replaced.
+  const id = `org-runtime-${teamId}`
 
-  if (await runtimes().findOne({ _id: id, teamId }, { projection: { _id: 1 } })) {
-    // Picks up an operator key rotation in `.env`.
+  await runtimes().deleteOne({ _id: `org-runtime:${teamId}`, teamId })
+  const acpUrl = orgRuntimeAcpUrl(url)
+  const existing = await runtimes().findOne({ _id: id, teamId }, { projection: { provider: 1 } })
+
+  if (existing) {
+    // Picks up an operator key rotation in `.env`, and the agent of a new image (Codex → Pi).
     await rotateRuntimeKeys(teamId, id, { authKey })
+    const provider = await probeExternalRuntimeProvider(acpUrl, authKey)
+
+    if (provider && provider !== existing.provider) {
+      await runtimes().updateOne({ _id: id, teamId }, { $set: { provider, updatedAt: new Date() } })
+      logEvent('info', 'instance.org_runtime.provider_changed', { teamId, provider })
+    }
 
     return true
   }
-  const acpUrl = orgRuntimeAcpUrl(url)
   const provider = await probeExternalRuntimeProvider(acpUrl, authKey)
 
   if (!provider) return false // container still starting

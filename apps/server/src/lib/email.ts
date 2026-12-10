@@ -1,4 +1,5 @@
 import { config } from '@/config'
+import { recordDevEmail } from '@/lib/dev-inbox'
 
 /** For values placed in an email's HTML. */
 export function escapeHtml(value: string): string {
@@ -24,6 +25,8 @@ export function isEmailConfigured(): boolean {
 
 export async function sendEmail(input: SendEmailInput): Promise<void> {
   const { resendApiKey: apiKey, from } = config.email
+
+  recordDevEmail({ to: input.to, subject: input.subject, text: input.text })
 
   if (!apiKey || !from) {
     throw new Error('Email delivery is not configured (RESEND_API_KEY / NGERTIIN_EMAIL_FROM)')

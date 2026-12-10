@@ -12,7 +12,7 @@ const HUAWEI_CREATE_AGENCY_URL = 'https://console.huaweicloud.com/iam5/#/agencie
 const HUAWEI_MY_CREDENTIAL_URL = 'https://console.huaweicloud.com/iam/#/myCredential'
 
 const inputClass =
-  'w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-focus outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main'
+  'w-full h-9 px-2.5 rounded-md bg-surface border border-line-control focus:border-line-active outline-none text-[12.5px] font-mono placeholder:text-tertiary text-main'
 
 export function HuaweiBindWizard({
   step,

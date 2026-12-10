@@ -128,7 +128,7 @@
   border-radius: 0;
 }
 .chat-ask-input:focus {
-  border-bottom-color: rgb(var(--color-text-link));
+  border-bottom-color: rgb(var(--color-line-active));
 }
 .bc-container .bc-card {
   border-radius: 0;

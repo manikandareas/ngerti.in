@@ -182,7 +182,7 @@ function ResumeCardDialogBody({
             value={info}
             disabled={busy}
             onChange={(e) => setInfo(e.target.value)}
-            className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 text-primary outline-none focus:border-line-focus"
+            className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 text-primary outline-none focus:border-line-active"
           />
         </label>
         <div className="flex justify-end gap-2">

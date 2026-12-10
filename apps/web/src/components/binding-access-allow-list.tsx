@@ -121,7 +121,7 @@ export function AllowListSelect({
               onChange={(event) => setQuery(event.target.value)}
               disabled={all}
               placeholder={all ? t('All members are allowed') : t('Search members to add')}
-              className="w-full h-8 rounded-md bg-surface border border-line-control pl-8 pr-2 text-[12.5px] text-main placeholder:text-tertiary outline-none focus:border-line-focus disabled:opacity-50"
+              className="w-full h-8 rounded-md bg-surface border border-line-control pl-8 pr-2 text-[12.5px] text-main placeholder:text-tertiary outline-none focus:border-line-active disabled:opacity-50"
             />
             {searchResults.length > 0 && (
               <div className="absolute left-0 right-0 top-full mt-1 z-20 rounded-md border border-line-control bg-surface-sunken shadow-2xl shadow-black/40 py-1">

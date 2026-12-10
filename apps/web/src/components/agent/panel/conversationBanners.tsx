@@ -33,7 +33,7 @@ export function FeedbackCommentDialog({
           autoFocus
           rows={4}
           placeholder={t('What was inaccurate, unhelpful, or unexpected? (optional)')}
-          className="w-full px-2.5 py-1.5 rounded-md bg-surface border border-line-control text-main outline-none focus:border-line-focus resize-none"
+          className="w-full px-2.5 py-1.5 rounded-md bg-surface border border-line-control text-main outline-none focus:border-line-active resize-none"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
               e.preventDefault()

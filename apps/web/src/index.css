@@ -126,11 +126,11 @@
     box-shadow: inset 0 0 0 2px rgb(var(--color-line-focus));
   }
 
-  /* Native fields also need a fallback. Components may override it with a
-     focus border or a wrapper's focus-within ring. */
+  /* Text fields show focus with the caret and, where they have one, a quiet
+     neutral border (`focus:border-line-active`), never a ring: Chromium would
+     otherwise draw the OS accent outline around every field. */
   :where(input, textarea):focus-visible {
     outline: none;
-    box-shadow: inset 0 0 0 1px rgb(var(--color-line-focus));
   }
 
   /* Give otherwise-unstyled semantic controls a consistent shape as well as

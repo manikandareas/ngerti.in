@@ -186,7 +186,7 @@ export function FilesPane({
         </Tooltip>
       </div>
       <div className="px-4 pt-2 pb-3">
-        <label className="flex h-9 items-center gap-2 rounded-xl bg-[rgba(var(--color-text-base),0.05)] px-3 text-[13px] focus-within:ring-2 focus-within:ring-line-focus">
+        <label className="flex h-9 items-center gap-2 rounded-xl bg-[rgba(var(--color-text-base),0.05)] px-3 text-[13px] focus-within:ring-1 focus-within:ring-line-active">
           <Search className="size-3.5 shrink-0 text-tertiary" />
           <input
             aria-label="Filter files"

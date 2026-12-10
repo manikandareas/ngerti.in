@@ -165,7 +165,7 @@ function CommentComposer({
   }
 
   return (
-    <div className="relative mt-5 rounded-xl border border-line-control/60 bg-surface-raised px-4 pb-3 pt-3 transition-colors focus-within:border-line-focus/60">
+    <div className="relative mt-5 rounded-xl border border-line-control/60 bg-surface-raised px-4 pb-3 pt-3 transition-colors focus-within:border-line-active/60">
       {mentionOptions && (
         <div
           ref={listboxRef}

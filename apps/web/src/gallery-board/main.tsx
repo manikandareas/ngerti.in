@@ -1009,7 +1009,7 @@ function BoardPrototypeApp() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search"
-              className="h-8 w-44 rounded-lg border border-line-control bg-surface-sunken pl-8 pr-2.5 text-[12.5px] text-primary outline-none transition-colors placeholder:text-tertiary focus:border-line-focus"
+              className="h-8 w-44 rounded-lg border border-line-control bg-surface-sunken pl-8 pr-2.5 text-[12.5px] text-primary outline-none transition-colors placeholder:text-tertiary focus:border-line-active"
             />
           </div>
 
@@ -1594,7 +1594,7 @@ function BoardPrototypeApp() {
                     if (e.key === 'Escape') setAddingColumn(false)
                   }}
                   placeholder="Column name (e.g. QA Staging)"
-                  className="w-full rounded-lg border border-line-control bg-surface-sheet px-2.5 py-1.5 text-[12.5px] text-primary outline-none placeholder:text-tertiary focus:border-line-focus"
+                  className="w-full rounded-lg border border-line-control bg-surface-sheet px-2.5 py-1.5 text-[12.5px] text-primary outline-none placeholder:text-tertiary focus:border-line-active"
                 />
                 <select
                   value={newColCategory}
@@ -1721,7 +1721,7 @@ function BoardPrototypeApp() {
                 value={newBoardName}
                 onChange={(e) => setNewBoardName(e.target.value)}
                 placeholder="e.g. Q3 Launch, Personal Backlog"
-                className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 text-primary outline-none focus:border-line-focus"
+                className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 text-primary outline-none focus:border-line-active"
               />
             </label>
 
@@ -1796,7 +1796,7 @@ function BoardPrototypeApp() {
               <input
                 value={editBoardName}
                 onChange={(e) => setEditBoardName(e.target.value)}
-                className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 text-primary outline-none focus:border-line-focus"
+                className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 text-primary outline-none focus:border-line-active"
               />
             </label>
             <label className="block space-y-1">
@@ -1805,7 +1805,7 @@ function BoardPrototypeApp() {
                 value={editBoardPrefix}
                 onChange={(e) => setEditBoardPrefix(e.target.value.toUpperCase())}
                 maxLength={6}
-                className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 font-mono text-primary outline-none focus:border-line-focus"
+                className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 font-mono text-primary outline-none focus:border-line-active"
               />
             </label>
             <label className="block space-y-1">
@@ -1847,7 +1847,7 @@ function BoardPrototypeApp() {
               onChange={(e) => setResumeModalInfo(e.target.value)}
               rows={3}
               placeholder="Provide context or credentials note for the Bot..."
-              className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 text-primary outline-none focus:border-line-focus"
+              className="w-full rounded-lg border border-line-control bg-surface-sheet px-3 py-2 text-primary outline-none focus:border-line-active"
             />
           </label>
           <div className="mt-5 flex justify-end gap-2">

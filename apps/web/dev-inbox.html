@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dev Inbox</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+      body { max-width: 760px; margin: 0 auto; padding: 24px 16px; }
+      h1 { font-size: 18px; margin: 0 0 4px; }
+      #status { color: GrayText; font-size: 13px; margin-bottom: 16px; }
+      article { border: 1px solid color-mix(in srgb, CanvasText 15%, transparent); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+      header { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: GrayText; }
+      h2 { font-size: 15px; margin: 6px 0; display: flex; align-items: center; gap: 8px; }
+      pre { white-space: pre-wrap; margin: 0; font: 13px/1.5 ui-monospace, monospace; }
+      button { font: inherit; font-size: 12px; padding: 2px 8px; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <h1>Dev Inbox</h1>
+    <div id="status">Loading…</div>
+    <main id="list"></main>
+    <script type="module">
+      const list = document.getElementById('list')
+      const status = document.getElementById('status')
+      let last = ''
+
+      function render(messages) {
+        list.replaceChildren(...messages.map((m) => {
+          const article = document.createElement('article')
+          const header = document.createElement('header')
+          const to = document.createElement('span')
+          const at = document.createElement('time')
+          const subject = document.createElement('h2')
+          const body = document.createElement('pre')
+          to.textContent = m.to
+          at.textContent = new Date(m.receivedAt).toLocaleString()
+          subject.textContent = m.subject
+          body.textContent = m.text
+          const code = m.subject.match(/^(\d{4,8}) is your/)?.[1]
+          if (code) {
+            const copy = document.createElement('button')
+            copy.textContent = 'Copy code'
+            copy.onclick = () => navigator.clipboard.writeText(code).then(() => (copy.textContent = 'Copied'))
+            subject.append(copy)
+          }
+          header.append(to, at)
+          article.append(header, subject, body)
+          return article
+        }))
+      }
+
+      async function refresh() {
+        try {
+          const res = await fetch('/_dev/inbox', { cache: 'no-store' })
+          if (!res.ok) throw new Error(res.status === 404 ? 'Dev inbox is off (set NGERTIIN_DEV_EMAIL_OTP_LOG=true).' : `HTTP ${res.status}`)
+          const { messages } = await res.json()
+          const next = JSON.stringify(messages)
+          if (next !== last) render(messages)
+          last = next
+          status.textContent = `${messages.length} message(s) · refreshes every 3s · cleared when the backend restarts`
+        } catch (err) {
+          status.textContent = String(err.message ?? err)
+        }
+      }
+
+      refresh()
+      setInterval(refresh, 3000)
+    </script>
+  </body>

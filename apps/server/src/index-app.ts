@@ -22,6 +22,7 @@ import { claudeCodeRuntimeSkills } from '@/routes/claude-code-runtime-skills'
 import { cliRoutes } from '@/routes/cli'
 import { cliAuthRoutes } from '@/routes/cli-auth'
 import { desktopRoutes } from '@/routes/desktop'
+import { devInboxRoutes } from '@/routes/dev-inbox'
 import { downloadHandoffRateLimitRoutes } from '@/routes/download-handoff-rate-limit'
 import { feedbackRoutes } from '@/routes/feedback'
 import { health } from '@/routes/health'
@@ -79,6 +80,7 @@ app.get('/openapi.json', (c) => c.json(openApiDocument))
 app.route('/_workspace/streams/teams/:teamId', workspaceStreams())
 app.route('/_workspace', workspaceClient((request) => app.fetch(request)))
 app.route('/health', health)
+app.route('/_dev/inbox', devInboxRoutes)
 // Public OIDC issuer metadata for AWS BYOS web-identity federation. AWS STS
 // fetches these unauthenticated, so they live outside the auth'd route tree.
 app.route('/.well-known', wellKnownRoutes)

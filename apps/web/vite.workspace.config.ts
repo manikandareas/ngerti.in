@@ -31,6 +31,7 @@ export default defineConfig(({ command }) => ({
     // Revalidate optimized chunks even when the dependency browser hash is unchanged.
     headers: { 'Cache-Control': 'no-cache' },
     proxy: {
+      '/_dev': process.env.NGERTIIN_BACKEND_URL ?? `http://127.0.0.1:${process.env.PORT ?? '8332'}`,
       '/_workspace': {
         target:
           process.env.NGERTIIN_BACKEND_URL ?? `http://127.0.0.1:${process.env.PORT ?? '8332'}`,

@@ -8,6 +8,7 @@ import type { Collection, ObjectId } from 'mongodb'
 
 import { config } from '@/config'
 import { db } from '@/lib/db'
+import { recordDevEmail } from '@/lib/dev-inbox'
 import { consumePairQuota } from '@/lib/download-handoff-rate-limit'
 import { escapeHtml, InvalidRecipientError, isEmailConfigured, sendEmail } from '@/lib/email'
 import { AppError } from '@/lib/errors'
@@ -119,6 +120,11 @@ export async function requestEmailOtp(
 
   if (config.email.devLogOtp) {
     logEvent('warn', 'auth.email_otp.dev_code', { email: normalized, sign_in_code: code })
+    recordDevEmail({
+      to: normalized,
+      subject: `${code} is your Ngertiin sign-in code`,
+      text: `Your Ngertiin sign-in code is ${code}. It expires in 10 minutes.\n\n${requestedFrom(from)}`,
+    })
 
     return
   }

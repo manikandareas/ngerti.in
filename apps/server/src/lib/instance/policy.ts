@@ -57,15 +57,19 @@ export async function assertSignupAllowed(email: string): Promise<void> {
   if (!isSingleOrg() || (await canCreateTeam())) return
   // Same normalization as normalizeInviteeEmail (lib/team-invitations pulls in an import cycle).
   const normalized = email.trim().toLowerCase()
-  const invited = await teamInvitations().findOne({
-    inviteeEmail: normalized,
-    acceptedAt: { $exists: false },
-    rejectedAt: { $exists: false },
-  })
+  const team = await primaryTeam()
+  // Only the primary org's invitations count: other orgs stay readable after a switch to single_org.
+  const invited =
+    team &&
+    (await teamInvitations().findOne({
+      teamId: team._id,
+      inviteeEmail: normalized,
+      acceptedAt: { $exists: false },
+      rejectedAt: { $exists: false },
+    }))
 
   if (invited) return
   const domain = extractEmailDomain(normalized)
-  const team = await primaryTeam()
 
   if (domain && team?.allowedEmailDomains?.includes(domain)) return
   throw new AppError(

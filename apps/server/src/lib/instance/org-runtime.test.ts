@@ -32,7 +32,8 @@ useDb({
       })[name] ?? {},
   }),
 })
-useRuntimeProviderProbe({ probeExternalRuntimeProvider: () => Promise.resolve('pi') })
+let probed: string | null = 'pi'
+useRuntimeProviderProbe({ probeExternalRuntimeProvider: () => Promise.resolve(probed) })
 useRuntimeRegistryCredentials({ rotateRuntimeKeys: () => Promise.resolve() })
 const removed: unknown[] = []
 useRuntimeRegistry({
@@ -62,6 +63,11 @@ test('an existing org runtime drops the legacy id and follows the image agent', 
   updates.length = 0
   await bindOrgRuntime()
   expect(updates).toHaveLength(0)
+
+  // A runtime restarting with the backend has not answered yet: try again later.
+  probed = null
+  expect(await bindOrgRuntime()).toBe(false)
+  probed = 'pi'
 })
 
 test('removes runtimes registered against the retired single-owner service', async () => {

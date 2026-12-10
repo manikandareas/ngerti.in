@@ -46,7 +46,9 @@ export async function bindOrgRuntime(): Promise<boolean> {
     await rotateRuntimeKeys(teamId, id, { authKey })
     const provider = await probeExternalRuntimeProvider(acpUrl, authKey)
 
-    if (provider && provider !== existing.provider) {
+    // An upgrade restarts the runtime with the backend: ask again until it answers.
+    if (!provider) return false
+    if (provider !== existing.provider) {
       await runtimes().updateOne({ _id: id, teamId }, { $set: { provider, updatedAt: new Date() } })
       logEvent('info', 'instance.org_runtime.provider_changed', { teamId, provider })
     }

@@ -7,7 +7,7 @@ import {
   extractUpstreamTokenUsage,
   isProviderTurnActive,
   meterEventStream,
-  requireProviderAccess,
+  requireBoundProviderAccess,
   verifyLlmProxyToken,
 } from '@/lib/agent/providers'
 import { decryptDatabaseCredential } from '@/lib/database-credentials'
@@ -159,11 +159,11 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
     throw new AppError(404, 'provider_proxy_unsupported', `Unsupported proxy provider: ${providerParam}`)
   }
 
-  const { connection } = await requireProviderAccess(
+  // The token's run is bound to this connection: a grant removed mid-turn reads as revoked.
+  const { connection } = await requireBoundProviderAccess(
     claims.actorId,
     claims.teamId,
     claims.connectionId,
-    'use',
     deps.access,
   )
 

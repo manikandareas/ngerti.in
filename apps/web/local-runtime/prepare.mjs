@@ -64,7 +64,13 @@ export const ADAPTERS = {
   dsh: { shim: true, entry: 'index.mjs', version: 'dsh@acp-shim' },
   hermes: { shim: true, entry: 'index.mjs', version: 'hermes@acp-shim' },
   // Pi speaks its own RPC: the shim runs it through the pi-acp adapter, installed beside it.
-  pi: { shim: true, dir: 'pi-acp', entry: 'index.mjs', version: 'pi-acp@0.0.34' },
+  pi: {
+    shim: true,
+    dir: 'pi-acp',
+    entry: 'index.mjs',
+    version: 'pi-acp@0.0.34',
+    patchTarget: 'node_modules/pi-acp/dist/index.js',
+  },
 }
 /** The shim and the modules it imports, as the image ships them. */
 const SHIM_SOURCES = [
@@ -153,7 +159,7 @@ function buildShim(provider, out) {
     `import { runShim } from './acp-shim.mjs'\n\nrunShim({ provider: ${JSON.stringify(provider)} })\n`,
   )
   // The adapter the shim runs the agent through, at the version its lockfile pins.
-  const { dir } = ADAPTERS[provider]
+  const { dir, patchTarget } = ADAPTERS[provider]
 
   if (dir) {
     for (const file of ['package.json', 'package-lock.json'])
@@ -163,6 +169,13 @@ function buildShim(provider, out) {
       ['ci', '--omit=dev', '--omit=optional', '--ignore-scripts', '--no-audit', '--no-fund'],
       out,
     )
+    // The same adapter patch the server image applies (pi-acp's startup update notice).
+    if (patchTarget)
+      run(
+        process.execPath,
+        [join(RUNTIME_DIR, dir, 'patch-adapter.mjs'), join(out, patchTarget)],
+        out,
+      )
     rmSync(join(out, 'node_modules', '.bin'), { recursive: true, force: true })
   }
   writeFileSync(join(out, '.complete'), '')

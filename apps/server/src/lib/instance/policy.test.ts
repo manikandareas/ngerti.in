@@ -15,7 +15,14 @@ useDb({
     collection: (name: string) =>
       ({
         teams: { findOne: () => Promise.resolve(team) },
-        team_invitations: { findOne: () => Promise.resolve(invitation) },
+        team_invitations: {
+          findOne: (q: { teamId: ObjectId }) =>
+            Promise.resolve(
+              (invitation as { teamId?: ObjectId } | null)?.teamId?.equals(q.teamId)
+                ? invitation
+                : null,
+            ),
+        },
         instance_setup: {
           insertOne: () => {
             if (locked) throw new MongoServerError({ code: 11000, message: 'dup' })
@@ -51,6 +58,7 @@ afterEach(() => {
 
 describe('multi_tenant', () => {
   test('keeps every check open', async () => {
+    config.instance.mode = 'multi_tenant'
     team = org({ allowPersonalComputers: false })
     expect(await canCreateTeam()).toBe(true)
     await claimTeamCreation()
@@ -77,7 +85,11 @@ describe('single_org', () => {
       code: 'signup_not_allowed',
     })
     await assertSignupAllowed('bob@acme.com')
-    invitation = { inviteeEmail: 'x@gmail.com' }
+    invitation = { teamId: new ObjectId(), inviteeEmail: 'x@gmail.com' }
+    await expect(assertSignupAllowed('x@gmail.com')).rejects.toMatchObject({
+      code: 'signup_not_allowed',
+    })
+    invitation = { teamId: team._id, inviteeEmail: 'x@gmail.com' }
     await assertSignupAllowed('X@gmail.com')
   })
 

@@ -15,7 +15,7 @@ This directory defines the supported single-host Docker Compose production profi
   - `MONGO_PASSWORD`, `REDIS_PASSWORD`, `S3_SECRET_KEY`
   - `NGERTIIN_JWT_SECRET` (signs run/MCP tokens & OTP hashes)
   - `NGERTIIN_ORG_RUNTIME_AUTH_KEY` (ACP transport key of `org-runtime`)
-  - `NGERTIIN_INSTANCE_MODE` and, for `single_org`, `COMPOSE_PROFILES=org-runtime,user-sandboxes` plus the org runtime and Docker proxy URLs
+  - `NGERTIIN_INSTANCE_MODE` and, for `single_org`, `COMPOSE_PROFILES=org-runtime,cloud-computers` plus the org runtime and Docker proxy URLs
   - `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY` (32-byte key sealing runtime credentials at rest; required in `NODE_ENV=production`)
   - `DATABASE_CREDENTIAL_ENCRYPTION_KEY` (32-byte key sealing stored database credentials)
   - `NGERTIIN_INTERNAL_TOKEN_PRIVATE_KEY_BASE64` (PKCS#8 EC P-256 private key for ES256 conversation tokens)
@@ -52,7 +52,7 @@ docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 
 ### Runtimes
 
-`init-env.sh` in `single_org` writes `COMPOSE_PROFILES=org-runtime,user-sandboxes`, so a plain `docker compose up -d` starts the shared Org VPS Runtime and the Docker socket proxy for cloud computers. The backend binds `org-runtime` to the org on start. In `multi_tenant`, leave `COMPOSE_PROFILES` empty and let each user connect their own Computer.
+`init-env.sh` in `single_org` writes `COMPOSE_PROFILES=org-runtime,cloud-computers`, so a plain `docker compose up -d` starts the shared Org VPS Runtime and the Docker socket proxy for cloud computers. The backend binds `org-runtime` to the org on start. In `multi_tenant`, leave `COMPOSE_PROFILES` empty and let each user connect their own Computer. The `cloud-computers` profile was called `user-sandboxes` before; both names select it, so an existing `.env` keeps working until you rename it.
 
 `org-runtime` is shared execution for the org, never private multi-user isolation; a member's own sign-ins and private files live on their own computer (a Mac or a cloud computer). Per-user sandboxes from earlier releases are removed on backend start; their volumes follow after `NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS`. The former `single-owner-runtime` profile is retired: on an existing host, drop `--profile single-owner-runtime`, enable `org-runtime`, then remove the stale container with `docker compose up -d --remove-orphans` (its `runtime-home` / `runtime-workspace` volumes stay until you delete them).
 

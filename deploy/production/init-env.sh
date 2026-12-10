@@ -60,7 +60,7 @@ esac
 set_key NGERTIIN_INSTANCE_MODE "$mode" "$tmp_env"
 if [ "$mode" = "single_org" ]; then
   # Org runtime + the Docker socket proxy for cloud computers start with a plain `docker compose up -d`.
-  set_key COMPOSE_PROFILES "org-runtime,user-sandboxes" "$tmp_env"
+  set_key COMPOSE_PROFILES "org-runtime,cloud-computers" "$tmp_env"
   set_key NGERTIIN_ORG_RUNTIME_ENABLED 1 "$tmp_env"
   set_key NGERTIIN_ORG_RUNTIME_URL "http://org-runtime.ngertiin.svc:8080" "$tmp_env"
   set_key NGERTIIN_USER_SANDBOX_ENABLED 1 "$tmp_env"

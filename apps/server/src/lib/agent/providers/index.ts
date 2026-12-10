@@ -3,6 +3,7 @@ export {
   canUseProviderConnection,
   defaultProviderAccessDeps,
   listVisibleProviderConnections,
+  providerAccessRevoked,
   requireBoundProviderAccess,
   requireProviderAccess,
 } from './access'

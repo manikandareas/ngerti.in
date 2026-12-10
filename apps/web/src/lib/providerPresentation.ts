@@ -27,7 +27,9 @@ export function providerBilledToLabel(scope: ProviderConnectionScope): string {
 }
 
 /** Canonical user-facing badge for a provider connection, e.g. `OpenAI · Org Shared (API Key)`. */
-export function providerBadgeLabel(connection: Pick<ProviderConnection, 'provider' | 'scope'>): string {
+export function providerBadgeLabel(
+  connection: Pick<ProviderConnection, 'provider' | 'scope'>,
+): string {
   const providerName = PROVIDER_KIND_META[connection.provider]?.label ?? connection.provider
 
   return `${providerName} · ${providerSourceLabel(connection.scope)} (${t('API Key')})`
@@ -88,6 +90,11 @@ export function computerCategoryLabel(input: {
 
 // Mirrors the server's harness check: org API keys run only on Pi.
 const PI_API_KEY_PROVIDERS = new Set(['anthropic-api', 'openai-api', 'custom-openai'])
+
+/** The kinds an admin can add: a key of any other kind could never run (Muse Code on Pi). */
+export const ADDABLE_PROVIDER_KINDS = PROVIDER_KIND_LIST.filter((kind) =>
+  PI_API_KEY_PROVIDERS.has(kind),
+)
 
 /**
  * The picker's agents with each usable API key listed by its owner's name on every computer

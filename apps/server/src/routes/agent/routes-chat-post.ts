@@ -9,6 +9,7 @@ import {
 } from '@/lib/agent/projects/preparation'
 import {
   assertHarnessCanUseConnection,
+  providerAccessRevoked,
   requireBoundProviderAccess,
   requireProviderAccess,
 } from '@/lib/agent/providers'
@@ -253,7 +254,10 @@ agent.post('/chat', async (c) => {
     (conversationForResume ? await boundProviderConnectionIdOf(conversationForResume) : undefined)
   const requestedRuntimeId = body.runtimeId
 
-  if (boundProviderConnectionId && teamId && !readOnlyResume) {
+  if (boundProviderConnectionId && !readOnlyResume) {
+    // A key is billed to its team: with no team verified for this member (one who left
+    // it), the turn must not run at all, and never without the key.
+    if (!teamId) throw providerAccessRevoked()
     const { connection } = pickedProviderConnectionId
       ? await requireProviderAccess(userId, teamId, boundProviderConnectionId, 'use')
       : await requireBoundProviderAccess(userId, teamId, boundProviderConnectionId)

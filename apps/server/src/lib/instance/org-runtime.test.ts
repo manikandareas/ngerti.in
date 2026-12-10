@@ -57,9 +57,15 @@ test('an existing org runtime drops the legacy id and follows the image agent', 
 
   expect(await bindOrgRuntime()).toBe(true)
   expect(deleted).toEqual([{ _id: `org-runtime:${teamId}`, teamId }])
-  expect(updates).toMatchObject([{ $set: { provider: 'pi' } }])
+  expect(updates).toMatchObject([
+    { $set: { provider: 'pi', url: 'ws://org-runtime.ngertiin.svc:8080/acp' } },
+  ])
 
-  stored = { _id: `org-runtime-${teamId}`, provider: 'pi' }
+  stored = {
+    _id: `org-runtime-${teamId}`,
+    provider: 'pi',
+    url: 'ws://org-runtime.ngertiin.svc:8080/acp',
+  }
   updates.length = 0
   await bindOrgRuntime()
   expect(updates).toHaveLength(0)
@@ -68,6 +74,11 @@ test('an existing org runtime drops the legacy id and follows the image agent', 
   probed = null
   expect(await bindOrgRuntime()).toBe(false)
   probed = 'pi'
+
+  // Moved to a second host: turns follow NGERTIIN_ORG_RUNTIME_URL.
+  config.orgRuntime.url = 'https://runtime.example.com'
+  await bindOrgRuntime()
+  expect(updates).toMatchObject([{ $set: { url: 'wss://runtime.example.com/acp' } }])
 })
 
 test('removes runtimes registered against the retired single-owner service', async () => {

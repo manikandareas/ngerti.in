@@ -18,7 +18,7 @@ import {
   nameOf,
 } from './personalCredentials'
 import { TEAM_SETTINGS_DEFAULT_SECTION } from './settingsNav'
-import { SectionHeader } from './shared'
+import { SectionHeader, SettingsCard, SettingsRow } from './shared'
 import { useAdminName } from './useAdminName'
 
 import type {
@@ -137,28 +137,28 @@ export function PersonalCredentialsSection({
   return (
     <div>
       <SectionHeader
-        title={t('Personal Credentials')}
-        description={t('Connect your own accounts so your Bots and tasks act as you.')}
+        title={t('Personal credentials')}
+        description={t(
+          'Connect your own accounts so your Bots and tasks act as you. Used when you send a message, and for automated runs in Bots and tasks you own.',
+        )}
       />
       {!credentials && loadFailed && (
-        <p className="text-[12.5px] text-tertiary">
-          {t('Couldn’t load your Personal Credentials.')}{' '}
-          <Button type="button" size="sm" variant="secondary" onClick={refresh}>
-            {t('Retry')}
-          </Button>
-        </p>
+        <SettingsCard>
+          <SettingsRow label={t('Couldn’t load your Personal Credentials.')}>
+            <Button type="button" size="sm" variant="secondary" onClick={refresh}>
+              {t('Retry')}
+            </Button>
+          </SettingsRow>
+        </SettingsCard>
       )}
       {(credentials || !loadFailed) && (
         <SkeletonReveal
           ready={Boolean(credentials)}
           skeleton={
-            <div aria-busy="true" className="space-y-3">
-              <div className="h-[72px] rounded-lg bg-state-selected" />
-              <div className="h-[72px] rounded-lg bg-state-selected" />
-            </div>
+            <div aria-busy="true" className="h-[340px] rounded-[10px] bg-state-selected" />
           }
         >
-          <div className="space-y-3">
+          <SettingsCard>
             {PROVIDERS.map(({ provider, name, description }) => {
               const credential = credentialFor(credentials, provider, team?.id)
               const needsTeamClient = needsTeamGoogleClient(provider, googleClient)
@@ -166,29 +166,28 @@ export function PersonalCredentialsSection({
                 isGoogle(provider) && googleClient?.clientId === null && googleClient.composio
 
               return (
-                <div
-                  key={provider}
-                  className="flex items-center gap-4 rounded-lg border border-line-control/70 bg-surface px-4 py-3.5"
-                >
-                  <CloudLogo provider={provider} size={22} />
+                <div key={provider} className="flex items-center gap-4 px-4 py-3.5">
+                  <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-surface-sunken">
+                    <CloudLogo provider={provider} size={16} />
+                  </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[13.5px] font-medium text-main">{name}</div>
-                    <p className="mt-0.5 text-[12.5px] text-tertiary">{description}</p>
+                    <div className="text-[13px] font-medium text-main">{name}</div>
+                    <p className="mt-0.5 text-[12px] leading-[1.45] text-tertiary">{description}</p>
                     {!credential && viaComposio && (
-                      <p className="mt-1.5 text-[12.5px] text-secondary">
+                      <p className="mt-1.5 text-[12px] text-secondary">
                         {t('Connects through Composio, which handles this data for Ngertiin.')}
                       </p>
                     )}
                     {!credential && needsTeamClient && (
-                      <p className="mt-1.5 text-[12.5px] text-secondary">
+                      <p className="mt-1.5 text-[12px] text-secondary">
                         {admin
                           ? t(
-                              'Needs a Google OAuth client. Ask {name} to add one in Team settings.',
+                              'Needs a Google OAuth client. Ask {name} to add one in Administration › General.',
                               {
                                 name: admin,
                               },
                             )
-                          : t('Needs a Google OAuth client in Team settings.')}{' '}
+                          : t('Needs a Google OAuth client in Administration › General.')}{' '}
 
                         {/* Only admins can add the client; everyone else is told whom to ask. */}
                         {team?.role === 'ADMINISTRATOR' && onOpenSection && (
@@ -199,7 +198,7 @@ export function PersonalCredentialsSection({
                               className={INLINE_LINK}
                               onClick={() => onOpenSection(TEAM_SETTINGS_DEFAULT_SECTION)}
                             >
-                              {t('Open Team settings')}
+                              {t('Open General')}
                             </button>
                           </>
                         )}
@@ -208,7 +207,7 @@ export function PersonalCredentialsSection({
                     <div className="t-collapse" data-open={Boolean(credential)}>
                       <div className="t-collapse-inner">
                         {credential && (
-                          <p className="mt-1.5 text-[12.5px] text-secondary">
+                          <p className="mt-1.5 text-[12px] text-secondary">
                             {CONNECTED_AS[0]}
                             <span className="font-medium text-main">{credential.login}</span>
                             {CONNECTED_AS[1]}
@@ -222,7 +221,7 @@ export function PersonalCredentialsSection({
                     <Button
                       type="button"
                       size="sm"
-                      variant="secondary"
+                      variant="ghost"
                       disabled={busy === provider}
                       onClick={() => setDisconnecting(provider)}
                     >
@@ -232,6 +231,7 @@ export function PersonalCredentialsSection({
                     <Button
                       type="button"
                       size="sm"
+                      variant="secondary"
                       disabled={busy === provider || needsTeamClient}
                       onClick={() => void connect(provider)}
                     >
@@ -241,12 +241,9 @@ export function PersonalCredentialsSection({
                 </div>
               )
             })}
-          </div>
+          </SettingsCard>
         </SkeletonReveal>
       )}
-      <p className="mt-4 text-[12px] text-tertiary">
-        {t('Used when you send a message, and for automated runs in Bots and tasks you own.')}
-      </p>
       <ConfirmDialog
         open={disconnecting !== null}
         title={t('Disconnect {name}', { name: disconnecting ? nameOf(disconnecting) : '' })}

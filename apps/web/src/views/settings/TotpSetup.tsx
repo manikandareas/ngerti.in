@@ -39,7 +39,7 @@ export function TotpSetup({
 
   return (
     <div
-      className={`rounded-lg border border-line-control/70 bg-surface px-4 py-3.5 flex flex-col gap-4`}
+      className={`rounded-[10px] border border-line-control/80 bg-surface-raised px-4 py-4 flex flex-col gap-4`}
     >
       <div className="flex gap-5">
         <QrCode text={setup.otpauthUrl} />

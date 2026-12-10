@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { AlertTriangle, ChevronDown, Laptop, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ShieldAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '../../components/ui/button'
+import { Switch } from '../../components/ui/Switch'
 import { toast } from '../../components/ui/toast'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { desktopRuntimeKey, useDesktopRuntimeStatus } from '../../hooks/useThisComputer'
@@ -13,27 +14,28 @@ import { workspaceDesktopBridge } from '../../workspace-oauth'
 
 import { LocalExecSection } from './LocalExecSection'
 import { LocalRuntimeSection } from './LocalRuntimeSection'
+import { SettingsGroup, SettingsRow } from './shared'
 
 import type { DesktopMode } from '../../workspace-oauth'
 
 const MODES: { id: DesktopMode; title: string; badge?: string; description: string }[] = [
   {
     id: 'client_only',
-    title: 'Thin Client',
+    title: 'Thin client',
     badge: 'Default',
     description:
       'Connects to always-on VPS runtimes. Runs zero local agent background processes on this Mac.',
   },
   {
     id: 'device_bridge',
-    title: 'Device Bridge',
+    title: 'Device bridge',
     badge: 'Private',
     description:
       'Lets your VPS agents drive local Computer Use (local_cua) and local browser on this Mac. Strictly private to your sessions; no AI credentials stored locally.',
   },
   {
     id: 'full_local_runtime',
-    title: 'Full Local Runtime',
+    title: 'Full local',
     description:
       'Runs local AI harnesses (Codex, Claude Code, OpenCode, Pi) on this Mac for zero-trust local coding.',
   },
@@ -54,6 +56,7 @@ export function ThisComputerCard({
   defaultExpanded?: boolean
 }) {
   const userId = useCurrentUser()?.id
+  const [advanced, setAdvanced] = useState(defaultExpanded)
   const bridge = workspaceDesktopBridge()
   const localRuntime = bridge?.localRuntime
   const client = useQueryClient()
@@ -111,33 +114,24 @@ export function ThisComputerCard({
   const cuaActive = liveCuaActive || status?.cuaLeaseActive === true
   const cliConflict = status?.phase === 'cli-conflict' && status.cliConflict?.detected
 
-  return (
-    <section
-      aria-label={t('This computer')}
-      className="mb-6 rounded-xl border border-line-control bg-surface p-5"
-    >
-      <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-secondary">
-          <Laptop className="h-4 w-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[14px] font-semibold text-main">{t('This computer')}</h2>
-          <p className="mt-0.5 text-[12.5px] text-tertiary">
-            {t(
-              'Choose how Ngertiin Desktop runs on this Mac. Tasks and routines default to an always-on VPS computer when available.',
-            )}
-          </p>
-        </div>
-      </div>
+  const selectedMode = MODES.find((option) => option.id === activeMode) ?? MODES[0]
+  const connected = status?.phase === 'running' && activeMode !== 'client_only'
 
+  return (
+    <SettingsGroup
+      title={t('This computer')}
+      description={t(
+        'Choose how Ngertiin Desktop runs on this Mac. Tasks and routines default to an always-on VPS computer when available.',
+      )}
+    >
       {cuaActive && (
         <div
           role="alert"
-          className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-[12.5px]"
+          className="flex items-center justify-between gap-3 bg-status-danger/10 px-4 py-3 text-[12.5px]"
         >
-          <div className="flex items-center gap-2 text-red-700 dark:text-red-300">
+          <div className="flex items-center gap-2 text-status-danger">
             <ShieldAlert className="h-4 w-4 shrink-0" />
-            <span>{t('Remote agent controlling this Mac — Press ⌘⇧. to stop')}</span>
+            <span>{t('Remote control of this Mac is active — Press ⌘⇧. to stop')}</span>
           </div>
           <Button
             variant="destructive"
@@ -151,126 +145,135 @@ export function ThisComputerCard({
       )}
 
       {cliConflict && (
-        <div
-          role="alert"
-          className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-3 text-[12.5px]"
-        >
-          <div className="flex items-start gap-2 text-amber-800 dark:text-amber-200">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">{t('Ngertiin CLI is already active on this Mac')}</p>
-              <p className="mt-0.5 text-[12px] opacity-90">
-                {t(
-                  'Desktop paused starting its tunnel so it does not silently disconnect your CLI session. Choose whether to take over with Desktop or keep using CLI.',
-                )}
-              </p>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  disabled={modeMutation.isPending}
-                  onClick={() =>
-                    modeMutation.mutate({
-                      mode: activeMode === 'client_only' ? 'device_bridge' : activeMode,
-                      bridgeLocalFiles,
-                      forceTakeover: true,
-                    })
-                  }
-                >
-                  {t('Use Desktop (take over)')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={modeMutation.isPending}
-                  onClick={() => modeMutation.mutate({ mode: 'client_only' })}
-                >
-                  {t('Keep CLI active (Thin Client)')}
-                </Button>
-              </div>
+        <div role="alert" className="flex items-start gap-2 bg-status-warning/10 px-4 py-3 text-[12.5px]">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-warning" />
+          <div className="min-w-0 flex-1">
+            <p className="font-medium text-main">{t('Ngertiin CLI is already active on this Mac')}</p>
+            <p className="mt-0.5 text-[12px] text-tertiary">
+              {t(
+                'Desktop paused starting its tunnel so it does not silently disconnect your CLI session. Choose whether to take over with Desktop or keep using CLI.',
+              )}
+            </p>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                disabled={modeMutation.isPending}
+                onClick={() =>
+                  modeMutation.mutate({
+                    mode: activeMode === 'client_only' ? 'device_bridge' : activeMode,
+                    bridgeLocalFiles,
+                    forceTakeover: true,
+                  })
+                }
+              >
+                {t('Use Desktop (take over)')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={modeMutation.isPending}
+                onClick={() => modeMutation.mutate({ mode: 'client_only' })}
+              >
+                {t('Keep CLI active (Thin Client)')}
+              </Button>
             </div>
           </div>
         </div>
       )}
 
       {localRuntime && (
-        <div className="mt-4 space-y-2" role="radiogroup" aria-label={t('Desktop execution mode')}>
-          {MODES.map((option) => {
-            const selected = activeMode === option.id
-            return (
-              <label
-                key={option.id}
-                className={clsx(
-                  'flex cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-2.5 transition-colors',
-                  selected
-                    ? 'border-accent bg-accent/5'
-                    : 'border-line-control/80 hover:border-line-control',
-                )}
-              >
-                <input
-                  type="radio"
-                  name="desktop-execution-mode"
-                  value={option.id}
-                  checked={selected}
+        <SettingsRow
+          stacked
+          label={
+            <span className="flex items-center gap-2">
+              {t('Execution mode')}
+              {connected && (
+                <span className="flex items-center gap-1 text-[11.5px] font-normal text-status-success">
+                  <span className="size-1.5 rounded-full bg-status-success" />
+                  {t('Connected')}
+                </span>
+              )}
+            </span>
+          }
+          description={t(selectedMode.description)}
+        >
+          <div
+            role="radiogroup"
+            aria-label={t('Desktop execution mode')}
+            className="grid w-full grid-cols-3 gap-0.5 rounded-lg bg-surface-sunken p-0.5"
+          >
+            {MODES.map((option) => {
+              const selected = activeMode === option.id
+
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
                   disabled={modeMutation.isPending}
-                  onChange={() =>
+                  onClick={() =>
+                    !selected &&
                     modeMutation.mutate({
                       mode: option.id,
                       ...(option.id === 'device_bridge' ? { bridgeLocalFiles } : {}),
                     })
                   }
-                  className="mt-1 h-3.5 w-3.5 accent-accent"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[13px] font-medium text-main">{t(option.title)}</span>
-                    {option.badge && (
-                      <span className="rounded bg-surface-sunken px-1.5 py-0.5 text-[11px] text-secondary">
-                        {t(option.badge)}
-                      </span>
-                    )}
-                    {selected && status?.phase === 'running' && option.id !== 'client_only' && (
-                      <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                        {t('Connected')}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 text-[12px] text-tertiary">{t(option.description)}</p>
-                  {option.id === 'device_bridge' && selected && (
-                    <label className="mt-2 flex items-center gap-2 text-[12px] text-secondary">
-                      <input
-                        type="checkbox"
-                        checked={bridgeLocalFiles}
-                        disabled={modeMutation.isPending}
-                        onChange={(e) =>
-                          modeMutation.mutate({
-                            mode: 'device_bridge',
-                            bridgeLocalFiles: e.target.checked,
-                          })
-                        }
-                        className="h-3.5 w-3.5 rounded accent-accent"
-                      />
-                      <span>{t('Allow local file upload/download over Device Bridge')}</span>
-                    </label>
+                  className={clsx(
+                    'flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-[12.5px] font-medium transition-colors disabled:cursor-wait',
+                    selected
+                      ? 'bg-surface-raised text-main shadow-[0_0_0_1px_rgb(var(--color-line-control))]'
+                      : 'text-tertiary hover:text-main',
                   )}
-                </div>
-              </label>
-            )
-          })}
-        </div>
+                >
+                  {t(option.title)}
+                  {option.badge && (
+                    <span className="text-[10.5px] font-normal text-tertiary">{t(option.badge)}</span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </SettingsRow>
       )}
 
-      <details className="group mt-4 border-t border-line-control/70 pt-3" open={defaultExpanded}>
-        <summary className="flex cursor-pointer list-none items-center justify-between text-[12.5px] font-medium text-secondary hover:text-main">
-          <span>{t('Advanced')}</span>
-          <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
-        </summary>
-        <div className="mt-4 space-y-8 border-t border-line-control/50 pt-4">
-          <LocalRuntimeSection currentTeamId={teamId} onOpenConversation={onOpenConversation} />
-          <div className="border-t border-line-control/60 pt-6">
-            <LocalExecSection currentTeamId={teamId} onOpenConversation={onOpenConversation} />
+      {localRuntime && activeMode === 'device_bridge' && (
+        <SettingsRow
+          label={t('Local files')}
+          description={t('Allow local file upload/download over Device Bridge')}
+        >
+          <Switch
+            checked={bridgeLocalFiles}
+            disabled={modeMutation.isPending}
+            label={t('Allow local file upload/download over Device Bridge')}
+            onChange={(next) =>
+              modeMutation.mutate({ mode: 'device_bridge', bridgeLocalFiles: next })
+            }
+          />
+        </SettingsRow>
+      )}
+
+      <div>
+        <button
+          type="button"
+          aria-expanded={advanced}
+          onClick={() => setAdvanced((open) => !open)}
+          className="flex h-11 w-full items-center justify-between px-4 text-left text-[13px] font-medium text-secondary transition-colors hover:text-main"
+        >
+          {t('Advanced')}
+          <ChevronDown
+            className={clsx('h-3.5 w-3.5 transition-transform', advanced && 'rotate-180')}
+          />
+        </button>
+        {advanced && (
+          <div className="space-y-8 border-t border-line-control/50 px-4 py-5">
+            <LocalRuntimeSection currentTeamId={teamId} onOpenConversation={onOpenConversation} />
+            <div className="border-t border-line-control/50 pt-6">
+              <LocalExecSection currentTeamId={teamId} onOpenConversation={onOpenConversation} />
+            </div>
           </div>
-        </div>
-      </details>
-    </section>
+        )}
+      </div>
+    </SettingsGroup>
   )
 }

@@ -4,7 +4,6 @@ import { useState } from 'react'
 
 import { api } from '../../api'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
-import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { useToolbarPrimaryAction } from '../../hooks/useToolbarPrimaryAction'
 import { t } from '../../i18n'
@@ -29,6 +28,7 @@ export function ProvidersSection({ team }: { team: AtlasTeam | undefined }) {
   return (
     <SettingsPageFrame
       title={t('AI Providers')}
+      subtitle={t('API keys every Bot in this team can use. Subscriptions are signed in on each computer.')}
       filter={filter}
       onFilterChange={setFilter}
       searchLabel={t('Search AI providers')}
@@ -122,8 +122,8 @@ function ProvidersSectionBody({
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-6 lg:p-8">
-      <div className="mx-auto w-full max-w-4xl space-y-8">
+    <div className="min-h-0 flex-1 overflow-y-auto pb-10 pt-2">
+      <div className="w-full space-y-8">
         {query.isError && (
           <LoadFailed
             message={t('Could not load AI providers.')}
@@ -142,17 +142,10 @@ function ProvidersSectionBody({
             description={t('Administrators choose who can use each key.')}
             empty={
               isAdmin
-                ? t('No API keys yet. Members sign agents in on their own computers.')
+                ? t('No API keys yet. Members sign in to their AI subscriptions on their own computers.')
                 : t('No API keys have been shared with you.')
             }
             icon={<KeyRound className="h-4 w-4 text-tertiary" />}
-            action={
-              isAdmin ? (
-                <Button size="sm" variant="secondary" onClick={() => onAdding(true)}>
-                  {t('Add API key')}
-                </Button>
-              ) : undefined
-            }
             providers={orgProviders}
             busyId={busyId}
             onShare={setSharing}

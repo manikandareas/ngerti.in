@@ -5,9 +5,8 @@ import { PersonalCredentialsSection } from './PersonalCredentialsSection'
 import { AppearanceSection } from './personalSections'
 import { PrivacySection } from './PrivacySection'
 import { ProfileSection } from './ProfileSection'
-import { SignedInDevicesSection } from './SignedInDevicesSection'
+import { SecuritySection } from './SecuritySection'
 import { ThisComputerCard } from './ThisComputerCard'
-import { TwoFactorSection } from './TwoFactorSection'
 import { UpdatesSection } from './UpdatesSection'
 
 import type { AtlasTeam, UserInfo } from '../../types'
@@ -42,8 +41,7 @@ const SECTIONS: Partial<Record<string, (props: SectionProps) => ReactNode>> = {
   'account.personalCredentials': ({ team, onOpenSection }) => (
     <PersonalCredentialsSection team={team} onOpenSection={onOpenSection} />
   ),
-  'account.devices': ({ onSignOut }) => <SignedInDevicesSection onSignOut={onSignOut} />,
-  'account.mfa': ({ onSignOut }) => <TwoFactorSection onSignOut={onSignOut} />,
+  'account.security': ({ onSignOut }) => <SecuritySection onSignOut={onSignOut} />,
   'device.appearance': () => <AppearanceSection />,
   'device.updates': () => <UpdatesSection />,
   'device.privacy': () => <PrivacySection />,

@@ -1,20 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 
 import { HeaderEdge } from '../components/ui/header-edge'
 
-import { ArchivedChatsSection } from './settings/ArchivedChatsSection'
-import { BillingSection } from './settings/BillingSection'
 import { ComputersSection } from './settings/ComputersSection'
 import { ProvidersSection } from './settings/ProvidersSection'
-import { AuditSection, MembersSection } from './settings/personalSections'
+import { SettingsColumn } from './settings/shared'
 import {
   TEAM_SETTINGS_DEFAULT_SECTION,
+  USER_SETTINGS_DEFAULT_SECTION,
+  canonicalSection,
+  isSettingsSectionVisible,
   settingsNavGroups,
-  settingsScopeOf,
 } from './settings/settingsNav'
 import { SettingsNav } from './settings/SettingsNavPanel'
 import { SettingsSectionBody } from './settings/SettingsSectionBody'
-import { MemoriesSection, NoTeam, SkillsSection } from './settings/TeamPageSections'
+import {
+  ArchivedChatsSection,
+  AuditSection,
+  MembersSection,
+  MemoriesSection,
+  SkillsSection,
+} from './settings/TeamPageSections'
 
 import type { JournalChatTarget } from '../lib/journalEvent'
 import type { AtlasTeam, UserInfo } from '../types'
@@ -34,7 +40,7 @@ type Props = {
   onOpenAgentChat?: (prompt: string, options?: { send?: boolean }) => void
   /** Open an audit conversation in the read-only viewer (closes Settings first). */
   onOpenAuditConversation?: (sessionId: string, locate?: JournalChatTarget) => void
-  /** Section to land on; its prefix also picks User settings vs Team settings. */
+  /** Section to land on; an old key for a merged page lands on the page that holds it. */
   initialSection?: string
   /** Search the landing section starts with (a skill deep link names its skill). */
   initialFilter?: string
@@ -59,7 +65,34 @@ export function SettingsPage({
   initialSection,
   initialFilter,
 }: Props) {
-  const [section, setSection] = useState<string>(initialSection ?? TEAM_SETTINGS_DEFAULT_SECTION)
+  const navGroups = settingsNavGroups({
+    hasTeam: Boolean(team),
+    isAdmin: team?.role === 'ADMINISTRATOR',
+  })
+  // A page this person cannot open (a member following an admin link, no team yet) lands on Profile.
+  const landing = canonicalSection(initialSection ?? TEAM_SETTINGS_DEFAULT_SECTION)
+  const [section, setSection] = useState<string>(
+    isSettingsSectionVisible(navGroups, landing) ? landing : USER_SETTINGS_DEFAULT_SECTION,
+  )
+  // The setting a search hit named; the page scrolls to it once it has rendered.
+  const [targetRow, setTargetRow] = useState<{ row: string } | null>(null)
+
+  useLayoutEffect(() => {
+    if (!targetRow) return
+    const rows = document.querySelectorAll<HTMLElement>('[data-settings-row]')
+    const row = [...rows].find((el) => el.dataset.settingsRow === targetRow.row)
+
+    if (!row) return
+    row.scrollIntoView({ block: 'center' })
+    row.classList.remove('settings-row-flash')
+    void row.offsetWidth
+    row.classList.add('settings-row-flash')
+  }, [targetRow, section])
+
+  const select = (key: string, row?: string) => {
+    setSection(canonicalSection(key))
+    setTargetRow(row ? { row } : null)
+  }
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -79,15 +112,14 @@ export function SettingsPage({
   const pageProps = { teamId: team?.id, currentUserId: user.id, onOpenAgentChat }
   const fullHeightSections: Partial<Record<string, ReactNode>> = {
     'workspace.computers': (
-      <ComputersSection team={team} onOpenConversation={onOpenConversation} />
+      <ComputersSection
+        team={team}
+        onOpenConversation={onOpenConversation}
+        initialView={initialSection === 'workspace.billing' ? 'plan' : 'computers'}
+      />
     ),
     'workspace.providers': <ProvidersSection team={team} />,
     'workspace.members': <MembersSection teamId={team?.id} currentUserId={user.id} />,
-    'workspace.billing': team ? (
-      <BillingSection teamId={team.id} isAdmin={team.role === 'ADMINISTRATOR'} />
-    ) : (
-      <NoTeam />
-    ),
     'workspace.skills': (
       <SkillsSection key={initialFilter} {...pageProps} initialFilter={initialFilter} />
     ),
@@ -103,24 +135,18 @@ export function SettingsPage({
     ),
   }
   const fullHeightSection = fullHeightSections[section]
-  const scope = settingsScopeOf(section)
-  const navGroups = settingsNavGroups(scope)
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col content-canvas text-main">
-      {/* Match the titlebar row the operation pages sit under, so the settings
-          content starts at the same vertical offset. */}
-      <div className="titlebar-drag desk-titlebar-row flex-shrink-0" />
-
       <div className="flex min-h-0 flex-1">
-        <SettingsNav groups={navGroups} section={section} onSelect={setSection} onBack={onClose} />
+        <SettingsNav groups={navGroups} section={section} onSelect={select} onBack={onClose} />
 
         <main className="flex flex-1 min-h-0 min-w-0 flex-col">
-          {/* The settings page is one sheet, starting under the title-bar row. */}
-          <div className="workspace-content-surface !mt-0 flex flex-1 min-h-0 flex-col overflow-hidden">
+          {/* One sheet from the top of the window, as in Linear; no empty title-bar row above it. */}
+          <div className="workspace-content-surface flex flex-1 min-h-0 flex-col overflow-hidden">
             {fullHeightSection ?? (
               <HeaderEdge className="flex-1 overflow-y-auto scrollbar-thin">
-                <div className="max-w-[640px] mx-auto py-10 px-8">
+                <SettingsColumn>
                   <SettingsSectionBody
                     section={section}
                     team={team}
@@ -130,9 +156,9 @@ export function SettingsPage({
                     onTeamRemoved={onTeamRemoved}
                     onSignOut={onSignOut}
                     onOpenConversation={onOpenConversation}
-                    onOpenSection={setSection}
+                    onOpenSection={(key) => select(key)}
                   />
-                </div>
+                </SettingsColumn>
               </HeaderEdge>
             )}
           </div>

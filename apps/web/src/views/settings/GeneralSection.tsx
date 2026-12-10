@@ -4,7 +4,6 @@ import { useState } from 'react'
 
 import { api } from '../../api'
 import { Avatar } from '../../components/Avatar'
-import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { UiIcon } from '../../components/ui/ui-icon'
 import { t } from '../../i18n'
@@ -15,8 +14,8 @@ import { BindingShareDefaultCard } from './BindingShareDefaultCard'
 import { DangerZone } from './DangerZone'
 import { DataMigrationCard } from './DataMigrationCard'
 import { GoogleOAuthClientCard } from './GoogleOAuthClientCard'
-import { Field, SectionHeader } from './shared'
-import { inputClasses } from './styles'
+import { SectionHeader, SettingsGroup, SettingsRow } from './shared'
+import { rowInputClasses } from './styles'
 import { useAdminName } from './useAdminName'
 
 import type { AtlasTeam } from '../../types'
@@ -77,11 +76,12 @@ export function GeneralSection({
   const canEdit = team?.role !== 'VIEWER'
   const admin = useAdminName(team?.id, !canEdit)
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  // The name saves when the field loses focus or on Enter, as in Linear.
+  async function submit(e?: FormEvent) {
+    e?.preventDefault()
     const trimmedName = name.trim()
 
-    if (!team || !trimmedName || submitting) return
+    if (!team || !trimmedName || !dirty || submitting) return
     setSubmitting(true)
     try {
       const updated = await api.atlasUpdateTeam(team.id, { name: trimmedName })
@@ -95,17 +95,34 @@ export function GeneralSection({
     }
   }
 
+  if (!team) {
+    return (
+      <div>
+        <SectionHeader title={t('General')} />
+        <div className="text-[13px] text-tertiary">{t('No workspace selected.')}</div>
+      </div>
+    )
+  }
+
+  const askToEdit = admin
+    ? t('Ask {name} or an editor to change the name or icon.', { name: admin })
+    : t('Only administrators and editors can change the name or icon.')
+
   return (
     <div>
       <SectionHeader
         title={t('General')}
         description={t("Manage your workspace's name and icon.")}
       />
-      {team ? (
-        <>
-          <form onSubmit={(e) => void submit(e)} className="space-y-5">
+      <form onSubmit={(e) => void submit(e)}>
+        <SettingsGroup>
+          <SettingsRow
+            label={t('Workspace icon')}
+            description={canEdit ? t('PNG, JPEG or WebP. Drop an image on the icon.') : askToEdit}
+          >
             {canEdit ? (
               <AvatarPicker
+                inline
                 key={team.id}
                 src={team.avatarUrl}
                 name={name || team.name || t('Workspace')}
@@ -119,60 +136,45 @@ export function GeneralSection({
               <Avatar
                 src={team.avatarUrl}
                 name={team.name || t('Workspace')}
-                size={64}
+                size={32}
                 className="rounded-lg !shadow-none"
               />
             )}
-
-            <Field label={t('Name')}>
-              {/* A viewer cannot rename the workspace: its name is text, not a field. */}
-              {canEdit ? (
-                <input
-                  type="text"
-                  required
-                  maxLength={80}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className={inputClasses}
-                />
-              ) : (
-                <p className="flex h-10 items-center text-[13px] text-main">{team.name}</p>
-              )}
-            </Field>
-
-            <div>
-              <span className="block text-[12.5px] font-medium text-secondary mb-1.5">
-                {t('Team ID')}
-              </span>
-              <CopyableTeamId id={team.id} />
-            </div>
-
+          </SettingsRow>
+          <SettingsRow label={t('Name')} htmlFor={canEdit ? 'workspace-name' : undefined}>
+            {/* A viewer cannot rename the workspace: its name is text, not a field. */}
             {canEdit ? (
-              <div className="flex justify-end pt-1">
-                <Button size="sm" type="submit" disabled={!name.trim() || !dirty || submitting}>
-                  {submitting ? t('Saving…') : t('Save changes')}
-                </Button>
-              </div>
+              <input
+                id="workspace-name"
+                type="text"
+                required
+                maxLength={80}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onBlur={() => void submit()}
+                className={rowInputClasses}
+              />
             ) : (
-              <p className="text-[12px] text-tertiary">
-                {admin
-                  ? t('Ask {name} or an editor to change the name or icon.', { name: admin })
-                  : t('Only administrators and editors can change the name or icon.')}
-              </p>
+              <span className="truncate text-[13px] text-secondary">{team.name}</span>
             )}
-          </form>
+          </SettingsRow>
+          <SettingsRow
+            label={t('Team ID')}
+            description={t('Needed verbatim for things like a cloud role’s trust policy.')}
+          >
+            <CopyableTeamId id={team.id} />
+          </SettingsRow>
+        </SettingsGroup>
+        <button type="submit" hidden />
+      </form>
 
-          <AllowedEmailDomainCard team={team} userEmail={userEmail} onTeamUpdated={onTeamUpdated} />
-          <BindingShareDefaultCard team={team} onTeamUpdated={onTeamUpdated} />
-          <GoogleOAuthClientCard team={team} />
+      <AllowedEmailDomainCard team={team} userEmail={userEmail} onTeamUpdated={onTeamUpdated} />
+      <BindingShareDefaultCard team={team} onTeamUpdated={onTeamUpdated} />
+      <GoogleOAuthClientCard team={team} />
 
-          <DataMigrationCard team={team} />
+      <DataMigrationCard team={team} />
 
-          <DangerZone team={team} onTeamRemoved={onTeamRemoved} />
-        </>
-      ) : (
-        <div className="text-[13px] text-tertiary">{t('No workspace selected.')}</div>
-      )}
+      <DangerZone team={team} onTeamRemoved={onTeamRemoved} />
     </div>
   )
 }

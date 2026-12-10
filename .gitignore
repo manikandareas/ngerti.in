@@ -60,3 +60,4 @@ Thumbs.db
 
 # Python bytecode from the skills' helper scripts
 *.pyc
+docs/design/linear-settings-reference/

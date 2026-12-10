@@ -8,6 +8,7 @@ import { t } from '../../i18n'
 import { usesWorkspaceClient } from '../../workspace-client'
 
 import { ImportTeamButton } from './ImportTeamButton'
+import { SettingsGroup, SettingsRow } from './shared'
 
 import type { AtlasTeam } from '../../types'
 
@@ -29,23 +30,20 @@ export function DataMigrationCard({ team }: { team: AtlasTeam }) {
   }
 
   return (
-    <div className="mt-10 space-y-3">
-      <div>
-        <h2 className="text-[15px] font-semibold text-main">{t('Data migration')}</h2>
-        <p className="mt-1 text-[12.5px] leading-relaxed text-tertiary">
-          {t(
-            'Download team settings, knowledge, conversation text and work items as a ZIP. Credentials, running sessions and files are excluded. A reconnect checklist is included.',
-          )}
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
+    <SettingsGroup title={t('Data migration')}>
+      <SettingsRow
+        label={t('Export or import a team')}
+        description={t(
+          'Download team settings, knowledge, conversation text and work items as a ZIP. Credentials, running sessions and files are excluded. A reconnect checklist is included.',
+        )}
+      >
+        <ImportTeamButton />
         {team.role === 'ADMINISTRATOR' && (
-          <Button size="sm" disabled={busy} onClick={() => setConfirmOpen(true)}>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirmOpen(true)}>
             {busy ? t('Exporting…') : t('Export ZIP')}
           </Button>
         )}
-        <ImportTeamButton />
-      </div>
+      </SettingsRow>
       <AppAlertDialog
         open={confirmOpen}
         title={t('Export team data')}
@@ -56,6 +54,6 @@ export function DataMigrationCard({ team }: { team: AtlasTeam }) {
         onConfirm={download}
         onClose={() => setConfirmOpen(false)}
       />
-    </div>
+    </SettingsGroup>
   )
 }

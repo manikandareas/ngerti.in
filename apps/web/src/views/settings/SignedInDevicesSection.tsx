@@ -1,3 +1,4 @@
+import { Monitor } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { api } from '../../api'
@@ -10,7 +11,7 @@ import { toast } from '../../components/ui/toast'
 import { Tooltip } from '../../components/ui/tooltip'
 import { t } from '../../i18n'
 
-import { SectionHeader } from './shared'
+import { SettingsCard, SettingsGroup, SettingsRow } from './shared'
 import {
   sessionDevice,
   sessionLocation,
@@ -82,65 +83,79 @@ export function SignedInDevicesSection({ onSignOut }: { onSignOut: () => void })
   const others = sessions.filter((s) => !s.current)
 
   return (
-    <div>
-      <SectionHeader
-        title={t('Signed-in devices')}
-        description={t(
-          'Where your account is signed in. Sign out anything you don’t recognize, then change your password.',
-        )}
-      />
-      {load.state === 'signInAgain' && (
-        <div className="rounded-lg border border-line-control/70 bg-surface px-4 py-3.5">
-          <p className="text-[13px] text-main">{t('Sign in again to manage your devices.')}</p>
-          <p className="mt-1 text-[12.5px] text-tertiary">
-            {t('This device signed in before device management existed.')}
-          </p>
-          <Button type="button" size="sm" className="mt-3" onClick={onSignOut}>
-            {t('Sign out and sign in again')}
+    <SettingsGroup
+      title={t('Signed-in devices')}
+      description={t(
+        'Where your account is signed in. Sign out anything you don’t recognize, then change your password.',
+      )}
+      actions={
+        others.length > 0 && (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={busy !== null}
+            onClick={() => setConfirming('others')}
+          >
+            {t('Sign out all other devices')}
           </Button>
-        </div>
+        )
+      }
+      bare
+    >
+      {load.state === 'signInAgain' && (
+        <SettingsCard>
+          <SettingsRow
+            label={t('Sign in again to manage your devices.')}
+            description={t('This device signed in before device management existed.')}
+          >
+            <Button type="button" size="sm" onClick={onSignOut}>
+              {t('Sign out and sign in again')}
+            </Button>
+          </SettingsRow>
+        </SettingsCard>
       )}
       {load.state === 'unavailable' && (
-        <p className="text-[12.5px] text-tertiary">
-          {t('Device management isn’t available on this server yet.')}
-        </p>
+        <SettingsCard>
+          <SettingsRow label={t('Device management isn’t available on this server yet.')} disabled />
+        </SettingsCard>
       )}
       {load.state === 'failed' && (
-        <p className="text-[12.5px] text-tertiary">
-          {t('Couldn’t load your signed-in devices.')}{' '}
-          <Button type="button" size="sm" variant="secondary" onClick={refresh}>
-            {t('Retry')}
-          </Button>
-        </p>
+        <SettingsCard>
+          <SettingsRow label={t('Couldn’t load your signed-in devices.')}>
+            <Button type="button" size="sm" variant="secondary" onClick={refresh}>
+              {t('Retry')}
+            </Button>
+          </SettingsRow>
+        </SettingsCard>
       )}
       {(load.state === 'loading' || load.state === 'ready') && (
         <SkeletonReveal
           ready={load.state === 'ready'}
-          skeleton={
-            <div aria-busy="true" className="space-y-2">
-              <div className="h-[60px] rounded-lg bg-state-selected" />
-              <div className="h-[60px] rounded-lg bg-state-selected" />
-            </div>
-          }
+          skeleton={<div aria-busy="true" className="h-[116px] rounded-[10px] bg-state-selected" />}
         >
-          <div className="space-y-2">
+          <SettingsCard>
             {sessions.map((session) => (
-              <div
+              <SettingsRow
                 key={session.id}
-                className="flex items-center gap-4 rounded-lg border border-line-control/70 bg-surface px-4 py-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 text-[13.5px] font-medium text-main">
+                icon={<Monitor className="h-3.5 w-3.5" strokeWidth={1.8} />}
+                label={
+                  <span className="flex items-center gap-2">
                     <span className="truncate">{sessionDevice(session)}</span>
                     {session.current && (
                       <span className="shrink-0 rounded bg-state-selected px-1.5 py-0.5 text-[11px] font-normal text-secondary">
                         {t('This device')}
                       </span>
                     )}
-                  </div>
-                  {/* Device · location · last active. The IP is on hover, where a
-                      long IPv6 cannot push the time out of the row. */}
-                  <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-tertiary">
+                  </span>
+                }
+                description={
+                  // Device · location · last active. The IP is on hover, where a
+                  // long IPv6 cannot push the time out of the row.
+                  <span className="flex items-center gap-1.5">
+                    {session.current && (
+                      <span className="size-1.5 shrink-0 rounded-full bg-status-success" />
+                    )}
                     <Tooltip
                       content={sessionPlace(session)}
                       triggerClassName="min-w-0"
@@ -156,34 +171,23 @@ export function SignedInDevicesSection({ onSignOut }: { onSignOut: () => void })
                             when: relativeTimeFromNow(session.lastUsedAt),
                           })}
                     </span>
-                  </p>
-                </div>
+                  </span>
+                }
+              >
                 {!session.current && (
                   <Button
                     type="button"
                     size="sm"
-                    variant="secondary"
+                    variant="ghost"
                     disabled={busy !== null}
                     onClick={() => setConfirming(session)}
                   >
                     {t('Sign out')}
                   </Button>
                 )}
-              </div>
+              </SettingsRow>
             ))}
-          </div>
-          {others.length > 0 && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              className="mt-4"
-              disabled={busy !== null}
-              onClick={() => setConfirming('others')}
-            >
-              {t('Sign out all other devices')}
-            </Button>
-          )}
+          </SettingsCard>
         </SkeletonReveal>
       )}
       <ConfirmDialog
@@ -203,6 +207,6 @@ export function SignedInDevicesSection({ onSignOut }: { onSignOut: () => void })
         onConfirm={() => (confirming ? signOut(confirming) : undefined)}
         onClose={() => setConfirming(null)}
       />
-    </div>
+    </SettingsGroup>
   )
 }

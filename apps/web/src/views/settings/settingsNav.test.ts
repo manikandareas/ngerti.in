@@ -4,14 +4,24 @@ import { test } from 'node:test'
 import { withRenamedPage } from '../../app/workspacePersistence.ts'
 import { emptyNavigation } from '../../lib/appRoutes.ts'
 
-import { settingsLinkTarget, settingsNavGroups, settingsSectionForPage } from './settingsNav.ts'
+import {
+  canonicalSection,
+  isSettingsSectionVisible,
+  searchSettingsNavGroups,
+  settingsLinkTarget,
+  settingsNavGroups,
+  settingsSectionForPage,
+} from './settingsNav.ts'
+
+const admin = { hasTeam: true, isAdmin: true }
+const member = { hasTeam: true, isAdmin: false }
+const keysOf = (audience: { hasTeam: boolean; isAdmin: boolean }) =>
+  new Set(settingsNavGroups(audience).flatMap((group) => group.items.map((item) => item.key)))
 
 const team = { kind: 'team', teamId: 'aaaaaaaaaaaaaaaaaaaaaaaa' } as const
 
 test('Computers, Skills and Memories open their Team Settings sections', () => {
-  const keys = new Set(
-    settingsNavGroups('team').flatMap((group) => group.items.map((item) => item.key)),
-  )
+  const keys = keysOf(admin)
 
   for (const [page, section] of [
     ['team.agents', 'workspace.computers'],
@@ -49,22 +59,50 @@ test('Triggers are managed in conversations, not Team Settings', () => {
   assert.equal(settingsSectionForPage('team.triggers'), undefined)
   assert.equal(settingsSectionForPage('team.schedule'), undefined)
   assert.ok(
-    !settingsNavGroups('team')
-      .flatMap((group) => group.items)
-      .some((item) => item.key === 'workspace.triggers'),
+    !keysOf(admin).has('workspace.triggers'),
   )
 })
 
 test('Settings has unified Computers and AI Providers pages without fragmented Local exec / Local runtime tabs', () => {
-  const teamKeys = new Set(
-    settingsNavGroups('team').flatMap((group) => group.items.map((item) => item.key)),
-  )
-  const userKeys = new Set(
-    settingsNavGroups('user').flatMap((group) => group.items.map((item) => item.key)),
-  )
+  const keys = keysOf(admin)
 
-  assert.ok(teamKeys.has('workspace.computers'))
-  assert.ok(teamKeys.has('workspace.providers'))
-  assert.ok(!userKeys.has('device.localExec'))
-  assert.ok(!userKeys.has('device.localRuntime'))
+  assert.ok(keys.has('workspace.computers'))
+  assert.ok(keys.has('workspace.providers'))
+  assert.ok(!keys.has('device.localExec'))
+  assert.ok(!keys.has('device.localRuntime'))
+})
+
+test('personal and team settings share one sidebar', () => {
+  const keys = keysOf(admin)
+
+  for (const key of ['account.profile', 'account.security', 'device.appearance', 'workspace.general'])
+    assert.ok(keys.has(key), key)
+  assert.ok(!keys.has('workspace.billing'))
+})
+
+test('members are not offered admin-only pages; without a team only personal pages show', () => {
+  const keys = keysOf(member)
+
+  assert.ok(keys.has('workspace.members'))
+  assert.ok(!keys.has('workspace.providers'))
+  assert.ok(!keys.has('workspace.audit'))
+  assert.ok(!keysOf({ hasTeam: false, isAdmin: false }).has('workspace.general'))
+})
+
+test('merged pages keep their old keys working', () => {
+  const groups = settingsNavGroups(admin)
+
+  assert.equal(canonicalSection('account.mfa'), 'account.security')
+  assert.equal(canonicalSection('account.devices'), 'account.security')
+  assert.equal(canonicalSection('workspace.billing'), 'workspace.computers')
+  assert.ok(isSettingsSectionVisible(groups, 'workspace.billing'))
+  assert.ok(!isSettingsSectionVisible(settingsNavGroups(member), 'workspace.audit'))
+})
+
+test('search finds individual settings rows, not only page names', () => {
+  const hits = searchSettingsNavGroups(settingsNavGroups(admin), 'two-factor')
+  const security = hits.flatMap((group) => group.items).find((i) => i.key === 'account.security')
+
+  assert.deepEqual(security?.matchedRows, ['Two-factor authentication'])
+  assert.equal(searchSettingsNavGroups(settingsNavGroups(admin), 'zzzz').length, 0)
 })

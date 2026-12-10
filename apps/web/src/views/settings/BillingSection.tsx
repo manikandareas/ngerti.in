@@ -1,4 +1,4 @@
-import { AlertCircle, Box, CalendarDays, Info, Lock } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Box, CalendarDays, Info, Lock } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { api } from '../../api'
@@ -182,7 +182,16 @@ function Subscribed({
  * The team's Box plan. Administrators start one in Stripe Checkout and change it in the
  * Stripe portal; other members see the plan and its use.
  */
-export function BillingSection({ teamId, isAdmin }: { teamId: string; isAdmin: boolean }) {
+export function BillingSection({
+  teamId,
+  isAdmin,
+  onBack,
+}: {
+  teamId: string
+  isAdmin: boolean
+  /** Back to Computers, which this page opens from. */
+  onBack?: () => void
+}) {
   const { usage, failed, reload, watch } = useBoxUsage(teamId)
   const admin = useAdminName(teamId, !isAdmin)
   const [summaryRevision, setSummaryRevision] = useState(0)
@@ -213,9 +222,21 @@ export function BillingSection({ teamId, isAdmin }: { teamId: string; isAdmin: b
 
   return (
     <div className="flex-1 overflow-y-auto scrollbar-thin">
-      <div className="mx-auto flex max-w-[640px] flex-col gap-7 px-8 py-10">
+      <div className="mx-auto flex max-w-[680px] flex-col gap-7 px-8 pb-20 pt-10">
+        {onBack && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-mb-5 -ml-2.5 w-fit text-tertiary"
+            onClick={onBack}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.8} />
+            {t('Computers')}
+          </Button>
+        )}
         <SectionHeader
-          title={t('Billing')}
+          title={t('Plan & usage')}
           description={t("Your team's computer plan, billed monthly.")}
         />
         {!usage &&

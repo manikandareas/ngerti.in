@@ -6,8 +6,11 @@ import { Switch } from '../../components/ui/Switch'
 import { UiIcon } from '../../components/ui/ui-icon'
 import { t } from '../../i18n'
 
+import { SettingsRow } from './shared'
+
 import type { Instruction } from '../../types/instructions'
 
+/** One instruction as a settings row: its title and opening lines, open/delete, and its switch. */
 export function InstructionCard({
   instruction,
   canEdit,
@@ -24,42 +27,48 @@ export function InstructionCard({
   onDelete: () => void
 }) {
   return (
-    <div
-      className={clsx(
-        'rounded-xl border border-line-control p-4 transition-opacity',
-        !instruction.enabled && 'opacity-60',
-      )}
+    <SettingsRow
+      className={clsx('transition-opacity', !instruction.enabled && 'opacity-60')}
+      label={
+        <button type="button" onClick={onOpen} className="truncate text-left hover:underline">
+          {instruction.title}
+        </button>
+      }
+      description={
+        <span className="line-clamp-2 whitespace-pre-wrap break-words">{instruction.content}</span>
+      }
     >
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[13.5px] font-medium text-main">{instruction.title}</p>
-          <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-[12.5px] text-tertiary">
-            {instruction.content}
-          </p>
-        </div>
-        <Switch
-          checked={instruction.enabled}
-          disabled={!canEdit || busy}
-          onChange={onToggle}
-          label={
-            instruction.enabled
-              ? t('Disable {title}', { title: instruction.title })
-              : t('Enable {title}', { title: instruction.title })
-          }
-        />
-      </div>
-      <div className="mt-3 flex items-center justify-end gap-1">
-        <Button type="button" variant="ghost" size="sm" onClick={onOpen}>
-          <UiIcon size={16} icon={canEdit ? PencilIcon : EyeIcon} className="mr-1.5 h-4 w-4" />
-          {canEdit ? t('Edit') : t('View')}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={canEdit ? t('Edit') : t('View')}
+        onClick={onOpen}
+      >
+        <UiIcon size={14} icon={canEdit ? PencilIcon : EyeIcon} className="h-3.5 w-3.5" />
+      </Button>
+      {canEdit && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('Delete')}
+          disabled={busy}
+          onClick={onDelete}
+        >
+          <UiIcon size={14} icon={Trash2Icon} className="h-3.5 w-3.5" />
         </Button>
-        {canEdit && (
-          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onDelete}>
-            <UiIcon size={16} icon={Trash2Icon} className="mr-1.5 h-4 w-4" />
-            {t('Delete')}
-          </Button>
-        )}
-      </div>
-    </div>
+      )}
+      <Switch
+        checked={instruction.enabled}
+        disabled={!canEdit || busy}
+        onChange={onToggle}
+        label={
+          instruction.enabled
+            ? t('Disable {title}', { title: instruction.title })
+            : t('Enable {title}', { title: instruction.title })
+        }
+      />
+    </SettingsRow>
   )
 }

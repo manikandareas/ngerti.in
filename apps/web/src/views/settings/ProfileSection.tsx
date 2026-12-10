@@ -6,11 +6,13 @@ import { t } from '../../i18n'
 import { trustedAvatarURL } from '../../lib/avatarUrl'
 
 import { AvatarPicker } from './AvatarPicker'
-import { Field, SectionHeader } from './shared'
-import { inputClasses } from './styles'
+import { SectionHeader, SettingsGroup, SettingsRow } from './shared'
+import { rowInputClasses } from './styles'
 
 import type { UserInfo } from '../../types'
 import type { FormEvent } from 'react'
+
+const USERNAME_PATTERN = /^[a-zA-Z0-9_-]+$/
 
 export function ProfileSection({
   user,
@@ -25,15 +27,20 @@ export function ProfileSection({
   const [username, setUsername] = useState(user.username)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
   const dirty = name !== user.name || username !== user.username
+  const valid = name.trim() !== '' && USERNAME_PATTERN.test(username.trim())
 
-  async function save(event: FormEvent) {
-    event.preventDefault()
-    if (saving) return
+  // Fields save when they lose focus or on Enter, as Linear's do; there is no Save button to miss.
+  async function save(event?: FormEvent) {
+    event?.preventDefault()
+    if (saving || !dirty) return
+    if (!valid) {
+      setError(t('Enter a name, and a username of letters, numbers, underscores and hyphens.'))
+
+      return
+    }
     setSaving(true)
     setError(null)
-    setSaved(false)
     try {
       const next = await api.authUpdateProfile({
         name: name.trim(),
@@ -44,7 +51,6 @@ export function ProfileSection({
       onUserUpdated(next)
       setName(next.name)
       setUsername(next.username)
-      setSaved(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : t('Could not save profile'))
     } finally {
@@ -58,60 +64,72 @@ export function ProfileSection({
         title={t('Profile')}
         description={t('Your account, shared across every team you belong to.')}
       />
-      <form onSubmit={(event) => void save(event)} className="space-y-5">
-        <AvatarPicker
-          src={trustedAvatarURL(user.avatarURL)}
-          name={name || username}
-          onUpload={async (image) => onUserUpdated(await api.authUploadAvatar(image))}
-          onRemove={async () => onUserUpdated(await api.authRemoveAvatar())}
-        />
-        <fieldset disabled={saving} className="space-y-4">
-          <Field label={t('Name')}>
+      <form onSubmit={(event) => void save(event)}>
+        <SettingsGroup>
+          <SettingsRow
+            label={t('Profile picture')}
+            description={t('PNG, JPEG or WebP. Drop an image on the photo.')}
+          >
+            <AvatarPicker
+              inline
+              src={trustedAvatarURL(user.avatarURL)}
+              name={name || username}
+              onUpload={async (image) => onUserUpdated(await api.authUploadAvatar(image))}
+              onRemove={async () => onUserUpdated(await api.authRemoveAvatar())}
+            />
+          </SettingsRow>
+          <SettingsRow
+            label={t('Email')}
+            description={t('Your sign-in email cannot be changed here.')}
+          >
+            <span className="truncate text-[13px] text-secondary">{user.email}</span>
+          </SettingsRow>
+          <SettingsRow label={t('Name')} htmlFor="profile-name">
             <input
-              className={inputClasses}
+              id="profile-name"
+              className={rowInputClasses}
               value={name}
               onChange={(e) => setName(e.target.value)}
+              onBlur={() => void save()}
               required
               maxLength={100}
               autoComplete="name"
             />
-          </Field>
-          <Field label={t('Username')} hint={t('Letters, numbers, underscores and hyphens.')}>
+          </SettingsRow>
+          <SettingsRow
+            label={t('Username')}
+            description={t('Letters, numbers, underscores and hyphens.')}
+            htmlFor="profile-username"
+          >
             <input
-              className={inputClasses}
+              id="profile-username"
+              className={rowInputClasses}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              onBlur={() => void save()}
               required
               minLength={1}
               maxLength={40}
               pattern="[a-zA-Z0-9_-]+"
               autoComplete="username"
             />
-          </Field>
-          <Field label={t('Email')} hint={t('Your sign-in email cannot be changed here.')}>
-            <input className={inputClasses} value={user.email} readOnly />
-          </Field>
-        </fieldset>
+          </SettingsRow>
+        </SettingsGroup>
+        {/* Enter in a field submits the form, which saves it. */}
+        <button type="submit" hidden />
         {error && (
-          <p role="alert" className="text-sm text-status-danger">
+          <p role="alert" className="mt-2 text-[12px] text-status-danger">
             {error}
           </p>
         )}
-        {saved && !dirty && (
-          <p role="status" className="text-sm text-secondary">
-            {t('Profile saved.')}
-          </p>
-        )}
-        <Button type="submit" size="sm" disabled={saving || !dirty}>
-          {saving ? t('Saving…') : t('Save changes')}
-        </Button>
       </form>
-      <div className="mt-6 flex items-center justify-between rounded-lg border border-line-control/70 bg-surface px-4 py-3.5">
-        <div className="text-[13px] text-secondary">{t('Log out of Ngertiin on this computer.')}</div>
-        <Button type="button" size="sm" variant="secondary" onClick={onSignOut} disabled={saving}>
-          {t('Log out')}
-        </Button>
-      </div>
+      <SettingsGroup title={t('Session')}>
+        <SettingsRow label={t('Log out')} description={t('Log out of Ngertiin on this computer.')}>
+          <Button type="button" size="sm" variant="secondary" onClick={onSignOut} disabled={saving}>
+            {t('Log out')}
+          </Button>
+        </SettingsRow>
+      </SettingsGroup>
     </div>
   )
 }

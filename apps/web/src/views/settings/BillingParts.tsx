@@ -14,8 +14,9 @@ import type { BillingSummary, BoxUsage } from '../../api/device-types'
 import type { ReactNode } from 'react'
 
 export const CARD =
-  'flex flex-col gap-2.5 rounded-[10px] border border-white/[0.09] bg-surface-sunken p-5 text-[13px]'
-export const LIST = 'divide-y divide-white/[0.09] rounded-lg border border-white/[0.09] text-[13px]'
+  'flex flex-col gap-2.5 rounded-[10px] border border-line-control/80 bg-surface-raised p-5 text-[13px]'
+export const LIST =
+  'divide-y divide-line-control/50 rounded-[10px] border border-line-control/80 bg-surface-raised text-[13px]'
 export function Pill({
   tone,
   children,
@@ -200,7 +201,7 @@ export function InUse({
 /** The three plans, the team's current one marked; the portal changes it. */
 export function PlansTable({ current }: { current: number | null }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-white/[0.09] text-[13px]">
+    <div className="overflow-hidden rounded-[10px] border border-line-control/80 bg-surface-raised text-[13px]">
       <div className="flex px-3.5 py-2 text-[11px] font-medium text-tertiary">
         <span className="w-40">{t('Plan')}</span>
         <span className="flex-1">{t('Running vCPU')}</span>

@@ -10,7 +10,7 @@ import { workspaceRendererBuild } from '../../workspace-build'
 import { usesWorkspaceClient } from '../../workspace-client'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
-import { SectionHeader } from './shared'
+import { SectionHeader, SettingsGroup, SettingsRow } from './shared'
 import { updateProgress } from './updateProgress'
 
 import type { UpdaterState } from '../../types'
@@ -54,15 +54,21 @@ function WorkspaceUpdatesSection() {
           ? t('This desktop app is updated by installing a new Ngertiin package.')
           : t('The web app updates when the workspace is deployed.')}
       />
-      <div className="rounded-lg border border-line-control bg-surface p-4">
-        <div className="text-[13px] font-medium text-main">
-          {desktop ? (desktop.appVersion ? `Ngertiin ${desktop.appVersion}` : 'Ngertiin Desktop') : 'Ngertiin Web'}
-        </div>
-        <p className="mt-1 text-[12px] text-tertiary" role="status">
-          {build ? t('Renderer build: {date}', { date: new Date(build.builtAt).toLocaleString() }) : t('Build information is unavailable.')}
-        </p>
-        {build?.mode === 'development' && <p className="mt-1 text-[12px] text-tertiary">{t('Development build')}</p>}
-      </div>
+      <SettingsGroup>
+        <SettingsRow
+          label={t('Version')}
+          description={
+            <span role="status">
+              {build ? t('Renderer build: {date}', { date: new Date(build.builtAt).toLocaleString() }) : t('Build information is unavailable.')}
+              {build?.mode === 'development' && ` · ${t('Development build')}`}
+            </span>
+          }
+        >
+          <span className="text-[13px] text-secondary">
+            {desktop ? (desktop.appVersion ? `Ngertiin ${desktop.appVersion}` : 'Ngertiin Desktop') : 'Ngertiin Web'}
+          </span>
+        </SettingsRow>
+      </SettingsGroup>
     </div>
   )
 }
@@ -94,11 +100,12 @@ function ElectronUpdatesSection() {
         title={t('Updates')}
         description={t('Ngertiin downloads updates in the background.')}
       />
-      <div className="rounded-lg border border-line-control bg-surface p-4">
-        <div className="flex items-center justify-between gap-4">
+      <SettingsGroup>
+        <div className="px-4 py-3">
+        <div className="flex min-h-[34px] items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="text-[13px] font-medium text-main">Ngertiin {version}</div>
-            <p className="mt-1 min-h-[18px] text-[12px] text-tertiary" role="status">
+            <p className="mt-0.5 min-h-[18px] text-[12px] text-tertiary" role="status">
               {statusText(state)}
             </p>
           </div>
@@ -114,6 +121,7 @@ function ElectronUpdatesSection() {
           ) : (
             state.kind !== 'downloading' && (
               <Button
+                size="sm"
                 variant="secondary"
                 disabled={state.kind === 'checking'}
                 onClick={() => void api.updaterCheck()}
@@ -142,20 +150,16 @@ function ElectronUpdatesSection() {
             </p>
           </div>
         )}
-      </div>
+        </div>
       {autoInstall !== null && (
-        <label className="mt-3 flex items-start justify-between gap-3 rounded-lg border border-line-control bg-surface p-4">
-          <div>
-            <div className="text-[13px] font-medium text-main">
-              {t('Install updates automatically')}
-            </div>
-            <p className="mt-1 text-[12px] text-tertiary">
-              {t(
-                'When an update is ready, restart to install it after 10 minutes without keyboard or mouse input, while no task is running on this computer.',
-              )}
-            </p>
-          </div>
+        <SettingsRow
+          label={t('Install updates automatically')}
+          description={t(
+            'When an update is ready, restart to install it after 10 minutes without keyboard or mouse input, while no task is running on this computer.',
+          )}
+        >
           <Switch
+            label={t('Install updates automatically')}
             checked={autoInstall}
             onChange={(enabled) => {
               api
@@ -166,8 +170,9 @@ function ElectronUpdatesSection() {
                 )
             }}
           />
-        </label>
+        </SettingsRow>
       )}
+      </SettingsGroup>
     </div>
   )
 }

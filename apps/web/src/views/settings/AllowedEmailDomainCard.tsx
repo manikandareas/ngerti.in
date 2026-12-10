@@ -1,13 +1,12 @@
-import { AtSign as AtSignIcon } from 'lucide-react'
 import { useState } from 'react'
 
 import { api } from '../../api'
 import { Switch } from '../../components/ui/Switch'
 import { toast } from '../../components/ui/toast'
-import { UiIcon } from '../../components/ui/ui-icon'
 import { t } from '../../i18n'
 
-import { AdminOnlyHint } from './shared'
+import { SettingsGroup, SettingsRow, adminOnlyText } from './shared'
+import { useAdminName } from './useAdminName'
 
 import type { AtlasTeam } from '../../types'
 
@@ -35,6 +34,7 @@ export function AllowedEmailDomainCard({
   // imply the workspace is tied to their domain when it isn't.
   const displayDomains = enabled ? storedDomains : isAdmin && userDomain ? [userDomain] : []
   const [saving, setSaving] = useState(false)
+  const admin = useAdminName(team.id, !isAdmin)
 
   async function toggle(next: boolean) {
     if (saving || !isAdmin) return
@@ -51,38 +51,33 @@ export function AllowedEmailDomainCard({
   }
 
   return (
-    <div className="mt-10">
-      <div className="mb-4">
-        <h2 className="text-[15px] font-semibold text-main">{t('Allowed email domains')}</h2>
-        <p className="mt-1 text-[13px] text-tertiary">
-          {t(
-            "Let anyone who signs in with a verified email on your company domain discover and join this workspace. Public email providers (like gmail.com) can't be used.",
-          )}
-        </p>
-      </div>
-
-      <div className="flex items-center gap-4 rounded-lg border border-line-control/70 bg-surface px-4 py-3.5">
-        <UiIcon size={14} icon={AtSignIcon} className="w-3.5 h-3.5 flex-shrink-0 text-tertiary" />
-        <div className="min-w-0 flex-1">
-          <div className="font-mono text-[12.5px] text-main truncate">
+    <SettingsGroup
+      title={t('Allowed email domains')}
+      description={t(
+        "Let anyone who signs in with a verified email on your company domain discover and join this workspace. Public email providers (like gmail.com) can't be used.",
+      )}
+    >
+      <SettingsRow
+        label={
+          <span className="font-mono text-[12.5px]">
             {displayDomains.map((domain) => `@${domain}`).join(', ') || '—'}
-          </div>
-          <div className="mt-0.5 text-[12px] text-tertiary">
-            {enabled
+          </span>
+        }
+        description={
+          !isAdmin
+            ? `${enabled ? t('Teammates on this domain can join this workspace.') : t('Disabled for this workspace.')} ${adminOnlyText(admin)}`
+            : enabled
               ? t('Teammates on this domain can join this workspace.')
-              : isAdmin
-                ? t('Your email domain, taken from your account.')
-                : t('Disabled for this workspace.')}
-          </div>
-        </div>
+              : t('Your email domain, taken from your account.')
+        }
+      >
         <Switch
           checked={enabled}
           disabled={!isAdmin || saving}
           label={enabled ? t('Disable domain discovery') : t('Enable domain discovery')}
           onChange={(next) => void toggle(next)}
         />
-      </div>
-      {!isAdmin && <AdminOnlyHint teamId={team.id} />}
-    </div>
+      </SettingsRow>
+    </SettingsGroup>
   )
 }

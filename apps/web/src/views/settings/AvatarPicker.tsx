@@ -32,6 +32,7 @@ export function AvatarPicker({
   preview,
   onUpload,
   onRemove,
+  inline = false,
 }: {
   /** The current image, already checked by the caller; empty shows initials. */
   src: string | undefined
@@ -43,6 +44,8 @@ export function AvatarPicker({
   onUpload: (image: Uint8Array) => Promise<void>
   /** Absent when there is nothing to go back to by removing, as for a Bot's face. */
   onRemove?: () => Promise<void>
+  /** Sit on the right of a settings row: a small avatar, its actions beside it, no help text. */
+  inline?: boolean
 }) {
   const [photo, setPhoto] = useState<File | null>(null)
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -87,7 +90,7 @@ export function AvatarPicker({
 
   return (
     <>
-      <div className="flex items-center gap-4">
+      <div className={clsx('flex items-center', inline ? 'flex-row-reverse gap-2' : 'gap-4')}>
         <button
           type="button"
           aria-label={change}
@@ -106,7 +109,12 @@ export function AvatarPicker({
           )}
         >
           {preview ?? (
-            <Avatar src={src} name={name} size={64} className={clsx(shape, '!shadow-none')} />
+            <Avatar
+              src={src}
+              name={name}
+              size={inline ? 32 : 64}
+              className={clsx(shape, '!shadow-none')}
+            />
           )}
           <span
             className={clsx(
@@ -118,20 +126,22 @@ export function AvatarPicker({
             )}
           >
             <Camera className="h-3.5 w-3.5" />
-            {dragging ? (icon ? t('Drop icon') : t('Drop photo')) : change}
+            {!inline && (dragging ? (icon ? t('Drop icon') : t('Drop photo')) : change)}
           </span>
         </button>
-        <div className="space-y-1">
+        <div className={clsx(!inline && 'space-y-1')}>
           <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={photoBusy}
-              onClick={() => fileInput.current?.click()}
-            >
-              {icon ? t('Upload icon') : t('Upload photo')}
-            </Button>
+            {!inline && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={photoBusy}
+                onClick={() => fileInput.current?.click()}
+              >
+                {icon ? t('Upload icon') : t('Upload photo')}
+              </Button>
+            )}
             {src && onRemove && (
               <Button
                 type="button"
@@ -144,11 +154,13 @@ export function AvatarPicker({
               </Button>
             )}
           </div>
-          <p className="text-[12px] text-tertiary">
-            {icon
-              ? t('PNG, JPEG or WebP. Drop an image on the icon.')
-              : t('PNG, JPEG or WebP. Drop an image on the photo.')}
-          </p>
+          {!inline && (
+            <p className="text-[12px] text-tertiary">
+              {icon
+                ? t('PNG, JPEG or WebP. Drop an image on the icon.')
+                : t('PNG, JPEG or WebP. Drop an image on the photo.')}
+            </p>
+          )}
         </div>
         <input
           ref={fileInput}
@@ -162,7 +174,7 @@ export function AvatarPicker({
         />
       </div>
       {photoError && (
-        <p role="alert" className="text-sm text-status-danger">
+        <p role="alert" className={clsx('text-status-danger', inline ? 'text-[12px]' : 'text-sm')}>
           {photoError}
         </p>
       )}

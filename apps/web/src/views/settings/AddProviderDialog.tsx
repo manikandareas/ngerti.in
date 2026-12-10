@@ -5,13 +5,12 @@ import { Modal } from '../../components/Modal'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
-import { PROVIDER_KIND_LIST, PROVIDER_KIND_META } from '../../lib/providerPresentation'
+import { ADDABLE_PROVIDER_KINDS, PROVIDER_KIND_META } from '../../lib/providerPresentation'
 
 import { Field } from './shared'
 import { inputClasses } from './styles'
 
 import type { ProviderConnectionKind } from '../../types/provider-connections'
-
 
 /** Adds an organization API key, served to runs through the proxy. */
 export function AddProviderDialog({
@@ -23,7 +22,7 @@ export function AddProviderDialog({
   onClose: () => void
   onSaved: () => void
 }) {
-  const [provider, setProvider] = useState<ProviderConnectionKind>(PROVIDER_KIND_LIST[0])
+  const [provider, setProvider] = useState<ProviderConnectionKind>(ADDABLE_PROVIDER_KINDS[0])
   const [label, setLabel] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
@@ -86,7 +85,7 @@ export function AddProviderDialog({
             onChange={(e) => setProvider(e.target.value as ProviderConnectionKind)}
             className={inputClasses}
           >
-            {PROVIDER_KIND_LIST.map((kind) => (
+            {ADDABLE_PROVIDER_KINDS.map((kind) => (
               <option key={kind} value={kind}>
                 {PROVIDER_KIND_META[kind].label}
               </option>

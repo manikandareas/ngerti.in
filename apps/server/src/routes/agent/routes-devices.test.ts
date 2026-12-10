@@ -703,6 +703,38 @@ describe('agent device routes', () => {
     expect(calls).toEqual([])
   })
 
+  test('two requests at once still make one cloud computer', async () => {
+    const calls: string[] = []
+    const base = fakeBox(calls)
+    let release = () => {}
+    const box: BoxDeps = {
+      ...base,
+      selfServe: () => true,
+      create: async (...args) => {
+        await new Promise<void>((resolve) => (release = resolve))
+
+        return base.create(...args)
+      },
+    }
+    const app = buildApp(box)
+    const create = () =>
+      app.request('/agent/devices/boxes?teamId=team-1', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      })
+
+    role = 'EDITOR'
+    const first = create()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const second = await create()
+
+    release()
+    expect(second.status).toBe(409)
+    expect((await first).status).toBe(201)
+    expect(calls).toHaveLength(1)
+  })
+
   test('with cloud computers on this host a member makes their own, once per team', async () => {
     const calls: string[] = []
     const base = fakeBox(calls)

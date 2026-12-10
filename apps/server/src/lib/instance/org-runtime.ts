@@ -7,7 +7,10 @@ import {
   removeTeamRuntime,
   runtimes,
 } from '@/lib/claude-code-preview/runtime-registry'
-import { rotateRuntimeKeys } from '@/lib/claude-code-preview/runtime-registry-credentials'
+import {
+  invalidateRuntimeSecretCache,
+  rotateRuntimeKeys,
+} from '@/lib/claude-code-preview/runtime-registry-credentials'
 import { logError, logEvent } from '@/lib/observability'
 
 import { isSingleOrg, primaryTeam } from './policy'
@@ -39,18 +42,26 @@ export async function bindOrgRuntime(): Promise<boolean> {
 
   await runtimes().deleteOne({ _id: `org-runtime:${teamId}`, teamId })
   const acpUrl = orgRuntimeAcpUrl(url)
-  const existing = await runtimes().findOne({ _id: id, teamId }, { projection: { provider: 1 } })
+  const existing = await runtimes().findOne(
+    { _id: id, teamId },
+    { projection: { provider: 1, url: 1 } },
+  )
 
   if (existing) {
-    // Picks up an operator key rotation in `.env`, and the agent of a new image (Codex → Pi).
+    // Picks up an operator key rotation in `.env`, the agent of a new image (Codex → Pi),
+    // and a runtime moved to another host (NGERTIIN_ORG_RUNTIME_URL).
     await rotateRuntimeKeys(teamId, id, { authKey })
     const provider = await probeExternalRuntimeProvider(acpUrl, authKey)
 
     // An upgrade restarts the runtime with the backend: ask again until it answers.
     if (!provider) return false
-    if (provider !== existing.provider) {
-      await runtimes().updateOne({ _id: id, teamId }, { $set: { provider, updatedAt: new Date() } })
-      logEvent('info', 'instance.org_runtime.provider_changed', { teamId, provider })
+    if (provider !== existing.provider || acpUrl !== existing.url) {
+      await runtimes().updateOne(
+        { _id: id, teamId },
+        { $set: { provider, url: acpUrl, updatedAt: new Date() } },
+      )
+      invalidateRuntimeSecretCache(teamId, id)
+      logEvent('info', 'instance.org_runtime.updated', { teamId, provider, url: acpUrl })
     }
 
     return true

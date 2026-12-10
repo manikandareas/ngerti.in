@@ -48,11 +48,7 @@ export function canUseProviderConnection(
 
   if (!access) return false
 
-  return (
-    access.everyone ||
-    access.managerIds.includes(actorId) ||
-    access.userIds.includes(actorId)
-  )
+  return access.everyone || access.managerIds.includes(actorId) || access.userIds.includes(actorId)
 }
 
 function assertProviderGrant(
@@ -115,6 +111,14 @@ export async function requireProviderAccess(
   return { connection, canManage: manageable }
 }
 
+/** A member lost a key they were using: their grant, or their membership of its team. */
+export const providerAccessRevoked = (): AppError =>
+  new AppError(
+    403,
+    'provider_access_revoked',
+    'Your access to this provider connection was removed',
+  )
+
 /**
  * `use` access to the connection a conversation or Routine is already bound to. Its member
  * has seen that connection, so a removed grant reads as revoked instead of missing.
@@ -129,11 +133,7 @@ export async function requireBoundProviderAccess(
     return await requireProviderAccess(actorId, teamId, connectionId, 'use', deps)
   } catch (error) {
     if (error instanceof AppError && error.code === 'provider_not_found')
-      throw new AppError(
-        403,
-        'provider_access_revoked',
-        'Your access to this provider connection was removed',
-      )
+      throw providerAccessRevoked()
     throw error
   }
 }

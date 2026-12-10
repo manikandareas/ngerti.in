@@ -7,6 +7,7 @@ import { keepFirstSessionPick } from '@/lib/agent/db/conversations-runtime'
 import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
 import {
   prepareProviderTurnDispatch,
+  providerAccessRevoked,
   requireBoundProviderAccess,
 } from '@/lib/agent/providers'
 import { startTraceSpan } from '@/lib/agent/tracing'
@@ -123,9 +124,10 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
     (existingConversation ? await boundProviderConnectionId(existingConversation) : undefined)
   const effectiveRuntimeId = params.runtimeId
 
-  if (effectiveProviderConnectionId && teamId) {
+  if (effectiveProviderConnectionId) {
     // Recheck provider access before runtime resolution so a revoked connection
-    // never wakes a runtime or falls back silently.
+    // never wakes a runtime or falls back silently; without a verified team, never run.
+    if (!teamId) throw providerAccessRevoked()
     await requireBoundProviderAccess(userId, teamId, effectiveProviderConnectionId)
   }
   const chatRuntime = await resolveConversationChatRuntime(teamId, existingConversation, {
@@ -207,9 +209,9 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
         connectionId: effectiveProviderConnectionId,
         runId: streamId,
         // A runtime on another host gets the public backend, as for MCP and skills.
-          backendBaseUrl:
-            previewMcpBaseUrl(chatRuntime.endpoint.external, chatRuntime.endpoint.backendUrl) ??
-            config.auth.publicBaseUrl,
+        backendBaseUrl:
+          previewMcpBaseUrl(chatRuntime.endpoint.external, chatRuntime.endpoint.backendUrl) ??
+          config.auth.publicBaseUrl,
         harness: chatRuntime.endpoint.provider ?? 'claude-code',
       })
     }

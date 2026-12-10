@@ -46,8 +46,13 @@ export function nextBoxLabel(labels: string[]): string {
   return `Computer ${String(Math.max(0, ...taken) + 1)}`
 }
 
+// shortcut: per process, as the backend runs one replica; move to a Redis lock with Deferred 7.
+const cloudComputersBeingCreated = new Set<string>()
+
 const ownCloudComputer = (device: AgentDevice, userId: string, teamId: string | undefined) =>
-  device.box?.provider === 'docker' && device.box.teamId === teamId && device.box.createdBy === userId
+  device.box?.provider === 'docker' &&
+  device.box.teamId === teamId &&
+  device.box.createdBy === userId
 
 export function createAgentDeviceBoxRoutes(deps: AgentDeviceRouteDependencies) {
   const routes = new Hono<{ Variables: AuthVariables }>()
@@ -60,7 +65,11 @@ export function createAgentDeviceBoxRoutes(deps: AgentDeviceRouteDependencies) {
   }
   const requireBoxes = () => {
     if (!deps.box)
-      throw new AppError(503, 'box_unavailable', 'Computers from Ngertiin are off on this deployment')
+      throw new AppError(
+        503,
+        'box_unavailable',
+        'Computers from Ngertiin are off on this deployment',
+      )
 
     return deps.box
   }
@@ -139,25 +148,38 @@ export function createAgentDeviceBoxRoutes(deps: AgentDeviceRouteDependencies) {
         'forbidden',
         'Only team administrators can create a computer from Ngertiin',
       )
+    const exists = () =>
+      new AppError(409, 'cloud_computer_exists', 'You already have a cloud computer in this team')
+    // A second request while the first still creates (double click, retry) would pass the check.
+    const creating = `${teamId}:${c.get('userId')}`
+
+    if (selfServe && cloudComputersBeingCreated.has(creating)) throw exists()
     if (
       selfServe &&
-      (await deps.listDevices(c.get('userId'))).some((d) => ownCloudComputer(d, c.get('userId'), teamId))
+      (await deps.listDevices(c.get('userId'))).some((d) =>
+        ownCloudComputer(d, c.get('userId'), teamId),
+      )
     )
-      throw new AppError(409, 'cloud_computer_exists', 'You already have a cloud computer in this team')
-    // Stored with the Box itself, so a Box is never made without the access asked for.
-    const shared = requested && memberAccess(await deps.teamMembers(teamId), requested)
-    const device = await box.create(
-      c.get('userId'),
-      teamId,
-      // One per member, named as the web names it.
-      label ??
-        (selfServe
-          ? 'Cloud computer'
-          : nextBoxLabel((await deps.listDevices(c.get('userId'))).map((d) => d.label))),
-      { vcpus, shared, accountId: c.req.valid('json').instaboxAccountId },
-    )
+      throw exists()
+    if (selfServe) cloudComputersBeingCreated.add(creating)
+    try {
+      // Stored with the Box itself, so a Box is never made without the access asked for.
+      const shared = requested && memberAccess(await deps.teamMembers(teamId), requested)
+      const device = await box.create(
+        c.get('userId'),
+        teamId,
+        // One per member, named as the web names it.
+        label ??
+          (selfServe
+            ? 'Cloud computer'
+            : nextBoxLabel((await deps.listDevices(c.get('userId'))).map((d) => d.label))),
+        { vcpus, shared, accountId: c.req.valid('json').instaboxAccountId },
+      )
 
-    return c.json(await viewOrGone(device), 201)
+      return c.json(await viewOrGone(device), 201)
+    } finally {
+      if (selfServe) cloudComputersBeingCreated.delete(creating)
+    }
   })
 
   // Desktop 0.130 and older ask here for an instabox link to a Box's desktop, which instabox

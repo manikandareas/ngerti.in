@@ -32,6 +32,9 @@ export function SidebarHistoryButtons({
 }) {
   const [fullOpen, setFullOpen] = useState(false)
 
+  // Browsers already have their own Back/Forward; only the desktop shell needs these.
+  if (typeof window === 'undefined' || !('ngertiinDesktop' in window)) return null
+
   return (
     <div className="titlebar-no-drag flex items-center gap-0.5">
       <HistoryButton

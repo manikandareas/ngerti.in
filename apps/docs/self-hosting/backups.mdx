@@ -29,6 +29,12 @@ Set `BACKUP_PASSPHRASE_FILE` (a mode-`600` file) to encrypt archives with AES-25
 
 ## Schedule it
 
+Create the backup directory once, because cron opens the log file before `backup.sh` runs:
+
+```bash
+sudo mkdir -p /var/backups/ngertiin
+```
+
 ```bash
 # Daily at 03:00 UTC
 0 3 * * * cd /path/to/deploy/production && ./backup.sh >> /var/backups/ngertiin/cron.log 2>&1
@@ -60,10 +66,36 @@ Use `--env-file <path>` to verify against another `.env`.
 
 ## Restore for real
 
-1. Stop the stack: `docker compose down`.
+Follow the same order as `restore-verify.sh`:
+
+1. Stop the stack: `docker compose down`. Do not pass `-v`; the restore writes into the existing volumes.
 2. Put the matching `.env` from your vault in place.
-3. Restore `mongo.archive.gz` into MongoDB and `rustfs-data.tar.gz` into the RustFS volume, the same way `restore-verify.sh` does.
-4. `docker compose up -d --wait`, then `./healthcheck.sh`.
+3. If the backup is encrypted (`*.enc`), decrypt both archives with the passphrase file:
+
+   ```bash
+   for f in mongo.archive.gz rustfs-data.tar.gz; do
+     openssl enc -d -aes-256-cbc -pbkdf2 -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$SNAP/$f.enc" -out "$SNAP/$f"
+   done
+   ```
+
+4. Start only the databases: `docker compose up -d --wait mongo redis`.
+5. Restore MongoDB into the running `mongo` service:
+
+   ```bash
+   docker compose exec -T mongo sh -ec 'exec mongorestore --username="$MONGO_INITDB_ROOT_USERNAME" --password="$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase=admin --nsInclude="ngertiin.*" --drop --archive --gzip' < "$SNAP/mongo.archive.gz"
+   ```
+
+6. Restore RustFS into its volume while RustFS is stopped:
+
+   ```bash
+   docker compose create rustfs
+   vol=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$(docker compose ps -aq rustfs)")
+   docker run --rm -i -v "$vol:/data" alpine:3.21 sh -ec 'rm -rf /data/* /data/.[!.]* /data/..?* 2>/dev/null || true; tar -xzf - -C /data' < "$SNAP/rustfs-data.tar.gz"
+   ```
+
+7. `docker compose up -d --wait`, then `./healthcheck.sh`.
+
+`$SNAP` is the snapshot directory, for example `/var/backups/ngertiin/latest`. Use your `MONGODB_DB` instead of `ngertiin` if you changed it.
 
 ## Next steps
 

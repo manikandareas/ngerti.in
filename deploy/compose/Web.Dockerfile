@@ -13,7 +13,7 @@ COPY apps/web/shared ./shared
 COPY packages/design-tokens /source/packages/design-tokens
 COPY packages/pixel-avatar /source/packages/pixel-avatar
 
-RUN bun x vite build --config vite.workspace.config.ts
+RUN bun x --no-install vite build --config vite.workspace.config.ts
 
 FROM caddy:2.10.2-alpine
 COPY deploy/compose/Caddyfile /etc/caddy/Caddyfile

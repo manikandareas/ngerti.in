@@ -101,7 +101,9 @@ export async function developProduct(root: string, webOnly: boolean, env = proce
     ]);
     const web = spawn(
       [
-        "bunx",
+        process.execPath,
+        "x",
+        "--no-install",
         "vite",
         "--config",
         "vite.workspace.config.ts",

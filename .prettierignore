@@ -3,7 +3,6 @@
 # Dependencies and build output
 **/node_modules
 **/dist
-**/dist-electron
 **/release
 **/.next
 **/out
@@ -33,8 +32,6 @@ apps/server/fixtures/**
 
 # Lockfiles
 **/*.lock
-pnpm-lock.yaml
-**/pnpm-lock.yaml
 
 # Helm templates are Go templates, not YAML Prettier can parse.
 deploy/helm/*/templates/**

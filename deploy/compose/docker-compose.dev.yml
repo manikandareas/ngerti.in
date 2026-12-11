@@ -1,5 +1,6 @@
-# `bun run dev` layers this on docker-compose.yml and starts only mongo, rustfs
-# and runtime; the backend runs on the host with hot reload.
+# Layer this on docker-compose.yml to publish MongoDB for `bun run dev`, e.g.
+# `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mongo`;
+# the backend runs on the host with hot reload.
 name: ngertiin-dev
 
 services:

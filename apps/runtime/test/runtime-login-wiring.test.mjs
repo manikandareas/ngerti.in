@@ -23,7 +23,8 @@ test('the image hands OpenAB the sign-in command and the credential path', () =>
 test('the selected Codex release installs and reports its own credential file', () => {
   assert.ok(build.includes(`RUNTIME_LOGIN_COMMAND=${LOGIN_COMMAND}`))
   assert.ok(build.includes(`RUNTIME_AUTH_FILE=${AUTH_FILE}`))
-  assert.ok(build.includes('RUNTIME_PROVIDER=codex'))
+  assert.ok(build.includes('provider=${2:-codex}'), 'Codex is the default variant')
+  assert.ok(build.includes('RUNTIME_PROVIDER="$provider"'))
 })
 
 test('the image bakes the ACP environment a provisioned pod has always had', () => {

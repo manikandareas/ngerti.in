@@ -14,8 +14,18 @@ const configs = new Map(
 test('every published variant boots without a mounted config', () => {
   assert.match(
     dockerfile,
-    /install -m 644 "\/tmp\/ngertiin-config\/openab-config\.\$\{RUNTIME_PROVIDER\}\.toml" \\\n\s+\/etc\/openab\/config\.toml/,
+    /config="\/tmp\/ngertiin-config\/openab-config\.\$\{RUNTIME_PROVIDER\}\.toml"/,
+    'the default is the selected variant\'s config',
+  )
+  assert.match(
+    dockerfile,
+    /install -m 644 "\$config" \/etc\/openab\/config\.toml/,
     'the image must install a default at the path openab is told to read',
+  )
+  // A cloud computer starts as the Codex runtime it is built on.
+  assert.match(
+    dockerfile,
+    /if \[ "\$\{RUNTIME_PROVIDER\}" = cloud-computer \]; then config=\/tmp\/ngertiin-config\/openab-config\.codex\.toml; fi/,
   )
   for (const variant of VARIANTS) {
     assert.match(dockerfile, new RegExp(`openab-config\\.${variant}\\.toml`))

@@ -55,7 +55,9 @@ test('no locale shows a bare "Agent" except for AWS', () => {
   assert.deepEqual(bare, [])
 })
 
-// Every machine is a computer; there is no "cloud computer" (or cloud machine) beside it.
+// Every machine is a computer; there is no "cloud computer" (or cloud machine) beside it,
+// except "Cloud computer", the product name of the computer an organization's server runs.
+const CLOUD_COMPUTER_NAME = 'Cloud computer'
 const CLOUD_COMPUTER = [
   /cloud[ -]?(?:computer|machine)/iu,
   /(?:computer|machine)s? in the cloud/iu,
@@ -66,7 +68,8 @@ const CLOUD_COMPUTER = [
   /komputer cloud|(?:mesin|komputer) (?:Linux )?di cloud/iu,
   /คอมพิวเตอร์คลาวด์|บนคลาวด์ที่มี/u,
 ]
-const saysCloudComputer = (text: string) => CLOUD_COMPUTER.some((pattern) => pattern.test(text))
+const saysCloudComputer = (text: string) =>
+  text !== CLOUD_COMPUTER_NAME && CLOUD_COMPUTER.some((pattern) => pattern.test(text))
 
 test('no text or translation calls a computer a cloud computer', () => {
   const found = [
@@ -77,7 +80,10 @@ test('no text or translation calls a computer a cloud computer', () => {
     ),
     ...Object.entries(MESSAGES).flatMap(([code, messages]) =>
       Object.entries(messages)
-        .filter(([key, value]) => saysCloudComputer(key) || saysCloudComputer(value))
+        .filter(
+          ([key, value]) =>
+            key !== CLOUD_COMPUTER_NAME && (saysCloudComputer(key) || saysCloudComputer(value)),
+        )
         .map(([key]) => `${code}: ${key}`),
     ),
   ]

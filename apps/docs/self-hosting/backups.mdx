@@ -1,0 +1,70 @@
+---
+title: Backups & restore
+description: Schedule backups, store keys separately, and rehearse a restore without touching live traffic.
+icon: archive
+---
+
+All scripts live in `deploy/production/`. Behind Traefik, set `USE_TRAEFIK_OVERLAY=1`.
+
+## What a backup holds
+
+`./backup.sh` writes a timestamped folder in `BACKUP_DIR` (default `/var/backups/ngertiin`):
+
+| File | Contents |
+| --- | --- |
+| `mongo.archive.gz` | The `ngertiin` application database (without `admin.system.users` hashes) |
+| `rustfs-data.tar.gz` | RustFS `/data`: attachments, skills, sealed audit journal |
+| `SHA256SUMS`, `manifest.json` | Checksums and metadata |
+
+Set `BACKUP_PASSPHRASE_FILE` (a mode-`600` file) to encrypt archives with AES-256-CBC/PBKDF2.
+
+<Warning>
+  Backups **exclude `.env`** on purpose. Store `.env` separately in an encrypted vault, especially `NGERTIIN_JWT_SECRET`, `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, `DATABASE_CREDENTIAL_ENCRYPTION_KEY`, `NGERTIIN_INTERNAL_TOKEN_PRIVATE_KEY_BASE64`, `JOURNAL_HMAC_KEY` and the datastore passwords. Without them, encrypted credentials cannot be read after a restore.
+</Warning>
+
+## What is not backed up
+
+- Files, repositories and sign-ins on members' own Macs and Linux machines.
+- Containers of computers from Ngertiin and the org runtime's workspace. Treat them as rebuildable.
+
+## Schedule it
+
+```bash
+# Daily at 03:00 UTC
+0 3 * * * cd /path/to/deploy/production && ./backup.sh >> /var/backups/ngertiin/cron.log 2>&1
+```
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `BACKUP_DIR` | `/var/backups/ngertiin` | Where backups go |
+| `BACKUP_RETENTION_DAYS` | `14` | Older backups are pruned |
+| `BACKUP_MAX_AGE_HOURS` | `26` | `healthcheck.sh --require-backup` fails beyond this |
+
+Copy backups off the host as well; a backup on the same disk does not survive losing the disk.
+
+## Rehearse a restore
+
+```bash
+./restore-verify.sh
+```
+
+It verifies `SHA256SUMS`, starts an isolated Compose project (`ngertiin-restore-verify`) on `127.0.0.1:18089`, restores MongoDB and RustFS, checks `/health/ready`, `/health/redis` and collection counts, then removes its temporary volumes. Live traffic is never touched.
+
+Pass `--keep` to inspect the restored data on `http://127.0.0.1:18089`, then tear it down:
+
+```bash
+docker compose -p ngertiin-restore-verify down -v
+```
+
+Use `--env-file <path>` to verify against another `.env`.
+
+## Restore for real
+
+1. Stop the stack: `docker compose down`.
+2. Put the matching `.env` from your vault in place.
+3. Restore `mongo.archive.gz` into MongoDB and `rustfs-data.tar.gz` into the RustFS volume, the same way `restore-verify.sh` does.
+4. `docker compose up -d --wait`, then `./healthcheck.sh`.
+
+## Next steps
+
+- **[Upgrades & rollback](/self-hosting/upgrades)**

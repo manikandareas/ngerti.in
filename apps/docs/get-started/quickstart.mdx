@@ -1,0 +1,125 @@
+---
+title: Quickstart
+description: Sign in to your organization, run your first Task, and know what to add next.
+icon: zap
+---
+
+This guide takes you from an invitation email to a finished Task. It assumes your administrator already runs a Ngertiin server. If you are the administrator, start with [Self-hosting](/self-hosting/overview) and come back here.
+
+**Who this is for:** members of an organization that self-hosts Ngertiin in `single_org` mode, the recommended setup.
+
+## The fastest path
+
+| Goal | Do this first | Then |
+| --- | --- | --- |
+| Chat with a Bot right away | Sign in and start a Task (steps 1–4) | [Bots](/using/bots) |
+| Let Bots use your own Claude or ChatGPT subscription | Finish this guide | [Computers overview](/computers/overview) |
+| Work on a Git repository | Finish this guide | [Projects](/using/projects) |
+| Automate a recurring check | Finish this guide | [Routine](/using/routine) |
+
+## 1. Get access
+
+Your organization decides who can join. You can sign up when **either** is true:
+
+- An administrator invited your email address. You get an invitation email.
+- Your email domain is on the organization's **Allowed email domains** list.
+
+Anyone else is refused with `signup_not_allowed` ("Ask an administrator of this organization to invite you").
+
+## 2. Sign in
+
+<Steps>
+  <Step title="Open your organization's address">
+    Open the HTTPS address your administrator gave you, for example `https://app.example.com`. Ngertiin Desktop asks for this address as the **Server URL** the first time it starts.
+  </Step>
+  <Step title="Choose a sign-in method">
+    - **Email code:** enter your email, then the 6-digit code from your inbox. A code works once and expires after 10 minutes. You can request a new one after 60 seconds.
+    - **Google, Apple or SSO:** shown only when your administrator configured them. Use the same method you signed up with.
+  </Step>
+  <Step title="Pass two-factor, if you set it up">
+    If you turned on two-factor authentication, confirm with your passkey or authenticator code.
+  </Step>
+</Steps>
+
+## 3. Accept your invitation
+
+If you were invited, open **Invitations** after signing in and accept it. If you joined through an allowed domain, you land in the organization directly.
+
+<Note>
+  In `single_org` mode a server hosts exactly one organization. Members cannot create other organizations. Trying to create one returns `team_creation_disabled`.
+</Note>
+
+## 4. Run your first Task
+
+<Steps>
+  <Step title="Start a Task">
+    Click **New task**. A Task is one piece of work with its own conversation.
+  </Step>
+  <Step title="Check where it runs">
+    The Task runs on your organization's default runtime. In a typical setup that is the **org runtime** using an API key your administrator shared with you. You can pick another runtime, such as your own computer, from the runtime picker.
+  </Step>
+  <Step title="Send a prompt">
+    Try something small that proves the whole path works:
+
+    ```text
+    Summarize what you can do in this workspace, then list the tools you have available.
+    ```
+  </Step>
+  <Step title="Watch, approve, or stop">
+    The reply streams in. If the Bot needs a decision, it asks in the chat and in your [Inbox](/using/inbox). Click **Stop** to end the reply in progress.
+  </Step>
+</Steps>
+
+### What success looks like
+
+- The reply streams and ends without an error card.
+- The Task appears in the sidebar and is still there after you reload the page.
+- Reopening the Task later shows the full transcript.
+
+## 5. Add the next layer
+
+<Columns cols={2}>
+  <Card title="Meet the Bots" icon="bot" href="/using/bots">
+    Give a Bot a role and standing instructions, and add it to group chats.
+  </Card>
+  <Card title="Bring your own computer" icon="laptop" href="/computers/overview">
+    Run Tasks on your Mac or Linux machine with your own subscriptions.
+  </Card>
+  <Card title="Work on code" icon="folder-git-2" href="/using/projects">
+    Attach a repository and review diffs before you merge.
+  </Card>
+  <Card title="Connect your apps" icon="plug" href="/connectors/apps">
+    Let Bots read and act in GitHub, Linear, Google Calendar and more.
+  </Card>
+</Columns>
+
+## Common failure modes
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `signup_not_allowed` when signing up | Not invited and your domain is not allowed | Ask an administrator to invite your exact email address |
+| No code arrives | Spam folder, or email is not configured on the server | Check spam. If the error says `email_not_configured`, tell your administrator |
+| `otp_cooldown` | Too many codes requested | Wait 60 seconds. A single address can request at most 10 codes a day |
+| "Incorrect or expired code" (`otp_invalid`) | Typo, used code, or older than 10 minutes | Request a new code |
+| No runtime to pick, or "Connect a runtime in Settings → Computers" | No provider shared with you and no computer connected | Ask an administrator for access to an org API key, or [connect your own computer](/computers/overview) |
+| Reply ends with `runtime_login_required` | The selected runtime is not signed in to its provider | Sign it in, see [Runtimes](/computers/runtimes) |
+| Reply ends with `runtime_offline` | The computer running the Task is offline | Wake or restart it, or move the Task to another runtime |
+
+For more, see [FAQ & troubleshooting](/reference/faq).
+
+## Quick reference
+
+| Action | Where |
+| --- | --- |
+| Start a Task | **New task** in the sidebar |
+| Answer approvals and questions | **Inbox** |
+| Connect a computer | **Settings → Computers** |
+| Change your profile, sign-in methods, two-factor | **Settings → Profile**, **Security & access** |
+| Personal standing instructions | **Settings → Personal instructions** |
+| Everything from a terminal | [`ngertiin` CLI](/reference/cli) |
+
+## Next steps
+
+- **[Concepts](/get-started/concepts)**: the vocabulary used in the rest of these docs.
+- **[Learning path](/get-started/learning-path)**: what to read next for your goal.
+- **[Install Desktop & CLI](/get-started/install)**: run Ngertiin outside the browser.

@@ -1,0 +1,32 @@
+---
+title: Contributing
+description: How to propose a change, sign off your commits, and report bugs safely.
+icon: git-pull-request
+---
+
+Ngertiin is licensed under Apache-2.0. Contributions are accepted under the [Developer Certificate of Origin](https://github.com/manikandareas/ngerti.in/blob/main/DCO).
+
+## Workflow
+
+1. Open or find an issue that describes the problem or the decision.
+2. Branch from `main`. Keep the change focused on one concern.
+3. Verify the behavior you changed directly: for UI, use it in the running app against the real API; for backend work, make the focused API request.
+4. Add a focused test when it settles a real uncertainty.
+5. Commit with a sign-off (`git commit -s`) and open a pull request that says what changed and how you verified it.
+
+## Conventions
+
+- Engine and backend code and technical text are written in English. User content keeps its original language.
+- Prefer existing helpers, components and patterns over new abstractions.
+- Update documentation when a public contract or a lasting product decision changes.
+- Preserve provenance and license notices when adopting external source.
+
+## Reporting bugs
+
+- Use [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues).
+- Reproduce with disposable accounts and test data.
+- Strip `Authorization` headers, session cookies (`nus_…`), `.env` contents and private transcripts before posting.
+
+## Next steps
+
+- **[Release notes](/changelog)**

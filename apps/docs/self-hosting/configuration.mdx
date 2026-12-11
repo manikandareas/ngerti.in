@@ -1,0 +1,78 @@
+---
+title: Configuration
+description: How `.env` is organized, which values you own, instance modes, Compose profiles, and switching an existing install.
+icon: sliders-horizontal
+---
+
+All configuration lives in `deploy/production/.env`. Every variable is listed in [Environment variables](/reference/environment-variables); this page explains the decisions.
+
+## Who owns which value
+
+| Group | Examples | Rule |
+| --- | --- | --- |
+| **Generated once** by `init-env.sh` | `MONGO_PASSWORD`, `REDIS_PASSWORD`, `S3_SECRET_KEY`, `NGERTIIN_JWT_SECRET`, `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, `DATABASE_CREDENTIAL_ENCRYPTION_KEY`, `NGERTIIN_INTERNAL_TOKEN_PRIVATE_KEY_BASE64`, `JOURNAL_HMAC_KEY`, `NGERTIIN_ORG_RUNTIME_AUTH_KEY` | Keep stable. Back up in an encrypted vault. Never commit |
+| **Operator values** | `NGERTIIN_APP_HOST`, `NGERTIIN_FILES_HOST`, `ACME_EMAIL`, `RESEND_API_KEY`, `NGERTIIN_EMAIL_FROM`, `NGERTIIN_COMPOSIO_API_KEY` | Yours to set and change |
+| **Release pins** | `NGERTIIN_BACKEND_IMAGE`, `NGERTIIN_WEB_IMAGE`, `NGERTIIN_RUNTIME_IMAGE`, `NGERTIIN_CLOUD_COMPUTER_IMAGE` | Immutable `@sha256:` digests. Update together on upgrade |
+| **Tuning** | `ORG_RUNTIME_*`, `NGERTIIN_USER_SANDBOX_*`, `BACKUP_*` | Safe to change, then `docker compose up -d` |
+
+<Warning>
+  Rotating `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY` or `DATABASE_CREDENTIAL_ENCRYPTION_KEY` makes stored credentials unreadable. Members and administrators must reconnect them. Losing the keys has the same effect after a restore.
+</Warning>
+
+## Instance mode
+
+`NGERTIIN_INSTANCE_MODE` is `single_org` or `multi_tenant` (the backend's own default when unset is `multi_tenant`; `init-env.sh` defaults to `single_org`).
+
+In `single_org`:
+
+- The first verified user creates the organization; setup then locks (`team_creation_disabled` for everyone else).
+- New accounts need an invitation to the organization, or an email on an allowed domain (`signup_not_allowed` otherwise).
+- Administrators can turn off personal computers for members.
+
+<Note>
+  The setup lock is permanent. If you delete the only organization, setup does not reopen by itself: drop the `instance_setup` collection in MongoDB to allow a new first-run.
+</Note>
+
+## Compose profiles
+
+| Profile | Starts | Needed for |
+| --- | --- | --- |
+| `org-runtime` | The shared org runtime | Chatting on org API keys, Routine and Goals without members' computers |
+| `cloud-computers` | The scoped Docker socket proxy | Computers from Ngertiin |
+
+`init-env.sh` sets `COMPOSE_PROFILES=org-runtime,cloud-computers` for `single_org`. Leave it empty in `multi_tenant`. The old profile name `user-sandboxes` still selects `cloud-computers`.
+
+## Switch an existing install to single_org
+
+1. Set `NGERTIIN_INSTANCE_MODE=single_org` and `COMPOSE_PROFILES=org-runtime,cloud-computers`.
+2. Copy the `NGERTIIN_ORG_RUNTIME_*`, `NGERTIIN_USER_SANDBOX_*` and `NGERTIIN_DOCKER_PROXY_URL` values `init-env.sh` writes (see `.env.example`).
+3. If the database already holds several organizations, set `NGERTIIN_PRIMARY_TEAM_ID` to the one that receives the runtimes. The others stay readable.
+4. `./preflight.sh`, then `docker compose up -d`.
+
+The retired `single-owner-runtime` profile is replaced by `org-runtime`. Drop `--profile single-owner-runtime` and run `docker compose up -d --remove-orphans`; its volumes stay until you delete them. Per-user sandboxes from older releases are removed on backend start, and their volumes follow after `NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS` (default 7).
+
+## Sign-in providers
+
+Email codes need `RESEND_API_KEY` and `NGERTIIN_EMAIL_FROM`. Optional providers appear only when fully configured:
+
+| Provider | Variables |
+| --- | --- |
+| Google | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` |
+| Apple | `APPLE_OAUTH_CLIENT_ID`, `APPLE_OAUTH_TEAM_ID`, `APPLE_OAUTH_KEY_ID`, `APPLE_OAUTH_PRIVATE_KEY` |
+| Any OpenID Connect (for example Logto) | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, optional `OIDC_DISPLAY_NAME` (default `SSO`) |
+
+A half-configured pair stops the backend at start in production.
+
+## Other common settings
+
+| Variable | Effect |
+| --- | --- |
+| `NGERTIIN_DESKTOP_DOWNLOAD_URL` | Offer a desktop download link in the app |
+| `NGERTIIN_CLI_VERSION` | The CLI release your server serves at `/cli/install` and `/cli/latest` |
+| `AGENT_AUTO_ARCHIVE_IDLE_DAYS` | Days before idle Tasks archive (default 7, `0` turns it off) |
+| `RUSTFS_CORS_ALLOWED_ORIGINS` | Origins allowed to upload directly. Keep `*` for desktop clients on loopback origins |
+
+## Next steps
+
+- **[Computers from Ngertiin](/self-hosting/ngertiin-computers)**
+- **[Environment variables](/reference/environment-variables)**

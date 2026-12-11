@@ -1,31 +1,39 @@
 ---
-title: Data, Privacy & Responsibilities
-description: Where Ngertiin stores sessions, credentials, files, history, logs, and telemetry, and how users revoke or remove data.
+title: Data & privacy
+description: Where a self-hosted Ngertiin stores each kind of data, how it is protected, and how it is removed.
+icon: lock
 ---
 
-This page documents the actual data footprint of the single-host Ngertiin production profile (`deploy/production/`).
+This is the data map of the single-host production profile (`deploy/production/`). Members get the short version in [Audit log & privacy](/account/audit-and-privacy).
 
-## Storage and custody map
+## Storage map
 
-| Data category | Stored where | Protection | Revocation / removal |
+| Data | Stored in | Protection | Removal |
 | --- | --- | --- | --- |
-| Accounts, teams, invitations, memberships | Control-plane MongoDB (`ngertiin`) | Authenticated replica set on internal-only network (`data`) | Account deletion (`POST /auth/account-deletion`), member removal (`DELETE /teams/:teamId/members/:memberId`) |
-| Sign-in sessions | Control-plane MongoDB (`user_sessions`) + HttpOnly cookie / local keychain | Revocable session tokens (`nus_...`) | Sign out current (`DELETE /auth/sessions/current`) or other devices (`DELETE /auth/sessions`) |
-| Conversations, Goals, Routine, triggers | Control-plane MongoDB | Team & owner scope checks on every request | Archive/delete conversations; pause/delete routines & goals |
-| Runtime & connector credentials | Control-plane MongoDB | AES-256-GCM at rest (`OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, `DATABASE_CREDENTIAL_ENCRYPTION_KEY`) | Removing the runtime or connector binding immediately revokes stored access |
-| File transfers & attachments | Control-plane RustFS S3 (`ngertiin-file-transfers`, 24h TTL) | Short-lived SigV4 presigned URLs (15m) over HTTPS | Automatic expiry + object deletion; never exposed without team check |
-| Audit journal & skill overlays | Control-plane RustFS (`ngertiin-journal`, `ngertiin-skills`) + MongoDB | HMAC redaction fingerprints (`JOURNAL_HMAC_KEY`) | Operator retention (`JOURNAL_RETENTION_DAYS`, default 400 days) |
-| Local files, Git repos, provider auth (Codex/Claude/etc.) | **User-owned Mac** | Local macOS user account & permissions; never centrally backed up | Stop/uninstall Ngertiin or remove Computer (`DELETE /agent/devices/:deviceId`); sign out of provider CLI locally |
-| Container operational logs | Host Docker `json-file` (20 MiB × 5 per service) | Automatic secret redaction (`observability-sanitize.ts`); no OTP codes or private chat bodies logged | Bounded rotation; inspected for operational health only |
-| Opt-in health telemetry | **Disabled by default** | Sends nothing while `NGERTIIN_TELEMETRY_URL` / `NGERTIIN_TELEMETRY_KEY` are unset | Unset or revoke key to disable immediately |
+| Accounts, organizations, invitations, memberships | MongoDB `ngertiin` | Authenticated replica set on the internal `data` network | Account deletion (`POST /auth/account-deletion`), member removal (`DELETE /teams/:teamId/members/:memberId`) |
+| Sign-in sessions | MongoDB `user_sessions`, plus an HttpOnly cookie or the client keychain | Revocable session tokens (`nus_…`) | Sign out (`DELETE /auth/sessions/current`), sign out other devices (`DELETE /auth/sessions`) |
+| Conversations, Goals, Routine, triggers | MongoDB (`agent_conversations`, `agent_messages`, `agent_workspace_goals`, `agent_triggers`) | Team and owner scope checks on every request | Delete conversations; stop or delete Goals and triggers |
+| API keys, runtime and connector credentials | MongoDB | AES-256-GCM at rest (`OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, `DATABASE_CREDENTIAL_ENCRYPTION_KEY`) | Removing the provider, runtime or connector revokes it immediately |
+| Attachments in transit | RustFS bucket `ngertiin-file-transfers`, 24 h lifetime | Presigned SigV4 URLs valid 15 minutes, over HTTPS | Automatic expiry and deletion |
+| Audit journal, skills | RustFS (`ngertiin-journal`, `ngertiin-skills`) and MongoDB | Secrets redacted and fingerprinted (`JOURNAL_HMAC_KEY`) | Operator retention, `JOURNAL_RETENTION_DAYS` (default 400) |
+| Computers from Ngertiin | One Docker volume per member's computer | Separate container per member, scoped Docker proxy | Deleting the computer deletes its volume |
+| Org runtime workspace | `org-runtime-workspaces` volume | Shared by the organization's work; not private between members | Operator removes the volume |
+| Members' own computers | The member's Mac or Linux machine | The member's OS account | The member removes the computer and its files |
+| Container logs | Docker `json-file`, 20 MiB × 5 per service | Secrets redacted; no email codes or chat bodies | Rotation |
+| Telemetry | Nowhere unless enabled | Off while `NGERTIIN_TELEMETRY_URL` / `NGERTIIN_TELEMETRY_KEY` are unset | Unset the variables |
 
-## Backup and recovery boundary
+## Execution domains
 
-- **Centrally backed up:** Control-plane MongoDB `ngertiin` database and RustFS `/data` buckets (`03:00 UTC` daily schedule, 14-day default retention).
-- **Operator vault responsibility:** `.env` encryption and signing keys must be backed up separately by the operator; without them, encrypted credentials cannot be decrypted after a restore.
-- **User responsibility:** Code repositories, local files, and local AI provider sessions on user-owned Mac Computers are outside central backups.
+- Each member's computer from Ngertiin is a **separate container**, and their own Mac or Linux machine is their own OS. That is where private sign-ins and files belong.
+- The **org runtime** is shared execution for the organization's work. It never claims private multi-user isolation.
+- On a `multi_tenant` server, unrelated organizations do **not** get separate execution domains from the stack; every user connects their own computer.
 
-## Beta expectations and policy notice
+## Backups and keys
 
-- Multi-user beta execution runs on separate user-owned Mac Computers (no shared multi-tenant runtime).
-- Formal external legal/privacy policy review and bulk self-service data export remain separate pre-public-launch (`P4`) commitments.
+- Backups hold MongoDB and RustFS (see [Backups](/self-hosting/backups)).
+- `.env` keys are your responsibility, kept separately. Without them, encrypted credentials cannot be decrypted after a restore.
+- Members' own computers are never backed up centrally.
+
+## Next steps
+
+- **[Troubleshooting](/self-hosting/troubleshooting)**

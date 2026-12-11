@@ -1,0 +1,222 @@
+---
+title: CLI reference
+description: Every `ngertiin` command, flag, exit code, file and environment variable.
+icon: terminal
+---
+
+`ngertiin` is a terminal client for Ngertiin. With no command it opens the interactive TUI; every TUI action is also a command for scripts and other agents. Install it with the [one-line script](/get-started/install#cli).
+
+```bash
+ngertiin [--team <TEAM>] [--json] [--account <ACCOUNT>] <COMMAND>
+```
+
+## Global options
+
+| Option | Env | Meaning |
+| --- | --- | --- |
+| `--team <TEAM>` | `NGERTIIN_TEAM` | Team id or name. Defaults to the team used last |
+| `--json` | | Print JSON instead of text |
+| `--account <ACCOUNT>` | | Run this one command as a Ngertiin Desktop account (its email, or its key from `ngertiin auth list`). Not allowed with `login`, `logout`, `auth` or `agent` |
+| `--version` | | Print the version |
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| *(none)* | Open the TUI |
+| [`exec`](#ngertiin-exec) | Send a message and print the reply |
+| [`resume`](#ngertiin-resume) | Open the TUI on a Task |
+| [`conversations`](#ngertiin-conversations) | List or search Tasks |
+| [`triggers`](#ngertiin-triggers) | List triggers and their usage |
+| [`team`](#ngertiin-team) | List, choose or create teams |
+| [`agents`](#ngertiin-agents) | List runtimes, move a Task, set the default, sign in |
+| [`bots`](#ngertiin-bots) | List or create Bots |
+| [`model`](#ngertiin-model) | Show or set model and effort |
+| [`stop`](#ngertiin-stop) | Stop the reply in progress |
+| [`agent`](#ngertiin-agent) | Host this machine as a computer |
+| [`login`](#ngertiin-login) / `logout` | Sign in or out |
+| [`auth`](#ngertiin-auth) | Show and switch sign-ins |
+| [`token`](#ngertiin-token) | List or revoke tokens |
+| [`agent-profile`](#ngertiin-agent-profile) | Name and avatar of an agent token |
+| [`update`](#ngertiin-update) | Install the newest release |
+
+### ngertiin exec
+
+Send a message without the TUI and print the reply. Reads stdin when no prompt is given.
+
+```bash
+ngertiin exec "Summarize open pull requests"
+git diff | ngertiin exec --session <TASK_ID>
+ngertiin exec --agent "Claude Code" --approve "Run the test suite and fix failures"
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--session <ID>` | Continue this Task instead of starting one |
+| `--agent <RUNTIME>` (alias `--runtime`) | Runtime for a new Task, by id or label |
+| `--approve` | Approve commands that need approval. Without it they are denied |
+
+**Exit codes:** `0` success, `1` error, `2` something needed approval and was denied.
+
+### ngertiin resume
+
+```bash
+ngertiin resume            # pick a Task
+ngertiin resume <TASK_ID>
+```
+
+### ngertiin conversations
+
+List recent Tasks, or find them by a word in the title or first message.
+
+```bash
+ngertiin conversations
+ngertiin conversations invoice
+```
+
+### ngertiin triggers
+
+List a Task's triggers (schedules and webhooks) with their last and next run. Without a Task, list your own triggers in the team. Alias: `trigger`.
+
+```bash
+ngertiin triggers
+ngertiin triggers <TASK_ID>
+ngertiin triggers usage <TRIGGER>   # what it spent over the last 7 days (id or name)
+```
+
+### ngertiin team
+
+```bash
+ngertiin team                     # list teams
+ngertiin team "Acme"              # make it the default
+ngertiin team "Acme" --create     # create it and make it the default
+```
+
+In `single_org` mode, creating a team fails with `team_creation_disabled`.
+
+### ngertiin agents
+
+List runtimes (what Tasks run on), move a Task, set the default, or sign a runtime in. Alias: `runtime`.
+
+```bash
+ngertiin agents
+ngertiin agents "Codex" --session <TASK_ID>   # move this Task to Codex
+ngertiin agents "Codex" --default             # every new Task in the team starts on Codex
+ngertiin agents "Codex" --login               # sign the cloud runtime in to its provider
+```
+
+`ngertiin agents NAME` with neither `--session` nor `--default` is refused, so a forgotten flag never changes the team default.
+
+### ngertiin bots
+
+List your Bots in the team, or create one. A new Bot runs with Full Access. Alias: `bot`.
+
+```bash
+ngertiin bots
+ngertiin bots "Release Captain" --create --avatar 01-vermeer-girl --agent "Claude Code"
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--create` | Create a Bot named NAME |
+| `--avatar <FACE>` | The Bot's face, such as `01-vermeer-girl` (the desktop's Bot picker shows them) |
+| `--agent <RUNTIME>` | Runtime for the new Bot |
+
+### ngertiin model
+
+```bash
+ngertiin model                                           # the runtime's models
+ngertiin model --session <TASK_ID>                       # the Task's model and effort
+ngertiin model <MODEL> --effort high --session <TASK_ID>  # set them
+```
+
+### ngertiin stop
+
+```bash
+ngertiin stop --session <TASK_ID>
+```
+
+### ngertiin agent
+
+Run this machine's Claude Code and Codex as local runtimes, as the desktop app does. On Linux with systemd it installs and starts the user service `ngertiin-agent`, which starts again after a reboot; elsewhere it runs in the foreground.
+
+```bash
+ngertiin agent                       # signed in already
+ngertiin agent --join -              # read a one-time join token from stdin
+NGERTIIN_JOIN_TOKEN=<TOKEN> ngertiin agent
+```
+
+After the first join the machine keeps its own credential; later runs need neither a token nor a sign-in. See [Linux & headless machines](/computers/linux).
+
+### ngertiin login
+
+Sign in from Ngertiin Desktop's sign-in when there is one, otherwise through the browser.
+
+| Form | Use |
+| --- | --- |
+| `ngertiin login` | Browser, or the desktop app's sign-in |
+| `ngertiin login --device` | Approve a code on another device (no browser here) |
+| `ngertiin login --token -` | Use an agent token, read from stdin |
+
+`ngertiin logout` signs the CLI out. Ngertiin Desktop stays signed in.
+
+### ngertiin auth
+
+```bash
+ngertiin auth status          # who is signed in, and where the session token is kept
+ngertiin auth list            # accounts signed in to Ngertiin Desktop, and which one the CLI uses
+ngertiin auth switch <EMAIL>  # use a desktop account as the CLI's sign-in
+```
+
+### ngertiin token
+
+```bash
+ngertiin token list           # device sign-ins and agent tokens, newest first
+ngertiin token revoke <ID>    # whatever uses it is signed out
+```
+
+### ngertiin agent-profile
+
+Change the name or avatar this agent token's messages show (agent tokens only).
+
+```bash
+ngertiin agent-profile --name "Deploy bot" --avatar ./bot.png
+ngertiin agent-profile --avatar https://example.com/bot.webp
+```
+
+### ngertiin update
+
+Install the newest release over this binary. On start, the CLI checks for updates unless `NGERTIIN_NO_UPDATE_CHECK=1`.
+
+## Files
+
+| Path | Holds |
+| --- | --- |
+| `~/.config/ngertiin/cli.yaml` | The CLI's sign-in (override with `NGERTIIN_CLI_CONFIG`) |
+| `~/.config/ngertiin/desktop.yaml` | Ngertiin Desktop's sign-in, read by `--account` and `auth` |
+| `~/.local/share/ngertiin/agent` | This computer's identity when hosted with `ngertiin agent` (override with `NGERTIIN_AGENT_HOME`) |
+| `~/.local/bin/ngertiin` | The binary (override with `NGERTIIN_INSTALL_DIR` at install) |
+
+## Environment variables
+
+| Variable | Meaning |
+| --- | --- |
+| `NGERTIIN_API_URL` | Server to use. Otherwise the saved sign-in's server, then the desktop app's |
+| `NGERTIIN_TEAM` | Default team, same as `--team` |
+| `NGERTIIN_CLI_TOKEN` | Agent token to use without saving it |
+| `NGERTIIN_JOIN_TOKEN` | One-time join token for `ngertiin agent` |
+| `NGERTIIN_CLI_CONFIG` | Path of the CLI's sign-in file |
+| `NGERTIIN_AGENT_HOME` | Where `ngertiin agent` keeps the computer's identity |
+| `NGERTIIN_LOGIN_URL` | Override the sign-in provider chooser URL |
+| `NGERTIIN_WEB_URL` | Web address used for links the CLI prints |
+| `NGERTIIN_NO_UPDATE_CHECK` | `1` turns off the update check on start |
+| `NGERTIIN_VERSION`, `NGERTIIN_INSTALL_DIR`, `NGERTIIN_DOWNLOAD_URL`, `NGERTIIN_NO_MODIFY_PATH` | Install script options |
+| `NGERTIIN_DEBUG_FRAMES=<file>` | Append every stream event to a file, for debugging |
+
+## Common errors
+
+| Message | Fix |
+| --- | --- |
+| `the TUI needs a terminal; use ngertiin exec to send a message from a script` | Use `exec` in scripts |
+| `pass --session ID to move a task to NAME, or --default to start every new task on it` | Add the flag you meant |
+| `--account runs one command as a desktop account; for the CLI's own sign-in use ngertiin auth switch` | Use `auth switch` for login-type commands |

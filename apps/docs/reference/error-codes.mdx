@@ -1,0 +1,101 @@
+---
+title: Error codes
+description: The error codes Ngertiin returns, what each one means, and what to do.
+icon: circle-alert
+---
+
+API errors carry a stable `code` and a human message. Ngertiin stops with an explicit error instead of guessing; it never switches computer, provider or billing to make a request succeed.
+
+## Sign-in and accounts
+
+| Code | HTTP | Message | Fix |
+| --- | --- | --- | --- |
+| `otp_invalid` | 400 | Incorrect or expired code | Request a new code |
+| `otp_cooldown` | 429 | Too many codes requested — try again later | Wait 60 seconds; 10 codes per address per day |
+| `email_not_configured` | 503 | Email sign-in is not available on this server | Operator sets `RESEND_API_KEY` and `NGERTIIN_EMAIL_FROM` |
+| `email_required` | 401 | A verified email is required for a new account | Use a provider that shares a verified email |
+| `signup_not_allowed` | 403 | Ask an administrator of this organization to invite you | Get invited, or use an allowed domain |
+| `unknown_provider` | 404 | Unknown sign-in provider | Use a configured sign-in method |
+| `session_required` | 403 | Sign in again to continue | Sign in again |
+| `mfa_setup_expired` | 400 | Start setting up two-factor authentication again | Restart setup |
+| `rate_limited` | 429 | Too many attempts; wait a few minutes | Wait |
+
+## Organizations and members
+
+| Code | HTTP | Message | Fix |
+| --- | --- | --- | --- |
+| `team_creation_disabled` | 403 | This server hosts a single organization | Expected in `single_org` |
+| `team_required` | 400 | A team is required | Select your organization |
+| `team_not_found` | 404 | Team not found | Check the team id |
+| `team_out_of_scope` | 403 | This agent token is limited to another team | Use a token for this team |
+| `invitation_not_found` | 404 | Invitation not found | Ask for a new invitation |
+| `domain_not_allowed`, `public_domain_not_allowed` | 4xx | | Public email domains cannot be allowed |
+| `personal_computers_disabled` | 403 | Your organization does not allow connecting personal computers | Ask an administrator |
+
+## Runtimes and computers
+
+| Code | HTTP | Message | Fix |
+| --- | --- | --- | --- |
+| `runtime_offline` | | The computer is offline. | Wake the computer or move the Task |
+| `runtime_login_required` | 409 | Sign in / Signed out | Sign the runtime in |
+| `runtime_disabled` | 409 | This agent is disabled | Enable it |
+| `runtime_not_found` | 404 | This agent is no longer available in this workspace. | Pick another runtime |
+| `runtime_not_accepting_message` | 409 | Busy / Responding… | Wait, or Stop |
+| `runtime_mismatch` | 403/409 | This conversation runs on another agent | Move the Task |
+| `runtime_move_conflict` | 409 | The conversation changed before the move. | Try again |
+| `runtime_login_not_found` | 404 | This sign-in attempt has ended | Start sign-in again |
+| `claude_code_setup_required` | 409 | Claude Code is not set up. | Install Claude Code on that computer |
+| `device_not_found` | 404 | Device is not available | Reconnect the computer |
+| `device_held` | 409 | Another connection holds this computer | Keep one connection |
+| `invalid_join_token` | 401 | This join token is invalid, used or expired | Make a new join command |
+| `owner_only` | 403 | Only the owner of this computer chooses who manages it. | Ask the owner |
+| `cloud_computer_exists` | 409 | You already have a cloud computer in this team | Use the existing one |
+| `box_state` | 409 | The computer is still being created / not connected yet | Wait |
+| `box_updating` | 409 | The computer is updating and starts again on its own. | Wait |
+| `box_gone` | 409 | The computer was deleted while it was being created | Add it again |
+| `box_unsupported` | 409 | A cloud computer does not run this command | Use a Mac for desktop actions |
+| `device_is_box` | 400/409 | Use Delete for a computer from Ngertiin | Delete it instead of removing |
+
+## Providers
+
+| Code | HTTP | Message | Fix |
+| --- | --- | --- | --- |
+| `provider_disabled` | 403 | This provider connection is currently disabled | Ask an administrator |
+| `provider_access_revoked` | 403 | This provider connection has been revoked | Ask for access again |
+| `provider_not_found` | 404 | Provider connection not found | Pick another provider |
+| `provider_secret_missing` | 409 | No API key is configured for this provider connection | Re-enter the key |
+| `provider_base_url_required` | 400 | Custom OpenAI provider requires a baseUrl | Add a Base URL |
+| `provider_base_url_invalid` | 400 | Upstream baseUrl must use http(s) | Fix the Base URL |
+| `provider_billing_mismatch` | 400 | LLM credential proxy only serves API-key connections | Use Pi for API keys |
+| `quota_exceeded` | | | The provider account's quota ran out |
+
+## Projects
+
+| Code | HTTP | Message | Fix |
+| --- | --- | --- | --- |
+| `project_computer_mismatch` | 409 | Choose a project on the task computer. | Use the Project's computer |
+| `project_computer_required` | 409 | Choose a computer agent. | Pick a runtime |
+| `project_computer_missing` | 404 | The project computer is not available. | Reconnect the computer |
+| `project_computer_unavailable` | 409 | The computer home is unavailable. | Check the computer |
+| `project_preparation_pending` | 409 | Workspace setup is still running. | Wait for setup actions |
+| `project_runtime_conflict` | 409 | The task already selected another agent. | Start a new Task |
+
+## Goals and triggers
+
+| Code | HTTP | Message | Fix |
+| --- | --- | --- | --- |
+| `goal_requires_user_turn` | 403 | Goals require a verified active turn | Ask for the Goal in your own message |
+| `goal_coordinator_required` | 403 | The group lead captures new Goals | Ask the lead |
+| `goal_deferred` | 409 | This turn already scheduled the Goal's continuation | Nothing to do |
+| `missing_goal_evidence` | | | Attach a result before completing |
+| `trigger_access_denied` | 403 | Your team role cannot create triggers | Ask an Editor or Admin |
+
+## Server health
+
+| Status | Endpoint | Meaning |
+| --- | --- | --- |
+| `shutting_down` | `/health/ready` | Draining for a restart |
+| `db_replica_set_required` | `/health/ready` | MongoDB replica set not initialized |
+| `db_unavailable` | `/health/ready` | MongoDB not reachable or not primary |
+| `org_runtime_unavailable` | `/health/ready` | Org runtime not ready |
+| `redis_client_ended`, `unavailable` | `/health/redis` | Redis down |

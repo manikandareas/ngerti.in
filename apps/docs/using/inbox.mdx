@@ -1,0 +1,52 @@
+---
+title: Inbox & approvals
+description: Every approval, question and decision your Bots and Tasks are waiting on, in one place.
+icon: inbox
+---
+
+When a Bot or Task needs you to decide something, it shows up in **Inbox**. Answer it there and it leaves the Inbox. You can also answer in the chat itself; both stay in sync.
+
+## What lands in the Inbox
+
+| Item | Example | Your options |
+| --- | --- | --- |
+| **Tool approval** | Run `rm -rf build/` on your Mac | **Approve once**, **Deny** |
+| **Plan approval** | A multi-step change the Bot wants to start | **Approve**, **Deny** |
+| **Question** | "Should the report cover Q3 or Q4?" | Pick an option, or type an answer |
+| **Secure input** | A form that needs your booking reference | Fill in the secure card |
+| **Sign-in request** | A website or provider needs you to sign in | Open the page and sign in yourself |
+
+Approval shortcuts are shown on the buttons, for example **Approve ({shortcut})**.
+
+## Secure input
+
+When a Bot needs your own details for a website (an ID number, a date of birth, a booking reference), it asks for exactly those fields in a secure card. **Answer in the secure card. Never paste a secret in a message.** The Bot fills the form and finishes the task without reading the values back.
+
+Human checks such as CAPTCHAs stay yours: the Bot shows you the page and waits.
+
+## How approvals relate to Full Access
+
+- With **Full Access** off (the default), consequential actions wait for you here.
+- With **Full Access** on, the runtime's requests are allowed without asking. Questions and secure inputs still come to the Inbox, because only you can answer them.
+
+See [Tasks & chats → Full Access](/using/tasks#full-access-and-approvals).
+
+## From the terminal
+
+`ngertiin exec` denies anything that needs approval unless you pass `--approve`:
+
+```bash
+ngertiin exec --session <TASK_ID> "run the migration"            # approvals are denied
+ngertiin exec --session <TASK_ID> --approve "run the migration"  # approvals are granted
+```
+
+The exit code is `2` when something was denied.
+
+## In chat apps
+
+Approvals for turns started from Slack can be answered in Slack. Anything you answer there also leaves your Inbox.
+
+## Next steps
+
+- **[Tasks & chats](/using/tasks)**: Full Access, Stop and retry.
+- **[Proactive Bots](/using/proactive-bots)**: work that asks you only when it must.

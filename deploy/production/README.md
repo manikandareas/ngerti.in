@@ -1,6 +1,6 @@
 # Ngertiin Single-Host Production Profile
 
-This directory defines the supported single-host Docker Compose production profile for Ngertiin (`P1.01`, `P1.04`, `P1.06`–`P1.08`). Keep `deploy/compose/` for local development only. The user-facing guide is `apps/docs/self-hosting/deployment.mdx`.
+This directory defines the supported single-host Docker Compose production profile for Ngertiin (`P1.01`, `P1.04`, `P1.06`–`P1.08`). Keep `deploy/compose/` for local development only. The user-facing guide is `apps/docs/self-hosting/install.mdx`.
 
 ## Minimum host requirements
 
@@ -58,7 +58,7 @@ docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 
 ### Split topology (org runtime on its own host)
 
-`docker-compose.runtime-host.yml` + `Caddyfile.runtime-host` run `org-runtime` behind TLS on a second host (`RUNTIME_HOST_ONLY=1 ./preflight.sh`, then `docker compose -f docker-compose.runtime-host.yml up -d`). On the control-plane host, drop `org-runtime` from `COMPOSE_PROFILES`, set `NGERTIIN_ORG_RUNTIME_ENABLED=0` and `NGERTIIN_ORG_RUNTIME_URL=https://$NGERTIIN_RUNTIME_HOST`. Per-user sandboxes stay with the backend. Steps: `apps/docs/self-hosting/deployment.mdx`.
+`docker-compose.runtime-host.yml` + `Caddyfile.runtime-host` run `org-runtime` behind TLS on a second host (`RUNTIME_HOST_ONLY=1 ./preflight.sh`, then `docker compose -f docker-compose.runtime-host.yml up -d`). On the control-plane host, drop `org-runtime` from `COMPOSE_PROFILES`, set `NGERTIIN_ORG_RUNTIME_ENABLED=0` and `NGERTIIN_ORG_RUNTIME_URL=https://$NGERTIIN_RUNTIME_HOST`. Per-user sandboxes stay with the backend. Steps: `apps/docs/self-hosting/topologies.mdx`.
 
 ## Operations
 

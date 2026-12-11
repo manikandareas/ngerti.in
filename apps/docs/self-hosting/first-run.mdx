@@ -1,0 +1,46 @@
+---
+title: First run
+description: Create the organization, add an AI provider, invite members, and confirm they can chat.
+icon: flag
+---
+
+<Steps>
+  <Step title="Create the organization">
+    Open `https://app.example.com` and sign in. In `single_org` mode **the first verified account becomes the owner** and names the organization; setup then locks. Anyone signing in later needs an invitation or an allowed domain.
+
+    The org runtime binds to the organization automatically within about a minute.
+  </Step>
+  <Step title="Add an AI provider">
+    The stack starts with no provider. Go to **Settings → AI Providers → Add API key** and add an Anthropic, OpenAI or OpenAI-compatible key, then **Share with…** the members who may use it. Usage is billed to the organization and recorded per member. See [AI providers](/account/ai-providers).
+  </Step>
+  <Step title="Invite members">
+    **Settings → Members**: invite by email with a role, or add your company domain under **Settings → General → Allowed email domains**. Members never create extra organizations.
+  </Step>
+  <Step title="Confirm a member can chat">
+    Sign in as a test member in a private window and send a message in a new Task. It runs on the org runtime with the shared key.
+  </Step>
+</Steps>
+
+## Decide your policies
+
+| Setting | Where | Default |
+| --- | --- | --- |
+| Members may connect their own computers | **Settings → Computers → Allow members to connect personal computers** | On |
+| New connections shared with everyone | **Settings → General → New connections** | Off (private to the member) |
+| Team instructions for every Bot and Task | **Settings → Team instructions** | Empty |
+| Who can use each API key | **Settings → AI Providers → Share with…** | Nobody |
+
+## Members bring their own subscriptions
+
+Members who want to use their own Claude or ChatGPT plan sign it in on their own computer: a Mac, a Linux machine, or a computer from Ngertiin (**Settings → Computers**). A personal computer is never shared with other members unless its owner shares it.
+
+## What success looks like
+
+- The owner sees **Administration** in Settings, with **AI Providers** and **Audit log**.
+- A test member signs in by invitation and gets a reply on the org runtime.
+- Someone without an invitation is refused with `signup_not_allowed`.
+
+## Next steps
+
+- **[Backups & restore](/self-hosting/backups)**: schedule them now, before real data arrives.
+- **[Computers from Ngertiin](/self-hosting/ngertiin-computers)**: capacity and networking.

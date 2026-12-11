@@ -1,0 +1,63 @@
+---
+title: Self-hosting overview
+description: What you run when you host Ngertiin for your organization, and how the pieces fit on one Linux server.
+icon: server
+---
+
+Ngertiin self-hosts as **one Docker Compose stack** in `deploy/production/`. One Linux server runs the control plane (accounts, chats, schedules, files), the shared org runtime, and the members' computers from Ngertiin. Members sign in from the web, desktop or CLI and can chat right away.
+
+<Warning>
+  `deploy/compose/` is the local **development** stack. Never run it in production.
+</Warning>
+
+## The fastest path
+
+| Step | Page | Time |
+| --- | --- | --- |
+| Check the server, DNS and email | [Requirements](/self-hosting/requirements) | 10 min |
+| Generate `.env`, preflight, start | [Install](/self-hosting/install) | 15 min |
+| Create the organization, add a key, invite people | [First run](/self-hosting/first-run) | 10 min |
+| Schedule backups and health checks | [Backups](/self-hosting/backups), [Monitoring](/self-hosting/monitoring) | 15 min |
+
+## Architecture
+
+```mermaid
+flowchart TB
+  Members["Members: Web, Desktop, CLI, Slack"] -->|HTTPS| Caddy["Caddy"]
+  Caddy --> Backend["backend + web"]
+  Backend --> Data[("MongoDB, Redis, RustFS")]
+  Backend -->|ACP| Org["org-runtime"]
+  Backend -->|"Docker proxy"| CC["Computers from Ngertiin"]
+  Own["Members' own computers"] -->|"outbound HTTPS"| Backend
+```
+
+| Service | Purpose |
+| --- | --- |
+| `backend` | API, sign-in, scheduler, file transfers, LLM proxy |
+| `web` | The web app, served by Caddy |
+| `mongo` | Accounts, chats, Goals, Routine, encrypted credentials |
+| `redis` | Pub/sub across replicas and rate limits |
+| `rustfs` | S3-compatible storage: attachments, skills, audit journal |
+| `org-runtime` | Always-on shared runtime for org work. Shared by the org, not private between members |
+| `docker-socket-proxy` | Scoped Docker API the backend uses to create members' computers. Reachable only from the backend |
+| Computers from Ngertiin | Created on demand, one per member who adds one, holding that member's sign-ins and files |
+
+## Instance modes
+
+| Mode | Organizations | Sign-up | Runtimes started by the stack | Use when |
+| --- | --- | --- | --- | --- |
+| **`single_org`** (recommended) | Exactly one, created by the first verified user | Invitation or allowed email domain only | Org runtime and computers from Ngertiin | You host Ngertiin for your own organization |
+| **`multi_tenant`** | Any number; users create their own | Open | None; each user connects their own computer | You host Ngertiin for unrelated teams |
+
+<Note>
+  Separate organizations on a `multi_tenant` server do not get separate execution domains from the stack. Each user connects their own computer. The shared org runtime is for one organization only.
+</Note>
+
+## Security model in one paragraph
+
+API keys and connector credentials stay encrypted in the control plane and never reach a runtime; runtimes get short-lived per-run proxy tokens. MongoDB, Redis and RustFS live on an internal network. The Docker socket is never exposed to runtime containers. Members' own subscriptions are signed in on their own computers. Every action rechecks membership and grants.
+
+## Next steps
+
+- **[Requirements](/self-hosting/requirements)**
+- **[Install](/self-hosting/install)**

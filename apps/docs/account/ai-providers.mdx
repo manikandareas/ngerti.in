@@ -1,0 +1,61 @@
+---
+title: AI providers
+description: Add API keys for the organization, share them with members, and keep billing explicit.
+icon: key-round
+---
+
+Ngertiin uses two kinds of AI access, and never mixes them:
+
+| | Subscription | API key |
+| --- | --- | --- |
+| Example | Claude Pro/Max, ChatGPT Plus/Pro | Anthropic, OpenAI or an OpenAI-compatible key |
+| Signed in where | On each computer, by its owner | In **Settings → AI Providers**, by an administrator |
+| Runs on | Claude Code, Codex, OpenCode on that computer | **Pi**, on the org runtime |
+| Billed to | The subscriber | The organization ("Usage is billed to the org") |
+
+A Task runs only on the provider you selected. If that provider is unavailable, the Task fails visibly; it never switches to another provider or billing mode.
+
+## Add an API key
+
+Administrators only. Open **Settings → AI Providers** and click **Add API key**.
+
+| Field | Notes |
+| --- | --- |
+| **Provider** | **Anthropic**, **OpenAI** or **Custom OpenAI** |
+| **Display name** | How members see it in the runtime picker |
+| **API key** | Encrypted at rest in the server and never exposed to runtime shells |
+| **Base URL** | Custom OpenAI only. Must be a public `http(s)` host |
+| **Allowed models (optional)** | Comma-separated model IDs. Required in practice for Custom OpenAI, because Pi lists a custom endpoint's models only from this list |
+
+## Share a key
+
+New keys are not shared. Use **Share with…** to grant use to everyone or to specific members. Managers of a key can change its sharing. Members see "No API keys have been shared with you." until an administrator shares one.
+
+Every turn rechecks membership and the grant. Removing a grant or a member stops their use on the next turn.
+
+## How keys stay safe
+
+- The raw key never leaves the server. Pi reaches the provider through the server's LLM proxy with a token that is valid only while its turn runs.
+- Usage is recorded per member, so you can see who used what.
+
+## Disable or revoke
+
+| Action | Effect | Members see |
+| --- | --- | --- |
+| **Disable** | Temporarily blocks use; re-enable later | `provider_disabled` |
+| **Revoke** | Ends the connection for good | `provider_access_revoked` |
+
+## Troubleshooting
+
+| Error | Meaning | Fix |
+| --- | --- | --- |
+| `provider_secret_missing` | The connection has no API key | Edit it and enter the key again |
+| `provider_base_url_required` | Custom OpenAI without a Base URL | Add the Base URL |
+| `provider_base_url_invalid` | Base URL is not `http(s)` or not allowed | Use a public `https://` endpoint |
+| "Could not read the custom provider's API key." | The stored key could not be decrypted | Edit it and enter the key again |
+| `provider_billing_mismatch` | A subscription runtime asked the LLM proxy for a key | Use Pi for API keys, or sign the subscription in on a computer |
+
+## Next steps
+
+- **[Runtimes](/computers/runtimes)**: subscriptions on computers.
+- **[Org runtime](/computers/org-runtime)**: where API keys run.

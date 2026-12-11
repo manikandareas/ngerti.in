@@ -1,0 +1,84 @@
+/*
+ * Ngertiin docs: Mintlify's layout, the app's colors.
+ * Values come from packages/design-tokens/src/tokens.mjs (surface, line,
+ * text and status tokens), so the docs read as the same product as the app.
+ * Selectors match the pinned Mint CLI (`.callout[data-callout-type]`, `.card`,
+ * `.code-block`) and newer Mintlify's `data-component-item` names.
+ */
+
+:root {
+  --ng-surface-sheet: #fcfcfc;
+  --ng-surface-raised: #ffffff;
+  --ng-surface-sunken: #ebebeb;
+  --ng-line-control: #d0d0d0;
+  --ng-link: #0b5cb8;
+  --ng-success: #1f784d;
+  --ng-warning: #805200;
+  --ng-danger: #c02b3a;
+  --ng-info: #0b62c4;
+  --ng-attention: #b83a0a;
+}
+
+html.dark {
+  --ng-surface-sheet: #1b1b1b;
+  --ng-surface-raised: #282828;
+  --ng-surface-sunken: #202020;
+  --ng-line-control: #383838;
+  --ng-link: #7fc0ff;
+  --ng-success: #38d591;
+  --ng-warning: #ffb547;
+  --ng-danger: #ff5667;
+  --ng-info: #459ffe;
+  --ng-attention: #f47a3f;
+}
+
+/* Callouts: a status-colored edge and a faint tint of the same status. */
+.mdx-content .callout,
+[data-component-item='alert'] {
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--ng-callout, var(--ng-line-control)) 40%, transparent);
+  background: color-mix(in srgb, var(--ng-callout, var(--ng-line-control)) 8%, var(--ng-surface-sheet));
+}
+.mdx-content .callout [data-component-part='callout-icon'] {
+  color: var(--ng-callout);
+}
+.callout[data-callout-type='note'],
+.callout[data-callout-type='info'],
+[data-component-item='alert'][data-variant='info'] { --ng-callout: var(--ng-info); }
+.callout[data-callout-type='tip'],
+.callout[data-callout-type='check'],
+[data-component-item='alert'][data-variant='success'] { --ng-callout: var(--ng-success); }
+.callout[data-callout-type='warning'],
+[data-component-item='alert'][data-variant='warning'] { --ng-callout: var(--ng-warning); }
+.callout[data-callout-type='danger'],
+[data-component-item='alert'][data-variant='destructive'] { --ng-callout: var(--ng-danger); }
+
+/* Cards and code blocks sit on the raised surface with the control line. */
+.mdx-content .card,
+[data-component-item='card'] {
+  background: var(--ng-surface-raised);
+  border-color: var(--ng-line-control);
+  border-radius: 12px;
+}
+.mdx-content .card:hover {
+  border-color: color-mix(in srgb, var(--ng-info) 55%, var(--ng-line-control));
+}
+.mdx-content .code-block,
+[data-component-item='code-block'] {
+  border-color: var(--ng-line-control);
+  border-radius: 12px;
+}
+
+/* Tables: the app separates areas by surface, so headers get the sunken tone. */
+.mdx-content thead th {
+  background: var(--ng-surface-sunken);
+}
+
+/* Steps: the marker uses the primary action color, like the app's focus line. */
+.mdx-content [data-component-part='step-number'] {
+  color: var(--ng-info);
+}
+
+.mdx-content a:not(.card):not([data-client-link]) {
+  color: var(--ng-link);
+}

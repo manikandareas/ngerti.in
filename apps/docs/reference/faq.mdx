@@ -1,0 +1,109 @@
+---
+title: FAQ & troubleshooting
+description: Answers to common questions, and fixes for the problems people hit most.
+icon: circle-help
+---
+
+## Frequently asked questions
+
+<AccordionGroup>
+  <Accordion title="Does Ngertiin run my code on its own servers?">
+    No. Work runs on a computer: your organization's org runtime, a computer from Ngertiin on your organization's server, or your own Mac or Linux machine. The Ngertiin server stores accounts, chats and schedules.
+  </Accordion>
+  <Accordion title="Can I use my own Claude or ChatGPT subscription?">
+    Yes. Sign it in on your own computer or a computer from Ngertiin; see [Runtimes](/computers/runtimes). Subscriptions are never swapped for API keys.
+  </Accordion>
+  <Accordion title="Who pays for API keys?">
+    API keys an administrator adds are billed to the organization, and usage is recorded per member. Subscriptions are billed to whoever signed them in.
+  </Accordion>
+  <Accordion title="Can my teammates see my chats?">
+    Every new conversation is private until you share it. Conversations that start where the team already talks are team-wide from the start: Slack, Discord and Lark channels, and runs started by a trigger. Group chats are visible to their participants, and team memories to everyone. In team-wide views such as usage, administrators see a conversation's name unless its owner made it private; other members only see that it exists.
+  </Accordion>
+  <Accordion title="Is the org runtime private?">
+    No. It is shared execution for the organization. Keep private files and sign-ins on your own computer.
+  </Accordion>
+  <Accordion title="What happens when my computer goes offline mid-task?">
+    The Task stops with `runtime_offline` and keeps its transcript. Bring the computer back or move the Task to another runtime, then send again. Ngertiin never moves it for you.
+  </Accordion>
+  <Accordion title="Does Stop cancel my Routine or Goal?">
+    No. Stop ends the reply in progress. Suspend the trigger or pause the Goal to stop future work.
+  </Accordion>
+  <Accordion title="Which platforms are supported?">
+    Web: modern Chromium, Safari and Firefox. Desktop: macOS 14+ on Apple Silicon (developer preview, not notarized). CLI: macOS and Linux on x86_64 and arm64. Self-hosting: Linux x86_64 with Docker. Windows and Intel Mac desktop apps are not offered.
+  </Accordion>
+  <Accordion title="Can a Bot act without me asking?">
+    Yes, through Goals, Routine, the Board and chat apps, always within the access of its conversation. See [Proactive Bots](/using/proactive-bots).
+  </Accordion>
+  <Accordion title="Can I read these docs as Markdown?">
+    Yes. Use the page menu to copy a page as Markdown, view it, or open it in ChatGPT or Claude.
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
+
+### Sign-in
+
+#### "Ask an administrator of this organization to invite you"
+
+**Cause:** the server hosts one organization, and your email is neither invited nor on an allowed domain.
+**Fix:** ask an administrator to invite your exact address.
+
+#### The code never arrives
+
+**Cause:** spam filtering, or the server cannot send email.
+**Fix:** check spam. If you see `email_not_configured`, tell your administrator.
+
+#### "Too many codes requested — try again later"
+
+**Cause:** more than one code per minute, or 10 in a day.
+**Fix:** wait, then use the newest code.
+
+### Runtimes
+
+#### "Sign in to Claude Code on the computer." (`runtime_login_required`)
+
+**Cause:** the runtime has no active sign-in on that computer.
+**Fix:** **Settings → Computers**, open the computer, **Sign in**.
+
+#### "The computer is offline." (`runtime_offline`)
+
+**Cause:** the computer sleeps, Ngertiin Desktop is closed, or `ngertiin agent` stopped.
+**Fix:** bring it back, or move the Task: `ngertiin agents "<RUNTIME>" --session <TASK_ID>`.
+
+#### "Connect a runtime in Settings → Computers to get started."
+
+**Cause:** no API key is shared with you and you have no computer.
+**Fix:** ask an administrator to share an API key, or add a computer.
+
+#### Rate limit or quota errors
+
+**Cause:** your provider account hit its limit. Ngertiin shows the provider's message as is.
+**Fix:** wait for the window to reset (see **Resource usage** on the computer), or use another runtime.
+
+### Files and Projects
+
+#### "Each file must be between 1 B and 100 MiB"
+
+**Fix:** split or compress the file; a send holds up to 20 files and 500 MiB.
+
+#### "Choose a project on the task computer." (`project_computer_mismatch`)
+
+**Fix:** start the Task on the Project's computer.
+
+### Bots and groups
+
+#### Two Bots answer each other, then stop
+
+**Cause:** at most 10 Bot turns run between two messages from a person.
+**Fix:** write a message to continue, or set a group lead.
+
+#### A Goal was not created
+
+**Cause:** Goals are created only from a person's own message; in a led group, only the lead creates them.
+**Fix:** ask for the Goal yourself, or ask the lead.
+
+## Still stuck?
+
+- Look up the code in [Error codes](/reference/error-codes).
+- Operators: [Self-hosting troubleshooting](/self-hosting/troubleshooting).
+- Report bugs at [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues). Never include `.env` files, tokens or transcripts.

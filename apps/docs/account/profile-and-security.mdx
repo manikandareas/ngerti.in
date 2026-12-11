@@ -1,0 +1,86 @@
+---
+title: Profile & security
+description: Your profile, sign-in methods, two-factor authentication, signed-in devices, CLI tokens and account deletion.
+icon: shield-check
+---
+
+"Your account, shared across every team you belong to." Manage it under **Account** in Settings: **Profile**, **Security & access** and **Personal credentials**.
+
+## Profile
+
+**Settings → Profile** holds your name, username (letters, numbers, underscores and hyphens) and profile picture (PNG, JPEG or WebP). Your sign-in email cannot be changed here.
+
+## Sign-in methods
+
+| Method | Available when |
+| --- | --- |
+| **Email code** | Always, if the server can send email. 6 digits, single use, valid 10 minutes |
+| **Google** | The operator configured a Google OAuth client |
+| **Apple** | The operator configured Sign in with Apple |
+| **SSO** (any OpenID Connect provider) | The operator configured `OIDC_ISSUER`; the button shows the operator's chosen name |
+
+Use the same method you signed up with. Email-code limits: one new code per 60 seconds, 10 codes per address per day, 5 attempts per code.
+
+## Two-factor authentication
+
+Open **Settings → Security & access**.
+
+<Tabs>
+  <Tab title="Authenticator app">
+    1. Start setup. Scan the QR code with an authenticator app.
+    2. Enter the 6-digit code it shows.
+    3. Save your **recovery codes**. Each code signs you in once, and they are shown only now. Use **Replace your recovery codes** to get a new set.
+  </Tab>
+  <Tab title="Passkeys">
+    **Add a passkey** to use Touch ID, Windows Hello or a security key instead of a code. Remove one with **Remove passkey**; you confirm with a code.
+  </Tab>
+</Tabs>
+
+Sensitive actions, such as turning on two-factor or making a join command for a computer, may ask you to sign in again first.
+
+## Signed-in devices
+
+**Signed-in devices** shows where your account is signed in. Sign one device out, or **Sign out all other devices**; those devices need to sign in again. From the CLI:
+
+```bash
+ngertiin token list           # device sign-ins and agent tokens, newest first
+ngertiin token revoke <ID>    # whatever uses it is signed out
+```
+
+## Agent tokens
+
+An **agent token** lets another program or agent use Ngertiin as you, without your sign-in session. Create one in the token settings, then use it with the CLI:
+
+```bash
+echo "$TOKEN" | ngertiin login --token -     # keep it out of shell history
+NGERTIIN_CLI_TOKEN=$TOKEN ngertiin exec "…"   # use it without saving it
+ngertiin agent-profile --name "Deploy bot" --avatar ./bot.png
+```
+
+`agent-profile` changes the name and avatar that this token's messages show. An agent token can be limited to one organization; using it elsewhere fails with `team_out_of_scope`.
+
+## Notifications and privacy
+
+- **System notifications:** "Allow notifications when an agent finishes or someone mentions you." If they cannot be delivered, notices show when you return.
+- **Privacy** (per device): choose what this computer shares, such as **Send crash reports and usage data**. Off unless you turn it on.
+
+## Leave or delete
+
+| Action | Where | Effect |
+| --- | --- | --- |
+| **Leave workspace** | **Settings → General** | You lose access until invited back. Computers you shared stop being shared; computers you added from Ngertiin go to the owner |
+| **Sign out** | **Settings → Security & access** | Ends the session on this device |
+| **Delete account** | No button yet; ask your administrator | Removes your account (`POST /auth/account-deletion`) |
+
+## Troubleshooting
+
+| Error | Meaning | Fix |
+| --- | --- | --- |
+| `session_required` ("Sign in again to continue") | The action needs a fresh sign-in | Sign out and in again |
+| `mfa_setup_expired` | Two-factor setup took too long | Start setup again |
+| "That passkey didn't work" | The browser or key rejected it | Try again, or use your authenticator code |
+| `rate_limited` ("Too many attempts; wait a few minutes") | Too many sign-in attempts | Wait, then retry |
+
+## Next steps
+
+- **[Members & access](/account/members)**: invitations, roles and allowed domains.

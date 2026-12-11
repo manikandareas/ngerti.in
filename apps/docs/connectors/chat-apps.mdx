@@ -1,0 +1,71 @@
+---
+title: Chat apps
+description: Talk to your Bots from Slack, Lark (Feishu) and Discord, with your own Ngertiin permissions.
+icon: messages-square
+---
+
+Bring Ngertiin into the chat apps your team already lives in. Mention Ngertiin in a channel and the conversation runs as a Task, with the same Bots, instructions, skills and approvals as in the app. Team instructions apply to these conversations too.
+
+| App | Install | Start a conversation | Link your account |
+| --- | --- | --- | --- |
+| **Slack** | Install from Ngertiin, approve in Slack | `@mention` Ngertiin in a linked channel | Automatically on install; teammates link theirs |
+| **Lark / Feishu** | Connect a custom app with its App ID and App Secret | `@mention` Ngertiin in a group, or DM the bot | DM the bot a pairing code |
+| **Discord** | **Install Discord Bot** and pick a server | `/ngertiin enable` in a channel, then mention it | **Link Discord account** |
+
+## Slack
+
+<Steps>
+  <Step title="Install">
+    Open the Slack settings in Ngertiin and install. Slack opens in your browser; approve the install and you are redirected back. The Ngertiin bot then messages you in Slack.
+  </Step>
+  <Step title="Pick channels">
+    In your DM with the bot, use its channel picker to choose the channels Ngertiin may use.
+  </Step>
+  <Step title="Talk to it">
+    Invite the bot to the channel (`/invite`), `@mention` it, then click the button in its reply to start.
+  </Step>
+</Steps>
+
+Replies stay in the Slack thread. Routine investigations can reply in the thread, and approvals for Slack-started turns can be answered in Slack.
+
+<Note>
+  "Slack OAuth is not configured on this server yet." means the operator has not set up a Slack app for your server.
+</Note>
+
+## Lark / Feishu
+
+1. Create a custom app in your Lark or Feishu organization. A custom app needs no marketplace review, and only your members can use it.
+2. Copy its **App ID** and **App Secret** from the Credentials card into Ngertiin's Lark settings.
+3. Add the bot to a group. It links automatically and shows up under **Groups**; toggle which groups Ngertiin responds in.
+4. `@mention` Ngertiin in the group, or DM the bot directly.
+
+Each member links their own Lark account with **Generate pairing code**, then DMs the bot that code. The code works once and expires after a few minutes.
+
+Disconnecting the Lark app removes the stored credentials, and the bot stops responding until you connect again.
+
+## Discord
+
+1. Click **Install Discord Bot**. Discord opens in your browser; choose a server and approve the bot. Your Discord account is linked to your Ngertiin workspace automatically.
+2. In a channel, run `/ngertiin enable` (or `/ngertiin disable` to turn it off).
+3. Mention Ngertiin to start a conversation.
+
+Teammates use **Link Discord account** so their requests use their own Ngertiin permissions and credentials. Messages from people without a linked account are labeled with the name they chose in Discord, and shown as **Discord · unverified**.
+
+## Whose permissions apply
+
+A message from a chat app runs with the **linked Ngertiin account's** permissions and credentials. Someone who has not linked an account cannot use your connectors or computers through the chat app.
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| The bot does not answer in a Slack channel | The channel is not linked, or the bot is not invited | Pick the channel in the bot DM and `/invite` the bot |
+| "Workspace and channel IDs must look like T01ABC / C01ABC." | Wrong IDs typed in a manual mapping | Copy the IDs from Slack |
+| Lark: "This pairing code has expired." | Older than a few minutes | Generate a new pairing code |
+| Discord answers but cannot reach your apps | Your Discord account is not linked | **Link Discord account** |
+| A chat app stopped responding after a disconnect | Credentials were removed | Connect the app again |
+
+## Next steps
+
+- **[Proactive Bots](/using/proactive-bots)**: Bots that post to channels on their own.
+- **[Inbox & approvals](/using/inbox)**: approvals for chat-app turns.

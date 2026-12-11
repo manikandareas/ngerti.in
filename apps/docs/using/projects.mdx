@@ -1,0 +1,82 @@
+---
+title: Projects
+description: Group Tasks around a real folder or Git repository on a computer, with isolated worktrees and setup actions.
+icon: folder-git-2
+---
+
+A **Project** groups related Tasks around a folder on a computer. New Tasks in the Project use that folder when they run on that computer. Your code stays on the computer; Ngertiin does not mirror it to a shared sandbox.
+
+## Add a Project
+
+Click **Add project** in the sidebar, then:
+
+<Tabs>
+  <Tab title="Open folder">
+    **Use a folder on this computer.** Pick an existing folder or checkout.
+  </Tab>
+  <Tab title="Clone repository">
+    **Copy a Git repository to this computer.** Paste the repository URL and choose **Choose location and clone**. You can stop a clone while it runs (**Stop clone**). Cloning private repositories needs [GitHub or GitLab connected](/connectors/apps).
+  </Tab>
+</Tabs>
+
+## Project settings
+
+Open **Project settings** from the Project's menu.
+
+| Setting | What it does |
+| --- | --- |
+| **Name** and **Icon** | How the Project shows in the sidebar |
+| **Default agent** | The runtime new Tasks start on. **Automatic** uses the organization default |
+| **Default model** | The model new Tasks start with. **Automatic** uses the runtime default |
+| **Default workspace** | **Current checkout** (work in the folder itself) or **New worktree** (each Task gets its own Git worktree and branch) |
+| **Worktree branch prefix** | Prefix for branches Ngertiin creates for worktrees |
+| **Automatically clean up settled worktrees after (days)** | Removes a worktree once its Task has been settled for that many days |
+| **Actions** | Named commands for the Project, see below |
+
+## Current checkout or new worktree
+
+| | Current checkout | New worktree |
+| --- | --- | --- |
+| Where Tasks edit | Your folder | A separate Git worktree on its own branch |
+| Uncommitted work in your folder | Visible to the Task | Untouched |
+| Several Tasks at once | Queued, one at a time | Run side by side |
+| Best for | Quick fixes, folders without Git | Parallel work, anything you want to review before merging |
+
+<Tip>
+  Use **New worktree** for repositories you also edit by hand. Bots never touch your working tree or uncommitted changes.
+</Tip>
+
+## Actions
+
+**Actions** are named shell commands for the Project, such as `bun install` or `make test`. Click **Add action** to add one, and tick **Run when preparing a new worktree** for setup steps that every fresh worktree needs. A Task that is still running its setup shows **Settling actions**; a failed one shows **Settled · action failed**.
+
+## Review changes
+
+The Task's side panel lists the files, pull requests and sub-tasks the Task produced. Open a file to see its diff before you commit or open a pull request. Ask the Bot to open the pull request when you are happy, or do it yourself from the worktree branch.
+
+## Pin, archive, remove
+
+- **Pin project** keeps it at the top of the sidebar.
+- **Archive project** hides it. Restore it from **Archived projects**.
+- **Remove project** removes it from Ngertiin. The folder on the computer stays.
+
+## Scope and safety
+
+- **Execution stays on the computer.** Git, builds, tests and edits run on the computer that holds the folder.
+- **The Project belongs to that computer.** A Task on another computer cannot use it (`project_computer_mismatch`). Move the Task, or start it on the Project's computer.
+- **Sharing needs access.** Teammates see a Project only when they can use its computer. Removing a member revokes access on their next action.
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `project_computer_mismatch` ("Choose a project on the task computer.") | The Task and the Project are on different computers | Start the Task on the Project's computer |
+| `project_computer_missing` | The Project's computer was removed or is unavailable | Reconnect the computer, or add the Project again |
+| `project_preparation_pending` ("Workspace setup is still running.") | Setup actions are still running for a new worktree | Wait, or check the action's output |
+| "Settled · action failed" | A setup action exited with an error | Fix the command in **Actions**, then retry |
+| Clone fails on a private repository | No access to the repository | Connect GitHub or GitLab in [Connectors](/connectors/apps) |
+
+## Next steps
+
+- **[Board](/using/board)**: queue Project work as tickets.
+- **[Computers overview](/computers/overview)**: where Project folders live.

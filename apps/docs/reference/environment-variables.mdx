@@ -1,0 +1,124 @@
+---
+title: Environment variables
+description: Every server variable in the production `.env`, grouped by purpose, with defaults.
+icon: settings
+---
+
+These live in `deploy/production/.env`. `init-env.sh` generates the secrets; you set the rest. CLI variables are in the [CLI reference](/reference/cli#environment-variables).
+
+## Instance
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `NGERTIIN_INSTANCE_MODE` | `multi_tenant` (`init-env.sh` writes `single_org`) | `single_org` or `multi_tenant`. See [Configuration](/self-hosting/configuration#instance-mode) |
+| `NGERTIIN_PRIMARY_TEAM_ID` | empty | The organization a `single_org` server serves when the database holds several |
+| `COMPOSE_PROFILES` | empty (`org-runtime,cloud-computers` for `single_org`) | Which optional services start |
+
+## Hosts and HTTPS
+
+| Variable | Example | Meaning |
+| --- | --- | --- |
+| `NGERTIIN_APP_HOST` | `app.example.com` | Web app and API hostname |
+| `NGERTIIN_FILES_HOST` | `files.example.com` | File transfer hostname |
+| `ACME_EMAIL` | `ops@example.com` | Certificate notices |
+| `RUSTFS_CORS_ALLOWED_ORIGINS` | `*` | Origins allowed to upload directly |
+
+## Images
+
+| Variable | Meaning |
+| --- | --- |
+| `NGERTIIN_BACKEND_IMAGE` | Backend, pinned `@sha256:` digest |
+| `NGERTIIN_WEB_IMAGE` | Web app, pinned digest |
+| `NGERTIIN_RUNTIME_IMAGE` | Runtime image, pinned digest |
+| `NGERTIIN_CLOUD_COMPUTER_IMAGE` | Image for computers from Ngertiin, and the org runtime's default |
+
+## Sign-in
+
+| Variable | Meaning |
+| --- | --- |
+| `RESEND_API_KEY`, `NGERTIIN_EMAIL_FROM` | Required for email codes |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Sign in with Google |
+| `APPLE_OAUTH_CLIENT_ID`, `APPLE_OAUTH_TEAM_ID`, `APPLE_OAUTH_KEY_ID`, `APPLE_OAUTH_PRIVATE_KEY` | Sign in with Apple |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_DISPLAY_NAME` | Any OpenID Connect provider; button label defaults to `SSO` |
+| `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` | Passkey relying party and allowed origins; default to the app host |
+
+## Integrations
+
+| Variable | Meaning |
+| --- | --- |
+| `NGERTIIN_COMPOSIO_API_KEY` | Enables Composio app connectors |
+| `ATLAS_ADMIN_TEAM_ID` | Optional admin team, printed by `ngertiin-admin bootstrap` |
+| `NGERTIIN_DESKTOP_DOWNLOAD_URL` | Desktop download link offered in the app |
+| `NGERTIIN_CLI_VERSION` | CLI release served at `/cli/install` and `/cli/latest` |
+
+## Secrets (generated)
+
+Keep these stable and back them up separately. See [Backups](/self-hosting/backups).
+
+| Variable | Meaning |
+| --- | --- |
+| `MONGO_ROOT_USERNAME`, `MONGO_PASSWORD`, `MONGODB_DB` | MongoDB credentials and database (`ngertiin`) |
+| `REDIS_PASSWORD` | Redis password |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | RustFS credentials |
+| `NGERTIIN_JWT_SECRET` | 32+ bytes. Signs short-lived run and MCP tokens and email-code hashes |
+| `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY` | 32-byte key (base64 or 64 hex). Seals runtime credentials at rest; required in production |
+| `DATABASE_CREDENTIAL_ENCRYPTION_KEY`, `DATABASE_CREDENTIAL_ENCRYPTION_KEY_ID` | 32-byte key sealing stored credentials and API keys, and its id |
+| `NGERTIIN_INTERNAL_TOKEN_PRIVATE_KEY_BASE64` | Base64 PKCS#8 EC P-256 key for ES256 conversation tokens |
+| `NGERTIIN_INTERNAL_TOKEN_PREVIOUS_PUBLIC_KEYS_BASE64` | Public keys still accepted during a key rotation |
+| `JOURNAL_HMAC_KEY` | Fingerprints redacted values in the audit journal |
+| `NGERTIIN_ORG_RUNTIME_AUTH_KEY` | Transport key between backend and org runtime |
+
+## Org runtime
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `NGERTIIN_ORG_RUNTIME_ENABLED` | `0` (`1` for `single_org`) | Run the org runtime on this host |
+| `NGERTIIN_ORG_RUNTIME_IMAGE` | empty (uses the cloud-computer image) | Image for the org runtime |
+| `NGERTIIN_ORG_RUNTIME_URL` | `http://org-runtime.ngertiin.svc:8080` for `single_org` | Where the backend reaches it; `https://…` for a split host |
+| `NGERTIIN_ORG_RUNTIME_REQUIRED` | `false` | Treat the org runtime as required for readiness |
+| `ORG_RUNTIME_LOOPBACK_PORT` | `18181` | Loopback port |
+| `ORG_RUNTIME_CPUS`, `ORG_RUNTIME_MEM_LIMIT`, `ORG_RUNTIME_PIDS_LIMIT` | `2.0`, `4g`, `512` | Resource limits |
+| `NGERTIIN_RUNTIME_HOST` | | Runtime hostname on a split runtime host |
+
+## Computers from Ngertiin
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `NGERTIIN_USER_SANDBOX_ENABLED` | `0` (`1` for `single_org`) | Enable the Docker socket proxy path |
+| `NGERTIIN_DOCKER_PROXY_IMAGE` | `tecnativa/docker-socket-proxy:0.3.0` | Proxy image |
+| `NGERTIIN_DOCKER_PROXY_URL` | `http://docker-socket-proxy:2375` for `single_org` | Proxy address |
+| `NGERTIIN_USER_SANDBOX_CPUS` | `1.5` | CPUs per computer |
+| `NGERTIIN_USER_SANDBOX_MEMORY_MB` | `2048` | Memory per computer |
+| `NGERTIIN_USER_SANDBOX_PIDS_LIMIT` | `256` | Processes per computer |
+| `NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS` | `7` | Days a retired sandbox's volume is kept |
+| `NGERTIIN_CLOUD_COMPUTER_NETWORK` | `ngertiin-cloud-computers` | Docker network for the containers |
+| `NGERTIIN_CLOUD_COMPUTER_API_URL` | empty | Internal API URL when containers cannot reach the public one |
+| `NGERTIIN_CLOUD_COMPUTER_MAX_RUNNING` | `8` | Computers running at once |
+
+## Behavior
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `AGENT_AUTO_ARCHIVE_IDLE_DAYS` | `7` | Days before idle Tasks archive; `0` turns it off (max 365) |
+| `JOURNAL_RETENTION_DAYS` | `400` | Audit journal retention |
+
+## Traefik overlay
+
+| Variable | Default |
+| --- | --- |
+| `TRAEFIK_DOCKER_NETWORK` | `dokploy-network` |
+| `TRAEFIK_CERT_RESOLVER` | `letsencrypt` |
+| `PROXY_WEB_PORT` | `18080` |
+| `PROXY_FILES_PORT` | `19000` |
+
+## Backups, health and telemetry
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `BACKUP_DIR` | `/var/backups/ngertiin` | Backup folder |
+| `BACKUP_RETENTION_DAYS` | `14` | Backups kept |
+| `BACKUP_MAX_AGE_HOURS` | `26` | Health check fails beyond this age |
+| `BACKUP_PASSPHRASE_FILE` | empty | Encrypt archives with this passphrase file |
+| `ALERT_WEBHOOK_URL` | empty | Webhook for health-check alerts |
+| `NGERTIIN_TELEMETRY_URL`, `NGERTIIN_TELEMETRY_KEY` | empty | Opt-in health telemetry; unset sends nothing |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | empty, `ngertiin-backend` | OpenTelemetry export |

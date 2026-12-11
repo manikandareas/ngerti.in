@@ -1,0 +1,59 @@
+---
+title: Board
+description: Queue work as tickets in columns, assign them to Bots, and let a column start the work automatically.
+icon: square-kanban
+---
+
+The **Board** is your organization's queue of work. Each **ticket** (card) can be assigned to a Bot. Moving a ticket into an **auto-start** column starts the assigned Bot on it, so the Board doubles as a dispatcher.
+
+## Columns
+
+- **Add column** to add one. A board must keep at least one column.
+- Open **Column options** to rename a column or turn on **Auto-start Bot when an assigned ticket enters this column**.
+- **Delete column** asks where to move its existing tickets.
+
+A common layout:
+
+| Column | Auto-start | Meaning |
+| --- | --- | --- |
+| Backlog | Off | Ideas and requests |
+| Ready | Off | Specified and assigned |
+| Doing | **On** | The assigned Bot works on it |
+| Review | Off | Waiting for a person |
+| Done | Off | Finished |
+
+## Tickets
+
+- **Add card** creates a ticket. Give it a clear title, a description of done, and an assignee Bot.
+- Drag tickets between columns. Dropping an assigned ticket into an auto-start column starts the Bot.
+- A ticket's Task is created only when work starts. Reassigning a ticket to another Bot lets that Bot start its own Task.
+- Reopening a done ticket into an active column starts the work again.
+
+## Prerequisites
+
+A ticket can wait on other tickets: **Add prerequisite**. Until every prerequisite is done, the ticket shows **Waiting on prerequisites** and does not start, even in an auto-start column. Prerequisites belong to one board; removing a prerequisite releases the tickets that waited on it.
+
+<Note>
+  "No running work ticket" means nothing is in progress. Start a card, or drag one into an auto-start column.
+</Note>
+
+## Board, Goals and Routine
+
+| Use | When the work is |
+| --- | --- |
+| **Board** | A queue of discrete pieces of work you want to see and reorder |
+| **[Goal](/using/goals)** | One durable outcome a Bot keeps pursuing on its own |
+| **[Routine](/using/routine)** | Something that should happen on a schedule or an event |
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `team_required` ("Choose a Team to open its Board") | No organization selected | Pick your organization first |
+| Ticket sits in an auto-start column without starting | Unassigned, or waiting on prerequisites | Assign a Bot, or finish the prerequisites |
+| "Target board has no columns." | Moving tickets to an empty board | Add a column there first |
+
+## Next steps
+
+- **[Bots](/using/bots)**: who works the tickets.
+- **[Goals](/using/goals)**: outcomes rather than tickets.

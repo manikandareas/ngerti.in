@@ -1,0 +1,77 @@
+---
+title: Skills
+description: Reusable instructions that teach your Bots how your team works, from your library, your computer or GitHub.
+icon: sparkles
+---
+
+**Skills** are reusable instructions, with optional scripts and files, that teach Bots how your team works: how you write release notes, how to triage an incident, how to deploy. A runtime loads a skill when the work calls for it, instead of carrying every instruction in every conversation.
+
+## Where skills live
+
+| Library | Who sees it | Who can change it |
+| --- | --- | --- |
+| **Personal** | Your own Bots and Tasks | You |
+| **Team** ("Skills shared with everyone in this team") | Every Bot and Task in the organization | Editors and administrators upload; only administrators delete |
+| **Built-in** | Everyone | Ships with Ngertiin |
+| **On this computer** | Runtimes on that computer | Whatever owns the folder (`~/.claude/skills`, `~/.agents/skills`) |
+
+Open them in **Settings → Skills**.
+
+## Add a skill
+
+<Tabs>
+  <Tab title="Ask a Bot">
+    "Make this a skill: how we cut a release." The Bot writes the skill into your personal library. Only Ngertiin-owned skills are created or repaired this way; skills that belong to a harness on your computer stay untouched.
+  </Tab>
+  <Tab title="Import from this computer">
+    In Ngertiin Desktop, **Import skills from this computer** reads `~/.claude/skills` and `~/.agents/skills`, or a folder you pick. Imported skills go to your personal library under imported names; they never replace team skills.
+  </Tab>
+  <Tab title="Install from GitHub">
+    **Install skills from a GitHub repository**: paste `owner/repo`, a folder URL, or `owner/repo#ref`. Use **Check for updates** later to pull new versions.
+  </Tab>
+  <Tab title="Upload files">
+    Upload skill directories under the team prefix shown in **Settings → Skills**. Keys must start with `skills/`.
+  </Tab>
+</Tabs>
+
+**Move to team skills** promotes a personal skill to the whole organization.
+
+## A good skill
+
+```markdown skills/release-notes/SKILL.md
+---
+name: release-notes
+description: Write release notes from merged pull requests. Use when asked for release notes or a changelog.
+---
+
+1. List pull requests merged since the last tag.
+2. Group them by Added, Changed, Fixed.
+3. One line each, in the past tense, linking the pull request.
+```
+
+- The `description` says **when** to use the skill; the runtime reads it to decide.
+- Keep each skill to one job. Put long reference material in separate files next to `SKILL.md`.
+
+## Limits and review
+
+| Rule | Value |
+| --- | --- |
+| Largest file | 4 MB |
+| Skills shown per import folder | First 100 (paste a narrower folder) |
+| Links outside the skill's folder | Held for your review before import |
+| Files changed after you reviewed them | Import again to review the new files |
+
+A skill that is too large for the runtime's skill budget is reported as "over the runtime's skill budget".
+
+## Troubleshooting
+
+| Message | Fix |
+| --- | --- |
+| "a personal skill with this name already exists" | Rename one of them |
+| "No skills found in ~/.claude/skills or ~/.agents/skills" | Pick the folder that holds your skills |
+| "Only team administrators can delete skills." | Ask an administrator |
+| "Editors and administrators can upload skill files." | Ask for the Editor role, or an administrator |
+
+## Next steps
+
+- **[Memories & instructions](/using/memories-and-instructions)**: standing rules versus facts.

@@ -1,50 +1,63 @@
 ---
-title: Ngertiin Documentation
-description: Persistent AI agent workspace for teams, user-owned Computers, Project Workspaces, Goals, and Routine.
+title: Ngertiin documentation
+sidebarTitle: Introduction
+description: Persistent Bots for your organization. Chat with them, hand them Tasks and Projects, and let them keep Goals and Routine going on computers you control.
+icon: house
 ---
 
-<Note>
-  **Ngertiin 0.2.0 Beta** is a limited beta release. Web workspace access and single-host Linux self-hosting are verified; the macOS Apple Silicon desktop build is a **developer preview** (not Apple Developer ID signed or notarized).
-</Note>
+Ngertiin is a workspace where your organization works with **Bots**: persistent AI coworkers that remember who they are, answer in direct and group chats, run **Tasks** on a **computer**, and keep long-running work going through **Goals** and **Routine**.
 
-Ngertiin separates your **workspace control plane** (accounts, teams, conversations, Goals, Routine, and file transfers) from **where agent code executes** (your own paired Mac Computer with your selected AI provider).
+Your organization runs its own Ngertiin server. The server keeps accounts, chats, schedules and files. The work itself runs on computers: the organization's shared runtime, a Linux computer the server starts for you, or your own Mac or Linux machine.
 
-<CardGroup cols={2}>
-  <Card title="Install & First Run" icon="rocket" href="/getting-started/install">
-    Access the web workspace or build the macOS Apple Silicon developer preview from source.
+<Columns cols={2}>
+  <Card title="Quickstart" icon="zap" href="/get-started/quickstart">
+    Sign in to your organization and finish your first Task in about five minutes.
   </Card>
-  <Card title="Connect a Computer & Provider" icon="laptop" href="/computers-and-providers/connect-computer">
-    Pair your Mac and connect Codex or another supported AI provider without silent billing switches.
+  <Card title="Concepts" icon="shapes" href="/get-started/concepts">
+    Organizations, Bots, Tasks, computers, runtimes and providers, and how they fit together.
   </Card>
-  <Card title="Use Bots, Projects & Routine" icon="messages" href="/use-ngertiin/bots-and-tasks">
-    Run durable Tasks, review isolated Git worktree diffs, and automate checks with Goals and Routine.
+  <Card title="Self-host Ngertiin" icon="server" href="/self-hosting/overview">
+    Run Ngertiin for your organization on one Linux server with Docker Compose.
   </Card>
-  <Card title="Self-Host Ngertiin" icon="server" href="/self-hosting/deployment">
-    Deploy the verified single-host Docker Compose stack with HTTPS, backups, and restore drills.
+  <Card title="CLI reference" icon="terminal" href="/reference/cli">
+    Every `ngertiin` command, flag and environment variable.
   </Card>
-</CardGroup>
+</Columns>
 
-## Where to start
+## The fastest path
 
-<Steps>
-  <Step title="Choose your access path">
-    Invited beta users can sign in directly through the HTTPS web workspace, or build the macOS desktop developer preview from source.
-  </Step>
-  <Step title="Pair your Computer and AI provider">
-    Connect your Mac so agent commands run inside your own authorized execution domain using your authenticated Codex session.
-  </Step>
-  <Step title="Complete your first Task">
-    Send a prompt, review streaming output or approval requests in Inbox, and inspect persisted results.
-  </Step>
-</Steps>
+| You are… | Start here | Then |
+| --- | --- | --- |
+| A member invited to an organization | [Quickstart](/get-started/quickstart) | [Tasks & chats](/using/tasks), [Bots](/using/bots) |
+| An administrator setting up your organization | [Self-hosting overview](/self-hosting/overview) | [First run](/self-hosting/first-run), [AI providers](/account/ai-providers) |
+| Someone who wants Bots to use your own subscription | [Computers overview](/computers/overview) | [Runtimes](/computers/runtimes) |
+| A developer working on Ngertiin itself | [Architecture](/developers/architecture) | [Local development](/developers/local-development) |
 
-## Additional resources
+## What you can do
 
-<CardGroup cols={2}>
-  <Card title="Developer Quick Start" icon="code" href="/developers/development">
-    Pinned toolchains, local dev launcher, test suites, and contributor guidelines.
+<Columns cols={3}>
+  <Card title="Tasks & chats" icon="message-square" href="/using/tasks">
+    Ask for work in a Task, watch it stream, stop it, and pick it up later.
   </Card>
-  <Card title="Release Notes & Limits" icon="list-check" href="/changelog">
-    Supported environments, known beta limitations, update paths, and feedback links.
+  <Card title="Bots" icon="bot" href="/using/bots">
+    Persistent coworkers with a face, a role and standing instructions.
   </Card>
-</CardGroup>
+  <Card title="Inbox" icon="inbox" href="/using/inbox">
+    Every approval and question from your Bots in one place.
+  </Card>
+  <Card title="Projects" icon="folder-git-2" href="/using/projects">
+    Real folders and Git repositories, with isolated worktrees and diffs.
+  </Card>
+  <Card title="Board" icon="square-kanban" href="/using/board">
+    Tickets in columns that start the assigned Bot automatically.
+  </Card>
+  <Card title="Goals & Routine" icon="target" href="/using/goals">
+    Durable responsibilities and schedules that keep running without you.
+  </Card>
+</Columns>
+
+## Help and feedback
+
+- Search these docs with <kbd>⌘</kbd> <kbd>K</kbd>, or use the page menu to copy any page as Markdown or open it in ChatGPT or Claude.
+- Stuck? Read the [FAQ & troubleshooting](/reference/faq) or look up an error in [Error codes](/reference/error-codes).
+- Report bugs at [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues). Never attach `.env` files, tokens or private chat transcripts.

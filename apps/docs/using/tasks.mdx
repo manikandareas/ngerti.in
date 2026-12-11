@@ -1,0 +1,102 @@
+---
+title: Tasks & chats
+description: Start work, attach files, choose the runtime and model, stop or move a run, and find it again later.
+icon: message-square
+---
+
+A **Task** is one piece of work with its own conversation. Everything you send, everything the runtime replies, and every file you attach stays in that Task's transcript, so you can close it and pick it up days later.
+
+## Start a Task
+
+<Steps>
+  <Step title="Click New task">
+    The Task opens in your current organization. Without a team selected you cannot attach files or open Projects.
+  </Step>
+  <Step title="Check the runtime">
+    New Tasks start on the organization's default runtime. Pick another one, such as your own computer, before you send. See [Runtimes](/computers/runtimes).
+  </Step>
+  <Step title="Write the request">
+    Say what done looks like. "Fix the failing login test and show me the diff" works better than "look at the tests".
+  </Step>
+</Steps>
+
+You can also type with your voice: the composer records and transcribes it.
+
+## Attach files and folders
+
+Use **Attach files or a folder**, or drop files on the composer. A folder keeps its structure.
+
+| Limit | Value |
+| --- | --- |
+| Size of one file | 100 MiB |
+| Size of one send | 500 MiB |
+| Files in one send | 20 |
+| How long a transfer is kept | 24 hours |
+| Organization-wide transfer budget | 60 sends and 5 GiB per hour |
+
+Files travel through short-lived HTTPS links (15 minutes) straight to the computer that runs the Task. They stay scoped to your organization and the Task.
+
+## Choose model and effort
+
+Each runtime offers its own models. Use the model picker in the composer, or from the terminal:
+
+```bash
+ngertiin model --session <TASK_ID>                 # show the Task's model and effort
+ngertiin model <MODEL> --effort high --session <TASK_ID>
+ngertiin model                                    # list the runtime's models
+```
+
+If a computer has not reported its models yet, the picker says so. Try again a moment later.
+
+## Full Access and approvals
+
+By default a runtime asks before consequential actions, such as shell commands that change state, file edits outside the plan, or writes to a connected app. Each request shows up in the chat and in your [Inbox](/using/inbox) with **Approve once** and **Deny**.
+
+**Full Access** is a per-conversation switch: **Run every command without asking**. It lasts as long as the conversation. A Task under a Bot has no switch of its own; it runs in the mode of the Bot's conversation.
+
+<Warning>
+  Turn on Full Access only when you trust the computer and the credentials signed in on it. A new Bot made with `ngertiin bots --create` runs with Full Access.
+</Warning>
+
+## Stop, retry, and move
+
+- **Stop** ends the reply in progress (`ngertiin stop --session <TASK_ID>`). It sends a stop to the runtime. Wait for the Task to settle before you start something that touches the same files.
+- If the computer goes offline or its sign-in expires mid-turn, the Task keeps its transcript and ends with an explicit error. Bring the computer back or sign it in, then send again.
+- **Move a Task to another runtime** when its computer is gone for good: `ngertiin agents <RUNTIME> --session <TASK_ID>`. The transcript stays with the Task.
+
+## Who can see a Task
+
+A new Task is **private** until you share it. Tasks that start in a Slack, Discord or Lark channel, or from a trigger, are visible to the whole team from the start. Bots can read conversations you can read, and say which one they used.
+
+## Sub-tasks
+
+A Bot can split work into **sub-tasks**. They appear under the parent Task in the sidebar. Use **Show sub-tasks** or **Hide sub-tasks** to fold them. The Task's side panel lists the pull requests, sub-tasks and files it produced, starting after its first reply.
+
+## Find work again
+
+| Want to | Do |
+| --- | --- |
+| Find a Task by a word | **Search**, or `ngertiin conversations <WORD>` |
+| Keep a Task at the top | **Add to Favorites** |
+| Get notified about a Task you do not own | **Watch** |
+| Clear the sidebar | **Archive Task**. It stays in **Settings → Archived** |
+| Reopen from the terminal | `ngertiin resume <TASK_ID>` |
+
+Idle Tasks archive themselves after 7 days without activity (your administrator can change this with `AGENT_AUTO_ARCHIVE_IDLE_DAYS`). Bots never archive themselves once someone has written to them.
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `runtime_offline` | The computer is asleep, offline or stopped | Wake it, or move the Task to another runtime |
+| `runtime_login_required` | The runtime is not signed in to its provider | Sign it in, see [Runtimes](/computers/runtimes) |
+| `runtime_not_accepting_message` ("Busy") | A reply is still running | Wait, or click **Stop** |
+| `runtime_mismatch` | The Task belongs to another runtime | Move the Task, or start a new one |
+| "Each file must be between 1 B and 100 MiB" | File too large or empty | Split or compress it |
+| Attachment upload is still in progress | You sent before upload finished | Wait for the file chip to finish |
+
+## Next steps
+
+- **[Bots](/using/bots)**: give work to a persistent coworker instead of a one-off Task.
+- **[Inbox](/using/inbox)**: answer approvals without hunting through chats.
+- **[Projects](/using/projects)**: let a Task work inside a repository.

@@ -1,0 +1,62 @@
+---
+title: Architecture
+description: The apps in the repository, who owns what at runtime, and the invariants every change keeps.
+icon: blocks
+---
+
+## Repository
+
+| Directory | Role |
+| --- | --- |
+| `apps/server` | Hono on Bun control-plane API: accounts, organizations, chats, scheduler, file transfers, LLM proxy (MongoDB, Redis, S3) |
+| `apps/web` | React and Vite workspace app, used by the browser and the desktop shell |
+| `apps/desktop` | Tauri v2 macOS Apple Silicon host and packaging |
+| `apps/runtime` | OpenAB runtime and ACP adapters (Claude Code, Codex, OpenCode, Pi) |
+| `apps/cli` | Rust terminal client, TUI and `ngertiin agent` host |
+| `apps/docs` | This Mintlify documentation site |
+| `packages/design-tokens` | Semantic color tokens shared by every client and these docs |
+| `deploy/production` | The single-host Docker Compose production profile |
+| `deploy/compose` | Local development data services |
+
+## Who owns what
+
+```mermaid
+flowchart LR
+  subgraph Ngertiin["Ngertiin (control plane)"]
+    L["Identity, admission, queue, persistence, events, scheduling, cancellation intent, recovery"]
+  end
+  subgraph Adapter["Adapter"]
+    A["Protocol, process, capabilities, native-session binding"]
+  end
+  subgraph Harness["Harness (Claude Code, Codex, Pi…)"]
+    H["Inner model and tool loop"]
+  end
+  Ngertiin --> Adapter --> Harness
+```
+
+- **Ngertiin** owns one application lifecycle: identity, admission, queue, persistence, events, scheduling, cancellation intent and recovery decisions.
+- **Harnesses** own their inner model and tool loops.
+- **Adapters** own the protocol, process, capability and native-session binding. Codex, Claude Code, OpenCode and Pi use ACP.
+
+## Invariants
+
+These hold across every change:
+
+- **Selected connection only.** Authentication and effective billing are separate. Never silently switch subscription to API-key billing, or one provider for another.
+- **Server-validated scope.** Product tools derive owner, Bot, Task, run and binding scope on the server, and recheck grants, membership and capabilities before dispatch.
+- **Reconcile before replay.** Unknown external effects are reconciled before a turn is replayed. Stop intent is not the same as a confirmed native stop.
+- **Persistent identity, scoped data.** A Bot is the same identity across DMs and groups; native sessions, transcripts, private memory and saved-artifact metadata keep their scope. In a group only the selected member answers. Prompts, commands, raw observations and technical hand-offs stay private.
+- **Goals are not every request.** Goals capture durable responsibility or explicit tracking. Routine covers schedules and checks and may have no Goal. Stopping a run differs from stopping a responsibility.
+- **Execution domains.** Separate users or organizations need separate execution domains before claiming multi-user privacy; folder prefixes on a shared OS are not enough. Within one person's domain, Bots may cooperate with one foreground input lease and concurrent terminal processes.
+- **English engine.** All engine and backend code and technical text (names, API fields, errors, logs, comments, agent prompts) are written in English. User content keeps its language.
+
+## Request path
+
+1. A client (web, desktop, CLI, Slack…) calls the API with a session or agent token.
+2. The server admits the turn: membership, scope, runtime access, provider grant.
+3. The turn is queued and dispatched to the runtime on the selected computer over a scoped connection. API-key turns get a short-lived LLM proxy token.
+4. The runtime streams events back; the server persists the transcript and fans events out over Redis to every replica and client.
+
+## Next steps
+
+- **[Local development](/developers/local-development)**

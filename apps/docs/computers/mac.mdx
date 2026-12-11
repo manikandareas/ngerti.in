@@ -1,0 +1,48 @@
+---
+title: Mac
+description: Run Tasks on your own Mac with Ngertiin Desktop, using your local files and subscriptions.
+icon: laptop
+---
+
+With Ngertiin Desktop open, your Mac is one of your computers. Bots can work in your local folders and repositories, and use the Claude Code and Codex sign-ins already on the Mac.
+
+## Connect your Mac
+
+1. [Install Ngertiin Desktop](/get-started/install#desktop) and sign in.
+2. Your Mac appears in **Settings → Computers** as **This computer**, and its local runtime starts.
+3. If a runtime says **Not signed in**, sign it in. See [Runtimes](/computers/runtimes).
+
+If you already use Claude Code or Codex in a terminal on this Mac, Ngertiin uses that sign-in.
+
+## Keep it available
+
+Your Mac runs Tasks only while it is awake and Ngertiin is open. In **This computer** you can keep the Mac awake while work is running. That setting is saved on this Mac only, and keeping it awake uses more energy. "Task mode" counts pending turns (including approval waits), remote commands, computer-use calls and open remote terminals as work.
+
+## Desktop and CLI on the same Mac
+
+Only one connection can host a computer at a time. If the `ngertiin agent` CLI already hosts this Mac, Desktop shows **Ngertiin CLI is already active on this Mac** and offers:
+
+- **Use Desktop (take over)**: Desktop hosts the Mac.
+- **Keep CLI active (Thin Client)**: Desktop stays a client; the CLI keeps running Tasks.
+
+## Screen control
+
+When you ask a Bot to look at or operate your screen, macOS asks for **Screen Recording** and **Accessibility**. While a Bot controls the Mac, a banner says **Remote control of this Mac is active — Press ⌘⇧. to stop**. Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>.</kbd> at any time to stop it.
+
+## Local files
+
+**Allow local file upload/download over Device Bridge** (in the computer's **Advanced** settings) lets files move between this Mac and Ngertiin. Grant macOS **Files and Folders** access only to folders you want Bots to use.
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| "Start the local runtime to connect this computer." | The local runtime is not running | Open Ngertiin Desktop; check **Settings → This computer** |
+| "Local runtime is off because memory usage could not be measured." | Desktop could not read memory use | Restart Ngertiin Desktop |
+| `device_held` | The CLI hosts this Mac | Choose **Use Desktop (take over)**, or stop `ngertiin agent` |
+| Tasks fail while you are away | The Mac slept | Keep it awake during work, or use a [computer from Ngertiin](/computers/ngertiin-computers) |
+
+## Next steps
+
+- **[Projects](/using/projects)**: work in a local repository.
+- **[Runtimes](/computers/runtimes)**: sign-in details per runtime.

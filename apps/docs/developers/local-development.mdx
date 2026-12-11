@@ -1,0 +1,103 @@
+---
+title: Local development
+description: Pinned toolchains, the development launcher, the local email inbox, checks and builds.
+icon: hammer
+---
+
+This is for people working on Ngertiin itself. To use Ngertiin, see the [Quickstart](/get-started/quickstart).
+
+## Toolchains
+
+Match the versions CI enforces in `.github/workflows/checks.yml`:
+
+| Tool | Version | Used by |
+| --- | --- | --- |
+| Bun | `1.4.3` (`.bun-version`) | Root workspace, `apps/server`, `apps/desktop` scripts |
+| Node.js | `24.18.0` | `apps/web`, `apps/runtime`, ESLint, Vite |
+| pnpm | Locked in `apps/web/package.json` | `apps/web` |
+| Rust | `1.99.0` (desktop), `1.94.0` (CLI, `apps/cli/rust-toolchain.toml`) | `apps/desktop/src-tauri`, `apps/cli` |
+| Docker | Engine and Compose v2 | Local MongoDB, Redis, RustFS (`deploy/compose/`) |
+
+## Set up
+
+<Steps>
+  <Step title="Clone and install">
+    ```bash
+    git clone https://github.com/manikandareas/ngerti.in.git
+    cd ngerti.in
+    bun install --frozen-lockfile
+    bun install --frozen-lockfile --cwd apps/server
+    pnpm --dir apps/web install --frozen-lockfile
+    ```
+  </Step>
+  <Step title="Create a disposable environment">
+    Create a local `.env` from `apps/server/.env.example`, or initialize `deploy/compose/.env` with `deploy/compose/init-env.sh`. Never copy production keys or databases into a development checkout.
+  </Step>
+  <Step title="Start everything">
+    ```bash
+    bun run dev
+    ```
+
+    The launcher manages the local data services, the API (`apps/server`, port `8332`) and the web app (`apps/web`, port `8331`).
+  </Step>
+  <Step title="Sign in with the local inbox">
+    With `NGERTIIN_DEV_EMAIL_OTP_LOG=true` outside production, outgoing emails and sign-in codes are kept in memory and served at `/_dev/inbox`. Open the inbox viewer from the web dev server to read your code. Codes are also printed to the server log.
+  </Step>
+  <Step title="Optional: desktop">
+    ```bash
+    bun run dev:desktop
+    ```
+
+    Uses an isolated `.dev/product-desktop` profile, so development state never mixes with your personal profile.
+  </Step>
+</Steps>
+
+## Checks and builds
+
+```bash
+# Types
+bun run typecheck            # server, web and desktop
+
+# Lint
+bun run lint
+
+# Tests
+bun run test:server
+bun run test:web
+bun run test:desktop
+npm --prefix apps/runtime test
+cargo test --locked --manifest-path apps/cli/Cargo.toml
+
+# Everything CI runs for the TypeScript apps
+bun run check
+
+# Builds
+bun run build:web
+bun run package:desktop
+bun run build:cli
+```
+
+## Documentation
+
+```bash
+cd apps/docs
+npm run dev            # preview at http://localhost:3000
+npm run validate       # docs.json and MDX
+npm run broken-links
+```
+
+The docs use Mintlify's layout with the app's colors: `docs.json` sets the primary and background colors, and `style.css` maps callouts, cards, tables and links to `packages/design-tokens`. Change a color there first, then mirror it here.
+
+## Development vs production
+
+| | Local (`bun run dev`) | Production (`deploy/production/`) |
+| --- | --- | --- |
+| `NODE_ENV` | `development` | `production`; development switches are disabled |
+| Email codes | Local inbox and server log | Resend |
+| Datastores | Unauthenticated local volumes | MongoDB keyfile and SCRAM, Redis password |
+| Encryption keys | Derived locally | Explicit 32-byte keys and an ES256 key |
+| Images | Local builds | Pinned `@sha256:` digests |
+
+## Next steps
+
+- **[Contributing](/developers/contributing)**

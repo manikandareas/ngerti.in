@@ -1,0 +1,46 @@
+---
+title: Upgrades & rollback
+description: Move to a new release with a fresh backup and pinned digests, and roll back safely.
+icon: refresh-cw
+---
+
+Every release ships pinned `@sha256:` image digests. You upgrade by changing digests, never by pulling a moving tag.
+
+## Upgrade
+
+<Steps>
+  <Step title="Back up">
+    ```bash
+    ./backup.sh
+    ```
+  </Step>
+  <Step title="Update the digests">
+    Update `NGERTIIN_BACKEND_IMAGE`, `NGERTIIN_WEB_IMAGE`, `NGERTIIN_RUNTIME_IMAGE` and `NGERTIIN_CLOUD_COMPUTER_IMAGE` **together** from the release manifest. Read the release notes for new variables, then:
+
+    ```bash
+    ./preflight.sh
+    ```
+  </Step>
+  <Step title="Pull and recreate">
+    ```bash
+    docker compose pull
+    docker compose up -d --wait --wait-timeout 300
+    ./healthcheck.sh --require-backup
+    ```
+
+    The backend drains for up to 45 seconds on stop: readiness turns `503 shutting_down` and running turns finish before the container exits.
+  </Step>
+</Steps>
+
+Members on the web just reload. Desktop and CLI users update their clients (`ngertiin update` for the CLI).
+
+## Roll back
+
+| Situation | Do |
+| --- | --- |
+| No irreversible data migration ran | Put the previous digests back in `.env` and `docker compose up -d --wait` |
+| Data changed in a way the old version cannot read | Do not run old binaries over migrated data. Fix forward with a patched release, or restore the pre-upgrade backup |
+
+## Next steps
+
+- **[Monitoring](/self-hosting/monitoring)**

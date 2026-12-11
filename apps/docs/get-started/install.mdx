@@ -1,0 +1,112 @@
+---
+title: Install Desktop & CLI
+description: Use Ngertiin in the browser, on the macOS desktop app, or from the terminal.
+icon: download
+---
+
+You do not need to install anything to use Ngertiin: the web workspace works in any modern browser. Install the desktop app or the CLI when you want your own computer to run Tasks, or when you prefer the terminal.
+
+| Client | Platforms | Install | Runs Tasks on this machine |
+| --- | --- | --- | --- |
+| **Web** | Chromium, Safari, Firefox | Nothing | No |
+| **Desktop** | macOS 14+ on Apple Silicon | Download link from your administrator, or build from source | Yes |
+| **CLI** (`ngertiin`) | macOS and Linux (x86_64, arm64) | One-line script | Yes, with `ngertiin agent` |
+
+## Web
+
+Open your organization's HTTPS address, for example `https://app.example.com`, and sign in. See the [Quickstart](/get-started/quickstart).
+
+## Desktop
+
+Ngertiin Desktop is a Tauri app for macOS on Apple Silicon. It is an account client: it signs in to your server, and it runs your Mac's Claude Code and Codex as runtimes for your Tasks.
+
+<Warning>
+  The desktop app is a **developer preview**. It is not signed with an Apple Developer ID or notarized. Keep Gatekeeper and System Integrity Protection on; do not disable macOS security to open it.
+</Warning>
+
+<Tabs>
+  <Tab title="Download">
+    If your administrator set `NGERTIIN_DESKTOP_DOWNLOAD_URL`, the workspace offers a download link. Open the archive, move **Ngertiin.app** to `~/Applications`, and open it.
+  </Tab>
+  <Tab title="Build from source">
+    **Requirements:** Apple Silicon Mac on macOS 14 or newer, Xcode Command Line Tools (`xcode-select --install`), Bun `1.4.3`, Node `24.18.0`, pnpm, and Rust `1.99.0`.
+
+    <Steps>
+      <Step title="Clone and install locked dependencies">
+        ```bash
+        git clone https://github.com/manikandareas/ngerti.in.git
+        cd ngerti.in
+        bun install --frozen-lockfile
+        pnpm --dir apps/web install --frozen-lockfile
+        ```
+      </Step>
+      <Step title="Package the app">
+        ```bash
+        bun run package:desktop
+        ```
+        This builds the Tauri host and the production web renderer, and bundles Node, the OpenAB runtime and the ACP adapters into `Ngertiin.app`.
+      </Step>
+      <Step title="Move it out of the checkout and open it">
+        Copy `Ngertiin.app` to `~/Applications` and open it from there.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+### First launch
+
+1. Enter your organization's **Server URL**. Typing `app.example.com` becomes `https://app.example.com`.
+2. Sign in. Your Mac appears under **Settings → Computers** as **This computer**.
+3. Sign in the runtimes you want to use. See [Runtimes](/computers/runtimes).
+
+Change the server later from the **Server: … · Change** link on the sign-in screen.
+
+### macOS permissions
+
+- **Files and Folders:** grant access only to the folders you want Bots to work in (**System Settings → Privacy & Security → Files and Folders**).
+- **Screen Recording and Accessibility:** needed only when you ask a Bot to look at or control your screen. Coding and terminal Tasks work without them.
+
+## CLI
+
+The `ngertiin` CLI is a terminal client: with no command it opens an interactive TUI, and every TUI action is also a command you can script. It can also host your machine as a computer with `ngertiin agent`.
+
+```bash
+curl -fsSL https://app.example.com/cli/install | NGERTIIN_API_URL=https://app.example.com sh
+```
+
+The script asks your server for the newest CLI version, installs it to `~/.local/bin`, and adds that folder to your shell profile. It stops with `Set NGERTIIN_API_URL to your server` if the variable is missing, and the server answers `No CLI release is configured on this server` (HTTP 503) until the administrator sets [`NGERTIIN_CLI_VERSION`](/reference/environment-variables). Options:
+
+| Variable | Effect |
+| --- | --- |
+| `NGERTIIN_VERSION=X.Y.Z` | Install a specific version |
+| `NGERTIIN_INSTALL_DIR` | Install somewhere other than `~/.local/bin` |
+| `NGERTIIN_DOWNLOAD_URL` | Download release assets from a mirror |
+| `NGERTIIN_NO_MODIFY_PATH=1` | Leave your shell profile alone |
+
+Then sign in:
+
+```bash
+ngertiin login            # browser, or Ngertiin Desktop's sign-in when it is installed
+ngertiin login --device   # approve a code on another device (headless servers)
+ngertiin auth status      # who is signed in, and where the token is kept
+```
+
+To join a machine as one of your computers in one step, see [Linux computers](/computers/linux).
+
+Update later with `ngertiin update`. Full command list: [CLI reference](/reference/cli).
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `xcrun: error: unable to find utility "swiftc"` | Xcode Command Line Tools missing | `xcode-select --install` |
+| Rust version mismatch while packaging | Wrong toolchain | `rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0` |
+| Desktop cannot reach the server | Wrong URL, or not HTTPS | Use the `https://` address; `https://<host>/health/ready` should return `{"status":"ok"}` |
+| `ngertiin install: unsupported system` | Windows or another OS | Build from source in `apps/cli` |
+| `No CLI release is configured on this server` | The server has no CLI release | Ask your administrator to set `NGERTIIN_CLI_VERSION`, or pin `NGERTIIN_VERSION` |
+| `the TUI needs a terminal` | Running the TUI from a script or pipe | Use `ngertiin exec` instead |
+
+## Next steps
+
+- **[Computers overview](/computers/overview)**: decide where your Tasks run.
+- **[CLI reference](/reference/cli)**: every command and flag.

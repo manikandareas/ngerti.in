@@ -19,7 +19,11 @@ useDb({
       ({
         teams: { findOne: () => Promise.resolve(team) },
         claude_code_runtimes: {
-          deleteOne: (q: unknown) => (deleted.push(q), Promise.resolve({})),
+          deleteOne: (q: unknown) => {
+            deleted.push(q)
+
+            return Promise.resolve({})
+          },
           findOne: () => Promise.resolve(stored),
           find: (q: { url?: string }) => ({
             toArray: () =>
@@ -27,7 +31,11 @@ useDb({
                 q.url === 'ws://runtime.ngertiin.svc:8080/acp' ? [{ _id: 'old', teamId }] : [],
               ),
           }),
-          updateOne: (_q: unknown, u: unknown) => (updates.push(u), Promise.resolve({})),
+          updateOne: (_q: unknown, u: unknown) => {
+            updates.push(u)
+
+            return Promise.resolve({})
+          },
         },
       })[name] ?? {},
   }),
@@ -37,7 +45,11 @@ useRuntimeProviderProbe({ probeExternalRuntimeProvider: () => Promise.resolve(pr
 useRuntimeRegistryCredentials({ rotateRuntimeKeys: () => Promise.resolve() })
 const removed: unknown[] = []
 useRuntimeRegistry({
-  removeTeamRuntime: (t: string, id: string) => (removed.push([t, id]), Promise.resolve(true)),
+  removeTeamRuntime: (t: string, id: string) => {
+    removed.push([t, id])
+
+    return Promise.resolve(true)
+  },
 })
 
 const { bindOrgRuntime, retireSingleOwnerRuntimes } = await import('./org-runtime')

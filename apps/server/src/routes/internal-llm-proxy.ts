@@ -14,6 +14,7 @@ import { decryptDatabaseCredential } from '@/lib/database-credentials'
 import { AppError } from '@/lib/errors'
 import { blockedUrlReason, OutboundBlockedError, pinnedFetch } from '@/lib/net/safe-outbound'
 import { logError } from '@/lib/observability'
+import { stripTrailingSlashes } from '@/lib/agent/text-scan'
 
 import type { ProviderAccessDeps, ProviderKind, ProviderUsageStore } from '@/lib/agent/providers'
 import type { Context } from 'hono'
@@ -63,7 +64,7 @@ const defaultLlmProxyDeps: LlmProxyDeps = {
   // A team-configured base URL (custom-openai, a Muse host) is resolved, checked to be
   // public and pinned per request, so the key is never sent to an internal host.
   fetchUpstream: (input, init) => {
-    const url = String(input)
+    const url = input instanceof Request ? input.url : String(input)
 
     return FIXED_UPSTREAMS.has(new URL(url).origin)
       ? fetch(url, init)
@@ -115,7 +116,7 @@ function resolveUpstreamUrl(
     throw new AppError(403, 'provider_base_url_blocked', `Upstream host is not permitted: ${blocked}`)
   }
 
-  const cleanBase = rawBase.replace(/\/+$/u, '')
+  const cleanBase = stripTrailingSlashes(rawBase)
   const cleanSuffix = suffix.replace(/^\/+/u, '')
 
   return `${cleanBase}/${cleanSuffix}${search}`

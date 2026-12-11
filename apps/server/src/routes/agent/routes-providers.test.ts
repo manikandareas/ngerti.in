@@ -122,10 +122,10 @@ function createHarness(members: Actor[]) {
     recordAudit: async (entry) => {
       audit.push({ ...entry, changedAt: entry.changedAt ?? new Date() })
     },
-    listAudit: async (teamId, connectionId, limit = 50) =>
+    listAudit: async (teamId, connectionId, limit) =>
       audit
         .filter((entry) => entry.teamId === teamId && entry.connectionId === connectionId)
-        .slice(-limit)
+        .slice(-(limit ?? 50))
         .reverse(),
   }
 

@@ -30,7 +30,7 @@ const teamId = `board-test-${randomUUID()}`
 const ownerA = { teamId, ownerId: `user-a-${randomUUID()}` }
 const ownerB = { teamId, ownerId: `user-b-${randomUUID()}` }
 
-describe.skipIf(!process.env.TEST_MONGODB_URI && !process.env.MONGODB_URI)(
+describe.skipIf(!process.env.TEST_MONGODB_URI)(
   'Multi-Board Kanban persistence, isolation, columns, cards, and comments',
   () => {
     beforeAll(async () => {

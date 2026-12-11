@@ -1,0 +1,48 @@
+---
+title: Org runtime
+description: The always-on computer your organization shares, running org API keys for chat, Routine and Goals.
+icon: building
+---
+
+The **org runtime** is an always-on computer that belongs to the organization. It is what lets a new member chat the moment they sign in, and it keeps Routine and Goals running when nobody's laptop is open.
+
+## What runs on it
+
+- Chats and Tasks that use an **API key** (Anthropic, OpenAI or an OpenAI-compatible endpoint). These run on the **Pi** runtime.
+- Routine, Goals and Bots that the organization runs on org providers.
+
+The keys never reach the org runtime. Pi calls models through the server's LLM proxy with a token that is valid only while its turn runs, and usage is recorded per member.
+
+## Who can use it
+
+Everyone in the organization can use the org runtime, limited by which org API keys an administrator shared with them. See [AI providers](/account/ai-providers).
+
+<Warning>
+  The org runtime is **shared** execution, not private multi-user isolation. Files a Task writes there can be read by other organization work on it. Keep private sign-ins and private files on your own computer or a computer from Ngertiin.
+</Warning>
+
+## Set up
+
+Administrators do not set it up by hand. In `single_org` mode the server starts it and binds it to the organization within about a minute of the organization being created. Operators can run it on a separate host; see [Topologies](/self-hosting/topologies).
+
+| Default resource limit | Value |
+| --- | --- |
+| CPU | 2 |
+| Memory | 4 GiB |
+| Processes | 512 |
+
+Operators change these with `ORG_RUNTIME_CPUS`, `ORG_RUNTIME_MEM_LIMIT` and `ORG_RUNTIME_PIDS_LIMIT`.
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| No runtime to pick after sign-in | No org API key is shared with you | Ask an administrator to add or share one |
+| `provider_disabled` / `provider_access_revoked` | The key was disabled, or your access was removed | Ask an administrator |
+| `provider_secret_missing` | The provider has no API key | An administrator re-enters the key |
+| The org runtime does not appear at all | It is disabled, or not ready yet | Operators: check `/health/ready` and `docker compose ps org-runtime` |
+
+## Next steps
+
+- **[AI providers](/account/ai-providers)**: add and share org API keys.
+- **[Computer from Ngertiin](/computers/ngertiin-computers)**: a private computer for your own subscriptions.

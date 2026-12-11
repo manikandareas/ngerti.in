@@ -1,0 +1,61 @@
+---
+title: Computer from Ngertiin
+description: A private Linux computer your server runs for you, with your own sign-ins and files.
+icon: server
+---
+
+A **computer from Ngertiin** is a Linux computer your organization's server runs for you, with Claude Code, Codex, OpenCode and more already on it. It works like your own Mac: you sign your own runtimes in, and its sign-ins and files stay on its own disk.
+
+Use it when you want Bots to use your own subscription but do not want to leave a laptop open.
+
+## Add one
+
+<Steps>
+  <Step title="Open Settings → Computers">
+    Click **Add computer**, then **Rent a computer from Ngertiin**.
+  </Step>
+  <Step title="Wait for it to start">
+    The first start creates the computer. "The computer is still being created" (`box_state`) means it is not ready yet.
+  </Step>
+  <Step title="Sign in your runtimes">
+    Sign Claude Code, Codex or another runtime in to your own account. See [Runtimes](/computers/runtimes).
+  </Step>
+</Steps>
+
+You can have **one** computer from Ngertiin per organization (`cloud_computer_exists`).
+
+## How it runs
+
+| Behavior | Detail |
+| --- | --- |
+| Starts | When a message or Routine needs it, and a few minutes before a scheduled Routine |
+| Stops | After 15 idle minutes. Its disk stays |
+| Resources | Set by your operator. Defaults: 1.5 CPU, 2 GiB memory, 256 processes |
+| How many run at once | Capped by the operator (default 8). A start is refused while the server is low on memory |
+| Network | Reaches your organization's server and the internet |
+
+A computer from Ngertiin cannot run commands meant for a desktop, such as screen control (`box_unsupported`).
+
+## Privacy
+
+It is yours. Other members cannot use it, and the org runtime cannot read its disk. When you leave the organization, it goes to the organization owner.
+
+## Delete it
+
+Delete it from its settings in **Settings → Computers**. This deletes its disk, including its sign-ins and files. Your Task history stays in Ngertiin.
+
+## Troubleshooting
+
+| Error | Meaning | Fix |
+| --- | --- | --- |
+| `cloud_computer_exists` | You already have one in this organization | Use the existing one |
+| `box_state` | Still being created, or not connected yet | Wait a minute |
+| `box_updating` | It is updating and starts again on its own | Wait |
+| `box_gone` | It was deleted while being created | Add it again |
+| Start refused | The server is at its running limit, or low on memory | Try again later, or ask your operator |
+| Your plan does not include computers from Ngertiin | Hosted plans only | Ask your administrator |
+
+## Next steps
+
+- **[Runtimes](/computers/runtimes)**: sign in your subscriptions.
+- **Operators:** [enable computers from Ngertiin](/self-hosting/ngertiin-computers).

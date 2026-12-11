@@ -1,36 +1,69 @@
 ---
 title: Troubleshooting
-description: Diagnose common production, storage, provider, and session failures safely.
+description: Diagnose start-up, sign-in, file, runtime and storage failures on a self-hosted server without reading private data.
+icon: wrench
 ---
 
-Use these checks to isolate failures without exposing secrets or reading private user conversations.
+Start with `./healthcheck.sh` and `docker compose ps`. Every check below uses health endpoints, container logs and event counts; none of them needs private conversation content.
 
-## Backend fails to start in production
+## Start-up
 
-Check startup logs (`docker compose logs --tail=80 backend`):
+### Backend exits immediately
 
-- **Configuration guard failure:** Production startup refuses weak/missing `NGERTIIN_JWT_SECRET`, missing/invalid 32-byte `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, non-`https://` public URLs, or half-configured Resend/OAuth pairs. Run `./preflight.sh` to pinpoint the exact variable.
-- **`/health/ready` returns `503` (`db_unavailable` or `db_replica_set_required`):** Inspect `docker compose logs --tail=50 mongo`. Ensure `mongo` completed `rs.initiate` and is `PRIMARY`, and confirm `MONGO_PASSWORD` contains only URL-safe characters.
+**Cause:** the production configuration guard refused the environment: a weak or missing `NGERTIIN_JWT_SECRET`, a missing or invalid 32-byte `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, a public URL that is not `https://`, or a half-configured Resend or OAuth pair.
 
-## File upload or download errors (`files.example.com`)
+**Fix:** `./preflight.sh` names the variable. Then `docker compose logs --tail=80 backend`.
 
-- **Browser or Desktop `PUT` fails with `403 SignatureDoesNotMatch`:** Your reverse proxy is rewriting the `Host` header before forwarding to RustFS. Confirm `passHostHeader: true` (Traefik) or `header_up Host {http.request.host}` (Caddy).
-- **Browser or Desktop `PUT` fails with CORS error:** Verify `RUSTFS_CORS_ALLOWED_ORIGINS` includes your web origin (or `*` when Tauri desktop clients connect from ephemeral loopback origins; presigned requests use `credentials: 'omit'`).
-- **Uploads above limit rejected:** File transfers cap at 100 MiB per file and 500 MiB per transfer batch (and `request_body max_size 110MB` in standalone Caddy).
+### `/health/ready` returns `503 db_replica_set_required` or `db_unavailable`
 
-## Email OTP sign-in issues
+**Cause:** MongoDB has not finished `rs.initiate`, is not primary, or its password breaks the connection string.
 
-- **`email_not_configured` (HTTP 503):** Both `RESEND_API_KEY` and `NGERTIIN_EMAIL_FROM` must be set in `.env`.
-- **OTP email never arrives:** Verify the sender domain in Resend matches `NGERTIIN_EMAIL_FROM` and inspect backend logs for `Resend send failed` (status `422` indicates Resend rejected the recipient or sender domain).
-- **`otp_cooldown` (HTTP 429):** Wait 60 seconds before requesting a new code.
+**Fix:** `docker compose logs --tail=50 mongo`. Wait for `PRIMARY`. Use only URL-safe characters in `MONGO_PASSWORD` (the generated one is hex).
 
-## Redis or storage degradation
+### `/health/ready` returns `503 org_runtime_unavailable`
 
-- **`/health/redis` returns `503`:** `/health/ready` stays up during brief Redis blips while cross-replica pub/sub and rate limits degrade. Check `docker compose logs --tail=50 redis` and disk space (`df -h /`), then restart Redis (`docker compose restart redis`).
-- **Disk usage >= 90%:** Prune old Docker images (`docker image prune`), verify backup retention in `BACKUP_DIR`, and check container log sizes.
+**Cause:** the org runtime is not running or not reachable.
 
-## Support boundaries
+**Fix:** `docker compose ps org-runtime` and `docker compose logs --tail=80 org-runtime`. Check that `NGERTIIN_CLOUD_COMPUTER_IMAGE` (or `NGERTIIN_ORG_RUNTIME_IMAGE`) is set. For a split host, check `NGERTIIN_ORG_RUNTIME_URL` and that both hosts share `NGERTIIN_ORG_RUNTIME_AUTH_KEY`.
 
-- **Beta feedback & bug reports:** Open an issue at [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues).
-- **Never attach** `.env`, API keys, session tokens (`nus_...`), or private conversation transcripts to public issues.
-- **Limited beta SLA:** Self-hosted instances are operated by their host owner; limited beta support is best-effort without a formal 24/7 SLA.
+## Sign-in
+
+| Error | Cause | Fix |
+| --- | --- | --- |
+| `email_not_configured` (503) | `RESEND_API_KEY` or `NGERTIIN_EMAIL_FROM` missing | Set both, `docker compose up -d` |
+| Codes never arrive | Sender domain not verified in Resend | Verify it; look for `Resend send failed` (422) in backend logs |
+| `otp_cooldown` (429) | More than one code per minute, or 10 per day for one address | Wait |
+| `signup_not_allowed` | `single_org`, not invited, domain not allowed | Invite the address, or add the domain |
+| `team_creation_disabled` | `single_org` already has its organization | Expected. Invite the person instead |
+
+## Files
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Upload `PUT` fails with `403 SignatureDoesNotMatch` | The proxy rewrites the `Host` header before RustFS | Traefik `passHostHeader: true`; Caddy `header_up Host {http.request.host}` |
+| Upload fails with a CORS error | Origin not allowed | Include it in `RUSTFS_CORS_ALLOWED_ORIGINS`, or keep `*` for desktop clients |
+| Large uploads rejected | Over 100 MiB per file, 500 MiB per send, or 110 MB Caddy body limit | Split the files |
+
+## Runtimes and computers
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Members see no runtime | No API key shared, no computer connected | Share an API key; or members add a computer |
+| Computers from Ngertiin do not start | Image unset, profile off, running cap or memory | See [Computers from Ngertiin](/self-hosting/ngertiin-computers) |
+| Many `agent.stuck_turn.detected` events | Members' computers dropped mid-turn | Check those computers before restarting the server |
+
+## Redis and disk
+
+- **`/health/redis` 503:** `docker compose logs --tail=50 redis`, `df -h /`, then `docker compose restart redis`.
+- **Disk at 90% or more:** `docker image prune`, check `BACKUP_DIR` retention, and container log sizes.
+
+## Getting help
+
+- Report bugs at [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues).
+- **Never attach** `.env`, API keys, session tokens (`nus_…`) or conversation transcripts.
+- Self-hosted servers are run by their operators. Upstream support is best effort, without an SLA.
+
+## Next steps
+
+- **[Error codes](/reference/error-codes)**: every code members may see.
+- **[FAQ](/reference/faq)**

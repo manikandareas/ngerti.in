@@ -2,11 +2,30 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "Ngertiin",
-  "description": "Persistent agent workspace for teams, Computers, Projects, Goals, and Routine.",
+  "description": "Persistent Bots for your organization: chats, Tasks, Projects, Goals and Routine on computers you control.",
   "colors": {
     "primary": "#0B62C4",
     "light": "#7FC0FF",
     "dark": "#0B5CB8"
+  },
+  "background": {
+    "color": {
+      "light": "#FCFCFC",
+      "dark": "#1B1B1B"
+    }
+  },
+  "icons": {
+    "library": "lucide"
+  },
+  "styling": {
+    "eyebrows": "breadcrumbs",
+    "codeblocks": "system"
+  },
+  "appearance": {
+    "default": "system"
+  },
+  "contextual": {
+    "options": ["copy", "view", "chatgpt", "claude"]
   },
   "favicon": "/assets/favicon.svg",
   "logo": {
@@ -18,62 +37,183 @@
       {
         "label": "GitHub",
         "href": "https://github.com/manikandareas/ngerti.in"
-      },
-      {
-        "label": "Releases",
-        "href": "https://github.com/manikandareas/ngerti.in/releases"
       }
     ],
     "primary": {
       "type": "button",
-      "label": "Open Web App",
+      "label": "Open Ngertiin",
       "href": "https://demo.ngerti.in"
     }
   },
   "navigation": {
-    "groups": [
+    "global": {
+      "anchors": [
+        {
+          "anchor": "Releases",
+          "icon": "tag",
+          "href": "https://github.com/manikandareas/ngerti.in/releases"
+        },
+        {
+          "anchor": "Report an issue",
+          "icon": "bug",
+          "href": "https://github.com/manikandareas/ngerti.in/issues"
+        }
+      ]
+    },
+    "tabs": [
       {
-        "group": "Getting Started",
-        "pages": [
-          "index",
-          "getting-started/overview",
-          "getting-started/install",
-          "getting-started/first-task"
+        "tab": "Guides",
+        "icon": "book-open",
+        "groups": [
+          {
+            "group": "Get started",
+            "icon": "rocket",
+            "pages": [
+              "index",
+              "get-started/quickstart",
+              "get-started/concepts",
+              "get-started/learning-path",
+              "get-started/install"
+            ]
+          },
+          {
+            "group": "Work with Bots",
+            "icon": "messages-square",
+            "pages": [
+              "using/tasks",
+              "using/bots",
+              "using/inbox",
+              "using/projects",
+              "using/board",
+              "using/goals",
+              "using/routine",
+              "using/proactive-bots",
+              "using/skills",
+              "using/memories-and-instructions"
+            ]
+          },
+          {
+            "group": "Computers & runtimes",
+            "icon": "monitor",
+            "pages": [
+              "computers/overview",
+              "computers/org-runtime",
+              "computers/ngertiin-computers",
+              "computers/mac",
+              "computers/linux",
+              "computers/runtimes"
+            ]
+          },
+          {
+            "group": "Connectors",
+            "icon": "plug",
+            "pages": ["connectors/apps", "connectors/chat-apps"]
+          },
+          {
+            "group": "Account & organization",
+            "icon": "building-2",
+            "pages": [
+              "account/profile-and-security",
+              "account/members",
+              "account/ai-providers",
+              "account/audit-and-privacy"
+            ]
+          }
         ]
       },
       {
-        "group": "Using Ngertiin",
-        "pages": [
-          "use-ngertiin/bots-and-tasks",
-          "use-ngertiin/projects",
-          "use-ngertiin/goals-and-routine"
+        "tab": "Self-hosting",
+        "icon": "server",
+        "groups": [
+          {
+            "group": "Deploy",
+            "icon": "rocket",
+            "pages": [
+              "self-hosting/overview",
+              "self-hosting/requirements",
+              "self-hosting/install",
+              "self-hosting/first-run"
+            ]
+          },
+          {
+            "group": "Configure",
+            "icon": "sliders-horizontal",
+            "pages": [
+              "self-hosting/configuration",
+              "self-hosting/ngertiin-computers",
+              "self-hosting/topologies"
+            ]
+          },
+          {
+            "group": "Operate",
+            "icon": "activity",
+            "pages": [
+              "self-hosting/backups",
+              "self-hosting/upgrades",
+              "self-hosting/monitoring",
+              "self-hosting/data-and-privacy",
+              "self-hosting/troubleshooting"
+            ]
+          }
         ]
       },
       {
-        "group": "Computers & Providers",
-        "pages": [
-          "computers-and-providers/connect-computer",
-          "computers-and-providers/providers"
+        "tab": "Reference",
+        "icon": "library",
+        "groups": [
+          {
+            "group": "Reference",
+            "icon": "library",
+            "pages": [
+              "reference/cli",
+              "reference/environment-variables",
+              "reference/error-codes",
+              "reference/limits",
+              "reference/glossary"
+            ]
+          },
+          {
+            "group": "Help",
+            "icon": "life-buoy",
+            "pages": ["reference/faq"]
+          }
         ]
       },
       {
-        "group": "Self-hosting & Operations",
-        "pages": [
-          "self-hosting/deployment",
-          "self-hosting/operations",
-          "self-hosting/troubleshooting",
-          "self-hosting/data-and-privacy"
-        ]
-      },
-      {
-        "group": "Developers",
-        "pages": [
-          "developers/development",
-          "changelog"
+        "tab": "Developers",
+        "icon": "code",
+        "groups": [
+          {
+            "group": "Build Ngertiin",
+            "icon": "hammer",
+            "pages": [
+              "developers/architecture",
+              "developers/local-development",
+              "developers/contributing"
+            ]
+          },
+          {
+            "group": "Releases",
+            "icon": "tag",
+            "pages": ["changelog"]
+          }
         ]
       }
     ]
   },
+  "redirects": [
+    { "source": "/getting-started/overview", "destination": "/get-started/concepts" },
+    { "source": "/getting-started/install", "destination": "/get-started/install" },
+    { "source": "/getting-started/first-task", "destination": "/get-started/quickstart" },
+    { "source": "/use-ngertiin/bots-and-tasks", "destination": "/using/tasks" },
+    { "source": "/use-ngertiin/projects", "destination": "/using/projects" },
+    { "source": "/use-ngertiin/goals-and-routine", "destination": "/using/goals" },
+    { "source": "/computers-and-providers/connect-computer", "destination": "/computers/overview" },
+    { "source": "/computers-and-providers/providers", "destination": "/account/ai-providers" },
+    { "source": "/self-hosting/deployment", "destination": "/self-hosting/install" },
+    { "source": "/self-hosting/operations", "destination": "/self-hosting/backups" },
+    { "source": "/developers/development", "destination": "/developers/local-development" }
+  ],
   "footer": {
     "socials": {
       "github": "https://github.com/manikandareas/ngerti.in"

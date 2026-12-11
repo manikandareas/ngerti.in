@@ -1,0 +1,87 @@
+---
+title: Routine & triggers
+description: Start work on a schedule, from a webhook, or on a heartbeat, without anyone asking.
+icon: calendar-clock
+---
+
+**Routine** is work that starts on its own. Each Routine is backed by a **trigger** that belongs to a Task or Bot conversation and runs there, with that conversation's access. Runs a trigger starts are visible to the whole team.
+
+## Trigger types
+
+| Type | Starts work when | Use it for |
+| --- | --- | --- |
+| **Schedule** | A cron expression matches, in a time zone (UTC by default) | Daily reports, weekly upgrades, health checks |
+| **Webhook** | Its URL receives a request | CI failures, form submissions, alerts from another system |
+| **Heartbeat** | A fixed or self-paced interval passes | Watching something until a condition is met |
+
+## Create a Routine
+
+The easiest way is to ask: "Every weekday at 09:00 Jakarta time, check the service health and summarize open regressions here." The Bot creates the trigger in that conversation and tells you what it set up. You can also click **Create heartbeat** or ask from the Routine view of a conversation.
+
+<Note>
+  Members with the **Viewer** role cannot create triggers (`trigger_access_denied`, "Your team role cannot create triggers").
+</Note>
+
+## Schedules
+
+- The schedule shows as **Runs on schedule {expression} (UTC)** or with its time zone.
+- **No upcoming runs for this schedule** means the expression never matches again, or the trigger expired.
+- If the server was down when runs were due, missed runs are coalesced into the latest one instead of firing a burst.
+- Runs started this way are marked **Started by the Routine schedule**.
+
+## Webhooks
+
+- Each webhook trigger has its own URL and secret. Runs show **Fired by an external webhook**.
+- A flood guard sets the minimum seconds between runs, so a noisy sender cannot start hundreds of runs.
+
+## Heartbeats
+
+A heartbeat runs the conversation again after an interval, until it is told to stop.
+
+| Option | Meaning |
+| --- | --- |
+| Interval | Seconds between runs (1 second to 1 year) |
+| Self-paced | The Bot may lengthen the interval up to a maximum when nothing changes |
+| Max runs | Stop after this many runs (up to 10,000) |
+| Until | Stop when a named result file contains exact text |
+
+A heartbeat ends when its condition is met, its run limit is reached, or a safety limit stops it.
+
+## Watch and control
+
+| Want to | Do |
+| --- | --- |
+| See a Task's triggers, last and next run | `ngertiin triggers <TASK_ID>` |
+| See all your triggers in the team | `ngertiin triggers` |
+| See what a trigger spent in the last 7 days | `ngertiin triggers usage <TRIGGER>` |
+| Pause it | **Suspend schedule**. Resuming shows "“{name}” will run on its schedule again." |
+| Remove it | Delete it from the conversation's Routine view, or ask the Bot |
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Triggers per member | 50 |
+| Triggers per organization | 500 |
+| Shortest heartbeat interval | 1 second (use something sensible) |
+| Longest interval | 1 year |
+
+## Stopping a run vs stopping a Routine
+
+**Stop** in the chat ends the run in progress. The trigger stays and fires again on schedule. To stop future runs, suspend or delete the trigger.
+
+If a Routine fires while its computer is offline or signed out, the run fails with an explicit error instead of moving to another computer or provider.
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `trigger_access_denied` | Viewer role, or not the trigger's owner | Ask an editor or the owner |
+| Runs fail with `runtime_offline` | The conversation's computer was offline when it fired | Keep the computer online, or move the conversation to the org runtime |
+| A schedule fired once after downtime instead of several times | Missed runs are coalesced on purpose | None needed |
+| Imported schedules never run | Imports create schedules disabled unless you confirm them | Enable them |
+
+## Next steps
+
+- **[Goals](/using/goals)**: outcomes that use Routine to wake up.
+- **[Proactive Bots](/using/proactive-bots)**: Routine plus Goals plus chat apps.

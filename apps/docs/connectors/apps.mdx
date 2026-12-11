@@ -1,0 +1,68 @@
+---
+title: App connectors
+description: Let Bots read and act in GitHub, Linear, Google Workspace and hundreds of other apps, with access you choose.
+icon: plug
+---
+
+**Connectors** give Bots access to the apps your team uses. Most app connections go through [Composio](https://composio.dev), which handles the sign-in and the data for Ngertiin. Source-control and a few other apps have their own connectors.
+
+A Bot uses only connections that are selected and authorized for its conversation. It discovers what a connection can do before it claims anything, and explains real limits instead of inventing results.
+
+## Connect an app
+
+<Steps>
+  <Step title="Open Connectors">
+    Click **Connectors** in the sidebar, then **Add connector**.
+  </Step>
+  <Step title="Pick the app and approve">
+    The app's consent page opens in your browser. Approve the access Ngertiin asks for; you return to Ngertiin automatically.
+  </Step>
+  <Step title="Decide who can use it">
+    New connections start **private to the member who adds them**. Use **Share with a teammate** or **Share with everyone in this team** to widen it.
+  </Step>
+</Steps>
+
+<Note>
+  Administrators can turn on **Share new connections with everyone in the team** (**Settings → General → New connections**). Cloud accounts, clusters and other high-privilege connections still start private.
+</Note>
+
+## Team connectors and personal credentials
+
+| | Team connector | Personal credential |
+| --- | --- | --- |
+| Where | **Connectors** | **Settings → Personal credentials** |
+| Acts as | The account that authorized it, shared with whoever you choose | You only ("Only you can see these.") |
+| Examples | GitHub, Linear, Jira, Slack workspace, Trello | Your Gmail, your Google Drive, your Google Calendar |
+
+**Gmail and Google Drive** connect through Composio by default. An administrator can add your organization's own Google Cloud OAuth client in **Settings → General → Google OAuth client** to connect through it instead.
+
+## GitHub
+
+Install the **Ngertiin GitHub App** and choose the repositories Ngertiin may access. By default, commits, pull requests and comments are authored by `ngertiin[bot]`. Turn on **Act as yourself on GitHub** to author them as you instead; Tasks scoped to one repository keep using `ngertiin[bot]`.
+
+## What stays out of runtimes
+
+- Provider credentials are resolved only inside server operations. They are never copied into prompts, sandboxes or runtime shells.
+- Your own runtime configuration is never loaded into Ngertiin Tasks: Claude Code settings, hooks, plugins, MCP servers and claude.ai connectors, and Codex config, MCP servers and connectors.
+
+## Revoke access
+
+Disconnect a connection from its page in **Connectors** or **Personal credentials**. Bots lose access on their next action. Revoking the grant in the app itself (for example in GitHub settings) works too.
+
+## For operators
+
+Composio connectors need `NGERTIIN_COMPOSIO_API_KEY` on the server. Without it, Composio apps are not offered. See [Environment variables](/reference/environment-variables).
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| A Bot says it has no access to an app | The connection is private to someone else, or not selected for this conversation | Share it with you, or connect your own |
+| "No connectors installed yet." | Nothing connected in this organization | Add a connector |
+| Gmail or Drive asks for "a Google OAuth client in Administration › General" | The organization chose its own OAuth client but has not set it up | Ask an administrator |
+| GitHub actions show as `ngertiin[bot]` | **Act as yourself** is off, or the Task is scoped to one repository | Turn it on, if you want your own authorship |
+
+## Next steps
+
+- **[Chat apps](/connectors/chat-apps)**: Bots in Slack, Lark and Discord.
+- **[Audit & privacy](/account/audit-and-privacy)**: what connector use is logged.

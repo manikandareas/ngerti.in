@@ -1,50 +1,58 @@
 ---
-title: Release Notes & Changelog
-description: Release notes, supported environments, known limitations, update paths, and uninstall/data preservation for Ngertiin 0.2.0 Beta.
+title: Release notes
+description: What changed in each release, supported environments, and known limitations.
+icon: tag
 ---
 
-Full versioned release assets, checksums, and immutable manifests are published on [GitHub Releases](https://github.com/manikandareas/ngerti.in/releases).
+Release assets, checksums and image manifests are on [GitHub Releases](https://github.com/manikandareas/ngerti.in/releases).
 
-## `v0.2.0-beta.1` (Limited Beta / Developer Preview)
+<Update label="Unreleased" description="Self-hosted organizations" tags={["Self-hosting", "Computers", "Providers"]}>
+  **Self-hosting for one organization**
 
-- **Candidate commit:** `bc8ac8646f85254ca3e7f759140d4a819f58d098`
-- **Target audience:** 5–10 invited limited-beta users and self-hosting operators
+  - `single_org` instance mode: the first verified user creates the organization; sign-up then needs an invitation or an allowed email domain. See [Configuration](/self-hosting/configuration#instance-mode).
+  - One consolidated production profile, with an optional split host for the org runtime. See [Topologies](/self-hosting/topologies).
 
-### What's included
+  **Computers**
 
-- **Verified HTTPS web workspace & single-host production profile (`deploy/production/`):** Pinned `@sha256:` GHCR images for backend, web, and optional single-owner Codex runtime; authenticated MongoDB replica set, authenticated Redis, RustFS presigned HTTPS file transfers, Resend Email OTP, Composio catalog, daily backups, isolated restore verification, and health monitoring.
-- **User-owned Mac Computer + Codex primary journey:** Pair an Apple Silicon Mac via Ngertiin Desktop or `ngertiin agent`, stream real Codex Tasks over HTTPS SSE, and enforce explicit offline/unauthenticated errors without silent provider or billing switches.
-- **Self-contained macOS ARM64 developer preview:** Reproducible `Ngertiin.app` package bundling production renderer, Node `22.23.5`, OpenAB `0.10.0`, and ACP adapters.
-- **First-run onboarding improvements:** Automatic HTTPS normalization for bare server hostnames on Desktop first launch and clearer setup transitions.
+  - The org runtime: an always-on shared computer for the organization's chats, Routine and Goals.
+  - Computers from Ngertiin: one private Linux computer per member on the organization's server, started on demand. See [Computer from Ngertiin](/computers/ngertiin-computers).
+  - Desktop execution modes, CLI-conflict handling and a stop shortcut for remote control on Mac.
 
-### Supported environments
+  **Providers**
 
-| Surface | Supported in `v0.2.0-beta.1` |
-| --- | --- |
-| Web browser | Modern Chromium, Safari, Firefox on HTTPS deployment |
-| Desktop preview | macOS 14+ on Apple Silicon (`arm64`), built from source or verified preview archive |
-| Self-hosted server | Single-host Linux `x86_64` with Docker Engine 24+ and Compose v2+ |
-| AI providers | Codex (primary verified journey); Claude Code, OpenCode, Pi, Muse (API-key mode) with explicit status labels |
+  - API keys added in **Settings → AI Providers** run on Pi through the LLM proxy and are listed by name in the runtime picker. Subscriptions are signed in on each computer. See [AI providers](/account/ai-providers).
 
-### Known limitations
+  **Workspace**
 
-- **No Apple Developer ID signing or notarization:** macOS desktop artifacts are ad-hoc signed **developer previews** and will not pass Gatekeeper as a trusted public download. Do not disable macOS security protections. Windows, Intel Mac, and Linux desktop installers are out of scope.
-- **No shared multi-tenant hosted runtime:** Each beta user connects their own authorized Mac Computer.
-- **No automatic desktop updater:** Trusted downloadable desktop updates are deferred; update via source checkout + `bun run package:desktop` for the new release tag.
-- **Muse subscription mode & Hermes runtime:** Deferred/unverified in this release.
-- **Repository style lint debt:** Release correctness lint is enforced (`0` blocking errors); full stylistic lint cleanup remains tracked as a separate pre-public-production gate.
+  - Home with Inbox, Board, Goals and Routine; multi-board Board with prerequisites and auto-start columns.
+  - Settings is one page with a single sidebar: Preferences, Account, This device, Bots and Administration.
+</Update>
 
-### Updating and rebuilding
+<Update label="v0.2.0-beta.1" description="Limited beta and developer preview" tags={["Beta"]}>
+  Candidate commit `bc8ac8646f85254ca3e7f759140d4a819f58d098`, for invited beta users and self-hosting operators.
 
-- **Web users:** Refresh the browser once your operator updates the deployment.
-- **macOS Desktop developer preview:** Fetch the new Git tag, verify dependencies, and rebuild with `bun run package:desktop`. Your local profile and paired Computer identity are preserved across versions.
-- **Self-hosting operators:** Follow [Operations, Backups & Upgrades](/self-hosting/operations#upgrades-and-rollback) using the new pinned `@sha256:` image digests.
+  **Included**
 
-### Signing out, uninstalling, and data preservation
+  - Verified HTTPS web workspace and single-host production profile: pinned `@sha256:` images, authenticated MongoDB replica set and Redis, RustFS presigned file transfers, Resend email codes, Composio catalog, daily backups, isolated restore verification and health monitoring.
+  - Pairing your own Apple Silicon Mac through Ngertiin Desktop or `ngertiin agent`, with explicit offline and signed-out errors instead of silent provider or billing switches.
+  - Self-contained macOS ARM64 developer preview bundling the web app, Node, OpenAB and the ACP adapters.
 
-- **Sign out:** Use **Sign out** in workspace settings (`DELETE /auth/sessions/current`) to immediately revoke your session token. Server-side history stays intact until you delete conversations or request account deletion (`POST /auth/account-deletion`).
-- **Disconnect a Mac Computer:** Remove the Computer in **Settings → Computers** (`DELETE /agent/devices/:deviceId`), quit `Ngertiin.app` (or stop `ngertiin agent`), and delete the app bundle if uninstalling. Your local Git repositories, files, and terminal Codex/Claude sign-ins remain untouched on your Mac.
+  **Supported environments**
 
-### Feedback & support
+  | Surface | Supported |
+  | --- | --- |
+  | Web | Modern Chromium, Safari, Firefox over HTTPS |
+  | Desktop | macOS 14+ on Apple Silicon, built from source or a preview archive |
+  | Server | Linux `x86_64` with Docker Engine 24+ and Compose v2+ |
 
-Report bugs, regressions, or onboarding friction at [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues) (never include secrets, `.env` files, or private chat transcripts).
+  **Known limitations**
+
+  - Desktop builds are not Apple Developer ID signed or notarized. Do not disable macOS security to run them. Windows, Intel Mac and Linux desktop builds are not offered.
+  - No automatic desktop updater. Rebuild from the new tag with `bun run package:desktop`.
+
+  **Updating**
+
+  - Web: reload after your operator upgrades.
+  - Desktop: fetch the new tag and rebuild; your profile and computer identity are kept.
+  - Operators: follow [Upgrades & rollback](/self-hosting/upgrades).
+</Update>

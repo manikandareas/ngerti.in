@@ -1,0 +1,53 @@
+---
+title: Memories & instructions
+description: Standing rules every conversation follows, and facts your Bots save and look up.
+icon: brain
+---
+
+Bots remember in two different ways, and the difference matters:
+
+| | Instructions | Memories |
+| --- | --- | --- |
+| What it holds | Rules: "always…", "never…", "from now on…" | Facts: a default region, what "prod" means, a naming convention |
+| When it is used | Loaded into **every** conversation | Looked up **when a Bot decides** it is relevant |
+| Where | **Settings → Personal instructions**, **Settings → Team instructions** | **Settings → Memories** |
+
+If you want something to apply every time, make it an instruction. A rule saved as a memory can be silently missed.
+
+## Instructions
+
+| Kind | Applies to | Order | Who edits |
+| --- | --- | --- | --- |
+| **Team instructions** | Every new Bot and Task in the organization, including Slack, Discord and trigger runs | Injected first | Administrators and editors |
+| **Personal instructions** | Only your own Bots and Tasks | Injected after team instructions | You |
+| **A Bot's own instructions** | That Bot | After both | The Bot's owner, or the Bot when you tell it how to behave |
+
+Team and personal instructions win over a Bot's own. Think of team instructions as your organization's `AGENTS.md` or `CLAUDE.md`.
+
+When you tell a Bot "from now on, open GitHub issues with my personal account", it saves that as a personal instruction and says so: *Saved as a personal instruction, so every conversation follows it.*
+
+### Sync your CLAUDE.md
+
+**Settings → Sync my setup** (Ngertiin Desktop) reads this computer's `CLAUDE.md` into your personal instructions. Turn on **Keep in sync while Ngertiin is open** to follow later edits. If the file disappears, its synced instructions are removed.
+
+## Memories
+
+Memories are facts Ngertiin saves about you and your team as you work together.
+
+- **Personal** memories are yours only.
+- **Team** memories are visible to everyone in the organization, and any member can remove them.
+- **Playbooks** are team memories saved only after a problem was actually solved and verified in a conversation.
+- When a saved fact turns out to be wrong, the Bot replaces it instead of adding a near-duplicate.
+
+A Bot tells you when it saves something: *Saved to memory: your default region is ap-northeast-1.* Correct it right away if it got something wrong.
+
+Bots search memory at the start of work they or a teammate may have done before, and before asking you for something you may already have told them.
+
+## Past conversations
+
+Bots can also read earlier transcripts. When you say "what did we decide last time", a Bot finds the conversation and tells you which one it used. Teammates' conversations in the same organization are readable too, within their access rules.
+
+## Next steps
+
+- **[Skills](/using/skills)**: longer, reusable procedures.
+- **[Audit & privacy](/account/audit-and-privacy)**: what is stored, and for how long.

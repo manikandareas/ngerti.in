@@ -42,7 +42,7 @@ pnpm --dir apps/web install --frozen-lockfile
 bun run package:desktop
 ```
 
-See the [Desktop setup & first-run guide](apps/docs/getting-started/install.mdx) for clean-profile launch, permissions, and troubleshooting.
+See the [Desktop setup & first-run guide](apps/docs/get-started/install.mdx) for clean-profile launch, permissions, and troubleshooting.
 
 ### Self-host on a Linux VPS
 
@@ -54,17 +54,16 @@ cd deploy/production
 docker compose up -d
 ```
 
-See the [Self-hosting deployment guide](apps/docs/self-hosting/deployment.mdx) and [deploy/production/README.md](deploy/production/README.md) for the verified single-host setup, backups, and operations.
+See the [Self-hosting install guide](apps/docs/self-hosting/install.mdx) and [deploy/production/README.md](deploy/production/README.md) for the verified single-host setup, backups, and operations.
 
 ## Documentation
 
 Public documentation lives in the independent Mintlify project at [`apps/docs/`](apps/docs/):
 
-- **Getting Started:** [Overview](apps/docs/getting-started/overview.mdx) · [Install & Setup](apps/docs/getting-started/install.mdx) · [First Task](apps/docs/getting-started/first-task.mdx)
-- **Using Ngertiin:** [Bots & Tasks](apps/docs/use-ngertiin/bots-and-tasks.mdx) · [Project Workspaces](apps/docs/use-ngertiin/projects.mdx) · [Goals & Routine](apps/docs/use-ngertiin/goals-and-routine.mdx)
-- **Computers & Providers:** [Connect a Computer](apps/docs/computers-and-providers/connect-computer.mdx) · [AI Providers](apps/docs/computers-and-providers/providers.mdx)
-- **Self-hosting & Operations:** [Deployment](apps/docs/self-hosting/deployment.mdx) · [Operations & Backups](apps/docs/self-hosting/operations.mdx) · [Troubleshooting](apps/docs/self-hosting/troubleshooting.mdx) · [Data & Privacy](apps/docs/self-hosting/data-and-privacy.mdx)
-- **Developers:** [Development Quick Start](apps/docs/developers/development.mdx) · [Release Notes & Changelog](apps/docs/changelog.mdx)
+- **Guides:** [Quickstart](apps/docs/get-started/quickstart.mdx) · [Concepts](apps/docs/get-started/concepts.mdx) · [Tasks](apps/docs/using/tasks.mdx) · [Bots](apps/docs/using/bots.mdx) · [Computers](apps/docs/computers/overview.mdx) · [AI Providers](apps/docs/account/ai-providers.mdx)
+- **Self-hosting:** [Overview](apps/docs/self-hosting/overview.mdx) · [Install](apps/docs/self-hosting/install.mdx) · [Backups](apps/docs/self-hosting/backups.mdx) · [Troubleshooting](apps/docs/self-hosting/troubleshooting.mdx)
+- **Reference:** [CLI](apps/docs/reference/cli.mdx) · [Environment variables](apps/docs/reference/environment-variables.mdx) · [Error codes](apps/docs/reference/error-codes.mdx) · [FAQ](apps/docs/reference/faq.mdx)
+- **Developers:** [Architecture](apps/docs/developers/architecture.mdx) · [Local development](apps/docs/developers/local-development.mdx) · [Release notes](apps/docs/changelog.mdx)
 
 Preview the documentation site locally:
 

@@ -1,0 +1,49 @@
+---
+title: Proactive Bots
+description: How Bots take initiative with Goals, Routine, the Board and chat apps, and where that initiative stops.
+icon: sparkle
+---
+
+A proactive Bot does not wait to be asked. It follows up on its own work, checks things on schedule, picks up tickets, and messages you or a channel when something needs attention. Ngertiin builds this out of features you already know, so every piece of initiative has an owner, a scope and an off switch.
+
+## The building blocks
+
+| Building block | What the Bot does on its own | Off switch |
+| --- | --- | --- |
+| **[Goals](/using/goals)** | Keeps working toward an outcome, schedules its own next check, reports Continue / Wait / Blocked / Completed | Pause or stop the Goal |
+| **[Routine](/using/routine)** | Runs on a schedule, a webhook or a heartbeat | Suspend or delete the trigger |
+| **[Board](/using/board)** | Starts work when an assigned ticket enters an auto-start column | Turn off auto-start, or unassign |
+| **[Chief of Staff](/using/bots#chief-of-staff)** | Hands work to specialist Bots and follows up on assignments | Demote it to a normal Bot |
+| **[Chat apps](/connectors/chat-apps)** | Posts results and alerts into Slack or Lark channels | Disconnect the app, or unlink the channel |
+| **[Inbox](/using/inbox)** | Asks you when it is blocked, instead of guessing | Answer or deny |
+
+## Recipes
+
+<AccordionGroup>
+  <Accordion title="Morning briefing in Slack" icon="sun">
+    In a Bot's chat: "Every weekday at 08:30 Jakarta time, summarize yesterday's merged pull requests and open incidents, and post it to #eng-daily." The Bot creates a schedule trigger and uses the connected Slack workspace.
+  </Accordion>
+  <Accordion title="Keep CI green" icon="shield-check">
+    "Make this a Goal: keep the main branch CI green. When it fails, find the cause, open a fix pull request, and tell me in the Inbox if you need a decision." Add a webhook trigger from your CI so failures wake the Bot right away.
+  </Accordion>
+  <Accordion title="A team that works the Board" icon="square-kanban">
+    Promote a Chief of Staff, give each specialist Bot a clear role, and make **Doing** an auto-start column. Move tickets to Doing; the Chief of Staff follows up on what the specialists report.
+  </Accordion>
+  <Accordion title="Watch until done" icon="radar">
+    "Check the migration every 10 minutes until `status.txt` says `done`, then tell me." The Bot sets a heartbeat with an **Until** condition and stops by itself.
+  </Accordion>
+</AccordionGroup>
+
+## Where initiative stops
+
+- **Only a person starts a Goal.** A Bot cannot create a Goal from a schedule, an approval or its own turn.
+- **No new authority.** Initiative never adds access. Bots use only the connections, computers and grants already selected for their conversation, rechecked on every action.
+- **Consequential actions still ask,** unless you turned on Full Access for that conversation.
+- **No silent fallbacks.** A scheduled run on an offline or signed-out computer fails visibly; it does not borrow another computer or billing account.
+- **Bots cannot run away in groups.** At most 10 Bot turns run between two messages from a person.
+- **Imports start quiet.** Schedules from an imported Bot are disabled until you confirm them.
+
+## Next steps
+
+- **[Routine & triggers](/using/routine)**: trigger options and limits.
+- **[Chat apps](/connectors/chat-apps)**: connect Slack, Lark and Discord.

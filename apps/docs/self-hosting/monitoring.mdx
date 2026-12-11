@@ -1,0 +1,55 @@
+---
+title: Monitoring
+description: Health endpoints, the health-check script, alerts, logs, and an incident runbook that never reads private chats.
+icon: activity
+---
+
+## Health endpoints
+
+| Endpoint | `200` means | `503` statuses |
+| --- | --- | --- |
+| `/health/ready` | Backend can serve, MongoDB is a writable primary, org runtime ready (when enabled) | `shutting_down`, `db_replica_set_required`, `db_unavailable`, `org_runtime_unavailable` |
+| `/health/redis` | Redis answers | `redis_client_ended`, `unavailable` |
+| `https://$NGERTIIN_FILES_HOST/health` | RustFS is up | |
+
+`/health/ready` stays up during short Redis blips; cross-replica events and rate limits degrade meanwhile.
+
+## healthcheck.sh
+
+```bash
+./healthcheck.sh                   # on demand
+./healthcheck.sh --require-backup  # also fail when the last backup is too old
+```
+
+It checks the public web page, `/health/ready`, `/health/redis`, RustFS, every container's `running (healthy)` state, disk use under 90%, backup age, and **counts** of warning events in backend logs (`agent.stuck_turn.detected`, `backend.unhandled_rejection`). It never reads conversation text.
+
+Run it every 5 minutes and send failures to a webhook (Discord, Slack or ntfy):
+
+```bash
+*/5 * * * * cd /path/to/deploy/production && ./healthcheck.sh --require-backup >> /var/backups/ngertiin/healthcheck.log 2>&1
+```
+
+Set `ALERT_WEBHOOK_URL` in `.env` for alerts.
+
+## Logs
+
+- Containers log to Docker `json-file`, 20 MiB × 5 per service.
+- The backend redacts secrets before logging. Email codes and private chat bodies are never logged.
+- `docker compose logs --tail=80 backend` is the first place to look.
+
+Optional: send traces to your collector with `OTEL_EXPORTER_OTLP_ENDPOINT` (service name `OTEL_SERVICE_NAME`, default `ngertiin-backend`).
+
+## Incident runbook
+
+Diagnose from health and event metadata only. Never open private conversations to debug.
+
+1. **Triage:** `./healthcheck.sh --require-backup` and `docker compose ps`.
+2. **`/health/ready` 503:** `docker compose logs --tail=50 mongo` and `docker compose logs --tail=80 backend`. Restart only after MongoDB is `healthy`.
+3. **`/health/redis` 503:** `docker compose logs --tail=50 redis`, `df -h /`, then `docker compose restart redis`.
+4. **File transfers fail:** `docker compose logs --tail=50 rustfs`, and check that the proxy forwards the `Host` header.
+5. **Stuck runs:** look at counts of `agent.stuck_turn.detected`; check that members' computers are online before restarting anything.
+6. **Stale backup alert:** read `BACKUP_DIR/cron.log`, check disk, run `./backup.sh` then `./restore-verify.sh`.
+
+## Next steps
+
+- **[Troubleshooting](/self-hosting/troubleshooting)**

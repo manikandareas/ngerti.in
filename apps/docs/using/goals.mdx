@@ -1,0 +1,62 @@
+---
+title: Goals
+description: Durable responsibilities a Bot keeps working toward across sessions, with evidence before it calls them done.
+icon: target
+---
+
+A **Goal** is a durable responsibility: an outcome a Bot keeps working toward across turns and sessions until it is done, paused or stopped. Not every request needs one. A Goal is for work that should outlive the conversation you started it in.
+
+## Task, Goal or Routine?
+
+| | Task | Goal | Routine |
+| --- | --- | --- | --- |
+| Purpose | One request, possibly multi-step | An outcome to keep pursuing | A schedule or event that starts work |
+| Ends when | The reply is done | The outcome is reached, with evidence | You suspend or delete it |
+| Example | "Refactor the login helper and run the tests" | "Keep our dependency upgrades green and draft the release notes each week" | "Every weekday at 09:00, check service health" |
+| Needs a schedule | No | No (the Bot paces itself) | Yes |
+
+A Routine can exist without a Goal, and a Goal can use Routine to wake up on time.
+
+## Create a Goal
+
+Ask a Bot for it in plain words while you are talking to it: "Make this a Goal: keep the staging deploy green until the release." The Bot captures the Goal from **your** message.
+
+- Goals can only be created from a turn a person started. A Bot cannot create one on its own, from a schedule, or from an approval.
+- In a group chat with a lead, the lead captures new Goals.
+
+**Home** lists your Goals across the organization, newest first. "Ask a Bot here to work toward a goal" is the empty state.
+
+## How a Goal runs
+
+After each piece of work the Bot reports where the Goal stands:
+
+| Report | Meaning |
+| --- | --- |
+| **Continue** | More work is ready; the Bot keeps going |
+| **Wait** | Waiting on time or an outside event; the Bot schedules its own next check |
+| **Blocked** | It needs something only a person can give. Look in your [Inbox](/using/inbox) |
+| **Completed** | Done, with evidence |
+
+A Goal is marked **completed** only when the Bot attaches evidence: real, stored results such as a report, a test log or a link to the merged pull request. Without evidence the report is refused (`missing_goal_evidence`).
+
+## Pause, stop or finish
+
+A Goal is **active**, **paused**, **stopped** or **completed**.
+
+<Warning>
+  **Stop** in the chat ends only the reply in progress. The Goal stays active and continues later. To end the responsibility itself, pause or stop the Goal.
+</Warning>
+
+## Troubleshooting
+
+| Error | Meaning | Fix |
+| --- | --- | --- |
+| `goal_requires_user_turn` | A Goal was requested outside a person's active turn | Ask for the Goal in your own message |
+| `goal_coordinator_required` ("The group lead captures new Goals") | In a led group, only the lead creates Goals | Ask the lead Bot |
+| `goal_deferred` | This turn already scheduled the Goal's next step | Nothing to do; it continues on schedule |
+| `missing_goal_evidence` | Completion without stored evidence | The Bot must attach a result first |
+
+## Next steps
+
+- **[Routine](/using/routine)**: schedules, webhooks and heartbeats.
+- **[Proactive Bots](/using/proactive-bots)**: how Goals and Routine add up to Bots that take initiative.

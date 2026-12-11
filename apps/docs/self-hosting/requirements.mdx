@@ -1,0 +1,71 @@
+---
+title: Requirements
+description: The server, DNS, email and outbound access you need before installing.
+icon: list-checks
+---
+
+## Server
+
+| Item | Requirement |
+| --- | --- |
+| OS | Linux `x86_64` (verified on Ubuntu 24.04) |
+| Docker | Docker Engine 24+ and Docker Compose v2+ |
+| Tools | `openssl` (used by `init-env.sh`) |
+| Ports | 80 and 443 free for Caddy, or an existing Traefik ([Topologies](/self-hosting/topologies)) |
+
+## Sizing
+
+The baseline is **4 vCPU, 8 GiB RAM and 40 GiB free SSD** for about 10 members, the org runtime, computers from Ngertiin, and backups.
+
+| Component | Default limit |
+| --- | --- |
+| Org runtime | 2 CPU, 4 GiB memory |
+| Each computer from Ngertiin | 1.5 CPU, 2 GiB memory, 256 processes |
+| Computers from Ngertiin running at once | 8 |
+
+Computers from Ngertiin stop after 15 idle minutes, so you size for how many run **at the same time**, not how many exist. Add about 1.5 CPU and 2 GiB per extra concurrent computer, and disk for each member's computer volume.
+
+## DNS
+
+Two **distinct** hostnames with `A` records pointing to the server:
+
+| Variable | Example | Serves |
+| --- | --- | --- |
+| `NGERTIIN_APP_HOST` | `app.example.com` | Web app and API |
+| `NGERTIIN_FILES_HOST` | `files.example.com` | File transfers (RustFS) |
+
+<Warning>
+  Use **DNS-only** records (no proxying, for example Cloudflare's orange cloud off) so Caddy or Traefik can issue certificates, and so presigned file URLs keep their `Host` header.
+</Warning>
+
+## Email
+
+Members sign in with email codes, so you need a [Resend](https://resend.com) API key and a verified sender domain:
+
+- `RESEND_API_KEY`
+- `NGERTIIN_EMAIL_FROM`, for example `"Ngertiin <noreply@example.com>"` (quote display names)
+
+Without both, sign-in fails with `email_not_configured`.
+
+## Outbound access
+
+The server must reach:
+
+- `api.resend.com` (email)
+- `ghcr.io` (images)
+- Composio endpoints, if you enable app connectors
+- Your AI providers' APIs, for org API keys
+- The internet, for computers from Ngertiin and the org runtime
+
+## Optional
+
+| Feature | Needs |
+| --- | --- |
+| App connectors | `NGERTIIN_COMPOSIO_API_KEY` |
+| Google, Apple or SSO sign-in | OAuth client credentials ([Environment variables](/reference/environment-variables#sign-in)) |
+| Encrypted backups | A passphrase file (`BACKUP_PASSPHRASE_FILE`) |
+| Alerts | A webhook URL for Discord, Slack or ntfy (`ALERT_WEBHOOK_URL`) |
+
+## Next steps
+
+- **[Install](/self-hosting/install)**

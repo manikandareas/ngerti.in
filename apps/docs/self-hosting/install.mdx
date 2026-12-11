@@ -1,0 +1,77 @@
+---
+title: Install
+description: Generate secrets, fill in your values, preflight, and start the stack.
+icon: download
+---
+
+Run everything from `deploy/production/` in a checkout of the release you are installing.
+
+<Steps>
+  <Step title="Generate .env">
+    ```bash
+    cd deploy/production
+    ./init-env.sh
+    ```
+
+    Answer the prompt `Instance mode [single_org/multi_tenant] (single_org)`. Press Enter for `single_org`.
+
+    The script writes a mode-`0600` `.env` with fresh secrets: datastore passwords, `NGERTIIN_JWT_SECRET`, two 32-byte encryption keys, an ES256 signing key, the journal HMAC key, and the org runtime's transport key. For `single_org` it also sets `COMPOSE_PROFILES=org-runtime,cloud-computers` and enables the org runtime and the Docker socket proxy. It never overwrites an existing `.env`.
+
+    Set `NGERTIIN_INSTANCE_MODE` in the environment to skip the prompt in automation.
+  </Step>
+  <Step title="Fill in your values">
+    Edit `.env`:
+
+    | Variable | Value |
+    | --- | --- |
+    | `NGERTIIN_APP_HOST` | `app.example.com` |
+    | `NGERTIIN_FILES_HOST` | `files.example.com` |
+    | `ACME_EMAIL` | Email for certificate notices |
+    | `RESEND_API_KEY` | Your Resend key |
+    | `NGERTIIN_EMAIL_FROM` | `"Ngertiin <noreply@example.com>"` |
+    | `NGERTIIN_CLOUD_COMPUTER_IMAGE` | The `cloud-computer` image digest from the release. The org runtime runs it, and members' computers from Ngertiin use it |
+    | `NGERTIIN_COMPOSIO_API_KEY` | Optional, for app connectors |
+
+    Keep the pinned `@sha256:` image digests that ship with the release.
+  </Step>
+  <Step title="Preflight">
+    ```bash
+    ./preflight.sh
+    ```
+
+    Checks file permissions, secret strength, image digests, hostnames, runtime and Docker proxy settings, and that the Compose file is valid. Fix every `FAIL` before you continue.
+  </Step>
+  <Step title="Start">
+    ```bash
+    docker compose pull
+    docker compose up -d --wait --wait-timeout 300
+    ./healthcheck.sh
+    ```
+
+    No `--profile` flag is needed; `COMPOSE_PROFILES` in `.env` selects the runtimes. `healthcheck.sh` checks the public endpoints, every container (including `org-runtime` and `docker-socket-proxy`), and that `/health/ready` reports the org runtime and the Docker host as ready.
+  </Step>
+</Steps>
+
+## What success looks like
+
+- `https://app.example.com` shows the sign-in page with a valid certificate.
+- `curl -fsS https://app.example.com/health/ready` returns `{"status":"ok", …}`.
+- `docker compose ps` shows every service `running (healthy)`.
+- `./healthcheck.sh` ends without failures.
+
+## Common failure modes
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `.env already exists; move or remove it first` | You ran `init-env.sh` twice | Keep the existing `.env`, or move it away deliberately |
+| Certificate not issued | DNS proxied, or ports 80/443 blocked | DNS-only records; open 80 and 443 |
+| Backend exits at start | A production guard refused weak or missing secrets | Run `./preflight.sh` and read the failing variable |
+| `/health/ready` is `503` with `db_replica_set_required` | MongoDB has not finished `rs.initiate` | Wait, then check `docker compose logs --tail=50 mongo` |
+| `org-runtime` unhealthy | `NGERTIIN_CLOUD_COMPUTER_IMAGE` empty | Set the image digest, then `docker compose up -d` |
+
+More in [Troubleshooting](/self-hosting/troubleshooting).
+
+## Next steps
+
+- **[First run](/self-hosting/first-run)**: create the organization.
+- **[Topologies](/self-hosting/topologies)**: Traefik, or the org runtime on a second host.

@@ -1,0 +1,57 @@
+---
+title: Members & access
+description: Invite people, choose roles, allow email domains, and control personal computers and sharing defaults.
+icon: users
+---
+
+Administrators manage who is in the organization and what they can do in **Settings → Members** and **Settings → General**.
+
+## Roles
+
+| Role | Can |
+| --- | --- |
+| **Admin** | Everything an Editor can do, plus members, roles and team settings. Only admins see **AI Providers** and **Audit log** |
+| **Editor** | Works with Bots and Tasks and adds or changes the team's connections, dashboards and pages. Edits team instructions and uploads skills |
+| **Viewer** | Sees the team's pages, but cannot change its connections, dashboards or settings, use its cloud credentials, or create triggers |
+
+## Invite people
+
+1. **Settings → Members**, then invite by email and pick a role.
+2. The invitee gets an email, signs in with that exact address, and accepts under **Invitations**.
+3. Rejected or accepted invitations disappear from the pending list.
+
+In `single_org` mode, sign-up is open only to invited addresses and allowed domains; everyone else gets `signup_not_allowed`.
+
+## Allowed email domains
+
+**Settings → General → Allowed email domains** lets anyone with an address on your domain join without an invitation ("Teammates on this domain can join this workspace"). Public email domains such as `gmail.com` cannot be added (`public_domain_not_allowed`).
+
+## Personal computers
+
+**Allow members to connect personal computers** (in **Settings → Computers**) decides whether members may connect their own Mac or Linux machine. Administrators can always connect. When it is off, members use the org runtime or a computer from Ngertiin.
+
+## Sharing defaults
+
+**Settings → General → New connections**: new connections start private to the member who adds them. Turn on **Share new connections with everyone in the team** to share by default. Cloud accounts, clusters and other high-privilege connections still start private.
+
+## Remove a member
+
+Removing a member takes effect on their next action. They lose the organization's chats. Computers they shared stop being shared, so teammates' chats on them stop working. Computers they added from Ngertiin go to the organization owner, and anything they had open on teammates' computers closes. Their access to org API keys ends immediately (`provider_access_revoked`).
+
+## Workspace settings
+
+| Setting | Where |
+| --- | --- |
+| Workspace icon, name, Team ID | **Settings → General** |
+| Google OAuth client for Gmail and Drive | **Settings → General** |
+| Data migration (import a team archive) | **Settings → General** |
+| Delete workspace (for every member) | **Settings → General → Danger zone** |
+
+<Warning>
+  In `single_org` mode, deleting the only organization does not reopen setup. The operator has to reset the instance; see [Configuration](/self-hosting/configuration).
+</Warning>
+
+## Next steps
+
+- **[AI providers](/account/ai-providers)**: share API keys with members.
+- **[Audit & privacy](/account/audit-and-privacy)**: who did what.

@@ -1,0 +1,77 @@
+---
+title: Topologies
+description: Run behind an existing Traefik, or move the org runtime to its own host.
+icon: network
+---
+
+The default topology is one host with Caddy on ports 80 and 443. Two variations are supported.
+
+## Behind an existing Traefik
+
+If Traefik already owns ports 80 and 443 (for example Dokploy on `dokploy-network`), add the overlay:
+
+```bash
+USE_TRAEFIK_OVERLAY=1 ./preflight.sh
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --wait --wait-timeout 300
+USE_TRAEFIK_OVERLAY=1 ./healthcheck.sh
+```
+
+| Variable | Default |
+| --- | --- |
+| `TRAEFIK_DOCKER_NETWORK` | `dokploy-network` |
+| `TRAEFIK_CERT_RESOLVER` | `letsencrypt` |
+| `PROXY_WEB_PORT` | `18080` |
+| `PROXY_FILES_PORT` | `19000` |
+
+<Warning>
+  Traefik must forward the original `Host` header to the files host (`passHostHeader: true`). Otherwise presigned uploads fail with `403 SignatureDoesNotMatch`.
+</Warning>
+
+Use the same `-f docker-compose.yml -f docker-compose.traefik.yml` and `USE_TRAEFIK_OVERLAY=1` for every later command, including upgrades and health checks.
+
+## Org runtime on a separate host
+
+Keep agent work off the database host by running the org runtime on a second server. Computers from Ngertiin stay on the control-plane host, because the Docker API is never exposed between servers.
+
+```mermaid
+flowchart LR
+  subgraph CP["Control-plane host"]
+    Backend["backend + data + computers from Ngertiin"]
+  end
+  subgraph RT["Runtime host"]
+    Org["org-runtime behind Caddy"]
+  end
+  Backend <-->|"wss:// (ACP)"| Org
+  Org -->|"https://$NGERTIIN_APP_HOST"| Backend
+```
+
+**Runtime host:** copy `deploy/production/` and create a mode-`0600` `.env`:
+
+```env
+NGERTIIN_ORG_RUNTIME_IMAGE=<the same pinned cloud-computer digest>
+NGERTIIN_ORG_RUNTIME_AUTH_KEY=<copied from the control-plane .env>
+NGERTIIN_RUNTIME_HOST=runtime.example.com
+NGERTIIN_APP_HOST=app.example.com
+ACME_EMAIL=ops@example.com
+```
+
+```bash
+RUNTIME_HOST_ONLY=1 ./preflight.sh
+docker compose -f docker-compose.runtime-host.yml up -d
+```
+
+Caddy issues the certificate for `NGERTIIN_RUNTIME_HOST` and exposes only `/`, `/health` and `/acp`.
+
+**Control-plane host:** in `.env` set
+
+```env
+COMPOSE_PROFILES=cloud-computers
+NGERTIIN_ORG_RUNTIME_ENABLED=0
+NGERTIIN_ORG_RUNTIME_URL=https://runtime.example.com
+```
+
+then `./preflight.sh && docker compose up -d --remove-orphans`. The backend binds the remote runtime over `wss://`.
+
+## Next steps
+
+- **[Backups & restore](/self-hosting/backups)**

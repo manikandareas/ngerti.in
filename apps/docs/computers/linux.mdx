@@ -1,0 +1,74 @@
+---
+title: Linux & headless machines
+description: Join a Linux server, VM or headless Mac as one of your computers with `ngertiin agent`.
+icon: terminal
+---
+
+`ngertiin agent` runs a machine's Claude Code and Codex as runtimes for your Tasks, the same way Ngertiin Desktop does on a Mac. Use it for a Linux server, a VM, or a Mac without the desktop app.
+
+## Join with one command
+
+<Steps>
+  <Step title="Make a join command">
+    In **Settings → Computers**, click **Add computer → Your own computer**. Ngertiin may ask you to confirm your identity first. It shows a one-time command:
+
+    ```bash
+    curl -fsSL https://app.example.com/cli/install | sh -s -- --join <TOKEN> --api-url https://app.example.com
+    ```
+  </Step>
+  <Step title="Run it on the machine">
+    The script installs the CLI and joins the machine as your computer. The token works once.
+  </Step>
+  <Step title="Sign in its runtimes">
+    Sign Claude Code or Codex in on that machine, or from Ngertiin. See [Runtimes](/computers/runtimes).
+  </Step>
+</Steps>
+
+## Join with the CLI you already have
+
+```bash
+ngertiin agent --join -            # paste the token on stdin, so it stays out of shell history
+NGERTIIN_JOIN_TOKEN=<TOKEN> ngertiin agent
+ngertiin agent                      # signed in already: no token needed
+```
+
+After the first join, the machine keeps its own credential and later runs need neither a token nor a sign-in.
+
+## Keep it running
+
+| System | What `ngertiin agent` does |
+| --- | --- |
+| Linux with systemd | Installs and starts the user service `ngertiin-agent`, which starts again after a reboot |
+| Anything else | Runs in the foreground. Use `tmux`, `launchd` or your own supervisor |
+
+On Linux, let the user service run without a login session:
+
+```bash
+loginctl enable-linger "$USER"
+systemctl --user status ngertiin-agent
+```
+
+## Where it keeps things
+
+| Path | Holds |
+| --- | --- |
+| `~/.local/share/ngertiin/agent` (or `NGERTIIN_AGENT_HOME`) | This computer's identity and device credential |
+| `~/.local/share/ngertiin/node` | The Node runtime it downloads once, checked against the release |
+| `~/.config/ngertiin/cli.yaml` (or `NGERTIIN_CLI_CONFIG`) | The CLI's own sign-in |
+
+To disconnect for good, remove the computer in **Settings → Computers**, stop the service, and delete `~/.local/share/ngertiin/agent`.
+
+## Troubleshooting
+
+| Error | Meaning | Fix |
+| --- | --- | --- |
+| `invalid_join_token` ("This join token is invalid, used or expired") | Token reused or too old | Make a new join command |
+| `unauthorized` ("Invalid device credential") | The computer was removed in Ngertiin | Delete `~/.local/share/ngertiin/agent` and join again |
+| `device_held` | Another process already hosts this machine | Stop the other `ngertiin agent` or Desktop |
+| `personal_computers_disabled` | Your organization does not allow personal computers | Ask an administrator |
+| `ngertiin install: unsupported architecture` | Not x86_64 or arm64 | Build from source in `apps/cli` |
+
+## Next steps
+
+- **[CLI reference](/reference/cli#ngertiin-agent)**: every `agent` option.
+- **[Runtimes](/computers/runtimes)**: sign in each runtime.

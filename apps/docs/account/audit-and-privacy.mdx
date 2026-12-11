@@ -1,0 +1,46 @@
+---
+title: Audit log & privacy
+description: What Ngertiin records about activity, who can see it, and what stays on your computers.
+icon: scroll-text
+---
+
+## Audit log
+
+Administrators see **Settings → Audit log**: "Review activity and resource changes across Bots and tasks." Turns from Bots and Tasks and shared-skill changes appear as they happen.
+
+- Filter by **Time range**, and show **All events** or **Mutations only** (skill changes, shell commands, outbound messages).
+- Open **View originating task** to jump to the conversation, or **View in journal** for the sealed record.
+- **Export selected** or **Export all** to download events.
+- The sealed audit journal redacts secrets and fingerprints them (`JOURNAL_HMAC_KEY`). Its retention is set by the operator (default 400 days).
+
+Each computer also keeps its own **activity list** (commands run, exit codes, offline and timed-out runs) for 90 days. Command output is not recorded there, and obvious tokens are masked on a best-effort basis.
+
+## What is stored where
+
+| Data | Stored on | Who can see it |
+| --- | --- | --- |
+| Accounts, memberships, invitations | Your organization's server | Administrators; you for your own account |
+| Chats, Tasks, Goals, Routine | Your organization's server | Members with access to that conversation |
+| Personal memories and instructions | Your organization's server | You |
+| Team memories and instructions | Your organization's server | Everyone in the organization |
+| API keys and connector credentials | Your organization's server, encrypted at rest | Nobody reads them back; runtimes get short-lived proxy tokens |
+| Attachments in transit | Your organization's file storage, 24 hours | The Task's participants |
+| Files, repositories and subscription sign-ins on your computers | **Your computer** | You, and whoever you share the computer with |
+| Files on the org runtime | The org runtime | Shared organization work |
+
+Operators: the full storage map, backups and retention are in [Data & privacy](/self-hosting/data-and-privacy).
+
+## Telemetry
+
+Your organization's server sends no telemetry unless the operator sets `NGERTIIN_TELEMETRY_URL` and `NGERTIIN_TELEMETRY_KEY`. On your devices, crash reports and usage data are off unless you turn them on under **Settings → Privacy**.
+
+## Your rights
+
+- **Delete a conversation** to remove it from the server.
+- **Ask your administrator to delete your account.** Account deletion is an API operation (`POST /auth/account-deletion`) with no button in the app yet.
+- **Remove a computer** to revoke its credential; files on it stay with you.
+- **Disconnect a connector** to revoke its access on the next action.
+
+## Next steps
+
+- **[Data & privacy for operators](/self-hosting/data-and-privacy)**

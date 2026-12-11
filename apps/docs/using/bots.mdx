@@ -1,0 +1,87 @@
+---
+title: Bots & group chats
+description: Persistent coworkers with a face, a role and standing instructions, in direct and group chats.
+icon: bot
+---
+
+A **Bot** is a persistent coworker. It keeps its name, face, role and standing instructions everywhere it appears: its own direct chat, group chats, Slack, Lark, Discord, and the Routine and Goals it owns.
+
+## Bots and Tasks
+
+| | Task | Bot |
+| --- | --- | --- |
+| Identity | None, it is one piece of work | Name, face, role, standing instructions |
+| Lifetime | Archives itself after a week idle | Persistent; never archives itself once used |
+| Where it appears | Its own conversation | Direct chat, group chats, chat apps |
+| Work it owns | Its transcript | Tasks it starts, Goals, Routine, Board tickets |
+
+## Create a Bot
+
+<Tabs>
+  <Tab title="In the app">
+    1. Click **New Bot**.
+    2. Pick a face, a name and a role.
+    3. Choose the runtime it runs on. You can change it later.
+    4. Write its standing instructions: what it is responsible for, how it should work, and what it must never do.
+  </Tab>
+  <Tab title="From the CLI">
+    ```bash
+    ngertiin bots --create "Release Captain" --avatar 01-vermeer-girl --agent "Claude Code"
+    ngertiin bots          # list your Bots in the team
+    ```
+
+    A Bot made this way runs with **Full Access**.
+  </Tab>
+</Tabs>
+
+You can also import Bots from another workspace. Imported files are copied into a separate folder for that Bot; existing files are never replaced. Schedules from an import start **disabled** unless you confirm them.
+
+## Talk to a Bot
+
+- **Direct chat:** open the Bot and write. Each conversation keeps its own transcript and attachments.
+- **Teach it:** when you tell a Bot what it is for, what to call it or how to behave, it saves that to its own instructions. Tasks the Bot starts do not inherit them.
+- **Pin** the Bots you use most to the sidebar, and **Watch** a Bot to be notified about its activity.
+
+## Chief of Staff
+
+Promote one Bot to **Chief of Staff** from its menu in the sidebar (**Promote to Chief of Staff**). Your Chief of Staff coordinates your other Bots:
+
+- finds your Bots and gives existing specialists assignments, instead of doing everything itself
+- manages your Bots' profiles and runtime settings
+- reviews assignments and Routine status, and keeps finished results apart from work that is only reported
+
+The role grants no extra access. It cannot reach other members' Bots or credentials, and it does not install schedules or archive Bots just because one was proposed.
+
+## Group chats
+
+A group chat holds people and several Bots.
+
+- **Without a lead,** every Bot sees each message and decides for itself whether to reply, as in any group chat.
+- **With a lead,** set in the group's settings, exactly one Bot answers each message: the Bot whose message you reply to, the Bot you `@mention`, or otherwise the lead.
+- Mention a Bot with `@name`. If you mention a Bot that is not in the chat, Ngertiin tells you instead of inviting it silently.
+
+<Note>
+  Bots can wake each other, but at most 10 Bot turns run between two messages from a person. After that, the Bots wait until someone speaks again, so Bots answering Bots cannot run away.
+</Note>
+
+## Privacy and scope
+
+- A Bot's standing instructions, prompts and technical hand-off notes stay private to the conversations it is authorized for.
+- What a Bot saves to memory is either personal (only you) or team-wide (everyone can read and remove it). See [Memories & instructions](/using/memories-and-instructions).
+- Archiving a Bot archives its chat with it. Unarchive either one to bring both back.
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| "You mentioned {names}, but they are not in this Bot yet." | The mentioned Bot is not a member of this chat | Add it to the group first |
+| Two Bots keep answering each other, then stop | The 10-turn Bot budget ran out | Write a message to continue |
+| A Bot answers in a group when you did not ask it | The group has no lead | Set a lead, or address one Bot with `@name` |
+| "Could not change Chief of Staff" | The Bot is archived, or is a Task rather than a Bot | Promote an active Bot |
+| `runtime_login_required` from a Bot | The Bot's runtime is signed out | Sign it in, or change the Bot's runtime |
+
+## Next steps
+
+- **[Proactive Bots](/using/proactive-bots)**: let Bots act without being asked.
+- **[Board](/using/board)**: queue tickets for Bots.
+- **[Chat apps](/connectors/chat-apps)**: bring Bots into Slack, Lark and Discord.

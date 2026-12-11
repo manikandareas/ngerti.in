@@ -276,7 +276,7 @@ function LocalAgentControllerCards({
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[13.5px] font-medium text-main">
-              {devices.cloudComputers ? t('Cloud computer') : t('Rent a computer from Ngertiin')}
+              {devices.cloudComputers ? t('Computer from Ngertiin') : t('Rent a computer from Ngertiin')}
             </span>
             <span className="block text-[12px] text-tertiary">
               {devices.cloudComputers ? CLOUD_COMPUTER_DESCRIPTION : RENTED_COMPUTER_DESCRIPTION}

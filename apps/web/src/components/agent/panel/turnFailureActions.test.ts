@@ -78,7 +78,12 @@ test('nothing is offered once the conversation moved past the failure', () => {
 
 const me = { userId: 'u1', deviceId: 'mac' }
 const agent = (provider: string, deviceId = 'mac') =>
-  ({ id: `local_u1_${deviceId}`, label: 'Local', provider }) as unknown as RuntimeInstance
+  ({
+    id: `local_u1_${deviceId}`,
+    label: 'Local',
+    provider,
+    local: { ownerUserId: 'u1', deviceId },
+  }) as unknown as RuntimeInstance
 
 test('a broken CLI on this computer is reinstalled from the failure line', () => {
   assert.equal(reinstallProvider('cli', agent('codex'), me), 'codex')

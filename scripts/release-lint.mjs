@@ -73,6 +73,8 @@ const AUDITED = {
     'src/workspace-attachment-store.ts': { 'sonarjs/no-empty-collection': 1 },
     // Preserve defensive defaults for callers that omit these arguments.
     'src/workspace-github.ts': { '@typescript-eslint/no-useless-default-assignment': 2 },
+    // Reading offsetWidth forces the reflow that restarts the row's flash animation.
+    'src/views/SettingsPage.tsx': { 'sonarjs/void-use': 1 },
   },
 }
 

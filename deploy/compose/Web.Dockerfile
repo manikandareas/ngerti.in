@@ -1,9 +1,9 @@
 FROM node:22.23.5-bookworm-slim AS renderer
+COPY --from=oven/bun:1.4.3 /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /source/apps/web
 
-COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/.npmrc ./
-COPY apps/web/patches ./patches
-RUN corepack pnpm install --frozen-lockfile --ignore-scripts
+COPY apps/web/package.json apps/web/bun.lock apps/web/bunfig.toml ./
+RUN bun install --frozen-lockfile --ignore-scripts
 
 COPY apps/web/index.html apps/web/vite.workspace.config.ts apps/web/postcss.config.js apps/web/tailwind.config.js apps/web/tsconfig*.json ./
 COPY apps/web/src ./src
@@ -13,7 +13,7 @@ COPY apps/web/shared ./shared
 COPY packages/design-tokens /source/packages/design-tokens
 COPY packages/pixel-avatar /source/packages/pixel-avatar
 
-RUN corepack pnpm exec vite build --config vite.workspace.config.ts
+RUN bun x vite build --config vite.workspace.config.ts
 
 FROM caddy:2.10.2-alpine
 COPY deploy/compose/Caddyfile /etc/caddy/Caddyfile

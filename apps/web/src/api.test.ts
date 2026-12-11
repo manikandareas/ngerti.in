@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { isAccountGone, isConversationUnavailable } from './api/errors.ts'
 import { decideErrorToast, isNetworkError, isSessionRejected } from './api.ts'
 
-// Run with: pnpm test  (node --experimental-strip-types --test; Node >= 22.6)
+// Run with: bun run test  (node --experimental-strip-types --test; Node >= 22.6)
 
 // These are transient connectivity failures — a failed background refresh must
 // NEVER pop a toast for them. If someone edits isNetworkError and drops one of

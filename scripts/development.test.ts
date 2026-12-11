@@ -32,7 +32,7 @@ test("the product launcher waits for API and Web before Tauri and cleans up on f
     `,
     );
     await writeFile(
-      join(bin, "pnpm"),
+      join(bin, "bunx"),
       `#!${process.execPath}
       if (process.env.MONGODB_URI || !process.argv.includes("vite.workspace.config.ts")) process.exit(12);
       const port = process.argv[process.argv.indexOf("--port") + 1];

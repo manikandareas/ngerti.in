@@ -11,7 +11,7 @@ import {
   safeAnsiLogMessage,
 } from './logView.ts'
 
-// Run with: pnpm test  (node --experimental-strip-types --test; Node >= 22.6)
+// Run with: bun run test  (node --experimental-strip-types --test; Node >= 22.6)
 
 type Line = { timestamp: string | null; pod: string; container: string; message: string }
 function line(p: Partial<Line>): Line {

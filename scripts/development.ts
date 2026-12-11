@@ -101,8 +101,7 @@ export async function developProduct(root: string, webOnly: boolean, env = proce
     ]);
     const web = spawn(
       [
-        "pnpm",
-        "exec",
+        "bunx",
         "vite",
         "--config",
         "vite.workspace.config.ts",

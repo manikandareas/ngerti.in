@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import { parsePvSummary, parsePvcSummary, storagePhaseTone } from './storageOverview.ts'
 
-// Run with: pnpm test  (node --experimental-strip-types --test; Node >= 22.6)
+// Run with: bun run test  (node --experimental-strip-types --test; Node >= 22.6)
 
 // A representative Linode-provisioned PVC, mirroring the real objects the PV/PVC
 // detail view loads (labels + provisioner annotations + Bound status).

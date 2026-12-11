@@ -28,10 +28,10 @@
     "format:check": "prettier --experimental-cli --check .",
     "check:cycles": "node scripts/check-import-cycles.mjs",
     "lint:tooling": "eslint scripts eslint-rules",
-    "dev:web": "bun scripts/guard-development.ts apps/web pnpm exec vite --config vite.workspace.config.ts --port ${NGERTIIN_PRODUCT_WEB_PORT:-8331} --strictPort",
-    "build:web": "cd apps/web && pnpm exec vite build --config vite.workspace.config.ts",
-    "typecheck:web": "bun scripts/guard-development.ts apps/web pnpm run typecheck",
-    "lint:web": "bun scripts/guard-development.ts apps/web pnpm run lint",
+    "dev:web": "bun scripts/guard-development.ts apps/web bunx vite --config vite.workspace.config.ts --port ${NGERTIIN_PRODUCT_WEB_PORT:-8331} --strictPort",
+    "build:web": "cd apps/web && bunx vite build --config vite.workspace.config.ts",
+    "typecheck:web": "bun scripts/guard-development.ts apps/web bun run typecheck",
+    "lint:web": "bun scripts/guard-development.ts apps/web bun run lint",
     "test:web": "bun scripts/guard-development.ts . bun scripts/test-web.ts"
   },
   "engines": {

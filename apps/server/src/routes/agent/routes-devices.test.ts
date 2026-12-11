@@ -711,7 +711,9 @@ describe('agent device routes', () => {
       ...base,
       selfServe: () => true,
       create: async (...args) => {
-        await new Promise<void>((resolve) => (release = resolve))
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
 
         return base.create(...args)
       },

@@ -32,8 +32,12 @@ function fixture(docs: UserSandboxDoc[]) {
     },
   }
   const docker = {
-    removeContainer: async (name: string) => void removed.push(`container:${name}`),
-    removeVolume: async (name: string) => void removed.push(`volume:${name}`),
+    removeContainer: async (name: string) => {
+      removed.push(`container:${name}`)
+    },
+    removeVolume: async (name: string) => {
+      removed.push(`volume:${name}`)
+    },
   } as unknown as DockerProxyClient
 
   return { store, docker, removed }

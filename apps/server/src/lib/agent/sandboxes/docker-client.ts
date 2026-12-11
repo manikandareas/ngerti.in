@@ -1,4 +1,5 @@
 import { AppError } from '@/lib/errors'
+import { stripTrailingSlashes } from '@/lib/agent/text-scan'
 
 const FORBIDDEN_SANDBOX_NETWORKS = new Set(['data', 'host', 'sandbox-control'])
 
@@ -83,7 +84,7 @@ export function assertSafeDockerProxyUrl(proxyUrl: string): string {
     )
   }
 
-  return proxyUrl.replace(/\/+$/u, '')
+  return stripTrailingSlashes(proxyUrl)
 }
 
 /**

@@ -1066,7 +1066,7 @@ export async function settleBoardRun(
   const report = card.report
 
   let changes: Partial<BoardCard> = { runState: 'blocked', startRequested: false }
-  let activityText = 'blocked during execution'
+  let activityText: string
   let clearFeedback = false
 
   if (outcome === 'unknown') {

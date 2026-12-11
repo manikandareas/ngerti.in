@@ -3,6 +3,7 @@ import { AppError } from '@/lib/errors'
 import { defaultProviderAccessDeps, requireBoundProviderAccess } from './access'
 import { mintLlmProxyToken } from './llm-proxy-token'
 import { acquireProviderTurnLease } from './turn-lease'
+import { stripTrailingSlashes } from '@/lib/agent/text-scan'
 
 import type { ProviderAccessDeps } from './access'
 import type { ProviderConnection } from './types'
@@ -100,7 +101,7 @@ export async function prepareProviderTurnDispatch(args: {
       // shortcut: adapters read the token from spawn env, so it must outlive the turn; upgrade to a per-call helper reading OPENAB_CREDENTIALS_DIR when turns exceed 1h.
       ttlSec: 60 * 60,
     })
-    const base = args.backendBaseUrl.replace(/\/+$/u, '')
+    const base = stripTrailingSlashes(args.backendBaseUrl)
 
     return {
       connection,

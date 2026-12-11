@@ -223,7 +223,7 @@ export function cardView(
     order: card.order,
     key: card.key,
     number: card.number,
-    is_done: Boolean(card.isDone),
+    is_done: card.isDone,
     revision: card.revision,
     title: card.title,
     instruction: card.instruction ?? '',

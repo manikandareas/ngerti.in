@@ -50,6 +50,7 @@
   "GET /.well-known/oauth-protected-resource": "public",
   "GET /.well-known/oauth-protected-resource/mcp": "public",
   "GET /.well-known/openid-configuration": "public",
+  "GET /_dev/inbox": "public",
   "GET /_workspace/streams/teams/:teamId/runtime-desktop/:sessionId/:display": "user",
   "GET /_workspace/streams/teams/:teamId/project-terminal/:sessionId": "user",
   "GET /_workspace/streams/teams/:teamId/runtime-desktop/runtime/:runtimeId/:display": "user",

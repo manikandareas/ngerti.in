@@ -203,24 +203,20 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         if request.method() != Method::GET || origin.is_some() {
             return StatusCode::FORBIDDEN.into_response();
         }
-        let title = state
-            .app
-            .as_ref()
-            .and_then(|app| {
-                use tauri::Manager;
-                app.try_state::<crate::cua_guard::CuaGuardState>()
-                    .and_then(|guard| guard.current_title())
-            });
+        let title = state.app.as_ref().and_then(|app| {
+            use tauri::Manager;
+            app.try_state::<crate::cua_guard::CuaGuardState>()
+                .and_then(|guard| guard.current_title())
+        });
         let html = crate::cua_guard::hud_html(&state.workspace_server_token, title.as_deref());
         let mut response = Response::new(Body::from(html));
         response.headers_mut().insert(
             header::CONTENT_TYPE,
             HeaderValue::from_static("text/html; charset=utf-8"),
         );
-        response.headers_mut().insert(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static("no-store"),
-        );
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         return response;
     }
     if path == "/_desktop/cua-lease" {
@@ -881,7 +877,7 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     let current_pref = runtime.preference();
     let target_mode = match command.action.as_str() {
         "set_mode" => command.mode.unwrap_or(DesktopMode::ClientOnly),
-        "start" => command.mode.unwrap_or_else(|| match current_pref.mode {
+        "start" => command.mode.unwrap_or(match current_pref.mode {
             DesktopMode::ClientOnly => DesktopMode::FullLocalRuntime,
             other => other,
         }),
@@ -1528,7 +1524,8 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
             .forget_view(path.trim_start_matches("/v1/machine/views/"))
             .await;
     }
-    if board_mutation && status.is_success()
+    if board_mutation
+        && status.is_success()
         && let Some(app) = &state.app
     {
         crate::tray_menu::refresh(app);
@@ -1705,7 +1702,10 @@ async fn static_asset(state: &GatewayState, request: Request<Body>) -> Response 
     } else {
         "no-cache"
     };
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache_control));
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(cache_control),
+    );
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),

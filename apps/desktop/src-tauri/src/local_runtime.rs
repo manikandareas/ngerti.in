@@ -514,8 +514,7 @@ pub async fn detect_cli_conflict(
                 .map(|id| id.device_id)
         })
     });
-    let effective_cli_id = cli_saved_device
-        .or_else(|| cli_device_id.map(ToOwned::to_owned));
+    let effective_cli_id = cli_saved_device.or_else(|| cli_device_id.map(ToOwned::to_owned));
     let same_device_id = desktop_device_id
         .as_deref()
         .zip(effective_cli_id.as_deref())
@@ -991,8 +990,7 @@ mod tests {
 
     #[test]
     fn desktop_mode_defaults_to_client_only_and_detects_standalone_cli_processes() {
-        let profile =
-            std::env::temp_dir().join(format!("ngertiin-mode-{}", uuid::Uuid::new_v4()));
+        let profile = std::env::temp_dir().join(format!("ngertiin-mode-{}", uuid::Uuid::new_v4()));
         prepare_home(&profile).unwrap();
         let owner = session("owner");
         let home = LocalRuntime::home(&profile, &owner).unwrap();
@@ -1020,7 +1018,10 @@ mod tests {
         // Standalone CLI agent process is detected; Desktop's own children are ignored.
         let ps = "100 1 /usr/local/bin/ngertiin agent\n200 50 /app/node host.mjs\n";
         assert!(cli_agent_in_process_list(ps, 50));
-        assert!(!cli_agent_in_process_list("200 50 /app/node host.mjs\n", 50));
+        assert!(!cli_agent_in_process_list(
+            "200 50 /app/node host.mjs\n",
+            50
+        ));
         std::fs::remove_dir_all(profile).unwrap();
     }
 }

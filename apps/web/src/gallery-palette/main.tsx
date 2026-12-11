@@ -272,8 +272,10 @@ function Gallery() {
                 <button
                   type="button"
                   onClick={() => {
-                    void navigator.clipboard.writeText(snippet({ light: strip(t.light), dark: strip(t.dark) }))
-                    setCopied(recipe.id)
+                    navigator.clipboard.writeText(snippet({ light: strip(t.light), dark: strip(t.dark) })).then(
+                      () => setCopied(recipe.id),
+                      () => setCopied(null),
+                    )
                   }}
                   className="flex items-center gap-1 rounded-md border border-line-control px-2.5 py-1 text-sm hover:bg-state-hover"
                 >

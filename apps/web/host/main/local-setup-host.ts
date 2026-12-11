@@ -43,5 +43,6 @@ export function configureLocalSetupHost(next: LocalSetupHost) {
 
 export function localSetupHost(): LocalSetupHost {
   if (!host) throw new Error('Local setup host is not configured')
+
   return host
 }

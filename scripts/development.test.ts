@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { developProduct } from "./development";
 
 test("the product launcher waits for API and Web before Tauri and cleans up on failure", async () => {
@@ -17,7 +17,7 @@ test("the product launcher waits for API and Web before Tauri and cleans up on f
   const backend = join(root, "apps/server/src");
   const renderer = join(root, "apps/web");
   const native = join(root, "apps/desktop/scripts");
-  const bin = join(root, "bin");
+  const bin = join(renderer, "node_modules/.bin");
   try {
     for (const path of [backend, renderer, native, bin]) await mkdir(path, { recursive: true });
     await writeFile(
@@ -32,7 +32,7 @@ test("the product launcher waits for API and Web before Tauri and cleans up on f
     `,
     );
     await writeFile(
-      join(bin, "bunx"),
+      join(bin, "vite"),
       `#!${process.execPath}
       if (process.env.MONGODB_URI || !process.argv.includes("vite.workspace.config.ts")) process.exit(12);
       const port = process.argv[process.argv.indexOf("--port") + 1];
@@ -55,7 +55,6 @@ test("the product launcher waits for API and Web before Tauri and cleans up on f
 
     await expect(
       developProduct(root, false, {
-        PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
         PORT: apiPort,
         NGERTIIN_PRODUCT_WEB_PORT: webPort,
         MONGODB_URI: "backend-only",

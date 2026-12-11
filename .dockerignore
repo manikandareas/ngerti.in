@@ -9,7 +9,6 @@
 **/target
 **/dist
 **/dist-workspace
-**/dist-electron
 **/build
 **/release
 **/*.log

@@ -12,9 +12,8 @@ Match the versions CI enforces in `.github/workflows/checks.yml`:
 
 | Tool | Version | Used by |
 | --- | --- | --- |
-| Bun | `1.4.3` (`.bun-version`) | Root workspace, `apps/server`, `apps/desktop` scripts |
+| Bun | `1.4.3` (`.bun-version`) | Package manager for every app; root workspace, `apps/server`, `apps/desktop` scripts |
 | Node.js | `24.18.0` | `apps/web`, `apps/runtime`, ESLint, Vite |
-| pnpm | Locked in `apps/web/package.json` | `apps/web` |
 | Rust | `1.99.0` (desktop), `1.94.0` (CLI, `apps/cli/rust-toolchain.toml`) | `apps/desktop/src-tauri`, `apps/cli` |
 | Docker | Engine and Compose v2 | Local MongoDB, Redis, RustFS (`deploy/compose/`) |
 
@@ -27,7 +26,7 @@ Match the versions CI enforces in `.github/workflows/checks.yml`:
     cd ngerti.in
     bun install --frozen-lockfile
     bun install --frozen-lockfile --cwd apps/server
-    pnpm --dir apps/web install --frozen-lockfile
+    bun install --frozen-lockfile --cwd apps/web
     ```
   </Step>
   <Step title="Create a disposable environment">
@@ -81,9 +80,9 @@ bun run build:cli
 
 ```bash
 cd apps/docs
-npm run dev            # preview at http://localhost:3000
-npm run validate       # docs.json and MDX
-npm run broken-links
+bun run dev            # preview at http://localhost:3000
+bun run validate       # docs.json and MDX
+bun run broken-links
 ```
 
 The docs use Mintlify's layout with the app's colors: `docs.json` sets the primary and background colors, and `style.css` maps callouts, cards, tables and links to `packages/design-tokens`. Change a color there first, then mirror it here.

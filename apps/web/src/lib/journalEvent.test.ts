@@ -12,7 +12,7 @@ import {
 
 import type { AgentJournalEvent } from '../api.ts'
 
-// Run with: pnpm test  (node --experimental-strip-types --test; Node >= 22.6)
+// Run with: bun run test  (node --experimental-strip-types --test; Node >= 22.6)
 
 let seq = 0
 

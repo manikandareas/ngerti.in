@@ -29,7 +29,7 @@ Ngertiin Desktop is a Tauri app for macOS on Apple Silicon. It is an account cli
     If your administrator set `NGERTIIN_DESKTOP_DOWNLOAD_URL`, the workspace offers a download link. Open the archive, move **Ngertiin.app** to `~/Applications`, and open it.
   </Tab>
   <Tab title="Build from source">
-    **Requirements:** Apple Silicon Mac on macOS 14 or newer, Xcode Command Line Tools (`xcode-select --install`), Bun `1.4.3`, Node `24.18.0`, pnpm, and Rust `1.99.0`.
+    **Requirements:** Apple Silicon Mac on macOS 14 or newer, Xcode Command Line Tools (`xcode-select --install`), Bun `1.4.3`, Node `24.18.0`, and Rust `1.99.0`.
 
     <Steps>
       <Step title="Clone and install locked dependencies">
@@ -37,7 +37,7 @@ Ngertiin Desktop is a Tauri app for macOS on Apple Silicon. It is an account cli
         git clone https://github.com/manikandareas/ngerti.in.git
         cd ngerti.in
         bun install --frozen-lockfile
-        pnpm --dir apps/web install --frozen-lockfile
+        bun install --frozen-lockfile --cwd apps/web
         ```
       </Step>
       <Step title="Package the app">

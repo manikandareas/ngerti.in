@@ -32,13 +32,13 @@ Ngertiin is a persistent AI agent workspace for individuals and teams. Sign in f
 
 ### Build the macOS developer preview from source
 
-Requires macOS 14+ (Apple Silicon), Bun `1.4.3`, Node `24.18.0`, pnpm, and Rust `1.99.0`:
+Requires macOS 14+ (Apple Silicon), Bun `1.4.3`, Node `24.18.0`, and Rust `1.99.0`:
 
 ```bash
 git clone https://github.com/manikandareas/ngerti.in.git
 cd ngerti.in
 bun install --frozen-lockfile
-pnpm --dir apps/web install --frozen-lockfile
+bun install --frozen-lockfile --cwd apps/web
 bun run package:desktop
 ```
 
@@ -69,7 +69,7 @@ Preview the documentation site locally:
 
 ```bash
 cd apps/docs
-npm run dev
+bun run dev
 ```
 
 ## Releases, support, and feedback

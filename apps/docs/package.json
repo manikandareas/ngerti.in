@@ -2,8 +2,8 @@
   "name": "@ngertiin/docs",
   "private": true,
   "scripts": {
-    "dev": "npx --yes mint@4.3.137 dev",
-    "validate": "npx --yes mint@4.3.137 validate",
-    "broken-links": "npx --yes mint@4.3.137 broken-links"
+    "dev": "bunx mint@4.3.137 dev",
+    "validate": "bunx mint@4.3.137 validate",
+    "broken-links": "bunx mint@4.3.137 broken-links"
   }
 }

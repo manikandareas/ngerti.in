@@ -56,13 +56,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: apps/web/package.json
       - run: rustup toolchain install 1.99.0 --profile minimal
       - run: rustup default 1.99.0
       - run: bun install --frozen-lockfile
-      - run: pnpm install --frozen-lockfile
+      - run: bun install --frozen-lockfile
         working-directory: apps/web
       - run: bun run package:desktop && bun run archive:desktop
       - uses: actions/upload-artifact@v4
@@ -93,12 +90,8 @@ jobs:
         if: matrix.component == 'runtime-codex' || matrix.component == 'cloud-computer'
         with:
           bun-version-file: .bun-version
-      - uses: pnpm/action-setup@v4
-        if: matrix.component == 'runtime-codex' || matrix.component == 'cloud-computer'
-        with:
-          package_json_file: apps/web/package.json
       - if: matrix.component == 'runtime-codex' || matrix.component == 'cloud-computer'
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
         working-directory: apps/web
       - if: matrix.component == 'runtime-codex' || matrix.component == 'cloud-computer'
         run: rustup toolchain install 1.94.0 --profile minimal

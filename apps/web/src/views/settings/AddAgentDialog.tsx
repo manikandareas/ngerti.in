@@ -34,7 +34,7 @@ const TITLE: Record<Step, string> = {
   local: t('This computer'),
   box: t('Rent a computer from Ngertiin'),
 }
-const CLOUD_TITLE = t('Cloud computer')
+const CLOUD_TITLE = t('Computer from Ngertiin')
 
 /** The one place to add a computer (and so its runtimes), from the Runtimes page or the composer's agent picker. */
 export function AddAgentDialog({

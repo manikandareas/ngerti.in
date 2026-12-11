@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import type {
   SocketEvent,
   SocketLike,
-} from '../apps/web/electron/main/local-runtime/tunnel-streams'
+} from '../apps/web/host/main/local-runtime/tunnel-streams'
 
 type Session = {
   id: string

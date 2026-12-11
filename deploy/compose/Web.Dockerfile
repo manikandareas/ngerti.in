@@ -8,7 +8,7 @@ RUN corepack pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/web/index.html apps/web/vite.workspace.config.ts apps/web/postcss.config.js apps/web/tailwind.config.js apps/web/tsconfig*.json ./
 COPY apps/web/src ./src
 COPY apps/web/public ./public
-COPY apps/web/electron ./electron
+COPY apps/web/host ./host
 COPY apps/web/shared ./shared
 COPY packages/design-tokens /source/packages/design-tokens
 COPY packages/pixel-avatar /source/packages/pixel-avatar

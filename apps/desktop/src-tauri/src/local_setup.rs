@@ -32,7 +32,7 @@ impl LocalSetup {
             .or_else(|| {
                 let root = development?;
                 let node = PathBuf::from(std::env::var_os("NGERTIIN_DESKTOP_SESSION_NODE")?);
-                let script = root.join("apps/web/electron/main/local-setup-worker.ts");
+                let script = root.join("apps/web/host/main/local-setup-worker.ts");
                 (node.is_file() && script.is_file()).then_some((node, script))
             });
         Self {

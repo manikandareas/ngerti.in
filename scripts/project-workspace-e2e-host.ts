@@ -3,11 +3,11 @@
 import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 
-import { LocalAttachmentStream } from '../apps/web/electron/main/local-runtime/attachment-stream'
-import { LocalExecStream } from '../apps/web/electron/main/local-runtime/exec-stream'
-import { RuntimeTunnelClient } from '../apps/web/electron/main/local-runtime/tunnel-client'
+import { LocalAttachmentStream } from '../apps/web/host/main/local-runtime/attachment-stream'
+import { LocalExecStream } from '../apps/web/host/main/local-runtime/exec-stream'
+import { RuntimeTunnelClient } from '../apps/web/host/main/local-runtime/tunnel-client'
 
-import type { SocketLike } from '../apps/web/electron/main/local-runtime/tunnel-streams'
+import type { SocketLike } from '../apps/web/host/main/local-runtime/tunnel-streams'
 
 const origin = process.env.PROJECT_E2E_API
 const tokenFile = process.env.PROJECT_E2E_TOKEN_FILE

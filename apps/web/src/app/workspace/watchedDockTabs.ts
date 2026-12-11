@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 import type { CSSProperties } from 'react'
-import type { WebviewTag } from 'electron'
+import type { WebviewTag } from '../../types/webview'
 
 /** The page size a phone watching a dock tab asked for, in CSS pixels, and the tab's conversation. */
 export type WatchSize = { width: number; height: number; sessionId: string }

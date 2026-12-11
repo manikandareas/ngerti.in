@@ -1,4 +1,4 @@
-import { sidebarShortcutAction } from '../electron/main/sidebar-shortcuts.ts'
+import { sidebarShortcutAction } from '../host/main/sidebar-shortcuts.ts'
 import { computersShortcut } from './lib/computersShortcut.ts'
 import { regionShortcut } from './lib/regionShortcut.ts'
 import { matchSessionShortcut } from './lib/sessionShortcuts.ts'

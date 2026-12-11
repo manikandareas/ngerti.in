@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { workspaceAgent } from './workspace-agent.ts'
-import { atlasErrorInfo } from '../electron/atlas/error.ts'
+import { atlasErrorInfo } from '../host/atlas/error.ts'
 
 test('message feedback is persisted through the original Team conversation contract; retired deletion remains rejected', async () => {
   const originalFetch = globalThis.fetch

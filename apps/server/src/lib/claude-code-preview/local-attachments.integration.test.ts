@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 import { expect, test } from 'bun:test'
 
-import { LocalAttachmentStream } from '../../../../web/electron/main/local-runtime/attachment-stream.ts'
+import { LocalAttachmentStream } from '../../../../web/host/main/local-runtime/attachment-stream.ts'
 import { createLocalTunnelBus } from '../agent/devices/local-runtime/bus'
 import { attachRuntimeTunnel } from '../agent/devices/local-runtime/holder'
 import { createMemoryPresenceStore } from '../agent/devices/local-runtime/presence'

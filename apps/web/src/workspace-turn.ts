@@ -1,7 +1,7 @@
 import {
   storedMessageCountFromDetails,
   windowTranscript,
-} from '../electron/agent/transcript-window.ts'
+} from '../host/agent/transcript-window.ts'
 import { agentHttpProductEvent } from '../shared/agent-product-events.ts'
 import {
   CHAT_STREAM_FIRST_BYTE_MAX_ATTEMPTS,

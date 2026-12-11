@@ -1,7 +1,7 @@
 //! The accounts signed in to Ngertiin Desktop, for `ngertiin auth list/switch` and
 //! `--account`. The desktop keeps the active one at the top of `desktop.yaml`
 //! and the others in its `accounts` list, each with the backend that issued
-//! its token (`apps/web/electron/auth/accounts.ts`).
+//! its token (`apps/web/host/auth/accounts.ts`).
 
 use std::fs;
 

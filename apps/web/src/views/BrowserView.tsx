@@ -29,7 +29,7 @@ import { localPreviewRecorder } from './browser/localPreviewRecorder'
 import { focusOpenedPage } from './browser/pageFocus'
 import { useBrowserComments } from './browser/useBrowserComments'
 
-import type { WebviewTag } from 'electron'
+import type { DidFailLoadEvent, DidNavigateInPageEvent, PageTitleUpdatedEvent, WebviewTag } from '../types/webview'
 
 /** Each mounted dock tab owns its webview and navigation history. */
 function EmbeddedBrowserView({
@@ -102,7 +102,7 @@ function EmbeddedBrowserView({
       resetComments()
       sync()
     }
-    const onInPage = (event: Electron.DidNavigateInPageEvent) => {
+    const onInPage = (event: DidNavigateInPageEvent) => {
       if (!event.isMainFrame) return
       sync()
       void preview.navigatedInPage(activeRef.current)
@@ -125,13 +125,13 @@ function EmbeddedBrowserView({
       setLoading(false)
       sync()
     }
-    const onFail = (event: Electron.DidFailLoadEvent) => {
+    const onFail = (event: DidFailLoadEvent) => {
       if (event.isMainFrame && event.errorCode !== -3) {
         setError(event.errorDescription)
         setLoading(false)
       }
     }
-    const onTitle = (event: Electron.PageTitleUpdatedEvent) => {
+    const onTitle = (event: PageTitleUpdatedEvent) => {
       setTitle(event.title || t('Browser'))
     }
 

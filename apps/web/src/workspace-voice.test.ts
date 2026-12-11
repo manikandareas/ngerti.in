@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { atlasErrorInfo } from '../electron/atlas/error.ts'
+import { atlasErrorInfo } from '../host/atlas/error.ts'
 import { voiceTranscribe } from './workspace-voice.ts'
 
 test('voice dictation uses the existing team transcription route and preserves upstream errors', async () => {

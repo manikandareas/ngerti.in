@@ -4,7 +4,7 @@ import {
 } from '../../components/agent/panel/localPreviewSnapshots.ts'
 
 import type { PreviewScope } from '../../components/agent/panel/localPreviewSnapshots.ts'
-import type { WebviewTag } from 'electron'
+import type { WebviewTag } from '../../types/webview.ts'
 
 type PreviewPage = Pick<WebviewTag, 'getURL' | 'getTitle' | 'capturePage'>
 

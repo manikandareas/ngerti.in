@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, CircleAlert, File, Folder, Loader2, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { t } from '../../../i18n'
-import { atlasErrorInfo } from '../../../../electron/atlas/error.ts'
+import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
 import {
   saveWorkspaceFile,
   workspaceFile,

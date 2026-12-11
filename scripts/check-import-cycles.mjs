@@ -23,7 +23,7 @@ const TARGETS = [
   },
   {
     name: 'desktop',
-    roots: ['apps/web/src', 'apps/web/electron'],
+    roots: ['apps/web/src', 'apps/web/host'],
     extensions: ['ts', 'tsx'],
     tsConfig: 'apps/web/tsconfig.app.json',
   },

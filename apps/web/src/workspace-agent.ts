@@ -1,8 +1,8 @@
-import { importInChunks } from '../electron/agent/transcript-import.ts'
+import { importInChunks } from '../host/agent/transcript-import.ts'
 import {
   storedMessageCountFromDetails,
   windowTranscript,
-} from '../electron/agent/transcript-window.ts'
+} from '../host/agent/transcript-window.ts'
 
 import { parseAtlasError } from './api/errors.ts'
 import { request, withQuery } from './workspace-request.ts'

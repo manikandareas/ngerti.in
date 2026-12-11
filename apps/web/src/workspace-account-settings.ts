@@ -1,4 +1,4 @@
-import { isValidUserInfo } from '../electron/auth-status.ts'
+import { isValidUserInfo } from '../host/auth-status.ts'
 import { request } from './workspace-request.ts'
 
 import type { SignInSession } from './types/team.ts'

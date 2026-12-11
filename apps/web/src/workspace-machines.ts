@@ -1,4 +1,4 @@
-import { desktopPath } from '../electron/runtime-desktop-path.ts'
+import { desktopPath } from '../host/runtime-desktop-path.ts'
 
 import { request, withQuery } from './workspace-request.ts'
 

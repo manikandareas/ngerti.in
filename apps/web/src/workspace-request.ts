@@ -1,5 +1,5 @@
 import { workspaceErrorReason } from './workspace-error-reason.ts'
-import { buildAtlasError } from '../electron/atlas/error.ts'
+import { buildAtlasError } from '../host/atlas/error.ts'
 
 const documentRequests = new AbortController()
 

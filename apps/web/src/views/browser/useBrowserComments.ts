@@ -10,7 +10,7 @@ import {
 } from '../../lib/browserAnnotate'
 
 import type { PickedElement } from '../../lib/browserAnnotate'
-import type { WebviewTag } from 'electron'
+import type { WebviewTag } from '../../types/webview'
 import type { RefObject } from 'react'
 
 /**

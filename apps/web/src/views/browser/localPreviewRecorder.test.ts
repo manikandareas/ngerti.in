@@ -5,7 +5,7 @@ import { localPreviewSnapshots } from '../../components/agent/panel/localPreview
 
 import { localPreviewRecorder } from './localPreviewRecorder.ts'
 
-import type { NativeImage, WebviewTag } from 'electron'
+import type { NativeImage, WebviewTag } from '../../types/webview.ts'
 
 const scope = { userId: 'viewer', teamId: 'example-team' }
 const href = 'http://localhost:5173/preview'

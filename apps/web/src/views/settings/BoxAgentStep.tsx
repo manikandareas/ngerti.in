@@ -54,7 +54,7 @@ export function BoxAgentForm({
     onCreated: onCreated ?? setDeviceId,
     accounts,
     deployment,
-    defaultName: cloudComputer ? t('Computer from Ngertiin') : undefined,
+    defaultName: cloudComputer ? t('Cloud computer') : undefined,
   })
   const { creating, canClose } = newBox
 

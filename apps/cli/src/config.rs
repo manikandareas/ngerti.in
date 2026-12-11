@@ -16,7 +16,7 @@ use crate::secret;
 
 const DEFAULT_API_URL: &str = "http://127.0.0.1:8332";
 
-/// As the desktop's `Config` (`apps/web/electron/auth/config.ts`).
+/// As the desktop's `Config` (`apps/web/host/auth/config.ts`).
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Session {
     /// Filled from the keychain by `read_session`; written to the file only
@@ -108,7 +108,7 @@ pub fn session_path() -> PathBuf {
 }
 
 /// The desktop app's sign-in beside this one: `cli.yaml` → `desktop.yaml`,
-/// `cli.dev.yaml` → `desktop.dev.yaml` (`apps/web/electron/cli-config-path.ts`).
+/// `cli.dev.yaml` → `desktop.dev.yaml` (`apps/web/host/cli-config-path.ts`).
 pub fn desktop_session_path() -> PathBuf {
     sibling(&session_path(), "desktop")
 }
@@ -162,7 +162,7 @@ fn desktop_session_for(text: &str, backend: &str) -> Option<Session> {
 }
 
 /// Whether two endpoints name one backend, as the desktop compares them
-/// (`normalizedApi` in `apps/web/electron/auth/accounts.ts`): by origin,
+/// (`normalizedApi` in `apps/web/host/auth/accounts.ts`): by origin,
 /// with every loopback name as one host.
 pub(crate) fn same_backend(a: &str, b: &str) -> bool {
     normalized_backend(a) == normalized_backend(b)

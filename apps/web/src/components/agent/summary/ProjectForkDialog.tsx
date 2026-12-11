@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { t } from '../../../i18n'
-import { atlasErrorInfo } from '../../../../electron/atlas/error.ts'
+import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
 import { projectCheckoutOptions } from '../../../lib/projectRegistry'
 import { createWorkspaceFork } from '../../../lib/projectWorkspace'
 import { queryKeys } from '../../../lib/query/keys'

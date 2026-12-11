@@ -34,7 +34,7 @@ async function shownFor(error: Error) {
   return shown
 }
 
-/** An error from the backend as it crosses IPC (electron/atlas/error.ts). */
+/** An error from the backend as it crosses IPC (host/atlas/error.ts). */
 const refused = (code: string, message: string) =>
   new Error(
     `Error invoking remote method 'box:openSessionDesktop': Error: ${SENTINEL}${JSON.stringify({ code, message })}`,

@@ -14,7 +14,7 @@ export type UserInfo = {
 
 export type SocialProvider = 'google' | 'apple' | 'oidc'
 
-/** An account signed in on this computer (electron/auth/accounts.ts); never its token. */
+/** An account signed in on this computer (host/auth/accounts.ts); never its token. */
 export type AccountSummary = {
   /** `<user id>@<backend>`: the same user on two backends is two accounts. */
   key: string

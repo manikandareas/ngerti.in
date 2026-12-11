@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { t } from '../../../i18n'
 import { getProject } from '../../../lib/projectRegistry'
 import { runWorkspaceAction, workspaceQueryKey } from '../../../lib/projectWorkspace'
-import { atlasErrorInfo } from '../../../../electron/atlas/error.ts'
+import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
 import { Button } from '../../ui/button'
 import { toast } from '../../ui/toast'
 

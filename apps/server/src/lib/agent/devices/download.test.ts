@@ -24,7 +24,7 @@ type HostStream = {
   close(): void
 }
 const { LocalDownloadStream } = (await import(
-  resolve('../web/electron/main/local-runtime/download-stream.ts')
+  resolve('../web/host/main/local-runtime/download-stream.ts')
 )) as { LocalDownloadStream: new () => HostStream }
 
 const teamId = new ObjectId()

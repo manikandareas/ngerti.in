@@ -14,7 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
-import { shellGuardEnv } from '../electron/main/local-runtime/shell-guard.ts'
+import { shellGuardEnv } from '../host/main/local-runtime/shell-guard.ts'
 import { ngertiinDesktopClaudeEnv } from './claude-session-env.mjs'
 
 test(

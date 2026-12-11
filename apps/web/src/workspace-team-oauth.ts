@@ -1,5 +1,5 @@
 import { workspaceErrorReason } from './workspace-error-reason.ts'
-import { connectorCallbackError } from '../electron/connector-oauth-callback.ts'
+import { connectorCallbackError } from '../host/connector-oauth-callback.ts'
 
 import {
   authorizeWorkspaceOAuth,

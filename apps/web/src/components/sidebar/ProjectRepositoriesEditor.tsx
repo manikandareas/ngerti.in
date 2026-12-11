@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { t } from '../../i18n'
-import { atlasErrorInfo } from '../../../electron/atlas/error.ts'
+import { atlasErrorInfo } from '../../../host/atlas/error.ts'
 import { discoverProjectRepositories } from '../../lib/projectRegistry'
 import { Button } from '../ui/button'
 

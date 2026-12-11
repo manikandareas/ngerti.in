@@ -266,7 +266,7 @@ export default defineConfig([
   {
     // `tsconfig.app.json` does not include test files, so there is no type
     // program for them. Opt them out of type-aware linting entirely rather
-    // than widening what `pnpm typecheck` compiles.
+    // than widening what `bun run typecheck` compiles.
     files: ['**/*.test.ts', '**/*.test.tsx'],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: { parserOptions: { projectService: false, project: false } },
@@ -294,13 +294,13 @@ export default defineConfig([
   },
 
   {
-    // Electron main/preload run in Node, not the browser.
-    files: ['electron/**/*.ts'],
+    // The desktop host runs in Node, not the browser.
+    files: ['host/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
 
   {
-    files: ['src/**/*.{js,jsx,mjs,cjs,ts,tsx}', 'electron/**/*.{js,mjs,cjs,ts}'],
+    files: ['src/**/*.{js,jsx,mjs,cjs,ts,tsx}', 'host/**/*.{js,mjs,cjs,ts}'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
     rules: {
       'no-restricted-globals': [

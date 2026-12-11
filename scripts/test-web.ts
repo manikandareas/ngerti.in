@@ -9,7 +9,7 @@ export function rendererTestRunner(path: string, source: string): "bun" | "node"
 export async function testProductRenderer(root: string) {
   const cwd = join(root, "apps/web");
   const files = new Set<string>();
-  for (const pattern of ["src/**/*.test.ts", "src/**/*.test.tsx", "electron/**/*.test.ts", "electron/**/*.test.tsx", "local-runtime/*.test.mjs"]) {
+  for (const pattern of ["src/**/*.test.ts", "src/**/*.test.tsx", "host/**/*.test.ts", "host/**/*.test.tsx", "local-runtime/*.test.mjs"]) {
     for await (const path of new Bun.Glob(pattern).scan({ cwd, onlyFiles: true })) files.add(path);
   }
   const nodeTests: string[] = [];

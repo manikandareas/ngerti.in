@@ -107,7 +107,7 @@ type SwitchDeps = {
   reload: () => void
 }
 
-// As electron/auth/accounts.ts `normalizedApi`: every loopback name is one host.
+// As host/auth/accounts.ts `normalizedApi`: every loopback name is one host.
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 function origin(api: string): string {

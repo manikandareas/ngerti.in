@@ -13,7 +13,7 @@ use anyhow::Result;
 /// The CLI's item; the account names the user and backend.
 pub const SERVICE: &str = "ai.ngertiin.cli.session";
 
-/// The desktop app's item (`apps/web/electron/auth/token-store.ts`).
+/// The desktop app's item (`apps/web/host/auth/token-store.ts`).
 pub const DESKTOP_SERVICE: &str = "ai.ngertiin.desktop.session";
 
 /// The credential store's name, for `ngertiin auth status`.

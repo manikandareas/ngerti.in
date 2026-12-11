@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
-import { atlasErrorInfo } from '../../../../electron/atlas/error'
+import { atlasErrorInfo } from '../../../../host/atlas/error'
 import { t } from '../../../i18n'
 import {
   importWorkspaceAttachment,

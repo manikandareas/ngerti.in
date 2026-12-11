@@ -14,7 +14,7 @@ import { runExtension } from './runExtension'
 import { WEB_STORE_URL, addableExtensionId } from './webStore'
 
 import type { BrowserExtensionItem } from '../../api/browser-extension-types'
-import type { WebviewTag } from 'electron'
+import type { WebviewTag } from '../../types/webview'
 import type { RefObject } from 'react'
 
 function ExtensionIcon({ item, className }: { item: BrowserExtensionItem; className?: string }) {

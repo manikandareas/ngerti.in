@@ -28,7 +28,7 @@ export async function buildLocalRuntimeHostScripts(directory: string) {
     [
       process.execPath,
       "build",
-      "electron/main/local-runtime/cli-host.ts",
+      "host/main/local-runtime/cli-host.ts",
       "--target=node",
       "--format=esm",
       "--outdir",
@@ -39,8 +39,8 @@ export async function buildLocalRuntimeHostScripts(directory: string) {
     desktopSource,
   );
   for (const [entry, output] of [
-    ["electron/main/local-session-reader.ts", "local-session-reader.mjs"],
-    ["electron/main/local-setup-worker.ts", "local-setup-worker.mjs"],
+    ["host/main/local-session-reader.ts", "local-session-reader.mjs"],
+    ["host/main/local-setup-worker.ts", "local-setup-worker.mjs"],
   ]) {
     await run(
       [

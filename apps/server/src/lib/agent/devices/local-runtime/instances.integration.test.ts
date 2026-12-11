@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { InstanceStreams } from '../../../../../../web/electron/main/local-runtime/instance-streams.ts'
+import { InstanceStreams } from '../../../../../../web/host/main/local-runtime/instance-streams.ts'
 
 import { createLocalTunnelBus } from './bus'
 import { attachRuntimeTunnel } from './holder'

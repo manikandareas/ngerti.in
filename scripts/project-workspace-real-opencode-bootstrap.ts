@@ -4,7 +4,7 @@ import { createHmac, randomBytes } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { probeLocalModels } from '../apps/web/electron/main/local-runtime/model-probe'
+import { probeLocalModels } from '../apps/web/host/main/local-runtime/model-probe'
 
 const [rootArg, adapterArg, node, opencode, ownerLogin, connection = 'openai'] =
   process.argv.slice(2)

@@ -15,7 +15,7 @@ import {
   watchedTabsOf,
 } from './watchedDockTabs.ts'
 
-import type { WebviewTag } from 'electron'
+import type { WebviewTag } from '../../types/webview.ts'
 
 const TEAM = 'aaaaaaaaaaaaaaaaaaaaaaaa'
 

@@ -4,7 +4,7 @@
     "target": "es2023",
     "lib": ["ES2023", "DOM"],
     "module": "esnext",
-    "types": ["vite/client"],
+    "types": ["vite/client", "node"],
     "skipLibCheck": true,
 
     /* Bundler mode */
@@ -23,7 +23,7 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
-  // Unit tests run under `node --test` (pnpm test), not the renderer build, and
+  // Unit tests run under `node --test` (bun run test), not the renderer build, and
   // import node:test which isn't in the app's lib/types. Keep them out of tsc -b.
   "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }

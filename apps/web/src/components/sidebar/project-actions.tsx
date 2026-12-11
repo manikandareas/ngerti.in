@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import { atlasErrorInfo } from '../../../electron/atlas/error.ts'
+import { atlasErrorInfo } from '../../../host/atlas/error.ts'
 import { api } from '../../api'
 import { accountScoped, readAccountStorage, writeAccountStorage } from '../../app/accountStorage.ts'
 import { t } from '../../i18n'

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { GitBranch, GitCommitHorizontal } from 'lucide-react'
 import { useState } from 'react'
 import { t } from '../../../i18n'
-import { atlasErrorInfo } from '../../../../electron/atlas/error.ts'
+import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
 import {
   mutateWorkspaceGit,
   workspaceGit,

@@ -35,7 +35,7 @@ if [ -z "$bundle" ]; then
   fi
   (cd "$desktop" && node local-runtime/prepare.mjs --targets "$platform" --openab "$openab" --require)
   bundle="$desktop/build/local-runtime/$platform"
-  bun build "$desktop/electron/main/local-runtime/cli-host.ts" --target=node --format=esm --outdir "$bundle" --entry-naming host.mjs
+  bun build "$desktop/host/main/local-runtime/cli-host.ts" --target=node --format=esm --outdir "$bundle" --entry-naming host.mjs
 fi
 test -x "$bundle/openab"
 test -f "$bundle/host.mjs"

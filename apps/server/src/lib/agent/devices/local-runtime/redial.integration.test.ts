@@ -2,7 +2,7 @@ import { connect, createServer } from 'node:net'
 
 import { afterEach, expect, spyOn, test } from 'bun:test'
 
-import { RuntimeTunnelClient } from '../../../../../../web/electron/main/local-runtime/tunnel-client.ts'
+import { RuntimeTunnelClient } from '../../../../../../web/host/main/local-runtime/tunnel-client.ts'
 
 import { localRuntimeUrl } from './address'
 import { createLocalTunnelBus } from './bus'
@@ -11,7 +11,7 @@ import { createMemoryPresenceStore } from './presence'
 import { openLocalRuntimeSocket } from './socket'
 
 import type { RuntimeTunnel } from './holder'
-import type { SocketLike } from '../../../../../../web/electron/main/local-runtime/tunnel-client.ts'
+import type { SocketLike } from '../../../../../../web/host/main/local-runtime/tunnel-client.ts'
 import type { Socket } from 'node:net'
 
 const owner = { userId: 'u1', deviceId: 'd1', provider: 'claude-code' as const }

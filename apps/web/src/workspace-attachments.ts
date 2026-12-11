@@ -3,8 +3,8 @@ import {
   PREVIEW_TEXT_MAX_BYTES,
   PreviewTooLargeError,
   readCappedText,
-} from '../electron/fileTransfer/read-capped.ts'
-import { readBoundedResponse } from '../electron/fileTransfer/read.ts'
+} from '../host/fileTransfer/read-capped.ts'
+import { readBoundedResponse } from '../host/fileTransfer/read.ts'
 
 import { PDF_PREVIEW_BYTES_MAX } from './components/agent/panel/transferDownloads.ts'
 import { MAX_ARCHIVE_ENTRIES, zipWorkspaceAttachments } from './workspace-attachment-archive.ts'

@@ -26,7 +26,7 @@ type UploadStream = {
   close(): void
 }
 const { LocalUploadStream } = (await import(
-  resolve('../web/electron/main/local-runtime/upload-stream.ts')
+  resolve('../web/host/main/local-runtime/upload-stream.ts')
 )) as { LocalUploadStream: new () => UploadStream }
 
 const teamId = new ObjectId()

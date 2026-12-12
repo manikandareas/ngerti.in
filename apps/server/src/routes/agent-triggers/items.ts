@@ -144,6 +144,7 @@ export function registerTriggerItemRoutes(agentTriggersRoutes: Hono<{ Variables:
       ...(body.proactiveActiveHours === undefined
         ? {}
         : { proactiveActiveHours: body.proactiveActiveHours }),
+      ...(typeof body.proactiveMail === 'boolean' ? { proactiveMail: body.proactiveMail } : {}),
       ...(typeof body.minIntervalSeconds === 'number'
         ? { minIntervalSeconds: body.minIntervalSeconds }
         : {}),

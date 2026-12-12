@@ -208,6 +208,10 @@ export function byosIntegrationsConfig() {
       // OAuth client. Each toolkit's Composio-managed auth config is found (or
       // created) in the project at first use.
       apiKey: optional('NGERTIIN_COMPOSIO_API_KEY') ?? optional('COMPOSIO_API_KEY'),
+      // Signing secret of the project's webhook subscription (scripts/
+      // composio-webhook-subscription.ts prints it). Unset turns off new-email
+      // signals for proactive Bots: no Gmail triggers, /webhooks/composio is 404.
+      webhookSecret: optional('COMPOSIO_WEBHOOK_SECRET'),
     },
     linear: {
       // OAuth2 app the team authorises against. Linear has a single hosted

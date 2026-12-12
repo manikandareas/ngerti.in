@@ -49,6 +49,8 @@ export type UpdateTriggerPatch = {
   groupRoutineExecutor?: unknown
   /** Local active hours of a Bot's proactive Routine. */
   proactiveActiveHours?: unknown
+  /** Whether new email wakes a Bot's proactive Routine ("Watch new email"). */
+  proactiveMail?: boolean
 }
 
 /** A Trigger is created in a Task its creator owns, and that Task's owner owns it from then on. */

@@ -42,9 +42,11 @@ export type Connection = {
   status: 'pending' | 'active'
   custom?: boolean
   directMcp?: DirectMcp
+  /** Gmail: the Composio trigger instance that reports new mail for proactive Bots. */
+  mailTriggerId?: string
   createdAt: Date
 }
-const connections = () => db().collection<Connection>('composio_connections')
+export const connections = () => db().collection<Connection>('composio_connections')
 export const composioIdentity = (teamId: string, userId: string) => `${teamId}:${userId}`
 export function composioEnabled() {
   return Boolean(config.byos.composio.apiKey)
@@ -225,6 +227,8 @@ export async function refreshComposioConnector(teamId: string, userId: string, i
     row.status = 'active'
   } else row.status = (await accountActive(row)) ? 'active' : 'pending'
   await connections().updateOne({ _id: row._id }, { $set: { status: row.status } })
+  if (row.status === 'active' && row.toolkit === 'gmail' && row.accountId)
+    void import('@/lib/proactive-mail').then((mail) => mail.ensureMailTriggerFor(row.accountId))
   return publicConnection(row)
 }
 export async function removeComposioConnector(teamId: string, userId: string, id: string) {
@@ -240,7 +244,9 @@ export async function removeComposioConnector(teamId: string, userId: string, id
   }
   if (row.custom)
     await composioRequest('DELETE', '/custom/toolkits/' + encodeURIComponent(row.toolkit))
-  else if (row.accountId)
+  else if (row.accountId) {
+    // Lazy: proactive-mail imports this module.
+    await (await import('@/lib/proactive-mail')).removeMailTrigger(row.mailTriggerId)
     await composioRequest(
       'DELETE',
       '/connected_accounts/' + encodeURIComponent(row.accountId),
@@ -251,6 +257,7 @@ export async function removeComposioConnector(teamId: string, userId: string, id
       )
         throw e
     })
+  }
   await connections().deleteOne({ _id: row._id })
 }
 export async function selectedComposioConnection(

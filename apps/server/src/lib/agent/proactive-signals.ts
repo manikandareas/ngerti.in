@@ -18,6 +18,9 @@ export type ProactiveSignalKind =
   | 'goal_blocked'
   | 'card_changed_by_person'
   | 'reply_failed'
+  | 'email_received'
+  | 'meeting_soon'
+  | 'connection_expired'
 
 /** `alert` may wake the Bot at any hour; `info` only inside active hours. */
 export type SignalSeverity = 'alert' | 'info'
@@ -33,7 +36,10 @@ export type ProactiveSignal = {
   topicKey: string
   /** One plain-text line, no secrets. */
   summary: string
-  ref?: { type: 'trigger' | 'goal' | 'card' | 'assignment' | 'channel'; id: string }
+  ref?: {
+    type: 'trigger' | 'goal' | 'card' | 'assignment' | 'channel' | 'email' | 'event' | 'connection'
+    id: string
+  }
   dedupeKey: string
   createdAt: Date
   consumedAt?: Date

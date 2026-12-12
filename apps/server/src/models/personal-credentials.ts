@@ -33,6 +33,8 @@ export type PersonalCredential = {
    * the Google grant. Such a credential has no tokens of its own.
    */
   composioAccountId?: string
+  /** Gmail through Composio: the trigger instance that reports new mail for proactive Bots. */
+  mailTriggerId?: string
   encryptedAccessToken?: EncryptedSecret
   encryptedRefreshToken: EncryptedSecret | null
   accessTokenExpiresAt: Date | null

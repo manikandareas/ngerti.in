@@ -61,6 +61,8 @@ export async function updateTrigger(
       'invalid_request',
       'proactiveActiveHours needs whole hours { from: 0–23, until: 1–24 } on a proactive Routine',
     )
+  if (patch.proactiveMail !== undefined && !trigger.proactive)
+    throw new AppError(400, 'invalid_request', 'proactiveMail applies only to a proactive Routine')
 
   await assertTriggerAccess(trigger, actor, 'manage')
 
@@ -158,8 +160,11 @@ export async function updateTrigger(
     ? { from: patch.proactiveActiveHours.from, until: patch.proactiveActiveHours.until }
     : trigger.proactive?.activeHours
   const activeHoursChanged = !isDeepStrictEqual(activeHours, trigger.proactive?.activeHours)
+  const mail = patch.proactiveMail ?? (trigger.proactive?.mail !== false)
+  const mailChanged = mail !== (trigger.proactive?.mail !== false)
   const substantiveChanged =
     activeHoursChanged ||
+    mailChanged ||
     messageTemplateChanged ||
     cronChanged ||
     timeZoneChanged ||
@@ -192,6 +197,7 @@ export async function updateTrigger(
   }
   if (activeHoursChanged && activeHours)
     ($set as Record<string, unknown>)['proactive.activeHours'] = activeHours
+  if (mailChanged) ($set as Record<string, unknown>)['proactive.mail'] = mail
   if (loop && loopSchedule) {
     const now = $set.updatedAt
     if (loopChanged) $set.loopSchedule = loopSchedule
@@ -226,9 +232,10 @@ export async function updateTrigger(
     configRevision: currentConfigRevision + 1,
   }
   if (loopChanged) delete updated.loopPacing
-  if (activeHoursChanged && activeHours && trigger.proactive) {
+  if ((activeHoursChanged || mailChanged) && activeHours && trigger.proactive) {
     delete (updated as Record<string, unknown>)['proactive.activeHours']
-    updated.proactive = { ...trigger.proactive, activeHours }
+    delete (updated as Record<string, unknown>)['proactive.mail']
+    updated.proactive = { ...trigger.proactive, activeHours, mail }
   }
 
   // Re-assert the revision in the same write, so an update that raced another

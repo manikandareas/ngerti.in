@@ -1,6 +1,6 @@
 # Proactive Bots — Implementation Plan
 
-Status: Phase 1–2 implemented (2026-12-12); Phases 3–4 proposed
+Status: Phases 1–3 implemented (2026-12-12); Phase 4 proposed
 
 ## 1. Goal
 
@@ -138,7 +138,7 @@ proactive_report({
 `routine-heartbeat-scheduler.ts` → `admitHeartbeat`, proactive Trigger, not a manual run:
 
 1. Outside active hours: move `heartbeatNextAt` to the next slot and return (no LLM turn).
-2. In the claim update: increment `day.checks`.
+2. When the check is dispatched to the Bot (the pre-prompt fence): increment `day.checks`. A claim deferred because the computer is offline does not count.
 3. Append `proactiveTurnContext` to `turnContext`. On the first check of the day the context includes the digest queue, and the Bot is told to send it as one message (`proactive_report` with `topic_key: "digest:<day>"`, priority `normal`; delivery clears the queue).
 
 Goal and user Routine scheduling is unchanged, so monitoring responsibilities keep running at night.
@@ -351,7 +351,14 @@ Real flow (dev stack with a tunnel URL and a test Gmail account):
 5. Calendar event in 30 min with an attendee → one `meeting_soon` message, not repeated.
 6. Disconnect Gmail → instance deleted at Composio.
 
-### 8.9 Known limits
+### 8.9 As implemented (2026-12-12)
+
+- Files: `lib/proactive-mail.ts` (accounts, receiving Bot, trigger lifecycle, delivery store), `lib/proactive-mail-events.ts` (webhook events), `lib/proactive-calendar.ts` (Calendar sweep, daily reconcile), `routes/composio-webhook.ts`, `scripts/composio-webhook-subscription.ts`.
+- Signal dedupe keys include the connected account (`email:<accountId>:<messageId>`, `meeting:<accountId>:<eventId>:<start>`): two members invited to one meeting each get their own signal.
+- The daily reconcile only subscribes active Gmail accounts that lack an instance. It does not delete unknown instances, because one Composio project may serve several deployments; instances are deleted when their connection is removed.
+- Off switch: `proactiveMail` on the Routine PATCH API, "Watch new email" in the Routine detail.
+
+### 8.10 Known limits
 
 - Composio-managed Google only; team-OAuth Google accounts get no push.
 - Email importance is the Bot's judgment; the server only filters categories.

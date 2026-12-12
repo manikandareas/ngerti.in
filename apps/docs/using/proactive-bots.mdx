@@ -50,6 +50,20 @@ Besides the hourly check, some things that happen in Ngertiin wake the Bot withi
 
 A Task's events go to the Bot above it; events with no Bot go to your [Chief of Staff](/using/bots#chief-of-staff). Changes Bots make to each other's cards wake no one. A burst of events becomes one check, and a Bot is woken at most every few minutes. With **Proactive check-ins** off, nothing wakes the Bot.
 
+### Email and calendar
+
+When Gmail or Google Calendar is connected through Composio (a Gmail connection, or your own Google account on a team without its own Google sign-in client), the Bot also hears about:
+
+| What happened | Wakes the Bot outside active hours |
+| --- | --- |
+| A new email arrived in the inbox | No |
+| A meeting with other people, or with notes or attachments, starts in about 30 minutes | No signal at all |
+| The Google sign-in expired and needs reconnecting | No |
+
+Promotions, social, updates, forum and spam mail, and mail you sent, are skipped. The Bot gets the sender, subject and a short snippet, reads the message with its own tools if it matters, and may prepare a draft reply in Gmail Drafts; it never sends one. Each account goes to one Bot: your Chief of Staff if it can use the account, otherwise your most recently active Bot that can. To stop new-email wake-ups for a Bot, turn off **Watch new email** in its **Proactive check-ins** Routine. The first check of the day also looks at today's calendar.
+
+Google accounts connected with your team's own Google sign-in client get no email or meeting signals; the hourly check can still read them.
+
 ## Recipes
 
 <AccordionGroup>

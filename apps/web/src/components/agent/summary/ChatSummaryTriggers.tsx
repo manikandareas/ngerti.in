@@ -338,6 +338,15 @@ export function ChatSummaryTriggers({
                   ))}
                   {trigger.timeZone && <span className="text-tertiary">{trigger.timeZone}</span>}
                 </div>
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={trigger.proactive.mail !== false}
+                    disabled={!trigger.canManage || pending.has(trigger.id)}
+                    onChange={(event) => void update(trigger, { proactiveMail: event.target.checked })}
+                  />
+                  {t('Watch new email')}
+                </label>
                 {urgentTopics(trigger).length > 0 && (
                   <div className="mt-1 grid gap-1">
                     {t('Recent urgent alerts')}

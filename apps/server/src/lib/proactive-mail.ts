@@ -1,0 +1,227 @@
+// Google accounts connected through Composio, as sources of proactive signals.
+// Gmail pushes through one Composio trigger instance per account (delivered to
+// /webhooks/composio, see proactive-mail-events.ts); Calendar is polled (see
+// proactive-calendar.ts). Each account feeds exactly one Bot, so two Bots never
+// draft the same reply. A signal only wakes the Bot; it reads with its own tools.
+import { config } from '@/config'
+import { isActiveChief } from '@/lib/agent/bot-management'
+import { agentConversations } from '@/lib/agent/db'
+import { PROACTIVE_DEDUPE_PREFIX } from '@/lib/agent/proactive'
+import { agentTriggers } from '@/lib/agent/trigger-db'
+import { composioRequest } from '@/lib/composio'
+import { composioEnabled, composioIdentity, connections } from '@/lib/composio-connectors'
+import { db } from '@/lib/db'
+import { AppError } from '@/lib/errors'
+import { logError } from '@/lib/observability'
+import { personalCredentials } from '@/models'
+
+import type { AgentConversation } from '@/lib/agent/db'
+import type { AgentTrigger } from '@/lib/agent/trigger-db'
+import type { ObjectId } from 'mongodb'
+
+export const GMAIL_TRIGGER = 'GMAIL_NEW_GMAIL_MESSAGE'
+
+export type Toolkit = 'gmail' | 'googlecalendar'
+
+/** Composio `webhook-id`s already handled; retries of one are acknowledged, not re-run. */
+export const composioDeliveries = () =>
+  db().collection<{ _id: string; receivedAt: Date }>('agent_composio_deliveries')
+
+export async function setupComposioDeliveryIndexes() {
+  await composioDeliveries().createIndex({ receivedAt: 1 }, { expireAfterSeconds: 3 * 24 * 60 * 60 })
+}
+
+/** A Google account Composio holds: a Connector row or a member's own Google credential. */
+export type ComposioAccount = {
+  source: 'connection' | 'personal'
+  _id: ObjectId
+  teamId: string
+  userId: string
+  /** A team Connector may feed any member's Bot that selected it. */
+  scope: 'team' | 'personal'
+  accountId: string
+  /** personal_credentials provider, or the Connector toolkit. */
+  provider: string
+  mailTriggerId?: string
+}
+
+const PERSONAL_PROVIDER: Record<Toolkit, string> = {
+  gmail: 'gmail',
+  googlecalendar: 'google-calendar',
+}
+
+export function mailSignalsEnabled() {
+  return composioEnabled() && Boolean(config.byos.composio.webhookSecret)
+}
+
+// shortcut: unindexed lookups by account id scan both collections, fine while they hold
+// a few thousand rows; add sparse indexes on accountId / composioAccountId before that.
+/** Active Composio-held accounts, optionally of one toolkit or one connected account. */
+export async function composioAccounts(filter: { toolkit?: Toolkit; accountId?: string }) {
+  const rows = await connections()
+    .find({
+      status: 'active',
+      directMcp: { $exists: false },
+      ...(filter.toolkit ? { toolkit: filter.toolkit } : {}),
+      accountId: filter.accountId ?? { $ne: '' },
+    })
+    .toArray()
+  const own = await personalCredentials()
+    .find({
+      teamId: { $exists: true },
+      ...(filter.toolkit ? { provider: PERSONAL_PROVIDER[filter.toolkit] as 'gmail' } : {}),
+      composioAccountId: filter.accountId ?? { $exists: true, $ne: '' },
+    })
+    .toArray()
+
+  return [
+    ...rows.map(
+      (row): ComposioAccount => ({
+        source: 'connection',
+        _id: row._id,
+        teamId: row.teamId,
+        userId: row.userId,
+        scope: row.scope,
+        accountId: row.accountId,
+        provider: row.toolkit,
+        ...(row.mailTriggerId ? { mailTriggerId: row.mailTriggerId } : {}),
+      }),
+    ),
+    ...own.flatMap((doc): ComposioAccount[] =>
+      doc.teamId && doc.composioAccountId
+        ? [
+            {
+              source: 'personal',
+              _id: doc._id,
+              teamId: doc.teamId,
+              userId: doc.userId,
+              scope: 'personal',
+              accountId: doc.composioAccountId,
+              provider: doc.provider,
+              ...(doc.mailTriggerId ? { mailTriggerId: doc.mailTriggerId } : {}),
+            },
+          ]
+        : [],
+    ),
+  ]
+}
+
+function selects(bot: AgentConversation, account: ComposioAccount) {
+  const access = bot.credentialAccess
+
+  if (account.source === 'connection')
+    return access?.composioConnectionIds?.includes(account._id.toHexString()) === true
+
+  // A member's own Google credential: unset selection means every own credential.
+  return (
+    bot.userId === account.userId &&
+    (access?.personalCredentialIds === undefined ||
+      (access.personalCredentialIds as string[]).includes(account.provider))
+  )
+}
+
+/**
+ * The one Bot whose proactive check hears about this account: the owner's Chief of
+ * Staff when it can use the account, else the most recently active proactive Bot that
+ * can. Only Bots with proactivity on count.
+ */
+export async function receivingBot(account: ComposioAccount) {
+  const routines = await agentTriggers()
+    .find(
+      {
+        teamId: account.teamId,
+        ...(account.scope === 'personal' ? { userId: account.userId } : {}),
+        dedupeKey: { $regex: `^${PROACTIVE_DEDUPE_PREFIX}` },
+        enabled: true,
+      },
+      { projection: { targetSessionId: 1, userId: 1, timeZone: 1, proactive: 1 } },
+    )
+    .toArray()
+  const bySession = new Map(routines.map((row) => [row.targetSessionId, row]))
+
+  if (!bySession.size) return
+  const bots = (
+    await agentConversations()
+      .find({
+        teamId: account.teamId,
+        sessionId: { $in: [...bySession.keys()] as string[] },
+        archivedAt: { $exists: false },
+      })
+      .toArray()
+  ).filter((bot) => bySession.get(bot.sessionId)?.userId === bot.userId && selects(bot, account))
+  const bot =
+    bots.find((row) => isActiveChief(row, { userId: row.userId, teamId: account.teamId })) ??
+    bots.toSorted((a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime())[0]
+  const routine = bot && bySession.get(bot.sessionId)
+
+  return bot && routine ? { bot, routine: routine as AgentTrigger } : undefined
+}
+
+function setMailTrigger(account: ComposioAccount, mailTriggerId: string | null) {
+  const update = mailTriggerId ? { $set: { mailTriggerId } } : { $unset: { mailTriggerId: '' as const } }
+
+  return account.source === 'connection'
+    ? connections().updateOne({ _id: account._id }, update)
+    : personalCredentials().updateOne({ _id: account._id }, update)
+}
+
+/** Subscribes a Gmail account to new-mail events. Idempotent at Composio. */
+export async function ensureMailTrigger(account: ComposioAccount) {
+  if (!mailSignalsEnabled() || account.provider !== 'gmail') return
+  const res = await composioRequest<{ trigger_id: string }>(
+    'POST',
+    `/trigger_instances/${GMAIL_TRIGGER}/upsert`,
+    {
+      connected_account_id: account.accountId,
+      user_id: composioIdentity(account.teamId, account.userId),
+      trigger_config: { labelIds: 'INBOX' },
+    },
+  )
+
+  if (res.trigger_id !== account.mailTriggerId) await setMailTrigger(account, res.trigger_id)
+}
+
+/** Never throws: a failed subscription is retried by the daily reconcile. */
+export function ensureMailTriggerQuietly(account: ComposioAccount) {
+  return ensureMailTrigger(account).catch((error: unknown) => {
+    logError('agent.proactive.mail_trigger_failed', error, { source: account.source })
+  })
+}
+
+/** Ensures the trigger of a Gmail account that just became active. Never throws. */
+export async function ensureMailTriggerFor(accountId: string) {
+  if (!mailSignalsEnabled()) return
+  const accounts = await composioAccounts({ toolkit: 'gmail', accountId }).catch((error: unknown) => {
+    logError('agent.proactive.mail_trigger_failed', error)
+
+    return []
+  })
+
+  for (const account of accounts) await ensureMailTriggerQuietly(account)
+}
+
+/** Deletes a trigger instance before its account goes; one already gone counts as done. */
+export async function removeMailTrigger(mailTriggerId: string | undefined) {
+  if (!mailTriggerId || !composioEnabled()) return
+  await composioRequest(
+    'DELETE',
+    `/trigger_instances/manage/${encodeURIComponent(mailTriggerId)}`,
+  ).catch((error: unknown) => {
+    const status =
+      error instanceof AppError
+        ? (error.details as { upstreamStatus?: number } | undefined)?.upstreamStatus
+        : undefined
+
+    if (status !== 404 && status !== 410) throw error
+  })
+}
+
+/** Active Gmail accounts without a trigger get one (a missed or failed subscribe). */
+export async function reconcileMailTriggers() {
+  if (!mailSignalsEnabled()) return
+  for (const account of await composioAccounts({ toolkit: 'gmail' }))
+    if (!account.mailTriggerId) await ensureMailTriggerQuietly(account)
+}
+
+export const oneLine = (text: unknown, max: number) =>
+  typeof text === 'string' ? text.replace(/\s+/gu, ' ').trim().slice(0, max) : ''

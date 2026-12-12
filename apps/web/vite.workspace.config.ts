@@ -13,7 +13,7 @@ export default defineConfig(({ command }) => ({
       generateBundle(_options, bundle) {
         for (const output of Object.values(bundle)) {
           if (output.type === 'chunk' && output.moduleIds.some(
-            (id) => /\/src\/(?:gallery-[^/]+|sidebar-(?:prototype|redesign)|pixel-avatars)\//.test(id),
+            (id) => /\/src\/(?:gallery-[^/]+|sidebar-(?:prototype|redesign|footer)|pixel-avatars)\//.test(id),
           )) this.error(`A development-only prototype entered the product build: ${output.fileName}`)
           if (output.type === 'asset' && /^[^/]+\.html$/.test(output.fileName) && output.fileName !== 'index.html')
             this.error(`Unexpected HTML entry in the product build: ${output.fileName}`)

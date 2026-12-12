@@ -1,30 +1,15 @@
-import clsx from 'clsx'
-import { Columns3, LogOut, Settings, Users } from 'lucide-react'
-import { useState } from 'react'
+import { Columns3 } from 'lucide-react'
 
-import { api } from '../../api'
-import { waitingAccounts } from '../../app/accounts'
-import { signOutLocally } from '../../app/signOutLocally'
 import { t } from '../../i18n'
 import { usesWorkspaceClient } from '../../workspace-client'
-import { Avatar } from '../Avatar'
 import { SidebarSearchButton } from '../session-search/SidebarSearchButton'
-import { SkeletonReveal } from '../SkeletonReveal'
-import { Kbd } from '../ui/kbd'
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../ui/menu'
-import { toast } from '../ui/toast'
 import { Tooltip } from '../ui/tooltip'
 
-import { SidebarAccountItems } from './account-items'
 import { SidebarHistoryButtons } from './history-buttons'
 import { SidebarToggleButton } from './nav-stack'
-import { TeamSwitcherMenu } from './team-switcher-menu'
-import type { TeamSwitcherActions } from './team-switcher-menu'
 
 import type { ChatLookup, HistoryTimeline } from './historyRows'
 import type { SidebarStatsButtonProps } from './SidebarStatsButton'
-import type { AccountSummary, UserInfo } from '../../types'
-import type { BreadcrumbSegment } from '../Toolbar'
 
 /**
  * The 44px strip at the top of the sidebar: the collapse toggle on the leading
@@ -55,9 +40,10 @@ export function SidebarHeaderBar({
   onSearch?: () => void
 }) {
   return (
-    <div className="sidebar-header-bar titlebar-drag desk-titlebar-row flex-shrink-0 flex items-center justify-between pl-3.5 pr-2">
+    <div className="sidebar-header-bar titlebar-drag desk-titlebar-row flex-shrink-0 flex items-center justify-between pl-2 pr-2">
       {/* On macOS the leading padding clears the traffic lights; elsewhere
-        (Windows/Linux) there are none, so the toggle sits flush left. */}
+        (Windows/Linux) there are none, and pl-2 centers the toggle
+        icon over the nav rows' 14px icons. */}
       <div className="titlebar-no-drag flex items-center titlebar-lead-pad">
         {onToggleCollapse && (
           <SidebarToggleButton collapsed={collapsed} onClick={onToggleCollapse} />
@@ -88,122 +74,5 @@ export function SidebarHeaderBar({
         />
       </div>
     </div>
-  )
-}
-
-/** Placeholder shown while the team segment is still loading; SkeletonReveal pulses it. */
-function SidebarTeamSwitcherSkeleton() {
-  return (
-    <div className="h-9 flex items-center gap-2.5 px-2">
-      <div className="h-5 w-5 flex-shrink-0 rounded-md bg-state-selected" />
-      <div className="h-3.5 w-28 rounded bg-state-selected" />
-    </div>
-  )
-}
-
-/** The team switcher, revealed from its skeleton once the team segment loads. */
-export function SidebarTeamSwitcher({
-  teamSegment,
-  loading,
-  ...actions
-}: TeamSwitcherActions & { teamSegment?: BreadcrumbSegment; loading: boolean }) {
-  if (!teamSegment && !loading) return null
-
-  return (
-    <SkeletonReveal ready={Boolean(teamSegment)} skeleton={<SidebarTeamSwitcherSkeleton />}>
-      {teamSegment && <TeamSwitcherMenu teamSegment={teamSegment} {...actions} />}
-    </SkeletonReveal>
-  )
-}
-
-export function SidebarUserEntry({
-  user,
-  onOpenUserSettings,
-  onLogout,
-  compact = false,
-}: {
-  compact?: boolean
-  user: UserInfo
-  onOpenUserSettings?: () => void
-  onLogout: () => void
-}) {
-  const name = user.name || user.username || user.email
-  const [waiting, setWaiting] = useState<AccountSummary[]>([])
-
-  return (
-    <Menu
-      onOpenChange={(open) => {
-        if (open)
-          api
-            .authListAccounts()
-            .then((accounts) => setWaiting(waitingAccounts(accounts)))
-            .catch(() => {})
-      }}
-    >
-      <MenuTrigger
-        aria-label={name}
-        title={compact ? name : undefined}
-        className={clsx(
-          'titlebar-no-drag flex items-center text-main outline-none transition-colors hover:bg-[var(--sidebar-overlay-hover)] focus-visible:bg-[var(--sidebar-overlay-focus)] data-[popup-open]:bg-[var(--sidebar-overlay-active)]',
-          compact
-            ? 'size-8 shrink-0 justify-center rounded-full'
-            : 'min-w-0 flex-1 h-9 gap-2.5 px-2 rounded-lg text-[13.5px]',
-        )}
-      >
-        <Avatar
-          src={user.avatarURL}
-          name={name}
-          size={compact ? 28 : 22}
-          className="rounded-full !shadow-none flex-shrink-0"
-        />
-        {!compact && <span className="truncate font-medium">{name}</span>}
-      </MenuTrigger>
-      <MenuContent side="top" align="start" sideOffset={8} className="w-[260px] !rounded-xl !p-1.5">
-        <div className="flex items-center gap-2.5 px-2 pb-2.5 pt-1.5">
-          <Avatar
-            src={user.avatarURL}
-            name={name}
-            size={28}
-            className="rounded-full !shadow-none flex-shrink-0"
-          />
-          <div className="min-w-0">
-            <div className="truncate text-[13.5px] font-medium text-main">{name}</div>
-            {user.email && <div className="truncate text-[12px] text-tertiary">{user.email}</div>}
-          </div>
-        </div>
-        <MenuSeparator />
-        <SidebarAccountItems waiting={waiting} />
-        <MenuSeparator />
-        {onOpenUserSettings && (
-          <MenuItem
-            icon={<Settings className="h-3.5 w-3.5" />}
-            hint={<Kbd combo="mod+," />}
-            onClick={() => onOpenUserSettings()}
-          >
-            {t('Settings')}
-          </MenuItem>
-        )}
-        <MenuItem icon={<LogOut className="h-3.5 w-3.5" />} onClick={() => onLogout()}>
-          {t('Log out')}
-        </MenuItem>
-        {waiting.length > 0 && (
-          <MenuItem
-            icon={<Users className="h-3.5 w-3.5" />}
-            onClick={() => {
-              const undo = signOutLocally()
-
-              // Said, not downgraded to signing out of this account alone; and
-              // this window's drafts come back, since every account stays.
-              void api.authSignOutAllAccounts().catch((e: unknown) => {
-                undo(user)
-                toast.apiError(t('Could not log out'), e)
-              })
-            }}
-          >
-            {t('Log out of all accounts')}
-          </MenuItem>
-        )}
-      </MenuContent>
-    </Menu>
   )
 }

@@ -241,6 +241,7 @@ export function SidebarSectionList({
                                 animateLabel={chatRow}
                                 note={item.note}
                                 badge={item.badge}
+                                badgeClassName={item.key === 'team.inbox' ? 'inbox-badge' : undefined}
                                 trailing={
                                   <>
                                     {item.trailing}

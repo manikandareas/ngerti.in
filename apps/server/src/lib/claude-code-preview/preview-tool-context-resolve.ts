@@ -1,7 +1,6 @@
-// Builds the PreviewToolContext for an MCP call, which only carries the
-// conversation id: locale and the desktop's per-turn context come from the
-// conversation doc, the Slack binding from the thread store.
+// A signed turn binding identifies which stored capabilities the caller can use.
 import { getConversationBySessionId } from '@/lib/agent/db'
+import { boundTurnStream } from '@/lib/agent/verified-turn'
 import { getSlackAgentThreadBySessionId } from '@/lib/slack/agent-bot'
 
 import type { PreviewToolContext } from './preview-tool-context'
@@ -11,12 +10,15 @@ export async function resolvePreviewToolContext(args: {
   conversationOwnerUserId?: string
   teamId: string
   sessionId: string
+  turn?: import('./mcp-token').PreviewTurnBinding
 }): Promise<PreviewToolContext> {
   const [conversation, thread] = await Promise.all([
     getConversationBySessionId(args.sessionId),
     getSlackAgentThreadBySessionId(args.sessionId).catch(() => null),
   ])
-  const context = conversation?.claudeCodePreviewContext
+  const stored = conversation?.claudeCodePreviewContext
+  const streamId = boundTurnStream(stored, args.turn)
+  const context = streamId ? stored : undefined
 
   return {
     userId: args.userId,
@@ -25,7 +27,9 @@ export async function resolvePreviewToolContext(args: {
       : {}),
     teamId: args.teamId,
     sessionId: args.sessionId,
-    ...(context?.activeTurnKey ? { turnKey: context.activeTurnKey } : {}),
+    ...(context?.activeTurnKey ? { turnKey: context.activeTurnKey, streamId } : {}),
+    ...(context?.activeChannelId ? { activeChannelId: context.activeChannelId } : {}),
+    ...(context?.sharedChannel ? { sharedChannel: true } : {}),
     ...(context?.activeTurnOrigin ? { turnOrigin: context.activeTurnOrigin } : {}),
     ...(context?.activeTurnKey && context.groupRoutineChannelId
       ? { groupRoutineChannelId: context.groupRoutineChannelId }

@@ -1,7 +1,8 @@
 export type AgentTriggerType = 'cron' | 'webhook' | 'heartbeat' | 'loop'
 
 // Who created the trigger: absent/'user' = this UI or the API. 'agent' (the
-// removed agent trigger tools) and 'automation' only appear on older rows.
+// removed agent trigger tools) only appears on older rows; 'automation' marks
+// system-created rows such as a Bot's proactive check-in.
 export type AgentTriggerSource = 'user' | 'agent' | 'automation'
 export type AgentTrigger = {
   scheduleDescription?: string
@@ -34,6 +35,18 @@ export type AgentTrigger = {
   groupRoutineExecutor?: string
   heartbeatOutcome?: 'quiet' | 'reported' | 'failed' | 'unknown'
   heartbeatCount?: number
+  /** Present only on a Bot's proactive check-in Routine. */
+  proactive?: {
+    /** false when the owner turned off new-email signals. */
+    mail?: boolean
+    checkState?: 'queued' | 'checking' | 'device' | 'setup' | 'recovery'
+    findings?: number
+    delivered?: number
+    channelId?: string
+    draftReview?: boolean
+    topics?: { key: string; priority: 'urgent' | 'normal'; at: string; summary?: string }[]
+    notUrgent?: { key: string; at: string }[]
+  }
   loopSchedule?: {
     intervalSeconds: number
     selfPaced?: { maxIntervalSeconds?: number }
@@ -67,6 +80,8 @@ export type UpdateAgentTriggerInput = {
   targetSessionId?: string
   enabled?: boolean
   groupRoutineExecutor?: string
+  /** Whether new email wakes the proactive check-in. */
+  proactiveMail?: boolean
 }
 
 export type DeleteAgentTriggerResult = { ok: true; deleted: true }

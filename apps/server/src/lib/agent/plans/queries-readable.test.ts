@@ -23,8 +23,8 @@ describe('readablePlanStages', () => {
               $elemMatch: {
                 $or: [
                   { userId: 'viewer' },
-                  { generalAccess: { $ne: 'none' } },
-                  { participantIds: 'viewer' },
+                  { chiefPrivate: { $ne: true }, generalAccess: { $ne: 'none' } },
+                  { chiefPrivate: { $ne: true }, participantIds: 'viewer' },
                 ],
               },
             },

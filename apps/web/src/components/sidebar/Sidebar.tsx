@@ -10,6 +10,8 @@ import { SIDEBAR_PANEL_PADDING_CLASS } from '../SidebarNavItem'
 
 import { isChatSection, withChatSections, withSectionActions } from './chat-sections'
 import { SidebarHeaderBar, SidebarTeamSwitcher } from './header'
+import { ChiefSelectionDialog } from './ChiefSelectionDialog'
+import { useChiefSetup } from './useChiefSetup'
 import { SidebarItemContextMenu } from './item-context-menu'
 import { SidebarBackControl, SidebarNavStack } from './nav-stack'
 import { SidebarIdentitySelector } from './parts'
@@ -79,6 +81,8 @@ export const Sidebar = memo(function Sidebar({
     null,
   )
   const teamId = scope.teamId
+  const [chiefTarget, setChiefTarget] = useState<string | null | undefined>(null)
+  const chief = useChiefSetup(teamId)
   const [sidebarPage] = useSidebarMode(teamId, agentSessionId)
   const inboxCount = useInboxBadge(teamId)
   const chrome = useSidebarChrome({ teamId, collapsed })
@@ -132,6 +136,8 @@ export const Sidebar = memo(function Sidebar({
   const openBot = (botId: string) => {
     setSidebarMode(teamId, 0)
     closeDrawer()
+    if (chief?.chiefBotId === botId && chief.dmChannelId)
+      return onSelect('agent-session:' + chief.dmChannelId)
     return openBotChannel(teamId, botId, onSelect)
   }
   const renderSections = withChatSections(sections, openBot, projects.rows)
@@ -362,9 +368,17 @@ export const Sidebar = memo(function Sidebar({
         />
       )}
       {confirms.dialogs}
+      {chiefTarget !== null && (
+        <ChiefSelectionDialog
+          teamId={teamId}
+          target={chiefTarget}
+          onClose={() => setChiefTarget(null)}
+        />
+      )}
       {itemMenu && (
         <SidebarItemContextMenu
           menu={itemMenu}
+          onChangeChief={setChiefTarget}
           teamId={teamId}
           onClose={() => setItemMenu(null)}
           canFavorite={canFavorite}

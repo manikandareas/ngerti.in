@@ -215,9 +215,10 @@ export async function claimPersonalCredential(
   }
   const now = new Date()
   // Switching between a team-client grant and a Composio connection drops the other's fields.
+  // A previous connection's mail trigger goes with it; a new one is subscribed below.
   const other: Record<string, ''> = ready.staged.composioAccountId
-    ? { encryptedAccessToken: '' }
-    : { composioAccountId: '' }
+    ? { encryptedAccessToken: '', mailTriggerId: '' }
+    : { composioAccountId: '', mailTriggerId: '' }
   const previous = await personalCredentials().findOneAndUpdate(
     { userId, provider, ...(ready.staged.teamId ? { teamId: ready.staged.teamId } : {}) },
     {
@@ -235,6 +236,11 @@ export async function claimPersonalCredential(
     previous?.composioAccountId && previous.composioAccountId !== ready.staged.composioAccountId
 
   if (previous && (!isGoogleProvider(provider) || replacedConnection)) void revokeQuietly(previous)
+  if (provider === 'gmail' && ready.staged.composioAccountId) {
+    const accountId = ready.staged.composioAccountId
+
+    void import('@/lib/proactive-mail').then((mail) => mail.ensureMailTriggerFor(accountId))
+  }
 
   return {
     provider,

@@ -37,7 +37,14 @@ useDb({
 })
 beforeEach(() => {
   bot = { sessionId: 'bot', userId: 'u', teamId: 't', avatar: '07-ada', botOnboarding: 'pending' }
-  chat = { sessionId: 'chat', userId: 'u', teamId: 't', kind: 'channel', agentSessionIds: ['bot'] }
+  chat = {
+    sessionId: 'chat',
+    userId: 'u',
+    teamId: 't',
+    kind: 'channel',
+    generalAccess: 'none',
+    agentSessionIds: ['bot'],
+  }
   calls = []
   reject = false
 })
@@ -68,6 +75,7 @@ test('wrong owners, teams, unrelated and shared chats cannot trigger onboarding'
     { participantIds: ['v'] },
     { archivedAt: new Date() },
     { generalAccess: 'reply' },
+    { generalAccess: undefined },
   ]) {
     const saved = { ...chat }
 

@@ -135,7 +135,8 @@ export async function getConversationTranscriptForAgent(
     options.teamId,
   )
 
-  if (!conversation) return null
+  // Briefing history is read through the scoped owner reply path only.
+  if (!conversation || conversation.chiefPrivate) return null
   const fromIndex = Math.max(options.fromIndex ?? 0, 0)
   const limit = Math.min(Math.max(options.limit ?? 40, 1), 200)
   const messages = await agentMessages()

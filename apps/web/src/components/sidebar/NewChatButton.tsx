@@ -1,4 +1,4 @@
-import { Bot, Network, Plus, Users } from 'lucide-react'
+import { Bot, Plus, Users } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { api } from '../../api'
@@ -7,7 +7,7 @@ import { receiveAgentAvatars } from '../../lib/agentAvatarChoices'
 import { usable } from '../../lib/agentName'
 import { botAvatarName, newPixelAvatarId } from '../../lib/botAvatars'
 import { LocalAgentSetupCards } from '../../views/onboarding/setup/LocalAgentsStep'
-import { BotIdentityFields, BotRoleSwitch } from '../agent/BotIdentityFields'
+import { BotIdentityFields } from '../agent/BotIdentityFields'
 import { useNewConversationRuntime } from '../agent/panel/useNewConversationRuntime'
 import { createBotChannel } from '../channels/botChannel'
 import { BotImportDialog } from '../channels/BotImportDialog'
@@ -133,7 +133,7 @@ export function NewChatButton({
 }
 
 /** Pick a face, type a name, and the Bot exists with exactly those. */
-function NewBotForm({
+export function NewBotForm({
   teamId,
   onCreated,
   onNeedRuntime,
@@ -144,15 +144,13 @@ function NewBotForm({
   onCreated: (sessionId: string) => void
   onNeedRuntime: () => void
   onClose: () => void
-  onImport: () => void
+  onImport?: () => void
 }) {
   // The face a new Bot would get anyway, until another is picked.
   const [avatar, setAvatar] = useState(() => newPixelAvatarId(crypto.randomUUID()))
   const [background, setBackground] = useState<BotAvatarBackground>('none')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
-  const [coordinate, setCoordinate] = useState(false)
-  const [chief, setChief] = useState(false)
   const [createdBot, setCreatedBot] = useState<{
     sessionId: string
     title: string
@@ -190,8 +188,6 @@ function NewBotForm({
         (await api.agentCreateBot(teamId, {
           onboarding: true,
           locale,
-          ...(coordinate || chief ? { starter: 'coordinate' as const } : {}),
-          ...(chief ? { isChiefOfStaff: true } : {}),
           title,
           avatar: botAvatarName(avatar),
           ...(background === 'none' ? {} : { background }),
@@ -229,23 +225,12 @@ function NewBotForm({
         background={background}
         onBackgroundChange={setBackground}
         busy={busy}
-        chief={chief}
-        onChiefChange={setChief}
         onClose={onClose}
         onImport={onImport}
         identityLocked={!!createdBot}
         disabled={loading}
         submitLabel={createdBot ? t('Retry setup') : t('Create')}
-      >
-        <BotRoleSwitch
-          icon={<Network className="size-4" />}
-          label={t('Help me coordinate work')}
-          description={t('Breaks down tasks, delegates, and follows up.')}
-          checked={coordinate || chief}
-          onChange={setCoordinate}
-          disabled={busy || !!createdBot || chief}
-        />
-      </BotIdentityFields>
+      />
     </form>
   )
 }

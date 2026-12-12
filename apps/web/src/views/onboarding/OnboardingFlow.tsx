@@ -156,10 +156,8 @@ export function OnboardingFlow({
     )
 
   return (
-    // The overlay stays transparent so the window's native vibrancy/blur shows
-    // through the (translucent) sidebar-surface, like the real docked sidebar.
-    // `titlebar-drag` makes the whole page a window-drag region; interactive
-    // controls opt out with `titlebar-no-drag`.
+    // `titlebar-drag` makes the whole page a window-drag region.
+    // Interactive controls opt out with `titlebar-no-drag`.
     <div className="titlebar-drag fixed inset-0 z-40 flex flex-col text-main">
       <div className="relative flex flex-1 min-h-0">
         <div className="flex min-w-0 flex-1">

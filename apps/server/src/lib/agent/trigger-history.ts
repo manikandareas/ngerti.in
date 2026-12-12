@@ -36,7 +36,14 @@ export type TriggerConfig = Partial<Pick<AgentTrigger, (typeof TRIGGER_CONFIG)[n
  * kept failing, or completing a Routine at its configured limit or condition.
  */
 export type TriggerChangeVia =
-  'request' | 'bot_import' | 'rollback' | 'expiry' | 'authorization' | 'failed_runs' | 'routine_complete'
+  | 'request'
+  | 'bot_import'
+  | 'rollback'
+  | 'expiry'
+  | 'authorization'
+  | 'failed_runs'
+  | 'routine_complete'
+  | 'proactive_migration'
 
 export type TriggerChangeBy = {
   /** A user id, or `system`. */
@@ -79,7 +86,15 @@ export const triggerHistory = (): Collection<TriggerChange> =>
 
 const config = (trigger: AgentTrigger): TriggerConfig =>
   Object.fromEntries(
-    TRIGGER_CONFIG.flatMap((key) => (trigger[key] === undefined ? [] : [[key, trigger[key]]])),
+    TRIGGER_CONFIG.flatMap((key) =>
+      trigger[key] === undefined ||
+      (trigger.proactive &&
+        !['name', 'triggerType', 'targetSessionId', 'enabled', 'heartbeatIntervalSeconds'].includes(
+          key,
+        ))
+        ? []
+        : [[key, trigger[key]]],
+    ),
   )
 
 /**
@@ -91,6 +106,7 @@ const config = (trigger: AgentTrigger): TriggerConfig =>
 export async function writeTrigger(
   change: { before?: AgentTrigger; after?: AgentTrigger; by: TriggerChangeBy; reason?: string },
   write: (session: ClientSession) => Promise<boolean>,
+  transaction?: ClientSession,
 ): Promise<boolean> {
   const { before, after, by, reason } = change
   const trigger = after ?? before
@@ -102,11 +118,14 @@ export async function writeTrigger(
   if (!before) action = 'created'
   else if (!after) action = 'deleted'
   // A write that leaves what the Trigger runs with as it was has nothing to record.
+  // Compare even the private configuration fields that are omitted from history.
   const unchanged =
-    before && after && JSON.stringify(config(before)) === JSON.stringify(config(after))
+    before &&
+    after &&
+    TRIGGER_CONFIG.every((key) => JSON.stringify(before[key]) === JSON.stringify(after[key]))
   let applied = false
 
-  await withTransaction(async (session) => {
+  const record = async (session: ClientSession) => {
     applied = await write(session)
     if (!applied || unchanged) return
     await triggerHistory().insertOne(
@@ -124,7 +143,10 @@ export async function writeTrigger(
       },
       { session },
     )
-  })
+  }
+
+  if (transaction) await record(transaction)
+  else await withTransaction(record)
 
   return applied
 }
@@ -190,7 +212,15 @@ const actorOf = (actorId: string, agentSessionId?: string) =>
         ...(agentSessionId ? { agentSessionId } : {}),
       }
 
-const plain = ({ expiresAt, ...rest }: TriggerConfig) => ({
+const plain = ({
+  expiresAt,
+  messageTemplate,
+  executionCredentialAccess: _access,
+  ...rest
+}: TriggerConfig) => ({
   ...rest,
+  ...(messageTemplate && !messageTemplate.startsWith('This is your proactive check-in.')
+    ? { messageTemplate }
+    : {}),
   ...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {}),
 })

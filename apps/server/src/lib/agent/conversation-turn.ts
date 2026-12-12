@@ -43,6 +43,7 @@ type ConversationTurn = {
   queueOnly?: boolean
   /** The question this message answers, when it carries a person's answer to one. */
   answers?: NonNullable<PendingUserMessage['answers']>
+  briefingAnswer?: NonNullable<PendingUserMessage['briefingAnswer']>
 }
 
 type TurnArgs = [
@@ -84,7 +85,9 @@ export async function startConversationTurn(
     ...buildPendingUserMessage({ renderedText, metadata, source, actorUserId: data.userId }),
     id: data.messageId,
     ...(data.answers ? { answers: data.answers } : {}),
+    ...(data.briefingAnswer ? { briefingAnswer: data.briefingAnswer } : {}),
   }
+
   if (data.queueOnly || (await workspaceQueueBlocked(target))) {
     if (!(await enqueuePendingUserMessage(data.userId, data.targetSessionId, message)))
       throw new AppError(
@@ -141,11 +144,28 @@ export async function runTurn(
     if (!history) throw new Error('Target conversation no longer exists.')
     // BullMQ can redeliver a stalled job. An answered message must not run twice;
     // one after the last reply was accepted by a refused turn and runs again.
-    const { messages: fresh, markRead } = await withChannelPosts(
-      data.targetSessionId,
-      data.userId,
-      pending.filter((message) => !history.answered.has(message.id)),
-    )
+    let unread = pending.filter((message) => !history.answered.has(message.id))
+
+    if ((target.avatar || target.chiefPrivate) && unread.length > 1) {
+      const destination = (message: PendingUserMessage) =>
+        channelIdOf(message) ?? message.answers?.channelId
+      const first = destination(unread[0]!)
+      const boundary = unread.findIndex((message) => destination(message) !== first)
+
+      if (boundary > 0) {
+        const { requeuePendingAtHead } = await import('./pending-queue')
+
+        await requeuePendingAtHead(data.userId, data.targetSessionId, unread.slice(boundary))
+        unread = unread.slice(0, boundary)
+        taken = unread
+      }
+    }
+    const {
+      messages: fresh,
+      markRead,
+      ownerPostIds,
+      firstPostIndex,
+    } = await withChannelPosts(data.targetSessionId, data.userId, unread)
     const [head, ...rest] = fresh
 
     taken = fresh
@@ -177,8 +197,20 @@ export async function runTurn(
         // 'user' adds no Full Access default: a thread took its parent's mode at creation.
         origin: source === 'agent.resource' ? 'trigger' : 'user',
         // The channels this turn answers, where a question was answered too: they show it typing.
-        channelIds: fresh.flatMap((m) => channelIdOf(m) ?? m.answers?.channelId ?? []),
+        channelIds: [
+          ...new Set(fresh.flatMap((m) => channelIdOf(m) ?? m.answers?.channelId ?? [])),
+        ],
         ...(fresh.every((message) => channelIdOf(message)) ? { channelWoken: true } : {}),
+        ...(channelIdOf(head) || head.answers?.channelId
+          ? {
+              channelInput: {
+                count: fresh.length,
+                ownerPostIds,
+                firstPostIndex,
+                answers: fresh.flatMap((entry) => entry.briefingAnswer ?? []),
+              },
+            }
+          : {}),
         // Not recorded as interrupted: the messages go back on the queue below.
         clientResendsRefusal: true,
         ...(data.trigger ? { trigger: data.trigger } : {}),

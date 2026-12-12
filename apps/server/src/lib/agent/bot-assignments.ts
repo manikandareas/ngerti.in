@@ -24,6 +24,7 @@ export type BotAssignment = {
   taskSessionId?: string
   workspace?: AssignmentWorkspace
   requestId: string
+  requestingMessageId?: string
   instruction: string
   completionCriteria: string[]
   originChannelIds?: string[]
@@ -134,22 +135,46 @@ export async function assignBotTask(
 ) {
   const chief = await requireChief(actor)
   const worker = await ownedBot(actor, input.workerBotId)
+
   if (actor.sessionId === input.workerBotId) throw new Error('Choose another Bot.')
+  const { runChannels } = await import('./run-admission')
+  const { verifiedTurn } = await import('./verified-turn')
+  const turn = await verifiedTurn(
+    { ownerId: actor.userId, sessionId: actor.sessionId, teamId: actor.teamId },
+    actor.streamId,
+    actor.userId,
+    actor.turnKey,
+  )
+
+  if (!actor.streamId || turn?.kind !== 'ordinary')
+    throw new Error('An assignment requires a verified owner request.')
+  const channels = await runChannels({
+    userId: actor.userId,
+    sessionId: actor.sessionId,
+    streamId: actor.streamId,
+  })
+  const { briefingAssignment } = await import('./proactive-replies')
+  const reply = await briefingAssignment(actor, input.workerBotId, channels, input.requestId)
   const _id = createHash('sha256')
-    .update(JSON.stringify([actor.userId, actor.teamId, actor.sessionId, input.requestId]))
+    .update(
+      JSON.stringify([
+        actor.userId,
+        actor.teamId,
+        actor.sessionId,
+        reply?.requestId ?? input.requestId,
+      ]),
+    )
     .digest('hex')
   const workspace =
     input.workspace ?? (chief.workspace?.projectId ? { mode: 'inherit' as const } : undefined)
   const now = new Date()
-  const { getActiveAgentRunForSession, readRunChannels } = await import('./run-store')
-  const active = await getActiveAgentRunForSession(actor.userId, actor.sessionId)
-  const channels = active ? await readRunChannels(actor.userId, active.streamId) : []
   const record: BotAssignment = {
     _id,
     userId: actor.userId,
     teamId: actor.teamId,
     coordinatorBotId: actor.sessionId,
     ...input,
+    ...reply,
     ...(workspace ? { workspace, taskSessionId: assignmentTaskId(_id) } : {}),
     ...(channels.length ? { originChannelIds: channels.slice(0, 4) } : {}),
     status: 'queued',

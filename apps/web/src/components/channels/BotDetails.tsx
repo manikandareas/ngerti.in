@@ -13,6 +13,7 @@ import { useAgentSessions } from '../sidebar/agentSessions'
 
 import { BotAccessSection } from './BotAccessSection'
 import { botOfChannel } from './botChats'
+import { ChiefCommunication } from './ChiefCommunication'
 import { BotDetailsCard } from './BotDetailsCard'
 import { ChatHeaderIcon } from './channelParts'
 
@@ -92,6 +93,7 @@ export function BotDetailsPanel({
   sidebarOwner,
   title,
   agents,
+  needsRuntime,
   loading,
   owned,
   botState,
@@ -107,6 +109,7 @@ export function BotDetailsPanel({
   sidebarOwner?: string
   title: string
   agents: ChannelAgent[]
+  needsRuntime: boolean
   loading: boolean
   owned: boolean
   botState: RuntimeExecution | undefined
@@ -151,20 +154,25 @@ export function BotDetailsPanel({
         <BotAccessSection credentials={credentials} bypassControl={bypassControl} owned={owned} />
       }
       lead={
-        <BotDetailsCard
-          teamId={teamId}
-          bot={bot}
-          title={title}
-          agent={agent}
-          runtimeLabel={listed?.runtimeLabel}
-          loading={loading && !listed}
-          owned={owned}
-          onOpenTask={onOpenTask && (() => onOpenTask(bot))}
-          canOpenDesktop={
-            sessionDesktopsOf(teamId, { runtimeState: botState, foreign: !owned }).canOpen === true
-          }
-          onEdited={onEdited}
-        />
+        <>
+          <BotDetailsCard
+            teamId={teamId}
+            bot={bot}
+            title={title}
+            agent={agent}
+            runtimeLabel={listed?.runtimeLabel}
+            needsRuntime={needsRuntime}
+            loading={loading && !listed}
+            owned={owned}
+            onOpenTask={onOpenTask && (() => onOpenTask(bot))}
+            canOpenDesktop={
+              sessionDesktopsOf(teamId, { runtimeState: botState, foreign: !owned }).canOpen ===
+              true
+            }
+            onEdited={onEdited}
+          />
+          {owned && <ChiefCommunication teamId={teamId} botId={bot} />}
+        </>
       }
     />
   )

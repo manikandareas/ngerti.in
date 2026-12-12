@@ -33,6 +33,7 @@ import {
   requestOwner,
 } from './decision-requests'
 import { awaitDecisionOnce } from './decision-wait'
+import { proactiveSilent } from './proactive-gate'
 
 import type { PreviewClientToolCall, PreviewWaitKind } from '../decision-waiter'
 import type {
@@ -147,6 +148,11 @@ function requestHandler(
     const target = cardProblem(args)
 
     if (target) return toolError(target)
+    // A question is an Inbox item the user sees even when the proactive turn stays quiet.
+    if (await proactiveSilent(ctx, options.runStreamId))
+      return toolError(
+        'A decision card requires a verified ordinary turn. For proactive work, report the need for input to the Chief.',
+      )
     const about = await aboutRefs(ctx, args.about)
 
     if (typeof about === 'string') return toolError(about)
@@ -159,9 +165,16 @@ function requestHandler(
       })) as ExplicitUserDecision & Record<string, unknown>
       const { category, question, body, options: choices, multiSelect, questions } = output
 
+      const destination = await askInChannel(ctx, category, question)
+
+      if (destination.channelId && category === 'preference' && !multiSelect && choices?.length) {
+        const { rememberBriefingQuestion } = await import('@/lib/agent/proactive-replies')
+
+        await rememberBriefingQuestion(ctx, toolCallId, choices)
+      }
       await addInputRequest(ctx.sessionId, requestOwner(ctx), {
         id: toolCallId,
-        ...(await askInChannel(ctx, category, question)),
+        ...destination,
         category,
         question,
         ...(body ? { body } : {}),
@@ -247,8 +260,16 @@ export function decisionToolModule(options: Partial<BlockOptions> = {}): Preview
 
       for (const [name, tool] of Object.entries(classic)) {
         if (!isToolLike(tool)) continue
-        if (isRequestFollowUp(name)) handlers[name] = followUpHandler(name, tool, ctx)
-        else if (name === REQUEST && typeof tool.execute === 'function')
+        if (isRequestFollowUp(name)) {
+          const followUp = followUpHandler(name, tool, ctx)
+
+          handlers[name] = async (args) => {
+            if (name !== 'list_user_decisions' && (await proactiveSilent(ctx, block.runStreamId)))
+              return toolError('Changing a decision requires a verified ordinary turn.')
+
+            return followUp(args)
+          }
+        } else if (name === REQUEST && typeof tool.execute === 'function')
           handlers[name] = requestHandler(tool, ctx, block)
       }
       for (const name of Object.keys(localTools))

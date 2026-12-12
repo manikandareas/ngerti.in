@@ -36,6 +36,12 @@ export async function setupAgentIndexes(): Promise<void> {
     // The Inbox: a team's chats with an open question, or asking someone to sign in.
     // Without both, its $or reads the team's whole history to find a few.
     await c.createIndex({ teamId: 1, 'inputRequests.status': 1 }, { background: true })
+    await c.createIndex(
+      { 'inputRequests.status': 1, 'inputRequests.askedAt': 1 },
+      {
+        partialFilterExpression: { 'inputRequests.status': 'open' },
+      },
+    )
     await c.createIndex({ teamId: 1, 'signInRequest.askedUserIds': 1 }, { background: true })
     // The app badge counts what a person watches and has not archived. Most of a heavy
     // user's conversations are opened by agents and triggers, which start unwatched.

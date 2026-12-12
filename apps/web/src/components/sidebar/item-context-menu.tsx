@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
-  ArrowDown,
   Bell,
   BellOff,
   Bot,
@@ -36,7 +35,7 @@ import { applyChange } from '../channels/agentChanges'
 import { ContextMenu } from '../ContextMenu'
 import { toast } from '../ui/toast'
 
-import { setListedChiefOfStaff } from './agentSessions'
+import { useProactiveSettings } from '../../api/proactive'
 import { canBecomeBot } from './make-bot'
 
 import type { Item, ItemMenuRequest } from './types'
@@ -56,7 +55,9 @@ export function SidebarItemContextMenu({
   confirmLeaveTask,
   unlinkChat,
   renameChat,
+  onChangeChief,
 }: {
+  onChangeChief?: (botId?: string) => void
   menu: ItemMenuRequest
   teamId: string
   onClose: () => void
@@ -90,8 +91,13 @@ export function SidebarItemContextMenu({
           .getQueryData<AgentConversation[]>(queryKeys.agentSessions(teamId))
           ?.find((row) => row.sessionId === botId)
       : undefined
-  const canChangeChief = bot?.isOwner === true && !!bot.avatar && !bot.kind && !bot.parentSessionId
-  const isChief = bot?.isChiefOfStaff === true
+  const { data: settings } = useProactiveSettings(noun === 'bot' ? teamId : '')
+  const isChief = settings ? settings.chiefBotId === botId : bot?.isChiefOfStaff === true
+  const canChangeChief =
+    !!onChangeChief &&
+    !!settings &&
+    !menu.item.readOnlyChat &&
+    (isChief || settings.candidates.some((candidate) => candidate.sessionId === botId))
   const projectActions =
     noun === 'task' &&
     !menu.item.readOnlyChat &&
@@ -121,17 +127,6 @@ export function SidebarItemContextMenu({
       void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
     } catch (error) {
       toast.apiError(t('Could not organize task'), error)
-    }
-  }
-
-  async function changeChief() {
-    try {
-      const result = await api.agentSetChiefOfStaff(botId, teamId, !isChief)
-      await setListedChiefOfStaff(client, teamId, botId, result.isChiefOfStaff)
-      applyChange(client, { teamId, sessionId: botId })
-      toast.success(result.isChiefOfStaff ? t('Promoted to Chief of Staff') : t('Demoted to Bot'))
-    } catch (error: unknown) {
-      toast.apiError(t('Could not change Chief of Staff'), error)
     }
   }
 
@@ -195,10 +190,10 @@ export function SidebarItemContextMenu({
                                 {
                                   key: 'chief-of-staff',
                                   label: isChief
-                                    ? t('Demote to Bot')
-                                    : t('Promote to Chief of Staff'),
-                                  icon: isChief ? ArrowDown : Crown,
-                                  onSelect: changeChief,
+                                    ? t('Change Chief of Staff…')
+                                    : t('Make Chief of Staff'),
+                                  icon: Crown,
+                                  onSelect: () => onChangeChief?.(isChief ? undefined : botId),
                                 },
                               ]
                             : []),
@@ -325,7 +320,8 @@ export function SidebarItemContextMenu({
               },
             ]
           : []),
-        ...(noun !== 'chat' &&
+        ...(!isChief &&
+        noun !== 'chat' &&
         menu.item.key.startsWith('agent-session:') &&
         // Someone else's Task is archived for you alone.
         (!menu.item.readOnlyChat || menu.item.managedChat || menu.item.leavable)

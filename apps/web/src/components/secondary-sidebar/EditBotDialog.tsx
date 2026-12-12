@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { api } from '../../api'
 import { t } from '../../i18n'
 import {
@@ -13,7 +13,7 @@ import { announceChatTitle } from '../../lib/chatTitleEvents'
 import { BotIdentityFields } from '../agent/BotIdentityFields'
 import { applyChange } from '../channels/agentChanges'
 import { Modal } from '../Modal'
-import { setListedChiefOfStaff, useAgentSessions } from '../sidebar/agentSessions'
+import { useAgentSessions } from '../sidebar/agentSessions'
 import { toast } from '../ui/toast'
 
 export function EditBotDialog({
@@ -35,28 +35,8 @@ export function EditBotDialog({
   const [name, setName] = useState(title)
   const [avatar, setAvatar] = useState(() => (photo ? undefined : botAvatarFile(sessionId, pick)))
   const [background, setBackground] = useState(stored)
-  const [chief, setChief] = useState<{ was: boolean; now: boolean }>()
   const [saving, setSaving] = useState(false)
   const inFlight = useRef(false)
-
-  useEffect(() => {
-    let active = true
-
-    api.agentGetConversation(sessionId, teamId, { messages: 'omit', runtimeState: 'omit' }).then(
-      (conversation) => {
-        const on = conversation.isChiefOfStaff === true
-
-        if (active) setChief({ was: on, now: on })
-      },
-      (error: unknown) => {
-        if (active) toast.apiError('Could not load Bot settings', error)
-      },
-    )
-
-    return () => {
-      active = false
-    }
-  }, [sessionId, teamId])
 
   async function save() {
     const next = name.trim()
@@ -80,10 +60,6 @@ export function EditBotDialog({
           () => api.agentSetConversationAvatar(sessionId, face, teamId, background),
           background,
         )
-      if (chief && chief.now !== chief.was) {
-        await api.agentSetChiefOfStaff(sessionId, teamId, chief.now)
-        await setListedChiefOfStaff(client, teamId, sessionId, chief.now)
-      }
       applyChange(client, { teamId, sessionId })
       onClose()
     } catch (error) {
@@ -112,8 +88,7 @@ export function EditBotDialog({
           onBackgroundChange={setBackground}
           photo={photo}
           busy={saving}
-          chief={chief?.now}
-          onChiefChange={(now) => setChief((was) => was && { ...was, now })}
+          chief={listed?.isChiefOfStaff}
           onClose={onClose}
           submitLabel={saving ? t('Saving…') : t('Save')}
         />

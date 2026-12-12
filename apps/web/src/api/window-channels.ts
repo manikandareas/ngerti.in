@@ -16,8 +16,6 @@ export type WindowChannelsApi = {
     teamId: string,
     bot?: {
       onboarding?: boolean
-      starter?: 'coordinate'
-      isChiefOfStaff?: boolean
       locale?: string
       title?: string
       avatar?: string
@@ -35,8 +33,8 @@ export type WindowChannelsApi = {
   agentSetChiefOfStaff(
     sessionId: string,
     teamId: string,
-    isChiefOfStaff: boolean,
-  ): Promise<{ isChiefOfStaff: boolean }>
+    expectedChiefRevision: number,
+  ): Promise<import('./proactive').ProactiveSettings>
   agentStartBotOnboarding(
     sessionId: string,
     teamId: string,

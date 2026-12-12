@@ -47,6 +47,10 @@ export type UpdateTriggerPatch = {
   heartbeatIntervalSeconds?: number
   loopSchedule?: unknown
   groupRoutineExecutor?: unknown
+  /** Local active hours of a Bot's proactive Routine. */
+  proactiveActiveHours?: unknown
+  /** Whether new email wakes a Bot's proactive Routine ("Watch new email"). */
+  proactiveMail?: boolean
 }
 
 /** A Trigger is created in a Task its creator owns, and that Task's owner owns it from then on. */
@@ -146,8 +150,18 @@ export function serializeTrigger(
     webhookSecret,
     dedupeKey: _dedupeKey,
     executionCredentialAccess: _executionCredentialAccess,
+    proactive,
+    heartbeatDeferredUntil: _heartbeatDeferredUntil,
     heartbeatRun: _heartbeatRun,
     heartbeatRequested: _heartbeatRequested,
+    heartbeatRequestKeys: _heartbeatRequestKeys,
+    heartbeatOccurrence: _heartbeatOccurrence,
+    heartbeatWaiting: _heartbeatWaiting,
+    lastCheckId: _lastCheckId,
+    lastCheckFindings: _lastCheckFindings,
+    lastCheckDelivered: _lastCheckDelivered,
+    lastCheckChannel: _lastCheckChannel,
+    draftReview: _draftReview,
     heartbeatNextAt,
     loopPacing,
     ...rest
@@ -157,7 +171,55 @@ export function serializeTrigger(
 
   return {
     id: _id?.toString(),
-    ...rest,
+    ...(!proactive
+      ? rest
+      : {
+          name: trigger.name,
+          triggerType: trigger.triggerType,
+          enabled: trigger.enabled,
+          targetSessionId: trigger.targetSessionId,
+          userId: trigger.userId,
+          teamId: trigger.teamId,
+          createdAt: trigger.createdAt,
+          updatedAt: trigger.updatedAt,
+          heartbeatIntervalSeconds: trigger.heartbeatIntervalSeconds,
+          ...(exposeGroupInstructions
+            ? { heartbeatOutcome: trigger.heartbeatOutcome, lastRunAt: trigger.lastRunAt }
+            : {}),
+          messageTemplate: '',
+          timeZone: undefined,
+          cronExpression: undefined,
+          proactive: {
+            ...(exposeGroupInstructions
+              ? {
+                  mail: proactive.mail !== false,
+                  ...(trigger.enabled &&
+                  (trigger.heartbeatRun || trigger.heartbeatRequested || trigger.heartbeatWaiting)
+                    ? {
+                        checkState: trigger.heartbeatRun
+                          ? 'checking'
+                          : (trigger.heartbeatWaiting ?? 'queued'),
+                      }
+                    : trigger.lastCheckFindings
+                      ? {
+                          findings: trigger.lastCheckFindings,
+                          delivered: trigger.lastCheckDelivered ?? 0,
+                          channelId: trigger.lastCheckChannel,
+                        }
+                      : {}),
+                  ...(trigger.draftReview ? { draftReview: true } : {}),
+                  topics: (proactive.topics ?? [])
+                    .filter(
+                      (t) =>
+                        t.priority === 'urgent' &&
+                        !proactive.notUrgent?.some((item) => item.key === t.key),
+                    )
+                    .slice(-3)
+                    .map(({ key, at, priority, summary }) => ({ key, at, priority, summary })),
+                }
+              : {}),
+          },
+        }),
     ...(!exposeGroupInstructions && trigger.groupRoutineExecutor
       ? {
           messageTemplate: '',
@@ -180,7 +242,7 @@ export function serializeTrigger(
           loopInProgress: !!trigger.heartbeatRun,
         }
       : {}),
-    ...(exposeSecret && webhookSecret ? { webhookSecret } : {}),
+    ...(!proactive && exposeSecret && webhookSecret ? { webhookSecret } : {}),
   }
 }
 

@@ -63,7 +63,9 @@ function startTurn(timeoutMs = 60_000) {
       emit: state.emit,
       handleTool,
       signal: state.signal,
-      onDecision: (decision) => state.onResume(decision),
+      onDecision: (decision) => {
+        state.onResume(decision)
+      },
     },
     {
       getSessionBypass: async () => false,

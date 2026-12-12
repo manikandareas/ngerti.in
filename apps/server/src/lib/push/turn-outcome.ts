@@ -15,6 +15,20 @@ export type TurnOutcome =
   | { kind: 'approval'; toolName?: string }
   | { kind: 'failed'; cause: string }
 
+export type NotifiableRun = {
+  userId: string
+  sessionId: string
+  createdAt: number
+  frames: readonly string[]
+  abortController: { signal: { aborted: boolean } }
+  awaitingAuthorization?: boolean
+  awaitingDecision?: string
+  approvalPushed?: boolean
+  activityRecorded?: Promise<unknown>
+  trace?: { userId: string; teamId?: string }
+  channelWoken?: boolean // see AgentRun.channelWoken
+}
+
 export type TurnFacts = {
   frames: readonly string[]
   aborted: boolean

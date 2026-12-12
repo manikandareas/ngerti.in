@@ -12,7 +12,7 @@ import { recordPreviewMemoryActivity } from '@/lib/agent/memory-slots/preview-ac
 import { createMemoryObserver, resolveTurnFromStamp } from '@/lib/agent/memory-slots/runtime'
 import { createTurnMemoryAccumulator } from '@/lib/agent/memory-slots/turn-accumulator'
 import { createSessionTools } from '@/lib/agent/tools-sessions'
-import { isActiveChief } from '@/lib/agent/bot-management'
+import { hasChiefRole } from '@/lib/agent/chief-store'
 import {
   createBotManagementTools,
   createAssignmentReportTool,
@@ -34,6 +34,7 @@ import { localBrowserToolModule } from './local-browser'
 import { localCuaToolModule } from './local-cua'
 import { localExecToolModule } from './local-exec'
 import { threadToolModule } from './threads'
+import { watchTools } from './watches'
 
 import type { PreviewToolContext, PreviewToolModule } from '../preview-tool-context'
 import type { MemoryTool } from '@/lib/agent/memory-slots/types'
@@ -143,8 +144,9 @@ export async function previewAiSdkToolSets(
   ctx: PreviewToolContext,
 ): Promise<Record<string, Record<string, unknown>>> {
   const conversation = await getConversationBySessionId(ctx.sessionId)
+
   return {
-    memory: await memoryTools(ctx),
+    memory: ctx.sharedChannel ? {} : await memoryTools(ctx),
     // Most skills load natively; scoped reads also work when a provider does not register personal skills.
     skills: createTeamSkillTools(ctx.userId, ctx.teamId, {
       conversationId: ctx.sessionId,
@@ -155,13 +157,14 @@ export async function previewAiSdkToolSets(
     chart: { render_chart: createChartTool() },
     artifact: { render_artifact: createArtifactTool() },
     goals: goalTools(ctx),
+    watches: watchTools(ctx),
     composio: composioTools(ctx),
     board: boardTools(ctx),
-    sessions: createSessionTools(ctx.userId, ctx.sessionId, ctx.teamId),
+    sessions: ctx.sharedChannel ? {} : createSessionTools(ctx.userId, ctx.sessionId, ctx.teamId),
     ...((conversation?.avatar || conversation?.projectAssignment) && !conversation.kind
       ? { assignment: { report_assignment: createAssignmentReportTool(ctx) } }
       : {}),
-    ...(isActiveChief(conversation, ctx)
+    ...(!ctx.sharedChannel && (await hasChiefRole(conversation, ctx))
       ? {
           chief: createBotManagementTools(ctx),
           chief_board: chiefBoardTools(ctx),

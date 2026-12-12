@@ -129,7 +129,7 @@ export function createBotManagementTools(actor: ThreadActor) {
       },
     ),
     assign_bot_task: define(
-      'Assign a bounded task to an existing owned specialist Bot, with a stable request id. The worker reports results separately. For Project work select a workspace; work runs in a Task under the specialist Bot, not by changing the Bot chat. Use only for the owner’s requested work.',
+      'Assign a bounded task to an existing owned specialist Bot, with a stable request id. For a private briefing reply, use the requestId and workerBotId supplied for that owner post. If unclear, ask before delegating. The worker reports results separately. For Project work select a workspace; work runs in a Task under the specialist Bot, not by changing the Bot chat. Use only for the owner’s requested work.',
       {
         workerBotId: botId,
         requestId: z.string().min(1).max(128),
@@ -174,7 +174,7 @@ export function createBotManagementTools(actor: ThreadActor) {
           session_id: bot.sessionId,
           name: bot.title,
           instructions: bot.instructions ?? '',
-          isChiefOfStaff: bot.isChiefOfStaff === true,
+          isChiefOfStaff: bot.sessionId === actor.sessionId,
           archived: Boolean(bot.archivedAt),
           runtime_id: bot.runtimeId,
           runtime: bot.runtimeLabel,

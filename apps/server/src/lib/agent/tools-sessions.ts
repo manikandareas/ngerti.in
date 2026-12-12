@@ -82,6 +82,7 @@ export function createSessionTools(
           teamId,
           limit: limit ?? 15,
           search,
+          excludeChiefHistory: true,
           // Sub-agents are the user's own threads, so children stays owner-scoped.
           scope: children ? 'mine' : (scope ?? 'mine'),
           cursor,

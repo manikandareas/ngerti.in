@@ -69,7 +69,7 @@ export async function addChannelAgent(
   await assertBot(agentSessionId)
 
   return agentConversations().findOneAndUpdate(
-    { sessionId: channelId, kind: 'channel' },
+    { sessionId: channelId, kind: 'channel', chiefPrivate: { $ne: true } },
     { $addToSet: { agentSessionIds: agentSessionId } },
     { returnDocument: 'after' },
   )
@@ -94,7 +94,7 @@ export async function removeChannelAgent(
     { $unset: { leadAgentSessionId: '' } },
   )
   return await agentConversations().findOneAndUpdate(
-    { sessionId: channelId, kind: 'channel' },
+    { sessionId: channelId, kind: 'channel', chiefPrivate: { $ne: true } },
     { $pull: { agentSessionIds: agentSessionId } },
     { returnDocument: 'after' },
   )
@@ -142,12 +142,22 @@ export async function readChannelMessages(
     | 'agentSessionIds'
     | 'instructions'
     | 'leadAgentSessionId'
+    | 'chiefDestination'
+    | 'chiefPrivate'
+    | 'teamId'
   >,
   agentSessionId: string,
   /** The reading agent's owner, whose posts carry `fromOwner`. */
   ownerId: string,
   peek = false,
 ) {
+  if (
+    channel.chiefPrivate &&
+    (channel.userId !== ownerId ||
+      channel.agentSessionIds?.length !== 1 ||
+      channel.agentSessionIds[0] !== agentSessionId)
+  )
+    throw new AppError(404, 'not_found', 'Channel not found')
   const after = channel.agentReadIndex?.[agentSessionId] ?? channel.messageCount - READ_PAGE - 1
   const docs = await agentMessages()
     .find({
@@ -184,10 +194,14 @@ export async function readChannelMessages(
             }
           : null,
         sentAt: metadata?.sentAt ?? null,
+        // Only the wake path needs private owner post identities. Never serialize routing guidance.
+        ...(peek && channel.chiefDestination && fromOwner(metadata, ownerId)
+          ? { ownerPostId: doc.messageId }
+          : {}),
         // Members' words, fenced so nothing in them can pose as an instruction.
         text: fenceUntrusted('channel-message', postText(doc.parts), '').trimEnd(),
         // The earlier post it answers, fenced the same way.
-        ...(metadata?.replyTo
+        ...(metadata?.replyTo && !metadata.replyTo.id?.startsWith('briefing-')
           ? {
               replyTo: fenceUntrusted(
                 'channel-message',

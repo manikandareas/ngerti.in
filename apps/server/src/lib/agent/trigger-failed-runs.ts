@@ -5,6 +5,7 @@ import { USER_SETUP_MESSAGE, userSetupFailure } from '@/lib/claude-code-preview/
 import { AppError } from '@/lib/errors'
 import { logError, logEvent } from '@/lib/observability'
 
+import { signalRoutineProblem } from './proactive-signals'
 import { pauseTrigger } from './trigger-executor-authorization'
 import { recordDroppedFire, runDeps, triggerIdOf } from './trigger-missed-runs'
 
@@ -47,6 +48,7 @@ function lastingFailure(error: unknown): string | undefined {
 async function recordFailedFire(
   triggerId: string,
   reason: string,
+  occurrence: string,
   deps = runDeps(),
 ): Promise<void> {
   const _id = new ObjectId(triggerId)
@@ -56,7 +58,12 @@ async function recordFailedFire(
     { returnDocument: 'after' },
   )
 
-  if (!trigger || (trigger.failedRunCount ?? 0) < PAUSE_AFTER_FAILED_RUNS) return
+  if (!trigger) return
+  if ((trigger.failedRunCount ?? 0) < PAUSE_AFTER_FAILED_RUNS) {
+    signalRoutineProblem(trigger, 'failed', reason, occurrence)
+
+    return
+  }
   const notice = `Paused after ${PAUSE_AFTER_FAILED_RUNS} runs in a row failed. ${reason} Then turn the Trigger back on.`
 
   if (!(await pauseTrigger(trigger, notice, new Date(), deps.triggers, 'failed_runs'))) return
@@ -95,7 +102,7 @@ export async function recordFailedFires(
 
     if (!triggerId) continue
     try {
-      if (reason) await recordFailedFire(triggerId, reason, deps)
+      if (reason) await recordFailedFire(triggerId, reason, message.receivedAt, deps)
       else await recordDroppedFire(triggerId, new Date(message.receivedAt), deps)
     } catch (err) {
       logError('agent.trigger.dropped_fire_record_failed', err, { trigger_id: triggerId })

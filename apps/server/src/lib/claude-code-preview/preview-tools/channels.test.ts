@@ -6,6 +6,7 @@ import { installTurnRunner, resetTurnRunner } from '@/lib/agent/turn-runner'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
 import { useDb } from '@/lib/test/doubles/db'
 import { useIdentity } from '@/lib/test/doubles/identity'
+import { useVerifiedTurn } from '@/lib/test/doubles/verified-turn'
 import { portabilityDb } from '@/lib/test/runtime-portability-db'
 
 import * as executionState from '../session-execution-state'
@@ -24,6 +25,16 @@ let appended: Parameters<typeof agentDb.appendConversationMessages>[0][] = []
 
 useDb({ db: (() => memory) as unknown as typeof dbActual.db })
 let ownerOnTeam = true
+
+useVerifiedTurn({
+  verifiedTurn: async (_scope, streamId) => {
+    if (streamId === 'lookup-error') throw new Error('unavailable')
+    if (streamId === 'human-turn') return { kind: 'ordinary', sourceStreamId: streamId }
+    if (streamId === 'check-1') return { kind: 'proactive', sourceStreamId: streamId }
+
+    return null
+  },
+})
 
 useIdentity({
   getTeamMembership: async () => (ownerOnTeam ? ({ role: 'MEMBER' } as never) : null),
@@ -59,7 +70,8 @@ async function seed(sessionId: string, extra: Partial<AgentConversation> = {}) {
 }
 
 const tools = (sessionId: string, groupRoutineChannelId?: string) =>
-  channelToolModule().handlers({
+  channelToolModule({ runStreamId: async () => 'human-turn' }).handlers({
+    turnKey: 'active',
     userId: 'teammate',
     teamId: 'team',
     sessionId,
@@ -112,12 +124,20 @@ test('a Group Routine can only use the chat it is scheduled for', async () => {
     await routine.channel_read?.({ label: 'Read the scheduled chat', channelId: CHANNEL }),
   ).toMatchObject({ structuredContent: { messages: [] } })
   expect(await routine.channel_read?.(other)).toMatchObject({ isError: true })
-  expect(await routine.channel_post?.({ ...other, text: 'Out of scope' })).toMatchObject({ isError: true })
+  expect(await routine.channel_post?.({ ...other, text: 'Out of scope' })).toMatchObject({
+    isError: true,
+  })
   expect(
-    await routine.channel_create?.({ label: 'Create a chat', name: 'Another chat', people: ['alice'] }),
+    await routine.channel_create?.({
+      label: 'Create a chat',
+      name: 'Another chat',
+      people: ['alice'],
+    }),
   ).toMatchObject({ isError: true })
   expect(appended).toHaveLength(0)
-  expect(await tools('agent-b').channel_read?.(other)).toMatchObject({ structuredContent: { messages: [] } })
+  expect(await tools('agent-b').channel_read?.(other)).toMatchObject({
+    structuredContent: { messages: [] },
+  })
 })
 
 test('an agent whose owner left the team cannot read', async () => {
@@ -276,7 +296,8 @@ test('files posted with a message are placed on the reader’s runtime, under th
   ])
 
   try {
-    const read = channelToolModule().handlers({
+    const read = channelToolModule({ runStreamId: async () => 'human-turn' }).handlers({
+      turnKey: 'active',
       userId: 'teammate',
       teamId: team,
       sessionId: 'agent-c',
@@ -312,7 +333,8 @@ test('a member posts a follow-up into its channel, with only its own finished fi
       direction: groupId === 'mine' ? 'download' : 'upload',
     } as Awaited<ReturnType<typeof transfers.getTransferGroup>>
   })
-  const post = channelToolModule().handlers({
+  const post = channelToolModule({ runStreamId: async () => 'human-turn' }).handlers({
+    turnKey: 'active',
     userId: 'teammate',
     teamId: team,
     sessionId: 'agent-p',
@@ -376,7 +398,8 @@ test('a member answers one post by its index, and the reply quotes it', async ()
     createdAt: new Date(),
     updatedAt: new Date(),
   })
-  const post = channelToolModule().handlers({
+  const post = channelToolModule({ runStreamId: async () => 'human-turn' }).handlers({
+    turnKey: 'active',
     userId: 'teammate',
     teamId: team,
     sessionId: 'agent-r',
@@ -393,4 +416,39 @@ test('a member answers one post by its index, and the reply quotes it', async ()
   await post?.({ label: 'x', channelId: chat, text: 'Nothing else is down.', replyTo: 99 })
   expect(appended).toHaveLength(2)
   expect(appended[1]?.messages[0]?.metadata?.replyTo).toBeUndefined()
+})
+
+test('a proactive report never authorizes a post and a subsequent human turn may post', async () => {
+  const team = '69e989027ab63e8d6a0ffcb6'
+  const chat = '00000000-0000-4000-8000-000000000012'
+
+  await seed(chat, { kind: 'channel', agentSessionIds: ['agent-q'], teamId: team })
+  await seed('agent-q', { teamId: team })
+  const handlers = (streamId: string) =>
+    channelToolModule({ runStreamId: async () => streamId }).handlers({
+      turnKey: 'active',
+      userId: 'owner',
+      teamId: team,
+      sessionId: 'agent-q',
+      locale: 'en',
+    } as PreviewToolContext)
+  const post = { label: 'x', channelId: chat, text: 'Deadline today.' }
+
+  expect(await handlers('check-1').channel_post?.(post)).toMatchObject({ isError: true })
+  expect(
+    await handlers('check-1').channel_create?.({
+      label: 'x',
+      name: 'Side chat',
+      people: ['alice'],
+    }),
+  ).toMatchObject({ isError: true })
+  expect(appended).toHaveLength(0)
+  for (const stream of ['stale', 'lookup-error', 'check-1']) {
+    expect(await handlers(stream).channel_post?.(post)).toMatchObject({ isError: true })
+  }
+  expect(appended).toHaveLength(0)
+  expect(await handlers('human-turn').channel_post?.(post)).toMatchObject({
+    structuredContent: { posted: true },
+  })
+  expect(appended).toHaveLength(1)
 })

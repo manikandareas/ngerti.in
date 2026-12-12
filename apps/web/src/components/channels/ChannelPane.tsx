@@ -31,6 +31,8 @@ import { botOfChannel, ownsBot } from './botChannel'
 import { BotDetailsPanel, ChannelHeading } from './BotDetails'
 import { BotStatusPill } from './BotStatusPill'
 import { ChannelEmptyState } from './ChannelEmptyState'
+import { useProactiveSettings } from '../../api/proactive'
+import { ChiefIntroduction } from './ChiefIntroduction'
 import { ChannelMessages } from './ChannelMessages'
 import { ReplyingBanner } from './channelParts'
 import { sendingPost, stillSending } from './sendingPosts'
@@ -99,6 +101,8 @@ export function ChannelPane({
   const lent = { manage: fixes?.onOpenAgentSettings, agents }
   const controls = useBotComposerControls(teamId, bot, botOwned, user, botState, refresh, lent)
   const sessions = useAgentSessions(teamId).data
+  const { data: chief } = useProactiveSettings(botOwned ? teamId : '')
+  const needsRuntime = chief?.dmChannelId === channelId && chief.status === 'setup'
   const settingUp = sessions?.some((row) => row.sessionId === bot && botIsOnboarding(row))
   const taskAccess = useBotTaskAccess(teamId, bot, botOwned)
   const canOpenTask = taskAccess && !settingUp
@@ -130,6 +134,7 @@ export function ChannelPane({
     onOpenSession,
     !messages.length,
     !bot && detail && !detail.readOnly ? channelId : undefined,
+    needsRuntime,
   )
   const send: ComposerSend = (text, filePaths, mentions, options) => {
     void postDraft(text, filePaths, mentions, options)
@@ -298,7 +303,7 @@ export function ChannelPane({
                   extraRows={questions.rows}
                   fixes={fixes}
                   onReply={
-                    detail.readOnly
+                    detail.readOnly || needsRuntime
                       ? undefined
                       : (reply) => {
                           setReplying(reply)
@@ -319,30 +324,38 @@ export function ChannelPane({
                 if (event.key === 'Escape' && replying && !event.defaultPrevented) setReplying(null)
               }}
             >
-              {replying && <ReplyingBanner reply={replying} onCancel={() => setReplying(null)} />}
-              <Composer
-                onSend={send}
-                onStop={() => {}}
-                readOnly={detail?.readOnly === true}
-                pendingSeed={restore}
-                onSeedConsumed={() => setRestore(null)}
-                draftKey={composerDraftKey(teamId, channelId)}
-                dropRegisterRef={dropRef}
-                mentionScope={{
-                  teamId,
-                  sessionId: channelId,
-                  only: { agentIds: agents.map((agent) => agent.sessionId), selfId: user.id },
-                }}
-                placeholder={t('Message {name}', { name: title })}
-                setupAction={
-                  bot && botOwned ? (
-                    <button type="button" className="chat-setup-action" onClick={showBotAccess}>
-                      {t('Tools')}
-                    </button>
-                  ) : undefined
-                }
-                {...controls}
-              />
+              {needsRuntime ? (
+                visible && <ChiefIntroduction teamId={teamId} settings={chief} />
+              ) : (
+                <>
+                  {replying && (
+                    <ReplyingBanner reply={replying} onCancel={() => setReplying(null)} />
+                  )}
+                  <Composer
+                    onSend={send}
+                    onStop={() => {}}
+                    readOnly={detail?.readOnly === true}
+                    pendingSeed={restore}
+                    onSeedConsumed={() => setRestore(null)}
+                    draftKey={composerDraftKey(teamId, channelId)}
+                    dropRegisterRef={dropRef}
+                    mentionScope={{
+                      teamId,
+                      sessionId: channelId,
+                      only: { agentIds: agents.map((agent) => agent.sessionId), selfId: user.id },
+                    }}
+                    placeholder={t('Message {name}', { name: title })}
+                    setupAction={
+                      bot && botOwned ? (
+                        <button type="button" className="chat-setup-action" onClick={showBotAccess}>
+                          {t('Tools')}
+                        </button>
+                      ) : undefined
+                    }
+                    {...controls}
+                  />
+                </>
+              )}
             </div>
           </ChatColumn>
         </div>
@@ -353,6 +366,7 @@ export function ChannelPane({
             bot={bot}
             title={title}
             agents={agents}
+            needsRuntime={needsRuntime}
             loading={!detail}
             owned={botOwned}
             botState={botState}

@@ -22,6 +22,7 @@ export function BotDetailsCard({
   title,
   agent,
   runtimeLabel,
+  needsRuntime = false,
   loading = false,
   owned,
   onOpenTask,
@@ -33,6 +34,7 @@ export function BotDetailsCard({
   title: string
   agent?: AgentFace
   runtimeLabel?: string
+  needsRuntime?: boolean
   loading?: boolean
   owned: boolean
   onOpenTask?: () => void
@@ -68,7 +70,7 @@ export function BotDetailsCard({
             </button>
           </Tooltip>
         )}
-        {canOpenDesktop && (
+        {!needsRuntime && canOpenDesktop && (
           <Tooltip side="bottom" content={t('Desktop')}>
             <button
               type="button"
@@ -111,7 +113,7 @@ export function BotDetailsCard({
           size={84}
           showBadge={false}
         />
-        {agent?.presence && (
+        {!needsRuntime && agent?.presence && (
           <span
             className={`absolute bottom-[12%] right-[12%] size-3.5 rounded-full ring-[3px] ring-[rgb(var(--color-surface-sheet))] ${agent.presence.state === 'offline' ? 'bg-line-control' : 'bg-success'}`}
           />
@@ -119,11 +121,17 @@ export function BotDetailsCard({
       </span>
       <h2 className="mt-2 w-full truncate text-[17px] font-semibold text-main">{title}</h2>
       <p className="flex items-center justify-center gap-1.5 text-[12px] text-tertiary">
-        <AgentProviderIcon provider={agent?.provider} className="size-3.5" />
-        {runsOn}
+        {needsRuntime ? (
+          t('Setup required')
+        ) : (
+          <>
+            <AgentProviderIcon provider={agent?.provider} className="size-3.5" />
+            {runsOn}
+          </>
+        )}
         {agent?.isChiefOfStaff && <span>· {t('Chief of Staff')}</span>}
       </p>
-      {agent?.presence && <PresenceTag presence={agent.presence} />}
+      {!needsRuntime && agent?.presence && <PresenceTag presence={agent.presence} />}
       {editing && (
         <EditBotDialog
           sessionId={bot}

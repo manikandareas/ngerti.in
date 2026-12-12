@@ -20,9 +20,11 @@ import { inviteToConversation } from '@/lib/agent/mentions'
 import { getTeamMembers, getTeamMembership } from '@/lib/identity'
 import { toolError, toolResult } from '@/lib/mcp/protocol'
 
+import { previewRunStreamId } from '../run-frame-bridge'
 import { placeOnConversationRuntime } from '../session-execution-state'
 
 import { toolInputJsonSchema } from './ai-sdk-adapter'
+import { proactiveSilent } from './proactive-gate'
 
 import type { AgentConversation } from '@/lib/agent/db'
 import type { PreviewToolContext, PreviewToolModule } from '../preview-tool-context'
@@ -83,6 +85,8 @@ const create = z
 
 /** A channel this conversation is in, in its team. Anything else reads as absent. */
 async function memberChannel(ctx: PreviewToolContext, id: string) {
+  if (ctx.activeChannelId && ctx.activeChannelId !== id)
+    throw new Error('This turn can only access its own chat.')
   if (ctx.groupRoutineChannelId && ctx.groupRoutineChannelId !== id)
     throw new Error('This Routine can only access its own Group Chat.')
 
@@ -96,7 +100,45 @@ async function memberChannel(ctx: PreviewToolContext, id: string) {
   )
     throw new Error('This conversation is not in that channel.')
 
-  return { channel, self: await owner(ctx) }
+  const self = await owner(ctx)
+
+  if (self.chiefPrivate || channel.chiefPrivate) {
+    const { activeRunForSession, runChannels } = await import('@/lib/agent/run-admission')
+    const active = await activeRunForSession(self.userId, self.sessionId)
+    const channels = active
+      ? await runChannels({
+          userId: self.userId,
+          sessionId: self.sessionId,
+          streamId: active.streamId,
+        })
+      : []
+    const context = self.claudeCodePreviewContext
+    const onboarding =
+      self.botOnboarding === 'active' &&
+      channel.chiefDestination &&
+      !channels.length &&
+      context?.activeTurnMessageId === 'bot-onboarding:' + self.sessionId &&
+      context.activeTurnOrigin === 'trigger'
+
+    if (
+      channel.chiefPrivate &&
+      (ctx.userId !== channel.userId ||
+        self.userId !== channel.userId ||
+        !active ||
+        active.actorUserId !== ctx.userId ||
+        active.streamId !== ctx.streamId ||
+        !ctx.turnKey ||
+        context?.activeTurnKey !== ctx.turnKey ||
+        context.activeTurnStreamId !== active.streamId ||
+        context.activeTurnKind !== 'ordinary' ||
+        (!onboarding && (channels.length !== 1 || channels[0] !== id)))
+    )
+      throw new Error('This turn cannot access a private briefing chat.')
+    if (!channel.chiefPrivate && channels.some((channelId) => channelId !== id))
+      throw new Error('Keep private updates in their own chat.')
+  }
+
+  return { channel, self }
 }
 
 /** The agent acts as its owner, who must still be on the team. */
@@ -216,7 +258,14 @@ function answer(work: Promise<unknown>) {
   )
 }
 
-export function channelToolModule(): PreviewToolModule {
+const PROACTIVE_SILENT =
+  'Posting requires a verified ordinary turn. For proactive work, submit proactive_report and stay quiet.'
+
+export function channelToolModule({
+  runStreamId = previewRunStreamId,
+}: {
+  runStreamId?: (ctx: PreviewToolContext) => Promise<string | undefined>
+} = {}): PreviewToolModule {
   return {
     definitions: [
       {
@@ -280,6 +329,8 @@ export function channelToolModule(): PreviewToolModule {
         if (!parsed.success) return toolError(parsed.error.message)
         const { channelId: id, text, files = [], replyTo } = parsed.data
 
+        if (await proactiveSilent(ctx, runStreamId)) return toolError(PROACTIVE_SILENT)
+
         return answer(
           memberChannel(ctx, id).then(async ({ self }) => {
             const messageId = await postAsAgent(
@@ -302,6 +353,7 @@ export function channelToolModule(): PreviewToolModule {
         const parsed = create.safeParse(args)
 
         if (!parsed.success) return toolError(parsed.error.message)
+        if (await proactiveSilent(ctx, runStreamId)) return toolError(PROACTIVE_SILENT)
 
         return answer(createChannel(ctx, parsed.data))
       },

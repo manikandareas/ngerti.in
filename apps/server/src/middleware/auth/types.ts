@@ -34,6 +34,7 @@ export type AuthVariables = {
   authToken: string
   /** Scoped Claude-runtime token metadata; absent for normal user sessions. */
   previewConversationOwnerUserId?: string
+  previewTurn?: import('@/lib/claude-code-preview/mcp-token').PreviewTurnBinding
   /** An exchanged conversation token's credential limit (`lim`). */
   previewCredentialLimit?: Readonly<Record<string, readonly string[]>>
   /** Set when the request came with a stored CLI token rather than a session. */

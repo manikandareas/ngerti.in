@@ -32,6 +32,7 @@ export {
 
 export async function upsertConversationShell(
   data: ConversationShellInput,
+  session?: import('mongodb').ClientSession,
 ): Promise<{ isNew: boolean }> {
   const now = new Date()
   // MongoDB rejects the same field appearing in both $setOnInsert and $set
@@ -59,18 +60,15 @@ export async function upsertConversationShell(
     ...(data.botCreation ? { botCreation: data.botCreation } : {}),
     ...(data.originChannelIds?.length ? { originChannelIds: data.originChannelIds } : {}),
     ...(data.kind ? { kind: data.kind } : {}),
+    ...(data.privateChiefChatFor
+      ? { agentSessionIds: [data.privateChiefChatFor], chiefPrivate: true }
+      : {}),
     ...(data.bot
       ? {
           avatar: data.bot.avatar,
           ...(data.bot.background ? { avatarBackground: data.bot.background } : {}),
           titleManuallySet: true,
-          ...(data.isChiefOfStaff ? { isChiefOfStaff: true } : {}),
-          timelineEvents: [
-            data.bot.change,
-            ...(data.isChiefOfStaff
-              ? [{ kind: 'bot_role_changed', actorId: data.userId, at: now, isChiefOfStaff: true }]
-              : []),
-          ],
+          timelineEvents: [data.bot.change],
         }
       : {}),
     ...(data.instructions ? { instructions: data.instructions } : {}),
@@ -91,7 +89,7 @@ export async function upsertConversationShell(
   }
   const result = await agentConversations().updateOne(
     withTeamScope({ sessionId: data.sessionId, userId: data.userId }, data.teamId),
-    data.delegation || data.botCreation || data.projectFork || data.projectAssignment
+    session || data.delegation || data.botCreation || data.projectFork || data.projectAssignment
       ? {
           $setOnInsert: {
             ...setOnInsert,
@@ -110,7 +108,7 @@ export async function upsertConversationShell(
             ...(data.credentialAccess ? { credentialAccess: data.credentialAccess } : {}),
           },
         },
-    { upsert: true },
+    { upsert: true, ...(session ? { session } : {}) },
   )
 
   return { isNew: result.upsertedCount > 0 }

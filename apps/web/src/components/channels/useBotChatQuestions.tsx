@@ -29,6 +29,7 @@ export function useBotChatQuestions(
   /** The chat has no posts yet: the choose-access banner goes under its intro, not in the timeline. */
   empty: boolean,
   groupChannelId?: string,
+  choosingRuntime = false,
 ): {
   rows: TimelineRow[]
   credentials?: CredentialSelectorControl & { unset: boolean }
@@ -65,7 +66,7 @@ export function useBotChatQuestions(
   })
 
   // A Bot never given computers or credentials is asked to choose, below everything said so far.
-  const banner = ownCredentials?.unset ? <ChooseAccessBanner /> : undefined
+  const banner = !choosingRuntime && ownCredentials?.unset ? <ChooseAccessBanner /> : undefined
 
   if (banner && !empty)
     rows.push({

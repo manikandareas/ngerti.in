@@ -32,6 +32,8 @@ useAgentDb({
   },
 })
 
+const { privateBotHistory } = await import('./bot-turn-context')
+const { systemSender } = await import('@/lib/agent/message-metadata')
 const { persistPreviewTurnContext } = await import('./chat-preview-prepare')
 
 const turn = (localToolsEnabled: boolean, humanTurn = false, decisionReplyTo?: string) =>
@@ -44,7 +46,7 @@ const turn = (localToolsEnabled: boolean, humanTurn = false, decisionReplyTo?: s
     origin: 'user',
     localToolsEnabled,
     messages: [],
-    run: {},
+    run: { streamId: 'stream-1' },
   }) as unknown as PreviewChatTurnArgs
 
 beforeEach(() => {
@@ -55,16 +57,57 @@ beforeEach(() => {
   clearFails = false
 })
 
+test('private history excludes decisions from shared chats and the answers generated for them', () => {
+  const input = (id: string, sender: string) => ({
+    id,
+    role: 'user' as const,
+    metadata: systemSender(sender, 'Ngertiin'),
+    parts: [],
+  })
+  const answer = (id: string) => ({ id, role: 'assistant' as const, parts: [] })
+  const messages = [
+    input('direct', 'ngertiin:decision'),
+    answer('direct-reply'),
+    input('group', 'channel:team'),
+    answer('group-reply'),
+    input('group-choice', 'ngertiin:decision:channel'),
+    answer('group-outcome'),
+    input('next', 'ngertiin:decision'),
+  ]
+
+  expect(privateBotHistory(messages).map((message) => message.id)).toEqual([
+    'direct',
+    'direct-reply',
+    'next',
+  ])
+})
+
 test('a phone turn stores that it draws the secure input card, and no Desktop-tool capability', async () => {
   await persistPreviewTurnContext({ ...turn(false), secretCardEnabled: true }, 'req-1')
 
-  expect(written).toEqual([{ activeTurnKey: 'req-1', activeTurnOrigin: 'user', secretCard: true }])
+  expect(written).toEqual([
+    {
+      activeTurnKey: 'req-1',
+      activeTurnStreamId: 'stream-1',
+      activeTurnKind: 'ordinary',
+      activeTurnOrigin: 'user',
+      secretCard: true,
+    },
+  ])
 })
 
 test('a capable turn stores the Desktop-tool capability', async () => {
   await persistPreviewTurnContext(turn(true), 'req-1')
 
-  expect(written).toEqual([{ activeTurnKey: 'req-1', activeTurnOrigin: 'user', localTools: true }])
+  expect(written).toEqual([
+    {
+      activeTurnKey: 'req-1',
+      activeTurnStreamId: 'stream-1',
+      activeTurnKind: 'ordinary',
+      activeTurnOrigin: 'user',
+      localTools: true,
+    },
+  ])
   expect(cleared).toEqual([])
 })
 

@@ -4,6 +4,7 @@ import { useDb } from '@/lib/test/doubles/db'
 import { useIdentity } from '@/lib/test/doubles/identity'
 import { useRedis } from '@/lib/test/doubles/redis'
 import { useFakeRuntimeRequests } from '@/lib/test/doubles/runtime-request-store'
+import { useVerifiedTurn } from '@/lib/test/doubles/verified-turn'
 
 import type * as dbActual from '@/lib/db'
 
@@ -48,16 +49,27 @@ const {
 
 useIdentity({ getTeamMembership: async () => ({ role: 'member' }) as never })
 
+useVerifiedTurn({
+  verifiedTurn: async (_scope, streamId) =>
+    streamId === 'human' ? { kind: 'ordinary', sourceStreamId: streamId } : null,
+})
 const { decisionToolModule: createDecisionToolModule } = await import('./decisions')
 const { TOOL_PRESENTATION } = await import('../preview-tool-presentation')
 
 const decisionToolModule = (options: Parameters<typeof createDecisionToolModule>[0]) =>
-  createDecisionToolModule({ runStreamId: async () => undefined, ...options })
+  createDecisionToolModule({ runStreamId: async () => 'human', ...options })
 const { unansweredInstruction } = await import('./decision-specs')
 const { awaitDecisionOnce } = await import('./decision-wait')
 const { relatedQuestionsNote, siteAskedFor } = await import('@/lib/agent/db/pending-decision')
 
-const ctx = { userId: 'u1', teamId: 't1', sessionId: 'conv-1', locale: 'zh-TW', localTools: true }
+const ctx = {
+  turnKey: 'active',
+  userId: 'u1',
+  teamId: 't1',
+  sessionId: 'conv-1',
+  locale: 'zh-TW',
+  localTools: true,
+}
 
 async function pendingWait() {
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -464,9 +476,9 @@ describe('decision tool module', () => {
     const tools = decisionToolModule({ publish: async () => {} }).handlers(ctx)
     const before = conversationUpdates.length
 
-    expect((await tools.update_user_decision!({ label: 'x', requestId: 'ngertiin-1' })).isError).toBe(
-      true,
-    )
+    expect(
+      (await tools.update_user_decision!({ label: 'x', requestId: 'ngertiin-1' })).isError,
+    ).toBe(true)
     expect(
       (await tools.update_user_decision!({ label: 'x', requestId: 'ngertiin-1', options: ['one'] }))
         .isError,
@@ -515,9 +527,29 @@ describe('decision tool module', () => {
     })
   })
 
+  test('a missing turn cannot change an existing decision or publish a correction', async () => {
+    const before = conversationUpdates.length
+    const tools = decisionToolModule({ runStreamId: async () => undefined }).handlers(ctx)
+
+    for (const name of ['withdraw_user_decision', 'update_user_decision']) {
+      const result = await tools[name]!({
+        label: 'Change',
+        requestId: 'ngertiin-1',
+        question: 'New question',
+      })
+
+      expect(result.isError).toBe(true)
+      expect(JSON.stringify(result)).toContain('verified ordinary turn')
+    }
+    expect(conversationUpdates).toHaveLength(before)
+  })
+
   test('withdraw_user_decision takes the open request off the list', async () => {
     const tools = decisionToolModule({ publish: async () => {} }).handlers(ctx)
-    const result = await tools.withdraw_user_decision!({ label: 'Withdraw', requestId: 'ngertiin-1' })
+    const result = await tools.withdraw_user_decision!({
+      label: 'Withdraw',
+      requestId: 'ngertiin-1',
+    })
 
     expect(result.structuredContent).toMatchObject({ status: 'withdrawn' })
     expect(conversationUpdates.at(-1)).toEqual([

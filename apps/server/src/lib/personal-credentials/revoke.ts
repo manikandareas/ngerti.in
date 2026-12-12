@@ -11,7 +11,11 @@ import type { PersonalCredential, PersonalCredentialProvider } from '@/models'
 const LINEAR_REVOKE_URL = 'https://api.linear.app/oauth/revoke'
 
 async function revokeAtProvider(doc: PersonalCredential): Promise<void> {
-  if (doc.composioAccountId) return deleteComposioAccount(doc.composioAccountId)
+  if (doc.composioAccountId) {
+    await (await import('@/lib/proactive-mail')).removeMailTrigger(doc.mailTriggerId)
+
+    return deleteComposioAccount(doc.composioAccountId)
+  }
   if (!doc.encryptedAccessToken) return
   const token = open(doc.provider, doc.encryptedAccessToken)
 

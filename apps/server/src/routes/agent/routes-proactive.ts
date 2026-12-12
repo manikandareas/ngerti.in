@@ -1,0 +1,180 @@
+import { z } from 'zod'
+
+import { startBotOnboarding } from '@/lib/agent/bot-onboarding'
+import { liveChief } from '@/lib/agent/chief-store'
+import { updateConversationSettings } from '@/lib/agent/db/settings-history'
+import { actOnBriefing, briefingItems } from '@/lib/agent/proactive-actions'
+import { patchProactiveSettings, proactiveView } from '@/lib/agent/proactive-settings'
+import { assertHarnessCanUseConnection, requireProviderAccess } from '@/lib/agent/providers'
+import {
+  requireRuntimeInstance,
+  withRuntimeReadiness,
+} from '@/lib/claude-code-preview/runtime-catalog'
+import { AppError } from '@/lib/errors'
+
+import { agent } from './router'
+import { readTeamIdCandidate, resolveVerifiedTeamId } from './team-scope'
+
+import type { AuthVariables } from '@/middleware/auth'
+import type { Context } from 'hono'
+
+async function signedOwner(c: Context<{ Variables: AuthVariables }>) {
+  if (!c.get('sessionId')) throw new AppError(403, 'forbidden', 'A signed-in owner is required.')
+  const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c))
+
+  if (!teamId) throw new AppError(403, 'forbidden', 'Workspace membership is required.')
+
+  return { ownerId: c.get('userId'), teamId }
+}
+
+agent.get('/proactive', async (c) => {
+  const scope = await signedOwner(c)
+  const timeZone = c.req.query('timeZone')?.slice(0, 100)
+  const locale = c.req.query('locale')?.slice(0, 35)
+
+  return c.json(await proactiveView(scope, { timeZone, locale }))
+})
+
+agent.patch('/proactive', async (c) => {
+  const scope = await signedOwner(c)
+  const body = z
+    .object({
+      expectedRevision: z.number().int().positive(),
+      timeZone: z.string().min(1).max(100).optional(),
+      activeHours: z
+        .object({ from: z.number().int(), until: z.number().int() })
+        .strict()
+        .optional(),
+    })
+    .strict()
+    .safeParse(await c.req.json().catch(() => null))
+
+  if (!body.success || (!body.data.timeZone && !body.data.activeHours))
+    throw new AppError(
+      400,
+      'invalid_request',
+      'Supply a settings revision and communication hours or time zone.',
+    )
+
+  return c.json(await patchProactiveSettings(scope, body.data))
+})
+
+agent.get('/proactive/messages/:channelId/:messageId', async (c) => {
+  const scope = await signedOwner(c)
+
+  return c.json(await briefingItems(scope, c.req.param('channelId'), c.req.param('messageId')))
+})
+
+agent.post('/proactive/messages/:channelId/:messageId', async (c) => {
+  const scope = await signedOwner(c)
+  const body = z
+    .object({
+      index: z.number().int().nonnegative(),
+      action: z.enum(['open', 'stop', 'confirm', 'remove', 'not_urgent']),
+      revision: z.number().int().positive().optional(),
+    })
+    .strict()
+    .safeParse(await c.req.json().catch(() => null))
+
+  if (!body.success)
+    throw new AppError(400, 'invalid_request', 'Choose a valid briefing item and action.')
+
+  return c.json(
+    await actOnBriefing(
+      scope,
+      c.req.param('channelId'),
+      c.req.param('messageId'),
+      body.data.index,
+      body.data.action,
+      body.data.revision,
+    ),
+  )
+})
+
+// Explicit local runtime selection only. Binding an identity or importing history never starts a model.
+agent.post('/proactive/introduction', async (c) => {
+  const scope = await signedOwner(c)
+  const parsed = z
+    .object({
+      expectedChiefRevision: z.number().int().positive(),
+      runtimeId: z.string().min(1).max(320),
+      providerConnectionId: z.string().min(1).max(320).optional(),
+    })
+    .strict()
+    .safeParse(await c.req.json().catch(() => null))
+
+  if (!parsed.success)
+    throw new AppError(400, 'invalid_request', 'Choose a runtime for the current Chief of Staff.')
+  const body = parsed.data
+  const binding = await liveChief(scope)
+
+  if (!binding || binding.owner.chiefRevision !== body.expectedChiefRevision)
+    throw new AppError(409, 'chief_changed', 'The Chief of Staff changed.')
+  const { bot, dm } = binding
+  const needsIntro = bot.botOnboarding === 'pending'
+
+  if (!needsIntro && bot.runtimeId) return c.json({ started: false })
+  if (
+    (bot.runtimeId && bot.runtimeId !== body.runtimeId) ||
+    (bot.providerConnectionId && bot.providerConnectionId !== body.providerConnectionId)
+  )
+    throw new AppError(409, 'runtime_changed', 'Use the runtime selected for this Bot.')
+  const [instance] = await withRuntimeReadiness(scope.teamId, [
+    await requireRuntimeInstance(scope.teamId, body.runtimeId, scope.ownerId),
+  ])
+
+  if (
+    !instance ||
+    instance.status !== 'active' ||
+    instance.deletion ||
+    instance.notReady ||
+    instance.local?.shared ||
+    instance.local?.online === false ||
+    (!body.providerConnectionId && instance.local?.signedIn === false)
+  )
+    throw new AppError(409, 'runtime_offline', 'Choose an available private runtime.')
+  if (body.providerConnectionId) {
+    const { connection } = await requireProviderAccess(
+      scope.ownerId,
+      scope.teamId,
+      body.providerConnectionId,
+      'use',
+    )
+
+    assertHarnessCanUseConnection(connection, instance.provider)
+  }
+  const bound = await updateConversationSettings(
+    {
+      userId: scope.ownerId,
+      teamId: scope.teamId,
+      sessionId: bot.sessionId,
+      chiefPrivate: true,
+      chiefRevision: body.expectedChiefRevision,
+      isChiefOfStaff: true,
+      botOnboarding: bot.botOnboarding ?? { $exists: false },
+      runtimeId: bot.runtimeId ?? { $exists: false },
+      providerConnectionId: bot.providerConnectionId ?? { $exists: false },
+    },
+    {
+      $set: {
+        runtimeId: instance.id,
+        runtimeLabel: instance.label,
+        agentRuntime: instance.provider,
+        ...(body.providerConnectionId ? { providerConnectionId: body.providerConnectionId } : {}),
+      },
+    },
+    { actorId: scope.ownerId, via: 'placement' },
+  )
+
+  if (!bound.matchedCount || !needsIntro) return c.json({ started: false })
+
+  return c.json(
+    await startBotOnboarding(
+      scope.ownerId,
+      scope.teamId,
+      bot.sessionId,
+      dm.sessionId,
+      body.expectedChiefRevision,
+    ),
+  )
+})

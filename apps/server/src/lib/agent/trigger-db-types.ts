@@ -2,6 +2,7 @@ import type { AgentCredentialAccess } from './db'
 import type { TriggerCredentialMode } from './trigger-credential-access'
 import type { ObjectId } from 'mongodb'
 import type { LoopPacing, LoopProgress, LoopSchedule } from './routine-loop-config'
+import type { ProactiveState } from './proactive'
 
 export const SESSION_ROUTINE_TYPES = ['heartbeat', 'loop'] as const
 type SessionRoutineType = (typeof SESSION_ROUTINE_TYPES)[number]
@@ -13,8 +14,9 @@ export function isSessionRoutine(kind: TriggerType): kind is SessionRoutineType 
 
 /**
  * Who created the trigger. 'user' = the desktop/web UI (and legacy rows with
- * no value), 'agent' = the removed agent trigger tools. 'agent' and
- * 'automation' have no current writer; they stay readable for stored rows.
+ * no value), 'agent' = the removed agent trigger tools. 'agent' has no
+ * current writer; 'automation' marks system-created rows such as a Bot's
+ * proactive Routine.
  */
 export type TriggerSource = 'user' | 'agent' | 'automation'
 export type TriggerExecutionAuthorizationStatus = 'unchecked' | 'valid' | 'invalid'
@@ -79,19 +81,38 @@ export type AgentTrigger = {
   // The session Routine scheduler shares this durable cursor and claim with Loop.
   heartbeatNextAt?: Date
   heartbeatRequested?: boolean
+  /** Survives an interrupted check and its new transport stream. */
+  heartbeatOccurrence?: string
+  heartbeatRequestKeys?: string[]
+  heartbeatWaiting?: 'device' | 'setup' | 'recovery'
+  lastCheckId?: string
+  lastCheckFindings?: number
+  lastCheckDelivered?: number
+  lastCheckChannel?: string
+  draftReview?: true
+  /** A check deferred before its prompt (computer offline, user turn first) waits until then. */
+  heartbeatDeferredUntil?: Date
   heartbeatRun?: {
     streamId: string
+    occurrence?: string
     sessionId?: string
     scheduledFor: Date
     startedAt: Date
     manual?: boolean
     dispatchedAt?: Date
     noUpdate?: boolean
+    reportRecorded?: boolean
+    reportFailed?: boolean
+    wake?: NonNullable<ProactiveState['wake']>
+    /** Proactive signals this check read; consumed when it settles quiet or reported. */
+    signalIds?: ObjectId[]
     configRevision?: number
     reading?: number
   }
   heartbeatOutcome?: 'quiet' | 'reported' | 'failed' | 'unknown'
   heartbeatCount?: number
+  /** Present only on a Bot's system-created proactive Routine (`dedupeKey: proactive:<sessionId>`). */
+  proactive?: ProactiveState
   loopSchedule?: LoopSchedule
   loopProgress?: LoopProgress
   loopPacing?: LoopPacing

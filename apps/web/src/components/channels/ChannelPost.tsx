@@ -7,6 +7,7 @@ import { trustedAvatarURL } from '../../lib/avatarUrl'
 import { BOT_AVATAR_BACKGROUNDS } from '../../lib/botAvatarBackgrounds'
 import { AgentAvatar } from '../agent/AgentAvatar'
 import { MessageResponse } from '../agent/MessageResponse'
+import { BriefingActions } from './BriefingActions'
 import { linkMentions } from '../agent/panel/messageMentionText'
 import { parseMessageMetadata } from '../agent/panel/messageMetadata'
 import { ReplyQuote } from '../agent/panel/ReplyQuote'
@@ -220,6 +221,15 @@ export function ChannelMessage({
             <div className="cb-text">{body}</div>
             {time}
           </div>
+        )}
+        {ownAgent && message.id.startsWith('briefing-') && (
+          <BriefingActions
+            teamId={teamId}
+            channelId={links.channelId}
+            messageId={message.id}
+            onOpenSession={onOpenSession}
+            onOpenLink={links.onLinkClick}
+          />
         )}
         {shown({ ...posted, uploads: [] })}
         {!text && answered}

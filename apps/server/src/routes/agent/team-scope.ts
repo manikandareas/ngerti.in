@@ -1,4 +1,5 @@
 import { getConversationBySessionId, getReadableConversation } from '@/lib/agent/db'
+import { emptyCredentialSelection } from '@/lib/agent/db/empty-credential-selection'
 import { canReplyIn } from '@/lib/agent/devices/conversation-computer'
 import { parseUrlContext } from '@/lib/agent/url-context'
 import { AppError } from '@/lib/errors'
@@ -153,34 +154,7 @@ export function readTeamIdCandidate(c: Context, bodyTeamId?: unknown): string | 
 
 export function normalizeCredentialSelection(input: unknown): AgentCredentialSelection {
   if (!input || typeof input !== 'object') {
-    return {
-      awsRoleIds: [],
-      gcpServiceAccountIds: [],
-      linodeAccountIds: [],
-      hetznerAccountIds: [],
-      tencentAccountIds: [],
-      aliyunAccountIds: [],
-      volcengineAccountIds: [],
-      azureAccountIds: [],
-      huaweiAccountIds: [],
-      onpremClusterIds: [],
-      betterStackIntegrationIds: [],
-      uptimeKumaInstanceIds: [],
-      linearWorkspaceIds: [],
-      jiraSiteIds: [],
-      asanaAccountIds: [],
-      sentryAccountIds: [],
-      tailscaleClientIds: [],
-      zeaburIds: [],
-      vantaIntegrationIds: [],
-      secureframeIntegrationIds: [],
-      resendIntegrationIds: [],
-      composioConnectionIds: [],
-      trelloIntegrationIds: [],
-      posthogIntegrationIds: [],
-      plaudAccountIds: [],
-      deviceIds: [],
-    }
+    return emptyCredentialSelection()
   }
   const raw = input as Record<string, unknown>
 

@@ -2,6 +2,7 @@ import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 
 import { getConversationBySessionId } from './db'
+import { signalRoutineProblem } from './proactive-signals'
 import { executionAuthorizationIsCurrent } from './trigger-access'
 import { agentTriggers } from './trigger-db'
 import { writeTrigger } from './trigger-history'
@@ -21,7 +22,7 @@ export async function pauseTrigger(
   triggers: Pick<Collection<AgentTrigger>, 'updateOne'> = agentTriggers(),
   via: 'authorization' | 'failed_runs' = 'authorization',
 ): Promise<boolean> {
-  return writeTrigger(
+  const paused = await writeTrigger(
     {
       before: trigger,
       after: { ...trigger, enabled: false },
@@ -47,6 +48,10 @@ export async function pauseTrigger(
         )
       ).modifiedCount > 0,
   )
+
+  if (paused) signalRoutineProblem(trigger, 'paused', error, String(trigger.configRevision ?? 0))
+
+  return paused
 }
 
 /**

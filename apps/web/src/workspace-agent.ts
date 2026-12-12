@@ -17,8 +17,8 @@ export const workspaceAgent = {
   agentCreateBot: (teamId, bot = {}) => request(inTeam('/agent/bots', teamId), 'POST', bot),
   agentSetGroupLead: (id, teamId, leadAgentSessionId) =>
     request(inTeam(at(id, '/lead'), teamId), 'PATCH', { leadAgentSessionId }),
-  agentSetChiefOfStaff: (id, teamId, isChiefOfStaff) =>
-    request(inTeam(at(id, '/chief-of-staff'), teamId), 'PATCH', { isChiefOfStaff }),
+  agentSetChiefOfStaff: (id, teamId, expectedChiefRevision) =>
+    request(inTeam(at(id, '/chief-of-staff'), teamId), 'PATCH', { expectedChiefRevision }),
   agentStartBotOnboarding: (id, teamId, channelId) =>
     request(inTeam(at(id, '/bot-onboarding'), teamId), 'POST', { channelId }),
   agentMakeBot: (id, teamId) => request(inTeam(at(id, '/bot'), teamId), 'POST', {}),

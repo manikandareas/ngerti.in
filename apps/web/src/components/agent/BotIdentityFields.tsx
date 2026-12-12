@@ -1,12 +1,11 @@
 import { clsx } from 'clsx'
-import { Crown, Dices, Loader2 } from 'lucide-react'
+import { Dices, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { resolvePixelAvatar } from '../../../../../packages/pixel-avatar/recipe'
 import { t } from '../../i18n'
 import { botAvatarBackgroundColor } from '../../lib/botAvatarBackgrounds'
 import { newPixelAvatarId } from '../../lib/botAvatars'
 import { Button } from '../ui/button'
-import { Switch } from '../ui/Switch'
 import { PX_CROWN } from '../ui/chatGlyphs'
 import { PixelIcon } from '../ui/PixelIcon'
 import { Tooltip } from '../ui/tooltip'
@@ -14,7 +13,6 @@ import { BotAvatarImage } from './BotAvatarImage'
 import { CharacterCaption, Characters, Customize } from './BotCharacterPicker'
 import type { Peek } from './BotCharacterPicker'
 import type { BotAvatarBackground } from '../../lib/botAvatarBackgrounds'
-import type { ReactNode } from 'react'
 
 const TABS = [
   ['characters', 'Characters'],
@@ -41,10 +39,8 @@ export function BotIdentityFields({
   submitLabel,
   identityLocked,
   chief,
-  onChiefChange,
   onClose,
   onImport,
-  children,
 }: {
   name: string
   onNameChange: (name: string) => void
@@ -58,10 +54,8 @@ export function BotIdentityFields({
   submitLabel: string
   identityLocked?: boolean
   chief?: boolean
-  onChiefChange: (value: boolean) => void
   onClose: () => void
   onImport?: () => void
-  children?: ReactNode
 }) {
   const locked = busy || identityLocked
   const [peek, setPeek] = useState<Peek>({})
@@ -89,7 +83,7 @@ export function BotIdentityFields({
           ) : (
             <img src={photo} alt="" className="size-24 rounded-full object-cover" />
           )}
-          {/* The sidebar row's crown (ChatIcon), popping on as the switch turns on. */}
+          {/* The crown reflects the account selection. Editing identity never changes the role. */}
           <PixelIcon
             rows={PX_CROWN}
             size={96 / 18}
@@ -161,12 +155,7 @@ export function BotIdentityFields({
         <fieldset
           disabled={locked}
           onPointerLeave={() => setPeek({})}
-          className={clsx(
-            'm-0 mt-3 min-w-0 overflow-y-auto border-0 p-0 scrollbar-thin',
-            onImport
-              ? 'h-[clamp(120px,calc(80dvh-556px),232px)]'
-              : 'h-[clamp(120px,calc(80dvh-484px),232px)]',
-          )}
+          className="m-0 mt-3 h-[clamp(120px,calc(80dvh-412px),232px)] min-w-0 overflow-y-auto border-0 p-0 scrollbar-thin"
         >
           {tab === 'customize' && recipe ? (
             <Customize
@@ -180,15 +169,6 @@ export function BotIdentityFields({
             <Characters value={avatar} onPick={setAvatar} onPeek={setPeek} />
           )}
         </fieldset>
-        {children}
-        <BotRoleSwitch
-          icon={<Crown className="size-4" />}
-          label={t('Chief of Staff')}
-          description={t('Manages your Bots, assignments, and routines.')}
-          checked={chief ?? false}
-          onChange={onChiefChange}
-          disabled={chief === undefined || locked}
-        />
       </div>
       <div className="sticky bottom-0 z-10 flex justify-end gap-2 bg-surface-sheet px-5 pt-4 pb-5">
         {onImport && (
@@ -210,32 +190,5 @@ export function BotIdentityFields({
         </Button>
       </div>
     </>
-  )
-}
-
-export function BotRoleSwitch({
-  icon,
-  label,
-  description,
-  ...props
-}: {
-  icon: ReactNode
-  label: string
-  description: string
-  checked: boolean
-  onChange: (checked: boolean) => void
-  disabled?: boolean
-}) {
-  return (
-    <div className="mt-3 flex items-center gap-3 rounded-2xl bg-[rgba(var(--color-text-base),0.04)] p-2.5">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-surface-sheet text-main shadow-sm">
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[13px] font-medium text-main">{label}</span>
-        <span className="block text-[11.5px] text-tertiary">{description}</span>
-      </span>
-      <Switch label={label} {...props} />
-    </div>
   )
 }

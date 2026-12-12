@@ -62,8 +62,6 @@ const bridge = createPreviewFrameBridge(() =>
     appendFrame: (run, sse) => {
       run.frames.push(sse)
     },
-    findActiveStreamId: (userId, sessionId) =>
-      Promise.resolve(sessionId === 'conv-remote' ? `${userId}-remote-stream` : null),
   }),
 )
 
@@ -78,7 +76,7 @@ describe('run-frame bridge', () => {
 
     localRuns.push(run)
     await bridge.publishPreviewFrame(
-      { userId: 'user-1', sessionId: 'conv-1' },
+      { userId: 'user-1', sessionId: 'conv-1', streamId: run.streamId },
       { type: 'tool-output-available', toolCallId: 'tc', output: { ok: true } },
     )
 
@@ -90,13 +88,13 @@ describe('run-frame bridge', () => {
 
   test('publishes over Redis when the run lives elsewhere', async () => {
     await bridge.publishPreviewFrame(
-      { userId: 'user-2', sessionId: 'conv-2' },
+      { userId: 'user-2', sessionId: 'conv-2', streamId: 'stream-2' },
       { type: 'tool-input-available', toolCallId: 'tc2', toolName: 'plan_create', input: {} },
     )
 
     expect(published).toEqual([
       {
-        channel: previewFrameChannel('user-2', 'conv-2'),
+        channel: previewFrameChannel('user-2', 'conv-2', 'stream-2'),
         message: JSON.stringify({
           type: 'tool-input-available',
           toolCallId: 'tc2',
@@ -105,6 +103,24 @@ describe('run-frame bridge', () => {
         }),
       },
     ])
+  })
+
+  test('late and unbound tool frames never cross to the next turn in the same Bot', async () => {
+    const run = fakeRun('owner', 'bot')
+    const unbind = bridge.bindPreviewRunFrameBridge(run, run.userId, run.sessionId)
+    const ctx = { userId: run.userId, sessionId: run.sessionId }
+    const old = { ...ctx, streamId: 'earlier' }
+
+    localRuns.push(run)
+    await bridge.publishPreviewFrame(ctx, { type: 'missing' })
+    await bridge.publishPreviewFrame(old, { type: 'late' })
+    expect(published).toEqual([])
+    localRuns.length = 0
+    await bridge.publishPreviewFrame(old, { type: 'remote' })
+    for (const { channel, message } of published) subscriber.emit('message', channel, message)
+    await Bun.sleep(0)
+    expect(run.frames).toEqual([])
+    unbind()
   })
 
   test('routes a shared-channel actor frame to the conversation owner run', async () => {
@@ -116,6 +132,7 @@ describe('run-frame bridge', () => {
         userId: 'actor-2',
         conversationOwnerUserId: 'owner-1',
         sessionId: 'conv-shared',
+        streamId: run.streamId,
       },
       { type: 'tool-input-available', toolCallId: 'tc-shared', toolName: 'plan_create' },
     )
@@ -126,7 +143,7 @@ describe('run-frame bridge', () => {
 
   test('a bound run receives frames published for its conversation, then unbinds', async () => {
     const run = fakeRun('user-3', 'conv-3')
-    const channel = previewFrameChannel('user-3', 'conv-3')
+    const channel = previewFrameChannel('user-3', 'conv-3', run.streamId)
     const unbind = bridge.bindPreviewRunFrameBridge(run, 'user-3', 'conv-3')
 
     expect(subscriber.subscribed).toContain(channel)
@@ -155,13 +172,13 @@ describe('run-frame bridge', () => {
 
     localRuns.push(run)
     await bridge.publishPreviewFrame(
-      { userId: 'user-4', sessionId: 'conv-4' },
+      { userId: 'user-4', sessionId: 'conv-4', streamId: run.streamId },
       { type: 'internal', source: 'local' },
     )
     localRuns.length = 0
     subscriber.emit(
       'message',
-      previewFrameChannel('user-4', 'conv-4'),
+      previewFrameChannel('user-4', 'conv-4', run.streamId),
       JSON.stringify({ type: 'internal', source: 'redis' }),
     )
     await Bun.sleep(0)
@@ -174,21 +191,14 @@ describe('run-frame bridge', () => {
     unbind()
   })
 
-  test('names the stream of the run a tool call belongs to, wherever it is hosted', async () => {
+  test('a caller can only use its own stream even while another run is active', async () => {
     localRuns.push(fakeRun('owner-5', 'conv-5'))
+    const ctx = { userId: 'actor-5', conversationOwnerUserId: 'owner-5', sessionId: 'conv-5' }
 
+    expect(await bridge.previewRunStreamId(ctx)).toBeUndefined()
+    expect(await bridge.previewRunStreamId({ ...ctx, streamId: 'original' })).toBe('original')
     expect(
-      await bridge.previewRunStreamId({
-        userId: 'actor-5',
-        conversationOwnerUserId: 'owner-5',
-        sessionId: 'conv-5',
-      }),
-    ).toBe('owner-5-stream')
-    expect(await bridge.previewRunStreamId({ userId: 'user-6', sessionId: 'conv-remote' })).toBe(
-      'user-6-remote-stream',
-    )
-    expect(
-      await bridge.previewRunStreamId({ userId: 'user-7', sessionId: 'conv-none' }),
-    ).toBeUndefined()
+      await bridge.previewRunStreamId({ ...ctx, sessionId: 'remote', streamId: 'remote-run' }),
+    ).toBe('remote-run')
   })
 })

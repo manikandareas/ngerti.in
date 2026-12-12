@@ -8,6 +8,7 @@ import { getTeamMembership } from '@/lib/identity'
 import { logError } from '@/lib/observability'
 
 import { getConversationBySessionId, getReadableConversation } from './db'
+import { recordProactiveSignal } from './proactive-signals'
 import { requireProject } from './projects/store'
 import { activeRunForSession, agentRuns } from './run-admission'
 import { requestAgentRunCancellation } from './run-store'
@@ -455,6 +456,44 @@ export async function createBoardCard(
   return cardView(card)
 }
 
+/**
+ * A person (never a Bot, so Bots cannot ping each other in a loop) changed a card
+ * assigned to a Bot: the Bot's proactive check hears of it. Fire-and-forget.
+ */
+function signalCardChangedByPerson(
+  scope: BoardScope,
+  card: Pick<BoardCard, '_id' | 'boardId' | 'title' | 'assignee_agent_id' | 'revision'>,
+  actor: { type: 'user' | 'bot'; name: string } | undefined,
+  change: string,
+  dedupeKey: string,
+) {
+  const botId = card.assignee_agent_id
+  if (actor?.type === 'bot' || !botId) return
+  void (async () => {
+    const bot = await getConversationBySessionId(botId)
+
+    if (!bot || bot.teamId !== scope.teamId || bot.archivedAt) return
+    if (
+      !(await requireBoard({ teamId: scope.teamId, ownerId: bot.userId }, card.boardId).catch(
+        () => null,
+      ))
+    )
+      return
+    const who = actor?.name ?? (await resolveUserDisplayName(scope.ownerId))
+    await recordProactiveSignal({
+      teamId: scope.teamId,
+      ownerId: bot.userId,
+      sessionId: botId,
+      kind: 'card_changed_by_person',
+      severity: 'info',
+      topicKey: `card:${card._id}`,
+      summary: `${who} ${change} card "${card.title}"`,
+      ref: { type: 'card', id: card._id, boardId: card.boardId },
+      dedupeKey,
+    })
+  })().catch((error: unknown) => logError('agent.proactive.signal_failed', error, { card_id: card._id }))
+}
+
 export async function updateBoardCard(
   scope: BoardScope,
   boardId: string,
@@ -617,6 +656,7 @@ export async function updateBoardCard(
     })
   }
   emitBoardChange(board, cardId)
+  signalCardChangedByPerson(scope, saved, actor, 'edited', `card:${cardId}:${String(saved.revision)}`)
   return cardView(saved)
 }
 
@@ -754,6 +794,7 @@ export async function moveBoardCard(
 
   emitBoardChange(destBoard, cardId)
   if (crossBoard) emitBoardChange(sourceBoard, cardId)
+  signalCardChangedByPerson(scope, saved, actor, 'moved', `card:${cardId}:${String(saved.revision)}`)
 
   return cardView(saved)
 }
@@ -937,6 +978,9 @@ export async function addBoardComment(
     actor?.type === 'bot'
       ? []
       : [...new Set(input.mentions.filter((m) => m.type === 'bot').map((m) => m.id))]
+  // A mentioned Bot is already woken by the mention itself.
+  if (!card.assignee_agent_id || !mentionedBotIds.includes(card.assignee_agent_id))
+    signalCardChangedByPerson(scope, card, actor, 'commented on', `card_comment:${doc._id}`)
   return {
     comment: commentView(doc),
     card,

@@ -43,10 +43,27 @@ export async function updateTrigger(
   const trigger = await findManagedTrigger(_id)
 
   if (
-    patch.timeZone !== undefined &&
-    (trigger.triggerType !== 'cron' || !isValidTimeZone(patch.timeZone))
+    trigger.proactive &&
+    (patch.timeZone !== undefined || patch.proactiveActiveHours !== undefined)
   )
-    throw new AppError(400, 'invalid_request', 'timeZone must be an IANA zone for a cron Trigger')
+    throw new AppError(
+      400,
+      'owner_schedule_required',
+      'Change communication hours in Chief of Staff details.',
+    )
+  if (
+    patch.timeZone !== undefined &&
+    (!(trigger.triggerType === 'cron' || trigger.proactive) || !isValidTimeZone(patch.timeZone))
+  )
+    throw new AppError(
+      400,
+      'invalid_request',
+      'timeZone must be an IANA zone for a cron Trigger or a proactive Routine',
+    )
+  if (patch.proactiveActiveHours !== undefined)
+    throw new AppError(400, 'invalid_request', 'Set communication hours in Chief of Staff details.')
+  if (patch.proactiveMail !== undefined && !trigger.proactive)
+    throw new AppError(400, 'invalid_request', 'proactiveMail applies only to a proactive Routine')
 
   await assertTriggerAccess(trigger, actor, 'manage')
 
@@ -102,7 +119,7 @@ export async function updateTrigger(
   }
 
   // Turning a Trigger back on takes a quota slot back, the same as creating one.
-  if (nextEnabled && !trigger.enabled) {
+  if (nextEnabled && !trigger.enabled && !trigger.proactive) {
     await assertTriggerCreationQuota({
       userId: trigger.userId,
       teamId: trigger.teamId,
@@ -140,7 +157,10 @@ export async function updateTrigger(
       ? trigger.loopSchedule
       : validateLoopSchedule(trigger.triggerType, patch.loopSchedule)
   const loopChanged = !isDeepStrictEqual(loopSchedule, trigger.loopSchedule)
+  const mail = patch.proactiveMail ?? trigger.proactive?.mail !== false
+  const mailChanged = mail !== (trigger.proactive?.mail !== false)
   const substantiveChanged =
+    mailChanged ||
     messageTemplateChanged ||
     cronChanged ||
     timeZoneChanged ||
@@ -171,6 +191,8 @@ export async function updateTrigger(
         }
       : {}),
   }
+
+  if (mailChanged) ($set as Record<string, unknown>)['proactive.mail'] = mail
   if (loop && loopSchedule) {
     const now = $set.updatedAt
     if (loopChanged) $set.loopSchedule = loopSchedule
@@ -205,6 +227,10 @@ export async function updateTrigger(
     configRevision: currentConfigRevision + 1,
   }
   if (loopChanged) delete updated.loopPacing
+  if (mailChanged && trigger.proactive) {
+    delete (updated as Record<string, unknown>)['proactive.mail']
+    updated.proactive = { ...trigger.proactive, mail }
+  }
 
   // Re-assert the revision in the same write, so an update that raced another
   // edit or a deletion cannot apply on top of it.
@@ -221,8 +247,12 @@ export async function updateTrigger(
   if (
     isSessionRoutine(trigger.triggerType) &&
     (heartbeatChanged || loopChanged || enabledChanged || executorChanged)
-  )
+  ) {
     $unset.heartbeatRequested = true
+    $unset.heartbeatOccurrence = true
+    $unset.heartbeatWaiting = true
+    $unset.heartbeatDeferredUntil = true
+  }
   if (loopChanged) $unset.loopPacing = true
   if (Object.keys($unset).length > 0) {
     update.$unset = $unset

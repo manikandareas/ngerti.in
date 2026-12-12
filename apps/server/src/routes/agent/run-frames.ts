@@ -36,6 +36,12 @@ export function appendAgentRunFrame(run: AgentRun, frame: string) {
   // Even a repeat shows the producer is alive, which the stall sweeper reads.
   run.lastAccessAt = Date.now()
   run.lastFrameAt = run.lastAccessAt
+  if (run.proactive) {
+    // Even tool output, interruption and pause frames stay private.
+    if (frameType === AGENT_STREAM_DONE_EVENT) run.frames.push(frame)
+
+    return
+  }
   // The stored reply delivers heartbeat text after interpreting the quiet marker.
   if (
     run.heartbeatStreamId &&
@@ -51,6 +57,7 @@ export function appendAgentRunFrame(run: AgentRun, frame: string) {
         toolCallId?: string
         toolName?: string
       }
+
       if (frameType === 'tool-approval-request' || isHeartbeatPublicationTool(toolName)) {
         revealHeartbeat(run, toolCallId)
       } else if (toolCallId && frame.length <= 32768) {
@@ -104,7 +111,8 @@ export function isHeartbeatPublicationTool(name?: string): boolean {
 
 export function revealHeartbeat(run: AgentRun, toolCallId?: string) {
   const held = run.deferredHeartbeat
-  if (!held) return
+
+  if (!held || run.proactive) return
   run.deferredHeartbeat = undefined
   if (held.start) appendAgentRunFrame(run, held.start)
   const requiredTool = toolCallId && held.toolInputs.get(toolCallId)

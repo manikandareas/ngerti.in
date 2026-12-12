@@ -5,6 +5,12 @@ import {
   testFireTrigger,
   updateTrigger,
 } from '@/lib/agent/trigger-service'
+import {
+  confirmProactiveWatch,
+  deleteProactiveWatch,
+  listProactiveWatches,
+  markProactiveNotUrgent,
+} from '@/lib/agent/proactive-routine'
 import { getTriggerUsage } from '@/lib/agent/trigger-usage'
 import { CRON_TIME_ZONE, nextCronRuns } from '@/lib/cron'
 import { AppError } from '@/lib/errors'
@@ -140,6 +146,10 @@ export function registerTriggerItemRoutes(agentTriggersRoutes: Hono<{ Variables:
           }),
       ...(typeof body.cronExpression === 'string' ? { cronExpression: body.cronExpression } : {}),
       ...(typeof body.timeZone === 'string' ? { timeZone: body.timeZone } : {}),
+      ...(body.proactiveActiveHours === undefined
+        ? {}
+        : { proactiveActiveHours: body.proactiveActiveHours }),
+      ...(typeof body.proactiveMail === 'boolean' ? { proactiveMail: body.proactiveMail } : {}),
       ...(typeof body.minIntervalSeconds === 'number'
         ? { minIntervalSeconds: body.minIntervalSeconds }
         : {}),
@@ -158,6 +168,37 @@ export function registerTriggerItemRoutes(agentTriggersRoutes: Hono<{ Variables:
 
   // Queue one fire into the Trigger's bound Task, with an optional payload
   // override standing in for the webhook body.
+  // The owner marks a proactive check-in topic "not urgent".
+  agentTriggersRoutes.post('/:triggerId/proactive/not-urgent', async (c) => {
+    const { triggerId } = c.req.param()
+    const body = await jsonObjectBody(c)
+    const actor = withClient(c, await triggerActor(c, body.teamId ?? c.req.query('teamId')))
+
+    return c.json(await markProactiveNotUrgent(triggerId, actor, body.topicKey))
+  })
+
+  // What the proactive Routine's Bot watches; the owner confirms alert watches or removes them.
+  agentTriggersRoutes.get('/:triggerId/proactive/watches', async (c) => {
+    const { triggerId } = c.req.param()
+    const actor = withClient(c, await triggerActor(c, c.req.query('teamId')))
+
+    return c.json(await listProactiveWatches(triggerId, actor))
+  })
+
+  agentTriggersRoutes.post('/:triggerId/proactive/watches/:watchId/confirm', async (c) => {
+    const { triggerId, watchId } = c.req.param()
+    const actor = withClient(c, await triggerActor(c, c.req.query('teamId')))
+
+    return c.json(await confirmProactiveWatch(triggerId, actor, watchId))
+  })
+
+  agentTriggersRoutes.delete('/:triggerId/proactive/watches/:watchId', async (c) => {
+    const { triggerId, watchId } = c.req.param()
+    const actor = withClient(c, await triggerActor(c, c.req.query('teamId')))
+
+    return c.json(await deleteProactiveWatch(triggerId, actor, watchId))
+  })
+
   agentTriggersRoutes.post('/:triggerId/test-fire', async (c) => {
     const { triggerId } = c.req.param()
     const actor = await triggerActor(c, c.req.query('teamId'))
@@ -184,10 +225,16 @@ export function registerTriggerItemRoutes(agentTriggersRoutes: Hono<{ Variables:
       body = parsed as Record<string, unknown>
     }
 
+    if (
+      body.requestId !== undefined &&
+      (typeof body.requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.requestId))
+    )
+      throw new AppError(400, 'invalid_request', 'Invalid request identifier')
     const result = await testFireTrigger(
       triggerId,
       actor,
       body.payload && typeof body.payload === 'object' ? body.payload : undefined,
+      body.requestId,
     )
 
     return c.json({ ok: true, fired: result.name })

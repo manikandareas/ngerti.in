@@ -3,10 +3,13 @@ import { z } from 'zod'
 
 import { config } from '@/config'
 import { credentialSource, getConversationBySessionId } from '@/lib/agent/db'
+import { executeDraft } from '@/lib/agent/proactive-drafts'
+import { assertProactiveMaySend } from '@/lib/agent/proactive-send'
+import { boundTurnStream } from '@/lib/agent/verified-turn'
 import { verifyPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
 import { desktopCallbackResponse, workspaceOAuthResponse } from '@/lib/desktop-callback-page'
 import { AppError } from '@/lib/errors'
-import { getNgertiinUserById } from '@/lib/identity'
+import { getNgertiinUserById, getTeamMembership } from '@/lib/identity'
 import { isTokenRevoked } from '@/lib/internal-token/revocation'
 import { logError } from '@/lib/observability'
 import {
@@ -170,12 +173,22 @@ async function ownerClaims(authorization: string, provider: PersonalCredentialPr
       `${what} is only available in conversations you own`,
     )
   }
+  if (
+    !(await getTeamMembership(claims.own, claims.tid)) ||
+    (claims.sub !== claims.own && !(await getTeamMembership(claims.sub, claims.tid)))
+  )
+    throw new AppError(403, 'forbidden', 'Current workspace membership is required.')
   const conversation = await getConversationBySessionId(claims.sid)
   const ids =
     conversation && (await credentialSource(conversation)).credentialAccess?.personalCredentialIds
 
   // As for connectors, a conversation with no list keeps its reach.
-  if (conversation?.userId !== claims.own || (ids && !ids.includes(provider))) {
+  if (
+    conversation?.teamId !== claims.tid ||
+    conversation.archivedAt ||
+    conversation.userId !== claims.own ||
+    (ids && !ids.includes(provider))
+  ) {
     throw new AppError(
       403,
       'personal_credential_not_selected',
@@ -183,7 +196,10 @@ async function ownerClaims(authorization: string, provider: PersonalCredentialPr
     )
   }
 
-  return claims
+  return {
+    ...claims,
+    streamId: boundTurnStream(conversation.claudeCodePreviewContext, claims.turn),
+  }
 }
 
 const notConnected = (name: string) =>
@@ -277,18 +293,52 @@ composioRoutes.post('/execute', zv('json', executeSchema), async (c) => {
     )
   }
   const claims = await ownerClaims(c.req.header('Authorization') ?? '', provider)
+  await assertProactiveMaySend(
+    { teamId: claims.tid, sessionId: claims.sid, ownerId: claims.own },
+    claims.streamId,
+    tool,
+    claims.sub,
+    claims.turn?.key,
+  )
   const credential = await composioCredential(claims.own, provider, claims.tid)
 
   if (!credential?.composioAccountId) {
     throw notConnected(NAMES[provider])
   }
 
-  return c.json(
-    await executeComposioTool({
-      tool,
-      connectedAccountId: credential.composioAccountId,
+  const connectedAccountId = credential.composioAccountId
+  const execute = (slug: string, input: Record<string, unknown>) =>
+    executeComposioTool({
+      tool: slug,
+      connectedAccountId,
       composioUserId: composioUserId(claims.tid, claims.own),
-      arguments: args,
-    }),
-  )
+      arguments: input,
+    })
+
+  if (tool.toUpperCase() === 'GMAIL_CREATE_EMAIL_DRAFT')
+    return c.json(
+      (await executeDraft({
+        scope: { teamId: claims.tid, sessionId: claims.sid, ownerId: claims.own },
+        actorId: claims.sub,
+        streamId: claims.streamId,
+        turnKey: claims.turn?.key,
+        account: connectedAccountId,
+        args,
+        execute: async (slug, input) => {
+          const current = await ownerClaims(c.req.header('Authorization') ?? '', provider)
+          const active = await composioCredential(current.own, provider, current.tid)
+
+          if (
+            !current.streamId ||
+            current.streamId !== claims.streamId ||
+            active?.composioAccountId !== connectedAccountId
+          )
+            throw new AppError(403, 'draft_unavailable', 'The selected account has changed.')
+
+          return execute(slug, input)
+        },
+      })) as Record<string, unknown>,
+    )
+
+  return c.json(await execute(tool, args))
 })

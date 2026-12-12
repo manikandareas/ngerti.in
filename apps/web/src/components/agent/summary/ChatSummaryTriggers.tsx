@@ -1,12 +1,11 @@
 import { Clock, Loader2, Repeat } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 
-import { api } from '../../../api'
+import { useProactiveSettings } from '../../../api/proactive'
 import { t } from '../../../i18n'
-import { usesWorkspaceClient } from '../../../workspace-client'
-import { request, withQuery } from '../../../workspace-request'
-import { nextOccurrencesAfter } from '../../../views/triggers/calendar/occurrences'
 import { scheduleSummary } from '../../../views/triggers/cron'
+import { usesWorkspaceClient } from '../../../workspace-client'
+import { request } from '../../../workspace-request'
 import { Switch } from '../../ui/Switch'
 import { Button } from '../../ui/button'
 import { Tooltip } from '../../ui/tooltip'
@@ -15,9 +14,55 @@ import { toast } from '../../ui/toast'
 import { Empty } from '../../secondary-sidebar/rows'
 
 import { SummarySection } from './ChatSummaryRows'
+import { ProactiveWatches } from './ProactiveWatches'
+import { useRoutineList } from './useRoutineList'
 
-import type { AgentTrigger, UpdateAgentTriggerInput } from '../../../api/agent-trigger-types'
+import type { AgentTrigger } from '../../../api/agent-trigger-types'
 import type { FormEvent } from 'react'
+
+/** The latest urgent alerts the user has not yet marked "not urgent", newest first. */
+function urgentTopics(trigger: AgentTrigger) {
+  const marked = new Set(trigger.proactive?.notUrgent?.map((item) => item.key))
+  const seen = new Set<string>()
+  return (trigger.proactive?.topics ?? [])
+    .toReversed()
+    .filter((topic) => {
+      if (topic.priority !== 'urgent' || marked.has(topic.key) || seen.has(topic.key)) return false
+      seen.add(topic.key)
+      return true
+    })
+    .slice(0, 3)
+}
+
+function checkStatus(trigger: AgentTrigger) {
+  const proactive = trigger.proactive
+
+  if (!proactive || !trigger.canManage || !trigger.enabled) return null
+  switch (proactive.checkState) {
+    case 'queued':
+      return t('Check queued')
+    case 'checking':
+      return t('Checking…')
+    case 'device':
+      return t('Waiting for your computer to reconnect. The check will resume automatically.')
+    case 'setup':
+      return t('Finish setting up this Bot to start the check.')
+    case 'recovery':
+      return t('The check was interrupted. Retrying automatically.')
+    case undefined:
+      break
+  }
+  if (proactive.findings) {
+    const count = proactive.findings
+
+    if ((proactive.delivered ?? 0) < count)
+      return t('Awaiting delivery · {count}', { count: count - (proactive.delivered ?? 0) })
+
+    return count === 1 ? t('1 update delivered') : t('{count} updates delivered', { count })
+  }
+
+  return null
+}
 
 function nextRunLabel(trigger: AgentTrigger): string {
   if (trigger.loopProgress?.reason === 'condition_met') return t('Completed · File verified')
@@ -36,110 +81,27 @@ function nextRunLabel(trigger: AgentTrigger): string {
 export function ChatSummaryTriggers({
   teamId,
   sessionId,
+  currentChatId = sessionId,
+  onOpenSession,
   canCreateHeartbeat,
   groupRoutineBots,
   isPersonalLocalComputer,
 }: {
   teamId: string
   sessionId: string
+  currentChatId?: string
+  onOpenSession?: (id: string) => void
   canCreateHeartbeat?: boolean
   groupRoutineBots?: { sessionId: string; title: string }[]
   /** True when the target session is bound to a personal laptop (`This computer` / `Other computer`). */
   isPersonalLocalComputer?: boolean
 }) {
-  const [triggers, setTriggers] = useState<AgentTrigger[]>([])
-  const [loaded, setLoaded] = useState(false)
-  const [error, setError] = useState(false)
-  const [pending, setPending] = useState<Set<string>>(new Set())
+  const { data: owner } = useProactiveSettings(teamId)
+  const { triggers, loaded, error, pending, add, update, markNotUrgent, checkNow, canRetry } =
+    useRoutineList(teamId, sessionId)
   const [creating, setCreating] = useState<'heartbeat' | 'loop' | null>(null)
   const [selfPaced, setSelfPaced] = useState(false)
   const [saving, setSaving] = useState(false)
-  const mounted = useRef(true)
-  const revision = useRef(0)
-  const updating = useRef(new Set<string>())
-
-  useEffect(() => {
-    mounted.current = true
-    let active = true
-    let timer: ReturnType<typeof setTimeout>
-
-    async function refresh() {
-      let interval = 30_000
-      try {
-        const requestedRevision = revision.current
-        const rows = await api.agentListTriggers(teamId, sessionId)
-        if (
-          rows.some(
-            (row) => row.enabled && (row.triggerType === 'heartbeat' || row.triggerType === 'loop'),
-          )
-        )
-          interval = 5_000
-
-        if (active && requestedRevision === revision.current && updating.current.size === 0) {
-          setTriggers(rows)
-          setLoaded(true)
-          setError(false)
-        }
-      } catch {
-        if (active) setError(true)
-      } finally {
-        if (active) timer = setTimeout(() => void refresh(), interval)
-      }
-    }
-    void refresh()
-
-    return () => {
-      active = false
-      mounted.current = false
-      clearTimeout(timer)
-    }
-  }, [teamId, sessionId])
-
-
-  async function update(trigger: AgentTrigger, patch: UpdateAgentTriggerInput) {
-    if (updating.current.has(trigger.id)) return
-    revision.current++
-    updating.current.add(trigger.id)
-    setPending(new Set(updating.current))
-    try {
-      const updated = await api.agentUpdateTrigger(trigger.id, patch, teamId)
-
-      if (mounted.current) {
-        setTriggers((current) =>
-          current.map((row) =>
-            row.id === trigger.id
-              ? {
-                  ...row,
-                  enabled: updated.enabled,
-                  groupRoutineExecutor: updated.groupRoutineExecutor,
-                  loopProgress: updated.loopProgress,
-                  loopInProgress: updated.loopInProgress,
-                  executionAuthorizationError: updated.executionAuthorizationError,
-                  nextRunAt:
-                    row.triggerType === 'heartbeat' || row.triggerType === 'loop'
-                      ? (updated.nextRunAt ?? null)
-                      : updated.enabled && row.triggerType === 'cron'
-                        ? nextOccurrencesAfter(
-                            row.cronExpression ?? '',
-                            new Date(),
-                            1,
-                            row.timeZone,
-                          )[0]?.toISOString()
-                        : null,
-                }
-              : row,
-          ),
-        )
-        setError(false)
-      }
-    } catch {
-      if (mounted.current) setError(true)
-    } finally {
-      revision.current++
-      updating.current.delete(trigger.id)
-      if (mounted.current) setPending(new Set(updating.current))
-    }
-  }
 
   async function saveRoutine(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -147,7 +109,6 @@ export function ChatSummaryTriggers({
     const fields = new FormData(event.currentTarget)
 
     setSaving(true)
-    revision.current++
     try {
       const created = await request<AgentTrigger>('/agent/triggers', 'POST', {
         teamId,
@@ -180,27 +141,13 @@ export function ChatSummaryTriggers({
               },
             }),
       })
-      if (mounted.current) {
-        setTriggers((current) => [
-          { ...created, canManage: true },
-          ...current.filter((row) => row.id !== created.id),
-        ])
-        setCreating(null)
-        setError(false)
-      }
+
+      await add(created)
+      setCreating(null)
     } catch (err) {
       toast.apiError(t('Could not create the Routine'), err)
     } finally {
-      if (mounted.current) setSaving(false)
-    }
-  }
-
-  async function checkNow(trigger: AgentTrigger) {
-    try {
-      await request(withQuery(`/agent/triggers/${trigger.id}/test-fire`, { teamId }), 'POST', {})
-      toast.success(t('Routine check queued'))
-    } catch (err) {
-      toast.apiError(t('Could not queue the Routine check'), err)
+      setSaving(false)
     }
   }
 
@@ -251,7 +198,9 @@ export function ChatSummaryTriggers({
                 ? scheduleSummary(trigger)
                 : (trigger.scheduleDescription ?? scheduleSummary(trigger))}
             </p>
-            <p className="text-[11.5px] leading-4 text-tertiary">{nextRunLabel(trigger)}</p>
+            {!trigger.proactive?.checkState && (
+              <p className="text-[11.5px] leading-4 text-tertiary">{nextRunLabel(trigger)}</p>
+            )}
             {trigger.groupRoutineExecutor && groupRoutineBots && (
               <label className="my-1 grid gap-1 text-xs">
                 {t('Bot')}
@@ -277,6 +226,74 @@ export function ChatSummaryTriggers({
                 </select>
               </label>
             )}
+            {trigger.proactive && (
+              <div className="my-1 grid gap-1 text-xs">
+                <div role="status" className="empty:hidden">
+                  {checkStatus(trigger)}
+                </div>
+                {trigger.canManage && trigger.proactive.draftReview && (
+                  <p role="status">
+                    {t(
+                      'A draft could not be verified. Check Drafts in the connected Gmail account before creating another.',
+                    )}
+                  </p>
+                )}
+                {trigger.canManage &&
+                  owner?.chiefName &&
+                  currentChatId !== owner.dmChannelId &&
+                  (owner.dmChannelId &&
+                  onOpenSession &&
+                  Boolean(trigger.proactive.delivered) &&
+                  trigger.proactive.channelId === owner.dmChannelId &&
+                  !trigger.proactive.checkState ? (
+                    <button
+                      type="button"
+                      className="w-fit text-left text-main underline underline-offset-2"
+                      onClick={() => onOpenSession(owner.dmChannelId!)}
+                    >
+                      {t('Open chat with {name}', { name: owner.chiefName })}
+                    </button>
+                  ) : (
+                    <p className="mb-1 text-tertiary">
+                      {t('Updates arrive in your private chat with {name}.', {
+                        name: owner.chiefName,
+                      })}
+                    </p>
+                  ))}
+                <ProactiveWatches
+                  teamId={teamId}
+                  triggerId={trigger.id}
+                  canManage={trigger.canManage}
+                  enabled={trigger.enabled}
+                  mail={trigger.proactive.mail !== false}
+                  checkedAt={trigger.lastRunAt}
+                  saving={pending.has(trigger.id)}
+                  onMailChange={(proactiveMail) => void update(trigger, { proactiveMail })}
+                />
+                {urgentTopics(trigger).length > 0 && (
+                  <div className="mt-1 grid gap-1">
+                    {t('Recent urgent alerts')}
+                    {urgentTopics(trigger).map((topic) => (
+                      <div key={topic.key} className="flex items-center gap-2 text-tertiary">
+                        <span className="min-w-0 flex-1 break-words">
+                          {topic.summary ?? topic.key}
+                        </span>
+                        {trigger.canManage && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={pending.has(trigger.id)}
+                            onClick={() => void markNotUrgent(trigger, topic.key)}
+                          >
+                            {t('Not urgent')}
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             {trigger.loopSchedule && (
               <p className="text-xs text-tertiary">
                 {trigger.loopSchedule.maxRuns
@@ -290,20 +307,27 @@ export function ChatSummaryTriggers({
                   ` · ${t('Current interval {seconds}s', { seconds: trigger.loopDelaySeconds })}`}
               </p>
             )}
-            {trigger.heartbeatOutcome === 'quiet' && trigger.lastRunAt && (
-              <p className="text-xs text-tertiary">
-                {t('No change at {time}', { time: new Date(trigger.lastRunAt).toLocaleString() })}
-              </p>
-            )}
-            {trigger.heartbeatOutcome === 'failed' && (
+            {!trigger.proactive?.checkState &&
+              trigger.heartbeatOutcome === 'quiet' &&
+              trigger.lastRunAt && (
+                <p className="text-xs text-tertiary">
+                  {t('No change at {time}', { time: new Date(trigger.lastRunAt).toLocaleString() })}
+                </p>
+              )}
+            {!trigger.proactive?.checkState && trigger.heartbeatOutcome === 'failed' && (
               <p className="text-xs text-tertiary">{t('Last check failed')}</p>
             )}
             {usesWorkspaceClient &&
               (trigger.triggerType === 'heartbeat' || trigger.triggerType === 'loop') &&
               trigger.canManage &&
               trigger.enabled && (
-                <Button size="sm" variant="ghost" onClick={() => void checkNow(trigger)}>
-                  {t('Check now')}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={pending.has(trigger.id) || Boolean(trigger.proactive?.checkState)}
+                  onClick={() => void checkNow(trigger)}
+                >
+                  {canRetry(trigger.id) ? t('Retry check') : t('Check now')}
                 </Button>
               )}
           </div>

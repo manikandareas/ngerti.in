@@ -2,7 +2,11 @@ import { tool } from 'ai'
 import { z } from 'zod'
 
 import { getReadableConversation } from '@/lib/agent/db'
-import { markRoutineNoUpdate, observeRoutineLoop } from '@/lib/agent/routine-heartbeat'
+import {
+  markRoutineNoUpdate,
+  observeRoutineLoop,
+  reportProactive,
+} from '@/lib/agent/routine-heartbeat'
 import { labelField } from '@/lib/agent/tools-skilled/labeling'
 import {
   requestGoalEvidence,
@@ -33,6 +37,26 @@ export function goalTools(ctx: PreviewToolContext) {
       inputSchema: z.strictObject({ label: labelField }),
       execute: () => markRoutineNoUpdate(ctx),
     }),
+    proactive_report: tool({
+      description:
+        'Only in a proactive check or a continuation of a Goal you started. Submit a short, owner-safe finding with a stable topic. The receipt is private and always has deliver false. The server delivers eligible updates through the Chief of Staff. Never post directly. Finish a check with routine_no_update and HEARTBEAT_OK, or record Goal progress using report_goal.',
+      inputSchema: z.strictObject({
+        label: labelField,
+        priority: z.enum(['urgent', 'normal', 'digest']),
+        topic_key: z.string().trim().min(1).max(200),
+        source_index: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe(
+            'For a check with signals, use the source_index of exactly one signal. Use its topicKey. Submit other findings separately.',
+          ),
+        summary: z.string().trim().min(1).max(500),
+        change: z.enum(['worse', 'resolved', 'new_info']).optional(),
+      }),
+      execute: ({ label: _label, ...report }) => reportProactive(ctx, report),
+    }),
     observe_routine: tool({
       description:
         'Record one measured numeric reading from the current Loop check for self-paced scheduling. Verify the reading from its source before calling.',
@@ -47,10 +71,17 @@ export function goalTools(ctx: PreviewToolContext) {
         const conversation = await getReadableConversation(ctx.sessionId, ctx.userId, ctx.teamId)
         if (!conversation || conversation.teamId !== ctx.teamId)
           throw new AppError(404, 'not_found', 'Conversation not found')
-        const owner = group_id
+        if (
+          ctx.sharedChannel &&
+          (!ctx.activeChannelId || (group_id && group_id !== ctx.activeChannelId))
+        )
+          throw new AppError(404, 'not_found', 'Group Chat not found')
+        const group = ctx.sharedChannel ? ctx.activeChannelId : group_id
+        const owner = group
           ? conversation.userId === ctx.userId &&
-            (await goalGroupForBot(ctx.teamId, group_id, ctx.sessionId))
+            (await goalGroupForBot(ctx.teamId, group, ctx.sessionId))
           : conversation
+
         if (!owner) throw new AppError(404, 'not_found', 'Group Chat not found')
         const goals = await listWorkspaceGoals(
           {

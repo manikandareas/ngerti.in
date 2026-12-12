@@ -24,6 +24,9 @@ export async function listChannelAgents(channel: ChannelFields & { teamId?: stri
         | 'avatarBackground'
         | 'agentRuntime'
         | 'isChiefOfStaff'
+        | 'chiefPrivate'
+        | 'chiefRevision'
+        | 'archivedAt'
       >
     >({
       _id: 0,
@@ -34,6 +37,9 @@ export async function listChannelAgents(channel: ChannelFields & { teamId?: stri
       avatarBackground: 1,
       agentRuntime: 1,
       isChiefOfStaff: 1,
+      chiefPrivate: 1,
+      chiefRevision: 1,
+      archivedAt: 1,
     })
     .toArray()
   const byId = new Map(sessions.map((session) => [session.sessionId, session]))
@@ -51,7 +57,12 @@ export async function listChannelAgents(channel: ChannelFields & { teamId?: stri
             avatar: session.avatar ?? derivedAvatar(id),
             ...(session.avatarBackground ? { avatarBackground: session.avatarBackground } : {}),
             provider: runtimeProvider(session.agentRuntime),
-            ...(session.isChiefOfStaff ? { isChiefOfStaff: true } : {}),
+            ...(session.isChiefOfStaff &&
+            session.chiefPrivate &&
+            session.chiefRevision &&
+            !session.archivedAt
+              ? { isChiefOfStaff: true }
+              : {}),
           },
         ]
       : []

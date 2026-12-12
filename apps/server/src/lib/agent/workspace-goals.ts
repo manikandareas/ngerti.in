@@ -4,11 +4,15 @@ import { agentMessages, getConversationBySessionId, getReadableConversation } fr
 import { canReplyIn } from '@/lib/agent/devices/conversation-computer'
 import { activeRunForSession, agentRuns } from '@/lib/agent/run-admission'
 import { requestAgentRunCancellation } from '@/lib/agent/run-store'
-import { db } from '@/lib/db'
+import { db, withTransaction } from '@/lib/db'
+import { recordResponsibility } from './proactive-reports'
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 import { logError } from '@/lib/observability'
 
+import { BOT_GOAL_CAP } from './proactive'
+import { recordProactiveSignal } from './proactive-signals'
+import { isProactiveTurn } from './proactive-turn'
 import { contributedEvidence, settleGoalContributions } from './workspace-goal-contributions'
 import { checkpointEvidenceIds, currentGoalEvidence, retainGoalEvidence } from './workspace-goal-checkpoints'
 import { goalVerificationInput, verifyWorkspaceGoalEvidence } from './workspace-goal-evidence'
@@ -71,9 +75,11 @@ export type WorkspaceGoal = GoalScope & {
   progress: string
   state: 'active' | 'paused' | 'stopped' | 'completed'
   workState?: 'ready' | 'waiting' | 'blocked' | 'completion_pending'
+  /** Set when the Bot's proactive check started the Goal instead of a person. */
+  startedBy?: 'bot'
   report?: GoalReport
   wake?: { at: Date; instruction: string }
-  inFlight?: { streamId: string; startedAt: Date }
+  inFlight?: { streamId: string; startedAt: Date; reportRecorded?: boolean }
   evidenceIds?: string[]
   evidenceCheckpoints?: GoalEvidenceCheckpoint[]
   evidenceRequests?: GoalEvidenceRequest[]
@@ -134,6 +140,7 @@ function goalView(goal: WorkspaceGoal) {
     revision: goal.revision,
     updatedAt: goal.updatedAt.toISOString(),
     ...(goal.coordinator ? { coordinatorId: goal.coordinator.sessionId } : {}),
+    ...(goal.startedBy ? { startedBy: goal.startedBy } : {}),
   }
 }
 
@@ -189,27 +196,34 @@ export async function liveGoalTurn(ctx: PreviewToolContext) {
   )
   if (
     !run ||
+    run.streamId !== ctx.streamId ||
     run.streamId !== context.activeTurnStreamId ||
     run.actorUserId !== ctx.userId ||
     !run.startedAt ||
-    !source ||
-    source.turnKind === 'plan-approval'
+    (!source && context.activeTurnKind !== 'proactive') ||
+    source?.turnKind === 'plan-approval'
   ) {
     throw new AppError(403, 'goal_requires_user_turn', 'Goals require a verified active turn')
   }
 
-  const human = context.activeTurnOrigin === 'user' &&
+  const human =
+    context.activeTurnOrigin === 'user' &&
+    !!source &&
     (!source.metadata || source.metadata.sender?.type === 'user')
-  const directSource = !human && ctx.userId === scope.ownerId
-    ? await directGoalSource(scope.teamId, scope.sessionId, scope.ownerId, source.metadata)
-    : null
+  const directSource =
+    !human && source && ctx.userId === scope.ownerId
+      ? await directGoalSource(scope.teamId, scope.sessionId, scope.ownerId, source.metadata)
+      : null
   return {
     scope,
     sourceMessageId: directSource ?? sourceMessageId,
-    streamId: run.streamId,
+    streamId:
+      context.activeTurnKind === 'proactive'
+        ? (context.proactiveSourceStreamId ?? run.streamId)
+        : run.streamId,
     startedAt: new Date(run.startedAt),
     human: human || directSource !== null,
-    notice: source.metadata,
+    notice: source?.metadata,
   }
 }
 
@@ -229,7 +243,14 @@ export async function captureWorkspaceGoal(
     !human && ctx.userId === bot.ownerId
       ? await groupGoalSource(bot.teamId, bot.sessionId, notice)
       : null
-  if (!human && !groupSource)
+  // The Bot's own proactive check may start a new Goal, never change an existing one.
+  const botStarted =
+    !human &&
+    !groupSource &&
+    input.expected_revision === 0 &&
+    !input.goal_id &&
+    (await isProactiveTurn(bot, streamId))
+  if (!human && !groupSource && !botStarted)
     throw new AppError(
       403,
       'goal_requires_user_turn',
@@ -281,6 +302,7 @@ export async function captureWorkspaceGoal(
       ...scope,
       ...fields,
       ...(coordinator ? { coordinator } : {}),
+      ...(botStarted ? { startedBy: 'bot' as const } : {}),
       state: 'active',
       generation: 1,
       revision: 1,
@@ -290,7 +312,37 @@ export async function captureWorkspaceGoal(
       createdAt: now,
     }
     try {
-      await workspaceGoals().insertOne(goal)
+      if (botStarted) {
+        await withTransaction(async (session) => {
+          const { agentConversations } = await import('./db/shared')
+          const bot = await agentConversations().updateOne(
+            {
+              sessionId: scope.sessionId,
+              teamId: scope.teamId,
+              userId: scope.ownerId,
+              archivedAt: { $exists: false },
+              avatar: { $exists: true },
+            },
+            { $inc: { responsibilityRevision: 1 } },
+            { session },
+          )
+
+          if (!bot.matchedCount) throw changedGoal()
+          const active = await workspaceGoals().countDocuments(
+            { ...scope, state: 'active', startedBy: 'bot' },
+            { session },
+          )
+
+          if (active >= BOT_GOAL_CAP)
+            throw new AppError(
+              429,
+              'proactive_goal_limit',
+              `This Bot already runs ${String(BOT_GOAL_CAP)} Goals it started. Finish or stop one first.`,
+            )
+          await workspaceGoals().insertOne(goal, { session })
+          await recordResponsibility(scope, streamId, 'goal', goal._id, goal.title, session)
+        })
+      } else await workspaceGoals().insertOne(goal)
     } catch (error) {
       if ((error as { code?: unknown }).code !== 11000) throw error
       throw changedGoal()
@@ -519,7 +571,8 @@ export async function settleWorkspaceGoals(scope: GoalScope, streamId: string, c
         : report.disposition === 'completed' && !evidence
           ? verdict?.remaining.join(' ') || 'The published evidence could not be verified.'
           : report.progress
-    await workspaceGoals().updateOne(
+    const blocked = !evidence && !wake && !waiting
+    const settled = await workspaceGoals().updateOne(
       {
         _id: goal._id,
         revision: goal.revision,
@@ -547,6 +600,19 @@ export async function settleWorkspaceGoals(scope: GoalScope, streamId: string, c
         $inc: { revision: 1 },
       },
     )
+
+    if (settled.modifiedCount && blocked && goal.workState !== 'blocked')
+      void recordProactiveSignal({
+        teamId: goal.teamId,
+        ownerId: goal.ownerId,
+        sessionId: goalExecutionScope(goal).sessionId,
+        kind: 'goal_blocked',
+        severity: 'info',
+        topicKey: `goal:${goal._id}`,
+        summary: `Goal "${goal.title}" is blocked: ${progress}`,
+        ref: { type: 'goal', id: goal._id },
+        dedupeKey: `goal_blocked:${goal._id}:${String(goal.revision + 1)}`,
+      })
   }
 }
 

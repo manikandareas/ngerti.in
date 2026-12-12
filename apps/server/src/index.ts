@@ -13,6 +13,7 @@ import { startBotImportCleanup } from '@/lib/agent/bot-import/cleanup'
 import { wakeOnRuntime } from '@/lib/agent/channel-missed-posts'
 import { startDockerBoxSweep } from '@/lib/agent/devices/box-docker-sweep'
 import { startFreeBoxSweep } from '@/lib/agent/devices/box-free-sweep'
+import { startProactiveMailSweeps } from '@/lib/proactive-calendar'
 import { conversationAutoArchive } from '@/lib/agent/conversation-auto-archive'
 import { assertRegistryInvariants } from '@/lib/agent/memory-slots'
 import {
@@ -23,6 +24,7 @@ import { cancelOpenAgentPlans } from '@/lib/agent/plans'
 import { drainHttpAndAgentProducers } from '@/lib/agent/producer-drain'
 import { startQueuedTurn } from '@/lib/agent/queued-turn'
 import { flushGuardWrites } from '@/lib/agent/run-store'
+import { startProactiveDeliveries } from '@/lib/agent/proactive-delivery'
 import { startRoutineHeartbeats } from '@/lib/agent/routine-heartbeat-scheduler'
 import { retireSubscriptionConnections } from '@/lib/agent/providers'
 import { startLegacyUserSandboxRetirement } from '@/lib/agent/sandboxes'
@@ -118,6 +120,7 @@ installRuntimeWake(wakeOnRuntime)
 const stopWorkspaceGoals = startWorkspaceGoals()
 const stopWorkspaceBoard = startWorkspaceBoard()
 const stopRoutineHeartbeats = startRoutineHeartbeats()
+const stopProactiveDeliveries = startProactiveDeliveries()
 if (await initTriggerScheduler()) {
   logEvent('info', 'backend.trigger_scheduler.ready')
 }
@@ -141,6 +144,7 @@ startAgentRunStallSweeper()
 startBotImportCleanup()
 startFreeBoxSweep()
 startDockerBoxSweep()
+startProactiveMailSweeps()
 const stopUserSandboxRetirement = startLegacyUserSandboxRetirement()
 const stopOrgRuntimeBinding = startOrgRuntimeBinding()
 const stopRuntimeHandoffAdoption = startRuntimeHandoffAdoption()
@@ -220,6 +224,7 @@ async function shutdown(sig: string) {
   stopWorkspaceGoals()
   stopWorkspaceBoard()
   stopRoutineHeartbeats()
+  await stopProactiveDeliveries()
   stopUserSandboxRetirement()
   stopOrgRuntimeBinding()
   shutdownRuntimeMetricsSampler()

@@ -572,7 +572,32 @@ test('the workspace forwards Routine controls to the authenticated trigger API',
     (await app.request(`/_workspace${trigger}/test-fire${scope}`, { method: 'POST', headers }))
       .status,
   ).toBe(200)
-  expect(handles).toEqual(['/agent/triggers', trigger, trigger, trigger, `${trigger}/test-fire`])
+  const watches = `${trigger}/proactive/watches`
+  const watch = `${watches}/0123456789abcdef01234567`
+  const actions = [
+    ['GET', watches],
+    ['POST', `${watch}/confirm`],
+    ['DELETE', watch],
+    ['POST', `${trigger}/proactive/not-urgent`],
+  ] as const
+
+  for (const [method, path] of actions)
+    expect((await app.request(`/_workspace${path}${scope}`, { method, headers })).status).toBe(200)
+  for (const [method, path] of [
+    ['POST', watches],
+    ['DELETE', watches],
+    ['GET', watch],
+    ['POST', `${watches}/unknown/confirm`],
+  ] as const)
+    expect((await app.request(`/_workspace${path}${scope}`, { method, headers })).status).toBe(404)
+  expect(handles).toEqual([
+    '/agent/triggers',
+    trigger,
+    trigger,
+    trigger,
+    `${trigger}/test-fire`,
+    ...actions.map(([, path]) => path),
+  ])
 })
 
 test('conversation changes stream through the authenticated workspace transport', async () => {
@@ -783,4 +808,32 @@ test('AI Providers requests reach the backend through the workspace client', asy
     expect(`${method} ${path} ${response.status}`).toBe(`${method} ${path} 200`)
   }
   expect(forwarded).toEqual(calls.map(([method, path]) => `${method} ${path}`))
+})
+
+test('the signed-in workspace forwards only the supported private briefing operations', async () => {
+  const app = new Hono().route(
+    '/_workspace',
+    workspaceClient(async (request) => {
+      expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
+
+      return Response.json({ ok: true })
+    }),
+  )
+  const message = '/messages/private-chat/briefing-00000000-0000-4000-8000-000000000001'
+  const send = (method: string, action: string) =>
+    app.request('/_workspace/agent/proactive' + action, {
+      method,
+      headers: { cookie: 'ngertiin_session=fixture-session', 'x-ngertiin-client': 'workspace' },
+    })
+
+  for (const [method, path] of [
+    ['GET', ''],
+    ['PATCH', ''],
+    ['POST', '/introduction'],
+    ['GET', message],
+    ['POST', message],
+  ] as const)
+    expect((await send(method, path)).status).toBe(200)
+  expect((await send('POST', '/publish')).status).toBe(404)
+  expect((await send('DELETE', message)).status).toBe(404)
 })

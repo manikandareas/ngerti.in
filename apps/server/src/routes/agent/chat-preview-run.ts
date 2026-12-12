@@ -38,6 +38,12 @@ export type PreviewChatTurnArgs = {
   /** The backend admitted a durable Goal continuation for this session. */
   goalContinuation?: boolean
   groupRoutineChannelId?: string
+  channelInput?: {
+    count: number
+    ownerPostIds: string[]
+    firstPostIndex?: number
+    answers?: import('@/lib/agent/proactive-replies').BriefingRequest[]
+  }
   /** The open question this turn's message answers. */
   decisionReplyTo?: string
   messages: UIMessage[]
@@ -170,7 +176,7 @@ export function createPreviewRunState(args: {
     },
     onResume: (decision) => {
       if (!current.done) {
-        if (!decision.streamId) return false
+        if (!decision.streamId || decision.streamId === current.streamId) return false
         current.lastFinishReason = 'stop'
         unbind()
         close()
@@ -180,7 +186,15 @@ export function createPreviewRunState(args: {
         args.sessionId,
         decision.streamId ?? randomUUID(),
         current.trace,
+        {
+          proactive: current.proactive,
+          channelWoken: current.channelWoken,
+          channelIds: current.channelIds,
+        },
       )
+
+      if (current.proactive)
+        next.proactiveSourceStreamId = current.proactiveSourceStreamId ?? current.streamId
       next.heartbeatStreamId = current.heartbeatStreamId
 
       registerAgentRun(next)

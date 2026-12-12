@@ -24,7 +24,7 @@ export async function addConversationParticipants(
   if (ids.length === 0) return null
 
   return await agentConversations().findOneAndUpdate(
-    { sessionId },
+    { sessionId, chiefPrivate: { $ne: true } },
     { $addToSet: { participantIds: { $each: ids } } },
     { returnDocument: 'after' },
   )
@@ -55,7 +55,7 @@ export async function inviteConversationParticipants(
     const entry = { messageId: `invite:${randomUUID()}`, at, by: actor }
 
     await agentConversations().updateOne(
-      { sessionId, userId: { $ne: id }, participantIds: { $ne: id } },
+      { sessionId, chiefPrivate: { $ne: true }, userId: { $ne: id }, participantIds: { $ne: id } },
       {
         $push: {
           participantIds: id,
@@ -71,7 +71,7 @@ export async function inviteConversationParticipants(
     )
   }
 
-  return await agentConversations().findOne({ sessionId })
+  return await agentConversations().findOne({ sessionId, chiefPrivate: { $ne: true } })
 }
 
 export async function setGeneralAccess(
@@ -79,7 +79,7 @@ export async function setGeneralAccess(
   generalAccess: GeneralAccess,
 ): Promise<AgentConversation | null> {
   return await agentConversations().findOneAndUpdate(
-    { sessionId },
+    { sessionId, chiefPrivate: { $ne: true } },
     { $set: { generalAccess } },
     { returnDocument: 'after' },
   )
@@ -106,7 +106,7 @@ export async function removeConversationParticipant(
     },
   )
 
-  return await agentConversations().findOne({ sessionId })
+  return await agentConversations().findOne({ sessionId, chiefPrivate: { $ne: true } })
 }
 
 /**
@@ -123,7 +123,12 @@ export async function handOverChannel(
   if (!next) return null
   await withTransaction(async (session) => {
     const moved = await agentConversations().updateOne(
-      { sessionId: channel.sessionId, userId: owner, participantIds: next },
+      {
+        sessionId: channel.sessionId,
+        chiefPrivate: { $ne: true },
+        userId: owner,
+        participantIds: next,
+      },
       {
         $set: { userId: next },
         $pull: { participantIds: { $in: [owner, next] } },
@@ -140,7 +145,7 @@ export async function handOverChannel(
 
     if (moved.matchedCount === 0) return
     await agentMessages().updateMany(
-      { sessionId: channel.sessionId, userId: owner },
+      { sessionId: channel.sessionId, chiefPrivate: { $ne: true }, userId: owner },
       { $set: { userId: next } },
       { session },
     )

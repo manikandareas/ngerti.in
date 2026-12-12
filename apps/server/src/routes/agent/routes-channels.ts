@@ -277,6 +277,17 @@ channelRoutes.post('/conversations/:sessionId/channel-messages', async (c) => {
   const channel = channelOrNotFound(
     await assertConversationSendable(c.req.param('sessionId'), userId, teamId),
   )
+
+  if (channel.chiefDestination && channel.agentSessionIds?.[0]) {
+    const bot = await getConversationBySessionId(channel.agentSessionIds[0])
+
+    if (bot?.botOnboarding === 'pending' && !bot.runtimeId)
+      throw new AppError(
+        409,
+        'runtime_required',
+        'Choose a runtime to chat. Private updates can already arrive here.',
+      )
+  }
   // A file may go without words, as in any chat.
   const upload =
     typeof body.upload === 'string' && body.upload
@@ -287,6 +298,9 @@ channelRoutes.post('/conversations/:sessionId/channel-messages', async (c) => {
       ? ''
       : requireText(body.text, 'text', MAX_MESSAGE_LENGTH)
   // A client id makes a resend the same message; the transcript skips ids it has.
+
+  if (typeof body.id === 'string' && body.id.startsWith('briefing-'))
+    throw new AppError(400, 'invalid_request', 'This message ID is reserved.')
   const id = typeof body.id === 'string' && body.id.length <= 100 ? body.id : randomUUID()
   const [metadata, mentions] = await Promise.all([
     createMessageMetadata(

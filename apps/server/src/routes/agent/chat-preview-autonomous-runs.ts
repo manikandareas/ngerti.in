@@ -2,6 +2,7 @@
 // a turn adopted from a replica that shut down) and their durable transcript.
 import { randomUUID } from 'node:crypto'
 
+import { agentConversations } from '@/lib/agent/db/shared'
 import { wakeAfterTurn } from '@/lib/agent/channel-chat'
 import { trackAgentProducer } from '@/lib/agent/producer-drain'
 import { beginObservedProjectRun } from '@/lib/agent/projects/runtime-project-runs'
@@ -103,5 +104,20 @@ export const autonomous = createClaudeCodeAutonomousUpdateHandler({
 
 registerBackgroundToolPersistence()
 
-setClaudeCodeAutonomousUpdateHandler(autonomous.update)
+// An observer can reattach after the producer has gone away. The last origin
+// survives cleanup of the active turn key, so late output stays private too.
+setClaudeCodeAutonomousUpdateHandler(async (event) => {
+  const conversation = await agentConversations().findOne(
+    {
+      teamId: event.teamId,
+      userId: event.conversationOwnerUserId,
+      sessionId: event.conversationId,
+    },
+    { projection: { 'claudeCodePreviewContext.activeTurnKind': 1 } },
+  )
+
+  if (!conversation || conversation.claudeCodePreviewContext?.activeTurnKind === 'proactive') return
+
+  return autonomous.update(event)
+})
 setClaudeCodeAutonomousPermissionHandler(autonomous.permission)

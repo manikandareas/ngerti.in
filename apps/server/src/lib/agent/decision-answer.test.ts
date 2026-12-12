@@ -161,6 +161,7 @@ test("a question asked in a channel gets the answerer's replies there, one per q
   // One wake, the asking agent's: the posts themselves wake no one.
   expect(turns).toHaveLength(1)
   expect(turns[0]!.text).toContain('reply there with channel_post')
+  expect(turns[0]!.sender).toBe('ngertiin:decision:channel')
 })
 
 test('an answer given on its card in the chat is a reply that names no Inbox', async () => {

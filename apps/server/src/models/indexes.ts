@@ -29,6 +29,10 @@ import { setupTokenUsageIndexes } from '@/lib/agent/token-usage'
 import { setupTriggerIndexes } from '@/lib/agent/trigger-db'
 import { setupTriggerHistoryIndexes } from '@/lib/agent/trigger-history'
 import { setupWorkspaceGoalIndexes } from '@/lib/agent/workspace-goals'
+import { setupProactiveDeliveryIndexes } from '@/lib/agent/proactive-store'
+import { setupProactiveSignalIndexes } from '@/lib/agent/proactive-signals'
+import { setupProactiveWatchIndexes } from '@/lib/agent/proactive-watches'
+import { setupComposioDeliveryIndexes } from '@/lib/proactive-mail'
 import { setupWorkspaceBoardIndexes } from '@/lib/agent/workspace-board-store'
 import { setupRuntimeImageAuditIndexes } from '@/lib/claude-code-preview/runtime-image-audit'
 import { setupRuntimeLoginIndexes } from '@/lib/claude-code-preview/runtime-login-store'
@@ -110,6 +114,10 @@ export async function setupIndexes(): Promise<void> {
     ['trigger-history', setupTriggerHistoryIndexes],
     ['plans', setupPlanIndexes],
     ['workspace-goals', setupWorkspaceGoalIndexes],
+    ['proactive-delivery', setupProactiveDeliveryIndexes],
+    ['proactive-signals', setupProactiveSignalIndexes],
+    ['proactive-watches', setupProactiveWatchIndexes],
+    ['composio-deliveries', setupComposioDeliveryIndexes],
     ['workspace-board', setupWorkspaceBoardIndexes],
     ['skill-metadata', setupSkillMetadataIndexes],
     ['auto-mode', setupAutoModeIndexes],

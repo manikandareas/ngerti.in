@@ -53,7 +53,24 @@ export async function steerRunningTurn(
     ])
   const active = await getActiveAgentRunForSession(agent.userId, agent.sessionId)
 
-  if (!active || (active.actorUserId && active.actorUserId !== agent.userId)) return false
+  if (
+    !active ||
+    active.deferredHeartbeat ||
+    (active.actorUserId && active.actorUserId !== agent.userId)
+  )
+    return false
+  // An owner post can authorize an assignment. Give it its own durable input binding.
+  if (agent.chiefPrivate) return false
+  if (agent.avatar) {
+    const { runChannels } = await import('./run-admission')
+    const channels = await runChannels({
+      userId: agent.userId,
+      sessionId: agent.sessionId,
+      streamId: active.streamId,
+    })
+
+    if (channels.length !== 1 || channels[0] !== channelId) return false
+  }
   const notice = { source: 'agent.resource', metadata, renderedText: channelNotice(channelId) }
   const { messages, markRead } = await withChannelPosts(agent.sessionId, agent.userId, [notice])
 
@@ -145,6 +162,8 @@ export async function withChannelPosts<
   M extends { source?: string; metadata?: MessageMetadata; renderedText: string },
 >(agentSessionId: string, ownerId: string, messages: M[]) {
   const kept: M[] = []
+  const ownerPostIds = new Set<string>()
+  let firstPostIndex: number | undefined
   // Each channel's place before the notice, and the place it was shown up to.
   const read: [string, number | undefined, number][] = []
 
@@ -164,6 +183,8 @@ export async function withChannelPosts<
     const page = await readChannelMessages(channel, agentSessionId, ownerId, true)
 
     if (page.messages.length === 0) continue
+    firstPostIndex ??= page.messages[0]?.index
+    for (const post of page.messages) if (post.ownerPostId) ownerPostIds.add(post.ownerPostId)
     if (page.upTo !== undefined)
       read.push([channelId, channel.agentReadIndex?.[agentSessionId], page.upTo])
     const channelPost = message.metadata && (await newestPost(channel, page))
@@ -179,6 +200,8 @@ export async function withChannelPosts<
 
   return {
     messages: kept,
+    ownerPostIds: [...ownerPostIds],
+    firstPostIndex,
     /** Marks the posts read; what it returns takes that back. */
     markRead: async () => {
       for (const [channelId, , upTo] of read) await markChannelRead(channelId, agentSessionId, upTo)
@@ -197,7 +220,7 @@ function channelPage(page: Awaited<ReturnType<typeof readChannelMessages>>): str
   return JSON.stringify(
     {
       ...page,
-      messages: page.messages.map(({ uploads, ...message }) =>
+      messages: page.messages.map(({ uploads, ownerPostId: _ownerPostId, ...message }) =>
         uploads ? { ...message, files: uploads.length } : message,
       ),
       note:

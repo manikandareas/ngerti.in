@@ -35,6 +35,7 @@ import { personalCredentialRoutes } from '@/routes/personal-credentials'
 import { pushRoutes } from '@/routes/push-devices'
 import { teamsRoutes } from '@/routes/teams'
 import { webhooksRoutes } from '@/routes/webhooks'
+import { composioWebhookRoutes } from '@/routes/composio-webhook'
 import { internalWellKnownRoutes, wellKnownRoutes } from '@/routes/well-known'
 import { workspaceClient } from '@/routes/workspace-client'
 import { workspaceStreams } from '@/routes/workspace-streams'
@@ -105,6 +106,8 @@ app.route('/agent', botImportRoutes)
 app.route('/agent', agent)
 
 app.route('/agent-journal', agentJournal)
+// Before /webhooks/:triggerId, which would otherwise take it.
+app.route('/webhooks/composio', composioWebhookRoutes)
 app.route('/webhooks', webhooksRoutes)
 app.route('/agent-sessions', agentSessions)
 // MCP (Model Context Protocol) server — lets external MCP clients (Claude Code,

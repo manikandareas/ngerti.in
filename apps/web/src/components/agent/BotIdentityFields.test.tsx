@@ -46,7 +46,7 @@ test('Escape from the focused name reaches the modal while other shortcuts stay 
           onAvatarChange: ignore,
           background: 'none',
           onBackgroundChange: ignore,
-          onChiefChange: ignore,
+          chief: true,
           onClose: ignore,
           busy: false,
           submitLabel: 'Save',
@@ -56,6 +56,8 @@ test('Escape from the focused name reaches the modal while other shortcuts stay 
     const input = container.querySelector('input')
 
     assert.ok(input)
+    assert.equal(container.querySelector('[role="switch"]'), null)
+    assert.doesNotMatch(container.textContent, /Chief of Staff|Help me coordinate work/)
 
     input.focus()
     for (const key of ['a', 'Enter', 'Escape']) {
@@ -86,7 +88,6 @@ test('setup retry locks the existing identity while leaving the retry action ava
         onAvatarChange: ignore,
         background: 'none',
         onBackgroundChange: ignore,
-        onChiefChange: ignore,
         onClose: ignore,
         busy: false,
         identityLocked: true,

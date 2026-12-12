@@ -416,7 +416,9 @@ describe('OpenAB permission bridge', () => {
         request,
         emit: () => undefined,
         handleTool: () => undefined,
-        onDecision: (decision) => order.push(`adopt:${String(decision.streamId)}`),
+        onDecision: (decision) => {
+          order.push(`adopt:${String(decision.streamId)}`)
+        },
       },
       {
         getSessionBypass: async () => false,

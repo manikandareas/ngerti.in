@@ -84,9 +84,7 @@
   transition: height 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 [data-mode-pages]:has([data-archive-expanded='true']) .sidebar-page-list {
-  /* Reveal the actual sidebar surface, including macOS vibrancy, rather than
-     painting an opaque approximation over the list. The overlay sits above the
-     footer row, so its whole height covers the scrolling list. */
+  /* Fade the list into the sidebar surface across the full archive overlay. */
   mask-image: linear-gradient(
     to top,
     transparent 0,

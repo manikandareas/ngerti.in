@@ -51,6 +51,8 @@ export type TriggerRunParams = {
   guardedTurn?: {
     kind: 'goal' | 'board' | 'heartbeat'
     streamId: string
+    /** A proactive check or Bot-started Goal turn: always private, even after reporting. */
+    proactive?: boolean
     groupRoutineChannelId?: string
     beforePrompt: () => Promise<void>
   }
@@ -92,6 +94,7 @@ export type TriggerRunParams = {
   channelIds?: string[]
   /** Only channel posts started this turn: its end is not pushed to the owner. */
   channelWoken?: boolean
+  channelInput?: NonNullable<import('./chat-preview-run').PreviewChatTurnArgs['channelInput']>
 }
 
 /**
@@ -180,6 +183,7 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
     channelIds: params.channelIds,
     channelWoken: params.channelWoken,
     heartbeat,
+    proactive: params.guardedTurn?.proactive,
   })
 
   // Every caller of this function is headless — nobody on the other end can
@@ -217,37 +221,38 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
     }
     if (fullAccessDefault) await initializeSessionBypass(sessionId, userId, true)
     appendAgentRunPhase(run, 'saving-turn')
-    const isNewConversationPromise = heartbeat
-      ? Promise.resolve(false)
-      : persistAcceptedConversationTurn({
-          sessionId,
-          userId: conversationOwnerUserId,
-          teamId,
-          messages,
-          firstMessage,
-          locale,
-          credentialAccess:
-            conversationOwnerUserId === userId ? params.credentialAccess : undefined,
-          source,
-          trigger: params.trigger,
-          client: params.client,
-          agentRuntime: chatRuntime.runtime,
-          runtimeId: chatRuntime.runtimeId,
-          runtimeLabel: chatRuntime.runtimeLabel,
-          ...(params.parentSessionId ? { parentSessionId: params.parentSessionId } : {}),
-        })
-          .then((acceptedTurn) => acceptedTurn?.isNew ?? isPotentialNewConversation)
-          .catch((err: unknown) => {
-            logError('agent.trigger.accepted_turn_persist.error', err, {
-              request_id: requestId,
-              user_id: userId,
-              session_id: sessionId,
-              team_id: teamId,
-              stream_id: streamId,
-              source,
-            })
-            throw err
+    const isNewConversationPromise =
+      heartbeat || params.guardedTurn?.proactive
+        ? Promise.resolve(false)
+        : persistAcceptedConversationTurn({
+            sessionId,
+            userId: conversationOwnerUserId,
+            teamId,
+            messages,
+            firstMessage,
+            locale,
+            credentialAccess:
+              conversationOwnerUserId === userId ? params.credentialAccess : undefined,
+            source,
+            trigger: params.trigger,
+            client: params.client,
+            agentRuntime: chatRuntime.runtime,
+            runtimeId: chatRuntime.runtimeId,
+            runtimeLabel: chatRuntime.runtimeLabel,
+            ...(params.parentSessionId ? { parentSessionId: params.parentSessionId } : {}),
           })
+            .then((acceptedTurn) => acceptedTurn?.isNew ?? isPotentialNewConversation)
+            .catch((err: unknown) => {
+              logError('agent.trigger.accepted_turn_persist.error', err, {
+                request_id: requestId,
+                user_id: userId,
+                session_id: sessionId,
+                team_id: teamId,
+                stream_id: streamId,
+                source,
+              })
+              throw err
+            })
 
     if (!teamId) throw new Error('An agent conversation is missing its Team scope.')
     const [, , slackThread] = await Promise.all([
@@ -289,6 +294,7 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
       humanTurn: HUMAN_SENDER_SOURCES.has(source),
       goalContinuation: params.guardedTurn?.kind === 'goal',
       groupRoutineChannelId: params.guardedTurn?.groupRoutineChannelId,
+      channelInput: params.channelInput,
       messages,
       firstMessage,
       locale,

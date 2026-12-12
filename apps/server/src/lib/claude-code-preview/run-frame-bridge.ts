@@ -11,8 +11,6 @@ import type { AgentRun } from '@/routes/agent/types'
 export type RunHost = {
   findLocalRun(userId: string, sessionId: string): AgentRun | null
   appendFrame(run: AgentRun, sseFrame: string): void
-  /** The session's active run on any replica. */
-  findActiveStreamId?(userId: string, sessionId: string): Promise<string | null>
 }
 
 export type PreviewFrameConsumer = (frame: Record<string, unknown>) => boolean
@@ -21,10 +19,9 @@ export type PreviewFrameConsumer = (frame: Record<string, unknown>) => boolean
 // entered from the routes side; loading them lazily keeps this lib-side entry
 // point out of it.
 async function defaultRunHost(): Promise<RunHost> {
-  const [frames, registry, runStore] = await Promise.all([
+  const [frames, registry] = await Promise.all([
     import('@/routes/agent/run-frames'),
     import('@/routes/agent/run-registry'),
-    import('@/lib/agent/run-store'),
   ])
 
   return {
@@ -39,47 +36,42 @@ async function defaultRunHost(): Promise<RunHost> {
       return latest
     },
     appendFrame: frames.appendAgentRunFrame,
-    async findActiveStreamId(userId, sessionId) {
-      return (await runStore.getActiveAgentRunForSession(userId, sessionId))?.streamId ?? null
-    },
   }
 }
 
-export function previewFrameChannel(userId: string, sessionId: string): string {
-  return `atlas:preview-frames:${userId}:${sessionId}`
+export function previewFrameChannel(userId: string, sessionId: string, streamId: string): string {
+  return `atlas:preview-frames:${userId}:${sessionId}:${streamId}`
 }
 
 export function createPreviewFrameBridge(host: () => Promise<RunHost>) {
   const consumers = new Map<string, PreviewFrameConsumer>()
   const publishPreviewFrame: PublishPreviewFrame = async (ctx, frame) => {
+    // A delayed tool result must not be shown in the next turn, even on a different replica.
+    const { streamId } = ctx
+
+    if (!streamId) return
     const runs = await host()
     const runOwnerUserId = ctx.conversationOwnerUserId ?? ctx.userId
     const run = runs.findLocalRun(runOwnerUserId, ctx.sessionId)
 
     if (run) {
+      if (run.done || run.streamId !== streamId) return
       if (consumers.get(run.key)?.(frame)) return
       runs.appendFrame(run, `data: ${JSON.stringify(frame)}\n\n`)
 
       return
     }
     await withRedis((client) =>
-      client.publish(previewFrameChannel(runOwnerUserId, ctx.sessionId), JSON.stringify(frame)),
+      client.publish(
+        previewFrameChannel(runOwnerUserId, ctx.sessionId, streamId),
+        JSON.stringify(frame),
+      ),
     )
   }
 
-  /** The stream of the run a tool call belongs to: the client that started it owns the call. */
-  const previewRunStreamId = async (
-    ctx: Parameters<PublishPreviewFrame>[0],
-  ): Promise<string | undefined> => {
-    const runs = await host()
-    const runOwnerUserId = ctx.conversationOwnerUserId ?? ctx.userId
-    const local = runs.findLocalRun(runOwnerUserId, ctx.sessionId)
-
-    if (local) return local.streamId
-    const remote = await runs.findActiveStreamId?.(runOwnerUserId, ctx.sessionId).catch(() => null)
-
-    return remote ?? undefined
-  }
+  /** Never borrow the newest run from a session when a caller lacks its own binding. */
+  const previewRunStreamId = (ctx: Parameters<PublishPreviewFrame>[0]) =>
+    Promise.resolve(ctx.streamId)
 
   /**
    * Subscribe the replica hosting `run` to frames published elsewhere for this
@@ -97,7 +89,7 @@ export function createPreviewFrameBridge(host: () => Promise<RunHost>) {
     }
 
     if (!redisEnabled()) return clearConsumer
-    const channel = previewFrameChannel(userId, sessionId)
+    const channel = previewFrameChannel(userId, sessionId, run.streamId)
     const subscriber = getSubscriber()
     const onMessage = (incoming: string, message: string) => {
       if (incoming !== channel || run.done) return

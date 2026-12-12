@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Archive, Columns3, House, Inbox, Plus } from 'lucide-react'
+import { Archive, Columns3, House, Inbox, Plus, Store } from 'lucide-react'
 import { memo, useState } from 'react'
 
 import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
@@ -9,7 +9,7 @@ import { openBotChannel } from '../channels/botChannel'
 import { SIDEBAR_PANEL_PADDING_CLASS } from '../SidebarNavItem'
 
 import { isChatSection, withChatSections, withSectionActions } from './chat-sections'
-import { SidebarHeaderBar, SidebarTeamSwitcher } from './header'
+import { SidebarHeaderBar } from './header'
 import { ChiefSelectionDialog } from './ChiefSelectionDialog'
 import { useChiefSetup } from './useChiefSetup'
 import { SidebarItemContextMenu } from './item-context-menu'
@@ -175,6 +175,13 @@ export const Sidebar = memo(function Sidebar({
         { key: 'team.inbox', label: t('Inbox'), icon: Inbox, enabled: true, badge: inboxCount },
         { key: 'team.board', label: t('Board'), icon: Columns3, enabled: true },
         { key: 'team.archived-chats', label: t('Archive'), icon: Archive, enabled: true },
+        {
+          key: 'team.integrations',
+          label: t('Marketplace'),
+          icon: Store,
+          enabled: true,
+          active: connectorsOpen,
+        },
       ],
     },
     ...(dynamicNavigation && favoriteItems.length
@@ -301,18 +308,6 @@ export const Sidebar = memo(function Sidebar({
             chatOf={(id) => agentSessions.find((chat) => chat.sessionId === id)}
             onSearch={onSearch}
           />
-          <div className="flex items-center gap-1 pl-2.5 pr-2 pb-2">
-            <div className="min-w-0 flex-1">
-              <SidebarTeamSwitcher
-                teamSegment={teamSegment}
-                loading={false}
-                onOpenComputers={onOpenComputers}
-                onOpenSettings={onOpenSettings}
-                onOpenMyPreferences={onOpenMyPreferences}
-                onCreateTeam={onCreateTeam}
-              />
-            </div>
-          </div>
           {teamView ? (
             <nav
               onScroll={chrome.handleNavScroll}
@@ -346,9 +341,12 @@ export const Sidebar = memo(function Sidebar({
             )}
         </>
         <SidebarFooter
-          connectorsOpen={connectorsOpen}
-          onSelect={onSelect}
           {...{
+            teamSegment,
+            onOpenComputers,
+            onOpenSettings,
+            onOpenMyPreferences,
+            onCreateTeam,
             user,
             onOpenUserSettings,
             onLogout,

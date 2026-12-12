@@ -42,11 +42,11 @@
      the sidebar toggle too far away when zoomed in. Both resolve to their
      intended flat values at 100%. */
   html.platform-darwin:not(.window-fullscreen) .titlebar-lead-pad {
-    padding-left: calc(14px + 54px / var(--zoom-factor, 1));
+    padding-left: calc(20px + 54px / var(--zoom-factor, 1));
   }
   /* The same clearance as `.titlebar-lead-pad`, for the toggle that reappears
      in the tab strip once the sidebar is collapsed. It has to resolve to the
-     sidebar header's own leading edge — that header's `px-3.5` plus its
+     sidebar header's own leading edge — that header's 8px padding plus its
      lead-pad — or the button jumps sideways on collapse and lands hard against
      the last traffic light. Split the same way, so both track zoom alike. */
   .titlebar-lead-ml {

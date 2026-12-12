@@ -4,7 +4,6 @@ import { t } from '../../i18n'
 import { BotAvatarImage } from '../agent/BotAvatarImage'
 import { Avatar } from '../Avatar'
 
-import { SidebarTeamSwitcher } from './header'
 import { SidebarFooter } from './SidebarFooter'
 import { SidebarPageTabs } from './SidebarPageTabs'
 import { SidebarSectionHeading } from './SidebarSectionHeading'
@@ -24,7 +23,7 @@ const noop = () => {}
 
 /**
  * A quiet, non-interactive piece of the Ngertiin window for the "name your team"
- * screens, built from the real sidebar parts: the team switcher row carries
+ * screens, built from the real sidebar parts: the footer badge carries
  * the name as it is typed, so people see where the name will live before they
  * commit to it. It runs off the right of its column like the app peeking in.
  */
@@ -46,15 +45,6 @@ export function SidebarNamePreview({ name, user }: { name: string; user: UserInf
           <PanelLeft className="h-4 w-4 text-tertiary" strokeWidth={1.8} />
           <Search className="h-4 w-4 text-tertiary" strokeWidth={1.8} />
         </div>
-        <div className="px-2.5 pb-1.5">
-          <SidebarTeamSwitcher
-            loading={false}
-            teamSegment={{
-              label,
-              icon: <Avatar name={label} size={20} className="rounded-[5px] !shadow-none" />,
-            }}
-          />
-        </div>
         <div className="flex items-center px-2.5 pb-1">
           <SidebarSectionHeading
             section={{ title: 'Channels', items: [], nonCollapsible: true }}
@@ -74,7 +64,14 @@ export function SidebarNamePreview({ name, user }: { name: string; user: UserInf
         <div className="sidebar-mode-switcher">
           <SidebarPageTabs page={0} onPage={noop} counts={[0, 0, 0]} />
         </div>
-        <SidebarFooter connectorsOpen={false} onSelect={noop} user={user} onLogout={noop} />
+        <SidebarFooter
+          teamSegment={{
+            label,
+            icon: <Avatar name={label} size={16} className="rounded-[5px] !shadow-none" />,
+          }}
+          user={user}
+          onLogout={noop}
+        />
       </div>
       {/* An empty chat: its title, then the composer waiting at the bottom. */}
       <div className="flex flex-1 flex-col bg-main">

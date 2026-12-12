@@ -20,9 +20,11 @@ import { inviteToConversation } from '@/lib/agent/mentions'
 import { getTeamMembers, getTeamMembership } from '@/lib/identity'
 import { toolError, toolResult } from '@/lib/mcp/protocol'
 
+import { previewRunStreamId } from '../run-frame-bridge'
 import { placeOnConversationRuntime } from '../session-execution-state'
 
 import { toolInputJsonSchema } from './ai-sdk-adapter'
+import { proactiveSilent } from './proactive-gate'
 
 import type { AgentConversation } from '@/lib/agent/db'
 import type { PreviewToolContext, PreviewToolModule } from '../preview-tool-context'
@@ -216,7 +218,14 @@ function answer(work: Promise<unknown>) {
   )
 }
 
-export function channelToolModule(): PreviewToolModule {
+const PROACTIVE_SILENT =
+  'This is a proactive turn: call proactive_report first, and post only if it answers deliver: true.'
+
+export function channelToolModule({
+  runStreamId = previewRunStreamId,
+}: {
+  runStreamId?: (ctx: PreviewToolContext) => Promise<string | undefined>
+} = {}): PreviewToolModule {
   return {
     definitions: [
       {
@@ -280,6 +289,8 @@ export function channelToolModule(): PreviewToolModule {
         if (!parsed.success) return toolError(parsed.error.message)
         const { channelId: id, text, files = [], replyTo } = parsed.data
 
+        if (await proactiveSilent(ctx, runStreamId)) return toolError(PROACTIVE_SILENT)
+
         return answer(
           memberChannel(ctx, id).then(async ({ self }) => {
             const messageId = await postAsAgent(
@@ -302,6 +313,7 @@ export function channelToolModule(): PreviewToolModule {
         const parsed = create.safeParse(args)
 
         if (!parsed.success) return toolError(parsed.error.message)
+        if (await proactiveSilent(ctx, runStreamId)) return toolError(PROACTIVE_SILENT)
 
         return answer(createChannel(ctx, parsed.data))
       },

@@ -8,7 +8,6 @@
 import { randomUUID } from 'node:crypto'
 
 import { addInputRequest } from '@/lib/agent/db/pending-decision'
-import { proactiveTurnHidden } from '@/lib/agent/routine-heartbeat'
 import {
   createUserDecisionTools,
   withQuestionsInBody,
@@ -34,6 +33,7 @@ import {
   requestOwner,
 } from './decision-requests'
 import { awaitDecisionOnce } from './decision-wait'
+import { proactiveSilent } from './proactive-gate'
 
 import type { PreviewClientToolCall, PreviewWaitKind } from '../decision-waiter'
 import type {
@@ -149,14 +149,7 @@ function requestHandler(
 
     if (target) return toolError(target)
     // A question is an Inbox item the user sees even when the proactive turn stays quiet.
-    const streamId = await options.runStreamId(ctx).catch(() => undefined)
-    if (
-      streamId &&
-      (await proactiveTurnHidden(
-        { teamId: ctx.teamId, sessionId: ctx.sessionId, ownerId: requestOwner(ctx) },
-        streamId,
-      ).catch(() => null))
-    )
+    if (await proactiveSilent(ctx, options.runStreamId))
       return toolError(
         'This is a proactive turn: call proactive_report first, and ask only if it answers deliver: true.',
       )

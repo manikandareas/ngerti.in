@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
 import { agentConversations, agentMessages } from '@/lib/agent/db'
 import * as transfers from '@/lib/file-transfer/service'
+import { proactiveDedupeKey } from '@/lib/agent/proactive'
+import { agentTriggers } from '@/lib/agent/trigger-db'
 import { installTurnRunner, resetTurnRunner } from '@/lib/agent/turn-runner'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
 import { useDb } from '@/lib/test/doubles/db'
@@ -393,4 +395,45 @@ test('a member answers one post by its index, and the reply quotes it', async ()
   await post?.({ label: 'x', channelId: chat, text: 'Nothing else is down.', replyTo: 99 })
   expect(appended).toHaveLength(2)
   expect(appended[1]?.messages[0]?.metadata?.replyTo).toBeUndefined()
+})
+
+test('a proactive turn posts only after the server accepted its report', async () => {
+  const team = '69e989027ab63e8d6a0ffcb6'
+  const chat = '00000000-0000-4000-8000-000000000012'
+
+  await seed(chat, { kind: 'channel', agentSessionIds: ['agent-q'], teamId: team })
+  await seed('agent-q', { teamId: team })
+  await agentTriggers().insertOne({
+    _id: 'proactive-q' as never,
+    userId: 'owner',
+    teamId: team,
+    targetSessionId: 'agent-q',
+    dedupeKey: proactiveDedupeKey('agent-q'),
+    heartbeatRun: { streamId: 'check-1', startedAt: new Date() },
+  } as never)
+  const handlers = (streamId: string) =>
+    channelToolModule({ runStreamId: async () => streamId }).handlers({
+      userId: 'owner',
+      teamId: team,
+      sessionId: 'agent-q',
+      locale: 'en',
+    } as PreviewToolContext)
+  const post = { label: 'x', channelId: chat, text: 'Deadline today.' }
+
+  expect(await handlers('check-1').channel_post?.(post)).toMatchObject({ isError: true })
+  expect(
+    await handlers('check-1').channel_create?.({ label: 'x', name: 'Side chat', people: ['alice'] }),
+  ).toMatchObject({ isError: true })
+  expect(appended).toHaveLength(0)
+  // Any other turn, such as a person's message, is not gated.
+  expect(await handlers('human-turn').channel_post?.(post)).toMatchObject({
+    structuredContent: { posted: true },
+  })
+  await agentTriggers().updateOne(
+    { _id: 'proactive-q' as never },
+    { $set: { 'heartbeatRun.reportAccepted': true } },
+  )
+  expect(await handlers('check-1').channel_post?.(post)).toMatchObject({
+    structuredContent: { posted: true },
+  })
 })

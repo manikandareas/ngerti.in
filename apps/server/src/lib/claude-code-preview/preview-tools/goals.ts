@@ -2,7 +2,7 @@ import { tool } from 'ai'
 import { z } from 'zod'
 
 import { getReadableConversation } from '@/lib/agent/db'
-import { markRoutineNoUpdate, observeRoutineLoop } from '@/lib/agent/routine-heartbeat'
+import { markRoutineNoUpdate, observeRoutineLoop, reportProactive } from '@/lib/agent/routine-heartbeat'
 import { labelField } from '@/lib/agent/tools-skilled/labeling'
 import {
   requestGoalEvidence,
@@ -32,6 +32,18 @@ export function goalTools(ctx: PreviewToolContext) {
         'Record that the current Routine check found no change needing attention. Finish with HEARTBEAT_OK. The app keeps questions and published results visible.',
       inputSchema: z.strictObject({ label: labelField }),
       execute: () => markRoutineNoUpdate(ctx),
+    }),
+    proactive_report: tool({
+      description:
+        'Only in a proactive check-in or a turn of a Goal you started yourself: ask the application whether a visible message may be sent. Call it before writing, asking or showing anything and follow the answer. Without deliver: true the turn stays out of the chat; in a check-in, call routine_no_update and finish with HEARTBEAT_OK.',
+      inputSchema: z.strictObject({
+        label: labelField,
+        priority: z.enum(['urgent', 'normal', 'digest']),
+        topic_key: z.string().trim().min(1).max(200),
+        summary: z.string().trim().min(1).max(500),
+        change: z.enum(['worse', 'resolved', 'new_info']).optional(),
+      }),
+      execute: ({ label: _label, ...report }) => reportProactive(ctx, report),
     }),
     observe_routine: tool({
       description:

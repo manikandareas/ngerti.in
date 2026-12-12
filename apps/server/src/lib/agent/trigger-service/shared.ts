@@ -47,6 +47,8 @@ export type UpdateTriggerPatch = {
   heartbeatIntervalSeconds?: number
   loopSchedule?: unknown
   groupRoutineExecutor?: unknown
+  /** Local active hours of a Bot's proactive Routine. */
+  proactiveActiveHours?: unknown
 }
 
 /** A Trigger is created in a Task its creator owns, and that Task's owner owns it from then on. */

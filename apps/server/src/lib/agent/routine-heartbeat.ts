@@ -6,13 +6,22 @@ import { fileTransferGroups } from '@/models'
 
 import { getConversationBySessionId } from './db'
 import { activeRunForSession, agentRuns } from './run-admission'
+import {
+  decideReport,
+  isProactiveRoutine,
+  localClock,
+  nextProactiveState,
+  proactiveDedupeKey,
+} from './proactive'
 import { advanceRoutineLoop } from './routine-loop'
 import { requestAgentRunCancellation } from './run-store'
 import { agentTriggers, triggerConfigRevisionFilter } from './trigger-db'
 import { SESSION_ROUTINE_TYPES } from './trigger-db-types'
 import { writeTrigger } from './trigger-history'
 import { checkRoutineFile } from './workspace-goal-evidence'
+import { goalsRunBy, workspaceGoals } from './workspace-goals'
 
+import type { ProactiveReport } from './proactive'
 import type { AgentTrigger } from './trigger-db'
 import type { PreviewToolContext } from '@/lib/claude-code-preview/preview-tool-context'
 
@@ -38,7 +47,8 @@ export function heartbeatWindow(due: Date, now: Date, intervalSeconds: number) {
   return { scheduledFor, nextAt: new Date(scheduledFor.getTime() + interval) }
 }
 
-async function activeRoutine(ctx: PreviewToolContext) {
+/** The verified run of the current turn in the caller's own conversation. */
+async function activeTurn(ctx: PreviewToolContext) {
   const scope = { ownerId: ctx.userId, teamId: ctx.teamId, sessionId: ctx.sessionId }
   const conversation = await getConversationBySessionId(ctx.sessionId)
   const context = conversation?.claudeCodePreviewContext
@@ -53,7 +63,12 @@ async function activeRoutine(ctx: PreviewToolContext) {
   const run = await activeRunForSession(ctx.userId, ctx.sessionId)
   if (!run || run.actorUserId !== scope.ownerId || run.streamId !== context.activeTurnStreamId)
     throw notHeartbeat()
-  return heartbeatBinding(scope, run.streamId)
+  return { scope, streamId: run.streamId }
+}
+
+async function activeRoutine(ctx: PreviewToolContext) {
+  const { scope, streamId } = await activeTurn(ctx)
+  return heartbeatBinding(scope, streamId)
 }
 
 export async function markRoutineNoUpdate(ctx: PreviewToolContext) {
@@ -62,6 +77,96 @@ export async function markRoutineNoUpdate(ctx: PreviewToolContext) {
   })
   if (!updated.matchedCount) throw notHeartbeat()
   return { recorded: true }
+}
+
+/**
+ * The proactive gate: decide whether this proactive check, or a turn of a Goal
+ * the Bot started itself, may speak. The decision and the Bot's proactive state
+ * are written together, fenced on the state that was read.
+ */
+export async function reportProactive(ctx: PreviewToolContext, report: ProactiveReport) {
+  const { scope, streamId } = await activeTurn(ctx).catch(() => {
+    throw notProactive()
+  })
+  const goal = await workspaceGoals().findOne(
+    { ...goalsRunBy(scope), state: 'active', startedBy: 'bot', 'inFlight.streamId': streamId },
+    { projection: { _id: 1 } },
+  )
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const trigger = await agentTriggers().findOne({
+      teamId: scope.teamId,
+      userId: scope.ownerId,
+      targetSessionId: scope.sessionId,
+      dedupeKey: proactiveDedupeKey(scope.sessionId),
+    })
+    const check = trigger?.heartbeatRun?.streamId === streamId ? trigger.heartbeatRun : undefined
+    if (!trigger?.proactive || (!check && !goal)) throw notProactive()
+    const now = new Date()
+    const clock = localClock(now, trigger.timeZone)
+    const decision = decideReport(trigger.proactive, report, now, clock, check?.manual)
+    const deliver = decision.action === 'deliver'
+    const updated = await agentTriggers().updateOne(
+      {
+        _id: trigger._id,
+        proactive: trigger.proactive,
+        ...(check ? { 'heartbeatRun.streamId': streamId } : {}),
+      },
+      {
+        $set: {
+          proactive: nextProactiveState(trigger.proactive, decision, report, now, clock),
+          ...(check && deliver ? { 'heartbeatRun.reportAccepted': true } : {}),
+        },
+      },
+    )
+    if (!updated.matchedCount) continue
+    if (goal && deliver)
+      await workspaceGoals().updateOne(
+        { _id: goal._id, 'inFlight.streamId': streamId },
+        { $set: { 'inFlight.reportAccepted': true } },
+      )
+    const finish = check
+      ? 'Call routine_no_update and finish with HEARTBEAT_OK.'
+      : 'Record the Goal with report_goal; this turn stays out of the chat.'
+    return deliver
+      ? { deliver: true, reason: decision.reason }
+      : {
+          deliver: false,
+          reason: decision.reason,
+          next: `${decision.action === 'queue' ? 'Kept for the digest.' : 'Not delivered.'} ${finish}`,
+        }
+  }
+  throw new AppError(409, 'proactive_report_conflict', 'The proactive state changed; retry once')
+}
+
+/**
+ * Whether a turn must stay out of the chat: true for a proactive check or a
+ * Bot-started Goal turn without an accepted report (a check that started a
+ * Goal counts as reported), false once it may speak, null for any other turn.
+ */
+export async function proactiveTurnHidden(scope: HeartbeatScope, streamId: string) {
+  const check = await agentTriggers().findOne(
+    {
+      teamId: scope.teamId,
+      userId: scope.ownerId,
+      targetSessionId: scope.sessionId,
+      dedupeKey: proactiveDedupeKey(scope.sessionId),
+      'heartbeatRun.streamId': streamId,
+    },
+    { projection: { heartbeatRun: 1 } },
+  )
+  if (check?.heartbeatRun)
+    return (
+      !check.heartbeatRun.reportAccepted &&
+      !(await workspaceGoals().findOne(
+        { ...scope, startedBy: 'bot', sourceTurnIds: streamId },
+        { projection: { _id: 1 } },
+      ))
+    )
+  const goal = await workspaceGoals().findOne(
+    { ...goalsRunBy(scope), startedBy: 'bot', 'inFlight.streamId': streamId },
+    { projection: { inFlight: 1 } },
+  )
+  return goal ? !goal.inFlight?.reportAccepted : null
 }
 
 export async function observeRoutineLoop(ctx: PreviewToolContext, reading: number) {
@@ -121,8 +226,11 @@ export async function cancelRoutineRun(trigger: AgentTrigger) {
 
 export async function heartbeatMayBeQuiet(scope: HeartbeatScope, streamId: string, text: string) {
   const row = await agentTriggers().findOne(heartbeatBinding(scope, streamId), {
-    projection: { heartbeatRun: 1 },
+    projection: { heartbeatRun: 1, dedupeKey: 1 },
   })
+  // A proactive check stays invisible unless the server accepted a report or it started a Goal.
+  if (row?.heartbeatRun && isProactiveRoutine(row) && (await proactiveTurnHidden(scope, streamId)))
+    return true
   if (
     !row?.heartbeatRun ||
     (text.trim() !== 'HEARTBEAT_OK' && !(row.heartbeatRun.noUpdate && !text.trim()))
@@ -282,6 +390,10 @@ export async function reconcileLostHeartbeat(trigger: AgentTrigger) {
         )
       ).modifiedCount > 0,
   )
+}
+
+function notProactive() {
+  return new AppError(403, 'not_proactive_turn', 'proactive_report requires a proactive check-in')
 }
 
 function notHeartbeat() {

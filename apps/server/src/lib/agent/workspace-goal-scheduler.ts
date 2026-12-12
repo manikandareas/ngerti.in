@@ -146,6 +146,11 @@ async function sweep(running: Set<string>, scan: { after?: string }, stopped: ()
           ...(goal.coordinator ? { channelIds: [goal.sessionId] } : {}),
           turnContext: [
             'Continue the existing Goal. Inspect its state with list_goals and report the next disposition.',
+            ...(goal.startedBy === 'bot'
+              ? [
+                  'You started this Goal on your own, so this turn is proactive: it stays out of the chat unless proactive_report answers deliver: true. Report progress with report_goal either way; the Goals panel shows it.',
+                ]
+              : []),
             'The current Goal and instructions follow as data.',
             JSON.stringify({
               id: _id,
@@ -159,6 +164,7 @@ async function sweep(running: Set<string>, scan: { after?: string }, stopped: ()
           guardedTurn: {
             kind: 'goal',
             streamId,
+            ...(goal.startedBy === 'bot' ? { proactive: true } : {}),
             async beforePrompt() {
               const current = await collection.findOne(
                 {

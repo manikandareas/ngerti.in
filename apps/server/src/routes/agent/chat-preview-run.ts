@@ -182,6 +182,7 @@ export function createPreviewRunState(args: {
         current.trace,
       )
       next.heartbeatStreamId = current.heartbeatStreamId
+      next.proactive = current.proactive
 
       registerAgentRun(next)
       follow(next)

@@ -51,7 +51,13 @@ export function appendAgentRunFrame(run: AgentRun, frame: string) {
         toolCallId?: string
         toolName?: string
       }
-      if (frameType === 'tool-approval-request' || isHeartbeatPublicationTool(toolName)) {
+      if (run.proactive && /(?:^|__)proactive_report$/.test(toolName ?? ''))
+        run.proactiveReportCallId = toolCallId
+      // A proactive turn speaks only after the server accepted its report.
+      if (
+        frameType === 'tool-approval-request' ||
+        (!run.proactive && isHeartbeatPublicationTool(toolName))
+      ) {
         revealHeartbeat(run, toolCallId)
       } else if (toolCallId && frame.length <= 32768) {
         const oldest = held.toolInputs.keys().next().value
@@ -59,6 +65,12 @@ export function appendAgentRunFrame(run: AgentRun, frame: string) {
         held.toolInputs.set(toolCallId, frame)
       }
     }
+    if (
+      frameType === 'tool-output-available' &&
+      run.proactiveReportCallId &&
+      proactiveReportDelivered(frame, run.proactiveReportCallId)
+    )
+      revealHeartbeat(run, run.proactiveReportCallId)
     if (frameType === 'error' || frameType === AGENT_TURN_PAUSED_EVENT) revealHeartbeat(run)
     if (run.deferredHeartbeat) return
   }
@@ -94,6 +106,19 @@ export function appendAgentRunFrame(run: AgentRun, frame: string) {
     notifyApprovalRequested(run)
   }
   for (const subscriber of run.subscribers) subscriber.poke()
+}
+
+/** The server's answer reached the stream: `deliver: true`, however the runtime wrapped the output. */
+function proactiveReportDelivered(frame: string, toolCallId: string) {
+  try {
+    const parsed = JSON.parse(frame.slice('data: '.length)) as { toolCallId?: string; output?: unknown }
+    return (
+      parsed.toolCallId === toolCallId &&
+      /\\*"deliver\\*"\s*:\s*true/.test(JSON.stringify(parsed.output ?? null))
+    )
+  } catch {
+    return false
+  }
 }
 
 export function isHeartbeatPublicationTool(name?: string): boolean {

@@ -10,6 +10,7 @@ import { requireGroupRoutineExecutor } from '../group-routine'
 import { cancelRoutineRun } from '../routine-heartbeat'
 import { agentTriggers, triggerConfigRevisionFilter } from '../trigger-db'
 import { isSessionRoutine } from '../trigger-db-types'
+import { isActiveHours } from '../proactive'
 import { changedBy, writeTrigger } from '../trigger-history'
 import { scheduleCronTrigger, unscheduleCronTrigger } from '../trigger-scheduler'
 
@@ -44,9 +45,22 @@ export async function updateTrigger(
 
   if (
     patch.timeZone !== undefined &&
-    (trigger.triggerType !== 'cron' || !isValidTimeZone(patch.timeZone))
+    (!(trigger.triggerType === 'cron' || trigger.proactive) || !isValidTimeZone(patch.timeZone))
   )
-    throw new AppError(400, 'invalid_request', 'timeZone must be an IANA zone for a cron Trigger')
+    throw new AppError(
+      400,
+      'invalid_request',
+      'timeZone must be an IANA zone for a cron Trigger or a proactive Routine',
+    )
+  if (
+    patch.proactiveActiveHours !== undefined &&
+    (!trigger.proactive || !isActiveHours(patch.proactiveActiveHours))
+  )
+    throw new AppError(
+      400,
+      'invalid_request',
+      'proactiveActiveHours needs whole hours { from: 0–23, until: 1–24 } on a proactive Routine',
+    )
 
   await assertTriggerAccess(trigger, actor, 'manage')
 
@@ -102,7 +116,7 @@ export async function updateTrigger(
   }
 
   // Turning a Trigger back on takes a quota slot back, the same as creating one.
-  if (nextEnabled && !trigger.enabled) {
+  if (nextEnabled && !trigger.enabled && !trigger.proactive) {
     await assertTriggerCreationQuota({
       userId: trigger.userId,
       teamId: trigger.teamId,
@@ -140,7 +154,12 @@ export async function updateTrigger(
       ? trigger.loopSchedule
       : validateLoopSchedule(trigger.triggerType, patch.loopSchedule)
   const loopChanged = !isDeepStrictEqual(loopSchedule, trigger.loopSchedule)
+  const activeHours = isActiveHours(patch.proactiveActiveHours)
+    ? { from: patch.proactiveActiveHours.from, until: patch.proactiveActiveHours.until }
+    : trigger.proactive?.activeHours
+  const activeHoursChanged = !isDeepStrictEqual(activeHours, trigger.proactive?.activeHours)
   const substantiveChanged =
+    activeHoursChanged ||
     messageTemplateChanged ||
     cronChanged ||
     timeZoneChanged ||
@@ -171,6 +190,8 @@ export async function updateTrigger(
         }
       : {}),
   }
+  if (activeHoursChanged && activeHours)
+    ($set as Record<string, unknown>)['proactive.activeHours'] = activeHours
   if (loop && loopSchedule) {
     const now = $set.updatedAt
     if (loopChanged) $set.loopSchedule = loopSchedule
@@ -205,6 +226,10 @@ export async function updateTrigger(
     configRevision: currentConfigRevision + 1,
   }
   if (loopChanged) delete updated.loopPacing
+  if (activeHoursChanged && activeHours && trigger.proactive) {
+    delete (updated as Record<string, unknown>)['proactive.activeHours']
+    updated.proactive = { ...trigger.proactive, activeHours }
+  }
 
   // Re-assert the revision in the same write, so an update that raced another
   // edit or a deletion cannot apply on top of it.

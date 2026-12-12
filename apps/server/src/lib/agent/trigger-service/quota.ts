@@ -51,13 +51,17 @@ export async function resolveTriggerCredentialSelection(
     : { credentialMode: 'selected', executionCredentialAccess: approved }
 }
 
-/** Every enabled Trigger consumes one quota slot. */
+// A Bot's proactive Routine is system-created and never takes a quota slot.
+const countsTowardQuota = { dedupeKey: { $not: /^proactive:/ } }
+
+/** Every enabled Trigger except a Bot's proactive Routine consumes one quota slot. */
 export async function assertTriggerCreationQuota(context: TriggerActorContext): Promise<void> {
   if (!context.teamId) {
     const personalCount = await agentTriggers().countDocuments({
       userId: context.userId,
       teamId: { $exists: false },
       enabled: true,
+      ...countsTowardQuota,
     })
 
     if (personalCount >= config.agent.triggers.maxPerOwner) {
@@ -76,8 +80,9 @@ export async function assertTriggerCreationQuota(context: TriggerActorContext): 
       teamId: context.teamId,
       enabled: true,
       userId: context.userId,
+      ...countsTowardQuota,
     }),
-    agentTriggers().countDocuments({ teamId: context.teamId, enabled: true }),
+    agentTriggers().countDocuments({ teamId: context.teamId, enabled: true, ...countsTowardQuota }),
   ])
 
   if (actorTriggers >= config.agent.triggers.maxPerOwner) {

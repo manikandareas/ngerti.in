@@ -4,6 +4,7 @@ import { initializeSessionBypass } from './auto-mode/store'
 import { derivedAvatar } from './bot-avatars'
 import { botChange, upsertConversationShell } from './db'
 import { botStarterInstructions } from './bot-starters'
+import { ensureProactiveRoutine } from './proactive-routine'
 
 import type { BotAvatar, BotAvatarBackground } from './bot-avatars'
 import type { AgentConversation } from './db'
@@ -24,6 +25,8 @@ export type NewBot = {
   agentRuntime?: NonNullable<AgentConversation['agentRuntime']>
   runtimeId?: string
   runtimeLabel?: string
+  /** IANA zone for the proactive check-in's active hours; UTC when absent. */
+  timeZone?: string
 }
 
 /**
@@ -82,6 +85,7 @@ export async function createBot(
     return { sessionId, title: current.title, avatar: current.avatar }
   }
   await initializeSessionBypass(sessionId, userId, bypass)
+  if (isNew) await ensureProactiveRoutine({ userId, teamId, sessionId, timeZone: bot.timeZone })
 
   return {
     sessionId,

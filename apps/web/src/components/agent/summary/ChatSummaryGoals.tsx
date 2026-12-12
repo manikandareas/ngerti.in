@@ -23,6 +23,7 @@ type Goal = {
   nextRunAt: string | null
   revision: number
   coordinatorId?: string
+  startedBy?: 'bot'
 }
 
 type Coordinator = { sessionId: string; title: string }
@@ -172,6 +173,9 @@ export function ChatSummaryGoals({
             >
               {open && (
                 <div className="space-y-2 pb-3 pl-[54px] pr-3 text-xs">
+                  {goal.startedBy === 'bot' && (
+                    <p className="text-[11px] font-medium text-tertiary">{t('Started by Bot')}</p>
+                  )}
                   <p className="break-words text-secondary">{goal.objective}</p>
                   {goal.progress && <p className="break-words text-tertiary">{goal.progress}</p>}
                   {goal.coordinatorId && groupAgents && (

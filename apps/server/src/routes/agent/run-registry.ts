@@ -57,6 +57,7 @@ export function createAgentRun(
     channelIds?: string[]
     channelWoken?: boolean
     heartbeat?: boolean
+    proactive?: boolean
   } = {},
 ): AgentRun {
   const now = Date.now()
@@ -78,9 +79,11 @@ export function createAgentRun(
     ...(options.runtimeOwned ? { runtimeOwned: true } : {}),
     channelIds,
     ...(options.channelWoken ? { channelWoken: true } : {}),
-    ...(options.heartbeat
-      ? { heartbeatStreamId: streamId, deferredHeartbeat: { toolInputs: new Map() } }
+    ...(options.heartbeat ? { heartbeatStreamId: streamId } : {}),
+    ...(options.heartbeat || options.proactive
+      ? { deferredHeartbeat: { toolInputs: new Map() } }
       : {}),
+    ...(options.proactive ? { proactive: true } : {}),
     frames: [],
     done: false,
     abortController,
@@ -92,7 +95,7 @@ export function createAgentRun(
       actorUserId: trace?.userId ?? userId,
       teamId: trace?.teamId,
       runtimeOwned: options.runtimeOwned,
-      ...(options.heartbeat
+      ...(options.heartbeat || options.proactive
         ? { deferredHeartbeat: () => (run ? Boolean(run.deferredHeartbeat) : true) }
         : {}),
       onCancellationRequested: () => {

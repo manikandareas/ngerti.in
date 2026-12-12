@@ -9,6 +9,8 @@ import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 import { logError } from '@/lib/observability'
 
+import { BOT_GOAL_CAP } from './proactive'
+import { isProactiveTurn } from './proactive-turn'
 import { contributedEvidence, settleGoalContributions } from './workspace-goal-contributions'
 import { checkpointEvidenceIds, currentGoalEvidence, retainGoalEvidence } from './workspace-goal-checkpoints'
 import { goalVerificationInput, verifyWorkspaceGoalEvidence } from './workspace-goal-evidence'
@@ -71,9 +73,12 @@ export type WorkspaceGoal = GoalScope & {
   progress: string
   state: 'active' | 'paused' | 'stopped' | 'completed'
   workState?: 'ready' | 'waiting' | 'blocked' | 'completion_pending'
+  /** Set when the Bot's proactive check started the Goal instead of a person. */
+  startedBy?: 'bot'
   report?: GoalReport
   wake?: { at: Date; instruction: string }
-  inFlight?: { streamId: string; startedAt: Date }
+  /** reportAccepted: proactive_report let this Bot-started Goal turn speak. */
+  inFlight?: { streamId: string; startedAt: Date; reportAccepted?: boolean }
   evidenceIds?: string[]
   evidenceCheckpoints?: GoalEvidenceCheckpoint[]
   evidenceRequests?: GoalEvidenceRequest[]
@@ -134,6 +139,7 @@ function goalView(goal: WorkspaceGoal) {
     revision: goal.revision,
     updatedAt: goal.updatedAt.toISOString(),
     ...(goal.coordinator ? { coordinatorId: goal.coordinator.sessionId } : {}),
+    ...(goal.startedBy ? { startedBy: goal.startedBy } : {}),
   }
 }
 
@@ -229,7 +235,14 @@ export async function captureWorkspaceGoal(
     !human && ctx.userId === bot.ownerId
       ? await groupGoalSource(bot.teamId, bot.sessionId, notice)
       : null
-  if (!human && !groupSource)
+  // The Bot's own proactive check may start a new Goal, never change an existing one.
+  const botStarted =
+    !human &&
+    !groupSource &&
+    input.expected_revision === 0 &&
+    !input.goal_id &&
+    (await isProactiveTurn(bot, streamId))
+  if (!human && !groupSource && !botStarted)
     throw new AppError(
       403,
       'goal_requires_user_turn',
@@ -276,11 +289,22 @@ export async function captureWorkspaceGoal(
       if (selected !== bot.sessionId)
         throw new AppError(403, 'goal_coordinator_required', 'The group lead captures new Goals')
     }
+    if (
+      botStarted &&
+      (await workspaceGoals().countDocuments({ ...scope, state: 'active', startedBy: 'bot' })) >=
+        BOT_GOAL_CAP
+    )
+      throw new AppError(
+        429,
+        'proactive_goal_limit',
+        `This Bot already runs ${String(BOT_GOAL_CAP)} Goals it started; finish or stop one first`,
+      )
     const goal: WorkspaceGoal = {
       _id: input.goal_id ?? crypto.randomUUID(),
       ...scope,
       ...fields,
       ...(coordinator ? { coordinator } : {}),
+      ...(botStarted ? { startedBy: 'bot' as const } : {}),
       state: 'active',
       generation: 1,
       revision: 1,

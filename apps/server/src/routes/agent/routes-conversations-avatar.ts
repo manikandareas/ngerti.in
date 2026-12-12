@@ -106,6 +106,7 @@ const createBotBody = z
     runtimeId: z.unknown().optional(),
     agentRuntime: z.unknown().optional(),
     runtimeLabel: z.string().max(200).optional(),
+    timeZone: z.string().max(100).optional(),
   })
   .strict()
 
@@ -137,6 +138,7 @@ agent.post('/bots', async (c) => {
       agentRuntime,
       runtimeId,
       runtimeLabel,
+      timeZone: body.data.timeZone,
     }),
     201,
   )

@@ -51,6 +51,8 @@ export type TriggerRunParams = {
   guardedTurn?: {
     kind: 'goal' | 'board' | 'heartbeat'
     streamId: string
+    /** A proactive check or Bot-started Goal turn: hidden until proactive_report accepts it. */
+    proactive?: boolean
     groupRoutineChannelId?: string
     beforePrompt: () => Promise<void>
   }
@@ -180,6 +182,7 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
     channelIds: params.channelIds,
     channelWoken: params.channelWoken,
     heartbeat,
+    proactive: params.guardedTurn?.proactive,
   })
 
   // Every caller of this function is headless — nobody on the other end can

@@ -19,6 +19,20 @@ import { SummarySection } from './ChatSummaryRows'
 import type { AgentTrigger, UpdateAgentTriggerInput } from '../../../api/agent-trigger-types'
 import type { FormEvent } from 'react'
 
+/** The latest urgent alerts the user has not yet marked "not urgent", newest first. */
+function urgentTopics(trigger: AgentTrigger) {
+  const marked = new Set(trigger.proactive?.notUrgent?.map((item) => item.key))
+  const seen = new Set<string>()
+  return (trigger.proactive?.topics ?? [])
+    .toReversed()
+    .filter((topic) => {
+      if (topic.priority !== 'urgent' || marked.has(topic.key) || seen.has(topic.key)) return false
+      seen.add(topic.key)
+      return true
+    })
+    .slice(0, 3)
+}
+
 function nextRunLabel(trigger: AgentTrigger): string {
   if (trigger.loopProgress?.reason === 'condition_met') return t('Completed · File verified')
   if (trigger.loopProgress?.reason === 'run_limit') return t('Completed · Run limit reached')
@@ -112,6 +126,7 @@ export function ChatSummaryTriggers({
                   ...row,
                   enabled: updated.enabled,
                   groupRoutineExecutor: updated.groupRoutineExecutor,
+                  proactive: updated.proactive,
                   loopProgress: updated.loopProgress,
                   loopInProgress: updated.loopInProgress,
                   executionAuthorizationError: updated.executionAuthorizationError,
@@ -192,6 +207,22 @@ export function ChatSummaryTriggers({
       toast.apiError(t('Could not create the Routine'), err)
     } finally {
       if (mounted.current) setSaving(false)
+    }
+  }
+
+  async function markNotUrgent(trigger: AgentTrigger, topicKey: string) {
+    try {
+      const updated = await request<AgentTrigger>(
+        withQuery(`/agent/triggers/${trigger.id}/proactive/not-urgent`, { teamId }),
+        'POST',
+        { topicKey },
+      )
+      if (mounted.current)
+        setTriggers((current) =>
+          current.map((row) => (row.id === trigger.id ? { ...row, proactive: updated.proactive } : row)),
+        )
+    } catch (err) {
+      toast.apiError(t('Could not update this Routine'), err)
     }
   }
 
@@ -276,6 +307,59 @@ export function ChatSummaryTriggers({
                   {executorOptions}
                 </select>
               </label>
+            )}
+            {trigger.proactive && (
+              <div className="my-1 grid gap-1 text-xs">
+                {t('Active hours')}
+                <div className="flex items-center gap-1.5">
+                  {(['from', 'until'] as const).map((end) => (
+                    <select
+                      key={end}
+                      aria-label={end === 'from' ? t('Start') : t('End')}
+                      className="rounded-md border border-line-control bg-surface p-1.5 tabular-nums"
+                      value={trigger.proactive?.activeHours[end]}
+                      disabled={!trigger.canManage || pending.has(trigger.id)}
+                      onChange={(event) => {
+                        const activeHours = trigger.proactive?.activeHours
+                        if (!activeHours) return
+                        const next = { ...activeHours, [end]: Number(event.target.value) }
+                        if (next.from !== next.until)
+                          void update(trigger, { proactiveActiveHours: next })
+                      }}
+                    >
+                      {Array.from({ length: 24 }, (_, i) => (end === 'from' ? i : i + 1)).map(
+                        (hour) => (
+                          <option key={hour} value={hour}>
+                            {`${String(hour).padStart(2, '0')}:00`}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  ))}
+                  {trigger.timeZone && <span className="text-tertiary">{trigger.timeZone}</span>}
+                </div>
+                {urgentTopics(trigger).length > 0 && (
+                  <div className="mt-1 grid gap-1">
+                    {t('Recent urgent alerts')}
+                    {urgentTopics(trigger).map((topic) => (
+                      <div key={topic.key} className="flex items-center gap-2 text-tertiary">
+                        <span className="min-w-0 flex-1 break-words">
+                          {topic.summary ?? topic.key}
+                        </span>
+                        {trigger.canManage && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void markNotUrgent(trigger, topic.key)}
+                          >
+                            {t('Not urgent')}
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
             {trigger.loopSchedule && (
               <p className="text-xs text-tertiary">

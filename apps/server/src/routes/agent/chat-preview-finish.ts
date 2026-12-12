@@ -8,7 +8,7 @@ import { deliverWaitingAnswers } from '@/lib/agent/deliver-waiting-answers'
 import { mergePreviewMemoryActivity } from '@/lib/agent/memory-slots/preview-activity-store'
 import { askPlanDecisions } from '@/lib/agent/plan-decision'
 import { listPlansCreatedForConversation } from '@/lib/agent/plans'
-import { heartbeatMayBeQuiet, settleRoutine } from '@/lib/agent/routine-heartbeat'
+import { heartbeatMayBeQuiet, proactiveTurnHidden, settleRoutine } from '@/lib/agent/routine-heartbeat'
 import { settleWorkspaceGoals } from '@/lib/agent/workspace-goals'
 import { settleBoardRun } from '@/lib/agent/workspace-board'
 import { partsWithoutFailureNotice } from '@/lib/claude-code-preview/codex-turn-failure'
@@ -94,6 +94,29 @@ export async function finishPreviewTurn(args: {
     teamId,
     userId,
   }).catch(() => [])
+  // A proactive check or Bot-started Goal turn without an accepted report never reaches
+  // the chat, whatever it wrote or showed; its Goal reports still settle.
+  if (run.proactive && run.deferredHeartbeat && !args.steered.length) {
+    const scope = { teamId, sessionId, ownerId: userId }
+    const hidden = await proactiveTurnHidden(scope, run.heartbeatStreamId ?? run.streamId).catch(
+      (err: unknown) => {
+        traceAgentChatError('agent.proactive.hidden_check_failed', err, run.trace, {})
+        return false
+      },
+    )
+    if (hidden) {
+      try {
+        if (run.heartbeatStreamId)
+          await settleRoutine(scope, run.heartbeatStreamId, 'quiet', args.text)
+        await settleWorkspaceGoals(scope, run.streamId, true)
+        args.onRuntimeComplete?.()
+        void deliverWaitingAnswers(sessionId)
+        return
+      } catch (err) {
+        traceAgentChatError('agent.proactive.quiet_settle_failed', err, run.trace, {})
+      }
+    }
+  }
   if (
     run.heartbeatStreamId &&
     run.deferredHeartbeat &&

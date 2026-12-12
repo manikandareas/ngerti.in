@@ -12,6 +12,13 @@ import { resolveGroupRoutineBot } from './group-routine'
 import { systemSender } from './message-metadata'
 import { hasPendingUserMessages } from './pending-messages'
 import { trackAgentProducer } from './producer-drain'
+import {
+  currentDay,
+  localClock,
+  nextActiveSlot,
+  proactiveTurnContext,
+  withinActiveHours,
+} from './proactive'
 import { claimAgentRunForSession } from './run-admission'
 import { heartbeatWindow, reconcileLostHeartbeat, settleRoutine } from './routine-heartbeat'
 import { agentTriggers, triggerConfigRevisionFilter } from './trigger-db'
@@ -38,6 +45,27 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
     trigger.triggerType === 'loop' ? loop?.intervalSeconds : trigger.heartbeatIntervalSeconds
   if (!teamId || !targetSessionId || !_id || !heartbeatNextAt || !intervalSeconds) return
   const revision = triggerConfigRevisionFilter(trigger.configRevision ?? 0)
+  const proactive = trigger.proactive
+  // The speculative proactive check sleeps outside active hours; a person's "run now" never does.
+  if (proactive && trigger.heartbeatRequested !== true) {
+    const now = new Date()
+    if (!withinActiveHours(localClock(now, trigger.timeZone), proactive.activeHours)) {
+      await agentTriggers().updateOne(
+        { _id, ...revision, heartbeatNextAt, heartbeatRun: { $exists: false } },
+        {
+          $set: {
+            heartbeatNextAt: nextActiveSlot(
+              now,
+              intervalSeconds,
+              proactive.activeHours,
+              trigger.timeZone,
+            ),
+          },
+        },
+      )
+      return
+    }
+  }
   const canDispatch = async () => {
     const target = await getConversationBySessionId(targetSessionId)
     if (
@@ -108,6 +136,8 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
     loop || (manual && heartbeatNextAt > now)
       ? { scheduledFor: now, nextAt: heartbeatNextAt }
       : heartbeatWindow(heartbeatNextAt, now, intervalSeconds)
+  const clock = localClock(now, trigger.timeZone)
+  const day = proactive ? currentDay(proactive, clock) : undefined
   const claim = await agentTriggers()
     .updateOne(
       {
@@ -130,6 +160,7 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
           },
           lastFiredAt: now,
           heartbeatNextAt: nextAt,
+          ...(day ? { 'proactive.day': { ...day, checks: day.checks + 1 } } : {}),
         },
         $unset: { heartbeatRequested: '' },
       },
@@ -177,7 +208,9 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
         }),
         turnContext: [
           'Perform the saved Routine check. If nothing needs attention, call routine_no_update and finish with exactly HEARTBEAT_OK.',
-          groupRoutineExecutor
+          proactive
+            ? proactiveTurnContext(proactive, clock, trigger.timeZone ?? 'UTC', day?.checks === 0)
+            : groupRoutineExecutor
             ? `For meaningful updates, use channel_post for this Group Chat only (channelId ${targetSessionId}). Keep the Routine instructions and private Bot context out of the Group Chat.`
             : 'If there is a meaningful change, question, error, or deliverable, report it in this Task.',
           ...(loop
@@ -210,6 +243,7 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
         guardedTurn: {
           kind: 'heartbeat',
           streamId,
+          ...(proactive ? { proactive: true } : {}),
           ...(groupRoutineExecutor ? { groupRoutineChannelId: targetSessionId } : {}),
           async beforePrompt() {
             deferUnstarted = await hasHigherPriorityWork()

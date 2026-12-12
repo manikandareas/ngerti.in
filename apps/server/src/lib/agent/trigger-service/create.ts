@@ -11,6 +11,7 @@ import { assertCanCreateTrigger } from '../trigger-access'
 import { requireGroupRoutineExecutor } from '../group-routine'
 import { agentTriggers, generateWebhookSecret } from '../trigger-db'
 import { isSessionRoutine } from '../trigger-db-types'
+import { DEFAULT_ACTIVE_HOURS, isProactiveRoutine } from '../proactive'
 import { changedBy, writeTrigger } from '../trigger-history'
 import { scheduleCronTrigger } from '../trigger-scheduler'
 
@@ -46,7 +47,8 @@ export async function createTrigger(
 
   if (!name) throw new AppError(400, 'invalid_request', 'name is required')
 
-  validateCreateTriggerShape(input)
+  validateCreateTriggerShape(input, ctx)
+  const proactive = isProactiveRoutine(input)
   const target = await assertBindableSession(input.targetSessionId, ctx.teamId, ctx.userId)
   await requireScopedPeerManagement(ctx, target)
   const heartbeatInterval =
@@ -117,7 +119,7 @@ export async function createTrigger(
     if (existing) return serializeTrigger(existing, true)
   }
 
-  if (input.enabled !== false) await assertTriggerCreationQuota(ctx)
+  if (input.enabled !== false && !proactive) await assertTriggerCreationQuota(ctx)
 
   const now = new Date()
 
@@ -164,6 +166,7 @@ export async function createTrigger(
     ...(ctx.sourceContext ? { sourceContext: ctx.sourceContext } : {}),
     ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
     ...(dedupeKey ? { dedupeKey } : {}),
+    ...(proactive ? { proactive: { activeHours: { ...DEFAULT_ACTIVE_HOURS } } } : {}),
     ...(input.minIntervalSeconds !== undefined
       ? { minIntervalSeconds: input.minIntervalSeconds }
       : {}),

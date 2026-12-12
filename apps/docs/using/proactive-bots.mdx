@@ -10,12 +10,31 @@ A proactive Bot does not wait to be asked. It follows up on its own work, checks
 
 | Building block | What the Bot does on its own | Off switch |
 | --- | --- | --- |
+| **Proactive check-ins** | Every Bot looks over its conversation once an hour during its active hours (08:00–21:00 in your time zone by default) and speaks only when something is worth your attention | Turn off the **Proactive check-ins** Routine on the Bot |
 | **[Goals](/using/goals)** | Keeps working toward an outcome, schedules its own next check, reports Continue / Wait / Blocked / Completed | Pause or stop the Goal |
 | **[Routine](/using/routine)** | Runs on a schedule, a webhook or a heartbeat | Suspend or delete the trigger |
 | **[Board](/using/board)** | Starts work when an assigned ticket enters an auto-start column | Turn off auto-start, or unassign |
 | **[Chief of Staff](/using/bots#chief-of-staff)** | Hands work to specialist Bots and follows up on assignments | Demote it to a normal Bot |
 | **[Chat apps](/connectors/chat-apps)** | Posts results and alerts into Slack or Lark channels | Disconnect the app, or unlink the channel |
 | **[Inbox](/using/inbox)** | Asks you when it is blocked, instead of guessing | Answer or deny |
+
+## Proactive check-ins
+
+Every new Bot gets a Routine called **Proactive check-ins**. Silence is the default: most checks end without a message. A check can follow up on unfinished work, prepare a draft, point out a relevant finding, remind you of a deadline you mentioned, or start a Goal (labeled **Started by Bot**). It prepares drafts and never sends anything on your behalf.
+
+Before the Bot may write to you, the server decides by priority:
+
+| Priority | Examples | Outside active hours | Limit |
+| --- | --- | --- | --- |
+| **Urgent** | A service is down, a deploy failed, a deadline today is at risk | Delivered | Once per topic; again only when it gets worse or is resolved |
+| **Normal** | A follow-up, a ready draft, a relevant finding | Saved for the morning digest | 3 per day; the rest goes to the digest |
+| **Digest** | Nice-to-know updates | Saved | Sent as one message on the first check of the day |
+
+Work on a Goal the Bot started follows the same rules: its progress always shows in the Goals panel, but it writes or asks in the chat only when the server lets it speak.
+
+If an alert was not urgent for you, press **Not urgent** next to it under **Recent urgent alerts** in the Routine's details. Later alerts on that topic wait for active hours and count toward the daily limit.
+
+Change the active hours in the Routine's details. **Check now** always runs, whatever the time. The hourly check sleeps outside active hours, but Goals, your own Routines and webhook triggers keep running around the clock.
 
 ## Recipes
 
@@ -29,6 +48,9 @@ A proactive Bot does not wait to be asked. It follows up on its own work, checks
   <Accordion title="A team that works the Board" icon="square-kanban">
     Promote a Chief of Staff, give each specialist Bot a clear role, and make **Doing** an auto-start column. Move tickets to Doing; the Chief of Staff follows up on what the specialists report.
   </Accordion>
+  <Accordion title="Alerts at night" icon="bell">
+    Connect Grafana or Uptime Kuma to a webhook trigger on the Bot. A webhook runs at any hour, so the Bot can tell you about an outage at 02:00 while its hourly check-ins sleep.
+  </Accordion>
   <Accordion title="Watch until done" icon="radar">
     "Check the migration every 10 minutes until `status.txt` says `done`, then tell me." The Bot sets a heartbeat with an **Until** condition and stops by itself.
   </Accordion>
@@ -36,7 +58,7 @@ A proactive Bot does not wait to be asked. It follows up on its own work, checks
 
 ## Where initiative stops
 
-- **Only a person starts a Goal.** A Bot cannot create a Goal from a schedule, an approval or its own turn.
+- **Goals start with a person or a check-in.** A Bot may start a new Goal only from its own proactive check-in, says so in its chat, and runs at most 3 such Goals at a time. It cannot change a Goal a person started, and you can stop any Goal.
 - **No new authority.** Initiative never adds access. Bots use only the connections, computers and grants already selected for their conversation, rechecked on every action.
 - **Consequential actions still ask,** unless you turned on Full Access for that conversation.
 - **No silent fallbacks.** A scheduled run on an offline or signed-out computer fails visibly; it does not borrow another computer or billing account.

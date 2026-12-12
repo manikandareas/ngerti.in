@@ -5,6 +5,7 @@ import {
   testFireTrigger,
   updateTrigger,
 } from '@/lib/agent/trigger-service'
+import { markProactiveNotUrgent } from '@/lib/agent/proactive-routine'
 import { getTriggerUsage } from '@/lib/agent/trigger-usage'
 import { CRON_TIME_ZONE, nextCronRuns } from '@/lib/cron'
 import { AppError } from '@/lib/errors'
@@ -140,6 +141,9 @@ export function registerTriggerItemRoutes(agentTriggersRoutes: Hono<{ Variables:
           }),
       ...(typeof body.cronExpression === 'string' ? { cronExpression: body.cronExpression } : {}),
       ...(typeof body.timeZone === 'string' ? { timeZone: body.timeZone } : {}),
+      ...(body.proactiveActiveHours === undefined
+        ? {}
+        : { proactiveActiveHours: body.proactiveActiveHours }),
       ...(typeof body.minIntervalSeconds === 'number'
         ? { minIntervalSeconds: body.minIntervalSeconds }
         : {}),
@@ -158,6 +162,15 @@ export function registerTriggerItemRoutes(agentTriggersRoutes: Hono<{ Variables:
 
   // Queue one fire into the Trigger's bound Task, with an optional payload
   // override standing in for the webhook body.
+  // The owner marks a proactive check-in topic "not urgent".
+  agentTriggersRoutes.post('/:triggerId/proactive/not-urgent', async (c) => {
+    const { triggerId } = c.req.param()
+    const body = await jsonObjectBody(c)
+    const actor = withClient(c, await triggerActor(c, body.teamId ?? c.req.query('teamId')))
+
+    return c.json(await markProactiveNotUrgent(triggerId, actor, body.topicKey))
+  })
+
   agentTriggersRoutes.post('/:triggerId/test-fire', async (c) => {
     const { triggerId } = c.req.param()
     const actor = await triggerActor(c, c.req.query('teamId'))

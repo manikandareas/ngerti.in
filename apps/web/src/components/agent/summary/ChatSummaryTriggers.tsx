@@ -15,6 +15,7 @@ import { toast } from '../../ui/toast'
 import { Empty } from '../../secondary-sidebar/rows'
 
 import { SummarySection } from './ChatSummaryRows'
+import { ProactiveWatches } from './ProactiveWatches'
 
 import type { AgentTrigger, UpdateAgentTriggerInput } from '../../../api/agent-trigger-types'
 import type { FormEvent } from 'react'
@@ -347,6 +348,11 @@ export function ChatSummaryTriggers({
                   />
                   {t('Watch new email')}
                 </label>
+                <ProactiveWatches
+                  teamId={teamId}
+                  triggerId={trigger.id}
+                  canManage={trigger.canManage}
+                />
                 {urgentTopics(trigger).length > 0 && (
                   <div className="mt-1 grid gap-1">
                     {t('Recent urgent alerts')}

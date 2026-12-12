@@ -2,8 +2,6 @@ import { isValidTimeZone } from '@/lib/cron'
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
 
-import { assertTriggerAccess } from './trigger-access'
-import { agentTriggers } from './trigger-db'
 import {
   NOT_URGENT_HISTORY,
   PROACTIVE_INSTRUCTIONS,
@@ -11,6 +9,9 @@ import {
   PROACTIVE_ROUTINE_NAME,
   proactiveDedupeKey,
 } from './proactive'
+import { activeWatches, confirmWatch, deleteWatch, watchView } from './proactive-watches'
+import { assertTriggerAccess } from './trigger-access'
+import { agentTriggers } from './trigger-db'
 
 import type { TriggerActor } from './trigger-access'
 
@@ -27,6 +28,7 @@ export async function ensureProactiveRoutine(args: {
   try {
     // Lazy: the trigger service imports the Bot modules that call this.
     const { createTrigger } = await import('./trigger-service/create')
+
     return await createTrigger(
       {
         name: PROACTIVE_ROUTINE_NAME,
@@ -47,6 +49,7 @@ export async function ensureProactiveRoutine(args: {
     )
   } catch (error) {
     logError('agent.proactive.ensure_failed', error, { session_id: args.sessionId })
+
     return null
   }
 }
@@ -65,8 +68,10 @@ export async function markProactiveNotUrgent(
   )
   const _id = parseTriggerId(triggerId)
   const trigger = await findManagedTrigger(_id)
+
   await assertTriggerAccess(trigger, actor, 'manage')
   const key = typeof topicKey === 'string' ? topicKey.trim() : ''
+
   if (!trigger.proactive || !key || key.length > 200)
     throw new AppError(400, 'invalid_request', 'topicKey must name a topic of a proactive Routine')
   await agentTriggers().updateOne(
@@ -77,5 +82,30 @@ export async function markProactiveNotUrgent(
       },
     },
   )
+
   return serializeTrigger((await agentTriggers().findOne({ _id })) ?? trigger)
+}
+
+/** The Bot behind a proactive Routine the actor may manage: its watches are managed there. */
+async function managedProactiveBot(triggerId: string, actor: TriggerActor) {
+  const { findManagedTrigger, parseTriggerId } = await import('./trigger-service/shared')
+  const trigger = await findManagedTrigger(parseTriggerId(triggerId))
+
+  await assertTriggerAccess(trigger, actor, 'manage')
+  if (!trigger.proactive || !trigger.targetSessionId)
+    throw new AppError(400, 'invalid_request', 'Watches belong to a proactive Routine')
+
+  return trigger.targetSessionId
+}
+
+export async function listProactiveWatches(triggerId: string, actor: TriggerActor) {
+  return { watches: (await activeWatches(await managedProactiveBot(triggerId, actor))).map(watchView) }
+}
+
+export async function confirmProactiveWatch(triggerId: string, actor: TriggerActor, watchId: string) {
+  return confirmWatch(await managedProactiveBot(triggerId, actor), watchId)
+}
+
+export async function deleteProactiveWatch(triggerId: string, actor: TriggerActor, watchId: string) {
+  return deleteWatch(await managedProactiveBot(triggerId, actor), watchId)
 }

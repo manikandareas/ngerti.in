@@ -57,9 +57,15 @@ export function mailSignalsEnabled() {
 // shortcut: unindexed lookups by account id scan both collections, fine while they hold
 // a few thousand rows; add sparse indexes on accountId / composioAccountId before that.
 /** Active Composio-held accounts, optionally of one toolkit or one connected account. */
-export async function composioAccounts(filter: { toolkit?: Toolkit; accountId?: string }) {
+export async function composioAccounts(filter: {
+  toolkit?: Toolkit
+  accountId?: string
+  teamId?: string
+}) {
+  const team = filter.teamId ? { teamId: filter.teamId } : {}
   const rows = await connections()
     .find({
+      ...team,
       status: 'active',
       directMcp: { $exists: false },
       ...(filter.toolkit ? { toolkit: filter.toolkit } : {}),
@@ -68,7 +74,7 @@ export async function composioAccounts(filter: { toolkit?: Toolkit; accountId?: 
     .toArray()
   const own = await personalCredentials()
     .find({
-      teamId: { $exists: true },
+      teamId: filter.teamId ?? { $exists: true },
       ...(filter.toolkit ? { provider: PERSONAL_PROVIDER[filter.toolkit] as 'gmail' } : {}),
       composioAccountId: filter.accountId ?? { $exists: true, $ne: '' },
     })

@@ -5,7 +5,12 @@ import {
   testFireTrigger,
   updateTrigger,
 } from '@/lib/agent/trigger-service'
-import { markProactiveNotUrgent } from '@/lib/agent/proactive-routine'
+import {
+  confirmProactiveWatch,
+  deleteProactiveWatch,
+  listProactiveWatches,
+  markProactiveNotUrgent,
+} from '@/lib/agent/proactive-routine'
 import { getTriggerUsage } from '@/lib/agent/trigger-usage'
 import { CRON_TIME_ZONE, nextCronRuns } from '@/lib/cron'
 import { AppError } from '@/lib/errors'
@@ -170,6 +175,28 @@ export function registerTriggerItemRoutes(agentTriggersRoutes: Hono<{ Variables:
     const actor = withClient(c, await triggerActor(c, body.teamId ?? c.req.query('teamId')))
 
     return c.json(await markProactiveNotUrgent(triggerId, actor, body.topicKey))
+  })
+
+  // What the proactive Routine's Bot watches; the owner confirms alert watches or removes them.
+  agentTriggersRoutes.get('/:triggerId/proactive/watches', async (c) => {
+    const { triggerId } = c.req.param()
+    const actor = withClient(c, await triggerActor(c, c.req.query('teamId')))
+
+    return c.json(await listProactiveWatches(triggerId, actor))
+  })
+
+  agentTriggersRoutes.post('/:triggerId/proactive/watches/:watchId/confirm', async (c) => {
+    const { triggerId, watchId } = c.req.param()
+    const actor = withClient(c, await triggerActor(c, c.req.query('teamId')))
+
+    return c.json(await confirmProactiveWatch(triggerId, actor, watchId))
+  })
+
+  agentTriggersRoutes.delete('/:triggerId/proactive/watches/:watchId', async (c) => {
+    const { triggerId, watchId } = c.req.param()
+    const actor = withClient(c, await triggerActor(c, c.req.query('teamId')))
+
+    return c.json(await deleteProactiveWatch(triggerId, actor, watchId))
   })
 
   agentTriggersRoutes.post('/:triggerId/test-fire', async (c) => {

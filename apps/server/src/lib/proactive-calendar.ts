@@ -86,6 +86,7 @@ async function sweepCalendarAccount(account: ComposioAccount, now: Date) {
       summary: meetingSummary(meeting, clock),
       ref: { type: 'event', id: meeting.id },
       dedupeKey: `meeting:${account.accountId}:${meeting.id}:${meeting.start.toISOString()}`,
+      match: { title: meeting.title },
     })
   }
 }

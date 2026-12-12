@@ -1,0 +1,181 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { ObjectId } from 'mongodb'
+
+import { assertWatchScope } from '@/lib/claude-code-preview/preview-tools/watches'
+import { closeDb, connectDb } from '@/lib/db'
+
+import { agentConversations } from './db'
+import { proactiveDedupeKey } from './proactive'
+import { proactiveSignals, recordProactiveSignal, setupProactiveSignalIndexes } from './proactive-signals'
+import {
+  activeWatches,
+  confirmWatch,
+  createWatch,
+  proactiveWatches,
+  setupProactiveWatchIndexes,
+  WATCH_LIMIT,
+} from './proactive-watches'
+import { agentTriggers } from './trigger-db'
+
+const teamId = `t-watches-${String(Date.now())}`
+const ownerId = 'owner'
+const later = new Date(Date.now() + 3600_000)
+
+async function bot(sessionId: string) {
+  const now = new Date()
+
+  await agentConversations().insertOne({
+    sessionId,
+    userId: ownerId,
+    teamId,
+    title: sessionId,
+    firstMessage: '',
+    messageCount: 0,
+    avatar: '07-ada',
+    createdAt: now,
+    lastActiveAt: now,
+  })
+  await agentTriggers().insertOne({
+    _id: new ObjectId(),
+    userId: ownerId,
+    teamId,
+    name: 'Proactive check-ins',
+    triggerType: 'heartbeat',
+    targetSessionId: sessionId,
+    messageTemplate: 'x',
+    enabled: true,
+    dedupeKey: proactiveDedupeKey(sessionId),
+    heartbeatIntervalSeconds: 3600,
+    heartbeatNextAt: later,
+    proactive: { activeHours: { from: 8, until: 21 } },
+    createdAt: now,
+    updatedAt: now,
+  })
+}
+
+const routineOf = (sessionId: string) =>
+  agentTriggers().findOne({ teamId, dedupeKey: proactiveDedupeKey(sessionId) })
+const resetWake = (sessionId: string) =>
+  agentTriggers().updateOne(
+    { teamId, dedupeKey: proactiveDedupeKey(sessionId) },
+    { $set: { heartbeatNextAt: later }, $unset: { proactive: '' } },
+  ).then(() =>
+    agentTriggers().updateOne(
+      { teamId, dedupeKey: proactiveDedupeKey(sessionId) },
+      { $set: { proactive: { activeHours: { from: 8, until: 21 } } } },
+    ),
+  )
+
+const email = (sessionId: string, id: string, from: string, extra: Record<string, unknown> = {}) => ({
+  teamId,
+  ownerId,
+  sessionId,
+  kind: 'email_received' as const,
+  severity: 'info' as const,
+  topicKey: `email:${id}`,
+  summary: `Email from ${from}`,
+  dedupeKey: `${teamId}:email:${id}`,
+  match: { from, subject: 'Hello' },
+  ...extra,
+})
+
+const watch = (botSessionId: string, filter: Parameters<typeof createWatch>[0]['filter'], extra = {}) =>
+  createWatch({ teamId, ownerId, botSessionId, filter, reason: 'The user asked', ...extra })
+
+describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive watches', () => {
+  beforeAll(async () => {
+    await connectDb()
+    await setupProactiveSignalIndexes()
+    await setupProactiveWatchIndexes()
+    await bot('bot-mail')
+    await bot('bot-alert')
+    await bot('bot-limit')
+  })
+  afterAll(async () => {
+    await agentTriggers().deleteMany({ teamId })
+    await agentConversations().deleteMany({ teamId })
+    await proactiveSignals().deleteMany({ teamId })
+    await proactiveWatches().deleteMany({ teamId })
+    await closeDb()
+  })
+
+  test('with an email watch, a match wakes the Bot and other mail only waits', async () => {
+    const budi = await watch('bot-mail', { source: 'email', from: ['budi@example.com'] })
+
+    expect(await recordProactiveSignal(email('bot-mail', 'other', 'ani@example.com'))).toBe(true)
+    expect((await routineOf('bot-mail'))?.heartbeatNextAt).toEqual(later)
+
+    expect(await recordProactiveSignal(email('bot-mail', 'budi', 'Budi <budi@example.com>'))).toBe(true)
+    expect((await routineOf('bot-mail'))?.heartbeatNextAt?.getTime()).toBeLessThan(later.getTime())
+    const matched = await proactiveSignals().findOne({ dedupeKey: `${teamId}:email:budi` })
+
+    expect(matched?.watchId).toEqual(budi._id)
+    expect(matched?.watchReason).toBe('The user asked')
+    expect((await proactiveWatches().findOne({ _id: budi._id }))?.matchCount).toBe(1)
+  })
+
+  test('category mail is recorded only when a watch asks for it', async () => {
+    await watch('bot-mail', { source: 'email', from: ['news@example.com'] })
+
+    expect(
+      await recordProactiveSignal(email('bot-mail', 'promo', 'shop@example.com', { dropUnlessWatched: true })),
+    ).toBe(false)
+    expect(
+      await recordProactiveSignal(email('bot-mail', 'news', 'news@example.com', { dropUnlessWatched: true })),
+    ).toBe(true)
+  })
+
+  test('a Bot-proposed alert watch wakes as info until confirmed', async () => {
+    const triggerId = new ObjectId().toHexString()
+    const routineFailed = (n: string) => ({
+      teamId,
+      ownerId,
+      sessionId: 'bot-alert',
+      kind: 'routine_failed' as const,
+      severity: 'info' as const,
+      topicKey: `routine:${triggerId}`,
+      summary: 'Routine "Deploy" failed',
+      ref: { type: 'trigger' as const, id: triggerId },
+      dedupeKey: `${teamId}:routine:${n}`,
+    })
+    const proposed = await watch('bot-alert', { source: 'routine', triggerId }, { severity: 'alert' })
+
+    await recordProactiveSignal(routineFailed('1'))
+    expect((await routineOf('bot-alert'))?.proactive?.wake?.severity).toBe('info')
+
+    await confirmWatch('bot-alert', proposed._id.toHexString())
+    await resetWake('bot-alert')
+    await recordProactiveSignal(routineFailed('2'))
+    expect((await routineOf('bot-alert'))?.proactive?.wake?.severity).toBe('alert')
+  })
+
+  test('limits: 20 active watches per Bot, 5 per turn; expired ones stop counting', async () => {
+    for (let i = 0; i < 5; i++) await watch('bot-limit', { source: 'card', cardId: `c${String(i)}` }, { streamId: 's1' })
+    await expect(watch('bot-limit', { source: 'card', cardId: 'c5' }, { streamId: 's1' })).rejects.toThrow()
+    for (let i = 5; i < WATCH_LIMIT; i++) await watch('bot-limit', { source: 'card', cardId: `c${String(i)}` })
+    await expect(watch('bot-limit', { source: 'card', cardId: 'over' })).rejects.toThrow()
+
+    await proactiveWatches().updateOne({ botSessionId: 'bot-limit' }, { $set: { expiresAt: new Date(0) } })
+    expect(await activeWatches('bot-limit')).toHaveLength(WATCH_LIMIT - 1)
+    await watch('bot-limit', { source: 'card', cardId: 'fits' })
+  })
+
+  test('scope: another owner’s Routine or a Goal this Bot does not run is refused', async () => {
+    const scope = { teamId, ownerId, sessionId: 'bot-mail' }
+    const foreign = new ObjectId()
+
+    await agentTriggers().insertOne({
+      ...(await routineOf('bot-alert'))!,
+      _id: foreign,
+      userId: 'someone-else',
+      dedupeKey: 'other',
+    })
+    await expect(assertWatchScope(scope, { source: 'routine', triggerId: foreign.toHexString() })).rejects.toThrow()
+    const own = await routineOf('bot-alert')
+
+    await expect(assertWatchScope(scope, { source: 'routine', triggerId: own!._id.toHexString() })).resolves.toBeUndefined()
+    await expect(assertWatchScope(scope, { source: 'goal', goalId: 'nope' })).rejects.toThrow()
+    await expect(assertWatchScope(scope, { source: 'card', cardId: 'nope' })).rejects.toThrow()
+    await expect(assertWatchScope(scope, { source: 'email' })).rejects.toThrow()
+  })
+})

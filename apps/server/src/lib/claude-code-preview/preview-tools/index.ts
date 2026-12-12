@@ -34,6 +34,7 @@ import { localBrowserToolModule } from './local-browser'
 import { localCuaToolModule } from './local-cua'
 import { localExecToolModule } from './local-exec'
 import { threadToolModule } from './threads'
+import { watchTools } from './watches'
 
 import type { PreviewToolContext, PreviewToolModule } from '../preview-tool-context'
 import type { MemoryTool } from '@/lib/agent/memory-slots/types'
@@ -155,6 +156,7 @@ export async function previewAiSdkToolSets(
     chart: { render_chart: createChartTool() },
     artifact: { render_artifact: createArtifactTool() },
     goals: goalTools(ctx),
+    watches: watchTools(ctx),
     composio: composioTools(ctx),
     board: boardTools(ctx),
     sessions: createSessionTools(ctx.userId, ctx.sessionId, ctx.teamId),

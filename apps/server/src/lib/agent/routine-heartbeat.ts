@@ -6,6 +6,7 @@ import { fileTransferGroups } from '@/models'
 
 import { getConversationBySessionId } from './db'
 import { consumeSignals } from './proactive-signals'
+import { proactiveWatches } from './proactive-watches'
 import { activeRunForSession, agentRuns } from './run-admission'
 import {
   decideReport,
@@ -142,7 +143,7 @@ export async function reportProactive(ctx: PreviewToolContext, report: Proactive
 /**
  * Whether a turn must stay out of the chat: true for a proactive check or a
  * Bot-started Goal turn without an accepted report (a check that started a
- * Goal counts as reported), false once it may speak, null for any other turn.
+ * Goal or created a watch counts as reported), false once it may speak, null for any other turn.
  */
 export async function proactiveTurnHidden(scope: HeartbeatScope, streamId: string) {
   const check = await agentTriggers().findOne(
@@ -160,6 +161,10 @@ export async function proactiveTurnHidden(scope: HeartbeatScope, streamId: strin
       !check.heartbeatRun.reportAccepted &&
       !(await workspaceGoals().findOne(
         { ...scope, startedBy: 'bot', sourceTurnIds: streamId },
+        { projection: { _id: 1 } },
+      )) &&
+      !(await proactiveWatches().findOne(
+        { botSessionId: scope.sessionId, streamId },
         { projection: { _id: 1 } },
       ))
     )

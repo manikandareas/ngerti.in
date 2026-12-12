@@ -5,7 +5,7 @@ import { describe, expect, test } from 'bun:test'
 import { verifyComposioSignature } from '@/routes/composio-webhook'
 
 import { meetingsSoon } from './proactive-calendar'
-import { emailSummary, isNoiseMail } from './proactive-mail-events'
+import { emailSummary, isCategoryMail, isNoiseMail } from './proactive-mail-events'
 
 const secret = 'whsec_test'
 const body = '{"type":"composio.trigger.message"}'
@@ -55,10 +55,13 @@ describe('verifyComposioSignature', () => {
 })
 
 describe('mail filtering', () => {
-  test('skips promotions, social, spam and the user’s own mail', () => {
-    for (const label of ['CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'SPAM', 'SENT'])
+  test('skips spam and the user’s own mail; categories only pass a watch', () => {
+    for (const label of ['SPAM', 'SENT'])
       expect(isNoiseMail({ label_ids: ['INBOX', label] })).toBe(true)
+    for (const label of ['CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL'])
+      expect(isCategoryMail({ label_ids: ['INBOX', label] })).toBe(true)
     expect(isNoiseMail({ label_ids: ['INBOX', 'UNREAD', 'IMPORTANT'] })).toBe(false)
+    expect(isCategoryMail({ label_ids: ['INBOX', 'UNREAD', 'IMPORTANT'] })).toBe(false)
   })
 
   test('summary keeps sender, subject and a short snippet, not the body', () => {

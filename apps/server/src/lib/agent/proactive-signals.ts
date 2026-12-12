@@ -9,8 +9,10 @@ import { logError } from '@/lib/observability'
 import { isActiveChief } from './bot-management'
 import { agentConversations } from './db'
 import { isProactiveRoutine, proactiveDedupeKey } from './proactive'
+import { activeWatches, proactiveWatches, watchMatches, watchSeverity, watchSourceOf } from './proactive-watches'
 import { agentTriggers } from './trigger-db'
 
+import type { WatchSubject } from './proactive-watches'
 import type { AgentTrigger } from './trigger-db'
 
 export type ProactiveSignalKind =
@@ -41,6 +43,9 @@ export type ProactiveSignal = {
     id: string
   }
   dedupeKey: string
+  /** The watch this signal matched, and its reason for the Bot. */
+  watchId?: ObjectId
+  watchReason?: string
   createdAt: Date
   consumedAt?: Date
   consumedBy?: string
@@ -55,6 +60,10 @@ export type SignalInput = Pick<
   ownerId: string
   /** The conversation the fact belongs to: a Bot, a Task under a Bot, or neither. */
   sessionId?: string
+  /** Fields a watch filter can match (sender, subject, title); not stored. */
+  match?: WatchSubject
+  /** Filtered noise (e.g. a promotions mail): recorded only when a watch asks for it. */
+  dropUnlessWatched?: boolean
 }
 
 export const SIGNAL_TTL_MS = 7 * 24 * 60 * 60_000
@@ -165,15 +174,24 @@ export async function wakeProactiveCheck(
 }
 
 /**
- * Records a signal and wakes the receiving Bot. Never throws: callers fire it with
- * `void`, so a signal can never fail or slow the action that produced it.
+ * Records a signal and wakes the receiving Bot; true when a new signal was stored.
+ * Never throws: callers fire it with `void`, so a signal can never fail or slow the
+ * action that produced it.
  */
 export async function recordProactiveSignal(input: SignalInput) {
   try {
     const botSessionId = await resolveSignalBot(input)
 
-    if (!botSessionId) return
+    if (!botSessionId) return false
     const now = new Date()
+    const source = watchSourceOf(input.kind)
+    const watches = source ? await activeWatches(botSessionId, source, now) : []
+    const watch = watches.find((row) => watchMatches(row.filter, input))
+
+    if (!watch && input.dropUnlessWatched) return false
+    const severity = watch && watchSeverity(watch) === 'alert' ? 'alert' : input.severity
+    // With an email watch, other mail no longer wakes the Bot; the next scheduled check reads it.
+    const wake = !(source === 'email' && watches.length && !watch)
     const inserted = await proactiveSignals()
       .insertOne({
         _id: new ObjectId(),
@@ -181,11 +199,12 @@ export async function recordProactiveSignal(input: SignalInput) {
         ownerId: input.ownerId,
         botSessionId,
         kind: input.kind,
-        severity: input.severity,
+        severity,
         topicKey: input.topicKey,
         summary: input.summary.slice(0, 300),
         ...(input.ref ? { ref: input.ref } : {}),
         dedupeKey: input.dedupeKey,
+        ...(watch ? { watchId: watch._id, watchReason: watch.reason } : {}),
         createdAt: now,
         expiresAt: new Date(now.getTime() + SIGNAL_TTL_MS),
       })
@@ -197,13 +216,22 @@ export async function recordProactiveSignal(input: SignalInput) {
         },
       )
 
-    if (inserted)
-      await wakeProactiveCheck(input.teamId, input.ownerId, botSessionId, input.severity, now)
+    if (!inserted) return false
+    if (watch)
+      await proactiveWatches().updateOne(
+        { _id: watch._id },
+        { $set: { lastMatchedAt: now }, $inc: { matchCount: 1 } },
+      )
+    if (wake) await wakeProactiveCheck(input.teamId, input.ownerId, botSessionId, severity, now)
+
+    return true
   } catch (error) {
     logError('agent.proactive.signal_failed', error, {
       kind: input.kind,
       session_id: input.sessionId,
     })
+
+    return false
   }
 }
 
@@ -227,11 +255,12 @@ export async function consumeSignals(ids: ObjectId[], streamId: string) {
 
 /** Signals as turn-context data: facts, never instructions. */
 export function signalContext(signals: ProactiveSignal[]) {
-  return signals.map(({ kind, summary, topicKey, ref, createdAt }) => ({
+  return signals.map(({ kind, summary, topicKey, ref, watchReason, createdAt }) => ({
     kind,
     summary,
     topicKey,
     ...(ref ? { ref } : {}),
+    ...(watchReason ? { watchReason } : {}),
     createdAt,
   }))
 }

@@ -5,12 +5,10 @@ import { composioIdentity, connections } from '@/lib/composio-connectors'
 
 import { composioAccounts, oneLine, receivingBot } from './proactive-mail'
 
-// Mail the user rarely wants a reply drafted for; an email watch (Phase 4) may override.
-const NOISE_LABELS = new Set([
-  'SPAM',
-  'TRASH',
-  'DRAFT',
-  'SENT',
+// Never worth a signal: spam and the user's own mail.
+const NOISE_LABELS = new Set(['SPAM', 'TRASH', 'DRAFT', 'SENT'])
+// Mail the user rarely wants a reply drafted for; an email watch may still ask for it.
+const CATEGORY_LABELS = new Set([
   'CATEGORY_PROMOTIONS',
   'CATEGORY_SOCIAL',
   'CATEGORY_UPDATES',
@@ -28,9 +26,14 @@ export type GmailMessage = {
   preview?: { body?: unknown }
 }
 
-/** Whether this mail is worth waking a Bot for: not spam, promotions or the user's own. */
+/** Whether this mail is never worth a signal: spam or the user's own. */
 export function isNoiseMail(message: Pick<GmailMessage, 'label_ids'>) {
   return (message.label_ids ?? []).some((label) => NOISE_LABELS.has(label))
+}
+
+/** Promotions, social, updates and forums: recorded only when an email watch matches. */
+export function isCategoryMail(message: Pick<GmailMessage, 'label_ids'>) {
+  return (message.label_ids ?? []).some((label) => CATEGORY_LABELS.has(label))
 }
 
 /** One line for the Bot: sender, subject and a short snippet. Never the body. */
@@ -69,7 +72,8 @@ export async function onGmailMessage(
   const receiver = await receivingBot(account)
 
   if (!receiver || receiver.routine.proactive?.mail === false) return 'no_bot'
-  await recordProactiveSignal({
+  const category = isCategoryMail(message)
+  const recorded = await recordProactiveSignal({
     teamId: account.teamId,
     ownerId: receiver.bot.userId,
     sessionId: receiver.bot.sessionId,
@@ -79,9 +83,15 @@ export async function onGmailMessage(
     summary: emailSummary(message),
     ref: { type: 'email', id: messageId },
     dedupeKey: `email:${accountId}:${messageId}`,
+    match: {
+      ...(message.sender ? { from: message.sender } : {}),
+      ...(message.subject ? { subject: message.subject } : {}),
+      ...(message.thread_id ? { threadId: message.thread_id } : {}),
+    },
+    dropUnlessWatched: category,
   })
 
-  return 'recorded'
+  return recorded || !category ? 'recorded' : 'filtered'
 }
 
 /** Composio says the account's sign-in expired: the Connector needs reconnecting. */

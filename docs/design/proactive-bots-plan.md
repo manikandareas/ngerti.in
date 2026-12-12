@@ -1,6 +1,6 @@
 # Proactive Bots — Implementation Plan
 
-Status: Phases 1–3 implemented (2026-12-12); Phase 4 proposed
+Status: Phases 1–4 implemented (2026-12-12); Phase 4 real flow not yet run
 
 ## 1. Goal
 
@@ -453,6 +453,15 @@ Real flow:
 
 - Watches can only point at sources Phases 2–3 cover; "watch this website" still needs a Routine or a webhook Trigger (the Bot should offer one).
 - Text filters are simple contains-matches, on purpose.
+
+### 9.7 As implemented (2026-12-12)
+
+- Files: `lib/agent/proactive-watches.ts` (store, filter schema, matching, limits), `preview-tools/watches.ts` (tools, scope checks), matching in `recordProactiveSignal`; emitters pass `match` (sender, subject, thread, meeting title).
+- No `assignment` filter: `assignment_reported` was dropped in Phase 2, so there is no signal to match.
+- No `createdBy`: every watch comes from the Bot's tools, so an `alert` watch acts as `info` until confirmed in the UI. Confirming by replying "yes" in the chat is not implemented.
+- API lives on the proactive Routine (same manage check as "not urgent"): `GET /agent/triggers/:triggerId/proactive/watches`, `POST …/watches/:id/confirm`, `DELETE …/watches/:id`.
+- Category mail (promotions, social, updates, forums) is recorded only when a watch matches; spam, drafts and sent mail never are. "Watch new email" off still stops all email signals.
+- A watch created in a proactive check (`streamId` on the watch) lets the check speak, like starting a Goal. The per-turn limit counts watches with the same `streamId`.
 
 ## 10. Order of work
 

@@ -1,4 +1,4 @@
-import { Bot, Plus, Users } from 'lucide-react'
+import { Bot, Network, Plus, Users } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { api } from '../../api'
@@ -7,7 +7,7 @@ import { receiveAgentAvatars } from '../../lib/agentAvatarChoices'
 import { usable } from '../../lib/agentName'
 import { botAvatarName, newPixelAvatarId } from '../../lib/botAvatars'
 import { LocalAgentSetupCards } from '../../views/onboarding/setup/LocalAgentsStep'
-import { BotIdentityFields } from '../agent/BotIdentityFields'
+import { BotIdentityFields, BotRoleSwitch } from '../agent/BotIdentityFields'
 import { useNewConversationRuntime } from '../agent/panel/useNewConversationRuntime'
 import { createBotChannel } from '../channels/botChannel'
 import { BotImportDialog } from '../channels/BotImportDialog'
@@ -15,7 +15,6 @@ import { markChannel } from '../channels/channelKind'
 import { Modal } from '../Modal'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
-import { Checkbox } from '../ui/checkbox'
 import { toast } from '../ui/toast'
 
 import { BotStartIntro } from './BotStartIntro'
@@ -91,12 +90,12 @@ export function NewChatButton({
           open
           title={connecting ? t('Connect a runtime') : t('New Bot')}
           appearance="prompt"
-          width={connecting ? 600 : 440}
+          width={connecting ? 600 : 460}
           onClose={() => (connecting ? setConnecting(false) : setOpen(false))}
         >
-          <div className="titlebar-no-drag px-5 pt-1 pb-5">
+          <div className="titlebar-no-drag">
             {connecting && (
-              <div className="space-y-4 pt-3">
+              <div className="space-y-4 px-5 pt-3 pb-5">
                 <LocalAgentSetupCards
                   teamId={teamId}
                   onCloud={() => {
@@ -116,17 +115,12 @@ export function NewChatButton({
                 teamId={teamId}
                 onCreated={created}
                 onNeedRuntime={() => setConnecting(true)}
-              />
-              <Button
-                variant="ghost"
-                className="mt-3"
-                onClick={() => {
+                onClose={() => setOpen(false)}
+                onImport={() => {
                   setOpen(false)
                   setImportOpen(true)
                 }}
-              >
-                {t('Import from Grok Bot…')}
-              </Button>
+              />
             </div>
           </div>
         </Modal>
@@ -143,10 +137,14 @@ function NewBotForm({
   teamId,
   onCreated,
   onNeedRuntime,
+  onClose,
+  onImport,
 }: {
   teamId: string
   onCreated: (sessionId: string) => void
   onNeedRuntime: () => void
+  onClose: () => void
+  onImport: () => void
 }) {
   // The face a new Bot would get anyway, until another is picked.
   const [avatar, setAvatar] = useState(() => newPixelAvatarId(crypto.randomUUID()))
@@ -218,7 +216,6 @@ function NewBotForm({
 
   return (
     <form
-      className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault()
         void create()
@@ -232,39 +229,22 @@ function NewBotForm({
         background={background}
         onBackgroundChange={setBackground}
         busy={busy}
+        chief={chief}
+        onChiefChange={setChief}
+        onClose={onClose}
+        onImport={onImport}
         identityLocked={!!createdBot}
         disabled={loading}
         submitLabel={createdBot ? t('Retry setup') : t('Create')}
       >
-        <div className="space-y-1.5">
-          <label className="flex w-fit cursor-pointer items-center gap-2 text-[13px] text-secondary">
-            <Checkbox
-              checked={coordinate}
-              onCheckedChange={(checked) => setCoordinate(checked)}
-              disabled={busy || !!createdBot}
-              aria-describedby="bot-coordination-description"
-            />
-            {t('Help me coordinate work')}
-          </label>
-          <p
-            id="bot-coordination-description"
-            className="pl-6 text-[12px] leading-relaxed text-tertiary"
-          >
-            {t('Break down work, delegate tasks, and follow up on results.')}
-          </p>
-          <label className="flex w-fit cursor-pointer items-center gap-2 text-[13px] text-secondary">
-            <Checkbox
-              checked={chief}
-              onCheckedChange={setChief}
-              disabled={busy || !!createdBot}
-              aria-describedby="chief-description"
-            />
-            {t('Chief of Staff')}
-          </label>
-          <p id="chief-description" className="pl-6 text-[12px] leading-relaxed text-tertiary">
-            {t('Manage your other Bots in this workspace, their assignments and routines.')}
-          </p>
-        </div>
+        <BotRoleSwitch
+          icon={<Network className="size-4" />}
+          label={t('Help me coordinate work')}
+          description={t('Breaks down tasks, delegates, and follows up.')}
+          checked={coordinate || chief}
+          onChange={setCoordinate}
+          disabled={busy || !!createdBot || chief}
+        />
       </BotIdentityFields>
     </form>
   )

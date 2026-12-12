@@ -16,7 +16,7 @@ This is the data map of the single-host production profile (`deploy/production/`
 | API keys, runtime and connector credentials | MongoDB | AES-256-GCM at rest (`OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, `DATABASE_CREDENTIAL_ENCRYPTION_KEY`) | Removing the provider, runtime or connector revokes it immediately |
 | Attachments in transit | RustFS bucket `ngertiin-file-transfers`, 24 h lifetime | Presigned SigV4 URLs valid 15 minutes, over HTTPS | Automatic expiry and deletion |
 | Audit journal, skills | RustFS (`ngertiin-journal`, `ngertiin-skills`) and MongoDB | Secrets redacted and fingerprinted (`JOURNAL_HMAC_KEY`) | Operator retention, `JOURNAL_RETENTION_DAYS` (default 400) |
-| Computers from Ngertiin | One Docker volume per member's computer | Separate container per member, scoped Docker proxy | Deleting the computer deletes its volume |
+| Cloud computers | One Docker volume per member's computer | Separate container per member, scoped Docker proxy | Deleting the computer deletes its volume |
 | Org runtime workspace | `org-runtime-workspaces` volume | Shared by the organization's work; not private between members | Operator removes the volume |
 | Members' own computers | The member's Mac or Linux machine | The member's OS account | The member removes the computer and its files |
 | Container logs | Docker `json-file`, 20 MiB × 5 per service | Secrets redacted; no email codes or chat bodies | Rotation |
@@ -24,7 +24,7 @@ This is the data map of the single-host production profile (`deploy/production/`
 
 ## Execution domains
 
-- Each member's computer from Ngertiin is a **separate container**, and their own Mac or Linux machine is their own OS. That is where private sign-ins and files belong.
+- Each member's cloud computer is a **separate container**, and their own Mac or Linux machine is their own OS. That is where private sign-ins and files belong.
 - The **org runtime** is shared execution for the organization's work. It never claims private multi-user isolation.
 - On a `multi_tenant` server, unrelated organizations do **not** get separate execution domains from the stack; every user connects their own computer.
 

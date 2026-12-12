@@ -8,24 +8,24 @@ A **computer** is where work actually runs: the runtime, the shell commands, Git
 
 ## Choose a computer
 
-| | Org runtime | Computer from Ngertiin | Your Mac | Your Linux machine |
+| | Org runtime | Cloud computer | Your Mac | Your Linux machine |
 | --- | --- | --- | --- | --- |
 | **Set up by** | Administrator (automatic) | You, one click | You, Ngertiin Desktop | You, one command |
 | **Private to you** | No, shared by the organization | Yes | Yes, unless you share it | Yes, unless you share it |
 | **AI provider** | Org API keys | Your subscriptions | Your subscriptions | Your subscriptions |
 | **Your local files and repositories** | No | Its own disk | Yes | Yes |
 | **Always on** | Yes | Starts when needed, stops after 15 idle minutes | While the Mac is awake and Ngertiin is open | While the service runs |
-| **Read** | [Org runtime](/computers/org-runtime) | [Computer from Ngertiin](/computers/ngertiin-computers) | [Mac](/computers/mac) | [Linux](/computers/linux) |
+| **Read** | [Org runtime](/computers/org-runtime) | [Cloud computer](/computers/ngertiin-computers) | [Mac](/computers/mac) | [Linux](/computers/linux) |
 
 <Tip>
-  Most members start on the org runtime, then add a computer from Ngertiin or their own Mac when they want to use their own Claude or ChatGPT subscription, or work on local repositories.
+  Most members start on the org runtime, then add a cloud computer or their own Mac when they want to use their own Claude or ChatGPT subscription, or work on local repositories.
 </Tip>
 
 ## Add a computer
 
 Click **Add computer** in **Settings → Computers** and choose:
 
-- **Rent a computer from Ngertiin**: a Linux computer your server runs for you, with Claude Code, Codex, OpenCode and more on it.
+- **Cloud computer**: a Linux computer your server runs for you, with Claude Code, Codex, OpenCode and more on it.
 - **Your own computer**: "A laptop or server you run, connected with a one-time command."
 
 On a Mac with Ngertiin Desktop, **This computer** is added automatically when you sign in.
@@ -52,7 +52,7 @@ A personal computer is private to its owner. The owner can share it with the org
 
 Removing a computer removes it and its runtimes from Ngertiin. Your Task history stays. Its device credential stops working immediately, and files on the machine are untouched. Opening Ngertiin on that machine again registers it again.
 
-- A computer from Ngertiin is **deleted** instead (`device_is_box`, "Use Delete for a computer from Ngertiin").
+- A cloud computer is **deleted** instead (`device_is_box`, "Use Delete for a computer from Ngertiin").
 - A runtime that is the provider already signed in on a device cannot be removed on its own; remove the computer, or sign that provider out there.
 
 ## Troubleshooting
@@ -61,7 +61,7 @@ Removing a computer removes it and its runtimes from Ngertiin. Your Task history
 | --- | --- | --- |
 | `runtime_offline` | The computer is offline | Wake it or start its service |
 | `device_held` ("Another connection holds this computer") | The same computer is connected twice, for example CLI and Desktop | Keep one. In Desktop choose **Use Desktop (take over)** |
-| `personal_computers_disabled` | Your organization does not allow personal computers | Ask an administrator, or use a computer from Ngertiin |
+| `personal_computers_disabled` | Your organization does not allow personal computers | Ask an administrator, or use a cloud computer |
 | `device_not_found` | The computer was removed or is not in this team | Connect it again |
 | `invalid_join_token` | The join token is invalid, used or expired | Make a new join command |
 

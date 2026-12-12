@@ -4,7 +4,7 @@ description: What you run when you host Ngertiin for your organization, and how 
 icon: server
 ---
 
-Ngertiin self-hosts as **one Docker Compose stack** in `deploy/production/`. One Linux server runs the control plane (accounts, chats, schedules, files), the shared org runtime, and the members' computers from Ngertiin. Members sign in from the web, desktop or CLI and can chat right away.
+Ngertiin self-hosts as **one Docker Compose stack** in `deploy/production/`. One Linux server runs the control plane (accounts, chats, schedules, files), the shared org runtime, and the members' cloud computers. Members sign in from the web, desktop or CLI and can chat right away.
 
 <Warning>
   `deploy/compose/` is the local **development** stack. Never run it in production.
@@ -27,7 +27,7 @@ flowchart TB
   Caddy --> Backend["backend + web"]
   Backend --> Data[("MongoDB, Redis, RustFS")]
   Backend -->|ACP| Org["org-runtime"]
-  Backend -->|"Docker proxy"| CC["Computers from Ngertiin"]
+  Backend -->|"Docker proxy"| CC["Cloud computers"]
   Own["Members' own computers"] -->|"outbound HTTPS"| Backend
 ```
 
@@ -40,13 +40,13 @@ flowchart TB
 | `rustfs` | S3-compatible storage: attachments, skills, audit journal |
 | `org-runtime` | Always-on shared runtime for org work. Shared by the org, not private between members |
 | `docker-socket-proxy` | Scoped Docker API the backend uses to create members' computers. Reachable only from the backend |
-| Computers from Ngertiin | Created on demand, one per member who adds one, holding that member's sign-ins and files |
+| Cloud computers | Created on demand, one per member who adds one, holding that member's sign-ins and files |
 
 ## Instance modes
 
 | Mode | Organizations | Sign-up | Runtimes started by the stack | Use when |
 | --- | --- | --- | --- | --- |
-| **`single_org`** (recommended) | Exactly one, created by the first verified user | Invitation or allowed email domain only | Org runtime and computers from Ngertiin | You host Ngertiin for your own organization |
+| **`single_org`** (recommended) | Exactly one, created by the first verified user | Invitation or allowed email domain only | Org runtime and cloud computers | You host Ngertiin for your own organization |
 | **`multi_tenant`** | Any number; users create their own | Open | None; each user connects their own computer | You host Ngertiin for unrelated teams |
 
 <Note>

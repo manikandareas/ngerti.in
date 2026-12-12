@@ -38,7 +38,7 @@ In `single_org`:
 | Profile | Starts | Needed for |
 | --- | --- | --- |
 | `org-runtime` | The shared org runtime | Chatting on org API keys, Routine and Goals without members' computers |
-| `cloud-computers` | The scoped Docker socket proxy | Computers from Ngertiin |
+| `cloud-computers` | The scoped Docker socket proxy | Cloud computers |
 
 `init-env.sh` sets `COMPOSE_PROFILES=org-runtime,cloud-computers` for `single_org`. Leave it empty in `multi_tenant`. The old profile name `user-sandboxes` still selects `cloud-computers`.
 
@@ -74,5 +74,5 @@ A half-configured pair stops the backend at start in production.
 
 ## Next steps
 
-- **[Computers from Ngertiin](/self-hosting/ngertiin-computers)**
+- **[Cloud computers](/self-hosting/ngertiin-computers)**
 - **[Environment variables](/reference/environment-variables)**

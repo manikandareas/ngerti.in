@@ -31,12 +31,12 @@ Use the same `-f docker-compose.yml -f docker-compose.traefik.yml` and `USE_TRAE
 
 ## Org runtime on a separate host
 
-Keep agent work off the database host by running the org runtime on a second server. Computers from Ngertiin stay on the control-plane host, because the Docker API is never exposed between servers.
+Keep agent work off the database host by running the org runtime on a second server. Cloud computers stay on the control-plane host, because the Docker API is never exposed between servers.
 
 ```mermaid
 flowchart LR
   subgraph CP["Control-plane host"]
-    Backend["backend + data + computers from Ngertiin"]
+    Backend["backend + data + cloud computers"]
   end
   subgraph RT["Runtime host"]
     Org["org-runtime behind Caddy"]

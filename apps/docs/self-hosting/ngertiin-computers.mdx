@@ -1,10 +1,10 @@
 ---
-title: Computers from Ngertiin
+title: Cloud computers
 description: Enable per-member Linux computers on your server, size them, and fix their networking.
 icon: boxes
 ---
 
-A **computer from Ngertiin** is a container on your server that works like a member's own Mac: one per member who adds one, with that member's sign-ins and files on its own volume. Members add it in **Settings → Computers → Add computer → Rent a computer from Ngertiin**. See the [member guide](/computers/ngertiin-computers).
+A **cloud computer** is a container on your server that works like a member's own Mac: one per member who adds one, with that member's sign-ins and files on its own volume. Members add it in **Settings → Computers → Add computer → Rent a cloud computer**. See the [member guide](/computers/ngertiin-computers).
 
 ## Enable
 
@@ -32,7 +32,7 @@ The backend creates the containers through `docker-socket-proxy`, a scoped Docke
 | `NGERTIIN_USER_SANDBOX_PIDS_LIMIT` | `256` | Processes per computer |
 | `NGERTIIN_CLOUD_COMPUTER_MAX_RUNNING` | `8` | Computers running at once |
 
-(The `USER_SANDBOX` names predate computers from Ngertiin; they set each computer's limits.)
+(The `USER_SANDBOX` names predate cloud computers; they set each computer's limits.)
 
 ## Networking
 
@@ -51,7 +51,7 @@ File downloads by Bots still need the files host to be reachable.
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Members do not see **Rent a computer from Ngertiin** | Image not set, or profile off | Set `NGERTIIN_CLOUD_COMPUTER_IMAGE`; check `COMPOSE_PROFILES` |
+| Members do not see **Cloud computer** | Image not set, or profile off | Set `NGERTIIN_CLOUD_COMPUTER_IMAGE`; check `COMPOSE_PROFILES` |
 | Starts refused | `NGERTIIN_CLOUD_COMPUTER_MAX_RUNNING` reached, or low memory | Raise the cap, add memory, or wait for idle computers to stop |
 | A computer cannot reach the server | Firewall blocks container → host 80/443 | Use the internal network settings above |
 | `/health/ready` lacks the Docker host | Proxy unhealthy | `docker compose logs --tail=50 docker-socket-proxy` |

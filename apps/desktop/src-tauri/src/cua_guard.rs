@@ -115,16 +115,17 @@ fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
         let Ok(parsed_url) = url.parse() else {
             return;
         };
-        let mut builder = WebviewWindowBuilder::new(&handle, HUD_LABEL, WebviewUrl::External(parsed_url))
-            .title("Ngertiin Remote Control")
-            .inner_size(520., 44.)
-            .resizable(false)
-            .decorations(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .focused(false)
-            .visible(true)
-            .background_color(tauri::window::Color(24, 24, 27, 255));
+        let mut builder =
+            WebviewWindowBuilder::new(&handle, HUD_LABEL, WebviewUrl::External(parsed_url))
+                .title("Ngertiin Remote Control")
+                .inner_size(520., 44.)
+                .resizable(false)
+                .decorations(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .focused(false)
+                .visible(true)
+                .background_color(tauri::window::Color(24, 24, 27, 255));
         if let Ok(Some(monitor)) = handle.primary_monitor() {
             let size = monitor.size().to_logical::<f64>(monitor.scale_factor());
             let origin = monitor.position().to_logical::<f64>(monitor.scale_factor());

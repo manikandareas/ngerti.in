@@ -16,6 +16,7 @@ import { Menu, MenuContent, MenuItem, MenuSubmenu } from '../../components/ui/me
 import { MenuSeparator, MenuSubmenuTrigger } from '../../components/ui/menu-extras'
 import { t } from '../../i18n'
 
+import { copyCardId } from './copyCardId'
 import { botOptions, priorityOptions, statusOptions } from './options'
 
 import type { PropertyOption } from './PropertyMenu'
@@ -165,7 +166,7 @@ function CardActionItems({
       <MenuSeparator />
       <MenuItem
         icon={<Hash className={ICON} />}
-        onClick={() => void navigator.clipboard.writeText(card.key).catch(() => {})}
+        onClick={() => void copyCardId(card.key)}
       >
         {t('Copy ID')}
       </MenuItem>

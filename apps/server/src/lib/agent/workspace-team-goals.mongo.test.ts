@@ -31,7 +31,7 @@ function goal(id: string, fields: Partial<WorkspaceGoal>): WorkspaceGoal {
   }
 }
 
-describe.skipIf(!process.env.TEST_MONGODB_URI && !process.env.MONGODB_URI)('Home Goals', () => {
+describe.skipIf(!process.env.TEST_MONGODB_URI)('Home Goals', () => {
   beforeAll(async () => {
     await connectDb()
     await setupWorkspaceGoalIndexes()

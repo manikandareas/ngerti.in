@@ -162,7 +162,9 @@ describe('API-key provider dispatch and offboarding', () => {
 
           return revoked
         },
-        recordAudit: async (entry) => void audits.push(entry),
+        recordAudit: async (entry) => {
+          audits.push(entry)
+        },
       },
     )
 

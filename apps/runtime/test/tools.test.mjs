@@ -210,7 +210,12 @@ test('the image carries one agent CLI and reports the adapter it actually runs',
   )
   assert.match(dockerfile, /^FROM \$\{RUNTIME_PROVIDER\}$/mu)
   assert.match(dockerfile, /claude-agent-sdk-linux-\*-musl/u)
-  assert.doesNotMatch(dockerfile, /npm install -g/u)
+  // The only global install is the cloud computer's pinned Pi CLI, kept out of /home/node.
+  for (const install of dockerfile.matchAll(/npm install -g [^\n]*/gu))
+    assert.match(
+      install[0],
+      /^npm install -g --prefix \/usr\/local --cache \/tmp\/npm-cache "@earendil-works\/pi-coding-agent@\$\{PI_VERSION\}"/u,
+    )
   assert.doesNotMatch(dockerfile, /chown -R/u)
   for (const install of dockerfile.matchAll(/npm ci [^\n]*/gu))
     assert.match(

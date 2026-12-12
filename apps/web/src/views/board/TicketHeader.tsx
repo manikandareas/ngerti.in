@@ -14,6 +14,7 @@ import { Menu, MenuContent, MenuItem, MenuSubmenu, MenuTrigger } from '../../com
 import { MenuSeparator, MenuSubmenuTrigger } from '../../components/ui/menu-extras'
 import { t } from '../../i18n'
 
+import { copyCardId } from './copyCardId'
 import { HEADER_BUTTON } from './TicketSections'
 
 import type { BoardCardItem, BoardSummary } from './types'
@@ -113,7 +114,7 @@ export function TicketHeader({
             )}
             <MenuItem
               icon={<Hash className={ICON} />}
-              onClick={() => void navigator.clipboard.writeText(card.key).catch(() => {})}
+              onClick={() => void copyCardId(card.key)}
             >
               {t('Copy ID')}
             </MenuItem>

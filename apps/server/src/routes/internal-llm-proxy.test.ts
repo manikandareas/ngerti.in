@@ -20,7 +20,6 @@ import type {
 const TEAM_ID = 'team-1'
 const OWNER_ID = 'user-admin'
 const USER_A = 'user-a'
-const USER_C = 'user-c'
 const MASTER_KEY = { raw: randomBytes(32).toString('base64'), keyId: 'test-key' }
 
 const origJwtSecret = config.auth.jwtSecret
@@ -58,7 +57,7 @@ function buildApp(options: {
   const captured: { url: string; headers: Headers; body?: string }[] = []
 
   const access: ProviderAccessDeps = {
-    getRole: async (actorId) => (actorId === USER_C ? 'VIEWER' : 'VIEWER'),
+    getRole: async () => 'VIEWER',
     findConnection: async (_teamId, connectionId) =>
       options.connection && options.connection.connectionId === connectionId
         ? options.connection

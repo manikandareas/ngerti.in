@@ -296,7 +296,10 @@ async fn fetch_board_activity(app: &AppHandle, scope: &Scope) -> Result<BoardAct
     let remote = &host.session.remote;
     let response = remote
         .client
-        .get(format!("{}/_workspace/agent/boards/activity", remote.origin))
+        .get(format!(
+            "{}/_workspace/agent/boards/activity",
+            remote.origin
+        ))
         .header(reqwest::header::COOKIE, scope.cookie.clone())
         .header("x-ngertiin-client", "workspace")
         .query(&[("teamId", scope.team_id.as_str())])
@@ -377,7 +380,11 @@ fn submenu(
     Ok(builder.build()?)
 }
 
-fn mode_submenu(app: &AppHandle, mode: DesktopMode, connected: bool) -> Result<Submenu<tauri::Wry>> {
+fn mode_submenu(
+    app: &AppHandle,
+    mode: DesktopMode,
+    connected: bool,
+) -> Result<Submenu<tauri::Wry>> {
     let mark = |target: DesktopMode, label: &str| {
         if mode == target {
             format!("✓  {label}")
@@ -835,7 +842,11 @@ pub(crate) fn action(app: &AppHandle, id: &str) {
                 return;
             };
             let has_card = value.get("cardId").and_then(|v| v.as_str()).is_some();
-            value["action"] = json!(if has_card { "open-board-card" } else { "open-board" });
+            value["action"] = json!(if has_card {
+                "open-board-card"
+            } else {
+                "open-board"
+            });
             value
         }
         _ => return,

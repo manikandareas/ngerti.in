@@ -1,10 +1,10 @@
 ---
-title: Computer from Ngertiin
+title: Cloud computer
 description: A private Linux computer your server runs for you, with your own sign-ins and files.
 icon: server
 ---
 
-A **computer from Ngertiin** is a Linux computer your organization's server runs for you, with Claude Code, Codex, OpenCode and more already on it. It works like your own Mac: you sign your own runtimes in, and its sign-ins and files stay on its own disk.
+A **cloud computer** is a Linux computer your organization's server runs for you, with Claude Code, Codex, OpenCode and more already on it. It works like your own Mac: you sign your own runtimes in, and its sign-ins and files stay on its own disk.
 
 Use it when you want Bots to use your own subscription but do not want to leave a laptop open.
 
@@ -12,7 +12,7 @@ Use it when you want Bots to use your own subscription but do not want to leave 
 
 <Steps>
   <Step title="Open Settings → Computers">
-    Click **Add computer**, then **Rent a computer from Ngertiin**.
+    Click **Add computer**, then **Cloud computer**.
   </Step>
   <Step title="Wait for it to start">
     The first start creates the computer. "The computer is still being created" (`box_state`) means it is not ready yet.
@@ -22,7 +22,7 @@ Use it when you want Bots to use your own subscription but do not want to leave 
   </Step>
 </Steps>
 
-You can have **one** computer from Ngertiin per organization (`cloud_computer_exists`).
+You can have **one** cloud computer per organization (`cloud_computer_exists`).
 
 ## How it runs
 
@@ -34,7 +34,7 @@ You can have **one** computer from Ngertiin per organization (`cloud_computer_ex
 | How many run at once | Capped by the operator (default 8). A start is refused while the server is low on memory |
 | Network | Reaches your organization's server and the internet |
 
-A computer from Ngertiin cannot run commands meant for a desktop, such as screen control (`box_unsupported`).
+A cloud computer cannot run commands meant for a desktop, such as screen control (`box_unsupported`).
 
 ## Privacy
 
@@ -53,9 +53,9 @@ Delete it from its settings in **Settings → Computers**. This deletes its disk
 | `box_updating` | It is updating and starts again on its own | Wait |
 | `box_gone` | It was deleted while being created | Add it again |
 | Start refused | The server is at its running limit, or low on memory | Try again later, or ask your operator |
-| Your plan does not include computers from Ngertiin | Hosted plans only | Ask your administrator |
+| Your plan does not include cloud computers | Hosted plans only | Ask your administrator |
 
 ## Next steps
 
 - **[Runtimes](/computers/runtimes)**: sign in your subscriptions.
-- **Operators:** [enable computers from Ngertiin](/self-hosting/ngertiin-computers).
+- **Operators:** [enable cloud computers](/self-hosting/ngertiin-computers).

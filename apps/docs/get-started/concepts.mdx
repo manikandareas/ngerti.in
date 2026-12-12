@@ -14,7 +14,7 @@ Ngertiin has one clear boundary. The **Ngertiin server** owns your workspace: ac
 | **Member** | A person in the organization, with the role **Admin**, **Editor** or **Viewer**. | Server |
 | **Bot** | A persistent coworker with a name, a face, a role and standing instructions. It keeps its identity across direct and group chats. | Server |
 | **Task** | One piece of work with its own conversation and transcript. A Task can stand alone or belong to a Bot. | Server |
-| **Computer** | A machine where work runs: the org runtime, a computer from Ngertiin, or your own Mac or Linux machine. | Your infrastructure |
+| **Computer** | A machine where work runs: the org runtime, a cloud computer, or your own Mac or Linux machine. | Your infrastructure |
 | **Runtime** | An AI harness on a computer, such as Claude Code, Codex, OpenCode or Pi. Tasks run on a runtime. | Computer |
 | **AI provider** | Who serves the model and bills for it: your subscription signed in on a computer, or an API key added in Ngertiin. | Computer or server |
 | **Project** | A folder or Git repository on a computer that Tasks can work in. | Computer |
@@ -48,7 +48,7 @@ flowchart TB
 | Kind | Who uses it | Whose sign-ins | Best for |
 | --- | --- | --- | --- |
 | **[Org runtime](/computers/org-runtime)** | The whole organization | Org API keys, through the server's LLM proxy | Chatting right after sign-in, Routine, Goals |
-| **[Computer from Ngertiin](/computers/ngertiin-computers)** | One member | That member's own subscriptions | Your own Claude or ChatGPT plan without a machine of your own |
+| **[Cloud computer](/computers/ngertiin-computers)** | One member | That member's own subscriptions | Your own Claude or ChatGPT plan without a machine of your own |
 | **Your own computer** ([Mac](/computers/mac) or [Linux](/computers/linux)) | Its owner, and whoever they share it with | The owner's subscriptions | Your local repositories, files and tools |
 
 <Warning>

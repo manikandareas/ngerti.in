@@ -9,6 +9,8 @@ import { t } from '../i18n'
 import { Fenced, TrailingSlot } from './SidebarRowParts'
 import { CountBadge } from './ui/count-badge'
 
+import './sidebar/inbox-badge.css'
+
 import type { LucideIcon } from 'lucide-react'
 import type React from 'react'
 import type { ReactNode } from 'react'
@@ -41,6 +43,7 @@ type SidebarNavItemProps = {
   disabled?: boolean
   /** Optional count rendered as a small badge to the right of the label. */
   badge?: number
+  badgeClassName?: string
   /** Quiet text right after the label, part of the row's name (a done count). */
   note?: ReactNode
   /** Optional trailing control (e.g. a hover-revealed action). Rendered after
@@ -98,6 +101,7 @@ export function SidebarNavItem({
   onClick,
   disabled = false,
   badge,
+  badgeClassName,
   note,
   trailing,
   edge,
@@ -173,7 +177,9 @@ export function SidebarNavItem({
           {note}
         </span>
       )}
-      {badgeShown && <CountBadge id={`${id}-badge`} count={badge} />}
+      {badgeShown && (
+        <CountBadge id={`${id}-badge`} count={badge} className={badgeClassName} />
+      )}
       {/* Presses here must not navigate the row: activation happens at
           pointerdown, so they are fenced off. */}
       <Fenced>

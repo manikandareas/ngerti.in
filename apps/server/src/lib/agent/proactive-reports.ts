@@ -3,15 +3,14 @@ import { AppError } from '@/lib/errors'
 import { redactTokenShapes } from '@/lib/secrets/scan'
 
 import { proactiveRoutineFilter } from './proactive'
-import { canUseSignal } from './proactive-access'
-import { proactiveSignals } from './proactive-signals'
+import { findingSignal } from './proactive-signal-store'
 import { occurrenceId, proactiveReports } from './proactive-store'
 import { agentTriggers } from './trigger-db'
 
 import type { ProactiveReport } from './proactive'
 import type { SourceReference, StoredReport } from './proactive-store'
 import type { HeartbeatScope } from './routine-heartbeat'
-import type { ClientSession, ObjectId } from 'mongodb'
+import type { ClientSession } from 'mongodb'
 
 export const NORMAL_BATCH_MS = 60_000
 const denied = () =>
@@ -74,29 +73,6 @@ export function newReport(
   }
 }
 
-async function attachSignals(
-  refs: SourceReference,
-  scope: HeartbeatScope,
-  ids: ObjectId[] | undefined,
-  session: ClientSession,
-) {
-  if (!ids?.length) return
-  const { teamId, ownerId, sessionId: botSessionId } = scope
-  const signals = await proactiveSignals()
-    .find({ _id: { $in: ids }, teamId, ownerId, botSessionId }, { session })
-    .toArray()
-
-  if (signals.length !== ids.length) throw denied()
-  refs.signals = []
-  for (const signal of signals) {
-    if (!(await canUseSignal(scope, botSessionId, signal))) throw denied()
-    refs.signals.push({
-      ...(signal.ref ? { ref: signal.ref } : {}),
-      ...(signal.accountRef ? { accountRef: signal.accountRef } : {}),
-    })
-  }
-}
-
 export async function recordFinding(
   scope: HeartbeatScope,
   streamId: string,
@@ -126,14 +102,21 @@ export async function recordFinding(
       const check = trigger?.heartbeatRun
       const refs: SourceReference = {}
       let occurrence: string
+      let sourceId: string | undefined
 
       if (check && trigger?.proactive) {
         refs.triggerId = trigger._id.toHexString()
-        occurrence = occurrenceId(
-          refs.triggerId,
-          check.manual ? streamId : check.scheduledFor.getTime(),
-        )
-        await attachSignals(refs, scope, check.signalIds, session)
+        occurrence =
+          check.occurrence ??
+          occurrenceId(refs.triggerId, check.manual ? streamId : check.scheduledFor.getTime())
+        const signal = await findingSignal(scope, input, check.signalIds, session)
+
+        if (signal) {
+          sourceId = signal._id.toHexString()
+          refs.signals = [
+            { ref: signal.ref, ...(signal.accountRef ? { accountRef: signal.accountRef } : {}) },
+          ]
+        }
         const fenced = await agentTriggers().updateOne(
           filter,
           {
@@ -145,6 +128,7 @@ export async function recordFinding(
 
         if (!fenced.matchedCount) throw denied()
       } else {
+        if (input.source_index !== undefined) throw denied()
         const goal = await workspaceGoals().findOneAndUpdate(
           {
             teamId,
@@ -165,13 +149,14 @@ export async function recordFinding(
       row = newReport(
         scope,
         streamId,
-        occurrence,
+        sourceId ? occurrenceId(occurrence, sourceId) : occurrence,
         'finding',
         { ...input, topic_key: topic, summary },
         refs,
         now,
         check?.manual,
       )
+      if (check) row.checkId = occurrence
       const saved = await proactiveReports().updateOne(
         { _id: row._id },
         { $setOnInsert: row },
@@ -253,7 +238,13 @@ export async function recordResponsibility(
 
   if (trigger?.heartbeatRun) {
     row.refs.triggerId = trigger._id.toHexString()
-    await attachSignals(row.refs, scope, trigger.heartbeatRun.signalIds, session)
+    row.checkId = trigger.heartbeatRun.occurrence
+    // This receipt proves a committed resource change. Do not copy details from
+    // any of the check's input sources into the separately actionable notice.
+    if (trigger.heartbeatRun.signalIds?.length) {
+      row.summary = ''
+      row.fingerprint = occurrenceId(kind, id)
+    }
   }
   // Wait for the originating turn to close, or recover if the producer disappears.
   row.eligibleAt = new Date(row.createdAt.getTime() + NORMAL_BATCH_MS)
@@ -268,10 +259,12 @@ export async function closeProactiveTurn(scope: HeartbeatScope, streamId: string
     streamId,
     status: 'pending' as const,
   }
-  const receipt = await proactiveReports().findOne({ ...filter, kind: { $in: ['goal', 'watch'] } })
+  const notices = await proactiveReports().updateMany(
+    { ...filter, kind: { $in: ['goal', 'watch'] }, forBriefing: { $ne: true } },
+    { $min: { eligibleAt: new Date() } },
+  )
 
-  if (!receipt) return
-  await proactiveReports().updateMany(filter, { $min: { eligibleAt: new Date() } })
+  if (!notices.matchedCount) return
   const { dispatchProactive } = await import('./proactive-delivery')
 
   await dispatchProactive(scope)

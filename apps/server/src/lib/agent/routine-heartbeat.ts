@@ -4,16 +4,17 @@ import { withTransaction } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 import { fileTransferGroups } from '@/models'
 
-import { verifiedTurn } from './verified-turn'
+import { isProactiveRoutine } from './proactive'
 import { recordFinding } from './proactive-reports'
 import { consumeSignals, rearmSignals } from './proactive-signals'
-import { activeRunForSession, agentRuns } from './run-admission'
-import { isProactiveRoutine } from './proactive'
+import { occurrenceId, proactiveDeliveries, proactiveReports } from './proactive-store'
 import { advanceRoutineLoop } from './routine-loop'
+import { agentRuns } from './run-admission'
 import { requestAgentRunCancellation } from './run-store'
 import { agentTriggers, triggerConfigRevisionFilter } from './trigger-db'
 import { SESSION_ROUTINE_TYPES } from './trigger-db-types'
 import { writeTrigger } from './trigger-history'
+import { verifiedTurn } from './verified-turn'
 import { checkRoutineFile } from './workspace-goal-evidence'
 
 import type { ProactiveReport } from './proactive'
@@ -47,8 +48,7 @@ async function activeTurn(ctx: PreviewToolContext) {
   const scope = { ownerId: ctx.userId, teamId: ctx.teamId, sessionId: ctx.sessionId }
 
   if (!ctx.turnKey) throw notHeartbeat()
-  const run = await activeRunForSession(ctx.userId, ctx.sessionId)
-  const turn = await verifiedTurn(scope, run?.streamId, ctx.userId, ctx.turnKey)
+  const turn = await verifiedTurn(scope, ctx.streamId, ctx.userId, ctx.turnKey)
 
   if (!turn) throw notHeartbeat()
 
@@ -186,14 +186,52 @@ export async function settleRoutine(
             : run.reportRecorded
               ? 'reported'
               : outcome
+        const checkId =
+          run.occurrence ??
+          occurrenceId(
+            trigger._id.toHexString(),
+            run.manual ? streamId : run.scheduledFor.getTime(),
+          )
+        const reports =
+          result === 'reported'
+            ? await proactiveReports()
+                .find(
+                  {
+                    teamId: scope.teamId,
+                    ownerId: scope.ownerId,
+                    sourceBotId: scope.sessionId,
+                    checkId,
+                    kind: 'finding',
+                    status: { $in: ['pending', 'claimed', 'delivered'] },
+                  },
+                  { session, projection: { status: 1, deliveryId: 1 } },
+                )
+                .toArray()
+            : []
+        const delivered = reports.filter((row) => row.status === 'delivered')
+        const destination = delivered.length
+          ? await proactiveDeliveries().findOne(
+              {
+                teamId: scope.teamId,
+                ownerId: scope.ownerId,
+                state: 'persisted',
+                _id: delivered[0]!.deliveryId,
+              },
+              { session, projection: { dmChannelId: 1 } },
+            )
+          : null
         const removed = await triggers.updateOne(
           filter,
           {
             $set: {
               heartbeatOutcome: result,
+              lastCheckId: checkId,
+              lastCheckFindings: reports.length,
+              lastCheckDelivered: delivered.length,
+              ...(destination ? { lastCheckChannel: destination.dmChannelId } : {}),
               ...(result !== 'failed' ? { lastRunAt: settledAt } : {}),
             },
-            $unset: { heartbeatRun: '' },
+            $unset: { heartbeatRun: '', ...(!destination ? { lastCheckChannel: '' } : {}) },
             ...(result !== 'failed' ? { $inc: { heartbeatCount: 1 } } : {}),
           },
           { session },
@@ -259,41 +297,97 @@ export async function settleRoutine(
         by: { actorId: 'system', via: 'routine_complete' },
         reason: progress.reason,
       },
-      async (session) => (await triggers.updateOne(
-        { ...binding, ...triggerConfigRevisionFilter(revision) },
-        {
-          $set: {
-            ...settled,
-            ...(current ? { heartbeatNextAt: nextAt } : {}),
-            loopProgress: progress,
-            ...(current && pacing ? { loopPacing: pacing } : {}),
-            ...(progress.reason ? { enabled: false } : {}),
-          },
-          $unset: { heartbeatRun: '', ...(progress.reason ? { heartbeatRequested: '' } : {}) },
-          $inc: {
-            ...(outcome !== 'failed' ? { heartbeatCount: 1 } : {}),
-            ...(progress.reason ? { configRevision: 1 } : {}),
-          },
-        },
-        { session },
-      )).matchedCount > 0,
+      async (session) =>
+        (
+          await triggers.updateOne(
+            { ...binding, ...triggerConfigRevisionFilter(revision) },
+            {
+              $set: {
+                ...settled,
+                ...(current ? { heartbeatNextAt: nextAt } : {}),
+                loopProgress: progress,
+                ...(current && pacing ? { loopPacing: pacing } : {}),
+                ...(progress.reason ? { enabled: false } : {}),
+              },
+              $unset: { heartbeatRun: '', ...(progress.reason ? { heartbeatRequested: '' } : {}) },
+              $inc: {
+                ...(outcome !== 'failed' ? { heartbeatCount: 1 } : {}),
+                ...(progress.reason ? { configRevision: 1 } : {}),
+              },
+            },
+            { session },
+          )
+        ).matchedCount > 0,
     )
+
     if (applied) return
   }
 }
 
 export async function reconcileLostHeartbeat(trigger: AgentTrigger) {
   const run = trigger.heartbeatRun
-  if (!run) return
+
+  if (!run || !trigger._id) return
   const binding = { _id: trigger._id, 'heartbeatRun.streamId': run.streamId }
 
   if (isProactiveRoutine(trigger)) {
     const retryAt = new Date(Date.now() + 60_000)
+    const occurrence =
+      run.occurrence ??
+      occurrenceId(
+        trigger._id.toHexString(),
+        run.manual ? run.streamId : run.scheduledFor.getTime(),
+      )
+    const { proactiveDrafts } = await import('./proactive-drafts')
+
+    await withTransaction(async (session) => {
+      const unfinished = await proactiveDrafts().updateMany(
+        {
+          streamId: run.streamId,
+          teamId: trigger.teamId,
+          ownerId: trigger.userId,
+          sessionId: trigger.targetSessionId,
+          state: 'executing',
+        },
+        { $set: { state: 'uncertain' } },
+        { session },
+      )
+
+      if (unfinished.matchedCount)
+        await agentTriggers().updateOne(binding, { $set: { draftReview: true } }, { session })
+    })
+    // A committed check does not need another model turn to close its receipt.
+    if (
+      run.manual &&
+      run.reportRecorded &&
+      !run.reportFailed &&
+      trigger.targetSessionId &&
+      trigger.teamId &&
+      (await proactiveReports().findOne({
+        teamId: trigger.teamId,
+        ownerId: trigger.userId,
+        sourceBotId: trigger.targetSessionId,
+        checkId: occurrence,
+        status: 'delivered',
+      }))
+    ) {
+      await settleRoutine(
+        { teamId: trigger.teamId, ownerId: trigger.userId, sessionId: trigger.targetSessionId },
+        run.streamId,
+        'reported',
+      )
+
+      return
+    }
 
     await agentTriggers().updateOne(binding, {
       $unset: { heartbeatRun: '' },
       $set: {
+        heartbeatOccurrence: occurrence,
         ...(run.manual ? { heartbeatRequested: true } : {}),
+        ...(run.dispatchedAt
+          ? { heartbeatWaiting: 'recovery' as const, heartbeatDeferredUntil: retryAt }
+          : {}),
         ...(run.dispatchedAt ? { heartbeatOutcome: 'failed' as const } : {}),
         ...(run.wake ? { 'proactive.wake.at': run.wake.at } : {}),
       },

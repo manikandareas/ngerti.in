@@ -12,7 +12,12 @@ class FakeConversations {
   docs: Doc[] = []
   private match(filter: Doc) {
     return this.docs.find((doc) =>
-      Object.entries(filter).every(([key, value]) => key === '$or' || doc[key] === value),
+      Object.entries(filter).every(([key, value]) => {
+        if (key === '$or') return true
+        if (value && typeof value === 'object' && '$ne' in value) return doc[key] !== value.$ne
+
+        return doc[key] === value
+      }),
     )
   }
   async findOne(filter: Doc) {
@@ -50,6 +55,14 @@ describe('setConversationParent', () => {
   test('nests a conversation under another one of the same owner and team', async () => {
     expect(await setConversationParent('worker', 'u', 't', 'manager')).toBe('ok')
     expect(parentOf('worker')).toBe('manager')
+  })
+
+  test('keeps the private Chief and its briefing conversation at the top level', async () => {
+    for (const sessionId of ['chief', 'chief-dm']) {
+      conversations.docs.push({ sessionId, userId: 'u', teamId: 't', chiefPrivate: true })
+      expect(await setConversationParent(sessionId, 'u', 't', 'manager')).toBe('invalid_parent')
+      expect(parentOf(sessionId)).toBeUndefined()
+    }
   })
 
   test('null unlinks', async () => {

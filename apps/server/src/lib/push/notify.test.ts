@@ -121,6 +121,45 @@ afterEach(() => {
 })
 
 describe('turn notifier', () => {
+  test('briefings retry only failed devices and stop after access is lost', async () => {
+    const service = notifier()
+    const push = {
+      sessionId: 'session-1',
+      teamId: 'team-1',
+      deliveryId: 'briefing-id',
+      title: 'Update',
+      body: 'News',
+    }
+    let remaining: string[] | undefined
+    const send = () =>
+      service.briefing('user-1', push, {
+        remaining,
+        async begin(keys) {
+          remaining = keys
+        },
+        async complete(key) {
+          remaining = remaining?.filter((item) => item !== key)
+        },
+      })
+
+    responses.aa = { status: 503 }
+    expect(await send()).toBe(false)
+    expect(remaining).toHaveLength(1)
+    expect(remaining).not.toContain('aa')
+    expect(await send()).toBe(false)
+    expect(sent).toHaveLength(2)
+    now += SESSION_COALESCE_MS + 1
+    responses.aa = { status: 200 }
+    expect(await send()).toBe(true)
+    expect(sent.map((item) => item.deviceToken)).toEqual(['aa', 'bb', 'aa'])
+    expect(remaining).toEqual([])
+    remaining = undefined
+    now += SESSION_COALESCE_MS + 1
+    lostAccess.push('user-1')
+    expect(await send()).toBe(true)
+    expect(sent).toHaveLength(3)
+  })
+
   test('APNs receives the original Bot face/runtime, while Tasks and denied nudges do not', async () => {
     const conversation = {
       userId: 'owner-1',

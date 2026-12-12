@@ -3,6 +3,7 @@ import { getMyTeams } from '@/lib/identity/teams'
 
 import { botAvatarSchema, derivedAvatar } from './bot-avatars'
 import { chiefSelections, isPrivateBot, ownerKey } from './chief-store'
+import { emptyCredentialSelection } from './db/empty-credential-selection'
 import { pushTimelineEvent } from './db/participants'
 import { agentConversations } from './db/shared'
 import {
@@ -133,5 +134,47 @@ export async function clearProjections(userId: string, session: ClientSession, t
     { ...filter, chiefDestination: true },
     { $unset: { chiefDestination: '' } },
     { session },
+  )
+}
+
+/** A new local identity starts without grants. Promotion keeps the existing Bot's selections. */
+export async function provisionChief(
+  { ownerId: userId, teamId }: Audience,
+  identity: NonNullable<ChiefSelection['identity']>,
+  locale: string,
+  botId: string,
+  session: ClientSession,
+) {
+  const { createBot } = await import('./bots')
+  const avatar = botAvatarSchema.safeParse(identity.avatar)
+
+  await createBot(
+    userId,
+    teamId,
+    false,
+    {
+      source: { via: 'new_bot' },
+      onboarding: true,
+      title: identity.title,
+      avatar: avatar.success ? avatar.data : derivedAvatar(identity.id),
+      locale,
+    },
+    botId,
+    session,
+  )
+
+  return agentConversations().findOneAndUpdate(
+    { sessionId: botId, teamId, userId },
+    {
+      $set: {
+        credentialAccess: {
+          ...emptyCredentialSelection(),
+          personalCredentialIds: [],
+          updatedAt: new Date(),
+          updatedBy: userId,
+        },
+      },
+    },
+    { session, returnDocument: 'after' },
   )
 }

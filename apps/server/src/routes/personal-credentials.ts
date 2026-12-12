@@ -3,8 +3,9 @@ import { z } from 'zod'
 
 import { config } from '@/config'
 import { credentialSource, getConversationBySessionId } from '@/lib/agent/db'
+import { executeDraft } from '@/lib/agent/proactive-drafts'
 import { assertProactiveMaySend } from '@/lib/agent/proactive-send'
-import { previewRunStreamId } from '@/lib/claude-code-preview/run-frame-bridge'
+import { boundTurnStream } from '@/lib/agent/verified-turn'
 import { verifyPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
 import { desktopCallbackResponse, workspaceOAuthResponse } from '@/lib/desktop-callback-page'
 import { AppError } from '@/lib/errors'
@@ -195,7 +196,10 @@ async function ownerClaims(authorization: string, provider: PersonalCredentialPr
     )
   }
 
-  return claims
+  return {
+    ...claims,
+    streamId: boundTurnStream(conversation.claudeCodePreviewContext, claims.turn),
+  }
 }
 
 const notConnected = (name: string) =>
@@ -291,8 +295,10 @@ composioRoutes.post('/execute', zv('json', executeSchema), async (c) => {
   const claims = await ownerClaims(c.req.header('Authorization') ?? '', provider)
   await assertProactiveMaySend(
     { teamId: claims.tid, sessionId: claims.sid, ownerId: claims.own },
-    await previewRunStreamId({ userId: claims.own, sessionId: claims.sid }).catch(() => undefined),
+    claims.streamId,
     tool,
+    claims.sub,
+    claims.turn?.key,
   )
   const credential = await composioCredential(claims.own, provider, claims.tid)
 
@@ -300,12 +306,39 @@ composioRoutes.post('/execute', zv('json', executeSchema), async (c) => {
     throw notConnected(NAMES[provider])
   }
 
-  return c.json(
-    await executeComposioTool({
-      tool,
-      connectedAccountId: credential.composioAccountId,
+  const connectedAccountId = credential.composioAccountId
+  const execute = (slug: string, input: Record<string, unknown>) =>
+    executeComposioTool({
+      tool: slug,
+      connectedAccountId,
       composioUserId: composioUserId(claims.tid, claims.own),
-      arguments: args,
-    }),
-  )
+      arguments: input,
+    })
+
+  if (tool.toUpperCase() === 'GMAIL_CREATE_EMAIL_DRAFT')
+    return c.json(
+      (await executeDraft({
+        scope: { teamId: claims.tid, sessionId: claims.sid, ownerId: claims.own },
+        actorId: claims.sub,
+        streamId: claims.streamId,
+        turnKey: claims.turn?.key,
+        account: connectedAccountId,
+        args,
+        execute: async (slug, input) => {
+          const current = await ownerClaims(c.req.header('Authorization') ?? '', provider)
+          const active = await composioCredential(current.own, provider, current.tid)
+
+          if (
+            !current.streamId ||
+            current.streamId !== claims.streamId ||
+            active?.composioAccountId !== connectedAccountId
+          )
+            throw new AppError(403, 'draft_unavailable', 'The selected account has changed.')
+
+          return execute(slug, input)
+        },
+      })) as Record<string, unknown>,
+    )
+
+  return c.json(await execute(tool, args))
 })

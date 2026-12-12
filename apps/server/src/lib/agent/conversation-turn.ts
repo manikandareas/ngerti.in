@@ -43,6 +43,7 @@ type ConversationTurn = {
   queueOnly?: boolean
   /** The question this message answers, when it carries a person's answer to one. */
   answers?: NonNullable<PendingUserMessage['answers']>
+  briefingAnswer?: NonNullable<PendingUserMessage['briefingAnswer']>
 }
 
 type TurnArgs = [
@@ -84,7 +85,9 @@ export async function startConversationTurn(
     ...buildPendingUserMessage({ renderedText, metadata, source, actorUserId: data.userId }),
     id: data.messageId,
     ...(data.answers ? { answers: data.answers } : {}),
+    ...(data.briefingAnswer ? { briefingAnswer: data.briefingAnswer } : {}),
   }
+
   if (data.queueOnly || (await workspaceQueueBlocked(target))) {
     if (!(await enqueuePendingUserMessage(data.userId, data.targetSessionId, message)))
       throw new AppError(
@@ -143,7 +146,7 @@ export async function runTurn(
     // one after the last reply was accepted by a refused turn and runs again.
     let unread = pending.filter((message) => !history.answered.has(message.id))
 
-    if (target.chiefPrivate && unread.length > 1) {
+    if ((target.avatar || target.chiefPrivate) && unread.length > 1) {
       const destination = (message: PendingUserMessage) =>
         channelIdOf(message) ?? message.answers?.channelId
       const first = destination(unread[0]!)
@@ -157,11 +160,12 @@ export async function runTurn(
         taken = unread
       }
     }
-    const { messages: fresh, markRead } = await withChannelPosts(
-      data.targetSessionId,
-      data.userId,
-      unread,
-    )
+    const {
+      messages: fresh,
+      markRead,
+      ownerPostIds,
+      firstPostIndex,
+    } = await withChannelPosts(data.targetSessionId, data.userId, unread)
     const [head, ...rest] = fresh
 
     taken = fresh
@@ -197,6 +201,16 @@ export async function runTurn(
           ...new Set(fresh.flatMap((m) => channelIdOf(m) ?? m.answers?.channelId ?? [])),
         ],
         ...(fresh.every((message) => channelIdOf(message)) ? { channelWoken: true } : {}),
+        ...(channelIdOf(head) || head.answers?.channelId
+          ? {
+              channelInput: {
+                count: fresh.length,
+                ownerPostIds,
+                firstPostIndex,
+                answers: fresh.flatMap((entry) => entry.briefingAnswer ?? []),
+              },
+            }
+          : {}),
         // Not recorded as interrupted: the messages go back on the queue below.
         clientResendsRefusal: true,
         ...(data.trigger ? { trigger: data.trigger } : {}),

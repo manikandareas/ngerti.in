@@ -167,6 +167,8 @@ test('a listed Bot chat opens with its name, runtime and credentials before it l
   assert.ok(triggerQueries.length > 0)
   for (const query of triggerQueries)
     assert.deepEqual(query, ['team', 'bot'], 'queries the Bot, not its chat or the team')
+  // Flush the Routine query's batched notification after the list has resolved.
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
   assert.ok(panel.textContent.includes('Checks that run on a schedule show here.'))
   assert.equal(
     panel.querySelector('section[aria-label="Changes"]'),

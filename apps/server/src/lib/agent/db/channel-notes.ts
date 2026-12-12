@@ -1,5 +1,8 @@
 import type { MessageMetadata } from '../message-metadata'
 
+/** Keep a channel decision and the response to it out of a Bot's private history. */
+export const CHANNEL_DECISION_SENDER = 'ngertiin:decision:channel'
+
 /** How an agent in a channel asks its owner; shared by the channel wake and the system prompt. */
 export const OWNER_DECISION_NOTE =
   "When you need this conversation's owner (the person you work for) to choose, approve, or give you information, open a request_user_decision card for it and post at most one short sentence pointing to that card, never the question itself: a question in a post scrolls away and never reaches their Inbox."

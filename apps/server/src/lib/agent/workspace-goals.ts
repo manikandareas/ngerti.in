@@ -196,6 +196,7 @@ export async function liveGoalTurn(ctx: PreviewToolContext) {
   )
   if (
     !run ||
+    run.streamId !== ctx.streamId ||
     run.streamId !== context.activeTurnStreamId ||
     run.actorUserId !== ctx.userId ||
     !run.startedAt ||

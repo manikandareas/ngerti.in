@@ -247,8 +247,12 @@ export async function updateTrigger(
   if (
     isSessionRoutine(trigger.triggerType) &&
     (heartbeatChanged || loopChanged || enabledChanged || executorChanged)
-  )
+  ) {
     $unset.heartbeatRequested = true
+    $unset.heartbeatOccurrence = true
+    $unset.heartbeatWaiting = true
+    $unset.heartbeatDeferredUntil = true
+  }
   if (loopChanged) $unset.loopPacing = true
   if (Object.keys($unset).length > 0) {
     update.$unset = $unset

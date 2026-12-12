@@ -34,7 +34,9 @@ export async function sendAndroidAlert(
   request: Omit<FcmRequest, 'token'>,
   send: (projectId: string, request: FcmRequest) => Promise<FcmResponse>,
   remove: (token: string) => Promise<void>,
-): Promise<void> {
+): Promise<PushDevice[]> {
+  const failed: PushDevice[] = []
+
   await Promise.all(
     devices
       .filter((device) => device.platform === 'android')
@@ -43,12 +45,17 @@ export async function sendAndroidAlert(
           const response = await send(project, { ...request, token: device.token })
 
           if (response.deadToken) await remove(device.token)
-          else if (response.status !== 200)
+          else if (response.status !== 200) {
+            failed.push(device)
             logEvent('warn', 'push.fcm.rejected', { status: response.status })
+          }
         } catch {
+          failed.push(device)
           // Authentication/transport errors can contain credentials: never log raw provider errors.
           logEvent('warn', 'push.fcm.send_failed', { session_id: request.sessionId })
         }
       }),
   )
+
+  return failed
 }

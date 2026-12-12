@@ -18,6 +18,7 @@ const id = '[A-Za-z0-9_-]{1,200}'
 const conversation = `/agent/conversations/${id}`
 const project = `/agent/projects/${id}`
 const trigger = '/agent/triggers/[a-f0-9]{24}'
+const watches = `${trigger}/proactive/watches`
 const briefing = new RegExp(`^/agent/proactive/messages/${id}/briefing-[a-f0-9-]{36}$`)
 const runtimes = `${team}/agent-runtimes`
 const runtimeId = '[A-Za-z0-9_-]{1,320}'
@@ -79,6 +80,7 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^${memories}(?:/(?:${id}|(?:attribution|ingest)/${id}))?$`),
     new RegExp(`^(?:${team}/connectors|/personal-credentials|${googleClient})$`),
     new RegExp(`^${trigger}$`),
+    new RegExp(`^${watches}$`),
     new RegExp(`^${fileTransfers}/[a-f0-9]{24}/download$`),
     new RegExp(`^/agent-sessions/${id}${fileTransfers}/(?:downloads|[a-f0-9]{24}/download)$`),
   ],
@@ -111,7 +113,8 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^${team}/runtime-desktop/(?:${id}|runtime/${runtimeId})$`),
     new RegExp(`^${team}/box-billing/page$`),
     new RegExp(`^${instabox}$`),
-    new RegExp(`^${trigger}/test-fire$`),
+    new RegExp(`^${trigger}/(?:test-fire|proactive/not-urgent)$`),
+    new RegExp(`^${watches}/[a-f0-9]{24}/confirm$`),
     new RegExp(`^/agent/chat/${id}/(?:abort|report-failure)$`),
     new RegExp(
       `^${conversation}/(?:agents(?:/${id}/wake)?|participants|channel-messages|bot-onboarding|bot|read|runtime|forks|edit-forks|cancel-runtime|steer)$`,
@@ -155,6 +158,7 @@ const routes: Record<string, RegExp[]> = {
     new RegExp(`^${instructions}/[a-f0-9]{24}$`),
   ],
   DELETE: [
+    new RegExp(`^${watches}/[a-f0-9]{24}$`),
     new RegExp(`^${providerConnection}$`),
     new RegExp(`^${team}/composio-connectors/[a-f0-9]{24}$`),
     /^\/agent\/boards\/[a-f0-9-]{36}\/(?:columns|cards)\/[a-f0-9-]{36}$/,

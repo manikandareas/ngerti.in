@@ -165,9 +165,16 @@ function requestHandler(
       })) as ExplicitUserDecision & Record<string, unknown>
       const { category, question, body, options: choices, multiSelect, questions } = output
 
+      const destination = await askInChannel(ctx, category, question)
+
+      if (destination.channelId && category === 'preference' && !multiSelect && choices?.length) {
+        const { rememberBriefingQuestion } = await import('@/lib/agent/proactive-replies')
+
+        await rememberBriefingQuestion(ctx, toolCallId, choices)
+      }
       await addInputRequest(ctx.sessionId, requestOwner(ctx), {
         id: toolCallId,
-        ...(await askInChannel(ctx, category, question)),
+        ...destination,
         category,
         question,
         ...(body ? { body } : {}),

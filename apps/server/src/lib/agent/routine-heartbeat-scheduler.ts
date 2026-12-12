@@ -6,6 +6,7 @@ import { logError } from '@/lib/observability'
 import { HEADLESS_TURN_DEADLINE_MS } from '@/routes/agent/constants'
 import { runAgentForTrigger } from '@/routes/agent/trigger-run'
 
+import { ownerKey, proactiveOwners } from './chief-store'
 import { buildTriggerRunStamp } from './conversation-trigger-run'
 import { getConversationBySessionId } from './db'
 import { resolveGroupRoutineBot } from './group-routine'
@@ -19,9 +20,9 @@ import {
   proactiveTurnContext,
   withinActiveHours,
 } from './proactive'
-import { pendingSignals, signalContext } from './proactive-signals'
-import { ownerKey, proactiveOwners } from './chief-store'
 import { canUseSignal } from './proactive-access'
+import { pendingSignals, signalContext } from './proactive-signals'
+import { occurrenceId } from './proactive-store'
 import { claimAgentRunForSession } from './run-admission'
 import { heartbeatWindow, reconcileLostHeartbeat, settleRoutine } from './routine-heartbeat'
 import { agentTriggers, triggerConfigRevisionFilter } from './trigger-db'
@@ -105,7 +106,15 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
     )
     return
   }
-  if (proactive && task.botOnboarding === 'pending' && !task.runtimeId) return
+  if (proactive && task.botOnboarding === 'pending' && !task.runtimeId) {
+    if (trigger.heartbeatRequested && trigger.heartbeatWaiting !== 'setup')
+      await agentTriggers().updateOne(
+        { _id, heartbeatRequested: true, heartbeatRun: { $exists: false } },
+        { $set: { heartbeatWaiting: 'setup' } },
+      )
+
+    return
+  }
   const sessionId = task.sessionId
   const scope = { teamId, ownerId, sessionId }
   const hasHigherPriorityWork = async () => {
@@ -161,7 +170,12 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
         heartbeatNextAt,
         heartbeatRun: { $exists: false },
         heartbeatRequested: manual ? true : { $ne: true },
-        ...(proactive ? { 'proactive.wake': proactive.wake ?? { $exists: false } } : {}),
+        ...(proactive
+          ? {
+              'proactive.wake': proactive.wake ?? { $exists: false },
+              heartbeatOccurrence: trigger.heartbeatOccurrence ?? { $exists: false },
+            }
+          : {}),
       },
       {
         $set: {
@@ -169,6 +183,13 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
             streamId,
             ...(groupRoutineExecutor ? { sessionId } : {}),
             scheduledFor,
+            ...(proactive
+              ? {
+                  occurrence:
+                    trigger.heartbeatOccurrence ??
+                    occurrenceId(_id.toHexString(), manual ? streamId : scheduledFor.getTime()),
+                }
+              : {}),
             startedAt: now,
             manual,
             configRevision: trigger.configRevision ?? 0,
@@ -181,7 +202,13 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
               ? nextActiveSlot(scheduledFor, intervalSeconds, owner.activeHours, timeZone)
               : nextAt,
         },
-        $unset: { heartbeatRequested: '', ...(proactive ? { 'proactive.wake': '' } : {}) },
+        $unset: {
+          heartbeatRequested: '',
+          heartbeatDeferredUntil: '',
+          heartbeatWaiting: '',
+          heartbeatOccurrence: '',
+          ...(proactive ? { 'proactive.wake': '' } : {}),
+        },
       },
     )
 
@@ -342,7 +369,12 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
             // Still due, but not reclaimed on every tick while the computer stays offline.
             await agentTriggers().updateOne(
               { _id, heartbeatRun: { $exists: false } },
-              { $set: { heartbeatDeferredUntil: new Date(Date.now() + DEFER_RETRY_MS) } },
+              {
+                $set: {
+                  heartbeatDeferredUntil: new Date(Date.now() + DEFER_RETRY_MS),
+                  ...(deferUnstarted && proactive ? { heartbeatWaiting: 'device' as const } : {}),
+                },
+              },
             )
           } else await settleRoutine(scope, streamId, 'failed')
         }

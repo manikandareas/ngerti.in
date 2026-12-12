@@ -59,9 +59,16 @@ export function BriefingActions({
       if (result.questionId) showBotQuestion(null, teamId, result.questionId, onOpenLink)
       else if (result.sessionId) onOpenSession(result.sessionId)
       else {
+        if (action === 'confirm' || action === 'remove') {
+          void client.invalidateQueries({ queryKey: queryKeys.watches(teamId) })
+          toast.success(action === 'confirm' ? t('Night alerts confirmed') : t('Watch removed'))
+        }
         await refetch()
         void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
-        if (action === 'not_urgent') toast.success(t('Feedback saved'))
+        if (action === 'not_urgent') {
+          void client.invalidateQueries({ queryKey: queryKeys.routines(teamId) })
+          toast.success(t('Feedback saved'))
+        }
       }
     } catch (error) {
       toast.apiError(t('This update is no longer available.'), error)

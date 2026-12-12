@@ -6,12 +6,12 @@ import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity/teams'
 import { logError } from '@/lib/observability'
 
-import { botAvatarSchema, derivedAvatar } from './bot-avatars'
 import {
   clearProjections,
   identityOf,
   initialSelection,
   initialSettings,
+  provisionChief,
 } from './chief-initialization'
 import {
   chiefSelections,
@@ -38,7 +38,6 @@ async function bind(scope: Audience, preferences: Preferences, replacement?: Rep
   let canSchedule = false
   // Reserve once outside the retryable transaction. The shells and binding become visible together.
   const [botId, dmId, identityId] = [randomUUID(), randomUUID(), randomUUID()]
-  const { createBot } = await import('./bots')
   let provisioned = false
 
   await withTransaction(async (session) => {
@@ -117,23 +116,7 @@ async function bind(scope: Audience, preferences: Preferences, replacement?: Rep
     if (identity) {
       await clearProjections(userId, session, initial || replacement ? undefined : teamId)
       if (!bot) {
-        const avatar = botAvatarSchema.safeParse(identity.avatar)
-
-        await createBot(
-          userId,
-          teamId,
-          false,
-          {
-            source: { via: 'new_bot' },
-            onboarding: true,
-            title: identity.title,
-            avatar: avatar.success ? avatar.data : derivedAvatar(identity.id),
-            locale: settings.locale,
-          },
-          botId,
-          session,
-        )
-        bot = await agentConversations().findOne({ sessionId: botId }, { session })
+        bot = await provisionChief(scope, identity, settings.locale, botId, session)
         provisioned = true
       }
       if (!isPrivateBot(bot, scope)) throw conflict()

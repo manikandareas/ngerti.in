@@ -116,7 +116,12 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
           'claudeCodePreviewContext.activeTurnKey': requestId,
           'claudeCodePreviewContext.activeTurnStreamId': previous,
         },
-        { $set: { 'claudeCodePreviewContext.activeTurnStreamId': resumed.streamId } },
+        {
+          $set: {
+            'claudeCodePreviewContext.activeTurnStreamId': resumed.streamId,
+            'claudeCodePreviewContext.activeTurnInitialStreamId': run.streamId,
+          },
+        },
       )
       .catch(() => null)
 

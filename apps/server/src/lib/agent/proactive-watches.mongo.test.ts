@@ -7,11 +7,17 @@ import { closeDb, connectDb, db } from '@/lib/db'
 
 import { agentConversations } from './db'
 import { proactiveDedupeKey } from './proactive'
-import { proactiveSignals, recordProactiveSignal, setupProactiveSignalIndexes } from './proactive-signals'
+import {
+  proactiveSignals,
+  recordProactiveSignal,
+  setupProactiveSignalIndexes,
+} from './proactive-signals'
+import { proactiveReports } from './proactive-store'
 import {
   activeWatches,
   confirmWatch,
   createWatch,
+  deleteWatch,
   proactiveWatches,
   setupProactiveWatchIndexes,
   WATCH_LIMIT,
@@ -113,6 +119,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive watches', () => {
     await agentConversations().deleteMany({ teamId })
     await proactiveSignals().deleteMany({ teamId })
     await proactiveWatches().deleteMany({ teamId })
+    await proactiveReports().deleteMany({ teamId })
     await db()
       .collection('teams')
       .deleteOne({ _id: new ObjectId(teamId) })
@@ -209,23 +216,75 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive watches', () => {
   })
 
   test('parallel Watch requests cannot overspend the per-turn limit', async () => {
+    const now = new Date()
+
+    await agentTriggers().updateOne(
+      { teamId, targetSessionId: 'bot-race' },
+      {
+        $set: {
+          heartbeatRun: {
+            streamId: 'race',
+            occurrence: 'same-check',
+            startedAt: now,
+            scheduledFor: now,
+          },
+        },
+      },
+    )
     const created = await Promise.allSettled(
       Array.from({ length: 7 }, (_, i) =>
-        watch('bot-race', { source: 'card', cardId: String(i) }, { streamId: 'race' }),
+        watch(
+          'bot-race',
+          { source: 'card', cardId: String(i) },
+          { streamId: 'race', autonomous: true },
+        ),
       ),
     )
 
     expect(created.filter((result) => result.status === 'fulfilled')).toHaveLength(5)
-    expect(await activeWatches('bot-race')).toHaveLength(5)
+    const active = await activeWatches('bot-race')
+
+    expect(active).toHaveLength(5)
+    await deleteWatch('bot-race', active[0]!._id.toHexString())
+    await agentTriggers().updateOne(
+      { teamId, targetSessionId: 'bot-race' },
+      { $set: { 'heartbeatRun.streamId': 'retry' } },
+    )
+    await expect(
+      watch(
+        'bot-race',
+        { source: 'card', cardId: 'more' },
+        { streamId: 'retry', autonomous: true },
+      ),
+    ).rejects.toMatchObject({ code: 'watch_turn_limit' })
   })
 
-  test('limits: 20 active watches per Bot, 5 per turn; expired ones stop counting', async () => {
-    for (let i = 0; i < 5; i++) await watch('bot-limit', { source: 'card', cardId: `c${String(i)}` }, { streamId: 's1' })
-    await expect(watch('bot-limit', { source: 'card', cardId: 'c5' }, { streamId: 's1' })).rejects.toThrow()
-    for (let i = 5; i < WATCH_LIMIT; i++) await watch('bot-limit', { source: 'card', cardId: `c${String(i)}` })
-    await expect(watch('bot-limit', { source: 'card', cardId: 'over' })).rejects.toThrow()
+  test('a human can request six Watches together, retries use one slot and the Bot still caps at twenty', async () => {
+    const first = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        watch('bot-limit', { source: 'card', cardId: 'c0' }, { streamId: 's1' }),
+      ),
+    )
 
-    await proactiveWatches().updateOne({ botSessionId: 'bot-limit' }, { $set: { expiresAt: new Date(0) } })
+    expect(new Set(first.map((item) => item._id.toHexString())).size).toBe(1)
+    for (let i = 1; i < 6; i++)
+      await watch('bot-limit', { source: 'card', cardId: `c${String(i)}` }, { streamId: 's1' })
+    expect(await activeWatches('bot-limit')).toHaveLength(6)
+    for (let i = 6; i < WATCH_LIMIT; i++)
+      await watch('bot-limit', { source: 'card', cardId: `c${String(i)}` })
+    await expect(watch('bot-limit', { source: 'card', cardId: 'over' })).rejects.toMatchObject({
+      code: 'watch_limit',
+      details: { remaining: 0 },
+    })
+    expect(
+      (await watch('bot-limit', { source: 'card', cardId: 'c0' }, { streamId: 's1' }))
+        .alreadyWatching,
+    ).toBe(true)
+
+    await proactiveWatches().updateOne(
+      { botSessionId: 'bot-limit' },
+      { $set: { expiresAt: new Date(0) } },
+    )
     expect(await activeWatches('bot-limit')).toHaveLength(WATCH_LIMIT - 1)
     await watch('bot-limit', { source: 'card', cardId: 'fits' })
   })

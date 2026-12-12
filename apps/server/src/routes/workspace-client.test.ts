@@ -572,7 +572,32 @@ test('the workspace forwards Routine controls to the authenticated trigger API',
     (await app.request(`/_workspace${trigger}/test-fire${scope}`, { method: 'POST', headers }))
       .status,
   ).toBe(200)
-  expect(handles).toEqual(['/agent/triggers', trigger, trigger, trigger, `${trigger}/test-fire`])
+  const watches = `${trigger}/proactive/watches`
+  const watch = `${watches}/0123456789abcdef01234567`
+  const actions = [
+    ['GET', watches],
+    ['POST', `${watch}/confirm`],
+    ['DELETE', watch],
+    ['POST', `${trigger}/proactive/not-urgent`],
+  ] as const
+
+  for (const [method, path] of actions)
+    expect((await app.request(`/_workspace${path}${scope}`, { method, headers })).status).toBe(200)
+  for (const [method, path] of [
+    ['POST', watches],
+    ['DELETE', watches],
+    ['GET', watch],
+    ['POST', `${watches}/unknown/confirm`],
+  ] as const)
+    expect((await app.request(`/_workspace${path}${scope}`, { method, headers })).status).toBe(404)
+  expect(handles).toEqual([
+    '/agent/triggers',
+    trigger,
+    trigger,
+    trigger,
+    `${trigger}/test-fire`,
+    ...actions.map(([, path]) => path),
+  ])
 })
 
 test('conversation changes stream through the authenticated workspace transport', async () => {

@@ -94,6 +94,7 @@ export type TriggerRunParams = {
   channelIds?: string[]
   /** Only channel posts started this turn: its end is not pushed to the owner. */
   channelWoken?: boolean
+  channelInput?: NonNullable<import('./chat-preview-run').PreviewChatTurnArgs['channelInput']>
 }
 
 /**
@@ -293,6 +294,7 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
       humanTurn: HUMAN_SENDER_SOURCES.has(source),
       goalContinuation: params.guardedTurn?.kind === 'goal',
       groupRoutineChannelId: params.guardedTurn?.groupRoutineChannelId,
+      channelInput: params.channelInput,
       messages,
       firstMessage,
       locale,

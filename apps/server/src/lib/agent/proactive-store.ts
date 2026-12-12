@@ -20,6 +20,7 @@ export type StoredReport = Audience & {
   _id: string
   sourceBotId: string
   streamId: string
+  checkId?: string
   kind: 'finding' | 'goal' | 'watch' | 'reminder' | 'legacy'
   topic: string
   change?: ProactiveChange
@@ -55,6 +56,9 @@ export type Delivery = Audience & {
   persistedAt?: Date
   announcedAt?: Date
   announcingUntil?: Date
+  announcementAttempts?: number
+  pendingDevices?: string[]
+  activitySeq?: number
 }
 
 export const proactiveReports = () => db().collection<StoredReport>('agent_proactive_reports')
@@ -66,12 +70,23 @@ export function occurrenceId(...parts: (string | number | undefined)[]) {
 export async function setupProactiveDeliveryIndexes() {
   await proactiveOwners().createIndex({ teamId: 1, ownerId: 1 }, { unique: true })
   await proactiveOwners().createIndex({ ownerId: 1, chiefRevision: 1 })
+  const drafts = db().collection('agent_proactive_drafts')
+
+  await drafts.createIndex(
+    { target: 1 },
+    {
+      unique: true,
+      partialFilterExpression: { state: { $in: ['executing', 'uncertain'] } },
+    },
+  )
+  await drafts.createIndex({ teamId: 1, ownerId: 1, sessionId: 1, state: 1 })
   const reports = proactiveReports()
 
   await reports.createIndex({ teamId: 1, ownerId: 1, status: 1, eligibleAt: 1 })
   await reports.createIndex({ status: 1, eligibleAt: 1, priority: 1 })
   await reports.createIndex({ teamId: 1, ownerId: 1, sourceBotId: 1, topic: 1, deliveredAt: -1 })
   await reports.createIndex({ streamId: 1, status: 1 })
+  await reports.createIndex({ checkId: 1, sourceBotId: 1 }, { sparse: true })
   const deliveries = proactiveDeliveries()
 
   await deliveries.createIndex(

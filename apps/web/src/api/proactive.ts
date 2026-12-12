@@ -18,6 +18,7 @@ export type ProactiveSettings = {
   candidates: { sessionId: string; title: string }[]
   differingSchedules: boolean
   deliveryWarning: boolean
+  notificationWarning?: boolean
 }
 
 export function useProactiveSettings(teamId: string, poll = false) {

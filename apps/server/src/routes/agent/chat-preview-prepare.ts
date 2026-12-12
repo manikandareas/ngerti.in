@@ -27,6 +27,12 @@ import { buildPreviewSystemPrompt, withPageContext } from '@/lib/claude-code-pre
 import { previewCompactionSummary } from '@/lib/claude-code-preview/preview-transcript'
 import { runtimeAttachments } from '@/lib/claude-code-preview/runtime-attachments'
 
+import {
+  activateBotAudience,
+  botAudience,
+  channelHistory,
+  privateBotHistory,
+} from './bot-turn-context'
 import { resolvePreviewTurnMemory } from './chat-preview-memory'
 import { responseLanguageLine } from './chat-system-messages'
 import { traceAgentChatError } from './trace'
@@ -138,6 +144,7 @@ export function resumeMessage(resume: PreviewChatTurnArgs['resume']): string | n
 export async function persistPreviewTurnContext(
   args: PreviewChatTurnArgs,
   requestId: string,
+  audience: Awaited<ReturnType<typeof botAudience>>['audience'] = {},
 ): Promise<void> {
   if (args.humanTurn) await answerHumanTurn(args)
   const lastUser = args.messages.findLast((message) => message.role === 'user')
@@ -156,6 +163,7 @@ export async function persistPreviewTurnContext(
       : undefined
   try {
     await setConversationPreviewContext(args.sessionId, args.teamId, {
+      ...audience,
       activeTurnKey: requestId,
       activeTurnStreamId: args.run.streamId,
       activeTurnKind: args.run.proactive ? 'proactive' : 'ordinary',
@@ -174,7 +182,7 @@ export async function persistPreviewTurnContext(
     return
   } catch (err: unknown) {
     traceAgentChatError('agent.chat.preview_context.error', err, args.run.trace, {})
-    if (args.groupRoutineChannelId || args.run.proactive) throw err
+    if (args.groupRoutineChannelId || args.run.proactive || audience.activeChannelId) throw err
   }
   // A stale `true` left by an earlier turn is this turn's own answer anyway.
   if (args.localToolsEnabled) return
@@ -208,12 +216,28 @@ export async function preparePreviewTurn(
 ): Promise<PreparedPreviewTurn> {
   const { sessionId, userId, teamId } = args
   const actorUserId = args.actorUserId ?? userId
-  const userTexts = getUserMessageTexts(args.messages)
+  const conversation = await getConversationBySessionId(sessionId)
+  const bot = conversation && isBot(conversation) ? conversation : null
+  const { audience, channel, briefing } = bot
+    ? await botAudience(args, bot)
+    : { audience: {}, channel: undefined, briefing: undefined }
 
-  await persistPreviewTurnContext(args, requestId)
-  const [memory, systemPrompt, compactionSummary, drained, toolsVersion, conversation, language] =
+  await persistPreviewTurnContext(args, requestId, audience)
+  if (bot) await activateBotAudience(bot, audience, requestId)
+
+  const promptMessages = turnPromptMessages(args.messages, args.resume)
+  const messages = channel
+    ? [
+        ...(await channelHistory(channel, args.channelInput?.firstPostIndex)),
+        ...(args.resume ? [] : promptMessages.slice(-(args.channelInput?.count ?? 1))),
+      ]
+    : bot
+      ? privateBotHistory(promptMessages)
+      : promptMessages
+  const userTexts = getUserMessageTexts(messages)
+  const [memory, systemPrompt, compactionSummary, drained, toolsVersion, language] =
     await Promise.all([
-      args.run.proactive
+      args.run.proactive || channel
         ? null
         : resolvePreviewTurnMemory({
             sessionId,
@@ -226,6 +250,8 @@ export async function preparePreviewTurn(
             return null
           }),
       buildPreviewSystemPrompt({
+        activeChannelId: audience.activeChannelId,
+        sharedChannel: audience.sharedChannel,
         provider: args.endpoint.provider,
         runtimeId: args.endpoint.runtimeId,
         userId: actorUserId,
@@ -239,27 +265,29 @@ export async function preparePreviewTurn(
 
         return undefined
       }),
-      previewCompactionSummary(sessionId, userId),
-      args.run.proactive
+      bot ? null : previewCompactionSummary(sessionId, userId),
+      args.run.proactive || channel
         ? []
         : takeTurnQueue(userId, sessionId, actorUserId, args.channelTurn).then(
             markCarried(requestId),
           ),
       ngertiinToolsVersion({
+        turn: { key: requestId, streamId: args.run.streamId },
         userId: actorUserId,
         conversationOwnerUserId: userId,
         teamId,
         sessionId,
       }),
-      // Only names the thread's parent on the token; never fail the turn after the queue was taken.
-      getConversationBySessionId(sessionId).catch(() => null),
       turnLanguage(sessionId, userTexts, args.locale),
     ])
   // A channel that syncs its thread into the transcript may already hold a queued message.
   const carried = drained.filter((entry) => !args.messages.some((m) => m.id === entry.id))
 
-  const messages = turnPromptMessages(args.messages, args.resume)
-  const inputs = turnInputMessages(messages)
+  const inputs = channel
+    ? args.resume
+      ? []
+      : messages.slice(-(args.channelInput?.count ?? 1))
+    : turnInputMessages(messages)
   const attachments = args.resume
     ? []
     : await runtimeAttachments(
@@ -270,7 +298,7 @@ export async function preparePreviewTurn(
   const { lead, text } = turnPrompt({
     resume: resumeMessage(args.resume),
     inputs,
-    turnContext: await withPageContext(args.turnContext, {
+    turnContext: await withPageContext([args.turnContext, briefing].filter(Boolean).join('\n\n'), {
       ...args,
       provider: args.endpoint.provider,
     }),
@@ -280,10 +308,11 @@ export async function preparePreviewTurn(
 
   return {
     workspaceBound: Boolean(conversation?.workspace?.computer),
-    memory: conversation?.chiefPrivate && args.run.channelWoken ? null : memory,
+    memory,
     attachments,
     systemPrompt,
     accessOptions: {
+      turn: { key: requestId, streamId: args.run.streamId },
       humanTurn: args.humanTurn,
       toolsVersion,
       parentSessionId: conversation?.parentSessionId,

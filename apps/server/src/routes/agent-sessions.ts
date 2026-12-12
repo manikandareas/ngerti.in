@@ -60,6 +60,7 @@ const previewMcpOrSessionAuth: MiddlewareHandler<{ Variables: AuthVariables }> =
   }
   c.set('userId', claims.sub)
   c.set('previewConversationOwnerUserId', claims.own)
+  if (claims.turn) c.set('previewTurn', claims.turn)
   if (claims.lim) c.set('previewCredentialLimit', claims.lim)
   await next()
 }
@@ -121,16 +122,17 @@ teamScoped.post('/mcp', async (c) => {
 // server; their results render as cards through the run-frame bridge.
 teamScoped.post('/mcp-tools', async (c) => {
   const agent = c.get('agent')
-  const { surface, tools } = await ngertiinToolsMcp(
-    await resolvePreviewToolContext({
-      userId: agent.userId,
-      conversationOwnerUserId: agent.conversationOwnerUserId,
-      teamId: c.get('teamId'),
-      sessionId: agent.sessionId,
-    }),
-  )
+  const context = await resolvePreviewToolContext({
+    userId: agent.userId,
+    conversationOwnerUserId: agent.conversationOwnerUserId,
+    teamId: c.get('teamId'),
+    sessionId: agent.sessionId,
+    turn: c.get('previewTurn'),
+  })
+  const { surface, tools } = await ngertiinToolsMcp(context)
 
-  return serveMcp(c, tools, surface)
+  // Discovery may precede a run. An old bearer cannot execute on its successor.
+  return serveMcp(c, context.turnKey ? tools : {}, surface)
 })
 
 async function serveMcp(

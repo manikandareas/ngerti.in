@@ -1,11 +1,22 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { ObjectId } from 'mongodb'
 
-import { closeDb, connectDb, db } from '@/lib/db'
+import { db } from '@/lib/db'
 
-import { createBot } from './bots'
+import {
+  preferences,
+  later,
+  noon,
+  midnight,
+  morning,
+  workspace,
+  specialist,
+  setup,
+  installProactiveFixture,
+} from '../../../fixtures/proactive'
+
 import { ensureChief, setChiefOfStaff } from './chief-setup'
-import { chiefSelections, hasChiefRole, liveChief, proactiveOwners } from './chief-store'
+import { hasChiefRole, liveChief, proactiveOwners } from './chief-store'
 import { conversationAccess } from './db/access'
 import { postText } from './db/channels'
 import { renameConversation } from './db/maintenance'
@@ -15,24 +26,16 @@ import { agentConversations, agentMessages } from './db/shared'
 import { clearPendingUserMessages, enqueuePendingUserMessage } from './pending-messages'
 import { localClock, proactiveRoutineFilter } from './proactive'
 import { canUseSignal } from './proactive-access'
-import {
-  actOnBriefing,
-  briefingAssignment,
-  briefingItems,
-  briefingReply,
-} from './proactive-actions'
+import { actOnBriefing, briefingItems } from './proactive-actions'
+import { briefingAssignment, briefingReply } from './proactive-replies'
 import { claimBatch, LEASE_MS, reclaimBatch } from './proactive-claims'
 import { persistBatch } from './proactive-persist'
 import { collectReminders } from './proactive-reminders'
-import { newReport, recordFinding } from './proactive-reports'
+import { recordFinding } from './proactive-reports'
 import { assertProactiveMaySend } from './proactive-send'
 import { patchProactiveSettings, proactiveView } from './proactive-settings'
 import { proactiveSignals } from './proactive-signals'
-import {
-  proactiveDeliveries,
-  proactiveReports,
-  setupProactiveDeliveryIndexes,
-} from './proactive-store'
+import { proactiveDeliveries, proactiveReports } from './proactive-store'
 import { createWatch, proactiveWatches } from './proactive-watches'
 import { reportProactive, settleRoutine } from './routine-heartbeat'
 import { agentRuns } from './run-admission'
@@ -42,101 +45,11 @@ import { verifiedTurn } from './verified-turn'
 import { workspaceBoard, workspaceBoards } from './workspace-board-store'
 import { captureWorkspaceGoal, workspaceGoals } from './workspace-goals'
 
-import type { Audience } from './chief-store'
 import type { AgentMessage } from './db/shared'
-import type { ProactivePriority } from './proactive'
 import type { PreviewToolContext } from '@/lib/claude-code-preview/preview-tool-context'
 
-const accounts: string[] = []
-const teams: ObjectId[] = []
-const preferences = { timeZone: 'Asia/Makassar', locale: 'id' }
-const noon = new Date('2026-01-01T04:00:00Z')
-const later = new Date(+noon + 61_000)
-const midnight = new Date('2026-01-01T18:00:00Z')
-const morning = new Date('2026-01-02T00:00:00Z')
-
-async function workspace(ownerId = new ObjectId().toHexString()) {
-  const userId = new ObjectId(ownerId)
-  const _id = new ObjectId()
-  const now = new Date()
-
-  accounts.push(ownerId)
-  teams.push(_id)
-  await db()
-    .collection('teams')
-    .insertOne({
-      _id,
-      name: 'Test',
-      ownerID: userId,
-      avatarUrl: '',
-      contactEmails: [],
-      members: [{ userId, role: 'ADMINISTRATOR', joinedAt: now }],
-      createdAt: now,
-      updatedAt: now,
-    })
-
-  return { ownerId, teamId: _id.toHexString() }
-}
-
-const specialist = (s: Audience, title: string) =>
-  createBot(s.ownerId, s.teamId, false, { title, source: { via: 'new_bot' } })
-
-async function setup() {
-  const scope = await workspace()
-
-  await ensureChief(scope, preferences)
-  const binding = (await liveChief(scope))!
-  const source = { ...scope, sessionId: binding.bot.sessionId }
-  const row = (
-    id: string,
-    priority: ProactivePriority = 'normal',
-    at = noon,
-    bot = source.sessionId,
-  ) =>
-    newReport(
-      { ...scope, sessionId: bot },
-      `stream-${id}`,
-      id,
-      'finding',
-      {
-        topic_key: id,
-        priority,
-        summary: `Incident ${id}`,
-      },
-      {},
-      at,
-    )
-
-  return { scope, binding, source, row }
-}
-
 describe.skipIf(!process.env.TEST_MONGODB_URI)('private Chief deliveries', () => {
-  beforeAll(async () => {
-    await connectDb()
-    await setupProactiveDeliveryIndexes()
-  })
-  afterEach(async () => {
-    const owners = { $in: accounts.splice(0) }
-
-    for (const [id, run] of agentRuns) if (owners.$in.includes(run.userId)) agentRuns.delete(id)
-    await db()
-      .collection('teams')
-      .deleteMany({ _id: { $in: teams.splice(0) } })
-    await chiefSelections().deleteMany({ _id: owners })
-    await proactiveOwners().deleteMany({ ownerId: owners })
-    await proactiveReports().deleteMany({ ownerId: owners })
-    await proactiveDeliveries().deleteMany({ ownerId: owners })
-    await proactiveSignals().deleteMany({ ownerId: owners })
-    await proactiveWatches().deleteMany({ ownerId: owners })
-    await workspaceGoals().deleteMany({ ownerId: owners })
-    await workspaceBoard().deleteMany({ ownerId: owners })
-    await workspaceBoards().deleteMany({ ownerId: owners })
-    await agentTriggers().deleteMany({ userId: owners })
-    await triggerHistory().deleteMany({ userId: owners })
-    await agentMessages().deleteMany({ userId: owners })
-    await agentConversations().deleteMany({ userId: owners })
-  })
-  afterAll(closeDb)
+  installProactiveFixture()
 
   test('concurrent setup and replacement converge across workspaces without sharing a session', async () => {
     const a = await workspace()
@@ -455,13 +368,23 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('private Chief deliveries', () =>
       userId: scope.ownerId,
       sessionId: binding.bot.sessionId,
       locale: 'en',
+      turnKey: 'verified',
     }
     const { _id: _ignored, ...ownerPost } = post('Ask Maya to follow up')
 
     await agentMessages().insertOne(ownerPost)
     await agentConversations().updateOne(
-      { sessionId: channel },
-      { $set: { [`agentReadIndex.${actor.sessionId}`]: ownerPost.index } },
+      { sessionId: actor.sessionId },
+      {
+        $set: {
+          claudeCodePreviewContext: {
+            activeTurnKey: actor.turnKey,
+            activeChannelId: channel,
+            briefingPostIds: [ownerPost.messageId],
+            briefingRequests: [forMaya!.request],
+          },
+        },
+      },
     )
     const assignment = () => briefingAssignment(actor, maya.sessionId, [channel])
 
@@ -711,7 +634,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('private Chief deliveries', () =>
     const { scope, source, binding } = await setup()
     const { sessionId, teamId, ownerId: userId } = source
     const streamId = crypto.randomUUID()
-    const ctx = { sessionId, teamId, userId, turnKey: 'check-key' } as PreviewToolContext
+    const ctx = { sessionId, teamId, userId, streamId, turnKey: 'check-key' } as PreviewToolContext
     const filter = proactiveRoutineFilter(teamId, userId, sessionId)
     const now = new Date()
 
@@ -790,12 +713,149 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('private Chief deliveries', () =>
     expect(await agentMessages().countDocuments({ sessionId: channel })).toBe(1)
   })
 
+  test('a group gets a clean session and history, and returning to the DM restores its attachment', async () => {
+    const { scope, binding } = await setup()
+    const { ownerId: userId, teamId } = scope
+    const { sessionId } = binding.bot
+    const dmId = binding.dm.sessionId
+    const groupId = crypto.randomUUID()
+
+    await agentConversations().insertOne({
+      sessionId: groupId,
+      teamId,
+      userId,
+      kind: 'channel',
+      group: true,
+      agentSessionIds: [sessionId],
+      title: 'Engineering',
+      firstMessage: '',
+      createdAt: noon,
+      lastActiveAt: noon,
+      messageCount: 1,
+    })
+    const { preparePreviewTurn } = await import('@/routes/agent/chat-preview-prepare')
+    const { channelNoticeSender } = await import('./channel-wake')
+    const { resolvePreviewToolContext } =
+      await import('@/lib/claude-code-preview/preview-tool-context-resolve')
+    const bot = async () => (await agentConversations().findOne({ sessionId }))!
+    const native = async (openabSessionId: string) => {
+      await agentConversations().updateOne(
+        { sessionId },
+        {
+          $set: { claudeCodePreview: { openabSessionId, runtimeUrl: 'http://local.invalid' } },
+        },
+      )
+    }
+    const notice = (channel: string, text: string) => ({
+      id: crypto.randomUUID(),
+      role: 'user' as const,
+      metadata: channelNoticeSender(teamId, channel, 'Chat'),
+      parts: [{ type: 'text' as const, text }],
+    })
+    const open = (channel: string, streamId: string) =>
+      preparePreviewTurn(
+        {
+          sessionId,
+          teamId,
+          userId,
+          locale: 'en',
+          origin: 'trigger',
+          firstMessage: '',
+          run: { streamId, channelIds: [channel], channelWoken: true },
+          endpoint: { provider: 'claude-code' },
+          channelInput: { count: 1, ownerPostIds: [], firstPostIndex: 1 },
+          messages: [
+            notice(dmId, 'PRIVATE_BINDING_MARKER'),
+            {
+              id: 'stored',
+              role: 'assistant',
+              parts: [{ type: 'text', text: 'PRIVATE_BINDING_MARKER' }],
+            },
+            notice(channel, 'current input'),
+          ],
+        } as unknown as Parameters<typeof preparePreviewTurn>[0],
+        `key-${streamId}`,
+      )
+
+    await native('legacy-mixed')
+    const dm = await open(dmId, 'dm')
+
+    expect((await bot()).claudeCodePreview).toBeUndefined()
+    await native('private-native')
+    const group = await open(groupId, 'group')
+    const afterGroup = await bot()
+
+    expect(afterGroup.claudeCodePreview).toBeUndefined()
+    expect(group.memory).toBeNull()
+    expect(group.text).toContain('current input')
+    expect(
+      [group.message, group.text, group.systemPrompt, group.freshSessionMessage()].join(' '),
+    ).not.toContain('PRIVATE_BINDING_MARKER')
+    expect(group.systemPrompt).not.toContain(dmId)
+    const ctx = { userId, teamId, sessionId }
+
+    expect(
+      (await resolvePreviewToolContext({ ...ctx, turn: dm.accessOptions.turn })).turnKey,
+    ).toBeUndefined()
+    expect(
+      await resolvePreviewToolContext({ ...ctx, turn: group.accessOptions.turn }),
+    ).toMatchObject({
+      activeChannelId: groupId,
+      sharedChannel: true,
+      turnKey: 'key-group',
+      streamId: 'group',
+    })
+    await native('group-native')
+    await open(dmId, 'dm-2')
+    expect((await bot()).claudeCodePreview?.openabSessionId).toBe('private-native')
+    await open(groupId, 'group-2')
+    expect((await bot()).claudeCodePreview?.openabSessionId).toBe('group-native')
+  })
+
+  test('stale Bot calls cannot list or remove a Watch between turns', async () => {
+    const { scope, source } = await setup()
+    const { watchTools } = await import('@/lib/claude-code-preview/preview-tools/watches')
+    const watch = await createWatch({
+      teamId: scope.teamId,
+      ownerId: scope.ownerId,
+      botSessionId: source.sessionId,
+      filter: { source: 'meeting', titleContains: 'Finance' },
+      reason: 'Finance meeting',
+    })
+    const tools = watchTools({
+      sessionId: source.sessionId,
+      teamId: scope.teamId,
+      userId: scope.ownerId,
+      locale: 'en',
+      turnKey: 'expired',
+      streamId: 'old',
+    })
+
+    await expect(
+      tools.watch_list.execute!({ label: 'List current watches' }, {} as never),
+    ).rejects.toThrow()
+    await expect(
+      tools.watch_delete.execute!(
+        { label: 'Stop a watch', watch_id: watch._id.toHexString() },
+        {} as never,
+      ),
+    ).rejects.toThrow()
+    expect(await proactiveWatches().findOne({ _id: watch._id })).toBeTruthy()
+  })
+
+  test('a provisioned Chief starts without personal credentials or team connectors', async () => {
+    const { binding } = await setup()
+
+    expect(binding.bot.credentialAccess?.personalCredentialIds).toEqual([])
+    expect(binding.bot.credentialAccess?.composioConnectionIds).toEqual([])
+  })
+
   test('a durable proactive turn cannot publish even after reporting, and a later ordinary turn can', async () => {
     const { scope, source } = await setup()
     const { ownerId: userId, teamId } = scope
     const { sessionId } = source
     const streamId = crypto.randomUUID()
-    const ctx = { userId, teamId, sessionId, turnKey: 'key' } as PreviewToolContext
+    const ctx = { userId, teamId, sessionId, streamId, turnKey: 'key' } as PreviewToolContext
     const report = { topic_key: 'incident', priority: 'normal' as const, summary: 'Checkout down' }
     const filter = proactiveRoutineFilter(teamId, userId, sessionId)
 
@@ -816,6 +876,8 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('private Chief deliveries', () =>
       },
     } as never)
     await expect(reportProactive({ ...ctx, turnKey: 'stale' }, report)).rejects.toThrow()
+    await expect(reportProactive({ ...ctx, streamId: 'another' }, report)).rejects.toThrow()
+    await expect(reportProactive({ ...ctx, streamId: undefined }, report)).rejects.toThrow()
     expect((await reportProactive(ctx, { ...report, topic_key: ' digest:fake' })).status).toBe(
       'suppressed',
     )
@@ -840,6 +902,10 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('private Chief deliveries', () =>
       },
     } as never)
     await expect(assertProactiveMaySend(source, streamId, 'GMAIL_SEND_EMAIL')).rejects.toThrow()
+    await expect(assertProactiveMaySend(source, human, 'GMAIL_SEND_EMAIL')).rejects.toThrow()
+    await expect(
+      assertProactiveMaySend(source, human, 'GMAIL_SEND_EMAIL', userId, 'key'),
+    ).rejects.toThrow()
     expect(
       await assertProactiveMaySend(source, human, 'GMAIL_SEND_EMAIL', userId, 'next'),
     ).toBeUndefined()

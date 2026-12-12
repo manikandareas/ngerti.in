@@ -48,9 +48,15 @@ export type ConversationPreviewContext = {
    * activity back to the turn accumulator across backend replicas. */
   activeTurnKey?: string
   activeTurnStreamId?: string
+  /** Original stream before an explicit decision handoff. */
+  activeTurnInitialStreamId?: string
   activeTurnKind?: 'ordinary' | 'proactive'
   proactiveSourceStreamId?: string
   activeTurnMessageId?: string
+  activeChannelId?: string
+  sharedChannel?: true
+  briefingPostIds?: string[]
+  briefingRequests?: import('../proactive-replies').BriefingRequest[]
   /** Origin of that active turn; conversation-principal writes that must come
    * from a live user (e.g. Instructions) require `user`. */
   activeTurnOrigin?: AgentSessionOrigin
@@ -147,6 +153,9 @@ export type AgentConversation = ConversationTaskState & {
   // conversation, on which runtime endpoint. Durable so any backend replica
   // reattaches to the same inner session instead of forking a new one.
   claudeCodePreview?: ConversationPreviewAttachment
+  /** A Bot keeps a single active transport. Inactive attachments are keyed by a hash of the audience. */
+  previewAudience?: string
+  inactiveBotSessions?: Record<string, ConversationPreviewAttachment>
   /** Model settings picked before a session exists; the runtime applies them
    *  when it creates one. Cleared by a move, since choices are per agent. */
   initialSessionConfig?: RuntimeDefaults

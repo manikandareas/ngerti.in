@@ -125,6 +125,9 @@ export function ChiefCommunication({ teamId, botId }: { teamId: string; botId: s
         <p>{t('Your Bots previously used different hours. Review the shared schedule.')}</p>
       )}
       {data.deliveryWarning && <p role="status">{t('Updates are waiting')}</p>}
+      {data.notificationWarning && (
+        <p role="status">{t('Some notifications are delayed. Your updates are in this chat.')}</p>
+      )}
     </section>
   )
 }

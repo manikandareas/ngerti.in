@@ -135,27 +135,26 @@ export async function assignBotTask(
 ) {
   const chief = await requireChief(actor)
   const worker = await ownedBot(actor, input.workerBotId)
+
   if (actor.sessionId === input.workerBotId) throw new Error('Choose another Bot.')
-  const { activeRunForSession, runChannels } = await import('./run-admission')
-  const active = await activeRunForSession(actor.userId, actor.sessionId)
+  const { runChannels } = await import('./run-admission')
   const { verifiedTurn } = await import('./verified-turn')
   const turn = await verifiedTurn(
     { ownerId: actor.userId, sessionId: actor.sessionId, teamId: actor.teamId },
-    active?.streamId,
+    actor.streamId,
     actor.userId,
     actor.turnKey,
   )
 
-  if (turn?.kind !== 'ordinary') throw new Error('An assignment requires a verified owner request.')
-  const channels = active
-    ? await runChannels({
-        userId: actor.userId,
-        sessionId: actor.sessionId,
-        streamId: active.streamId,
-      })
-    : []
-  const { briefingAssignment } = await import('./proactive-actions')
-  const reply = await briefingAssignment(actor, input.workerBotId, channels)
+  if (!actor.streamId || turn?.kind !== 'ordinary')
+    throw new Error('An assignment requires a verified owner request.')
+  const channels = await runChannels({
+    userId: actor.userId,
+    sessionId: actor.sessionId,
+    streamId: actor.streamId,
+  })
+  const { briefingAssignment } = await import('./proactive-replies')
+  const reply = await briefingAssignment(actor, input.workerBotId, channels, input.requestId)
   const _id = createHash('sha256')
     .update(
       JSON.stringify([

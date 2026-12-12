@@ -9,7 +9,13 @@ import {
   PROACTIVE_ROUTINE_NAME,
   proactiveDedupeKey,
 } from './proactive'
-import { activeWatches, confirmWatch, deleteWatch, watchView } from './proactive-watches'
+import {
+  activeWatches,
+  confirmWatch,
+  deleteWatch,
+  watchCapacity,
+  watchView,
+} from './proactive-watches'
 import { assertTriggerAccess } from './trigger-access'
 import { agentTriggers } from './trigger-db'
 
@@ -109,17 +115,33 @@ async function managedProactiveBot(triggerId: string, actor: TriggerActor) {
   if (!trigger.proactive || !trigger.targetSessionId)
     throw new AppError(400, 'invalid_request', 'Watches belong to a proactive Routine')
 
-  return trigger.targetSessionId
+  return { sessionId: trigger.targetSessionId, teamId: trigger.teamId, userId: trigger.userId }
 }
 
 export async function listProactiveWatches(triggerId: string, actor: TriggerActor) {
-  return { watches: (await activeWatches(await managedProactiveBot(triggerId, actor))).map(watchView) }
+  const { sessionId, teamId, userId } = await managedProactiveBot(triggerId, actor)
+  const { botMonitoring } = await import('../proactive-monitoring')
+  const watches = (await activeWatches(sessionId)).map(watchView)
+
+  return {
+    watches,
+    capacity: watchCapacity(watches.length),
+    monitoring: teamId ? await botMonitoring(teamId, userId, sessionId) : undefined,
+  }
 }
 
-export async function confirmProactiveWatch(triggerId: string, actor: TriggerActor, watchId: string) {
-  return confirmWatch(await managedProactiveBot(triggerId, actor), watchId)
+export async function confirmProactiveWatch(
+  triggerId: string,
+  actor: TriggerActor,
+  watchId: string,
+) {
+  return confirmWatch((await managedProactiveBot(triggerId, actor)).sessionId, watchId)
 }
 
-export async function deleteProactiveWatch(triggerId: string, actor: TriggerActor, watchId: string) {
-  return deleteWatch(await managedProactiveBot(triggerId, actor), watchId)
+export async function deleteProactiveWatch(
+  triggerId: string,
+  actor: TriggerActor,
+  watchId: string,
+) {
+  return deleteWatch((await managedProactiveBot(triggerId, actor)).sessionId, watchId)
 }

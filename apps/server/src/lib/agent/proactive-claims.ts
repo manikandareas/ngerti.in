@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { withTransaction } from '@/lib/db'
 
 import { liveChief, ownerKey, proactiveOwners } from './chief-store'
-import { localClock, proactiveRoutineFilter } from './proactive'
+import { localClock, proactiveRoutineFilter, withinActiveHours } from './proactive'
 import { nextOpening, policy } from './proactive-policy'
 import { proactiveDeliveries, proactiveReports } from './proactive-store'
 import { agentTriggers } from './trigger-db'
@@ -24,6 +24,31 @@ export async function classify(
   session: ClientSession,
 ) {
   const source = { ...scopeOf(row), sourceBotId: row.sourceBotId, topic: row.topic }
+
+  if (row.kind === 'watch' || row.kind === 'goal') {
+    // A late receipt from an already announced turn joins the next briefing.
+    const priorNotice = await proactiveReports().findOne(
+      {
+        ...scopeOf(row),
+        sourceBotId: row.sourceBotId,
+        streamId: row.streamId,
+        kind: { $in: ['watch', 'goal'] },
+        status: { $in: ['claimed', 'delivered'] },
+        _id: { $ne: row._id },
+      },
+      { session, projection: { _id: 1 } },
+    )
+
+    if (priorNotice) {
+      const clock = localClock(now, owner.timeZone)
+
+      return row.forBriefing &&
+        owner.briefingDay !== clock.day &&
+        withinActiveHours(clock, owner.activeHours)
+        ? 'digest'
+        : 'defer'
+    }
+  }
   const prior = await proactiveReports().findOne(
     {
       ...source,
@@ -84,6 +109,17 @@ export async function claimBatch(audience: Audience, now: Date, mode: 'all' | 'i
     const deferred: string[] = []
 
     for (const row of rows) {
+      if ((row.kind === 'watch' || row.kind === 'goal') && !row.manual) {
+        const open = await agentTriggers().findOne(
+          {
+            ...proactiveRoutineFilter(row.teamId, row.ownerId, row.sourceBotId),
+            'heartbeatRun.streamId': row.streamId,
+          },
+          { session, projection: { _id: 1 } },
+        )
+
+        if (open) continue
+      }
       // A pending retry for this incident is not evidence that it reached the owner.
       if (
         !row.manual &&
@@ -129,7 +165,7 @@ export async function claimBatch(audience: Audience, now: Date, mode: 'all' | 'i
         },
         { session },
       )
-    const kind = (['urgent', 'manual', 'digest', 'receipt', 'normal'] as const).find(
+    let kind = (['urgent', 'manual', 'digest', 'receipt', 'normal'] as const).find(
       (k) =>
         (mode !== 'immediate' || k === 'urgent' || k === 'manual') &&
         selected.has(k) &&
@@ -151,15 +187,25 @@ export async function claimBatch(audience: Audience, now: Date, mode: 'all' | 'i
             streamId,
             sourceBotId: batch[0]!.sourceBotId,
             status: 'pending',
-            ...(kind === 'receipt'
-              ? {}
-              : { kind: { $in: ['goal', 'watch'] as ('goal' | 'watch')[] } }),
+            kind: { $in: ['goal', 'watch'] },
           },
           { session },
         )
         .toArray()
 
       for (const item of related) if (!batch.some((row) => row._id === item._id)) batch.push(item)
+      // Only independently eligible findings can share a notice. Charge the
+      // ordinary slot for that post, preserving cooldowns and quiet hours.
+      if (kind === 'receipt' && !owner.normalReservation) {
+        const normal = selected
+          .get('normal')
+          ?.filter((row) => row.streamId === streamId && row.sourceBotId === batch[0]!.sourceBotId)
+
+        if (normal?.length) {
+          batch.push(...normal)
+          kind = 'normal'
+        }
+      }
     } else if (kind === 'digest') {
       batch.push(...(selected.get('receipt') ?? []))
     }

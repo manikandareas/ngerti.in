@@ -2,36 +2,26 @@
 // signals the server already records (proactive-signals.ts); it never adds a source,
 // a connection or access.
 import { ObjectId } from 'mongodb'
-import { z } from 'zod'
 
 import { db, withTransaction } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 
 import { agentConversations } from './db/shared'
+import { proactiveRoutineFilter } from './proactive'
+import { proactiveReports } from './proactive-store'
+import { filterKey } from './proactive-watch-filter'
+import { agentTriggers } from './trigger-db'
 
-import type { ProactiveSignalKind, SignalSeverity } from './proactive-signals'
+import type { SignalSeverity } from './proactive-signals'
+import type { WatchFilter } from './proactive-watch-filter'
+
+export { watchFilterSchema, watchMatches, watchSourceOf } from './proactive-watch-filter'
+export type { WatchFilter, WatchSubject } from './proactive-watch-filter'
 
 export const WATCH_LIMIT = 20
 export const WATCHES_PER_TURN = 5
 export const WATCH_DEFAULT_DAYS = 7
 export const WATCH_MAX_DAYS = 30
-
-const text = (max: number) => z.string().trim().min(1).max(max)
-
-export const watchFilterSchema = z.discriminatedUnion('source', [
-  z.strictObject({
-    source: z.literal('email'),
-    from: z.array(text(200)).min(1).max(10).optional(),
-    subjectContains: text(200).optional(),
-    threadId: text(200).optional(),
-  }),
-  z.strictObject({ source: z.literal('card'), cardId: text(100) }),
-  z.strictObject({ source: z.literal('goal'), goalId: text(100) }),
-  z.strictObject({ source: z.literal('routine'), triggerId: text(100) }),
-  z.strictObject({ source: z.literal('meeting'), titleContains: text(200) }),
-])
-
-export type WatchFilter = z.infer<typeof watchFilterSchema>
 
 export type ProactiveWatch = {
   _id: ObjectId
@@ -46,14 +36,13 @@ export type ProactiveWatch = {
   confirmedAt?: Date
   /** The turn that created it, for the per-turn limit and the proactive visibility gate. */
   streamId?: string
+  /** Only a Watch explicitly requested in this shared conversation can be managed there. */
+  groupId?: string
   createdAt: Date
   expiresAt: Date
   lastMatchedAt?: Date
   matchCount: number
 }
-
-/** What a signal offers for matching; never stored. */
-export type WatchSubject = { from?: string; subject?: string; threadId?: string; title?: string }
 
 export const proactiveWatches = () => db().collection<ProactiveWatch>('agent_proactive_watches')
 
@@ -62,54 +51,23 @@ export async function setupProactiveWatchIndexes() {
   await proactiveWatches().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 }
 
-const SOURCE_OF: Partial<Record<ProactiveSignalKind, WatchFilter['source']>> = {
-  email_received: 'email',
-  card_changed_by_person: 'card',
-  goal_blocked: 'goal',
-  routine_failed: 'routine',
-  meeting_soon: 'meeting',
-}
-
-export const watchSourceOf = (kind: ProactiveSignalKind) => SOURCE_OF[kind]
-
-const contains = (value: string | undefined, part: string) =>
-  Boolean(value?.toLowerCase().includes(part.toLowerCase()))
-
-/** Whether a signal matches a watch filter; every given field must match. */
-export function watchMatches(
-  filter: WatchFilter,
-  signal: { kind: ProactiveSignalKind; ref?: { id: string }; match?: WatchSubject },
-) {
-  if (watchSourceOf(signal.kind) !== filter.source) return false
-  const subject = signal.match ?? {}
-
-  switch (filter.source) {
-    case 'email':
-      return (
-        (!filter.from || filter.from.some((from) => contains(subject.from, from))) &&
-        (!filter.subjectContains || contains(subject.subject, filter.subjectContains)) &&
-        (!filter.threadId || subject.threadId === filter.threadId)
-      )
-    case 'card':
-      return signal.ref?.id === filter.cardId
-    case 'goal':
-      return signal.ref?.id === filter.goalId
-    case 'routine':
-      return signal.ref?.id === filter.triggerId
-    case 'meeting':
-      return contains(subject.title, filter.titleContains)
-  }
-}
-
 /** A Bot-proposed `alert` watch acts as `info` until a person confirms it. */
 export const watchSeverity = (watch: Pick<ProactiveWatch, 'severity' | 'confirmedAt'>) =>
   watch.severity === 'alert' && watch.confirmedAt ? 'alert' : 'info'
 
-export function activeWatches(botSessionId: string, source?: WatchFilter['source'], now = new Date()) {
+export function activeWatches(
+  botSessionId: string,
+  source?: WatchFilter['source'],
+  now = new Date(),
+) {
   return proactiveWatches()
     .find({ botSessionId, ...(source ? { 'filter.source': source } : {}), expiresAt: { $gt: now } })
     .sort({ createdAt: 1 })
     .toArray()
+}
+
+export function watchCapacity(active: number) {
+  return { active, limit: WATCH_LIMIT, remaining: Math.max(0, WATCH_LIMIT - active) }
 }
 
 export async function createWatch(input: {
@@ -121,6 +79,7 @@ export async function createWatch(input: {
   severity?: SignalSeverity
   expiresInDays?: number
   autonomous?: boolean
+  groupId?: string
   streamId?: string
 }) {
   const now = new Date()
@@ -133,6 +92,7 @@ export async function createWatch(input: {
     filter: input.filter,
     reason: input.reason,
     severity: input.severity ?? 'info',
+    ...(input.groupId ? { groupId: input.groupId } : {}),
     ...(input.streamId ? { streamId: input.streamId } : {}),
     createdAt: now,
     expiresAt: new Date(now.getTime() + days * 24 * 60 * 60_000),
@@ -140,6 +100,13 @@ export async function createWatch(input: {
   }
 
   const { teamId, ownerId, botSessionId, streamId } = input
+  let result:
+    | {
+        watch: ProactiveWatch
+        capacity: ReturnType<typeof watchCapacity>
+        turnRemaining?: number
+      }
+    | undefined
 
   await withTransaction(async (session) => {
     // A write to the source serializes concurrent checks of both limits.
@@ -158,21 +125,74 @@ export async function createWatch(input: {
 
     if (!source.matchedCount) throw new AppError(404, 'watch_not_found', 'Bot not found')
     const filter = { teamId, ownerId, botSessionId }
-    const active = await proactiveWatches().countDocuments(
-      { ...filter, expiresAt: { $gt: now } },
-      { session },
-    )
+    const active = await proactiveWatches()
+      .find({ ...filter, expiresAt: { $gt: now } }, { session })
+      .toArray()
 
-    if (active >= WATCH_LIMIT)
-      throw new AppError(429, 'watch_limit', `A Bot keeps at most ${String(WATCH_LIMIT)} watches`)
-    if (
-      streamId &&
-      (await proactiveWatches().countDocuments({ ...filter, streamId }, { session })) >=
-        WATCHES_PER_TURN
-    )
-      throw new AppError(429, 'watch_limit', `At most ${String(WATCHES_PER_TURN)} watches per turn`)
+    const capacity = watchCapacity(active.length)
+    const key = filterKey(input.filter)
+    const existing = active.find((item) => filterKey(item.filter) === key)
+
+    if (existing) {
+      if (input.groupId && input.groupId !== existing.groupId)
+        throw new AppError(
+          409,
+          'watch_conflict',
+          'Ask the owner to manage this Watch in a private chat.',
+        )
+      if (existing.severity !== watch.severity)
+        throw new AppError(
+          409,
+          'watch_conflict',
+          'This Watch is already active with a different alert setting. Keep it until the owner chooses to replace it.',
+        )
+      result = { watch: existing, capacity }
+
+      return
+    }
+    if (!capacity.remaining)
+      throw new AppError(
+        429,
+        'watch_limit',
+        `All ${String(
+          WATCH_LIMIT,
+        )} Watch slots are in use. Keep existing Watches and ask the owner which to remove.`,
+        capacity,
+      )
+    let turnRemaining: number | undefined
+
     if (input.autonomous) {
       if (!streamId) throw new AppError(403, 'not_proactive_turn', 'An active check is required.')
+      const trigger = await agentTriggers().findOne(
+        {
+          ...proactiveRoutineFilter(teamId, ownerId, botSessionId),
+          'heartbeatRun.streamId': streamId,
+        },
+        { session, projection: { 'heartbeatRun.occurrence': 1 } },
+      )
+      const checkId = trigger?.heartbeatRun?.occurrence
+      // The receipt survives a deletion and a lost stream. Neither resets this check's allowance.
+      const created = await proactiveReports().countDocuments(
+        {
+          teamId,
+          ownerId,
+          sourceBotId: botSessionId,
+          kind: 'watch',
+          ...(checkId ? { checkId } : { streamId }),
+        },
+        { session },
+      )
+
+      if (created >= WATCHES_PER_TURN)
+        throw new AppError(
+          429,
+          'watch_turn_limit',
+          `This proactive check has created ${String(
+            WATCHES_PER_TURN,
+          )} Watches. Stop adding Watches and report only what was created.`,
+          { ...capacity, turnRemaining: 0 },
+        )
+      turnRemaining = WATCHES_PER_TURN - created - 1
       const { recordResponsibility } = await import('./proactive-reports')
 
       await recordResponsibility(
@@ -185,9 +205,17 @@ export async function createWatch(input: {
       )
     }
     await proactiveWatches().insertOne(watch, { session })
+    result = { watch, capacity: watchCapacity(active.length + 1), turnRemaining }
   })
 
-  return watch
+  if (!result) throw new AppError(409, 'watch_conflict', 'Could not save this Watch.')
+
+  return {
+    ...result.watch,
+    capacity: result.capacity,
+    alreadyWatching: result.watch !== watch,
+    turnRemaining: result.turnRemaining,
+  }
 }
 
 export function watchView(watch: ProactiveWatch) {
@@ -210,8 +238,12 @@ const watchId = (id: unknown) => {
   return new ObjectId(id)
 }
 
-export async function deleteWatch(botSessionId: string, id: unknown) {
-  const deleted = await proactiveWatches().deleteOne({ _id: watchId(id), botSessionId })
+export async function deleteWatch(botSessionId: string, id: unknown, groupId?: string) {
+  const deleted = await proactiveWatches().deleteOne({
+    _id: watchId(id),
+    botSessionId,
+    ...(groupId ? { groupId } : {}),
+  })
 
   if (!deleted.deletedCount) throw new AppError(404, 'watch_not_found', 'Watch not found')
 

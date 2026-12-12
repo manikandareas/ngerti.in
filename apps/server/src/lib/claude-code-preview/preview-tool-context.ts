@@ -14,9 +14,12 @@ export type PreviewToolContext = {
   sessionId: string
   /** Active chat request id, read from the durable conversation context. */
   turnKey?: string
+  streamId?: string
   /** Who started the active turn: a live user, or a trigger/automation/alert. */
   turnOrigin?: AgentSessionOrigin
   groupRoutineChannelId?: string
+  activeChannelId?: string
+  sharedChannel?: true
   locale: string
   /** Whether the client driving this turn can run tools on the user's machine. */
   localTools?: boolean
@@ -40,6 +43,6 @@ export type PreviewToolModule = {
  * the conversation's active run, wherever that run is hosted.
  */
 export type PublishPreviewFrame = (
-  ctx: Pick<PreviewToolContext, 'userId' | 'sessionId' | 'conversationOwnerUserId'>,
+  ctx: Pick<PreviewToolContext, 'userId' | 'sessionId' | 'conversationOwnerUserId' | 'streamId'>,
   frame: Record<string, unknown>,
 ) => Promise<void>

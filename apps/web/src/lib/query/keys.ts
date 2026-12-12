@@ -9,8 +9,15 @@ export const queryKeys = {
   /** The Chats the sidebar lists: the viewer's agents and the channels they joined. */
   projects: (teamId: string) => [...queryKeys.team(teamId), 'projects'] as const,
   proactive: (teamId: string) => [...queryKeys.team(teamId), 'proactive'] as const,
+  routines: (teamId: string) => [...queryKeys.team(teamId), 'routines'] as const,
+  routineList: (teamId: string, sessionId: string) =>
+    [...queryKeys.routines(teamId), sessionId] as const,
+  watches: (teamId: string) => [...queryKeys.team(teamId), 'watches'] as const,
+  routineWatches: (teamId: string, triggerId: string) =>
+    [...queryKeys.watches(teamId), triggerId] as const,
+  briefings: (teamId: string) => [...queryKeys.team(teamId), 'briefing'] as const,
   briefing: (teamId: string, channelId: string, messageId: string) =>
-    [...queryKeys.team(teamId), 'briefing', channelId, messageId] as const,
+    [...queryKeys.briefings(teamId), channelId, messageId] as const,
   agentSessions: (teamId: string) => [...queryKeys.team(teamId), 'agent-sessions'] as const,
   /** The people in one chat. */
   participants: (teamId: string, sessionId: string) =>

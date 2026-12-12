@@ -37,6 +37,8 @@ export type PreviewPromptArgs = {
   teamId: string
   sessionId: string
   locale: string
+  activeChannelId?: string
+  sharedChannel?: true
   slackThread?: { teamId: string; channelId: string; threadTs: string }
   /** The runtime the turn runs on; a computer's own agent is told it runs there. */
   runtimeId?: string | null
@@ -93,9 +95,17 @@ async function taskNameSection(sessionId: string): Promise<string | null> {
  * The channels this conversation is in. Whatever wakes a turn, the people there
  * see only its posts, so the reminder rides on every turn, not on a channel wake.
  */
-async function channelsSection(sessionId: string): Promise<string | null> {
+async function channelsSection(
+  sessionId: string,
+  activeChannelId?: string,
+): Promise<string | null> {
   const channels = await agentConversations()
-    .find({ kind: 'channel', agentSessionIds: sessionId, archivedAt: { $exists: false } })
+    .find({
+      kind: 'channel',
+      agentSessionIds: sessionId,
+      archivedAt: { $exists: false },
+      ...(activeChannelId ? { sessionId: activeChannelId } : {}),
+    })
     .project<{ sessionId: string }>({ _id: 0, sessionId: 1 })
     .toArray()
 
@@ -164,10 +174,10 @@ export async function buildPreviewSystemPrompt(args: PreviewPromptArgs): Promise
   const [base, credentials, instructions, where, taskName, channels] = await Promise.all([
     getSystemPrompt(args.locale, { max_output_tokens: MODEL_OUTPUT_BUDGET_TOKENS }),
     credentialSection(args).catch(() => ''),
-    loadInstructionsBlock(args.teamId, args.userId, args.sessionId),
+    loadInstructionsBlock(args.teamId, args.sharedChannel ? null : args.userId, args.sessionId),
     runtimeWhere(args.runtimeId).catch(() => 'inside the team sandbox'),
     taskNameSection(args.sessionId).catch(() => null),
-    channelsSection(args.sessionId).catch(() => null),
+    channelsSection(args.sessionId, args.activeChannelId).catch(() => null),
   ])
 
   const nativeText = (text: string | null) => forProvider(args.provider, text)

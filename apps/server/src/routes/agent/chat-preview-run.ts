@@ -38,6 +38,12 @@ export type PreviewChatTurnArgs = {
   /** The backend admitted a durable Goal continuation for this session. */
   goalContinuation?: boolean
   groupRoutineChannelId?: string
+  channelInput?: {
+    count: number
+    ownerPostIds: string[]
+    firstPostIndex?: number
+    answers?: import('@/lib/agent/proactive-replies').BriefingRequest[]
+  }
   /** The open question this turn's message answers. */
   decisionReplyTo?: string
   messages: UIMessage[]

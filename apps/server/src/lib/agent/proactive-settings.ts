@@ -74,6 +74,15 @@ export async function proactiveView(
     timeZone: owner.timeZone,
     activeHours: owner.activeHours,
     deliveryWarning: Boolean(owner.deliveryWarning) || !binding,
+    notificationWarning: Boolean(await proactiveDeliveries().findOne(
+      {
+        ...scope,
+        state: 'persisted',
+        announcedAt: { $exists: false },
+        announcementAttempts: { $gte: 4 },
+      },
+      { projection: { _id: 1 } },
+    )),
     differingSchedules: owner.differingSchedules ?? false,
     candidates: bots
       .filter((bot) => isPrivateBot(bot, scope) && bot.sessionId !== binding?.bot.sessionId)

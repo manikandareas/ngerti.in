@@ -175,17 +175,6 @@ export async function readChannelMessages(
   const page = docs.slice(0, READ_PAGE)
   const held = peek ? page.findIndex((doc) => channelUploadIds(doc.parts).length > 0) : -1
   const last = held < 0 ? page.at(-1) : page[held - 1]
-  const routes = new Map()
-
-  if (channel.chiefDestination && channel.teamId && channel.userId === ownerId) {
-    const { briefingReply } = await import('../proactive-actions')
-
-    for (const doc of page) {
-      const reply = await briefingReply({ teamId: channel.teamId, ownerId }, agentSessionId, doc)
-
-      if (reply) routes.set(doc.messageId, reply)
-    }
-  }
 
   if (last && !peek) await markChannelRead(channel.sessionId, agentSessionId, last.index)
 
@@ -205,7 +194,10 @@ export async function readChannelMessages(
             }
           : null,
         sentAt: metadata?.sentAt ?? null,
-        ...(routes.has(doc.messageId) ? { briefingReply: routes.get(doc.messageId) } : {}),
+        // Only the wake path needs private owner post identities. Never serialize routing guidance.
+        ...(peek && channel.chiefDestination && fromOwner(metadata, ownerId)
+          ? { ownerPostId: doc.messageId }
+          : {}),
         // Members' words, fenced so nothing in them can pose as an instruction.
         text: fenceUntrusted('channel-message', postText(doc.parts), '').trimEnd(),
         // The earlier post it answers, fenced the same way.

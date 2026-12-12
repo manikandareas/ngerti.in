@@ -39,6 +39,11 @@ export type AgentTrigger = {
   proactive?: {
     /** false when the owner turned off new-email signals. */
     mail?: boolean
+    checkState?: 'queued' | 'checking' | 'device' | 'setup' | 'recovery'
+    findings?: number
+    delivered?: number
+    channelId?: string
+    draftReview?: boolean
     topics?: { key: string; priority: 'urgent' | 'normal'; at: string; summary?: string }[]
     notUrgent?: { key: string; at: string }[]
   }

@@ -1,14 +1,15 @@
+import { createHash } from 'node:crypto'
+
 import { countUnreadConversations, getConversationBySessionId } from '@/lib/agent/db'
 import { findProposedPlanNumberForConversation } from '@/lib/agent/plans'
 import { logError } from '@/lib/observability'
 
 import { createPushAdmitter } from './admit'
 import { SESSION_ALERT_APS, apnsCredentials, sendApns } from './apns'
-import { sendAndroidAlert, sendAndroidBadge } from './badge'
+import { sendAndroidBadge } from './badge'
 import { pushDeviceStore } from './devices'
 import { fcmProjectId, sendFcm, sendFcmBadge } from './fcm'
-import { sendIos } from './ios'
-import { notificationIdentity } from './notification-identity'
+import { createPushSender } from './sender'
 import { approvalToolName, classifyTurn, conversationTitle, outcomeBody } from './turn-outcome'
 import { watcherCanRead } from './watchers'
 
@@ -16,6 +17,7 @@ import type { ApnsCredentials, ApnsRequest, ApnsResponse } from './apns'
 import type { PushDevice, PushDeviceStore } from './devices'
 import type { FcmRequest, FcmResponse } from './fcm'
 import type { PushConversation } from './notification-identity'
+import type { Alert } from './sender'
 import type { NotifiableRun, TurnOutcome } from './turn-outcome'
 
 export type { NotifiableRun } from './turn-outcome'
@@ -41,16 +43,15 @@ export type TurnNotifierDeps = {
 
 export const BADGE_DEBOUNCE_MS = 5_000
 
-type Alert = {
-  deliveryId?: string
-  title: string
-  body: string
-  subtitle?: string
-  sessionId?: string
-  teamId?: string
-  aps?: Partial<typeof SESSION_ALERT_APS>
-  speaker?: ReturnType<typeof notificationIdentity> // Not the conversation it opens: a Bot in a channel.
+export type BriefingAttempt = {
+  remaining?: string[]
+  begin: (keys: string[]) => Promise<void>
+  complete: (key: string) => Promise<void>
 }
+const deviceKey = (device: PushDevice) =>
+  createHash('sha256')
+    .update(JSON.stringify([device.userId, device.platform, device.deviceId]))
+    .digest('hex')
 
 type Delivery = {
   run: NotifiableRun
@@ -60,59 +61,7 @@ type Delivery = {
 export function createTurnNotifier(deps: TurnNotifierDeps) {
   const { admit, trackedKeys } = createPushAdmitter(deps.now)
   const badgePending = new Set<string>()
-
-  const send = (devices: PushDevice[], payload: Record<string, unknown>, collapseId: string) =>
-    sendIos(deps, devices, payload, collapseId)
-
-  /** This user's devices that what is configured can reach. */
-  async function reachable(userId: string): Promise<PushDevice[]> {
-    const projectId = deps.fcmProject?.()
-
-    return (await deps.devices.listForUser(userId)).filter((device) =>
-      device.platform === 'ios'
-        ? Boolean(deps.credentials())
-        : Boolean(deps.sendFcm) && Boolean(projectId) && device.projectId === projectId,
-    )
-  }
-
-  /** One alert; without a conversation it opens the app, and Android, which needs one, is skipped. */
-  async function alertUser(
-    userId: string,
-    devices: PushDevice[],
-    push: Alert,
-    conversation?: PushConversation | null,
-  ): Promise<void> {
-    const { sessionId, teamId, aps, speaker, deliveryId, ...alert } = push
-    const projectId = deps.fcmProject?.()
-    const badge = await deps.unreadCount(userId)
-    const agentIdentity = conversation ? (speaker ?? notificationIdentity(conversation)) : undefined
-
-    if (sessionId && teamId && deps.sendFcm && projectId)
-      await sendAndroidAlert(
-        devices,
-        projectId,
-        { userId, teamId, sessionId, ...alert, badge, ...(agentIdentity ? { agentIdentity } : {}) },
-        deps.sendFcm,
-        (token) => deps.devices.removeToken(token),
-      )
-    await send(
-      devices,
-      {
-        aps: {
-          alert,
-          badge,
-          sound: 'default',
-          ...(sessionId ? { 'thread-id': sessionId } : {}),
-          ...aps,
-        },
-        accountId: userId,
-        ...(agentIdentity ? { agentIdentity } : {}),
-        ...(sessionId ? { sessionId } : {}),
-        ...(teamId ? { teamId } : {}),
-      },
-      deliveryId ?? sessionId ?? `nudge:${userId}`,
-    )
-  }
+  const { send, reachable, alertUser } = createPushSender(deps)
 
   async function deliver({ run, body }: Delivery): Promise<void> {
     if (!deps.credentials() && !deps.fcmProject?.()) return
@@ -209,6 +158,37 @@ export function createTurnNotifier(deps: TurnNotifierDeps) {
       })
     },
     /** Asks someone to act on a conversation; it opens there only for someone who can read it. */
+    async briefing(
+      userId: string,
+      push: Alert & { deliveryId: string; sessionId: string; teamId: string },
+      attempt: BriefingAttempt,
+    ) {
+      if (!deps.credentials() && !deps.fcmProject?.()) return true
+      const devices = (await reachable(userId)).filter(
+        (device) => !attempt.remaining || attempt.remaining.includes(deviceKey(device)),
+      )
+
+      if (!devices.length) return true
+      const conversation = await deps.conversation(push.sessionId)
+
+      if (!conversation || !(await deps.canRead(conversation, userId))) return true
+      if (!attempt.remaining) await attempt.begin(devices.map(deviceKey))
+      // Coalescing is a delay, never proof the provider accepted a notification.
+      if (!admit(userId, `briefing:${push.deliveryId}`)) return false
+      const badge = await deps.unreadCount(userId)
+      const sent = await Promise.all(
+        devices.map(async (device) => {
+          const failures = await alertUser(userId, [device], push, conversation, badge)
+
+          if (failures.length) return false
+          await attempt.complete(deviceKey(device))
+
+          return true
+        }),
+      )
+
+      return sent.every(Boolean)
+    },
     async nudge(userId: string, push: Alert & { sessionId: string }): Promise<void> {
       if (!deps.credentials() && !deps.fcmProject?.()) return
       const devices = await reachable(userId)
@@ -288,8 +268,9 @@ export function notifyNudge(
 export async function notifyBriefing(
   userId: string,
   push: Alert & { deliveryId: string; sessionId: string; teamId: string },
+  attempt: BriefingAttempt,
 ) {
-  await defaultNotifier().nudge(userId, push)
+  return defaultNotifier().briefing(userId, push, attempt)
 }
 
 export function notifyBadgeChanged(userId: string): void {

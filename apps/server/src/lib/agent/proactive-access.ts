@@ -37,23 +37,21 @@ export async function waitingOnYou(scope: Audience, sessionId: string, now = new
         now.getTime() - request.askedAt.getTime() >= 86_400_000 &&
         (!request.snoozedUntil || request.snoozedUntil <= now),
     )
-    .map((request) => ({
-      id: request.id,
-      askedAt: request.askedAt,
-      private: Boolean(
+    .map((request) => {
+      const isPrivate = Boolean(
         request.fields ||
         request.credentials ||
         request.secretName ||
         request.category === 'credential',
-      ),
-      title:
-        request.fields ||
-        request.credentials ||
-        request.secretName ||
-        request.category === 'credential'
-          ? 'A private request needs your input'
-          : request.question.slice(0, 140),
-    }))
+      )
+
+      return {
+        id: request.id,
+        askedAt: request.askedAt,
+        private: isPrivate,
+        title: isPrivate ? 'A private request needs your input' : request.question.slice(0, 140),
+      }
+    })
 }
 
 /** References stay on the server. Re-resolve each contributing fact even for merged findings. */
@@ -101,7 +99,7 @@ export async function canUseSignal(
       )
 
       if (!account) return false
-      const receiver = await receivingBot(account)
+      const receiver = await receivingBot(account, false)
 
       return receiver?.bot.sessionId === botId && receiver.bot.userId === ownerId
     }

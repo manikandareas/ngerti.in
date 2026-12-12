@@ -235,6 +235,7 @@ export async function exchangeConversationToken(
     teamId: claims.tid,
     apiOrigin: claims.ori,
     humanTurn: claims.hum,
+    turn: claims.turn,
     ttlSec: ttl,
     expiresAt: claims.exp,
     actor,

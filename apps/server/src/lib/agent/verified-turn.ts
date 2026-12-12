@@ -5,7 +5,16 @@ import { proactiveRoutineFilter } from './proactive'
 import { activeRunForSession } from './run-admission'
 import { agentTriggers } from './trigger-db'
 
+import type { ConversationPreviewContext } from './db/shared'
 import type { HeartbeatScope } from './routine-heartbeat'
+import type { PreviewTurnBinding } from '@/lib/claude-code-preview/mcp-token'
+
+export function boundTurnStream(context?: ConversationPreviewContext, turn?: PreviewTurnBinding) {
+  if (!turn || !context?.activeTurnKey || context.activeTurnKey !== turn.key) return
+  if ((context.activeTurnInitialStreamId ?? context.activeTurnStreamId) !== turn.streamId) return
+
+  return context.activeTurnStreamId
+}
 
 /**
  * A tool call can arrive on any replica. Only a positive match between the
@@ -17,7 +26,7 @@ export async function verifiedTurn(
   actorId = scope.ownerId,
   turnKey?: string,
 ) {
-  if (!streamId) return null
+  if (!streamId || !turnKey) return null
   const { teamId, sessionId, ownerId } = scope
   const [conversation, run, membership] = await Promise.all([
     getConversationBySessionId(sessionId),
@@ -33,7 +42,7 @@ export async function verifiedTurn(
     conversation.archivedAt ||
     !context?.activeTurnKey ||
     !context.activeTurnKind ||
-    (turnKey !== undefined && turnKey !== context.activeTurnKey) ||
+    turnKey !== context.activeTurnKey ||
     !run ||
     run.actorUserId !== actorId ||
     streamId !== run.streamId ||

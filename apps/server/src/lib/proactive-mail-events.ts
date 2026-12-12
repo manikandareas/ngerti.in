@@ -113,4 +113,3 @@ export async function onAccountExpired(accountId: string | undefined) {
 
   return 'recorded'
 }
-

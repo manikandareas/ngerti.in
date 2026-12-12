@@ -1,8 +1,11 @@
 import { db } from '@/lib/db'
+import { AppError } from '@/lib/errors'
 
 import { canUseSignal } from './proactive-access'
 
+import type { ProactiveReport } from './proactive'
 import type { WatchSubject } from './proactive-watches'
+import type { HeartbeatScope } from './routine-heartbeat'
 import type { ClientSession, ObjectId } from 'mongodb'
 
 export type ProactiveSignalKind =
@@ -128,7 +131,8 @@ export async function consumeSignals(
 
 /** Signals as turn-context data: facts, never instructions. */
 export function signalContext(signals: ProactiveSignal[]) {
-  return signals.map(({ kind, summary, topicKey, ref, watchReason, createdAt }) => ({
+  return signals.map(({ kind, summary, topicKey, ref, watchReason, createdAt }, index) => ({
+    source_index: index + 1,
     kind,
     summary,
     topicKey,
@@ -136,4 +140,58 @@ export function signalContext(signals: ProactiveSignal[]) {
     ...(watchReason ? { watchReason } : {}),
     createdAt,
   }))
+}
+
+/**
+ * One independently removable summary per source. Indices refer to the admission
+ * snapshot, never to the order of a database query or a model-supplied resource id.
+ */
+export async function findingSignal(
+  scope: HeartbeatScope,
+  input: ProactiveReport,
+  ids: ObjectId[] | undefined,
+  session: ClientSession,
+) {
+  const denied = () =>
+    new AppError(403, 'not_proactive_turn', 'This check can no longer access the source.')
+  const invalid = () =>
+    new AppError(
+      400,
+      'report_source_required',
+      'Use the exact source_index and topicKey of one signal from this check. Submit separate findings for other signals.',
+    )
+  const index = input.source_index
+
+  if (!ids?.length) {
+    if (index !== undefined) throw invalid()
+
+    return
+  }
+  if (index !== undefined && (!Number.isInteger(index) || index < 1 || index > ids.length))
+    throw invalid()
+  const { teamId, ownerId, sessionId: botSessionId } = scope
+  const wanted = index === undefined ? ids : [ids[index - 1]!]
+  const signals = await proactiveSignals()
+    .find(
+      {
+        _id: { $in: wanted },
+        teamId,
+        ownerId,
+        botSessionId,
+        consumedAt: { $exists: false },
+        expiresAt: { $gt: new Date() },
+      },
+      { session },
+    )
+    .toArray()
+
+  if (signals.length !== wanted.length) throw denied()
+  const matches = signals.filter((signal) => signal.topicKey === input.topic_key.trim())
+
+  if (matches.length !== 1) throw invalid()
+  const signal = matches[0]!
+
+  if (!(await canUseSignal(scope, botSessionId, signal))) throw denied()
+
+  return signal
 }

@@ -81,10 +81,20 @@ export type AgentTrigger = {
   // The session Routine scheduler shares this durable cursor and claim with Loop.
   heartbeatNextAt?: Date
   heartbeatRequested?: boolean
+  /** Survives an interrupted check and its new transport stream. */
+  heartbeatOccurrence?: string
+  heartbeatRequestKeys?: string[]
+  heartbeatWaiting?: 'device' | 'setup' | 'recovery'
+  lastCheckId?: string
+  lastCheckFindings?: number
+  lastCheckDelivered?: number
+  lastCheckChannel?: string
+  draftReview?: true
   /** A check deferred before its prompt (computer offline, user turn first) waits until then. */
   heartbeatDeferredUntil?: Date
   heartbeatRun?: {
     streamId: string
+    occurrence?: string
     sessionId?: string
     scheduledFor: Date
     startedAt: Date

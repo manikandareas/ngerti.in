@@ -1,4 +1,4 @@
-import { logError, logEvent } from '@/lib/observability'
+import { logEvent } from '@/lib/observability'
 
 import { isDeadToken } from './apns'
 
@@ -17,10 +17,11 @@ export async function sendIos(
   devices: PushDevice[],
   payload: Record<string, unknown>,
   collapseId: string,
-): Promise<void> {
+): Promise<PushDevice[]> {
   const credentials = deps.credentials()
+  const failed: PushDevice[] = []
 
-  if (!credentials) return
+  if (!credentials) return devices.filter((device) => device.platform === 'ios')
   await Promise.all(
     devices
       .filter((device) => device.platform === 'ios')
@@ -36,14 +37,18 @@ export async function sendIos(
           if (isDeadToken(response)) {
             await deps.devices.removeToken(device.token)
           } else if (response.status !== 200) {
+            failed.push(device)
             logEvent('warn', 'push.apns.rejected', {
               status: response.status,
               reason: response.reason ?? null,
             })
           }
-        } catch (error) {
-          logError('push.apns.send_failed', error, { collapse_id: collapseId })
+        } catch {
+          failed.push(device)
+          logEvent('warn', 'push.apns.send_failed', { collapse_id: collapseId })
         }
       }),
   )
+
+  return failed
 }

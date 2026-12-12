@@ -1,0 +1,31 @@
+/** No selected team credentials. Personal access is set separately by the owner. */
+export function emptyCredentialSelection() {
+  return {
+    awsRoleIds: [],
+    gcpServiceAccountIds: [],
+    linodeAccountIds: [],
+    hetznerAccountIds: [],
+    tencentAccountIds: [],
+    aliyunAccountIds: [],
+    volcengineAccountIds: [],
+    azureAccountIds: [],
+    huaweiAccountIds: [],
+    onpremClusterIds: [],
+    betterStackIntegrationIds: [],
+    uptimeKumaInstanceIds: [],
+    linearWorkspaceIds: [],
+    jiraSiteIds: [],
+    asanaAccountIds: [],
+    sentryAccountIds: [],
+    tailscaleClientIds: [],
+    zeaburIds: [],
+    vantaIntegrationIds: [],
+    secureframeIntegrationIds: [],
+    resendIntegrationIds: [],
+    composioConnectionIds: [],
+    trelloIntegrationIds: [],
+    posthogIntegrationIds: [],
+    plaudAccountIds: [],
+    deviceIds: [],
+  }
+}

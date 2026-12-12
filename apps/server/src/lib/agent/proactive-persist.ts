@@ -86,6 +86,15 @@ export async function persistBatch(batch: Delivery, now = new Date()) {
           .toArray()
 
         if (rows.length !== batch.reportIds.length) throw new Error('Incomplete delivery claim')
+        // Older claims may have swept an unrelated, deferred finding into a free notice.
+        if (
+          batch.kind === 'receipt' &&
+          rows.some((row) => row.kind !== 'watch' && row.kind !== 'goal')
+        ) {
+          await releaseBatch(batch, session, now)
+
+          return
+        }
         const items: { row: StoredReport; name: string }[] = []
 
         for (const row of rows) {
@@ -151,7 +160,8 @@ export async function persistBatch(batch: Delivery, now = new Date()) {
             $set: {
               checkedAt: now,
               deliveryWarning: false,
-              ...(batch.kind === 'normal'
+              ...(batch.kind === 'normal' &&
+              items.some(({ row }) => row.kind !== 'watch' && row.kind !== 'goal')
                 ? { budget: { day: clock.day, spent: spend + 1, lastAt: now } }
                 : {}),
               ...(batch.kind === 'digest' ? { briefingDay: clock.day, briefingAt: now } : {}),
@@ -176,6 +186,17 @@ export async function persistBatch(batch: Delivery, now = new Date()) {
         for (const { row } of items) {
           if (row.kind !== 'finding') continue
           const urgent = batch.kind === 'urgent'
+
+          // A scheduled finding can arrive after its check has already settled.
+          if (row.checkId)
+            await agentTriggers().updateOne(
+              {
+                ...proactiveRoutineFilter(row.teamId, row.ownerId, row.sourceBotId),
+                lastCheckId: row.checkId,
+              },
+              { $inc: { lastCheckDelivered: 1 }, $set: { lastCheckChannel: dm.sessionId } },
+              { session },
+            )
 
           await agentTriggers().updateOne(
             proactiveRoutineFilter(row.teamId, row.ownerId, row.sourceBotId),
@@ -205,6 +226,7 @@ export async function persistBatch(batch: Delivery, now = new Date()) {
               state: 'persisted',
               reportIds,
               persistedAt: now,
+              activitySeq: (dm.activitySeq ?? 0) + 1,
               revision: owner.revision,
               chiefRevision: owner.chiefRevision,
               chiefBotId: bot.sessionId,

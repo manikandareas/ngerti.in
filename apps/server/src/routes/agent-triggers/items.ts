@@ -225,10 +225,16 @@ export function registerTriggerItemRoutes(agentTriggersRoutes: Hono<{ Variables:
       body = parsed as Record<string, unknown>
     }
 
+    if (
+      body.requestId !== undefined &&
+      (typeof body.requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.requestId))
+    )
+      throw new AppError(400, 'invalid_request', 'Invalid request identifier')
     const result = await testFireTrigger(
       triggerId,
       actor,
       body.payload && typeof body.payload === 'object' ? body.payload : undefined,
+      body.requestId,
     )
 
     return c.json({ ok: true, fired: result.name })

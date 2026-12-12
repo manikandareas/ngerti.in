@@ -32,6 +32,9 @@ export type TokenActor = { sub: string; act?: TokenActor }
  */
 export type CredentialLimit = Readonly<Record<string, readonly string[]>>
 
+/** Signed for one prompt, including its explicit decision continuations. */
+export type PreviewTurnBinding = { key: string; streamId: string }
+
 export type PreviewMcpClaims = {
   /** `ngertiin-preview-mcp`, followed by `credential:<provider>/<id>` resources on exchanged tokens. */
   aud: typeof AUDIENCE | [typeof AUDIENCE, ...string[]]
@@ -44,6 +47,7 @@ export type PreviewMcpClaims = {
   ori: string
   /** Set when `sub` sent this turn's message, so their Personal Credentials apply. */
   hum?: true
+  turn?: PreviewTurnBinding
   iss?: string
   /** Unique token id, logged at mint for audit and future revocation. Absent on older tokens. */
   jti?: string
@@ -81,6 +85,7 @@ export async function mintPreviewMcpToken(args: {
   apiOrigin?: string
   ttlSec?: number
   humanTurn?: boolean
+  turn?: PreviewTurnBinding
   /** The delegating party, recorded as the RFC 8693 `act` claim. */
   actor?: string | TokenActor
   /** Absolute expiry (seconds); wins over `ttlSec` when it is earlier. */
@@ -101,6 +106,7 @@ export async function mintPreviewMcpToken(args: {
     tid: args.teamId,
     ori: (args.apiOrigin ?? config.auth.publicBaseUrl).replace(/\/$/u, ''),
     ...(args.humanTurn ? { hum: true as const } : {}),
+    ...(args.turn ? { turn: args.turn } : {}),
     jti: randomUUID(),
     ...(actor ? { act: actor } : {}),
     ...(args.credentialLimit ? { lim: args.credentialLimit } : {}),
@@ -216,6 +222,14 @@ export function verifyPreviewMcpToken(token: string): PreviewMcpClaims | null {
 
   if (Array.isArray(claims.aud) ? claims.aud[0] !== AUDIENCE : claims.aud !== AUDIENCE) return null
   if (claims.lim !== undefined && !validLimit(claims.lim)) return null
+  if (
+    claims.turn !== undefined &&
+    (typeof claims.turn?.key !== 'string' ||
+      !claims.turn.key ||
+      typeof claims.turn.streamId !== 'string' ||
+      !claims.turn.streamId)
+  )
+    return null
   if (typeof claims.sub !== 'string' || !claims.sub) return null
   // Tokens minted before the owner/actor split are same-principal tokens.
   // Normalize them here so a rolling deploy does not strand active turns.

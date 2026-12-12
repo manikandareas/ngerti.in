@@ -133,6 +133,7 @@ export function ChatSummaryPanel({
       ? createPortal(
           <SummaryBody
             {...props}
+            sidebarOwner={sidebarOwner}
             onClose={close}
             onDismiss={onDismiss ?? close}
             closing={false}
@@ -143,7 +144,13 @@ export function ChatSummaryPanel({
       : null
 
   return mounted ? (
-    <SummaryBody {...props} onClose={close} onDismiss={onDismiss ?? close} closing={!open} />
+    <SummaryBody
+      {...props}
+      sidebarOwner={sidebarOwner}
+      onClose={close}
+      onDismiss={onDismiss ?? close}
+      closing={!open}
+    />
   ) : null
 }
 
@@ -331,6 +338,7 @@ function closeOnEscape(event: KeyboardEvent, root: HTMLElement | null, close: ()
 /** What this chat did and what it runs on. A block appears only when it has something. */
 function SummaryBody({
   sessionId,
+  sidebarOwner,
   teamId,
   onOpenLink,
   onOpenSession,
@@ -388,6 +396,7 @@ function SummaryBody({
 
           <ChatSummaryGoals teamId={teamId} sessionId={sessionId} groupAgents={groupAgents} />
           <ChatSummaryTriggers
+            onOpenSession={onOpenSession}
             key={`${teamId}:${sessionId}`}
             teamId={teamId}
             sessionId={sessionId}
@@ -505,6 +514,8 @@ function SummaryBody({
           {background.length > 0 && <BackgroundTasksSection shells={background} />}
           <ChatSummaryGoals teamId={teamId} sessionId={sessionId} />
           <ChatSummaryTriggers
+            currentChatId={sidebarOwner ?? sessionId}
+            onOpenSession={onOpenSession}
             key={`${teamId}:${triggerHome}`}
             teamId={teamId}
             sessionId={triggerHome}

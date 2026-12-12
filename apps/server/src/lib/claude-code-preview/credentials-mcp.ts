@@ -105,6 +105,7 @@ export function previewSessionActor(
 }
 
 export type PreviewSessionAccessOptions = {
+  turn?: import('./mcp-token').PreviewTurnBinding
   external?: boolean
   backendUrl?: string
   /** The actor sent this turn's message; otherwise the turn acts as the session owner. */
@@ -139,6 +140,7 @@ export async function previewSessionAccess(
     teamId,
     apiOrigin: base,
     humanTurn: options?.humanTurn,
+    turn: options?.turn,
     ...(options?.parentSessionId ? { actor: `session:${options.parentSessionId}` } : {}),
   })
   const headers = [{ name: 'Authorization', value: `Bearer ${token}` }]

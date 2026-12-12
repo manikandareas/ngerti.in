@@ -31,6 +31,7 @@ export type ThreadActor = {
   sessionId: string
   locale: string
   turnKey?: string
+  streamId?: string
 }
 export type ThreadTurn = ThreadActor & {
   targetSessionId: string

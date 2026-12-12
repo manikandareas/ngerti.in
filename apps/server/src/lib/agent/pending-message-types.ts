@@ -40,6 +40,7 @@ export type PendingUserMessage = {
   offlineSince?: string
   /** The question this notice answers: open again when the notice never runs. */
   answers?: InputRequest
+  briefingAnswer?: import('./proactive-replies').BriefingRequest
 }
 
 // A resource wake-up is only "<event> on <PR>"; the session reads the PR itself.

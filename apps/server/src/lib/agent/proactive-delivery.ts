@@ -14,7 +14,8 @@ import type { Audience } from './chief-store'
 import type { Delivery } from './proactive-store'
 
 /** The durable receipt survives a crash between Mongo commit and notification fanout. */
-export async function announceBriefing(now: Date, deliveryId?: string) {
+export async function announceBriefing(now: Date, deliveryId?: string, notify = notifyBriefing) {
+  const announcingUntil = new Date(now.getTime() + LEASE_MS)
   const batch = await proactiveDeliveries().findOneAndUpdate(
     {
       ...(deliveryId ? { _id: deliveryId } : {}),
@@ -22,7 +23,7 @@ export async function announceBriefing(now: Date, deliveryId?: string) {
       announcedAt: { $exists: false },
       $or: [{ announcingUntil: { $exists: false } }, { announcingUntil: { $lte: now } }],
     },
-    { $set: { announcingUntil: new Date(now.getTime() + LEASE_MS) } },
+    { $set: { announcingUntil }, $inc: { announcementAttempts: 1 } },
     { returnDocument: 'after' },
   )
 
@@ -36,31 +37,69 @@ export async function announceBriefing(now: Date, deliveryId?: string) {
     generalAccess: 'none',
   })
 
-  if (
-    isPrivateDestination(dm, batch, batch.chiefBotId) &&
-    dm.watcherIds?.includes(userId) &&
-    (await getTeamMembership(userId, teamId)) &&
-    (await agentMessages().findOne({ sessionId, userId, messageId }))
-  ) {
-    const owner = await proactiveOwners().findOne({ _id: ownerKey(batch) })
-
-    await notifyBriefing(userId, {
-      sessionId,
-      teamId,
-      deliveryId: batch._id,
-      title: 'Chief of Staff',
-      body: owner?.locale.startsWith('id')
-        ? 'Ada kabar baru dari Bot kamu.'
-        : 'You have a new update from your Bots.',
-    })
+  const fence = {
+    _id: batch._id,
+    state: 'persisted' as const,
+    announcingUntil,
+    announcedAt: { $exists: false as const },
   }
-  await proactiveDeliveries().updateOne(
-    { _id: batch._id, state: 'persisted' },
-    {
+  let complete = true
+
+  try {
+    if (
+      isPrivateDestination(dm, batch, batch.chiefBotId) &&
+      (!batch.activitySeq || (dm.readSeq ?? 0) < batch.activitySeq) &&
+      dm.watcherIds?.includes(userId) &&
+      (await getTeamMembership(userId, teamId)) &&
+      (await agentMessages().findOne({ sessionId, userId, messageId }))
+    ) {
+      const owner = await proactiveOwners().findOne({ _id: ownerKey(batch) })
+
+      complete = await notify(
+        userId,
+        {
+          sessionId,
+          teamId,
+          deliveryId: batch._id,
+          title: 'Chief of Staff',
+          body: owner?.locale.startsWith('id')
+            ? 'Ada kabar baru dari Bot kamu.'
+            : 'You have a new update from your Bots.',
+        },
+        {
+          remaining: batch.pendingDevices,
+          begin: async (keys) => {
+            const claim = await proactiveDeliveries().updateOne(fence, {
+              $set: { pendingDevices: keys },
+            })
+
+            if (!claim.matchedCount) throw new Error('Notification lease changed')
+          },
+          complete: async (key) => {
+            await proactiveDeliveries().updateOne(fence, { $pull: { pendingDevices: key } })
+          },
+        },
+      )
+    }
+  } catch {
+    complete = false
+  }
+  if (complete) {
+    await proactiveDeliveries().updateOne(fence, {
       $set: { announcedAt: now },
-      $unset: { announcingUntil: '' },
-    },
-  )
+      $unset: { announcingUntil: '', pendingDevices: '' },
+    })
+  } else {
+    const delay = Math.min(
+      900_000,
+      30_000 * 2 ** Math.min(5, (batch.announcementAttempts ?? 1) - 1),
+    )
+
+    await proactiveDeliveries().updateOne(fence, {
+      $set: { announcingUntil: new Date(now.getTime() + delay) },
+    })
+    logEvent('warn', 'agent.proactive.notification_deferred', { delivery_id: batch._id })
+  }
 
   return true
 }

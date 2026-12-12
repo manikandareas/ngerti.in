@@ -144,8 +144,9 @@ export async function previewAiSdkToolSets(
   ctx: PreviewToolContext,
 ): Promise<Record<string, Record<string, unknown>>> {
   const conversation = await getConversationBySessionId(ctx.sessionId)
+
   return {
-    memory: await memoryTools(ctx),
+    memory: ctx.sharedChannel ? {} : await memoryTools(ctx),
     // Most skills load natively; scoped reads also work when a provider does not register personal skills.
     skills: createTeamSkillTools(ctx.userId, ctx.teamId, {
       conversationId: ctx.sessionId,
@@ -159,11 +160,11 @@ export async function previewAiSdkToolSets(
     watches: watchTools(ctx),
     composio: composioTools(ctx),
     board: boardTools(ctx),
-    sessions: createSessionTools(ctx.userId, ctx.sessionId, ctx.teamId),
+    sessions: ctx.sharedChannel ? {} : createSessionTools(ctx.userId, ctx.sessionId, ctx.teamId),
     ...((conversation?.avatar || conversation?.projectAssignment) && !conversation.kind
       ? { assignment: { report_assignment: createAssignmentReportTool(ctx) } }
       : {}),
-    ...((await hasChiefRole(conversation, ctx))
+    ...(!ctx.sharedChannel && (await hasChiefRole(conversation, ctx))
       ? {
           chief: createBotManagementTools(ctx),
           chief_board: chiefBoardTools(ctx),

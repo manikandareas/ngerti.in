@@ -6,8 +6,9 @@ import { randomUUID } from 'node:crypto'
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
 
-import { answered, recordInChannel, said } from './decision-channel-reply'
+import { CHANNEL_DECISION_SENDER } from './db/channel-notes'
 import { reopenInputRequest, resolveInputRequest } from './db/pending-decision'
+import { answered, recordInChannel, said } from './decision-channel-reply'
 import { systemSender } from './message-metadata'
 import { answerInputRequest } from './plan-decision'
 import { ownBody } from './tools-skilled/decision-tools'
@@ -117,11 +118,29 @@ export async function answerDecision(args: {
 
     return
   }
+  const briefingAnswer =
+    request.channelId &&
+    request.category === 'preference' &&
+    !request.questions?.length &&
+    request.options?.length &&
+    !request.multiSelect &&
+    actor.id === conversation.userId
+      ? await (
+          await import('./proactive-replies')
+        ).clarifiedBriefing(
+          { teamId, ownerId: actor.id },
+          conversation.sessionId,
+          request.channelId,
+          requestId,
+          said(answer),
+        )
+      : undefined
+
   if (!(await resolveInputRequest(conversation.sessionId, conversation.userId, requestId)))
     throw new AppError(409, 'decision_already_answered', 'This question is no longer open')
   const who = { displayName: actor.displayName, owner: actor.id === conversation.userId }
 
-  await wakeAsker(conversation, request, teamId, answerNotice(request, answer, who))
+  await wakeAsker(conversation, request, teamId, answerNotice(request, answer, who), briefingAnswer)
   if (request.channelId) await recordInChannel(conversation, request, answer, actor)
   await tellAbout(conversation, request, answer, who, teamId)
 }
@@ -170,6 +189,7 @@ async function wakeAsker(
   request: InputRequest,
   teamId: string,
   notice: string,
+  briefingAnswer?: import('./proactive-replies').BriefingRequest,
 ) {
   const { startConversationTurn } = await import('./conversation-turn')
   const { run } = await startConversationTurn(
@@ -180,11 +200,12 @@ async function wakeAsker(
       messageId: randomUUID(),
       locale: conversation.metadata?.locale ?? 'en-US',
       answers: request,
+      ...(briefingAnswer ? { briefingAnswer } : {}),
     },
     conversation,
     notice,
     'agent.resource',
-    systemSender(SENDER, 'Ngertiin'),
+    systemSender(request.channelId ? CHANNEL_DECISION_SENDER : SENDER, 'Ngertiin'),
   ).catch(async (error: unknown) => {
     await reopenInputRequest(conversation.sessionId, conversation.userId, request)
     throw error

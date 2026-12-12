@@ -85,6 +85,8 @@ const create = z
 
 /** A channel this conversation is in, in its team. Anything else reads as absent. */
 async function memberChannel(ctx: PreviewToolContext, id: string) {
+  if (ctx.activeChannelId && ctx.activeChannelId !== id)
+    throw new Error('This turn can only access its own chat.')
   if (ctx.groupRoutineChannelId && ctx.groupRoutineChannelId !== id)
     throw new Error('This Routine can only access its own Group Chat.')
 
@@ -124,6 +126,7 @@ async function memberChannel(ctx: PreviewToolContext, id: string) {
         self.userId !== channel.userId ||
         !active ||
         active.actorUserId !== ctx.userId ||
+        active.streamId !== ctx.streamId ||
         !ctx.turnKey ||
         context?.activeTurnKey !== ctx.turnKey ||
         context.activeTurnStreamId !== active.streamId ||

@@ -16,8 +16,9 @@ import { errorHandler } from '@/lib/errors'
 import { personalCredentials } from '@/models'
 import { composioWebhookRoutes } from '@/routes/composio-webhook'
 
-import { composioDeliveries } from './proactive-mail'
+import { composioDeliveries, proactiveReceivers } from './proactive-mail'
 import { onGmailMessage } from './proactive-mail-events'
+import { botMonitoring } from './proactive-monitoring'
 
 const teamId = new ObjectId().toHexString()
 const ownerId = new ObjectId().toHexString()
@@ -131,6 +132,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive mail', () => {
       .collection('teams')
       .deleteOne({ _id: new ObjectId(teamId) })
     await proactiveOwners().deleteMany({ teamId })
+    await proactiveReceivers().deleteMany({ teamId })
     await chiefSelections().deleteOne({ _id: ownerId })
     Object.assign(config.byos.composio, original)
     await closeDb()
@@ -152,6 +154,9 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive mail', () => {
       ).toBe('ignored')
       expect(await onAccountExpired(accountId)).toBe('ignored')
       await sweepMeetings()
+      expect(await botMonitoring(teamId, ownerId, 'bot-recent')).toMatchObject({
+        gmail: 'unavailable',
+      })
       expect(await proactiveSignals().countDocuments({ teamId })).toBe(0)
       expect((await connections().findOne({ teamId, accountId }))?.status).toBe('active')
     } finally {
@@ -181,16 +186,49 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive mail', () => {
   })
 
   test('each account feeds exactly one Bot that can use it', async () => {
-    await onGmailMessage({ connected_account_id: `${teamId}-ca-connector`, user_id: userId }, message('m1'))
-    await onGmailMessage({ connected_account_id: `${teamId}-ca-own`, user_id: userId }, message('m2'))
+    await onGmailMessage(
+      { connected_account_id: `${teamId}-ca-connector`, user_id: userId },
+      message('m1'),
+    )
+    await onGmailMessage(
+      { connected_account_id: `${teamId}-ca-own`, user_id: userId },
+      message('m2'),
+    )
 
     expect(await receivedBy('m1')).toBe('bot-recent')
     // bot-recent selected no personal credentials, so the owner's own Gmail goes to bot-old.
     expect(await receivedBy('m2')).toBe('bot-old')
-    expect(await proactiveSignals().countDocuments({ teamId, 'ref.id': { $in: ['m1', 'm2'] } })).toBe(2)
+    expect(
+      await proactiveSignals().countDocuments({ teamId, 'ref.id': { $in: ['m1', 'm2'] } }),
+    ).toBe(2)
   })
 
-  test('a qualified Chief wins and opting out selects the remaining eligible receiver', async () => {
+  test('shows monitoring status without selecting a receiver or exposing account identifiers', async () => {
+    const before = await proactiveReceivers().countDocuments({ teamId })
+
+    expect(await botMonitoring(teamId, ownerId, 'bot-recent')).toEqual({
+      gmail: 'connecting',
+      calendar: undefined,
+    })
+    await connections().updateOne({ _id: connectionId }, { $set: { mailTriggerId: 'gmail-hook' } })
+    try {
+      expect(await botMonitoring(teamId, ownerId, 'bot-recent')).toEqual({
+        gmail: 'active',
+        calendar: undefined,
+      })
+      expect(await botMonitoring(teamId, 'unrelated', 'bot-recent')).toBeUndefined()
+      expect(await proactiveReceivers().countDocuments({ teamId })).toBe(before)
+    } finally {
+      await connections().updateOne({ _id: connectionId }, { $unset: { mailTriggerId: '' } })
+    }
+  })
+
+  test('promotion preserves an eligible receiver, and a newly eligible Chief can take over after opt out', async () => {
+    await onGmailMessage(
+      { connected_account_id: `${teamId  }-ca-own`, user_id: userId },
+      message('before-promotion'),
+    )
+    expect(await receivedBy('before-promotion')).toBe('bot-old')
     await bot('chief', { isChiefOfStaff: true, generalAccess: 'none', lastActiveAt: hourAgo(9) })
     const { ensureChief } = await import('./agent/chief-setup')
 
@@ -199,7 +237,22 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive mail', () => {
       { connected_account_id: `${teamId}-ca-own`, user_id: userId },
       message('m3'),
     )
-    expect(await receivedBy('m3')).toBe('chief')
+    expect(await receivedBy('m3')).toBe('bot-old')
+    expect(await botMonitoring(teamId, ownerId, 'chief')).toMatchObject({ gmail: 'elsewhere' })
+
+    await agentTriggers().updateOne(
+      { teamId, dedupeKey: proactiveDedupeKey('bot-old') },
+      { $set: { 'proactive.mail': false } },
+    )
+    await onGmailMessage(
+      { connected_account_id: `${teamId  }-ca-own`, user_id: userId },
+      message('after-opt-out'),
+    )
+    expect(await receivedBy('after-opt-out')).toBe('chief')
+    await agentTriggers().updateOne(
+      { teamId, dedupeKey: proactiveDedupeKey('bot-old') },
+      { $set: { 'proactive.mail': true } },
+    )
 
     await agentTriggers().updateOne(
       { teamId, dedupeKey: proactiveDedupeKey('chief') },

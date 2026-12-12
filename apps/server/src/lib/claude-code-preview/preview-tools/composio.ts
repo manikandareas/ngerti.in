@@ -9,9 +9,12 @@ import {
   composioToolCatalog,
   executeComposioConnection,
 } from '@/lib/composio-connectors'
-import { labelField } from '@/lib/agent/tools-skilled/labeling'
+import { executeDraft } from '@/lib/agent/proactive-drafts'
 import { assertProactiveMaySend } from '@/lib/agent/proactive-send'
+import { labelField } from '@/lib/agent/tools-skilled/labeling'
+
 import { previewRunStreamId } from '../run-frame-bridge'
+
 import type { PreviewToolContext } from '../preview-tool-context'
 
 export function composioTools(
@@ -74,17 +77,37 @@ export function composioTools(
           connection_id,
           await selected(),
         )
-        await assertProactiveMaySend(
-          {
-            teamId: ctx.teamId,
-            sessionId: ctx.sessionId,
-            ownerId: ctx.conversationOwnerUserId ?? ctx.userId,
-          },
-          ctx.turnKey ? await runStreamId(ctx).catch(() => undefined) : undefined,
-          tool,
-          ctx.userId,
-          ctx.turnKey,
-        )
+        const scope = {
+          teamId: ctx.teamId,
+          sessionId: ctx.sessionId,
+          ownerId: ctx.conversationOwnerUserId ?? ctx.userId,
+        }
+        const streamId = ctx.turnKey ? await runStreamId(ctx).catch(() => undefined) : undefined
+
+        if (!row.directMcp && tool.toUpperCase() === 'GMAIL_CREATE_EMAIL_DRAFT')
+          return executeDraft({
+            scope,
+            actorId: ctx.userId,
+            streamId,
+            turnKey: ctx.turnKey,
+            account: row.accountId,
+            args,
+            execute: async (slug, input) => {
+              const current = await selectedComposioConnection(
+                ctx.teamId,
+                ctx.userId,
+                connection_id,
+                await selected(),
+              )
+
+              if (current.directMcp || current.accountId !== row.accountId)
+                throw new AppError(403, 'draft_unavailable', 'The selected account has changed.')
+
+              return executeComposioConnection(current, slug, input)
+            },
+          })
+        await assertProactiveMaySend(scope, streamId, tool, ctx.userId, ctx.turnKey)
+
         return executeComposioConnection(row, tool, args)
       },
     }),

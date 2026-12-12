@@ -32,6 +32,30 @@ describe('preview MCP token', () => {
     expect(token.split('.')).toHaveLength(3)
   })
 
+  test('a signed turn survives only its explicit decision handoff', async () => {
+    const { boundTurnStream } = await import('@/lib/agent/verified-turn')
+    const turn = { key: 'origin', streamId: 'stream' }
+    const token = await mintPreviewMcpToken({
+      userId: 'owner',
+      sessionId: 'bot',
+      teamId: 'team',
+      turn,
+    })
+    const binding = verifyPreviewMcpToken(token)?.turn
+    const stored = { activeTurnKey: turn.key, activeTurnStreamId: turn.streamId }
+
+    expect(boundTurnStream(stored, binding)).toBe('stream')
+    expect(boundTurnStream({ ...stored, activeTurnKey: 'later' }, binding)).toBeUndefined()
+    expect(boundTurnStream({ ...stored, activeTurnStreamId: 'later' }, binding)).toBeUndefined()
+    expect(
+      boundTurnStream(
+        { ...stored, activeTurnStreamId: 'adopted', activeTurnInitialStreamId: 'stream' },
+        binding,
+      ),
+    ).toBe('adopted')
+    expect(boundTurnStream(stored)).toBeUndefined()
+  })
+
   test('binds a shared-channel actor separately from the conversation owner', async () => {
     const token = await mintPreviewMcpToken({
       userId: 'actor-2',

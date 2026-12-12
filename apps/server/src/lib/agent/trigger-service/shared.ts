@@ -154,6 +154,14 @@ export function serializeTrigger(
     heartbeatDeferredUntil: _heartbeatDeferredUntil,
     heartbeatRun: _heartbeatRun,
     heartbeatRequested: _heartbeatRequested,
+    heartbeatRequestKeys: _heartbeatRequestKeys,
+    heartbeatOccurrence: _heartbeatOccurrence,
+    heartbeatWaiting: _heartbeatWaiting,
+    lastCheckId: _lastCheckId,
+    lastCheckFindings: _lastCheckFindings,
+    lastCheckDelivered: _lastCheckDelivered,
+    lastCheckChannel: _lastCheckChannel,
+    draftReview: _draftReview,
     heartbeatNextAt,
     loopPacing,
     ...rest
@@ -185,6 +193,21 @@ export function serializeTrigger(
             ...(exposeGroupInstructions
               ? {
                   mail: proactive.mail !== false,
+                  ...(trigger.enabled &&
+                  (trigger.heartbeatRun || trigger.heartbeatRequested || trigger.heartbeatWaiting)
+                    ? {
+                        checkState: trigger.heartbeatRun
+                          ? 'checking'
+                          : (trigger.heartbeatWaiting ?? 'queued'),
+                      }
+                    : trigger.lastCheckFindings
+                      ? {
+                          findings: trigger.lastCheckFindings,
+                          delivered: trigger.lastCheckDelivered ?? 0,
+                          channelId: trigger.lastCheckChannel,
+                        }
+                      : {}),
+                  ...(trigger.draftReview ? { draftReview: true } : {}),
                   topics: (proactive.topics ?? [])
                     .filter(
                       (t) =>

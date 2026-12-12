@@ -46,7 +46,7 @@ export type ComposioAccount = {
   mailTriggerId?: string
 }
 
-const PERSONAL_PROVIDER: Record<Toolkit, string> = {
+export const PERSONAL_PROVIDER: Record<Toolkit, string> = {
   gmail: 'gmail',
   googlecalendar: 'google-calendar',
 }
@@ -113,7 +113,7 @@ export async function composioAccounts(filter: {
   ]
 }
 
-function selects(bot: AgentConversation, account: ComposioAccount) {
+export function selects(bot: AgentConversation, account: ComposioAccount) {
   const access = bot.credentialAccess
 
   if (account.source === 'connection')
@@ -127,12 +127,15 @@ function selects(bot: AgentConversation, account: ComposioAccount) {
   )
 }
 
-/**
- * The one Bot whose proactive check hears about this account: the owner's Chief of
- * Staff when it can use the account, else a stable eligible Bot that
- * can. Only Bots with proactivity on count.
- */
-export async function receivingBot(account: ComposioAccount) {
+/** One receiver per account. A role change never displaces an eligible specialist. */
+export const proactiveReceivers = () =>
+  db().collection<{
+    _id: string
+    teamId: string
+    botSessionId: string
+  }>('agent_proactive_receivers')
+
+export async function receivingBot(account: ComposioAccount, persist = true) {
   if (!(await getTeamMembership(account.userId, account.teamId))) return
   const routines = await agentTriggers()
     .find(
@@ -169,18 +172,48 @@ export async function receivingBot(account: ComposioAccount) {
         archivedAt: { $exists: false },
       })
       .toArray()
-  ).filter((bot) => bySession.get(bot.sessionId)?.userId === bot.userId && selects(bot, account))
+  ).filter(
+    (bot) =>
+      bySession.get(bot.sessionId)?.userId === bot.userId &&
+      !(bot.botOnboarding === 'pending' && !bot.runtimeId) &&
+      selects(bot, account),
+  )
   const eligible = []
 
   for (const candidate of bots) {
     if (await getTeamMembership(candidate.userId, account.teamId)) eligible.push(candidate)
   }
-  let bot = eligible.toSorted((a, b) => a.sessionId.localeCompare(b.sessionId))[0]
+  if (!eligible.length) return
+  eligible.sort((a, b) => a.sessionId.localeCompare(b.sessionId))
+  const _id = [account.teamId, account.source, account._id.toHexString()].join(':')
+  const receivers = proactiveReceivers()
+  const current = await receivers.findOne({ _id })
+  let bot = eligible.find((row) => row.sessionId === current?.botSessionId)
 
-  for (const row of eligible.toSorted((a, b) => a.sessionId.localeCompare(b.sessionId))) {
-    if (await hasChiefRole(row, { userId: row.userId, teamId: account.teamId })) {
-      bot = row
-      break
+  if (!bot) {
+    for (const row of eligible) {
+      if (await hasChiefRole(row, { userId: row.userId, teamId: account.teamId })) {
+        bot = row
+        break
+      }
+    }
+    bot ??= eligible[0]!
+    if (persist) {
+      // A simultaneous first delivery or reassignment can win. Reuse its choice only if still eligible.
+      if (current)
+        await receivers.updateOne(
+          { _id, botSessionId: current.botSessionId },
+          { $set: { botSessionId: bot.sessionId } },
+        )
+      else
+        await receivers.updateOne(
+          { _id },
+          { $setOnInsert: { teamId: account.teamId, botSessionId: bot.sessionId } },
+          { upsert: true },
+        )
+      const saved = await receivers.findOne({ _id })
+
+      bot = eligible.find((row) => row.sessionId === saved?.botSessionId)
     }
   }
   const routine = bot && bySession.get(bot.sessionId)

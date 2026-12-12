@@ -5,9 +5,12 @@ import { isMac } from '../../../lib/platform'
 import { Button } from '../../ui/button'
 
 import { ComposerVoiceButton } from './ComposerVoiceButton'
+import { PixelIcon } from './DecisionIcon'
 import { DictationBar } from './DictationBar'
 import { useVoiceDictation } from './useVoiceDictation'
 import { dictationInsert, isVoiceShortcut } from './voiceDictation'
+
+import type { ReactNode } from 'react'
 
 /**
  * A question answered in words: a field and "Send", opened by "Other…". Esc
@@ -24,6 +27,10 @@ export function AnswerField({
   label = t('Your answer'),
   action = t('Send'),
   optional = false,
+  multiline = false,
+  focusOnOpen = true,
+  showSend = true,
+  actions,
   maxLength,
   voiceTeamId,
 }: {
@@ -37,11 +44,15 @@ export function AnswerField({
   action?: string
   /** It may be sent empty. */
   optional?: boolean
+  multiline?: boolean
+  focusOnOpen?: boolean
+  showSend?: boolean
+  actions?: ReactNode
   /** The most characters it takes, where the server takes no more. */
   maxLength?: number
   voiceTeamId?: string
 }) {
-  const field = useRef<HTMLInputElement>(null)
+  const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null)
   const voice = useVoiceDictation({
     teamId: voiceTeamId,
     meter: true,
@@ -57,8 +68,8 @@ export function AnswerField({
 
   // On opening, and when a take ends: the field is back, with any transcript in it.
   useEffect(() => {
-    if (idle) field.current?.focus()
-  }, [idle])
+    if (idle && focusOnOpen) field.current?.focus()
+  }, [idle, focusOnOpen])
 
   if (!idle)
     return (
@@ -72,21 +83,33 @@ export function AnswerField({
       />
     )
 
+  const Field = multiline ? 'textarea' : 'input'
+
   return (
     <form
-      className="chat-ask-field flex items-center gap-2"
+      className="chat-ask-field flex flex-wrap items-center justify-end gap-2"
       onSubmit={(event) => {
         event.preventDefault()
         if (optional || text.trim()) onSend(text.trim())
       }}
     >
-      <input
-        ref={field}
-        type="text"
+      <Field
+        ref={(node: HTMLTextAreaElement | HTMLInputElement | null) => {
+          field.current = node
+        }}
+        rows={3}
         value={text}
         maxLength={maxLength}
         onChange={(event) => onText(event.target.value)}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault()
+            event.stopPropagation()
+            if (optional || text.trim()) onSend(text.trim())
+
+            return
+          }
           if (voice.available && isVoiceShortcut(event.nativeEvent, isMac)) {
             event.preventDefault()
             voice.toggle()
@@ -99,19 +122,22 @@ export function AnswerField({
           onClose()
         }}
         aria-label={label}
-        placeholder={optional ? label : undefined}
-        className="chat-ask-input h-8 min-w-0 flex-1 bg-transparent px-2 text-[12.5px] font-mono text-main outline-none placeholder:text-tertiary"
+        placeholder={label}
+        className="chat-ask-input min-w-0 flex-1 text-main placeholder:text-tertiary"
       />
+      {actions && <div className="mr-auto flex flex-wrap items-center gap-1">{actions}</div>}
       {voice.available && <ComposerVoiceButton hero={false} onStart={() => void voice.start()} />}
-      <Button
-        type="submit"
-        size="md"
-        className="h-[38px] px-3.5 text-[13px]"
-        disabled={!optional && !text.trim()}
-      >
-        {action}
-        <kbd className="rounded bg-white/15 px-1 text-[11px] font-normal">↵</kbd>
-      </Button>
+      {showSend && (
+        <Button
+          type="submit"
+          size="md"
+          className="chat-ask-send"
+          disabled={!optional && !text.trim()}
+        >
+          {action}
+          <PixelIcon name="arrow" />
+        </Button>
+      )}
     </form>
   )
 }

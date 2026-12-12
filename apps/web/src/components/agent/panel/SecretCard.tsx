@@ -8,6 +8,7 @@ import { ConnectCardContext } from './connectCardContext'
 import { secretFieldsSavedReply, secretSavedReply } from './connectCardModel'
 import { AgentQuote } from './ConnectCardRows'
 import { DecisionAnswersContext } from './decisionAnswers'
+import { DecisionTitle } from './DecisionTitle'
 import { secretSaveFailure } from './secretCardModel'
 
 import type { CardAnswerState } from './replyTarget'
@@ -99,24 +100,17 @@ export function SecretCard({
     <div
       data-tool-call-id={toolCallId}
       data-decision-question={reason || undefined}
-      className="chat-ask chat-ask-secret flex min-w-0 max-w-[34rem] flex-col font-mono"
+      className="chat-ask chat-ask-secret decision-folder"
     >
       <div className="pb-1 pt-1">
-        <div className="chat-ask-title text-[12.5px] font-medium text-main">
-          {fields && site ? (
-            t('Details needed for {site}', { site })
-          ) : (
-            <>
-              {t('Secret needed:')} <span className="font-mono">{name}</span>
-            </>
-          )}
-          <span className="ml-1 font-normal text-tertiary">
-            ({fields ? t('login') : t('password')})
-          </span>
-        </div>
+        <DecisionTitle>
+          {fields && site
+            ? t('Details needed for {site}', { site })
+            : t('Secret needed: {name}', { name })}
+        </DecisionTitle>
         {reason && <AgentQuote text={reason} />}
       </div>
-      <div className="pl-3.5 py-2">
+      <div className="py-2">
         {phase === 'outdated' && (
           <div className="mt-1.5 text-[12px] text-status-warning">
             {t(
@@ -142,7 +136,7 @@ export function SecretCard({
                   value={values[index] ?? ''}
                   disabled={!interactive || phase === 'saving'}
                   onChange={(event) => setValue(event.target.value, index)}
-                  className="min-w-0 chat-ask-input bg-transparent px-2.5 py-1.5 font-mono text-[12.5px] text-main outline-none focus:border-line-active"
+                  className="min-w-0 chat-ask-input bg-transparent px-2.5 py-1.5 text-[12.5px] text-main outline-none focus:border-line-active"
                 />
               </label>
             ))}
@@ -175,9 +169,6 @@ export function SecretCard({
               void submit()
             }}
           >
-            <span aria-hidden className="text-link">
-              ❯
-            </span>
             <input
               type="password"
               autoComplete="off"
@@ -187,7 +178,7 @@ export function SecretCard({
               value={value}
               disabled={!interactive || phase === 'saving'}
               onChange={(event) => setValue(event.target.value)}
-              className="min-w-0 flex-1 chat-ask-input bg-transparent px-2.5 py-1.5 font-mono text-[12.5px] text-main outline-none focus:border-line-active"
+              className="min-w-0 flex-1 chat-ask-input bg-transparent px-2.5 py-1.5 text-[12.5px] text-main outline-none focus:border-line-active"
             />
             <Button
               type="submit"

@@ -84,7 +84,16 @@ export function InboxView({
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
 
-      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return
+      if (target?.closest('[role="combobox"],[role="listbox"],[role="menu"],[role="dialog"]'))
+        return
       if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? ''))
         return
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
@@ -153,6 +162,8 @@ export function InboxView({
             bot={open.bot}
             request={open.request}
             keys={isActive}
+            previous={at > 0 ? () => move(rows?.[at - 1]) : undefined}
+            next={rows?.[at + 1] ? () => move(rows[at + 1]) : undefined}
             onAnswer={(reply) => answer(open, reply)}
             onSnooze={(until) => {
               // The snoozed question leaves the list, and its neighbour opens, as after an answer.

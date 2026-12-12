@@ -1,12 +1,14 @@
 import { beforeEach, expect, test } from 'bun:test'
 
-import { mock } from 'bun:test'
-import { useDb } from '@/lib/test/doubles/db'
+import { cliTokenDenied } from '@/lib/identity/cli-tokens'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
+import { useChiefStore } from '@/lib/test/doubles/chief-store'
+import { useDb } from '@/lib/test/doubles/db'
 import { useIdentity } from '@/lib/test/doubles/identity'
 import { useThreadQueue } from '@/lib/test/doubles/thread-queue'
 import { FakeCoordinationStore } from '@/lib/test/fake-coordination-store'
 
+import { reportAssignment } from './bot-assignments'
 import {
   isActiveChief,
   requireChief,
@@ -14,17 +16,12 @@ import {
   requirePeerManagement,
   updateManagedBot,
 } from './bot-management'
-import { reportAssignment } from './bot-assignments'
-import { cliTokenDenied } from '@/lib/identity/cli-tokens'
 
 import type { AgentConversation } from './db'
 
 const store = new FakeCoordinationStore()
 let selected: string | undefined
 
-void mock.module('./chief-store', () => ({
-  hasChiefRole: async (bot: AgentConversation) => member && selected === bot.sessionId,
-}))
 function selectChief() {
   selected = 'chief'
   bot('chief').isChiefOfStaff = true
@@ -33,6 +30,10 @@ const actor = { userId: 'u', teamId: 't', sessionId: 'chief', locale: 'en' }
 const worker = { ...actor, sessionId: 'worker' }
 let member = true
 const queued: string[] = []
+
+useChiefStore({
+  hasChiefRole: async (bot) => member && bot != null && selected === bot.sessionId,
+})
 useDb({ db: () => ({ collection: store.collection }) })
 useAgentDb({
   getConversationBySessionId: async (id) =>
@@ -41,6 +42,7 @@ useAgentDb({
 const installIdentity = useIdentity({
   getTeamMembership: async () => (member ? { role: 'MEMBER' } : null),
 })
+
 useThreadQueue({
   enqueueTaskReport: async (id) => {
     queued.push(id)

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
 import { agentConversations, agentMessages } from '@/lib/agent/db'
 import * as transfers from '@/lib/file-transfer/service'
@@ -6,6 +6,7 @@ import { installTurnRunner, resetTurnRunner } from '@/lib/agent/turn-runner'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
 import { useDb } from '@/lib/test/doubles/db'
 import { useIdentity } from '@/lib/test/doubles/identity'
+import { useVerifiedTurn } from '@/lib/test/doubles/verified-turn'
 import { portabilityDb } from '@/lib/test/runtime-portability-db'
 
 import * as executionState from '../session-execution-state'
@@ -25,15 +26,15 @@ let appended: Parameters<typeof agentDb.appendConversationMessages>[0][] = []
 useDb({ db: (() => memory) as unknown as typeof dbActual.db })
 let ownerOnTeam = true
 
-void mock.module('@/lib/agent/verified-turn', () => ({
-  verifiedTurn: async (_scope: unknown, streamId: string) => {
+useVerifiedTurn({
+  verifiedTurn: async (_scope, streamId) => {
     if (streamId === 'lookup-error') throw new Error('unavailable')
     if (streamId === 'human-turn') return { kind: 'ordinary', sourceStreamId: streamId }
     if (streamId === 'check-1') return { kind: 'proactive', sourceStreamId: streamId }
 
     return null
   },
-}))
+})
 
 useIdentity({
   getTeamMembership: async () => (ownerOnTeam ? ({ role: 'MEMBER' } as never) : null),
@@ -123,12 +124,20 @@ test('a Group Routine can only use the chat it is scheduled for', async () => {
     await routine.channel_read?.({ label: 'Read the scheduled chat', channelId: CHANNEL }),
   ).toMatchObject({ structuredContent: { messages: [] } })
   expect(await routine.channel_read?.(other)).toMatchObject({ isError: true })
-  expect(await routine.channel_post?.({ ...other, text: 'Out of scope' })).toMatchObject({ isError: true })
+  expect(await routine.channel_post?.({ ...other, text: 'Out of scope' })).toMatchObject({
+    isError: true,
+  })
   expect(
-    await routine.channel_create?.({ label: 'Create a chat', name: 'Another chat', people: ['alice'] }),
+    await routine.channel_create?.({
+      label: 'Create a chat',
+      name: 'Another chat',
+      people: ['alice'],
+    }),
   ).toMatchObject({ isError: true })
   expect(appended).toHaveLength(0)
-  expect(await tools('agent-b').channel_read?.(other)).toMatchObject({ structuredContent: { messages: [] } })
+  expect(await tools('agent-b').channel_read?.(other)).toMatchObject({
+    structuredContent: { messages: [] },
+  })
 })
 
 test('an agent whose owner left the team cannot read', async () => {
@@ -427,7 +436,11 @@ test('a proactive report never authorizes a post and a subsequent human turn may
 
   expect(await handlers('check-1').channel_post?.(post)).toMatchObject({ isError: true })
   expect(
-    await handlers('check-1').channel_create?.({ label: 'x', name: 'Side chat', people: ['alice'] }),
+    await handlers('check-1').channel_create?.({
+      label: 'x',
+      name: 'Side chat',
+      people: ['alice'],
+    }),
   ).toMatchObject({ isError: true })
   expect(appended).toHaveLength(0)
   for (const stream of ['stale', 'lookup-error', 'check-1']) {

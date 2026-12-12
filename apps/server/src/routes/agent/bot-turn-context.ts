@@ -4,6 +4,7 @@ import { channelIdOf } from '@/lib/agent/channel-wake'
 import { isPrivateDestination } from '@/lib/agent/chief-store'
 import { CHANNEL_DECISION_SENDER } from '@/lib/agent/db/channel-notes'
 import { postText } from '@/lib/agent/db/channels'
+import { updateConversationSettings } from '@/lib/agent/db/settings-history'
 import { agentConversations, agentMessages, liveAttachment } from '@/lib/agent/db/shared'
 import { parseMessageMetadata } from '@/lib/agent/message-metadata'
 import { storedPick } from '@/lib/claude-code-preview/session-config-options'
@@ -95,12 +96,13 @@ export async function activateBotAudience(
   if (bot.previewAudience === id) return
   const previous = liveAttachment(bot)
   const target = bot.inactiveBotSessions?.[id]
-  const saved = await agentConversations().updateOne(
+  const saved = await updateConversationSettings(
     {
       sessionId: bot.sessionId,
       teamId: bot.teamId,
       userId: bot.userId,
       'claudeCodePreviewContext.activeTurnKey': turnKey,
+      settingsRevision: bot.settingsRevision ?? { $exists: false },
       previewAudience: bot.previewAudience ?? { $exists: false },
       'claudeCodePreview.openabSessionId': bot.claudeCodePreview?.openabSessionId ?? {
         $exists: false,
@@ -120,6 +122,7 @@ export async function activateBotAudience(
         ...(!target ? { claudeCodePreview: '' as const } : {}),
       },
     },
+    { actorId: 'system', via: 'session_start' },
   )
 
   if (!saved.matchedCount) throw unavailable()

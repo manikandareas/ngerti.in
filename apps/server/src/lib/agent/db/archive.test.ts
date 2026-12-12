@@ -28,6 +28,7 @@ const onlyAbout = (question: Question, ids: unknown[]) =>
 
 function matches(doc: Doc, filter: Doc): boolean {
   return Object.entries(filter).every(([key, value]) => {
+    if (key === '$or') return (value as Doc[]).some((branch) => matches(doc, branch))
     if (key === 'inputRequests.about') {
       return questions(doc).some((question) => isAbout(question, (value as { $in: unknown[] }).$in))
     }
@@ -35,8 +36,9 @@ function matches(doc: Doc, filter: Doc): boolean {
 
     if (value instanceof Date) return actual instanceof Date && actual.getTime() === value.getTime()
     if (value && typeof value === 'object') {
-      const op = value as { $in?: unknown[]; $exists?: boolean }
+      const op = value as { $in?: unknown[]; $exists?: boolean; $ne?: unknown }
 
+      if ('$ne' in op) return actual !== op.$ne
       if (op.$in) return op.$in.includes(actual)
       if (op.$exists !== undefined) return (actual !== null) === op.$exists
     }
@@ -81,7 +83,7 @@ class FakeConversations {
 
     if (doc) this.apply(doc, update)
 
-    return { modifiedCount: doc ? 1 : 0 }
+    return { matchedCount: doc ? 1 : 0, modifiedCount: doc ? 1 : 0 }
   }
   async updateMany(filter: Doc, update: Update) {
     this.failIf('updateMany')
@@ -97,6 +99,7 @@ const archived = (sessionId: string) =>
   Boolean(conversations.docs.find((doc) => doc.sessionId === sessionId)?.archivedAt)
 
 beforeEach(() => {
+  revokedSessions.length = 0
   conversations.docs = [
     { sessionId: 'root', userId: 'u', teamId: 't' },
     { sessionId: 'child', userId: 'u', teamId: 't', parentSessionId: 'root' },
@@ -214,6 +217,26 @@ describe('a Bot is archived and restored as one thing with its chat', () => {
         agentSessionIds: ['root'],
       },
     )
+  })
+
+  test('archiving the direct chat cannot remove the current Chief', async () => {
+    conversations.docs.find((doc) => doc.sessionId === 'bot')!.isChiefOfStaff = true
+    await expect(setConversationArchived('bot-chat', true)).rejects.toMatchObject({
+      status: 409,
+      code: 'chief_required',
+    })
+    expect(['bot', 'bot-chat'].map(archived)).toEqual([false, false])
+    expect(revokedSessions).toEqual([])
+  })
+
+  test('a protected briefing destination prevents even a partial Bot archive', async () => {
+    conversations.docs.find((doc) => doc.sessionId === 'bot-chat')!.chiefDestination = true
+    await expect(setConversationArchived('bot', true)).rejects.toMatchObject({
+      status: 409,
+      code: 'chief_required',
+    })
+    expect(['bot', 'bot-chat'].map(archived)).toEqual([false, false])
+    expect(revokedSessions).toEqual([])
   })
 
   test('archiving the Bot from Tasks archives its chat too, and nothing else', async () => {

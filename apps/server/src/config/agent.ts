@@ -28,6 +28,7 @@ export function agentConfig() {
     // Reachable from outside the cluster. Self-hosted runtimes fetch skills
     // and call Ngertiin tools here; managed pods keep using the Service.
     publicBackendUrl: optional('NGERTIIN_PUBLIC_BACKEND_URL'),
+    proactivePublicationPaused: bool('PROACTIVE_PUBLICATION_PAUSED', false),
     triggers: {
       // A team member keeps the historical personal ceiling while the team
       // also has a larger shared ceiling.

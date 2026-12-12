@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import { startBotOnboarding } from '@/lib/agent/bot-onboarding'
 import { liveChief } from '@/lib/agent/chief-store'
-import { agentConversations } from '@/lib/agent/db/shared'
+import { updateConversationSettings } from '@/lib/agent/db/settings-history'
 import { actOnBriefing, briefingItems } from '@/lib/agent/proactive-actions'
 import { patchProactiveSettings, proactiveView } from '@/lib/agent/proactive-settings'
 import { assertHarnessCanUseConnection, requireProviderAccess } from '@/lib/agent/providers'
@@ -143,7 +143,7 @@ agent.post('/proactive/introduction', async (c) => {
 
     assertHarnessCanUseConnection(connection, instance.provider)
   }
-  const bound = await agentConversations().updateOne(
+  const bound = await updateConversationSettings(
     {
       userId: scope.ownerId,
       teamId: scope.teamId,
@@ -163,6 +163,7 @@ agent.post('/proactive/introduction', async (c) => {
         ...(body.providerConnectionId ? { providerConnectionId: body.providerConnectionId } : {}),
       },
     },
+    { actorId: scope.ownerId, via: 'placement' },
   )
 
   if (!bound.matchedCount || !needsIntro) return c.json({ started: false })

@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 
 import { initializeSessionBypass } from './auto-mode/store'
 import { derivedAvatar } from './bot-avatars'
+import { BOT_DISCOVERY_INSTRUCTIONS } from './bot-starters'
 import { botChange, upsertConversationShell } from './db'
-import { botStarterInstructions } from './bot-starters'
 import { ensureProactiveRoutine } from './proactive-routine'
 
 import type { BotAvatar, BotAvatarBackground } from './bot-avatars'
@@ -14,7 +14,6 @@ export type NewBot = {
   /** What is making it, for the record kept with its face. */
   source: BotChangeSource
   onboarding?: boolean
-  starter?: 'coordinate'
   instructions?: string
   botCreation?: { requestId: string; payloadHash: string }
   locale?: string
@@ -46,6 +45,7 @@ export async function createBot(
   const title = bot.title ?? 'New Bot'
   const { source, agentRuntime, runtimeId, runtimeLabel } = bot
   const background = bot.background === 'none' ? undefined : bot.background
+  const instructions = bot.instructions ?? (bot.onboarding ? BOT_DISCOVERY_INSTRUCTIONS : undefined)
 
   const { isNew } = await upsertConversationShell(
     {
@@ -60,11 +60,7 @@ export async function createBot(
         change: botChange({ actorId: userId, ...source }, avatar),
       },
       ...(bot.botCreation ? { botCreation: bot.botCreation } : {}),
-      ...(bot.instructions !== undefined
-        ? { instructions: bot.instructions }
-        : bot.onboarding || bot.starter
-          ? { instructions: botStarterInstructions(bot.starter) }
-          : {}),
+      ...(instructions !== undefined ? { instructions } : {}),
       ...(bot.onboarding ? { botOnboarding: 'pending' as const } : {}),
       ...(bot.locale ? { locale: bot.locale } : {}),
       ...(agentRuntime ? { agentRuntime } : {}),

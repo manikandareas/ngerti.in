@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { useDb } from '@/lib/test/doubles/db'
 import { useIdentity } from '@/lib/test/doubles/identity'
 import { useRedis } from '@/lib/test/doubles/redis'
 import { useFakeRuntimeRequests } from '@/lib/test/doubles/runtime-request-store'
+import { useVerifiedTurn } from '@/lib/test/doubles/verified-turn'
 
 import type * as dbActual from '@/lib/db'
 
@@ -48,10 +49,10 @@ const {
 
 useIdentity({ getTeamMembership: async () => ({ role: 'member' }) as never })
 
-void mock.module('@/lib/agent/verified-turn', () => ({
-  verifiedTurn: async (_scope: unknown, streamId: string) =>
+useVerifiedTurn({
+  verifiedTurn: async (_scope, streamId) =>
     streamId === 'human' ? { kind: 'ordinary', sourceStreamId: streamId } : null,
-}))
+})
 const { decisionToolModule: createDecisionToolModule } = await import('./decisions')
 const { TOOL_PRESENTATION } = await import('../preview-tool-presentation')
 
@@ -475,9 +476,9 @@ describe('decision tool module', () => {
     const tools = decisionToolModule({ publish: async () => {} }).handlers(ctx)
     const before = conversationUpdates.length
 
-    expect((await tools.update_user_decision!({ label: 'x', requestId: 'ngertiin-1' })).isError).toBe(
-      true,
-    )
+    expect(
+      (await tools.update_user_decision!({ label: 'x', requestId: 'ngertiin-1' })).isError,
+    ).toBe(true)
     expect(
       (await tools.update_user_decision!({ label: 'x', requestId: 'ngertiin-1', options: ['one'] }))
         .isError,
@@ -531,7 +532,11 @@ describe('decision tool module', () => {
     const tools = decisionToolModule({ runStreamId: async () => undefined }).handlers(ctx)
 
     for (const name of ['withdraw_user_decision', 'update_user_decision']) {
-      const result = await tools[name]!({ label: 'Change', requestId: 'ngertiin-1', question: 'New question' })
+      const result = await tools[name]!({
+        label: 'Change',
+        requestId: 'ngertiin-1',
+        question: 'New question',
+      })
 
       expect(result.isError).toBe(true)
       expect(JSON.stringify(result)).toContain('verified ordinary turn')
@@ -541,7 +546,10 @@ describe('decision tool module', () => {
 
   test('withdraw_user_decision takes the open request off the list', async () => {
     const tools = decisionToolModule({ publish: async () => {} }).handlers(ctx)
-    const result = await tools.withdraw_user_decision!({ label: 'Withdraw', requestId: 'ngertiin-1' })
+    const result = await tools.withdraw_user_decision!({
+      label: 'Withdraw',
+      requestId: 'ngertiin-1',
+    })
 
     expect(result.structuredContent).toMatchObject({ status: 'withdrawn' })
     expect(conversationUpdates.at(-1)).toEqual([

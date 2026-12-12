@@ -1,3 +1,4 @@
+import { config } from '@/config'
 import { getTeamMembership } from '@/lib/identity/teams'
 import { logEvent } from '@/lib/observability'
 import { notifyBriefing } from '@/lib/push/notify'
@@ -137,7 +138,7 @@ export async function dispatchProactive(
   now = new Date(),
   mode: 'all' | 'immediate' = 'all',
 ) {
-  if (process.env.PROACTIVE_PUBLICATION_PAUSED === 'true') return
+  if (config.agent.proactivePublicationPaused) return
   const scope = scopeOf(audience)
   const owner = await ensureChief(scope)
 
@@ -158,7 +159,7 @@ export async function dispatchProactive(
 }
 
 export async function sweepProactiveDeliveries(now = new Date(), checkQuestions = true) {
-  if (process.env.PROACTIVE_PUBLICATION_PAUSED === 'true') return
+  if (config.agent.proactivePublicationPaused) return
   for (let i = 0; i < 20; i++) {
     const abandoned = await reclaimBatch(now)
 

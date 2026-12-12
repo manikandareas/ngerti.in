@@ -136,7 +136,7 @@ function Ladder({ stage = 'work', needsYou }: { stage?: BoardItem['stage']; need
               ? 'bg-status-success'
               : i === at
                 ? needsYou
-                  ? 'bg-status-attention'
+                  ? 'bg-accent-primary'
                   : 'bg-action-primary'
                 : 'bg-line-control',
           )}

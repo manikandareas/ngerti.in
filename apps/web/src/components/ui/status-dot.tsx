@@ -4,7 +4,7 @@ export type StatusDotTone = 'attention' | 'unread' | 'running' | 'warning' | 'da
 
 const toneClasses: Record<StatusDotTone, string> = {
   // Waiting on the person: the one pigment reserved for "needs you".
-  attention: 'bg-status-attention',
+  attention: 'bg-accent-primary',
   // Something new to read, but nothing is blocked: plain ink.
   unread: 'bg-action-primary',
   running: 'bg-status-success',

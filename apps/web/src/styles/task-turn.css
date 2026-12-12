@@ -176,3 +176,113 @@ html.light .tt-queue {
     animation: none;
   }
 }
+
+.tt-queue:only-child {
+  margin-bottom: 0;
+  border-bottom: 1px solid rgb(var(--color-line-control));
+  border-radius: 14px;
+}
+
+.tt-px[data-kind='wait'] {
+  --c: rgb(var(--color-warning));
+}
+
+/* Turn fold (Worked for Xs) — grid-rows collapse with the panel-reveal fade +
+   cross-blur. Content stays mounted; the inner row clips via overflow. */
+.t-turn-fold {
+  --panel-open-dur: 320ms;
+  --panel-close-dur: 200ms;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  filter: blur(var(--panel-blur));
+  transition:
+    grid-template-rows var(--panel-close-dur) var(--panel-ease),
+    opacity var(--panel-close-dur) var(--panel-ease),
+    filter var(--panel-close-dur) var(--panel-ease);
+}
+.t-turn-fold.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  filter: blur(0);
+  transition-duration: var(--panel-open-dur);
+}
+.t-turn-fold > div {
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-turn-fold {
+    transition: none !important;
+  }
+}
+
+/* Tool run — a new call replaces the previous one in the same slot: the
+   incoming line rises in from just below as the old one is dropped. The
+   earlier calls unfold above it with the same grid-rows fold as a turn. */
+@keyframes t-tool-run-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(var(--panel-blur));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+.t-tool-run-latest {
+  animation: t-tool-run-in 220ms var(--panel-ease) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-tool-run-latest {
+    animation: none !important;
+  }
+}
+
+/* An action chip or card the transcript adds under an answer settles in the
+   same way. */
+.t-chat-card-in {
+  animation: t-tool-run-in 220ms var(--panel-ease) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-chat-card-in {
+    animation: none !important;
+  }
+}
+
+/* Share card — a view, chip or receipt settles in; a check pops on. */
+@keyframes t-share-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(var(--panel-blur));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+@keyframes t-share-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.t-share-in {
+  animation: t-share-in 220ms var(--panel-ease) both;
+}
+.t-share-pop {
+  animation: t-share-pop 240ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-share-in,
+  .t-share-pop {
+    animation: none;
+  }
+}

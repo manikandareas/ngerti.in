@@ -1,0 +1,274 @@
+.chat-redesign-profile .cb-px-stage {
+  position: relative;
+  overflow: hidden;
+}
+.chat-redesign-profile .cb-px-stage > * {
+  z-index: 1;
+}
+.chat-redesign-profile button:not([aria-label]) {
+  border-radius: 6px;
+}
+.chat-redesign-timeline .cb-event {
+  align-self: center;
+}
+
+.chat-profile-tile {
+  display: flex;
+  flex-direction: column;
+  min-height: 52px;
+  height: auto;
+  min-width: 64px;
+  gap: 5px;
+  padding: 8px;
+}
+
+.decision-edge {
+  position: absolute;
+  inset-inline: 0;
+  height: 28px;
+  pointer-events: none;
+  isolation: isolate;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+.decision-edge-top {
+  top: 0;
+}
+.decision-edge-bottom {
+  bottom: 0;
+  transform: scaleY(-1);
+}
+[data-above] ~ .decision-edge-top,
+[data-below] ~ .decision-edge-bottom {
+  opacity: 1;
+}
+
+.decision-folder {
+  --folder: color-mix(in srgb, rgb(var(--color-text-primary)) 12%, rgb(var(--color-surface-sheet)));
+  position: relative;
+  margin-top: 18px;
+  border: 1px solid rgb(var(--color-line-control));
+  border-radius: 0 18px 18px 18px;
+  background: rgb(var(--color-surface-sheet));
+  box-shadow:
+    0 -6px 0 var(--folder),
+    0 2px 5px rgb(0 0 0 / 4%);
+}
+.decision-folder::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: -16px;
+  width: 30%;
+  height: 15px;
+  background: var(--folder);
+  clip-path: polygon(
+    0 6px,
+    3px 6px,
+    3px 3px,
+    6px 3px,
+    6px 0,
+    calc(100% - 12px) 0,
+    calc(100% - 12px) 3px,
+    calc(100% - 8px) 3px,
+    calc(100% - 8px) 6px,
+    calc(100% - 4px) 6px,
+    calc(100% - 4px) 9px,
+    100% 9px,
+    100% 100%,
+    0 100%
+  );
+}
+[data-inbox-question][aria-current='true'] {
+  position: relative;
+}
+[data-inbox-question][aria-current='true']::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: 13px;
+  width: 6px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(
+    0 0,
+    2px 0,
+    2px 2px,
+    4px 2px,
+    4px 4px,
+    6px 4px,
+    6px 6px,
+    4px 6px,
+    4px 8px,
+    2px 8px,
+    2px 10px,
+    0 10px
+  );
+}
+
+.chat-ask {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  max-width: 34rem;
+  padding: 20px clamp(14px, 3vw, 22px) 18px;
+}
+.decision-home,
+:is(.decision-home, .chat-ask-page) .chat-ask {
+  max-width: none;
+}
+/* Secret and connection cards already have a host in Home and Inbox. */
+:is(.decision-home, .chat-ask-page) .chat-ask {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+:is(.decision-home, .chat-ask-page) .chat-ask::before {
+  content: none;
+}
+.chat-ask,
+.chat-ask-page {
+  font-family: var(--font-sans, sans-serif);
+  overflow-wrap: anywhere;
+}
+.chat-ask-title {
+  font-size: 18px;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  text-wrap: pretty;
+  white-space: pre-wrap;
+}
+.chat-ask-page .chat-ask-title {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.chat-ask-option,
+.chat-ask-options [data-slot='select-trigger'],
+.chat-ask-input {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border: 1px solid rgb(var(--color-line-control));
+  border-radius: 10px;
+  background: rgb(var(--color-surface-sheet));
+  color: rgb(var(--color-text-primary));
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+}
+.chat-ask-page .chat-ask-option {
+  padding: 7px 10px;
+  font-size: 13px;
+  border-radius: 8px;
+}
+.chat-ask-pick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgb(var(--color-line-control));
+  border-radius: 4px;
+}
+.chat-ask-option[aria-checked='true'] {
+  border-color: rgb(var(--color-accent-primary) / 0.55);
+  background: rgb(var(--color-accent-primary) / 0.055);
+}
+.chat-ask-options [data-slot='select-trigger'] {
+  justify-content: space-between;
+}
+.chat-ask-options [data-slot='select-trigger'] svg {
+  width: 15px;
+  height: 15px;
+}
+.decision-select-menu {
+  z-index: 100;
+}
+.decision-select-menu [data-slot='select-content'] {
+  width: var(--anchor-width);
+  max-height: min(280px, var(--available-height));
+  overflow: auto;
+  background: rgb(var(--color-surface-sheet));
+  color: rgb(var(--color-text-primary));
+  border: 1px solid rgb(var(--color-line-control));
+  box-shadow: 0 6px 18px #0002;
+  padding: 4px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.decision-select-menu [data-slot='select-item'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+textarea.chat-ask-input {
+  flex-basis: 100%;
+  resize: vertical;
+  min-height: 72px;
+}
+.chat-ask-input:focus,
+.chat-ask-input:focus-visible {
+  border-color: rgb(var(--color-text-primary) / 0.35);
+  outline: none;
+  box-shadow: none;
+}
+button.chat-ask-action,
+.decision-nav,
+button.chat-ask-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: 8px;
+  height: auto;
+  padding: 6px 9px;
+  font-size: 12.5px;
+  font-weight: 500;
+  background: transparent;
+  color: rgb(var(--color-text-secondary));
+  box-shadow: none;
+}
+.decision-nav {
+  padding: 4px;
+  border-radius: 5px;
+  background: var(--color-state-hover);
+}
+button.chat-ask-send {
+  color: rgb(var(--color-surface-sheet));
+  background: rgb(var(--color-text-primary));
+  padding: 8px 14px;
+  border-radius: 10px;
+}
+button.chat-ask-send:hover:not(:disabled) {
+  opacity: 0.85;
+}
+.chat-ask-option:hover:not(:disabled),
+.chat-ask-options [data-slot='select-trigger']:hover:not(:disabled),
+.decision-select-menu [data-highlighted],
+.decision-nav:hover:not(:disabled),
+button.chat-ask-action:hover:not(:disabled) {
+  color: rgb(var(--color-text-primary));
+  background: var(--color-state-hover);
+}
+:is(.chat-ask-option, .chat-ask-action, .decision-nav, .chat-ask-send):disabled {
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .decision-edge,
+  .chat-redesign-post,
+  .chat-ask-option {
+    transition: none;
+  }
+}

@@ -6,6 +6,7 @@ import { LinearMark } from '../../LinearMark'
 import { Button } from '../../ui/button'
 
 import { CONNECT_ITEMS } from './connectCardItems'
+import { DecisionTitle } from './DecisionTitle'
 
 import type { ConnectProvider, ConnectRowStatus } from './connectCardModel'
 
@@ -103,7 +104,7 @@ export function ConnectRow({
   const item = CONNECT_ITEMS.get(provider)
 
   return (
-    <li className="flex items-center gap-3 border-t border-line-control/60 px-4 py-2.5">
+    <li className="flex items-center gap-3 border-t border-line-control/60 py-2.5">
       <ProviderLogo provider={provider} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13px] font-medium text-main">{item?.name ?? provider}</div>
@@ -131,10 +132,10 @@ export function ConnectHeader({
   const single = providers.length === 1 ? CONNECT_ITEMS.get(providers[0])?.name : undefined
 
   return (
-    <div className="px-4 pb-2.5 pt-3.5">
-      <div className="text-[13.5px] font-medium text-main">
+    <div className="pb-2.5">
+      <DecisionTitle>
         {single ? t('Connect {name}', { name: single }) : t('Connect apps to continue')}
-      </div>
+      </DecisionTitle>
       {reason && <AgentQuote text={reason} />}
     </div>
   )

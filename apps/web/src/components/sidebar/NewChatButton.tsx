@@ -90,12 +90,12 @@ export function NewChatButton({
           open
           title={connecting ? t('Connect a runtime') : t('New Bot')}
           appearance="prompt"
-          width={connecting ? 600 : 440}
+          width={connecting ? 600 : 460}
           onClose={() => (connecting ? setConnecting(false) : setOpen(false))}
         >
-          <div className="titlebar-no-drag px-5 pt-1 pb-5">
+          <div className="titlebar-no-drag">
             {connecting && (
-              <div className="space-y-4 pt-3">
+              <div className="space-y-4 px-5 pt-3 pb-5">
                 <LocalAgentSetupCards
                   teamId={teamId}
                   onCloud={() => {
@@ -115,17 +115,12 @@ export function NewChatButton({
                 teamId={teamId}
                 onCreated={created}
                 onNeedRuntime={() => setConnecting(true)}
-              />
-              <Button
-                variant="ghost"
-                className="mt-3"
-                onClick={() => {
+                onClose={() => setOpen(false)}
+                onImport={() => {
                   setOpen(false)
                   setImportOpen(true)
                 }}
-              >
-                {t('Import from Grok Bot…')}
-              </Button>
+              />
             </div>
           </div>
         </Modal>
@@ -142,10 +137,14 @@ export function NewBotForm({
   teamId,
   onCreated,
   onNeedRuntime,
+  onClose,
+  onImport,
 }: {
   teamId: string
   onCreated: (sessionId: string) => void
   onNeedRuntime: () => void
+  onClose: () => void
+  onImport?: () => void
 }) {
   // The face a new Bot would get anyway, until another is picked.
   const [avatar, setAvatar] = useState(() => newPixelAvatarId(crypto.randomUUID()))
@@ -213,7 +212,6 @@ export function NewBotForm({
 
   return (
     <form
-      className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault()
         void create()
@@ -227,6 +225,8 @@ export function NewBotForm({
         background={background}
         onBackgroundChange={setBackground}
         busy={busy}
+        onClose={onClose}
+        onImport={onImport}
         identityLocked={!!createdBot}
         disabled={loading}
         submitLabel={createdBot ? t('Retry setup') : t('Create')}

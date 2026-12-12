@@ -1,7 +1,7 @@
 import type { ITheme } from '@xterm/xterm'
 
 // xterm.js doesn't read CSS variables, so we keep two palettes that mirror the
-// app's dark / light tokens (see html.light in index.css). Both meet AA against
+// app's dark / light tokens (see html.light in styles/base.css). Both meet AA against
 // their own background.
 const DARK_THEME: ITheme = {
   background: '#0f0e11',

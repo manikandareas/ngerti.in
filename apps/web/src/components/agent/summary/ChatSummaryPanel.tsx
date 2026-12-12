@@ -80,7 +80,7 @@ type Props = {
   onDismiss?: () => void
 }
 
-// Matches `.t-summary-slot-out` in index.css.
+// Matches `.t-summary-slot-out` in styles/session.css.
 const CLOSE_MS = 300
 
 /** The panel beside the transcript, mounted while open and while it slides shut. */

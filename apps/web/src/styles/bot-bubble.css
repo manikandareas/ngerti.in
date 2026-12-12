@@ -1,3 +1,22 @@
+@layer components {
+  /* Outgoing chat, task and edit surfaces share the fill with the bubble tail. */
+  .user-message-bubble {
+    color: rgb(var(--color-text-primary));
+    background-color: var(--cb-fill);
+  }
+
+  .user-message-bubble a:not(.atlas-mention, .chat-resource-chip) {
+    color: inherit;
+    text-decoration-line: underline;
+    text-decoration-color: rgba(var(--color-text-primary), 0.45);
+    text-underline-offset: 2px;
+  }
+
+  .user-message-bubble a:not(.atlas-mention, .chat-resource-chip):hover {
+    text-decoration-color: currentColor;
+  }
+}
+
 /* Redesigned chat bubbles: grouped runs, the sender's color, time inside the bubble. */
 
 .cb {
@@ -14,7 +33,7 @@ html.light .cb {
   --cb-bar: color-mix(in oklab, rgb(var(--cb-tint)), black 28%);
 }
 
-/* Bots and people share one fill; how a Bot shows its color is the variant (`data-bubble` above). */
+/* Incoming human messages retain the neutral fill. */
 .cb-in {
   --cb-fill: var(--cb-neutral);
 }
@@ -46,9 +65,18 @@ html.light .cb {
   border-bottom-left-radius: 6px;
 }
 
-/* The viewer's own bubble keeps today's color (.chat-bubble-mine); its tail matches it. */
-.cb-out {
-  --cb-fill: rgba(var(--color-text-primary), 0.21);
+.cb-out,
+.user-message-bubble {
+  --cb-fill: rgb(var(--color-bubble-user));
+}
+
+.cb-in.cb-bot {
+  --cb-fill: rgb(var(--color-bubble-assistant));
+}
+.cb-in.cb-bot .cb-bubble {
+  --color-text-primary: var(--color-text-assistant);
+  --color-text-base: var(--color-text-assistant);
+  color: rgb(var(--color-text-primary));
 }
 
 .cb-bubble {
@@ -93,7 +121,7 @@ html.light .cb {
 .cb-in .cb-tail {
   left: -8px;
 }
-/* Edge to edge, no overlap: the own fill is translucent, so an overlap would show as a line. */
+/* Align the tail with the outgoing bubble edge. */
 .cb-out .cb-tail {
   right: -9px;
   transform: scaleX(-1);
@@ -436,4 +464,124 @@ button.cb-key:hover {
       0 / 12px 12px,
     color-mix(in oklab, rgb(var(--cb-tint)) 14%, transparent);
   mask-image: linear-gradient(to bottom, black 30%, transparent);
+}
+
+.chat-redesign-post, .cb, .cb-px-stage {
+  --cb-tint: var(--color-avatar-slate);
+}
+.chat-redesign-timeline > .chat-redesign-post[data-run-first='false'] {
+  margin-top: -10px;
+}
+.chat-redesign-post .cb-bubble, .chat-task-user {
+  min-width: 0;
+}
+.chat-redesign-post .cb-text :is(p, li):last-child::after,
+.chat-task-user .cb-text :is(p, li):last-child::after {
+  display: none;
+}
+.cb-clock {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 10.5px;
+  line-height: 14px;
+  color: rgb(var(--color-text-tertiary));
+  font-variant-numeric: tabular-nums;
+}
+.cb-out .cb-clock, .chat-task-user .cb-clock {
+  color: inherit;
+  opacity: .7;
+}
+.chat-redesign-post .cb-has-tail::before,
+.t-panel-slide .cb-has-tail::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 10px;
+  background: var(--cb-fill);
+  clip-path: polygon(100% 0,100% 100%,0 100%,55% 64%,85% 32%);
+}
+.cb-in.chat-redesign-post .cb-has-tail::before,
+.t-panel-slide.cb-in .cb-has-tail::before {
+  left: -8px;
+}
+.cb-out.chat-redesign-post .cb-has-tail::before {
+  right: -8px;
+  transform: scaleX(-1);
+}
+.chat-redesign-post.cb-out {
+  padding-right: 10px;
+  padding-left: 24px;
+}
+.chat-redesign-post.cb-in {
+  padding-right: 24px;
+}
+.chat-reply-quote {
+  --cb-bar: rgb(var(--color-avatar-slate));
+  --cb-name: rgb(var(--color-text-secondary));
+}
+
+.chat-task-user.cb-has-tail {
+  border-bottom-right-radius: 0;
+}
+/* Same curve as the Bot bubble's SVG tail (.cb-tail), flipped to the right side. */
+.chat-task-user.cb-has-tail::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  right: -9px;
+  width: 9px;
+  height: 16px;
+  background: var(--cb-fill);
+  transform: scaleX(-1);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 16'%3E%3Cpath d='M9 0C9 8 6.5 13 0 16H9V0Z'/%3E%3C/svg%3E") no-repeat;
+}
+
+/* Channel bubble — a new post springs up from its tail, like iMessage. */
+@keyframes t-bubble-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.t-bubble-in {
+  animation: t-bubble-in 340ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+  transform-origin: bottom left;
+}
+.t-bubble-in-mine {
+  animation: t-bubble-in 340ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+  transform-origin: bottom right;
+}
+/* Typing dots — each rises in turn. */
+@keyframes t-typing-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.4;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+.t-typing-dot {
+  animation: t-typing-dot 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-bubble-in,
+  .t-bubble-in-mine,
+  .t-typing-dot {
+    animation: none !important;
+  }
 }

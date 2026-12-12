@@ -8,7 +8,7 @@ import { CornerHistoryContext, useWorkspacePane } from './WorkspacePaneContext'
 
 /**
  * Class for the header that fills the window's top-left corner once the sidebar
- * is collapsed: it clears the macOS traffic lights (see index.css).
+ * is collapsed: it clears the macOS traffic lights (see styles/workspace.css).
  */
 export const CORNER_TITLEBAR_CLASS = 'workspace-corner-titlebar'
 

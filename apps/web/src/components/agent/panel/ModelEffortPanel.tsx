@@ -183,7 +183,7 @@ export function ModelEffortPanel({
             <Slider.Track className="relative h-full w-full rounded-full bg-surface-sunken">
               {index >= 0 && (
                 <span
-                  className="absolute inset-y-0 left-0 rounded-l-full bg-status-attention"
+                  className="absolute inset-y-0 left-0 rounded-l-full bg-accent-primary"
                   style={{ width: along(fraction) }}
                 />
               )}

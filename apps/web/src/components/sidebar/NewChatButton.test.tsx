@@ -5,6 +5,7 @@ import { Window } from 'happy-dom'
 import { act, createElement } from 'react'
 
 import { locale } from '../../i18n'
+import { newPixelAvatarId } from '../../lib/botAvatars'
 
 import type { RuntimeInstance } from '../../types/runtime'
 import type { ReactNode } from 'react'
@@ -64,15 +65,6 @@ mock.module('../../views/onboarding/setup/LocalAgentsStep', () => ({
   LocalAgentSetupCards: () => createElement('div', null, 'Connect an agent here'),
 }))
 mock.module('../agent/BotAvatarImage', () => ({ BotAvatarImage: () => createElement('img') }))
-mock.module('../agent/AgentAvatarGrid', () => ({
-  AgentAvatarGrid: ({ onChange }: { onChange: (file: string) => void }) =>
-    createElement(
-      'button',
-      { type: 'button', 'data-pick-avatar': true, onClick: () => onChange('03-mona-lisa.svg') },
-      'Avatar',
-    ),
-}))
-
 const { NewChatButton } = await import('./NewChatButton')
 
 test('connect before creating, preserving the name and avatar when returning to the form', async () => {
@@ -136,7 +128,7 @@ test('connect before creating, preserving the name and avatar when returning to 
       )
       input.dispatchEvent(new dom.Event('input', { bubbles: true }))
     })
-    await click('[data-pick-avatar]')
+    await click('[role="radio"]')
     await submit()
     assert.equal(created.length, 0, 'no Bot shell is created before an agent exists')
     assert.ok(container.querySelector('[data-modal="Connect a runtime"]'))
@@ -163,7 +155,7 @@ test('connect before creating, preserving the name and avatar when returning to 
         onboarding: true,
         locale,
         title: 'Helper',
-        avatar: '03-mona-lisa',
+        avatar: newPixelAvatarId('01-vermeer-girl'),
         runtimeId: 'ready-runtime',
         agentRuntime: 'codex',
         runtimeLabel: 'Codex',

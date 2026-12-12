@@ -1,12 +1,12 @@
-import { X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import { MessageResponse } from '../../components/agent/MessageResponse'
 import { AnswerField } from '../../components/agent/panel/AnswerField'
 import {
   parseChoiceRequest,
   parseConnectRequest,
 } from '../../components/agent/panel/connectCardModel'
+import { DecisionBody } from '../../components/agent/panel/ChoiceCard'
+import { PixelIcon } from '../../components/agent/panel/DecisionIcon'
 import { CredentialSelectorButton } from '../../components/agent/panel/CredentialSelectorButton'
 import {
   clickOptions,
@@ -18,7 +18,6 @@ import { DecisionTitle } from '../../components/agent/panel/DecisionTitle'
 import { botChatQuestion } from '../../components/channels/botChatQuestion'
 import { BotChatQuestion } from '../../components/channels/BotChatQuestions'
 import { useBotCredentials } from '../../components/channels/useBotCredentials'
-import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
 
 import { AnswerFailure } from './AnswerFailure'
@@ -30,18 +29,10 @@ import { useAnswerFailure } from './useInbox'
 import type { DecisionAnswer } from '../../api/agent-chat-types'
 import type { AgentConversation, AgentInputRequest } from '../../api/agent-types'
 
-/**
- * The Inbox's open question, read as a page: who asked and when, the question
- * as its headline and what the agent wrote to decide it from. A choice, of one
- * answer or several, is the card's own row of options, "Other…" to answer in
- * words, Snooze and Dismiss, all the same pill; the answer wakes the agent that
- * asked, and no message is sent. A secret or an integration keeps the card the
- * conversation draws: a secret sends only where
- * its value was saved, and an integration is selected in the asking
- * conversation's credentials, by whoever may change them. Snooze sets it aside
- * until a time; Dismiss closes it, with a reason for the agent if one is given.
- */
 export function DecisionCard({
+  home = false,
+  previous,
+  next,
   teamId,
   conversation,
   bot,
@@ -53,6 +44,9 @@ export function DecisionCard({
   onOpenSource,
   onOpenLink,
 }: {
+  home?: boolean
+  previous?: () => void
+  next?: () => void
   teamId: string
   conversation: AgentConversation
   /** The Bot it works under, when a Bot's task asked: the Inbox lists it there. */
@@ -79,56 +73,79 @@ export function DecisionCard({
   const [dismissing, setDismissing] = useState(false)
   const [reason, setReason] = useState('')
 
-  useDigitKeys(keys && !other && !dismissing, page?.keyOptions, onAnswer)
-  // Snooze and Dismiss, as two more of the options' buttons.
-  const asides = (
-    <>
-      <SnoozeMenu className={PILL} onSnooze={onSnooze} />
-      {!dismissing && (
-        <Button
-          variant="secondary"
-          size="sm"
-          className={PILL}
-          onClick={() => {
-            setOther(false)
-            setDismissing(true)
-          }}
-        >
-          <X aria-hidden className="size-3.5" />
-          {t('Dismiss')}
-        </Button>
-      )}
-    </>
-  )
+  const asides = <SnoozeMenu className={PILL} onSnooze={onSnooze} />
+  const article = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (!keys || other || dismissing) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.isComposing ||
+        editing(event)
+      )
+        return
+      if (event.key === 'o' && !home && typed) {
+        event.preventDefault()
+        article.current?.querySelector<HTMLButtonElement>('.chat-ask-other')?.click()
+
+        return
+      }
+      const option = /^[1-9]$/.test(event.key)
+        ? page?.keyOptions?.[Number(event.key) - 1]
+        : undefined
+
+      if (option === undefined) return
+      event.preventDefault()
+      onAnswer({ choices: [option] })
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [keys, home, other, dismissing, page?.keyOptions, onAnswer, typed])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <article className="chat-ask-page mx-auto flex w-full max-w-[640px] flex-col gap-1.5 px-6 pb-10 pt-12">
-        <QuestionSource
-          conversation={source}
-          askedAt={request.askedAt}
-          updatedAt={request.updatedAt}
-          onOpen={() => onOpenSource(source)}
-        />
+    <div className={home ? 'pt-2' : 'flex min-h-0 flex-1 flex-col overflow-y-auto'}>
+      <article
+        ref={article}
+        className={
+          home
+            ? 'chat-ask decision-folder decision-home gap-1.5'
+            : 'chat-ask-page mx-auto flex w-full max-w-[640px] flex-col gap-1.5 px-6 pb-10 pt-12'
+        }
+      >
+        <div className="flex items-center justify-between gap-2">
+          <QuestionSource
+            conversation={source}
+            askedAt={request.askedAt}
+            updatedAt={request.updatedAt}
+            onOpen={() => onOpenSource(source)}
+          />
+          <button
+            type="button"
+            className="grid size-7 shrink-0 place-items-center rounded-lg text-secondary hover:bg-state-hover hover:text-main"
+            aria-label={dismissing ? t('Cancel') : t('Close question')}
+            title={dismissing ? t('Cancel') : t('Close question')}
+            aria-expanded={dismissing}
+            onClick={() => setDismissing(!dismissing)}
+          >
+            <PixelIcon name="close" />
+          </button>
+        </div>
         {page ? (
           <>
-            <DecisionTitle as="h1" kind={page.questions.length > 1 || page.questions.some((q) => q.multiSelect) ? t('multiselect') : page.questions.some((q) => q.options.length) ? t('select') : t('input')} className="chat-ask-title font-mono text-[14px] font-semibold leading-6 text-main">
-              {request.question}
-            </DecisionTitle>
-            {page.body && (
-              <MessageResponse
-                className="selectable mt-1 text-[13px] text-secondary"
-                streaming={false}
-                onLinkClick={onOpenLink}
-              >
-                {page.body}
-              </MessageResponse>
-            )}
+            <DecisionTitle as={home ? 'h3' : 'h1'}>{request.question}</DecisionTitle>
+            <DecisionBody text={page.body} full={!home} onLinkClick={onOpenLink} />
             <div>
               <DecisionOptions
                 key={request.id}
+                inlineReply={home}
                 questions={page.questions}
-                disabled={false}
+                disabled={dismissing}
                 typeable={typed}
                 showDigitKeys={keys}
                 onSubmit={onAnswer}
@@ -185,24 +202,47 @@ export function DecisionCard({
             />
           </div>
         )}
-        <footer className="mt-4 flex items-center gap-3 text-[11.5px] text-tertiary">
-          {other || dismissing ? (
-            <>
-              <KeyHint keys={['↵']} label={dismissing ? t('Dismiss') : t('Send')} />
-              <KeyHint keys={['esc']} label={t('Close')} />
-            </>
-          ) : (
-            <>
-              <KeyHint keys={['↑', '↓']} label={t('Navigate')} />
-              {page?.keyOptions && (
-                <KeyHint
-                  keys={page.keyOptions.slice(0, 2).map((_, index) => String(index + 1))}
-                  label={t('Choose')}
-                />
-              )}
-            </>
-          )}
-        </footer>
+        {!home && (
+          <footer className="mt-4 flex items-center gap-3 text-[11.5px] text-tertiary">
+            {other || dismissing ? (
+              <>
+                <KeyHint keys={['↵']} label={dismissing ? t('Dismiss') : t('Send')} />
+                <KeyHint keys={['esc']} label={t('Close')} />
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    className="decision-nav"
+                    aria-label={t('Previous question')}
+                    onClick={previous}
+                    disabled={!previous}
+                  >
+                    <PixelIcon name="arrow" className="-rotate-90" />
+                  </button>
+                  <button
+                    type="button"
+                    className="decision-nav"
+                    aria-label={t('Next question')}
+                    onClick={next}
+                    disabled={!next}
+                  >
+                    <PixelIcon name="arrow" className="rotate-90" />
+                  </button>
+                  <span className="ml-1">{t('Navigate')}</span>
+                </div>
+                {typed && <KeyHint keys={['O']} label={t('Reply')} />}
+                {page?.keyOptions && (
+                  <KeyHint
+                    keys={page.keyOptions.slice(0, 2).map((_, index) => String(index + 1))}
+                    label={t('Choose')}
+                  />
+                )}
+              </>
+            )}
+          </footer>
+        )}
       </article>
     </div>
   )
@@ -229,29 +269,14 @@ function pageChoice(input: unknown, typed: boolean) {
   }
 }
 
-/** 1–9 choose an option of a question answered by a click, unless a field has the caret. */
-function useDigitKeys(
-  enabled: boolean,
-  options: string[] | undefined,
-  onAnswer: (answer: DecisionAnswer) => void,
-) {
-  useEffect(() => {
-    if (!enabled || !options) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
+function editing(event: KeyboardEvent) {
+  const target = event.target
 
-      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return
-      if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? ''))
-        return
-      const option = /^[1-9]$/.test(event.key) ? options[Number(event.key) - 1] : undefined
-
-      if (option === undefined) return
-      event.preventDefault()
-      onAnswer({ choices: [option] })
-    }
-
-    window.addEventListener('keydown', onKeyDown)
-
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [enabled, options, onAnswer])
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.closest(
+        'input,textarea,select,[role="combobox"],[role="listbox"],[role="menu"],[role="dialog"]',
+      ))
+  )
 }

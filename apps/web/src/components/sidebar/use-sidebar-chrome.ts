@@ -106,7 +106,7 @@ export function useSidebarChrome({ teamId, collapsed }: { teamId: string; collap
   )
 
   // Overlay scrollbar: the nav thumb is hidden by default (see `.scrollbar-overlay`
-  // in index.css) and revealed on hover. Flag active scrolling with a
+  // in styles/workspace.css) and revealed on hover. Flag active scrolling with a
   // `data-scrolling` attribute so the thumb also shows while the wheel/trackpad
   // moves even when the pointer isn't over the sidebar, then fades out shortly
   // after scrolling stops. We mutate the DOM node directly to avoid re-rendering

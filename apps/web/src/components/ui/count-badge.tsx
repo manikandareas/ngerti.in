@@ -32,7 +32,7 @@ export function CountBadge({
       id={id}
       aria-label={label}
       className={clsx(
-        'inline-flex shrink-0 items-center justify-center rounded-full bg-status-attention leading-none tabular-nums text-onattention',
+        'inline-flex shrink-0 items-center justify-center rounded-full bg-accent-primary leading-none tabular-nums text-onattention',
         sizeClasses[size],
         className,
       )}

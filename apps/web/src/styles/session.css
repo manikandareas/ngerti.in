@@ -1,0 +1,168 @@
+/* Chat summary panel: eases in from the right edge. */
+@keyframes t-summary-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+    filter: blur(var(--panel-blur));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+.t-summary-in {
+  animation: t-summary-in 220ms var(--panel-ease) both;
+}
+.t-summary-out {
+  animation: t-summary-in 200ms var(--panel-ease) reverse both;
+}
+/* The slot beside the transcript opens and closes with the dock's timing, so
+   the transcript narrows and widens with it instead of jumping. */
+@keyframes t-summary-slot-in {
+  from {
+    width: 0;
+  }
+}
+@keyframes t-summary-slot-out {
+  to {
+    width: 0;
+  }
+}
+.t-summary-slot-in {
+  animation: t-summary-slot-in 300ms var(--panel-ease) both;
+}
+.t-summary-slot-out {
+  animation: t-summary-slot-out 300ms var(--panel-ease) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-summary-in,
+  .t-summary-out,
+  .t-summary-slot-in,
+  .t-summary-slot-out {
+    animation: none;
+  }
+}
+
+/* A Task's linked resource chips fade in as they appear in its title bar. */
+.t-session-heading {
+  animation: t-session-heading-enter var(--text-swap-dur) var(--text-swap-ease) both;
+}
+@keyframes t-session-heading-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--text-swap-translate-y));
+    filter: blur(var(--text-swap-blur));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-session-heading {
+    animation: none;
+  }
+}
+
+/* Small resource labels need theme-specific contrast, including hover fills. */
+:root {
+  --resource-linear: rgb(var(--color-text-secondary));
+  --resource-started: #f2c94c;
+  --resource-triage: #fc7840;
+  --resource-open: #66d98c;
+  --resource-merged: #c4a2ff;
+  --resource-closed: #ff9aa3;
+  --resource-failing: #ff9aa3;
+  --resource-pending: #f2c94c;
+}
+html.light {
+  --resource-linear: rgb(var(--color-text-secondary));
+  --resource-started: #9a6700;
+  --resource-triage: #c2410c;
+  --resource-open: #16713a;
+  --resource-merged: #7541b1;
+  --resource-closed: #b42332;
+  --resource-failing: #b42332;
+  --resource-pending: #9a6700;
+}
+.session-resource-linear {
+  color: var(--resource-linear);
+}
+.session-resource-triage {
+  color: var(--resource-triage);
+}
+.session-resource-started {
+  color: var(--resource-started);
+}
+.session-resource-open {
+  color: var(--resource-open);
+}
+/* Git merge state is independent of the neutral brand/action palette. */
+.session-resource-merged {
+  color: var(--resource-merged);
+}
+.session-resource-merged-fill {
+  background-color: var(--resource-merged);
+  color: rgb(var(--color-text-inverse));
+}
+.session-resource-closed {
+  color: var(--resource-closed);
+}
+.session-resource-failing {
+  color: var(--resource-failing);
+}
+.session-resource-pending {
+  color: var(--resource-pending);
+}
+
+/* Temporary Bot work enters and leaves over the preserved conversation. */
+.t-bot-task-mode {
+  transform: translateX(100%);
+  transition: transform var(--resize-dur) var(--resize-ease);
+}
+.t-bot-task-mode[data-open='true'] {
+  transform: translateX(0);
+  @starting-style {
+    transform: translateX(100%);
+  }
+}
+/* A full-page blur costs frames, so the Task's skeleton reveal only fades. */
+.t-bot-task-mode .t-skel > * {
+  filter: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-bot-task-mode {
+    transition: none;
+  }
+}
+
+/* The Bots start page's intro: a texts reveal of its four lines, in turn. */
+.t-bot-start {
+  --stagger-dur: 350ms;
+  --stagger-distance: 8px;
+  --stagger-stagger: 55ms;
+}
+.t-bot-start .t-stagger-line {
+  transition-delay: calc(var(--stagger-stagger) * var(--line, 0));
+}
+/* Idle wave: a few quick swings, then a long rest, pivoting at the wrist. */
+@keyframes home-wave {
+  0%, 60%, 100% { transform: rotate(0deg); }
+  10%, 30% { transform: rotate(14deg); }
+  20% { transform: rotate(-8deg); }
+  40% { transform: rotate(-4deg); }
+  50% { transform: rotate(10deg); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-wave {
+    animation: home-wave 2.4s ease-in-out infinite;
+  }
+}
+
+.home-wave {
+  display: inline-block;
+  transform-origin: 70% 70%;
+}

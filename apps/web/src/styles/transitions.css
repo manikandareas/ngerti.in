@@ -1,3 +1,125 @@
+@layer components {
+  .t-dropdown {
+    transform-origin: top left;
+    transform: scale(var(--dropdown-pre-scale));
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      transform var(--dropdown-open-dur) var(--dropdown-ease),
+      opacity var(--dropdown-open-dur) var(--dropdown-ease);
+    will-change: transform, opacity;
+  }
+  /* Dropdowns carry a strong dark shadow (tuned for dark mode). In light mode
+     that reads far too heavy, so soften it to a light, diffuse drop shadow.
+     More specific than the Tailwind `shadow-[...]` utility, so it wins. */
+  html.light .t-dropdown {
+    box-shadow:
+      0 8px 24px -12px rgba(0, 0, 0, 0.16),
+      0 2px 6px -3px rgba(0, 0, 0, 0.08);
+  }
+  .t-dropdown[data-origin='top-right'] {
+    transform-origin: top right;
+  }
+  .t-dropdown[data-origin='top-center'] {
+    transform-origin: top center;
+  }
+  .t-dropdown[data-origin='bottom-left'] {
+    transform-origin: bottom left;
+  }
+  .t-dropdown[data-origin='bottom-center'] {
+    transform-origin: bottom center;
+  }
+  .t-dropdown[data-origin='bottom-right'] {
+    transform-origin: bottom right;
+  }
+  .t-dropdown.is-open,
+  .t-dropdown[data-state='open'],
+  .t-dropdown[data-open] {
+    transform: scale(1);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  @starting-style {
+    .t-dropdown.is-open,
+    .t-dropdown[data-state='open'] {
+      transform: scale(var(--dropdown-pre-scale));
+      opacity: 0;
+    }
+  }
+  /*
+   * Base UI popups (Menu/Select/Combobox) tag the entering frame with
+   * `data-starting-style` and the leaving frame with `data-ending-style`.
+   * These rules sit after `.is-open` so they win on those frames, giving the
+   * popup a collapsed "from"/"to" state to transition against.
+   */
+  .t-dropdown[data-starting-style] {
+    transform: scale(var(--dropdown-pre-scale));
+    opacity: 0;
+  }
+  .t-dropdown[data-ending-style] {
+    transform: scale(var(--dropdown-closing-scale));
+    opacity: 0;
+    transition:
+      transform var(--dropdown-close-dur) var(--dropdown-ease),
+      opacity var(--dropdown-close-dur) var(--dropdown-ease);
+  }
+  .t-dropdown.is-closing,
+  .t-dropdown[data-state='closed'] {
+    transform: scale(var(--dropdown-closing-scale));
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      transform var(--dropdown-close-dur) var(--dropdown-ease),
+      opacity var(--dropdown-close-dur) var(--dropdown-ease);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .t-dropdown {
+      transition: none !important;
+    }
+  }
+
+  /* Mounted already open, the chip still rises in from the toast's resting offset. */
+  @starting-style {
+    .t-toast.is-open {
+      opacity: 0;
+      transform: translateY(var(--toast-distance)) scale(var(--toast-scale));
+      filter: blur(var(--toast-blur));
+    }
+  }
+}
+
+/* Modal open / close — scale-up from center, softer scale-down on close. */
+.t-modal {
+  transform-origin: center;
+  transform: scale(var(--modal-scale));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--modal-open-dur) var(--modal-ease),
+    opacity var(--modal-open-dur) var(--modal-ease);
+  will-change: transform, opacity;
+}
+.t-modal.is-open {
+  transform: scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+.t-modal.is-closing {
+  transform: scale(var(--modal-scale-close));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--modal-close-dur) var(--modal-ease),
+    opacity var(--modal-close-dur) var(--modal-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-modal {
+    transition: none !important;
+  }
+}
+
 /* The wrap stacks two layers on the same coordinates. The
    skeleton owns the cold pulse + the fade-out side of the
    reveal; the content owns the fade-in side. They share the
@@ -13,6 +135,7 @@
 
 .t-skel-skeleton {
   z-index: 1;
+  pointer-events: none;
   opacity: 1;
   filter: blur(0);
   transition:
@@ -237,4 +360,313 @@
     opacity var(--toast-close) var(--toast-ease),
     transform var(--toast-close) var(--toast-ease),
     filter var(--toast-close) var(--toast-ease);
+}
+
+.t-memory-detail-reveal {
+  --pulse-dur: 900ms;
+  --reveal-dur: 260ms;
+  min-height: 440px;
+}
+.t-memory-detail-reveal.is-revealed {
+  min-height: 0;
+}
+.t-memory-detail-reveal.is-revealed .t-skel-content {
+  position: static;
+}
+.t-sidebar-section-reveal {
+  --pulse-dur: 900ms;
+  --reveal-dur: 240ms;
+  --reveal-blur: 2px;
+  min-height: 104px;
+}
+.t-sidebar-section-reveal.is-revealed {
+  min-height: 0;
+}
+.t-sidebar-section-reveal.is-revealed .t-skel-content {
+  position: static;
+}
+.t-sidebar-section-reveal:not(.is-revealed) .t-skel-content {
+  pointer-events: none;
+}
+.t-sidebar-segment-reveal {
+  --pulse-dur: 850ms;
+  --reveal-dur: 180ms;
+  --reveal-blur: 2px;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.t-sidebar-segment-reveal.is-revealed .t-skel-content {
+  position: static;
+}
+.t-sidebar-segment-reveal:not(.is-revealed) .t-skel-content {
+  pointer-events: none;
+}
+.t-access-avatar-reveal {
+  --pulse-dur: 800ms;
+  --reveal-dur: 180ms;
+  --reveal-blur: 1px;
+  min-height: 24px;
+}
+.t-access-avatar-reveal.is-revealed .t-skel-content {
+  position: static;
+}
+.t-access-avatar-reveal:not(.is-revealed) .t-skel-content {
+  pointer-events: none;
+}
+
+/* Texts reveal — staged content rises into place with a small blur. */
+.t-stagger-line {
+  display: block;
+  opacity: 0;
+  transform: translateY(var(--stagger-distance));
+  transition:
+    opacity var(--stagger-dur) var(--stagger-ease),
+    transform var(--stagger-dur) var(--stagger-ease);
+  will-change: transform, opacity;
+}
+.t-stagger-line--2 {
+  transition-delay: var(--stagger-stagger);
+}
+
+.t-stagger.is-shown .t-stagger-line {
+  opacity: 1;
+  transform: translateY(0);
+}
+.t-stagger.is-hiding .t-stagger-line {
+  opacity: 0;
+  transform: translateY(0);
+  transition:
+    opacity 200ms ease,
+    transform 0s linear;
+  transition-delay: 0s;
+}
+.t-plan-reveal {
+  --stagger-dur: 360ms;
+  --stagger-distance: 6px;
+  --stagger-stagger: 24ms;
+  --stagger-blur: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-stagger-line {
+    transition: none !important;
+  }
+}
+
+/* Card resize — collapse to/from auto height via the grid-rows 1fr↔0fr trick
+   (the snippet's width/height tween can't animate an auto height). */
+.t-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--resize-dur) var(--resize-ease);
+}
+.t-collapse[data-open='false'] {
+  grid-template-rows: 0fr;
+}
+.t-collapse > .t-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-collapse {
+    transition: none !important;
+  }
+}
+
+/* Scroll-edge fade — soften the hard clip at the top/bottom of a scroll
+   container with a mask that reacts to scroll position: no fade at the edge
+   you are already at, no fade at all when the content fits. Pure CSS via
+   scroll-driven animations (self timeline); when the element does not
+   scroll, the timeline is inactive and both fades stay at their 0px
+   initial values. */
+@property --t-scroll-fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --t-scroll-fade-bottom {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.t-scroll-fade {
+  --t-scroll-fade-size: 1.5rem;
+
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--t-scroll-fade-top),
+    #000 calc(100% - var(--t-scroll-fade-bottom)),
+    transparent 100%
+  );
+  animation:
+    t-scroll-fade-in-top linear both,
+    t-scroll-fade-out-bottom linear both;
+  animation-timeline: scroll(self), scroll(self);
+  animation-range:
+    0 var(--t-scroll-fade-size),
+    calc(100% - var(--t-scroll-fade-size)) 100%;
+}
+@keyframes t-scroll-fade-in-top {
+  from {
+    --t-scroll-fade-top: 0px;
+  }
+  to {
+    --t-scroll-fade-top: var(--t-scroll-fade-size, 1.5rem);
+  }
+}
+@keyframes t-scroll-fade-out-bottom {
+  from {
+    --t-scroll-fade-bottom: var(--t-scroll-fade-size, 1.5rem);
+  }
+  to {
+    --t-scroll-fade-bottom: 0px;
+  }
+}
+
+/* Hover marquee — a single-line label that fades out at the inline edge it is
+   clipped on instead of ending in an ellipsis. Same scroll-driven technique as
+   .t-scroll-fade on the inline axis: no fade when the label fits, and as
+   useHoverMarquee scrolls it in place the fade moves from the end to the start.
+   The fade widens a little while the row is hovered or focused; it stays short
+   so a title runs nearly to the row's edge unless something needs the space. */
+@property --t-marquee-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --t-marquee-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.t-marquee {
+  --t-marquee-fade-size: 0.75rem;
+
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--t-marquee-fade-start),
+    #000 calc(100% - var(--t-marquee-fade-end)),
+    transparent 100%
+  );
+  animation:
+    t-marquee-fade-in-start linear both,
+    t-marquee-fade-out-end linear both;
+  animation-timeline: scroll(self inline), scroll(self inline);
+  animation-range:
+    0 var(--t-marquee-fade-size),
+    calc(100% - var(--t-marquee-fade-size)) 100%;
+}
+.group:hover .t-marquee,
+.group:focus-visible .t-marquee {
+  --t-marquee-fade-size: 1rem;
+}
+@keyframes t-marquee-fade-in-start {
+  from {
+    --t-marquee-fade-start: 0px;
+  }
+  to {
+    --t-marquee-fade-start: var(--t-marquee-fade-size, 0.75rem);
+  }
+}
+@keyframes t-marquee-fade-out-end {
+  from {
+    --t-marquee-fade-end: var(--t-marquee-fade-size, 0.75rem);
+  }
+  to {
+    --t-marquee-fade-end: 0px;
+  }
+}
+
+/* Card resize — tween an element's width/height when its layout state changes
+   (used to collapse/expand the sidebar to/from zero width). */
+.t-resize {
+  transition:
+    width var(--resize-dur) var(--resize-ease),
+    height var(--resize-dur) var(--resize-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-resize {
+    transition: none !important;
+  }
+}
+
+/* Icon swap — both icons stacked in one grid cell; data-state picks the winner. */
+.t-icon-swap {
+  position: relative;
+  display: inline-grid;
+}
+.t-icon-swap .t-icon {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--icon-swap-dur) var(--icon-swap-ease),
+    filter var(--icon-swap-dur) var(--icon-swap-ease),
+    transform var(--icon-swap-dur) var(--icon-swap-ease);
+  will-change: opacity, filter, transform;
+}
+.t-icon-swap[data-state='a'] .t-icon[data-icon='a'],
+.t-icon-swap[data-state='b'] .t-icon[data-icon='b'] {
+  opacity: 1;
+  filter: blur(0);
+  transform: scale(1);
+}
+.t-icon-swap[data-state='a'] .t-icon[data-icon='b'],
+.t-icon-swap[data-state='b'] .t-icon[data-icon='a'] {
+  opacity: 0;
+  filter: blur(var(--icon-swap-blur));
+  transform: scale(var(--icon-swap-start-scale));
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-icon-swap .t-icon {
+    transition: none !important;
+  }
+}
+
+/* Panel reveal — slide + fade + cross-blur into a region. */
+.t-panel-slide {
+  transform: translateY(var(--panel-translate-y));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--panel-close-dur) var(--panel-ease),
+    opacity var(--panel-close-dur) var(--panel-ease);
+  will-change: transform, opacity;
+}
+.t-panel-slide[data-open='true'] {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    transform var(--panel-open-dur) var(--panel-ease),
+    opacity var(--panel-open-dur) var(--panel-ease);
+}
+/* A sent message and its sender enter together. Reuse the panel reveal with
+   a smaller travel; the class is removed when the one-shot entrance finishes. */
+.t-message-send {
+  --panel-translate-y: 6px;
+  --panel-open-dur: 250ms;
+}
+/* Establish the entrance pose immediately before animating to data-open=true.
+   Transitioning into this pose would reverse at zero progress in the same frame. */
+.t-message-send[data-open='false'] {
+  transition: none;
+}
+.t-agent-memory-event {
+  --panel-translate-y: 6px;
+  --panel-open-dur: 220ms;
+  --panel-close-dur: 150ms;
+}
+.t-agent-composer-reveal {
+  --panel-translate-y: 14px;
+  --panel-open-dur: 360ms;
+  --panel-close-dur: 160ms;
+  --panel-blur: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-panel-slide {
+    transition: none !important;
+  }
 }

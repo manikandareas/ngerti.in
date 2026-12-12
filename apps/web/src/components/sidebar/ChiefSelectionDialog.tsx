@@ -36,6 +36,7 @@ export function ChiefSelectionDialog({
   const current = snapshot ?? settings.data
   const chosen = current?.candidates.find((row) => row.sessionId === candidate)
   const previous = current?.chiefName
+  const formOpen = create && !connecting
   const title = create
     ? connecting
       ? t('Connect a runtime')
@@ -82,12 +83,19 @@ export function ChiefSelectionDialog({
       open
       title={title}
       appearance="prompt"
-      width={connecting ? 600 : 440}
+      width={connecting ? 600 : create ? 460 : 440}
       onClose={() => {
-        if (!busy) onClose()
+        if (connecting) setConnecting(false)
+        else if (!busy) onClose()
       }}
     >
-      <div className="titlebar-no-drag space-y-4 px-5 pt-1 pb-5 text-[13px] text-secondary">
+      <div
+        className={
+          formOpen
+            ? 'titlebar-no-drag'
+            : 'titlebar-no-drag space-y-4 px-5 pt-1 pb-5 text-[13px] text-secondary'
+        }
+      >
         {create ? (
           <>
             {connecting && (
@@ -97,6 +105,7 @@ export function ChiefSelectionDialog({
               <NewBotForm
                 teamId={teamId}
                 onNeedRuntime={() => setConnecting(true)}
+                onClose={() => setCreate(false)}
                 onCreated={() => {
                   void settings.refetch().then(({ data }) => {
                     setSnapshot(data)
@@ -112,12 +121,11 @@ export function ChiefSelectionDialog({
                 }}
               />
             </div>
-            <Button
-              variant="ghost"
-              onClick={() => (connecting ? setConnecting(false) : setCreate(false))}
-            >
-              {t('Back')}
-            </Button>
+            {connecting && (
+              <Button variant="ghost" onClick={() => setConnecting(false)}>
+                {t('Back')}
+              </Button>
+            )}
           </>
         ) : chosen ? (
           <>

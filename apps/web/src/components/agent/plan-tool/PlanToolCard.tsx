@@ -233,7 +233,7 @@ export const PlanTool = memo(function PlanTool({
   return (
     <div
       className={clsx(
-        'overflow-hidden',
+        !embedded && showApproveBar ? 'decision-folder' : 'overflow-hidden',
         embedded
           ? 'flex h-full min-h-0 flex-col'
           : 'my-2 rounded-lg border border-line-control bg-state-selected',

@@ -53,7 +53,7 @@ function RailAction({
         <CountBadge
           size="sm"
           count={count ?? 0}
-          className="absolute right-0 top-0 ring-2 ring-[rgb(var(--color-appBg))]"
+          className="inbox-badge absolute -right-1 -top-1"
         />
       )}
     </Tooltip>

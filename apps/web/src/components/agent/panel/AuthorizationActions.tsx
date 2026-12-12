@@ -1,10 +1,10 @@
-import { ShieldCheck } from 'lucide-react'
 import { useContext, useRef } from 'react'
 
 import { t } from '../../../i18n'
 import { comboText } from '../../../lib/platform'
 import { Button } from '../../ui/button'
 
+import { DecisionTitle } from './DecisionTitle'
 import { AuthorizationActionContext } from './parts'
 import { useDecisionKeys } from './useDecisionKeys'
 
@@ -32,19 +32,9 @@ export function AuthorizationApprovalActions({
   if (!live) return null
 
   return (
-    <div
-      ref={cardRef}
-      data-decision-card=""
-      className="mt-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2.5"
-    >
-      <div className="flex items-start gap-1.5 text-[12px] text-main">
-        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-warning" strokeWidth={2} />
-        <span>
-          {reason
-            ? t('Authorization required — {reason}', { reason })
-            : t('Authorization required')}
-        </span>
-      </div>
+    <div ref={cardRef} data-decision-card="" className="chat-ask decision-folder">
+      <DecisionTitle>{t('Authorization required')}</DecisionTitle>
+      {reason && <p className="mt-2 whitespace-pre-wrap text-[13px] text-secondary">{reason}</p>}
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         <Button
           size="sm"

@@ -13,6 +13,12 @@ Update documentation only when requested or when a public contract or lasting pr
 
 Questions and audits remain read-only unless implementation or saving is requested.
 
+## Web CSS
+
+- Keep `apps/web/src/index.css` as the shared import list for the workspace and galleries. Limit gallery-specific CSS to preview controls and layout.
+- Use Tailwind utilities for simple layout and spacing. For complex styles, update the stylesheet that owns the component or feature before adding a new file, a competing selector, or `!important`.
+- Reuse semantic colors from `packages/design-tokens` and motion variables from `apps/web/src/styles/transitions-root.css`. Define new shared values once at their source and check affected states in both Paper and Ink.
+
 ## Runtime and product invariants
 
 - Ngertiin owns one application lifecycle: identity, admission, queue, persistence, events, scheduling, cancellation intent and recovery decisions. Harnesses own their inner model/tool loops; adapters own protocol/process/capability/native-session binding.

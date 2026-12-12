@@ -358,6 +358,17 @@ Real flow (dev stack with a tunnel URL and a test Gmail account):
 - The daily reconcile only subscribes active Gmail accounts that lack an instance. It does not delete unknown instances, because one Composio project may serve several deployments; instances are deleted when their connection is removed.
 - Off switch: `proactiveMail` on the Routine PATCH API, "Watch new email" in the Routine detail.
 
+Real flow, 2026-12-12 (dev stack, Composio project, Cloudflare quick tunnel, one Gmail and Calendar Connector):
+
+- Connecting Gmail created one `GMAIL_NEW_GMAIL_MESSAGE` instance; Composio chose `type: webhook` (realtime, no polling interval).
+- A work email reached the inbox at 06:06:41 UTC; the signed delivery arrived about 20 s later, became one `email_received` signal for the Bot that selected the Connector, and pulled its check forward. Two `CATEGORY_UPDATES` mails made no signal.
+- The check (delayed until the Bot's computer came online) read the mail, saved a reply draft in the same thread, reported `normal` with `topic_key: email:<threadId>`, posted one message with the draft link in the Bot's private chat, and sent nothing.
+- `GOOGLECALENDAR_EVENTS_LIST` accepts `calendarId`, `timeMin`, `timeMax`, `singleEvents`, `orderBy` and returns `data.items`. A live `meeting_soon` was not observed (no events in range).
+- Found and fixed: a check deferred while the computer was offline counted toward `day.checks` on every reclaim.
+- Not changed: a Connector stays `pending` after the Composio sign-in until "Check status" is pressed, so its Gmail trigger is created only then.
+
+The test subscription and trigger instance were deleted afterwards.
+
 ### 8.10 Known limits
 
 - Composio-managed Google only; team-OAuth Google accounts get no push.

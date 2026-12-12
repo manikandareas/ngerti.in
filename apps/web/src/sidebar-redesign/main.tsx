@@ -28,8 +28,6 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import '../index.css'
-import '../styles/transitions-root.css'
-import '../styles/transitions.css'
 import '../components/sidebar/sidebar-pages.css'
 import { AgentAvatar } from '../components/agent/AgentAvatar'
 import { AgentProviderIcon } from '../components/agent/panel/icons'

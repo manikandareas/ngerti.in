@@ -62,7 +62,7 @@ export const SORT_STORAGE_PREFIX = 'ngertiin.tw2.sort.'
 /**
  * Flags, per edge, "there are columns hidden under the run pinned here" on the
  * scroll pane — which is what reveals that run's shade (`[data-scrolled-x-*]`
- * in index.css). The two are independent: scrolled to the far right, the right
+ * in styles/table.css). The two are independent: scrolled to the far right, the right
  * run covers nothing and must stop shading, while the left run still does.
  *
  * Written straight to the DOM rather than to state: this runs on every scroll

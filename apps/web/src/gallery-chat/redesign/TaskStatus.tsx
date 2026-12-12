@@ -17,8 +17,6 @@ import {
   PX_HOURGLASS,
   PX_STOP,
 } from './taskGlyphs'
-import './bot-bubble.css'
-import './task-turn.css'
 
 /** Why it stopped picks the frame: red when it broke, amber when waiting would fix it. */
 const LOOK = {

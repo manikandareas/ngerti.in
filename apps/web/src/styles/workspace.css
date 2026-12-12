@@ -1,0 +1,445 @@
+@layer components {
+  .titlebar-drag {
+    -webkit-app-region: drag;
+  }
+  .titlebar-no-drag {
+    -webkit-app-region: no-drag;
+  }
+
+  /* A collapsed dock retains its content for the width animation. Ancestor
+     scrolling (e.g. scrollIntoView) can move that clipped content over the
+     session header; Electron's drag regions do not respect overflow clipping. */
+  [data-dock-open='false'] .titlebar-drag {
+    -webkit-app-region: no-drag;
+  }
+
+  /* Electron derives draggable regions geometrically from the layout, so an
+     overlay's `no-drag` never cancels a `drag` region sitting underneath it —
+     the same reason the settings overlay has to hide the whole app shell (see
+     App.tsx). A titlebar strip that stays draggable while a popup is open
+     therefore swallows the mouse press as a window drag, and the popup never
+     sees the outside-press that should dismiss it (e.g. right-click a tab,
+     then click the breadcrumb bar). Popups suspend every drag region for as
+     long as they are mounted. */
+  html.titlebar-drag-suspended .titlebar-drag {
+    -webkit-app-region: no-drag;
+  }
+
+  /* Reserve room for the macOS traffic lights on the leading edge of the custom
+     titlebar. Off macOS there are no traffic lights, so leading icons sit flush
+     left (fixes them being pushed right on Windows). The insets are divided by
+     --zoom-factor so they stay a fixed physical size under cmd +/- page zoom —
+     the buttons are a constant OS size, so a scaling inset would drift away from
+     them. (Their vertical position is tracked in electron/main.ts.) */
+  .titlebar-lead-pad {
+    padding-left: 0;
+  }
+  /* Room for the macOS traffic lights, in two parts because they behave
+     differently under zoom: the buttons' leading offset scales with the layout
+     (14 CSS px, see trafficLightPositionFor in electron/main.ts), while the
+     fixed-device portion includes the buttons plus breathing room beside them.
+     Counter-scaling only that second part keeps the gap even without pushing
+     the sidebar toggle too far away when zoomed in. Both resolve to their
+     intended flat values at 100%. */
+  html.platform-darwin:not(.window-fullscreen) .titlebar-lead-pad {
+    padding-left: calc(14px + 54px / var(--zoom-factor, 1));
+  }
+  /* The same clearance as `.titlebar-lead-pad`, for the toggle that reappears
+     in the tab strip once the sidebar is collapsed. It has to resolve to the
+     sidebar header's own leading edge — that header's `px-3.5` plus its
+     lead-pad — or the button jumps sideways on collapse and lands hard against
+     the last traffic light. Split the same way, so both track zoom alike. */
+  .titlebar-lead-ml {
+    margin-left: 0;
+  }
+  html.platform-darwin:not(.window-fullscreen) .titlebar-lead-ml {
+    margin-left: calc(28px + 54px / var(--zoom-factor, 1));
+  }
+
+  /* The room the Windows and Linux caption buttons (minimize/maximize/close)
+     take: the native title-bar overlay draws them over the top-right of the
+     window and reports where they start, already in zoomed CSS px, so the
+     reserve follows the real buttons at any display scale, page zoom or button
+     layout. It is 0 on macOS, whose traffic lights sit on the leading edge. */
+  :root {
+    --caption-reserve: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  }
+
+  [data-base-ui-inert] {
+    z-index: 999;
+    -webkit-app-region: no-drag;
+  }
+
+  /*
+   * App "canvas" surfaces — the login page, the sidebar, and the area behind
+   * the floating content card all share one solid background (`appBg`) so they
+   * read as the same surface. No macOS vibrancy bleed-through; the content card
+   * (`bg-main`) is the only distinct surface floating on top.
+   */
+  .login-surface,
+  .content-canvas {
+    background-color: rgb(var(--color-surface-canvas));
+  }
+
+  :root {
+    --sidebar-rail-width: 64px;
+  }
+  html.web-shell {
+    --sidebar-rail-width: 56px;
+  }
+  html.web-shell .sidebar-rail-window-clearance {
+    display: none;
+  }
+  html.web-shell .sidebar-header-bar,
+  html.web-shell .sidebar-rail-toggle {
+    height: calc(44px + var(--sheet-inset));
+    padding-top: var(--sheet-inset);
+    padding-bottom: 0;
+  }
+  /* A narrow web window hides the sidebar and opens it as a drawer over the page. */
+  @media (max-width: 767px) {
+    html.web-shell .workspace-sidebar-spacer {
+      width: 0 !important;
+    }
+    html.web-shell .sidebar-surface[data-sidebar-collapsed='false'] {
+      max-width: calc(100vw - 24px);
+      box-shadow: 8px 0 24px rgba(0, 0, 0, 0.2);
+      background-color: rgb(var(--color-surface-canvas));
+    }
+    html.web-shell .workspace-sidebar-backdrop {
+      display: block;
+    }
+    html.web-shell .workspace-sidebar-resize {
+      display: none;
+    }
+  }
+
+  /* Dark mode stays opaque: the window's vibrancy blurs whatever sits behind
+     it, so a light window there (a browser, say) bled through the 25% gap as a
+     white glow that came and went with window order. */
+  .sidebar-surface {
+    background-color: rgb(var(--color-surface-canvas));
+  }
+  html.light .sidebar-surface {
+    background-color: rgba(var(--color-surface-canvas), 0.65);
+  }
+  /* Docked in light mode, the partial alpha lets the window's vibrancy through.
+     Floating over the content while collapsed there is no vibrancy behind it —
+     only the page, which then ghosts through the panel. Keep that state opaque. */
+  .sidebar-surface.is-floating,
+  html.light .sidebar-surface.is-floating {
+    background-color: rgb(var(--color-surface-canvas));
+  }
+}
+
+/* Workspace tabs — quiet inactive labels around one compact active pill. */
+.t-tab {
+  display: flex;
+  flex: 0 1 200px;
+  min-width: 76px;
+  max-width: 200px;
+  overflow: hidden;
+  position: relative;
+  transform-origin: left center;
+  transition:
+    opacity var(--tabs-dur) var(--tabs-ease),
+    transform var(--tabs-dur) var(--tabs-ease);
+  will-change: opacity, transform;
+}
+.t-tab[data-active='true'] {
+  min-width: 128px;
+}
+.t-tab:not([data-active]) + .t-tab:not([data-active])::before,
+/* A collapsing copy sits between two tabs: keep the divider they will share. */
+.t-tab:not([data-active]) + .t-tab-closing + .t-tab:not([data-active])::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: rgba(var(--color-line-control), 0.85);
+}
+.t-tab[data-dragging='true'] {
+  opacity: 0.95;
+  overflow: visible;
+  position: relative;
+  z-index: 20;
+}
+.t-tab[data-dragging='true'] .t-tab-content {
+  pointer-events: none;
+  transform: translateX(var(--tab-drag-x, 0px));
+  transition: none !important;
+}
+.t-tab[data-preview-shift] {
+  transform: translateX(var(--tab-preview-x, 0px));
+}
+.t-tab-strip[data-drop-settling='true'] .t-tab,
+.t-tab-strip[data-drop-settling='true'] .t-tab-content {
+  transition: none !important;
+}
+.t-tab-content {
+  width: 100%;
+  min-width: 0;
+  transition:
+    opacity var(--tabs-dur) var(--tabs-ease),
+    transform 140ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+/* A just-closed tab, kept only while it collapses so its neighbours slide over. */
+.t-tab-closing {
+  display: flex;
+  flex: none;
+  overflow: hidden;
+  animation: t-tab-close var(--tabs-dur) var(--tabs-ease) forwards;
+}
+.t-tab-closing > .t-tab {
+  flex: 0 0 var(--tab-closing-w);
+  min-width: 0;
+}
+@keyframes t-tab-close {
+  from {
+    width: var(--tab-closing-w);
+    opacity: 1;
+  }
+  to {
+    width: 0;
+    opacity: 0;
+    /* Absorb the strip's gap too, so nothing snaps when the copy unmounts. */
+    margin-right: -0.125rem;
+  }
+}
+/* Hover-revealed trailing controls inside a tab (favorite star, close). */
+.t-workspace-tab-action {
+  transition:
+    color var(--tabs-dur) var(--tabs-ease),
+    opacity var(--tabs-dur) var(--tabs-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-tab,
+  .t-workspace-tab-action,
+  .t-tab-content {
+    transition: none !important;
+  }
+}
+
+/* Inactive headers receive clicks to select their pane. The active pane keeps
+   native window dragging; tab buttons retain their existing no-drag regions. */
+[data-split-multiple='true'][data-pane-active='false'] .titlebar-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* With the sidebar hidden, the header in the top-left corner sits under macOS's
+   native traffic lights; its toggle lands where the sidebar's own did. Keep the
+   clearance stable at every app zoom. */
+html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
+  padding-left: calc(28px + 54px / var(--zoom-factor, 1));
+}
+
+/* Sidebar sessions share the existing resize and stagger motion tokens. */
+.t-sidebar-session {
+  --stagger-dur: var(--resize-dur);
+  --stagger-distance: 4px;
+  --stagger-stagger: 0ms;
+}
+@starting-style {
+  .t-sidebar-session:not(.t-task-row)[data-open='true'] {
+    grid-template-rows: 0fr;
+  }
+  .t-sidebar-session:not(.t-task-row).is-shown > .t-stagger-line {
+    opacity: 0;
+    transform: translateY(var(--stagger-distance));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-sidebar-session > .t-stagger-line {
+    transform: none !important;
+  }
+}
+
+/* A sidebar row lifts its title for the detail line only when that line has
+   something to show; rows without one just change their background on hover. */
+[data-sidebar-row]:has([data-row-detail]:not(:empty)):is(:hover, :focus-within) [data-row-title] {
+  transform: translateY(-7px);
+}
+
+/* Under a fixed header, scrolled content fades out over 12px (see HeaderEdge). */
+@property --header-edge-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.header-edge {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--header-edge-fade));
+  transition: --header-edge-fade 200ms ease-out;
+}
+.header-edge[data-scrolled] {
+  --header-edge-fade: 12px;
+}
+.header-edge--overlay[data-scrolled] {
+  --header-edge-fade: 22px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .header-edge {
+    transition: none;
+  }
+}
+
+/* Floating chat title bar: on wide panes, messages stay crisp as they rise into
+   the title bar and fade out softly through a thin top-edge blur + scrim. On
+   narrow panes (where the 760px chat column overlaps the left/right title bar
+   controls), scrolling promotes the title bar into a full 44px frosted bar. */
+.chat-titlebar-overlay-host {
+  --chat-titlebar-inset: 44px;
+  container-name: chat-pane;
+  container-type: inline-size;
+}
+.chat-titlebar-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  isolation: isolate;
+}
+.chat-titlebar-overlay::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  z-index: -1;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
+  transition: height 180ms ease-out, opacity 180ms ease-out;
+}
+.chat-titlebar-overlay::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 28px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(var(--color-surface-sheet), 0.9) 0%,
+    rgba(var(--color-surface-sheet), 0.45) 55%,
+    rgba(var(--color-surface-sheet), 0) 100%
+  );
+  transition: height 180ms ease-out, opacity 180ms ease-out;
+}
+@container chat-pane (max-width: 1140px) {
+  .header-edge--overlay[data-scrolled] {
+    --header-edge-fade: 56px;
+  }
+  .chat-titlebar-overlay-host:has(.header-edge--overlay[data-scrolled]) .chat-titlebar-overlay::before {
+    height: 58px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+  }
+  .chat-titlebar-overlay-host:has(.header-edge--overlay[data-scrolled]) .chat-titlebar-overlay::after {
+    height: 58px;
+    background: linear-gradient(
+      to bottom,
+      rgba(var(--color-surface-sheet), 0.96) 0%,
+      rgba(var(--color-surface-sheet), 0.92) 72%,
+      rgba(var(--color-surface-sheet), 0) 100%
+    );
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-titlebar-overlay::before,
+  .chat-titlebar-overlay::after {
+    transition: none;
+  }
+}
+
+/* A row's resting state and its hover actions trade places with a short slide. */
+@keyframes sidebar-swap-in {
+  from {
+    opacity: 0;
+    transform: translateX(4px);
+  }
+}
+.sidebar-swap-in {
+  animation: sidebar-swap-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-swap-in {
+    animation: none;
+  }
+}
+
+/*
+ * The workspace is a sheet on a desk: the sidebar and window chrome sit on the
+ * canvas, and each working area is one raised sheet, separated by its edge and
+ * elevation instead of dividers. A sheet inside a sheet (a dock tab's page
+ * inside the dock) stays flat.
+ */
+.workspace-content-surface {
+  margin: var(--sheet-inset);
+  border-radius: var(--sheet-radius);
+  background-color: rgb(var(--color-surface-sheet));
+  box-shadow: var(--sheet-shadow);
+}
+.workspace-flush .workspace-conversation-surface,
+.workspace-flush .sidebar-rail-toggle {
+  --sheet-inset: 0px;
+  --sheet-radius: 0px;
+  --sheet-shadow: none;
+}
+.workspace-flush [data-dock-open='true'] > .workspace-content-surface--trailing {
+  border-left: 1px solid rgba(var(--color-line-control), 0.6);
+}
+/*
+ * The 44px title-bar row starts one sheet inset below the window edge, so the
+ * traffic lights (trafficLightPositionFor, TITLEBAR_TOP_INSET), a sheet's top
+ * row and the sidebar's header share one centre line, and a 28px control in
+ * either row keeps space above and below it. All are CSS px, so they stay
+ * aligned at every zoom level.
+ */
+.sheet-titlebar-row {
+  height: 44px;
+}
+.desk-titlebar-row {
+  height: calc(44px + var(--sheet-inset));
+  padding-top: var(--sheet-inset);
+}
+/* Two sheets side by side share one desk gap instead of doubling it. */
+.workspace-content-surface--leading {
+  margin-right: calc(var(--sheet-inset) / 2);
+}
+.workspace-content-surface--trailing {
+  margin-left: calc(var(--sheet-inset) / 2);
+}
+/* A sheet squeezed to nothing while the dock is expanded leaves no margin or
+   edge behind, so the expanded dock gets the whole desk. */
+.workspace-content-surface--collapsed {
+  margin: 0;
+  box-shadow: none;
+}
+.workspace-content-surface .workspace-content-surface {
+  margin: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+/* The desk behind the sheets matches the sidebar it continues. */
+.workspace-desk {
+  background-color: rgb(var(--color-surface-canvas));
+}
+html.light .workspace-desk {
+  background-color: rgba(var(--color-surface-canvas), 0.65);
+}
+.workspace-content-surface .agent-page-layout,
+.workspace-content-surface .workspace-page-toolbar {
+  background-color: transparent;
+}

@@ -6,12 +6,6 @@ import { ArrowLeft, Moon, RotateCcw, Sun } from 'lucide-react'
 
 import './fixtures'
 import '../index.css'
-import '../styles/transitions-root.css'
-import '../styles/transitions.css'
-import '../styles/bot-bubble.css'
-import '../styles/bot-composer.css'
-import '../styles/task-turn.css'
-import '../styles/chat-redesign.css'
 
 import { BOT, BOT_TASK, DM, GROUP, TASK, TEAM, TEAM_INFO, USER, installFixtures } from './fixtures'
 import { AgentPanel } from '../components/agent/AgentPanel'

@@ -183,7 +183,7 @@ export function PlanActionBar({
                   {onReject && (
                     <Menu>
                       <MenuTrigger
-                        className="flex h-8 w-8 flex-shrink-0 items-center justify-center border-l border-white/20 bg-action-primary text-inverse transition hover:bg-action-primary/90 data-[popup-open]:bg-action-primary/90"
+                        className="flex h-8 w-8 flex-shrink-0 items-center justify-center border-l border-surface-sheet/20 bg-action-primary text-inverse transition hover:bg-action-primary/90 data-[popup-open]:bg-action-primary/90"
                         aria-label={t('More plan actions')}
                       >
                         <ChevronDown className="h-3.5 w-3.5" strokeWidth={2.4} />

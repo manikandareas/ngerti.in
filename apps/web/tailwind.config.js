@@ -34,6 +34,8 @@ export default {
       },
       textColor: {
         ...textTokens,
+        // Labels over charts need more contrast than the Coral Peach data fill.
+        data: { 1: textTokens.link },
         // Legacy `text-main`, the same color as `text-primary`.
         main: withOpacity('--color-text-base'),
         slack: withOpacity('--color-slack-text'),

@@ -1,0 +1,110 @@
+@layer components {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    /* Floating pill: a full-radius thumb inset from the track by a transparent
+       border (clipped to the padding box) so it reads like macOS. */
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    min-height: 40px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+
+  /* Overlay scrollbar (used by the sidebar nav): thumb hidden by default,
+     revealed on hover or while actively scrolling (JS sets `data-scrolling`).
+     Placed after `.scrollbar-thin` so the equal-specificity thumb rules below
+     win by source order. */
+  .scrollbar-overlay {
+    /* Always reserve the scrollbar gutter so element widths never shift when the
+       scrollbar appears/disappears. On macOS (native overlay scrollbars) this is
+       a no-op, so nothing regresses there. */
+    scrollbar-gutter: stable;
+    /* `.scrollbar-thin` sets a non-auto `scrollbar-color`; when that standard
+       property is present Chromium may render the standard scrollbar and ignore
+       the `::-webkit-scrollbar` thumb, keeping it visible. Hide it here too and
+       restore the color on hover / while scrolling so both rendering paths agree. */
+    scrollbar-color: transparent transparent;
+  }
+  .scrollbar-overlay:hover,
+  .scrollbar-overlay[data-scrolling='true'] {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+  .scrollbar-overlay::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    transition: background-color 0.2s ease;
+  }
+  .scrollbar-overlay:hover::-webkit-scrollbar-thumb,
+  .scrollbar-overlay[data-scrolling='true']::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+  }
+  .scrollbar-overlay:hover::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+
+  /* Scrollable but with no visible scrollbar (used by the tab strip). */
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Default scrollbars everywhere: the sidebar's look — a thin floating pill
+     over a transparent track, hidden until the pointer is over the scroll
+     container. Both rendering paths are styled the same way: Chromium prefers
+     the standard `scrollbar-*` properties once they are set, and the -webkit
+     rules keep the identical look wherever the engine takes that path instead
+     (the same dual-path note as `.scrollbar-overlay` above). `:where()` keeps
+     everything at zero specificity, so the `.scrollbar-thin` /
+     `.scrollbar-overlay` / `.scrollbar-none` utilities still win on the
+     elements that opt into them. Note this styles macOS too — styled
+     scrollbars render as classic (space-taking) there, which is exactly the
+     stable-gutter behavior the sidebar opted into. */
+  :where(*) {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  :where(:hover) {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+  :where(*)::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  :where(*)::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  :where(*)::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    /* Floating pill: full-radius thumb inset from the track by a transparent
+       border (clipped to the padding box), like `.scrollbar-thin`. */
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    min-height: 40px;
+    transition: background-color 0.2s ease;
+  }
+  :where(:hover)::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+  }
+  :where(:hover)::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+  :where(*)::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}

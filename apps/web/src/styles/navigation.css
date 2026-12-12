@@ -1,0 +1,167 @@
+/* Update notification — slides up into the sidebar's bottom-left corner. */
+@keyframes update-notif-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.update-notif-enter {
+  animation: update-notif-in 280ms var(--panel-ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-notif-enter {
+    animation: none;
+  }
+}
+
+/* Page side-by-side — list/detail transitions for agent history. */
+.t-page-slide {
+  position: relative;
+}
+.t-page-slide .t-page[data-page-id='1'] {
+  --t-page-from-x: calc(var(--page-slide-distance) * -1);
+}
+.t-page-slide .t-page[data-page-id='2'] {
+  --t-page-from-x: var(--page-slide-distance);
+}
+/* History (page 3) sits spatially between home (1) and conversation (2): it
+   enters from the right of home, but exits left when a conversation opens on
+   top of it. */
+.t-page-slide .t-page[data-page-id='3'] {
+  --t-page-from-x: var(--page-slide-distance);
+}
+.t-page-slide[data-page='2'] .t-page[data-page-id='3'] {
+  --t-page-from-x: calc(var(--page-slide-distance) * -1);
+}
+.t-page-slide .t-page {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transform: translateX(calc(var(--t-page-from-x, 0px) * var(--page-exit-enabled)));
+  transition:
+    opacity var(--page-fade-dur) var(--page-fade-ease),
+    transform var(--page-slide-dur) var(--page-slide-ease);
+  will-change: opacity, transform;
+}
+.t-page-slide[data-page='1'] .t-page[data-page-id='1'],
+.t-page-slide[data-page='2'] .t-page[data-page-id='2'],
+.t-page-slide[data-page='3'] .t-page[data-page-id='3'] {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transform: translateX(0);
+  transition-delay: var(--page-stagger);
+}
+
+/* Multi-step bind wizard (AWS: 5 steps, Volcengine: 3) — variant of the page
+   slide. Pages stack in one grid cell (instead of absolute + inset) so the
+   dialog keeps the height of the tallest step. Direction is relative to the
+   active step: earlier steps exit left, later steps wait on the right — the
+   per-page --t-page-from-x is set inline from React, replacing the fixed
+   page-1/page-2 rules above. */
+.t-wizard-slide {
+  display: grid;
+}
+.t-wizard-slide .t-page {
+  position: static;
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.t-wizard-slide[data-page='3'] .t-page[data-page-id='3'],
+.t-wizard-slide[data-page='4'] .t-page[data-page-id='4'],
+.t-wizard-slide[data-page='5'] .t-page[data-page-id='5'] {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transform: translateX(0);
+  transition-delay: var(--page-stagger);
+}
+.t-detail-sidebar-frame {
+  overflow: hidden;
+  transition:
+    width 200ms ease-out,
+    min-width 200ms ease-out,
+    border-color 200ms ease-out;
+}
+.t-detail-sidebar-frame[data-open='false'] {
+  border-left-color: transparent;
+}
+.t-detail-sidebar-content {
+  --panel-translate-y: 10px;
+  --panel-open-dur: 220ms;
+  --panel-close-dur: 150ms;
+  --panel-blur: 2px;
+}
+.t-detail-loaded-content {
+  --panel-translate-y: 14px;
+  --panel-open-dur: 280ms;
+  --panel-close-dur: 160ms;
+  --panel-blur: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-page-slide .t-page {
+    transition: none !important;
+  }
+}
+
+/* Sidebar navigation hierarchy slide — directional, key-based.
+   Drilling deeper (--nav-dir: 1) slides the new section list in from the
+   right while the old one exits left; going back (--nav-dir: -1) reverses.
+   Same-level switches (--nav-dir: 0) cross-fade with a soft blur. Both layers
+   use keyframe animations (not transitions) so the entering list — which
+   re-mounts on every navigation — always replays from its start offset. */
+.t-nav-stack {
+  position: relative;
+}
+.t-nav-stack__layer[data-role='out'] {
+  position: absolute;
+  inset: 0 0 auto 0;
+  pointer-events: none;
+}
+.t-nav-stack__layer[data-anim='enter'] {
+  /* No persistent will-change: the entering layer outlives its animation for
+     the whole view, so a standing compositing-layer hint would leak GPU memory.
+     Browsers already promote a running keyframe animation on their own. */
+  animation: t-nav-enter var(--page-slide-dur) var(--page-slide-ease) both;
+}
+.t-nav-stack__layer[data-anim='exit'] {
+  animation: t-nav-exit var(--page-slide-dur) var(--page-slide-ease) both;
+  /* Safe here — the outgoing layer unmounts when the transition ends. */
+  will-change: transform, opacity;
+}
+@keyframes t-nav-enter {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--page-slide-distance) * var(--nav-dir, 0)));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes t-nav-exit {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--page-slide-distance) * var(--nav-dir, 0) * -1));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-nav-stack__layer {
+    animation: none !important;
+  }
+  .t-nav-stack__layer[data-role='out'] {
+    display: none !important;
+  }
+}

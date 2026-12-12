@@ -108,7 +108,7 @@ export function TitlebarDragSuspender() {
 const SECTION_LABEL = 'px-1 text-[11px] font-medium text-tertiary'
 
 const CHECK_BADGE =
-  't-share-pop absolute flex h-4 w-4 items-center justify-center rounded-full border-2 border-main text-white'
+  't-share-pop absolute flex h-4 w-4 items-center justify-center rounded-full border-2 border-main text-inverse'
 
 export function CheckBadge({ className }: { className: string }) {
   return (

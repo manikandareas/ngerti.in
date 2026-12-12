@@ -44,7 +44,7 @@ function stickyCell(content: ReactNode): ReactNode {
  * The row's background, as a custom property rather than a `bg-*` class: a
  * pinned cell paints its own opaque backdrop (it cannot show the row's
  * through), so it has to repaint the identical tint on top — see
- * `.table-row-tint` / `.table-sticky-end` in index.css.
+ * `.table-row-tint` / `.table-sticky-end` in styles/table.css.
  *
  * Hover lives in CSS. Setting these inline is what keeps the old
  * checked > selected > hover precedence: an inline custom property outranks the

@@ -16,12 +16,6 @@ import { createRoot } from 'react-dom/client'
 
 import '../workspace-client'
 import '../index.css'
-import '../styles/transitions-root.css'
-import '../styles/transitions.css'
-import '../styles/bot-bubble.css'
-import '../styles/bot-composer.css'
-import '../styles/task-turn.css'
-import '../styles/chat-redesign.css'
 import './composer-redesign.css'
 
 import { AgentAvatar } from '../components/agent/AgentAvatar'

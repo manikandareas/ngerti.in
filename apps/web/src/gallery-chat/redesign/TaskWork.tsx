@@ -10,8 +10,6 @@ import { Button } from '../../components/ui/button'
 import { PixelAvatar } from './PixelAvatar'
 import { PixelIcon } from './PixelIcon'
 import { PX_BRANCH, PX_SHIELD } from './taskGlyphs'
-import './bot-bubble.css'
-import './task-turn.css'
 
 import type { ReasoningPart, ToolPart } from '../../components/agent/panel/parts'
 import type { AgentProvider } from '../../types/runtime'

@@ -12,7 +12,6 @@ import {
 } from '../../components/agent/panel/voiceDictation'
 import { Kbd } from '../../components/ui/kbd'
 import { isMac } from '../../lib/platform'
-import './bot-composer.css'
 
 import type { VoicePhase } from '../../components/agent/panel/useVoiceDictation'
 

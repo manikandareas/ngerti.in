@@ -1,0 +1,190 @@
+@layer components {
+  @keyframes codex-shimmer {
+    0% {
+      background-position: 160% 0;
+    }
+    100% {
+      background-position: -160% 0;
+    }
+  }
+
+  .codex-shimmer-text {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+    color: transparent;
+    background-image: linear-gradient(
+      90deg,
+      rgb(var(--color-text-tertiary)) 0%,
+      rgb(var(--color-text-tertiary)) 35%,
+      rgb(var(--color-text-primary)) 50%,
+      rgb(var(--color-text-tertiary)) 65%,
+      rgb(var(--color-text-tertiary)) 100%
+    );
+    background-size: 220% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    animation: codex-shimmer 1.45s linear infinite;
+  }
+
+  .t-text-swap {
+    display: inline-block;
+    transform: translateY(0);
+    filter: blur(0);
+    opacity: 1;
+    transition:
+      transform var(--text-swap-dur) var(--text-swap-ease),
+      filter var(--text-swap-dur) var(--text-swap-ease),
+      opacity var(--text-swap-dur) var(--text-swap-ease);
+    will-change: transform, filter, opacity;
+  }
+  .t-text-swap.is-exit {
+    transform: translateY(calc(var(--text-swap-translate-y) * -1));
+    filter: blur(var(--text-swap-blur));
+    opacity: 0;
+  }
+  .t-text-swap.is-enter-start {
+    transform: translateY(var(--text-swap-translate-y));
+    filter: blur(var(--text-swap-blur));
+    opacity: 0;
+    transition: none;
+  }
+
+  @keyframes sd-atlas-stream-in {
+    from {
+      opacity: 0.08;
+      filter: blur(2px);
+      transform: translateY(2px);
+    }
+    to {
+      opacity: 1;
+      filter: blur(0);
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes atlas-stream-caret {
+    0%,
+    45% {
+      opacity: 0.85;
+    }
+    46%,
+    100% {
+      opacity: 0.25;
+    }
+  }
+
+  .agent-streaming-response::after {
+    content: '';
+    display: inline-block;
+    width: 0.42em;
+    height: 1.05em;
+    margin-left: 0.12em;
+    border-radius: 999px;
+    background: rgb(var(--color-text-secondary));
+    vertical-align: -0.16em;
+    animation: atlas-stream-caret 1s steps(2, end) infinite;
+  }
+
+  /* Streamdown's fenced code block (card > header, copy action, highlighted body),
+     restyled to match the message surface. */
+  .message-response [data-streamdown='code-block'] {
+    @apply my-2 gap-0 rounded-md border-0 bg-surface-sunken/50 p-0 ring-1 ring-line-control/50;
+  }
+
+  .message-response [data-streamdown='code-block-header'] {
+    @apply h-7 border-b border-line-control/40 px-2.5 font-mono text-[11px] uppercase tracking-wider text-tertiary;
+  }
+
+  .message-response [data-streamdown='code-block-header'] > span {
+    @apply ml-0 uppercase;
+  }
+
+  .message-response [data-streamdown='code-block-actions'] {
+    @apply mr-1.5 border-0 bg-transparent p-0 text-tertiary backdrop-blur-none;
+  }
+
+  .message-response [data-streamdown='code-block-actions'] svg {
+    @apply h-3.5 w-3.5;
+  }
+
+  .message-response
+    [data-streamdown='code-block']
+    > div:has(> [data-streamdown='code-block-actions']) {
+    @apply -mt-7 h-7;
+  }
+
+  .message-response [data-streamdown='code-block-body'] {
+    @apply rounded-none border-0 bg-transparent px-3 py-2.5 font-mono text-[13.5px] leading-[1.55];
+  }
+
+  .message-response [data-streamdown='code-block-body'] pre {
+    @apply m-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere];
+  }
+
+  /* Without line numbers Streamdown leaves each line an inline span. */
+  .message-response [data-streamdown='code-block-body'] code > span {
+    @apply block;
+  }
+
+  /* Streamdown switches tokens to the dark theme with `dark:`, but the app themes
+     with `html.light`, so apply the dark colors here. */
+  html:not(.light) .message-response [data-streamdown='code-block-body'] code > span > span {
+    color: var(--shiki-dark, var(--sdm-c, inherit));
+  }
+
+  .agent-streaming-response:has(pre:last-child)::after,
+  .agent-streaming-response:has(table:last-child)::after {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .codex-shimmer-text {
+      color: rgb(var(--color-text-secondary));
+      background-image: none;
+      animation: none;
+    }
+
+    .t-text-swap {
+      transition: none !important;
+    }
+
+    .agent-streaming-response::after {
+      animation: none;
+    }
+  }
+}
+
+/* Journal timeline code blocks: shiki emits inline token colors;
+   strip its own chrome so the block inherits the journal card. */
+.journal-shiki pre {
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.journal-shiki code {
+  white-space: inherit;
+  word-break: inherit;
+}
+
+/* Mongo document results use Shiki token colours while the surrounding card
+   owns spacing, borders, and background. Keep JSON lines intact horizontally. */
+.mongo-json-shiki pre {
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  font-size: 10.5px;
+  line-height: 17px;
+}
+.mongo-json-shiki code {
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+  white-space: pre;
+}

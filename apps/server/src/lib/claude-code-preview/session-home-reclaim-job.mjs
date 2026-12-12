@@ -100,23 +100,20 @@ const darwinInUse = async (dir, byHome) => {
 const inUse = async (dir, byHome) => {
   if (process.platform === 'darwin') return darwinInUse(dir, byHome)
   for (const [pid, inTree] of await userProcesses()) {
-    // No working directory: the process has exited, possibly an unreaped
-    // zombie whose environ is unreadable. An unreadable process in the
-    // runtime's tree counts as a user, since keeping a home is always safe;
-    // one outside it (a host's systemd --user) is not a session.
-    const cwd = await fs
-      .readlink('/proc/' + pid + '/cwd')
-      .catch((err) => (err.code === 'ENOENT' || err.code === 'ESRCH' ? null : ''))
-    if (cwd === null) continue
-    const env = await fs.readFile('/proc/' + pid + '/environ', 'utf8').catch(() => null)
-    if (env === null || cwd === '') {
+    try {
+      const cwd = await fs.readlink('/proc/' + pid + '/cwd')
+      if (cwd === dir || cwd.startsWith(dir + '/')) return true
+      const env = await fs.readFile('/proc/' + pid + '/environ', 'utf8')
+      if (env.split('\0').includes('HOME=' + byHome)) return true
+    } catch (err) {
+      // A process can exit before either /proc read, including between cwd and environ.
+      if (err.code === 'ENOENT' || err.code === 'ESRCH') continue
+      // An unreadable live process in the runtime tree may still use the home.
       if (!inTree) continue
       const comm = await fs.readFile('/proc/' + pid + '/comm', 'utf8').catch(() => '?')
       unreadable = pid + ' ' + comm.trim()
       return true
     }
-    if (env.split('\0').includes('HOME=' + byHome) || cwd === dir || cwd.startsWith(dir + '/'))
-      return true
   }
   return false
 }

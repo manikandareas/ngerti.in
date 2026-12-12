@@ -10,6 +10,7 @@ import { getTeamMembership } from '@/lib/identity'
 import { logError } from '@/lib/observability'
 
 import { BOT_GOAL_CAP } from './proactive'
+import { recordProactiveSignal } from './proactive-signals'
 import { isProactiveTurn } from './proactive-turn'
 import { contributedEvidence, settleGoalContributions } from './workspace-goal-contributions'
 import { checkpointEvidenceIds, currentGoalEvidence, retainGoalEvidence } from './workspace-goal-checkpoints'
@@ -543,7 +544,8 @@ export async function settleWorkspaceGoals(scope: GoalScope, streamId: string, c
         : report.disposition === 'completed' && !evidence
           ? verdict?.remaining.join(' ') || 'The published evidence could not be verified.'
           : report.progress
-    await workspaceGoals().updateOne(
+    const blocked = !evidence && !wake && !waiting
+    const settled = await workspaceGoals().updateOne(
       {
         _id: goal._id,
         revision: goal.revision,
@@ -571,6 +573,19 @@ export async function settleWorkspaceGoals(scope: GoalScope, streamId: string, c
         $inc: { revision: 1 },
       },
     )
+
+    if (settled.modifiedCount && blocked && goal.workState !== 'blocked')
+      void recordProactiveSignal({
+        teamId: goal.teamId,
+        ownerId: goal.ownerId,
+        sessionId: goalExecutionScope(goal).sessionId,
+        kind: 'goal_blocked',
+        severity: 'info',
+        topicKey: `goal:${goal._id}`,
+        summary: `Goal "${goal.title}" is blocked: ${progress}`,
+        ref: { type: 'goal', id: goal._id },
+        dedupeKey: `goal_blocked:${goal._id}:${String(goal.revision + 1)}`,
+      })
   }
 }
 

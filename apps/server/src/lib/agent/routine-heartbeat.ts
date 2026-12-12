@@ -5,6 +5,7 @@ import { getTeamMembership } from '@/lib/identity'
 import { fileTransferGroups } from '@/models'
 
 import { getConversationBySessionId } from './db'
+import { consumeSignals } from './proactive-signals'
 import { activeRunForSession, agentRuns } from './run-admission'
 import {
   decideReport,
@@ -266,6 +267,8 @@ export async function settleRoutine(
     const trigger = await triggers.findOne(binding)
     if (!trigger?.heartbeatRun) return
     if (trigger.triggerType !== 'loop' || !trigger.loopSchedule) {
+      if (outcome !== 'failed' && trigger.heartbeatRun.signalIds?.length)
+        await consumeSignals(trigger.heartbeatRun.signalIds, streamId)
       await triggers.updateOne(binding, {
         $set: {
           heartbeatOutcome: outcome,

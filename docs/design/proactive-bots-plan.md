@@ -1,6 +1,6 @@
 # Proactive Bots — Implementation Plan
 
-Status: proposed (2026-12-11, revised: priorities replace the flat daily cap; Phases 2–4 detailed)
+Status: Phase 1–2 implemented (2026-12-12); Phases 3–4 proposed
 
 ## 1. Goal
 
@@ -227,7 +227,7 @@ Indexes: unique `dedupeKey`; `{ botSessionId: 1, consumedAt: 1, createdAt: 1 }`;
 |---|---|---|---|
 | `routine_failed` | `trigger-failed-runs.ts` (failed fire) and `pauseTrigger` in `trigger-executor-authorization.ts` (paused) | `alert` on pause, `info` on a single failure | A user Routine/Trigger run failed or was paused. **Not** emitted for proactive Triggers themselves (no self-wake loop). |
 | `goal_blocked` | `workspace-goals.ts` where a report sets `workState: 'blocked'` | `info` | A Goal of this Bot became blocked. |
-| `assignment_reported` | `bot-assignments.ts` → `reportAssignment` | `info` | A worker Bot reported on work this Bot assigned (to the assigning Bot). |
+| ~~`assignment_reported`~~ | — | — | Dropped: `reportAssignment` already delivers the report to the coordinator Bot as a turn, so a signal would wake it twice. |
 | `card_changed_by_person` | `workspace-board.ts` → `moveBoardCard`, `addBoardComment`, `updateBoardCard` | `info` | A **person** (not a Bot) moved, commented on or edited a card assigned to this Bot. Bot-made changes are ignored, so Bots cannot ping each other in a loop. |
 | `reply_failed` | `reply-failed.ts` → `noteReplyFailed` | `info` | The Bot failed to answer in a Group Chat. |
 
@@ -262,11 +262,13 @@ Scheduler change in `admitHeartbeat` (extends §6.5 step 1): outside active hour
 ### 7.7 Files
 
 - New: `lib/agent/proactive-signals.ts` (store, `recordProactiveSignal`, `resolveSignalBot`, `wakeProactiveCheck`, `pendingSignals`, `consumeSignals`).
-- Changed: `trigger-failed-runs.ts`, `trigger-executor-authorization.ts`, `workspace-goals.ts`, `bot-assignments.ts`, `workspace-board.ts`, `reply-failed.ts` (one `void recordProactiveSignal(...)` call each); `routine-heartbeat-scheduler.ts` (wake rule, `signalIds`); `routine-heartbeat.ts` (consume on settle); `proactive.ts` (context, instructions); `trigger-db-types.ts` (`proactive.wake`, `proactive.lastSignalWakeAt`, `heartbeatRun.signalIds`).
+- Changed: `trigger-failed-runs.ts`, `trigger-executor-authorization.ts`, `workspace-goals.ts`, `workspace-board.ts`, `reply-failed.ts` (one `void recordProactiveSignal(...)` call each); `routine-heartbeat-scheduler.ts` (wake rule, `signalIds`); `routine-heartbeat.ts` (consume on settle); `proactive.ts` (context, instructions); `trigger-db-types.ts` (`proactive.wake`, `proactive.lastSignalWakeAt`, `heartbeatRun.signalIds`).
 
 ### 7.8 Verification
 
-Automated: `proactive-signals.mongo.test.ts` — dedupe, Bot resolution order, no signal when proactivity is off, no signal for a proactive Trigger's own failure, wake debounce and rate limits, `alert` wakes outside active hours and `info` does not, consume on quiet/reported, kept on failed.
+Automated: `proactive-signals.mongo.test.ts` — dedupe, Bot resolution order, no signal when proactivity is off, wake debounce and rate limits, a running check is not touched, consume, private chat lookup.
+
+Delivery (found during verification): a Bot's DM is a channel, so a proactive turn's final text is not shown there. The proactive check and Bot-started Goal turns are told to `channel_post` into the Bot's private chat (`privateBotChatId`) once `proactive_report` accepts; `channel_post` itself refuses until then.
 
 Real flow:
 

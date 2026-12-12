@@ -36,6 +36,20 @@ If an alert was not urgent for you, press **Not urgent** next to it under **Rece
 
 Change the active hours in the Routine's details. **Check now** always runs, whatever the time. The hourly check sleeps outside active hours, but Goals, your own Routines and webhook triggers keep running around the clock.
 
+### What wakes a Bot
+
+Besides the hourly check, some things that happen in Ngertiin wake the Bot within about a minute. The Bot still decides whether to tell you; most of the time it stays quiet.
+
+| What happened | Wakes the Bot outside active hours |
+| --- | --- |
+| One of its Routines or Triggers was **paused** after failing | Yes |
+| One of its Routines or Triggers failed once | No |
+| One of its Goals became **Blocked** | No |
+| A person moved, edited or commented on a Board card assigned to it | No |
+| It could not reply in a Group Chat | No |
+
+A Task's events go to the Bot above it; events with no Bot go to your [Chief of Staff](/using/bots#chief-of-staff). Changes Bots make to each other's cards wake no one. A burst of events becomes one check, and a Bot is woken at most every few minutes. With **Proactive check-ins** off, nothing wakes the Bot.
+
 ## Recipes
 
 <AccordionGroup>

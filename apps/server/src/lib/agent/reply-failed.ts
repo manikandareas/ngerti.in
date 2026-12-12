@@ -9,6 +9,7 @@ import { AppError } from '@/lib/errors'
 
 import { getConversationBySessionId, noReplyFailedYet } from './db'
 import { pushTimelineEvent } from './db/participants'
+import { recordProactiveSignal } from './proactive-signals'
 import { agentConversations } from './db/shared'
 
 import type { AgentConversation } from './db'
@@ -85,7 +86,7 @@ export async function noteReplyFailed(channelId: string, agentId: string, error:
   const atMessage = (await getConversationBySessionId(channelId).catch(() => null))?.messageCount
   const verifyUrl = cause === 'usage_limit' ? verifyUrlFor(error) : null
 
-  await agentConversations()
+  const noted = await agentConversations()
     .updateOne(
       { sessionId: channelId, ...noReplyFailedYet(agentId, atMessage) },
       {
@@ -106,4 +107,17 @@ export async function noteReplyFailed(channelId: string, agentId: string, error:
     )
     // The failure itself is already logged; a lost notice must not fail the post.
     .catch(() => undefined)
+
+  if (noted?.modifiedCount && agent?.teamId)
+    void recordProactiveSignal({
+      teamId: agent.teamId,
+      ownerId: agent.userId,
+      sessionId: agentId,
+      kind: 'reply_failed',
+      severity: 'info',
+      topicKey: `reply_failed:${channelId}`,
+      summary: `Could not reply in a Group Chat: ${reason ?? cause}`,
+      ref: { type: 'channel', id: channelId },
+      dedupeKey: `reply_failed:${channelId}:${agentId}:${String(atMessage ?? Date.now())}`,
+    })
 }

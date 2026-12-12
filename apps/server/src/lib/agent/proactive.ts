@@ -31,6 +31,16 @@ export type ProactiveState = {
   digest?: { text: string; at: Date }[]
   /** Topics the user marked "not urgent": later urgent reports on them count as normal. */
   notUrgent?: { key: string; at: Date }[]
+  /** A signal pulled the next check forward; `alert` lets it run outside active hours. */
+  wake?: { severity: 'alert' | 'info'; at: Date }
+  /** Last time a signal woke this check, for the per-severity wake rate limit. */
+  lastSignalWakeAt?: Date
+}
+
+/** Signals and open questions the server adds to a proactive check, as data. */
+export type ProactiveExtras = {
+  wakeReason?: 'schedule' | 'signals'
+  signals?: unknown[]
 }
 
 export type ProactiveReport = {
@@ -64,6 +74,7 @@ export function proactiveDedupeKey(sessionId: string) {
 
 export function isActiveHours(value: unknown): value is ProactiveState['activeHours'] {
   const hours = value as ProactiveState['activeHours'] | undefined
+
   return (
     !!hours &&
     Number.isInteger(hours.from) &&
@@ -90,6 +101,7 @@ export function localClock(now: Date, timeZone = 'UTC'): LocalClock {
       .formatToParts(now)
       .map((part) => [part.type, part.value]),
   )
+
   return {
     day: `${parts.year}-${parts.month}-${parts.day}`,
     hour: Number(parts.hour),
@@ -104,7 +116,10 @@ export function withinActiveHours(clock: LocalClock, hours: ProactiveState['acti
     : clock.hour >= hours.from || clock.hour < hours.until
 }
 
-/** The first interval step after `after` that falls inside active hours (bounded to two days). */
+/**
+ * The first interval step after `after` that falls inside active hours (bounded to two days).
+ * A step in the opening hour moves back to its start, so the morning check runs at e.g. 08:00.
+ */
 export function nextActiveSlot(
   after: Date,
   intervalSeconds: number,
@@ -113,8 +128,17 @@ export function nextActiveSlot(
 ) {
   const step = intervalSeconds * 1000
   let at = after.getTime() + step
-  for (let i = 0; i < Math.ceil((48 * 3600) / intervalSeconds); i++, at += step)
-    if (withinActiveHours(localClock(new Date(at), timeZone), hours)) return new Date(at)
+
+  for (let i = 0; i < Math.ceil((48 * 3600) / intervalSeconds); i++, at += step) {
+    const clock = localClock(new Date(at), timeZone)
+
+    if (!withinActiveHours(clock, hours)) continue
+    const opening =
+      clock.hour === hours.from ? new Date(at).setUTCSeconds(0, 0) - clock.minute * 60_000 : at
+
+    return new Date(Math.max(opening, after.getTime() + 1000))
+  }
+
   return new Date(after.getTime() + step)
 }
 
@@ -140,6 +164,7 @@ export function decideReport(
   manual = false,
 ): ProactiveDecision {
   const report = effective(state, requested)
+
   // A person pressed "run now": they asked, so nothing is held back.
   if (manual) return { action: 'deliver', reason: 'manual_run' }
   const day = currentDay(state, clock)
@@ -160,6 +185,7 @@ export function decideReport(
       return { action: 'reject', reason: 'urgent_repeat_too_soon' }
     if ((day.urgent ?? 0) >= URGENT_DAILY_CAP)
       return { action: 'queue', reason: 'urgent_daily_cap' }
+
     return { action: 'deliver', reason: 'urgent' }
   }
   if (!inHours) return { action: 'queue', reason: 'outside_active_hours' }
@@ -170,6 +196,7 @@ export function decideReport(
   if (since < NORMAL_TOPIC_MS && !report.change)
     return { action: 'queue', reason: 'topic_recently_delivered' }
   if (day.normal >= NORMAL_DAILY_BUDGET) return { action: 'queue', reason: 'daily_budget_used' }
+
   return { action: 'deliver', reason: 'normal' }
 }
 
@@ -183,10 +210,12 @@ export function nextProactiveState(
   const report = effective(state, requested)
   const day = { ...currentDay(state, clock) }
   const next: ProactiveState = { ...state, day }
+
   if (decision.action === 'queue')
     next.digest = [...(state.digest ?? []), { text: report.summary, at: now }].slice(-DIGEST_QUEUE)
   if (decision.action !== 'deliver') return next
   const priority: 'urgent' | 'normal' = report.priority === 'urgent' ? 'urgent' : 'normal'
+
   next.topics = [
     ...(state.topics ?? []),
     {
@@ -200,6 +229,7 @@ export function nextProactiveState(
   if (report.topic_key.startsWith(DIGEST_TOPIC_PREFIX)) next.digest = []
   if (priority === 'urgent') day.urgent = (day.urgent ?? 0) + 1
   else day.normal += 1
+
   return next
 }
 
@@ -208,10 +238,17 @@ export function proactiveTurnContext(
   clock: LocalClock,
   timeZone: string,
   firstCheckToday: boolean,
+  extras: ProactiveExtras = {},
 ) {
   const day = currentDay(state, clock)
+
   return [
     'This check is proactive: silence is the default. A visible message requires an accepted proactive_report.',
+    ...(extras.signals?.length
+      ? [
+          "Signals are facts the server observed. Decide whether they matter to the user; most do not. Use a signal's topicKey as topic_key unless you merge several signals into one topic.",
+        ]
+      : []),
     ...(firstCheckToday && state.digest?.length
       ? [
           `This is the first check today. Send the queued digest items as one message: call proactive_report with priority normal and topic_key "digest:${clock.day}".`,
@@ -224,8 +261,12 @@ export function proactiveTurnContext(
       firstCheckToday,
       normalLeftToday: Math.max(0, NORMAL_DAILY_BUDGET - day.normal),
       digestQueue: (state.digest ?? []).map((item) => item.text),
-      recentTopics: (state.topics ?? []).slice(-10).map(({ key, priority, at }) => ({ key, priority, at })),
+      recentTopics: (state.topics ?? [])
+        .slice(-10)
+        .map(({ key, priority, at }) => ({ key, priority, at })),
       notUrgentFeedback: (state.notUrgent ?? []).map((item) => item.key),
+      ...(extras.wakeReason ? { wakeReason: extras.wakeReason } : {}),
+      ...(extras.signals?.length ? { signals: extras.signals } : {}),
     }),
   ].join('\n')
 }

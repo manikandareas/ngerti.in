@@ -1,7 +1,9 @@
 import { clsx } from 'clsx'
+import { useReducedMotion } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
+import { useHoverMarquee } from '../../hooks/useHoverMarquee'
 import { t } from '../../i18n'
 import { formatElapsed } from '../agent/panel/voiceDictation'
 import { Tooltip } from '../ui/tooltip'
@@ -51,7 +53,7 @@ function workText(work: BotWork): string {
 
 function pillClass(asking: boolean, pressable: boolean): string {
   return clsx(
-    'titlebar-no-drag hidden h-[26px] max-w-[min(420px,100%)] items-center gap-1.5 rounded-full px-2.5 text-[12.5px] leading-[18px] font-normal outline-none focus-visible:ring-2 focus-visible:ring-line-focus @[120px]:inline-flex',
+    'titlebar-no-drag group hidden h-[26px] min-w-0 max-w-[min(220px,100%)] items-center gap-1.5 rounded-full px-2.5 text-[12.5px] leading-[18px] font-normal outline-none focus-visible:ring-2 focus-visible:ring-line-focus @[120px]:inline-flex',
     asking ? 'bg-warning/[0.08] text-warning' : 'bg-state-hover text-tertiary',
     pressable && (asking ? 'hover:bg-warning/[0.12]' : 'hover:bg-state-selected'),
   )
@@ -82,15 +84,16 @@ export function BotStatusPill({
 }) {
   const { work, since } = useBotWork(teamId, botId, channelId)
   const now = useTicking(work !== null && since !== undefined)
-  const words = useRef<HTMLSpanElement>(null)
+  const reduceMotion = useReducedMotion()
   const [cut, setCut] = useState(false)
   const text = work ? workText(work) : ''
+  const { containerRef, start, stop } = useHoverMarquee<HTMLSpanElement>(text)
 
-  // Only cut-off words get the tooltip, so it is measured as the words or the room change.
+  // With reduced motion, reveal clipped text in a tooltip instead.
   useEffect(() => {
-    const el = words.current
+    const el = containerRef.current
 
-    if (!el) return
+    if (!reduceMotion || !el) return
     const measure = () => setCut(el.scrollWidth > el.clientWidth)
     const observer = new ResizeObserver(measure)
 
@@ -98,7 +101,7 @@ export function BotStatusPill({
     observer.observe(el)
 
     return () => observer.disconnect()
-  }, [text])
+  }, [containerRef, reduceMotion, text])
 
   if (!work || !botId) return null
   const asking = work.kind === 'asking'
@@ -117,11 +120,15 @@ export function BotStatusPill({
         side="bottom"
         align="start"
         delay={500}
-        disabled={!cut}
+        disabled={!reduceMotion || !cut}
         trigger={
           <Pill
             type={openWork ? 'button' : undefined}
             onClick={openWork}
+            onPointerEnter={start}
+            onPointerLeave={stop}
+            onFocus={start}
+            onBlur={stop}
             role={openWork ? undefined : 'status'}
             className={pillClass(asking, openWork !== undefined)}
           />
@@ -132,7 +139,7 @@ export function BotStatusPill({
         ) : (
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />
         )}
-        <span ref={words} className={clsx('min-w-0 truncate', asking && 'font-medium')}>
+        <span ref={containerRef} className={clsx('t-marquee min-w-0', asking && 'font-medium')}>
           {text}
         </span>
         {/* No run says when it started: no time rather than a wrong one. */}

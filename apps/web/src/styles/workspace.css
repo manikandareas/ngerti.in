@@ -302,6 +302,7 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
   z-index: 20;
   isolation: isolate;
 }
+.decision-edge::before,
 .chat-titlebar-overlay::before {
   content: '';
   position: absolute;
@@ -317,6 +318,7 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
   transition: height 180ms ease-out, opacity 180ms ease-out;
 }
+.decision-edge::after,
 .chat-titlebar-overlay::after {
   content: '';
   position: absolute;

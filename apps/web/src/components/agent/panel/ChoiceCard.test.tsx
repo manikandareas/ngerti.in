@@ -86,13 +86,12 @@ test('the card leads with its question, answers with its buttons, and is snoozed
     await render(ctx)
     // Who asked, then the question as the heading: no category label over it.
     assert.equal(container.querySelector('h3')?.textContent, 'Merge the release branch?')
-    assert.equal(container.querySelector('h3')?.getAttribute('data-ask-kind'), 'select')
-    // The question is one line, cut with an ellipsis, never wrapped across several.
-    assert.match(container.querySelector('h3')?.className ?? '', /\btruncate\b/)
-    assert.doesNotMatch(container.querySelector('h3')?.className ?? '', /whitespace-pre-wrap/)
+    // The folder shows a pixel icon and lets the full question wrap.
+    assert.ok(container.querySelector('.decision-folder h3 svg[shape-rendering="crispEdges"]'))
+    assert.doesNotMatch(container.querySelector('h3')?.className ?? '', /\btruncate\b/)
     assert.match(container.textContent ?? '', /^Release notes · 5:52 PMMerge the release branch\?/)
     assert.doesNotMatch(container.textContent ?? '', /Approval needed|Agent:/)
-    // One row of the same pill: the options, "Other…", Snooze and Dismiss, none filled.
+    // The card offers: the options, "Other…", Snooze and Dismiss, none filled.
     assert.deepEqual(
       buttons().map((item) => [item.textContent, item.className.includes('bg-action-primary')]),
       [
@@ -103,7 +102,7 @@ test('the card leads with its question, answers with its buttons, and is snoozed
         ['Dismiss', false],
       ],
     )
-    // Answers use the terminal cursor; auxiliary actions remain ordinary buttons.
+    // Answers have their own rows; auxiliary actions remain ordinary buttons.
     assert.ok(button('Wait')?.className.includes('chat-ask-option'))
     assert.ok(button('Snooze')?.className.includes('chat-ask-action'))
     // Snooze and Dismiss each lead with an icon, which tells them from the answers.
@@ -122,7 +121,7 @@ test('the card leads with its question, answers with its buttons, and is snoozed
     assert.equal(
       container.querySelectorAll('.chat-ask-option').length,
       2,
-      'both answer options use the prompt style',
+      'both answer options use the same style',
     )
 
     await click('Wait')

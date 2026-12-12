@@ -177,7 +177,7 @@ export function ConnectCard({
     <div
       data-tool-call-id={toolCallId}
       data-decision-question={reason || undefined}
-      className="chat-ask flex min-w-0 max-w-[34rem] flex-col font-mono"
+      className="chat-ask decision-folder"
     >
       <ConnectHeader providers={providers} reason={reason} />
       <ul>

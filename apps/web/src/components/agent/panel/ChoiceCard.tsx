@@ -1,5 +1,4 @@
-import clsx from 'clsx'
-import { ChevronDown, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useContext, useLayoutEffect, useRef, useState } from 'react'
 
 import { t } from '../../../i18n'
@@ -20,15 +19,6 @@ import type { DecisionQuestion } from './decisionFormModel'
 import type { DecisionCardRef } from './replyTarget'
 import type { DecisionAnswer } from '../../../api/agent-chat-types'
 
-/**
- * A user decision other than a Connect card: the question as its heading, under
- * who asked it when that is another conversation, with each option an answer,
- * "Other…" to type one in the card instead, then "Snooze" to set it aside until a time
- * and "Dismiss" to withdraw it unanswered, all one row of the same pill
- * (`DecisionOptions`). A multi-select or several questions pick their options and
- * send them at once. The answer
- * wakes the agent that asked; no message is sent. Once answered, the options go.
- */
 export function ChoiceCard({
   toolCallId,
   category,
@@ -103,21 +93,10 @@ export function ChoiceCard({
       data-tool-call-id={toolCallId}
       data-decision-question={question}
       data-decision-options={JSON.stringify(options)}
-      className="chat-ask flex min-w-0 max-w-[34rem] flex-col py-1 font-mono"
+      className="chat-ask decision-folder"
     >
       {ctx?.source && <div className="pb-1.5">{ctx.source}</div>}
-      <DecisionTitle
-        kind={
-          form.length > 1 || form.some((q) => q.multiSelect)
-            ? t('multiselect')
-            : form.some((q) => q.options.length)
-              ? t('select')
-              : t('input')
-        }
-        className="chat-ask-title text-[12.5px] font-semibold leading-6 text-main"
-      >
-        {question}
-      </DecisionTitle>
+      <DecisionTitle>{question}</DecisionTitle>
       <DecisionBody
         text={ownBody(body, questions)}
         full={ctx?.fullBody}
@@ -126,6 +105,7 @@ export function ChoiceCard({
       <AnswerStatus recorded={recorded} failed={failed} dismissed={dismissed === 'yes'} />
       {!chosen && (
         <DecisionOptions
+          inlineReply
           questions={form}
           disabled={!interactive}
           typeable={typeable}
@@ -202,11 +182,8 @@ function AnswerStatus({
   ) : null
 }
 
-/**
- * The question's markdown body: four lines at first, the last fading out, and a
- * full-width "Show more" under them. The collapsed lines open it too.
- */
-function DecisionBody({
+/** Keep actions in view while long descriptions scroll. Inbox uses the page scroll. */
+export function DecisionBody({
   text,
   full = false,
   onLinkClick,
@@ -216,30 +193,42 @@ function DecisionBody({
   onLinkClick?: (href: string, beside: boolean) => boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [overflows, setOverflows] = useState(false)
-  const [expanded, setExpanded] = useState(full)
-  const clipped = overflows && !expanded
 
   useLayoutEffect(() => {
-    const el = ref.current
+    const viewport = ref.current
+    const content = viewport?.firstElementChild
 
-    if (el && !expanded) setOverflows(el.scrollHeight > el.clientHeight + 1)
-  }, [text, expanded])
+    if (!viewport || !content || full) return
+    const update = () => {
+      const { scrollTop, scrollHeight, clientHeight } = viewport
+      const remaining = scrollHeight - clientHeight - scrollTop
+
+      viewport.toggleAttribute('data-above', scrollTop > 1)
+      viewport.toggleAttribute('data-below', remaining > 1)
+      viewport.tabIndex = scrollHeight > clientHeight + 1 ? 0 : -1
+    }
+    const observer = new window.ResizeObserver(update)
+
+    observer.observe(viewport)
+    observer.observe(content)
+    viewport.addEventListener('scroll', update)
+    update()
+
+    return () => {
+      viewport.removeEventListener('scroll', update)
+      observer.disconnect()
+    }
+  }, [text, full])
 
   if (!text) return null
 
   return (
-    <div className="flex flex-col gap-2 pt-1.5">
-      {/* Keyboard users open it with the row below. */}
+    <div className="relative mt-1.5">
       <div
         ref={ref}
-        onClick={clipped ? () => setExpanded(true) : undefined}
-        className={clsx(
-          'overflow-hidden',
-          !expanded && 'max-h-[88px]',
-          clipped &&
-            'cursor-pointer [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent)]',
-        )}
+        className={full ? undefined : 'max-h-[154px] overflow-y-auto scrollbar-thin'}
+        aria-label={full ? undefined : t('Question details')}
+        role={full ? undefined : 'group'}
       >
         <MessageResponse
           className="selectable text-[13.5px] leading-[22px] text-secondary"
@@ -249,16 +238,11 @@ function DecisionBody({
           {text}
         </MessageResponse>
       </div>
-      {!full && (overflows || expanded) && (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((open) => !open)}
-          className="flex h-[30px] items-center justify-center gap-1 rounded-lg bg-state-hover text-[12.5px] font-medium text-main"
-        >
-          {expanded ? t('Show less') : t('Show more')}
-          <ChevronDown aria-hidden className={clsx('size-3.5', expanded && 'rotate-180')} />
-        </button>
+      {!full && (
+        <>
+          <span aria-hidden className="decision-edge decision-edge-top" />
+          <span aria-hidden className="decision-edge decision-edge-bottom" />
+        </>
       )}
     </div>
   )

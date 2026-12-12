@@ -1,4 +1,4 @@
-
+import { DecisionTitle } from '../../components/agent/panel/DecisionTitle'
 import { useAgentSessions } from '../../components/sidebar/agentSessions'
 import { toast } from '../../components/ui/toast'
 import { useWorkspaceTab } from '../../hooks/useWorkspaceTab'
@@ -22,7 +22,6 @@ import type { HomeProps, OpenPage } from './parts'
 import type { InboxQuestion } from '../inbox/inboxItems'
 import type { InboxReply } from '../inbox/useInbox'
 
-
 /**
  * The landing page: the Inbox's next question, the Board's tickets that run or
  * wait on the viewer, and their Goals and Routines, each opening its own page.
@@ -41,7 +40,12 @@ export function HomeView({ teamId, onOpenConversation, onOpenLink }: HomeProps) 
         ) : (
           <Header bots={bots} teamId={teamId} />
         )}
-        <InboxSection teamId={teamId} onOpenConversation={onOpenConversation} onOpenLink={onOpenLink} page={page} />
+        <InboxSection
+          teamId={teamId}
+          onOpenConversation={onOpenConversation}
+          onOpenLink={onOpenLink}
+          page={page}
+        />
         <BoardSection teamId={teamId} page={page} />
         <div className="grid grid-cols-2 gap-3">
           <GoalsPanel teamId={teamId} onOpenConversation={onOpenConversation} />
@@ -100,6 +104,7 @@ function InboxSection({
       ) : open ? (
         <div className="relative">
           <DecisionCard
+            home
             key={open.request.id}
             teamId={teamId}
             conversation={open.conversation}
@@ -115,9 +120,6 @@ function InboxSection({
             onOpenSource={(source) => openListed(teamId, source, onOpenConversation)}
             onOpenLink={onOpenLink}
           />
-          {/* The questions behind it, as a stack. */}
-          {rows.length > 1 && <div className="mx-4 -mt-3 h-5 rounded-b-[18px] bg-surface-sunken/80" />}
-          {rows.length > 2 && <div className="mx-8 -mt-3 h-5 rounded-b-[16px] bg-surface-sunken/50" />}
         </div>
       ) : (
         <Ghost art={PIXEL_ART.inbox} note={t('Nothing needs you yet')}>
@@ -131,13 +133,13 @@ function InboxSection({
 /** What a question looks like, behind an empty Inbox. */
 function SampleDecision() {
   return (
-    <div className="rounded-[20px] bg-surface-sunken p-1.5">
-      <div className="px-3.5 pb-2.5 pt-2 text-[15px] font-medium text-primary">
-        {t('Allow this Bot to push its branch?')}
-      </div>
-      <div className="rounded-2xl bg-surface-raised px-4 py-3.5 shadow-[0_0_0_1px_var(--surface-hairline)]">
+    <div className="chat-ask decision-folder decision-home">
+      <DecisionTitle>{t('Allow this Bot to push its branch?')}</DecisionTitle>
+      <div className="mt-2">
         <p className="text-[13.5px] text-secondary">
-          {t('Tests pass in the worktree. Pushing writes to GitHub with your credentials, so it waits for you.')}
+          {t(
+            'Tests pass in the worktree. Pushing writes to GitHub with your credentials, so it waits for you.',
+          )}
         </p>
         <div className="mt-3 rounded-xl bg-surface-sunken px-4 py-3 font-mono text-[13px] text-primary">
           git push -u origin feature

@@ -6,7 +6,6 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-mock.module('./AgentAvatarGrid', () => ({ AgentAvatarGrid: () => null }))
 mock.module('./BotAvatarImage', () => ({ BotAvatarImage: () => null }))
 const { BotIdentityFields } = await import('./BotIdentityFields')
 
@@ -20,6 +19,7 @@ test('Escape from the focused name reaches the modal while other shortcuts stay 
     window: dom,
     document: dom.document,
     HTMLElement: dom.HTMLElement,
+    Element: dom.Element,
     Node: dom.Node,
     IS_REACT_ACT_ENVIRONMENT: true,
   }
@@ -44,6 +44,10 @@ test('Escape from the focused name reaches the modal while other shortcuts stay 
           onNameChange: ignore,
           avatar: '07-ada.svg',
           onAvatarChange: ignore,
+          background: 'none',
+          onBackgroundChange: ignore,
+          onChiefChange: ignore,
+          onClose: ignore,
           busy: false,
           submitLabel: 'Save',
         }),
@@ -80,6 +84,10 @@ test('setup retry locks the existing identity while leaving the retry action ava
         onNameChange: ignore,
         avatar: '07-ada.svg',
         onAvatarChange: ignore,
+        background: 'none',
+        onBackgroundChange: ignore,
+        onChiefChange: ignore,
+        onClose: ignore,
         busy: false,
         identityLocked: true,
         submitLabel: 'Retry setup',

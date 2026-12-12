@@ -3,7 +3,8 @@ import { ObjectId } from 'mongodb'
 import { z } from 'zod'
 
 import { getConversationBySessionId } from '@/lib/agent/db'
-import { proactiveDedupeKey } from '@/lib/agent/proactive'
+import { verifiedTurn } from '@/lib/agent/verified-turn'
+import { proactiveRoutineFilter } from '@/lib/agent/proactive'
 import {
   activeWatches,
   createWatch,
@@ -28,14 +29,17 @@ import type { WatchFilter } from '@/lib/agent/proactive-watches'
 async function watchingBot(ctx: PreviewToolContext) {
   const conversation = await getConversationBySessionId(ctx.sessionId)
 
-  if (!conversation || conversation.teamId !== ctx.teamId || conversation.userId !== ctx.userId)
+  if (
+    !conversation?.avatar ||
+    conversation.archivedAt ||
+    conversation.kind ||
+    conversation.teamId !== ctx.teamId ||
+    conversation.userId !== ctx.userId
+  )
     throw new AppError(404, 'not_found', 'Conversation not found')
   const routine = await agentTriggers().findOne(
     {
-      teamId: ctx.teamId,
-      userId: ctx.userId,
-      targetSessionId: ctx.sessionId,
-      dedupeKey: proactiveDedupeKey(ctx.sessionId),
+      ...proactiveRoutineFilter(ctx.teamId, ctx.userId, ctx.sessionId),
       enabled: true,
     },
     { projection: { _id: 1 } },
@@ -97,7 +101,7 @@ export function watchTools(ctx: PreviewToolContext) {
   return {
     watch_create: tool({
       description:
-        'Keep an eye on something the user cares about: an email sender, subject or thread, a Board card, a Goal you run, a Routine, or a meeting by title. A watch makes matching events reach your proactive check sooner; with an email watch, other new mail waits for the next scheduled check. Use severity alert only when the user wants to be woken at night; until the user confirms it under Watching in your Proactive check-ins Routine, it only works inside active hours. Tell the user in one line what you are watching.',
+        'Keep an eye on something the user cares about: an email sender, subject or thread, a Board card, a Goal you run, a Routine, or a meeting by title. A watch makes matching events reach your proactive check sooner; with an email watch, other new mail waits for the next scheduled check. Use severity alert only when the user wants to be woken at night; until the user confirms it under Watching in your Proactive check-ins Routine, it only works inside active hours. In a human turn, tell the person what you are watching. In a proactive turn the server records the notice for the Chief.',
       inputSchema: z.strictObject({
         label: labelField,
         filter: watchFilterSchema,
@@ -109,7 +113,16 @@ export function watchTools(ctx: PreviewToolContext) {
         const scope = await watchingBot(ctx)
 
         await assertWatchScope(scope, filter)
-        const streamId = await previewRunStreamId(ctx).catch(() => {})
+        if (!ctx.turnKey) throw outOfScope('This turn')
+        const turn = await verifiedTurn(
+          scope,
+          await previewRunStreamId(ctx),
+          ctx.userId,
+          ctx.turnKey,
+        )
+
+        if (!turn) throw outOfScope('This turn')
+        const streamId = turn.sourceStreamId
         const watch = await createWatch({
           teamId: scope.teamId,
           ownerId: scope.ownerId,
@@ -118,7 +131,8 @@ export function watchTools(ctx: PreviewToolContext) {
           reason,
           ...(severity ? { severity } : {}),
           ...(expires_in_days ? { expiresInDays: expires_in_days } : {}),
-          ...(streamId ? { streamId } : {}),
+          streamId,
+          autonomous: turn.kind === 'proactive',
         })
         const view = watchView(watch)
 
@@ -126,7 +140,7 @@ export function watchTools(ctx: PreviewToolContext) {
           watch_id: view.id,
           expires_at: view.expiresAt,
           needs_confirmation: view.needsConfirmation,
-          ...(view.needsConfirmation
+          ...(view.needsConfirmation && turn.kind === 'ordinary'
             ? {
                 next: 'Tell the user to press Confirm under Watching in your Proactive check-ins Routine (not the watched Routine); until then this watch works only inside active hours.',
               }

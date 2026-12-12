@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ObjectId } from 'mongodb'
 
 import { assertWatchScope } from '@/lib/claude-code-preview/preview-tools/watches'
-import { closeDb, connectDb } from '@/lib/db'
+import { chiefSelections, proactiveOwners } from '@/lib/agent/chief-store'
+import { closeDb, connectDb, db } from '@/lib/db'
 
 import { agentConversations } from './db'
 import { proactiveDedupeKey } from './proactive'
@@ -17,8 +18,8 @@ import {
 } from './proactive-watches'
 import { agentTriggers } from './trigger-db'
 
-const teamId = `t-watches-${String(Date.now())}`
-const ownerId = 'owner'
+const teamId = new ObjectId().toHexString()
+const ownerId = new ObjectId().toHexString()
 const later = new Date(Date.now() + 3600_000)
 
 async function bot(sessionId: string) {
@@ -85,17 +86,38 @@ const watch = (botSessionId: string, filter: Parameters<typeof createWatch>[0]['
 describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive watches', () => {
   beforeAll(async () => {
     await connectDb()
+    const userId = new ObjectId(ownerId)
+
+    await db()
+      .collection('teams')
+      .insertOne({
+        _id: new ObjectId(teamId),
+        name: 'Signals',
+        ownerID: userId,
+        avatarUrl: '',
+        contactEmails: [],
+        members: [{ userId, role: 'ADMINISTRATOR', joinedAt: new Date() }],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
     await setupProactiveSignalIndexes()
     await setupProactiveWatchIndexes()
     await bot('bot-mail')
     await bot('bot-alert')
     await bot('bot-limit')
+    await bot('bot-overlap')
+    await bot('bot-race')
   })
   afterAll(async () => {
     await agentTriggers().deleteMany({ teamId })
     await agentConversations().deleteMany({ teamId })
     await proactiveSignals().deleteMany({ teamId })
     await proactiveWatches().deleteMany({ teamId })
+    await db()
+      .collection('teams')
+      .deleteOne({ _id: new ObjectId(teamId) })
+    await proactiveOwners().deleteMany({ teamId })
+    await chiefSelections().deleteOne({ _id: ownerId })
     await closeDb()
   })
 
@@ -107,7 +129,12 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive watches', () => {
 
     expect(await recordProactiveSignal(email('bot-mail', 'budi', 'Budi <budi@example.com>'))).toBe(true)
     expect((await routineOf('bot-mail'))?.heartbeatNextAt?.getTime()).toBeLessThan(later.getTime())
-    const matched = await proactiveSignals().findOne({ dedupeKey: `${teamId}:email:budi` })
+    const matched = await proactiveSignals().findOne({
+      teamId,
+      ownerId,
+      botSessionId: 'bot-mail',
+      topicKey: 'email:budi',
+    })
 
     expect(matched?.watchId).toEqual(budi._id)
     expect(matched?.watchReason).toBe('The user asked')
@@ -126,7 +153,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive watches', () => {
   })
 
   test('a Bot-proposed alert watch wakes as info until confirmed', async () => {
-    const triggerId = new ObjectId().toHexString()
+    const triggerId = (await routineOf('bot-alert'))!._id.toHexString()
     const routineFailed = (n: string) => ({
       teamId,
       ownerId,
@@ -147,6 +174,49 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive watches', () => {
     await resetWake('bot-alert')
     await recordProactiveSignal(routineFailed('2'))
     expect((await routineOf('bot-alert'))?.proactive?.wake?.severity).toBe('alert')
+  })
+
+  test('overlapping Watches count a duplicate event once and prefer a confirmed, specific alert', async () => {
+    const id = 'bot-overlap'
+    const general = await watch(id, { source: 'email', from: ['partner'] })
+    const specific = await watch(id, { source: 'email', threadId: 'order' }, { severity: 'alert' })
+    const broad = await watch(
+      id,
+      { source: 'email', subjectContains: 'stock' },
+      { severity: 'alert' },
+    )
+
+    await confirmWatch(id, broad._id.toHexString())
+    await confirmWatch(id, specific._id.toHexString())
+    const notice = email(id, 'order', 'partner', {
+      match: { from: 'partner', subject: 'stock', threadId: 'order' },
+    })
+
+    expect(await recordProactiveSignal(notice)).toBe(true)
+    expect(await recordProactiveSignal(notice)).toBe(false)
+    const signal = await proactiveSignals().findOne({ teamId, ownerId, botSessionId: id })
+
+    expect(signal?.severity).toBe('alert')
+    expect(signal?.watchId).toEqual(specific._id)
+    for (const item of [general, broad, specific])
+      expect((await proactiveWatches().findOne({ _id: item._id }))?.matchCount).toBe(1)
+    const urgent = email(id, 'urgent', 'partner', { severity: 'alert' })
+
+    expect(await recordProactiveSignal(urgent)).toBe(true)
+    expect(
+      (await proactiveSignals().findOne({ teamId, ownerId, topicKey: 'email:urgent' }))?.severity,
+    ).toBe('alert')
+  })
+
+  test('parallel Watch requests cannot overspend the per-turn limit', async () => {
+    const created = await Promise.allSettled(
+      Array.from({ length: 7 }, (_, i) =>
+        watch('bot-race', { source: 'card', cardId: String(i) }, { streamId: 'race' }),
+      ),
+    )
+
+    expect(created.filter((result) => result.status === 'fulfilled')).toHaveLength(5)
+    expect(await activeWatches('bot-race')).toHaveLength(5)
   })
 
   test('limits: 20 active watches per Bot, 5 per turn; expired ones stop counting', async () => {

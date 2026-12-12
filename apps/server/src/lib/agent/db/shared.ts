@@ -48,6 +48,8 @@ export type ConversationPreviewContext = {
    * activity back to the turn accumulator across backend replicas. */
   activeTurnKey?: string
   activeTurnStreamId?: string
+  activeTurnKind?: 'ordinary' | 'proactive'
+  proactiveSourceStreamId?: string
   activeTurnMessageId?: string
   /** Origin of that active turn; conversation-principal writes that must come
    * from a live user (e.g. Instructions) require `user`. */
@@ -75,6 +77,12 @@ export type AgentConversation = ConversationTaskState & {
   avatarBackground?: string
   /** Explicitly granted by the Bot owner; never derived from its name or instructions. */
   isChiefOfStaff?: boolean
+  /** Permanent privacy seal on a briefing channel or its execution session. */
+  chiefPrivate?: true
+  chiefIdentityId?: string
+  chiefRevision?: number
+  responsibilityRevision?: number
+  chiefDestination?: true
   botCreation?: { requestId: string; payloadHash: string }
   botTemplate?: {
     templateId: string

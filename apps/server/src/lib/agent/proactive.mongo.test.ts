@@ -6,7 +6,7 @@ import { closeDb, connectDb } from '@/lib/db'
 import { proactiveDedupeKey } from './proactive'
 import { assertProactiveMaySend } from './proactive-send'
 import { isProactiveTurn } from './proactive-turn'
-import { heartbeatMayBeQuiet, proactiveTurnHidden } from './routine-heartbeat'
+import { heartbeatMayBeQuiet } from './routine-heartbeat'
 import { agentTriggers } from './trigger-db'
 import { validateCreateTriggerShape } from './trigger-service/create-validation'
 import { workspaceGoals } from './workspace-goals'
@@ -68,17 +68,17 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive visibility', () => {
     expect(await heartbeatMayBeQuiet(await seed('s1'), 's1', 'Here is a follow-up')).toBe(true)
   })
 
-  test('an accepted report is visible', async () => {
+  test('an accepted report stays out of the source chat', async () => {
     expect(
       await heartbeatMayBeQuiet(
-        await seed('s2', { reportAccepted: true }),
+        await seed('s2', { reportRecorded: true }),
         's2',
         'Here is a follow-up',
       ),
-    ).toBe(false)
+    ).toBe(true)
   })
 
-  test('a Goal the check started is visible', async () => {
+  test('a Goal the check started cannot unlock publication', async () => {
     const bot = await seed('s3')
     const now = new Date()
     await workspaceGoals().insertOne({
@@ -96,7 +96,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive visibility', () => {
       createdAt: now,
       updatedAt: now,
     })
-    expect(await heartbeatMayBeQuiet(bot, 's3', 'Started a Goal')).toBe(false)
+    expect(await heartbeatMayBeQuiet(bot, 's3', 'Started a Goal')).toBe(true)
   })
 
   test('isProactiveTurn matches only the running proactive stream of this Bot', async () => {
@@ -119,43 +119,8 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive visibility', () => {
     expect(await isProactiveTurn({ ...scope, ownerId: 'someone' }, 'live')).toBe(false)
   })
 
-  test('a Bot-started Goal turn is hidden until its report is accepted', async () => {
-    const now = new Date()
-    const goal = {
-      ...scope,
-      title: 'g',
-      objective: 'o',
-      progress: '',
-      state: 'active' as const,
-      generation: 1,
-      revision: 1,
-      sourceMessageIds: [],
-      sourceTurnIds: [],
-      createdAt: now,
-      updatedAt: now,
-    }
-    await workspaceGoals().insertMany([
-      {
-        ...goal,
-        _id: crypto.randomUUID(),
-        startedBy: 'bot',
-        inFlight: { streamId: 'g1', startedAt: now },
-      },
-      {
-        ...goal,
-        _id: crypto.randomUUID(),
-        startedBy: 'bot',
-        inFlight: { streamId: 'g2', startedAt: now, reportAccepted: true },
-      },
-      { ...goal, _id: crypto.randomUUID(), inFlight: { streamId: 'g3', startedAt: now } },
-    ])
-    expect(await proactiveTurnHidden(scope, 'g1')).toBe(true)
-    expect(await proactiveTurnHidden(scope, 'g2')).toBe(false)
-    expect(await proactiveTurnHidden(scope, 'g3')).toBeNull()
-  })
-
   test('a proactive turn drafts but never sends, even once it may speak', async () => {
-    const bot = await seed('s9', { reportAccepted: true })
+    const bot = await seed('s9', { reportRecorded: true })
 
     await expect(assertProactiveMaySend(bot, 's9', 'GMAIL_SEND_EMAIL')).rejects.toMatchObject({
       code: 'proactive_send_blocked',
@@ -166,8 +131,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive visibility', () => {
       code: 'proactive_send_blocked',
     })
     expect(await assertProactiveMaySend(bot, 's9', 'GMAIL_CREATE_EMAIL_DRAFT')).toBeUndefined()
-    // A person's own turn in the same conversation may send.
-    expect(await assertProactiveMaySend(bot, 'human-turn', 'GMAIL_SEND_EMAIL')).toBeUndefined()
-    expect(await assertProactiveMaySend(bot, undefined, 'GMAIL_SEND_EMAIL')).toBeUndefined()
+    await expect(assertProactiveMaySend(bot, 'human-turn', 'GMAIL_SEND_EMAIL')).rejects.toThrow()
+    await expect(assertProactiveMaySend(bot, undefined, 'GMAIL_SEND_EMAIL')).rejects.toThrow()
   })
 })

@@ -174,7 +174,7 @@ export function createBotManagementTools(actor: ThreadActor) {
           session_id: bot.sessionId,
           name: bot.title,
           instructions: bot.instructions ?? '',
-          isChiefOfStaff: bot.isChiefOfStaff === true,
+          isChiefOfStaff: bot.sessionId === actor.sessionId,
           archived: Boolean(bot.archivedAt),
           runtime_id: bot.runtimeId,
           runtime: bot.runtimeLabel,

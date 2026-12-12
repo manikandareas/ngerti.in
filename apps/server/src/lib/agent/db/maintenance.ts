@@ -56,6 +56,12 @@ export async function renameConversation(
     { $set: { title: next, titleManuallySet: true } },
   )
 
+  if (result.matchedCount && chat?.chiefPrivate) {
+    const { syncChiefProfile } = await import('../chief-store')
+
+    await syncChiefProfile(userId, target)
+  }
+
   return result.matchedCount > 0
 }
 
@@ -71,7 +77,9 @@ export async function setConversationAvatar(
 ): Promise<boolean> {
   const $push = botChanged({ actorId, via: 'avatar_route' }, avatar)
   const result = await agentConversations().updateOne(
-    avatar === null ? { sessionId } : { sessionId, avatar: { $exists: true } },
+    avatar === null
+      ? { sessionId, isChiefOfStaff: { $ne: true } }
+      : { sessionId, avatar: { $exists: true } },
     avatar === null
       ? { $unset: { avatar: '', avatarBackground: '', isChiefOfStaff: '' }, $push }
       : background === 'none'
@@ -138,8 +146,14 @@ export async function updateBotSelf(
         ? {}
         : { $push: botChanged({ actorId: userId, via }, update.avatar) }),
     },
-    { projection: { _id: 1 } },
+    { projection: { _id: 1, isChiefOfStaff: 1 } },
   )
+
+  if (bot?.isChiefOfStaff && (update.title !== undefined || update.avatar !== undefined)) {
+    const { syncChiefProfile } = await import('../chief-store')
+
+    await syncChiefProfile(userId, sessionId)
+  }
 
   // A photo the Bot wore until now is no longer its face.
   if (bot && update.avatar !== undefined) await pruneAvatars(bot._id.toHexString())
@@ -170,7 +184,12 @@ export async function setConversationParent(
   if (!(await isValidParent(sessionId, userId, conversation.teamId, parentSessionId))) {
     return 'invalid_parent'
   }
-  await agentConversations().updateOne(filter, { $set: { parentSessionId } })
+  const moved = await agentConversations().updateOne(
+    { ...filter, chiefPrivate: { $ne: true } },
+    { $set: { parentSessionId } },
+  )
+
+  if (!moved.matchedCount) return 'invalid_parent'
 
   return 'ok'
 }

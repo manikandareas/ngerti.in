@@ -53,7 +53,22 @@ export async function steerRunningTurn(
     ])
   const active = await getActiveAgentRunForSession(agent.userId, agent.sessionId)
 
-  if (!active || (active.actorUserId && active.actorUserId !== agent.userId)) return false
+  if (
+    !active ||
+    active.deferredHeartbeat ||
+    (active.actorUserId && active.actorUserId !== agent.userId)
+  )
+    return false
+  if (agent.chiefPrivate) {
+    const { runChannels } = await import('./run-admission')
+    const channels = await runChannels({
+      userId: agent.userId,
+      sessionId: agent.sessionId,
+      streamId: active.streamId,
+    })
+
+    if (channels.length !== 1 || channels[0] !== channelId) return false
+  }
   const notice = { source: 'agent.resource', metadata, renderedText: channelNotice(channelId) }
   const { messages, markRead } = await withChannelPosts(agent.sessionId, agent.userId, [notice])
 

@@ -114,10 +114,10 @@ export type AgentRun = {
   /** Every message the turn started with was a channel's wake-up notice. */
   channelWoken?: boolean
   heartbeatStreamId?: string
-  /** Proactive check or Bot-started Goal turn: stays deferred until proactive_report accepts it. */
+  /** A proactive check or Bot-started Goal never publishes directly. */
   proactive?: boolean
-  /** The proactive_report call whose `deliver: true` output reveals a proactive turn. */
-  proactiveReportCallId?: string
+  /** The original source binding survives a resumed transport stream. */
+  proactiveSourceStreamId?: string
   deferredHeartbeat?: { start?: string; toolInputs: Map<string, string> }
   frames: string[]
   /** Estimated heap cost after completion. Null means replay was reclaimed. */

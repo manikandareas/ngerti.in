@@ -1,6 +1,7 @@
 import { Clock, Loader2, Repeat } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { useProactiveSettings } from '../../../api/proactive'
 import { api } from '../../../api'
 import { t } from '../../../i18n'
 import { usesWorkspaceClient } from '../../../workspace-client'
@@ -62,6 +63,7 @@ export function ChatSummaryTriggers({
   /** True when the target session is bound to a personal laptop (`This computer` / `Other computer`). */
   isPersonalLocalComputer?: boolean
 }) {
+  const { data: owner } = useProactiveSettings(teamId)
   const [triggers, setTriggers] = useState<AgentTrigger[]>([])
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState(false)
@@ -109,7 +111,6 @@ export function ChatSummaryTriggers({
       clearTimeout(timer)
     }
   }, [teamId, sessionId])
-
 
   async function update(trigger: AgentTrigger, patch: UpdateAgentTriggerInput) {
     if (updating.current.has(trigger.id)) return
@@ -311,43 +312,26 @@ export function ChatSummaryTriggers({
             )}
             {trigger.proactive && (
               <div className="my-1 grid gap-1 text-xs">
-                {t('Active hours')}
-                <div className="flex items-center gap-1.5">
-                  {(['from', 'until'] as const).map((end) => (
-                    <select
-                      key={end}
-                      aria-label={end === 'from' ? t('Start') : t('End')}
-                      className="rounded-md border border-line-control bg-surface p-1.5 tabular-nums"
-                      value={trigger.proactive?.activeHours[end]}
+                {trigger.canManage && owner?.chiefName && (
+                  <p className="mb-1 text-tertiary">
+                    {t('Updates arrive in your private chat with {name}.', {
+                      name: owner.chiefName,
+                    })}
+                  </p>
+                )}
+                {trigger.canManage && (
+                  <label className="flex items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={trigger.proactive.mail !== false}
                       disabled={!trigger.canManage || pending.has(trigger.id)}
-                      onChange={(event) => {
-                        const activeHours = trigger.proactive?.activeHours
-                        if (!activeHours) return
-                        const next = { ...activeHours, [end]: Number(event.target.value) }
-                        if (next.from !== next.until)
-                          void update(trigger, { proactiveActiveHours: next })
-                      }}
-                    >
-                      {Array.from({ length: 24 }, (_, i) => (end === 'from' ? i : i + 1)).map(
-                        (hour) => (
-                          <option key={hour} value={hour}>
-                            {`${String(hour).padStart(2, '0')}:00`}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  ))}
-                  {trigger.timeZone && <span className="text-tertiary">{trigger.timeZone}</span>}
-                </div>
-                <label className="flex items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={trigger.proactive.mail !== false}
-                    disabled={!trigger.canManage || pending.has(trigger.id)}
-                    onChange={(event) => void update(trigger, { proactiveMail: event.target.checked })}
-                  />
-                  {t('Watch new email')}
-                </label>
+                      onChange={(event) =>
+                        void update(trigger, { proactiveMail: event.target.checked })
+                      }
+                    />
+                    {t('Watch new email')}
+                  </label>
+                )}
                 <ProactiveWatches
                   teamId={teamId}
                   triggerId={trigger.id}

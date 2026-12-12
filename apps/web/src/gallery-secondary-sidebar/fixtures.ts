@@ -740,8 +740,8 @@ export function installFixtures() {
       )
       return { avatar }
     },
-    agentSetChiefOfStaff: async (id, _team, isChiefOfStaff) => {
-      conversations = conversations.map((r) => (r.sessionId === id ? { ...r, isChiefOfStaff } : r))
+    agentSetChiefOfStaff: async (id) => {
+      conversations = conversations.map((r) => ({ ...r, isChiefOfStaff: r.sessionId === id }))
       return ok()
     },
     agentSetConversationArchived: async (id, archived) => {

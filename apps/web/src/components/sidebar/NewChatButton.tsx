@@ -15,7 +15,6 @@ import { markChannel } from '../channels/channelKind'
 import { Modal } from '../Modal'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
-import { Checkbox } from '../ui/checkbox'
 import { toast } from '../ui/toast'
 
 import { BotStartIntro } from './BotStartIntro'
@@ -139,7 +138,7 @@ export function NewChatButton({
 }
 
 /** Pick a face, type a name, and the Bot exists with exactly those. */
-function NewBotForm({
+export function NewBotForm({
   teamId,
   onCreated,
   onNeedRuntime,
@@ -153,8 +152,6 @@ function NewBotForm({
   const [background, setBackground] = useState<BotAvatarBackground>('none')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
-  const [coordinate, setCoordinate] = useState(false)
-  const [chief, setChief] = useState(false)
   const [createdBot, setCreatedBot] = useState<{
     sessionId: string
     title: string
@@ -192,8 +189,6 @@ function NewBotForm({
         (await api.agentCreateBot(teamId, {
           onboarding: true,
           locale,
-          ...(coordinate || chief ? { starter: 'coordinate' as const } : {}),
-          ...(chief ? { isChiefOfStaff: true } : {}),
           title,
           avatar: botAvatarName(avatar),
           ...(background === 'none' ? {} : { background }),
@@ -235,37 +230,7 @@ function NewBotForm({
         identityLocked={!!createdBot}
         disabled={loading}
         submitLabel={createdBot ? t('Retry setup') : t('Create')}
-      >
-        <div className="space-y-1.5">
-          <label className="flex w-fit cursor-pointer items-center gap-2 text-[13px] text-secondary">
-            <Checkbox
-              checked={coordinate}
-              onCheckedChange={(checked) => setCoordinate(checked)}
-              disabled={busy || !!createdBot}
-              aria-describedby="bot-coordination-description"
-            />
-            {t('Help me coordinate work')}
-          </label>
-          <p
-            id="bot-coordination-description"
-            className="pl-6 text-[12px] leading-relaxed text-tertiary"
-          >
-            {t('Break down work, delegate tasks, and follow up on results.')}
-          </p>
-          <label className="flex w-fit cursor-pointer items-center gap-2 text-[13px] text-secondary">
-            <Checkbox
-              checked={chief}
-              onCheckedChange={setChief}
-              disabled={busy || !!createdBot}
-              aria-describedby="chief-description"
-            />
-            {t('Chief of Staff')}
-          </label>
-          <p id="chief-description" className="pl-6 text-[12px] leading-relaxed text-tertiary">
-            {t('Manage your other Bots in this workspace, their assignments and routines.')}
-          </p>
-        </div>
-      </BotIdentityFields>
+      />
     </form>
   )
 }

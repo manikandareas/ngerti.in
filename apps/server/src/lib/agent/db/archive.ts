@@ -1,3 +1,4 @@
+import { AppError } from '@/lib/errors'
 import { revokeSessionTokens } from '@/lib/internal-token/revocation'
 
 import { conversationParticipantIds } from './participants'
@@ -110,9 +111,28 @@ export async function setConversationArchived(
   if (!conversation) return { sessionIds: [] }
   const unit = await botUnit(conversation, archived)
 
+  if (
+    archived &&
+    (await agentConversations().findOne(
+      {
+        sessionId: { $in: unit.sessionIds },
+        $or: [{ isChiefOfStaff: true }, { chiefDestination: true }],
+      },
+      { projection: { _id: 1 } },
+    ))
+  )
+    throw changeChiefFirst()
   for (const id of unit.sessionIds) await setTreeArchived(id, archived)
 
   return unit
+}
+
+export function changeChiefFirst() {
+  return new AppError(
+    409,
+    'chief_required',
+    'Change Chief of Staff before removing this Bot or its private chat.',
+  )
 }
 
 async function setTreeArchived(sessionId: string, archived: boolean): Promise<void> {
@@ -129,10 +149,23 @@ async function setTreeArchived(sessionId: string, archived: boolean): Promise<vo
   })
 
   if (archived) {
-    await agentConversations().updateMany(
-      { sessionId: { $in: [sessionId, ...descendants] }, archivedAt: { $exists: false } },
-      { $set: { archivedAt: archivedAt ?? new Date() } },
+    const stamp = archivedAt ?? new Date()
+    const changed = await agentConversations().updateOne(
+      { sessionId, isChiefOfStaff: { $ne: true }, chiefDestination: { $ne: true } },
+      { $set: { archivedAt: stamp } },
     )
+
+    if (!changed.matchedCount) throw changeChiefFirst()
+    if (descendants.length)
+      await agentConversations().updateMany(
+        {
+          sessionId: { $in: descendants },
+          archivedAt: { $exists: false },
+          isChiefOfStaff: { $ne: true },
+          chiefDestination: { $ne: true },
+        },
+        { $set: { archivedAt: stamp } },
+      )
     // A thread never outlives its parent: tokens issued so far stop working.
     await revokeSessionTokens([sessionId, ...descendants], 'archived')
     await withdrawQuestionsAbout(conversation.userId, [sessionId, ...descendants])

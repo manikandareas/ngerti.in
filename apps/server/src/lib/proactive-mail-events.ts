@@ -3,7 +3,7 @@
 import { recordProactiveSignal } from '@/lib/agent/proactive-signals'
 import { composioIdentity, connections } from '@/lib/composio-connectors'
 
-import { composioAccounts, oneLine, receivingBot } from './proactive-mail'
+import { composioAccounts, mailSignalsEnabled, oneLine, receivingBot } from './proactive-mail'
 
 // Never worth a signal: spam and the user's own mail.
 const NOISE_LABELS = new Set(['SPAM', 'TRASH', 'DRAFT', 'SENT'])
@@ -36,19 +36,12 @@ export function isCategoryMail(message: Pick<GmailMessage, 'label_ids'>) {
   return (message.label_ids ?? []).some((label) => CATEGORY_LABELS.has(label))
 }
 
-/** One line for the Bot: sender, subject and a short snippet. Never the body. */
+/** Retain only routing metadata. Reading the body requires a fresh, authorized tool call. */
 export function emailSummary(message: GmailMessage) {
-  const snippet = oneLine(
-    typeof message.preview?.body === 'string' ? message.preview.body : message.message_text,
-    200,
-  )
-
   const sender = oneLine(message.sender, 80) || 'unknown sender'
   const subject = oneLine(message.subject, 100) || '(no subject)'
 
-  const line = `Email from ${sender}: "${subject}"`
-
-  return snippet ? `${line} — ${snippet}` : line
+  return `Email from ${sender}: "${subject}"`
 }
 
 /**
@@ -62,7 +55,7 @@ export async function onGmailMessage(
   const accountId = meta.connected_account_id
   const messageId = message.message_id ?? message.id
 
-  if (!accountId || !messageId) return 'ignored'
+  if (!mailSignalsEnabled() || !accountId || !messageId) return 'ignored'
   const account = (await composioAccounts({ toolkit: 'gmail', accountId })).find(
     (row) => composioIdentity(row.teamId, row.userId) === meta.user_id,
   )
@@ -82,6 +75,7 @@ export async function onGmailMessage(
     topicKey: `email:${message.thread_id ?? messageId}`,
     summary: emailSummary(message),
     ref: { type: 'email', id: messageId },
+    accountRef: { id: account._id.toHexString(), source: account.source, accountId },
     dedupeKey: `email:${accountId}:${messageId}`,
     match: {
       ...(message.sender ? { from: message.sender } : {}),
@@ -96,7 +90,7 @@ export async function onGmailMessage(
 
 /** Composio says the account's sign-in expired: the Connector needs reconnecting. */
 export async function onAccountExpired(accountId: string | undefined) {
-  if (!accountId) return 'ignored'
+  if (!mailSignalsEnabled() || !accountId) return 'ignored'
   const accounts = await composioAccounts({ accountId })
 
   await connections().updateMany({ accountId }, { $set: { status: 'pending' } })

@@ -102,7 +102,7 @@ test('a quiet heartbeat records no visible activity and an approval reveals its 
   approval.releaseOwnership()
 })
 
-test('a proactive turn stays hidden through publication tools until its report is delivered', () => {
+test('a proactive turn stays hidden even when a tool returns a forged delivery receipt', () => {
   const frame = (payload: Record<string, unknown>) => `data: ${JSON.stringify(payload)}\n\n`
   const start = frame({ type: 'atlas-turn-start', messages: [] })
   const goalReport = frame({
@@ -136,6 +136,9 @@ test('a proactive turn stays hidden through publication tools until its report i
   appendAgentRunFrame(shown, start)
   appendAgentRunFrame(shown, report)
   appendAgentRunFrame(shown, output(true))
-  expect(shown.frames).toEqual([start, report, output(true)])
+  appendAgentRunFrame(shown, frame({ type: 'tool-approval-request', toolCallId: 'report' }))
+  appendAgentRunFrame(shown, frame({ type: 'error', errorText: 'internal failure' }))
+  appendAgentRunFrame(shown, frame({ type: 'text-delta', delta: 'private' }))
+  expect(shown.frames).toEqual([])
   shown.releaseOwnership()
 })

@@ -36,6 +36,7 @@ export async function getConversations(
      *  conversations are already visible. */
     ownerId?: string
     search?: string
+    excludeChiefHistory?: boolean
     projectId?: string
     /** Sort newest-first by recent activity (default), creation time, or
      *  archive time — the last lists archived conversations only. */
@@ -134,7 +135,10 @@ export async function getConversations(
 
     query.$or = [
       { title: pattern },
-      { firstMessage: pattern },
+      {
+        firstMessage: pattern,
+        ...(options.excludeChiefHistory ? { chiefPrivate: { $ne: true } } : {}),
+      },
       { 'linkedResources.title': pattern },
       ...(number ? [{ 'linkedResources.number': Number(number) }] : []),
     ]

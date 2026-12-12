@@ -77,6 +77,20 @@ test("the card shows the Bot's face, name and where it runs, with Edit Bot for i
   await card.unmount()
 })
 
+test('an unconfigured Chief has no misleading runtime or online indicator', async () => {
+  const card = await render({
+    agent: { provider: 'claude-code', isChiefOfStaff: true },
+    needsRuntime: true,
+    canOpenDesktop: true,
+  })
+
+  assert.match(card.container.textContent, /Setup required/)
+  assert.match(card.container.textContent, /Chief of Staff/)
+  assert.doesNotMatch(card.container.textContent, /Claude Code|Online/)
+  assert.equal(card.button('Desktop'), undefined)
+  await card.unmount()
+})
+
 test("a teammate's Bot has no Edit Bot, and no Task or Desktop it may not open", async () => {
   const card = await render({ owned: false })
 

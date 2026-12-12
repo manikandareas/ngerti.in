@@ -24,6 +24,7 @@ import { cancelOpenAgentPlans } from '@/lib/agent/plans'
 import { drainHttpAndAgentProducers } from '@/lib/agent/producer-drain'
 import { startQueuedTurn } from '@/lib/agent/queued-turn'
 import { flushGuardWrites } from '@/lib/agent/run-store'
+import { startProactiveDeliveries } from '@/lib/agent/proactive-delivery'
 import { startRoutineHeartbeats } from '@/lib/agent/routine-heartbeat-scheduler'
 import { retireSubscriptionConnections } from '@/lib/agent/providers'
 import { startLegacyUserSandboxRetirement } from '@/lib/agent/sandboxes'
@@ -119,6 +120,7 @@ installRuntimeWake(wakeOnRuntime)
 const stopWorkspaceGoals = startWorkspaceGoals()
 const stopWorkspaceBoard = startWorkspaceBoard()
 const stopRoutineHeartbeats = startRoutineHeartbeats()
+const stopProactiveDeliveries = startProactiveDeliveries()
 if (await initTriggerScheduler()) {
   logEvent('info', 'backend.trigger_scheduler.ready')
 }
@@ -222,6 +224,7 @@ async function shutdown(sig: string) {
   stopWorkspaceGoals()
   stopWorkspaceBoard()
   stopRoutineHeartbeats()
+  await stopProactiveDeliveries()
   stopUserSandboxRetirement()
   stopOrgRuntimeBinding()
   shutdownRuntimeMetricsSampler()

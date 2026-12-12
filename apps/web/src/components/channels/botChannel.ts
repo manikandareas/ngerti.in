@@ -5,6 +5,9 @@ import { pickAgentAvatar } from '../../lib/agentAvatarChoices'
 import { emptyNavigation, pageLocationForNavigation } from '../../lib/appRoutes'
 import { botAvatarName, newPixelAvatarId } from '../../lib/botAvatars'
 import { announceChatArchived, announceChatUnarchived } from '../../lib/chatArchiveEvents'
+import { queryClient } from '../../lib/query/client'
+import { queryKeys } from '../../lib/query/keys'
+import type { ProactiveSettings } from '../../api/proactive'
 import { toast } from '../ui/toast'
 
 import { chooseBotChat, openBotChats, readBotChats } from './botChats'
@@ -75,6 +78,9 @@ const opening = new Map<string, Promise<string>>()
  * an archived one brought back, so opening a Bot never piles up empty chats.
  */
 function ensureBotChannel(teamId: string, botId: string): Promise<string> {
+  const chief = queryClient.getQueryData<ProactiveSettings>(queryKeys.proactive(teamId))
+
+  if (chief?.chiefBotId === botId && chief.dmChannelId) return Promise.resolve(chief.dmChannelId)
   const found =
     opening.get(botId) ??
     listBotChats(teamId, botId).then(async (chats) => {

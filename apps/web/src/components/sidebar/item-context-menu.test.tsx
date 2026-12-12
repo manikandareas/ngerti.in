@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import { queryKeys } from '../../lib/query/keys'
+
 import type { AgentConversation } from '../../api'
 
 const calls: string[] = []
@@ -41,7 +43,7 @@ const ignore = () => {
   /* not under test */
 }
 
-function menuFor(row: Partial<AgentConversation>): MenuItem[] {
+function menuFor(row: Partial<AgentConversation>, chief?: string): MenuItem[] {
   const item = chatSidebarItem({
     conversation: { ...conversation, ...row },
     teamId: 'team-a',
@@ -50,10 +52,19 @@ function menuFor(row: Partial<AgentConversation>): MenuItem[] {
     unread: false,
   })
   const client = new QueryClient()
+
+  if (chief)
+    client.setQueryData(queryKeys.proactive('team-a'), {
+      chiefBotId: chief,
+      candidates: [{ sessionId: 'maya' }],
+    })
   const element = createElement(SidebarItemContextMenu, {
     menu: { x: 0, y: 0, item },
     teamId: 'team-a',
     onClose: ignore,
+    onChangeChief: (botId) => {
+      calls.push(botId ?? 'picker')
+    },
     canFavorite: () => false,
     favoriteMatch: ignore,
     toggleFavorite: ignore,
@@ -106,6 +117,20 @@ test('a Task shared with you is archived from its menu too, for you alone, at on
   calls.length = 0
   items.find((item) => item.key === 'archive')?.onSelect()
   assert.deepEqual(calls, ['archive chat-a'])
+})
+
+test('a private specialist can replace the Chief, whose own menu only offers the picker', () => {
+  const bot = { avatar: '05-rembrandt', isOwner: true }
+  const current = menuFor({ ...bot, sessionId: 'luna' }, 'luna')
+  const specialist = menuFor({ ...bot, sessionId: 'maya' }, 'luna')
+  const other = menuFor({ ...bot, sessionId: 'other' }, 'luna')
+
+  calls.length = 0
+  assert.ok(!current.some((item) => /archive|demote/i.test(item.label)))
+  assert.ok(!other.some((item) => item.key === 'chief-of-staff'))
+  current.find((item) => item.label === 'Change Chief of Staff…')?.onSelect()
+  specialist.find((item) => item.label === 'Make Chief of Staff')?.onSelect()
+  assert.deepEqual(calls, ['picker', 'maya'])
 })
 
 test('a Task and a Bot keep Archive', () => {

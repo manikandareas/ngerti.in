@@ -8,7 +8,7 @@ import { previewRunStreamId } from '@/lib/claude-code-preview/run-frame-bridge'
 import { verifyPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
 import { desktopCallbackResponse, workspaceOAuthResponse } from '@/lib/desktop-callback-page'
 import { AppError } from '@/lib/errors'
-import { getNgertiinUserById } from '@/lib/identity'
+import { getNgertiinUserById, getTeamMembership } from '@/lib/identity'
 import { isTokenRevoked } from '@/lib/internal-token/revocation'
 import { logError } from '@/lib/observability'
 import {
@@ -34,7 +34,6 @@ import { requireAuth } from '@/middleware/auth'
 import { personalCredentialPendingOAuth, personalCredentials } from '@/models'
 
 import type { GoogleProvider } from '@/lib/personal-credentials/google'
-import type { PreviewToolContext } from '@/lib/claude-code-preview/preview-tool-context'
 import type { AuthVariables } from '@/middleware/auth'
 import type { PersonalCredentialProvider } from '@/models'
 
@@ -173,12 +172,22 @@ async function ownerClaims(authorization: string, provider: PersonalCredentialPr
       `${what} is only available in conversations you own`,
     )
   }
+  if (
+    !(await getTeamMembership(claims.own, claims.tid)) ||
+    (claims.sub !== claims.own && !(await getTeamMembership(claims.sub, claims.tid)))
+  )
+    throw new AppError(403, 'forbidden', 'Current workspace membership is required.')
   const conversation = await getConversationBySessionId(claims.sid)
   const ids =
     conversation && (await credentialSource(conversation)).credentialAccess?.personalCredentialIds
 
   // As for connectors, a conversation with no list keeps its reach.
-  if (conversation?.userId !== claims.own || (ids && !ids.includes(provider))) {
+  if (
+    conversation?.teamId !== claims.tid ||
+    conversation.archivedAt ||
+    conversation.userId !== claims.own ||
+    (ids && !ids.includes(provider))
+  ) {
     throw new AppError(
       403,
       'personal_credential_not_selected',
@@ -282,9 +291,7 @@ composioRoutes.post('/execute', zv('json', executeSchema), async (c) => {
   const claims = await ownerClaims(c.req.header('Authorization') ?? '', provider)
   await assertProactiveMaySend(
     { teamId: claims.tid, sessionId: claims.sid, ownerId: claims.own },
-    await previewRunStreamId({ userId: claims.own, sessionId: claims.sid } as PreviewToolContext).catch(
-      () => undefined,
-    ),
+    await previewRunStreamId({ userId: claims.own, sessionId: claims.sid }).catch(() => undefined),
     tool,
   )
   const credential = await composioCredential(claims.own, provider, claims.tid)

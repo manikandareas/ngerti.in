@@ -1,9 +1,7 @@
-import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test'
 
 import { agentConversations, agentMessages } from '@/lib/agent/db'
 import * as transfers from '@/lib/file-transfer/service'
-import { proactiveDedupeKey } from '@/lib/agent/proactive'
-import { agentTriggers } from '@/lib/agent/trigger-db'
 import { installTurnRunner, resetTurnRunner } from '@/lib/agent/turn-runner'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
 import { useDb } from '@/lib/test/doubles/db'
@@ -26,6 +24,16 @@ let appended: Parameters<typeof agentDb.appendConversationMessages>[0][] = []
 
 useDb({ db: (() => memory) as unknown as typeof dbActual.db })
 let ownerOnTeam = true
+
+void mock.module('@/lib/agent/verified-turn', () => ({
+  verifiedTurn: async (_scope: unknown, streamId: string) => {
+    if (streamId === 'lookup-error') throw new Error('unavailable')
+    if (streamId === 'human-turn') return { kind: 'ordinary', sourceStreamId: streamId }
+    if (streamId === 'check-1') return { kind: 'proactive', sourceStreamId: streamId }
+
+    return null
+  },
+}))
 
 useIdentity({
   getTeamMembership: async () => (ownerOnTeam ? ({ role: 'MEMBER' } as never) : null),
@@ -61,7 +69,8 @@ async function seed(sessionId: string, extra: Partial<AgentConversation> = {}) {
 }
 
 const tools = (sessionId: string, groupRoutineChannelId?: string) =>
-  channelToolModule().handlers({
+  channelToolModule({ runStreamId: async () => 'human-turn' }).handlers({
+    turnKey: 'active',
     userId: 'teammate',
     teamId: 'team',
     sessionId,
@@ -278,7 +287,8 @@ test('files posted with a message are placed on the reader’s runtime, under th
   ])
 
   try {
-    const read = channelToolModule().handlers({
+    const read = channelToolModule({ runStreamId: async () => 'human-turn' }).handlers({
+      turnKey: 'active',
       userId: 'teammate',
       teamId: team,
       sessionId: 'agent-c',
@@ -314,7 +324,8 @@ test('a member posts a follow-up into its channel, with only its own finished fi
       direction: groupId === 'mine' ? 'download' : 'upload',
     } as Awaited<ReturnType<typeof transfers.getTransferGroup>>
   })
-  const post = channelToolModule().handlers({
+  const post = channelToolModule({ runStreamId: async () => 'human-turn' }).handlers({
+    turnKey: 'active',
     userId: 'teammate',
     teamId: team,
     sessionId: 'agent-p',
@@ -378,7 +389,8 @@ test('a member answers one post by its index, and the reply quotes it', async ()
     createdAt: new Date(),
     updatedAt: new Date(),
   })
-  const post = channelToolModule().handlers({
+  const post = channelToolModule({ runStreamId: async () => 'human-turn' }).handlers({
+    turnKey: 'active',
     userId: 'teammate',
     teamId: team,
     sessionId: 'agent-r',
@@ -397,22 +409,15 @@ test('a member answers one post by its index, and the reply quotes it', async ()
   expect(appended[1]?.messages[0]?.metadata?.replyTo).toBeUndefined()
 })
 
-test('a proactive turn posts only after the server accepted its report', async () => {
+test('a proactive report never authorizes a post and a subsequent human turn may post', async () => {
   const team = '69e989027ab63e8d6a0ffcb6'
   const chat = '00000000-0000-4000-8000-000000000012'
 
   await seed(chat, { kind: 'channel', agentSessionIds: ['agent-q'], teamId: team })
   await seed('agent-q', { teamId: team })
-  await agentTriggers().insertOne({
-    _id: 'proactive-q' as never,
-    userId: 'owner',
-    teamId: team,
-    targetSessionId: 'agent-q',
-    dedupeKey: proactiveDedupeKey('agent-q'),
-    heartbeatRun: { streamId: 'check-1', startedAt: new Date() },
-  } as never)
   const handlers = (streamId: string) =>
     channelToolModule({ runStreamId: async () => streamId }).handlers({
+      turnKey: 'active',
       userId: 'owner',
       teamId: team,
       sessionId: 'agent-q',
@@ -425,15 +430,12 @@ test('a proactive turn posts only after the server accepted its report', async (
     await handlers('check-1').channel_create?.({ label: 'x', name: 'Side chat', people: ['alice'] }),
   ).toMatchObject({ isError: true })
   expect(appended).toHaveLength(0)
-  // Any other turn, such as a person's message, is not gated.
+  for (const stream of ['stale', 'lookup-error', 'check-1']) {
+    expect(await handlers(stream).channel_post?.(post)).toMatchObject({ isError: true })
+  }
+  expect(appended).toHaveLength(0)
   expect(await handlers('human-turn').channel_post?.(post)).toMatchObject({
     structuredContent: { posted: true },
   })
-  await agentTriggers().updateOne(
-    { _id: 'proactive-q' as never },
-    { $set: { 'heartbeatRun.reportAccepted': true } },
-  )
-  expect(await handlers('check-1').channel_post?.(post)).toMatchObject({
-    structuredContent: { posted: true },
-  })
+  expect(appended).toHaveLength(1)
 })

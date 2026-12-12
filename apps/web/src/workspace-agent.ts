@@ -14,16 +14,11 @@ const triggerPath = (id: string) => `/agent/triggers/${encodeURIComponent(id)}`
 export const workspaceAgent = {
   agentCreateChannel: (teamId, group) =>
     request(inTeam('/agent/channels', teamId), 'POST', group ? { group } : {}),
-  // The browser zone sets the new Bot's proactive check-in hours.
-  agentCreateBot: (teamId, bot = {}) =>
-    request(inTeam('/agent/bots', teamId), 'POST', {
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      ...bot,
-    }),
+  agentCreateBot: (teamId, bot = {}) => request(inTeam('/agent/bots', teamId), 'POST', bot),
   agentSetGroupLead: (id, teamId, leadAgentSessionId) =>
     request(inTeam(at(id, '/lead'), teamId), 'PATCH', { leadAgentSessionId }),
-  agentSetChiefOfStaff: (id, teamId, isChiefOfStaff) =>
-    request(inTeam(at(id, '/chief-of-staff'), teamId), 'PATCH', { isChiefOfStaff }),
+  agentSetChiefOfStaff: (id, teamId, expectedChiefRevision) =>
+    request(inTeam(at(id, '/chief-of-staff'), teamId), 'PATCH', { expectedChiefRevision }),
   agentStartBotOnboarding: (id, teamId, channelId) =>
     request(inTeam(at(id, '/bot-onboarding'), teamId), 'POST', { channelId }),
   agentMakeBot: (id, teamId) => request(inTeam(at(id, '/bot'), teamId), 'POST', {}),

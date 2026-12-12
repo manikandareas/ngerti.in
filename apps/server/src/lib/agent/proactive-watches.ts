@@ -4,8 +4,10 @@
 import { ObjectId } from 'mongodb'
 import { z } from 'zod'
 
-import { db } from '@/lib/db'
+import { db, withTransaction } from '@/lib/db'
 import { AppError } from '@/lib/errors'
+
+import { agentConversations } from './db/shared'
 
 import type { ProactiveSignalKind, SignalSeverity } from './proactive-signals'
 
@@ -118,20 +120,10 @@ export async function createWatch(input: {
   reason: string
   severity?: SignalSeverity
   expiresInDays?: number
+  autonomous?: boolean
   streamId?: string
 }) {
   const now = new Date()
-  const [active, inTurn] = await Promise.all([
-    proactiveWatches().countDocuments({ botSessionId: input.botSessionId, expiresAt: { $gt: now } }),
-    input.streamId
-      ? proactiveWatches().countDocuments({ botSessionId: input.botSessionId, streamId: input.streamId })
-      : 0,
-  ])
-
-  if (active >= WATCH_LIMIT)
-    throw new AppError(429, 'watch_limit', `A Bot keeps at most ${String(WATCH_LIMIT)} watches`)
-  if (inTurn >= WATCHES_PER_TURN)
-    throw new AppError(429, 'watch_limit', `At most ${String(WATCHES_PER_TURN)} watches per turn`)
   const days = Math.min(Math.max(input.expiresInDays ?? WATCH_DEFAULT_DAYS, 1), WATCH_MAX_DAYS)
   const watch: ProactiveWatch = {
     _id: new ObjectId(),
@@ -147,7 +139,53 @@ export async function createWatch(input: {
     matchCount: 0,
   }
 
-  await proactiveWatches().insertOne(watch)
+  const { teamId, ownerId, botSessionId, streamId } = input
+
+  await withTransaction(async (session) => {
+    // A write to the source serializes concurrent checks of both limits.
+    const source = await agentConversations().updateOne(
+      {
+        teamId,
+        sessionId: botSessionId,
+        userId: ownerId,
+        avatar: { $exists: true },
+        archivedAt: { $exists: false },
+        kind: { $exists: false },
+      },
+      { $inc: { responsibilityRevision: 1 } },
+      { session },
+    )
+
+    if (!source.matchedCount) throw new AppError(404, 'watch_not_found', 'Bot not found')
+    const filter = { teamId, ownerId, botSessionId }
+    const active = await proactiveWatches().countDocuments(
+      { ...filter, expiresAt: { $gt: now } },
+      { session },
+    )
+
+    if (active >= WATCH_LIMIT)
+      throw new AppError(429, 'watch_limit', `A Bot keeps at most ${String(WATCH_LIMIT)} watches`)
+    if (
+      streamId &&
+      (await proactiveWatches().countDocuments({ ...filter, streamId }, { session })) >=
+        WATCHES_PER_TURN
+    )
+      throw new AppError(429, 'watch_limit', `At most ${String(WATCHES_PER_TURN)} watches per turn`)
+    if (input.autonomous) {
+      if (!streamId) throw new AppError(403, 'not_proactive_turn', 'An active check is required.')
+      const { recordResponsibility } = await import('./proactive-reports')
+
+      await recordResponsibility(
+        { teamId, ownerId, sessionId: botSessionId },
+        streamId,
+        'watch',
+        watch._id.toHexString(),
+        watch.reason,
+        session,
+      )
+    }
+    await proactiveWatches().insertOne(watch, { session })
+  })
 
   return watch
 }

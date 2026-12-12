@@ -3,11 +3,18 @@
 // trigger reconcile.
 import { localClock, withinActiveHours } from '@/lib/agent/proactive'
 import { recordProactiveSignal } from '@/lib/agent/proactive-signals'
-import { composioEnabled, composioIdentity } from '@/lib/composio-connectors'
+import { composioIdentity } from '@/lib/composio-connectors'
 import { logError } from '@/lib/observability'
 import { executeComposioTool } from '@/lib/personal-credentials/composio'
 
-import { composioAccounts, oneLine, receivingBot, reconcileMailTriggers } from './proactive-mail'
+import { ownerKey, proactiveOwners } from './agent/chief-store'
+import {
+  composioAccounts,
+  mailSignalsEnabled,
+  oneLine,
+  receivingBot,
+  reconcileMailTriggers,
+} from './proactive-mail'
 
 import type { ComposioAccount } from './proactive-mail'
 
@@ -51,10 +58,27 @@ function meetingSummary(meeting: { title: string; others: number }, clock: { hou
 }
 
 async function sweepCalendarAccount(account: ComposioAccount, now: Date) {
-  const receiver = await receivingBot(account)
+  // A connection may have been revoked while an earlier account was polled.
+  const active = await composioAccounts({
+    toolkit: 'googlecalendar',
+    teamId: account.teamId,
+    accountId: account.accountId,
+  })
+  const current = active.find(
+    (row) =>
+      row._id.equals(account._id) && row.source === account.source && row.userId === account.userId,
+  )
+
+  if (!current) return
+  const receiver = await receivingBot(current)
 
   if (!receiver) return
-  const { routine } = receiver
+  const owner = await proactiveOwners().findOne({
+    _id: ownerKey({ teamId: account.teamId, ownerId: receiver.bot.userId }),
+    deliveryVersion: 2,
+  })
+
+  if (!owner || !mailSignalsEnabled()) return
   const result = await executeComposioTool({
     tool: 'GOOGLECALENDAR_EVENTS_LIST',
     connectedAccountId: account.accountId,
@@ -70,10 +94,10 @@ async function sweepCalendarAccount(account: ComposioAccount, now: Date) {
 
   if (!result.successful) return
   const data = result.data as { items?: CalendarEvent[]; events?: CalendarEvent[] } | null
-  const hours = routine.proactive?.activeHours
+  const hours = owner.activeHours
 
   for (const meeting of meetingsSoon(data?.items ?? data?.events ?? [], now)) {
-    const clock = localClock(meeting.start, routine.timeZone)
+    const clock = localClock(meeting.start, owner.timeZone)
 
     if (hours && !withinActiveHours(clock, hours)) continue
     await recordProactiveSignal({
@@ -85,6 +109,11 @@ async function sweepCalendarAccount(account: ComposioAccount, now: Date) {
       topicKey: `meeting:${meeting.id}`,
       summary: meetingSummary(meeting, clock),
       ref: { type: 'event', id: meeting.id },
+      accountRef: {
+        id: account._id.toHexString(),
+        source: account.source,
+        accountId: account.accountId,
+      },
       dedupeKey: `meeting:${account.accountId}:${meeting.id}:${meeting.start.toISOString()}`,
       match: { title: meeting.title },
     })
@@ -92,7 +121,7 @@ async function sweepCalendarAccount(account: ComposioAccount, now: Date) {
 }
 
 export async function sweepMeetings(now = new Date()) {
-  if (!composioEnabled()) return
+  if (!mailSignalsEnabled()) return
   for (const account of await composioAccounts({ toolkit: 'googlecalendar' })) {
     await sweepCalendarAccount(account, now).catch((error: unknown) => {
       logError('agent.proactive.calendar_sweep_failed', error, { source: account.source })
@@ -112,9 +141,15 @@ const run = (name: string, job: () => Promise<void>) => () => {
  * replicas or accounts grow enough for that to matter.
  */
 export function startProactiveMailSweeps() {
-  if (!composioEnabled()) return
-  const calendar = setInterval(run('agent.proactive.calendar_sweep_failed', sweepMeetings), CALENDAR_SWEEP_MS)
-  const reconcile = setInterval(run('agent.proactive.mail_reconcile_failed', reconcileMailTriggers), RECONCILE_MS)
+  if (!mailSignalsEnabled()) return
+  const calendar = setInterval(
+    run('agent.proactive.calendar_sweep_failed', sweepMeetings),
+    CALENDAR_SWEEP_MS,
+  )
+  const reconcile = setInterval(
+    run('agent.proactive.mail_reconcile_failed', reconcileMailTriggers),
+    RECONCILE_MS,
+  )
 
   calendar.unref()
   reconcile.unref()

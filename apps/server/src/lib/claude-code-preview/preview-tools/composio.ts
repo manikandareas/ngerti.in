@@ -80,8 +80,10 @@ export function composioTools(
             sessionId: ctx.sessionId,
             ownerId: ctx.conversationOwnerUserId ?? ctx.userId,
           },
-          await runStreamId(ctx).catch(() => undefined),
+          ctx.turnKey ? await runStreamId(ctx).catch(() => undefined) : undefined,
           tool,
+          ctx.userId,
+          ctx.turnKey,
         )
         return executeComposioConnection(row, tool, args)
       },

@@ -20,7 +20,9 @@ import { useRedis } from '@/lib/test/doubles/redis'
 
 useRedis({ redisEnabled: () => false, withRedis: async () => null })
 useDb({
-  db: () => ({ collection: () => ({ findOne: async () => null, updateOne: async () => ({}) }) }),
+  db: () => ({
+    collection: () => ({ findOne: async () => null, updateOne: async () => ({ matchedCount: 1 }) }),
+  }),
 } as never)
 
 const ENDPOINT = { url: 'ws://openab-team-t1.openab-runtimes.svc:8080/acp', authKey: 'k' }

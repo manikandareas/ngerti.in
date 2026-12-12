@@ -37,7 +37,6 @@ export type AgentTrigger = {
   heartbeatCount?: number
   /** Present only on a Bot's proactive check-in Routine. */
   proactive?: {
-    activeHours: { from: number; until: number }
     /** false when the owner turned off new-email signals. */
     mail?: boolean
     topics?: { key: string; priority: 'urgent' | 'normal'; at: string; summary?: string }[]
@@ -76,8 +75,6 @@ export type UpdateAgentTriggerInput = {
   targetSessionId?: string
   enabled?: boolean
   groupRoutineExecutor?: string
-  /** Local hours a proactive check-in may run, in the Routine time zone. */
-  proactiveActiveHours?: { from: number; until: number }
   /** Whether new email wakes the proactive check-in. */
   proactiveMail?: boolean
 }

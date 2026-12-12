@@ -12,7 +12,7 @@ import { recordPreviewMemoryActivity } from '@/lib/agent/memory-slots/preview-ac
 import { createMemoryObserver, resolveTurnFromStamp } from '@/lib/agent/memory-slots/runtime'
 import { createTurnMemoryAccumulator } from '@/lib/agent/memory-slots/turn-accumulator'
 import { createSessionTools } from '@/lib/agent/tools-sessions'
-import { isActiveChief } from '@/lib/agent/bot-management'
+import { hasChiefRole } from '@/lib/agent/chief-store'
 import {
   createBotManagementTools,
   createAssignmentReportTool,
@@ -163,7 +163,7 @@ export async function previewAiSdkToolSets(
     ...((conversation?.avatar || conversation?.projectAssignment) && !conversation.kind
       ? { assignment: { report_assignment: createAssignmentReportTool(ctx) } }
       : {}),
-    ...(isActiveChief(conversation, ctx)
+    ...((await hasChiefRole(conversation, ctx))
       ? {
           chief: createBotManagementTools(ctx),
           chief_board: chiefBoardTools(ctx),

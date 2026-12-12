@@ -170,7 +170,7 @@ export function createPreviewRunState(args: {
     },
     onResume: (decision) => {
       if (!current.done) {
-        if (!decision.streamId) return false
+        if (!decision.streamId || decision.streamId === current.streamId) return false
         current.lastFinishReason = 'stop'
         unbind()
         close()
@@ -180,9 +180,16 @@ export function createPreviewRunState(args: {
         args.sessionId,
         decision.streamId ?? randomUUID(),
         current.trace,
+        {
+          proactive: current.proactive,
+          channelWoken: current.channelWoken,
+          channelIds: current.channelIds,
+        },
       )
+
+      if (current.proactive)
+        next.proactiveSourceStreamId = current.proactiveSourceStreamId ?? current.streamId
       next.heartbeatStreamId = current.heartbeatStreamId
-      next.proactive = current.proactive
 
       registerAgentRun(next)
       follow(next)

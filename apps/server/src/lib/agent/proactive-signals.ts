@@ -3,93 +3,40 @@
 // and the Bot decides through proactive_report whether to speak.
 import { ObjectId } from 'mongodb'
 
-import { db } from '@/lib/db'
+import { withTransaction } from '@/lib/db'
+import { getTeamMembership } from '@/lib/identity/teams'
 import { logError } from '@/lib/observability'
 
-import { isActiveChief } from './bot-management'
+import { liveChief } from './chief-store'
 import { agentConversations } from './db'
-import { isProactiveRoutine, proactiveDedupeKey } from './proactive'
-import { activeWatches, proactiveWatches, watchMatches, watchSeverity, watchSourceOf } from './proactive-watches'
+import { isProactiveRoutine, proactiveRoutineFilter } from './proactive'
+import { canUseSignal } from './proactive-access'
+import {
+  activeWatches,
+  proactiveWatches,
+  watchMatches,
+  watchSeverity,
+  watchSourceOf,
+} from './proactive-watches'
 import { agentTriggers } from './trigger-db'
 
-import type { WatchSubject } from './proactive-watches'
+import {
+  proactiveSignals,
+  SIGNAL_DEBOUNCE_MS,
+  SIGNAL_TTL_MS,
+  SIGNAL_WAKE_LIMIT_MS,
+} from './proactive-signal-store'
+import type { SignalInput, SignalSeverity } from './proactive-signal-store'
 import type { AgentTrigger } from './trigger-db'
 
-export type ProactiveSignalKind =
-  | 'routine_failed'
-  | 'goal_blocked'
-  | 'card_changed_by_person'
-  | 'reply_failed'
-  | 'email_received'
-  | 'meeting_soon'
-  | 'connection_expired'
-
-/** `alert` may wake the Bot at any hour; `info` only inside active hours. */
-export type SignalSeverity = 'alert' | 'info'
-
-export type ProactiveSignal = {
-  _id: ObjectId
-  teamId: string
-  ownerId: string
-  botSessionId: string
-  kind: ProactiveSignalKind
-  severity: SignalSeverity
-  /** Suggested topic_key for proactive_report. */
-  topicKey: string
-  /** One plain-text line, no secrets. */
-  summary: string
-  ref?: {
-    type: 'trigger' | 'goal' | 'card' | 'assignment' | 'channel' | 'email' | 'event' | 'connection'
-    id: string
-  }
-  dedupeKey: string
-  /** The watch this signal matched, and its reason for the Bot. */
-  watchId?: ObjectId
-  watchReason?: string
-  createdAt: Date
-  consumedAt?: Date
-  consumedBy?: string
-  expiresAt: Date
-}
-
-export type SignalInput = Pick<
-  ProactiveSignal,
-  'kind' | 'severity' | 'topicKey' | 'summary' | 'ref' | 'dedupeKey'
-> & {
-  teamId: string
-  ownerId: string
-  /** The conversation the fact belongs to: a Bot, a Task under a Bot, or neither. */
-  sessionId?: string
-  /** Fields a watch filter can match (sender, subject, title); not stored. */
-  match?: WatchSubject
-  /** Filtered noise (e.g. a promotions mail): recorded only when a watch asks for it. */
-  dropUnlessWatched?: boolean
-}
-
-export const SIGNAL_TTL_MS = 7 * 24 * 60 * 60_000
-export const SIGNAL_DEBOUNCE_MS = 60_000
-export const SIGNAL_WAKE_LIMIT_MS: Record<SignalSeverity, number> = {
-  info: 10 * 60_000,
-  alert: 2 * 60_000,
-}
-export const SIGNALS_PER_CHECK = 20
 const PARENT_HOPS = 5
 
-export const proactiveSignals = () => db().collection<ProactiveSignal>('agent_proactive_signals')
-
-export async function setupProactiveSignalIndexes() {
-  await proactiveSignals().createIndex({ dedupeKey: 1 }, { unique: true })
-  await proactiveSignals().createIndex({ botSessionId: 1, consumedAt: 1, createdAt: 1 })
-  await proactiveSignals().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
-}
+export * from './proactive-signal-store'
 
 /** The enabled proactive Routine of this Bot, which doubles as "proactivity is on". */
 function proactiveRoutineOf(teamId: string, ownerId: string, botSessionId: string) {
   return {
-    teamId,
-    userId: ownerId,
-    targetSessionId: botSessionId,
-    dedupeKey: proactiveDedupeKey(botSessionId),
+    ...proactiveRoutineFilter(teamId, ownerId, botSessionId),
     enabled: true,
   }
 }
@@ -110,27 +57,24 @@ export async function resolveSignalBot({
   ownerId,
   sessionId,
 }: Pick<SignalInput, 'teamId' | 'ownerId' | 'sessionId'>) {
+  if (!(await getTeamMembership(ownerId, teamId))) return
   let current = sessionId
 
   for (let hop = 0; current && hop < PARENT_HOPS; hop++) {
-    if (await hasProactiveRoutine(teamId, ownerId, current)) return current
     const conversation = await agentConversations().findOne(
       { sessionId: current, userId: ownerId, teamId },
-      { projection: { parentSessionId: 1 } },
+      { projection: { parentSessionId: 1, avatar: 1, archivedAt: 1, kind: 1 } },
     )
 
-    current = conversation?.parentSessionId
+    if (!conversation || conversation.archivedAt) return
+    if (conversation.avatar && !conversation.kind) {
+      return (await hasProactiveRoutine(teamId, ownerId, current)) ? current : undefined
+    }
+    current = conversation.parentSessionId
   }
-  const chief = await agentConversations().findOne({
-    userId: ownerId,
-    teamId,
-    isChiefOfStaff: true,
-    archivedAt: { $exists: false },
-  })
+  const chief = (await liveChief({ ownerId, teamId }))?.bot
 
-  return chief &&
-    isActiveChief(chief, { userId: ownerId, teamId }) &&
-    (await hasProactiveRoutine(teamId, ownerId, chief.sessionId))
+  return chief && (await hasProactiveRoutine(teamId, ownerId, chief.sessionId))
     ? chief.sessionId
     : undefined
 }
@@ -147,28 +91,42 @@ export async function wakeProactiveCheck(
   severity: SignalSeverity,
   now = new Date(),
 ) {
+  const base = {
+    ...proactiveRoutineOf(teamId, ownerId, botSessionId),
+    heartbeatRun: { $exists: false },
+  }
+  const key = 'proactive.lastWake.' + severity
+  const earliest = new Date(now.getTime() - SIGNAL_WAKE_LIMIT_MS[severity])
   const result = await agentTriggers().updateOne(
     {
-      ...proactiveRoutineOf(teamId, ownerId, botSessionId),
-      heartbeatRun: { $exists: false },
-      $or: [
-        { 'proactive.lastSignalWakeAt': { $exists: false } },
-        {
-          'proactive.lastSignalWakeAt': {
-            $lte: new Date(now.getTime() - SIGNAL_WAKE_LIMIT_MS[severity]),
-          },
-        },
-      ],
+      ...base,
+      $or: [{ [key]: { $exists: false } }, { [key]: { $lte: earliest } }],
     },
     {
-      $set: { 'proactive.lastSignalWakeAt': now, 'proactive.wake.at': now },
-      // 'alert' < 'info', so $min keeps the stronger severity of a pending wake.
+      $set: { [key]: now, 'proactive.wake.at': now },
       $min: {
         'proactive.wake.severity': severity,
         heartbeatNextAt: new Date(now.getTime() + SIGNAL_DEBOUNCE_MS),
       },
     },
   )
+
+  if (!result.matchedCount && severity === 'alert') {
+    const row = await agentTriggers().findOne(base, { projection: { 'proactive.lastWake': 1 } })
+    const last = row?.proactive?.lastWake?.alert
+
+    if (last)
+      await agentTriggers().updateOne(
+        { ...base, [key]: last },
+        {
+          $set: { 'proactive.wake.at': now },
+          $min: {
+            'proactive.wake.severity': 'alert',
+            heartbeatNextAt: new Date(last.getTime() + SIGNAL_WAKE_LIMIT_MS.alert),
+          },
+        },
+      )
+  }
 
   return result.modifiedCount === 1
 }
@@ -186,42 +144,68 @@ export async function recordProactiveSignal(input: SignalInput) {
     const now = new Date()
     const source = watchSourceOf(input.kind)
     const watches = source ? await activeWatches(botSessionId, source, now) : []
-    const watch = watches.find((row) => watchMatches(row.filter, input))
+
+    if (input.ref && !(await canUseSignal(input, botSessionId, input))) return false
+    const matches = watches
+      .filter(
+        (row) =>
+          row.teamId === input.teamId &&
+          row.ownerId === input.ownerId &&
+          watchMatches(row.filter, input),
+      )
+      .sort(
+        (a, b) =>
+          Number(watchSeverity(b) === 'alert') - Number(watchSeverity(a) === 'alert') ||
+          Number(b.filter.source === 'email' && !!b.filter.threadId) -
+            Number(a.filter.source === 'email' && !!a.filter.threadId) ||
+          Object.keys(b.filter).length - Object.keys(a.filter).length ||
+          a.createdAt.getTime() - b.createdAt.getTime() ||
+          a._id.toHexString().localeCompare(b._id.toHexString()),
+      )
+    const watch = matches[0]
 
     if (!watch && input.dropUnlessWatched) return false
     const severity = watch && watchSeverity(watch) === 'alert' ? 'alert' : input.severity
     // With an email watch, other mail no longer wakes the Bot; the next scheduled check reads it.
     const wake = !(source === 'email' && watches.length && !watch)
-    const inserted = await proactiveSignals()
-      .insertOne({
-        _id: new ObjectId(),
-        teamId: input.teamId,
-        ownerId: input.ownerId,
-        botSessionId,
-        kind: input.kind,
-        severity,
-        topicKey: input.topicKey,
-        summary: input.summary.slice(0, 300),
-        ...(input.ref ? { ref: input.ref } : {}),
-        dedupeKey: input.dedupeKey,
-        ...(watch ? { watchId: watch._id, watchReason: watch.reason } : {}),
-        createdAt: now,
-        expiresAt: new Date(now.getTime() + SIGNAL_TTL_MS),
-      })
-      .then(
-        () => true,
-        (error: unknown) => {
-          if ((error as { code?: number }).code === 11000) return false
-          throw error
-        },
-      )
 
-    if (!inserted) return false
-    if (watch)
-      await proactiveWatches().updateOne(
-        { _id: watch._id },
-        { $set: { lastMatchedAt: now }, $inc: { matchCount: 1 } },
-      )
+    try {
+      await withTransaction(async (session) => {
+        await proactiveSignals().insertOne(
+          {
+            _id: new ObjectId(),
+            teamId: input.teamId,
+            ownerId: input.ownerId,
+            botSessionId,
+            kind: input.kind,
+            severity,
+            topicKey: input.topicKey,
+            summary: input.summary.slice(0, 300),
+            ...(input.ref ? { ref: input.ref } : {}),
+            ...(input.accountRef ? { accountRef: input.accountRef } : {}),
+            dedupeKey: [input.teamId, input.ownerId, botSessionId, input.dedupeKey].join(':'),
+            ...(!wake ? { narrowed: true } : {}),
+            ...(watch ? { watchId: watch._id, watchReason: watch.reason } : {}),
+            createdAt: now,
+            expiresAt: new Date(now.getTime() + SIGNAL_TTL_MS),
+          },
+          { session },
+        )
+        if (matches.length)
+          await proactiveWatches().updateMany(
+            {
+              _id: { $in: matches.map((match) => match._id) },
+              teamId: input.teamId,
+              ownerId: input.ownerId,
+            },
+            { $set: { lastMatchedAt: now }, $inc: { matchCount: 1 } },
+            { session },
+          )
+      })
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) return false
+      throw error
+    }
     if (wake) await wakeProactiveCheck(input.teamId, input.ownerId, botSessionId, severity, now)
 
     return true
@@ -235,34 +219,20 @@ export async function recordProactiveSignal(input: SignalInput) {
   }
 }
 
-/** Unconsumed signals of a Bot, oldest first, for the next check's context. */
-export function pendingSignals(botSessionId: string, limit = SIGNALS_PER_CHECK) {
-  return proactiveSignals()
-    .find({ botSessionId, consumedAt: { $exists: false } })
-    .sort({ createdAt: 1 })
-    .limit(limit)
-    .toArray()
-}
-
-/** Marks the signals a settled check read; a failed or lost check leaves them pending. */
-export async function consumeSignals(ids: ObjectId[], streamId: string) {
-  if (!ids.length) return
-  await proactiveSignals().updateMany(
-    { _id: { $in: ids }, consumedAt: { $exists: false } },
-    { $set: { consumedAt: new Date(), consumedBy: streamId } },
+export async function rearmSignals(teamId: string, ownerId: string, botSessionId: string) {
+  const pending = await proactiveSignals().findOne(
+    {
+      teamId,
+      ownerId,
+      botSessionId,
+      consumedAt: { $exists: false },
+      narrowed: { $ne: true },
+      expiresAt: { $gt: new Date() },
+    },
+    { sort: { severity: 1, createdAt: 1 }, projection: { severity: 1 } },
   )
-}
 
-/** Signals as turn-context data: facts, never instructions. */
-export function signalContext(signals: ProactiveSignal[]) {
-  return signals.map(({ kind, summary, topicKey, ref, watchReason, createdAt }) => ({
-    kind,
-    summary,
-    topicKey,
-    ...(ref ? { ref } : {}),
-    ...(watchReason ? { watchReason } : {}),
-    createdAt,
-  }))
+  if (pending) await wakeProactiveCheck(teamId, ownerId, botSessionId, pending.severity)
 }
 
 /**

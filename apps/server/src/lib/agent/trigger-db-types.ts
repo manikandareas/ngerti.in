@@ -91,8 +91,9 @@ export type AgentTrigger = {
     manual?: boolean
     dispatchedAt?: Date
     noUpdate?: boolean
-    /** proactive_report accepted a visible message for this proactive check. */
-    reportAccepted?: boolean
+    reportRecorded?: boolean
+    reportFailed?: boolean
+    wake?: NonNullable<ProactiveState['wake']>
     /** Proactive signals this check read; consumed when it settles quiet or reported. */
     signalIds?: ObjectId[]
     configRevision?: number

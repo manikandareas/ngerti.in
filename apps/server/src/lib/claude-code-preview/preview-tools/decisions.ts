@@ -151,7 +151,7 @@ function requestHandler(
     // A question is an Inbox item the user sees even when the proactive turn stays quiet.
     if (await proactiveSilent(ctx, options.runStreamId))
       return toolError(
-        'This is a proactive turn: call proactive_report first, and ask only if it answers deliver: true.',
+        'A decision card requires a verified ordinary turn. For proactive work, report the need for input to the Chief.',
       )
     const about = await aboutRefs(ctx, args.about)
 
@@ -253,8 +253,16 @@ export function decisionToolModule(options: Partial<BlockOptions> = {}): Preview
 
       for (const [name, tool] of Object.entries(classic)) {
         if (!isToolLike(tool)) continue
-        if (isRequestFollowUp(name)) handlers[name] = followUpHandler(name, tool, ctx)
-        else if (name === REQUEST && typeof tool.execute === 'function')
+        if (isRequestFollowUp(name)) {
+          const followUp = followUpHandler(name, tool, ctx)
+
+          handlers[name] = async (args) => {
+            if (name !== 'list_user_decisions' && (await proactiveSilent(ctx, block.runStreamId)))
+              return toolError('Changing a decision requires a verified ordinary turn.')
+
+            return followUp(args)
+          }
+        } else if (name === REQUEST && typeof tool.execute === 'function')
           handlers[name] = requestHandler(tool, ctx, block)
       }
       for (const name of Object.keys(localTools))

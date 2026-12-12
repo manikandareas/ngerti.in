@@ -1,5 +1,5 @@
 import { agentConversations } from './db'
-import { proactiveDedupeKey } from './proactive'
+import { proactiveRoutineFilter } from './proactive'
 import { agentTriggers } from './trigger-db'
 
 import type { HeartbeatScope } from './routine-heartbeat'
@@ -8,10 +8,7 @@ import type { HeartbeatScope } from './routine-heartbeat'
 export async function isProactiveTurn(scope: HeartbeatScope, streamId: string) {
   return !!(await agentTriggers().findOne(
     {
-      teamId: scope.teamId,
-      userId: scope.ownerId,
-      targetSessionId: scope.sessionId,
-      dedupeKey: proactiveDedupeKey(scope.sessionId),
+      ...proactiveRoutineFilter(scope.teamId, scope.ownerId, scope.sessionId),
       enabled: true,
       'heartbeatRun.streamId': streamId,
     },
@@ -21,7 +18,7 @@ export async function isProactiveTurn(scope: HeartbeatScope, streamId: string) {
 
 /**
  * The Bot's private chat with its owner: a channel whose only Bot is this one and
- * whose only person is the owner. Proactive messages belong there, where the owner reads.
+ * whose only person is the owner. Only a user-initiated discussion opens this source chat.
  */
 export async function privateBotChatId(teamId: string, ownerId: string, botSessionId: string) {
   const chat = await agentConversations().findOne(
@@ -31,18 +28,14 @@ export async function privateBotChatId(teamId: string, ownerId: string, botSessi
       kind: 'channel',
       agentSessionIds: [botSessionId],
       archivedAt: { $exists: false },
-      $or: [{ generalAccess: { $exists: false } }, { generalAccess: 'none' }],
+      group: { $ne: true },
+      external: { $exists: false },
+      generalAccess: 'none',
+      parentSessionId: { $exists: false },
       participantIds: { $not: { $elemMatch: { $ne: ownerId } } },
     },
     { sort: { lastActiveAt: -1 }, projection: { sessionId: 1 } },
   )
 
   return chat?.sessionId
-}
-
-/** Where an accepted proactive message goes; without a private chat, the turn's own reply. */
-export function proactiveDeliveryLine(chatId: string | undefined) {
-  return chatId
-    ? `When proactive_report answers deliver: true, write the message in your private chat with the owner: call channel_post with channelId ${chatId}. Text you write in this turn is not shown there.`
-    : 'When proactive_report answers deliver: true, write the message as your reply in this turn.'
 }

@@ -88,6 +88,20 @@ agent.post('/conversations/:sessionId/steer', async (c) => {
   // resource and trigger turns act as the session owner, so the owner can steer them.
   const active = await getActiveAgentRunForSession(conversation.userId, sessionId)
 
+  const context = conversation.claudeCodePreviewContext
+
+  if (
+    context?.activeTurnKind === 'proactive' ||
+    (active?.deferredHeartbeat &&
+      (context?.activeTurnKind !== 'ordinary' || context.activeTurnStreamId !== active.streamId))
+  ) {
+    refused('private_check')
+    throw new AppError(
+      409,
+      'runtime_steering_unavailable',
+      'Send your message as a separate turn after this check.',
+    )
+  }
   if (active?.actorUserId && active.actorUserId !== userId) {
     refused('another_actor')
     throw new AppError(

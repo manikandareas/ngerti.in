@@ -98,7 +98,44 @@ async function memberChannel(ctx: PreviewToolContext, id: string) {
   )
     throw new Error('This conversation is not in that channel.')
 
-  return { channel, self: await owner(ctx) }
+  const self = await owner(ctx)
+
+  if (self.chiefPrivate || channel.chiefPrivate) {
+    const { activeRunForSession, runChannels } = await import('@/lib/agent/run-admission')
+    const active = await activeRunForSession(self.userId, self.sessionId)
+    const channels = active
+      ? await runChannels({
+          userId: self.userId,
+          sessionId: self.sessionId,
+          streamId: active.streamId,
+        })
+      : []
+    const context = self.claudeCodePreviewContext
+    const onboarding =
+      self.botOnboarding === 'active' &&
+      channel.chiefDestination &&
+      !channels.length &&
+      context?.activeTurnMessageId === 'bot-onboarding:' + self.sessionId &&
+      context.activeTurnOrigin === 'trigger'
+
+    if (
+      channel.chiefPrivate &&
+      (ctx.userId !== channel.userId ||
+        self.userId !== channel.userId ||
+        !active ||
+        active.actorUserId !== ctx.userId ||
+        !ctx.turnKey ||
+        context?.activeTurnKey !== ctx.turnKey ||
+        context.activeTurnStreamId !== active.streamId ||
+        context.activeTurnKind !== 'ordinary' ||
+        (!onboarding && (channels.length !== 1 || channels[0] !== id)))
+    )
+      throw new Error('This turn cannot access a private briefing chat.')
+    if (!channel.chiefPrivate && channels.some((channelId) => channelId !== id))
+      throw new Error('Keep private updates in their own chat.')
+  }
+
+  return { channel, self }
 }
 
 /** The agent acts as its owner, who must still be on the team. */
@@ -219,7 +256,7 @@ function answer(work: Promise<unknown>) {
 }
 
 const PROACTIVE_SILENT =
-  'This is a proactive turn: call proactive_report first, and post only if it answers deliver: true.'
+  'Posting requires a verified ordinary turn. For proactive work, submit proactive_report and stay quiet.'
 
 export function channelToolModule({
   runStreamId = previewRunStreamId,

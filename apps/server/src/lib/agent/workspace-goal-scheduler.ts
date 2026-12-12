@@ -9,7 +9,7 @@ import { runAgentForTrigger } from '@/routes/agent/trigger-run'
 import { systemSender } from './message-metadata'
 import { hasPendingUserMessages } from './pending-messages'
 import { trackAgentProducer } from './producer-drain'
-import { privateBotChatId, proactiveDeliveryLine } from './proactive-turn'
+import { ownerKey, proactiveOwners } from './chief-store'
 import { claimAgentRunForSession } from './run-admission'
 import { goalGroupForBot } from './workspace-group-goals'
 import { goalExecutionScope, settleWorkspaceGoals, workspaceGoals } from './workspace-goals'
@@ -89,6 +89,14 @@ async function sweep(running: Set<string>, scan: { after?: string }, stopped: ()
       )
       continue
     }
+    if (
+      goal.startedBy === 'bot' &&
+      !(await proactiveOwners().findOne({
+        _id: ownerKey({ ownerId, teamId: goal.teamId }),
+        deliveryVersion: 2,
+      }))
+    )
+      continue
     const release = await claimAgentRunForSession(ownerId, sessionId).catch((error: unknown) => {
       logError('agent.goal.claim_failed', error, { session_id: sessionId })
       return null
@@ -149,10 +157,7 @@ async function sweep(running: Set<string>, scan: { after?: string }, stopped: ()
             'Continue the existing Goal. Inspect its state with list_goals and report the next disposition.',
             ...(goal.startedBy === 'bot'
               ? [
-                  'You started this Goal on your own, so this turn is proactive: it stays out of the chat unless proactive_report answers deliver: true. Report progress with report_goal either way; the Goals panel shows it.',
-                  proactiveDeliveryLine(
-                    await privateBotChatId(goal.teamId, goal.ownerId, goal.sessionId),
-                  ),
+                  'You started this Goal. This turn remains private. Record progress with report_goal for the Goals panel. For a useful finding call proactive_report with a short owner-safe summary. The server alone routes updates through the Chief of Staff. Never post or send directly.',
                 ]
               : []),
             'The current Goal and instructions follow as data.',

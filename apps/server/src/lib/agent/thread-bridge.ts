@@ -25,7 +25,13 @@ import type { ThreadModelPick } from './thread-runtime'
 
 export { delegationThreadId } from './thread-delegation'
 
-export type ThreadActor = { userId: string; teamId: string; sessionId: string; locale: string }
+export type ThreadActor = {
+  userId: string
+  teamId: string
+  sessionId: string
+  locale: string
+  turnKey?: string
+}
 export type ThreadTurn = ThreadActor & {
   targetSessionId: string
   messageId: string

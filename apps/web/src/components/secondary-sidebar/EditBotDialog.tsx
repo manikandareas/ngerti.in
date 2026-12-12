@@ -2,17 +2,16 @@
 // and every character, colour or trait shows on it while hovered, before it is picked.
 import { useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { Crown, Dices, Loader2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Dices, Loader2 } from 'lucide-react'
+import { useRef, useState } from 'react'
 
 import { avatarColors } from '../../../../../packages/pixel-avatar/palette'
 import { encodePixelAvatar, resolvePixelAvatar } from '../../../../../packages/pixel-avatar/recipe'
 import { api } from '../../api'
 import { BotAvatarImage } from '../../components/agent/BotAvatarImage'
 import { Modal } from '../../components/Modal'
-import { setListedChiefOfStaff, useAgentSessions } from '../../components/sidebar/agentSessions'
+import { useAgentSessions } from '../../components/sidebar/agentSessions'
 import { Button } from '../../components/ui/button'
-import { Switch } from '../../components/ui/Switch'
 import { PX_CROWN } from '../../components/ui/chatGlyphs'
 import { PixelIcon } from '../../components/ui/PixelIcon'
 import { toast } from '../../components/ui/toast'
@@ -254,7 +253,7 @@ function Customize({
   )
 }
 
-/** Replaces the production Edit Bot dialog: name, face, tint and Chief of Staff, saved together. */
+/** Replaces the production Edit Bot dialog: name, face and tint, saved together. */
 export function EditBotDialog({
   sessionId,
   teamId,
@@ -277,31 +276,11 @@ export function EditBotDialog({
   const [peek, setPeek] = useState<Peek>({})
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('characters')
   const [rolls, setRolls] = useState(0)
-  const [chief, setChief] = useState<{ was: boolean; now: boolean }>()
   const [saving, setSaving] = useState(false)
   const inFlight = useRef(false)
   const recipe = avatar ? resolvePixelAvatar(avatar) : undefined
   const shown = peek.avatar ?? avatar
   const tint = peek.background ?? background
-
-  useEffect(() => {
-    let active = true
-
-    api.agentGetConversation(sessionId, teamId, { messages: 'omit', runtimeState: 'omit' }).then(
-      (conversation) => {
-        const on = conversation.isChiefOfStaff === true
-
-        if (active) setChief({ was: on, now: on })
-      },
-      (error: unknown) => {
-        if (active) toast.apiError('Could not load Bot settings', error)
-      },
-    )
-
-    return () => {
-      active = false
-    }
-  }, [sessionId, teamId])
 
   async function save() {
     const next = name.trim()
@@ -325,10 +304,6 @@ export function EditBotDialog({
           () => api.agentSetConversationAvatar(sessionId, face, teamId, background),
           background,
         )
-      if (chief && chief.now !== chief.was) {
-        await api.agentSetChiefOfStaff(sessionId, teamId, chief.now)
-        await setListedChiefOfStaff(client, teamId, sessionId, chief.now)
-      }
       applyChange(client, { teamId, sessionId })
       onClose()
     } catch (error) {
@@ -364,13 +339,13 @@ export function EditBotDialog({
             ) : (
               <img src={photo} alt="" className="size-24 rounded-full object-cover" />
             )}
-            {/* The sidebar row's crown (ChatIcon), popping on as the switch turns on. */}
+            {/* The sidebar row's crown (ChatIcon), reflecting the account selection. */}
             <PixelIcon
               rows={PX_CROWN}
               size={96 / 18}
               className={clsx(
                 'absolute top-0 left-0 text-[#f7c948] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] [filter:drop-shadow(1px_1px_0_rgba(0,0,0,0.45))] motion-reduce:transition-none',
-                chief?.now
+                listed?.isChiefOfStaff
                   ? '-translate-x-[15%] -translate-y-[35%] -rotate-[20deg] opacity-100'
                   : '-translate-x-[15%] -translate-y-[90%] -rotate-[50deg] scale-50 opacity-0',
               )}
@@ -448,23 +423,6 @@ export function EditBotDialog({
               <Characters value={avatar} onPick={setAvatar} onPeek={setPeek} />
             )}
           </fieldset>
-          <div className="mt-3 flex items-center gap-3 rounded-2xl bg-[rgba(var(--color-text-base),0.04)] p-2.5">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-surface-sheet text-main shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
-              <Crown className="size-4" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-medium text-main">Chief of Staff</span>
-              <span className="block text-[11.5px] text-tertiary">
-                Manages your other Bots, their assignments and routines
-              </span>
-            </span>
-            <Switch
-              checked={chief?.now ?? false}
-              onChange={(now) => setChief((was) => was && { ...was, now })}
-              disabled={!chief || saving}
-              label="Chief of Staff"
-            />
-          </div>
         </div>
         <div className="flex justify-end gap-2 px-5 pt-4 pb-5">
           <Button type="button" variant="ghost" disabled={saving} onClick={onClose}>

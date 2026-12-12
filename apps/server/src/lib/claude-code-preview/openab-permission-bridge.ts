@@ -87,7 +87,7 @@ export async function handleOpenAbPermissionRequest(
     /** Stops waiting when the turn is stopped; the agent is then answered with a cancel. */
     signal?: AbortSignal
     /** Called with the decision before the agent is answered, so the continuation lands on the decider's stream. */
-    onDecision?: (decision: PreviewDecision) => void
+    onDecision?: (decision: PreviewDecision) => void | Promise<void>
   },
   deps: PermissionBridgeDeps = defaultDeps,
 ): Promise<OpenAbPermissionOutcome> {
@@ -231,7 +231,7 @@ export async function handleOpenAbPermissionRequest(
         : PERMISSION_CANCELLED_TEXT,
     )
   }
-  args.onDecision?.(resolved.decision)
+  await args.onDecision?.(resolved.decision)
   const { payload } = resolved.decision
 
   if (payload.decision !== 'approved') {

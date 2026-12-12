@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ObjectId } from 'mongodb'
 
-import { closeDb, connectDb } from '@/lib/db'
+import { chiefSelections, proactiveOwners } from '@/lib/agent/chief-store'
+import { closeDb, connectDb, db } from '@/lib/db'
 
 import { agentConversations } from './db'
 import { proactiveDedupeKey } from './proactive'
@@ -17,8 +18,8 @@ import {
 import { privateBotChatId } from './proactive-turn'
 import { agentTriggers } from './trigger-db'
 
-const teamId = `t-signals-${String(Date.now())}`
-const ownerId = 'owner'
+const teamId = new ObjectId().toHexString()
+const ownerId = new ObjectId().toHexString()
 const later = new Date(Date.now() + 3600_000)
 
 async function bot(sessionId: string, extra: Record<string, unknown> = {}, enabled = true) {
@@ -71,10 +72,37 @@ const signal = (sessionId: string | undefined, dedupeKey: string, severity: 'ale
 describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive signals', () => {
   beforeAll(async () => {
     await connectDb()
+    const userId = new ObjectId(ownerId)
+
+    await db()
+      .collection('teams')
+      .insertOne({
+        _id: new ObjectId(teamId),
+        name: 'Signals',
+        ownerID: userId,
+        avatarUrl: '',
+        contactEmails: [],
+        members: [{ userId, role: 'ADMINISTRATOR', joinedAt: new Date() }],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
     await setupProactiveSignalIndexes()
     await bot('bot-a')
     await bot('bot-off', {}, false)
-    await bot('chief', { isChiefOfStaff: true })
+    await bot('chief', { isChiefOfStaff: true, generalAccess: 'none' })
+    const { ensureChief } = await import('./chief-setup')
+
+    await ensureChief({ teamId, ownerId })
+    await agentConversations().insertOne({
+      sessionId: 'plain-task',
+      userId: ownerId,
+      teamId,
+      title: 'ungrouped',
+      firstMessage: '',
+      messageCount: 0,
+      createdAt: new Date(),
+      lastActiveAt: new Date(),
+    })
     await agentConversations().insertOne({
       sessionId: 'task-a',
       userId: ownerId,
@@ -91,6 +119,11 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive signals', () => {
     await agentTriggers().deleteMany({ teamId })
     await agentConversations().deleteMany({ teamId })
     await proactiveSignals().deleteMany({ teamId })
+    await db()
+      .collection('teams')
+      .deleteOne({ _id: new ObjectId(teamId) })
+    await proactiveOwners().deleteMany({ teamId })
+    await chiefSelections().deleteOne({ _id: ownerId })
     await closeDb()
   })
 
@@ -98,9 +131,12 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive signals', () => {
     expect(await resolveSignalBot({ teamId, ownerId, sessionId: 'bot-a' })).toBe('bot-a')
     expect(await resolveSignalBot({ teamId, ownerId, sessionId: 'task-a' })).toBe('bot-a')
     expect(await resolveSignalBot({ teamId, ownerId, sessionId: 'plain-task' })).toBe('chief')
-    // A Bot with proactivity off hands its signals to the Chief of Staff, never to itself.
-    expect(await resolveSignalBot({ teamId, ownerId, sessionId: 'bot-off' })).toBe('chief')
-    expect(await resolveSignalBot({ teamId, ownerId: 'someone-else', sessionId: 'bot-a' })).toBeUndefined()
+    // An opted-out source must not pass its private facts to the Chief.
+    expect(await resolveSignalBot({ teamId, ownerId, sessionId: 'bot-off' })).toBeUndefined()
+    expect(await resolveSignalBot({ teamId, ownerId, sessionId: 'unknown' })).toBeUndefined()
+    expect(
+      await resolveSignalBot({ teamId, ownerId: 'someone-else', sessionId: 'bot-a' }),
+    ).toBeUndefined()
   })
 
   test('a signal is stored once and wakes the check within a minute', async () => {
@@ -120,15 +156,18 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive signals', () => {
   test('wakes are rate-limited per severity, and alert outranks info', async () => {
     const now = new Date()
 
+    const previousDue = (await routineOf('bot-a'))?.heartbeatNextAt
     // Just woken by the info signal above: another info within 10 minutes is limited.
+
     expect(await wakeProactiveCheck(teamId, ownerId, 'bot-a', 'info', now)).toBe(false)
     expect(
-      await wakeProactiveCheck(teamId, ownerId, 'bot-a', 'alert', new Date(now.getTime() + 3 * 60_000)),
+      await wakeProactiveCheck(teamId, ownerId, 'bot-a', 'alert', new Date(now.getTime() + 30_000)),
     ).toBe(true)
     expect((await routineOf('bot-a'))?.proactive?.wake?.severity).toBe('alert')
     expect(
       await wakeProactiveCheck(teamId, ownerId, 'bot-a', 'info', new Date(now.getTime() + 14 * 60_000)),
     ).toBe(true)
+    expect((await routineOf('bot-a'))?.heartbeatNextAt).toEqual(previousDue)
     // An earlier alert is not downgraded by a later info wake.
     expect((await routineOf('bot-a'))?.proactive?.wake?.severity).toBe('alert')
   })
@@ -163,7 +202,15 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive signals', () => {
     await chat('group', { agentSessionIds: ['bot-a', 'chief'] })
     await chat('shared', { agentSessionIds: ['bot-a'], participantIds: [ownerId, 'teammate'] })
     expect(await privateBotChatId(teamId, ownerId, 'bot-a')).toBeUndefined()
-    await chat('dm-a', { agentSessionIds: ['bot-a'], participantIds: [ownerId] })
+    await chat('legacy', { agentSessionIds: ['bot-a'], participantIds: [ownerId] })
+    await chat('solo-group', { agentSessionIds: ['bot-a'], generalAccess: 'none', group: true })
+    await chat('external', { agentSessionIds: ['bot-a'], generalAccess: 'none', external: 'slack' })
+    expect(await privateBotChatId(teamId, ownerId, 'bot-a')).toBeUndefined()
+    await chat('dm-a', {
+      agentSessionIds: ['bot-a'],
+      participantIds: [ownerId],
+      generalAccess: 'none',
+    })
     expect(await privateBotChatId(teamId, ownerId, 'bot-a')).toBe('dm-a')
   })
 

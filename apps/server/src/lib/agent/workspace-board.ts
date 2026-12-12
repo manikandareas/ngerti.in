@@ -462,7 +462,7 @@ export async function createBoardCard(
  */
 function signalCardChangedByPerson(
   scope: BoardScope,
-  card: Pick<BoardCard, '_id' | 'title' | 'assignee_agent_id' | 'revision'>,
+  card: Pick<BoardCard, '_id' | 'boardId' | 'title' | 'assignee_agent_id' | 'revision'>,
   actor: { type: 'user' | 'bot'; name: string } | undefined,
   change: string,
   dedupeKey: string,
@@ -471,7 +471,14 @@ function signalCardChangedByPerson(
   if (actor?.type === 'bot' || !botId) return
   void (async () => {
     const bot = await getConversationBySessionId(botId)
-    if (!bot || bot.teamId !== scope.teamId) return
+
+    if (!bot || bot.teamId !== scope.teamId || bot.archivedAt) return
+    if (
+      !(await requireBoard({ teamId: scope.teamId, ownerId: bot.userId }, card.boardId).catch(
+        () => null,
+      ))
+    )
+      return
     const who = actor?.name ?? (await resolveUserDisplayName(scope.ownerId))
     await recordProactiveSignal({
       teamId: scope.teamId,
@@ -481,7 +488,7 @@ function signalCardChangedByPerson(
       severity: 'info',
       topicKey: `card:${card._id}`,
       summary: `${who} ${change} card "${card.title}"`,
-      ref: { type: 'card', id: card._id },
+      ref: { type: 'card', id: card._id, boardId: card.boardId },
       dedupeKey,
     })
   })().catch((error: unknown) => logError('agent.proactive.signal_failed', error, { card_id: card._id }))

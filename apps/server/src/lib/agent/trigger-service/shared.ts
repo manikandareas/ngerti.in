@@ -150,6 +150,8 @@ export function serializeTrigger(
     webhookSecret,
     dedupeKey: _dedupeKey,
     executionCredentialAccess: _executionCredentialAccess,
+    proactive,
+    heartbeatDeferredUntil: _heartbeatDeferredUntil,
     heartbeatRun: _heartbeatRun,
     heartbeatRequested: _heartbeatRequested,
     heartbeatNextAt,
@@ -161,7 +163,40 @@ export function serializeTrigger(
 
   return {
     id: _id?.toString(),
-    ...rest,
+    ...(!proactive
+      ? rest
+      : {
+          name: trigger.name,
+          triggerType: trigger.triggerType,
+          enabled: trigger.enabled,
+          targetSessionId: trigger.targetSessionId,
+          userId: trigger.userId,
+          teamId: trigger.teamId,
+          createdAt: trigger.createdAt,
+          updatedAt: trigger.updatedAt,
+          heartbeatIntervalSeconds: trigger.heartbeatIntervalSeconds,
+          ...(exposeGroupInstructions
+            ? { heartbeatOutcome: trigger.heartbeatOutcome, lastRunAt: trigger.lastRunAt }
+            : {}),
+          messageTemplate: '',
+          timeZone: undefined,
+          cronExpression: undefined,
+          proactive: {
+            ...(exposeGroupInstructions
+              ? {
+                  mail: proactive.mail !== false,
+                  topics: (proactive.topics ?? [])
+                    .filter(
+                      (t) =>
+                        t.priority === 'urgent' &&
+                        !proactive.notUrgent?.some((item) => item.key === t.key),
+                    )
+                    .slice(-3)
+                    .map(({ key, at, priority, summary }) => ({ key, at, priority, summary })),
+                }
+              : {}),
+          },
+        }),
     ...(!exposeGroupInstructions && trigger.groupRoutineExecutor
       ? {
           messageTemplate: '',
@@ -184,7 +219,7 @@ export function serializeTrigger(
           loopInProgress: !!trigger.heartbeatRun,
         }
       : {}),
-    ...(exposeSecret && webhookSecret ? { webhookSecret } : {}),
+    ...(!proactive && exposeSecret && webhookSecret ? { webhookSecret } : {}),
   }
 }
 

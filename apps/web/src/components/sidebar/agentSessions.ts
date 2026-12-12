@@ -72,12 +72,19 @@ export const retitleChat = (
   )
 
 /** A successful role change is reflected in the next menu immediately. */
-export const setListedChiefOfStaff = (
-  client: QueryClient,
-  teamId: string,
-  botId: string,
-  isChiefOfStaff: boolean,
-) =>
+export const setListedChiefOfStaff = (client: QueryClient, teamId: string, botId: string) =>
   relist(client, teamId, (rows) =>
-    rows.map((row) => (row.sessionId === botId ? { ...row, isChiefOfStaff } : row)),
+    rows.map((row) => ({
+      ...row,
+      ...(row.isOwner && row.avatar ? { isChiefOfStaff: row.sessionId === botId } : {}),
+      ...(row.faces
+        ? {
+            faces: row.faces.map((face) =>
+              face.agent && rows.some((bot) => bot.isOwner && bot.sessionId === face.id)
+                ? { ...face, agent: { ...face.agent, isChiefOfStaff: face.id === botId } }
+                : face,
+            ),
+          }
+        : {}),
+    })),
   )

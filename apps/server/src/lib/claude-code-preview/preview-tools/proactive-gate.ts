@@ -1,24 +1,25 @@
-import { proactiveTurnHidden } from '@/lib/agent/routine-heartbeat'
+import { verifiedTurn } from '@/lib/agent/verified-turn'
 
 import { requestOwner } from './decision-requests'
 
 import type { PreviewToolContext } from '../preview-tool-context'
 
-/**
- * A proactive turn the server has not let speak yet: anything it shows the user
- * (a post, a question) would bypass the quiet gate until proactive_report accepts.
- */
+/** Publication is reserved for verified ordinary turns. The server relays reports. */
 export async function proactiveSilent(
   ctx: PreviewToolContext,
   runStreamId: (ctx: PreviewToolContext) => Promise<string | undefined>,
 ) {
-  const streamId = await runStreamId(ctx).catch(() => {})
+  if (!ctx.turnKey) return true
+  try {
+    const turn = await verifiedTurn(
+      { teamId: ctx.teamId, sessionId: ctx.sessionId, ownerId: requestOwner(ctx) },
+      await runStreamId(ctx),
+      ctx.userId,
+      ctx.turnKey,
+    )
 
-  return Boolean(
-    streamId &&
-      (await proactiveTurnHidden(
-        { teamId: ctx.teamId, sessionId: ctx.sessionId, ownerId: requestOwner(ctx) },
-        streamId,
-      ).catch(() => null)),
-  )
+    return turn?.kind !== 'ordinary'
+  } catch {
+    return true
+  }
 }

@@ -20,9 +20,9 @@ A **Bot** is a persistent coworker. It keeps its name, face, role and standing i
 <Tabs>
   <Tab title="In the app">
     1. Click **New Bot**.
-    2. Pick a face, a name and a role.
+    2. Pick a face and a name.
     3. Choose the runtime it runs on. You can change it later.
-    4. Write its standing instructions: what it is responsible for, how it should work, and what it must never do.
+    4. Tell the Bot what it should be responsible for in its private chat.
   </Tab>
   <Tab title="From the CLI">
     ```bash
@@ -44,11 +44,16 @@ You can also import Bots from another workspace. Imported files are copied into 
 
 ## Chief of Staff
 
-Promote one Bot to **Chief of Staff** from its menu in the sidebar (**Promote to Chief of Staff**). Your Chief of Staff coordinates your other Bots:
+Your account has **one Chief of Staff**. Your Chief coordinates assignments, follows up with specialists and brings [proactive updates](/using/proactive-bots) to your private chat. Each workspace has its own chat, history, instructions and connections. Open the chat to choose a runtime if setup is incomplete. Updates can arrive even while the Chief is offline.
 
-- finds your Bots and gives existing specialists assignments, instead of doing everything itself
-- manages your Bots' profiles and runtime settings
-- reviews assignments and Routine status, and keeps finished results apart from work that is only reported
+To change who coordinates your work, open a Bot’s dropdown in the sidebar.
+
+- On an eligible private Bot you own, choose **Make Chief of Staff**.
+- On your current Chief, choose **Change Chief of Staff** and select a replacement. You can also create a Bot from the picker.
+
+Review the names and confirm. This changes the Chief across your account. The previous Chief stays a Bot, and earlier messages stay in their original private chat. Only new updates go to the replacement. Choose a replacement before archiving your Chief or removing its Bot identity.
+
+The Chief can assign requested work to existing specialists, manage Bot profiles and runtime settings, and review assignments and Routine status. You can still ask any specialist a question directly.
 
 The role grants no extra access. It cannot reach other members' Bots or credentials, and it does not install schedules or archive Bots just because one was proposed.
 
@@ -77,7 +82,7 @@ A group chat holds people and several Bots.
 | "You mentioned {names}, but they are not in this Bot yet." | The mentioned Bot is not a member of this chat | Add it to the group first |
 | Two Bots keep answering each other, then stop | The 10-turn Bot budget ran out | Write a message to continue |
 | A Bot answers in a group when you did not ask it | The group has no lead | Set a lead, or address one Bot with `@name` |
-| "Could not change Chief of Staff" | The Bot is archived, or is a Task rather than a Bot | Promote an active Bot |
+| "Could not change Chief of Staff" | The selection has changed or the Bot is unavailable | Refresh the sidebar and select a private, active Bot you own |
 | `runtime_login_required` from a Bot | The Bot's runtime is signed out | Sign it in, or change the Bot's runtime |
 
 ## Next steps

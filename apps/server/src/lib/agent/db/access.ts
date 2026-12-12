@@ -19,6 +19,7 @@ export function generalAccessValues(conversation: { kind?: string }): readonly G
 // this module without the two importing each other.
 /** Who besides the owner may read a conversation. */
 export type ReadGrants = {
+  chiefPrivate?: true
   generalAccess?: GeneralAccess
   /** 'channel' for a chat. */
   kind?: string
@@ -54,7 +55,7 @@ export function conversationAccess(
   // An agent token reaches only its own team's conversations, its user's included.
   if (!inTokenTeamScope(conversation.teamId)) return null
   if (conversation.userId === viewerId) return 'owner'
-  if (!conversation.teamId) return null
+  if (!conversation.teamId || conversation.chiefPrivate) return null
   // Without a computer, being invited is what lets someone reply.
   if (usesComputer ?? isParticipant(conversation, viewerId)) return 'reply'
   if (isParticipant(conversation, viewerId)) return 'view'
@@ -76,7 +77,11 @@ export function canReply(access: ConversationAccess | null) {
 /** The Mongo form of readsConversation, for list and read queries. */
 export function readableByFilter(viewerId: string) {
   return {
-    $or: [{ userId: viewerId }, { generalAccess: { $ne: 'none' } }, { participantIds: viewerId }],
+    $or: [
+      { userId: viewerId },
+      { chiefPrivate: { $ne: true }, generalAccess: { $ne: 'none' } },
+      { chiefPrivate: { $ne: true }, participantIds: viewerId },
+    ],
   }
 }
 

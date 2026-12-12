@@ -469,7 +469,7 @@ const turn = (actor: string, humanTurn: boolean, teamId = TEAM) =>
   mintPreviewMcpToken({
     userId: actor,
     conversationOwnerUserId: 'owner',
-    sessionId: 'conv-1',
+    sessionId: teamId === TEAM_B ? 'conv-b' : 'conv-1',
     teamId,
     humanTurn,
   })
@@ -477,7 +477,10 @@ const turn = (actor: string, humanTurn: boolean, teamId = TEAM) =>
 // conv-1's selection, as the conversation document stores it.
 let conversation: { userId: string; credentialAccess?: Doc } | null = null
 
-useAgentDb({ getConversationBySessionId: (async () => conversation) as never })
+useAgentDb({
+  getConversationBySessionId: (async (sessionId: string) =>
+    conversation && { ...conversation, teamId: sessionId === 'conv-b' ? TEAM_B : TEAM }) as never,
+})
 
 describe('Google token handout', () => {
   const handout = new Hono()
@@ -533,6 +536,13 @@ describe('Google token handout', () => {
     expect(await (await fetchToken('gmail', await turn('teammate', false))).json()).toMatchObject({
       token: 'owner-mail',
     })
+  })
+
+  test('a token issued before workspace removal cannot retrieve a grant', async () => {
+    const token = await turn('owner', true)
+
+    removed.add('owner')
+    expect((await fetchToken('gmail', token)).status).toBe(403)
   })
 
   test('each team’s conversations get that team’s grant', async () => {

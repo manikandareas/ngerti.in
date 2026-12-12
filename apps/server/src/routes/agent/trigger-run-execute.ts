@@ -51,7 +51,7 @@ export type TriggerRunParams = {
   guardedTurn?: {
     kind: 'goal' | 'board' | 'heartbeat'
     streamId: string
-    /** A proactive check or Bot-started Goal turn: hidden until proactive_report accepts it. */
+    /** A proactive check or Bot-started Goal turn: always private, even after reporting. */
     proactive?: boolean
     groupRoutineChannelId?: string
     beforePrompt: () => Promise<void>
@@ -220,37 +220,38 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
     }
     if (fullAccessDefault) await initializeSessionBypass(sessionId, userId, true)
     appendAgentRunPhase(run, 'saving-turn')
-    const isNewConversationPromise = heartbeat
-      ? Promise.resolve(false)
-      : persistAcceptedConversationTurn({
-          sessionId,
-          userId: conversationOwnerUserId,
-          teamId,
-          messages,
-          firstMessage,
-          locale,
-          credentialAccess:
-            conversationOwnerUserId === userId ? params.credentialAccess : undefined,
-          source,
-          trigger: params.trigger,
-          client: params.client,
-          agentRuntime: chatRuntime.runtime,
-          runtimeId: chatRuntime.runtimeId,
-          runtimeLabel: chatRuntime.runtimeLabel,
-          ...(params.parentSessionId ? { parentSessionId: params.parentSessionId } : {}),
-        })
-          .then((acceptedTurn) => acceptedTurn?.isNew ?? isPotentialNewConversation)
-          .catch((err: unknown) => {
-            logError('agent.trigger.accepted_turn_persist.error', err, {
-              request_id: requestId,
-              user_id: userId,
-              session_id: sessionId,
-              team_id: teamId,
-              stream_id: streamId,
-              source,
-            })
-            throw err
+    const isNewConversationPromise =
+      heartbeat || params.guardedTurn?.proactive
+        ? Promise.resolve(false)
+        : persistAcceptedConversationTurn({
+            sessionId,
+            userId: conversationOwnerUserId,
+            teamId,
+            messages,
+            firstMessage,
+            locale,
+            credentialAccess:
+              conversationOwnerUserId === userId ? params.credentialAccess : undefined,
+            source,
+            trigger: params.trigger,
+            client: params.client,
+            agentRuntime: chatRuntime.runtime,
+            runtimeId: chatRuntime.runtimeId,
+            runtimeLabel: chatRuntime.runtimeLabel,
+            ...(params.parentSessionId ? { parentSessionId: params.parentSessionId } : {}),
           })
+            .then((acceptedTurn) => acceptedTurn?.isNew ?? isPotentialNewConversation)
+            .catch((err: unknown) => {
+              logError('agent.trigger.accepted_turn_persist.error', err, {
+                request_id: requestId,
+                user_id: userId,
+                session_id: sessionId,
+                team_id: teamId,
+                stream_id: streamId,
+                source,
+              })
+              throw err
+            })
 
     if (!teamId) throw new Error('An agent conversation is missing its Team scope.')
     const [, , slackThread] = await Promise.all([

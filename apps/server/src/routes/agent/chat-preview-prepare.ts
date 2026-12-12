@@ -140,14 +140,28 @@ export async function persistPreviewTurnContext(
   requestId: string,
 ): Promise<void> {
   if (args.humanTurn) await answerHumanTurn(args)
+  const lastUser = args.messages.findLast((message) => message.role === 'user')
+  const onboarding =
+    args.origin === 'trigger' && lastUser?.id === 'bot-onboarding:' + args.sessionId
   const source =
-    (args.humanTurn || args.goalContinuation || args.run.channelWoken) && !args.resume
-      ? args.messages.findLast((message) => message.role === 'user')?.id
+    (onboarding ||
+      args.humanTurn ||
+      args.goalContinuation ||
+      args.run.channelWoken ||
+      args.run.proactive) &&
+    !args.resume
+      ? args.run.proactive
+        ? (args.run.proactiveSourceStreamId ?? args.run.streamId)
+        : lastUser?.id
       : undefined
   try {
     await setConversationPreviewContext(args.sessionId, args.teamId, {
       activeTurnKey: requestId,
       activeTurnStreamId: args.run.streamId,
+      activeTurnKind: args.run.proactive ? 'proactive' : 'ordinary',
+      ...(args.run.proactive
+        ? { proactiveSourceStreamId: args.run.proactiveSourceStreamId ?? args.run.streamId }
+        : {}),
       ...(source ? { activeTurnMessageId: source } : {}),
       activeTurnOrigin: args.origin,
       ...(args.groupRoutineChannelId ? { groupRoutineChannelId: args.groupRoutineChannelId } : {}),
@@ -160,7 +174,7 @@ export async function persistPreviewTurnContext(
     return
   } catch (err: unknown) {
     traceAgentChatError('agent.chat.preview_context.error', err, args.run.trace, {})
-    if (args.groupRoutineChannelId) throw err
+    if (args.groupRoutineChannelId || args.run.proactive) throw err
   }
   // A stale `true` left by an earlier turn is this turn's own answer anyway.
   if (args.localToolsEnabled) return
@@ -199,16 +213,18 @@ export async function preparePreviewTurn(
   await persistPreviewTurnContext(args, requestId)
   const [memory, systemPrompt, compactionSummary, drained, toolsVersion, conversation, language] =
     await Promise.all([
-      resolvePreviewTurnMemory({
-        sessionId,
-        userId: actorUserId,
-        teamId,
-        requestId,
-      }).catch((err: unknown): PreviewTurnMemory | null => {
-        traceAgentChatError('agent.chat.preview_memory.error', err, args.run.trace, {})
+      args.run.proactive
+        ? null
+        : resolvePreviewTurnMemory({
+            sessionId,
+            userId: actorUserId,
+            teamId,
+            requestId,
+          }).catch((err: unknown): PreviewTurnMemory | null => {
+            traceAgentChatError('agent.chat.preview_memory.error', err, args.run.trace, {})
 
-        return null
-      }),
+            return null
+          }),
       buildPreviewSystemPrompt({
         provider: args.endpoint.provider,
         runtimeId: args.endpoint.runtimeId,
@@ -224,7 +240,11 @@ export async function preparePreviewTurn(
         return undefined
       }),
       previewCompactionSummary(sessionId, userId),
-      takeTurnQueue(userId, sessionId, actorUserId, args.channelTurn).then(markCarried(requestId)),
+      args.run.proactive
+        ? []
+        : takeTurnQueue(userId, sessionId, actorUserId, args.channelTurn).then(
+            markCarried(requestId),
+          ),
       ngertiinToolsVersion({
         userId: actorUserId,
         conversationOwnerUserId: userId,
@@ -260,7 +280,7 @@ export async function preparePreviewTurn(
 
   return {
     workspaceBound: Boolean(conversation?.workspace?.computer),
-    memory,
+    memory: conversation?.chiefPrivate && args.run.channelWoken ? null : memory,
     attachments,
     systemPrompt,
     accessOptions: {

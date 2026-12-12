@@ -35,7 +35,7 @@ export function goalTools(ctx: PreviewToolContext) {
     }),
     proactive_report: tool({
       description:
-        'Only in a proactive check-in or a turn of a Goal you started yourself: ask the application whether a visible message may be sent. Call it before writing, asking or showing anything and follow the answer. Without deliver: true the turn stays out of the chat; in a check-in, call routine_no_update and finish with HEARTBEAT_OK.',
+        'Only in a proactive check or a continuation of a Goal you started. Submit a short, owner-safe finding with a stable topic. The receipt is private and always has deliver false. The server delivers eligible updates through the Chief of Staff. Never post directly. Finish a check with routine_no_update and HEARTBEAT_OK, or record Goal progress using report_goal.',
       inputSchema: z.strictObject({
         label: labelField,
         priority: z.enum(['urgent', 'normal', 'digest']),

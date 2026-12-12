@@ -279,6 +279,12 @@ export function serializeConversationDoc(
     projectFork,
     delegation,
     botCreation: _botCreation,
+    chiefRevision: _chiefRevision,
+    chiefIdentityId: _chiefIdentityId,
+    chiefDestination: _chiefDestination,
+    chiefPrivate: _chiefPrivate,
+    responsibilityRevision: _responsibilityRevision,
+    claudeCodePreviewContext: _previewContext,
     previousRuntimeUrls: _previousRuntimeUrls,
     // Raw ids; the detail route sends them rendered (conversation-timeline.ts).
     timelineEvents: _timelineEvents,
@@ -294,6 +300,8 @@ export function serializeConversationDoc(
     waitingAnswers,
     ...rest
   } = conversation
+
+  if (!_chiefPrivate || !_chiefRevision || conversation.archivedAt) delete rest.isChiefOfStaff
   if (delegation && typeof delegation === 'object') {
     const {
       pendingPrompt: _pending,

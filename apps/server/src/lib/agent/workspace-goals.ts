@@ -4,7 +4,8 @@ import { agentMessages, getConversationBySessionId, getReadableConversation } fr
 import { canReplyIn } from '@/lib/agent/devices/conversation-computer'
 import { activeRunForSession, agentRuns } from '@/lib/agent/run-admission'
 import { requestAgentRunCancellation } from '@/lib/agent/run-store'
-import { db } from '@/lib/db'
+import { db, withTransaction } from '@/lib/db'
+import { recordResponsibility } from './proactive-reports'
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 import { logError } from '@/lib/observability'
@@ -78,8 +79,7 @@ export type WorkspaceGoal = GoalScope & {
   startedBy?: 'bot'
   report?: GoalReport
   wake?: { at: Date; instruction: string }
-  /** reportAccepted: proactive_report let this Bot-started Goal turn speak. */
-  inFlight?: { streamId: string; startedAt: Date; reportAccepted?: boolean }
+  inFlight?: { streamId: string; startedAt: Date; reportRecorded?: boolean }
   evidenceIds?: string[]
   evidenceCheckpoints?: GoalEvidenceCheckpoint[]
   evidenceRequests?: GoalEvidenceRequest[]
@@ -199,24 +199,30 @@ export async function liveGoalTurn(ctx: PreviewToolContext) {
     run.streamId !== context.activeTurnStreamId ||
     run.actorUserId !== ctx.userId ||
     !run.startedAt ||
-    !source ||
-    source.turnKind === 'plan-approval'
+    (!source && context.activeTurnKind !== 'proactive') ||
+    source?.turnKind === 'plan-approval'
   ) {
     throw new AppError(403, 'goal_requires_user_turn', 'Goals require a verified active turn')
   }
 
-  const human = context.activeTurnOrigin === 'user' &&
+  const human =
+    context.activeTurnOrigin === 'user' &&
+    !!source &&
     (!source.metadata || source.metadata.sender?.type === 'user')
-  const directSource = !human && ctx.userId === scope.ownerId
-    ? await directGoalSource(scope.teamId, scope.sessionId, scope.ownerId, source.metadata)
-    : null
+  const directSource =
+    !human && source && ctx.userId === scope.ownerId
+      ? await directGoalSource(scope.teamId, scope.sessionId, scope.ownerId, source.metadata)
+      : null
   return {
     scope,
     sourceMessageId: directSource ?? sourceMessageId,
-    streamId: run.streamId,
+    streamId:
+      context.activeTurnKind === 'proactive'
+        ? (context.proactiveSourceStreamId ?? run.streamId)
+        : run.streamId,
     startedAt: new Date(run.startedAt),
     human: human || directSource !== null,
-    notice: source.metadata,
+    notice: source?.metadata,
   }
 }
 
@@ -290,16 +296,6 @@ export async function captureWorkspaceGoal(
       if (selected !== bot.sessionId)
         throw new AppError(403, 'goal_coordinator_required', 'The group lead captures new Goals')
     }
-    if (
-      botStarted &&
-      (await workspaceGoals().countDocuments({ ...scope, state: 'active', startedBy: 'bot' })) >=
-        BOT_GOAL_CAP
-    )
-      throw new AppError(
-        429,
-        'proactive_goal_limit',
-        `This Bot already runs ${String(BOT_GOAL_CAP)} Goals it started; finish or stop one first`,
-      )
     const goal: WorkspaceGoal = {
       _id: input.goal_id ?? crypto.randomUUID(),
       ...scope,
@@ -315,7 +311,37 @@ export async function captureWorkspaceGoal(
       createdAt: now,
     }
     try {
-      await workspaceGoals().insertOne(goal)
+      if (botStarted) {
+        await withTransaction(async (session) => {
+          const { agentConversations } = await import('./db/shared')
+          const bot = await agentConversations().updateOne(
+            {
+              sessionId: scope.sessionId,
+              teamId: scope.teamId,
+              userId: scope.ownerId,
+              archivedAt: { $exists: false },
+              avatar: { $exists: true },
+            },
+            { $inc: { responsibilityRevision: 1 } },
+            { session },
+          )
+
+          if (!bot.matchedCount) throw changedGoal()
+          const active = await workspaceGoals().countDocuments(
+            { ...scope, state: 'active', startedBy: 'bot' },
+            { session },
+          )
+
+          if (active >= BOT_GOAL_CAP)
+            throw new AppError(
+              429,
+              'proactive_goal_limit',
+              `This Bot already runs ${String(BOT_GOAL_CAP)} Goals it started. Finish or stop one first.`,
+            )
+          await workspaceGoals().insertOne(goal, { session })
+          await recordResponsibility(scope, streamId, 'goal', goal._id, goal.title, session)
+        })
+      } else await workspaceGoals().insertOne(goal)
     } catch (error) {
       if ((error as { code?: unknown }).code !== 11000) throw error
       throw changedGoal()

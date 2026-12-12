@@ -8,7 +8,7 @@ import { deliverWaitingAnswers } from '@/lib/agent/deliver-waiting-answers'
 import { mergePreviewMemoryActivity } from '@/lib/agent/memory-slots/preview-activity-store'
 import { askPlanDecisions } from '@/lib/agent/plan-decision'
 import { listPlansCreatedForConversation } from '@/lib/agent/plans'
-import { heartbeatMayBeQuiet, proactiveTurnHidden, settleRoutine } from '@/lib/agent/routine-heartbeat'
+import { heartbeatMayBeQuiet, settleRoutine } from '@/lib/agent/routine-heartbeat'
 import { settleWorkspaceGoals } from '@/lib/agent/workspace-goals'
 import { settleBoardRun } from '@/lib/agent/workspace-board'
 import { partsWithoutFailureNotice } from '@/lib/claude-code-preview/codex-turn-failure'
@@ -81,6 +81,21 @@ export async function finishPreviewTurn(args: {
   onRuntimeComplete?: () => void
 }): Promise<void> {
   const { run, sessionId, teamId, userId } = args
+
+  if (run.proactive) {
+    const scope = { teamId, sessionId, ownerId: userId }
+    const sourceId = run.proactiveSourceStreamId ?? run.streamId
+
+    await settleWorkspaceGoals(scope, sourceId, true)
+    if (run.heartbeatStreamId) await settleRoutine(scope, run.heartbeatStreamId, 'quiet')
+    const { closeProactiveTurn } = await import('@/lib/agent/proactive-reports')
+
+    await closeProactiveTurn(scope, sourceId).catch(() => {})
+    args.onRuntimeComplete?.()
+    void deliverWaitingAnswers(sessionId)
+
+    return
+  }
   const existingPlanIds = new Set(
     args.toolSteps.flatMap((step) => {
       if (step.toolName !== 'plan_create' || !step.output || typeof step.output !== 'object')
@@ -94,29 +109,7 @@ export async function finishPreviewTurn(args: {
     teamId,
     userId,
   }).catch(() => [])
-  // A proactive check or Bot-started Goal turn without an accepted report never reaches
-  // the chat, whatever it wrote or showed; its Goal reports still settle.
-  if (run.proactive && run.deferredHeartbeat && !args.steered.length) {
-    const scope = { teamId, sessionId, ownerId: userId }
-    const hidden = await proactiveTurnHidden(scope, run.heartbeatStreamId ?? run.streamId).catch(
-      (err: unknown) => {
-        traceAgentChatError('agent.proactive.hidden_check_failed', err, run.trace, {})
-        return false
-      },
-    )
-    if (hidden) {
-      try {
-        if (run.heartbeatStreamId)
-          await settleRoutine(scope, run.heartbeatStreamId, 'quiet', args.text)
-        await settleWorkspaceGoals(scope, run.streamId, true)
-        args.onRuntimeComplete?.()
-        void deliverWaitingAnswers(sessionId)
-        return
-      } catch (err) {
-        traceAgentChatError('agent.proactive.quiet_settle_failed', err, run.trace, {})
-      }
-    }
-  }
+
   if (
     run.heartbeatStreamId &&
     run.deferredHeartbeat &&
@@ -282,6 +275,15 @@ export async function persistInterruptedPreviewTurn(args: {
   emit: (frame: Record<string, unknown>) => void
 }): Promise<void> {
   const { run, sessionId, teamId, userId } = args
+
+  if (run.proactive) {
+    const scope = { teamId, sessionId, ownerId: userId }
+
+    await settleWorkspaceGoals(scope, run.proactiveSourceStreamId ?? run.streamId, false)
+    if (run.heartbeatStreamId) await settleRoutine(scope, run.heartbeatStreamId, 'failed')
+
+    return
+  }
   revealHeartbeat(run)
   const interruption = classifyPreviewInterruption(args.error, run.abortController.signal.aborted)
   const part = {
@@ -355,6 +357,7 @@ export async function persistHandedOffPreviewTurn(args: {
   orderedParts: UIMessage['parts']
   steered: UIMessage[]
 }): Promise<void> {
+  if (args.run.proactive) return
   const transcriptMessages = uiMessagesToTranscript(
     [
       ...args.messages,

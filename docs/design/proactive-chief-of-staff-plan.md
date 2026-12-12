@@ -1,9 +1,9 @@
 # Proactive Bots through the Chief of Staff
 
-Implementation plan · 2026-12-12 · Direction agreed, proposed implementation
+Implementation plan · 2026-12-12 · Implemented on `feat/proactive` · rollout pending
 
 Based on [Proactive Bots, Phases 1–4](proactive-bots-plan.md) and the review of
-`feat/proactive` at `af6ea6fc`. This document governs the next implementation.
+`feat/proactive` at `af6ea6fc`. This document governs the Chief of Staff implementation.
 The examples and acceptance checks below describe expected behavior.
 
 ## 1. The experience
@@ -377,13 +377,15 @@ A settings change must not reset spent slots or reopen a delivered briefing.
   independent role toggle in [Edit Bot](../../apps/web/src/components/secondary-sidebar/EditBotDialog.tsx).
   Settings can expose preferences without requiring a trip there to switch.
 
-### Proposed API boundary
+### API boundary
 
 | Team-relative operation | Server contract |
 | --- | --- |
 | `GET /agent/proactive` | Derive owner from the signed-in session. Return setup status, current Chief and DM, Chief and settings revisions, timezone, hours and an actionable delivery warning when needed |
 | `PATCH /agent/proactive` | Accept only `expectedRevision`, `timeZone` and `activeHours`. Validate the whole effective range, recompute future checks and return the updated view. A stale write returns 409 |
 | Existing `PATCH /agent/conversations/:sessionId/chief-of-staff` | Target the selected Bot, require `expectedChiefRevision` and replace the account selection atomically. Reject standalone demotion and direct role grants through Bot creation. Return the authoritative selection and local binding to refresh the sidebar |
+| `POST /agent/proactive/introduction` | Bind a specifically chosen private runtime and connection to the current Chief revision. Start the pending introduction once |
+| `GET` and `POST /agent/proactive/messages/:channelId/:messageId` | Return available actions or act on an item in the signed-in owner's protected conversation. Never use the quoted text as authority |
 | Existing Goal, Watch and feedback actions | Resolve the selected message item through the private mapping. Apply existing ownership, revision and confirmation checks to the original resource |
 
 After cutover, reject per-Trigger edits to proactive hours and timezone with
@@ -400,6 +402,21 @@ Never accept owner, destination or source overrides in the settings payload.
 | 4. Implement policy and sensing | Add owner budgets, batching, morning selection, fallback formatting, feedback, pending reminders, alert escalation, Watch precedence and Phase 3 configuration checks. Prove timing and replay cases with controlled clocks and MongoDB |
 | 5. Switch production code paths | Change source tools, saved prompts, Goal continuations, UI actions and owner reply handling together. Enable one delivery path per owner. Verify the full flow with a disposable workspace before wider rollout |
 | 6. Finish migration | Reconcile old queues and pending sends, remove obsolete direct delivery and per-Bot speaking fields after verification. Update user docs and integration notes. Follow [contribution guidance](../../apps/docs/developers/contributing.mdx) for authorized sign-off. Earlier unsigned commits require the contributor's own disposition. Do not rewrite history during implementation |
+
+### Operator commands
+
+From `apps/server`, run `bun scripts/backfill-proactive-owners.ts` for a
+read-only inventory. Resolve active runs before cutover. After compatible
+workers are running, use `bun scripts/backfill-proactive-owners.ts --apply`
+to provision each eligible membership and import pending reports. Repeating
+the command resumes held work. Conflicting appointments wait for the owner's
+sidebar selection. An owner can also complete setup on first entry.
+
+Set `PROACTIVE_PUBLICATION_PAUSED=true` on all publishing processes and
+restart them to pause new delivery. Preserve reports and receipts during
+reconciliation. Remove the flag and restart compatible workers to resume.
+Briefings use the deterministic formatter, including when the Chief is
+offline. No model or provider is required to publish a briefing.
 
 ### Existing workspaces
 

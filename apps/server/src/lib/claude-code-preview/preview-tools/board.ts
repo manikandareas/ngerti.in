@@ -1,7 +1,7 @@
 import { tool } from 'ai'
 import { z } from 'zod'
 
-import { isActiveChief } from '@/lib/agent/bot-management'
+import { hasChiefRole } from '@/lib/agent/chief-store'
 import { getConversationBySessionId } from '@/lib/agent/db'
 import { labelField } from '@/lib/agent/tools-skilled/labeling'
 import {
@@ -60,7 +60,7 @@ async function authorizeBoardTool(ctx: PreviewToolContext, requireChief = false)
   ) {
     throw new AppError(403, 'board_forbidden', 'Board tool requires an authorized team session')
   }
-  if (requireChief && !isActiveChief(conversation, ctx)) {
+  if (requireChief && !(await hasChiefRole(conversation, ctx))) {
     throw new AppError(
       403,
       'board_chief_required',

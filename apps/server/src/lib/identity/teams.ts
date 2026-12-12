@@ -14,15 +14,6 @@ import type {
 } from '@/lib/identity/types'
 import type { ClientSession, Filter, ObjectId } from 'mongodb'
 
-export async function getTeamMembership(
-  userId: string,
-  teamId: string,
-): Promise<TeamMembership | null> {
-  if (!inTokenTeamScope(teamId)) return null
-
-  return getNgertiinTeamMembership(userId, teamId)
-}
-
 export async function getMyTeams(userId: string): Promise<NgertiinTeam[]> {
   const userObjectId = new MongoObjectId(userId)
   const docs = await teams()
@@ -114,7 +105,12 @@ export async function createTeamForUser(
   await teams().insertOne(team, { session: importing?.session })
   const mapped = mapTeam(team)
 
-  if (!importing) upsertCachedTeam(mapped)
+  if (!importing) {
+    upsertCachedTeam(mapped)
+    const { setupJoinedOwner } = await import('@/lib/agent/chief-setup')
+
+    await setupJoinedOwner(userId, mapped.id)
+  }
 
   return { ...mapped, role: creator.role }
 }
@@ -205,6 +201,12 @@ export async function addUserToTeam(
     $set: { updatedAt: new Date() },
   })
 
+  if (result.modifiedCount > 0) {
+    const { setupJoinedOwner } = await import('@/lib/agent/chief-setup')
+
+    await setupJoinedOwner(userId, teamId)
+  }
+
   return result.modifiedCount > 0
 }
 
@@ -260,22 +262,27 @@ export async function getTeamMembers(
   })
 }
 
-async function getNgertiinTeamMembership(
+export async function getTeamMembership(
   userId: string,
   teamId: string,
+  session?: ClientSession,
 ): Promise<TeamMembership | null> {
+  if (!inTokenTeamScope(teamId)) return null
   if (!MongoObjectId.isValid(userId) || !MongoObjectId.isValid(teamId)) return null
   const userObjectId = new MongoObjectId(userId)
-  const team = await teams().findOne({
-    _id: new MongoObjectId(teamId),
-    deletedAt: { $exists: false },
-    members: {
-      $elemMatch: {
-        userId: userObjectId,
-        deletedAt: { $exists: false },
+  const team = await teams().findOne(
+    {
+      _id: new MongoObjectId(teamId),
+      deletedAt: { $exists: false },
+      members: {
+        $elemMatch: {
+          userId: userObjectId,
+          deletedAt: { $exists: false },
+        },
       },
     },
-  })
+    { session },
+  )
 
   if (!team) return null
   const member = team.members.find((m) => m.userId.equals(userObjectId) && !m.deletedAt)

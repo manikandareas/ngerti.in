@@ -4,7 +4,8 @@
 // proactive-calendar.ts). Each account feeds exactly one Bot, so two Bots never
 // draft the same reply. A signal only wakes the Bot; it reads with its own tools.
 import { config } from '@/config'
-import { isActiveChief } from '@/lib/agent/bot-management'
+import { hasChiefRole } from '@/lib/agent/chief-store'
+import { getTeamMembership } from '@/lib/identity/teams'
 import { agentConversations } from '@/lib/agent/db'
 import { PROACTIVE_DEDUPE_PREFIX } from '@/lib/agent/proactive'
 import { agentTriggers } from '@/lib/agent/trigger-db'
@@ -128,10 +129,11 @@ function selects(bot: AgentConversation, account: ComposioAccount) {
 
 /**
  * The one Bot whose proactive check hears about this account: the owner's Chief of
- * Staff when it can use the account, else the most recently active proactive Bot that
+ * Staff when it can use the account, else a stable eligible Bot that
  * can. Only Bots with proactivity on count.
  */
 export async function receivingBot(account: ComposioAccount) {
+  if (!(await getTeamMembership(account.userId, account.teamId))) return
   const routines = await agentTriggers()
     .find(
       {
@@ -139,11 +141,21 @@ export async function receivingBot(account: ComposioAccount) {
         ...(account.scope === 'personal' ? { userId: account.userId } : {}),
         dedupeKey: { $regex: `^${PROACTIVE_DEDUPE_PREFIX}` },
         enabled: true,
+        ...(account.provider === 'gmail' ? { 'proactive.mail': { $ne: false } } : {}),
       },
-      { projection: { targetSessionId: 1, userId: 1, timeZone: 1, proactive: 1 } },
+      { projection: { targetSessionId: 1, userId: 1, timeZone: 1, proactive: 1, dedupeKey: 1 } },
     )
     .toArray()
-  const bySession = new Map(routines.map((row) => [row.targetSessionId, row]))
+  const bySession = new Map(
+    routines
+      .filter(
+        (row) =>
+          row.targetSessionId &&
+          row.proactive &&
+          row.dedupeKey === PROACTIVE_DEDUPE_PREFIX + row.targetSessionId,
+      )
+      .map((row) => [row.targetSessionId, row]),
+  )
 
   if (!bySession.size) return
   const bots = (
@@ -151,13 +163,26 @@ export async function receivingBot(account: ComposioAccount) {
       .find({
         teamId: account.teamId,
         sessionId: { $in: [...bySession.keys()] as string[] },
+        avatar: { $exists: true },
+        kind: { $exists: false },
+        parentSessionId: { $exists: false },
         archivedAt: { $exists: false },
       })
       .toArray()
   ).filter((bot) => bySession.get(bot.sessionId)?.userId === bot.userId && selects(bot, account))
-  const bot =
-    bots.find((row) => isActiveChief(row, { userId: row.userId, teamId: account.teamId })) ??
-    bots.toSorted((a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime())[0]
+  const eligible = []
+
+  for (const candidate of bots) {
+    if (await getTeamMembership(candidate.userId, account.teamId)) eligible.push(candidate)
+  }
+  let bot = eligible.toSorted((a, b) => a.sessionId.localeCompare(b.sessionId))[0]
+
+  for (const row of eligible.toSorted((a, b) => a.sessionId.localeCompare(b.sessionId))) {
+    if (await hasChiefRole(row, { userId: row.userId, teamId: account.teamId })) {
+      bot = row
+      break
+    }
+  }
   const routine = bot && bySession.get(bot.sessionId)
 
   return bot && routine ? { bot, routine: routine as AgentTrigger } : undefined
@@ -173,7 +198,8 @@ function setMailTrigger(account: ComposioAccount, mailTriggerId: string | null) 
 
 /** Subscribes a Gmail account to new-mail events. Idempotent at Composio. */
 export async function ensureMailTrigger(account: ComposioAccount) {
-  if (!mailSignalsEnabled() || account.provider !== 'gmail') return
+  if (!mailSignalsEnabled() || account.provider !== 'gmail' || !(await receivingBot(account)))
+    return
   const res = await composioRequest<{ trigger_id: string }>(
     'POST',
     `/trigger_instances/${GMAIL_TRIGGER}/upsert`,

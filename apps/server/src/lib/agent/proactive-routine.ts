@@ -62,6 +62,7 @@ export async function markProactiveNotUrgent(
   triggerId: string,
   actor: TriggerActor,
   topicKey: unknown,
+  receipt?: import('./proactive-store').StoredReport,
 ) {
   const { findManagedTrigger, parseTriggerId, serializeTrigger } = await import(
     './trigger-service/shared'
@@ -74,6 +75,19 @@ export async function markProactiveNotUrgent(
 
   if (!trigger.proactive || !key || key.length > 200)
     throw new AppError(400, 'invalid_request', 'topicKey must name a topic of a proactive Routine')
+  const delivered =
+    receipt?.status === 'delivered' &&
+    receipt.teamId === trigger.teamId &&
+    receipt.ownerId === trigger.userId &&
+    receipt.sourceBotId === trigger.targetSessionId &&
+    receipt.topic === key &&
+    receipt.priority === 'urgent'
+
+  if (
+    !delivered &&
+    !trigger.proactive.topics?.some((topic) => topic.key === key && topic.priority === 'urgent')
+  )
+    throw new AppError(404, 'not_found', 'This alert is no longer available.')
   await agentTriggers().updateOne(
     { _id, proactive: { $exists: true }, 'proactive.notUrgent.key': { $ne: key } },
     {

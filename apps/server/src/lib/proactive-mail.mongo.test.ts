@@ -10,7 +10,8 @@ import { proactiveDedupeKey } from '@/lib/agent/proactive'
 import { proactiveSignals, setupProactiveSignalIndexes } from '@/lib/agent/proactive-signals'
 import { agentTriggers } from '@/lib/agent/trigger-db'
 import { connections } from '@/lib/composio-connectors'
-import { closeDb, connectDb } from '@/lib/db'
+import { chiefSelections, proactiveOwners } from '@/lib/agent/chief-store'
+import { closeDb, connectDb, db } from '@/lib/db'
 import { errorHandler } from '@/lib/errors'
 import { personalCredentials } from '@/models'
 import { composioWebhookRoutes } from '@/routes/composio-webhook'
@@ -18,8 +19,8 @@ import { composioWebhookRoutes } from '@/routes/composio-webhook'
 import { composioDeliveries } from './proactive-mail'
 import { onGmailMessage } from './proactive-mail-events'
 
-const teamId = `t-mail-${String(Date.now())}`
-const ownerId = 'owner'
+const teamId = new ObjectId().toHexString()
+const ownerId = new ObjectId().toHexString()
 const userId = `${teamId}:${ownerId}`
 const hourAgo = (hours: number) => new Date(Date.now() - hours * 3600_000)
 
@@ -67,9 +68,25 @@ const receivedBy = async (id: string) =>
 
 describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive mail', () => {
   const connectionId = new ObjectId()
+  const original = { ...config.byos.composio }
 
   beforeAll(async () => {
     await connectDb()
+    Object.assign(config.byos.composio, { apiKey: 'test', webhookSecret: 'local-test-secret' })
+    const userId = new ObjectId(ownerId)
+
+    await db()
+      .collection('teams')
+      .insertOne({
+        _id: new ObjectId(teamId),
+        name: 'Signals',
+        ownerID: userId,
+        avatarUrl: '',
+        contactEmails: [],
+        members: [{ userId, role: 'ADMINISTRATOR', joinedAt: new Date() }],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
     await setupProactiveSignalIndexes()
     // Selects the team Gmail Connector; most recently active.
     await bot('bot-recent', {
@@ -110,7 +127,36 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive mail', () => {
     await proactiveSignals().deleteMany({ teamId })
     await connections().deleteMany({ teamId })
     await personalCredentials().deleteMany({ teamId })
+    await db()
+      .collection('teams')
+      .deleteOne({ _id: new ObjectId(teamId) })
+    await proactiveOwners().deleteMany({ teamId })
+    await chiefSelections().deleteOne({ _id: ownerId })
+    Object.assign(config.byos.composio, original)
     await closeDb()
+  })
+
+  test('missing webhook configuration suspends intake and polling without changing the account', async () => {
+    const { sweepMeetings } = await import('./proactive-calendar')
+    const { onAccountExpired } = await import('./proactive-mail-events')
+    const saved = config.byos.composio.webhookSecret
+    const accountId = teamId + '-ca-connector'
+
+    try {
+      config.byos.composio.webhookSecret = ''
+      expect(
+        await onGmailMessage(
+          { connected_account_id: accountId, user_id: userId },
+          message('disabled'),
+        ),
+      ).toBe('ignored')
+      expect(await onAccountExpired(accountId)).toBe('ignored')
+      await sweepMeetings()
+      expect(await proactiveSignals().countDocuments({ teamId })).toBe(0)
+      expect((await connections().findOne({ teamId, accountId }))?.status).toBe('active')
+    } finally {
+      config.byos.composio.webhookSecret = saved
+    }
   })
 
   test('an unknown account or a different Composio user is ignored', async () => {
@@ -144,9 +190,15 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive mail', () => {
     expect(await proactiveSignals().countDocuments({ teamId, 'ref.id': { $in: ['m1', 'm2'] } })).toBe(2)
   })
 
-  test('the Chief of Staff wins when it can use the account; mail off silences it', async () => {
-    await bot('chief', { isChiefOfStaff: true, lastActiveAt: hourAgo(9) })
-    await onGmailMessage({ connected_account_id: `${teamId}-ca-own`, user_id: userId }, message('m3'))
+  test('a qualified Chief wins and opting out selects the remaining eligible receiver', async () => {
+    await bot('chief', { isChiefOfStaff: true, generalAccess: 'none', lastActiveAt: hourAgo(9) })
+    const { ensureChief } = await import('./agent/chief-setup')
+
+    await ensureChief({ teamId, ownerId })
+    await onGmailMessage(
+      { connected_account_id: `${teamId}-ca-own`, user_id: userId },
+      message('m3'),
+    )
     expect(await receivedBy('m3')).toBe('chief')
 
     await agentTriggers().updateOne(
@@ -154,8 +206,12 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive mail', () => {
       { $set: { 'proactive.mail': false } },
     )
     expect(
-      await onGmailMessage({ connected_account_id: `${teamId}-ca-own`, user_id: userId }, message('m4')),
-    ).toBe('no_bot')
+      await onGmailMessage(
+        { connected_account_id: `${teamId}-ca-own`, user_id: userId },
+        message('m4'),
+      ),
+    ).toBe('recorded')
+    expect(await receivedBy('m4')).toBe('bot-old')
   })
 
   test('the webhook checks the signature and acknowledges a retried delivery once', async () => {

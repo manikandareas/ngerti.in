@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import './chat-preview-autonomous-runs'
 
+import { agentConversations } from '@/lib/agent/db/shared'
 import { recordLocalRuntimeTurn } from '@/lib/agent/devices/local-runtime/activity'
 import { AgentJournal } from '@/lib/agent/journal-capture/journal'
 import { beginProjectRun } from '@/lib/agent/projects/project-runs'
@@ -99,8 +100,27 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
     })
   steered.push(...carriedUserMessages(prepared.carried))
   appendAgentRunPhase(run, 'thinking')
-  const adopt = (decision: PreviewDecision) => {
-    if (state.onResume(decision)) args.onRunHandoff?.(state.current())
+  const adopt = async (decision: PreviewDecision) => {
+    const previous = state.current().streamId
+
+    if (!state.onResume(decision)) return
+    const resumed = state.current()
+
+    args.onRunHandoff?.(resumed)
+    const stored = await agentConversations()
+      .updateOne(
+        {
+          sessionId,
+          userId,
+          teamId,
+          'claudeCodePreviewContext.activeTurnKey': requestId,
+          'claudeCodePreviewContext.activeTurnStreamId': previous,
+        },
+        { $set: { 'claudeCodePreviewContext.activeTurnStreamId': resumed.streamId } },
+      )
+      .catch(() => null)
+
+    if (!stored?.matchedCount) resumed.abortController.abort()
   }
 
   void watchPreviewTurnPauses({
@@ -110,9 +130,7 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
     onPause: (wait) => {
       state.onPause(wait)
     },
-    onResume: (_wait, decision) => {
-      adopt(decision)
-    },
+    onResume: (_wait, decision) => adopt(decision),
   })
 
   const handleTool = (update: Parameters<typeof handlePreviewToolUpdate>[2]) => {

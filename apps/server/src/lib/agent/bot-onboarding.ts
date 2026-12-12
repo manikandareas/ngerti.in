@@ -12,6 +12,7 @@ export async function startBotOnboarding(
   teamId: string,
   botId: string,
   channelId: string,
+  expectedChiefRevision?: number,
 ) {
   const [bot, channel] = await Promise.all([
     getConversationBySessionId(botId),
@@ -32,13 +33,28 @@ export async function startBotOnboarding(
     channel.archivedAt ||
     channel.agentSessionIds?.length !== 1 ||
     channel.agentSessionIds[0] !== botId ||
-    (channel.generalAccess && channel.generalAccess !== 'none') ||
+    channel.generalAccess !== 'none' ||
+    channel.group ||
+    channel.external ||
+    (bot.isChiefOfStaff &&
+      (!bot.runtimeId ||
+        !channel.chiefDestination ||
+        bot.chiefRevision !== expectedChiefRevision)) ||
     channel.participantIds?.some((id) => id !== userId)
   ) {
     throw new AppError(404, 'not_found', 'New Bot chat not found')
   }
   const claimed = await agentConversations().updateOne(
-    { sessionId: botId, userId, teamId, botOnboarding: 'pending', archivedAt: { $exists: false } },
+    {
+      sessionId: botId,
+      userId,
+      teamId,
+      botOnboarding: 'pending',
+      archivedAt: { $exists: false },
+      ...(expectedChiefRevision
+        ? { chiefRevision: expectedChiefRevision, isChiefOfStaff: true }
+        : { isChiefOfStaff: { $ne: true } }),
+    },
     { $set: { botOnboarding: 'active' } },
   )
 
@@ -50,6 +66,7 @@ export async function startBotOnboarding(
         teamId,
         targetSessionId: botId,
         messageId: `bot-onboarding:${botId}`,
+        ...(bot.providerConnectionId ? { providerConnectionId: bot.providerConnectionId } : {}),
         locale: bot.metadata?.locale ?? 'en',
       },
       bot,

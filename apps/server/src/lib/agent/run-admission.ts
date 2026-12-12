@@ -109,7 +109,14 @@ export async function claimAgentRunForSession(
 
   agentRunSessionReservations.set(key, token)
 
-  const releaseRemoteReservation = await reserveActiveAgentRunForSession(userId, sessionId, token)
+  const releaseRemoteReservation = await reserveActiveAgentRunForSession(
+    userId,
+    sessionId,
+    token,
+  ).catch((error: unknown) => {
+    if (agentRunSessionReservations.get(key) === token) agentRunSessionReservations.delete(key)
+    throw error
+  })
 
   if (!releaseRemoteReservation) {
     if (agentRunSessionReservations.get(key) === token) {

@@ -4,37 +4,42 @@ description: How Bots take initiative with Goals, Routine, the Board and chat ap
 icon: sparkle
 ---
 
-A proactive Bot does not wait to be asked. It follows up on its own work, checks things on schedule, picks up tickets, and messages you or a channel when something needs attention. Ngertiin builds this out of features you already know, so every piece of initiative has an owner, a scope and an off switch.
+Your Bots can check on work, prepare drafts and flag issues without waiting for a new message. Open your **[Chief of Staff](/using/bots#chief-of-staff)** chat to see these updates together. Each item names the Bot that did the work. A direct question to a specialist stays in that specialist’s chat.
+
+For example, Maya spots rising cloud costs and Luna has finished reviewing four papers. Your Chief can bring both updates in one briefing. Reply “Ask Maya to investigate the increase” or choose **Discuss with Luna** to continue directly. If several items could match, name the Bot or the item in your reply.
 
 ## The building blocks
 
 | Building block | What the Bot does on its own | Off switch |
 | --- | --- | --- |
-| **Proactive check-ins** | Every Bot looks over its conversation once an hour during its active hours (08:00–21:00 in your time zone by default) and speaks only when something is worth your attention | Turn off the **Proactive check-ins** Routine on the Bot |
+| **Proactive check-ins** | Checks work hourly during communication hours and reports useful findings to the Chief | Turn off the **Proactive check-ins** Routine on the Bot |
 | **[Goals](/using/goals)** | Keeps working toward an outcome, schedules its own next check, reports Continue / Wait / Blocked / Completed | Pause or stop the Goal |
 | **[Routine](/using/routine)** | Runs on a schedule, a webhook or a heartbeat | Suspend or delete the trigger |
 | **[Board](/using/board)** | Starts work when an assigned ticket enters an auto-start column | Turn off auto-start, or unassign |
-| **[Chief of Staff](/using/bots#chief-of-staff)** | Hands work to specialist Bots and follows up on assignments | Demote it to a normal Bot |
+| **[Chief of Staff](/using/bots#chief-of-staff)** | Coordinates specialists and relays updates privately | Replace the Chief from the Bot sidebar |
 | **[Chat apps](/connectors/chat-apps)** | Posts results and alerts into Slack or Lark channels | Disconnect the app, or unlink the channel |
 | **[Inbox](/using/inbox)** | Asks you when it is blocked, instead of guessing | Answer or deny |
 
 ## Proactive check-ins
 
-Every new Bot gets a Routine called **Proactive check-ins**. Silence is the default: most checks end without a message. A check can follow up on unfinished work, prepare a draft, point out a relevant finding, remind you of a deadline you mentioned, or start a Goal (labeled **Started by Bot**). It prepares drafts and never sends anything on your behalf: in a check-in, Gmail tools that send, reply, forward or delete and Calendar tools that change events are refused, while reading mail and creating Gmail drafts still work. When you say "send it" in the chat, that is your own request and goes through.
+Open your Chief’s chat details and edit **Communication hours** to set the time zone and hours for all your Bots in this workspace. The default is 08:00–21:00 local time. You can choose a range that runs past midnight.
 
-Before the Bot may write to you, the server decides by priority:
+Use the **Proactive check-ins** Routine on each Bot to turn sensing on or off, manage email and Watches, or choose **Check now**. A requested check can report immediately, even outside your hours. A check with nothing useful to report stays silent.
 
-| Priority | Examples | Outside active hours | Limit |
-| --- | --- | --- | --- |
-| **Urgent** | A service is down, a deploy failed, a deadline today is at risk | Delivered | Once per topic; again only when it gets worse or is resolved |
-| **Normal** | A follow-up, a ready draft, a relevant finding | Saved for the morning digest | 3 per day; the rest goes to the digest |
-| **Digest** | Nice-to-know updates | Saved | Sent as one message on the first check of the day |
+| Update | When it arrives |
+| --- | --- |
+| **Urgent** | Immediately, even at night or when the Chief’s device is offline. Repeated alerts are suppressed. Within 30 minutes, a worsening incident or a resolution can still reach you. |
+| **Normal** | During communication hours, up to three messages per local day across all Bots in this workspace. Further updates wait for the next briefing. |
+| **Daily briefing** | One combined message when material is ready during communication hours. This has its own allowance. Late items wait for the next eligible briefing. |
+| **Bot-started Goal or Watch** | The Chief identifies the responsible Bot and the new work. The notice can arrive even after you have received three normal messages. |
 
-Work on a Goal the Bot started follows the same rules: its progress always shows in the Goals panel, but it writes or asks in the chat only when the server lets it speak.
+Choose **Not urgent** on an alert to give the original Bot feedback. Future alerts on that topic can wait for communication hours unless the incident worsens or is resolved. A new incident remains eligible.
 
-If an alert was not urgent for you, press **Not urgent** next to it under **Recent urgent alerts** in the Routine's details. Later alerts on that topic wait for active hours and count toward the daily limit.
+The Chief can remind you about a question that has been waiting for at least 24 hours. **Open question** takes you back to the original card. The briefing skips questions you’ve answered or snoozed, including those whose answers are still being sent.
 
-Change the active hours in the Routine's details. **Check now** always runs, whatever the time. The hourly check sleeps outside active hours, but Goals, your own Routines and webhook triggers keep running around the clock.
+A Bot can read authorized mail and prepare a Gmail draft during a proactive check. Ngertiin’s connected tools block sending or deleting mail and changing Calendar events during this work. Ask directly in chat if you want the Bot to act, subject to its existing permissions.
+
+You can follow a Bot-started Goal in the source Bot’s Goals panel or use **Stop Goal** on the notice. Your own Goals, scheduled Routines, webhooks, group conversations and assignments keep their usual destinations.
 
 ### What wakes a Bot
 
@@ -60,17 +65,17 @@ When Gmail or Google Calendar is connected through Composio (a Gmail connection,
 | A meeting with other people, or with notes or attachments, starts in about 30 minutes | No signal at all |
 | The Google sign-in expired and needs reconnecting | No |
 
-Promotions, social, updates, forum and spam mail, and mail you sent, are skipped. The Bot gets the sender, subject and a short snippet, reads the message with its own tools if it matters, and may prepare a draft reply in Gmail Drafts; it never sends one. Each account goes to one Bot: your Chief of Staff if it can use the account, otherwise your most recently active Bot that can. To stop new-email wake-ups for a Bot, turn off **Watch new email** in its **Proactive check-ins** Routine. The first check of the day also looks at today's calendar.
+Spam, trash and sent mail are skipped. A matching Watch can bring in a newsletter or other category mail. Signals contain sender and subject. Reading the message requires the Bot’s own connection. Each account goes to one eligible Bot, with preference for your Chief when authorized. To stop new email wakes for a Bot, turn off **Watch new email** in its **Proactive check-ins** Routine.
 
 Google accounts connected with your team's own Google sign-in client get no email or meeting signals; the hourly check can still read them.
 
 ### Watches
 
-Tell a Bot what to keep an eye on: "tell me as soon as budi@example.com replies", "watch card ABC-12", "wake me if the Deploy Routine fails tonight". The Bot creates a watch and says so in one line. A watch can point at an email sender, subject or thread, a Board card, a Goal the Bot runs, one of your Routines, or a meeting by title. It only narrows what the Bot already hears about above; it adds no new connection or access.
+Tell a Bot what to keep an eye on: "tell me as soon as budi@example.com replies", "watch card ABC-12", "wake me if the Deploy Routine fails tonight". If a Bot starts a Watch during a check-in, the Chief lets you know in your private chat. A watch can point at an email sender, subject or thread, a Board card, a Goal the Bot runs, one of your Routines, or a meeting by title. It only narrows what the Bot already hears about above; it adds no new connection or access.
 
 - A matching event reaches the Bot within about a minute, with the reason you gave.
 - Once a Bot watches email, other new mail no longer wakes it; it waits for the next hourly check. A watch also lets through mail that is normally skipped, such as a newsletter you asked for.
-- A watch that may wake you at night needs your confirmation: press **Confirm** under **Watching** in the Bot's **Proactive check-ins** Routine. Until then it works only inside active hours.
+- To allow a Watch to wake you at night, choose **Confirm Watch** on the notice or **Confirm** under **Watching** in the Bot’s Routine. Use **Remove Watch** to stop it.
 - A watch ends after 7 days unless the Bot set a longer one (at most 30). A Bot keeps at most 20. Remove one with **Remove**, or ask the Bot.
 
 "Watch this website" is not a watch: ask the Bot for a Routine or a webhook trigger instead.
@@ -85,7 +90,7 @@ Tell a Bot what to keep an eye on: "tell me as soon as budi@example.com replies"
     "Make this a Goal: keep the main branch CI green. When it fails, find the cause, open a fix pull request, and tell me in the Inbox if you need a decision." Add a webhook trigger from your CI so failures wake the Bot right away.
   </Accordion>
   <Accordion title="A team that works the Board" icon="square-kanban">
-    Promote a Chief of Staff, give each specialist Bot a clear role, and make **Doing** an auto-start column. Move tickets to Doing; the Chief of Staff follows up on what the specialists report.
+    Give each specialist Bot a clear role and make **Doing** an auto-start column. Move tickets to Doing; the Chief of Staff follows up on what the specialists report.
   </Accordion>
   <Accordion title="Alerts at night" icon="bell">
     Connect Grafana or Uptime Kuma to a webhook trigger on the Bot. A webhook runs at any hour, so the Bot can tell you about an outage at 02:00 while its hourly check-ins sleep.
@@ -97,7 +102,7 @@ Tell a Bot what to keep an eye on: "tell me as soon as budi@example.com replies"
 
 ## Where initiative stops
 
-- **Goals start with a person or a check-in.** A Bot may start a new Goal only from its own proactive check-in, says so in its chat, and runs at most 3 such Goals at a time. It cannot change a Goal a person started, and you can stop any Goal.
+- **Goals start with a person or a check-in.** A Bot may start a new Goal only from its own proactive check-in, reports it through the Chief, and runs at most 3 such Goals at a time. It cannot change a Goal a person started, and you can stop any Goal.
 - **No new authority.** Initiative never adds access. Bots use only the connections, computers and grants already selected for their conversation, rechecked on every action.
 - **Consequential actions still ask,** unless you turned on Full Access for that conversation.
 - **No silent fallbacks.** A scheduled run on an offline or signed-out computer fails visibly; it does not borrow another computer or billing account.

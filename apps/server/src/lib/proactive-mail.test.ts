@@ -64,15 +64,15 @@ describe('mail filtering', () => {
     expect(isCategoryMail({ label_ids: ['INBOX', 'UNREAD', 'IMPORTANT'] })).toBe(false)
   })
 
-  test('summary keeps sender, subject and a short snippet, not the body', () => {
+  test('summary excludes message and preview bodies', () => {
     const summary = emailSummary({
       sender: 'Budi <budi@example.com>',
       subject: 'Draft bab 3',
+      preview: { body: 'PRIVATE' },
       message_text: `Halo,\n\n${'x'.repeat(1000)}`,
     })
 
-    expect(summary.startsWith('Email from Budi <budi@example.com>: "Draft bab 3" — Halo, x')).toBe(true)
-    expect(summary.length).toBeLessThan(330)
+    expect(summary).toBe('Email from Budi <budi@example.com>: "Draft bab 3"')
   })
 })
 

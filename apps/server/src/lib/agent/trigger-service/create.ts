@@ -11,7 +11,7 @@ import { assertCanCreateTrigger } from '../trigger-access'
 import { requireGroupRoutineExecutor } from '../group-routine'
 import { agentTriggers, generateWebhookSecret } from '../trigger-db'
 import { isSessionRoutine } from '../trigger-db-types'
-import { DEFAULT_ACTIVE_HOURS, isProactiveRoutine } from '../proactive'
+import { isProactiveRoutine } from '../proactive'
 import { changedBy, writeTrigger } from '../trigger-history'
 import { scheduleCronTrigger } from '../trigger-scheduler'
 
@@ -147,7 +147,7 @@ export async function createTrigger(
     name,
     triggerType: input.triggerType,
     ...(cronExpression ? { cronExpression } : {}),
-    ...(input.timeZone ? { timeZone: input.timeZone } : {}),
+    ...(!proactive && input.timeZone ? { timeZone: input.timeZone } : {}),
     ...(heartbeatInterval
       ? {
           heartbeatIntervalSeconds: heartbeatInterval,
@@ -166,7 +166,7 @@ export async function createTrigger(
     ...(ctx.sourceContext ? { sourceContext: ctx.sourceContext } : {}),
     ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
     ...(dedupeKey ? { dedupeKey } : {}),
-    ...(proactive ? { proactive: { activeHours: { ...DEFAULT_ACTIVE_HOURS } } } : {}),
+    ...(proactive ? { proactive: { mail: true } } : {}),
     ...(input.minIntervalSeconds !== undefined
       ? { minIntervalSeconds: input.minIntervalSeconds }
       : {}),

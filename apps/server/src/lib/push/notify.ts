@@ -16,21 +16,9 @@ import type { ApnsCredentials, ApnsRequest, ApnsResponse } from './apns'
 import type { PushDevice, PushDeviceStore } from './devices'
 import type { FcmRequest, FcmResponse } from './fcm'
 import type { PushConversation } from './notification-identity'
-import type { TurnOutcome } from './turn-outcome'
+import type { NotifiableRun, TurnOutcome } from './turn-outcome'
 
-export type NotifiableRun = {
-  userId: string
-  sessionId: string
-  createdAt: number
-  frames: readonly string[]
-  abortController: { signal: { aborted: boolean } }
-  awaitingAuthorization?: boolean
-  awaitingDecision?: string
-  approvalPushed?: boolean
-  activityRecorded?: Promise<unknown>
-  trace?: { userId: string; teamId?: string }
-  channelWoken?: boolean // see AgentRun.channelWoken
-}
+export type { NotifiableRun } from './turn-outcome'
 
 export type TurnNotifierDeps = {
   fcmProject?: () => string | null
@@ -54,6 +42,7 @@ export type TurnNotifierDeps = {
 export const BADGE_DEBOUNCE_MS = 5_000
 
 type Alert = {
+  deliveryId?: string
   title: string
   body: string
   subtitle?: string
@@ -93,7 +82,7 @@ export function createTurnNotifier(deps: TurnNotifierDeps) {
     push: Alert,
     conversation?: PushConversation | null,
   ): Promise<void> {
-    const { sessionId, teamId, aps, speaker, ...alert } = push
+    const { sessionId, teamId, aps, speaker, deliveryId, ...alert } = push
     const projectId = deps.fcmProject?.()
     const badge = await deps.unreadCount(userId)
     const agentIdentity = conversation ? (speaker ?? notificationIdentity(conversation)) : undefined
@@ -121,7 +110,7 @@ export function createTurnNotifier(deps: TurnNotifierDeps) {
         ...(sessionId ? { sessionId } : {}),
         ...(teamId ? { teamId } : {}),
       },
-      sessionId ?? `nudge:${userId}`,
+      deliveryId ?? sessionId ?? `nudge:${userId}`,
     )
   }
 
@@ -224,7 +213,8 @@ export function createTurnNotifier(deps: TurnNotifierDeps) {
       if (!deps.credentials() && !deps.fcmProject?.()) return
       const devices = await reachable(userId)
 
-      if (devices.length === 0 || !admit(userId, `nudge:${push.sessionId}`)) return
+      if (devices.length === 0 || !admit(userId, `nudge:${push.deliveryId ?? push.sessionId}`))
+        return
       const conversation = await deps.conversation(push.sessionId)
       const readable = conversation !== null && (await deps.canRead(conversation, userId))
 
@@ -293,6 +283,13 @@ export function notifyNudge(
 ): void {
   for (const userId of userIds)
     background('push.nudge_failed', () => defaultNotifier().nudge(userId, push))
+}
+
+export async function notifyBriefing(
+  userId: string,
+  push: Alert & { deliveryId: string; sessionId: string; teamId: string },
+) {
+  await defaultNotifier().nudge(userId, push)
 }
 
 export function notifyBadgeChanged(userId: string): void {

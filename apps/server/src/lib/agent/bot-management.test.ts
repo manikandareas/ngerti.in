@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from 'bun:test'
 
+import { mock } from 'bun:test'
 import { useDb } from '@/lib/test/doubles/db'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
 import { useIdentity } from '@/lib/test/doubles/identity'
@@ -11,7 +12,6 @@ import {
   requireChief,
   ownedBot,
   requirePeerManagement,
-  setChiefOfStaff,
   updateManagedBot,
 } from './bot-management'
 import { reportAssignment } from './bot-assignments'
@@ -20,6 +20,15 @@ import { cliTokenDenied } from '@/lib/identity/cli-tokens'
 import type { AgentConversation } from './db'
 
 const store = new FakeCoordinationStore()
+let selected: string | undefined
+
+void mock.module('./chief-store', () => ({
+  hasChiefRole: async (bot: AgentConversation) => member && selected === bot.sessionId,
+}))
+function selectChief() {
+  selected = 'chief'
+  bot('chief').isChiefOfStaff = true
+}
 const actor = { userId: 'u', teamId: 't', sessionId: 'chief', locale: 'en' }
 const worker = { ...actor, sessionId: 'worker' }
 let member = true
@@ -43,6 +52,7 @@ const bot = (id: string) =>
 
 beforeEach(() => {
   member = true
+  selected = undefined
   queued.length = 0
   store.rows = {
     agent_conversations: [
@@ -55,13 +65,12 @@ beforeEach(() => {
 test('only a live, owned, top-level Chief has authority, including after revocation', async () => {
   expect(isActiveChief(bot('chief'), actor)).toBe(false)
   await expect(requireChief(actor)).rejects.toThrow('Chief of Staff')
-  await expect(setChiefOfStaff('another-user', 't', 'chief', true)).rejects.toThrow('Bot not found')
-  await setChiefOfStaff('u', 't', 'chief', true)
+  selectChief()
   expect(isActiveChief(bot('chief'), actor)).toBe(true)
   await updateManagedBot(actor, 'worker', { title: 'Writer' })
   expect(bot('worker').title).toBe('Writer')
   await expect(ownedBot({ ...actor, teamId: 'other' }, 'worker')).rejects.toThrow('Bot not found')
-  await setChiefOfStaff('u', 't', 'chief', false)
+  selected = 'worker' // Even a stale projection cannot grant management rights.
   await expect(updateManagedBot(actor, 'worker', { title: 'Unexpected' })).rejects.toThrow(
     'Chief of Staff',
   )
@@ -72,7 +81,7 @@ test('ordinary Bots cannot manage peers, and parents do not confer Chief rights'
   await expect(requirePeerManagement(worker, bot('worker'), bot('chief'))).rejects.toThrow(
     'Chief of Staff',
   )
-  await setChiefOfStaff('u', 't', 'chief', true)
+  selectChief()
   await requirePeerManagement(actor, bot('chief'), bot('worker'))
   expect(isActiveChief({ ...bot('chief'), parentSessionId: 'worker' }, actor)).toBe(false)
   expect(isActiveChief({ ...bot('chief'), archivedAt: new Date() }, actor)).toBe(false)
@@ -111,7 +120,7 @@ test('assignment reports belong to their assigned worker and do not reparent it'
   expect(bot('worker').parentSessionId).toBeUndefined()
 })
 
-test('the role endpoint requires a sign-in session and persisted ownership', async () => {
+test('the role endpoint requires a sign-in session and rejects direct role toggles', async () => {
   const { ObjectId } = await import('mongodb')
   const ownerId = new ObjectId().toHexString()
   const teamId = new ObjectId().toHexString()
@@ -144,10 +153,9 @@ test('the role endpoint requires a sign-in session and persisted ownership', asy
   expect((await set(true)).status).toBe(403)
   signedIn = true
   identity = otherId
-  expect((await set(true)).status).toBe(404)
+  expect((await set(true)).status).toBe(400)
   identity = ownerId
-  expect((await set(true)).status).toBe(200)
-  expect(store.rows.agent_conversations![0]!.isChiefOfStaff).toBe(true)
-  expect((await set(false)).status).toBe(200)
-  expect(store.rows.agent_conversations![0]!.isChiefOfStaff).toBe(false)
+  expect((await set(true)).status).toBe(400)
+  expect((await set(false)).status).toBe(400)
+  expect(store.rows.agent_conversations![0]!.isChiefOfStaff).toBeUndefined()
 })

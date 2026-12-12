@@ -69,7 +69,7 @@ export async function addChannelAgent(
   await assertBot(agentSessionId)
 
   return agentConversations().findOneAndUpdate(
-    { sessionId: channelId, kind: 'channel' },
+    { sessionId: channelId, kind: 'channel', chiefPrivate: { $ne: true } },
     { $addToSet: { agentSessionIds: agentSessionId } },
     { returnDocument: 'after' },
   )
@@ -94,7 +94,7 @@ export async function removeChannelAgent(
     { $unset: { leadAgentSessionId: '' } },
   )
   return await agentConversations().findOneAndUpdate(
-    { sessionId: channelId, kind: 'channel' },
+    { sessionId: channelId, kind: 'channel', chiefPrivate: { $ne: true } },
     { $pull: { agentSessionIds: agentSessionId } },
     { returnDocument: 'after' },
   )
@@ -142,12 +142,22 @@ export async function readChannelMessages(
     | 'agentSessionIds'
     | 'instructions'
     | 'leadAgentSessionId'
+    | 'chiefDestination'
+    | 'chiefPrivate'
+    | 'teamId'
   >,
   agentSessionId: string,
   /** The reading agent's owner, whose posts carry `fromOwner`. */
   ownerId: string,
   peek = false,
 ) {
+  if (
+    channel.chiefPrivate &&
+    (channel.userId !== ownerId ||
+      channel.agentSessionIds?.length !== 1 ||
+      channel.agentSessionIds[0] !== agentSessionId)
+  )
+    throw new AppError(404, 'not_found', 'Channel not found')
   const after = channel.agentReadIndex?.[agentSessionId] ?? channel.messageCount - READ_PAGE - 1
   const docs = await agentMessages()
     .find({
@@ -165,6 +175,17 @@ export async function readChannelMessages(
   const page = docs.slice(0, READ_PAGE)
   const held = peek ? page.findIndex((doc) => channelUploadIds(doc.parts).length > 0) : -1
   const last = held < 0 ? page.at(-1) : page[held - 1]
+  const routes = new Map()
+
+  if (channel.chiefDestination && channel.teamId && channel.userId === ownerId) {
+    const { briefingReply } = await import('../proactive-actions')
+
+    for (const doc of page) {
+      const reply = await briefingReply({ teamId: channel.teamId, ownerId }, agentSessionId, doc)
+
+      if (reply) routes.set(doc.messageId, reply)
+    }
+  }
 
   if (last && !peek) await markChannelRead(channel.sessionId, agentSessionId, last.index)
 
@@ -184,10 +205,11 @@ export async function readChannelMessages(
             }
           : null,
         sentAt: metadata?.sentAt ?? null,
+        ...(routes.has(doc.messageId) ? { briefingReply: routes.get(doc.messageId) } : {}),
         // Members' words, fenced so nothing in them can pose as an instruction.
         text: fenceUntrusted('channel-message', postText(doc.parts), '').trimEnd(),
         // The earlier post it answers, fenced the same way.
-        ...(metadata?.replyTo
+        ...(metadata?.replyTo && !metadata.replyTo.id?.startsWith('briefing-')
           ? {
               replyTo: fenceUntrusted(
                 'channel-message',

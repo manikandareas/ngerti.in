@@ -31,7 +31,11 @@ export function chatSectionActions(
     Channels: (
       <NewChatButton
         teamId={teamId}
-        onCreated={(sessionId) => onSelect(`agent-session:${sessionId}`)}
+        onCreated={(sessionId) => {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })
+          void queryClient.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
+          onSelect(`agent-session:${sessionId}`)
+        }}
       />
     ),
     Tasks: <AddProjectButton teamId={teamId} />,

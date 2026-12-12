@@ -1,5 +1,5 @@
 import { AppError } from '@/lib/errors'
-import { getTeamMembership } from '@/lib/identity'
+import { hasChiefRole } from './chief-store'
 
 import { agentConversations, getConversationBySessionId, getConversations } from './db'
 import { credentialSource } from './db/credential-source'
@@ -23,39 +23,10 @@ export function isActiveChief(
   )
 }
 
-export async function setChiefOfStaff(
-  userId: string,
-  teamId: string,
-  botId: string,
-  enabled: boolean,
-) {
-  const result = await agentConversations().updateOne(
-    {
-      sessionId: botId,
-      userId,
-      teamId,
-      avatar: { $exists: true },
-      kind: { $exists: false },
-      parentSessionId: { $exists: false },
-      ...(enabled ? { archivedAt: { $exists: false } } : {}),
-    },
-    {
-      $set: { isChiefOfStaff: enabled },
-      $push: pushTimelineEvent({
-        kind: 'bot_role_changed',
-        actorId: userId,
-        at: new Date(),
-        isChiefOfStaff: enabled,
-      }),
-    },
-  )
-  if (!result.matchedCount) throw new AppError(404, 'not_found', 'Bot not found')
-  return { isChiefOfStaff: enabled }
-}
-
 export async function requireChief(actor: ThreadActor) {
   const bot = await getConversationBySessionId(actor.sessionId)
-  if (!bot || !isActiveChief(bot, actor) || !(await getTeamMembership(actor.userId, actor.teamId)))
+
+  if (!bot || !isActiveChief(bot, actor) || !(await hasChiefRole(bot, actor)))
     throw new AppError(
       403,
       'chief_of_staff_required',
@@ -170,7 +141,7 @@ export async function listManagedBots(actor: ThreadActor, cursor?: string) {
       session_id: bot.sessionId,
       name: bot.title,
       instructions: bot.instructions ?? '',
-      isChiefOfStaff: bot.isChiefOfStaff === true,
+      isChiefOfStaff: bot.sessionId === actor.sessionId,
       runtime_id: bot.runtimeId,
       runtime: bot.runtimeLabel,
       ...currentPick(bot),

@@ -387,6 +387,7 @@ let selected: string[] = []
 useAgentDb({
   getConversationBySessionId: (async () => ({
     userId: 'owner',
+    teamId: TEAM,
     credentialAccess: { personalCredentialIds: selected },
   })) as never,
 })
@@ -403,6 +404,14 @@ describe('agents running tools through Composio', () => {
 
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ code: 'personal_credential_not_selected' })
+    expect(requests).toHaveLength(0)
+  })
+
+  test('an unbound send cannot call Composio even with a selected account', async () => {
+    const response = await execute(await turn('owner', true), { tool: 'GMAIL_SEND_EMAIL' })
+
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ code: 'proactive_send_blocked' })
     expect(requests).toHaveLength(0)
   })
 
@@ -501,7 +510,7 @@ describe('agents running tools through Composio', () => {
     expect(await teammate.json()).toEqual({ code: 'personal_credential_owner_only' })
     expect(
       (await execute(await turn('owner', true, OTHER_TEAM), { tool: 'GMAIL_FETCH_EMAILS' })).status,
-    ).toBe(404)
+    ).toBe(403)
     expect(
       (await execute(await turn('owner', true), { tool: 'GOOGLEDRIVE_FIND_FILE' })).status,
     ).toBe(404)

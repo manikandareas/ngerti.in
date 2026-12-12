@@ -1,6 +1,12 @@
 # Proactive Bots — Implementation Plan
 
-Status: Phases 1–4 implemented and verified in a real flow (2026-12-12)
+Phases 1–4 describe the per-Bot implementation and its verification on 2026-12-12.
+
+**Next implementation** — [Chief of Staff delivery for proactive Bots](proactive-chief-of-staff-plan.md).
+The new plan supersedes the per-Bot delivery destination, speaking budgets, digest,
+visibility rules and follow-up routing below. Keep this document as the baseline for
+specialist checks, signals, Goals, integrations, Watches and historical verification.
+The verification below does not cover Chief of Staff delivery.
 
 ## 1. Goal
 

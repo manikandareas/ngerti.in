@@ -166,7 +166,6 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
           },
           lastFiredAt: now,
           heartbeatNextAt: nextAt,
-          ...(day ? { 'proactive.day': { ...day, checks: day.checks + 1 } } : {}),
         },
         $unset: { heartbeatRequested: '', ...(proactive ? { 'proactive.wake': '' } : {}) },
       },
@@ -275,7 +274,13 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
                   { $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: new Date() } }] },
                 ],
               },
-              { $set: { 'heartbeatRun.dispatchedAt': new Date() } },
+              {
+                $set: {
+                  'heartbeatRun.dispatchedAt': new Date(),
+                  // Counted when it reaches the Bot: a check deferred while its computer is offline is not one.
+                  ...(day ? { 'proactive.day': { ...day, checks: day.checks + 1 } } : {}),
+                },
+              },
             )
             if (!allowed.modifiedCount)
               throw new AppError(

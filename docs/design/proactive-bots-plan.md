@@ -1,6 +1,6 @@
 # Proactive Bots — Implementation Plan
 
-Status: Phases 1–4 implemented (2026-12-12); Phase 4 real flow not yet run
+Status: Phases 1–4 implemented and verified in a real flow (2026-12-12)
 
 ## 1. Goal
 
@@ -462,6 +462,15 @@ Real flow:
 - API lives on the proactive Routine (same manage check as "not urgent"): `GET /agent/triggers/:triggerId/proactive/watches`, `POST …/watches/:id/confirm`, `DELETE …/watches/:id`.
 - Category mail (promotions, social, updates, forums) is recorded only when a watch matches; spam, drafts and sent mail never are. "Watch new email" off still stops all email signals.
 - A watch created in a proactive check (`streamId` on the watch) lets the check speak, like starting a Goal. The per-turn limit counts watches with the same `streamId`.
+
+Real flow, 2026-12-12 (dev stack, the Phase 3 test Bot with its Gmail Connector; no Composio subscription, so mail events were fed to `onGmailMessage` directly, the handler the webhook route calls):
+
+1. A chat message "watch email from budi.tester@…" made the Bot create an email watch (scope check passed through the Gmail account's receiving Bot) and confirm it in one line.
+2. A mail from another sender was recorded without moving the check; a promotions mail was filtered; Budi's mail pulled the check to within a minute. The check read both signals, saw `watchReason` and posted one message about Budi's reply.
+3. "Wake me if Routine Deploy fails tonight" created an `alert` watch with `needs_confirmation`. Confirmed through the API the UI button calls; with active hours set to 21–08, a paused-Routine signal woke the check outside active hours and the Bot delivered one `urgent` message.
+4. An expired watch dropped out of the list and was removed by the TTL index. Delete and the "not a proactive Routine" refusal (400) answered as designed.
+
+Found and fixed: the Bot told the user to confirm in the watched Routine's detail; the tool description and result now name the Proactive check-ins Routine.
 
 ## 10. Order of work
 

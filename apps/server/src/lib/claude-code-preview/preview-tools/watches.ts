@@ -97,7 +97,7 @@ export function watchTools(ctx: PreviewToolContext) {
   return {
     watch_create: tool({
       description:
-        'Keep an eye on something the user cares about: an email sender, subject or thread, a Board card, a Goal you run, a Routine, or a meeting by title. A watch makes matching events reach your proactive check sooner; with an email watch, other new mail waits for the next scheduled check. Use severity alert only when the user wants to be woken at night; the user must confirm it in the Routine detail first. Tell the user in one line what you are watching.',
+        'Keep an eye on something the user cares about: an email sender, subject or thread, a Board card, a Goal you run, a Routine, or a meeting by title. A watch makes matching events reach your proactive check sooner; with an email watch, other new mail waits for the next scheduled check. Use severity alert only when the user wants to be woken at night; until the user confirms it under Watching in your Proactive check-ins Routine, it only works inside active hours. Tell the user in one line what you are watching.',
       inputSchema: z.strictObject({
         label: labelField,
         filter: watchFilterSchema,
@@ -122,7 +122,16 @@ export function watchTools(ctx: PreviewToolContext) {
         })
         const view = watchView(watch)
 
-        return { watch_id: view.id, expires_at: view.expiresAt, needs_confirmation: view.needsConfirmation }
+        return {
+          watch_id: view.id,
+          expires_at: view.expiresAt,
+          needs_confirmation: view.needsConfirmation,
+          ...(view.needsConfirmation
+            ? {
+                next: 'Tell the user to press Confirm under Watching in your Proactive check-ins Routine (not the watched Routine); until then this watch works only inside active hours.',
+              }
+            : {}),
+        }
       },
     }),
     watch_list: tool({

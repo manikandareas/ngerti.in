@@ -91,6 +91,15 @@ export function ComposioCatalog({
     }
   }, [path])
 
+  // Sign-in happens in the browser: coming back to the app picks up the finished connection.
+  const awaiting = connections.some((row) => row.status !== 'active')
+  useEffect(() => {
+    if (!awaiting) return
+    const onFocus = () => void reload().catch(() => {})
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [awaiting, path])
+
   useEffect(() => {
     setPage(0)
   }, [filter, category, path])

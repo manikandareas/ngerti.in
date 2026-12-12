@@ -55,3 +55,5 @@ async function main(): Promise<void> {
 }
 
 await main()
+// Modules createTrigger loads keep timers alive; the work is done.
+process.exit(0)

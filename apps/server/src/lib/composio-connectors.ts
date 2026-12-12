@@ -123,8 +123,34 @@ export const publicConnection = (row: Connection) => ({
   custom: row.custom === true,
   direct: Boolean(row.directMcp),
 })
+// Composio's Connect Link has no callback here, so a new connection is checked when it is listed.
+const SETTLE_PENDING_MS = 60 * 60_000
+
+/** The member's own connections still awaiting sign-in become active once Composio says so. */
+async function settlePending(teamId: string, userId: string) {
+  if (!composioEnabled()) return
+  const pending = await connections()
+    .find({
+      teamId,
+      userId,
+      status: 'pending',
+      accountId: { $ne: '' },
+      directMcp: { $exists: false },
+      createdAt: { $gt: new Date(Date.now() - SETTLE_PENDING_MS) },
+    })
+    .toArray()
+
+  for (const row of pending)
+    if (await accountActive(row).catch(() => false)) await markActive(row)
+}
+async function markActive(row: Connection) {
+  await connections().updateOne({ _id: row._id }, { $set: { status: 'active' } })
+  if (row.toolkit === 'gmail' && row.accountId)
+    void import('@/lib/proactive-mail').then((mail) => mail.ensureMailTriggerFor(row.accountId))
+}
 export async function listComposioConnections(teamId: string, userId: string, activeOnly = false) {
   if (!(await getTeamMembership(userId, teamId))) return []
+  await settlePending(teamId, userId)
   return connections()
     .find({
       teamId,
@@ -226,9 +252,8 @@ export async function refreshComposioConnector(teamId: string, userId: string, i
     await verifyDirectMcp(row.directMcp)
     row.status = 'active'
   } else row.status = (await accountActive(row)) ? 'active' : 'pending'
-  await connections().updateOne({ _id: row._id }, { $set: { status: row.status } })
-  if (row.status === 'active' && row.toolkit === 'gmail' && row.accountId)
-    void import('@/lib/proactive-mail').then((mail) => mail.ensureMailTriggerFor(row.accountId))
+  if (row.status === 'active') await markActive(row)
+  else await connections().updateOne({ _id: row._id }, { $set: { status: row.status } })
   return publicConnection(row)
 }
 export async function removeComposioConnector(teamId: string, userId: string, id: string) {

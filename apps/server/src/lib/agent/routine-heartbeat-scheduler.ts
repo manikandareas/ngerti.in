@@ -33,6 +33,8 @@ import { goalsRunBy, workspaceGoals } from './workspace-goals'
 import type { ObjectId } from 'mongodb'
 import type { AgentTrigger } from './trigger-db'
 
+const DEFER_RETRY_MS = 60_000
+
 async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopped: () => boolean) {
   const {
     teamId,
@@ -311,6 +313,11 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
         })
         if (lost && deferUnstarted) {
           await reconcileLostHeartbeat(lost)
+          // Still due, but not reclaimed on every tick while the computer stays offline.
+          await agentTriggers().updateOne(
+            { _id, heartbeatRun: { $exists: false } },
+            { $set: { heartbeatDeferredUntil: new Date(Date.now() + DEFER_RETRY_MS) } },
+          )
         } else await settleRoutine(scope, streamId, 'failed')
       }
     }
@@ -353,6 +360,12 @@ async function sweep(running: Set<string>, scan: { after?: ObjectId }, stopped: 
       $and: [
         { $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }] },
         { $or: [{ heartbeatNextAt: { $lte: now } }, { heartbeatRequested: true }] },
+        {
+          $or: [
+            { heartbeatDeferredUntil: { $exists: false } },
+            { heartbeatDeferredUntil: { $lte: now } },
+          ],
+        },
       ],
     })
     .sort({ _id: 1 })

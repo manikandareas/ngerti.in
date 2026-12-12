@@ -174,7 +174,7 @@ Real flow (dev stack, signed in through the local inbox):
 
 ### 6.9 Known limits
 
-- "Draft, do not send" is a prompt rule; Bots run in Full Access, so there is no server block on external side effects yet. §8.7 adds one for connected-app send/delete tools.
+- "Draft, do not send" is enforced by the server for Composio Gmail and Calendar tools (§8.7, implemented 2026-12-12). Other apps (e.g. Slack) and Google accounts on a team's own OAuth client, whose raw token the Bot holds, still rely on the prompt rule.
 - Urgency is the Bot's judgment, bounded by dedupe and flood caps; "not urgent" feedback is context, not an automatic threshold.
 - Night-time delivery reaches the DM; whether the phone notifies depends on push settings.
 - Existing Bots get `UTC` unless the backfill is run with `--time-zone`.
@@ -336,7 +336,7 @@ Receiving Bot for an account: the Chief of Staff Bot if it has access to the acc
 
 ### 8.7 Prepare, do not send (server block)
 
-This closes the §6.9 limit for connected apps. During a proactive turn or a Bot-started Goal turn (`isProactiveTurn`), `connector_execute` in `preview-tools/composio.ts` and the personal Gmail tool path refuse tools that send or delete on the user's behalf: `GMAIL_SEND_EMAIL`, `GMAIL_REPLY_TO_THREAD`, `GMAIL_SEND_DRAFT`, `GMAIL_FORWARD_MESSAGE`, `GMAIL_MOVE_TO_TRASH`, `GOOGLECALENDAR_CREATE_EVENT`, `GOOGLECALENDAR_DELETE_EVENT`, `GOOGLECALENDAR_UPDATE_EVENT`, `GOOGLECALENDAR_PATCH_EVENT` → `403 proactive_send_blocked` ("Prepare a draft and ask the user"). Drafts (`GMAIL_CREATE_EMAIL_DRAFT`) and reads stay allowed. The exact slugs are confirmed against the Composio tool catalog during implementation. When the user later says "send it" in the DM, that is a human turn, so the block does not apply.
+This closes the §6.9 limit for connected apps. During a proactive turn or a Bot-started Goal turn (`isProactiveTurn`), `connector_execute` in `preview-tools/composio.ts` and `POST /teams/:teamId/composio/execute` refuse tools that send or delete on the user's behalf (implemented as a verb rule in `proactiveSendBlocked`: Gmail send/reply/forward/trash/delete/filter/vacation, and every Calendar tool except reads), for example: `GMAIL_SEND_EMAIL`, `GMAIL_REPLY_TO_THREAD`, `GMAIL_SEND_DRAFT`, `GMAIL_FORWARD_MESSAGE`, `GMAIL_MOVE_TO_TRASH`, `GOOGLECALENDAR_CREATE_EVENT`, `GOOGLECALENDAR_DELETE_EVENT`, `GOOGLECALENDAR_UPDATE_EVENT`, `GOOGLECALENDAR_PATCH_EVENT` → `403 proactive_send_blocked` ("Prepare a draft and ask the user"). Drafts (`GMAIL_CREATE_EMAIL_DRAFT`) and reads stay allowed. The exact slugs are confirmed against the Composio tool catalog during implementation. When the user later says "send it" in the DM, that is a human turn, so the block does not apply.
 
 ### 8.8 Verification
 

@@ -5,6 +5,7 @@ import {
   localClock,
   nextActiveSlot,
   nextProactiveState,
+  proactiveSendBlocked,
   proactiveTurnContext,
   withinActiveHours,
 } from './proactive'
@@ -161,5 +162,42 @@ describe('proactiveTurnContext', () => {
     expect(withSignals).toContain('"wakeReason":"signals"')
     expect(withSignals).toContain('"topicKey":"goal:g1"')
     expect(proactiveTurnContext(base, clock, zone, false)).not.toContain('Signals')
+  })
+})
+
+describe('proactiveSendBlocked', () => {
+  test('mail is drafted, never sent, forwarded or deleted', () => {
+    for (const tool of [
+      'GMAIL_SEND_EMAIL',
+      'GMAIL_REPLY_TO_THREAD',
+      'GMAIL_SEND_DRAFT',
+      'GMAIL_FORWARD_MESSAGE',
+      'GMAIL_MOVE_TO_TRASH',
+      'GMAIL_MOVE_THREAD_TO_TRASH',
+      'GMAIL_DELETE_THREAD',
+      'GMAIL_CREATE_FILTER',
+      'gmail_send_email',
+    ])
+      expect(proactiveSendBlocked(tool)).toBe(true)
+    for (const tool of ['GMAIL_CREATE_EMAIL_DRAFT', 'GMAIL_FETCH_EMAILS', 'GMAIL_LIST_DRAFTS'])
+      expect(proactiveSendBlocked(tool)).toBe(false)
+  })
+
+  test('the calendar is only read', () => {
+    for (const tool of [
+      'GOOGLECALENDAR_CREATE_EVENT',
+      'GOOGLECALENDAR_UPDATE_EVENT',
+      'GOOGLECALENDAR_PATCH_EVENT',
+      'GOOGLECALENDAR_DELETE_EVENT',
+      'GOOGLECALENDAR_QUICK_ADD',
+      'GOOGLECALENDAR_REMOVE_ATTENDEE',
+    ])
+      expect(proactiveSendBlocked(tool)).toBe(true)
+    for (const tool of [
+      'GOOGLECALENDAR_EVENTS_LIST',
+      'GOOGLECALENDAR_FIND_EVENT',
+      'SLACK_SEND_MESSAGE',
+    ])
+      expect(proactiveSendBlocked(tool)).toBe(false)
   })
 })

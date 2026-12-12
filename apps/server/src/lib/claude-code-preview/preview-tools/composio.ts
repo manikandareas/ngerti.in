@@ -10,9 +10,14 @@ import {
   executeComposioConnection,
 } from '@/lib/composio-connectors'
 import { labelField } from '@/lib/agent/tools-skilled/labeling'
+import { assertProactiveMaySend } from '@/lib/agent/proactive-send'
+import { previewRunStreamId } from '../run-frame-bridge'
 import type { PreviewToolContext } from '../preview-tool-context'
 
-export function composioTools(ctx: PreviewToolContext) {
+export function composioTools(
+  ctx: PreviewToolContext,
+  runStreamId: (ctx: PreviewToolContext) => Promise<string | undefined> = previewRunStreamId,
+) {
   async function selected() {
     const row = await getConversationBySessionId(ctx.sessionId)
     if (
@@ -68,6 +73,15 @@ export function composioTools(ctx: PreviewToolContext) {
           ctx.userId,
           connection_id,
           await selected(),
+        )
+        await assertProactiveMaySend(
+          {
+            teamId: ctx.teamId,
+            sessionId: ctx.sessionId,
+            ownerId: ctx.conversationOwnerUserId ?? ctx.userId,
+          },
+          await runStreamId(ctx).catch(() => undefined),
+          tool,
         )
         return executeComposioConnection(row, tool, args)
       },

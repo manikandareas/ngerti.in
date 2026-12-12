@@ -270,3 +270,18 @@ export function proactiveTurnContext(
     }),
   ].join('\n')
 }
+
+// A proactive turn prepares and asks; it never acts on the user's behalf. Gmail is
+// refused by verb (drafts and reads stay), Calendar allows only reads.
+const MAIL_ACTS = /SEND|REPLY|FORWARD|TRASH|DELETE|FILTER|VACATION|AUTO_?REPLY/u
+const CALENDAR_READS = /LIST|GET|FIND|FREE_?BUSY|SYNC|INSTANCES|CURRENT/u
+
+/** Whether a connected-app tool would send, change or delete something for the user. */
+export function proactiveSendBlocked(tool: string) {
+  const slug = tool.toUpperCase()
+
+  if (slug.startsWith('GMAIL_')) return MAIL_ACTS.test(slug)
+  if (slug.startsWith('GOOGLECALENDAR_')) return !CALENDAR_READS.test(slug)
+
+  return false
+}

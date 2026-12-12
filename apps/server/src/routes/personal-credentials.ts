@@ -3,6 +3,8 @@ import { z } from 'zod'
 
 import { config } from '@/config'
 import { credentialSource, getConversationBySessionId } from '@/lib/agent/db'
+import { assertProactiveMaySend } from '@/lib/agent/proactive-send'
+import { previewRunStreamId } from '@/lib/claude-code-preview/run-frame-bridge'
 import { verifyPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
 import { desktopCallbackResponse, workspaceOAuthResponse } from '@/lib/desktop-callback-page'
 import { AppError } from '@/lib/errors'
@@ -32,6 +34,7 @@ import { requireAuth } from '@/middleware/auth'
 import { personalCredentialPendingOAuth, personalCredentials } from '@/models'
 
 import type { GoogleProvider } from '@/lib/personal-credentials/google'
+import type { PreviewToolContext } from '@/lib/claude-code-preview/preview-tool-context'
 import type { AuthVariables } from '@/middleware/auth'
 import type { PersonalCredentialProvider } from '@/models'
 
@@ -277,6 +280,13 @@ composioRoutes.post('/execute', zv('json', executeSchema), async (c) => {
     )
   }
   const claims = await ownerClaims(c.req.header('Authorization') ?? '', provider)
+  await assertProactiveMaySend(
+    { teamId: claims.tid, sessionId: claims.sid, ownerId: claims.own },
+    await previewRunStreamId({ userId: claims.own, sessionId: claims.sid } as PreviewToolContext).catch(
+      () => undefined,
+    ),
+    tool,
+  )
   const credential = await composioCredential(claims.own, provider, claims.tid)
 
   if (!credential?.composioAccountId) {

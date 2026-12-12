@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb'
 import { closeDb, connectDb } from '@/lib/db'
 
 import { proactiveDedupeKey } from './proactive'
+import { assertProactiveMaySend } from './proactive-send'
 import { isProactiveTurn } from './proactive-turn'
 import { heartbeatMayBeQuiet, proactiveTurnHidden } from './routine-heartbeat'
 import { agentTriggers } from './trigger-db'
@@ -46,7 +47,10 @@ describe('reserved proactive key', () => {
   test('only the server may create it, and only for its own session', () => {
     expect(() => validateCreateTriggerShape(input, { source: 'user' })).toThrow()
     expect(() =>
-      validateCreateTriggerShape({ ...input, dedupeKey: 'proactive:other' }, { source: 'automation' }),
+      validateCreateTriggerShape(
+        { ...input, dedupeKey: 'proactive:other' },
+        { source: 'automation' },
+      ),
     ).toThrow()
     expect(() => validateCreateTriggerShape(input, { source: 'automation' })).not.toThrow()
   })
@@ -65,7 +69,13 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive visibility', () => {
   })
 
   test('an accepted report is visible', async () => {
-    expect(await heartbeatMayBeQuiet(await seed('s2', { reportAccepted: true }), 's2', 'Here is a follow-up')).toBe(false)
+    expect(
+      await heartbeatMayBeQuiet(
+        await seed('s2', { reportAccepted: true }),
+        's2',
+        'Here is a follow-up',
+      ),
+    ).toBe(false)
   })
 
   test('a Goal the check started is visible', async () => {
@@ -125,7 +135,12 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive visibility', () => {
       updatedAt: now,
     }
     await workspaceGoals().insertMany([
-      { ...goal, _id: crypto.randomUUID(), startedBy: 'bot', inFlight: { streamId: 'g1', startedAt: now } },
+      {
+        ...goal,
+        _id: crypto.randomUUID(),
+        startedBy: 'bot',
+        inFlight: { streamId: 'g1', startedAt: now },
+      },
       {
         ...goal,
         _id: crypto.randomUUID(),
@@ -137,5 +152,22 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive visibility', () => {
     expect(await proactiveTurnHidden(scope, 'g1')).toBe(true)
     expect(await proactiveTurnHidden(scope, 'g2')).toBe(false)
     expect(await proactiveTurnHidden(scope, 'g3')).toBeNull()
+  })
+
+  test('a proactive turn drafts but never sends, even once it may speak', async () => {
+    const bot = await seed('s9', { reportAccepted: true })
+
+    await expect(assertProactiveMaySend(bot, 's9', 'GMAIL_SEND_EMAIL')).rejects.toMatchObject({
+      code: 'proactive_send_blocked',
+    })
+    await expect(
+      assertProactiveMaySend(bot, 's9', 'GOOGLECALENDAR_DELETE_EVENT'),
+    ).rejects.toMatchObject({
+      code: 'proactive_send_blocked',
+    })
+    expect(await assertProactiveMaySend(bot, 's9', 'GMAIL_CREATE_EMAIL_DRAFT')).toBeUndefined()
+    // A person's own turn in the same conversation may send.
+    expect(await assertProactiveMaySend(bot, 'human-turn', 'GMAIL_SEND_EMAIL')).toBeUndefined()
+    expect(await assertProactiveMaySend(bot, undefined, 'GMAIL_SEND_EMAIL')).toBeUndefined()
   })
 })

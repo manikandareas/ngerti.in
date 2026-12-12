@@ -70,14 +70,11 @@
     -webkit-app-region: no-drag;
   }
 
-  /*
-   * App "canvas" surfaces — the login page, the sidebar, and the area behind
-   * the floating content card all share one solid background (`appBg`) so they
-   * read as the same surface. No macOS vibrancy bleed-through; the content card
-   * (`bg-main`) is the only distinct surface floating on top.
-   */
+  /* Keep the canvas opaque so the native window color cannot tint the workspace. */
   .login-surface,
-  .content-canvas {
+  .content-canvas,
+  .sidebar-surface,
+  .workspace-desk {
     background-color: rgb(var(--color-surface-canvas));
   }
 
@@ -104,7 +101,6 @@
     html.web-shell .sidebar-surface[data-sidebar-collapsed='false'] {
       max-width: calc(100vw - 24px);
       box-shadow: 8px 0 24px rgba(0, 0, 0, 0.2);
-      background-color: rgb(var(--color-surface-canvas));
     }
     html.web-shell .workspace-sidebar-backdrop {
       display: block;
@@ -112,23 +108,6 @@
     html.web-shell .workspace-sidebar-resize {
       display: none;
     }
-  }
-
-  /* Dark mode stays opaque: the window's vibrancy blurs whatever sits behind
-     it, so a light window there (a browser, say) bled through the 25% gap as a
-     white glow that came and went with window order. */
-  .sidebar-surface {
-    background-color: rgb(var(--color-surface-canvas));
-  }
-  html.light .sidebar-surface {
-    background-color: rgba(var(--color-surface-canvas), 0.65);
-  }
-  /* Docked in light mode, the partial alpha lets the window's vibrancy through.
-     Floating over the content while collapsed there is no vibrancy behind it —
-     only the page, which then ghosts through the panel. Keep that state opaque. */
-  .sidebar-surface.is-floating,
-  html.light .sidebar-surface.is-floating {
-    background-color: rgb(var(--color-surface-canvas));
   }
 }
 
@@ -433,13 +412,6 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
   border-radius: 0;
   background-color: transparent;
   box-shadow: none;
-}
-/* The desk behind the sheets matches the sidebar it continues. */
-.workspace-desk {
-  background-color: rgb(var(--color-surface-canvas));
-}
-html.light .workspace-desk {
-  background-color: rgba(var(--color-surface-canvas), 0.65);
 }
 .workspace-content-surface .agent-page-layout,
 .workspace-content-surface .workspace-page-toolbar {

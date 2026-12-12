@@ -226,12 +226,7 @@
     display: block;
   }
 
-  /*
-   * On macOS we set `vibrancy: 'sidebar'` on the BrowserWindow so the sidebar
-   * can show the native blur. The vibrancy only shows through where the page
-   * is transparent, so kill the body fill and let individual surfaces
-   * (sidebar, toolbar, main content) opt into their own backgrounds.
-   */
+  /* Desktop surfaces paint their own backgrounds over the transparent host page. */
   html.platform-darwin,
   html.platform-darwin body,
   html.platform-windows,

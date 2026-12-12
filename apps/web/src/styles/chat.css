@@ -177,8 +177,8 @@
   border-radius: 4px;
 }
 .chat-ask-option[aria-checked='true'] {
-  border-color: rgb(var(--color-accent-primary) / 0.55);
-  background: rgb(var(--color-accent-primary) / 0.055);
+  border-color: rgba(var(--color-accent-primary), 0.55);
+  background: rgba(var(--color-accent-primary), 0.055);
 }
 .chat-ask-options [data-slot='select-trigger'] {
   justify-content: space-between;
@@ -219,7 +219,7 @@ textarea.chat-ask-input {
 }
 .chat-ask-input:focus,
 .chat-ask-input:focus-visible {
-  border-color: rgb(var(--color-text-primary) / 0.35);
+  border-color: rgba(var(--color-text-primary), 0.35);
   outline: none;
   box-shadow: none;
 }

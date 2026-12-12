@@ -1,6 +1,8 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+import postcss from './postcss.config.js'
+
 export default defineConfig(({ command }) => ({
   plugins: [
     react(),
@@ -19,6 +21,8 @@ export default defineConfig(({ command }) => ({
       },
     },
   ],
+  // Track the Tailwind config and its shared design tokens across branch changes.
+  css: { postcss },
   cacheDir: 'node_modules/.vite-workspace',
   define: {
     __NGERTIIN_WORKSPACE_BUILD__: JSON.stringify({

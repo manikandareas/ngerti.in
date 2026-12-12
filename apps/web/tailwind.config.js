@@ -19,6 +19,8 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}', './node_modules/streamdown/dist/*.js'],
   darkMode: 'selector',
   theme: {
+    // Include the palette in Tailwind's config hash when only a color value changes.
+    tokenVariables: tokenVariables({ light: 'html.light', dark: 'html' }),
     extend: {
       colors: {
         // Semantic tokens from packages/design-tokens (#1632).
@@ -65,7 +67,6 @@ export default {
   },
   plugins: [
     containerQueries,
-    // Desktop defaults to dark on <html> and switches with `html.light`.
-    ({ addBase }) => addBase(tokenVariables({ light: 'html.light', dark: 'html' })),
+    ({ addBase, theme }) => addBase(theme('tokenVariables')),
   ],
 }

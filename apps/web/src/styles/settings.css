@@ -1,0 +1,55 @@
+/* The Connectors list and a connector's detail page use a quiet neutral focus outline instead of
+   the app's inset focus ring, so it keeps contrast in both themes. */
+.connector-quiet-focus
+  :where(button, a[href], summary, [role='button'], [tabindex]:not([tabindex='-1'])):focus-visible {
+  box-shadow: none;
+  outline: 1px solid rgb(var(--color-text-tertiary));
+  outline-offset: -1px;
+}
+
+/* Connector rows: an overflowing description slides to its end on hover or keyboard focus, then
+   back (see OverflowMarquee). Reduced motion wraps it to two lines instead of moving it. */
+@keyframes connector-marquee {
+  0%,
+  15% {
+    text-indent: 0;
+  }
+  50%,
+  65% {
+    text-indent: var(--marquee-shift);
+  }
+  100% {
+    text-indent: 0;
+  }
+}
+
+.group:hover .connector-marquee,
+.group:has(:focus-visible) .connector-marquee {
+  animation: connector-marquee var(--marquee-duration) ease-in-out 200ms 1;
+  text-overflow: clip;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group:hover .connector-marquee,
+  .group:has(:focus-visible) .connector-marquee {
+    animation: none;
+  }
+}
+
+/* A setting opened from Settings search: the row glows once so the eye finds it. */
+@keyframes settings-row-flash {
+  from {
+    background-color: rgba(var(--color-text-primary), 0.08);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.settings-row-flash {
+  animation: settings-row-flash 1.6s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-row-flash {
+    animation: none;
+  }
+}

@@ -14,37 +14,43 @@
 /** @type {{ light: Theme, dark: Theme }} */
 export const themes = {
   light: {
-    'surface.canvas': '#EDEDED',
-    'surface.sheet': '#FCFCFC',
+    'surface.canvas': '#FAFAFA',
+    'surface.sheet': '#FFFFFF',
     'surface.raised': '#FFFFFF',
-    'surface.sunken': '#EBEBEB',
+    'surface.sunken': '#F2F2F2',
 
-    'state.hover': { color: '#1C1C1C', alpha: 0.06 },
-    'state.selected': { color: '#1C1C1C', alpha: 0.08 },
+    'bubble.user': '#EEEEEE',
+    'bubble.assistant': '#F3F3F3',
+    'text.assistant': '#181818',
 
-    'text.primary': '#1C1C1C',
+    'state.hover': { color: '#191919', alpha: 0.045 },
+    'state.selected': { color: '#191919', alpha: 0.08 },
+
+    'text.primary': '#191919',
     'text.secondary': '#555555',
-    'text.tertiary': '#5C5C5C',
+    'text.tertiary': '#666666',
     'text.inverse': '#FFFFFF',
-    'text.onattention': '#FFFFFF',
-    'text.link': '#0B5CB8',
+    'text.onattention': '#191919',
+    'text.link': '#AA3125',
 
     // Lines belong to controls only; areas are separated by surfaces, not dividers.
-    'line.control': '#D0D0D0',
-    'line.focus': '#0B62C4',
+    'line.control': '#E1E1E1',
+    'line.focus': '#C64635',
     // A text field being typed in: a quiet neutral step, since the caret already marks it.
     'line.active': '#8F8F8F',
 
-    'action.primary': '#0B62C4',
+    // Coral Peach is a fill. Use the stronger status tone for standalone text.
+    'accent.primary': '#FF826D',
+    'action.primary': '#2B2B2B',
 
     'status.success': '#1F784D',
     'status.warning': '#805200',
     'status.danger': '#C02B3A',
     // Something needs the person's attention: unread counts, waiting questions.
-    'status.attention': '#B83A0A',
+    'status.attention': '#AA3125',
 
-    // Data series and heatmaps: one muted blue, intensity by opacity.
-    'data.1': '#0B62C4',
+    // Data series use the same accent as the activity indicators.
+    'data.1': '#FF826D',
 
     // A Bot's character may sit on one of these: light tints behind colourful art.
     'avatar.sand': '#F2E7D3',
@@ -57,33 +63,39 @@ export const themes = {
     'avatar.slate': '#E1E4EA',
   },
   dark: {
-    'surface.canvas': '#121212',
-    'surface.sheet': '#1B1B1B',
-    'surface.raised': '#282828',
-    'surface.sunken': '#202020',
+    'surface.canvas': '#0D0D0D',
+    'surface.sheet': '#191919',
+    'surface.raised': '#292929',
+    'surface.sunken': '#242424',
+
+    'bubble.user': '#484848',
+    'bubble.assistant': '#2A2A2A',
+    'text.assistant': '#FAFAFA',
 
     'state.hover': { color: '#F5F5F5', alpha: 0.06 },
-    'state.selected': { color: '#F5F5F5', alpha: 0.08 },
+    'state.selected': { color: '#F5F5F5', alpha: 0.125 },
 
-    'text.primary': '#F5F5F5',
-    'text.secondary': '#B1B1B1',
-    'text.tertiary': '#A1A1A1',
-    'text.inverse': '#FFFFFF',
-    'text.onattention': '#121212',
-    'text.link': '#7FC0FF',
+    'text.primary': '#FAFAFA',
+    'text.secondary': '#CCCCCC',
+    'text.tertiary': '#AFAFAF',
+    'text.inverse': '#191919',
+    'text.onattention': '#191919',
+    'text.link': '#FFA496',
 
-    'line.control': '#383838',
-    'line.focus': '#459FFE',
+    'line.control': '#414141',
+    'line.focus': '#FF826D',
     'line.active': '#626262',
 
-    'action.primary': '#0B62C4',
+    // Coral Peach is a fill. Use the stronger status tone for standalone text.
+    'accent.primary': '#FF826D',
+    'action.primary': '#FFFFFF',
 
     'status.success': '#38D591',
     'status.warning': '#FFB547',
     'status.danger': '#FF5667',
-    'status.attention': '#F47A3F',
+    'status.attention': '#FFA496',
 
-    'data.1': '#7FC0FF',
+    'data.1': '#FF826D',
 
     // The characters are drawn for light discs, so the tints stay light in the dark.
     'avatar.sand': '#F2E7D3',

@@ -15,7 +15,7 @@ let suspenders = 0
  * Anything that has to notice an outside press — a popup dismissing itself, a
  * focused input collapsing — needs the strips off for as long as it is open.
  *
- * See the `titlebar-drag-suspended` rule in index.css.
+ * See the `titlebar-drag-suspended` rule in styles/workspace.css.
  */
 export function useSuspendTitlebarDrag(active: boolean): void {
   useEffect(() => {

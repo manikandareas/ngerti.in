@@ -1,0 +1,278 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@tailwind variants;
+
+@layer base {
+  :root {
+    /* Legacy status names, aliases of the semantic status tokens (#1632). */
+    --color-success: var(--color-status-success);
+    --color-error: var(--color-status-danger);
+    --color-warning: var(--color-status-warning);
+    /* Slack badge text — the brand's light aubergine reads on the dark canvas. */
+    --color-slack-text: 215, 154, 221;
+    /* The workspace sheet: inset from the desk, its corner, and its lift. */
+    --sheet-inset: 8px;
+    --sheet-radius: 14px;
+    --sheet-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.2),
+      0 3px 8px -3px rgba(0, 0, 0, 0.5);
+    --mention-chip-bg: rgba(var(--color-text-primary), 0.18);
+  }
+
+  html {
+    color-scheme: dark;
+    /* Legacy names, now aliases of the semantic tokens in packages/design-tokens
+       (#1632). Text secondary/tertiary are defined there under the same names. */
+    --color-text-base: var(--color-text-primary);
+    --color-border: var(--color-line-control);
+    --color-background-base: var(--color-surface-sheet);
+    --color-background-surface: var(--color-surface-sheet);
+    --color-background-elevated: var(--color-surface-raised);
+    /* The sidebar shares the workspace canvas. */
+    --color-appBg: var(--color-surface-canvas);
+    /*
+     * The agent page shares the workspace content canvas in both themes. Keep
+     * the semantic token so agent-specific overlays can track that surface
+     * without introducing a second page background.
+     */
+    --color-agent-canvas: var(--color-surface-sheet);
+    --color-composer-surface: var(--color-surface-raised);
+    /*
+     * Team Activity heatmap: empty, then four steps of the data color mixed
+     * into the sheet, so busier cells read as stronger without a second hue.
+     */
+    --color-heatmap-0: var(--color-surface-raised);
+    --color-heatmap-1: 84, 59, 55;
+    --color-heatmap-2: 137, 81, 72;
+    --color-heatmap-3: 191, 103, 89;
+    --color-heatmap-4: var(--color-data-1);
+    --scrollbar-thumb: rgba(255, 255, 255, 0.18);
+    --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
+    /*
+     * Primary-button interaction shades. On dark surfaces hover lightens the
+     * fill and press darkens it. These flip in light mode (see html.light).
+     */
+    /* Sidebar item interaction overlays use the shared state tints. */
+    --sidebar-overlay-hover: var(--color-state-hover);
+    --sidebar-overlay-active: var(--color-state-selected);
+    --sidebar-overlay-focus: var(--color-state-hover);
+    /*
+     * Raised-surface edge. Alpha rather than a fixed color so the same value
+     * works over any backdrop, and so depth comes from the shadow instead of
+     * from a high-contrast line.
+     */
+    --surface-hairline: rgba(255, 255, 255, 0.09);
+    --surface-hairline-strong: rgba(255, 255, 255, 0.16);
+    --surface-inner-highlight: rgba(255, 255, 255, 0.045);
+    --surface-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 28px -14px rgba(0, 0, 0, 0.65);
+    --surface-shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.32), 0 16px 40px -16px rgba(0, 0, 0, 0.75);
+    /* Cast leftwards onto whatever is sliding under a pinned column — the only
+       cue that columns are hiding under there. A gradient rather than a drop
+       shadow: a shadow blurs away at each cell's top and bottom, and a pinned
+       column is one cell per row, so it would scallop down the table instead
+       of reading as one edge. */
+    --table-sticky-shade: linear-gradient(
+      to right,
+      rgba(0, 0, 0, 0) 0%,
+      rgba(0, 0, 0, 0.012) 40%,
+      rgba(0, 0, 0, 0.045) 66%,
+      rgba(0, 0, 0, 0.105) 86%,
+      rgba(0, 0, 0, 0.2) 100%
+    );
+    --composer-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 14px 36px -20px rgba(0, 0, 0, 0.5);
+    --composer-shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.22), 0 18px 44px -22px rgba(0, 0, 0, 0.6);
+  }
+
+  /*
+   * Accessible fallback for interactive elements that have not opted into a
+   * component-specific focus treatment. Without this, Chromium falls back to
+   * the host OS accent color, so otherwise-identical controls can show a
+   * different ring depending on both the element type and the user's macOS
+   * settings. Tailwind utilities are emitted after the base layer and can
+   * still intentionally replace this with a component-specific ring.
+   */
+  :where(
+    button,
+    a[href],
+    input:is([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+    select,
+    summary,
+    [role='button'],
+    [tabindex]:not([tabindex='-1'], input, textarea)
+  ):focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px rgb(var(--color-line-focus));
+  }
+
+  /* Text fields show focus with the caret and, where they have one, a quiet
+     neutral border (`focus:border-line-active`), never a ring: Chromium would
+     otherwise draw the OS accent outline around every field. */
+  :where(input, textarea):focus-visible {
+    outline: none;
+  }
+
+  /* Give otherwise-unstyled semantic controls a consistent shape as well as
+     a consistent color. Component utilities emitted later still win (for
+     example rounded-full icon buttons and bespoke segmented controls). */
+  :where(button, a[href], summary, [role='button'], [role='link']):focus-visible {
+    border-radius: 0.375rem;
+  }
+
+  /*
+   * Light theme. Semantic colors switch in packages/design-tokens; this block
+   * keeps only the light values still local to Desktop.
+   */
+  html.light {
+    color-scheme: light;
+    /* Heatmap: the same data steps over the light sheet. */
+    --color-heatmap-0: var(--color-surface-sunken);
+    --color-heatmap-1: 245, 220, 215;
+    --color-heatmap-2: 248, 192, 182;
+    --color-heatmap-3: 251, 164, 149;
+    --color-heatmap-4: var(--color-data-1);
+    --scrollbar-thumb: rgba(36, 35, 38, 0.16);
+    --scrollbar-thumb-hover: rgba(36, 35, 38, 0.26);
+    /*
+     * On a light canvas a lighter hover would wash the button out, so both
+     * hover and press darken the fill (press goes one rung deeper).
+     */
+
+    /* The dark-mode Slack pink is 1.7:1 on its own light tint; use the brand
+       aubergine instead. */
+    --color-slack-text: 97, 31, 105;
+    --sheet-shadow:
+      0 0 0 1px rgba(28, 26, 23, 0.05), 0 1px 2px rgba(0, 0, 0, 0.04),
+      0 3px 8px -3px rgba(0, 0, 0, 0.1);
+    /* A light ink tint, matching the @member chip. */
+    --mention-chip-bg: rgba(var(--color-text-primary), 0.1);
+
+    /* Black alpha on the light canvas; shadows tinted cool rather than neutral. */
+    --surface-hairline: rgba(0, 0, 0, 0.07);
+    --surface-hairline-strong: rgba(0, 0, 0, 0.14);
+    --surface-inner-highlight: rgba(255, 255, 255, 0.9);
+    --surface-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 10px 28px -12px rgba(16, 24, 40, 0.14);
+    --table-sticky-shade: linear-gradient(
+      to right,
+      rgba(16, 24, 40, 0) 0%,
+      rgba(16, 24, 40, 0.004) 40%,
+      rgba(16, 24, 40, 0.015) 66%,
+      rgba(16, 24, 40, 0.035) 86%,
+      rgba(16, 24, 40, 0.065) 100%
+    );
+    --surface-shadow-raised:
+      0 1px 2px rgba(16, 24, 40, 0.06), 0 16px 40px -14px rgba(16, 24, 40, 0.2);
+    --composer-shadow: 0 1px 2px rgba(16, 24, 40, 0.035), 0 14px 36px -20px rgba(16, 24, 40, 0.1);
+    --composer-shadow-raised:
+      0 1px 2px rgba(16, 24, 40, 0.045), 0 18px 44px -22px rgba(16, 24, 40, 0.14);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background-color: rgb(var(--color-surface-sheet));
+    color: rgb(var(--color-text-primary));
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    letter-spacing: -0.005em;
+    /* Keep the lighter greyscale rendering across themes. Combined with the
+       light theme's near-black token, this avoids the dense pure-black texture
+       that made Ngertiin typography look heavier than Codex at the same weight. */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+  }
+
+  .cloud-logo-aws,
+  .cloud-logo-github,
+  .cloud-logo-tailscale,
+  .cloud-logo-zeabur {
+    display: inline-flex;
+  }
+
+  .cloud-logo-zeabur {
+    box-sizing: border-box;
+    padding: 2px;
+  }
+
+  .cloud-logo-aws-light,
+  .cloud-logo-github-light,
+  .cloud-logo-tailscale-light,
+  .cloud-logo-zeabur-light {
+    display: none;
+  }
+
+  html.light .cloud-logo-aws-dark,
+  html.light .cloud-logo-github-dark,
+  html.light .cloud-logo-tailscale-dark,
+  html.light .cloud-logo-zeabur-dark {
+    display: none;
+  }
+
+  html.light .cloud-logo-aws-light,
+  html.light .cloud-logo-github-light,
+  html.light .cloud-logo-tailscale-light,
+  html.light .cloud-logo-zeabur-light {
+    display: block;
+  }
+
+  /*
+   * On macOS we set `vibrancy: 'sidebar'` on the BrowserWindow so the sidebar
+   * can show the native blur. The vibrancy only shows through where the page
+   * is transparent, so kill the body fill and let individual surfaces
+   * (sidebar, toolbar, main content) opt into their own backgrounds.
+   */
+  html.platform-darwin,
+  html.platform-darwin body,
+  html.platform-windows,
+  html.platform-windows body {
+    background-color: transparent;
+  }
+
+  input,
+  textarea,
+  [contenteditable],
+  pre,
+  code,
+  .selectable,
+  .selectable * {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  input,
+  textarea,
+  [contenteditable],
+  pre,
+  code {
+    cursor: text;
+  }
+
+  .selectable {
+    cursor: default;
+  }
+
+  button:not(:disabled),
+  a,
+  [role='button']:not([aria-disabled='true']),
+  button:not(:disabled) *,
+  a *,
+  [role='button']:not([aria-disabled='true']) * {
+    user-select: none;
+    -webkit-user-select: none;
+    /* Every enabled control shows the pointer, on the control and on its nested
+       icons and text alike, so the cursor never splits between hand and arrow
+       inside one button. Disabled controls fall back to their own cursor. */
+    cursor: pointer !important;
+  }
+}

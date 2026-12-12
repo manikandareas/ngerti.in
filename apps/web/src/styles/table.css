@@ -1,0 +1,161 @@
+@layer components {
+  @keyframes cell-flash {
+    0% {
+      background-color: rgba(var(--color-text-primary), 0.22);
+    }
+    100% {
+      background-color: transparent;
+    }
+  }
+  .cell-flash {
+    animation: cell-flash 700ms ease-out;
+  }
+
+  /*
+   * Row background for `components/Table`. The tint lives in a custom property
+   * rather than a `bg-*` class so the pinned actions cell can re-apply the
+   * exact same value (see `.table-sticky-end`) — a sticky cell paints its own
+   * backdrop and cannot show the row's through. Checked/selected rows set the
+   * property inline, which outranks the hover rule below exactly the way the
+   * old class ternary did.
+   */
+  tr.table-row-tint {
+    background-color: var(--row-tint, transparent);
+  }
+  tr.table-row-tint:hover {
+    --row-tint: rgb(var(--color-surface-sunken));
+  }
+
+  /*
+   * A column pinned to an edge of the scroll pane, so it stays put while the
+   * rest of the table scrolls sideways underneath it. Which edge and how far
+   * from it are inline (columns stack), everything else is here.
+   * Element-qualified so it outranks the `relative` utility the header cell
+   * carries — utilities are emitted after this layer.
+   *
+   * A pinned cell brings its own backdrop: it has to hide the cells sliding
+   * under it, and `background` on the <tr> stops at the row's own layer, so the
+   * row's tint is repainted on top of that backdrop.
+   */
+  td.table-sticky-end,
+  th.table-sticky-end {
+    position: sticky;
+    /*
+     * Every header cell is `relative` (its resize handle needs a containing
+     * block), so they all paint as positioned siblings in DOM order — and a
+     * pinned column, being early in that order, would be painted over by the
+     * very columns scrolling under it. Body cells are static and never had the
+     * problem; the trailing run only escaped it by being last.
+     */
+    z-index: 1;
+    background-color: rgb(var(--color-surface-sheet));
+  }
+  /*
+   * The row's tint, repainted over that backdrop. It rides a pseudo rather
+   * than a second background layer so it animates: the row fades its own
+   * `background-color` in and out (`transition-colors`), and a background
+   * image cannot transition — the pinned cell would snap while the rest of
+   * the row faded, and each would look like the other was lagging.
+   *
+   * `z-index: -1` puts it above the cell's backdrop and below its content;
+   * `position: sticky` is what keeps that -1 contained. `inset: 0` covers the
+   * padding box exactly — the row rule is the cell's own bottom border, which
+   * sits outside that box, so nothing has to be left clear for it. Insetting
+   * anyway left the tint 1px short, and a hovered row showed a pale seam along
+   * the bottom of this cell alone.
+   */
+  td.table-sticky-end::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: var(--row-tint, transparent);
+    transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  /*
+   * The shade hangs off the innermost cell of a pinned run, over the columns
+   * sliding past it — the ones stacked outside it would only shade their own
+   * neighbours. Each edge shows its own only while something is actually
+   * hidden under that side: a permanent edge on a table that draws no vertical
+   * rules reads as a stray divider, and scrolled hard right the right-hand run
+   * covers nothing at all.
+   *
+   * Square-ended and exactly cell-height (plus the row rule it has to cross),
+   * so each row's picks up where the last left off and the run reads as one
+   * unbroken edge. Its host cell therefore cannot clip — see the `pin` note
+   * on `Column`.
+   */
+  [data-scrolled-x-end] .table-sticky-end[data-sticky-edge='right']::before,
+  [data-scrolled-x-start] .table-sticky-end[data-sticky-edge='left']::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: -1px;
+    width: 28px;
+    pointer-events: none;
+    background-image: var(--table-sticky-shade);
+  }
+  [data-scrolled-x-end] .table-sticky-end[data-sticky-edge='right']::before {
+    right: 100%;
+  }
+  /* The same gradient, mirrored, on the other side: it falls away from the
+     pinned run in both cases, so the left-hand one runs dark-to-light. */
+  [data-scrolled-x-start] .table-sticky-end[data-sticky-edge='left']::before {
+    left: 100%;
+    transform: scaleX(-1);
+  }
+  /* A left-pinned header cell's own column divider lands exactly where its
+     shade begins — two lines drawn for one edge. While the shade is up the
+     divider stands down, and comes back on hover, where it stops being
+     decoration and becomes the resize affordance. */
+  [data-scrolled-x-start]
+    th.table-sticky-end[data-sticky-edge='left']
+    .group:not(:hover)
+    > .table-col-divider {
+    background-color: transparent;
+  }
+
+  /*
+   * Table row/header checkboxes — custom-drawn instead of native so the
+   * border and fill track the theme palette: the native rendering is too
+   * dark in light mode and too bright in dark mode. Semantic tokens switch
+   * with the theme, so one rule reads right in both.
+   */
+  .table-checkbox {
+    appearance: none;
+    -webkit-appearance: none;
+    /* appearance: none leaves the UA's I-beam cursor on inputs. */
+    cursor: default;
+    /* The control line reads as a dim gray on dark and a light gray on light;
+       hovering steps one notch toward the text color in both themes. */
+    border: 1px solid rgb(var(--color-line-control));
+    border-radius: 3px;
+    background-color: transparent;
+  }
+  /* The whole cell is the hit target, so hovering anywhere in it (margin
+     included) shows the checkbox's hover state. */
+  .table-checkbox:hover,
+  .table-checkbox-cell:hover .table-checkbox {
+    border-color: rgb(var(--color-text-tertiary));
+  }
+  /* appearance: none also drops the native focus ring — restore one for
+     keyboard users (and force visibility past the hover-only opacity). */
+  .table-checkbox:focus-visible {
+    outline: 2px solid rgb(var(--color-text-primary));
+    outline-offset: 2px;
+    opacity: 1;
+  }
+  .table-checkbox:checked,
+  .table-checkbox:indeterminate {
+    border-color: rgb(var(--color-text-primary));
+    background-color: rgb(var(--color-text-primary));
+    background-repeat: no-repeat;
+    background-position: center;
+  }
+  .table-checkbox:checked {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M2.5 6.5l2.5 2.5 4.5-5'/%3E%3C/svg%3E");
+  }
+  .table-checkbox:indeterminate {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='white' stroke-width='2' stroke-linecap='round' d='M3 6h6'/%3E%3C/svg%3E");
+  }
+}

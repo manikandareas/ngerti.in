@@ -2,7 +2,6 @@
 import clsx from 'clsx'
 import { Inbox } from 'lucide-react'
 
-import './bot-bubble.css'
 import { MessageResponse } from '../../components/agent/MessageResponse'
 import { jumpTo } from '../../components/agent/panel/jumpTo'
 import { TimelineEventLine } from '../../components/agent/panel/TimelineEventLine'

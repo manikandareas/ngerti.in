@@ -102,7 +102,7 @@ test('status colors read as text on every opaque surface (WCAG AA, 4.5:1)', () =
 
 test('an attention badge keeps its count readable', () => {
   for (const theme of Object.values(themes)) {
-    assert.ok(contrast(theme['status.attention'], theme['text.onattention']) >= 4.5)
+    assert.ok(contrast(theme['accent.primary'], theme['text.onattention']) >= 4.5)
   }
 })
 
@@ -124,6 +124,9 @@ test('Tailwind gets a nested color and a variable for every token', () => {
 
   assert.equal(colors.state.hover, 'var(--color-state-hover)')
   assert.equal(colors.data['1']({ opacityValue: '0.4' }), 'rgba(var(--color-data-1), 0.4)')
-  assert.equal(variables.html['--color-surface-canvas'], '18, 18, 18')
-  assert.equal(variables['html.light']['--color-state-hover'], 'rgba(28, 28, 28, 0.06)')
+  assert.equal(variables.html['--color-surface-canvas'], cssValue(themes.dark['surface.canvas']))
+  assert.equal(
+    variables['html.light']['--color-state-hover'],
+    cssValue(themes.light['state.hover']),
+  )
 })

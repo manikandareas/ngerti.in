@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
-const css = readFileSync(new URL('../../../index.css', import.meta.url), 'utf8')
+const css = readFileSync(new URL('../../../styles/bot-composer.css', import.meta.url), 'utf8')
   .split('/*')
   .map((part, i) => (i ? part.slice(part.indexOf('*/') + 2) : part))
   .join('')

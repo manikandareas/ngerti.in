@@ -10,8 +10,6 @@ import { Button } from '../../components/ui/button'
 
 import { PixelIcon } from './PixelIcon'
 import { PX_ASK, PX_CHECK, PX_KEY } from './taskGlyphs'
-import './bot-bubble.css'
-import './task-turn.css'
 
 import type { ReactNode } from 'react'
 

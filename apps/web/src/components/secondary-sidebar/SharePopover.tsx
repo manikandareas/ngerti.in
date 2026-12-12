@@ -199,7 +199,7 @@ function PickMark({ on }: { on: boolean }) {
     <span
       className={clsx(
         'flex size-5 shrink-0 items-center justify-center rounded-full transition-colors',
-        on ? 'bg-action-primary text-white' : 'ring-1 ring-inset ring-line-control',
+        on ? 'bg-action-primary text-inverse' : 'ring-1 ring-inset ring-line-control',
       )}
     >
       {on && <Check className="size-3" strokeWidth={3} />}

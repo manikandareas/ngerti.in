@@ -47,7 +47,7 @@ export function PriorityBars({ priority }: { priority: TicketPriority }) {
     priority === 'urgent'
       ? 'bg-status-danger'
       : priority === 'high'
-        ? 'bg-status-attention'
+        ? 'bg-accent-primary'
         : priority === 'medium'
           ? 'bg-status-warning'
           : 'bg-action-primary'

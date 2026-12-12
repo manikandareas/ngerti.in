@@ -16,8 +16,6 @@ import { PixelIcon } from './PixelIcon'
 import { PX_CLOCK, PX_FILE, PX_SPARK } from './taskGlyphs'
 import { TaskHalt, TaskStopped } from './TaskStatus'
 import { ThreadCard, WorkLog } from './TaskWork'
-import './bot-bubble.css'
-import './task-turn.css'
 
 import type { AskRequest } from './AskLine'
 import type { BubbleBot, BubbleReply } from './BotBubble'

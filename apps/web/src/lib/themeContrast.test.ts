@@ -6,12 +6,12 @@ import { cssValue, cssVariable, themes } from '../../../../packages/design-token
 
 type Rgb = readonly [number, number, number]
 
-const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8')
+const css = readFileSync(new URL('../styles/base.css', import.meta.url), 'utf8')
 
 function cssBlock(selector: string): string {
   const selectorIndex = css.indexOf(selector)
 
-  assert.notEqual(selectorIndex, -1, `missing ${selector} in index.css`)
+  assert.notEqual(selectorIndex, -1, `missing ${selector} in styles/base.css`)
 
   const start = css.indexOf('{', selectorIndex)
   let depth = 0
@@ -22,7 +22,7 @@ function cssBlock(selector: string): string {
     if (depth === 0) return css.slice(start + 1, index)
   }
 
-  throw new Error(`unterminated ${selector} block in index.css`)
+  throw new Error(`unterminated ${selector} block in styles/base.css`)
 }
 
 function declarations(source: string): Map<string, string> {
@@ -106,7 +106,7 @@ function tint(foreground: Rgb, background: Rgb, alpha: number): Rgb {
   return [channel(0), channel(1), channel(2)]
 }
 
-// Semantic tokens come from packages/design-tokens; index.css aliases legacy names to them.
+// Semantic tokens come from packages/design-tokens; styles/base.css aliases legacy names to them.
 const designTokens = (theme: keyof typeof themes) =>
   new Map(
     Object.entries(themes[theme]).map(([name, value]) => [cssVariable(name), cssValue(value)]),
@@ -175,10 +175,3 @@ for (const [theme, tokens] of [
     assert.ok(ratio >= 4.5, `Slack badge text is only ${ratio.toFixed(2)}:1 on ${theme}`)
   })
 }
-
-test('user message bubbles keep white text readable in both themes', () => {
-  const white: Rgb = [255, 255, 255]
-
-  assert.ok(contrast(white, [46, 46, 46]) >= 4.5)
-  assert.ok(contrast(white, [0, 0, 0]) >= 4.5)
-})

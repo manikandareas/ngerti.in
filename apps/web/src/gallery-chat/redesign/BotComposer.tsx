@@ -34,7 +34,6 @@ import {
 } from '../../components/ui/menu'
 
 import { BotDictation, useDemoDictation } from './BotDictation'
-import './bot-composer.css'
 
 import type { BubbleBot } from './BotBubble'
 import type { ReactNode } from 'react'

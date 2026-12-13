@@ -43,7 +43,7 @@ export async function resolveTriggerCredentialSelection(
   const approved = (await credentialSource(conversation)).credentialAccess
 
   if (!approved) return { credentialMode: 'all' }
-  const { resolveTriggerCredentialAccess } = await import('@/routes/agent')
+  const { resolveTriggerCredentialAccess } = await import('@/routes/agent/credential-access')
   const current = await resolveTriggerCredentialAccess(context.teamId, context.userId)
 
   return credentialScopeCoversAll(approved, current)

@@ -8,7 +8,7 @@ import { assertSharedCheckoutIdle } from './checkout-mutation'
 import { githubCapabilities } from './github-links'
 import { requireGitCheckout } from './git-read'
 import { readPullCheckout, pullInstallations } from './pull-context'
-import { assertNoProjectTerminals } from './terminal-activity'
+import { assertNoProjectTerminals } from './terminal-store'
 import { organizeProjectTask } from './task-organization'
 import {
   assertExpectedTarget,

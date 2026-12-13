@@ -1,7 +1,7 @@
 import { listRuntimeQuotas } from '@/lib/claude-code-preview/runtime-catalog'
 import { usedUp } from '@/lib/claude-code-preview/runtime-quota-shape'
 import { AppError } from '@/lib/errors'
-import { codeQueue } from '../code-queue'
+import { codeQueue } from '../code-queue-store'
 import { hasActiveAgentRunForSession } from '../run-admission'
 import type { RuntimeInstance } from '@/lib/claude-code-preview/runtime-instances'
 import type { AgentConversation } from '../db/shared'

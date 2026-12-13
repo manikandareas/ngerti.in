@@ -67,7 +67,7 @@ export async function verifiedTurn(
 
   if (trigger && (kind !== 'proactive' || !trigger.enabled || !trigger.proactive)) return null
   if (!trigger) {
-    const { workspaceGoals } = await import('./workspace-goals')
+    const { workspaceGoals } = await import('./workspace-goal-context')
     const goal = await workspaceGoals().findOne(
       {
         teamId,

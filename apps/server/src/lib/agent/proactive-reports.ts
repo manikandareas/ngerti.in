@@ -1,77 +1,22 @@
 import { withTransaction } from '@/lib/db'
 import { AppError } from '@/lib/errors'
-import { redactTokenShapes } from '@/lib/secrets/scan'
-
 import { proactiveRoutineFilter } from './proactive'
 import { findingSignal } from './proactive-signal-store'
 import { occurrenceId, proactiveReports } from './proactive-store'
 import { agentTriggers } from './trigger-db'
-
 import type { ProactiveReport } from './proactive'
 import type { SourceReference, StoredReport } from './proactive-store'
 import type { HeartbeatScope } from './routine-heartbeat'
 import type { ClientSession } from 'mongodb'
 
-export const NORMAL_BATCH_MS = 60_000
+import { safeSummary, newReport, NORMAL_BATCH_MS } from './proactive-report-content'
+
 const denied = () =>
   new AppError(
     403,
     'not_proactive_turn',
     'A verified active proactive check or Bot-started Goal is required.',
   )
-
-/** Plain, short data only. Clickable destinations come exclusively from revalidated source records. */
-export async function safeSummary(input: string) {
-  return (await redactTokenShapes(input))
-    .replace(/(?:https?:\/\/|www\.|javascript:|data:|file:\/\/|mailto:)\S+/giu, '')
-    .replace(/[*\x60[\]]/gu, '')
-    .replace(/[\p{Cc}\p{Cf}<>]/gu, ' ')
-    .replace(/\s+/gu, ' ')
-    .trim()
-    .slice(0, 500)
-}
-
-export function newReport(
-  scope: HeartbeatScope,
-  streamId: string,
-  occurrence: string,
-  kind: StoredReport['kind'],
-  report: ProactiveReport,
-  refs: SourceReference,
-  now: Date,
-  manual = false,
-): StoredReport {
-  const { teamId, ownerId, sessionId: sourceBotId } = scope
-  const immediate = manual || report.priority === 'urgent'
-  const delay = immediate || report.priority === 'digest' ? 0 : NORMAL_BATCH_MS
-
-  return {
-    _id: occurrenceId(
-      teamId,
-      ownerId,
-      sourceBotId,
-      kind,
-      occurrence,
-      report.topic_key,
-      report.change,
-    ),
-    teamId,
-    ownerId,
-    sourceBotId,
-    streamId,
-    kind,
-    topic: report.topic_key,
-    priority: report.priority,
-    ...(manual ? { manual } : {}),
-    ...(report.change ? { change: report.change } : {}),
-    summary: report.summary,
-    fingerprint: occurrenceId(report.summary),
-    refs,
-    createdAt: now,
-    eligibleAt: new Date(now.getTime() + delay),
-    status: 'pending',
-  }
-}
 
 export async function recordFinding(
   scope: HeartbeatScope,
@@ -91,7 +36,7 @@ export async function recordFinding(
   const summary = await safeSummary(input.summary)
 
   if (!summary) return quiet
-  const { workspaceGoals } = await import('./workspace-goals')
+  const { workspaceGoals } = await import('./workspace-goal-context')
   let row: StoredReport | undefined
   let duplicate = false
   const now = new Date()
@@ -211,7 +156,7 @@ export async function recordResponsibility(
   )
 
   if (!trigger) {
-    const { workspaceGoals } = await import('./workspace-goals')
+    const { workspaceGoals } = await import('./workspace-goal-context')
 
     if (
       !(await workspaceGoals().findOne(
@@ -269,3 +214,5 @@ export async function closeProactiveTurn(scope: HeartbeatScope, streamId: string
 
   await dispatchProactive(scope)
 }
+
+export { NORMAL_BATCH_MS, safeSummary, newReport } from './proactive-report-content'

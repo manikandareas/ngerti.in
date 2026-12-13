@@ -228,7 +228,7 @@ export async function codeQueueSweep() {
 
   for (const row of stalled) {
     const { userId, sessionId } = row
-    const { hasActiveAgentRunForSession } = await import('./run-admission')
+    const { hasActiveAgentRunForSession } = await import('./run-activity')
 
     if (await hasActiveAgentRunForSession(userId, sessionId)) continue
     const evidence = await agentMessages()

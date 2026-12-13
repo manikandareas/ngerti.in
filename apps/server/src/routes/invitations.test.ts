@@ -3,6 +3,7 @@ import { ObjectId } from 'mongodb'
 
 import { useAuthMiddleware } from '@/lib/test/doubles/auth-middleware'
 import { useIdentity } from '@/lib/test/doubles/identity'
+import { useTeamEnrollment } from '@/lib/test/doubles/team-enrollment'
 import { useModels } from '@/lib/test/doubles/models'
 
 import type { NgertiinTeamRole } from '@/lib/identity/types'
@@ -27,6 +28,8 @@ useIdentity({
     userId === INVITER.toHexString() && teamId === TEAM.toHexString() && inviterRole
       ? ({ role: inviterRole, team: {} } as never)
       : null,
+})
+useTeamEnrollment({
   addUserToTeam: async (teamId, userId, role) => {
     joined.push({ teamId, userId, role })
 

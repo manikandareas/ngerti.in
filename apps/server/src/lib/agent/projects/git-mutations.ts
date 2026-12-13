@@ -2,7 +2,7 @@ import { guardGitState } from './git-state'
 import { z } from 'zod'
 import { AppError } from '@/lib/errors'
 import { runCheckoutMutation } from './checkout-mutation'
-import { assertNoProjectTerminals } from './terminal-activity'
+import { assertNoProjectTerminals } from './terminal-store'
 import { gitRef, requireGitCheckout } from './git-read'
 import { relativeProjectPath, repositoryPath, expectedWorkspaceInput } from './contracts'
 const repository = repositoryPath.optional()

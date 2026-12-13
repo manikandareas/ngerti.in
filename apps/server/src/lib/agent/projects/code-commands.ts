@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { requireRuntimeInstance } from '@/lib/claude-code-preview/runtime-catalog'
 import { AppError } from '@/lib/errors'
-import { codeQueue } from '../code-queue'
+import { codeQueue } from '../code-queue-store'
 import { agentConversations } from '../db/shared'
 import { hasActiveAgentRunForSession } from '../run-admission'
 import { runtimeMatchesProjectComputer } from './computer'

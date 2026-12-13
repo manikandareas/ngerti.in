@@ -1,70 +1,27 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 import { acquireCheckoutLease } from './checkout-leases'
 import { assertSharedCheckoutIdle, runCheckoutMutation } from './checkout-mutation'
 import { parseGitChanges, requireGitCheckout } from './git-read'
 import { quoteProjectArgument as quote, runProjectCommand } from './host'
-import { operationStatus } from './operations'
-import { requireProjectRun, runRepositoryCheckpoint } from './project-runs'
-import { repositoryPath } from './contracts'
+import { requireProjectRun, runRepositoryCheckpoint } from './project-run-store'
 import { restoreCheckpointCommand } from './restore-command'
 import { captureProjectSnapshot, parseSnapshot } from './snapshots'
-import { assertNoProjectTerminals } from './terminal-activity'
+import { assertNoProjectTerminals } from './terminal-store'
 import { assertTaskIdle } from './task-idle'
-import { requireProjectWorkspace } from './workspaces'
+import { requireProjectWorkspace } from './workspace-store'
 import type { ProjectScope } from './host'
-import type { TaskCheckout } from './task-binding'
 import type { ProjectSnapshot } from './snapshots'
 
-const checkpoint = z.string().regex(/^[a-f0-9]{64}$/)
-
-export const restorePreviewInput = z.discriminatedUnion('source', [
-  z
-    .object({
-      source: z.literal('run'),
-      runId: checkpoint,
-      stage: z.enum(['start', 'end']),
-      repository: repositoryPath.optional(),
-    })
-    .strict(),
-  z
-    .object({
-      source: z.literal('backup'),
-      restoreId: z.string().uuid(),
-      repository: repositoryPath.optional(),
-    })
-    .strict(),
-])
-export const restoreInput = z.object({ restoreId: z.string().uuid() }).strict()
-type RestorePreview = ProjectScope & {
-  _id: string
-  checkout: TaskCheckout
-  before: ProjectSnapshot
-  target: ProjectSnapshot
-  backupRef: string
-  createdAt: Date
-}
-const restores = () => db().collection<RestorePreview>('agent_project_restores')
-
-export const restoreRef = (id: string, stage: string) =>
-  'refs/ngertiin/checkpoints/' +
-  createHash('sha256')
-    .update(JSON.stringify([id, stage]))
-    .digest('hex') +
-  '/restore'
-export const sameCheckout = (one: TaskCheckout, two: TaskCheckout) =>
-  one.projectId === two.projectId &&
-  one.workspaceId === two.workspaceId &&
-  one.path === two.path &&
-  one.repositoryRoot === two.repositoryRoot &&
-  one.selectedRepository === two.selectedRepository &&
-  (one.workspacePath ?? one.path) === (two.workspacePath ?? two.path) &&
-  one.repositories?.find((row) => row.relativePath === one.selectedRepository)?.commonDir ===
-    two.repositories?.find((row) => row.relativePath === two.selectedRepository)?.commonDir &&
-  one.computer.ownerId === two.computer.ownerId &&
-  one.computer.deviceId === two.computer.deviceId
+import {
+  restores,
+  restorePreviewInput,
+  sameCheckout,
+  requireComplete,
+  priorOperation,
+  restoreRef,
+} from './restore-checkpoint'
 
 async function requireManagedCheckout(scope: ProjectScope, sessionId: string, repository?: string) {
   const { task, checkout } = await requireGitCheckout(scope, sessionId, repository)
@@ -92,22 +49,6 @@ async function requirePreview(scope: ProjectScope, sessionId: string, id: string
   if (!row) throw new AppError(404, 'project_restore_missing', 'Restore preview not found.')
 
   return row
-}
-export function requireComplete(snapshot: ProjectSnapshot | undefined): ProjectSnapshot {
-  if (!snapshot?.head || !snapshot.indexTree)
-    throw new AppError(
-      409,
-      'project_checkpoint_unavailable',
-      'A complete Git checkpoint and staging tree are required.',
-    )
-
-  return snapshot
-}
-async function priorOperation(scope: ProjectScope, operationId: string) {
-  return operationStatus(scope, operationId).catch((error: unknown) => {
-    if (error instanceof AppError && error.code === 'project_operation_missing') return null
-    throw error
-  })
 }
 
 export async function previewProjectRestore(
@@ -329,3 +270,11 @@ export async function listProjectRestores(scope: ProjectScope, sessionId: string
 
   return records.filter((record) => record !== null)
 }
+
+export {
+  restorePreviewInput,
+  restoreInput,
+  restoreRef,
+  sameCheckout,
+  requireComplete,
+} from './restore-checkpoint'

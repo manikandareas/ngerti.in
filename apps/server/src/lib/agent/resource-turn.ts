@@ -1,9 +1,9 @@
 import { executeConversationTurn } from './conversation-turn'
 import { relatedQuestionsNote } from './db/pending-decision'
 import { systemSender } from './message-metadata'
-import { authorizedResourceTurn } from './resource-webhook'
+import { authorizedResourceTurn } from './resource-turn-access'
 
-import type { ResourceTurn } from './resource-webhook'
+import type { ResourceTurn } from './resource-turn-access'
 
 export async function executeResourceTurn(data: ResourceTurn) {
   const authorized = await authorizedResourceTurn(data)

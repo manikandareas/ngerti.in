@@ -2,73 +2,29 @@
 // signals the server already records (proactive-signals.ts); it never adds a source,
 // a connection or access.
 import { ObjectId } from 'mongodb'
-
-import { db, withTransaction } from '@/lib/db'
+import { withTransaction } from '@/lib/db'
 import { AppError } from '@/lib/errors'
-
 import { agentConversations } from './db/shared'
 import { proactiveRoutineFilter } from './proactive'
 import { proactiveReports } from './proactive-store'
 import { filterKey } from './proactive-watch-filter'
 import { agentTriggers } from './trigger-db'
-
 import type { SignalSeverity } from './proactive-signals'
 import type { WatchFilter } from './proactive-watch-filter'
 
+import {
+  WATCH_DEFAULT_DAYS,
+  WATCH_MAX_DAYS,
+  watchCapacity,
+  proactiveWatches,
+  WATCH_LIMIT,
+  WATCHES_PER_TURN,
+  watchView,
+} from './proactive-watch-store'
+import type { ProactiveWatch } from './proactive-watch-store'
+
 export { watchFilterSchema, watchMatches, watchSourceOf } from './proactive-watch-filter'
 export type { WatchFilter, WatchSubject } from './proactive-watch-filter'
-
-export const WATCH_LIMIT = 20
-export const WATCHES_PER_TURN = 5
-export const WATCH_DEFAULT_DAYS = 7
-export const WATCH_MAX_DAYS = 30
-
-export type ProactiveWatch = {
-  _id: ObjectId
-  teamId: string
-  ownerId: string
-  botSessionId: string
-  filter: WatchFilter
-  /** Shown to the user, one sentence. */
-  reason: string
-  severity: SignalSeverity
-  /** A person confirmed an `alert` watch; until then it acts as `info`. */
-  confirmedAt?: Date
-  /** The turn that created it, for the per-turn limit and the proactive visibility gate. */
-  streamId?: string
-  /** Only a Watch explicitly requested in this shared conversation can be managed there. */
-  groupId?: string
-  createdAt: Date
-  expiresAt: Date
-  lastMatchedAt?: Date
-  matchCount: number
-}
-
-export const proactiveWatches = () => db().collection<ProactiveWatch>('agent_proactive_watches')
-
-export async function setupProactiveWatchIndexes() {
-  await proactiveWatches().createIndex({ botSessionId: 1, 'filter.source': 1, expiresAt: 1 })
-  await proactiveWatches().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
-}
-
-/** A Bot-proposed `alert` watch acts as `info` until a person confirms it. */
-export const watchSeverity = (watch: Pick<ProactiveWatch, 'severity' | 'confirmedAt'>) =>
-  watch.severity === 'alert' && watch.confirmedAt ? 'alert' : 'info'
-
-export function activeWatches(
-  botSessionId: string,
-  source?: WatchFilter['source'],
-  now = new Date(),
-) {
-  return proactiveWatches()
-    .find({ botSessionId, ...(source ? { 'filter.source': source } : {}), expiresAt: { $gt: now } })
-    .sort({ createdAt: 1 })
-    .toArray()
-}
-
-export function watchCapacity(active: number) {
-  return { active, limit: WATCH_LIMIT, remaining: Math.max(0, WATCH_LIMIT - active) }
-}
 
 export async function createWatch(input: {
   teamId: string
@@ -218,19 +174,6 @@ export async function createWatch(input: {
   }
 }
 
-export function watchView(watch: ProactiveWatch) {
-  return {
-    id: watch._id.toHexString(),
-    filter: watch.filter,
-    reason: watch.reason,
-    severity: watch.severity,
-    needsConfirmation: watch.severity === 'alert' && !watch.confirmedAt,
-    expiresAt: watch.expiresAt,
-    ...(watch.lastMatchedAt ? { lastMatchedAt: watch.lastMatchedAt } : {}),
-    matchCount: watch.matchCount,
-  }
-}
-
 const watchId = (id: unknown) => {
   if (typeof id !== 'string' || !ObjectId.isValid(id))
     throw new AppError(404, 'watch_not_found', 'Watch not found')
@@ -261,3 +204,17 @@ export async function confirmWatch(botSessionId: string, id: unknown) {
 
   return watchView(watch)
 }
+
+export {
+  WATCH_LIMIT,
+  WATCHES_PER_TURN,
+  WATCH_DEFAULT_DAYS,
+  WATCH_MAX_DAYS,
+  proactiveWatches,
+  setupProactiveWatchIndexes,
+  watchSeverity,
+  activeWatches,
+  watchCapacity,
+  watchView,
+} from './proactive-watch-store'
+export type { ProactiveWatch } from './proactive-watch-store'

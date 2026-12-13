@@ -15,7 +15,7 @@ import {
   detachTerminalReader,
   recordProjectTerminal,
   finishProjectTerminal,
-} from '@/lib/agent/projects/terminal-activity'
+} from '@/lib/agent/projects/terminal-store'
 import { logError } from '@/lib/observability'
 import { AppError } from '@/lib/errors'
 

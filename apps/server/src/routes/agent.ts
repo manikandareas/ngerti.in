@@ -30,6 +30,15 @@ import { createDeviceAccessAuditRoutes } from './agent/routes-devices-access-aud
 import { createDeviceShareRoutes } from './agent/routes-devices-share'
 import { sessionConfigRoutes } from './agent/routes-session-config'
 
+import { bindProjectRunRecovery } from '@/lib/agent/projects/checkout-lease-recovery'
+import { reconcileObservedProjectRuns } from '@/lib/agent/projects/project-run-recovery'
+import { bindTurnRunner } from '@/lib/agent/turn-runner'
+import { launchQueuedChatTurn } from './agent/session-queue-turn'
+import { runAgentForTrigger } from './agent/trigger-run'
+
+bindProjectRunRecovery(reconcileObservedProjectRuns)
+bindTurnRunner({ launchQueuedChatTurn, runAgentForTrigger })
+
 agent.route('/', conversationParticipantsRoutes)
 agent.route('/', sessionConfigRoutes)
 agent.route('/', createDeviceShareRoutes())
@@ -37,7 +46,7 @@ agent.route('/', createDeviceAccessAuditRoutes())
 agent.route('/', channelRoutes)
 
 export { chatSurfaceMessage } from './agent/chat-surface'
-export { launchQueuedChatTurn } from './agent/session-queue-turn'
+export { launchQueuedChatTurn }
 export { resolveTriggerCredentialAccess } from './agent/credential-access'
 export { renderAgentCredentialPrompt } from './agent/credential-prompt'
 export { resolveAgentCredentialAccess } from './agent/credential-resolve'
@@ -53,7 +62,7 @@ export {
   hasActiveAgentRunForSession,
 } from './agent/run-registry'
 export { resolveVerifiedTeamId } from './agent/team-scope'
-export { runAgentForTrigger } from './agent/trigger-run'
+export { runAgentForTrigger }
 
 export type { AgentRunOutcome } from './agent/run-pump-helpers'
 export type { ClaimOrEnqueueResult } from './agent/run-registry'

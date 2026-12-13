@@ -2,7 +2,8 @@ import { Hono } from 'hono'
 import { ObjectId } from 'mongodb'
 
 import { AppError } from '@/lib/errors'
-import { addUserToTeam, getTeamMembership, getTeamsByIds } from '@/lib/identity'
+import { addUserToTeam } from '@/lib/identity/team-enrollment'
+import { getTeamMembership, getTeamsByIds } from '@/lib/identity'
 import {
   invitationRole,
   normalizeInviteeEmail,

@@ -10,7 +10,7 @@ import { teamSkillsScope } from '@/lib/agent/skill-store/service'
 import { requireSkillsStore } from '@/lib/agent/skill-store/service/shared'
 import { agentTriggers } from '@/lib/agent/trigger-db'
 import { db, mongo } from '@/lib/db'
-import { createTeamForUser } from '@/lib/identity'
+import { createTeamForUser } from '@/lib/identity/team-enrollment'
 import { mapTeam, teams } from '@/lib/identity/shared'
 import {
   agentInstructions,

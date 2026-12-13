@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 import { agentMessages } from '../db/shared'
-import { codeQueue } from '../code-queue'
+import { codeQueue } from '../code-queue-store'
 import type { AgentChatBody } from '@/routes/agent/types'
 
 type Intent = {

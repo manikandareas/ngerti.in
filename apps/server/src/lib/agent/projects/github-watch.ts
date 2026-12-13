@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { redisEnabled } from '@/lib/redis'
 import { logEvent } from '@/lib/observability'
-import { codeQueueHeld } from '../code-queue'
+import { codeQueueHeld } from '../code-queue-store'
 import { agentConversations } from '../db/shared'
 import { resolveResource, resourceCredentialAllowed } from '../session-resource-lookup'
 import { enqueueResourceTurn } from '../thread-queue'
-import { observedRevision } from './github-links'
+import { observedRevision } from './github-permissions'
 import type { AgentConversation } from '../db/shared'
 import type { SessionResource } from '../session-resources'
 

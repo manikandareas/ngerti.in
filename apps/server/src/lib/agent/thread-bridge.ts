@@ -149,7 +149,7 @@ export async function deliverDelegation(
     dispatch: () =>
       startThreadTurn({ ...actor, targetSessionId: threadId, messageId, prompt, durable: true }),
   })
-  const { markProjectDelegationAccepted } = await import('./project-delegation-recovery')
+  const { markProjectDelegationAccepted } = await import('./project-delegation-status')
 
   await markProjectDelegationAccepted(actor.userId, actor.teamId, threadId, status)
 

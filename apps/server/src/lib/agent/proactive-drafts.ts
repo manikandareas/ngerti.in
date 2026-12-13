@@ -59,7 +59,7 @@ async function draftOccurrence(
   const run = trigger?.heartbeatRun
 
   if (!run) {
-    const { workspaceGoals } = await import('./workspace-goals')
+    const { workspaceGoals } = await import('./workspace-goal-context')
     const goal = await workspaceGoals().findOne({
       ...scope,
       startedBy: 'bot',

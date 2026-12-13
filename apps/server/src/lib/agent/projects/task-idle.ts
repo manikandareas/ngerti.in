@@ -1,4 +1,4 @@
-import { codeQueueBlocked } from '../code-queue'
+import { codeQueueBlocked } from '../code-queue-store'
 import { liveAttachment } from '../db/shared'
 import { listPendingUserMessages } from '../pending-queue'
 import { conversationExecutionState } from '@/lib/claude-code-preview/session-execution-state'
@@ -22,7 +22,7 @@ export async function assertTaskIdle(task: AgentConversation) {
     ['failed', 'cancelled'].includes(task.workspace.state ?? '')
   ) {
     const scope = { ownerId: task.userId, teamId: task.teamId }
-    const { requireProjectWorkspace } = await import('./workspaces')
+    const { requireProjectWorkspace } = await import('./workspace-store')
     const { operationStatus } = await import('./operations')
     const workspace = await requireProjectWorkspace(
       scope,

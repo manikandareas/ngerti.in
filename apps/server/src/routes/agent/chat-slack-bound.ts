@@ -24,7 +24,7 @@ import type { AgentChatBody } from './types'
 import type { SlackAgentThread } from '@/lib/slack/agent-bot'
 import type { UIMessage } from 'ai'
 
-type BeginNgertiinSlackTurn = (typeof import('@/routes/slack'))['beginNgertiinSlackTurn']
+type BeginNgertiinSlackTurn = (typeof import('@/routes/slack/ngertiin-turn'))['beginNgertiinSlackTurn']
 export type SlackBoundTurnDelivery = NonNullable<Awaited<ReturnType<BeginNgertiinSlackTurn>>>
 
 /** The client's new user message to mirror into the bound thread. */
@@ -110,7 +110,7 @@ export async function beginSlackBoundTurnDelivery(
   begin?: BeginNgertiinSlackTurn,
 ): Promise<SlackBoundTurnDelivery | null> {
   try {
-    const beginNgertiinSlackTurn = begin ?? (await import('@/routes/slack')).beginNgertiinSlackTurn
+    const beginNgertiinSlackTurn = begin ?? (await import('@/routes/slack/ngertiin-turn')).beginNgertiinSlackTurn
     const delivery = await beginNgertiinSlackTurn({
       thread: args.thread,
       userId: args.userId,

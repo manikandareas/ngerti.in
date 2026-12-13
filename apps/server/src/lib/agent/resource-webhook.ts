@@ -6,7 +6,7 @@ import {
   pullStateSet,
 } from './resource-events'
 import { createHash } from 'node:crypto'
-import { agentConversations, getConversationBySessionId } from './db'
+import { agentConversations } from './db'
 import { commitPullKeys } from './github-commit-pulls'
 import {
   githubHealthTargets,
@@ -15,16 +15,8 @@ import {
 } from './resource-webhook-health'
 import { allowedResourceRecipients, resourceCredentialAllowed } from './session-resource-lookup'
 import { enqueueResourceTurn } from './thread-queue'
-import type { SessionResource } from './session-resources'
 
 export { githubPullState, githubResourceEvents, githubStatusCommit } from './resource-events'
-export type ResourceTurn = {
-  sessionId: string
-  resourceId: string
-  messageId: string
-  watchDigest?: string
-  summary: string
-}
 
 /**
  * Refreshes the tags an event may change and returns the open PRs of a status's
@@ -115,23 +107,5 @@ export async function routeResourceWebhook(event: string, payload: unknown, deli
   }
 }
 
-export async function authorizedResourceTurn(data: ResourceTurn) {
-  const conversation = await getConversationBySessionId(data.sessionId)
-  const resource: SessionResource | undefined = conversation?.linkedResources?.find(
-    (entry) => entry.id === data.resourceId,
-  )
-
-  if (!conversation || !resource || !(await resourceCredentialAllowed(conversation, resource)))
-    return null
-
-  if (
-    conversation.archivedAt ||
-    resource.watch?.mode === 'off' ||
-    resource.watch?.mode === 'notify' ||
-    (data.watchDigest &&
-      (resource.watch?.digest !== data.watchDigest || resource.watch?.paused === 'access'))
-  )
-    return null
-
-  return { conversation, resource }
-}
+export { authorizedResourceTurn } from './resource-turn-access'
+export type { ResourceTurn } from './resource-turn-access'

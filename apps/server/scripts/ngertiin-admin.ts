@@ -12,8 +12,8 @@ import { boxBackendUrl } from '@/lib/agent/devices/box-instabox-client'
 import { issueDeviceJoinToken } from '@/lib/agent/devices/join-tokens'
 import { closeDb, connectDb } from '@/lib/db'
 import { issueEmailOtpCode } from '@/lib/email-otp'
+import { createTeamForUser } from '@/lib/identity/team-enrollment'
 import {
-  createTeamForUser,
   getMyTeams,
   getTeamsByIds,
   signInWithVerifiedEmail,

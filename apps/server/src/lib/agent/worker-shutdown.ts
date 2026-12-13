@@ -1,4 +1,5 @@
-import { closeTriggerQueues, stopTriggerWorkers } from './trigger-scheduler'
+import { closeTriggerQueues } from './trigger-scheduler'
+import { stopTriggerWorkers } from './trigger-worker'
 
 /** Stop consumers now; queue clients must remain usable by draining HTTP requests. */
 export function quiesceAgentWorkers(): Promise<unknown> {

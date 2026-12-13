@@ -1,14 +1,5 @@
-import { isValidTimeZone } from '@/lib/cron'
 import { AppError } from '@/lib/errors'
-import { logError } from '@/lib/observability'
-
-import {
-  NOT_URGENT_HISTORY,
-  PROACTIVE_INSTRUCTIONS,
-  PROACTIVE_INTERVAL_SECONDS,
-  PROACTIVE_ROUTINE_NAME,
-  proactiveDedupeKey,
-} from './proactive'
+import { NOT_URGENT_HISTORY } from './proactive'
 import {
   activeWatches,
   confirmWatch,
@@ -18,47 +9,7 @@ import {
 } from './proactive-watches'
 import { assertTriggerAccess } from './trigger-access'
 import { agentTriggers } from './trigger-db'
-
 import type { TriggerActor } from './trigger-access'
-
-/**
- * Give a Bot its hourly proactive check-in. Idempotent through the dedupe key;
- * a failure is logged and never blocks creating the Bot.
- */
-export async function ensureProactiveRoutine(args: {
-  userId: string
-  teamId: string
-  sessionId: string
-  timeZone?: string
-}) {
-  try {
-    // Lazy: the trigger service imports the Bot modules that call this.
-    const { createTrigger } = await import('./trigger-service/create')
-
-    return await createTrigger(
-      {
-        name: PROACTIVE_ROUTINE_NAME,
-        triggerType: 'heartbeat',
-        heartbeatIntervalSeconds: PROACTIVE_INTERVAL_SECONDS,
-        timeZone: args.timeZone && isValidTimeZone(args.timeZone) ? args.timeZone : 'UTC',
-        targetSessionId: args.sessionId,
-        messageTemplate: PROACTIVE_INSTRUCTIONS,
-        dedupeKey: proactiveDedupeKey(args.sessionId),
-      },
-      {
-        userId: args.userId,
-        teamId: args.teamId,
-        sessionId: args.sessionId,
-        source: 'automation',
-        sourceContext: { sessionId: args.sessionId },
-      },
-    )
-  } catch (error) {
-    logError('agent.proactive.ensure_failed', error, { session_id: args.sessionId })
-
-    return null
-  }
-}
 
 /**
  * The owner marks a proactive topic "not urgent": later urgent reports on it
@@ -70,9 +21,8 @@ export async function markProactiveNotUrgent(
   topicKey: unknown,
   receipt?: import('./proactive-store').StoredReport,
 ) {
-  const { findManagedTrigger, parseTriggerId, serializeTrigger } = await import(
-    './trigger-service/shared'
-  )
+  const { findManagedTrigger, parseTriggerId, serializeTrigger } =
+    await import('./trigger-service/shared')
   const _id = parseTriggerId(triggerId)
   const trigger = await findManagedTrigger(_id)
 
@@ -145,3 +95,5 @@ export async function deleteProactiveWatch(
 ) {
   return deleteWatch((await managedProactiveBot(triggerId, actor)).sessionId, watchId)
 }
+
+export { ensureProactiveRoutine } from './proactive-setup'

@@ -1,7 +1,7 @@
 import { withTransaction } from '@/lib/db'
 import { getTeamMembership } from '@/lib/identity/teams'
 
-import { ensureChief } from './chief-setup'
+import { ensureChief } from './chief-binding'
 import { chiefSelections, liveChief, proactiveOwners } from './chief-store'
 import { appendPrivateBriefing } from './db/briefings'
 import { withTranscriptWriteLock } from './db/transcript-write-lock'

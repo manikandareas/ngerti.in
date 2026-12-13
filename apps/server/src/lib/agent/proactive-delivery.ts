@@ -3,7 +3,7 @@ import { getTeamMembership } from '@/lib/identity/teams'
 import { logEvent } from '@/lib/observability'
 import { notifyBriefing } from '@/lib/push/notify'
 
-import { ensureChief } from './chief-setup'
+import { ensureChief } from './chief-binding'
 import { isPrivateDestination, ownerKey, proactiveOwners } from './chief-store'
 import { agentConversations, agentMessages } from './db/shared'
 import { claimBatch, LEASE_MS, reclaimBatch, scopeOf } from './proactive-claims'

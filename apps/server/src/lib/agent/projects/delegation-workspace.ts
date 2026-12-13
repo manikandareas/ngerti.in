@@ -1,3 +1,4 @@
+import { byCodeUnit } from '../sort-order'
 import { z } from 'zod'
 import { AppError } from '@/lib/errors'
 import { resolveProjectBinding } from './binding'
@@ -117,8 +118,10 @@ export async function delegatedProjectBinding(
   if (!request || request.mode === 'inherit')
     return { ...source.workspace, runtimeId: targetRuntimeId }
   // Reconfiguration must not turn an isolated child into a different layout.
-  const currentFolders = [...(project.settings.repositoryFolders ?? [])].sort()
-  const sourceFolders = (checkout.repositories ?? []).map((repo) => repo.relativePath).sort()
+  const currentFolders = [...(project.settings.repositoryFolders ?? [])].sort(byCodeUnit)
+  const sourceFolders = (checkout.repositories ?? [])
+    .map((repo) => repo.relativePath)
+    .sort(byCodeUnit)
 
   if (JSON.stringify(currentFolders) !== JSON.stringify(sourceFolders))
     throw new AppError(

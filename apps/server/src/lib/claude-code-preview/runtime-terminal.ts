@@ -15,6 +15,7 @@ import {
   detachTerminalReader,
   recordProjectTerminal,
   finishProjectTerminal,
+  markTerminalExitUnknown,
 } from '@/lib/agent/projects/terminal-store'
 import { logError } from '@/lib/observability'
 import { AppError } from '@/lib/errors'
@@ -212,7 +213,10 @@ export function runtimeTerminalEvents(
         }
       }
       client?.close()
-      if (recorded) await finishProjectTerminal(terminalId, !startSent || exitConfirmed)
+      if (recorded) {
+        if (!startSent || exitConfirmed) await finishProjectTerminal(terminalId)
+        else await markTerminalExitUnknown(terminalId)
+      }
     })().catch((error) =>
       logError('agent.project_terminal.close_failed', error, { session_id: target.sessionId }),
     )
@@ -255,7 +259,7 @@ export function runtimeTerminalEvents(
       client.onTerminalFrame = (frame) => {
         if ((frame as { type?: string } | null)?.type === 'exit') {
           if (target.binding)
-            void finishProjectTerminal(terminalId, true).catch((error) =>
+            void finishProjectTerminal(terminalId).catch((error) =>
               logError('agent.project_terminal.exit_failed', error),
             )
           exitConfirmed = true
@@ -300,7 +304,7 @@ export function runtimeTerminalEvents(
           target.checkout,
         )
         if (stopped) {
-          if (recorded) await finishProjectTerminal(terminalId, true)
+          if (recorded) await finishProjectTerminal(terminalId)
 
           return
         }
@@ -320,7 +324,7 @@ export function runtimeTerminalEvents(
       if (stopped) return
       if (target.binding) {
         if (result?.expired) {
-          await finishProjectTerminal(terminalId, true)
+          await finishProjectTerminal(terminalId)
           ws.send(JSON.stringify({ type: 'expired' }))
           close()
           ws.close()

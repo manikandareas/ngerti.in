@@ -24,7 +24,7 @@ const remote = z
   .string()
   .min(1)
   .max(256)
-  .regex(/^[A-Za-z0-9][A-Za-z0-9_.\/-]*$/)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_./-]*$/)
 
 export const gitMutationInput = z.discriminatedUnion('action', [
   z

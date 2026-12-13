@@ -1,3 +1,4 @@
+import { byCodeUnit } from './sort-order'
 import { ObjectId } from 'mongodb'
 import { z } from 'zod'
 
@@ -120,7 +121,7 @@ export async function submitGoalEvidence(
 
   if (!goal) throw unavailable()
 
-  const evidenceIds = [...new Set(input.evidence_artifact_ids)].sort()
+  const evidenceIds = [...new Set(input.evidence_artifact_ids)].sort(byCodeUnit)
   const [post, count] = await Promise.all([
     agentMessages().findOne(
       {

@@ -160,7 +160,7 @@ export async function startComposioConnection(args: {
   state: string
   redirectUri: string
   expiresAt: Date
-  workspaceReturn?: PersonalCredentialPendingOAuth['workspaceReturn']
+  workspaceReturn?: NonNullable<PersonalCredentialPendingOAuth['workspaceReturn']>
 }): Promise<{ authorizeUrl: string; state: string }> {
   const link = await createComposioLink({
     provider: args.provider,

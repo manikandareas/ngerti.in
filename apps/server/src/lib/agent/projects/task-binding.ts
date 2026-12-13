@@ -1,3 +1,4 @@
+import { hasAsciiControl } from './path-characters'
 import { AppError } from '@/lib/errors'
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
@@ -204,7 +205,7 @@ export async function prepareProjectTask(
         const home = await runProjectCommand(scope, computer, 'cd -- "$HOME" && pwd -P')
         const root = home.stdout.trimEnd()
 
-        if (home.exitCode || !root.startsWith('/') || /[\u0000-\u001f\u007f]/u.test(root))
+        if (home.exitCode || !root.startsWith('/') || hasAsciiControl(root))
           throw new AppError(
             409,
             'project_computer_unavailable',

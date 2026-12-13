@@ -1,3 +1,4 @@
+import { hasAsciiControl } from './path-characters'
 import { ObjectId } from 'mongodb'
 import { z } from 'zod'
 import { AppError } from '@/lib/errors'
@@ -18,7 +19,7 @@ export const remoteName = z
   .string()
   .min(1)
   .max(256)
-  .regex(/^[A-Za-z0-9][A-Za-z0-9_.\/-]*$/)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_./-]*$/)
 export const gitCommit = z.string().regex(/^[a-f0-9]{40,64}$/)
 export const pullBranch = z
   .string()
@@ -27,7 +28,8 @@ export const pullBranch = z
   .refine(
     (ref) =>
       !ref.startsWith('-') &&
-      !/[\u0000-\u0020\u007f~^:?*\[\\]/u.test(ref) &&
+      !hasAsciiControl(ref) &&
+      !/[ ~^:?*[\\]/u.test(ref) &&
       !ref.includes('..') &&
       !ref.includes('@{') &&
       !ref.startsWith('refs/'),

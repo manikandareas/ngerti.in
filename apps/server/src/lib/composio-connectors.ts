@@ -346,7 +346,7 @@ export async function executeComposioConnection(
   args: Record<string, unknown>,
 ) {
   if (row.directMcp) return executeDirectMcp(row.directMcp, tool, args)
-  if (!/^[A-Za-z0-9_]+$/.test(tool)) throw new AppError(400, 'invalid_tool', 'Invalid tool slug')
+  if (!/^\w+$/.test(tool)) throw new AppError(400, 'invalid_tool', 'Invalid tool slug')
   const detail = await composioRequest<{ items: { slug: string; toolkit: { slug: string } }[] }>(
     'GET',
     '/tools?' +

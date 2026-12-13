@@ -101,7 +101,7 @@ describe('credentialHeirs', () => {
   })
 })
 
-test('a Task runs on its Bot\'s provider unless it has its own binding', async () => {
+test("a Task runs on its Bot's provider unless it has its own binding", async () => {
   docs[0]!.providerConnectionId = 'conn-bot'
   const subtask = docs.find((doc) => doc.sessionId === 'subtask') as never
 
@@ -109,7 +109,7 @@ test('a Task runs on its Bot\'s provider unless it has its own binding', async (
   expect(
     await boundProviderConnectionId({ ...(subtask as Doc), providerConnectionId: 'own' } as never),
   ).toBe('own')
-  expect(await boundProviderConnectionId(docs.find((d) => d.sessionId === 'theirs') as never)).toBe(
-    undefined,
-  )
+  expect(
+    await boundProviderConnectionId(docs.find((d) => d.sessionId === 'theirs') as never),
+  ).toBeUndefined()
 })

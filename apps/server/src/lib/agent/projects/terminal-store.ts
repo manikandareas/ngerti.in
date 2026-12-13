@@ -88,9 +88,12 @@ export async function detachTerminalReader(id: string, reader: string) {
     { $set: { state: 'detached' }, $unset: { reader: '' } },
   )
 }
-export async function finishProjectTerminal(terminalId: string, confirmed: boolean) {
-  if (confirmed) await terminals().deleteOne({ _id: terminalId })
-  else await terminals().updateOne({ _id: terminalId }, { $set: { state: 'unknown' } })
+export async function finishProjectTerminal(terminalId: string) {
+  await terminals().deleteOne({ _id: terminalId })
+}
+
+export async function markTerminalExitUnknown(terminalId: string) {
+  await terminals().updateOne({ _id: terminalId }, { $set: { state: 'unknown' } })
 }
 export async function assertNoProjectTerminals(checkout: TaskCheckout) {
   const root = checkout.repositoryRoot ?? checkout.path

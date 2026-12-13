@@ -1,3 +1,4 @@
+import { hasAsciiControl } from './path-characters'
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { agentConversations } from '../db/shared'
@@ -37,9 +38,7 @@ export function parseWorktrees(output: string) {
       const path = line.slice(9)
 
       current =
-        path.startsWith('/') && !/[\u0000-\u001f\u007f]/u.test(path)
-          ? { path, unavailable: false }
-          : undefined
+        path.startsWith('/') && !hasAsciiControl(path) ? { path, unavailable: false } : undefined
       if (current) worktrees.push(current)
     } else if (current) {
       if (line.startsWith('branch ')) current.branch = line.slice(7)
@@ -295,7 +294,7 @@ async function prepareManagedWorktree(
       result.exitCode ||
       !/^[a-f0-9]{40,64}$/.test(commit ?? '') ||
       !home?.startsWith('/') ||
-      /[\u0000-\u001f\u007f]/u.test(home)
+      hasAsciiControl(home)
     )
       throw new AppError(
         409,

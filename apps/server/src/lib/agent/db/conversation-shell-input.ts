@@ -25,11 +25,11 @@ export type ConversationShellInput = {
   agentRuntime?: NonNullable<AgentConversation['agentRuntime']>
   runtimeId?: string
   runtimeLabel?: string
-  initialSessionConfig?: AgentConversation['initialSessionConfig']
+  initialSessionConfig?: NonNullable<AgentConversation['initialSessionConfig']>
   parentSessionId?: string
-  delegation?: AgentConversation['delegation']
+  delegation?: NonNullable<AgentConversation['delegation']>
   projectBot?: NonNullable<AgentConversation['projectBot']>
-  projectAssignment?: AgentConversation['projectAssignment']
+  projectAssignment?: NonNullable<AgentConversation['projectAssignment']>
   originChannelIds?: string[]
   /** A thread's parent, whose readers it copies in place of what its source starts with. */
   parentGrants?: ReadGrants

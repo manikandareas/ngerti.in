@@ -1,3 +1,4 @@
+import { byCodeUnit } from '../sort-order'
 import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { createProviderSchema } from '@/routes/agent/routes-providers-helpers'
@@ -67,7 +68,8 @@ describe('API-key provider dispatch and offboarding', () => {
       false,
     )
     expect(
-      createProviderSchema.safeParse({ ...base, billingMode: 'api_key', provider: 'codex' }).success,
+      createProviderSchema.safeParse({ ...base, billingMode: 'api_key', provider: 'codex' })
+        .success,
     ).toBe(false)
   })
 
@@ -75,7 +77,7 @@ describe('API-key provider dispatch and offboarding', () => {
     const connection = makeConnection({})
     const prepared = await dispatch(connection, 'user-b')
 
-    expect(Object.keys(prepared.adapterEnv).sort()).toEqual([
+    expect(Object.keys(prepared.adapterEnv).sort(byCodeUnit)).toEqual([
       'NGERTIIN_LLM_PROXY_TOKEN',
       'NGERTIIN_LLM_PROXY_URL',
     ])
@@ -90,7 +92,10 @@ describe('API-key provider dispatch and offboarding', () => {
   test('refuses members without a grant, revoked connections, and unsupported agents', async () => {
     const connection = makeConnection({})
 
-    await expect(dispatch(connection, 'user-c')).rejects.toMatchObject({ status: 403, code: 'provider_access_revoked' })
+    await expect(dispatch(connection, 'user-c')).rejects.toMatchObject({
+      status: 403,
+      code: 'provider_access_revoked',
+    })
     await expect(dispatch(makeConnection({ status: 'revoked' }), 'user-b')).rejects.toMatchObject({
       code: 'provider_access_revoked',
     })
@@ -112,7 +117,9 @@ describe('API-key provider dispatch and offboarding', () => {
     const connection = makeConnection({ provider: 'muse-code' })
     const turn = await dispatch(connection, 'user-b', 'muse-code')
 
-    expect(turn.adapterEnv.NGERTIIN_LLM_PROXY_URL).toBe('http://backend:3000/internal/llm-proxy/muse-code')
+    expect(turn.adapterEnv.NGERTIIN_LLM_PROXY_URL).toBe(
+      'http://backend:3000/internal/llm-proxy/muse-code',
+    )
     expect(turn.adapterEnv.META_API_KEY).toBeUndefined()
     turn.release()
     expect(isProviderTurnActive(connection.connectionId, 'run-user-b')).toBe(false)
@@ -136,7 +143,10 @@ describe('API-key provider dispatch and offboarding', () => {
   test('a personal connection runs only for its owner', async () => {
     const personal = makeConnection({ scope: 'personal', ownerId: 'user-a', access: undefined })
 
-    await expect(dispatch(personal, 'admin-1')).rejects.toMatchObject({ status: 403, code: 'provider_access_revoked' })
+    await expect(dispatch(personal, 'admin-1')).rejects.toMatchObject({
+      status: 403,
+      code: 'provider_access_revoked',
+    })
     await expect(dispatch(personal, 'user-a')).resolves.toBeDefined()
   })
 
@@ -187,7 +197,11 @@ describe('API-key provider dispatch and offboarding', () => {
       revokedOrgGrants: ['org-1'],
       revokedPersonalConnections: ['personal-a'],
     })
-    expect(store.get('org-1')?.access).toEqual({ everyone: false, userIds: ['user-b'], managerIds: [] })
+    expect(store.get('org-1')?.access).toEqual({
+      everyone: false,
+      userIds: ['user-b'],
+      managerIds: [],
+    })
     expect(store.get('personal-b')?.status).toBe('ready')
     expect(audits.map((a) => `${a.connectionId}:${a.action}`)).toEqual([
       'org-1:access_changed',

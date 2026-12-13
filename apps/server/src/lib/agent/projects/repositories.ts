@@ -1,3 +1,5 @@
+import { byCodeUnit } from '../sort-order'
+import { hasAsciiControl } from './path-characters'
 import { posix } from 'node:path'
 import { z } from 'zod'
 import { AppError } from '@/lib/errors'
@@ -16,8 +18,8 @@ export type WorkspaceRepository = {
 }
 
 export function sortedRepositoryFolders(paths: string[]) {
-  const sorted = repositoryFolders.parse(paths).sort()
-  const keys = sorted.map((path) => path.normalize('NFC').toLowerCase()).sort()
+  const sorted = repositoryFolders.parse(paths).sort(byCodeUnit)
+  const keys = sorted.map((path) => path.normalize('NFC').toLowerCase()).sort(byCodeUnit)
 
   if (
     keys.some((path, index) =>
@@ -47,7 +49,7 @@ export async function inspectRepository(
   )
   const commonDir = result.stdout.trimEnd()
 
-  if (result.exitCode || !commonDir.startsWith('/') || /[\u0000-\u001f\u007f]/u.test(commonDir))
+  if (result.exitCode || !commonDir.startsWith('/') || hasAsciiControl(commonDir))
     throw new AppError(
       409,
       'project_repository_changed',

@@ -1,3 +1,4 @@
+import { hasAsciiControl } from './path-characters'
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { AppError } from '@/lib/errors'
@@ -101,7 +102,7 @@ export async function prepareMultiWorkspace(
       const homeResult = await runProjectCommand(scope, project.computer, 'cd -- "$HOME" && pwd -P')
       const home = homeResult.stdout.trimEnd()
 
-      if (homeResult.exitCode || !home.startsWith('/') || /[\u0000-\u001f\u007f]/u.test(home))
+      if (homeResult.exitCode || !home.startsWith('/') || hasAsciiControl(home))
         throw new AppError(409, 'project_computer_unavailable', 'The computer home is unavailable.')
       path = posix.join(home, '.ngertiin/project-worktrees', project._id, workspace._id)
       const branch = (project.settings.branchPrefix || 'ngertiin/') + workspace._id.slice(0, 24)

@@ -117,6 +117,8 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         zoom: Mutex::new(1.),
         _lock: lock,
     });
+    #[cfg(target_os = "macos")]
+    crate::notifications::install(app.handle());
     let navigation_origin = origin.clone();
     let popup_origin = origin.clone();
     let popup_app = app.handle().clone();
@@ -314,6 +316,8 @@ fn shutdown(app: &tauri::AppHandle, restart: bool) {
     tauri::async_runtime::spawn(async move {
         let host = app.state::<Host>();
         crate::cua_guard::clear(&app);
+        #[cfg(target_os = "macos")]
+        crate::notifications::clear(&app);
         host.gateway.shutdown.cancel();
         host.gateway.local_runtime.lock().await.stop().await;
         host.gateway.local_setup.lock().await.stop().await;

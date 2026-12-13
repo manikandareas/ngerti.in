@@ -1,25 +1,13 @@
-// From the registry-free stamp module, NOT runtime.ts — runtime pulls the
-// provider registry, whose native adapter reaches identity.ts and back into
-// this file (import cycle).
-import { resolveForNewSession } from '@/lib/agent/memory-slots/session-stamp'
-
 import { canReplyIn } from '../devices/conversation-computer'
-import { fallbackTitle } from '../title-fallback'
-
-import { initialReadGrants, readableConversationScope } from './access'
+import { readableConversationScope } from './access'
 import { recordAgentEvent } from './events'
 import { agentConversations, agentMessages, withTeamScope } from './shared'
-import { initialWatcherIds } from './watch'
-
-import type { ConversationShellInput } from './conversation-shell-input'
 import type {
   AgentConversation,
   AgentCredentialAccess,
-  ConversationPreviewAttachment,
   ConversationPreviewContext,
   AgentMessage,
 } from './shared'
-import type { ConversationTimelineEvent } from './timeline-events'
 
 // Sticky content-filter model-fallback helpers live in a sibling file (this
 // one is at the max-lines limit); re-exported so existing import paths hold.
@@ -29,94 +17,6 @@ export {
   markConversationModelFallbackActive,
   pickModelFallbackModelId,
 } from './conversations-model-fallback'
-
-export async function upsertConversationShell(
-  data: ConversationShellInput,
-  session?: import('mongodb').ClientSession,
-): Promise<{ isNew: boolean }> {
-  const now = new Date()
-  // MongoDB rejects the same field appearing in both $setOnInsert and $set
-  // ("Updating the path 'title' would create a conflict at 'title'", error
-  // code 40). When data.title is truthy, $set.title fires, so don't also
-  // include title in $setOnInsert. When data.title is empty (preserveTitle
-  // path), $set doesn't touch title, so $setOnInsert can default it.
-  const setOnInsert: Record<string, unknown> = {
-    sessionId: data.sessionId,
-    userId: data.userId,
-    // Immutable memory-backend stamp (SPI decision 4 / A3): lives ONLY in
-    // $setOnInsert so later upserts can never re-route a running session.
-    memoryProvider: resolveForNewSession({ teamId: data.teamId ?? null }).providerId,
-    firstMessage: data.firstMessage.slice(0, 500),
-    messageCount: 0,
-    createdAt: now,
-    watcherIds: initialWatcherIds(data.userId, data),
-    ...initialReadGrants(data.source, data.parentGrants),
-    ...(data.agentRuntime ? { agentRuntime: data.agentRuntime } : {}),
-    ...(data.runtimeId ? { runtimeId: data.runtimeId, runtimeLabel: data.runtimeLabel } : {}),
-    ...(data.initialSessionConfig ? { initialSessionConfig: data.initialSessionConfig } : {}),
-    ...(data.parentSessionId ? { parentSessionId: data.parentSessionId } : {}),
-    ...(data.delegation ? { delegation: data.delegation } : {}),
-    ...(data.projectBot ? { projectBot: data.projectBot } : {}),
-    ...(data.projectAssignment ? { projectAssignment: data.projectAssignment } : {}),
-    ...(data.botCreation ? { botCreation: data.botCreation } : {}),
-    ...(data.originChannelIds?.length ? { originChannelIds: data.originChannelIds } : {}),
-    ...(data.kind ? { kind: data.kind } : {}),
-    ...(data.privateChiefChatFor
-      ? { agentSessionIds: [data.privateChiefChatFor], chiefPrivate: true }
-      : {}),
-    ...(data.bot
-      ? {
-          avatar: data.bot.avatar,
-          ...(data.bot.background ? { avatarBackground: data.bot.background } : {}),
-          titleManuallySet: true,
-          timelineEvents: [data.bot.change],
-        }
-      : {}),
-    ...(data.instructions ? { instructions: data.instructions } : {}),
-    ...(data.botOnboarding ? { botOnboarding: data.botOnboarding } : {}),
-    ...(data.workspace ? { workspace: data.workspace } : {}),
-    ...(data.providerConnectionId && data.projectFork
-      ? { providerConnectionId: data.providerConnectionId }
-      : {}),
-    ...(data.projectFork ? { projectFork: data.projectFork } : {}),
-    metadata: {
-      locale: data.locale,
-      provider: data.provider,
-      ...(data.source ? { source: data.source } : {}),
-      ...(data.trigger ? { trigger: data.trigger } : {}),
-      ...(data.client ? { client: data.client } : {}),
-    },
-  }
-
-  if (!data.title) {
-    setOnInsert.title = fallbackTitle(data.firstMessage)
-  }
-  const result = await agentConversations().updateOne(
-    withTeamScope({ sessionId: data.sessionId, userId: data.userId }, data.teamId),
-    session || data.delegation || data.botCreation || data.projectFork || data.projectAssignment
-      ? {
-          $setOnInsert: {
-            ...setOnInsert,
-            lastActiveAt: now,
-            ...(data.teamId ? { teamId: data.teamId } : {}),
-            ...(data.title ? { title: data.title } : {}),
-            ...(data.credentialAccess ? { credentialAccess: data.credentialAccess } : {}),
-          },
-        }
-      : {
-          $setOnInsert: setOnInsert,
-          $set: {
-            lastActiveAt: now,
-            ...(data.teamId ? { teamId: data.teamId } : {}),
-            ...(data.title ? { title: data.title } : {}),
-            ...(data.credentialAccess ? { credentialAccess: data.credentialAccess } : {}),
-          },
-        },
-    { upsert: true, ...(session ? { session } : {}) },
-  )
-
-  return { isNew: result.upsertedCount > 0 }
-}
 
 // Per-turn memory resolution read (Phase 2 chat-path swap): the stamp is a
 // property of the conversation itself, independent of the viewing user, so
@@ -334,3 +234,5 @@ export async function getConversationWithMessages(
 
   return { conversation, messages }
 }
+
+export { upsertConversationShell } from './conversation-shell'

@@ -7,7 +7,7 @@ export function advanceRoutineLoop(input: {
   previous?: LoopPacing
   progress?: LoopProgress
   dispatched: boolean
-  condition?: LoopProgress['condition']
+  condition?: NonNullable<LoopProgress['condition']>
   result?: { reading: number } | { answer: string }
   settledAt: Date
 }) {

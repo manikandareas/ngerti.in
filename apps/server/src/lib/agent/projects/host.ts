@@ -1,3 +1,4 @@
+import { hasAsciiControl } from './path-characters'
 import { dispatchLocalExec } from '../devices/dispatch'
 import { requireDeviceAccess } from '../devices/box-access'
 import { AppError } from '@/lib/errors'
@@ -23,8 +24,8 @@ export function parseProjectRoot(stdout: string): ProjectRoot {
   if (
     !rootPath?.startsWith('/') ||
     (repositoryRoot && !repositoryRoot.startsWith('/')) ||
-    /[\u0000-\u001f\u007f]/u.test(rootPath) ||
-    (repositoryRoot && /[\u0000-\u001f\u007f]/u.test(repositoryRoot)) ||
+    hasAsciiControl(rootPath) ||
+    (repositoryRoot && hasAsciiControl(repositoryRoot)) ||
     tail !== '' ||
     rest.length
   )

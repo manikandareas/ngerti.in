@@ -1,3 +1,4 @@
+import { hasAsciiControl } from './path-characters'
 import { z } from 'zod'
 
 const name = z.string().trim().min(1).max(200)
@@ -6,7 +7,7 @@ const folderPath = z
   .min(1)
   .max(4096)
   .refine(
-    (path) => path.startsWith('/') && !/[\u0000-\u001f\u007f]/u.test(path),
+    (path) => path.startsWith('/') && !hasAsciiControl(path),
     'Choose an absolute folder path on the computer',
   )
 const id = z.string().min(1).max(320)
@@ -44,7 +45,7 @@ export const relativeProjectPath = z
   .refine(
     (path) =>
       !path.startsWith('/') &&
-      !/[\u0000-\u001f\u007f]/u.test(path) &&
+      !hasAsciiControl(path) &&
       path
         .split('/')
         .every((part) => part && part !== '.' && part !== '..' && part.toLowerCase() !== '.git'),
@@ -60,7 +61,7 @@ const baseReference = z
   .string()
   .min(1)
   .max(512)
-  .refine((ref) => !ref.startsWith('-') && !/[\u0000-\u001f\u007f]/u.test(ref))
+  .refine((ref) => !ref.startsWith('-') && !hasAsciiControl(ref))
 const action = z
   .object({
     id,
@@ -132,7 +133,7 @@ const source = z
   .min(1)
   .max(4096)
   .refine((value) => {
-    if (/[\u0000-\u001f\u007f]/u.test(value)) return false
+    if (hasAsciiControl(value)) return false
     if (value.startsWith('/')) return true
     try {
       const url = new URL(value)

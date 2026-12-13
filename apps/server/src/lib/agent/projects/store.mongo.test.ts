@@ -63,7 +63,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('Project registry on MongoDB', ()
     const other = await create('other')
 
     expect(other.id).not.toBe(first.id)
-    expect((await listProjects(scope)).length).toBe(2)
+    expect(await listProjects(scope)).toHaveLength(2)
     const legacy = await agentConversations().findOne({ sessionId: scope.teamId + '-legacy' })
     const ambiguous = await agentConversations().findOne({ sessionId: scope.teamId + '-ambiguous' })
 
@@ -83,7 +83,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('Project registry on MongoDB', ()
     await expect(
       updateProject(scope, first.id, { expectedRevision: first.revision, name: 'Stale' }),
     ).rejects.toThrow()
-    expect((await listProjects({ ...scope, ownerId: new ObjectId().toHexString() })).length).toBe(0)
+    expect(await listProjects({ ...scope, ownerId: new ObjectId().toHexString() })).toHaveLength(0)
     await expect(
       requireProject({ ...scope, teamId: new ObjectId().toHexString() }, first.id),
     ).rejects.toThrow()

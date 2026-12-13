@@ -1,3 +1,4 @@
+import { byCodeUnit } from '../sort-order'
 import { beforeEach, expect, test } from 'bun:test'
 import { useGithubHttp } from '@/lib/test/doubles/github-http'
 import { pullReviewDetails } from './pull-provider'
@@ -62,7 +63,7 @@ test('a failing commit status is visible alongside a passing check, from one rea
 
   expect(details.ci).toBe('failed')
   expect(details.checksPartial).toBe(false)
-  expect(requests.sort()).toEqual(['check-runs', 'reviews', 'status'])
+  expect(requests.toSorted(byCodeUnit)).toEqual(['check-runs', 'reviews', 'status'])
   expect(details.checks?.map((row) => [row.name, row.status])).toEqual([
     ['Syntax', 'success'],
     ['qa/rows', 'failure'],

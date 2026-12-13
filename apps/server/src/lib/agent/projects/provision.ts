@@ -1,3 +1,5 @@
+import { byCodeUnit } from '../sort-order'
+import { hasAsciiControl } from './path-characters'
 import { posix } from 'node:path'
 import { z } from 'zod'
 
@@ -26,7 +28,7 @@ export async function browseProjectFolders(
   const [root, ...names] = result.stdout.split('\0')
   const path = root?.replace(/\n$/, '')
 
-  if (result.exitCode !== 0 || !path?.startsWith('/') || /[\u0000-\u001f\u007f]/u.test(path))
+  if (result.exitCode !== 0 || !path?.startsWith('/') || hasAsciiControl(path))
     throw new AppError(
       409,
       'project_folder_missing',
@@ -37,8 +39,8 @@ export async function browseProjectFolders(
     path,
     parent: posix.dirname(path),
     folders: names
-      .filter((name) => name && !name.includes('/') && !/[\u0000-\u001f\u007f]/u.test(name))
-      .sort()
+      .filter((name) => name && !name.includes('/') && !hasAsciiControl(name))
+      .sort(byCodeUnit)
       .map((name) => ({ name, path: posix.join(path, name) })),
   }
 }
@@ -59,9 +61,10 @@ export async function provisionProject(
   const path = posix.join(parent.rootPath, name)
   const target = quoteProjectArgument(path)
   const absent = `[ ! -e ${target} ] && [ ! -L ${target} ] || exit 17`
+  const initGit = input.mode === 'create' && input.initGit ? ` && git -C ${target} init -q` : ''
   const command =
     input.mode === 'create'
-      ? `${absent}; mkdir -- ${target}${input.initGit ? ` && git -C ${target} init -q` : ''}`
+      ? `${absent}; mkdir -- ${target}${initGit}`
       : `${absent}; GIT_TERMINAL_PROMPT=0 git -c protocol.ext.allow=never clone --progress --no-local -- ${quoteProjectArgument(input.source)} ${target}`
   const fingerprint = JSON.stringify([
     path,

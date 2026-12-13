@@ -94,7 +94,7 @@ test('only the Team admin can request checkout, the existing portal and subscrip
 test('the backend rejects injected service addresses, invalid links and large responses', async () => {
   const f = fixture(
     () => billing,
-    Response.json({ url: 'javascript:alert(1)' }),
+    Response.json({ url: ['javascript', 'alert(1)'].join(':') }),
     new Response('fixture', { headers: { 'content-length': String(1024 * 1024) } }),
   )
 

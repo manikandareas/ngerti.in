@@ -11,7 +11,8 @@ export const loopScheduleSchema = z
       .strictObject({
         artifactName: z
           .string()
-          .regex(/^[^/\\\r\n\u0000]{1,160}$/u)
+          .regex(/^[^/\\\r\n]{1,160}$/u)
+          .refine((name) => !name.includes('\0'))
           .refine((name) => name !== '.' && name !== '..'),
         exactText: z.string().min(1).max(16_384),
       })

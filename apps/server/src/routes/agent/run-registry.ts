@@ -69,9 +69,7 @@ export function createAgentRun(
     logError('agent.run.channels_write_failed', err, { session_id: sessionId, stream_id: streamId })
   })
 
-  let run: AgentRun | undefined
-
-  run = {
+  const run: AgentRun = {
     key: agentRunKey(userId, streamId),
     streamId,
     sessionId,
@@ -92,18 +90,19 @@ export function createAgentRun(
     createdAt: now,
     lastAccessAt: now,
     lastFrameAt: now,
-    releaseOwnership: startAgentRunOwnership(userId, sessionId, streamId, {
-      actorUserId: trace?.userId ?? userId,
-      teamId: trace?.teamId,
-      runtimeOwned: options.runtimeOwned,
-      ...(options.heartbeat || options.proactive
-        ? { deferredHeartbeat: () => (run ? Boolean(run.deferredHeartbeat) : true) }
-        : {}),
-      onCancellationRequested: () => {
-        abortController.abort()
-      },
-    }),
+    releaseOwnership: () => releaseOwnership(),
   }
+  const releaseOwnership = startAgentRunOwnership(userId, sessionId, streamId, {
+    actorUserId: trace?.userId ?? userId,
+    teamId: trace?.teamId,
+    runtimeOwned: options.runtimeOwned,
+    ...(options.heartbeat || options.proactive
+      ? { deferredHeartbeat: () => Boolean(run.deferredHeartbeat) }
+      : {}),
+    onCancellationRequested: () => {
+      abortController.abort()
+    },
+  })
 
   return run
 }

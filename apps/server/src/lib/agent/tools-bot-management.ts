@@ -59,14 +59,19 @@ export function createBotManagementTools(actor: ThreadActor) {
       ...(instructions === undefined ? {} : { instructions }),
     }
 
-    if (!Object.keys(patch).length && !Object.values(settings).some((value) => value !== undefined))
-      throw new Error('No changes provided.')
+    const hasSettings = [
+      settings.runtimeId,
+      settings.model,
+      settings.effort,
+      settings.fullAccess,
+    ].some((value) => value !== undefined)
+
+    if (!Object.keys(patch).length && !hasSettings) throw new Error('No changes provided.')
     const changed = []
 
     try {
       if (Object.keys(patch).length) changed.push(await updateManagedBot(actor, id, patch))
-      if (Object.values(settings).some((value) => value !== undefined))
-        changed.push(await updateThread(actor, id, settings))
+      if (hasSettings) changed.push(await updateThread(actor, id, settings))
 
       return { ok: true, changes: changed }
     } catch (error) {

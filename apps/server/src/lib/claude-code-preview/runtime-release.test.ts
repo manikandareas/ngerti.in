@@ -113,7 +113,11 @@ test('each provider follows the newest release that published it', async () => {
 
   globalThis.fetch = (async (_url: FetchInput) =>
     Response.json([
-      { tag_name: 'runtime-v0.2.1', body: image('0.2.1', 'claude-code'), html_url: 'javascript:invalid' },
+      {
+        tag_name: 'runtime-v0.2.1',
+        body: image('0.2.1', 'claude-code'),
+        html_url: ['javascript', 'invalid'].join(':'),
+      },
       {
         tag_name: 'runtime-v0.2.0',
         body: IMAGE_PROVIDERS.map((provider) => image('0.2.0', provider)).join('\n'),
@@ -121,7 +125,10 @@ test('each provider follows the newest release that published it', async () => {
     ])) as typeof fetch
 
   try {
-    expect(await latestRuntimeRelease('claude-code', true)).toMatchObject({ version: '0.2.1', url: '' })
+    expect(await latestRuntimeRelease('claude-code', true)).toMatchObject({
+      version: '0.2.1',
+      url: '',
+    })
     for (const provider of IMAGE_PROVIDERS.filter((provider) => provider !== 'claude-code'))
       expect(await latestRuntimeRelease(provider)).toMatchObject({ version: '0.2.0', url: '' })
   } finally {

@@ -1,3 +1,4 @@
+import { byCodeUnit } from '../sort-order'
 import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
@@ -82,13 +83,13 @@ test('attachment import is binary-safe, bounded, no-overwrite and refuses symlin
     const racing = run('race.dat', '/race', data.length, true)
 
     await requestArrived
-    expect((await readdir(root)).sort()).toEqual(['binary.dat', 'out'])
-    expect((await readdir(staging)).length).toBe(1)
+    expect((await readdir(root)).sort(byCodeUnit)).toEqual(['binary.dat', 'out'])
+    expect(await readdir(staging)).toHaveLength(1)
     await writeFile(join(root, 'race.dat'), 'external write')
     release()
     expect((await racing).status).toBe(17)
     expect(await readFile(join(root, 'race.dat'), 'utf8')).toBe('external write')
-    expect((await readdir(root)).sort()).toEqual(['binary.dat', 'out', 'race.dat'])
+    expect((await readdir(root)).sort(byCodeUnit)).toEqual(['binary.dat', 'out', 'race.dat'])
     expect(await readdir(staging)).toEqual([])
   } finally {
     release()

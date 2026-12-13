@@ -166,7 +166,7 @@ test('an explicit cross-Computer Project destination cannot be supplied by a non
 
   expect(response.status).toBe(403)
   expect(await response.json()).toMatchObject({ error: { code: 'project_account_required' } })
-  expect(moves.length).toBe(before)
+  expect(moves).toHaveLength(before)
 })
 
 test('reopened file links use recorded message provenance across successive moves', async () => {

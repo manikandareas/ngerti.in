@@ -1,3 +1,4 @@
+import { hasAsciiControl } from './path-characters'
 import { gitStateCommand } from './git-state'
 import { z } from 'zod'
 import { AppError } from '@/lib/errors'
@@ -14,7 +15,7 @@ export const gitRef = z
   .string()
   .min(1)
   .max(512)
-  .refine((ref) => !ref.startsWith('-') && !/[\u0000-\u001f\u007f]/u.test(ref))
+  .refine((ref) => !ref.startsWith('-') && !hasAsciiControl(ref))
 const commitId = z.string().regex(/^[a-f0-9]{40,64}$/)
 
 export const gitRepositoryInput = z

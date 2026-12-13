@@ -1,0 +1,279 @@
+import type { SessionResource } from '../session-resources'
+import type { GeneralAccess } from './access'
+import type { ChannelFields } from './channels'
+import type { ConversationTaskState } from '../task-state'
+import type { SettingsChange } from './settings-history'
+import type { ConversationTimelineEvent } from './timeline-events'
+import type { AgentSessionOrigin } from '@/lib/agent/message-origin'
+import type { AgentTokenUsageSummary } from '@/lib/agent/token-usage'
+import type { PersonalCredentialProvider } from '@/models/personal-credentials'
+import type { RuntimeDefaults } from '@/lib/claude-code-preview/openab-acp-session'
+import type { OpenAbProvider } from '@/lib/claude-code-preview/runtime-provider'
+import type { SessionConfigOption } from '@/lib/claude-code-preview/session-config-options'
+import type { ObjectId } from 'mongodb'
+
+export type BackgroundWorkLoss = 'session_lost' | 'unreachable'
+
+export type ConversationPreviewAttachment = {
+  /** Legacy: set by moves before they stopped minting a session id. Only
+   *  getConversationPreviewAttachment reads it, and it answers "no session". */
+  forceNew?: boolean
+  contextWindow?: { used: number; size: number; at: Date }
+  runtimeDefaults?: RuntimeDefaults
+  /** Last model settings this session confirmed; they override runtimeDefaults
+   *  on the chip and when the session is recreated (see storedPick). */
+  sessionConfig?: SessionConfigOption[]
+  openabSessionId: string
+  runtimeUrl: string
+}
+
+// Desktop context MCP calls cannot carry themselves (they only know the conversation id).
+export type ConversationPreviewContext = {
+  diagramId?: string
+  kubeContext?: string
+  /** Exact active chat turn; MCP requests use it to durably join tool memory
+   * activity back to the turn accumulator across backend replicas. */
+  activeTurnKey?: string
+  activeTurnStreamId?: string
+  /** Original stream before an explicit decision handoff. */
+  activeTurnInitialStreamId?: string
+  activeTurnKind?: 'ordinary' | 'proactive'
+  proactiveSourceStreamId?: string
+  activeReviewWakeId?: string
+  /** Incoming work only. This identifier does not authorize a human action. */
+  activeWorkPromptId?: string
+  activeTurnMessageId?: string
+  activeChannelId?: string
+  sharedChannel?: true
+  briefingPostIds?: string[]
+  briefingRequests?: import('../proactive-replies').BriefingRequest[]
+  /** Origin of that active turn; conversation-principal writes that must come
+   * from a live user (e.g. Instructions) require `user`. */
+  activeTurnOrigin?: AgentSessionOrigin
+  /** The Group Chat authorized for this scheduled or manual Routine check. */
+  groupRoutineChannelId?: string
+  /** Whether that turn's client declared it can run local (Desktop) tools. */
+  localTools?: boolean
+  secretCard?: boolean
+  /** The runtime's guess at the next user prompt; '' while the ended turn awaits one. */
+  promptSuggestion?: string
+}
+
+export type AgentConversation = ConversationTaskState & {
+  _id?: ObjectId
+  sessionId: string // Frontend-generated UUID
+  userId: string // Ngertiin user id
+  teamId?: string
+  linkedResources?: SessionResource[]
+  titleManuallySet?: boolean
+  projectRetitle?: boolean
+  title: string
+  /** Bot avatar picked by the owner or a manager, e.g. `05-rembrandt`. Absent = derived from sessionId. */
+  avatar?: string
+  /** The tint a Bot's character sits on, e.g. `sky`. Absent = none. */
+  avatarBackground?: string
+  /** Explicitly granted by the Bot owner; never derived from its name or instructions. */
+  isChiefOfStaff?: boolean
+  /** Permanent privacy seal on a briefing channel or its execution session. */
+  chiefPrivate?: true
+  chiefIdentityId?: string
+  chiefRevision?: number
+  responsibilityRevision?: number
+  chiefDestination?: true
+  botCreation?: { requestId: string; payloadHash: string }
+  botTemplate?: {
+    templateId: string
+    version: string
+    requirements: { provider: string; required: boolean; reason: string }[]
+  }
+  /** A Bot's own standing instructions, written by the Bot through `update_self`. */
+  instructions?: string
+  firstMessage: string
+  messageCount: number
+  transcriptUpdatedAt?: Date
+  createdAt: Date
+  lastActiveAt: Date
+  // Archive marker, set by the owner. Archived conversations stay fully intact and
+  // readable; list endpoints only hide them when asked (archived=exclude).
+  archivedAt?: Date
+  memberArchivedAt?: Record<string, Date> // By user id: someone else archived a shared Task for them alone.
+  // When it was last un-archived by hand. The idle sweep counts from here as well as from
+  // lastActiveAt, so a restored conversation is not filed away again an hour later.
+  archiveRestoredAt?: Date
+  // Teammates beside its owner, by speaking or by invite alike: it lists for them and they may
+  // read it; reply follows its computer (access.ts). Older rows also carry unread managerIds.
+  participantIds?: string[]
+  /** Whether the rest of the team may read; see access.ts. Absent, or an old 'reply', = 'view'. */
+  generalAccess?: GeneralAccess | 'reply'
+  /** Who joined, left or moved this session, shown between its messages. */
+  timelineEvents?: ConversationTimelineEvent[]
+  /** Every change of its agent, model, effort or fast mode. Uncapped: never evicted. */
+  settingsHistory?: SettingsChange[]
+  /** Bumped by each settings write; guards updateConversationSettings. */
+  settingsRevision?: number
+  /** Incremented at every assistant turn boundary. Absent means zero. */
+  activitySeq?: number
+  watcherIds?: string[] // Who gets its push notifications; see watch.ts.
+  /** The owner's read marker, in `activitySeq` units. Only ever moves forward. */
+  readSeq?: number
+  compactionSummary?: string
+  compactionMessageCount?: number
+  parentSessionId?: string // The managing conversation: create_thread's opener or set_thread_parent's choice.
+  // Native Mongo parent reference. Legacy vendor fields stay stored but unused.
+  conversationTraceParent?: string
+  credentialAccess?: AgentCredentialAccess
+  // Execution runtime is chosen once when the conversation is created and is
+  // changed only by an explicit move. Team settings are defaults for NEW conversations;
+  // they must never migrate an existing conversation between agent engines.
+  agentRuntime?: OpenAbProvider
+  runtimeId?: string
+  runtimeLabel?: string
+  /** Explicit ProviderConnection ID bound to this conversation; never silently switches Org <-> Personal. */
+  providerConnectionId?: string
+  /** Runtimes this conversation left, so its files there stay readable after a move. */
+  previousRuntimeUrls?: string[]
+  projectHistory?: {
+    operationId: string
+    mode: 'conversation' | 'files' | 'fresh' | 'restart'
+    changedAt: Date
+    turns: number
+  }
+  dismissedResourceKeys?: string[]
+  projectRecoveryId?: string
+  runtimeOperation?: { token: string; expiresAt: Date }
+  runtimeMigration?: {
+    fromRuntimeId?: string
+    toRuntimeId: string
+    movedAt: Date
+    movedBy: string
+  }
+  runtimeFallback?: { failed: string[]; at: Date } // Agents a turn failed on, skipped for an hour
+  // Claude Code preview attachment: which OpenAB session carries this
+  // conversation, on which runtime endpoint. Durable so any backend replica
+  // reattaches to the same inner session instead of forking a new one.
+  claudeCodePreview?: ConversationPreviewAttachment
+  /** A Bot keeps a single active transport. Inactive attachments are keyed by a hash of the audience. */
+  previewAudience?: string
+  inactiveBotSessions?: Record<string, ConversationPreviewAttachment>
+  /** Model settings picked before a session exists; the runtime applies them
+   *  when it creates one. Cleared by a move, since choices are per agent. */
+  initialSessionConfig?: RuntimeDefaults
+  /** The project: a folder on this runtime's computer, picked when the task starts and never changed. */
+  workspace?: {
+    kind: 'folder'
+    path: string
+    runtimeId: string
+    projectId?: string
+    computer?: { ownerId: string; deviceId: string }
+    workspaceId?: string
+    scratchId?: string
+    state?: 'preparing' | 'ready' | 'failed' | 'cancelled'
+  }
+  projectFork?: {
+    sourceSessionId: string
+    kind: 'fork' | 'side-chat'
+    context: 'portable'
+    requestHash: string
+    throughIndex: number
+    state: 'copying' | 'ready'
+    omittedHistory?: boolean
+  }
+  projectOrganization?: {
+    pinned?: boolean
+    order?: number
+    revision?: number
+    settledAt?: Date | null
+    snoozedAt?: Date | null
+    snoozedUntil?: Date | null
+    settlementStatus?: 'pending' | 'ready' | 'failed'
+  }
+  projectSettlementActions?: import('../projects/contracts').ProjectAction[]
+  workspaceHistory?: { workspace: NonNullable<AgentConversation['workspace']>; movedAt: Date }[]
+  workspacePreparation?: { streamId: string; token: string; expiresAt: Date }
+  claudeCodePreviewContext?: ConversationPreviewContext
+  // What became of whatever the inner agent process left running — background
+  // tasks, monitors, watchers. `session_lost` is a resume answering that the
+  // inner session is gone; `unreachable` is reattachment giving up without
+  // ever getting an answer, which is weaker and worded as such. Kept outside
+  // `claudeCodePreview` so a re-attachment write cannot drop it, and durable
+  // so the notice survives a backend replica roll. The next prompt consumes it.
+  claudeCodePreviewWorkLost?: { at: Date; reason: BackgroundWorkLoss }
+  /** `started` is the legacy one-time introduction, not an active setup lifecycle. */
+  botOnboarding?: 'pending' | 'active' | 'completed' | 'started'
+  metadata?: {
+    locale?: string
+    provider?: string
+    // Originating channel of the conversation ('app', 'mcp', 'slack.*',
+    // 'slack.agent', 'agent.trigger'). Set on creation only.
+    source?: string
+    client?: AgentClientMeta
+  }
+  // The memory backend owning its recall, tools and ingest: stamped once at creation, immutable
+  // (SPI decision 4 / A3), from resolveForNewSession. Not metadata.provider, the source channel.
+  memoryProvider?: string
+  // Sticky model fallback, set once when a turn first ends with finishReason 'content-filter':
+  // every later turn here runs on toModelId instead of the primary, for the conversation's life.
+  modelFallback?: {
+    active: boolean
+    reason: 'content-filter'
+    firstTriggeredAt: Date
+    fromModelId: string
+    toModelId: string
+  }
+  tokenUsage?: AgentTokenUsageSummary
+} & ChannelFields
+
+// Which external client created the conversation (MCP callers): the OAuth
+// client registration name is the strongest signal ("Claude Code", "Codex"),
+// with the HTTP User-Agent as the fallback for raw-token callers.
+export type AgentClientMeta = {
+  name?: string
+  oauthClientId?: string
+  userAgent?: string
+}
+
+export type AgentCredentialAccess = {
+  awsRoleIds: string[]
+  gcpServiceAccountIds: string[]
+  linodeAccountIds: string[]
+  hetznerAccountIds: string[]
+  tencentAccountIds?: string[]
+  aliyunAccountIds?: string[]
+  volcengineAccountIds?: string[]
+  azureAccountIds?: string[]
+  huaweiAccountIds?: string[]
+  onpremClusterIds?: string[] // optional: older docs predate on-prem relay clusters
+  betterStackIntegrationIds: string[]
+  uptimeKumaInstanceIds: string[]
+  // Optional for docs written before Linear joined the session-isolation tier.
+  linearWorkspaceIds?: string[]
+  jiraSiteIds: string[]
+  asanaAccountIds: string[]
+  // Optional for docs written before Sentry joined the session-isolation tier.
+  sentryAccountIds?: string[]
+  tailscaleClientIds: string[]
+  zeaburIds: string[]
+  vantaIntegrationIds: string[]
+  secureframeIntegrationIds: string[]
+  // Optional for docs written before Resend joined the session-isolation tier.
+  resendIntegrationIds?: string[]
+  composioConnectionIds?: string[]
+  trelloIntegrationIds?: string[]
+  posthogIntegrationIds?: string[]
+  plaudAccountIds?: string[]
+  // Optional for docs written before these left self-discovery for selection.
+  githubInstallationIds?: string[]
+  gitlabBindingIds?: string[]
+  grafanaInstanceIds?: string[]
+  sonarqubeIntegrationIds?: string[]
+  notionIntegrationIds?: string[]
+  upstashAccountIds?: string[]
+  cloudflareAccountIds?: string[]
+  instaboxAccountIds?: string[]
+  // Optional for docs older than device selection; devices are user-owned, never team-shared.
+  deviceIds?: string[]
+  teamIdentity?: ('github' | 'linear')[] // act as the team, not a member's Personal Credential
+  personalCredentialIds?: PersonalCredentialProvider[] // the owner's own, with no team binding
+  updatedAt: Date
+  updatedBy: string
+}

@@ -1,28 +1,15 @@
 import { randomUUID } from 'node:crypto'
-
 import { errorTelemetryProperties, logEvent } from '@/lib/observability'
-
 import { parseLocalRuntimeUrl, purposeFromProtocols } from './address'
 import { tunnelBus } from './bus'
 import { runtimePresenceStore } from './presence'
-import {
-  capabilityForPurpose,
-  holderChannel,
-  parseJson,
-  streamChannel,
-  tunnelHasCapability,
-  tunnelModeOf,
-} from './protocol'
-
+import { holderChannel, parseJson, streamChannel } from './protocol'
 import type { TunnelBus } from './bus'
 import type { LocalRuntimePresence, LocalRuntimePresenceStore } from './presence'
-import type {
-  HolderMessage,
-  LocalAgentProvider,
-  LocalRuntimeStatus,
-  StreamMessage,
-  TunnelPurpose,
-} from './protocol'
+import type { HolderMessage, StreamMessage } from './protocol'
+
+import { deviceStreamRefusal } from './stream-refusal'
+import type { DeviceStreamTarget } from './stream-refusal'
 
 type SocketEvent = { data?: unknown; code?: number; reason?: string }
 type Listener = (event: SocketEvent) => void
@@ -32,18 +19,6 @@ export type DeviceRuntimeSocketDeps = {
   presence: LocalRuntimePresenceStore
   livenessMs?: number
   closeRetryMs?: number
-}
-
-export type DeviceStreamTarget = {
-  /** The transport owner: routes to the tunnel, grants nothing. */
-  userId: string
-  /** Who this stream acts for, already authorized by the caller. */
-  actorId: string
-  deviceId: string
-  teamId: string
-  purpose: TunnelPurpose
-  provider?: LocalAgentProvider
-  instanceId?: string
 }
 
 const CONNECTING = 0
@@ -58,51 +33,6 @@ const OFFLINE_REASON = 'The computer running this agent is offline'
 
 /** Closes a stream the computer is online for but cannot take, such as a terminal on a Box. */
 export const UNSUPPORTED_CLOSE_CODE = 4400
-const CAPABILITY: Partial<Record<TunnelPurpose, keyof LocalRuntimeStatus>> = {
-  attachments: 'localAttachments',
-  exec: 'localExec',
-  upload: 'localUpload',
-  download: 'localDownload',
-  terminal: 'localTerminal',
-  cua: 'localCua',
-  browser: 'localBrowser',
-  browserView: 'localBrowserView',
-  projectBrowser: 'localProjectBrowser',
-  instances: 'agentInstances',
-}
-
-/** Why a connected computer cannot take this stream; the person still reads "offline". */
-export function deviceStreamRefusal(
-  status: LocalRuntimeStatus | undefined,
-  target: DeviceStreamTarget,
-) {
-  if (status && tunnelModeOf(status) === 'bridge' && target.actorId !== target.userId) {
-    return 'bridge_owner_only'
-  }
-  const capability = CAPABILITY[target.purpose]
-
-  // The per-purpose flag stays mandatory (e.g. `terminal` never rides on `localExec`);
-  // an advertised capability set can only narrow it further.
-  if (capability && status?.[capability] !== true) return 'capability_missing'
-  const requiredCap = capabilityForPurpose(target.purpose)
-
-  if (
-    requiredCap &&
-    (status?.capabilities !== undefined || tunnelModeOf(status) === 'bridge') &&
-    !tunnelHasCapability(status, requiredCap)
-  ) {
-    return 'capability_missing'
-  }
-  if (
-    target.instanceId !== undefined &&
-    !status?.instances?.some(
-      (instance) =>
-        instance.instanceId === target.instanceId && instance.provider === target.provider,
-    )
-  ) {
-    return 'instance_missing'
-  }
-}
 
 /**
  * A WebSocket-shaped ACP stream to a computer's local runtime, carried over the
@@ -310,3 +240,6 @@ export function openLocalRuntimeSocket(
 
   return socket
 }
+
+export { deviceStreamRefusal } from './stream-refusal'
+export type { DeviceStreamTarget } from './stream-refusal'

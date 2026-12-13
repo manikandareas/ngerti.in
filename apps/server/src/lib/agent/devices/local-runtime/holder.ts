@@ -6,14 +6,13 @@ import { reportedAgentsKey } from '../agent-registry'
 
 import { RUNTIME_PRESENCE_HEARTBEAT_MS } from './presence'
 import {
-  capabilityForPurpose,
   desktopFrameSchema,
   holderChannel,
   parseJson,
   TUNNEL_STREAM_USER_LOCAL_STOP,
-  tunnelHasCapability,
   tunnelModeOf,
 } from './protocol'
+import { createHolderReceiver } from './holder-receiver'
 import { streamRelay } from './stream-relay'
 
 import type { RuntimeTunnel, TunnelConnection, TunnelHolderDeps } from './holder-types'
@@ -25,9 +24,8 @@ export type { RuntimeTunnel, TunnelConnection, TunnelHolderDeps } from './holder
 const DEFAULT_IDLE_TIMEOUT_MS = 15_000
 const DEFAULT_CHANNEL_TIMEOUT_MS = 60_000
 
-export const TUNNEL_CLOSE_SUPERSEDED = 4000
+export { TUNNEL_CLOSE_SUPERSEDED, TUNNEL_CLOSE_REVOKED } from './holder-receiver'
 export const TUNNEL_CLOSE_IDLE = 4001
-export const TUNNEL_CLOSE_REVOKED = 4003
 
 let openTunnels = 0
 
@@ -66,7 +64,8 @@ export async function attachRuntimeTunnel(
   let heartbeat: ReturnType<typeof setInterval> | undefined
   let unsubscribe = () => {}
 
-  const { toStream, toComputer, usedAt } = streamRelay(deps.bus, streams, connection)
+  const relay = streamRelay(deps.bus, streams, connection)
+  const { toStream, usedAt } = relay
   const current = () => ({
     conn,
     // Fixed for the life of this tunnel: what opened it, not what it reports.
@@ -145,103 +144,20 @@ export async function attachRuntimeTunnel(
     connection.close(code, reason)
   }
 
-  const openStream = async (message: Extract<HolderMessage, { t: 'open' }>) => {
-    // The person acting must still be in the team; the owner's membership is irrelevant.
-    const allowed = await deps.isMember(message.actorId, message.teamId).catch(() => false)
-
-    if (ended) return
-    if (!allowed) {
-      await toStream(message.s, { t: 'close', reason: 'You are not in this team' })
-
-      return
-    }
-    if (status && tunnelModeOf(status) === 'bridge' && message.actorId !== userId) {
-      await toStream(message.s, {
-        t: 'close',
-        code: 4003,
-        reason: 'This Device Bridge is strictly private to its owner',
-      })
-
-      return
-    }
-    const requiredCap = capabilityForPurpose(message.purpose)
-
-    if (
-      status &&
-      requiredCap &&
-      (tunnelModeOf(status) === 'bridge' || status.capabilities !== undefined) &&
-      !tunnelHasCapability(status, requiredCap)
-    ) {
-      await toStream(message.s, {
-        t: 'close',
-        code: 4400,
-        reason: `This device tunnel does not advertise the "${requiredCap}" capability`,
-      })
-
-      return
-    }
-    streams.set(message.s, message)
-    connection.send({
-      t: 'open',
-      s: message.s,
-      purpose: message.purpose,
-      provider: message.provider,
-      ...(message.instanceId ? { instanceId: message.instanceId } : {}),
-    })
-  }
-
-  const onHolderMessage = (raw: string) => {
-    const message = parseJson<HolderMessage>(raw)
-
-    if (!message || ended) return
-    switch (message.t) {
-      case 'supersede':
-        if (message.previous ? message.previous !== conn : message.conn === conn) return
-        shut(TUNNEL_CLOSE_SUPERSEDED, 'Another connection took over this computer')
-
-        return
-      case 'revoke':
-        shut(TUNNEL_CLOSE_REVOKED, 'This computer was disconnected from Ngertiin')
-
-        return
-      case 'revoke-actor':
-        for (const [s, { actorId, teamId }] of streams)
-          if (actorId === message.actorId && (message.teamId ?? teamId) === teamId) {
-            streams.delete(s)
-            connection.send({ t: 'close', s })
-            void toStream(s, {
-              t: 'close',
-              code: 4003,
-              reason: 'Your access to this computer was removed',
-            })
-          }
-
-        return
-      case 'ping':
-        if (message.conn === conn) lastEchoAt = Date.now()
-
-        return
-      case 'metrics':
-        if (message.conn === conn && Number.isFinite(message.leaseMs)) {
-          const leaseMs = Math.min(12_000, Math.max(0, message.leaseMs))
-
-          connection.send({ t: 'metrics', leaseMs })
-        }
-
-        return
-      case 'open':
-        if (message.conn === conn) void openStream(message)
-
-        return
-      case 'data':
-        // Another tunnel of this computer hears it too and must not call it lost.
-        if (!message.conn || message.conn === conn) toComputer(message.s, message.d)
-
-        return
-      case 'close':
-        if (streams.delete(message.s)) connection.send({ t: 'close', s: message.s })
-    }
-  }
+  const onHolderMessage = createHolderReceiver({
+    userId,
+    conn,
+    connection,
+    deps,
+    streams,
+    relay,
+    shut,
+    hasEnded: () => ended,
+    readStatus: () => status,
+    acknowledge: () => {
+      lastEchoAt = Date.now()
+    },
+  })
 
   unsubscribe = await deps.bus.subscribe(channel, onHolderMessage)
   // The computer is pinged directly, so a slow Redis never reads as a dead computer. The bus

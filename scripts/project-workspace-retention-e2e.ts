@@ -1,4 +1,5 @@
 // Actual authenticated API, Mongo, Git and Computer tunnel. All repos are isolated fixtures.
+import { fixtureApi } from './project-workspace-fixture-api'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -9,33 +10,7 @@ assert.equal(process.env.MONGODB_DB, 'ngertiin_project_e2e')
 const root = resolve('.dev/project-workspace-e2e')
 const token = (await readFile(resolve(root, 'token'), 'utf8')).trim()
 const teamId = (await readFile(resolve(root, 'team-id'), 'utf8')).trim()
-const api = 'http://127.0.0.1:8342'
-const request = async (
-  path: string,
-  body?: unknown,
-  method = body === undefined ? 'GET' : 'POST',
-) => {
-  const res = await fetch(api + path + (path.includes('?') ? '&' : '?') + 'teamId=' + teamId, {
-    method,
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })
-
-  if (!res.headers.get('content-type')?.includes('json')) {
-    await res.body?.cancel()
-
-    return { status: res.status, data: null }
-  }
-
-  return { status: res.status, data: await res.json() }
-}
-const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
-  const r = await request(path, body, method)
-
-  assert.equal(r.status, expected, path + ': ' + JSON.stringify(r.data))
-
-  return r.data
-}
+const { request, ok } = fixtureApi(token, teamId)
 const account = await ok('/auth/me')
 const user = account.user ?? account
 

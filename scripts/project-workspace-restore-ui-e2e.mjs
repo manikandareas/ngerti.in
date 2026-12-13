@@ -54,10 +54,8 @@ try {
   await page.getByRole('dialog').waitFor({state:'hidden'})
   assert.equal(await readFile(resolve(fixture.path, 'rewind.txt'), 'utf8'), 'before')
   await assert.rejects(readFile(resolve(fixture.path, 'new.txt')), { code: 'ENOENT' })
-  await workspace
-    .getByRole('button', { name: /Recovery checkpoint/ })
-    .first()
-    .click()
+  await recoveries.nth(originalRecoveryCount).waitFor()
+  await recoveries.first().click()
   await page.getByRole('button', { name: 'Preview restore', exact: true }).click()
   await page.getByRole('button', { name: 'Restore files', exact: true }).click()
   await page.getByRole('dialog').waitFor({state:'hidden'})

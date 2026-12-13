@@ -66,8 +66,8 @@ const current = () => request(projectPath)
 const inProject = async (p, should) =>
   p.waitForFunction(
     ({ pid, sid, should }) => {
-      const project = document.querySelector(`[data-task-reflow-key="project:${pid}"]`),
-        task = document.querySelector(`[data-task-reflow-key="agent-session:${sid}"]`)
+      const project = globalThis.document.querySelector(`[data-task-reflow-key="project:${pid}"]`),
+        task = globalThis.document.querySelector(`[data-task-reflow-key="agent-session:${sid}"]`)
 
       return !!project && !!task && (project.parentElement === task.parentElement) === should
     },
@@ -117,8 +117,8 @@ try {
     })
     await b.waitForFunction(
       ({ pid, sid }) => {
-        const p = document.querySelector(`[data-task-reflow-key="project:${pid}"]`),
-          t = document.querySelector(`[data-task-reflow-key="agent-session:${sid}"]`)
+        const p = globalThis.document.querySelector(`[data-task-reflow-key="project:${pid}"]`),
+          t = globalThis.document.querySelector(`[data-task-reflow-key="agent-session:${sid}"]`)
 
         return !!p && (!t || p.parentElement === t.parentElement)
       },
@@ -166,7 +166,7 @@ try {
     }
     await inProject(a, true)
     await inProject(b, true)
-    await b.waitForFunction(() => document.querySelector('[data-sidebar-row]') !== null)
+    await b.waitForFunction(() => globalThis.document.querySelector('[data-sidebar-row]') !== null)
     await new Promise((r) => setTimeout(r, 700))
     assert.ok(connections.length > 0, 'second browser follows the scoped push stream')
     const renamed = 'Sync live ' + randomUUID().slice(0, 8)
@@ -236,8 +236,8 @@ try {
     })
     await b.waitForFunction(
       ({ pid, sid }) => {
-        const project = document.querySelector(`[data-task-reflow-key="project:${pid}"]`),
-          task = document.querySelector(`[data-task-reflow-key="agent-session:${sid}"]`)
+        const project = globalThis.document.querySelector(`[data-task-reflow-key="project:${pid}"]`),
+          task = globalThis.document.querySelector(`[data-task-reflow-key="agent-session:${sid}"]`)
 
         return !!project && (!task || project.parentElement === task.parentElement)
       },

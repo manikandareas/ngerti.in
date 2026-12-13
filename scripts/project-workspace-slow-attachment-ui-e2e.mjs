@@ -65,8 +65,7 @@ try {
   await progress(dialog).waitFor({ timeout: 30000 })
   await page.waitForFunction(
     () =>
-      Number(document.querySelector('progress[aria-label="Attachment transfer progress"]')?.value) >
-      0,
+      Number(globalThis.document.querySelector('progress[aria-label="Attachment transfer progress"]')?.getAttribute('value')) > 0,
   )
   const first = await status()
 

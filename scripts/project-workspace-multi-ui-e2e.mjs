@@ -82,16 +82,15 @@ try {
     .getByLabel('Base reference · ' + fixture.repositoryB, { exact: true })
     .selectOption('refs/heads/backend-base')
   await page.waitForFunction((label) => {
-    let element = [...document.querySelectorAll('select')].find(
+    const select = [...globalThis.document.querySelectorAll('select[aria-label]')].find(
       (el) => el.getAttribute('aria-label') === label,
     )
 
-    if (!element) return false
-    while (element) {
-      const css = getComputedStyle(element)
+    if (!select) return false
+    for (let element = select; element; element = element.parentElement) {
+      const css = globalThis.getComputedStyle(element)
 
       if (Number(css.opacity) < 0.98 || css.visibility === 'hidden') return false
-      element = element.parentElement
     }
 
     return true

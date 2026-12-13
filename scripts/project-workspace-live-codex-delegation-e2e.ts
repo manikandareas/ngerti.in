@@ -1,4 +1,5 @@
 // Real Codex child, portable side chat and Bot Assignment through existing E2E account.
+import { fixtureApi } from './project-workspace-fixture-api'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -8,33 +9,7 @@ const root = resolve('.dev/project-workspace-e2e')
 const info = JSON.parse(await readFile(resolve(root, 'live-codex-mac-fixture.json'), 'utf8'))
 const token = (await readFile(resolve(root, 'token'), 'utf8')).trim(),
   teamId = (await readFile(resolve(root, 'team-id'), 'utf8')).trim()
-const api = 'http://127.0.0.1:8342'
-const request = async (
-  path: string,
-  body?: unknown,
-  method = body === undefined ? 'GET' : 'POST',
-) => {
-  const response = await fetch(api + path + (path.includes('?') ? '&' : '?') + 'teamId=' + teamId, {
-    method,
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(300000),
-  })
-
-  return {
-    status: response.status,
-    data: response.headers.get('content-type')?.includes('json')
-      ? await response.json()
-      : await response.text(),
-  }
-}
-const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
-  const x = await request(path, body, method)
-
-  assert.equal(x.status, expected, JSON.stringify(x.data).slice(0, 1500))
-
-  return x.data
-}
+const { request, ok } = fixtureApi(token, teamId, { readText: true, timeoutMs: 300000 })
 const account = await ok('/auth/me'),
   user = account.user ?? account
 

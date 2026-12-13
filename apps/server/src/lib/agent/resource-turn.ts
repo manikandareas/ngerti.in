@@ -18,6 +18,9 @@ export async function executeResourceTurn(data: ResourceTurn) {
       userId: conversation.userId,
       teamId: conversation.teamId!,
       targetSessionId: data.sessionId,
+      ...(data.watchDigest
+        ? { resourceWatch: { resourceId: data.resourceId, digest: data.watchDigest } }
+        : {}),
       messageId: data.messageId,
       locale: conversation.metadata?.locale ?? 'en-US',
     },

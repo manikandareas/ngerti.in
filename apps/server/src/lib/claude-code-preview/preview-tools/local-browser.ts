@@ -15,6 +15,7 @@ import type { FillField, ReadSecret } from './local-browser-fill'
 
 const ACTIONS = [
   'tabs',
+  'click',
   'open',
   'navigate',
   'eval',
@@ -29,6 +30,7 @@ const ACTIONS = [
 type Args = {
   action: (typeof ACTIONS)[number]
   tab?: number
+  point?: { x: number; y: number }
   url?: string
   script?: string
   fields?: FillField[]
@@ -55,6 +57,14 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
     if (!ACTIONS.includes(args.action)) return `action must be one of: ${ACTIONS.join(', ')}.`
     if ((args.action === 'open' || args.action === 'navigate') && !args.url)
       return 'url is required.'
+    if (
+      args.action === 'click' &&
+      (!args.tab ||
+        args.tab < 1_000_000_000 ||
+        !args.point ||
+        ![args.point.x, args.point.y].every((v) => Number.isFinite(v) && v >= 0 && v <= 2560))
+    )
+      return 'A click requires coordinates on a preview the user handed over.'
     if (args.action === 'eval' && !args.script?.trim()) return 'script is required.'
     if (args.action === 'fill' && fillProblem(args.fields)) return fillProblem(args.fields)
     const needsTab = args.action !== 'tabs' && args.action !== 'open'
@@ -76,6 +86,7 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
       action: args.action,
       ...(asked.length === 1 ? { dock: asked[0] } : {}),
       team: ctx.teamId,
+      ...(args.action === 'click' ? { point: { x: args.point!.x, y: args.point!.y } } : {}),
       ...(args.tab !== undefined ? { tab: args.tab } : {}),
       ...(args.url ? { url: args.url } : {}),
       ...(args.script ? { script: args.script } : {}),
@@ -117,11 +128,19 @@ const definition = {
     'A download in a tab is saved to Downloads/Ngertiin on the device with no save dialog, numbered instead of replacing a file there, up to 2 GB; the next tabs or eval result says "Downloaded: <path>" or how it failed. ' +
     "fill enters the user's own details, saved by a secure input card, into a page's inputs: pass `fields`, each with the CSS `selector` of an input and the `path` the card's answer gave for it. The values are read from those files and set on the page without passing through you or this conversation, and the result says only which selectors were filled. It enters them only on a page of the site the card named and refuses any other tab: navigate the tab to that site first. Use it for every such value instead of eval, never read the files, and do not read the filled inputs back from the page. " +
     "record_start captures the tab's network traffic (requests, responses, headers including cookies, bodies) until record_stop, which writes it as a HAR file on the device and returns its path with one line per request; read details from that file on the device. " +
+    'When the user hands over a Code preview, tabs lists it with sharedPreview. Use only screenshot, click with point or same-origin navigate on it. Respect takeover immediately. ' +
     'Use this for the in-app browser; use local_cua for other apps.',
   inputSchema: {
     type: 'object',
     properties: {
       action: { type: 'string', enum: [...ACTIONS] },
+      point: {
+        type: 'object',
+        properties: { x: { type: 'number', minimum: 0 }, y: { type: 'number', minimum: 0 } },
+        required: ['x', 'y'],
+        additionalProperties: false,
+        description: 'Viewport pixel coordinates for click on a sharedPreview only.',
+      },
       tab: {
         type: 'integer',
         description:

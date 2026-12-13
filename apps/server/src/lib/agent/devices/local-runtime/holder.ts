@@ -300,6 +300,7 @@ export async function attachRuntimeTunnel(
                 JSON.stringify(status.capabilities ?? []))
           const desktopsChanged =
             reported.desktopOpen !== status?.desktopOpen ||
+            reported.desktopInputLease !== status?.desktopInputLease ||
             JSON.stringify(reported.desktops ?? []) !== JSON.stringify(status?.desktops ?? [])
 
           status = reported

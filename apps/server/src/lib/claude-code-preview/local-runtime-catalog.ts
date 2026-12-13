@@ -245,6 +245,7 @@ export async function resolveLocalRuntimeEndpoint(
   /** `login` is the control channel for the agent's own sign-in, so signed out is fine. */
   purpose: 'transport' | 'control' | 'login',
   deps: LocalRuntimeCatalogDeps = defaultDeps,
+  providerConnectionId?: string,
 ): Promise<TeamRuntimeEndpoint & { runtimeId: string }> {
   const ref = parseLocalRuntimeId(runtimeId)
 
@@ -285,7 +286,14 @@ export async function resolveLocalRuntimeEndpoint(
       // The placement just authorized: a send to an offline computer queues for it (queueForOfflineComputer).
       { runtimeId, deviceId: ref.deviceId, runtimeLabel: label },
     )
-  if (agent?.cli.loggedIn === false && purpose !== 'login')
+  // A key-bound session has its own credentials. Dispatch still rechecks the
+  // connection grant and the adapter receives only a per-turn proxy token.
+  // Pi's status and cancellation channel must still work after the key is revoked.
+  const needsLogin =
+    purpose !== 'login' &&
+    ref.provider !== 'muse-code' &&
+    !(ref.provider === 'pi' && (purpose === 'control' || providerConnectionId?.trim()))
+  if (agent?.cli.loggedIn === false && needsLogin)
     throw new AppError(
       409,
       'runtime_login_required',

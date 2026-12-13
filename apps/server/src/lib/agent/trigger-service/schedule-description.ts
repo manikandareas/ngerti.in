@@ -31,20 +31,24 @@ function describeCron(expression: string): string {
 }
 
 export function triggerScheduleDescription(trigger: {
+  onceAt?: Date
   triggerType: string
   cronExpression?: string
   timeZone?: string
   heartbeatIntervalSeconds?: number
   loopSchedule?: { intervalSeconds: number; selfPaced?: object }
 }): string {
+  if (trigger.onceAt) return 'Once at ' + trigger.onceAt.toISOString()
   if (trigger.triggerType === 'loop' && trigger.loopSchedule) {
     const { intervalSeconds, selfPaced } = trigger.loopSchedule
+
     return selfPaced
       ? `Self-paced Loop from ${intervalSeconds} seconds`
       : `Loop every ${intervalSeconds} seconds after each check`
   }
   if (trigger.triggerType === 'heartbeat') {
     const seconds = trigger.heartbeatIntervalSeconds ?? 60
+
     return seconds % 60 === 0
       ? `Heartbeat every ${seconds / 60} minutes`
       : `Heartbeat every ${seconds} seconds`

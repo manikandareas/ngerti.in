@@ -9,11 +9,10 @@ import { agentConversations } from '@/lib/agent/db/shared'
 import { parseLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import { getAgentDevice } from '@/lib/agent/devices/store'
 import { getSystemPrompt } from '@/lib/agent/system-prompt'
+import { automaticCodeTitles } from '@/lib/identity/code-preferences'
 import { isUnnamedTask } from '@/lib/agent/title-fallback'
 import { loadInstructionsBlock } from '@/lib/instructions/prompt'
-import {
-  buildTurnRulesMessage,
-} from '@/routes/agent/chat-system-messages'
+import { buildTurnRulesMessage } from '@/routes/agent/chat-system-messages'
 import { MODEL_OUTPUT_BUDGET_TOKENS } from '@/routes/agent/constants'
 import { getAgentCredentialOptions } from '@/routes/agent/credential-options'
 import { renderAgentCredentialPrompt } from '@/routes/agent/credential-prompt'
@@ -85,6 +84,13 @@ const TASK_NAME_NOTE =
 /** The naming note while a task still has its first message for a name. */
 async function taskNameSection(sessionId: string): Promise<string | null> {
   const conversation = await getConversationBySessionId(sessionId)
+
+  if (conversation?.workspace?.projectId) {
+    if (conversation.projectRetitle)
+      return 'The owner requested a new title for this task. Use rename_conversation once with only_if_unnamed set to true. Choose a short descriptive title in the user’s language based on the current work.'
+    if (!isUnnamedTask(conversation) || !(await automaticCodeTitles(conversation.userId)))
+      return null
+  }
 
   // A Task's first turn can run before its record exists: it is named after that first
   // message, so it is unnamed, and its next turn must not see a different prompt (#4087).
@@ -160,11 +166,7 @@ export async function withPageContext(
     currentUrl?: string | null
   },
 ): Promise<string | undefined> {
-  const lead = [
-    turnContext,
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  const lead = [turnContext].filter(Boolean).join('\n\n')
 
   return lead || undefined
 }

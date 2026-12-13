@@ -151,12 +151,45 @@ test('the browser cookie reaches the upstream stream handler on a real upgrade a
         'task-1',
         {
           projectOnly: true,
+          projectRevision: undefined,
+          terminalId: undefined,
+          attach: false,
+          shell: 'sh',
+          after: 0,
           actionId: undefined,
           repository: undefined,
           expectedWorkspace: binding,
         },
       ],
       { cols: '80', rows: '24' },
+    ])
+
+    const terminalId = crypto.randomUUID()
+    const params = new URLSearchParams({
+      expectedWorkspace: JSON.stringify(binding),
+      terminalId,
+      attach: '1',
+      after: '42',
+      actionId: 'do-not-run-again',
+    })
+
+    expect(await roundTrip('project-terminal/task-1?' + params.toString())).toBe('fixture frame')
+    expect(calls.at(-2)).toEqual([
+      'terminal',
+      teamId,
+      ownerId,
+      'task-1',
+      {
+        projectOnly: true,
+        projectRevision: undefined,
+        terminalId,
+        attach: true,
+        shell: 'sh',
+        after: 42,
+        actionId: undefined,
+        repository: undefined,
+        expectedWorkspace: binding,
+      },
     ])
 
     for (const revoke of [
@@ -191,7 +224,7 @@ test('the browser cookie reaches the upstream stream handler on a real upgrade a
         teamActive = true
       }
     }
-    expect(closedStreams).toBe(5)
+    expect(closedStreams).toBe(6)
   } finally {
     // Bun 1.3.10 can leave stop() pending after the close callbacks have run.
     void server.stop(true)

@@ -195,6 +195,17 @@ test('the head of the queue is the oldest transcript message; an app send runs a
   expect(queueHead([{ ...agent('t'), source: 'app', actorUserId: 'teammate' }], OWNER)).toEqual([])
 })
 
+test('separate requests from one Bot keep their own turns and decisions', () => {
+  const first = { ...agent('check labels'), id: 'work-labels' }
+  const next = { ...agent('check colors'), id: 'work-colors' }
+  const other = agent('unrelated')
+  const answer = { ...agent('selected'), id: 'work-answer-first', source: 'agent.resource' }
+
+  expect(queueHead([first, next], OWNER)).toEqual([first])
+  expect(queueHead([other, first], OWNER)).toEqual([other])
+  expect(queueHead([answer, { ...answer, id: 'work-answer-second' }], OWNER)).toEqual([answer])
+})
+
 test('a person who sent first runs first, as their own chat turn', async () => {
   const first = human('send first')
 

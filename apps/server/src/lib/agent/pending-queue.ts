@@ -4,6 +4,8 @@
 import { config } from '@/config'
 import { withRedis } from '@/lib/redis'
 
+import { codeQueue, codeQueueSweep, parkCodeMessages, takeCodeMessages } from './code-queue'
+import { deliveredWorkId } from './work-prompts'
 import { TRANSCRIPT_SOURCES } from './pending-message-types'
 import { localQueues, pendingKey, QUEUED_SESSIONS_KEY, queuedSession } from './pending-messages'
 
@@ -34,6 +36,9 @@ export async function listPendingUserMessages(
   userId: string,
   sessionId: string,
 ): Promise<PendingUserMessage[]> {
+  const storedCode = await codeQueue(userId, sessionId)
+
+  if (storedCode) return storedCode.items
   const key = pendingKey(userId, sessionId)
   const raw = await tryRedis((c) => c.lrange(key, 0, -1))
   const stored = (Array.isArray(raw) ? raw : []).map(parse).filter((m) => m !== null)
@@ -75,7 +80,7 @@ function senderOf(message: PendingUserMessage, ownerUserId: string): string {
 /**
  * The messages the next turn answers: the oldest transcript message, plus the
  * messages right behind it from the same sender. An app send always runs
- * alone, as its sender's own chat turn. A channel message stays where it is,
+ * alone, as does a request with its own work link. A channel message stays where it is,
  * and so does an older client's steering message from a teammate: only that
  * teammate's own turn may answer it.
  */
@@ -91,11 +96,18 @@ export function queueHead(
   const first = waiting[0]
 
   if (!first) return []
-  if (first.chat) return [first]
+  if (first.chat || first.projectOccurrence || deliveredWorkId(first.id, first.source))
+    return [first]
   const head = [first]
 
   for (const next of waiting.slice(1)) {
-    if (next.chat || senderOf(next, ownerUserId) !== senderOf(first, ownerUserId)) break
+    if (
+      next.chat ||
+      deliveredWorkId(next.id, next.source) ||
+      next.projectOccurrence ||
+      senderOf(next, ownerUserId) !== senderOf(first, ownerUserId)
+    )
+      break
     head.push(next)
   }
 
@@ -127,10 +139,14 @@ export async function takePendingUserMessages(
   userId: string,
   sessionId: string,
   messages: readonly PendingUserMessage[],
+  operation: 'take' | 'promote' | 'discard' = 'take',
 ): Promise<PendingUserMessage[]> {
   if (messages.length === 0) return []
   const key = pendingKey(userId, sessionId)
   const ids = new Set(messages.map((message) => message.id))
+  const stored = await takeCodeMessages(userId, sessionId, (item) => ids.has(item.id), operation)
+
+  if (stored) return stored
   const taken = new Set<string>()
   const local = localQueues.get(key) ?? []
   const remaining = local.filter((message) => !ids.has(message.id))
@@ -156,6 +172,7 @@ export async function requeuePendingAtHead(
   sessionId: string,
   messages: readonly PendingUserMessage[],
 ): Promise<void> {
+  if (messages.length && (await parkCodeMessages(userId, sessionId, messages, true))) return
   if (messages.length === 0) return
   const key = pendingKey(userId, sessionId)
 
@@ -256,6 +273,9 @@ export async function scanQueuedSessions(
     // A queue that could not be read is tried; start() reads it again.
     if ((!read && page) || queueHead(queue, userId).length > 0) sessions.push({ userId, sessionId })
   }
+
+  if (cursor === '0' && (shared || !config.redis.enabled))
+    sessions.push(...(await codeQueueSweep()))
 
   // Without the index read, start over: the next tick looks at this process's queues again.
   return { cursor: page ? page[0] : '0', sessions }

@@ -40,6 +40,8 @@ type ConversationTurn = {
   trigger?: ConversationTriggerRun
   /** Optional ProviderConnection ID rechecked before dispatching this turn. */
   providerConnectionId?: string
+  projectOccurrence?: string
+  resourceWatch?: NonNullable<PendingUserMessage['resourceWatch']>
   queueOnly?: boolean
   /** The question this message answers, when it carries a person's answer to one. */
   answers?: NonNullable<PendingUserMessage['answers']>
@@ -84,6 +86,8 @@ export async function startConversationTurn(
   const message = {
     ...buildPendingUserMessage({ renderedText, metadata, source, actorUserId: data.userId }),
     id: data.messageId,
+    ...(data.projectOccurrence ? { projectOccurrence: data.projectOccurrence } : {}),
+    ...(data.resourceWatch ? { resourceWatch: data.resourceWatch } : {}),
     ...(data.answers ? { answers: data.answers } : {}),
     ...(data.briefingAnswer ? { briefingAnswer: data.briefingAnswer } : {}),
   }
@@ -96,6 +100,7 @@ export async function startConversationTurn(
         'Thread message could not be queued.',
       )
     retryQueuedTurn(data.userId, data.targetSessionId)
+
     return queued
   }
   const claim = await turnRunner.claimAgentRunOrEnqueue({
@@ -145,6 +150,48 @@ export async function runTurn(
     // BullMQ can redeliver a stalled job. An answered message must not run twice;
     // one after the last reply was accepted by a refused turn and runs again.
     let unread = pending.filter((message) => !history.answered.has(message.id))
+
+    if (unread.some((row) => row.projectOccurrence)) {
+      const { projectOccurrenceForTurn } = await import('./projects/routines')
+      const index = unread.findIndex((row) => row.projectOccurrence)
+      // A routine has its own provider and usage stamp even when queued alongside other messages.
+      const split = index === 0 ? 1 : index
+
+      if (unread.length > split)
+        await (
+          await import('./pending-queue')
+        ).requeuePendingAtHead(data.userId, data.targetSessionId, unread.slice(split))
+      unread = unread.slice(0, split)
+      taken = unread
+      const occurrence = unread[0]?.projectOccurrence
+
+      if (occurrence) {
+        const authorized = await projectOccurrenceForTurn(occurrence, target)
+
+        if (!authorized) return
+        data = { ...data, ...authorized }
+      }
+    }
+    if (unread.some((row) => row.resourceWatch)) {
+      const { authorizedResourceTurn } = await import('./resource-webhook')
+      const eligible = await Promise.all(
+        unread.map(
+          async (row) =>
+            !row.resourceWatch ||
+            !!(await authorizedResourceTurn({
+              sessionId: data.targetSessionId,
+              resourceId: row.resourceWatch.resourceId,
+              messageId: row.id,
+              watchDigest: row.resourceWatch.digest,
+              summary: '',
+            })),
+        ),
+      )
+
+      unread = unread.filter((_, i) => eligible[i])
+      taken = unread
+      if (!unread.length) return
+    }
 
     if ((target.avatar || target.chiefPrivate) && unread.length > 1) {
       const destination = (message: PendingUserMessage) =>
@@ -226,6 +273,10 @@ export async function runTurn(
         if (!offline && !draining && !isRuntimeRefusal(error)) throw error
         taken = []
         await unmarkRead?.()
+        if (head.projectOccurrence)
+          await (
+            await import('./projects/routines')
+          ).settleProjectOccurrence(head.projectOccurrence, 'queued')
         await requeueTurnQueue(data.userId, data.targetSessionId, rest, {
           ...head,
           // Only an unbroken run of offline tries counts toward the grace.
@@ -240,12 +291,20 @@ export async function runTurn(
     if (outcome.status === 'failed')
       throw new Error('Thread run failed; inspect the target conversation.')
     await recordFiresRan(fresh)
+    if (head.projectOccurrence)
+      await (
+        await import('./projects/routines')
+      ).settleProjectOccurrence(head.projectOccurrence, 'completed')
     // Not awaited: it waits for the computer to come back, which may be never,
     // and this turn's claim must not wait with it.
     if (outcome.finishReason === 'connection-lost') void reportIfRestarted(data, fresh)
 
     return outcome.finishReason
   } catch (error) {
+    if (taken[0]?.projectOccurrence)
+      await (
+        await import('./projects/routines')
+      ).settleProjectOccurrence(taken[0].projectOccurrence, 'failed')
     // Not run, or failed: a later notice shows the same posts again.
     await unmarkRead?.()
     await reportUndelivered(
@@ -285,6 +344,10 @@ export async function reportUndelivered(
 ): Promise<void> {
   await recordFailedFires(error, messages)
   for (const message of messages) {
+    if (message.projectOccurrence)
+      await (
+        await import('./projects/routines')
+      ).settleProjectOccurrence(message.projectOccurrence, 'failed')
     const senderId = message.metadata?.sourceSessionId
 
     await keepUndelivered(data, message, reason, error)

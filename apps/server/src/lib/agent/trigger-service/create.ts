@@ -50,7 +50,11 @@ export async function createTrigger(
   validateCreateTriggerShape(input, ctx)
   const proactive = isProactiveRoutine(input)
   const target = await assertBindableSession(input.targetSessionId, ctx.teamId, ctx.userId)
+
   await requireScopedPeerManagement(ctx, target)
+  const projectBinding = await (
+    await import('../projects/routines')
+  ).bindProjectRoutine(target, input, ctx)
   const heartbeatInterval =
     input.triggerType === 'heartbeat' || input.heartbeatIntervalSeconds !== undefined
       ? validateHeartbeatInterval(input.triggerType, input.heartbeatIntervalSeconds)
@@ -61,6 +65,7 @@ export async function createTrigger(
       : undefined
   const groupRoutine =
     isSessionRoutine(input.triggerType) && target.kind === 'channel' && target.group === true
+
   if (
     (heartbeatInterval || loopSchedule) &&
     ((target.kind === 'channel' && !groupRoutine) || target.archivedAt)
@@ -86,7 +91,7 @@ export async function createTrigger(
 
   let cronExpression: string | undefined
 
-  if (input.triggerType === 'cron') {
+  if (input.triggerType === 'cron' && !input.onceAt) {
     if (typeof input.cronExpression !== 'string' || !isValidCronExpression(input.cronExpression)) {
       throw new AppError(
         400,
@@ -109,7 +114,9 @@ export async function createTrigger(
   if (input.minIntervalSeconds !== undefined)
     validateMinInterval(input.triggerType, input.minIntervalSeconds)
 
-  const { dedupeKey } = input
+  const dedupeKey = projectBinding?.continueAtReset
+    ? 'usage-reset-' + target.sessionId + '-' + String(input.onceAt?.getTime())
+    : input.dedupeKey
 
   // Idempotency: a dedupeKey that already exists returns the existing trigger
   // instead of erroring, so automation retries are no-ops.
@@ -125,8 +132,10 @@ export async function createTrigger(
 
   const webhookSecret = input.triggerType === 'webhook' ? generateWebhookSecret() : undefined
   let credentials = await resolveTriggerCredentialSelection(ctx)
+
   if (ctx.sessionId && ctx.sessionId !== target.sessionId) {
     const targetScope = (await credentialSource(target)).credentialAccess
+
     if (targetScope)
       credentials = {
         credentialMode: 'selected',
@@ -141,6 +150,8 @@ export async function createTrigger(
     // Keep userId for backwards compatibility while making ownership and
     // execution identity explicit for all newly-created rows.
     userId: ctx.userId,
+    ...(input.onceAt ? { onceAt: input.onceAt } : {}),
+    ...(projectBinding ? { projectBinding } : {}),
     ...credentials,
     executionAuthorizationStatus: 'unchecked',
     ...(ctx.teamId ? { teamId: ctx.teamId } : {}),
@@ -194,9 +205,10 @@ export async function createTrigger(
   }
   const triggerId = insertedId.toString()
 
-  if (input.triggerType === 'cron' && cronExpression && doc.enabled) {
+  if (input.triggerType === 'cron' && (cronExpression || input.onceAt) && doc.enabled) {
     try {
-      await scheduleCronTrigger(triggerId, cronExpression, input.timeZone)
+      if (input.onceAt) await (await import('../trigger-scheduler')).scheduleOneTime(doc)
+      else if (cronExpression) await scheduleCronTrigger(triggerId, cronExpression, input.timeZone)
     } catch (err) {
       // Roll back the insert so a scheduler failure doesn't leave an enabled
       // trigger in MongoDB that the cron worker never picks up.
@@ -237,6 +249,19 @@ async function findDedupedTrigger(
 
   if (
     !sameOwner ||
+    existing.userId !== ctx.userId ||
+    (existing.projectBinding &&
+      (existing.name !== input.name.trim().slice(0, 100) ||
+        existing.messageTemplate !== input.messageTemplate.trim() ||
+        existing.cronExpression !== input.cronExpression?.trim() ||
+        existing.onceAt?.getTime() !== input.onceAt?.getTime() ||
+        existing.timeZone !== input.timeZone ||
+        existing.projectBinding.target !==
+          ((input.projectPolicy as { target?: string })?.target ?? 'current') ||
+        !!existing.projectBinding.continueAtReset !==
+          !!(input.projectPolicy as { continueAtReset?: unknown })?.continueAtReset ||
+        existing.projectBinding.resumeAtReset !==
+          ((input.projectPolicy as { resumeAtReset?: boolean })?.resumeAtReset ?? false))) ||
     existing.triggerType !== input.triggerType ||
     existing.targetSessionId !== input.targetSessionId ||
     (existing.groupRoutineExecutor !== undefined &&

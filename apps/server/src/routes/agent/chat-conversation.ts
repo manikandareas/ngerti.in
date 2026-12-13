@@ -17,11 +17,17 @@ export async function resolveChatConversation(
 ) {
   const conversation = body.resume
     ? await resolveReadableConversationForResume(body.id, userId, teamId)
-    : body.workspace?.projectId || body.workspace?.scratch
-      ? await assertConversationSendable(body.id, userId, teamId)
-      : await fallBackBeforeTurn(await assertConversationSendable(body.id, userId, teamId), userId)
+    : await assertConversationSendable(body.id, userId, teamId)
 
   assertNotChannel(conversation)
 
-  return conversation
+  if (
+    body.resume ||
+    body.workspace?.projectId ||
+    body.workspace?.scratch ||
+    conversation?.workspace?.projectId
+  )
+    return conversation
+
+  return fallBackBeforeTurn(conversation, userId)
 }

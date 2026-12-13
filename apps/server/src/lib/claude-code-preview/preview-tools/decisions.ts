@@ -172,30 +172,35 @@ function requestHandler(
 
         await rememberBriefingQuestion(ctx, toolCallId, choices)
       }
-      await addInputRequest(ctx.sessionId, requestOwner(ctx), {
-        id: toolCallId,
-        ...destination,
-        category,
-        question,
-        ...(body ? { body } : {}),
-        ...(choices ? { options: choices } : {}),
-        ...(multiSelect ? { multiSelect } : {}),
-        ...(questions ? { questions } : {}),
-        // From args, as a channel turn's card drops them: the Inbox and a Bot's chat
-        // still draw the secure input or Connect card from the record.
-        ...(category === 'credential' && typeof args.secretName === 'string'
-          ? { secretName: args.secretName }
-          : {}),
-        ...secretFieldsOf(args),
-        ...(category === 'integration' && Array.isArray(args.providers)
-          ? { providers: args.providers.filter(isConnectableProvider) }
-          : {}),
-        ...(category === 'integration' && Array.isArray(args.credentials)
-          ? { credentials: args.credentials as PersonalCredentialRef[] }
-          : {}),
-        ...(about.length ? { about } : {}),
-        askedAt: new Date(),
-      }).catch((err: unknown) => {
+      await addInputRequest(
+        ctx.sessionId,
+        requestOwner(ctx),
+        {
+          id: toolCallId,
+          ...destination,
+          category,
+          question,
+          ...(body ? { body } : {}),
+          ...(choices ? { options: choices } : {}),
+          ...(multiSelect ? { multiSelect } : {}),
+          ...(questions ? { questions } : {}),
+          // From args, as a channel turn's card drops them: the Inbox and a Bot's chat
+          // still draw the secure input or Connect card from the record.
+          ...(category === 'credential' && typeof args.secretName === 'string'
+            ? { secretName: args.secretName }
+            : {}),
+          ...secretFieldsOf(args),
+          ...(category === 'integration' && Array.isArray(args.providers)
+            ? { providers: args.providers.filter(isConnectableProvider) }
+            : {}),
+          ...(category === 'integration' && Array.isArray(args.credentials)
+            ? { credentials: args.credentials as PersonalCredentialRef[] }
+            : {}),
+          ...(about.length ? { about } : {}),
+          askedAt: new Date(),
+        },
+        ctx.streamId,
+      ).catch((err: unknown) => {
         // The card is already in the transcript; only the Inbox misses it.
         logError('agent.pending_decision.persist_failed', err, { session_id: ctx.sessionId })
       })

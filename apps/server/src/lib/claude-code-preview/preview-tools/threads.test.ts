@@ -80,6 +80,7 @@ test.each([false, true])(
       label: 'x',
       threadId: '00000000-0000-4000-8000-000000000000',
       prompt: 'status?',
+      requestId: 'status-1',
     }
 
     update({

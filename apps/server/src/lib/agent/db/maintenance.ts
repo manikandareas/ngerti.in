@@ -26,13 +26,27 @@ export async function updateConversationTitle(
   sessionId: string,
   userId: string,
   title: string,
+  regenerate = false,
 ): Promise<boolean> {
   const next = title.trim()
 
   if (!next) return false
   const result = await agentConversations().updateOne(
-    { sessionId, userId, titleManuallySet: { $ne: true } },
-    { $set: { title: next } },
+    {
+      sessionId,
+      userId,
+      ...(regenerate
+        ? {
+            projectRetitle: true,
+            'workspace.projectId': { $exists: true },
+            archivedAt: { $exists: false },
+          }
+        : { titleManuallySet: { $ne: true }, projectRetitle: { $ne: true } }),
+    },
+    {
+      $set: { title: next, ...(regenerate ? { titleManuallySet: true } : {}) },
+      $unset: { projectRetitle: '' },
+    },
   )
 
   return result.matchedCount > 0
@@ -53,7 +67,7 @@ export async function renameConversation(
   const target = (chat && isBotChat(chat) && chat.agentSessionIds?.[0]) || sessionId
   const result = await agentConversations().updateOne(
     withTeamScope({ sessionId: target, userId }, teamId),
-    { $set: { title: next, titleManuallySet: true } },
+    { $set: { title: next, titleManuallySet: true }, $unset: { projectRetitle: '' } },
   )
 
   if (result.matchedCount && chat?.chiefPrivate) {

@@ -22,6 +22,7 @@ export type ConversationPreviewAttachment = {
   /** Legacy: set by moves before they stopped minting a session id. Only
    *  getConversationPreviewAttachment reads it, and it answers "no session". */
   forceNew?: boolean
+  contextWindow?: { used: number; size: number; at: Date }
   runtimeDefaults?: RuntimeDefaults
   /** Last model settings this session confirmed; they override runtimeDefaults
    *  on the chip and when the session is recreated (see storedPick). */
@@ -52,6 +53,9 @@ export type ConversationPreviewContext = {
   activeTurnInitialStreamId?: string
   activeTurnKind?: 'ordinary' | 'proactive'
   proactiveSourceStreamId?: string
+  activeReviewWakeId?: string
+  /** Incoming work only. This identifier does not authorize a human action. */
+  activeWorkPromptId?: string
   activeTurnMessageId?: string
   activeChannelId?: string
   sharedChannel?: true
@@ -76,6 +80,7 @@ export type AgentConversation = ConversationTaskState & {
   teamId?: string
   linkedResources?: SessionResource[]
   titleManuallySet?: boolean
+  projectRetitle?: boolean
   title: string
   /** Bot avatar picked by the owner or a manager, e.g. `05-rembrandt`. Absent = derived from sessionId. */
   avatar?: string
@@ -141,6 +146,14 @@ export type AgentConversation = ConversationTaskState & {
   providerConnectionId?: string
   /** Runtimes this conversation left, so its files there stay readable after a move. */
   previousRuntimeUrls?: string[]
+  projectHistory?: {
+    operationId: string
+    mode: 'conversation' | 'files' | 'fresh' | 'restart'
+    changedAt: Date
+    turns: number
+  }
+  dismissedResourceKeys?: string[]
+  projectRecoveryId?: string
   runtimeOperation?: { token: string; expiresAt: Date }
   runtimeMigration?: {
     fromRuntimeId?: string
@@ -180,7 +193,11 @@ export type AgentConversation = ConversationTaskState & {
     omittedHistory?: boolean
   }
   projectOrganization?: {
+    pinned?: boolean
+    order?: number
+    revision?: number
     settledAt?: Date | null
+    snoozedAt?: Date | null
     snoozedUntil?: Date | null
     settlementStatus?: 'pending' | 'ready' | 'failed'
   }
@@ -283,6 +300,7 @@ export type AgentMessage = {
   index: number
   role: 'user' | 'assistant'
   parts: unknown[]
+  excludedFromContext?: boolean
   /** Runtime-originated assistant turn with no synthetic user message. */
   turnOrigin?: 'autonomous'
   /** A user turn a surface generated for a plan approval, not typed text. */

@@ -15,7 +15,7 @@ export type RuntimeJobRequest = {
 export abstract class OpenAbAcpLifecycle {
   onTerminalFrame?: (frame: unknown) => void
   terminalRequest(
-    operation: 'start' | 'input' | 'resize' | 'close' | 'ack',
+    operation: 'start' | 'attach' | 'detach' | 'input' | 'resize' | 'close' | 'ack',
     params: Record<string, unknown>,
   ) {
     return this.call(`_openab/runtime/terminal/${operation}`, params)

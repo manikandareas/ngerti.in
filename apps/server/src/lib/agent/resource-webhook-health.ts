@@ -92,10 +92,15 @@ async function refreshPullHealth(target: HealthTarget) {
   const number = Number(target.key.split('/').pop())
   const health = await fetchPullHealth(target.installationId, target.repository, number)
 
+  // A watch may have been enabled or access revoked during the provider read.
+  const allowed = new Set((await allowedResourceRecipients(target.key)).map((id) => id.toString()))
+  const current = recipients.filter((id) => allowed.has(id.toString()))
+
+  if (!current.length) return
   await agentConversations().updateMany(
-    { _id: { $in: recipients } },
+    { _id: { $in: current } },
     { $set: { 'linkedResources.$[resource].health': health } },
-    { arrayFilters: [{ 'resource.key': target.key }] },
+    { arrayFilters: [{ 'resource.key': target.key, 'resource.watch': { $exists: false } }] },
   )
 }
 

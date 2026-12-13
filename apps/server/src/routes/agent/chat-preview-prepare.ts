@@ -2,6 +2,9 @@
 // composed system prompt, the history preamble for a fresh inner session, and
 // any messages queued while no turn was running (they ride the first prompt).
 
+import { deliveredWorkId } from '@/lib/agent/work-prompts'
+import { agentMessages } from '@/lib/agent/db/shared'
+import { portableForkMessages } from '@/lib/agent/projects/forks'
 import { wakeAfterTurn } from '@/lib/agent/channel-chat'
 import {
   clearConversationPreviewLocalTools,
@@ -148,6 +151,19 @@ export async function persistPreviewTurnContext(
 ): Promise<void> {
   if (args.humanTurn) await answerHumanTurn(args)
   const lastUser = args.messages.findLast((message) => message.role === 'user')
+  const workPrompt =
+    !args.resume &&
+    lastUser &&
+    deliveredWorkId(lastUser.id, parseMessageMetadata(lastUser.metadata)?.source)
+  // A review wake has its own binding. It never acts as a human request or
+  // grants authority to change goals, credentials or other Bot settings.
+  const review =
+    !args.resume &&
+    args.origin === 'trigger' &&
+    lastUser?.id.startsWith('work-review-') &&
+    parseMessageMetadata(lastUser.metadata)?.sender.id === 'ngertiin:work-review'
+      ? lastUser.id
+      : undefined
   const onboarding =
     args.origin === 'trigger' && lastUser?.id === 'bot-onboarding:' + args.sessionId
   const source =
@@ -161,6 +177,7 @@ export async function persistPreviewTurnContext(
         ? (args.run.proactiveSourceStreamId ?? args.run.streamId)
         : lastUser?.id
       : undefined
+
   try {
     await setConversationPreviewContext(args.sessionId, args.teamId, {
       ...audience,
@@ -170,6 +187,8 @@ export async function persistPreviewTurnContext(
       ...(args.run.proactive
         ? { proactiveSourceStreamId: args.run.proactiveSourceStreamId ?? args.run.streamId }
         : {}),
+      ...(workPrompt ? { activeWorkPromptId: workPrompt } : {}),
+      ...(review ? { activeReviewWakeId: review } : {}),
       ...(source ? { activeTurnMessageId: source } : {}),
       activeTurnOrigin: args.origin,
       ...(args.groupRoutineChannelId ? { groupRoutineChannelId: args.groupRoutineChannelId } : {}),
@@ -288,6 +307,22 @@ export async function preparePreviewTurn(
       ? []
       : messages.slice(-(args.channelInput?.count ?? 1))
     : turnInputMessages(messages)
+  // A rewind retains the old transcript for people. Rebuild the model's
+  // portable context from the authoritative active rows, even on a stale client.
+  const activeHistory = conversation?.projectHistory
+    ? await portableForkMessages(
+        agentMessages()
+          .find({
+            sessionId,
+            userId,
+            excludedFromContext: { $ne: true },
+            messageId: { $nin: inputs.map((message) => message.id) },
+          })
+          .sort({ index: -1 })
+          .limit(501)
+          .batchSize(10),
+      )
+    : undefined
   const attachments = args.resume
     ? []
     : await runtimeAttachments(
@@ -323,8 +358,8 @@ export async function preparePreviewTurn(
     freshSessionMessage: (uncertain?: boolean) =>
       lead(
         previewHistoryPreamble(
-          messages,
-          compactionSummary,
+          activeHistory ? [...activeHistory.messages, ...(args.resume ? [] : inputs)] : messages,
+          activeHistory ? null : compactionSummary,
           uncertain,
           args.resume ? 0 : inputs.length,
         ),

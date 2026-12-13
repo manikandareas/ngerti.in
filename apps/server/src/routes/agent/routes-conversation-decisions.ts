@@ -23,6 +23,14 @@ const answerBody = z
       .array(z.object({ choices: choices.optional(), text: text.optional() }).strict())
       .max(4)
       .optional(),
+    expected: z
+      .object({
+        category: z.string().min(1).max(80),
+        version: z.string().datetime(),
+        originId: z.string().max(200).optional(),
+      })
+      .strict()
+      .optional(),
     answeredIn: z.literal('inbox').optional(),
   })
   .strict()
@@ -128,12 +136,47 @@ agent.post('/conversations/:sessionId/decisions/:requestId/answer', async (c) =>
 
   if (!answer.success || requestId.length > 200)
     throw new AppError(400, 'invalid_request', 'An answer needs choices, text or questions')
+  const current = conversation.inputRequests?.find((item) => item.id === requestId)
+  const { expected, ...value } = answer.data
+
+  if (!current || current.status !== 'open')
+    throw new AppError(409, 'decision_already_answered', 'This question is no longer open.')
+  if (
+    (!expected && current.updatedAt) ||
+    (expected &&
+      (current.category !== expected.category ||
+        (current.updatedAt ?? current.askedAt).toISOString() !== expected.version))
+  )
+    throw new AppError(
+      409,
+      'decision_changed',
+      'This question changed. Refresh it before answering.',
+    )
+  if (expected?.originId) {
+    const origin = await getReadableConversation(expected.originId, userId, teamId)
+    const { canAnswerLinkedQuestion } = await import('@/lib/agent/work-feed')
+
+    if (!origin || !(await canAnswerLinkedQuestion(origin, userId, sessionId, requestId)))
+      throw new AppError(403, 'decision_access_changed', 'Open this question in your Inbox.')
+  }
+  if (conversation.archivedAt || conversation.memberArchivedAt?.[userId])
+    throw new AppError(409, 'task_archived', 'Restore this task first.')
+  if (conversation.workspace?.projectId) {
+    const { requireProject } = await import('@/lib/agent/projects/store')
+    const { resolveProjectComputer } = await import('@/lib/agent/projects/host')
+    const scope = { ownerId: conversation.userId, teamId: conversation.teamId }
+    const project = await requireProject(scope, conversation.workspace.projectId)
+
+    if (project.archivedAt || project.unregisteredAt)
+      throw new AppError(403, 'project_unavailable', 'Restore access to this Project first.')
+    await resolveProjectComputer(scope, project.computer.deviceId, project.computer.ownerId)
+  }
   const { sender } = await createMessageMetadata(userId, 'ngertiin')
 
   await answerDecision({
     conversation,
     requestId,
-    answer: answer.data,
+    answer: value,
     actor: { id: userId, displayName: sender.displayName, avatarURL: sender.avatarURL },
     teamId: conversation.teamId,
   })

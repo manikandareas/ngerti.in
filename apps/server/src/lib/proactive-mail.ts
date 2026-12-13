@@ -14,7 +14,7 @@ import { composioEnabled, composioIdentity, connections } from '@/lib/composio-c
 import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
-import { personalCredentials } from '@/models'
+import { personalCredentials } from '@/models/personal-credentials'
 
 import type { AgentConversation } from '@/lib/agent/db'
 import type { AgentTrigger } from '@/lib/agent/trigger-db'

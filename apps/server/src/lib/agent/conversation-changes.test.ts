@@ -99,6 +99,21 @@ describe('conversation changes, as one member hears them', () => {
     await stream.close()
   })
 
+  test('activity only refreshes listed chats and never exposes private chief activity', async () => {
+    const stream = open()
+    stream.change({ sessionId: 'mine', userId: VIEWER, listingChanged: true })
+    stream.change({ sessionId: 'joined', participantIds: [VIEWER], listingChanged: true })
+    stream.change({ sessionId: 'unlisted', generalAccess: 'view', listingChanged: true })
+    stream.change({ sessionId: 'private', chiefPrivate: true, listingChanged: true })
+    await stream.settle()
+    expect(stream.frames()).toEqual([
+      { sessionId: 'mine', revision: '', listingChanged: true },
+      { sessionId: 'joined', revision: '', listingChanged: true },
+      { sessionId: 'unlisted', revision: '' },
+    ])
+    await stream.close()
+  })
+
   test("another member's private Task is never heard of", async () => {
     const stream = open()
 

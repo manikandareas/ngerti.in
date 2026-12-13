@@ -31,7 +31,7 @@ export type ProxyProviderKind = (typeof PROXY_SUPPORTED_PROVIDERS)[number]
 const UPSTREAM_BASE: Record<Exclude<ProxyProviderKind, 'custom-openai'>, string> = {
   'openai-api': 'https://api.openai.com',
   'anthropic-api': 'https://api.anthropic.com',
-  'muse-code': 'https://api.musecode.ai',
+  'muse-code': 'https://api.meta.ai',
 }
 
 const FIXED_UPSTREAMS = new Set(Object.values(UPSTREAM_BASE))
@@ -190,6 +190,18 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
   const bodyText = method === 'GET' || method === 'HEAD' ? undefined : await c.req.text()
   const requestedModel = extractRequestedModel(bodyText, contentType)
 
+  const reqUrl = new URL(c.req.url)
+  const prefixMatch = new RegExp(`/${providerParam}/(.*)$`, 'u').exec(reqUrl.pathname)
+  const suffix = prefixMatch?.[1] ?? ''
+  const museModels =
+    providerParam === 'muse-code' && method === 'GET' && suffix === 'muse-code/models'
+  if (providerParam === 'muse-code' && !museModels) {
+    if (method !== 'POST' || suffix !== 'v1/responses')
+      throw new AppError(403, 'provider_path_unsupported', 'Unsupported Muse Code request')
+    if (!requestedModel)
+      throw new AppError(400, 'provider_model_required', 'Choose a model for this Muse Code turn')
+  }
+
   await enforceProviderProxyLimits({
     connection,
     tokenAllowedModels: claims.allowedModels,
@@ -197,9 +209,6 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
     store: deps.usage,
   })
 
-  const reqUrl = new URL(c.req.url)
-  const prefixMatch = new RegExp(`/${providerParam}/(.*)$`, 'u').exec(reqUrl.pathname)
-  const suffix = prefixMatch?.[1] ?? ''
   const upstreamUrl = resolveUpstreamUrl(providerParam, connection.baseUrl, suffix, reqUrl.search)
 
   // Decrypt in memory only; never persist to disk or return in logs/headers.
@@ -210,6 +219,11 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
     const val = c.req.header(name)
 
     if (val) upstreamHeaders.set(name, val)
+  }
+  if (providerParam === 'muse-code') {
+    const clientId = c.req.header('x-client-id')
+
+    if (clientId) upstreamHeaders.set('x-client-id', clientId)
   }
   if (providerParam === 'anthropic-api') {
     upstreamHeaders.set('x-api-key', apiKey)
@@ -224,6 +238,7 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
     .fetchUpstream(upstreamUrl, {
       method,
       headers: upstreamHeaders,
+      redirect: 'error',
       ...(bodyText !== undefined ? { body: bodyText } : {}),
     })
     .catch((error: unknown) => {
@@ -242,6 +257,11 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
 
     if (val) responseHeaders.set(headerName, val)
   }
+
+  // The offline model picker never needs a key. MSP also reads its live catalog on
+  // startup. That lookup is scoped to the turn, but must not consume a second run.
+  if (museModels)
+    return new Response(upstream.body, { status: upstream.status, headers: responseHeaders })
 
   const record = (usage: ReturnType<typeof extractUpstreamTokenUsage>) =>
     void deps.usage

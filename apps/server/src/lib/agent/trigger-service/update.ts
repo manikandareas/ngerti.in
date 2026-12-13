@@ -75,8 +75,16 @@ export async function updateTrigger(
     typeof patch.messageTemplate === 'string' && patch.messageTemplate.trim()
       ? patch.messageTemplate.trim()
       : trigger.messageTemplate
+
+  if (trigger.projectBinding?.continueAtReset && patch.enabled === true && !trigger.enabled)
+    throw new AppError(
+      409,
+      'usage_reset_cancelled',
+      'Review the current usage limit before scheduling another continuation.',
+    )
   const nextEnabled = typeof patch.enabled === 'boolean' ? patch.enabled : trigger.enabled
   let groupRoutineExecutor = trigger.groupRoutineExecutor
+
   if (
     patch.groupRoutineExecutor !== undefined ||
     (groupRoutineExecutor && patch.enabled === true && !trigger.enabled)
@@ -88,6 +96,7 @@ export async function updateTrigger(
         'Only a Group Chat Routine can choose its Bot',
       )
     const group = await getConversationBySessionId(trigger.targetSessionId)
+
     if (!group || group.userId !== trigger.userId || group.teamId !== trigger.teamId)
       throw new AppError(
         409,
@@ -102,6 +111,7 @@ export async function updateTrigger(
   const executorChanged = groupRoutineExecutor !== trigger.groupRoutineExecutor
   const loop = trigger.triggerType === 'loop'
   const loopProgress = trigger.loopProgress
+
   if (
     loop &&
     nextEnabled &&
@@ -129,6 +139,17 @@ export async function updateTrigger(
   if (patch.minIntervalSeconds !== undefined) {
     validateMinInterval(trigger.triggerType, patch.minIntervalSeconds)
   }
+  if (
+    trigger.onceAt &&
+    (patch.cronExpression !== undefined ||
+      patch.timeZone !== undefined ||
+      (nextEnabled && !trigger.enabled && trigger.onceAt.getTime() <= Date.now()))
+  )
+    throw new AppError(
+      409,
+      'project_schedule_elapsed',
+      'Create a new one-time schedule for a future date.',
+    )
   let nextCronExpression = trigger.cronExpression
 
   if (trigger.triggerType === 'cron' && typeof patch.cronExpression === 'string') {
@@ -195,6 +216,7 @@ export async function updateTrigger(
   if (mailChanged) ($set as Record<string, unknown>)['proactive.mail'] = mail
   if (loop && loopSchedule) {
     const now = $set.updatedAt
+
     if (loopChanged) $set.loopSchedule = loopSchedule
     if (trigger.heartbeatRun) {
       $set.heartbeatNextAt = new Date(
@@ -220,12 +242,28 @@ export async function updateTrigger(
       $set.loopProgress = { ...loopProgress, reason: 'run_limit' }
     }
   }
+  // Any edit invalidates a pending occurrence. A turn that already started
+  // can still report its result, even when its schedule has since been paused.
+  if (
+    trigger.projectBinding &&
+    trigger.projectDelivery &&
+    ['waiting', 'preparing', 'queued'].includes(trigger.projectDelivery.state)
+  ) {
+    $set.projectDelivery = {
+      state: 'blocked',
+      at: $set.updatedAt,
+      reason: nextEnabled
+        ? 'Schedule changed before delivery.'
+        : 'The scheduled delivery was cancelled.',
+    }
+  }
   const currentConfigRevision = trigger.configRevision ?? 0
   const updated: AgentTrigger = {
     ...trigger,
     ...$set,
     configRevision: currentConfigRevision + 1,
   }
+
   if (loopChanged) delete updated.loopPacing
   if (mailChanged && trigger.proactive) {
     delete (updated as Record<string, unknown>)['proactive.mail']
@@ -266,6 +304,9 @@ export async function updateTrigger(
           {
             _id,
             ...triggerConfigRevisionFilter(currentConfigRevision),
+            ...(trigger.projectBinding
+              ? { 'projectDelivery.at': trigger.projectDelivery?.at ?? { $exists: false } }
+              : {}),
             ...(loop || groupRoutineExecutor
               ? {
                   heartbeatNextAt: trigger.heartbeatNextAt ?? { $exists: false },
@@ -297,13 +338,16 @@ export async function updateTrigger(
   }
 
   const reconcileCron =
-    trigger.triggerType === 'cron' && (cronChanged || timeZoneChanged || enabledChanged)
+    trigger.triggerType === 'cron' &&
+    (cronChanged || timeZoneChanged || enabledChanged || Boolean(trigger.onceAt))
 
   try {
     if (reconcileCron) {
       const expression = updated.cronExpression
 
-      if (updated.enabled && expression)
+      if (updated.enabled && updated.onceAt)
+        await (await import('../trigger-scheduler')).scheduleOneTime(updated)
+      else if (updated.enabled && expression)
         await scheduleCronTrigger(triggerId, expression, updated.timeZone)
       else await unscheduleCronTrigger(triggerId)
 

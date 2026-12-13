@@ -1,3 +1,4 @@
+import { automaticCodeTitles } from '@/lib/identity/code-preferences'
 import { tool } from 'ai'
 import { z } from 'zod'
 
@@ -40,8 +41,10 @@ export function renameConversationTool(userId: string, conversationId: string, t
           const current = await getConversationBySessionId(conversationId)
 
           return current &&
-            isUnnamedTask(current) &&
-            (await updateConversationTitle(conversationId, userId, title))
+            ((current.projectRetitle && current.workspace?.projectId) ||
+              (isUnnamedTask(current) &&
+                (!current.workspace?.projectId || (await automaticCodeTitles(current.userId))))) &&
+            (await updateConversationTitle(conversationId, userId, title, !!current.projectRetitle))
             ? { session_id: conversationId, title }
             : { session_id: conversationId, kept: 'It already has a name someone chose.' }
         }
@@ -52,6 +55,7 @@ export function renameConversationTool(userId: string, conversationId: string, t
             getConversationBySessionId(conversationId),
             getConversationBySessionId(sessionId),
           ])
+
           if (
             source?.userId !== userId ||
             source.teamId !== teamId ||
@@ -62,6 +66,7 @@ export function renameConversationTool(userId: string, conversationId: string, t
           const target = isBotChat(requested)
             ? await getConversationBySessionId(requested.agentSessionIds?.[0] ?? '')
             : requested
+
           if (target)
             await requirePeerManagement(
               { userId, teamId, sessionId: conversationId, locale: 'en' },

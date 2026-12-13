@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 
+import { AppError } from '@/lib/errors'
 import { withRedisLogContext } from '@/lib/redis-op-log'
 
 import { postChannelMessage } from './channel-chat'
@@ -26,6 +27,7 @@ type TriggerFireOptions = {
    * mislabel runs silently.
    */
   runKind: ConversationTriggerRunKind
+  retryId?: string
   deliveryId?: string
   /** Stable per fire (the BullMQ job id), so a redelivered fire is not delivered twice. */
   fireId?: string
@@ -58,6 +60,15 @@ export async function fireTrigger(
   }
   const triggerId = trigger._id.toHexString()
   const { target } = await resolveExecutionAuthorization(trigger)
+
+  if (target.workspace?.projectId && !trigger.projectBinding) {
+    const { pauseTrigger } = await import('./trigger-executor-authorization')
+    const reason =
+      'This Task now uses a Project. Choose a checkout and connection in a new Routine.'
+
+    await pauseTrigger(trigger, reason, new Date())
+    throw new AppError(409, 'routine_binding_changed', reason)
+  }
   const reportedStatus = readReportedStatus(webhookPayload)
   const context = templateContext(trigger, triggerId, webhookPayload, options, reportedStatus)
   // The same stamp a new conversation is filed under. A bound session is not
@@ -65,9 +76,25 @@ export async function fireTrigger(
   const runStamp = buildTriggerRunStamp({
     triggerId,
     runKind: options.runKind,
-    ...(options.fireId ? { fireId: options.fireId } : {}),
+    ...(options.fireId || trigger.projectBinding ? { fireId: options.fireId ?? randomUUID() } : {}),
   })
 
+  if (trigger.projectBinding) {
+    const { deliverProjectRoutine } = await import('./projects/routines')
+
+    return deliverProjectRoutine(
+      trigger,
+      runStamp,
+      (destination, projectOccurrence) =>
+        deliverToTargetSession(
+          trigger,
+          destination,
+          resolveMessageTemplate(trigger.messageTemplate, context),
+          { fireId: runStamp.fireId, trigger: runStamp, projectOccurrence },
+        ),
+      options.retryId,
+    )
+  }
   // Unbound Triggers never get here: authorization pauses them.
   const { run } = await deliverToTargetSession(
     trigger,
@@ -98,7 +125,7 @@ async function deliverToTargetSession(
   trigger: AgentTrigger,
   target: AgentConversation,
   text: string,
-  delivery: { fireId?: string; trigger: ConversationTriggerRun },
+  delivery: { fireId?: string; trigger: ConversationTriggerRun; projectOccurrence?: string },
 ): Promise<{ run: Promise<unknown> }> {
   const triggerId = trigger._id!.toHexString()
   const { sessionId } = target
@@ -126,6 +153,7 @@ async function deliverToTargetSession(
         messageId,
         locale: target.metadata?.locale ?? 'en-US',
         trigger: delivery.trigger,
+        projectOccurrence: delivery.projectOccurrence,
       },
       target,
       text,

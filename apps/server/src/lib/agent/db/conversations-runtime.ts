@@ -30,6 +30,7 @@ export async function clearConversationPreviewTurn(
     {
       $unset: {
         'claudeCodePreviewContext.activeTurnKey': '',
+        'claudeCodePreviewContext.activeWorkPromptId': '',
         'claudeCodePreviewContext.activeTurnOrigin': '',
         'claudeCodePreviewContext.activeTurnStreamId': '',
         'claudeCodePreviewContext.activeTurnInitialStreamId': '',

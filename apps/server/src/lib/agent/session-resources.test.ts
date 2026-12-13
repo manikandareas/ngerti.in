@@ -136,9 +136,9 @@ test('participants cannot enable autonomous wakeups', async () => {
 })
 test('worker rechecks unlink, membership, selection and disconnected integrations', async () => {
   expect(await authorizedResourceTurn(delivery)).not.toBeNull()
-  // An archived conversation still wakes; its turn restores it.
+  // An archived Task is never resumed by a resource event.
   conversation.archivedAt = new Date()
-  expect(await authorizedResourceTurn(delivery)).not.toBeNull()
+  expect(await authorizedResourceTurn(delivery)).toBeNull()
   delete conversation.archivedAt
   conversation.linkedResources = []
   expect(await authorizedResourceTurn(delivery)).toBeNull()
@@ -163,6 +163,12 @@ test('unlink only updates the authorized conversation', async () => {
   await unlinkSessionResource(actor, resource.id)
   expect(updates).toEqual([
     [{ sessionId: 'session', teamId }, { $pull: { linkedResources: { id: resource.id } } }],
+    // Resources related to the unlinked one lose that relationship.
+    [
+      { sessionId: 'session', teamId },
+      { $unset: { 'linkedResources.$[child].relatedTo': '' } },
+      { arrayFilters: [{ 'child.relatedTo': resource.id }] },
+    ],
   ])
 })
 test('input rejects arbitrary URLs and repository path traversal', () => {
@@ -255,6 +261,7 @@ test('linking an already linked resource refreshes it in place', async () => {
           'linkedResources.$.url': 'https://github.com/org/repo/pull/56',
           'linkedResources.$.health': 'checks_failed',
           'linkedResources.$.draft': false,
+          'linkedResources.$.headCommit': 'a'.repeat(40),
         },
       },
     ],

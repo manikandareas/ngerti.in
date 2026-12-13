@@ -4,6 +4,7 @@ import { getConversationBySessionId } from './db'
 import { addConversationParticipants } from './db/participants'
 import { getAgentDevice } from './devices/store'
 import { agentMessages } from './db/shared'
+import { resolveWorkReferences } from './work-references'
 import { noteMentions, resolveMentions } from './mentions'
 import { assertSingleNewUserMessage } from './message-input'
 import { restoreAppMessageMetadata, parseMessageMetadata } from './message-metadata'
@@ -57,7 +58,9 @@ export async function createMessageMetadata(
       id: userId,
       displayName,
       // Discord and Lark threads can be read by people outside the team.
-      ...(user?.email && (source === 'ngertiin' || source === 'slack') ? { email: user.email } : {}),
+      ...(user?.email && (source === 'ngertiin' || source === 'slack')
+        ? { email: user.email }
+        : {}),
       ...(trustedAvatarURL(user?.avatarURL)
         ? { avatarURL: trustedAvatarURL(user?.avatarURL) }
         : {}),
@@ -113,15 +116,17 @@ async function attachMentions(
   actorId: string,
 ) {
   const claimed = (message.metadata as { mentions?: unknown } | undefined)?.mentions
-  const [mentions, conversation] = await Promise.all([
+  const text = message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')
+  const [mentions, conversation, references] = await Promise.all([
     resolveMentions(teamId, claimed, actorId),
     getConversationBySessionId(sessionId),
+    resolveWorkReferences(teamId, actorId, text),
   ])
 
+  if (references.length) fresh.references = references
   if (mentions.length > 0) fresh.mentions = mentions
   // A brand-new conversation has no one else in it to tell yet.
   if (conversation?.teamId !== teamId) return
-  const text = message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')
 
   void noteMentions({ ...conversation, teamId }, { id: message.id, text, metadata: fresh }).catch(
     (error: unknown) => {

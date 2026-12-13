@@ -15,6 +15,7 @@ const selectionFields = {
   baseRemote: remoteName,
   installationId: z.number().int().positive(),
 }
+
 export const pullSelectionInput = z.object(selectionFields).strict()
 export const pullExpected = z
   .object({
@@ -81,13 +82,20 @@ const headers = (token: string) => ({
   'X-GitHub-Api-Version': '2022-11-28',
   'Content-Type': 'application/json',
 })
-async function request(token: string, path: string, init: RequestInit = {}) {
+
+export async function projectGithubRequest(token: string, path: string, init: RequestInit = {}) {
   return githubFetch(GITHUB_API + path, { ...init, headers: headers(token), redirect: 'error' })
 }
-async function json<T>(token: string, path: string, schema: z.ZodType<T>, allow404 = false) {
+export async function projectGithubJson<T>(
+  token: string,
+  path: string,
+  schema: z.ZodType<T>,
+  allow404 = false,
+) {
   let response: Response
+
   try {
-    response = await request(token, path)
+    response = await projectGithubRequest(token, path)
   } catch {
     throw new AppError(409, 'project_github_unavailable', 'GitHub could not be reached.')
   }
@@ -112,6 +120,7 @@ const repositoryInfo = identity.extend({
 })
 const branchInfo = z.object({ name: pullBranch, commit: z.object({ sha: gitCommit }) })
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
 export async function resolvePullTarget(local: PullCheckout, input: PullSelection, token: string) {
   if (!local.head || !local.commit)
     throw new AppError(
@@ -121,16 +130,18 @@ export async function resolvePullTarget(local: PullCheckout, input: PullSelectio
     )
   const headName = local.remotes.find((row) => row.name === input.headRemote)?.push
   const baseName = local.remotes.find((row) => row.name === input.baseRemote)?.fetch
+
   if (!headName || !baseName)
     throw new AppError(
       409,
       'project_pr_remote_required',
       'Choose an unambiguous GitHub push remote and base remote from this checkout.',
     )
-  const head = await json(token, `/repos/${headName}`, repositoryInfo)
+  const head = await projectGithubJson(token, `/repos/${headName}`, repositoryInfo)
   const base = sameName(headName, baseName)
     ? head
-    : await json(token, `/repos/${baseName}`, repositoryInfo)
+    : await projectGithubJson(token, `/repos/${baseName}`, repositoryInfo)
+
   if (!head || !base || !sameName(head.full_name, headName) || !sameName(base.full_name, baseName))
     throw new AppError(
       409,
@@ -152,6 +163,7 @@ export async function resolvePullTarget(local: PullCheckout, input: PullSelectio
     baseRepositoryId: base.id,
   }
   const remoteBranch = await readBranch(token, target.headRepository, target.head)
+
   return {
     target,
     defaultBranch: base.default_branch,
@@ -162,14 +174,16 @@ export async function resolvePullTarget(local: PullCheckout, input: PullSelectio
   }
 }
 export async function readBranch(token: string, repository: string, branch: string) {
-  const result = await json(
+  const result = await projectGithubJson(
     token,
     `/repos/${repository}/branches/${encodeURIComponent(branch)}`,
     branchInfo,
     true,
   )
+
   if (result && result.name !== branch)
     throw new AppError(409, 'project_pr_remote_changed', 'The remote branch changed.')
+
   return result
 }
 export function assertExpectedTarget(actual: PullTarget, expected: PullTarget) {
@@ -187,17 +201,19 @@ export function assertExpectedTarget(actual: PullTarget, expected: PullTarget) {
       'The checkout or remote changed. Refresh the pull request details.',
     )
 }
-const pullSchema = z.object({
+export const pullSchema = z.object({
   number: z.number().int().positive(),
   title: z.string(),
   state: z.enum(['open', 'closed']),
   draft: z.boolean().optional(),
+  updated_at: z.string().optional(),
+  body: z.string().nullable().optional(),
   created_at: z.string(),
   merged_at: z.string().nullable().optional(),
   merged: z.boolean().optional(),
   mergeable_state: z.string().nullable().optional(),
   head: z.object({ ref: pullBranch, sha: gitCommit, repo: identity.nullable() }),
-  base: z.object({ ref: pullBranch, repo: identity }),
+  base: z.object({ ref: pullBranch, repo: identity, sha: gitCommit.optional() }),
 })
 export type GithubPull = z.infer<typeof pullSchema>
 export const isMerged = (pull: GithubPull) => Boolean(pull.merged || pull.merged_at)
@@ -229,6 +245,7 @@ export async function readPulls(
 ) {
   const pulls: GithubPull[] = []
   let truncated = false
+
   for (let page = 1; page <= 5; page++) {
     const query = new URLSearchParams({
       head: `${target.headRepository.split('/')[0]}:${target.head}`,
@@ -239,16 +256,18 @@ export async function readPulls(
       page: String(page),
       ...(base ? { base } : {}),
     })
-    const batch = await json(
+    const batch = await projectGithubJson(
       token,
       `/repos/${target.baseRepository}/pulls?${query}`,
       z.array(pullSchema),
     )
+
     if (!batch) break
     pulls.push(...batch.filter((pull) => pullMatches(pull, target, base)))
     if (batch.length < 100) break
     truncated = page === 5
   }
+
   return { pulls, truncated }
 }
 export async function readExactPull(
@@ -257,13 +276,19 @@ export async function readExactPull(
   number: number,
   base?: string,
 ) {
-  const pull = await json(token, `/repos/${target.baseRepository}/pulls/${number}`, pullSchema)
+  const pull = await projectGithubJson(
+    token,
+    `/repos/${target.baseRepository}/pulls/${number}`,
+    pullSchema,
+  )
+
   if (!pull || !pullMatches(pull, target, base))
     throw new AppError(
       409,
       'project_pr_target_changed',
       'This pull request does not belong to the selected repository and branch.',
     )
+
   return pull
 }
 /** One explicit provider write. The caller persists the dispatch claim first. */
@@ -273,7 +298,7 @@ export async function submitPull(
   input: Pick<PullCreate, 'base' | 'title' | 'body' | 'draft'>,
 ) {
   const cross = target.headRepositoryId !== target.baseRepositoryId
-  const response = await request(token, `/repos/${target.baseRepository}/pulls`, {
+  const response = await projectGithubRequest(token, `/repos/${target.baseRepository}/pulls`, {
     method: 'POST',
     body: JSON.stringify({
       title: input.title,
@@ -286,56 +311,94 @@ export async function submitPull(
       draft: input.draft,
     }),
   })
+
   if (response.status !== 201) return { status: response.status, pull: null }
   const pull = pullSchema.parse(await response.json())
+
   if (!pullMatches(pull, target, input.base))
     throw new Error('Provider returned an unexpected pull request')
+
   return { status: 201, pull }
 }
 
 // CI/review status is observational, not a merge eligibility claim. Missing or
 // truncated provider responses are labelled rather than interpreted as passing.
-async function optionalJson<T>(token: string, path: string, schema: z.ZodType<T>) {
+export async function optionalJson<T>(token: string, path: string, schema: z.ZodType<T>) {
   try {
-    return await json(token, path, schema)
+    return await projectGithubJson(token, path, schema)
   } catch {
     return null
   }
 }
 const checkSchema = z.object({
   total_count: z.number().int().nonnegative(),
-  check_runs: z.array(z.object({ status: z.string(), conclusion: z.string().nullable() })),
+  check_runs: z.array(
+    z.object({
+      id: z.number().int().positive().safe().optional(),
+      name: z.string().optional(),
+      status: z.string(),
+      conclusion: z.string().nullable(),
+      output: z.object({ title: z.string().nullish(), summary: z.string().nullish() }).nullish(),
+    }),
+  ),
 })
-const statusSchema = z.object({ state: z.string(), total_count: z.number().int().nonnegative() })
+const statusSchema = z.object({
+  state: z.string(),
+  total_count: z.number().int().nonnegative(),
+  statuses: z
+    .array(
+      z.object({
+        id: z.number().int().positive().safe(),
+        context: z.string(),
+        description: z.string().nullish(),
+        state: z.string(),
+      }),
+    )
+    .optional(),
+})
 const reviewSchema = z.array(
   z.object({ user: z.object({ login: z.string() }).nullable(), state: z.string() }),
 )
-export async function pullReviewDetails(token: string, target: PullTarget, pull: GithubPull) {
+
+export async function pullReviewDetails(
+  token: string,
+  target: PullTarget,
+  pull: GithubPull,
+  detail?: { checks: boolean; statuses: boolean },
+) {
   const prefix = `/repos/${target.baseRepository}`
   const sha = pull.head.sha
   const [checks, status, reviews] = await Promise.all([
-    optionalJson(
-      token,
-      `${prefix}/commits/${sha}/check-runs?filter=latest&per_page=100`,
-      checkSchema,
-    ),
-    optionalJson(token, `${prefix}/commits/${sha}/status`, statusSchema),
+    detail && !detail.checks
+      ? null
+      : optionalJson(
+          token,
+          `${prefix}/commits/${sha}/check-runs?filter=latest&per_page=100`,
+          checkSchema,
+        ),
+    detail && !detail.statuses
+      ? null
+      : optionalJson(token, `${prefix}/commits/${sha}/status?per_page=100`, statusSchema),
     (async () => {
       const rows: z.infer<typeof reviewSchema> = []
+
       for (let page = 1; page <= 20; page++) {
         const result = await optionalJson(
           token,
           `${prefix}/pulls/${pull.number}/reviews?per_page=100&page=${page}`,
           reviewSchema,
         )
+
         if (!result) return null
         rows.push(...result)
         if (result.length < 100) return rows
       }
+
       return null
     })(),
   ])
   const decisions = new Map<string, string>()
+
   for (const review of reviews ?? [])
     if (review.user && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state))
       decisions.set(review.user.login, review.state)
@@ -373,9 +436,47 @@ export async function pullReviewDetails(token: string, target: PullTarget, pull:
           : passed
             ? 'passed'
             : 'unavailable'
+
+  // Commit statuses and check runs are independent. Render the same observations
+  // used for the headline, and never follow a status publisher's arbitrary URL.
+  const url = `https://github.com/${target.baseRepository}`
+  const rows =
+    detail && (checks || status)
+      ? [
+          ...(checks?.check_runs.flatMap((row) =>
+            row.id && row.name
+              ? [
+                  {
+                    id: row.id,
+                    name: row.name,
+                    status: row.conclusion ?? row.status,
+                    summary: (row.output?.summary ?? row.output?.title)?.slice(0, 1600),
+                    url: `${url}/runs/${row.id}`,
+                  },
+                ]
+              : [],
+          ) ?? []),
+          ...(status?.statuses?.map((row) => ({
+            id: row.id,
+            name: row.context,
+            status: row.state,
+            summary: row.description?.slice(0, 1600),
+            url: `${url}/commit/${sha}`,
+          })) ?? []),
+        ]
+      : null
+
   return {
     health,
     ci,
+    ...(detail
+      ? {
+          checks: rows,
+          checksPartial: Boolean(
+            rows && (!checks || !status || rows.length < checks.total_count + status.total_count),
+          ),
+        }
+      : {}),
     checkCount: checks?.total_count ?? null,
     statusCount: status?.total_count ?? null,
     reviews: reviewRows,

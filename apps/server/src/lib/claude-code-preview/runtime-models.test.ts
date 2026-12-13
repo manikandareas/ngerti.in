@@ -1,12 +1,39 @@
 import { expect, test } from 'bun:test'
 
 import { createRuntimeModelCatalog } from './runtime-model-cache'
+import { museModelChoices, piModelChoices } from './runtime-models'
 
 import type { RuntimeInstance } from './runtime-instances'
 
 function instance(id: string): RuntimeInstance {
   return { id, label: id, provider: 'codex', status: 'active', kind: 'external', createdAt: '' }
 }
+
+test('Pi presents only models for the chosen connection with ACP identifiers', () => {
+  const openai = { id: 'openai/b', name: 'B' }
+  const catalog = {
+    models: [{ id: 'anthropic/a', name: 'A' }, openai],
+    controls: { modelId: 'anthropic/a', effort: [], fast: [] },
+  }
+
+  expect(piModelChoices(catalog, 'openai-api')).toEqual({ models: [openai] })
+  expect(piModelChoices(catalog, 'openai-api', ['b', 'c', 'c'])).toEqual({
+    models: [openai, { id: 'openai/c', name: 'c' }],
+  })
+  expect(piModelChoices(catalog, 'anthropic-api', ['a']).controls).toEqual(catalog.controls)
+  expect(piModelChoices({ models: [], reason: 'signed-out' }, 'custom-openai', ['lab/model'])).toEqual({
+    models: [{ id: 'custom-openai/lab/model', name: 'lab/model' }],
+  })
+})
+
+test('Muse keeps native names, excludes contributors and never expands a live catalog', () => {
+  const allowed = ['default', 'muse-spark', 'muse-contributor', 'muse-spark']
+
+  expect(museModelChoices({ models: [], reason: 'signed-out' }, allowed)).toEqual({
+    models: [{ id: 'muse-spark', name: 'muse-spark' }],
+  })
+  expect(museModelChoices({ models: [{ id: 'other', name: 'Other' }] }, allowed).models).toEqual([])
+})
 
 test('model discovery deduplicates concurrent requests, isolates workspaces, and keeps nothing', async () => {
   const calls: string[] = []

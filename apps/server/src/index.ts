@@ -29,6 +29,9 @@ import { startRoutineHeartbeats } from '@/lib/agent/routine-heartbeat-scheduler'
 import { retireSubscriptionConnections } from '@/lib/agent/providers'
 import { startLegacyUserSandboxRetirement } from '@/lib/agent/sandboxes'
 import { retireSingleOwnerRuntimes, startOrgRuntimeBinding } from '@/lib/instance/org-runtime'
+import { setupWorkLinks } from '@/lib/agent/work-links'
+import { startGithubWatches } from '@/lib/agent/projects/github-watch'
+import { installCodeQueues } from '@/lib/agent/code-queue'
 import { installQueuedTurnStarter } from '@/lib/agent/session-released'
 import { initStuckTurnProbe, shutdownStuckTurnProbe } from '@/lib/agent/stuck-turn-probe'
 import { flushTraceWrites, setupTraceIndexes } from '@/lib/agent/trace-store/store'
@@ -59,10 +62,7 @@ import { shutdownPostHog } from '@/lib/posthog'
 import { assertProductionConfig } from '@/lib/production-config-guard'
 import { closeRedis } from '@/lib/redis'
 import { startHealthTelemetry } from '@/lib/telemetry/report'
-import {
-  setupIndexes,
-  tolerateIndexConflict,
-} from '@/models'
+import { setupIndexes, tolerateIndexConflict } from '@/models/indexes'
 import { shutdownTelemetry } from '@/otel/bootstrap'
 import { drainInFlightAgentRuns, startAgentRunStallSweeper } from '@/routes/agent'
 
@@ -115,12 +115,16 @@ await retireSubscriptionConnections()
 await retireSingleOwnerRuntimes()
 
 // A queued message starts when the turn ahead lets go; a runtime back wakes its agents.
+await installCodeQueues()
+await setupWorkLinks()
 installQueuedTurnStarter(startQueuedTurn)
 installRuntimeWake(wakeOnRuntime)
+const stopGithubWatches = startGithubWatches()
 const stopWorkspaceGoals = startWorkspaceGoals()
 const stopWorkspaceBoard = startWorkspaceBoard()
 const stopRoutineHeartbeats = startRoutineHeartbeats()
 const stopProactiveDeliveries = startProactiveDeliveries()
+
 if (await initTriggerScheduler()) {
   logEvent('info', 'backend.trigger_scheduler.ready')
 }
@@ -221,6 +225,7 @@ async function shutdown(sig: string) {
   shutdownStarted = true
   logEvent('info', 'backend.shutdown.started', { signal: sig })
   markShuttingDown()
+  stopGithubWatches()
   stopWorkspaceGoals()
   stopWorkspaceBoard()
   stopRoutineHeartbeats()

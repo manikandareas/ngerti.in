@@ -1,84 +1,38 @@
-// Messages sent while a session turn is running. Redis makes the queue visible
-// to the replica owning the run; the local map serves single-process setups.
-import { randomUUID } from 'node:crypto'
-
-import type { MessageMetadata } from './message-metadata'
+import {
+  queuedSession,
+  pendingKey,
+  QUEUED_SESSIONS_KEY,
+  localQueues,
+  tryRedis,
+} from './pending-message-store'
 import type { Redis } from 'ioredis'
-
 import { config } from '@/config'
 import { logEvent } from '@/lib/observability'
-import { withRedis } from '@/lib/redis'
-
+import { parkCodeMessages, takeCodeMessages, codeQueue } from './code-queue'
 import { parkedFor, wakeUpKey } from './pending-message-types'
+import type { PendingUserMessage } from './pending-message-types'
 
+export {
+  queuedSession,
+  pendingKey,
+  QUEUED_SESSIONS_KEY,
+  localQueues,
+  buildPendingUserMessage,
+} from './pending-message-store'
+// Messages sent while a session turn is running. Redis makes the queue visible
+// to the replica owning the run; the local map serves single-process setups.
 export { renderInjectedUserMessages } from './pending-message-render'
 
 export { TRANSCRIPT_SOURCES } from './pending-message-types'
 export type { PendingUserMessage } from './pending-message-types'
-import type { PendingUserMessage } from './pending-message-types'
-
-// A queue has no size cap and no expiry: an accepted message waits until it runs,
-// or until its sender is told why it will not.
-const PENDING_TEXT_CHARS = 4_000
-
-export function pendingKey(userId: string, sessionId: string): string {
-  return `atlas:agentrun-pending:${userId}:${sessionId}`
-}
-
-// The sessions a queue was stored for, so finding queues never walks the keyspace.
-export const QUEUED_SESSIONS_KEY = 'atlas:agentrun-pending-sessions'
-
-// Never fall back here on Redis errors: another replica may own the run.
-export const localQueues = new Map<string, PendingUserMessage[]>()
-
-function takeLocal(key: string): PendingUserMessage[] {
-  const queue = localQueues.get(key) ?? []
-
-  localQueues.delete(key)
-
-  return queue
-}
-
-// withRedis already swallows operation failures, but a client that is missing
-// or misbehaving throws before it gets that far. Losing the user's message —
-// or failing the bridge handler carrying it — is the one outcome this module
-// exists to prevent, so every Redis attempt degrades to null instead.
-async function tryRedis<T>(op: (client: Redis) => Promise<T>): Promise<T | null> {
-  try {
-    return await withRedis(op)
-  } catch {
-    return null
-  }
-}
-
-/** A session's entry in QUEUED_SESSIONS_KEY, written with its queue. */
-export function queuedSession(userId: string, sessionId: string): string {
-  return `${userId}:${sessionId}`
-}
-
-export function buildPendingUserMessage(args: {
-  renderedText: string
-  source: string
-  actorUserId?: string
-  metadata?: MessageMetadata
-}): PendingUserMessage {
-  return {
-    id: randomUUID(),
-    renderedText: args.renderedText.slice(0, PENDING_TEXT_CHARS),
-    source: args.source,
-    ...(args.metadata ? { metadata: args.metadata } : {}),
-    ...(args.actorUserId ? { actorUserId: args.actorUserId } : {}),
-    receivedAt: new Date().toISOString(),
-  }
-}
-
-/** False when the message could not be parked anywhere — the caller must not
- *  report it as queued. */
 export async function enqueuePendingUserMessage(
   userId: string,
   sessionId: string,
   message: PendingUserMessage,
 ): Promise<boolean> {
+  const storedCode = await parkCodeMessages(userId, sessionId, [message])
+
+  if (storedCode !== undefined) return storedCode
   const key = pendingKey(userId, sessionId)
   const wakeUp = wakeUpKey(message)
 
@@ -136,6 +90,14 @@ export async function removePendingUserMessage(
   sessionId: string,
   messageId: string,
 ): Promise<boolean> {
+  const taken = await takeCodeMessages(
+    userId,
+    sessionId,
+    (item) => item.id === messageId,
+    'discard',
+  )
+
+  if (taken) return taken.length > 0
   const key = pendingKey(userId, sessionId)
   const local = localQueues.get(key) ?? []
   const localRemaining = local.filter((message) => message.id !== messageId)
@@ -168,6 +130,14 @@ export async function removePendingUserMessage(
   return removedLocal || removedRedis === 1
 }
 
+function takeLocal(key: string): PendingUserMessage[] {
+  const queue = localQueues.get(key) ?? []
+
+  localQueues.delete(key)
+
+  return queue
+}
+
 /** Takes everything queued and empties the queue in one atomic step, so two
  *  drains racing (a step boundary and the round boundary) cannot both deliver
  *  the same message. */
@@ -177,6 +147,13 @@ export async function drainPendingUserMessages(
   actorUserId?: string,
   sources?: readonly string[],
 ): Promise<PendingUserMessage[]> {
+  const taken = await takeCodeMessages(
+    userId,
+    sessionId,
+    actorUserId ? parkedFor(userId, actorUserId, sources) : () => true,
+  )
+
+  if (taken) return taken
   const key = pendingKey(userId, sessionId)
   const allowActorless = actorUserId === userId
   const result = await tryRedis((c) =>
@@ -256,6 +233,12 @@ export async function hasPendingUserMessages(
   actorUserId?: string,
   sources?: readonly string[],
 ): Promise<boolean> {
+  const stored = await codeQueue(userId, sessionId)
+
+  if (stored)
+    return actorUserId
+      ? stored.items.some(parkedFor(userId, actorUserId, sources))
+      : stored.items.length > 0
   const key = pendingKey(userId, sessionId)
 
   if (actorUserId) return await someParked(key, parkedFor(userId, actorUserId, sources))
@@ -272,6 +255,10 @@ export async function hasPendingUserMessage(
   sessionId: string,
   messageId: string,
 ): Promise<boolean> {
+  const stored = await codeQueue(userId, sessionId)
+
+  if (stored) return [...stored.items, ...stored.delivering].some((item) => item.id === messageId)
+
   return await someParked(pendingKey(userId, sessionId), (message) => message.id === messageId)
 }
 
@@ -290,6 +277,7 @@ async function someParked(key: string, matches: (message: PendingUserMessage) =>
 }
 
 export async function clearPendingUserMessages(userId: string, sessionId: string): Promise<void> {
+  await takeCodeMessages(userId, sessionId, () => true, 'discard')
   const key = pendingKey(userId, sessionId)
 
   localQueues.delete(key)

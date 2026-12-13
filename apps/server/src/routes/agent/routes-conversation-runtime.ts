@@ -1,3 +1,10 @@
+import {
+  codeQueueBlocked,
+  codeQueueHeld,
+  claimCodeSteering,
+  declineCodeSteering,
+  finishCodeDelivery,
+} from '@/lib/agent/code-queue'
 import { getReadableConversation } from '@/lib/agent/db'
 import { recordSecretSite, siteAskedFor } from '@/lib/agent/db/pending-decision'
 import { canReplyIn } from '@/lib/agent/devices/conversation-computer'
@@ -43,7 +50,11 @@ agent.post('/conversations/:sessionId/cancel-runtime', async (c) => {
 
   return c.json(
     status === 'runtime_unreachable'
-      ? { ok: true, status, message: "The runtime didn't respond; the turn was stopped here." }
+      ? {
+          ok: true,
+          status,
+          message: 'The agent did not respond. Reconnect to check whether it stopped.',
+        }
       : { ok: true, status },
   )
 })
@@ -57,7 +68,14 @@ agent.post('/conversations/:sessionId/steer', async (c) => {
   if (!conversation) throw new AppError(404, 'not_found', 'Conversation not found')
   if (!(await canReplyIn(conversation, userId)))
     throw new AppError(403, 'conversation_read_only', 'You can only view this conversation')
-  const body = await c.req.json<{ text?: unknown; groupId?: unknown; queuedId?: unknown }>()
+  if (conversation.workspace?.projectId && (await codeQueueBlocked(conversation.userId, sessionId)))
+    throw new AppError(409, 'queue_held', 'Resume the queue before steering.')
+  const body = await c.req.json<{
+    text?: unknown
+    groupId?: unknown
+    queuedId?: unknown
+    requestId?: unknown
+  }>()
   const text = typeof body.text === 'string' ? body.text.trim() : ''
   const groupId = typeof body.groupId === 'string' ? body.groupId : ''
   const queuedId = typeof body.queuedId === 'string' ? body.queuedId : ''
@@ -113,7 +131,31 @@ agent.post('/conversations/:sessionId/steer', async (c) => {
   const messageId = steeringMessageId(groupId)
   // A waiting message leaves the queue before it steers, so the queue cannot
   // also start it; a refused steer puts it back at the front.
-  const claimed = queuedId ? await takeOwnQueued(conversation, userId, queuedId) : null
+  const owner = conversation.userId
+  const code = !!conversation.workspace?.projectId
+
+  if (
+    code &&
+    body.requestId !== undefined &&
+    (typeof body.requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.requestId))
+  )
+    throw new AppError(400, 'invalid_request', 'Invalid steering request.')
+  const claimed = code
+    ? await claimCodeSteering(owner, sessionId, {
+        actor: userId,
+        receiptId: messageId,
+        text,
+        queuedId,
+        id: queuedId || (typeof body.requestId === 'string' ? body.requestId : messageId),
+      })
+    : queuedId
+      ? await takeOwnQueued(conversation, userId, queuedId)
+      : null
+
+  if (code && (await codeQueueHeld(owner, sessionId))) {
+    await declineCodeSteering(owner, sessionId, messageId, true)
+    throw new AppError(409, 'queue_held', 'Resume the queue before steering.')
+  }
   const sent = await steerConversationRuntime(
     conversation,
     {
@@ -132,12 +174,24 @@ agent.post('/conversations/:sessionId/steer', async (c) => {
 
       refused('not_injected', { outcome: runtime.outcome, outcome_reason: runtime.reason })
     }
-    if (claimed) {
-      await requeuePendingAtHead(conversation.userId, sessionId, [claimed])
-      sessionReleased(conversation.userId, sessionId)
+    if (code) {
+      const known = error instanceof AppError && error.code === 'runtime_steering_unavailable'
+
+      await declineCodeSteering(owner, sessionId, messageId, known)
+      sessionReleased(owner, sessionId)
+      if (!known)
+        throw new AppError(409, 'delivery_unknown', 'Check delivery before resuming the queue.')
+    } else if (claimed) {
+      await requeuePendingAtHead(owner, sessionId, [claimed])
+      sessionReleased(owner, sessionId)
     }
     throw error
   })
+
+  if (code && claimed) {
+    await finishCodeDelivery(owner, sessionId, [claimed])
+    sessionReleased(owner, sessionId)
+  }
   const answers = claimed?.chat?.decisionReplyTo
 
   // A waiting answer steered in has reached the agent: no turn of its own will resolve it.

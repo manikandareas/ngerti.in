@@ -61,27 +61,50 @@ export function assertProjectMoveChoice(
 ) {
   const computer = task.workspace?.computer
   const crossing = Boolean(computer && !runtimeMatchesProjectComputer(targetId, computer))
+
   if (crossing && !request)
     throw new AppError(
       409,
       'project_move_destination_required',
       'Choose a destination Project and checkout on the target Computer. Only conversation history moves.',
     )
-  if (request && (!computer || (!crossing && task.runtimeId !== targetId)))
+  if (
+    request &&
+    (!computer ||
+      (!crossing &&
+        (task.runtimeId !== targetId ||
+          !request.sourceWorkspaceId ||
+          request.projectRevision === undefined)))
+  )
     throw new AppError(
       409,
       'project_move_invalid',
-      'Only a cross-Computer Project move accepts a new destination.',
+      'Use the current connection to change Projects on this Computer.',
     )
-  return crossing
+  if (request?.sourceWorkspaceId && request.sourceWorkspaceId !== task.workspace?.workspaceId)
+    throw new AppError(
+      409,
+      'project_move_conflict',
+      'This Task has moved since you opened the picker. Check the current workspace.',
+    )
+  if (request && !crossing && request.projectId === task.workspace?.projectId)
+    throw new AppError(409, 'project_move_invalid', 'Choose another Project to move this Task.')
+
+  return crossing || Boolean(request)
 }
 
 export async function projectMoveOptions(task: AgentConversation, targetId: string) {
-  if (!task.workspace?.computer || runtimeMatchesProjectComputer(targetId, task.workspace.computer))
+  const sameRuntime = task.runtimeId === targetId
+
+  if (
+    !task.workspace?.computer ||
+    (!sameRuntime && runtimeMatchesProjectComputer(targetId, task.workspace.computer))
+  )
     return undefined
   const scope = scopeOf(task)
   const ref = parseLocalRuntimeId(targetId)
   const empty = { required: true as const, projects: [] }
+
   if (!ref) return empty
   try {
     await resolveProjectComputer(scope, ref.deviceId, ref.userId)
@@ -90,9 +113,13 @@ export async function projectMoveOptions(task: AgentConversation, targetId: stri
   }
   const projects = (await listProjects(scope))
     .filter(
-      (project) => !project.archivedAt && runtimeMatchesProjectComputer(targetId, project.computer),
+      (project) =>
+        !project.archivedAt &&
+        !project.unregisteredAt &&
+        (!sameRuntime || project.id !== task.workspace?.projectId) &&
+        runtimeMatchesProjectComputer(targetId, project.computer),
     )
-    .map(({ id, name, rootPath }) => ({ id, name, rootPath }))
+    .map(({ id, name, rootPath, revision }) => ({ id, name, rootPath, revision }))
   const latest = await moves().findOne(
     {
       ...scope,
@@ -103,8 +130,11 @@ export async function projectMoveOptions(task: AgentConversation, targetId: stri
     },
     { sort: { updatedAt: -1 } },
   )
+
   return {
     required: true as const,
+    sourceWorkspaceId: task.workspace.workspaceId,
+    sameComputer: sameRuntime,
     projects,
     ...(latest &&
     equalBinding(latest.source, task.workspace) &&
@@ -126,6 +156,7 @@ export async function committedProjectMove(
     ...scope,
     sessionId: task.sessionId,
   })
+
   if (
     !row ||
     row.fingerprint !== fingerprint(targetId, request) ||
@@ -138,11 +169,13 @@ export async function committedProjectMove(
       'project_move_conflict',
       'This move request does not match the Task’s current destination.',
     )
+
   return row.destination!
 }
 
 function checkout(task: AgentConversation, binding: Binding): TaskCheckout {
   if (!binding.computer) throw new Error('Project computer missing.')
+
   return {
     path: binding.path,
     repositoryRoot: null,
@@ -164,9 +197,11 @@ export async function prepareProjectRuntimeMove(
   assertContinue: () => Promise<void>,
 ) {
   const binding = task.workspace
+
   if (!binding?.computer) return undefined
   const scope = scopeOf(task)
   const crossing = assertProjectMoveChoice(task, targetId, request)
+
   if (crossing && ['pending', 'failed'].includes(task.projectOrganization?.settlementStatus ?? ''))
     throw new AppError(
       409,
@@ -185,6 +220,7 @@ export async function prepareProjectRuntimeMove(
     binding.projectId && binding.workspaceId
       ? await requireProjectWorkspace(scope, binding.projectId, binding.workspaceId)
       : null
+
   if (
     record &&
     (record.computer.ownerId !== binding.computer.ownerId ||
@@ -218,6 +254,7 @@ export async function prepareProjectRuntimeMove(
       ])
   const sourceLease = await acquireCheckoutLease(scope, source, 'mutation', digest([id, 'source']))
   let destinationLease: Awaited<ReturnType<typeof acquireCheckoutLease>> | undefined
+
   try {
     await assertTaskIdle(task)
     await assertNoProjectTerminals(source)
@@ -225,6 +262,7 @@ export async function prepareProjectRuntimeMove(
     if (!crossing) {
       await requireTaskCheckout(scope, task.sessionId)
       const next = { ...binding, runtimeId: targetId }
+
       return {
         workspace: next,
         source: binding,
@@ -240,9 +278,11 @@ export async function prepareProjectRuntimeMove(
     }
     const input = request!
     const project = await requireProject(scope, input.projectId)
+
     if (
       project.archivedAt ||
       project.unregisteredAt ||
+      (input.projectRevision !== undefined && input.projectRevision !== project.revision) ||
       !runtimeMatchesProjectComputer(targetId, project.computer)
     )
       throw new AppError(
@@ -271,6 +311,7 @@ export async function prepareProjectRuntimeMove(
       },
       { upsert: true, returnDocument: 'after' },
     )
+
     if (
       !receipt ||
       receipt.fingerprint !== hash ||
@@ -288,11 +329,13 @@ export async function prepareProjectRuntimeMove(
     let planned = receipt.plannedWorkspaceId
       ? await requireProjectWorkspace(scope, project._id, receipt.plannedWorkspaceId)
       : await planProjectWorkspace(project, id, input.selection)
+
     if (!receipt.plannedWorkspaceId) {
       const recorded = await moves().updateOne(
         { ...filter, plannedWorkspaceId: { $exists: false } },
         { $set: { plannedWorkspaceId: planned._id, updatedAt: new Date() } },
       )
+
       if (!recorded.matchedCount)
         throw new AppError(409, 'project_move_conflict', 'The destination plan changed.')
     }
@@ -303,6 +346,7 @@ export async function prepareProjectRuntimeMove(
         'The destination checkout selection changed.',
       )
     const existing = await moves().findOne(filter)
+
     if (existing?.state === 'preparing' && planned.state === 'failed') {
       await retryWorkspaceSetup(scope, planned)
       planned = await requireProjectWorkspace(scope, project._id, planned._id)
@@ -321,6 +365,7 @@ export async function prepareProjectRuntimeMove(
       computer: ready.computer,
       state: 'ready',
     }
+
     destinationLease = await acquireCheckoutLease(
       scope,
       checkout(task, next),
@@ -331,10 +376,12 @@ export async function prepareProjectRuntimeMove(
       await stillOwned()
       await destinationLease!.assertHeld()
       const latestProject = await requireProject(scope, project._id)
+
       if (
         latestProject.archivedAt ||
         latestProject.unregisteredAt ||
         latestProject.rootPath !== project.rootPath ||
+        latestProject.revision !== project.revision ||
         !runtimeMatchesProjectComputer(targetId, latestProject.computer)
       )
         throw new AppError(
@@ -348,9 +395,11 @@ export async function prepareProjectRuntimeMove(
         latestProject.computer.ownerId,
       )
     }
+
     await assertHeld()
     await assertNoProjectTerminals(checkout(task, next))
     const checked = await prepareProjectWorkspace(scope, project._id, planned._id, assertHeld)
+
     if (checked.path !== next.path)
       throw new AppError(409, 'project_workspace_changed', 'The destination checkout changed.')
     const saved = await moves().updateOne(
@@ -359,8 +408,10 @@ export async function prepareProjectRuntimeMove(
         $set: { state: 'ready', destination: next, updatedAt: new Date() },
       },
     )
+
     if (!saved.matchedCount)
       throw new AppError(409, 'project_move_conflict', 'The move receipt changed.')
+
     return {
       workspace: next,
       source: binding,
@@ -372,6 +423,7 @@ export async function prepareProjectRuntimeMove(
           { $set: { state: 'committed', updatedAt: new Date() } },
           { session },
         )
+
         if (!result.matchedCount)
           throw new AppError(409, 'project_move_conflict', 'The move receipt changed.')
       },

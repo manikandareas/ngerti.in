@@ -299,6 +299,35 @@ describe('local runtime catalog', () => {
     ).rejects.toMatchObject({ code: 'runtime_offline' })
   })
 
+  test('Muse transport uses a per-turn key without claiming a signed-in subscription', async () => {
+    presence = {
+      conn: 'c1',
+      seenAt: Date.now(),
+      status: { agents: { 'muse-code': { cli: { installed: true, loggedIn: false } } } },
+    }
+    const id = localRuntimeId({ ...ref, provider: 'muse-code' })
+    const endpoint = await resolveLocalRuntimeEndpoint('t1', id, 'owner', 'transport', deps)
+    expect(endpoint.provider).toBe('muse-code')
+    const [listed] = await listOwnLocalRuntimes('t1', 'owner', deps)
+    expect(listed?.local.signedIn).toBe(false)
+  })
+
+  test('a signed-out Pi accepts a bound proxy turn without enabling personal turns', async () => {
+    presence = {
+      conn: 'c1',
+      seenAt: Date.now(),
+      status: { agents: { pi: { cli: { installed: true, loggedIn: false } } } },
+    }
+    const id = localRuntimeId({ ...ref, provider: 'pi' })
+
+    await expect(resolveLocalRuntimeEndpoint('t1', id, 'owner', 'transport', deps))
+      .rejects.toMatchObject({ code: 'runtime_login_required' })
+    const endpoint = await resolveLocalRuntimeEndpoint('t1', id, 'owner', 'transport', deps, 'key')
+    expect(endpoint.provider).toBe('pi')
+    expect((await resolveLocalRuntimeEndpoint('t1', id, 'owner', 'control', deps)).authKey).toBe('control')
+    expect((await listOwnLocalRuntimes('t1', 'owner', deps))[0]?.local.signedIn).toBe(false)
+  })
+
   test('a signed-out CLI refuses turns with its own reason', async () => {
     presence = online(false)
 

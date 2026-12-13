@@ -26,11 +26,14 @@ type BindArgs = {
   runtimeId: string
   firstMessage: string
   locale: string
+  projectBot?: NonNullable<AgentConversation['projectBot']>
   existing: AgentConversation | null
 }
 function assertNewBinding(args: BindArgs) {
   const { existing, runtimeId } = args
+
   if (
+    existing?.parentSessionId ||
     existing?.workspace ||
     existing?.avatar ||
     existing?.claudeCodePreview ||
@@ -50,7 +53,10 @@ export async function bindProjectTask(
   args: BindArgs & { projectId: string; selection?: WorkspaceSelection },
 ) {
   if (args.existing?.workspace?.projectId === args.projectId) {
+    if (args.projectBot && args.projectBot.sessionId !== args.existing.projectBot?.sessionId)
+      throw new AppError(409, 'project_bot_changed', 'This Task has a different owner.')
     assertProjectRuntime(args.existing.workspace, args.runtimeId)
+
     return args.existing
   }
   assertNewBinding(args)
@@ -61,16 +67,19 @@ export async function bindProjectTask(
     args.sessionId,
     args.selection,
   )
+
   return persistBinding(args, workspace)
 }
 
 export async function bindScratchTask(args: BindArgs) {
   if (args.existing?.workspace?.scratchId && !args.existing.workspace.projectId) {
     assertProjectRuntime(args.existing.workspace, args.runtimeId)
+
     return args.existing
   }
   assertNewBinding(args)
   const ref = parseLocalRuntimeId(args.runtimeId)
+
   if (!ref)
     throw new AppError(
       409,
@@ -81,6 +90,7 @@ export async function bindScratchTask(args: BindArgs) {
   const scratchId = createHash('sha256')
     .update(JSON.stringify([args.scope.teamId, args.scope.ownerId, args.sessionId]))
     .digest('hex')
+
   return persistBinding(args, {
     kind: 'folder',
     path: '/',
@@ -96,6 +106,11 @@ async function persistBinding(
   workspace: NonNullable<AgentConversation['workspace']>,
 ): Promise<AgentConversation> {
   const { scope, sessionId, runtimeId } = args
+
+  const parent = args.projectBot
+    ? { parentSessionId: args.projectBot.sessionId, projectBot: args.projectBot }
+    : {}
+
   await upsertConversationShell({
     sessionId,
     userId: scope.ownerId,
@@ -103,6 +118,7 @@ async function persistBinding(
     title: '',
     firstMessage: args.firstMessage,
     locale: args.locale,
+    ...parent,
     source: 'app',
     runtimeId,
     workspace,
@@ -113,19 +129,23 @@ async function persistBinding(
       sessionId,
       teamId: scope.teamId,
       userId: scope.ownerId,
+      parentSessionId: { $exists: false },
       workspace: { $exists: false },
       claudeCodePreview: { $exists: false },
       avatar: { $exists: false },
       $or: [{ runtimeId }, { runtimeId: { $exists: false } }],
       messageCount: { $lte: 1 },
     },
-    { $set: { workspace, runtimeId } },
+    { $set: { workspace, runtimeId, ...parent } },
     { actorId: scope.ownerId, via: 'placement' },
   )
   const stored = await getConversationBySessionId(sessionId)
+
   if (
     stored?.userId !== scope.ownerId ||
     stored.teamId !== scope.teamId ||
+    stored.projectBot?.sessionId !== args.projectBot?.sessionId ||
+    stored.parentSessionId !== args.projectBot?.sessionId ||
     stored.workspace?.projectId !== workspace.projectId ||
     stored.workspace?.workspaceId !== workspace.workspaceId ||
     stored.workspace?.scratchId !== workspace.scratchId
@@ -136,6 +156,7 @@ async function persistBinding(
       'This task already has an established workspace.',
     )
   assertProjectRuntime(stored.workspace, runtimeId)
+
   return stored
 }
 
@@ -147,6 +168,7 @@ export async function prepareProjectTask(
   yieldIfPending = false,
 ) {
   let workspace = task.workspace
+
   if (!workspace || workspace.state === 'ready' || (!workspace.workspaceId && !workspace.scratchId))
     return task
   const filter = {
@@ -158,12 +180,14 @@ export async function prepareProjectTask(
       : { 'workspace.scratchId': workspace.scratchId }),
     'workspace.state': { $ne: 'ready' },
   }
+
   await agentConversations().updateOne(filter, {
     $set: { workspace: { ...workspace, state: 'preparing' } },
   })
   try {
     await assertContinue?.()
     let path: string
+
     if (workspace.projectId && workspace.workspaceId) {
       const ready = await prepareProjectWorkspace(
         scope,
@@ -172,13 +196,16 @@ export async function prepareProjectTask(
         assertContinue,
         yieldIfPending,
       )
+
       path = ready.path!
     } else if (workspace.scratchId && workspace.computer) {
       const computer = workspace.computer
       const scratchId = workspace.scratchId
+
       if (workspace.path === '/') {
         const home = await runProjectCommand(scope, computer, 'cd -- "$HOME" && pwd -P')
         const root = home.stdout.trimEnd()
+
         if (home.exitCode || !root.startsWith('/') || /[\u0000-\u001f\u007f]/u.test(root))
           throw new AppError(
             409,
@@ -215,6 +242,7 @@ export async function prepareProjectTask(
         workspace.path,
         computer.ownerId,
       )
+
       if (root.rootPath !== workspace.path)
         throw new AppError(409, 'project_workspace_changed', 'The scratch folder changed.')
       path = root.rootPath
@@ -235,6 +263,7 @@ export async function prepareProjectTask(
     throw error
   }
   const stored = await getConversationBySessionId(task.sessionId)
+
   if (
     !stored ||
     stored.userId !== scope.ownerId ||
@@ -248,6 +277,7 @@ export async function prepareProjectTask(
       'project_binding_conflict',
       'The task workspace changed while preparing.',
     )
+
   return stored
 }
 
@@ -272,6 +302,7 @@ async function validateBoundWorkspace(
   runtimeId: string | undefined,
 ): Promise<TaskCheckout | undefined> {
   const workspace = task.workspace
+
   if (!workspace?.computer) return
   assertProjectRuntime(workspace, runtimeId)
   if (!runtimeId || (workspace.state && workspace.state !== 'ready'))
@@ -291,12 +322,14 @@ async function validateBoundWorkspace(
           workspace.path,
           workspace.computer.ownerId,
         )
+
   if (actual.rootPath !== workspace.path)
     throw new AppError(
       409,
       'project_workspace_changed',
       'The task checkout changed. Repair the workspace before continuing.',
     )
+
   return {
     path: workspace.path,
     repositoryRoot: actual.repositoryRoot,
@@ -323,12 +356,27 @@ export async function validateTaskWorkspace(
       userId: scope.ownerId,
       'workspace.computer': { $exists: true },
     },
-    { projection: { workspace: 1, sessionId: 1 } },
+    {
+      projection: {
+        workspace: 1,
+        sessionId: 1,
+        projectBot: 1,
+        parentSessionId: 1,
+        providerConnectionId: 1,
+      },
+    },
   )
+
+  if (task?.projectBot) {
+    const { assertTaskBot } = await import('./task-bots')
+
+    await assertTaskBot(scope, task)
+  }
+
   return task ? validateBoundWorkspace(scope, task, runtimeId) : undefined
 }
 
-export function assertExpectedWorkspace(checkout: TaskCheckout, expected?: ExpectedWorkspace) {
+export function assertExpectedWorkspace(checkout: ExpectedWorkspace, expected?: ExpectedWorkspace) {
   if (
     expected &&
     (checkout.path !== expected.path ||
@@ -350,11 +398,13 @@ export async function requireTaskCheckout(scope: ProjectScope, sessionId: string
     userId: scope.ownerId,
   })
   const checkout = task && (await validateBoundWorkspace(scope, task, task.runtimeId))
+
   if (!checkout)
     throw new AppError(
       404,
       'project_workspace_missing',
       'This task has no registered computer workspace.',
     )
+
   return { task, checkout }
 }

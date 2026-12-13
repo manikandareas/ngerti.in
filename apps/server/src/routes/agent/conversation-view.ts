@@ -180,17 +180,23 @@ export function serializeConversationForViewer(
 
   return {
     ...serializeConversationDoc(conversation, answering),
-    ...(!isOwner && grants.workspace?.computer
-      ? {
-          workspace: {
-            kind: grants.workspace.kind,
-            path: grants.workspace.path,
-            runtimeId: grants.workspace.runtimeId,
-          },
-        }
+    taskMode:
+      grants.kind !== 'channel' && !grants.avatar && grants.workspace?.projectId
+        ? ('code' as const)
+        : ('flow' as const),
+    projectBot:
+      isOwner && grants.projectBot ? { sessionId: grants.projectBot.sessionId } : undefined,
+    ...(!isOwner && (grants.workspace?.computer || grants.workspace?.projectId)
+      ? { workspace: undefined }
       : {}),
     ...(!isOwner
-      ? { projectOrganization: undefined, projectFork: undefined, projectAssignment: undefined }
+      ? {
+          projectOrganization: undefined,
+          projectFork: undefined,
+          projectAssignment: undefined,
+          projectHistory: undefined,
+          projectRecoveryId: undefined,
+        }
       : {}),
     claudeCodeRuntimeAttached: true,
     agentRuntime: runtimeProvider(conversation.agentRuntime),

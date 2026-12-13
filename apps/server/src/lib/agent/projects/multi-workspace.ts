@@ -5,9 +5,9 @@ import { quoteProjectArgument as quote, runProjectCommand } from './host'
 import { inspectRepository, resolveRepositoryFolders } from './repositories'
 import { layoutCommand } from './layout-command'
 import { operationStatus, runProjectOperation } from './operations'
-import { projectWorkspaces, requireProjectWorkspace } from './workspaces'
+import { projectWorkspaces, requireProjectWorkspace } from './workspace-store'
 import type { Project } from './store'
-import type { ProjectWorkspace } from './workspaces'
+import type { ProjectWorkspace } from './workspace-store'
 import type { WorkspaceRepository } from './repositories'
 
 const scopeOf = (project: Project) => ({ ownerId: project.ownerId, teamId: project.teamId })

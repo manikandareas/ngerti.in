@@ -41,7 +41,7 @@ export {
   updateProviderConnectionAccess,
 } from './store'
 export { retireSubscriptionConnections } from './retire-subscriptions'
-export { assertHarnessCanUseConnection, prepareProviderTurnDispatch } from './turn-dispatch'
+export { assertHarnessCanUseConnection, prepareProviderTurnDispatch, requireHarnessConnection } from './turn-dispatch'
 export {
   PROVIDER_BACKINGS,
   PROVIDER_BILLING_MODES,

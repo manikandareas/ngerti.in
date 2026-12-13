@@ -29,6 +29,12 @@ export async function testFireTrigger(
   const trigger = await findManagedTrigger(parseTriggerId(triggerId))
 
   await assertTriggerAccess(trigger, actor, 'manage')
+  if (trigger.projectBinding?.continueAtReset)
+    throw new AppError(
+      409,
+      'usage_reset_scheduled',
+      'This continuation can only run once at the confirmed reset time.',
+    )
   if (trigger.proactive) {
     if (typeof actor !== 'string' && actor.sessionId)
       throw new AppError(403, 'owner_required', 'Only the owner can request a manual check.')
@@ -81,12 +87,14 @@ export async function testFireTrigger(
       },
       { $set: { heartbeatRequested: true } },
     )
+
     if (!saved.matchedCount)
       throw new AppError(
         409,
         'routine_unavailable',
         'Enable the Routine and wait for the current check to finish',
       )
+
     return { name: trigger.name }
   }
 
@@ -95,7 +103,10 @@ export async function testFireTrigger(
       ? (payloadOverride ?? { event: 'test_fire', firedAt: new Date().toISOString() })
       : undefined
 
-  void executeTrigger(trigger, payload, { runKind: 'manual' }).catch((err: unknown) => {
+  void executeTrigger(trigger, payload, {
+    runKind: 'manual',
+    ...(trigger.projectBinding && requestId ? { fireId: requestId } : {}),
+  }).catch((err: unknown) => {
     logError('agent.trigger.test_fire_failed', err, { trigger_id: triggerId })
   })
 

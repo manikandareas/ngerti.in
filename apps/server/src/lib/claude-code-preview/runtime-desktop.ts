@@ -47,6 +47,7 @@ export type RuntimeDesktopTarget = {
   display: number
   /** Who is watching: named in the lock when they take over, never a secret. */
   viewer: string
+  inputLease?: true
   /** A dock browser tab instead of a display: the Desktop's `browserView` stream serves it. */
   tab?: { id: string; width: number; height: number }
 }
@@ -80,7 +81,13 @@ async function desktopHost(
   if (sessionId.length > MAX_SESSION_ID) throw notFound()
   const status = (await presence.get(ref.userId, ref.deviceId))?.status
 
-  return { ref, sessionId, desktops: status?.desktops, canOpen: status?.desktopOpen === true }
+  return {
+    ref,
+    sessionId,
+    desktops: status?.desktops,
+    canOpen: status?.desktopOpen === true,
+    inputLease: status?.desktopInputLease === true,
+  }
 }
 
 /** The conversation's Box for its owner, or a computer for the person it belongs to. */
@@ -130,19 +137,28 @@ export async function runtimeDesktopTarget(
   presence = runtimePresenceStore(),
 ): Promise<RuntimeDesktopTarget> {
   const display = Number(displayParam)
-  const { ref, sessionId, desktops = [] } = await ownedDesktopHost(teamId, userId, owner, presence)
+  const {
+    ref,
+    sessionId,
+    desktops = [],
+    inputLease,
+  } = await ownedDesktopHost(teamId, userId, owner, presence)
 
   if (!desktops.some((desktop) => desktop.display === display && desktop.sessionId === sessionId))
     throw notFound()
 
-  return { userId: ref.userId, deviceId: ref.deviceId, teamId, sessionId, display, viewer: userId }
+  return {
+    userId: ref.userId,
+    deviceId: ref.deviceId,
+    teamId,
+    sessionId,
+    display,
+    viewer: userId,
+    ...(inputLease && { inputLease: true as const }),
+  }
 }
 
-/**
- * The owner opens the desktop by hand: the Box claims a display from the same
- * pool the agent's desktop tool does, or answers the one already held (a Mac
- * hands over its screen). It then shows up in the runtime snapshot like any other.
- */
+// Always ask the host. The display's process can exit before its lock expires.
 export async function openRuntimeDesktop(
   teamId: string,
   userId: string,
@@ -171,7 +187,7 @@ export function runtimeDesktopEvents(
   target: RuntimeDesktopTarget,
   deps: DeviceRuntimeSocketDeps = { bus: tunnelBus(), presence: runtimePresenceStore() },
 ): WSEvents {
-  const { sessionId, display, viewer, tab, ...device } = target
+  const { sessionId, display, viewer, tab, inputLease, ...device } = target
   // The viewer is the actor: revoking them closes this stream and nobody else's.
   const stream = new DeviceRuntimeSocket(
     { ...device, actorId: viewer, purpose: tab ? 'browserView' : 'vnc' },
@@ -179,16 +195,33 @@ export function runtimeDesktopEvents(
   )
   const input = clientInputFilter()
   let holding = false
+  let pending: { take: boolean; notify: boolean } | undefined
   let ending = false
   const close = () => {
     ending = true
     stream.close()
   }
-  /** What goes on to the host: control frames as they are, RFB bytes minus input the viewer may not send yet. */
-  const forward = (data: string): void => {
+  // A control request never authorizes itself. Never forward a second request
+  // until this connection's Computer has confirmed who owns the display.
+  const forward = (data: string, reply: (message: string) => void): void => {
     if (data.startsWith('{')) {
-      holding = (JSON.parse(data) as { owner?: string }).owner === 'human'
-      stream.send(JSON.stringify({ t: 'control', owner: holding ? 'human' : 'agent' }))
+      const frame = JSON.parse(data)
+
+      if (pending || frame.t !== 'control' || !['agent', 'human'].includes(frame.owner))
+        throw new Error('Invalid control request')
+      const take = frame.owner === 'human'
+
+      if (inputLease) {
+        holding = false
+        pending = { take, notify: frame.confirm === true }
+        stream.send(JSON.stringify({ t: 'control', owner: frame.owner, confirm: true }))
+      } else if (frame.confirm === true) {
+        reply(JSON.stringify({ t: 'control', owner: 'unsupported' }))
+      } else {
+        // Existing browser views and legacy clients on older Computers.
+        holding = take
+        stream.send(JSON.stringify({ t: 'control', owner: frame.owner }))
+      }
 
       return
     }
@@ -216,6 +249,27 @@ export function runtimeDesktopEvents(
           ws.close(1009, 'Desktop frame is too large')
           return
         }
+        if (inputLease && data.startsWith('{')) {
+          try {
+            const { t, owner } = JSON.parse(data)
+            const expected = pending?.take ? ['human', 'busy'] : ['agent']
+
+            if (!pending || t !== 'control' || !expected.includes(owner))
+              throw new Error('Unexpected desktop control reply')
+            holding = owner === 'human'
+            if (pending.notify) ws.send(JSON.stringify({ t, owner }))
+            else if (owner === 'busy') {
+              close()
+              ws.close(1013, 'Desktop input is in use')
+            }
+            pending = undefined
+          } catch {
+            close()
+            ws.close(1011, 'Invalid desktop control response')
+          }
+
+          return
+        }
         input.server(Buffer.from(data, 'base64'))
         const peer = ws.raw as { sendText?: (text: string) => number } | undefined
         if (tab || !peer?.sendText) ws.send(data)
@@ -234,7 +288,7 @@ export function runtimeDesktopEvents(
       try {
         if (typeof event.data !== 'string' || event.data.length > MAX_FRAME_CHARS)
           throw new Error('Invalid desktop frame')
-        forward(event.data)
+        forward(event.data, (message) => ws.send(message))
       } catch {
         close()
         ws.close(1008, 'Invalid desktop frame')

@@ -21,19 +21,7 @@ export function acquireProviderTurnLease(
 ): { release: () => void; activeTurns: number } {
   const maxConcurrent = options.maxConcurrentTurns ?? DEFAULT_MAX_CONCURRENT_TURNS
 
-  if (connection.status === 'revoked') {
-    throw new AppError(403, 'provider_access_revoked', 'This provider connection has been revoked')
-  }
-  if (connection.status === 'disabled') {
-    throw new AppError(409, 'provider_disabled', `${connection.label} is currently disabled`)
-  }
-  if (connection.status === 'sign_in_required') {
-    throw new AppError(
-      409,
-      'provider_sign_in_required',
-      `${connection.label} needs an API key before running turns`,
-    )
-  }
+  requireReadyConnection(connection)
 
   let turns = activeTurnsByConnection.get(connection.connectionId)
 
@@ -75,4 +63,20 @@ export function acquireProviderTurnLease(
 /** Test hook to reset in-memory turn leases. */
 export function resetProviderTurnLeasesForTest(): void {
   activeTurnsByConnection.clear()
+}
+
+export function requireReadyConnection(connection: Pick<ProviderConnection, 'label' | 'status'>) {
+  if (connection.status === 'revoked') {
+    throw new AppError(403, 'provider_access_revoked', 'This provider connection has been revoked')
+  }
+  if (connection.status === 'disabled') {
+    throw new AppError(409, 'provider_disabled', `${connection.label} is currently disabled`)
+  }
+  if (connection.status === 'sign_in_required') {
+    throw new AppError(
+      409,
+      'provider_sign_in_required',
+      `${connection.label} needs an API key before running turns`,
+    )
+  }
 }

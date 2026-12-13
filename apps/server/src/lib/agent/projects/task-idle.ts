@@ -1,3 +1,4 @@
+import { codeQueueBlocked } from '../code-queue'
 import { liveAttachment } from '../db/shared'
 import { listPendingUserMessages } from '../pending-queue'
 import { conversationExecutionState } from '@/lib/claude-code-preview/session-execution-state'
@@ -29,11 +30,13 @@ export async function assertTaskIdle(task: AgentConversation) {
       task.workspace.workspaceId,
     )
     const operationId = workspace.setupProgress?.operationId
+
     if (operationId) {
       const operation = await operationStatus(scope, operationId).catch((error) => {
         if (error instanceof AppError && error.code === 'project_operation_missing') return null
         throw error
       })
+
       if (operation?.status === 'unknown' || operation?.status === 'pending')
         throw new AppError(
           409,
@@ -42,7 +45,10 @@ export async function assertTaskIdle(task: AgentConversation) {
         )
     }
   }
-  if ((await listPendingUserMessages(task.userId, task.sessionId)).length)
+  if (
+    (await listPendingUserMessages(task.userId, task.sessionId)).length ||
+    (task.workspace?.projectId && (await codeQueueBlocked(task.userId, task.sessionId)))
+  )
     throw new AppError(409, 'task_busy', 'Wait for queued messages before organizing this task.')
   await assertNativeTaskIdle(task)
 }
@@ -50,6 +56,7 @@ export async function assertTaskIdle(task: AgentConversation) {
 export async function assertNativeTaskIdle(task: AgentConversation) {
   if (!liveAttachment(task)) return
   const state = await conversationExecutionState(task)
+
   if (
     !['idle', 'dormant'].includes(state.state) ||
     !state.actions?.send ||

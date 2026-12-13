@@ -19,6 +19,7 @@ import type { TaskCheckout } from './task-binding'
 import type { ProjectSnapshot } from './snapshots'
 
 const checkpoint = z.string().regex(/^[a-f0-9]{64}$/)
+
 export const restorePreviewInput = z.discriminatedUnion('source', [
   z
     .object({
@@ -46,13 +47,14 @@ type RestorePreview = ProjectScope & {
   createdAt: Date
 }
 const restores = () => db().collection<RestorePreview>('agent_project_restores')
-const ref = (id: string, stage: string) =>
+
+export const restoreRef = (id: string, stage: string) =>
   'refs/ngertiin/checkpoints/' +
   createHash('sha256')
     .update(JSON.stringify([id, stage]))
     .digest('hex') +
   '/restore'
-const sameCheckout = (one: TaskCheckout, two: TaskCheckout) =>
+export const sameCheckout = (one: TaskCheckout, two: TaskCheckout) =>
   one.projectId === two.projectId &&
   one.workspaceId === two.workspaceId &&
   one.path === two.path &&
@@ -70,6 +72,7 @@ async function requireManagedCheckout(scope: ProjectScope, sessionId: string, re
     checkout.projectId && checkout.workspaceId
       ? await requireProjectWorkspace(scope, checkout.projectId, checkout.workspaceId)
       : null
+
   if (
     !workspace?.managed ||
     workspace.selection.mode !== 'worktree' ||
@@ -80,20 +83,24 @@ async function requireManagedCheckout(scope: ProjectScope, sessionId: string, re
       'project_restore_isolation_required',
       'Restore is available only in a managed, isolated worktree.',
     )
+
   return { checkout, task }
 }
 async function requirePreview(scope: ProjectScope, sessionId: string, id: string) {
   const row = await restores().findOne({ _id: id, ...scope, 'checkout.sessionId': sessionId })
+
   if (!row) throw new AppError(404, 'project_restore_missing', 'Restore preview not found.')
+
   return row
 }
-function requireComplete(snapshot: ProjectSnapshot | undefined): ProjectSnapshot {
+export function requireComplete(snapshot: ProjectSnapshot | undefined): ProjectSnapshot {
   if (!snapshot?.head || !snapshot.indexTree)
     throw new AppError(
       409,
       'project_checkpoint_unavailable',
       'A complete Git checkpoint and staging tree are required.',
     )
+
   return snapshot
 }
 async function priorOperation(scope: ProjectScope, operationId: string) {
@@ -110,6 +117,7 @@ export async function previewProjectRestore(
 ) {
   const previous =
     input.source === 'backup' ? await requirePreview(scope, sessionId, input.restoreId) : undefined
+
   if (
     previous &&
     input.repository !== undefined &&
@@ -127,13 +135,16 @@ export async function previewProjectRestore(
   )
   const id = randomUUID()
   const lease = await acquireCheckoutLease(scope, checkout, 'mutation', id)
+
   try {
     await assertSharedCheckoutIdle(checkout, true)
     await assertTaskIdle(task)
     await assertNoProjectTerminals(checkout)
     let target: ProjectSnapshot
+
     if (input.source === 'run') {
       const run = await requireProjectRun(scope, sessionId, input.runId)
+
       if (
         (input.stage === 'start' && run.baselineKind === 'observed') ||
         (input.stage === 'end' &&
@@ -145,6 +156,7 @@ export async function previewProjectRestore(
           'This checkpoint was observed after native execution began or recovered later. Review its changes instead of restoring it as a run boundary.',
         )
       const checkpoint = runRepositoryCheckpoint(run, input.repository)
+
       if (!sameCheckout(checkout, checkpoint.checkout))
         throw new AppError(
           409,
@@ -156,6 +168,7 @@ export async function previewProjectRestore(
       if (!previous)
         throw new AppError(404, 'project_restore_missing', 'Restore preview not found.')
       const operation = await priorOperation(scope, previous._id)
+
       if (
         !sameCheckout(checkout, previous.checkout) ||
         !operation ||
@@ -171,6 +184,7 @@ export async function previewProjectRestore(
         checkout.computer,
         `cd -- ${quote(checkout.path)} && git show -s --format='%H%n%ct%n%B' ${quote(previous.backupRef)}`,
       )
+
       if (result.exitCode)
         throw new AppError(
           409,
@@ -181,13 +195,19 @@ export async function previewProjectRestore(
     }
     await lease.assertHeld()
     const before = requireComplete(
-      await captureProjectSnapshot(scope, checkout.computer, checkout.path, ref(id, 'preview')),
+      await captureProjectSnapshot(
+        scope,
+        checkout.computer,
+        checkout.path,
+        restoreRef(id, 'preview'),
+      ),
     )
     const result = await runProjectCommand(
       scope,
       checkout.computer,
       `cd -- ${quote(checkout.path)} && git diff --no-ext-diff --no-textconv --name-status -z -M ${quote(before.commit)} ${quote(target.commit)} --`,
     )
+
     if (result.exitCode)
       throw new AppError(
         409,
@@ -195,15 +215,17 @@ export async function previewProjectRestore(
         'The checkout restore could not be previewed.',
       )
     const diff = parseGitChanges(result.stdout, '')
+
     await restores().insertOne({
       _id: id,
       ...scope,
       checkout,
       before,
       target,
-      backupRef: ref(id, 'backup'),
+      backupRef: restoreRef(id, 'backup'),
       createdAt: new Date(),
     })
+
     return {
       restoreId: id,
       files: diff.files.slice(0, 200),
@@ -222,6 +244,7 @@ export async function restoreProjectCheckpoint(scope: ProjectScope, sessionId: s
     sessionId,
     row.checkout.selectedRepository,
   )
+
   if (!sameCheckout(checkout, row.checkout))
     throw new AppError(409, 'project_workspace_changed', 'The task checkout changed.')
   try {
@@ -244,6 +267,7 @@ export async function restoreProjectCheckpoint(scope: ProjectScope, sessionId: s
         await assertNoProjectTerminals(checkout)
       },
     )
+
     return { ok: true, restoreId: id }
   } catch (error) {
     if (error instanceof AppError && error.code === 'project_operation_failed') {
@@ -289,6 +313,7 @@ export async function listProjectRestores(scope: ProjectScope, sessionId: string
   const records = await Promise.all(
     rows.map(async (row) => {
       const operation = await priorOperation(scope, row._id)
+
       return (
         operation && {
           id: row._id,
@@ -301,5 +326,6 @@ export async function listProjectRestores(scope: ProjectScope, sessionId: string
       )
     }),
   )
+
   return records.filter((record) => record !== null)
 }

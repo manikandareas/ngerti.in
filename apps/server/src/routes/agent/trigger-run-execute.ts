@@ -7,6 +7,7 @@ import { keepFirstSessionPick } from '@/lib/agent/db/conversations-runtime'
 import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
 import {
   prepareProviderTurnDispatch,
+  requireHarnessConnection,
   providerAccessRevoked,
   requireBoundProviderAccess,
 } from '@/lib/agent/providers'
@@ -135,12 +136,14 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
   }
   const chatRuntime = await resolveConversationChatRuntime(teamId, existingConversation, {
     userId,
+    providerConnectionId: effectiveProviderConnectionId,
     ownerUserId: conversationOwnerUserId,
     sessionId,
     source,
     ...(effectiveRuntimeId ? { runtimeId: effectiveRuntimeId } : {}),
   })
   const runtimeProvider = chatRuntime.runtime
+  requireHarnessConnection(chatRuntime.runtime, effectiveProviderConnectionId)
   const runtimeModelId = chatRuntime.runtime
 
   await restoreArchivedForTurn(existingConversation, params.origin ?? 'user')

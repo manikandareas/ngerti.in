@@ -68,6 +68,18 @@ export type SessionResource = {
   mergedAt?: string
   /** A GitHub issue rather than a pull request; absent for pull requests. */
   kind?: 'issue'
+  headCommit?: string
+  providerUpdatedAt?: string
+  watch?: {
+    mode: 'notify' | 'wake' | 'off'
+    revision: string
+    digest: string
+    changedAt?: string
+    pending?: string
+    lastSeen?: string
+    paused?: 'access' | 'finished'
+  }
+  relatedTo?: string
   linkedAt: string
   /** When a read last checked the provider for changes webhooks may have missed. */
   checkedAt?: string
@@ -96,14 +108,16 @@ export async function bindSessionResource(
   actor: ResourceActor,
   input: z.infer<typeof sessionResourceInput>,
   expectedGithubPullId?: string,
+  options?: { explicit?: boolean; kind?: 'issue' | 'pull' },
 ) {
   const conversation = await resourceConversation(actor, true)
   const resolved = await resolveResource(
     conversation,
     actor.userId,
     input,
-    expectedGithubPullId ? { onlyPull: true } : {},
+    expectedGithubPullId ? { onlyPull: true } : options?.kind === 'issue' ? { kind: 'issue' } : {},
   )
+
   if (
     expectedGithubPullId &&
     (resolved.provider !== 'github' ||
@@ -112,6 +126,13 @@ export async function bindSessionResource(
   )
     throw new AppError(409, 'resource_changed', 'The pull request identity changed.')
   const key = `${resolved.provider}/${resolved.integrationId}/${resolved.resourceId}`
+
+  if (!options?.explicit && conversation.dismissedResourceKeys?.includes(key))
+    throw new AppError(
+      409,
+      'resource_dismissed',
+      'The owner unlinked this item. Link it again from the task to restore it.',
+    )
   const existing = conversation.linkedResources?.find((resource) => resource.key === key)
 
   // Linking again is how a caller asks for current state when no webhook reached us.
@@ -120,6 +141,15 @@ export async function bindSessionResource(
     ...resolved,
     key,
     id: randomUUID(),
+    ...(conversation.workspace?.projectId && resolved.provider === 'github'
+      ? {
+          watch: {
+            mode: 'notify' as const,
+            revision: randomUUID(),
+            digest: (await import('./projects/github-links')).observedRevision(resolved),
+          },
+        }
+      : {}),
     linkedAt: new Date().toISOString(),
   }
   const result = await agentConversations().updateOne(
@@ -128,9 +158,13 @@ export async function bindSessionResource(
       teamId: actor.teamId,
       archivedAt: { $exists: false },
       'linkedResources.key': { $ne: key },
+      ...(!options?.explicit ? { dismissedResourceKeys: { $ne: key } } : {}),
       $expr: { $lt: [{ $size: { $ifNull: ['$linkedResources', []] } }, 50] },
     },
-    { $push: { linkedResources: resource } },
+    {
+      $push: { linkedResources: resource },
+      ...(options?.explicit ? { $pull: { dismissedResourceKeys: key } } : {}),
+    },
   )
 
   if (!result.modifiedCount) {
@@ -145,14 +179,28 @@ export async function bindSessionResource(
 }
 
 export async function unlinkSessionResource(actor: ResourceActor, id: string) {
-  await resourceConversation(actor, true)
+  const current = await resourceConversation(actor, true)
+  const item = current.linkedResources?.find((row) => row.id === id)
+
   await Promise.all([
     agentConversations().updateOne(
       { sessionId: actor.sessionId, teamId: actor.teamId },
-      { $pull: { linkedResources: { id } } },
+      {
+        $pull: { linkedResources: { id } },
+        ...(item && current.workspace?.projectId
+          ? { $addToSet: { dismissedResourceKeys: item.key } }
+          : {}),
+      },
     ),
     unlinkSessionThread(actor.sessionId, id),
   ])
+
+  if (item)
+    await agentConversations().updateOne(
+      { sessionId: actor.sessionId, teamId: actor.teamId },
+      { $unset: { 'linkedResources.$[child].relatedTo': '' } },
+      { arrayFilters: [{ 'child.relatedTo': id }] },
+    )
 
   return { ok: true }
 }
@@ -205,6 +253,10 @@ async function writeFreshResource(
         'linkedResources.$.title': fresh.title,
         'linkedResources.$.state': fresh.state,
         'linkedResources.$.url': fresh.url,
+        ...(fresh.headCommit ? { 'linkedResources.$.headCommit': fresh.headCommit } : {}),
+        ...(fresh.providerUpdatedAt
+          ? { 'linkedResources.$.providerUpdatedAt': fresh.providerUpdatedAt }
+          : {}),
         ...(fresh.stateType ? { 'linkedResources.$.stateType': fresh.stateType } : {}),
         ...('health' in fresh ? { 'linkedResources.$.health': fresh.health } : {}),
         ...('draft' in fresh ? { 'linkedResources.$.draft': fresh.draft } : {}),

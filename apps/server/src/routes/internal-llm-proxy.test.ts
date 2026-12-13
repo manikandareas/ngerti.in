@@ -152,6 +152,33 @@ describe('internal LLM credential proxy (P1.3)', () => {
     expect((await call('live')).status).toBe(200)
   })
 
+  test('Muse catalog and inference use Meta with the selected key and a scoped model', async () => {
+    const connection = makeConnection({ provider: 'muse-code', limits: { allowedModels: ['chosen'] } })
+    const { app, captured, recorded } = buildApp({ connection })
+    const token = await mintLlmProxyToken({
+      runId: 'muse-turn',
+      teamId: TEAM_ID,
+      actorId: USER_A,
+      connectionId: connection.connectionId,
+    })
+    const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+    const path = '/internal/llm-proxy/muse-code/'
+    const invoke = (model?: string) =>
+      app.request(path + 'v1/responses', { method: 'POST', headers, body: JSON.stringify({ model }) })
+
+    expect((await app.request(path + 'muse-code/models', { headers })).status).toBe(200)
+    expect(captured[0]?.url).toBe('https://api.meta.ai/muse-code/models')
+    expect(captured[0]?.headers.get('authorization')).toBe('Bearer sk-live-super-secret-key')
+    expect(recorded).toHaveLength(0)
+    expect((await app.request(path + 'other', { headers })).status).toBe(403)
+    expect((await invoke()).status).toBe(400)
+    expect((await invoke('different')).status).toBe(403)
+    expect((await invoke('chosen')).status).toBe(200)
+    expect(captured).toHaveLength(2)
+    expect(captured[1]?.url).toBe('https://api.meta.ai/v1/responses')
+    expect(recorded).toHaveLength(1)
+  })
+
   test('decrypts API key in memory, forwards to OpenAI, strips proxy JWT, and records usage', async () => {
     const connection = makeConnection()
     const { app, captured, recorded } = buildApp({ connection })

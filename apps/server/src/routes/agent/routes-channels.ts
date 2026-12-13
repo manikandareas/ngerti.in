@@ -30,6 +30,7 @@ import { withPresence } from '@/lib/agent/channel-agent-presence'
 import { channelFacesField } from '@/lib/agent/channel-faces'
 import { postChannelMessage, wakeChannelAgents } from '@/lib/agent/channel-chat'
 import { replyQuote } from '@/lib/agent/channel-reply'
+import { resolveWorkReferences } from '@/lib/agent/work-references'
 import { resolveMentions } from '@/lib/agent/mentions'
 import { createMessageMetadata } from '@/lib/agent/message-attribution'
 import { AppError } from '@/lib/errors'
@@ -129,10 +130,11 @@ channelRoutes.get('/channels/mentions', async (c) => {
   // An unnamed chat is called by everyone but the viewer, as in the chat list.
   const people = await buildConversationOwnerMap(teamId, [])
   const titles = new Map(
-    await mapInBatches(unnamed, 32, (batch) => Promise.all(
-      batch.map(async (mention) => {
-        const channel = await getConversationBySessionId(mention.channelId)
-        const named = channel ? await channelFacesField(channel, viewerId, people) : {}
+    await mapInBatches(unnamed, 32, (batch) =>
+      Promise.all(
+        batch.map(async (mention) => {
+          const channel = await getConversationBySessionId(mention.channelId)
+          const named = channel ? await channelFacesField(channel, viewerId, people) : {}
 
           return [mention.channelId, named.title ?? ''] as const
         }),
@@ -263,13 +265,16 @@ channelRoutes.get('/conversations/:sessionId/attachments/:groupId', async (c) =>
 
   const groupId = c.req.param('groupId')
   const bytes = c.req.header('x-atlas-file-bytes')
-  if (bytes === 'zip') return downloadZip(await channelFileScope(channel, groupId), groupId, c.req.raw)
-  if (bytes === '1') return downloadFile(await channelFileScope(channel, groupId), groupId, c.req.raw)
+
+  if (bytes === 'zip')
+    return downloadZip(await channelFileScope(channel, groupId), groupId, c.req.raw)
+  if (bytes === '1')
+    return downloadFile(await channelFileScope(channel, groupId), groupId, c.req.raw)
 
   return c.json(await resolveChannelFiles(channel, groupId))
 })
 
-// Records the message and wakes the channel's agents; each decides whether to answer.
+// Record the message with its addressee before the selected Bot wakes.
 channelRoutes.post('/conversations/:sessionId/channel-messages', async (c) => {
   const userId = c.get('userId')
   const body = await readBody(c)
@@ -302,15 +307,17 @@ channelRoutes.post('/conversations/:sessionId/channel-messages', async (c) => {
   if (typeof body.id === 'string' && body.id.startsWith('briefing-'))
     throw new AppError(400, 'invalid_request', 'This message ID is reserved.')
   const id = typeof body.id === 'string' && body.id.length <= 100 ? body.id : randomUUID()
-  const [metadata, mentions] = await Promise.all([
+  const [metadata, mentions, references] = await Promise.all([
     createMessageMetadata(
       userId,
       'ngertiin',
       c.req.header('X-Ngertiin-Device-Id')?.trim() || undefined,
     ),
     resolveMentions(teamId, body.mentions, userId),
+    resolveWorkReferences(teamId, userId, text, channel.agentSessionIds ?? []),
   ])
 
+  if (references.length) metadata.references = references
   if (mentions.length > 0) metadata.mentions = mentions
   // A reply quotes what it answers, as the server read it; an unknown id is no reply.
   const replyTo = await replyQuote(channel, body.replyTo)

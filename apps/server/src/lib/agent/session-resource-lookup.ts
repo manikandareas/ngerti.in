@@ -57,7 +57,12 @@ export async function allowedResourceRecipients(key: string): Promise<ObjectId[]
   for await (const conversation of agentConversations().find({ 'linkedResources.key': key })) {
     const resource = conversation.linkedResources?.find((entry) => entry.key === key)
 
-    if (conversation._id && resource && (await resourceCredentialAllowed(conversation, resource)))
+    if (
+      conversation._id &&
+      resource &&
+      !resource.watch &&
+      (await resourceCredentialAllowed(conversation, resource))
+    )
       ids.push(conversation._id)
   }
 
@@ -126,6 +131,7 @@ export async function resolveResource(
       draft?: boolean
       merged_at?: string | null
       mergeable_state?: string | null
+      updated_at?: string
       head: { sha: string }
       base: { repo: { id: number; full_name: string } }
     }
@@ -142,6 +148,8 @@ export async function resolveResource(
       integrationId,
       resourceId: `${pr.base.repo.id}/${pr.number}`,
       repository,
+      headCommit: pr.head.sha,
+      providerUpdatedAt: pr.updated_at,
       number: pr.number,
       title: pr.title.slice(0, 300),
       state: pr.merged ? 'merged' : pr.state,

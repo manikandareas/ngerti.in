@@ -6,11 +6,15 @@ export type ConversationTaskState = ConversationInputRequests & {
     promptHash: string
     ready?: boolean
     workspaceKey?: string
+    originId?: string
+    originMessageId?: string
+    reviewCriteria?: string[]
     pendingPrompt?: string
     cancelledAt?: Date
     dispatchAcceptedAt?: Date
     dispatchStatus?: 'started' | 'queued'
   }
+  projectBot?: { sessionId: string; providerConnectionId?: string }
   projectAssignment?: { assignmentId: string; workerBotId: string }
   /** Channels that supplied the request when this Task was delegated. Context, not posting authority. */
   originChannelIds?: string[]

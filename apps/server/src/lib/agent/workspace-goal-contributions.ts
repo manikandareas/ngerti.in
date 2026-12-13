@@ -3,12 +3,12 @@ import { z } from 'zod'
 
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
-import { fileTransferGroups } from '@/models'
+import { fileTransferGroups } from '@/models/diagrams'
 
 import { channelIdOf } from './channel-wake'
 import { agentMessages, getConversationBySessionId } from './db'
 import { goalGroupForBot, groupGoalSource } from './workspace-group-goals'
-import { liveGoalTurn, workspaceGoals } from './workspace-goals'
+import { liveGoalTurn, workspaceGoals } from './workspace-goal-context'
 
 import type { GoalScope, WorkspaceGoal } from './workspace-goals'
 import type { EvidenceScope } from './workspace-goal-evidence'

@@ -7,8 +7,9 @@ import ts from 'typescript'
 // A conversation's agent, model, effort and fast mode change only through
 // updateConversationSettings, which records each change. Any other write to
 // these paths would change them silently.
+// The native session's context-window reading is usage, not a setting.
 const SETTINGS =
-  /^(initialSessionConfig|claudeCodePreview(\..+)?|runtimeId|settingsHistory|settingsRevision)$/
+  /^(initialSessionConfig|claudeCodePreview(?!\.contextWindow$)(\..+)?|runtimeId|settingsHistory|settingsRevision)$/
 const WRITES = new Set(['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne'])
 const OPERATORS = new Set(['$set', '$unset', '$push', '$inc', '$rename'])
 const SRC = join(import.meta.dir, '../../..')

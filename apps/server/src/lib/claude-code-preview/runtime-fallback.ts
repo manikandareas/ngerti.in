@@ -174,7 +174,7 @@ export async function fallBackBeforeTurn<T extends AgentConversation | null>(
 ): Promise<T | AgentConversation> {
   if (!placed(conversation)) return conversation
   // A conversation on an explicit ProviderConnection never silently switches providers.
-  if (conversation.providerConnectionId) return conversation
+  if (conversation.providerConnectionId || conversation.workspace?.projectId) return conversation
   try {
     const list = await fallbackList(conversation)
 
@@ -225,7 +225,7 @@ export async function fallBackAfterFailure(
 
     if (!placed(conversation)) return
     // Explicit ProviderConnection turns fail explicitly on quota/errors without silent fallback.
-    if (conversation.providerConnectionId) return
+    if (conversation.providerConnectionId || conversation.workspace?.projectId) return
     const list = await fallbackList(conversation)
 
     const cause = turnFailureCause(error)

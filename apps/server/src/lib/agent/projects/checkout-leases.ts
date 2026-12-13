@@ -26,9 +26,11 @@ const hostFilter = (checkout: TaskCheckout) => ({
   'checkout.computer.ownerId': checkout.computer.ownerId,
   'checkout.computer.deviceId': checkout.computer.deviceId,
 })
+
 function overlaps(one: TaskCheckout, two: TaskCheckout) {
   const a = one.repositoryRoot ?? one.path
   const b = two.repositoryRoot ?? two.path
+
   return (
     a === b || a.startsWith(b === '/' ? '/' : b + '/') || b.startsWith(a === '/' ? '/' : a + '/')
   )
@@ -39,6 +41,7 @@ export async function workspaceMutationStatus(scope: ProjectScope, sessionId: st
     'checkout.sessionId': sessionId,
     purpose: 'mutation',
   })
+
   return row && !(await reconcileLease(row))
     ? { operationId: row.operationId, state: row.state, expiresAt: row.expiresAt }
     : null
@@ -50,11 +53,14 @@ export async function hasCheckoutMutationLease(checkout: TaskCheckout) {
   const rows = await leases()
     .find({ ...hostFilter(checkout), purpose: 'mutation' })
     .toArray()
+
   for (const row of rows)
     if (overlaps(checkout, row.checkout) && !(await reconcileLease(row))) return true
+
   return false
 }
 const leaseDuration = 90_000
+
 export const checkoutKey = (checkout: TaskCheckout) =>
   createHash('sha256')
     .update(
@@ -78,6 +84,7 @@ export async function canRecoverProjectRunLease(
     operationId: streamId,
     'checkout.sessionId': checkout.sessionId,
   })
+
   return !held || held.expiresAt <= new Date()
 }
 
@@ -89,17 +96,36 @@ async function reconcileLease(lease: CheckoutLease) {
   const scope = { ownerId: lease.ownerId, teamId: lease.teamId }
   const { operationStatus, reconcileProjectOperation } = await import('./operations')
   const status = await operationStatus(scope, lease.operationId).catch(() => null)
-  if (status?.kind !== 'file_import' || !status.background) return false
+
+  // The conversation transaction can commit just before the server dies.
+  // An in-progress or compensating rewind keeps its checkout blocked.
+  if (!status) {
+    const { rewindFinished } = await import('./history')
+
+    if (!(await rewindFinished(scope, lease.operationId, lease.checkout))) return false
+
+    return !!(
+      await leases().deleteOne({
+        _id: lease._id,
+        token: lease.token,
+        expiresAt: { $lte: new Date() },
+      })
+    ).deletedCount
+  }
+  if ((status.kind !== 'file_import' || !status.background) && status.kind !== 'apply_attempt')
+    return false
   const result =
     status.status === 'unknown'
       ? await reconcileProjectOperation(scope, lease.operationId).catch(() => null)
       : status
+
   if (result?.status !== 'succeeded' && result?.status !== 'failed') return false
   const removed = await leases().deleteOne({
     _id: lease._id,
     token: lease.token,
     expiresAt: { $lte: new Date() },
   })
+
   return Boolean(removed.deletedCount)
 }
 
@@ -110,6 +136,7 @@ async function reconcileRun(lease: CheckoutLease) {
     teamId: lease.teamId,
     userId: lease.ownerId,
   })
+
   // An old host/session binding cannot be safely inferred from the task's new runtime.
   if (
     !task ||
@@ -142,10 +169,13 @@ async function reconcileRun(lease: CheckoutLease) {
       },
       { projection: { _id: 1 } },
     )
+
   if (native) {
     const { reconcileObservedProjectRuns } = await import('./runtime-project-runs')
+
     await reconcileObservedProjectRuns(scope, lease.checkout.sessionId)
     const current = await leases().findOne({ _id: lease._id })
+
     if (!current) return true
     if (current.token !== lease.token) return false
   }
@@ -154,6 +184,7 @@ async function reconcileRun(lease: CheckoutLease) {
     token: lease.token,
     expiresAt: { $lte: new Date() },
   })
+
   if (!removed.deletedCount) return false
   // There was no confirmed end capture; do not manufacture one from a later checkout.
   await db()
@@ -167,6 +198,7 @@ async function reconcileRun(lease: CheckoutLease) {
       },
       { $set: { state: 'unavailable', reason: 'run_interrupted', updatedAt: new Date() } },
     )
+
   return true
 }
 
@@ -174,7 +206,18 @@ async function reconcileRun(lease: CheckoutLease) {
  * happens at the existing Run boundary, so a racing holder cannot dispatch. */
 export async function workspaceQueueBlocked(task: AgentConversation | null) {
   const binding = task?.workspace
+
   if (!task || !binding?.computer) return false
+  if (binding.projectId && task.teamId) {
+    if (task.archivedAt || task.projectRecoveryId) return true
+    const { requireProject } = await import('./store')
+    const project = await requireProject(
+      { teamId: task.teamId, ownerId: task.userId },
+      binding.projectId,
+    )
+
+    if (project.archivedAt || project.unregisteredAt) return true
+  }
   if (binding.state && binding.state !== 'ready') return true
   if (binding.projectId && binding.workspaceId) {
     const row = await db()
@@ -188,6 +231,7 @@ export async function workspaceQueueBlocked(task: AgentConversation | null) {
         },
         { projection: { retention: 1 } },
       )
+
     if (!row || row.retention) return true
   }
   const checkout: TaskCheckout = {
@@ -197,8 +241,10 @@ export async function workspaceQueueBlocked(task: AgentConversation | null) {
     runtimeId: task.runtimeId ?? binding.runtimeId,
     sessionId: task.sessionId,
   }
+
   for (const lease of await leases().find(hostFilter(checkout)).toArray())
     if (overlaps(checkout, lease.checkout) && !(await reconcileLease(lease))) return true
+
   return false
 }
 
@@ -216,6 +262,7 @@ export async function acquireCheckoutLease(
   const hostId = createHash('sha256')
     .update(JSON.stringify([checkout.computer.ownerId, checkout.computer.deviceId]))
     .digest('hex')
+
   // Serialize only the admission transaction, not the work on separate worktrees.
   try {
     await admission().updateOne({ _id: hostId }, { $setOnInsert: { version: 0 } }, { upsert: true })
@@ -224,9 +271,11 @@ export async function acquireCheckoutLease(
   }
   let claimed = false
   let recovered = false
+
   do {
     signal?.throwIfAborted()
     let current: CheckoutLease | undefined
+
     await withTransaction(async (session) => {
       signal?.throwIfAborted()
       claimed = false
@@ -246,6 +295,7 @@ export async function acquireCheckoutLease(
       }
       const rows = await leases().find(hostFilter(checkout), { session }).toArray()
       const conflicts = rows.filter((row) => overlaps(checkout, row.checkout))
+
       current = conflicts[0]
       if (!current) {
         await leases().insertOne(lease, { session })
@@ -271,6 +321,7 @@ export async function acquireCheckoutLease(
           { $set: { token, state: 'held', expiresAt: lease.expiresAt } },
           { session },
         )
+
         claimed = Boolean(changed.modifiedCount)
         recovered = claimed
       }
@@ -295,7 +346,9 @@ export async function acquireCheckoutLease(
       .updateOne(filter, { $set: { expiresAt: new Date(Date.now() + leaseDuration) } })
       .catch(() => {})
   }, 10_000)
+
   heartbeat.unref()
+
   return {
     recovered,
     async assertHeld() {

@@ -30,8 +30,10 @@ export function restoreCheckpointCommand(
   expected: ProjectSnapshot,
   target: ProjectSnapshot,
   backupRef: string,
+  preflight = false,
 ) {
   const oid = /^[a-f0-9]{40,64}$/
+
   for (const value of [
     expected.commit,
     expected.head,
@@ -41,6 +43,7 @@ export function restoreCheckpointCommand(
   ])
     if (!value || !oid.test(value))
       throw new Error('Restore requires complete checkpoints and a committed HEAD')
+
   return `cd -- ${quote(path)} || exit 1
 [ "$(pwd -P)" = ${quote(path)} ] || exit 1
 [ "$(git rev-parse --show-toplevel)" = ${quote(path)} ] || exit 1
@@ -75,6 +78,7 @@ runner=$(command -v node || command -v bun) || exit 26
 "$runner" -e ${quote(collisionCheck)} -- "$temp/excluded" "$temp/target" || exit $?
 GIT_INDEX_FILE="$temp/target-index" git read-tree ${quote(target.indexTree!)} || exit 1
 [ -z "$(GIT_INDEX_FILE="$temp/target-index" git ls-files -s | grep '^160000 ')" ] || exit 26
+${preflight ? 'exit 0' : ''}
 git read-tree -m -u "$current" ${quote(target.commit)} || exit 27
 # Publish the target staging tree using the index lock already held.
 cat "$temp/target-index" > "$index.lock" && mv -- "$index.lock" "$index" || exit 27

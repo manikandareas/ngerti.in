@@ -10,6 +10,7 @@ const folderPath = z
     'Choose an absolute folder path on the computer',
   )
 const id = z.string().min(1).max(320)
+
 export const expectedWorkspaceInput = z
   .object({
     path: folderPath,
@@ -29,6 +30,7 @@ export const expectedWorkspaceQueryInput = z
       return JSON.parse(input)
     } catch {
       ctx.addIssue({ code: 'custom', message: 'Invalid workspace binding' })
+
       return z.NEVER
     }
   })
@@ -68,6 +70,7 @@ const action = z
     runOnSettle: z.boolean().optional(),
   })
   .strict()
+
 export type ProjectAction = z.infer<typeof action>
 
 export const projectSettings = z
@@ -133,6 +136,7 @@ const source = z
     if (value.startsWith('/')) return true
     try {
       const url = new URL(value)
+
       return (
         ['https:', 'ssh:'].includes(url.protocol) &&
         !url.password &&
@@ -174,6 +178,8 @@ export type WorkspaceSelection = z.infer<typeof workspaceSelection>
 export const projectMoveInput = z
   .object({
     operationId: projectId,
+    sourceWorkspaceId: z.union([projectId, z.string().regex(/^[a-f0-9]{64}$/)]).optional(),
+    projectRevision: z.number().int().positive().optional(),
     projectId,
     selection: workspaceSelection,
   })

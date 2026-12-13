@@ -627,6 +627,7 @@ describe('OpenAbAcpClient', () => {
       { kind: 'text', text: 'The timer fired.' },
       { kind: 'status', status: 'idle' },
       { kind: 'prompt-suggestion', suggestion: 'check the timer' },
+      { kind: 'context-window', used: 12, size: 200_000 },
       { kind: 'complete', origin: { kind: 'task-notification' } },
     ])
   })
@@ -649,6 +650,8 @@ describe('OpenAbAcpClient', () => {
         status: 'pending',
         rawInput: { command: 'date' },
       },
+      { sessionUpdate: 'usage_update', used: -1, size: 200_000 },
+      { sessionUpdate: 'usage_update', used: 13, size: 0 },
       { sessionUpdate: 'usage_update', used: 13, size: 200_000 },
       {
         sessionUpdate: 'tool_call_update',
@@ -684,6 +687,7 @@ describe('OpenAbAcpClient', () => {
           rawInput: { command: 'date' },
         },
       },
+      { kind: 'context-window', used: 13, size: 200_000 },
       {
         kind: 'agent',
         update: {
@@ -1380,7 +1384,10 @@ describe('OpenAbAcpClient', () => {
     h.socket().receive({
       jsonrpc: '2.0',
       method: 'session/update',
-      params: { sessionId: 'sess_openab', update: { sessionUpdate: 'usage_update' } },
+      params: {
+        sessionId: 'sess_openab',
+        update: { sessionUpdate: 'usage_update', used: 13, size: 200_000 },
+      },
     })
     h.socket().receive({
       jsonrpc: '2.0',

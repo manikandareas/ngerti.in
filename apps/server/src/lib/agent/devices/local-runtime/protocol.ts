@@ -26,6 +26,7 @@ export const LOCAL_AGENT_PROVIDERS = [
   'dsh',
   'hermes',
   'pi',
+  'muse-code',
 ] as const
 
 export type LocalAgentProvider = (typeof LOCAL_AGENT_PROVIDERS)[number]
@@ -181,8 +182,10 @@ export const localRuntimeStatusSchema = z.object({
   localBrowser: z.boolean().optional(),
   /** This computer's Desktop streams a dock browser tab to its owner's phone. */
   localBrowserView: z.boolean().optional(),
+  localProjectBrowser: z.boolean().optional(),
   /** This computer opens a conversation's desktop on request (`method: 'desktop'`). */
   desktopOpen: z.boolean().optional(),
+  desktopInputLease: z.boolean().optional(),
   /** The `ngertiin` CLI running this host; a Box updates by installing a newer one. */
   cliVersion: z.string().max(50).optional(),
   /** The Ngertiin Desktop running this host, and an update it found: downloading, or staged for
@@ -215,6 +218,7 @@ export const localRuntimeStatusSchema = z.object({
     dsh: localAgentStatusSchema.optional(),
     hermes: localAgentStatusSchema.optional(),
     pi: localAgentStatusSchema.optional(),
+    'muse-code': localAgentStatusSchema.optional(),
   }),
   backendUrl: z.string().url().max(500).optional(),
 })
@@ -363,6 +367,7 @@ export function capabilityForPurpose(purpose: TunnelPurpose): TunnelCapability |
     case 'cua':
       return 'cua'
     case 'browser':
+    case 'projectBrowser':
     case 'browserView':
       return 'browser'
     case 'exec':

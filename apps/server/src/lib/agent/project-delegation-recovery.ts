@@ -1,6 +1,5 @@
-import { agentConversations, agentMessages, getConversationBySessionId } from './db'
-import { delegationThreadId, startThreadTurn } from './thread-bridge'
-import { hasPendingUserMessage } from './pending-messages'
+import { agentConversations, getConversationBySessionId } from './db'
+import { delegationThreadId, deliverDelegation } from './thread-bridge'
 import { getTeamMembership } from '@/lib/identity'
 import { logError } from '@/lib/observability'
 
@@ -38,24 +37,12 @@ export async function recoverProjectDelegations() {
     })
     .limit(50)
     .toArray()
+
   for (const task of tasks) {
     const request = task.delegation
+
     if (!request?.pendingPrompt || !task.parentSessionId || !task.teamId) continue
-    const messageId = 'delegation-' + task.sessionId
     try {
-      if (
-        await agentMessages().findOne(
-          {
-            sessionId: task.sessionId,
-            userId: task.userId,
-            messageId,
-          },
-          { projection: { _id: 1 } },
-        )
-      ) {
-        await markProjectDelegationAccepted(task.userId, task.teamId, task.sessionId, 'started')
-        continue
-      }
       const actor = {
         userId: task.userId,
         teamId: task.teamId,
@@ -63,6 +50,7 @@ export async function recoverProjectDelegations() {
         locale: task.metadata?.locale ?? 'en',
       }
       const parent = await getConversationBySessionId(actor.sessionId)
+
       if (
         !parent ||
         parent.archivedAt ||
@@ -72,19 +60,10 @@ export async function recoverProjectDelegations() {
         !(await getTeamMembership(task.userId, task.teamId))
       )
         continue
-      if (await hasPendingUserMessage(task.userId, task.sessionId, messageId)) {
-        await markProjectDelegationAccepted(task.userId, task.teamId, task.sessionId, 'queued')
-        continue
-      }
       const latest = await getConversationBySessionId(task.sessionId)
+
       if (!latest?.delegation?.pendingPrompt || latest.delegation.cancelledAt) continue
-      const started = await startThreadTurn({
-        ...actor,
-        targetSessionId: task.sessionId,
-        messageId,
-        prompt: request.pendingPrompt,
-      })
-      await markProjectDelegationAccepted(task.userId, task.teamId, task.sessionId, started.status)
+      await deliverDelegation(actor, parent, latest, request.pendingPrompt)
     } catch (error) {
       logError('agent.project_delegation.recovery_failed', error, { session_id: task.sessionId })
     }

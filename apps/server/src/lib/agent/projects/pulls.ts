@@ -5,6 +5,7 @@ import { AppError } from '@/lib/errors'
 import { bindSessionResource, resourceConversation } from '../session-resources'
 import { acquireCheckoutLease } from './checkout-leases'
 import { assertSharedCheckoutIdle } from './checkout-mutation'
+import { githubCapabilities } from './github-links'
 import { requireGitCheckout } from './git-read'
 import { readPullCheckout, pullInstallations } from './pull-context'
 import { assertNoProjectTerminals } from './terminal-activity'
@@ -45,6 +46,7 @@ const actor = (scope: ProjectScope, sessionId: string) => ({
 })
 const keyOf = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const resourceKey = (target: PullTarget, number: number) => `${target.baseRepositoryId}/${number}`
+
 type PullLink = ProjectScope & {
   _id: string
   sessionId: string
@@ -56,6 +58,7 @@ type PullLink = ProjectScope & {
   linkedAt: Date
 }
 const links = () => db().collection<PullLink>('agent_project_pull_links')
+
 function linkedResource(
   task: AgentConversation,
   target: PullTarget,
@@ -82,9 +85,10 @@ export async function projectPullContext(
     pullInstallations(task),
     listPullOperations(scope, sessionId, pullBinding(checkout)),
   ])
+
   return { ...local, installations, operations }
 }
-async function verifiedCheckout(
+export async function verifiedCheckout(
   scope: ProjectScope,
   sessionId: string,
   input: PullSelection,
@@ -94,6 +98,7 @@ async function verifiedCheckout(
   const task = await resourceConversation(actor(scope, sessionId), manage)
   const token = await pullToken(task, input.installationId)
   const resolved = await resolvePullTarget(await readPullCheckout(scope, checkout), input, token)
+
   return { checkout, task, token, ...resolved }
 }
 export async function lookupProjectPulls(
@@ -103,13 +108,17 @@ export async function lookupProjectPulls(
 ) {
   const { task, token, target, defaultBranch, remoteHead, pushed, baseWritable, dirty } =
     await verifiedCheckout(scope, sessionId, input)
-  const { pulls, truncated } = await readPulls(token, target)
+  const [{ pulls, truncated }, permissions] = await Promise.all([
+    readPulls(token, target),
+    githubCapabilities(input.installationId).catch(() => null),
+  ])
+
   return {
     target,
     defaultBranch,
     remoteHead,
     pushed,
-    baseWritable,
+    baseWritable: baseWritable && permissions?.review === true,
     dirty,
     truncated,
     pulls: pulls.map((pull) => ({
@@ -128,11 +137,13 @@ async function linkPull(
   target: PullTarget,
   installationId: number,
   pull: GithubPull,
+  explicit = false,
 ) {
   const resource = await bindSessionResource(
     actor(scope, sessionId),
     { provider: 'github', installationId, repository: target.baseRepository, number: pull.number },
     resourceKey(target, pull.number),
+    { explicit },
   )
   const _id = keyOf([
     scope.teamId,
@@ -143,6 +154,7 @@ async function linkPull(
     binding.selectedRepository,
     resource.id,
   ])
+
   await links().updateOne(
     { _id, ...scope, sessionId },
     {
@@ -160,12 +172,15 @@ async function linkPull(
     },
     { upsert: true },
   )
+
   return resource
 }
 export async function linkProjectPull(scope: ProjectScope, sessionId: string, input: PullNumber) {
   const { checkout, token, target } = await verifiedCheckout(scope, sessionId, input, true)
+
   assertExpectedTarget(target, input.expected)
   const pull = await readExactPull(token, target, input.number)
+
   return {
     resource: await linkPull(
       scope,
@@ -174,6 +189,7 @@ export async function linkProjectPull(scope: ProjectScope, sessionId: string, in
       target,
       input.installationId,
       pull,
+      true,
     ),
     pull: pullView(pull, target),
   }
@@ -184,8 +200,10 @@ export async function inspectProjectPull(
   input: PullNumber,
 ) {
   const { task, token, target } = await verifiedCheckout(scope, sessionId, input)
+
   assertExpectedTarget(target, input.expected)
   const pull = await readExactPull(token, target, input.number)
+
   return {
     ...pullView(pull, target),
     linkedResourceId: linkedResource(task, target, input.installationId, pull.number)?.id,
@@ -202,6 +220,7 @@ async function completePull(
   // A confirmed provider receipt survives a failure to link (permission loss,
   // resource limit, backend restart). Reconcile never submits again.
   let resource: Awaited<ReturnType<typeof linkPull>> | undefined
+
   try {
     const linked = await linkPull(
       scope,
@@ -211,11 +230,13 @@ async function completePull(
       row.installationId,
       pull,
     )
+
     await markPullLinked(scope, sessionId, row.operationId, linked.id)
     resource = linked
   } catch {
     /* The confirmed remote effect remains observable and retryable. */
   }
+
   return {
     operationId: row.operationId,
     confirmation: row.confirmation,
@@ -231,15 +252,18 @@ export async function reconcileProjectPull(
   operationId: string,
 ) {
   const row = await getPullOperation(scope, sessionId, operationId)
+
   if (!row)
     throw new AppError(404, 'project_pr_operation_missing', 'Pull request operation not found.')
   const task = await resourceConversation(actor(scope, sessionId), true)
   const token = await pullToken(task, row.installationId)
+
   return completePull(scope, sessionId, await reconcilePullOperation(row, token))
 }
 
 export async function createProjectPull(scope: ProjectScope, sessionId: string, input: PullCreate) {
   const previous = await getPullOperation(scope, sessionId, input.operationId)
+
   if (previous) {
     assertSamePullOperation(previous, input)
     if (previous.state !== 'pending')
@@ -247,12 +271,14 @@ export async function createProjectPull(scope: ProjectScope, sessionId: string, 
   }
   const { checkout } = await requireGitCheckout(scope, sessionId, input.repository)
   const lease = await acquireCheckoutLease(scope, checkout, 'mutation', input.operationId)
+
   try {
     await assertSharedCheckoutIdle(checkout)
     await assertNoProjectTerminals(checkout)
     const task = await resourceConversation(actor(scope, sessionId), true)
     const token = await pullToken(task, input.installationId)
     const resolved = await resolvePullTarget(await readPullCheckout(scope, checkout), input, token)
+
     assertExpectedTarget(resolved.target, input.expected)
     const row = await preparePullOperation(
       scope,
@@ -265,6 +291,7 @@ export async function createProjectPull(scope: ProjectScope, sessionId: string, 
       // Recheck all admission and branch/remote facts at the actual write seam.
       await lease.assertHeld()
       const current = await requireGitCheckout(scope, sessionId, input.repository)
+
       if (!samePullBinding(row.binding, pullBinding(current.checkout)))
         throw new AppError(409, 'project_pr_target_changed', 'The Task checkout changed.')
       const freshTask = await resourceConversation(actor(scope, sessionId), true)
@@ -274,7 +301,14 @@ export async function createProjectPull(scope: ProjectScope, sessionId: string, 
         input,
         freshToken,
       )
+
       assertExpectedTarget(fresh.target, input.expected)
+      if (!(await githubCapabilities(input.installationId)).review)
+        throw new AppError(
+          403,
+          'project_github_permission',
+          'The selected installation cannot create pull requests.',
+        )
       if (!fresh.baseWritable)
         throw new AppError(
           409,
@@ -299,8 +333,10 @@ export async function createProjectPull(scope: ProjectScope, sessionId: string, 
           'The selected base branch does not exist on GitHub.',
         )
       await lease.assertHeld()
+
       return freshToken
     })
+
     return await completePull(scope, sessionId, result)
   } finally {
     await lease.release()
@@ -318,12 +354,14 @@ export async function settleProjectPull(
     input,
     true,
   )
+
   assertExpectedTarget(target, input.expected)
   const pull = await readExactPull(token, target, input.number)
   const resource = linkedResource(task, target, input.installationId, pull.number)
   const candidates = await links()
     .find({ ...scope, sessionId, resourceId: input.resourceId })
     .toArray()
+
   if (
     !resource ||
     resource.id !== input.resourceId ||
@@ -341,5 +379,6 @@ export async function settleProjectPull(
       'The current checkout must be clean and match the merged pull request head.',
     )
   await linkPull(scope, sessionId, pullBinding(checkout), target, input.installationId, pull)
+
   return organizeProjectTask(scope, sessionId, { settled: true })
 }

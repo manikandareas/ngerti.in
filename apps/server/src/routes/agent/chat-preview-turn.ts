@@ -218,7 +218,7 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
         if (update.kind === 'thought') {
           acc.reasoning += update.text
           orderedParts.appendReasoning(update.text)
-          state.emit({ type: 'reasoning-delta', delta: update.text })
+          state.emit({ type: 'reasoning-delta', delta: '' })
 
           return
         }
@@ -271,6 +271,7 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
           )
         : undefined
       const result = await promptOnce(workspaceRun?.beforePrompt.bind(workspaceRun))
+
       if (workspaceRun) {
         await workspaceRun.finished(result).catch(async (error) => {
           logError('agent.project_checkpoint.settlement_failed', error, { session_id: sessionId })
@@ -278,6 +279,7 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
         })
       }
       const reason = ACP_STOP_REASONS.find((reason) => reason === result.stopReason)
+
       await journal.turnEnd({ finishReason: result.unsent ? 'unsent' : (reason ?? 'unknown') })
 
       return result

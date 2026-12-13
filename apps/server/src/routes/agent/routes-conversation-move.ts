@@ -24,6 +24,7 @@ async function ownedConversation(
 ) {
   const userId = c.get('userId') as string
   const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c, teamIdCandidate))
+
   if (!teamId) throw new AppError(404, 'team_not_found', 'Team not found')
   const conversation = await getReadableConversation(c.req.param('sessionId') ?? '', userId, teamId)
 
@@ -44,7 +45,9 @@ async function ownedConversation(
 agent.get('/conversations/:sessionId/file-source', async (c) => {
   const messageId = z.string().min(1).max(256).parse(c.req.query('messageId'))
   const { conversation } = await ownedConversation(c, undefined, 'files')
+
   c.header('Cache-Control', 'no-store')
+
   return c.json(await conversationFileSource(conversation, messageId))
 })
 
@@ -81,12 +84,9 @@ agent.post('/conversations/:sessionId/runtime', async (c) => {
     .strict()
     .parse(await c.req.json())
   const { conversation, userId } = await ownedConversation(c, body.teamId)
+
   if (body.projectMove && !c.get('sessionId'))
-    throw new AppError(
-      403,
-      'project_account_required',
-      'Cross-Computer Project moves require an account session.',
-    )
+    throw new AppError(403, 'project_account_required', 'Project moves require an account session.')
   const moved = await moveConversationRuntime(conversation, body.runtimeId, userId, {
     grantComputerUse: body.grantComputerUse,
     projectMove: body.projectMove,

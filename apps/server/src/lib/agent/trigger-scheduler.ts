@@ -11,14 +11,11 @@ import { agentTriggers, liveTriggerShapeFilter } from './trigger-db'
 import { executeTrigger } from './trigger-executor'
 import { startMissedRunDetector, stopMissedRunDetector } from './trigger-missed-runs'
 import { AGENT_TRIGGER_QUEUE, buildBullMQConnection } from './trigger-scheduler-setup'
-// Straight to the section module, not the trigger-service barrel: the barrel
-// would also pull create/update/transfer into our graph and widen the cycle
-// below to files we never touch. Runtime-only cycle with trigger-service/read
-// (it schedules through us, we sweep through it) — both sides defer usage to
-// call time, so module eval is safe.
-import { expireTriggers } from './trigger-service/read'
+import { sweepExpiredTriggers } from './trigger-service/expiry'
 
 export { buildBullMQConnection } from './trigger-scheduler-setup'
+
+export const expireTriggers = (now = new Date()) => sweepExpiredTriggers(now, unscheduleCronTrigger)
 
 const EXPIRY_SWEEP_JOB = 'expire-triggers'
 
@@ -66,6 +63,11 @@ export async function initTriggerScheduler(): Promise<boolean> {
 
           return
         }
+        if (job.name === 'project-usage-reset') {
+          await (await import('./projects/routines')).resumeUsageOccurrence(job.data.occurrenceId)
+
+          return
+        }
         if (job.name === 'answer-delivery') {
           const { deliverWaitingAnswers } = await import('./deliver-waiting-answers')
 
@@ -88,6 +90,14 @@ export async function initTriggerScheduler(): Promise<boolean> {
         // fire that races it must not execute an already-expired trigger.
         if (trigger.expiresAt && trigger.expiresAt.getTime() <= Date.now()) return
         if (trigger.triggerType !== 'cron') return
+        if (trigger.onceAt) {
+          if (
+            job.data.onceAt !== trigger.onceAt.getTime() ||
+            job.data.revision !== trigger.configRevision ||
+            trigger.onceAt.getTime() > Date.now()
+          )
+            return
+        } else if (job.data.onceAt) return
         // Recorded before the turn so a long or failing turn still counts as fired.
         // A missed run is over only once a turn has run (recordTriggerRan).
         await agentTriggers().updateOne({ _id: trigger._id }, { $set: { lastFiredAt: new Date() } })
@@ -136,10 +146,17 @@ export async function initTriggerScheduler(): Promise<boolean> {
     .toArray()
 
   for (const trigger of cronTriggers) {
-    if (trigger._id && trigger.cronExpression) {
+    if (trigger.onceAt) await scheduleOneTime(trigger)
+    else if (trigger._id && trigger.cronExpression) {
       await _upsertJobScheduler(trigger._id.toString(), trigger.cronExpression, trigger.timeZone)
     }
   }
+  const { db } = await import('@/lib/db')
+  const waiting = db()
+    .collection<{ _id: string; state: string; resetAt: Date }>('agent_project_occurrences')
+    .find({ state: 'waiting', resetAt: { $exists: true } }, { projection: { resetAt: 1 } })
+
+  for await (const row of waiting) await scheduleUsageReset(row._id, row.resetAt)
   const removedOrphanCount = await removeOrphanJobSchedulers()
 
   // Hourly expiry sweep: disables triggers whose expiresAt has passed.
@@ -214,6 +231,40 @@ async function removeOrphanJobSchedulers(): Promise<number> {
   }
 
   return removed
+}
+
+export async function scheduleOneTime(trigger: import('./trigger-db').AgentTrigger) {
+  if (!_queue || !trigger.onceAt || !trigger._id) throw new Error('The scheduler is unavailable.')
+  const triggerId = trigger._id.toHexString(),
+    onceAt = trigger.onceAt.getTime(),
+    revision = trigger.configRevision
+
+  await _queue.add(
+    'run-trigger',
+    { triggerId, onceAt, revision },
+    {
+      jobId: 'once-' + triggerId + '-' + String(revision),
+      delay: Math.max(0, onceAt - Date.now()),
+      attempts: 1,
+      removeOnComplete: 100,
+      removeOnFail: 50,
+    },
+  )
+}
+
+export async function scheduleUsageReset(occurrenceId: string, at: Date) {
+  if (!_queue) throw new Error('The scheduler is unavailable.')
+  await _queue.add(
+    'project-usage-reset',
+    { occurrenceId },
+    {
+      jobId: 'usage-' + occurrenceId,
+      delay: Math.max(0, at.getTime() - Date.now()) + 1000,
+      attempts: 1,
+      removeOnComplete: 100,
+      removeOnFail: 50,
+    },
+  )
 }
 
 export async function scheduleCronTrigger(

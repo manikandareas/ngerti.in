@@ -201,7 +201,11 @@ export function createTurnNotifier(deps: TurnNotifierDeps) {
       await alertUser(
         userId,
         devices,
-        readable ? push : { ...push, sessionId: undefined },
+        readable
+          ? push
+          : conversation?.workspace?.projectId
+            ? { title: 'Ngertiin', body: 'Open the app to check for updates.' }
+            : { ...push, sessionId: undefined },
         readable ? conversation : null,
       )
     },

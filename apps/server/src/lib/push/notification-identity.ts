@@ -9,6 +9,7 @@ export type PushConversation = Parameters<typeof watcherCanRead>[0] & {
   agentRuntime?: string
   title?: string
   firstMessage?: string
+  workspace?: { projectId?: string }
   watcherIds?: string[]
 }
 

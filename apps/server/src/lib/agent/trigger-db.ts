@@ -53,6 +53,7 @@ export async function setupTriggerIndexes(): Promise<void> {
   const c = agentTriggers()
 
   try {
+    await db().collection('agent_project_occurrences').createIndex({ state: 1, resetAt: 1 })
     // Execution status was introduced after triggers already existed.
     await c.updateMany(
       { executionAuthorizationStatus: { $exists: false } },

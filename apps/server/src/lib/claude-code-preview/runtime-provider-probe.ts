@@ -42,6 +42,7 @@ export async function probeExternalRuntimeProvider(
     if (adapterVersion?.startsWith('hermes@')) return 'hermes'
     if (adapterVersion?.startsWith('dsh@')) return 'dsh'
     if (adapterVersion?.startsWith('pi-acp@')) return 'pi'
+    if (adapterVersion?.startsWith('muse-msp@')) return 'muse-code'
 
     return undefined
   } catch {

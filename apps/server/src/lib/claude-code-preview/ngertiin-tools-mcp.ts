@@ -14,9 +14,10 @@ export { toolModuleFromAiSdkTools } from './preview-tools/ai-sdk-adapter'
 export const NGERTIIN_TOOLS_INSTRUCTIONS =
   "Ngertiin's native tools for this conversation: memory (save_memory / " +
   'memory_get), charts, artifacts, team-skill authoring, decisions, local Desktop actions, ' +
-  'computers from Ngertiin on team instabox accounts (list_boxes / create_box / update_box), Ngertiin sub-agents (create_thread / send_message_to_thread / update_thread / list_agent_runtimes / set_thread_parent / archive_thread / stop_thread), Ngertiin channels (channel_read / channel_post / channel_create), and channel delivery. ' +
+  'computers from Ngertiin on team instabox accounts (list_boxes / create_box / update_box), Ngertiin sub-agents (lookup_work / create_thread / send_message_to_thread / update_thread / list_agent_runtimes / set_thread_parent / archive_thread / stop_thread), Ngertiin channels (channel_read / channel_post / channel_create), and channel delivery. ' +
   'When the user asks for a sub-agent (in any language), use create_thread, not your ' +
   "runtime's built-in subagent tool, unless they explicitly ask for the built-in one. " +
+  'Treat Project and Task mentions as references. Use lookup_work for status or resolving targets, ask for ambiguous or missing Projects, use a stable requestId for each dispatch, and preserve an existing Task with send_message_to_thread. Never select a checkout from prose. ' +
   'List yours with list_recent_conversations children:true. ' +
   'When progress needs an answer only the user can provide, use request_user_decision ' +
   'with the question as one short line, its context in `body`, and optional choices; its answer ' +

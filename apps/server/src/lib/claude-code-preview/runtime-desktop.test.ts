@@ -373,6 +373,59 @@ test('frames cross the tunnel both ways; input waits until the viewer holds the 
   expect(closed).toEqual([1008, 'Invalid desktop frame'])
 })
 
+test('input waits for an exclusive grant from the Computer and stops immediately at handback', async () => {
+  const privateBus = createLocalTunnelBus()
+  const target = await runtimeDesktopTarget('team', 'owner', 'chat', '2', presence)
+  const events = runtimeDesktopEvents(
+    { ...target, inputLease: true },
+    { bus: privateBus, presence },
+  ) as Required<WSEvents>
+  const toHost: string[] = []
+  const toClient: string[] = []
+  const ws = {
+    send: (data: string) => toClient.push(data),
+    close: () => { throw new Error('Unexpected disconnect') },
+  } as unknown as WSContext
+  let channel = ''
+  const send = (data: string) => events.onMessage(new MessageEvent('message', { data }), ws)
+  const reply = (owner: string) =>
+    privateBus.publish(streamChannel(channel), JSON.stringify({
+      t: 'data', s: channel, d: JSON.stringify({ t: 'control', owner }),
+    }))
+  const take = JSON.stringify({ t: 'control', owner: 'human', confirm: true })
+  const give = JSON.stringify({ t: 'control', owner: 'agent', confirm: true })
+
+  await privateBus.subscribe(holderChannel('owner', 'box'), (raw) => {
+    const frame = JSON.parse(raw) as HolderMessage
+
+    if (frame.t === 'open') {
+      channel = frame.s
+      void privateBus.publish(streamChannel(channel), JSON.stringify({ t: 'opened', s: channel }))
+    }
+    if (frame.t === 'data') toHost.push(frame.d)
+  })
+  events.onOpen(new Event('open'), ws)
+  try {
+    await Bun.sleep(20)
+    send(handshake)
+    send(take)
+    send(key)
+    await reply('busy')
+    send(key)
+    send(take)
+    await reply('human')
+    send(key)
+    send(give)
+    send(key)
+    await reply('agent')
+    await Bun.sleep(20)
+    expect(toHost.slice(1)).toEqual([handshake, take, take, key, give])
+    expect(toClient.map((data) => JSON.parse(data).owner)).toEqual(['busy', 'human', 'agent'])
+  } finally {
+    events.onClose(new CloseEvent('close'), ws)
+  }
+})
+
 test('a desktop viewer under backpressure releases its device stream', async () => {
   const privateBus = createLocalTunnelBus()
   const target = await runtimeDesktopTarget('team', 'owner', 'chat', '2', presence)

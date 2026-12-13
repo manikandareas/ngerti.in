@@ -60,6 +60,11 @@ export type AgentTrigger = {
    * absent only on legacy rows created before that.
    */
   targetSessionId?: string
+  /** Project policy is pinned to the originating Task and verified on every delivery. */
+  projectBinding?: import('./projects/routines').ProjectRoutineBinding
+  projectDeliveryAt?: Date
+  projectDelivery?: import('./projects/routines').ProjectDelivery
+  onceAt?: Date
   /** Group Chat Routines keep their owner and target when their Bot changes. */
   groupRoutineExecutor?: string
   messageTemplate: string

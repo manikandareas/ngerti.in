@@ -33,6 +33,9 @@ export type Project = ProjectRoot & {
 export const projects = () => db().collection<Project>('agent_projects')
 
 export async function setupProjectIndexes() {
+  await db()
+    .collection('agent_project_attempts')
+    .createIndex({ teamId: 1, ownerId: 1, projectId: 1, createdAt: -1 })
   await projects().createIndex(
     { teamId: 1, ownerId: 1, 'computer.ownerId': 1, 'computer.deviceId': 1, rootPath: 1 },
     { unique: true, name: 'project_owner_computer_root' },
@@ -108,12 +111,15 @@ export async function listProjects(scope: ProjectScope) {
     .find({ ...scoped(scope), unregisteredAt: null })
     .sort({ pinnedAt: -1, updatedAt: -1 })
     .toArray()
+
   return rows.map(projectView)
 }
 
 export async function requireProject(scope: ProjectScope, id: string) {
   const project = await projects().findOne(scoped(scope, id))
+
   if (!project) throw new AppError(404, 'project_not_found', 'Project not found.')
+
   return project
 }
 
@@ -132,6 +138,7 @@ async function registerLegacyTasks(project: Project) {
     },
     { projection: { sessionId: 1, runtimeId: 1, workspace: 1 } },
   )
+
   for await (const task of candidates) {
     if (!runtimeMatchesProjectComputer(task.runtimeId, project.computer)) continue
     await agentConversations().updateOne(
@@ -167,6 +174,7 @@ export async function createProject(
     rootPath,
   }
   const now = new Date()
+
   try {
     const created = await projects().findOneAndUpdate(
       filter,
@@ -186,6 +194,7 @@ export async function createProject(
       },
       { upsert: true, returnDocument: 'after' },
     )
+
     if (created) {
       const restored = created.unregisteredAt
         ? await projects().findOneAndUpdate(
@@ -197,8 +206,10 @@ export async function createProject(
             { returnDocument: 'after' },
           )
         : created
+
       if (!restored) throw new AppError(409, 'project_conflict', 'Refresh and try again.')
       await registerLegacyTasks(restored)
+
       return projectView(restored)
     }
   } catch (error) {
@@ -206,14 +217,17 @@ export async function createProject(
     if ((error as { code?: number }).code !== 11000) throw error
   }
   const existing = await projects().findOne(filter)
+
   if (!existing)
     throw new AppError(409, 'project_registration_conflict', 'Retry project registration.')
   await registerLegacyTasks(existing)
+
   return projectView(existing)
 }
 
 export async function updateProject(scope: ProjectScope, id: string, input: UpdateProjectInput) {
   const current = await requireProject(scope, id)
+
   if (
     input.settings?.defaultRuntimeId &&
     !runtimeMatchesProjectComputer(input.settings.defaultRuntimeId, current.computer)
@@ -231,6 +245,7 @@ export async function updateProject(scope: ProjectScope, id: string, input: Upda
       JSON.stringify(current.settings.repositoryFolders ?? [])
   ) {
     const rows = await resolveRepositoryFolders(current, input.settings.repositoryFolders)
+
     input = {
       ...input,
       settings: { ...input.settings, repositoryFolders: rows.map((row) => row.relativePath) },
@@ -254,8 +269,10 @@ export async function updateProject(scope: ProjectScope, id: string, input: Upda
     { $set: changes, $inc: { revision: 1 } },
     { returnDocument: 'after' },
   )
+
   if (!result)
     throw new AppError(409, 'project_conflict', 'The project changed. Refresh and try again.')
+
   return projectView(result)
 }
 
@@ -271,6 +288,7 @@ export async function repairProject(
     input.rootPath,
     project.computer.ownerId,
   )
+
   if (root.rootPath !== project.rootPath) {
     const [task, workspace] = await Promise.all([
       agentConversations().findOne(
@@ -281,6 +299,7 @@ export async function repairProject(
         .collection('agent_project_workspaces')
         .findOne({ ...scope, projectId: id }, { projection: { _id: 1 } }),
     ])
+
     if (task || workspace)
       throw new AppError(
         409,
@@ -301,8 +320,10 @@ export async function repairProject(
       },
       { returnDocument: 'after' },
     )
+
     if (!result)
       throw new AppError(409, 'project_conflict', 'The project changed. Refresh and try again.')
+
     return projectView(result)
   } catch (error) {
     if ((error as { code?: number }).code === 11000)
@@ -323,7 +344,9 @@ export async function unregisterProject(scope: ProjectScope, id: string, expecte
     { $set: { unregisteredAt: now, updatedAt: now }, $inc: { revision: 1 } },
     { returnDocument: 'after' },
   )
+
   if (!result)
     throw new AppError(409, 'project_conflict', 'The project changed. Refresh and try again.')
+
   return projectView(result)
 }

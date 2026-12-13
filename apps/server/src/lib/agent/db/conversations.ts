@@ -56,6 +56,7 @@ export async function upsertConversationShell(
     ...(data.initialSessionConfig ? { initialSessionConfig: data.initialSessionConfig } : {}),
     ...(data.parentSessionId ? { parentSessionId: data.parentSessionId } : {}),
     ...(data.delegation ? { delegation: data.delegation } : {}),
+    ...(data.projectBot ? { projectBot: data.projectBot } : {}),
     ...(data.projectAssignment ? { projectAssignment: data.projectAssignment } : {}),
     ...(data.botCreation ? { botCreation: data.botCreation } : {}),
     ...(data.originChannelIds?.length ? { originChannelIds: data.originChannelIds } : {}),
@@ -74,6 +75,9 @@ export async function upsertConversationShell(
     ...(data.instructions ? { instructions: data.instructions } : {}),
     ...(data.botOnboarding ? { botOnboarding: data.botOnboarding } : {}),
     ...(data.workspace ? { workspace: data.workspace } : {}),
+    ...(data.providerConnectionId && data.projectFork
+      ? { providerConnectionId: data.providerConnectionId }
+      : {}),
     ...(data.projectFork ? { projectFork: data.projectFork } : {}),
     metadata: {
       locale: data.locale,
@@ -214,13 +218,16 @@ export async function getConversationMessages(
   if (options?.tail !== undefined) {
     // Last N of the (filtered) range: sort desc, limit, then restore order.
     const cursor = agentMessages().find(filter).sort({ index: -1 }).limit(options.tail)
+
     if (!options.maxBytes) return (await cursor.toArray()).reverse()
 
     const docs: AgentMessage[] = []
     let bytes = 0
+
     try {
       for await (const doc of cursor.batchSize(32)) {
         const size = Buffer.byteLength(JSON.stringify(doc))
+
         // Keep an indivisible newest message accessible even if it exceeds the budget.
         if (docs.length && bytes + size > options.maxBytes) break
         docs.push(doc)
@@ -230,6 +237,7 @@ export async function getConversationMessages(
     } finally {
       await cursor.close()
     }
+
     return docs.reverse()
   }
 
@@ -273,6 +281,7 @@ export async function setMessageFeedback(args: {
       { $set: { transcriptUpdatedAt: new Date() } },
     )
   }
+
   return result.matchedCount > 0
 }
 

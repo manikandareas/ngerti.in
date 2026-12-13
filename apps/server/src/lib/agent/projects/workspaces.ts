@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
-import { db } from '@/lib/db'
 import { agentConversations } from '../db/shared'
 import { AppError } from '@/lib/errors'
 import { inspectProjectRoot, quoteProjectArgument as quote, runProjectCommand } from './host'
@@ -11,39 +10,15 @@ import { requireProject } from './store'
 import { resolveRepositoryFolders, sortedRepositoryFolders } from './repositories'
 import { prepareMultiWorkspace, retryCompensatedLayout } from './multi-workspace'
 import type { WorkspaceRepository } from './repositories'
-import type { RetainedRepository } from './retention-command'
+import { projectWorkspaces, requireProjectWorkspace } from './workspace-store'
+import type { ProjectWorkspace } from './workspace-store'
 import type { Project } from './store'
-import type { ProjectScope, ProjectComputer } from './host'
-import type { ProjectAction, WorkspaceSelection } from './contracts'
+import type { ProjectScope } from './host'
+import type { WorkspaceSelection } from './contracts'
 
-export type ProjectWorkspace = ProjectScope & {
-  _id: string
-  projectId: string
-  projectRootPath?: string
-  computer: ProjectComputer
-  selection: WorkspaceSelection
-  state: 'preparing' | 'ready' | 'failed'
-  managed: boolean
-  path?: string
-  repositoryRoot?: string | null
-  branch?: string
-  baseCommit?: string
-  repositoryFolders?: string[]
-  repositories?: WorkspaceRepository[]
-  layoutAttempt?: number
-  setupActions?: (ProjectAction & { attempt: number })[]
-  setupProgress?: { completed: number; total: number; current?: string; operationId?: string }
-  retentionCheckedAt?: Date
-  retention?: {
-    state: 'removing' | 'removed' | 'recreating' | 'partial'
-    operationId: string
-    repositories: RetainedRepository[]
-  }
-  createdAt: Date
-  updatedAt: Date
-}
+export { projectWorkspaces, requireProjectWorkspace } from './workspace-store'
+export type { ProjectWorkspace } from './workspace-store'
 
-export const projectWorkspaces = () => db().collection<ProjectWorkspace>('agent_project_workspaces')
 const identity = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const scopeOf = (project: Project): ProjectScope => ({
@@ -56,9 +31,11 @@ const command = (project: Project, shell: string) =>
 export function parseWorktrees(output: string) {
   const worktrees: { path: string; branch?: string; head?: string; unavailable: boolean }[] = []
   let current: (typeof worktrees)[number] | undefined
+
   for (const line of output.split('\0')) {
     if (line.startsWith('worktree ')) {
       const path = line.slice(9)
+
       current =
         path.startsWith('/') && !/[\u0000-\u001f\u007f]/u.test(path)
           ? { path, unavailable: false }
@@ -71,22 +48,25 @@ export function parseWorktrees(output: string) {
       if (!line) current = undefined
     }
   }
+
   return worktrees
 }
 
-async function validateRoot(project: Project) {
+export async function validateRoot(project: Project) {
   const root = await inspectProjectRoot(
     scopeOf(project),
     project.computer.deviceId,
     project.rootPath,
     project.computer.ownerId,
   )
+
   if (root.rootPath !== project.rootPath)
     throw new AppError(
       409,
       'project_folder_changed',
       'The project folder changed. Repair the project before continuing.',
     )
+
   return root
 }
 
@@ -96,14 +76,17 @@ async function gitOptions(project: Project, repositoryRoot: string) {
     command(project, git + ' worktree list --porcelain -z'),
     command(project, git + ' for-each-ref --format="%(refname)" refs/heads refs/remotes refs/tags'),
   ])
+
   if (list.exitCode || refs.exitCode)
     throw new AppError(409, 'project_git_unavailable', 'Git metadata is unavailable.')
+
   return { worktrees: parseWorktrees(list.stdout), refs: refs.stdout.split('\n').filter(Boolean) }
 }
 
 export async function projectCheckoutOptions(scope: ProjectScope, id: string) {
   const project = await requireProject(scope, id)
   const root = await validateRoot(project)
+
   if (project.settings.repositoryFolders?.length) {
     const sources = await resolveRepositoryFolders(project, project.settings.repositoryFolders)
     const repositories = await Promise.all(
@@ -122,6 +105,7 @@ export async function projectCheckoutOptions(scope: ProjectScope, id: string) {
         repositoryFolders: sources.map((row) => row.relativePath),
       })
       .toArray()
+
     return {
       canWorktree: true,
       repositories,
@@ -145,6 +129,7 @@ export async function projectCheckoutOptions(scope: ProjectScope, id: string) {
     )
     .toArray()
   const paths = new Set(unavailable.map((row) => row.path))
+
   return {
     canWorktree: true,
     ...options,
@@ -166,6 +151,7 @@ export async function planProjectWorkspace(
   let selection: WorkspaceSelection =
     requested ??
     (project.settings.workspaceMode === 'worktree' ? { mode: 'worktree' } : { mode: 'root' })
+
   if (selection.mode === 'existing') {
     if (selection.path === project.rootPath) selection = { mode: 'root' }
     else {
@@ -175,6 +161,7 @@ export async function planProjectWorkspace(
         $or: [{ projectRootPath: project.rootPath }, { projectRootPath: { $exists: false } }],
         path: selection.path,
       })
+
       if (shared) {
         if (shared.retention)
           throw new AppError(
@@ -188,6 +175,7 @@ export async function planProjectWorkspace(
             'project_workspace_not_ready',
             'Choose a workspace that has finished preparing.',
           )
+
         return shared
       }
       if (folders.length)
@@ -209,48 +197,46 @@ export async function planProjectWorkspace(
           selection.mode === 'worktree' ? sessionId : selection.path,
         ])
   const now = new Date()
-  const row = await projectWorkspaces().findOneAndUpdate(
-    { _id, ...scope, projectId: project._id },
-    {
-      $setOnInsert: {
-        _id,
-        ...scope,
-        projectId: project._id,
-        projectRootPath: project.rootPath,
-        computer: project.computer,
-        selection,
-        ...(folders.length ? { repositoryFolders: folders } : {}),
-        managed: selection.mode === 'worktree',
-        ...(selection.mode === 'worktree'
-          ? {
-              setupActions: (project.settings.actions ?? [])
-                .filter((action) => action.runOnSetup)
-                .map((action) => ({ ...action, attempt: 0 })),
-            }
-          : {}),
-        state: 'preparing',
-        createdAt: now,
-        updatedAt: now,
+  const row = await projectWorkspaces()
+    .findOneAndUpdate(
+      { _id, ...scope, projectId: project._id },
+      {
+        $setOnInsert: {
+          _id,
+          ...scope,
+          projectId: project._id,
+          projectRootPath: project.rootPath,
+          computer: project.computer,
+          selection,
+          ...(folders.length ? { repositoryFolders: folders } : {}),
+          managed: selection.mode === 'worktree',
+          ...(selection.mode === 'worktree'
+            ? {
+                setupActions: (project.settings.actions ?? [])
+                  .filter((action) => action.runOnSetup)
+                  .map((action) => ({ ...action, attempt: 0 })),
+              }
+            : {}),
+          state: 'preparing',
+          createdAt: now,
+          updatedAt: now,
+        },
       },
-    },
-    { upsert: true, returnDocument: 'after' },
-  )
+      { upsert: true, returnDocument: 'after' },
+    )
+    .catch(async (error: unknown) => {
+      if ((error as { code?: number }).code !== 11000) throw error
+
+      return projectWorkspaces().findOne({ _id, ...scope, projectId: project._id })
+    })
+
   if (!row || JSON.stringify(row.selection) !== JSON.stringify(selection))
     throw new AppError(
       409,
       'project_workspace_conflict',
       'This workspace already has a different checkout selection.',
     )
-  return row
-}
 
-export async function requireProjectWorkspace(
-  scope: ProjectScope,
-  projectId: string,
-  workspaceId: string,
-) {
-  const row = await projectWorkspaces().findOne({ _id: workspaceId, ...scope, projectId })
-  if (!row) throw new AppError(404, 'project_workspace_missing', 'Workspace not found.')
   return row
 }
 
@@ -262,6 +248,7 @@ async function inspectWorktree(project: Project, repositoryRoot: string, path: s
     project.computer.ownerId,
   )
   const { worktrees } = await gitOptions(project, repositoryRoot)
+
   if (
     root.rootPath !== path ||
     root.repositoryRoot !== path ||
@@ -272,6 +259,7 @@ async function inspectWorktree(project: Project, repositoryRoot: string, path: s
       'project_worktree_missing',
       'The checkout is not a worktree of this project repository.',
     )
+
   return root
 }
 
@@ -292,6 +280,7 @@ async function prepareManagedWorktree(
     )
   const filter = { _id: workspace._id, ...scopeOf(project), projectId: project._id }
   const git = 'git -C ' + quote(repositoryRoot)
+
   if (!workspace.path || !workspace.branch || !workspace.baseCommit) {
     const baseRef =
       workspace.selection.mode === 'worktree' ? (workspace.selection.baseRef ?? 'HEAD') : 'HEAD'
@@ -301,6 +290,7 @@ async function prepareManagedWorktree(
       `${git} check-ref-format --branch ${quote(branch)} >/dev/null && ${git} rev-parse --verify --end-of-options ${quote(baseRef + '^{commit}')} && (cd -- "$HOME" && pwd -P)`,
     )
     const [commit, home] = result.stdout.trimEnd().split('\n')
+
     if (
       result.exitCode ||
       !/^[a-f0-9]{40,64}$/.test(commit ?? '') ||
@@ -313,6 +303,7 @@ async function prepareManagedWorktree(
         'Choose an existing Git base reference and a valid branch prefix.',
       )
     const path = posix.join(home, '.ngertiin/project-worktrees', project._id, workspace._id)
+
     await projectWorkspaces().updateOne(
       { ...filter, path: { $exists: false } },
       {
@@ -328,8 +319,10 @@ async function prepareManagedWorktree(
     workspace = await requireProjectWorkspace(scopeOf(project), project._id, workspace._id)
   }
   const { path, branch, baseCommit } = workspace
+
   if (!path || !branch || !baseCommit) throw new Error('Workspace checkout plan missing')
   const shell = `mkdir -p -- ${quote(posix.dirname(path))} && [ ! -e ${quote(path)} ] && [ ! -L ${quote(path)} ] && ${git} worktree add -b ${quote(branch)} -- ${quote(path)} ${quote(baseCommit)}`
+
   await runProjectOperation(
     scopeOf(project),
     project.computer,
@@ -338,6 +331,7 @@ async function prepareManagedWorktree(
     JSON.stringify([repositoryRoot, path, branch, baseCommit]),
     shell,
   )
+
   return await inspectWorktree(project, repositoryRoot, path)
 }
 
@@ -350,6 +344,7 @@ export async function prepareProjectWorkspace(
 ) {
   const project = await requireProject(scope, projectId)
   const workspace = await requireProjectWorkspace(scope, projectId, workspaceId)
+
   if (workspace.retention)
     throw new AppError(
       409,
@@ -357,6 +352,7 @@ export async function prepareProjectWorkspace(
       'Recreate the retained workspace before continuing.',
     )
   const filter = { _id: workspaceId, ...scope, projectId, retention: { $exists: false } }
+
   try {
     await assertContinue?.()
     if (workspace.projectRootPath && workspace.projectRootPath !== project.rootPath)
@@ -366,11 +362,14 @@ export async function prepareProjectWorkspace(
         'The workspace was planned for a different project folder.',
       )
     const root = await validateRoot(project)
+
     await assertContinue?.()
     let checkout = root
     let repositories: WorkspaceRepository[] | undefined
+
     if (workspace.repositoryFolders?.length) {
       const layout = await prepareMultiWorkspace(project, workspace, assertContinue)
+
       checkout = { ...root, rootPath: layout.path, repositoryRoot: null }
       repositories = layout.repositories
     } else if (workspace.selection.mode !== 'root') {
@@ -389,6 +388,9 @@ export async function prepareProjectWorkspace(
     }
     await assertContinue?.()
     if (workspace.state !== 'ready' && workspace.managed && workspace.setupActions?.length) {
+      const { assertProjectActionTrust } = await import('./project-config')
+
+      await assertProjectActionTrust(scope, projectId, workspace.setupActions)
       await runSetupActions(
         scope,
         project.computer,
@@ -402,7 +404,14 @@ export async function prepareProjectWorkspace(
             $set: { setupProgress, updatedAt: new Date() },
           })
         },
-        { assertContinue, yieldIfPending, startAt: workspace.setupProgress?.completed },
+        {
+          assertContinue: async () => {
+            await assertContinue?.()
+            await assertProjectActionTrust(scope, projectId, workspace.setupActions!)
+          },
+          yieldIfPending,
+          startAt: workspace.setupProgress?.completed,
+        },
       )
     }
     await assertContinue?.()
@@ -419,12 +428,14 @@ export async function prepareProjectWorkspace(
       },
       { returnDocument: 'after' },
     )
+
     if (!result)
       throw new AppError(
         409,
         'project_workspace_changed',
         'The workspace changed while validating it.',
       )
+
     return result
   } catch (error) {
     if (!(error instanceof AppError && error.code === 'project_preparation_pending'))
@@ -442,6 +453,7 @@ export async function workspacePreparationStatus(scope: ProjectScope, sessionId:
     { projection: { workspace: 1 } },
   )
   const binding = task?.workspace
+
   if (!binding) return null
   if (!binding.projectId || !binding.workspaceId)
     return { state: binding.state, path: binding.path }
@@ -456,12 +468,14 @@ export async function workspacePreparationStatus(scope: ProjectScope, sessionId:
     Date.now() - setupOperation.updatedAt.getTime() > 2500
       ? await reconcileProjectOperation(scope, operationId!).catch(() => setupOperation)
       : setupOperation
+
   if (
     observed?.background &&
     ['failed', 'cancelled'].includes(binding.state ?? '') &&
     (observed.status === 'succeeded' || observed.status === 'failed')
   )
     await releaseConfirmedMutationLease(scope, observed.operationId)
+
   return {
     state: binding.state,
     path: row.path ?? binding.path,
@@ -477,6 +491,7 @@ export async function retryFailedSetup(scope: ProjectScope, sessionId: string) {
     { projection: { workspace: 1 } },
   )
   const binding = task?.workspace
+
   if (
     !binding?.projectId ||
     !binding.workspaceId ||
@@ -484,6 +499,7 @@ export async function retryFailedSetup(scope: ProjectScope, sessionId: string) {
   )
     return { retried: 0 }
   const row = await requireProjectWorkspace(scope, binding.projectId, binding.workspaceId)
+
   return retryWorkspaceSetup(scope, row)
 }
 
@@ -493,6 +509,7 @@ export async function retryWorkspaceSetup(scope: ProjectScope, row: ProjectWorks
   if (!row.setupActions?.length) return { retried: 0 }
   let retried = 0
   const setupActions = []
+
   for (const action of row.setupActions) {
     let status = await operationStatus(
       scope,
@@ -501,6 +518,7 @@ export async function retryWorkspaceSetup(scope: ProjectScope, row: ProjectWorks
       if (error instanceof AppError && error.code === 'project_operation_missing') return null
       throw error
     })
+
     if (status?.background && status.status === 'unknown') {
       status = await reconcileProjectOperation(scope, status.operationId)
       if (status.status === 'unknown' && status.cancelRequestedAt)
@@ -521,6 +539,7 @@ export async function retryWorkspaceSetup(scope: ProjectScope, row: ProjectWorks
       { _id: row._id, ...scope, state: 'failed', updatedAt: row.updatedAt },
       { $set: { setupActions, updatedAt: new Date() } },
     )
+
     if (!result.modifiedCount)
       throw new AppError(
         409,
@@ -528,5 +547,6 @@ export async function retryWorkspaceSetup(scope: ProjectScope, row: ProjectWorks
         'The workspace preparation changed. Retry again.',
       )
   }
+
   return { retried }
 }

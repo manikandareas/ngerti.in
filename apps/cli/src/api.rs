@@ -46,7 +46,8 @@ impl ApiError {
             .unwrap_or_else(|| format!("Ngertiin returned status {}.", status.as_u16()));
         // The terminal cannot ask for the code; a fresh sign-in counts as a recent check.
         let message = if code.as_deref() == Some("reauth_required") {
-            "This needs a recent two-factor check. Do it in the Ngertiin app, or run `ngertiin login` again.".to_string()
+            "This needs a recent two-factor check. Do it in the Ngertiin app, or run `ngertiin login` again."
+                .to_string()
         } else {
             message
         };
@@ -161,6 +162,45 @@ impl Api {
         query.extend(search.map(|s| ("search", s)));
         let v = self.call(Method::GET, "/agent/conversations", &query, None).await?;
         Ok(v["conversations"].as_array().cloned().unwrap_or_default())
+    }
+
+    pub async fn projects(&self, team: &str) -> Result<Vec<Value>, ApiError> {
+        let data = self.call(Method::GET, "/agent/projects", &[("teamId", team)], None).await?;
+        Ok(data.as_array().cloned().unwrap_or_default())
+    }
+
+    pub async fn code_tasks(
+        &self,
+        team: &str,
+        project: Option<&str>,
+        session: Option<&str>,
+    ) -> Result<Vec<Value>, ApiError> {
+        let mut query = vec![("teamId", team)];
+        query.extend(project.map(|id| ("projectId", id)));
+        query.extend(session.map(|id| ("sessionId", id)));
+        let data = self.call(Method::GET, "/agent/projects/tasks", &query, None).await?;
+        Ok(data.as_array().cloned().unwrap_or_default())
+    }
+
+    pub async fn code_send(&self, team: &str, body: &Value) -> Result<Value, ApiError> {
+        Self::send(
+            self.request(Method::POST, "/agent/projects/send")
+                .query(&[("teamId", team)])
+                .json(body)
+                .timeout(Duration::from_secs(120)),
+        )
+        .await
+    }
+
+    pub async fn resume_queue(&self, team: &str, session: &str, revision: u64) -> Result<Value, ApiError> {
+        let body = json!({ "action": "resume", "revision": revision });
+        self.call(
+            Method::POST,
+            &format!("/agent/conversations/{session}/queue/control"),
+            &[("teamId", team)],
+            Some(&body),
+        )
+        .await
     }
 
     /// My Bots in the team: conversations with an avatar, newest activity first.

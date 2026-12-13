@@ -18,6 +18,8 @@ import { isChannel } from './db/channels'
 import { requirePeerManagement } from './bot-management'
 import { credentialSource } from './db/credential-source'
 import { relatedQuestionsNote } from './db/pending-decision'
+import { assertWorkTarget, deliverWork, workOrigin } from './work-links'
+import { delegationThreadId } from './thread-delegation'
 import { prepareThread } from './thread-delegation'
 
 import type { AgentConversation } from './db'
@@ -30,10 +32,13 @@ export type ThreadActor = {
   teamId: string
   sessionId: string
   locale: string
+  activeChannelId?: string
+  sharedChannel?: true
   turnKey?: string
   streamId?: string
 }
 export type ThreadTurn = ThreadActor & {
+  durable?: boolean
   targetSessionId: string
   messageId: string
   prompt: string
@@ -96,36 +101,99 @@ export async function createAgentThread(
   pick: ThreadModelPick & {
     runtimeId?: string
     requestId?: string
+    projectId?: string
+    reviewCriteria?: string[]
     workspaceMode?: 'inherit' | 'isolated'
   } = {},
 ) {
   const source = await authorizeThreadActor(actor)
   const { threadId, messageId } = await prepareThread(actor, source, prompt, title, pick)
-  const projectDelegation = source.workspace?.projectId && pick.requestId
-  if (projectDelegation) {
-    const existing = await getConversationBySessionId(threadId)
-    if (existing?.delegation?.cancelledAt)
-      throw new Error('This Project Task was stopped before delivery.')
-    if (existing?.delegation?.dispatchAcceptedAt && existing.delegation.dispatchStatus)
-      return {
-        ...receipt(actor, messageId, {
-          status: existing.delegation.dispatchStatus,
-          target: existing,
-          run: Promise.resolve(undefined),
-        }),
-        sourceThreadId: actor.sessionId,
-      }
+
+  if ((source.workspace?.projectId || pick.projectId) && pick.requestId) {
+    const target = await getConversationBySessionId(threadId)
+
+    if (!target?.delegation?.ready || target.delegation.cancelledAt || !target.workspace?.projectId)
+      throw new Error('This Project Task is not ready for delivery.')
+    const started = await deliverDelegation(actor, source, target, prompt)
+
+    return { ...receipt(actor, messageId, started), sourceThreadId: actor.sessionId }
   }
   const started = await startThreadTurn({ ...actor, targetSessionId: threadId, messageId, prompt })
-  if (projectDelegation) {
-    const { markProjectDelegationAccepted } = await import('./project-delegation-recovery')
-    await markProjectDelegationAccepted(actor.userId, actor.teamId, threadId, started.status)
-  }
+
   return { ...receipt(actor, messageId, started), sourceThreadId: actor.sessionId }
 }
 
-export async function sendAgentThreadMessage(actor: ThreadActor, threadId: string, prompt: string) {
-  const data = { ...actor, targetSessionId: threadId, messageId: randomUUID(), prompt }
+export async function deliverDelegation(
+  actor: ThreadActor,
+  source: AgentConversation,
+  target: AgentConversation,
+  prompt: string,
+) {
+  const definition = target.delegation
+
+  if (!definition?.ready || definition.cancelledAt || target.parentSessionId !== actor.sessionId)
+    throw new Error('This delegation is no longer active.')
+  const threadId = target.sessionId
+  const messageId = 'delegation-' + threadId
+  const originId = definition.originId ?? target.originChannelIds?.[0] ?? source.sessionId
+  const { status } = await deliverWork({
+    actor,
+    source,
+    target,
+    messageId,
+    action: 'create',
+    requestId: definition.requestId,
+    prompt,
+    origin: { originId, originMessageId: definition.originMessageId },
+    criteria: definition.reviewCriteria,
+    dispatch: () =>
+      startThreadTurn({ ...actor, targetSessionId: threadId, messageId, prompt, durable: true }),
+  })
+  const { markProjectDelegationAccepted } = await import('./project-delegation-recovery')
+
+  await markProjectDelegationAccepted(actor.userId, actor.teamId, threadId, status)
+
+  return { status, target, run: Promise.resolve(undefined) }
+}
+
+export async function sendAgentThreadMessage(
+  actor: ThreadActor,
+  threadId: string,
+  prompt: string,
+  requestId?: string,
+  reviewCriteria?: string[],
+) {
+  const { source: originator, target } = await authorizeThreadDelivery({
+    ...actor,
+    targetSessionId: threadId,
+  })
+
+  if (target.workspace?.projectId && !requestId)
+    throw new Error('Send a stable requestId for this Code Task. Reuse it for every retry.')
+  const data = {
+    ...actor,
+    targetSessionId: threadId,
+    messageId: requestId ? 'work-' + delegationThreadId(actor, requestId) : randomUUID(),
+    prompt,
+  }
+
+  if (requestId && !target.avatar) {
+    const origin = await workOrigin(actor, originator, target)
+    const started = await deliverWork({
+      actor,
+      source: originator,
+      target,
+      origin,
+      action: 'send',
+      requestId,
+      prompt,
+      messageId: data.messageId,
+      criteria: reviewCriteria,
+      dispatch: () => startThreadTurn({ ...data, durable: !!target.workspace?.projectId }),
+    })
+
+    return receipt(actor, data.messageId, { ...started, target, run: Promise.resolve(undefined) })
+  }
   const started = await startThreadTurn(data)
   const { getActiveAgentRunForSession, readRunChannels } = await import('./run-store')
   const active = await getActiveAgentRunForSession(actor.userId, actor.sessionId)
@@ -169,6 +237,7 @@ export async function updateThread(
   } & ThreadModelPick,
 ) {
   const { source, target } = await authorizeThreadDelivery({ ...actor, targetSessionId: threadId })
+
   await requirePeerManagement(actor, source, target)
   if (
     target.avatar &&
@@ -223,6 +292,7 @@ export async function updateThread(
 async function assertTargetCanRun(target: AgentConversation): Promise<boolean> {
   try {
     await resolveConversationChatRuntime(target.teamId, target, { userId: target.userId })
+
     return true
   } catch (error) {
     if (
@@ -251,15 +321,23 @@ async function assertTargetCanRun(target: AgentConversation): Promise<boolean> {
 // message that then does not run is reported to its sender by runTurn.
 export async function startThreadTurn(data: ThreadTurn) {
   const { source, target: delivered } = await authorizeThreadDelivery(data)
+
   // A thread's turn acts as its owner.
-  const target = await fallBackBeforeTurn(delivered, delivered.userId)
+  if (delivered.workspace?.projectId) {
+    await assertWorkTarget(data, delivered)
+    if (delivered.workspace.state !== 'ready' || delivered.delegation?.cancelledAt)
+      throw new Error('This Project Task is not ready. Check its status before sending again.')
+  }
+  const target = delivered.workspace?.projectId
+    ? delivered
+    : await fallBackBeforeTurn(delivered, delivered.userId)
 
   const ready = await assertTargetCanRun(target)
   // Lazy so importing the tools does not pull in the route graph.
   const { startConversationTurn } = await import('./conversation-turn')
   const prompt = data.prompt + relatedQuestionsNote(target, data.sessionId, 'sub-agent thread')
   const { status, run } = await startConversationTurn(
-    { ...data, queueOnly: !ready },
+    { ...data, queueOnly: !ready || data.durable },
     target,
     prompt,
     'agent.thread',
@@ -295,6 +373,7 @@ export async function setAgentThreadParent(
 ) {
   const source = await authorizeThreadActor(actor)
   const target = await getConversationBySessionId(threadId)
+
   if (!target || target.userId !== actor.userId || target.teamId !== actor.teamId || target.avatar)
     throw new Error('Only an owned Task can be reparented.')
   await requirePeerManagement(actor, source, target)
@@ -302,10 +381,12 @@ export async function setAgentThreadParent(
     credentialSource(source),
     credentialSource(target),
   ])
+
   if (sourceRoot.sessionId !== targetRoot.sessionId && target.parentSessionId)
     throw new Error('Only the person can move a Task out of another Bot’s credential scope.')
   if (parentThreadId) {
     const parent = await getConversationBySessionId(parentThreadId)
+
     if (!parent || parent.userId !== actor.userId || parent.teamId !== actor.teamId)
       throw new Error('Parent must be owned by you.')
     await requirePeerManagement(actor, source, parent)

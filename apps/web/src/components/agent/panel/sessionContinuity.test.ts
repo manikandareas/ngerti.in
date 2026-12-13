@@ -202,6 +202,7 @@ test('settled retention is capped at five while unfinished work survives', async
   const idle = Array.from({ length: 12 }, (_, i) =>
     baseTab({ id: String(i), sessionId: String(i) }),
   )
+
   assert.deepEqual(
     retainOpenedTabs([running, ...idle]).map((tab) => tab.id),
     ['running', '7', '8', '9', '10', '11'],

@@ -51,6 +51,7 @@ export function BotAvatarImage({
         sy: Math.round(pose.sy * shape.h),
         zz: pose.zz < 0 ? -1 : Math.round(pose.zz * 12),
       })
+
       if (key !== last) {
         paint(ctx, renderPixels(avatar, pose))
         last = key

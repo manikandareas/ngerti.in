@@ -35,6 +35,7 @@ export function ProjectRepositoriesEditor({
       setBusy(false)
     }
   }
+
   return (
     <div className="grid gap-1 border-t border-line-control pt-2 text-xs text-secondary">
       <label>

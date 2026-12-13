@@ -14,6 +14,7 @@ import type {
 } from './types/personal-credentials'
 
 const storageKey = 'ngertiin.personal-credential'
+
 type Flow = { provider: PersonalCredentialProvider; state: string }
 type Callback = Flow & { code?: string | null; error?: string | null }
 type CredentialResult = PersonalCredentialDeepLinkPayload
@@ -41,6 +42,7 @@ async function claim({ provider, state, code, error }: Callback): Promise<Creden
       'POST',
       { state, code },
     )
+
     return { provider, login }
   } catch (failure) {
     return { provider, error: parseAtlasError(failure).code ?? 'exchange_failed' }
@@ -49,6 +51,7 @@ async function claim({ provider, state, code, error }: Callback): Promise<Creden
 
 export async function authorizeWorkspacePersonalCredential(flow: Flow, authorizeUrl: string) {
   const received = await authorizeWorkspaceOAuth(flow, authorizeUrl, storageKey)
+
   if (received) return claim({ ...received, provider: flow.provider })
 }
 
@@ -59,6 +62,7 @@ function claimBrowserReturn() {
 
   const state = browserReturn.get('state')
   const provider = browserReturn.get('provider') as PersonalCredentialProvider | null
+
   if (
     !state ||
     !provider ||
@@ -67,6 +71,7 @@ function claimBrowserReturn() {
     return null
 
   sessionStorage.removeItem(storageKey)
+
   return claim({
     provider,
     state,
@@ -82,12 +87,14 @@ export function onWorkspacePersonalCredential(cb: (payload: CredentialResult) =>
   if (browserResult === undefined) browserResult = claimBrowserReturn()
 
   let active = true
+
   void browserResult?.then((result) => {
     if (active && !announced) {
       announced = true
       cb(result)
     }
   })
+
   return () => {
     active = false
   }
@@ -95,6 +102,7 @@ export function onWorkspacePersonalCredential(cb: (payload: CredentialResult) =>
 
 export async function openWorkspaceExternal(raw: string) {
   const url = new URL(raw)
+
   if (
     !['https:', 'http:', 'mailto:', 'slack:'].includes(url.protocol) ||
     url.username ||
@@ -103,6 +111,7 @@ export async function openWorkspaceExternal(raw: string) {
     throw new Error('Refused to open a URL with a disallowed scheme.')
   }
   const desktop = workspaceDesktopBridge()
+
   if (desktop && url.protocol === 'https:') {
     await desktop.openExternal(url.href)
   } else {

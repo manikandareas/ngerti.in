@@ -159,6 +159,7 @@ test('dock visibility changes do not rewrite navigation or another window’s ta
     disk = next
     writes += 1
   })
+
   store.actions.selectSession('session-a')
   const before = writes
 
@@ -168,6 +169,7 @@ test('dock visibility changes do not rewrite navigation or another window’s ta
 
   // Another window's update must survive this store writing a different dock.
   const otherWindow = persistedStrip(2, 1)
+
   disk = { ...disk, 'session-b': otherWindow }
   store.actions.updateActiveTab((tab) => ({ ...tab, active: 'team.files' }))
   assert.equal(writes, before + 1)

@@ -46,6 +46,7 @@ export function UpdatesSection() {
 function WorkspaceUpdatesSection() {
   const desktop = workspaceDesktopBridge()
   const build = workspaceRendererBuild
+
   return (
     <div>
       <SectionHeader

@@ -63,6 +63,7 @@ export function usePlan(
   useEffect(() => {
     if (!planId) return
     let cancelled = false
+
     void api
       .agentGetPlan(planId, teamId)
       .then((next) => {
@@ -72,6 +73,7 @@ export function usePlan(
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
+
     return () => {
       cancelled = true
     }

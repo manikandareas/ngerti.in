@@ -4,11 +4,14 @@ const DEFAULT_WEB_BASE_URL = 'http://127.0.0.1:8331'
 
 function resolve(): string {
   const fromBridge = (globalThis as { api?: { webBaseUrl?: unknown } }).api?.webBaseUrl
+
   if (typeof fromBridge === 'string' && fromBridge) return fromBridge
   const desktop = workspaceDesktopBridge()?.webBaseUrl
+
   if (desktop) return desktop
 
   const { location } = globalThis
+
   return location?.protocol === 'https:' || location?.protocol === 'http:'
     ? location.origin
     : DEFAULT_WEB_BASE_URL

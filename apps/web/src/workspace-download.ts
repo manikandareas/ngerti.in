@@ -27,9 +27,11 @@ export async function downloadWorkspaceZip(
   const zip = await new Response(limited, {
     headers: { 'Content-Type': 'application/zip' },
   }).blob()
+
   signal.throwIfAborted()
   const url = URL.createObjectURL(zip)
   const link = document.createElement('a')
+
   link.href = url
   link.download = fileName
   document.body.append(link)

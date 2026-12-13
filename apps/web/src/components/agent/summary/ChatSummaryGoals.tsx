@@ -35,6 +35,7 @@ function stateLabel(goal: Goal) {
   if (goal.workState === 'waiting') return t('Waiting')
   if (goal.workState === 'blocked') return t('Blocked')
   if (goal.workState === 'completion_pending') return t('Verifying')
+
   return t('Active')
 }
 
@@ -83,6 +84,7 @@ export function ChatSummaryGoals({
     setBusy(true)
     try {
       const endpoint = `${path}/${encodeURIComponent(goal.id)}${'coordinator_id' in update ? '/coordinator' : ''}`
+
       await request(withQuery(endpoint, { teamId }), 'PATCH', {
         ...update,
         expected_revision: goal.revision,
@@ -97,6 +99,7 @@ export function ChatSummaryGoals({
 
   if (isError || !data?.goals.length) {
     if (!groupAgents) return null
+
     return (
       <SummarySection title={t('Goals')}>
         {isError ? (
@@ -128,6 +131,7 @@ export function ChatSummaryGoals({
           const done = match ? Number(match[1]) : 0
           const total = match ? Number(match[2]) : 0
           const ratio = total > 0 ? Math.max(0, Math.min(1, done / total)) : 0
+
           return (
             <Row
               key={goal.id}

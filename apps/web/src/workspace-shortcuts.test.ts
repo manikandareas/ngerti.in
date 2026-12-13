@@ -29,6 +29,7 @@ test('Tauri uses the original workspace navigation and focus shortcut mapping', 
     [input('F6', 'F6', { meta: false, shift: true }), 'focus-previous-region'],
     [input('E', 'KeyE', { shift: true }), 'open-computers'],
   ] as const
+
   for (const [event, action] of cases) assert.equal(workspaceShortcutAction(event, true, true), action)
   assert.equal(workspaceShortcutAction(input('©', 'KeyC', { alt: true }), true, true), null)
   assert.equal(workspaceShortcutAction(input('k', 'KeyK', { isComposing: true }), true, true), null)
@@ -51,15 +52,18 @@ test('desktop dispatch is single-delivery, suspended during account screens and 
   const offB = shortcuts.onAppShortcut((action) => actions.push(`b:${action}`))
 
   const newTab = keyEvent(input('t', 'KeyT'))
+
   target.dispatchEvent(newTab)
   assert.equal(newTab.defaultPrevented, true)
   assert.deepEqual(actions.splice(0), ['a:new-tab', 'b:new-tab'])
 
   const repeated = keyEvent(input('t', 'KeyT'), true)
+
   target.dispatchEvent(repeated)
   assert.equal(repeated.defaultPrevented, false)
   shortcuts.suspendAppShortcuts(true)
   const suspended = keyEvent(input('k', 'KeyK'))
+
   target.dispatchEvent(suspended)
   assert.equal(suspended.defaultPrevented, false)
   assert.deepEqual(actions, [])
@@ -74,6 +78,7 @@ test('desktop dispatch is single-delivery, suspended during account screens and 
   assert.deepEqual(actions, [])
   offA()
   const removed = keyEvent(input('t', 'KeyT'))
+
   target.dispatchEvent(removed)
   assert.equal(removed.defaultPrevented, false)
   assert.deepEqual(actions, [])

@@ -62,6 +62,7 @@ test('an empty Tasks page can pick a project folder and still start a plain task
     localStorage: dom.localStorage,
     fetch: async (_url: string, init: RequestInit) => {
       requests.push(JSON.parse(String(init.body)))
+
       return Response.json(
         { error: { message: 'Device is not available', code: 'device_not_found' } },
         { status: 404 },
@@ -134,6 +135,7 @@ test('an empty Tasks page can pick a project folder and still start a plain task
     const registered = [...dom.document.querySelectorAll('button')].find(
       (button) => button.textContent?.startsWith('Open folder'),
     )
+
     assert.ok(registered)
     await act(async () => (registered as unknown as HTMLElement).click())
     assert.deepEqual(requests, [{ deviceId: 'registered-device-id', rootPath: '/work/registered' }])

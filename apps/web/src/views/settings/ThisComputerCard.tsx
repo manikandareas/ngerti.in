@@ -67,9 +67,12 @@ export function ThisComputerCard({
   useEffect(() => {
     const onLease = (event: Event) => {
       const detail = (event as CustomEvent<{ active?: boolean } | null>).detail
+
       setLiveCuaActive(detail?.active === true)
     }
+
     window.addEventListener('ngertiin:cua-lease', onLease)
+
     return () => window.removeEventListener('ngertiin:cua-lease', onLease)
   }, [])
 

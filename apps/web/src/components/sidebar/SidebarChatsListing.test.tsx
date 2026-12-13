@@ -25,6 +25,7 @@ mock.module('./useBotArchiveFocus', () => ({ useBotArchiveFocus: () => () => {} 
 
 async function chatItems(): Promise<Item[] | undefined> {
   const dom = new Window()
+
   Object.assign(dom, { api: { onAgentChanges: () => {}, agentFollowChanges: () => () => {} } })
   const values = {
     window: dom,

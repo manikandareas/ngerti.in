@@ -42,6 +42,7 @@ mock.module('../api.ts', {
       },
       agentGetConversationFileSource: (_sessionId: string, _teamId: string, messageId: string) => {
         calls.push(`source:${messageId}`)
+
         return getFileSource(messageId)
       },
       atlasListRuntimeFiles: () => {
@@ -228,6 +229,7 @@ test('a linked file absent on this computer keeps the runtime source', async () 
 test('switching Tasks hides the previous file and resolves the new runtime', async () => {
   reset()
   const path = '/workspace/report.txt'
+
   render(true, 0, path)
   await settle()
   assert.deepEqual(render(true, 0, path).preview, { text: 'hi' })
@@ -235,10 +237,12 @@ test('switching Tasks hides the previous file and resolves the new runtime', asy
   resolveConversation = async () => ({ runtimeId: 'new-runtime', runtimeLabel: 'Another runtime' })
   read = async () => ({ name: 'report.txt', data: 'bmV3', size: 3 })
   const first = render(true, 0, path, 'new-session')
+
   assert.equal(first.preview, null)
   await first.download()
   await settle()
   const updated = render(true, 0, path, 'new-session')
+
   assert.equal(updated.source?.runtimeId, 'new-runtime')
   assert.deepEqual(updated.preview, { text: 'new' })
   assert.deepEqual(calls, ['source', 'linked-read', 'source', 'linked-read'])
@@ -247,9 +251,11 @@ test('switching Tasks hides the previous file and resolves the new runtime', asy
 test('refreshing an open Files pane after Move keeps the original runtime', async () => {
   reset()
   const path = '/workspace/report.txt'
+
   render(true, 0, path)
   await settle()
   const open = render(true, 0, path)
+
   assert.equal(open.source?.runtimeId, 'runtime')
   resolveConversation = async () => ({ runtimeId: 'destination', runtimeLabel: 'Destination' })
   open.refresh()
@@ -262,6 +268,7 @@ test('refreshing an open Files pane after Move keeps the original runtime', asyn
 test('two messages linking the same filename can reopen files on different runtimes', async () => {
   reset()
   const path = '/workspace/report.txt'
+
   getFileSource = async (messageId) => ({
     runtimeId: messageId === 'before' ? 'first' : 'second',
     runtimeLabel: 'Source',
@@ -281,6 +288,7 @@ test('two messages linking the same filename can reopen files on different runti
 test('a file link on the Task’s current runtime still prefers this computer', async () => {
   reset()
   const path = '/workspace/report.txt'
+
   getFileSource = async () => ({
     runtimeId: 'current',
     runtimeLabel: 'Current runtime',

@@ -1,6 +1,7 @@
 // Standalone visual workbench: real Ngertiin pages, with an isolated sample workspace.
 import { QueryClientProvider } from '@tanstack/react-query'
-import { Component, useEffect, useState, type ReactNode } from 'react'
+import { Component, useEffect, useState  } from 'react'
+import type {ReactNode} from 'react';
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, Moon, RotateCcw, Sun } from 'lucide-react'
 
@@ -101,12 +102,14 @@ const pages = [
     hint: 'Select a task name, or switch to All events and open an event.',
   },
 ] as const
+
 type Page = (typeof pages)[number]['id']
 const views = [
   ['actual', 'Actual'],
   ['redesign', 'Redesign'],
   ['compare', 'Side by side'],
 ] as const
+
 type View = (typeof views)[number][0]
 /** Redesigned panels, keyed by the page whose actual panel they replace. */
 const REDESIGN: Partial<
@@ -171,10 +174,12 @@ const REDESIGN: Partial<
     </ListPanels>
   ),
 }
+
 function ListPanels({ children }: { children: ReactNode }) { return <>{children}</> }
 const notify = (label: string) => toast.success('Gallery only', label)
 const openLink = (href: string) => {
   notify(href)
+
   return true
 }
 
@@ -202,6 +207,7 @@ function ChannelPage({
     TEAM,
     false,
   )
+
   return (
     <main
       data-workspace-focus-surface="session"
@@ -245,6 +251,7 @@ function TaskPage({
   const [title, setTitle] = useState(
     sessionId === TASK ? 'Release readiness review' : 'Review homepage release',
   )
+
   useEffect(() => setChatSummaryDocked(PRIMARY_PANE_ID, dockOpen), [dockOpen])
   const openRequest = (id: string, target?: JournalChatTarget) => {
     if (id !== sessionId) onOpenSession(id)
@@ -383,6 +390,7 @@ function Gallery() {
   // Kept in the URL so "Reset samples" reloads into the same view.
   const setView = (next: View) => {
     const url = new URL(location.href)
+
     url.searchParams.set('view', next)
     history.replaceState(null, '', url)
     setViewState(next)
@@ -404,6 +412,7 @@ function Gallery() {
     setPage(id === BOT || id === BOT_TASK ? 'bot-task' : 'task')
     setChatSummaryOpen(PRIMARY_PANE_ID, true)
   }
+
   useEffect(() => {
     setBotDetailsOpen(true)
     setChatSummaryOpen(PRIMARY_PANE_ID, true)
@@ -434,6 +443,7 @@ function Gallery() {
   )
   const redesigned = pages.filter((entry) => REDESIGN[entry.id]).length
   const pane = 'relative flex min-h-0 min-w-0 flex-1 overflow-hidden @container'
+
   return (
     <div className="flex h-screen min-h-0 flex-col bg-main text-main">
       <header className="shrink-0 border-b border-line-control/60 px-5 pb-3 pt-4">
@@ -524,6 +534,7 @@ function Gallery() {
 }
 
 const root = createRoot(document.getElementById('root')!)
+
 import.meta.hot?.dispose(() => root.unmount())
 root.render(
   <QueryClientProvider client={queryClient}>

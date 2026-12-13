@@ -13,6 +13,7 @@ export const workspacePosthog = {
   atlasGetPosthogScopeCatalog: (teamId) => request(`${base(teamId)}/scope-catalog`),
   atlasStartPosthogOAuth: async (teamId, input) => {
     const { bindingId, accountName } = await startWorkspaceTeamOAuth('posthog', teamId, input)
+
     return { ok: true as const, bindingId, teamId, accountName }
   },
   atlasCancelPosthogOAuth: (teamId) => cancelWorkspaceTeamOAuth('posthog', teamId),

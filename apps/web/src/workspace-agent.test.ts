@@ -11,14 +11,17 @@ test('message feedback is persisted through the original Team conversation contr
   const messageId = 'message-1'
   const root = `/_workspace/agent/conversations/${sessionId}`
   const inputs: unknown[] = []
+
   globalThis.fetch = (async (url, init) => {
     if (init?.method === 'POST') {
       assert.equal(url, `${root}/messages/${messageId}/feedback?teamId=${teamId}`)
       inputs.push(JSON.parse(String(init.body)))
+
       return Response.json({ ok: true })
     }
     assert.equal(init?.method, 'DELETE')
     assert.equal(url, `${root}?teamId=${teamId}`)
+
     return Response.json({ error: { code: 'method_not_allowed', message: 'Conversation deletion is disabled' } }, { status: 405 })
   }) as typeof fetch
   try {
@@ -41,6 +44,7 @@ test('legacy Plans remain readable while retired writes return the Inbox guidanc
   const page = { plans: [plan], nextCursor: null, hasMore: false }
   const policy = { requesterApprovalRequired: true, minimumOtherApprovals: 0 }
   const calls: string[] = []
+
   globalThis.fetch = (async (url, init) => {
     calls.push(`${init?.method} ${url}`)
     if (init?.method === 'PATCH' || init?.method === 'PUT') {
@@ -48,6 +52,7 @@ test('legacy Plans remain readable while retired writes return the Inbox guidanc
     }
     if (String(url).includes('/plans/2?')) return Response.json(plan)
     if (String(url).includes('/plan-approval-policy')) return Response.json(policy)
+
     return Response.json(page)
   }) as typeof fetch
   try {
@@ -76,9 +81,11 @@ test('workspace Task copies import whole UTF-8 messages sequentially and link th
     parts: [{ type: 'text', text: '🌱'.repeat(70_000) }],
   }))
   const requests: unknown[] = []
+
   globalThis.fetch = (async (input, init) => {
     const json = String(init?.body)
     const body = JSON.parse(json)
+
     requests.push({
       path: input,
       method: init?.method,
@@ -88,6 +95,7 @@ test('workspace Task copies import whole UTF-8 messages sequentially and link th
       forkSessionId: body.forkSessionId,
     })
     if (init?.method === 'PUT') assert.ok(Buffer.byteLength(json) <= 512 * 1024)
+
     return Response.json({ ok: true })
   }) as typeof fetch
 

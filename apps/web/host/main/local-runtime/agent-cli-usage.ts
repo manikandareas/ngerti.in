@@ -16,6 +16,7 @@ async function codexUsageRequest(
   env: NodeJS.ProcessEnv,
 ): Promise<UsageRequest | null> {
   const auth = await readJson(path.join(env.CODEX_HOME ?? path.join(home, '.codex'), 'auth.json'))
+
   if (auth?.auth_mode === 'apikey') return null
   const tokens = auth?.tokens as { access_token?: unknown; account_id?: unknown } | undefined
 
@@ -87,21 +88,26 @@ export async function readAgentUsage(
 
     if (!response.ok || Number(response.headers.get('content-length')) > MAX_USAGE_BYTES) {
       await response.body?.cancel()
+
       return
     }
     const reader = response.body?.getReader()
+
     if (!reader) return
     const decoder = new TextDecoder()
     let size = 0
     let body = ''
+
     try {
       for (;;) {
         const chunk = await reader.read()
+
         if (chunk.done) break
         if (!(chunk.value instanceof Uint8Array)) return
         size += chunk.value.byteLength
         if (size > MAX_USAGE_BYTES) {
           await reader.cancel()
+
           return
         }
         body += decoder.decode(chunk.value, { stream: true })

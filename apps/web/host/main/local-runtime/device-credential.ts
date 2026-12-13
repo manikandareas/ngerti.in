@@ -125,6 +125,7 @@ export async function deviceCredentialFor(options: {
     if (options.expectedUserId && (device.box || device.userId !== options.expectedUserId))
       throw new Error('The local runtime device does not belong to this desktop account.')
   }
+
   if (saved) verifyOwner(saved)
   const revoked =
     saved &&

@@ -6,6 +6,7 @@ test('a workspace notification click raises the desktop and dispatches the exist
   let windowFocus = 0
   let nativeFocus = 0
   const notices: FixtureNotification[] = []
+
   class FixtureNotification {
     static permission = 'granted'
     onclick?: () => void
@@ -25,14 +26,17 @@ test('a workspace notification click raises the desktop and dispatches the exist
     ngertiinDesktop: { focusWindow: async () => { nativeFocus++ } },
   })
   const document = Object.assign(new EventTarget(), { hidden: false, hasFocus: () => false })
+
   Object.defineProperty(globalThis, 'window', { configurable: true, value: window })
   Object.defineProperty(globalThis, 'document', { configurable: true, value: document })
   Object.defineProperty(globalThis, 'Notification', { configurable: true, value: FixtureNotification })
   const { workspaceNotifications: api, closeWorkspaceNotifications: close } = await import('./workspace-notifications.ts?focus-fixture') as typeof import('./workspace-notifications.ts')
   const activated: unknown[] = []
   const unsubscribe = api.onAgentFocusSession((payload) => activated.push(payload))
+
   try {
     const args = { teamId: 'team-1', sessionId: 'group-chat', messageId: 'mention-1', title: 'Mention', body: 'Please review' }
+
     await api.agentNotifyMention(args)
     await api.agentNotifyMention(args)
     assert.equal(notices.length, 1)

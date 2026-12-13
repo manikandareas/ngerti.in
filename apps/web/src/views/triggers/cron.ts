@@ -141,6 +141,7 @@ export function scheduleSummary(
 ): string {
   if (trigger.triggerType === 'loop' && trigger.loopSchedule) {
     const seconds = trigger.loopSchedule.intervalSeconds
+
     return trigger.loopSchedule.selfPaced
       ? t('Self-paced Loop from {seconds}s', { seconds })
       : t('Loop every {seconds}s after each check', { seconds })

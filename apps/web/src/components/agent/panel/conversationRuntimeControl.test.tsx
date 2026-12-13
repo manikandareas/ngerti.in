@@ -138,6 +138,7 @@ test('Bot and Task runtime controls preserve access, confirmation, and move dedu
 
 test('a failed access preview holds the move and a superseded preview cannot replace the destination', async () => {
   const previousMoves = moveCalls
+
   notice = undefined
   preview = async () => {
     throw new Error('offline')
@@ -150,6 +151,7 @@ test('a failed access preview holds the move and a superseded preview cannot rep
 
   notice = 'Check destination access'
   let first!: (value: { canGrant: boolean; losing: unknown[] }) => void
+
   preview = () =>
     new Promise((resolve) => {
       first = resolve

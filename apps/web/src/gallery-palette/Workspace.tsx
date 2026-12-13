@@ -8,6 +8,7 @@ import { BOT, DM, GROUP, TEAM, TEAM_INFO, USER } from '../gallery-secondary-side
 
 function sampleOnly() {
   toast.success('Sample workspace', 'This action is unavailable in the gallery.')
+
   return true
 }
 

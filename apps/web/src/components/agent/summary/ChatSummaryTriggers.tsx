@@ -24,11 +24,13 @@ import type { FormEvent } from 'react'
 function urgentTopics(trigger: AgentTrigger) {
   const marked = new Set(trigger.proactive?.notUrgent?.map((item) => item.key))
   const seen = new Set<string>()
+
   return (trigger.proactive?.topics ?? [])
     .toReversed()
     .filter((topic) => {
       if (topic.priority !== 'urgent' || marked.has(topic.key) || seen.has(topic.key)) return false
       seen.add(topic.key)
+
       return true
     })
     .slice(0, 3)

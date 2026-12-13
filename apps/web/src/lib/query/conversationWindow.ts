@@ -27,9 +27,11 @@ export async function readConversationWindow(
     })
   const detail = await fetch(knownMessages)
   const window = detail.messageWindow
+
   if (!window || !window.reused) return detail
 
   const offset = window.baseIndex - (known?.baseIndex ?? 0)
+
   if (
     !usable ||
     !previous ||
@@ -55,6 +57,7 @@ export async function readConversationWindow(
 export async function readTaskWindow(sessionId: string, teamId: string | undefined, tail: number) {
   if (!teamId) return readConversationWindow(sessionId, teamId, tail)
   const key = queryKeys.taskWindow(teamId, sessionId)
+
   try {
     const detail = await readConversationWindow(
       sessionId,
@@ -64,6 +67,7 @@ export async function readTaskWindow(sessionId: string, teamId: string | undefin
         Pick<AgentConversationDetail, 'messages' | 'messagesFirstIndex' | 'messageWindow'>
       >(key),
     )
+
     if (!detail.activeRun) {
       // Do not retain credentials, run state, or unrelated detail in the shared read cache.
       queryClient.setQueryData(key, {
@@ -74,6 +78,7 @@ export async function readTaskWindow(sessionId: string, teamId: string | undefin
     } else {
       forgetTaskWindow(sessionId, teamId)
     }
+
     return detail
   } catch (error) {
     forgetTaskWindow(sessionId, teamId)

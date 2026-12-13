@@ -44,6 +44,7 @@ export const workspaceMonitoring = {
     (await request<{ monitor: UptimeKumaMonitor }>(`${uptimeKuma(teamId, id)}/monitors/${encodeURIComponent(String(monitorId))}`)).monitor,
   atlasListGrafanaInstances: async (teamId) => {
     const result = await request<{ instances?: GrafanaInstance[] } | GrafanaInstance[]>(grafana(teamId))
+
     return Array.isArray(result) ? result : result.instances ?? []
   },
   atlasBindGrafanaInstance: (teamId, name, grafanaUrl, saToken) =>

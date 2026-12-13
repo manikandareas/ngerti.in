@@ -16,6 +16,7 @@ export function ScopeContent(props: ScopeContentProps) {
     </PageMeta>
   )
   const content = renderTeamToolPages({ ...props, renderPage })
+
   if (content !== undefined) return content
 
   return <div className="flex flex-1 items-center justify-center p-6 text-sm text-tertiary">{t('This page is no longer available.')}</div>

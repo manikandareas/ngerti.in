@@ -28,6 +28,7 @@ export const TeamHomeBindFlow = forwardRef<
   }
 >(function TeamHomeBindFlow({ teamId, onChanged, onDialogsClosed }, ref) {
   const [open, setOpen] = useState(false)
+
   useImperativeHandle(ref, () => ({
     openIntegration(key) {
       if (key === 'instabox') setOpen(true)
@@ -38,6 +39,7 @@ export const TeamHomeBindFlow = forwardRef<
     },
   }))
   if (!open) return null
+
   return (
     <BindAccountDialog
       open

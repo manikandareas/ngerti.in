@@ -42,6 +42,7 @@ export async function connectPersonalCredential(
 
     if (usesWorkspaceClient) {
       const result = await authorizeWorkspacePersonalCredential({ provider, state }, authorizeUrl)
+
       if (result) announcePersonalCredential(result)
     } else {
       await api.appOpenExternal(authorizeUrl)

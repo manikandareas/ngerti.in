@@ -36,7 +36,7 @@ import type {
   TicketPriority,
 } from './types'
 
-interface BoardTicketDetailProps {
+type BoardTicketDetailProps = {
   board: Board
   allBoards: Board[]
   columns: BoardColumn[]
@@ -72,6 +72,7 @@ function renderCommentBody(body: string) {
   const parts = body.split(
     /(@(?:Chief of Staff|DevBot|ReviewBot|OpsBot|Vito Manik|Jonas Weber|Lea Braun|Tom Fischer))/g,
   )
+
   return parts.map((part, i) =>
     part.startsWith('@') ? (
       <span
@@ -135,6 +136,7 @@ export function BoardTicketDetail({
 
   const mentionMatch = useMemo(() => {
     const match = /(?:^|\s)@([a-zA-Z0-9 ]*)$/.exec(commentDraft)
+
     if (!match) return null
     const q = match[1].toLowerCase()
     const options = [
@@ -157,6 +159,7 @@ export function BoardTicketDetail({
           }))
         : []),
     ].filter((item) => item.name.toLowerCase().includes(q))
+
     return options.length ? options : null
   }, [commentDraft, board.visibility])
 
@@ -167,6 +170,7 @@ export function BoardTicketDetail({
 
   function submitComment() {
     const text = commentDraft.trim()
+
     if (!text) return
     onAddComment(card.id, text)
     setCommentDraft('')
@@ -258,6 +262,7 @@ export function BoardTicketDetail({
             onChange={(e) => setTitleDraft(e.target.value)}
             onBlur={() => {
               const trimmed = titleDraft.trim()
+
               if (trimmed && trimmed !== card.title) {
                 onUpdateCard(card.id, { title: trimmed }, 'updated the title')
               } else {
@@ -412,6 +417,7 @@ export function BoardTicketDetail({
               <div className="mt-2.5 space-y-1.5">
                 {dependencies.map((dep) => {
                   const depCol = columns.find((c) => c.id === dep.columnId)
+
                   return (
                     <div
                       key={dep.id}
@@ -765,6 +771,7 @@ export function BoardTicketDetail({
                     onChange={(e) => {
                       const nextId = e.target.value || null
                       const nextBot = BOTS.find((b) => b.id === nextId)
+
                       onUpdateCard(
                         card.id,
                         { assigneeBotId: nextId },
@@ -823,6 +830,7 @@ export function BoardTicketDetail({
                     onChange={(e) => {
                       const nextId = e.target.value || null
                       const nextProj = PROJECTS.find((p) => p.id === nextId)
+
                       onUpdateCard(
                         card.id,
                         { projectId: nextId },
@@ -855,6 +863,7 @@ export function BoardTicketDetail({
                   onChange={(e) => setArtifactDraft(e.target.value)}
                   onBlur={() => {
                     const trimmed = artifactDraft.trim() || null
+
                     if (trimmed !== card.requiredArtifactName) {
                       onUpdateCard(card.id, { requiredArtifactName: trimmed })
                     }
@@ -897,7 +906,9 @@ export function BoardTicketDetail({
                     .filter((b) => b.id !== board.id)
                     .map((targetBoard) => {
                       const firstCol = allColumns.find((c) => c.boardId === targetBoard.id)
+
                       if (!firstCol) return null
+
                       return (
                         <button
                           key={targetBoard.id}

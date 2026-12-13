@@ -29,7 +29,9 @@ test('disposing model discovery releases stopped agents and ignores unfinished p
     const deps = {
       probeModels: () => new Promise<LocalModelCatalog>((resolve) => { finish = resolve }),
     } as unknown as LocalRuntimeControllerDeps
-    const run = { provider: 'codex', env: {}, current: () => { checks++; return true } } as LocalAgentRun
+    const run = { provider: 'codex', env: {}, current: () => { checks++;
+
+ return true } } as LocalAgentRun
     const agent = { runtime: { port: 1 } } as Agent
     const dispose = discoverModels(deps, run, agent, '/w', () => sent++)
 
@@ -37,6 +39,7 @@ test('disposing model discovery releases stopped agents and ignores unfinished p
     finish(catalog)
     await settle()
     const before = checks
+
     mock.timers.tick(MODEL_REFRESH_MS * 2)
     await refreshRunningModels()
     assert.equal(checks, before)

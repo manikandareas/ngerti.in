@@ -50,6 +50,7 @@ export function LocalSetupFolders({
     const picked = usesWorkspaceClient
       ? await workspaceDesktopBridge()?.selectProjectFolders?.() ?? []
       : await api.selectLocalFolder()
+
     if (picked.length) await save([...added, ...picked])
   }
 

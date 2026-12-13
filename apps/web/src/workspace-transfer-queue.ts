@@ -11,6 +11,7 @@ export function createAttachmentTransferQueue(limit = 2) {
     signal.throwIfAborted()
     if (active < limit) {
       active++
+
       return
     }
     await new Promise<void>((resolve, reject) => {
@@ -21,11 +22,13 @@ export function createAttachmentTransferQueue(limit = 2) {
         },
         cancel() {
           const index = waiting.indexOf(waiter)
+
           if (index >= 0) waiting.splice(index, 1)
           signal.removeEventListener('abort', waiter.cancel)
           reject(workspaceErrorReason(signal.reason, true))
         },
       }
+
       waiting.push(waiter)
       signal.addEventListener('abort', waiter.cancel, { once: true })
     })
@@ -33,6 +36,7 @@ export function createAttachmentTransferQueue(limit = 2) {
 
   function release() {
     const next = waiting.shift()
+
     if (next) next.start()
     else active--
   }
@@ -42,6 +46,7 @@ export function createAttachmentTransferQueue(limit = 2) {
       await acquire(signal)
       try {
         signal.throwIfAborted()
+
         return await transfer(signal)
       } finally {
         release()

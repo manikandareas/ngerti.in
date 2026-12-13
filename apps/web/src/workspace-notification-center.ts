@@ -28,6 +28,7 @@ export function createWorkspaceNotificationCenter(presentation: Presentation) {
   function flush() {
     if (closed || !presentation.focused()) return
     const notices = [...pending.values()]
+
     pending.clear()
     for (const notice of notices) presentation.fallback(notice, () => activate(notice))
   }
@@ -36,6 +37,7 @@ export function createWorkspaceNotificationCenter(presentation: Presentation) {
     if (closed) return
     // One latest fallback per conversation instead of an unbounded toast history.
     const key = `${notice.teamId ?? ''}/${notice.sessionId}`
+
     pending.delete(key)
     pending.set(key, notice)
     while (pending.size > 20) pending.delete(pending.keys().next().value!)
@@ -47,6 +49,7 @@ export function createWorkspaceNotificationCenter(presentation: Presentation) {
       if (closed || !input.sessionId) return
       if (input.messageId) {
         const key = `${input.teamId ?? ''}/${input.sessionId}/${input.messageId}`
+
         if (announced.has(key)) return
         announced.add(key)
         while (announced.size > 500) announced.delete(announced.values().next().value!)
@@ -60,6 +63,7 @@ export function createWorkspaceNotificationCenter(presentation: Presentation) {
         settled = true
         if (handle) live.delete(handle)
       }
+
       try {
         handle = presentation.system(notice, () => {
           release()
@@ -74,6 +78,7 @@ export function createWorkspaceNotificationCenter(presentation: Presentation) {
         live.add(handle)
         while (live.size > 50) {
           const oldest = live.values().next().value!
+
           live.delete(oldest)
           oldest.close()
         }

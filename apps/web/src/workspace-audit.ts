@@ -28,10 +28,12 @@ export const workspaceAudit: Pick<
     const signal = AbortSignal.any([downloads.signal, AbortSignal.timeout(120_000)])
     const path = auditQuery('events', args).replace('/agent-journal?', '/agent-journal/export?')
     const response = await workspaceFetch(`${path}&format=zip`, 'GET', undefined, signal)
+
     if (!response.ok) throw await workspaceError(response)
     const sessionCount = response.headers.get('x-audit-session-count')
     const eventCount = response.headers.get('x-audit-event-count')
     const fileCount = response.headers.get('x-audit-file-count')
+
     if ([sessionCount, eventCount, fileCount].some((value) => !value || !/^\d+$/.test(value))) {
       await response.body?.cancel()
       throw new Error('The audit download did not include its export summary')
@@ -41,7 +43,9 @@ export const workspaceAudit: Pick<
       .replaceAll(':', '-')
       .replace(/\.\d{3}Z$/, 'Z')
     const fileName = `ngertiin-compliance-audit-${stamp}.zip`
+
     await downloadWorkspaceZip(response, fileName, signal)
+
     return {
       saved: true,
       path: fileName,

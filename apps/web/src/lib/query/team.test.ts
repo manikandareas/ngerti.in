@@ -23,6 +23,7 @@ function counted(answer: (teamId: string, removed?: boolean) => Promise<TeamMemb
 
 test('every view asking at once shares one read', async (t) => {
   const client = createQueryClient()
+
   t.after(() => client.clear())
   const { calls, read } = counted(async () => [member('a')])
 
@@ -32,6 +33,7 @@ test('every view asking at once shares one read', async (t) => {
 
 test('one team never answers for another', async (t) => {
   const client = createQueryClient()
+
   t.after(() => client.clear())
   const { read } = counted(async (teamId) => [member(`admin-of-${teamId}`)])
 
@@ -41,6 +43,7 @@ test('one team never answers for another', async (t) => {
 
 test('a failed read is not kept, so the next view asks again', async (t) => {
   const client = createQueryClient()
+
   t.after(() => client.clear())
   let fail = true
   const { calls, read } = counted(async () => {
@@ -57,6 +60,7 @@ test('a failed read is not kept, so the next view asks again', async (t) => {
 
 test('a fresh answer is reused until the team is refreshed, roster included', async (t) => {
   const client = createQueryClient()
+
   t.after(() => client.clear())
   const { calls, read } = counted(async () => [member('a')])
 

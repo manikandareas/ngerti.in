@@ -20,14 +20,17 @@ test('composer preview uses a bounded thumbnail and releases its bitmap and canv
     toDataURL: () => {
       assert.deepEqual([canvas.width, canvas.height], [256, 256])
       if (failCanvas) throw new Error('Fixture encoding failed')
+
       return 'data:image/webp;base64,thumb'
     },
   }
+
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => canvas } })
   Object.defineProperty(globalThis, 'createImageBitmap', { configurable: true, value: async (input: File, options: ImageBitmapOptions) => {
     decodes++
     assert.equal(input, file)
     assert.deepEqual([options.resizeWidth, options.resizeHeight], [256, 256])
+
     return bitmap
   } })
   Object.defineProperty(globalThis, 'FileReader', { configurable: true, value: undefined })
@@ -54,6 +57,7 @@ test('composer preview uses a bounded thumbnail and releases its bitmap and canv
 test('without bitmap decoding, only small images are read into data URLs', async () => {
   const originals = new Map(['createImageBitmap', 'FileReader'].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
   let reads = 0
+
   class FixtureReader {
     result = 'data:image/png;base64,small'
     onload?: () => void

@@ -2,7 +2,9 @@ import { workspaceDesktopBridge } from './workspace-oauth.ts'
 
 async function setup<T>(action: string, teamId?: string, input?: Record<string, unknown>): Promise<T> {
   const bridge = workspaceDesktopBridge()?.localSetup
+
   if (!bridge) throw new Error('Open Ngertiin Desktop to sync this computer’s setup.')
+
   return await bridge({ action, teamId, ...input }) as T
 }
 
@@ -18,6 +20,7 @@ export const workspaceLocalSetup = {
 >
 
 let resumed = false
+
 export function resumeWorkspaceLocalSetup() {
   if (resumed || !workspaceDesktopBridge()?.localSetup) return
   resumed = true

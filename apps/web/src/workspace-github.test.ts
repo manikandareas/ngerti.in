@@ -23,11 +23,14 @@ test('GitHub repository views use the upstream workspace API', async () => {
     [`GET ${repo}/actions/runs?page=2`, actions],
   ])
   const calls: string[] = []
+
   globalThis.fetch = (async (url, init) => {
     const call = `${init?.method} ${url}`
+
     calls.push(call)
     if (call === `DELETE ${path}/42`) return new Response(null, { status: 204 })
     assert.ok(fixtures.has(call), call)
+
     return Response.json(fixtures.get(call))
   }) as typeof fetch
 
@@ -51,6 +54,7 @@ test('desktop completes a GitHub installation after the browser returns', async 
   const locationDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'location')
   const origin = 'http://127.0.0.1:9000'
   const authorizeUrl = 'https://api.example.test/github-app/install?ticket=fixture'
+
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { ngertiinDesktop: {} } })
   Object.defineProperty(globalThis, 'location', {
     configurable: true,
@@ -58,22 +62,27 @@ test('desktop completes a GitHub installation after the browser returns', async 
   })
   let state: string | null = null
   const calls: string[] = []
+
   globalThis.fetch = (async (url, init) => {
     const request = new URL(String(url), origin)
+
     calls.push(`${init?.method} ${request.pathname}`)
     if (request.pathname === `${path}/install-url`) {
       state = request.searchParams.get('state')
       assert.match(state ?? '', /^[a-f0-9]{48}$/u)
       assert.equal(request.searchParams.get('returnKind'), 'desktop')
       assert.equal(request.searchParams.get('returnOrigin'), origin)
+
       return Response.json({ url: authorizeUrl })
     }
     if (request.pathname === '/_desktop/personal-credential/authorize') {
       assert.deepEqual(JSON.parse(String(init?.body)), { provider: 'github', state, authorizeUrl })
+
       return Response.json({ provider: 'github', state, code: '42' })
     }
     assert.equal(request.pathname, path)
     assert.deepEqual(JSON.parse(String(init?.body)), { installationId: 42 })
+
     return Response.json(installation)
   }) as typeof fetch
 

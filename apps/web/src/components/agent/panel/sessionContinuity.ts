@@ -20,6 +20,7 @@ export function retainBackgroundTabs(tabs: Tab[], uploadingTabIds?: ReadonlySet<
 /** Keep bounded recent settled conversations warm, without evicting live work. */
 // Reducers replace Tab objects; recency follows the local tab identity, not its snapshot.
 const visited = new Map<string, number>()
+
 function markVisited(id: string, at: number) {
   visited.delete(id)
   visited.set(id, at)
@@ -30,12 +31,15 @@ export function retainOpenedTabs(tabs: Tab[], uploadingTabIds?: ReadonlySet<stri
   const recent = new Set<Tab>()
   const now = Date.now()
   let bytes = 0
+
   for (const tab of tabs.toReversed()) {
     if (live.has(tab)) continue
     const touched = visited.get(tab.id) ?? tab.openedAt ?? now
+
     if (!visited.has(tab.id)) markVisited(tab.id, touched)
     if (now - touched > WARM_THREAD_TTL_MS || recent.size >= WARM_THREAD_LIMIT) continue
     const size = threadPayloadBytes(tab)
+
     if (bytes + size > WARM_THREAD_BYTES) continue
     recent.add(tab)
     bytes += size
@@ -50,6 +54,7 @@ export function touchOpenedTab(tabs: Tab[], id: string): Tab[] {
 
   if (!tab) return tabs
   markVisited(tab.id, Date.now())
+
   return [...tabs.filter((candidate) => candidate.id !== id), tab]
 }
 

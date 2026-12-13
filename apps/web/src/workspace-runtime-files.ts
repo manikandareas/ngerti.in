@@ -14,8 +14,10 @@ async function localFile<T>(
   action: 'read' | 'prepare' | 'openHtml',
 ): Promise<T | null> {
   const response = await workspaceDesktopBridge()?.linkedWorkspaceFile?.(path, action)
+
   if (!response || response.status === 404) return null
   if (!response.ok) throw await workspaceError(response)
+
   return response.json() as Promise<T>
 }
 
@@ -55,6 +57,7 @@ export const workspaceRuntimeFiles = {
   atlasReadRuntimeFile: readFile,
   atlasReadLinkedFile: async (...args) => {
     const file = await localFile<Awaited<ReturnType<typeof readFile>>>(args[3], 'read')
+
     return file
       ? { ...file, origin: 'this-computer' }
       : { ...(await readFile(...args)), origin: 'agent' }
@@ -65,6 +68,7 @@ export const workspaceRuntimeFiles = {
       args[3],
       'prepare',
     )
+
     return file
       ? {
           ...file,
@@ -78,20 +82,27 @@ export const workspaceRuntimeFiles = {
     if (!/\.html?$/i.test(path)) throw new Error('Only HTML files can open in the browser.')
     if (local) {
       const opened = await localFile<{ opened: boolean }>(path, 'openHtml')
+
       if (!opened?.opened) throw new Error('The file is no longer on this computer.')
+
       return
     }
     const desktop = workspaceDesktopBridge()
+
     if (desktop?.openWorkspaceHtml) {
       const { groupId, fileId } = await transferFile(teamId, runtimeId, sessionId, path)
+
       await desktop.openWorkspaceHtml({ teamId, groupId, fileId })
+
       return
     }
     const preview = window.open('about:blank', '_blank')
+
     if (!preview) throw new Error('Allow pop-ups from this workspace to open the file.')
     preview.opener = null
     try {
       const { groupId, fileId } = await transferFile(teamId, runtimeId, sessionId, path)
+
       if (!preview.closed)
         preview.location.replace(workspaceFileUrl({ teamId, groupId, fileId }, 'html'))
     } catch (error) {

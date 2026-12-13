@@ -8,7 +8,9 @@ export function revealVirtualRow(root: ParentNode, id: string, align: Align = 'c
       detail: { id, align },
       cancelable: true,
     })
+
     if (!list.dispatchEvent(event)) return true
   }
+
   return false
 }

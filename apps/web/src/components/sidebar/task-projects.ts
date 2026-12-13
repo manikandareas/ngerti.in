@@ -66,6 +66,7 @@ export function withProjects(
             Date.parse(task.projectOrganization.snoozedUntil) > Date.now())),
       ),
     )
+
   nested.sort((a, b) => deferred(a) - deferred(b))
   const row = (key: string, label: string, path: string | null, project?: Project): Item => ({
     key,
@@ -93,13 +94,16 @@ export function splitProjectRows(items: Item[]) {
   const isProjectTask = (item: Item) => {
     const seen = new Set<string>()
     let row: Item | undefined = item
+
     while (row && !seen.has(row.key)) {
       if (row.project) return row.key !== NO_PROJECT_KEY
       seen.add(row.key)
       row = row.parentKey ? byKey.get(row.parentKey) : undefined
     }
+
     return false
   }
+
   return {
     tasks: items.filter((item) => item.key !== NO_PROJECT_KEY && !isProjectTask(item)),
     projects: items.filter(isProjectTask),

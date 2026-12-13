@@ -171,6 +171,7 @@ export function useWorkspaceTabSync(a: Args) {
   useEffect(() => {
     const prev = prevActiveTabIdRef.current
     const wasOpen = prevDockOpenRef.current
+
     prevDockOpenRef.current = dockOpen
     const wasExisting = activeTabId ? prevTabIdsRef.current.has(activeTabId) : false
 
@@ -188,6 +189,7 @@ export function useWorkspaceTabSync(a: Args) {
     requestAnimationFrame(() => {
       window.setTimeout(() => {
         const bucket = selectCurrentBucket(workspaceStore.getState())
+
         if (!bucket.dockOpen || bucket.activeTabId !== bumpId) return
         const tab = bucket.tabs.find((item) => item.id === bumpId)
 

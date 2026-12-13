@@ -27,6 +27,7 @@ test('cleared mention history is bounded while every current Inbox mention is re
   const history = new Set(Array.from({ length: 700 }, (_, i) => `old-${i}`))
   const current = [mention('m1'), mention('m2')]
   const seen = rememberMentionIds(history, current)
+
   assert.equal(seen.size, 502)
   assert.equal(seen.has('old-0'), false)
   assert.equal(seen.has('old-699'), true)

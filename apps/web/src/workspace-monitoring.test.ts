@@ -16,7 +16,7 @@ test('monitoring overview and connector views use the original Team-scoped API c
   const share = { mode: 'members' as const, memberIds: ['member'] }
   const access = { memberAllowList: ['member'] }
   const overview = { rows: [{ integrationId: id, name: 'Fixture monitor', status: 'up' }], providerErrors: [] }
-  const expected: Array<[string, unknown, unknown]> = [
+  const expected: [string, unknown, unknown][] = [
     [`GET ${base}/monitoring/overview`, undefined, overview],
     [`GET ${grafana}`, undefined, { instances: [grafanaFixture] }],
     [`GET ${grafana}`, undefined, [grafanaFixture]],
@@ -36,11 +36,14 @@ test('monitoring overview and connector views use the original Team-scoped API c
     [`DELETE ${binding}`, undefined, undefined],
   ]
   let index = 0
+
   globalThis.fetch = (async (url, init) => {
     const [path, body, reply] = expected[index++] ?? []
+
     assert.equal(`${init?.method} ${String(url)}`, path)
     assert.deepEqual(init?.body ? JSON.parse(String(init.body)) : undefined, body)
     assert.equal(new Headers(init?.headers).get('x-ngertiin-client'), 'workspace')
+
     return reply === undefined ? new Response(null, { status: 204 }) : Response.json(reply)
   }) as typeof fetch
   try {
@@ -77,7 +80,7 @@ test('Uptime Kuma connector setup and monitor views use the original Team bindin
   const input = { label: instance.label, baseUrl: instance.baseUrl, authToken: 'fixture', username: null }
   const share = { mode: 'members' as const, memberIds: ['member'] }
   const monitor = { id: 1, name: 'Fixture service', status: 1 }
-  const expected: Array<[string, unknown, unknown]> = [
+  const expected: [string, unknown, unknown][] = [
     [`GET ${root}`, undefined, { instances: [] }],
     [`POST ${root}`, { label: input.label, baseUrl: input.baseUrl, authToken: input.authToken, share }, instance],
     [`GET ${root}`, undefined, { instances: [instance] }],
@@ -88,11 +91,14 @@ test('Uptime Kuma connector setup and monitor views use the original Team bindin
     [`GET ${root}`, undefined, { instances: [] }],
   ]
   let index = 0
+
   globalThis.fetch = (async (url, init) => {
     const [path, body, reply] = expected[index++] ?? []
+
     assert.equal(`${init?.method} ${String(url)}`, path)
     assert.deepEqual(init?.body ? JSON.parse(String(init.body)) : undefined, body)
     assert.equal(new Headers(init?.headers).get('x-ngertiin-client'), 'workspace')
+
     return reply === undefined ? new Response(null, { status: 204 }) : Response.json(reply)
   }) as typeof fetch
   try {

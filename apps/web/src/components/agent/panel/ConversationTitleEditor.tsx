@@ -100,6 +100,7 @@ function RenameTaskDialog({
     setSaving(true)
     try {
       const result = await api.agentRenameConversation(sessionId, name, teamId)
+
       announceChatTitle({ sessionId, teamId, title: result.title })
       onClose()
     } catch (error) {
@@ -173,5 +174,6 @@ export function RenameConversationDialog(props: {
   onClose: () => void
 }) {
   const bot = Boolean(useAgentAvatarPick(props.sessionId))
+
   return bot ? <EditBotDialog {...props} /> : <RenameTaskDialog {...props} />
 }

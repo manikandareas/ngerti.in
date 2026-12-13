@@ -22,7 +22,9 @@ export async function previewWorkspaceBotImport(
     AbortSignal.timeout(120_000),
     { 'content-type': 'application/zip' },
   )
+
   if (!reply.ok) throw await workspaceError(reply)
+
   return reply.json()
 }
 
@@ -30,6 +32,7 @@ export async function previewWorkspaceBotImport(
 export const workspaceBotImport = {
   agentChooseBotImport: async (target, newCopy) => {
     const picker = document.createElement('input')
+
     picker.type = 'file'
     picker.accept = '.zip,application/zip'
     const archive = await new Promise<File | undefined>((resolve) => {
@@ -37,6 +40,7 @@ export const workspaceBotImport = {
       picker.addEventListener('cancel', () => resolve(undefined), { once: true })
       picker.click()
     })
+
     return archive ? previewWorkspaceBotImport(target, archive, newCopy) : null
   },
   agentGetBotImportStatus: (target, id) => request(withQuery(batchPath(id), target)),
@@ -49,9 +53,11 @@ export const workspaceBotImport = {
       undefined,
       AbortSignal.timeout(30_000),
     )
+
     if (!response.ok) throw await workspaceError(response)
     const url = URL.createObjectURL(await response.blob())
     const link = document.createElement('a')
+
     link.href = url
     link.download = 'SKILL.md'
     document.body.append(link)

@@ -44,8 +44,10 @@ export async function readBoundedResponse(
 ): Promise<Uint8Array<ArrayBuffer> | null> {
   if (!res.ok || !res.body) return null
   const length = res.headers.get('content-length')
+
   if (length && Number(length) > maxBytes) {
     await res.body.cancel().catch(() => undefined)
+
     return null
   }
   // undici types the body as `ReadableStream<any>`; a fetch body is bytes.

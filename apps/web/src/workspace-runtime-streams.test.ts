@@ -39,6 +39,7 @@ class FixtureSocket extends EventTarget {
 test('runtime panels scope their sockets and close them without carrying the session in the URL', async () => {
   const originalSocket = globalThis.WebSocket
   const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location')
+
   Object.defineProperty(globalThis, 'location', {
     configurable: true,
     value: new URL('https://ngertiin.example.test'),
@@ -56,6 +57,7 @@ test('runtime panels scope their sockets and close them without carrying the ses
       display: 0,
     })
     const desktop = FixtureSocket.sockets[0]!
+
     expect(desktop.url.href).toBe(
       'wss://ngertiin.example.test/_workspace/streams/teams/team/runtime-desktop/runtime/local_A/0',
     )
@@ -81,6 +83,7 @@ test('runtime panels scope their sockets and close them without carrying the ses
     }
     const started = streams.localTerminalStart('shell', 120, 42, target)
     const terminal = FixtureSocket.sockets[1]!
+
     expect(terminal.url.pathname).toBe('/_workspace/streams/teams/team/project-terminal/task-1')
     expect(terminal.url.searchParams.get('cols')).toBe('120')
     expect(terminal.url.searchParams.get('rows')).toBe('42')

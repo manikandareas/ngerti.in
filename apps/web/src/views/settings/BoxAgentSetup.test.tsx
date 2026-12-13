@@ -12,6 +12,7 @@ const globals: Record<string, unknown> = {
   navigator: dom.navigator,
   IS_REACT_ACT_ENVIRONMENT: true,
 }
+
 for (const key of Object.getOwnPropertyNames(dom))
   if (!(key in globalThis)) globals[key] = Reflect.get(dom, key)
 for (const [key, value] of Object.entries(globals))
@@ -23,6 +24,7 @@ mock.module('../../components/Modal', () => ({
   ),
 }))
 const failures: string[] = []
+
 mock.module('../../components/ui/toast', () => ({
   toast: { apiError: (title: string) => failures.push(title) },
 }))
@@ -47,17 +49,20 @@ test('the workspace setup retries with one agent id and cancels that pending age
   const done: (string | null)[] = []
   const fetch = globalThis.fetch
   const container = dom.document.createElement('div')
+
   dom.document.body.append(container)
   const root = createRoot(container as unknown as HTMLElement)
 
   globalThis.fetch = (async (path, init) => {
     assert.equal(new Headers(init?.headers).get('x-ngertiin-client'), 'workspace')
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
+
     requests.push({ method: init?.method, path, body })
     if (init?.method === 'POST') {
       assert.equal(path, devicePath)
       if (requests.length === 1)
         return Response.json({ error: { message: 'Response was lost' } }, { status: 504 })
+
       return Response.json({
         instanceId: body.instanceId,
         runtimeId: `local_owner_mac_codex_${body.instanceId}`,
@@ -66,11 +71,13 @@ test('the workspace setup retries with one agent id and cancels that pending age
         state: 'pending',
       }, { status: 201 })
     }
+
     return new Response(null, { status: 204 })
   }) as typeof fetch
 
   const submit = () => act(() => {
     const form = container.querySelector('form')
+
     assert.ok(form)
     form.dispatchEvent(new dom.Event('submit', { bubbles: true, cancelable: true }))
   })
@@ -83,11 +90,13 @@ test('the workspace setup retries with one agent id and cancels that pending age
     assert.deepEqual(failures, ['Could not add Codex'])
     await submit()
     const first = requests[0]?.body as { instanceId: string }
+
     assert.match(first.instanceId, /^[0-9a-f-]{36}$/u)
     assert.deepEqual(requests[0], requests[1])
     assert.deepEqual(first, { teamId, provider: 'codex', instanceId: first.instanceId })
     assert.match(container.textContent ?? '', /Pending runtime sign-in/)
     const close = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Close')
+
     assert.ok(close)
     await act(() => close.click())
     assert.deepEqual(requests[2], {
@@ -108,8 +117,10 @@ test('the workspace scopes agent rename, offline removal and sign-in requests to
   const fetch = globalThis.fetch
   const runtime = 'local_owner_mac_codex'
   const signIn = `/_workspace/teams/${teamId}/agent-runtimes/${runtime}/sign-in-requests`
+
   globalThis.fetch = (async (path, init) => {
     calls.push([init?.method, path, init?.body ? JSON.parse(String(init.body)) : null])
+
     return init?.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({ ok: true })
   }) as typeof fetch
   try {

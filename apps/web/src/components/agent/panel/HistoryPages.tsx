@@ -26,8 +26,10 @@ export function HistoryPages({
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const cursor = cursors.at(-1)!
+
   useEffect(() => {
     let cancelled = false
+
     setPage(null)
     setFailed(false)
     void api
@@ -38,6 +40,7 @@ export function HistoryPages({
       .catch(() => {
         if (!cancelled) setFailed(true)
       })
+
     return () => {
       cancelled = true
     }
@@ -47,6 +50,7 @@ export function HistoryPages({
     setPage(null)
     setCursors(next)
   }
+
   return (
     <Dialog.Root
       open

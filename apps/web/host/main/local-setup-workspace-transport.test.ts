@@ -14,6 +14,7 @@ test('headless setup uses the same personal instruction and skill store APIs', a
     if (init.body instanceof FormData) {
       assert.equal(init.body.get('key'), 'skills/example/SKILL.md')
       const file = init.body.get('file')
+
       assert.ok(file instanceof Blob)
       assert.equal(await file.text(), '# Fixture')
     }
@@ -22,6 +23,7 @@ test('headless setup uses the same personal instruction and skill store APIs', a
     if (init.method === 'DELETE') return new Response(null, { status: 204 })
     if (path.includes('/skills/objects')) return Response.json({ objects: [] })
     if (init.method === 'GET') return Response.json({ personal: [instruction] })
+
     return Response.json(instruction)
   })
 

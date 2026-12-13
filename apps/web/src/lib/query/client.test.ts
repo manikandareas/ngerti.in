@@ -39,18 +39,21 @@ test('native visibility wins over a stale hidden WebKit document and stops on na
   const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
   let notify: (visible: boolean) => void = () => {}
   const document = Object.assign(new EventTarget(), { hidden: true })
+
   Object.defineProperty(globalThis, 'document', { configurable: true, value: document })
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: { ngertiinDesktop: { nativeVisibility: true, onVisibility(fn: typeof notify) {
       notify = fn
       fn(true)
+
       return () => {}
     } } },
   })
   try {
     const readings: boolean[] = []
     const stop = subscribePageVisibility(() => readings.push(isPageVisible()))
+
     try {
       assert.equal(isPageVisible(), true)
       notify(false)

@@ -19,15 +19,18 @@ test('a PostHog browser return completes the connection and identifies its proje
     },
     history: { state: null, replaceState: () => { historyReplaced = true } },
   }
+
   for (const [name, value] of Object.entries(values)) Object.defineProperty(globalThis, name, { configurable: true, value })
   globalThis.fetch = (async (url, init) => {
     assert.equal(url, `/_workspace/teams/${teamId}/connector-oauth/${state}/complete`)
     assert.deepEqual(JSON.parse(String(init?.body)), { code: 'fixture' })
+
     return Response.json({ binding_id: bindingId, team_id: teamId, account_name: 'Fixture' })
   }) as typeof fetch
   try {
     const { onWorkspaceTeamOAuth } = await import('./workspace-team-oauth.ts?posthog-web')
     const result = await new Promise((resolve) => { onWorkspaceTeamOAuth(resolve) })
+
     assert.deepEqual(result, { name: 'Fixture', provider: 'posthog', bindingId, teamId })
     assert.equal(cleared, true)
     assert.equal(historyReplaced, true)
@@ -35,6 +38,7 @@ test('a PostHog browser return completes the connection and identifies its proje
     globalThis.fetch = originalFetch
     for (const name of names) {
       const descriptor = saved.get(name)
+
       if (descriptor) Object.defineProperty(globalThis, name, descriptor)
       else Reflect.deleteProperty(globalThis, name)
     }

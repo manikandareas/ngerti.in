@@ -26,6 +26,7 @@ const providers = {
   discord: { collection: 'discord-installations', label: 'Discord' },
   posthog: { collection: 'posthog-integrations', label: 'PostHog' },
 }
+
 type TeamOAuthProvider = keyof typeof providers
 
 export function teamOAuthBindingsPath(provider: TeamOAuthProvider, teamId: string) {
@@ -48,7 +49,9 @@ async function complete(provider: TeamOAuthProvider, teamId: string, result: OAu
     'POST',
     { code: result.code },
   )
+
   if (binding.error) throw connectorCallbackError(providers[provider].label, new URLSearchParams(binding))
+
   return {
     bindingId: binding.binding_id,
     teamId: binding.team_id,
@@ -68,23 +71,29 @@ export async function startWorkspaceTeamOAuth(
 ) {
   const key = `${provider}:${teamId}`
   const startPath = `${teamOAuthBindingsPath(provider, teamId)}/${operation}`
+
   pending.get(key)?.abort()
   const attempt = new AbortController()
   const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(610_000)])
+
   pending.set(key, attempt)
   let state: string | undefined
+
   try {
     const started = await request<{ authorizeUrl: string; state: string }>(startPath, 'POST', {
       ...body,
       workspaceReturn: workspaceOAuthTarget(),
     })
+
     state = started.state
     const flow = { provider, state, teamId }
     const callback = await authorizeWorkspaceOAuth(flow, started.authorizeUrl, storageKey, signal)
+
     if (callback) return await complete(provider, teamId, callback)
 
     // Web completes after navigation, in the returned workspace.
     signal.throwIfAborted()
+
     return await new Promise<never>((_, reject) => {
       signal.addEventListener('abort', () => reject(workspaceErrorReason(signal.reason, true)), { once: true })
     })
@@ -102,12 +111,14 @@ export async function cancelWorkspaceTeamOAuth(provider: TeamOAuthProvider, team
 
 async function completeGithubInstall(teamId: string, result: OAuthCallback) {
   const id = result.code
+
   if (result.error || !id || !/^\d+$/u.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0) {
     throw connectorCallbackError(
       'GitHub',
       new URLSearchParams({ error: result.error || 'missing_code' }),
     )
   }
+
   // The upstream confirmation route returns only an installation already bound by GitHub.
   return request<GithubInstallation>(`/teams/${encodeURIComponent(teamId)}/github-installations`, 'POST', {
     installationId: Number(id),
@@ -129,8 +140,10 @@ export async function startWorkspaceGithubInstall(teamId: string) {
   )
   const flow = { provider: 'github', state, teamId }
   const callback = await authorizeWorkspaceOAuth(flow, url, storageKey, signal)
+
   if (callback) return completeGithubInstall(teamId, callback)
   signal.throwIfAborted()
+
   return await new Promise<never>((_, reject) =>
     signal.addEventListener('abort', () => reject(workspaceErrorReason(signal.reason, true)), { once: true }),
   )
@@ -139,9 +152,11 @@ export async function startWorkspaceGithubInstall(teamId: string) {
 function claimBrowserReturn() {
   if (!browserReturn) return null
   const stored = sessionStorage.getItem(storageKey)
+
   if (!stored) return null
 
   const flow = JSON.parse(stored) as { provider: TeamOAuthProvider | 'github'; state: string; teamId: string }
+
   if (
     (flow.provider !== 'github' && !Object.hasOwn(providers, flow.provider)) ||
     browserReturn.get('provider') !== flow.provider ||
@@ -183,6 +198,7 @@ function claimBrowserReturn() {
     }),
     (error: unknown) => {
       void request(cancelPath(provider, flow.teamId, flow.state), 'DELETE').catch(() => {})
+
       return { name: label, error }
     },
   )
@@ -195,12 +211,14 @@ export function onWorkspaceTeamOAuth(cb: (result: { name: string; error?: unknow
   if (browserResult === undefined) browserResult = claimBrowserReturn()
 
   let active = true
+
   void browserResult?.then((result) => {
     if (active && !announced) {
       announced = true
       cb(result)
     }
   })
+
   return () => {
     active = false
   }

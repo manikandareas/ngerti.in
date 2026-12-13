@@ -37,6 +37,7 @@ export function SessionRowSurface({
 }: Props) {
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const cancelPrefetch = () => clearTimeout(hoverTimer.current)
+
   useEffect(() => () => clearTimeout(hoverTimer.current), [sessionId, teamId])
   const prefetch = () => {
     cancelPrefetch()

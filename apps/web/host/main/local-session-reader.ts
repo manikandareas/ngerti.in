@@ -9,11 +9,13 @@ if (action === 'list') {
   process.stdout.write(JSON.stringify(sessions))
 } else if (action === 'read' || action === 'attach') {
   const session = sessions.find((entry) => entry.id === id)
+
   if (!session) throw new Error('Select a recent session on this computer.')
   if (action === 'attach') {
     process.stdout.write(JSON.stringify(session.path))
   } else {
     const transcript = await readLocalSessionTranscript(source, session.path)
+
     if (!transcript.messages.length) throw new Error('This session has no messages to import.')
     process.stdout.write(JSON.stringify(transcript))
   }

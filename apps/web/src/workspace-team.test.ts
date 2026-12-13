@@ -8,6 +8,7 @@ test('workspace Team settings use the upstream methods and payloads', async () =
   const originalFetch = globalThis.fetch
   const calls: unknown[] = []
   const team = '/_workspace/teams/workspace-a'
+
   globalThis.fetch = (async (input, init) => {
     const body =
       init?.body instanceof Blob
@@ -15,9 +16,11 @@ test('workspace Team settings use the upstream methods and payloads', async () =
         : init?.body
           ? JSON.parse(String(init.body))
           : undefined
+
     calls.push([input, init?.method, body])
     if (String(input).endsWith('/resend'))
       return Response.json({ invitation: { id: 'invite-a' }, emailSent: false })
+
     return new Response(null, { status: 204 })
   }) as typeof fetch
 
@@ -28,6 +31,7 @@ test('workspace Team settings use the upstream methods and payloads', async () =
     await workspaceTeam.atlasSetTeamEmailDomainDiscovery('workspace-a', false)
     await workspaceTeam.atlasSetTeamAgentRuntime('workspace-a', 'codex')
     const result = await workspaceTeam.atlasResendTeamInvitation('workspace-a', 'invite-a')
+
     await workspaceTeam.atlasPutRuntimeFallback('workspace-a', 'local_a_b_codex', null)
     await workspaceTeam.atlasPutHomeLayout('workspace-a', 'personal', null)
     await workspaceTeam.atlasLeaveTeam('workspace-a')
@@ -75,10 +79,12 @@ test('workspace Favorites writes keep the revision and the server conflict snaps
   const originalFetch = globalThis.fetch
   const entries = [{ label: 'Release Bot', href: '/agent/release' }]
   const current = { revision: 4, entries: [], updatedAt: '2026-11-21T00:00:00Z' }
+
   globalThis.fetch = (async (input, init) => {
     assert.equal(input, '/_workspace/teams/workspace-a/favorites')
     assert.equal(init?.method, 'PUT')
     assert.deepEqual(JSON.parse(String(init?.body)), { entries, expectedRevision: 3 })
+
     return Response.json(
       {
         error: {
@@ -100,6 +106,7 @@ test('workspace Favorites writes keep the revision and the server conflict snaps
           message: 'Favorites changed',
           details: current,
         })
+
         return true
       },
     )

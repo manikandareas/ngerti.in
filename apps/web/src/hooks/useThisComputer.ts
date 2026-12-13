@@ -23,6 +23,7 @@ export const desktopRuntimeKey = (userId?: string) => ['desktop-local-runtime', 
 /** One account-scoped native status shared by the app and its Settings views. */
 export function useDesktopRuntimeStatus(userId?: string, watch: 'none' | 'registration' | 'running' = 'none') {
   const runtime = workspaceDesktopBridge()?.localRuntime
+
   return useQuery({
     queryKey: desktopRuntimeKey(userId),
     queryFn: () => runtime?.('status') ?? Promise.resolve(null),
@@ -31,6 +32,7 @@ export function useDesktopRuntimeStatus(userId?: string, watch: 'none' | 'regist
     staleTime: 15_000,
     refetchInterval: ({ state }) => {
       if (state.data?.phase !== 'running') return false
+
       return watch === 'running' || (watch === 'registration' && !state.data.deviceId) ? 3_000 : false
     },
   })
@@ -49,6 +51,7 @@ export function useDesktopDevice(enabled = true) {
     staleTime: 15_000,
     retry: false,
   })
+
   // Prefer the runtime's registered identity even if an earlier fallback is cached.
   return {
     data: registered ?? fallback.data,

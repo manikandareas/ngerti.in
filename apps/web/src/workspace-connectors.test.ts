@@ -13,10 +13,12 @@ test('Plaud and Trello sharing and Resend account settings use the existing team
   const share = { mode: 'members' as const, memberIds: [member] }
   const integration = { id: binding, label: 'Fixture notifications', permission: 'sending_access' }
   const resend = `${prefix}/resend-integrations`
-  const calls: Array<[string, unknown]> = []
+  const calls: [string, unknown][] = []
+
   globalThis.fetch = (async (url, init) => {
     const path = String(url)
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
+
     calls.push([`${init?.method} ${path}`, body])
     if (path.endsWith('/access')) return Response.json(access)
     if (path === resend && init?.method === 'GET') return Response.json({ integrations: [integration] })
@@ -63,11 +65,14 @@ test('GitLab project views use namespace, merge-request and pipeline contracts',
     [`${base}/${binding}/projects/42/pipelines?page=2`, { pipelines: [pipeline] }],
   ])
   const calls: string[] = []
+
   globalThis.fetch = (async (url, init) => {
     assert.equal(init?.method, 'GET')
     const path = String(url)
+
     assert.ok(replies.has(path), path)
     calls.push(path)
+
     return Response.json(replies.get(path))
   }) as typeof fetch
   try {
@@ -92,9 +97,11 @@ test('Linear views load issue details and paginated team issues', async () => {
     [`${base}/teams`, teams],
     [`${base}/teams/team-a/issues?cursor=next%2Fpage`, page],
   ])
+
   globalThis.fetch = (async (url, init) => {
     assert.equal(init?.method, 'GET')
     assert.ok(replies.has(String(url)), String(url))
+
     return Response.json(replies.get(String(url)))
   }) as typeof fetch
   try {
@@ -128,17 +135,22 @@ test('Notion and Lark use the upstream Team connector contracts', async () => {
     [`GET /_workspace/lark/user-mappings?teamId=${team}`, { mappings: [account] }],
     ['POST /_workspace/lark/pair-code', pairing],
   ])
+
   globalThis.fetch = (async (url, init) => {
     const key = `${init?.method} ${url}`
+
     calls.push([key, typeof init?.body === 'string' ? JSON.parse(init.body) : undefined])
     if (init?.method === 'DELETE') return new Response(null, { status: 204 })
     assert.ok(responses.has(key), key)
+
     return Response.json(responses.get(key))
   }) as typeof fetch
   try {
     const larkInput = { appId: 'cli_fixture', appSecret: 'fixture', encryptKey: 'fixture', domain: 'feishu' as const }
+
     assert.deepEqual(await connectors.atlasListNotionIntegrations(team), [integration])
     const share = { mode: 'team' as const, memberIds: [] }
+
     assert.deepEqual(await connectors.atlasBindNotionIntegration(team, 'Knowledge', 'fixture', share), integration)
     await connectors.atlasUnbindNotionIntegration(team, integration.id)
     assert.deepEqual(await connectors.atlasGetLarkInstallation(team), installation)

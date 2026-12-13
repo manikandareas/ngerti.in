@@ -38,6 +38,7 @@ test('retired Linear links land on a New Tab instead of reviving native integrat
     '/teams/t1/linear/workspaces/b1/issues/not-an-id',
   ]) {
     const nav = navigationFromAppPath(path)
+
     assert.equal(nav?.active, 'team.new-tab')
     assert.equal(nav?.linearNav, undefined)
   }

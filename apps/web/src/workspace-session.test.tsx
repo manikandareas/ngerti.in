@@ -17,12 +17,14 @@ test('Add account ends the prior workspace document only after login succeeds', 
     api: undefined as unknown as Window['api'],
     location,
   })
+
   Object.defineProperty(globalThis, 'window', { configurable: true, value: browser })
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: notices })
   Object.defineProperty(globalThis, 'location', { configurable: true, value: location })
   Object.assign(notices, { setItem: notices.set.bind(notices) })
   globalThis.fetch = (async (input, init) => {
     const path = String(input)
+
     incoming.push(path)
     if (path === '/_workspace/auth/me') return Response.json({ id: account })
     if (path === '/_workspace/auth/email/verify-code') {
@@ -32,9 +34,11 @@ test('Add account ends the prior workspace document only after login succeeds', 
           { status: 400 },
         )
       account = 'account-two'
+
       return Response.json({ id: account })
     }
     oldRequest = init?.signal ?? undefined
+
     return new Promise<Response>((_resolve, reject) => {
       oldRequest?.addEventListener('abort', () => reject(oldRequest?.reason), { once: true })
     })
@@ -43,8 +47,10 @@ test('Add account ends the prior workspace document only after login succeeds', 
   try {
     await import('./workspace-client')
     const auth = await browser.api.authStatus()
+
     expect(auth.loggedIn && auth.user.id).toBe('account-one')
     const turn = browser.api.agentStart({ streamId: 'old-run', sessionId: 'old-task', messages: [] })
+
     expect(oldRequest?.aborted).toBe(false)
 
     await expect(browser.api.authEmailVerifyCode('next@example.test', 'wrong')).rejects.toThrow(
@@ -60,6 +66,7 @@ test('Add account ends the prior workspace document only after login succeeds', 
     await turn
     expect(reloads).toEqual([true])
     const [noticeKey, nonce] = [...notices][0]!
+
     expect(nonce).toMatch(/^[0-9a-f-]{36}$/)
     browser.dispatchEvent(Object.assign(new Event('storage'), { key: noticeKey }))
     expect(reloads).toEqual([true, true])

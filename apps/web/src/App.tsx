@@ -50,6 +50,7 @@ function SignedInApp() {
   // Signing in to one more account, over the workspace.
   const adding = useSyncExternalStore(subscribeAddAccount, addAccountRequest)
   const signedIn = auth.status === 'authenticated'
+
   // Registration can finish after status() has restored the host. Observe it once
   // here so every machine picker sees the registered identity without polling itself.
   useDesktopRuntimeStatus(signedIn ? auth.user.id : undefined, 'registration')

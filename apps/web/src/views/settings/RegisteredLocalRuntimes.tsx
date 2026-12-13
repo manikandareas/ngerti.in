@@ -32,6 +32,7 @@ const HOST_MESSAGES: Partial<Record<DesktopRuntimeStatus['phase'], string>> = {
 function runtimeStatus(runtime: RuntimeInstance) {
   if (runtime.status === 'disabled') return t('Disabled')
   const reason = unavailable(runtime)
+
   if (reason) return reason
   if (runtime.notReady) return t('Unavailable')
   if (runtime.local?.online !== true) return t('Connection status unknown')
@@ -84,6 +85,7 @@ export function RegisteredLocalRuntimes({
   )
 
   let message: string | undefined
+
   if (!teamId) message = t('Select a workspace to see its runtimes.')
   else if (!desktop) message = t('Connect a computer to use its runtimes.')
   else if (!userId || device.isLoading || (computer && runtimes.isLoading))
@@ -112,6 +114,7 @@ export function RegisteredLocalRuntimes({
         <ul className="divide-y divide-line-control border border-line-control rounded-xl bg-surface-sheet">
           {registered.map((runtime) => {
             const login = localRuntimeLoginControl(runtime)
+
             return (
               <li key={runtime.id} className="flex items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">

@@ -92,6 +92,7 @@ export const CodeTaskRow = memo(function CodeTaskRow({
         setSelection,
         input: { sessionId, select },
       } = currentGroups()
+
       if (!saved || !listRef.current?.isConnected) return
       setSelection([])
       if (task.sessionId !== sessionId) select(item.key)
@@ -109,6 +110,7 @@ export const CodeTaskRow = memo(function CodeTaskRow({
       ref={(element) => {
         if (!element) return
         if (canAttach) taskFileTargets.set(element, attach)
+
         return () => {
           taskFileTargets.delete(element)
         }

@@ -108,11 +108,13 @@ export function watchDesktops(pool: string, changed: () => void): void {
   const poll = () => {
     fallback ??= setInterval(changed, 10_000).unref()
   }
+
   try {
     const watcher = watch(pool, () => {
       clearTimeout(timer)
       timer = setTimeout(changed, 300)
     })
+
     watcher.on('error', () => {
       watcher.close()
       clearTimeout(timer)

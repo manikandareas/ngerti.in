@@ -32,9 +32,11 @@ export function createQueryClient(): QueryClient {
       mutations: { retry: false },
     },
   })
+
   // Shared settled Task snapshots and Bot windows age out without needing a navigation.
   client.setQueryDefaults(['team'], { gcTime: WARM_THREAD_TTL_MS })
   installThreadCacheBudget(client)
+
   return client
 }
 
@@ -52,6 +54,7 @@ focusManager.setEventListener((handleFocus) => {
 
   window.addEventListener('focus', onFocus)
   const unsubscribe = subscribePageVisibility(onVisibility)
+
   onVisibility()
 
   return () => {

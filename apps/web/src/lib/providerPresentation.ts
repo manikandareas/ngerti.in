@@ -133,6 +133,7 @@ export function withApiKeyAgents(
   return instances.flatMap((instance) => {
     if (instance.apiKeyOf || (instance.provider !== 'pi' && instance.provider !== 'muse-code'))
       return [instance]
+
     return [
       ...(instance.kind === 'local' && instance.provider === 'pi' ? [instance] : []),
       ...connections.flatMap((key) => {

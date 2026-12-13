@@ -22,14 +22,17 @@ export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
       clearTimeout(timeout)
       reject(new DOMException('Aborted', 'AbortError'))
     }
+
     if (signal.aborted) {
       reject(new DOMException('Aborted', 'AbortError'))
+
       return
     }
     const timeout = setTimeout(() => {
       signal.removeEventListener('abort', abort)
       resolve()
     }, ms)
+
     signal.addEventListener('abort', abort, { once: true })
   })
 }

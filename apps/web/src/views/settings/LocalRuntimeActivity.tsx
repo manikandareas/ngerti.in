@@ -85,6 +85,7 @@ export function LocalRuntimeActivity({
         const page = await (deviceId
           ? listWorkspaceLocalRuntimeActivity(deviceId, before)
           : api.localRuntimeListActivity(before))
+
         applyPage(page, before !== undefined)
         setFailed(false)
       } catch (err) {

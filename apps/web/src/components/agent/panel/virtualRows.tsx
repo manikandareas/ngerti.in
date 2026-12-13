@@ -40,45 +40,59 @@ export function VirtualRows({
     rangeExtractor: (range) => {
       const indices = defaultRangeExtractor(range)
       const pinned = focused ? rows.findIndex((row) => row.key === focused) : -1
+
       return pinned >= 0 && !indices.includes(pinned)
         ? [...indices, pinned].sort((a, b) => a - b)
         : indices
     },
   })
+
   useLayoutEffect(() => {
     const list = listRef.current
     const scroller = scrollRef?.current
+
     if (!enabled || !list || !scroller) return
     const measure = () => {
       const offset =
         list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+
       setMargin((previous) => (Math.abs(previous - offset) < 1 ? previous : offset))
     }
+
     measure()
     const observer = new ResizeObserver(measure)
+
     observer.observe(scroller)
     // The header can change as earlier history is requested.
     if (list.parentElement) observer.observe(list.parentElement)
+
     return () => observer.disconnect()
   }, [enabled, scrollRef])
   useLayoutEffect(() => {
     const list = listRef.current
+
     if (!enabled || !list) return
     const reveal = (event: Event) => {
       const { id, align } = (event as CustomEvent<RowRequest>).detail
       const index = rows.findIndex((row) => row.key === id || row.anchors?.includes(id))
+
       if (index < 0) return
       event.preventDefault()
       virtualizer.scrollToIndex(index, { align })
     }
+
     list.addEventListener('ngertiin:reveal-chat-row', reveal)
+
     return () => list.removeEventListener('ngertiin:reveal-chat-row', reveal)
   }, [enabled, rows, virtualizer])
   useLayoutEffect(() => {
     const list = listRef.current
+
     if (!list || !canVirtualize) return
     const find = (event: Event) => setFinding((event as CustomEvent<boolean>).detail)
+
     list.addEventListener('ngertiin:chat-find-mode', find)
+
     return () => list.removeEventListener('ngertiin:chat-find-mode', find)
   }, [canVirtualize])
   if (!canVirtualize)
@@ -102,6 +116,7 @@ export function VirtualRows({
       </div>
     )
   const items = virtualizer.getVirtualItems()
+
   return (
     <div
       ref={listRef}

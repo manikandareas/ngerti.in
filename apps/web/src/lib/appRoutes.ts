@@ -114,6 +114,7 @@ export function navigationFromAppPath(path: string): NavigationSnapshot | null {
       return emptyNavigation(teamScope, 'team.inbox')
     case 'board': {
       const boardFilter = [rest[1], rest[2]].filter(Boolean).join('/')
+
       return emptyNavigation(teamScope, 'team.board', boardFilter ? { filter: boardFilter } : {})
     }
     // Legacy: the Chats page merged into Agent, which now carries the
@@ -126,6 +127,7 @@ export function navigationFromAppPath(path: string): NavigationSnapshot | null {
     case 'files': {
       const sessionId = query.get('task') ?? ''
       const messageId = query.get('message')
+
       return emptyNavigation(teamScope, 'team.files', {
         filter: query.get('path') || undefined,
         ...(/^[A-Za-z0-9_-]{1,200}$/.test(sessionId) && (!messageId || messageId.length <= 256)

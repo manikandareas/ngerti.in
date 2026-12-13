@@ -29,6 +29,7 @@ export function useStickToBottom(
   ready: boolean,
 ) {
   const stuck = useRef(!rememberedChatPosition(positionKey))
+
   useChatScrollMemory(ref, positionKey, ready)
   const room = useComposerOverlay(composer)
 

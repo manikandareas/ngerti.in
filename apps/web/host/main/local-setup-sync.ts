@@ -39,18 +39,22 @@ async function readClaudeMd(): Promise<string | null> {
     if (error.code === 'ENOENT') return null
     throw error
   })
+
   if (!handle) return null
   try {
     // Far above the personal instruction budget, but bounded even if the file grows during a read.
     const limit = 1_000_000
     const bytes = Buffer.allocUnsafe(limit + 1)
     let length = 0
+
     while (length < bytes.length) {
       const { bytesRead } = await handle.read(bytes, length, bytes.length - length, length)
+
       if (!bytesRead) break
       length += bytesRead
     }
     if (length > limit) throw new Error('CLAUDE.md is larger than the setup instruction budget.')
+
     return bytes.subarray(0, length).toString('utf8')
   } finally {
     await handle.close()

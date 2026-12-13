@@ -32,6 +32,7 @@ test('a saved Files tab restores the Task and original message', () => {
   const tab = createWorkspaceTabFromNavigation(nav)
   const stored = JSON.parse(JSON.stringify(serializeWorkspace([tab], tab.id)))
   const restored = restorePersistedTab(stored.tabs[0])
+
   assert.equal(restored?.filter, '/workspace/report.pdf')
   assert.deepEqual(restored?.fileSource, { sessionId: 'task-1', messageId: 'reply-1' })
   assert.equal(

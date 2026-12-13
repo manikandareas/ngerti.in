@@ -93,6 +93,7 @@ export function useAgentChanges(teamId: string) {
       window.api.onAgentChanges((change) => applyChange(client, change))
     }
     const release = window.api.agentFollowChanges(teamId)
+
     if (typeof release === 'function') return release
   }, [client, teamId])
 }

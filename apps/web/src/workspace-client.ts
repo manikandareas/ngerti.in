@@ -133,6 +133,7 @@ if (usesWorkspaceClient) {
     takeWindowPage: async () => null,
     openPageWindow: (url: string) => {
       const page = isAppWebUrl(url)
+
       if (!page || page.username || page.password) return
       window.open(page.href, '_blank', 'noopener,noreferrer')
     },
@@ -146,16 +147,20 @@ if (usesWorkspaceClient) {
     analyticsSetTeam: done,
     authStatus: async () => {
       const user = await request<UserInfo>('/auth/me')
+
       resumeWorkspaceLocalSetup()
+
       return { loggedIn: true as const, user }
     },
     authListAccounts: async () => {
       const response = await workspaceFetch('/auth/accounts', 'GET', undefined, AbortSignal.timeout(30_000))
+
       if (!response.ok && response.status !== 404) throw await workspaceError(response)
       const accounts: { userInfo: UserInfo; active: boolean }[] =
         response.status === 404
           ? [{ userInfo: await request<UserInfo>('/auth/me'), active: true }]
           : await response.json()
+
       return accounts.map((account) => ({
         ...account,
         key: `${account.userInfo.id}@${location.origin}`,
@@ -164,16 +169,20 @@ if (usesWorkspaceClient) {
     },
     authSwitchAccount: async (key) => {
       const [id, api] = key.split('@')
+
       if (!id || api !== location.origin) return 'signInAgain'
       const outcome = await request<'switched' | 'signInAgain'>(
         `/auth/accounts/${encodeURIComponent(id)}`,
         'POST',
       )
+
       if (outcome === 'switched') workspaceSessionChanged()
+
       return outcome
     },
     authSignOutAccount: async (key) => {
       const [id, api] = key.split('@')
+
       if (!id || api !== location.origin) return
       await request(`/auth/accounts/${encodeURIComponent(id)}`, 'DELETE')
       workspaceSessionChanged()
@@ -189,12 +198,16 @@ if (usesWorkspaceClient) {
     },
     authEmailVerifyCode: async (email, code) => {
       const user = await request<UserInfo>('/auth/email/verify-code', 'POST', { email, code })
+
       workspaceSessionChanged()
+
       return user
     },
     authMfaVerify: async (mfaToken, code) => {
       const user = await request<UserInfo>('/auth/mfa/verify', 'POST', { mfaToken, code })
+
       workspaceSessionChanged()
+
       return user
     },
     authLogout: async () => {
@@ -216,6 +229,7 @@ if (usesWorkspaceClient) {
       if (Reflect.has(target, name)) return Reflect.get(target, name, receiver)
       if (typeof name !== 'string') return undefined
       if (name.startsWith('on')) return () => unsubscribe
+
       return () => Promise.reject(new Error(`Workspace client does not support ${name} yet.`))
     },
   }) as unknown as Window['api']

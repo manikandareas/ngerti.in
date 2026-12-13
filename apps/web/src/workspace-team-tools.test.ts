@@ -28,11 +28,14 @@ test('workspace project tools use the upstream persistence contracts', async () 
     [`DELETE ${panel}/alert`, { ok: true }],
   ])
   const calls: [string, unknown][] = []
+
   globalThis.fetch = (async (path, init) => {
     const key = `${init?.method} ${path}`
+
     calls.push([key, typeof init?.body === 'string' ? JSON.parse(init.body) : undefined])
     if (responses.has(key)) return Response.json(responses.get(key))
     if (init?.method === 'DELETE') return new Response(null, { status: 204 })
+
     return Response.json(document)
   }) as typeof fetch
 
@@ -46,6 +49,7 @@ test('workspace project tools use the upstream persistence contracts', async () 
     await tools.designsCreate(team, { name: 'Example design' })
     await tools.designsGet(team, resourceId)
     const stamp = await tools.designsStamp(team, resourceId)
+
     await tools.designsReplace(team, resourceId, { pages: [], updatedAt: stamp.updatedAt })
     await tools.designsApplyOps(team, resourceId, [{ op: 'rename', name: 'Updated design' }])
     await tools.designsDelete(team, resourceId)
@@ -55,11 +59,13 @@ test('workspace project tools use the upstream persistence contracts', async () 
       name: 'Workspace example',
       timeRange: { periodStart: '2026-11-01', periodEnd: '2026-11-25', granularity: 'day' as const },
     }
+
     await tools.dashboardsCreate(team, dashboardInput)
     await tools.dashboardsGet(team, resourceId, { preset: 'last7' })
     await tools.dashboardsUpdate(team, resourceId, { visibility: 'team' })
     assert.deepEqual(await tools.dashboardsRefresh(team, resourceId, true, { preset: 'last7' }), snapshots)
     const panelInput = { title: 'Total', kind: 'scalar' as const, code: 'console.log(1)' }
+
     await tools.dashboardsCreatePanel(team, resourceId, panelInput)
     await tools.dashboardsUpdatePanel(team, resourceId, panelId, { title: 'New total' })
     await tools.dashboardsExecutePanel(team, resourceId, panelId, false, { preset: 'last14' })
@@ -70,6 +76,7 @@ test('workspace project tools use the upstream persistence contracts', async () 
       condition: { op: 'gt' as const, threshold: 10 },
       channels: [{ type: 'email' as const, to: ['fixture@example.test'] }],
     }
+
     await tools.dashboardsSaveAlert(team, resourceId, panelId, alertInput)
     assert.deepEqual(await tools.dashboardsDeleteAlert(team, resourceId, panelId), { ok: true })
     await tools.dashboardsDeletePanel(team, resourceId, panelId)

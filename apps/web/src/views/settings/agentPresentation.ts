@@ -177,6 +177,7 @@ export function localRuntimeLoginControl(
   now = Date.now(),
 ): { note?: string; action?: string } {
   const local = instance.local
+
   if (instance.status !== 'active' || instance.notReady || local?.online !== true) return {}
   if (local.signedIn === false) return { action: t('Sign in') }
   if (local.signedIn !== true) return {}
@@ -185,11 +186,13 @@ export function localRuntimeLoginControl(
   if (local.customProvider) return { note: t('Using the runtime’s configured model provider.') }
   if (local.credentialExpiresAt) {
     const credential = longLivedSignIn(local.credentialExpiresAt, now)
+
     return { note: credential.note, ...(credential.renew ? { action: t('Sign in') } : {}) }
   }
   if (local.apiKey) return { note: t('Signed in with an API key.'), action: t('Manage') }
   if (['opencode', 'hermes', 'dsh', 'pi'].includes(instance.provider))
     return { note: t('Signed in on the runtime.'), action: t('Add a provider') }
+
   return {}
 }
 

@@ -27,6 +27,7 @@ export function ChatSummaryTaskActions({
 
   const canArchive =
     conversation.canArchive ?? (conversation.isOwner !== false || conversation.canManage)
+
   if (
     !canArchive ||
     conversation.kind === 'channel' ||
@@ -66,6 +67,7 @@ export function ChatSummaryTaskActions({
         </button>
       </Tooltip>
     )
+
   return (
     <SummarySection title={t('Task actions')}>
       <div className="flex flex-wrap gap-2">

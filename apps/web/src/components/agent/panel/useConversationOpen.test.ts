@@ -83,6 +83,7 @@ before(async () => {
     namedExports: {
       createWorkspaceFork: async (team: string, source: string, input: unknown) => {
         projectForks.push({ team, source, input })
+
         return { sessionId: 'project-fork' }
       },
     },
@@ -211,6 +212,7 @@ test('project fork and edited-message fork preserve the registered checkout thro
     source: string
     input: { selection: unknown; beforeMessageId?: string }
   }[]
+
   assert.equal(calls.length, 2)
   assert.deepEqual(calls[0]?.input.selection, { mode: 'same' })
   assert.equal(calls[1]?.input.beforeMessageId, 'u1')

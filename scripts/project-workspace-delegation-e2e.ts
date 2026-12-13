@@ -20,19 +20,25 @@ const request = async (
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   if (!res.headers.get('content-type')?.includes('json')) {
     await res.body?.cancel()
+
     return { status: res.status, data: null }
   }
+
   return { status: res.status, data: await res.json() }
 }
 const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
   const r = await request(path, body, method)
+
   assert.equal(r.status, expected, path + ': ' + JSON.stringify(r.data))
+
   return r.data
 }
 const account = await ok('/auth/me')
 const user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const scope = { ownerId: user.id, teamId },
   computer = { ownerId: user.id, deviceId: 'project-e2e-mac' },
@@ -40,6 +46,7 @@ const scope = { ownerId: user.id, teamId },
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trimEnd()
 const source = resolve(root, 'folders', 'delegation-' + randomUUID())
+
 await mkdir(source, { recursive: true })
 git(source, 'init', '-q', '-b', 'main')
 git(source, 'config', 'user.name', 'Project E2E')
@@ -54,6 +61,7 @@ const project = await ok(
   201,
 )
 const parentId = randomUUID()
+
 await ok('/agent/chat', {
   id: parentId,
   streamId: randomUUID(),
@@ -72,6 +80,7 @@ await ok('/agent/chat', {
 const route = (id: string) => '/agent/conversations/' + id
 const parent = await ok(route(parentId))
 const parentPath = parent.workspace.path
+
 assert.ok(parentPath.startsWith(resolve(root, 'host-home/.ngertiin/project-worktrees') + '/'))
 await writeFile(resolve(parentPath, 'file.txt'), 'parent committed\n')
 git(parentPath, 'add', 'file.txt')
@@ -85,7 +94,9 @@ const tool = async (sessionId: string, name: string, args: Record<string, unknow
     method: 'tools/call',
     params: { name, arguments: { label: 'Delegation fixture', ...args } },
   })
-  if (r.error) throw Error(JSON.stringify(r.error))
+
+  if (r.error) throw new Error(JSON.stringify(r.error))
+
   return r.result
 }
 const { connectDb, db, closeDb } = await import('../apps/server/src/lib/db')
@@ -99,6 +110,7 @@ const args = (mode: 'inherit' | 'isolated', requestId: string) => ({
   requestId,
   workspaceMode: mode,
 })
+
 await connectDb()
 try {
   const lease = await acquireCheckoutLease(
@@ -116,11 +128,13 @@ try {
     randomUUID(),
   )
   let sharedId: string
+
   try {
     const a = args('isolated', randomUUID())
     const isolatedId = delegationThreadId(actor, a.requestId)
     const response = await tool(parentId, 'create_thread', a)
     const child = await ok(route(isolatedId))
+
     assert.equal(child.parentSessionId, parentId)
     assert.equal(child.workspace.state, 'ready', JSON.stringify(response))
     assert.notEqual(child.workspace.path, parentPath)
@@ -134,6 +148,7 @@ try {
     assert.equal(await stat(resolve(parentPath, 'child.txt')).catch(() => null), null)
     const retry = await tool(parentId, 'create_thread', a)
     const same = await ok(route(isolatedId))
+
     assert.equal(same.workspace.path, child.workspace.path, JSON.stringify(retry))
     assert.equal(
       (await tool(parentId, 'create_thread', { ...a, workspaceMode: 'inherit' })).isError,
@@ -144,15 +159,18 @@ try {
       true,
     )
     const b = args('inherit', randomUUID())
+
     sharedId = delegationThreadId(actor, b.requestId)
     const sharedResponse = await tool(parentId, 'create_thread', b)
     const shared = await ok(route(sharedId))
+
     assert.equal(shared.workspace.workspaceId, parent.workspace.workspaceId)
     assert.equal(shared.workspace.path, parentPath)
     assert.equal(shared.parentSessionId, parentId)
     const stored = await db()
       .collection('agent_conversations')
       .findOne({ sessionId: sharedId, teamId, userId: user.id })
+
     assert.equal(stored!.delegation.ready, true)
     if (sharedResponse.isError) assert.equal(stored!.delegation.pendingPrompt, b.prompt)
     else {
@@ -160,6 +178,7 @@ try {
       assert.equal(stored!.delegation.dispatchStatus, 'queued')
       assert.ok(stored!.delegation.dispatchAcceptedAt)
       const queue = await ok(route(sharedId) + '/queue')
+
       assert.equal(
         queue.messages.filter((message: { id: string }) => message.id === 'delegation-' + sharedId)
           .length,
@@ -167,9 +186,11 @@ try {
         JSON.stringify(queue),
       )
       const stopped = await tool(parentId, 'stop_thread', { threadId: sharedId })
+
       assert.equal(stopped.isError, undefined, JSON.stringify(stopped))
       assert.equal(stopped.structuredContent.droppedQueuedMessages, 1)
       const duplicate = await tool(parentId, 'create_thread', b)
+
       assert.equal(duplicate.structuredContent.threadId, sharedId)
       assert.equal(
         (await ok(route(sharedId) + '/queue')).messages.length,
@@ -210,8 +231,10 @@ try {
   const failedArgs = args('isolated', randomUUID())
   const failedId = delegationThreadId(actor, failedArgs.requestId)
   const failed = await tool(parentId, 'create_thread', failedArgs)
+
   assert.equal(failed.isError, true)
   const failedChild = await ok(route(failedId))
+
   assert.equal(failedChild.workspace.state, 'failed')
   assert.equal(
     failedChild.delegation.pendingPrompt,
@@ -221,12 +244,15 @@ try {
   const privateRecord = await db()
     .collection('agent_conversations')
     .findOne({ sessionId: failedId, teamId, userId: user.id })
+
   assert.equal(privateRecord!.delegation.pendingPrompt, failedArgs.prompt)
   const stopped = await tool(parentId, 'stop_thread', { threadId: failedId })
+
   assert.equal(stopped.isError, undefined, JSON.stringify(stopped))
   const cancelled = await db()
     .collection('agent_conversations')
     .findOne({ sessionId: failedId, teamId, userId: user.id })
+
   assert.ok(cancelled!.delegation.cancelledAt)
   assert.equal(cancelled!.delegation.pendingPrompt, undefined)
   assert.equal((await tool(parentId, 'create_thread', failedArgs)).isError, true)
@@ -267,6 +293,7 @@ try {
   const chiefId = chief.sessionId,
     workerId = worker.sessionId
   const listed = await tool(chiefId, 'list_bot_projects', { workerBotId: workerId })
+
   assert.ok(
     listed.structuredContent.projects.some(
       (p: { projectId: string }) => p.projectId === project.id,
@@ -282,18 +309,23 @@ try {
     workspace: { mode: 'project', projectId: project.id, selection: { mode: 'worktree' } },
   }
   const assigned = await tool(chiefId, 'assign_bot_task', assignment)
+
   assert.equal(assigned.isError, undefined, JSON.stringify(assigned))
   const record = assigned.structuredContent
+
   assert.ok(record.taskSessionId)
   const task = await ok(route(record.taskSessionId))
+
   assert.equal(task.parentSessionId, workerId)
   assert.equal(task.workspace.projectId, project.id)
   assert.equal(task.workspace.state, 'ready')
   const specialist = await ok(route(workerId))
+
   assert.ok(specialist.avatar)
   assert.equal(specialist.workspace, undefined)
   assert.equal(specialist.parentSessionId, undefined)
   const retry = await tool(chiefId, 'assign_bot_task', assignment)
+
   assert.equal(retry.structuredContent.taskSessionId, record.taskSessionId)
   assert.equal(
     (
@@ -310,6 +342,7 @@ try {
     status: 'ready',
     summary: 'Fixture reviewed',
   }
+
   assert.equal((await tool(workerId, 'report_assignment', report)).isError, true)
   assert.equal((await tool(record.taskSessionId, 'report_assignment', report)).isError, true)
   console.log(
@@ -317,6 +350,7 @@ try {
     record.status,
   )
   const file = JSON.parse(await readFile(resolve(root, 'delegation-ui-fixture.json'), 'utf8'))
+
   await writeFile(
     resolve(root, 'delegation-ui-fixture.json'),
     JSON.stringify({ ...file, chiefId, workerId, assignmentTaskId: record.taskSessionId }),

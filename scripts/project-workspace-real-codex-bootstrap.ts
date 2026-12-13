@@ -8,9 +8,11 @@ import { resolve } from 'node:path'
 import { probeLocalModels } from '../apps/web/host/main/local-runtime/model-probe'
 
 const [rootArg, adapterArg, node, codex, ownerLogin] = process.argv.slice(2)
+
 assert.ok(rootArg && adapterArg && node && codex && ownerLogin)
 const root = resolve(rootArg),
   adapter = resolve(adapterArg)
+
 assert.ok(
   root.includes('/.ngertiin-real-codex-e2e.') ||
     root.endsWith('/.dev/project-workspace-e2e/real-codex-mac'),
@@ -18,6 +20,7 @@ assert.ok(
 for (const dir of ['host-home', 'gateway-home', 'agent-home', 'codex-home', 'workspace'])
   await mkdir(root + '/' + dir, { recursive: true, mode: 0o700 })
 const authFile = root + '/codex-home/auth.json'
+
 if (!(await lstat(authFile).catch(() => null))) await symlink(ownerLogin, authFile)
 const env = {
   PATH: process.env.PATH!,
@@ -31,6 +34,7 @@ const env = {
   MCP_TIMEOUT: '30000',
 }
 const login = spawnSync(codex, ['login', 'status'], { env, encoding: 'utf8' })
+
 assert.equal(login.status, 0)
 assert.match(
   login.stdout + login.stderr,
@@ -44,10 +48,12 @@ const catalog = await probeLocalModels({
   cwd: env.NGERTIIN_RUNTIME_WORKSPACE,
   env,
 })
+
 assert.ok(catalog.models.some((m) => m.id === 'gpt-6.1-sol'))
 const auth = randomBytes(32).toString('hex'),
   control = createHmac('sha256', auth).update('ngertiin-runtime-control-v1').digest('hex')
 const gateway = 'ws://127.0.0.1:18344/acp'
+
 await writeFile(
   root + '/gateway-config.json',
   JSON.stringify({ gateway, auth, control, catalog }),

@@ -12,12 +12,14 @@ test("the product launcher waits for API and Web before Tauri and cleans up on f
   const web = reserve();
   const apiPort = String(api.port);
   const webPort = String(web.port);
+
   api.stop(true);
   web.stop(true);
   const backend = join(root, "apps/server/src");
   const renderer = join(root, "apps/web");
   const native = join(root, "apps/desktop/scripts");
   const bin = join(renderer, "node_modules/.bin");
+
   try {
     for (const path of [backend, renderer, native, bin]) await mkdir(path, { recursive: true });
     await writeFile(

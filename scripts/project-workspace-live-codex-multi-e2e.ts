@@ -9,6 +9,7 @@ const evidence = resolve('.dev/project-workspace-e2e')
 const token = (await readFile(resolve(evidence, 'token'), 'utf8')).trim(),
   teamId = (await readFile(resolve(evidence, 'team-id'), 'utf8')).trim()
 const base = (await readFile(resolve(evidence, 'real-codex-linux-path'), 'utf8')).trim()
+
 assert.match(base, /^\/home\/manik\/\.ngertiin-real-codex-e2e\.[A-Za-z0-9]+$/)
 const api = 'http://127.0.0.1:8342'
 const request = async (
@@ -24,11 +25,14 @@ const request = async (
     signal: AbortSignal.timeout(300000),
   })
   const data = r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text()
+
   assert.equal(r.status, expected, JSON.stringify(data).slice(-1500))
+
   return data
 }
 const account = await request('/auth/me'),
   user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const deviceId = 'project-e2e-codex-linux',
   runtimeId = `local_${user.id}_${deviceId}_codex`
@@ -41,8 +45,10 @@ const ssh = (...args: string[]) =>
     { encoding: 'utf8' },
   ).trimEnd()
 const repos = ['apps/web', 'services/api']
+
 for (const repo of repos) {
   const path = root + '/' + repo
+
   ssh(
     'sh',
     '-c',
@@ -58,6 +64,7 @@ const p = await request(
   'POST',
   201,
 )
+
 await request(
   '/agent/projects/' + p.id,
   {
@@ -76,6 +83,7 @@ const id = randomUUID(),
   messageId = randomUUID(),
   route = '/agent/conversations/' + id,
   w = route + '/project-workspace'
+
 console.log('Actual composite Codex Run:', id, streamId)
 const result = await request('/agent/chat', {
   id,
@@ -98,8 +106,10 @@ const result = await request('/agent/chat', {
     },
   ],
 })
+
 assert.ok(typeof result === 'string')
 let task, run
+
 for (let i = 0; i < 160; i++) {
   task = await request(route)
   run = (await request(w + '/runs')).find((r: any) => r.streamId === streamId)
@@ -123,17 +133,20 @@ assert.ok(
   ),
 )
 const cwd = task.workspace.path
+
 assert.ok(cwd.startsWith(base + '/host-home/.ngertiin/project-worktrees/'))
 for (let i = 0; i < repos.length; i++) {
   const repo = repos[i],
     expected = i === 0 ? 'WEB_LIVE' : 'API_LIVE'
   const qry = '?' + new URLSearchParams({ mode: 'run', runId: run.id, repository: repo })
   const diff = await request(w + '/diff' + qry)
+
   assert.deepEqual(
     diff.files.map((f: any) => f.path),
     ['live.txt'],
   )
   const patch = await request(w + '/diff' + qry + '&path=live.txt')
+
   assert.ok(patch.patch.includes('+' + expected))
   assert.equal(ssh('cat', cwd + '/' + repo + '/live.txt'), expected)
   assert.equal(ssh('git', '-C', root + '/' + repo, 'rev-parse', 'HEAD'), before[i])

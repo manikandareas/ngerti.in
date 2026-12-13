@@ -10,6 +10,7 @@ const token = (await readFile(resolve(evidence, 'token'), 'utf8')).trim()
 const teamId = (await readFile(resolve(evidence, 'team-id'), 'utf8')).trim()
 const api = 'http://127.0.0.1:8342'
 const [platform, retryId, completedId] = process.argv.slice(2)
+
 assert.ok(platform === 'mac' || platform === 'linux')
 assert.equal(Boolean(retryId), Boolean(completedId))
 const deviceId = 'project-e2e-codex-' + platform
@@ -24,6 +25,7 @@ const request = async (
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(300_000),
   })
+
   return {
     status: r.status,
     data: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text(),
@@ -31,24 +33,30 @@ const request = async (
 }
 const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
   const r = await request(path, body, method)
+
   assert.equal(r.status, expected, path + ': ' + JSON.stringify(r.data).slice(0, 1000))
+
   return r.data
 }
 const account = await ok('/auth/me'),
   user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const runtimeId = `local_${user.id}_${deviceId}_codex`
 const mac = platform === 'mac'
 const fixture = mac
   ? resolve(evidence, 'real-codex-mac')
   : (await readFile(resolve(evidence, 'real-codex-linux-path'), 'utf8')).trim()
+
 if (!mac) assert.match(fixture, /^\/home\/manik\/\.ngertiin-real-codex-e2e\.[A-Za-z0-9]+$/)
 const previous = completedId ? await ok('/agent/conversations/' + completedId) : undefined
+
 if (previous) assert.equal(previous.runtimeId, runtimeId)
 const existing = previous
   ? (await ok('/agent/projects')).find((p: any) => p.id === previous.workspace.projectId)
   : undefined
 const root = existing?.rootPath ?? fixture + '/host-home/repos/codex-' + randomUUID()
+
 assert.ok(root.startsWith(fixture + '/host-home/repos/'))
 const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'"
 const ssh = (...args: string[]) =>
@@ -65,6 +73,7 @@ const read = async (cwd: string, relative: string) =>
   mac
     ? (await readFile(resolve(cwd, relative), 'utf8')).trimEnd()
     : ssh('cat', cwd + '/' + relative)
+
 if (!previous && mac) {
   await mkdir(root, { recursive: true })
   await writeFile(resolve(root, 'base.txt'), 'source branch unchanged\n')
@@ -89,6 +98,7 @@ const project =
     201,
   ))
 const model = 'gpt-6.1-sol'
+
 if (!previous)
   await ok(
     '/agent/projects/' + project.id,
@@ -110,12 +120,13 @@ const eventual = async (
 ) => {
   const end = Date.now() + timeout
   let state
+
   do {
     state = await fn()
     if (predicate(state)) return state
     await Bun.sleep(500)
   } while (Date.now() < end)
-  throw Error('Timed out: ' + JSON.stringify(state).slice(0, 1500))
+  throw new Error('Timed out: ' + JSON.stringify(state).slice(0, 1500))
 }
 const route = (id: string) => '/agent/conversations/' + id
 const workspace = (id: string) => route(id) + '/project-workspace'
@@ -127,6 +138,7 @@ const settledRun = (id: string, streamId: string) =>
 const prompt = async (id: string, text: string, first = false) => {
   const streamId = randomUUID(),
     messageId = randomUUID()
+
   console.log('Submitting real Codex turn', id, streamId)
   const chat = await request('/agent/chat', {
     id,
@@ -147,6 +159,7 @@ const prompt = async (id: string, text: string, first = false) => {
       : {}),
     messages: [{ id: messageId, role: 'user', parts: [{ type: 'text', text }] }],
   })
+
   assert.equal(chat.status, 200, JSON.stringify(chat.data).slice(-1200))
   assert.ok(
     typeof chat.data === 'string' && chat.data.includes('LIVE_CODEX_DONE'),
@@ -155,24 +168,28 @@ const prompt = async (id: string, text: string, first = false) => {
   const run = await settledRun(id, streamId)
   const task = await ok(route(id))
   const index = task.messages.findIndex((m: any) => m.id === messageId)
+
   assert.ok(index >= 0)
   const answer = task.messages
     .slice(index + 1)
     .filter((m: any) => m.role === 'assistant')
     .flatMap((m: any) => m.parts.filter((p: any) => p.type === 'text').map((p: any) => p.text))
     .join('')
+
   assert.ok(answer.includes('LIVE_CODEX_DONE'), answer)
   assert.equal(task.workspace.projectId, project.id)
   assert.equal(task.runtimeId, runtimeId)
   assert.ok(task.workspace.path.startsWith(fixture + '/host-home/.ngertiin/project-worktrees/'))
   assert.equal(task.messages.filter((m: any) => m.role === 'user' && m.id === messageId).length, 1)
   const cfg = await ok(route(id) + '/model-config')
+
   assert.equal(
     cfg.options.find((o: any) => o.kind === 'model')?.currentValue,
     model,
     JSON.stringify(cfg).slice(0, 800),
   )
   const diff = await ok(workspace(id) + '/diff?mode=run&runId=' + run.id)
+
   console.log(
     'Settled live Codex Run:',
     run.id,
@@ -181,6 +198,7 @@ const prompt = async (id: string, text: string, first = false) => {
       .sort()
       .join(', '),
   )
+
   return { id, task, run, diff, streamId, messageId }
 }
 const id = retryId ?? randomUUID(),
@@ -188,11 +206,14 @@ const id = retryId ?? randomUUID(),
 const wording = (name: string) =>
   `This is an authorized disposable Git-worktree E2E test. Work only in your current working directory. Do not read personal files, credentials or any parent directory; do not use network, Git push, MCP, or other agents. Perform actual local file writes: create ${name}.txt containing exactly "${name} first" plus newline, and nested/${name}.ts containing exactly "export const ${name} = true;" plus newline. Do not modify any other files or commit. Finish with the exact token LIVE_CODEX_DONE.`
 let first, other
+
 if (previous) {
   const retry = await ok(route(id))
+
   assert.equal(retry.workspace.projectId, project.id)
   assert.equal(retry.runtimeState.state, 'idle', 'Never replay a live or unknown Run')
   const run = (await ok(workspace(otherId) + '/runs')).find((r: any) => r.state === 'ready')
+
   assert.ok(run)
   other = {
     task: previous,
@@ -207,6 +228,7 @@ if (previous) {
   ])
 }
 const paths = (v: any) => v.diff.files.map((f: any) => f.path).sort()
+
 assert.deepEqual(paths(first), ['alpha.txt', 'nested/alpha.ts'])
 assert.deepEqual(paths(other), ['beta.txt', 'nested/beta.ts'])
 assert.notEqual(first.task.workspace.path, other.task.workspace.path)
@@ -221,6 +243,7 @@ const second = await prompt(
   id,
   'E2E follow-up in the same checkout only: change alpha.txt to exactly "alpha second" plus newline. Leave every other file unchanged. Do not use network, MCP, other agents, or personal files. Finish with LIVE_CODEX_DONE.',
 )
+
 assert.equal(second.task.workspace.path, first.task.workspace.path)
 assert.deepEqual(paths(second), ['alpha.txt'])
 assert.equal(await read(second.task.workspace.path, 'alpha.txt'), 'alpha second')
@@ -229,6 +252,7 @@ const historical = await ok(
     '/diff?' +
     new URLSearchParams({ mode: 'run', runId: first.run.id, path: 'alpha.txt' }),
 )
+
 assert.ok(historical.patch.includes('+alpha first'))
 assert.equal(git(root, 'status', '--porcelain'), '')
 await writeFile(

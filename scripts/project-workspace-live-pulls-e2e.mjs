@@ -6,6 +6,7 @@ import { setTimeout } from 'node:timers/promises'
 // Read-only by default. Only --execute may create a draft PR, against a named
 // disposable repo and an already explicitly pushed, exact fixture commit.
 const [file, mode, ...extra] = process.argv.slice(2)
+
 assert.ok(
   file && (!mode || mode === '--execute') && !extra.length,
   'Usage: node scripts/project-workspace-live-pulls-e2e.mjs <fixture.json> [--execute]',
@@ -22,6 +23,7 @@ const {
   base,
   operationId,
 } = f
+
 assert.ok(taskId && remote && base && base !== branch)
 assert.match(githubRepository, /^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/)
 assert.match(branch, /^ngertiin-e2e\/[A-Za-z0-9._/-]+$/)
@@ -43,13 +45,17 @@ const request = async (path, body) => {
     },
   )
   const result = await response.json()
+
   assert.equal(response.status, 200, `${path}: ${result.error?.code ?? response.status}`)
+
   return result
 }
 const account = await request('/auth/me')
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 const route = '/agent/conversations/' + encodeURIComponent(taskId)
 const detail = await request(route)
+
 assert.ok(
   ['host-home', 'real-codex-mac/host-home'].some((home) =>
     detail.workspace.path.startsWith(resolve(root, home, '.ngertiin/project-worktrees') + '/'),
@@ -60,6 +66,7 @@ const path = route + '/project-workspace/pulls'
 const local = await request(
   path + (repository ? '?repository=' + encodeURIComponent(repository) : ''),
 )
+
 assert.ok(
   local.installations.some((row) => row.id === installationId),
   'No selected GitHub integration for this fixture Task; no provider request was made.',
@@ -68,6 +75,7 @@ assert.equal(local.head, branch)
 assert.equal(local.commit, commit)
 assert.equal(local.dirty, false)
 const chosen = local.remotes.find((row) => row.name === remote)
+
 assert.ok(
   chosen &&
     chosen.fetch?.toLowerCase() === githubRepository.toLowerCase() &&
@@ -82,6 +90,7 @@ const selection = {
 }
 const lookup = () => request(path + '/lookup', selection)
 const found = await lookup()
+
 assert.equal(found.target.head, branch)
 assert.equal(found.target.commit, commit)
 assert.equal(found.target.headRepository.toLowerCase(), githubRepository.toLowerCase())
@@ -105,6 +114,7 @@ assert.equal(
   'Push this exact disposable branch explicitly through the Task Git panel first.',
 )
 const title = `Ngertiin E2E ${operationId}`
+
 assert.ok(
   found.pulls.every(
     (pull) => pull.title === title && pull.base === base && pull.headCommit === commit,
@@ -121,6 +131,7 @@ const input = {
   draft: true,
 }
 const created = await request(path + '/create', input)
+
 assert.ok(
   ['created', 'reconciled'].includes(created.confirmation),
   'The test must confirm a new PR operation, not adopt an unrelated PR.',
@@ -128,6 +139,7 @@ assert.ok(
 assert.equal(created.linkPending, false)
 assert.ok(created.resource?.id)
 const number = created.pull.number
+
 for (const result of [
   await request(path + '/create', input),
   await request(path + '/reconcile', { operationId }),
@@ -138,6 +150,7 @@ for (const result of [
   assert.equal(result.headChanged, false)
 }
 const after = await lookup()
+
 assert.equal(after.truncated, false)
 assert.deepEqual(
   after.pulls.map((pull) => pull.number),
@@ -145,8 +158,10 @@ assert.deepEqual(
 )
 assert.equal(after.pulls[0].linkedResourceId, created.resource.id)
 const deadline = Date.now() + 10 * 60_000
+
 while (true) {
   const view = await request(path + '/inspect', { ...selection, expected: found.target, number })
+
   assert.equal(view.number, number)
   assert.equal(view.title, title)
   assert.equal(view.headCommit, commit)

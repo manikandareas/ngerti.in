@@ -19,6 +19,7 @@ const request = async (
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   return {
     status: r.status,
     data: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text(),
@@ -26,18 +27,23 @@ const request = async (
 }
 const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
   const r = await request(path, body, method)
+
   assert.equal(r.status, expected, path + ': ' + JSON.stringify(r.data).slice(0, 800))
+
   return r.data
 }
 const account = await ok('/auth/me'),
   user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const deviceId = 'project-e2e-native',
   runtimeId = `local_${user.id}_${deviceId}`
 const folder = resolve(root, 'folders', 'native-multifile-' + randomUUID())
+
 await mkdir(folder, { recursive: true })
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trimEnd()
+
 git(folder, 'init', '-q', '-b', 'main')
 git(folder, 'config', 'user.name', 'Project E2E')
 git(folder, 'config', 'user.email', 'project-e2e@example.test')
@@ -72,23 +78,28 @@ const chat = await request('/agent/chat', {
     { id: messageId, role: 'user', parts: [{ type: 'text', text: 'multi file commit fixture' }] },
   ],
 })
+
 assert.equal(chat.status, 200)
 assert.ok(String(chat.data).includes('Fixture interactive result.'), String(chat.data).slice(-1000))
 const task = await ok(route),
   cwd = task.workspace.path
+
 assert.ok(cwd.startsWith(resolve(root, 'native-host-home/.ngertiin/project-worktrees') + '/'))
 const run = async (stream: string) => {
   const end = Date.now() + 80000
+
   do {
     const rows = await ok(w + '/runs'),
       row = rows.find((r: any) => r.streamId === stream)
+
     if (row?.state === 'ready') return row
     await Bun.sleep(250)
   } while (Date.now() < end)
-  throw Error('Checkpoint never settled')
+  throw new Error('Checkpoint never settled')
 }
 const first = await run(streamId)
 const diff = await ok(w + '/diff?mode=run&runId=' + first.id)
+
 assert.deepEqual(diff.files.map((x: any) => x.path).sort(), [
   'base.txt',
   'src/committed.ts',
@@ -98,6 +109,7 @@ assert.deepEqual(diff.files.map((x: any) => x.path).sort(), [
 assert.equal(diff.files.find((x: any) => x.path === 'src/untracked.bin').binary, true)
 const patch = async (runId: string, path: string) =>
   ok(w + '/diff?' + new URLSearchParams({ mode: 'run', runId, path }))
+
 assert.ok((await patch(first.id, 'base.txt')).patch.includes('-original base'))
 assert.ok(
   (await patch(first.id, 'src/committed.ts')).patch.includes('+export const committed = true'),
@@ -127,12 +139,14 @@ const second = await request('/agent/chat', {
     },
   ],
 })
+
 assert.equal(second.status, 200)
 assert.ok(
   String(second.data).includes('Fixture interactive result.'),
   String(second.data).slice(-1000),
 )
 const secondRun = await run(secondStream)
+
 assert.deepEqual(
   (await ok(w + '/diff?mode=run&runId=' + secondRun.id)).files.map((x: any) => x.path),
   ['interactive.txt'],
@@ -142,6 +156,7 @@ assert.ok(
 )
 assert.equal(git(cwd, 'show', ':src/staged.ts'), 'export const staged = 1')
 const after = await ok(route)
+
 assert.equal(after.messages.filter((m: any) => m.role === 'user' && m.id === messageId).length, 1)
 assert.equal(
   after.messages.filter((m: any) => m.role === 'user' && m.id === secondMessage).length,

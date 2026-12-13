@@ -17,19 +17,24 @@ const request = async (path, body, method = body ? 'POST' : 'GET', expected = 20
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
   const result = await response.json()
+
   assert.equal(response.status, expected, path + ': ' + JSON.stringify(result))
+
   return result
 }
 const account = await request('/auth/me')
 const owner = account.user ?? account
+
 assert.equal(owner.email, 'project-e2e@example.test')
 const codex = `local_${owner.id}_project-e2e-move-one_codex`
 const claude = `local_${owner.id}_project-e2e-move-one`
 const wrongAgent = `local_${owner.id}_project-e2e-move-two_codex`
 const folder = resolve(root, 'folders', 'defaults-' + randomUUID())
 const name = 'Defaults E2E ' + randomUUID().slice(0, 8)
+
 await mkdir(folder, { recursive: true })
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim()
+
 git(folder, 'init', '-q', '-b', 'main')
 git(folder, 'config', 'user.name', 'Project E2E')
 git(folder, 'config', 'user.email', 'project-e2e@example.test')
@@ -52,6 +57,7 @@ const browser = await chromium.launch({
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
 const page = await context.newPage()
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -66,12 +72,15 @@ const runtime = (provider) =>
   page.getByRole('button', {
     name: new RegExp('Runtime: ' + provider + ' in Project Move E2E One'),
   })
+
 async function send(provider, expectedRuntime, expectedModel) {
   await runtime(provider).waitFor({ timeout: 35000 })
   const workspace = page.getByLabel('Workspace', { exact: true })
+
   assert.equal(await workspace.inputValue(), 'worktree')
   const message = 'Offline defaults fixture ' + randomUUID()
   const composer = page.getByRole('textbox', { name: 'Message', exact: true })
+
   await composer.fill(message)
   const posted = page.waitForRequest(
     (r) =>
@@ -82,15 +91,19 @@ async function send(provider, expectedRuntime, expectedModel) {
         ?.messages?.some((m) => m.role === 'user' && m.parts?.some((p) => p.text === message)),
     { timeout: 45000 },
   )
+
   await composer.press('Enter')
   const body = (await posted).postDataJSON()
+
   assert.equal(body.runtimeId, expectedRuntime)
   if (expectedModel) assert.equal(body.initialSessionConfig?.model, expectedModel)
   let task
+
   for (let i = 0; i < 60; i++) {
     const response = await fetch(api + '/agent/conversations/' + body.id + '?teamId=' + teamId, {
       headers: { Authorization: 'Bearer ' + token },
     })
+
     if (response.ok) task = await response.json()
     if (task?.workspace?.state === 'ready') break
     await new Promise((r) => setTimeout(r, 500))
@@ -115,6 +128,7 @@ try {
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByLabel('Default agent').waitFor({ state: 'hidden' })
   const current = (await request('/agent/projects')).find((p) => p.id === project.id)
+
   assert.equal(current.icon, '📚')
   assert.equal(current.settings.defaultRuntimeId, codex)
   assert.equal(current.settings.defaultModel, 'fixture-model')
@@ -153,6 +167,7 @@ try {
   await runtime('Codex').waitFor({ timeout: 35000 })
   await runtime('Codex').click()
   const computer = page.getByRole('menuitem', { name: /Project Move E2E One/ })
+
   await computer.waitFor()
   await computer.hover()
   await page

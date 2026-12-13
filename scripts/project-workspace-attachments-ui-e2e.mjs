@@ -12,12 +12,14 @@ const api = 'http://127.0.0.1:8342',
 const account = await fetch(api + '/auth/me', {
   headers: { Authorization: 'Bearer ' + token },
 }).then((r) => r.json())
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 const browser = await chromium.launch({
   headless: true,
   ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}),
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -30,15 +32,19 @@ await context.addCookies([
 const page = await context.newPage()
 const filename = 'ui-note-' + randomUUID().slice(0, 8) + '.txt'
 const destination = 'assets/' + filename
+
 try {
   await page.goto(web + '/teams/' + teamId + '/agent/' + fixture.sessionId)
   const source = page.locator(`[data-message-id="${fixture.messageId}"]`)
+
   await source
     .getByRole('button', { name: 'Save to workspace', exact: true })
     .click({ timeout: 35000 })
   const dialog = page.getByRole('dialog', { name: 'Save attachment to workspace' })
+
   await dialog.getByLabel('Attachment', { exact: true }).selectOption({ label: 'notes.txt' })
   const path = dialog.getByLabel('Workspace file path', { exact: true })
+
   await path.fill('README.md')
   await dialog.getByRole('button', { name: 'Save file', exact: true }).click()
   await dialog
@@ -59,12 +65,15 @@ try {
     false,
   )
   const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   const workspace = page.getByRole('region', { name: 'Workspace', exact: true })
+
   await workspace.getByRole('button', { name: 'Files', exact: true }).click()
   await workspace.getByRole('button', { name: 'assets', exact: true }).click()
   await workspace.getByRole('button', { name: filename, exact: true }).click()
   const editor = page.getByRole('dialog', { name: destination, exact: true })
+
   await editor.getByRole('button', { name: 'Reference in chat', exact: true }).waitFor()
   await page.screenshot({ path: resolve(root, 'project-attachment-editor.png') })
   await editor.getByRole('button', { name: 'Reference in chat', exact: true }).click()
@@ -72,6 +81,7 @@ try {
   const composer = page
     .locator('[contenteditable="true"]')
     .filter({ hasText: JSON.stringify(destination) })
+
   await composer.waitFor()
   assert.ok((await composer.textContent()).includes(JSON.stringify(destination)))
   await page.screenshot({ path: resolve(root, 'project-attachment-referenced.png') })

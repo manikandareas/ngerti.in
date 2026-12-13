@@ -12,14 +12,18 @@ const request = async (path) => {
   const r = await fetch(api + path + '?teamId=' + teamId, {
     headers: { Authorization: 'Bearer ' + token },
   })
+
   assert.equal(r.status, 200)
+
   return r.json()
 }
 const account = await request('/auth/me')
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 const project = await request('/agent/projects/' + f.projectId)
 const assigned = await request('/agent/conversations/' + f.assignmentTaskId)
 const specialist = await request('/agent/conversations/' + f.workerId)
+
 assert.equal(assigned.parentSessionId, f.workerId)
 const browser = await chromium.launch({
   headless: true,
@@ -27,6 +31,7 @@ const browser = await chromium.launch({
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } }),
   page = await context.newPage()
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -39,14 +44,18 @@ await context.addCookies([
 try {
   await page.goto(web + '/teams/' + teamId + '/agent/' + f.assignmentTaskId)
   const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   await toggle.waitFor({ timeout: 35000 })
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   const ws = page.getByRole('region', { name: 'Workspace', exact: true })
   const parent = ws.getByRole('button', { name: 'Open parent conversation', exact: true })
+
   await parent.waitFor({ timeout: 35000 })
   const sidebarRow = page.getByRole('button', { name: project.name, exact: true })
+
   await sidebarRow.waitFor()
   const task = page.getByText(assigned.title, { exact: true })
+
   // One sidebar row plus the open conversation header, never another Bot tree copy.
   if ((await task.count()) < 2) await sidebarRow.click()
   await task.nth(1).waitFor()

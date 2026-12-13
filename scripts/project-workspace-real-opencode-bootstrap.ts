@@ -8,12 +8,15 @@ import { probeLocalModels } from '../apps/web/host/main/local-runtime/model-prob
 
 const [rootArg, adapterArg, node, opencode, ownerLogin, connection = 'openai'] =
   process.argv.slice(2)
+
 assert.ok(rootArg && adapterArg && node && opencode && ownerLogin)
 assert.ok(connection === 'openai' || connection === 'opencode-go')
 const root = resolve(rootArg),
   adapter = resolve(adapterArg)
+
 assert.ok(root.endsWith('/.dev/project-workspace-e2e/real-opencode-mac'))
 const home = root + '/agent-home'
+
 for (const dir of [
   'gateway-home',
   'workspace',
@@ -22,6 +25,7 @@ for (const dir of [
 ])
   await mkdir(root + '/' + dir, { recursive: true, mode: 0o700 })
 const owner = JSON.parse(await readFile(ownerLogin, 'utf8'))
+
 assert.equal(
   owner[connection]?.type,
   connection === 'openai' ? 'oauth' : 'api',
@@ -49,6 +53,7 @@ const env = {
   OPENCODE_DISABLE_AUTOUPDATE: '1',
 }
 const login = spawnSync(opencode, ['auth', 'list'], { env, encoding: 'utf8' })
+
 assert.equal(login.status, 0)
 assert.match(
   login.stdout + login.stderr,
@@ -61,6 +66,7 @@ const catalog = await probeLocalModels({
   cwd: env.NGERTIIN_RUNTIME_WORKSPACE,
   env,
 })
+
 assert.ok(
   catalog.models.some((m) => m.id.startsWith(connection + '/')),
   'The genuine OpenCode ACP catalog must offer the selected connection: ' +
@@ -68,6 +74,7 @@ assert.ok(
 )
 const auth = randomBytes(32).toString('hex'),
   control = createHmac('sha256', auth).update('ngertiin-runtime-control-v1').digest('hex')
+
 await writeFile(
   root + '/gateway-config.json',
   JSON.stringify({ gateway: 'ws://127.0.0.1:18345/acp', auth, control, catalog }),

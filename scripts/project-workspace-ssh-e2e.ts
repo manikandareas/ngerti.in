@@ -12,6 +12,7 @@ const root = resolve('.dev/project-workspace-e2e')
 const token = (await readFile(resolve(root, 'token'), 'utf8')).trim(),
   teamId = (await readFile(resolve(root, 'team-id'), 'utf8')).trim()
 const remote = (await readFile(resolve(root, 'ssh-remote-fixture-path'), 'utf8')).trim()
+
 assert.match(remote, /^\/home\/manik\/\.ngertiin-project-e2e\.[A-Za-z0-9]+$/)
 const api = 'http://127.0.0.1:8342'
 const request = async (
@@ -24,6 +25,7 @@ const request = async (
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   return {
     status: res.status,
     data: res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text(),
@@ -31,11 +33,14 @@ const request = async (
 }
 const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
   const r = await request(path, body, method)
+
   assert.equal(r.status, expected, path + ': ' + JSON.stringify(r.data).slice(0, 1000))
+
   return r.data
 }
 const profile = await ok('/auth/me'),
   user = profile.user ?? profile
+
 assert.equal(user.email, 'project-e2e@example.test')
 const mac = { ownerId: user.id, deviceId: 'project-e2e-native' },
   linux = { ownerId: user.id, deviceId: 'project-e2e-linux' }
@@ -51,15 +56,17 @@ const workspace = (sid: string) => route(sid) + '/project-workspace'
 const eventual = async <T>(fn: () => Promise<T>, done: (v: T) => boolean, timeout = 80000) => {
   let last: T
   const end = Date.now() + timeout
+
   do {
     last = await fn()
     if (done(last)) return last
     await Bun.sleep(400)
   } while (Date.now() < end)
-  throw Error('Timed out: ' + JSON.stringify(last!).slice(0, 1200))
+  throw new Error('Timed out: ' + JSON.stringify(last!).slice(0, 1200))
 }
 const pathInRemote = (path: string) => {
   assert.ok(path.startsWith(remote + '/home/'))
+
   return quote(path)
 }
 const readRemote = (path: string) => ssh('cat -- ' + pathInRemote(path)) + '\n'
@@ -67,14 +74,17 @@ const remoteExists = (path: string) =>
   ssh('if test -e ' + pathInRemote(path) + '; then printf yes; else printf no; fi') === 'yes'
 const fixturePath = resolve(root, 'ssh-project-ui-fixture.json')
 const mode = process.argv.at(-1)
+
 if (mode === 'start') {
   assert.equal(ssh('uname -s'), 'Linux')
   assert.equal(ssh('uname -m'), 'x86_64')
   const macRoot = resolve(root, 'folders', 'ssh-mac-' + randomUUID()),
     linuxRoot = remote + '/home/repos/ssh-linux-' + randomUUID()
+
   await mkdir(macRoot, { recursive: true })
   const git = (...args: string[]) =>
     execFileSync('git', ['-C', macRoot, ...args], { encoding: 'utf8' })
+
   git('init', '-q', '-b', 'main')
   git('config', 'user.name', 'Project E2E')
   git('config', 'user.email', 'project-e2e@example.test')
@@ -102,6 +112,7 @@ if (mode === 'start') {
     'POST',
     201,
   )
+
   assert.equal(m.rootPath, macRoot)
   assert.equal(l.rootPath, linuxRoot)
   assert.equal(
@@ -132,6 +143,7 @@ if (mode === 'start') {
     request('/agent/chat', one),
     request('/agent/chat', two),
   ])
+
   for (const r of [first, second]) {
     assert.equal(r.status, 200, JSON.stringify(r.data).slice(0, 1000))
     assert.ok(String(r.data).includes('Fixture interactive result.'), String(r.data).slice(-1400))
@@ -140,6 +152,7 @@ if (mode === 'start') {
     other = await ok(route(two.id))
   const macCwd = task.workspace.path,
     linuxOtherCwd = other.workspace.path
+
   assert.ok(macCwd.startsWith(resolve(root, 'native-host-home/.ngertiin/project-worktrees') + '/'))
   assert.ok(linuxOtherCwd.startsWith(remote + '/home/.ngertiin/project-worktrees/'))
   assert.equal(
@@ -153,14 +166,17 @@ if (mode === 'start') {
       (rows) => rows.some((r: any) => r.streamId === stream && r.state === 'ready'),
     )
     const row = rows.find((r: any) => r.streamId === stream)
+
     assert.equal(row.origin, 'interactive')
     assert.equal(row.baselineKind, 'before_prompt')
+
     return row
   }
   const [macRun, linuxOtherRun] = await Promise.all([
     checkpoint(one.id, one.streamId),
     checkpoint(two.id, two.streamId),
   ])
+
   for (const [sid, r] of [
     [one.id, macRun],
     [two.id, linuxOtherRun],
@@ -168,9 +184,11 @@ if (mode === 'start') {
     const patch = await ok(
       workspace(sid) + '/diff?mode=run&runId=' + r.id + '&path=interactive.txt',
     )
+
     assert.ok(patch.patch.includes('+fixture interactive edit'))
   }
   const linuxFile = await ok(workspace(two.id) + '/file?path=base.txt')
+
   assert.equal(linuxFile.text, 'linux root\n')
   await ok(workspace(two.id) + '/file', {
     operationId: randomUUID(),
@@ -185,15 +203,18 @@ if (mode === 'start') {
   )
   const { connectDb, db, closeDb } = await import('../apps/server/src/lib/db')
   const { liveAttachment } = await import('../apps/server/src/lib/agent/db/shared')
+
   await connectDb()
   try {
     const filter = { sessionId: one.id, userId: user.id, teamId }
     const original = await db().collection('agent_conversations').findOne(filter)
     const nativeBefore = liveAttachment(original as never)?.openabSessionId
+
     assert.ok(nativeBefore)
     const preview = await ok(
       route(one.id) + '/runtime-move?runtimeId=' + encodeURIComponent(linuxRuntime),
     )
+
     assert.ok(preview.projectDestination.projects.some((p: any) => p.id === l.id))
     assert.ok(!preview.projectDestination.projects.some((p: any) => p.id === m.id))
     assert.equal(
@@ -218,9 +239,11 @@ if (mode === 'start') {
       projectMove: { operationId: randomUUID(), projectId: l.id, selection: { mode: 'worktree' } },
     }
     const moved = await ok(route(one.id) + '/runtime', move)
+
     assert.equal(moved.workspace.computer.deviceId, linux.deviceId)
     assert.equal(moved.workspace.projectId, l.id)
     const linuxCwd = moved.workspace.path
+
     assert.ok(linuxCwd.startsWith(remote + '/home/.ngertiin/project-worktrees/'))
     assert.notEqual(linuxCwd, linuxOtherCwd)
     assert.equal(readRemote(linuxCwd + '/base.txt'), 'linux root\n')
@@ -250,6 +273,7 @@ if (mode === 'start') {
         '/file?' +
         new URLSearchParams({ path: 'base.txt', expectedWorkspace: JSON.stringify(staleBinding) }),
     )
+
     assert.equal(staleRead.status, 409)
     assert.equal(staleRead.data.error.code, 'project_workspace_changed')
     for (const [endpoint, input] of [
@@ -278,6 +302,7 @@ if (mode === 'start') {
       ],
     ] as const) {
       const rejected = await request(workspace(one.id) + '/' + endpoint, input)
+
       assert.equal(rejected.status, 409)
       assert.equal(rejected.data.error.code, 'project_workspace_changed')
     }
@@ -290,6 +315,7 @@ if (mode === 'start') {
     const oldDiff = await ok(
       workspace(one.id) + '/diff?mode=run&runId=' + macRun.id + '&path=interactive.txt',
     )
+
     assert.ok(oldDiff.patch.includes('+fixture interactive edit'))
     assert.equal(
       (
@@ -302,6 +328,7 @@ if (mode === 'start') {
       409,
     )
     const afterMove = await db().collection('agent_conversations').findOne(filter)
+
     assert.equal(afterMove?.workspaceHistory?.length, 1)
     assert.equal(afterMove?.workspaceHistory?.[0]?.workspace?.path, macCwd)
     assert.equal(liveAttachment(afterMove as never), null)
@@ -320,12 +347,14 @@ if (mode === 'start') {
       ],
     }
     const answer = await request('/agent/chat', follow)
+
     assert.equal(answer.status, 200)
     assert.ok(
       String(answer.data).includes('Fixture interactive result.'),
       String(answer.data).slice(-1400),
     )
     const remoteRun = await checkpoint(one.id, follow.streamId)
+
     assert.equal(readRemote(linuxCwd + '/interactive.txt'), 'fixture interactive edit\n')
     assert.ok(
       (
@@ -336,9 +365,11 @@ if (mode === 'start') {
     )
     const current = await db().collection('agent_conversations').findOne(filter),
       nativeAfter = liveAttachment(current as never)?.openabSessionId
+
     assert.ok(nativeAfter)
     assert.notEqual(nativeAfter, nativeBefore)
     const detail = await ok(route(one.id))
+
     assert.equal(
       detail.messages.filter((x: any) => x.role === 'user' && x.id === one.messages[0].id).length,
       1,
@@ -382,11 +413,13 @@ if (mode === 'start') {
 } else if (mode === 'offline') {
   const f = JSON.parse(await readFile(fixturePath, 'utf8'))
   const no = await request(workspace(f.sessionId) + '/file?path=base.txt')
+
   assert.equal(no.status, 409, JSON.stringify(no.data))
   assert.equal(no.data.error.code, 'project_computer_unavailable')
   const old = await ok(
     workspace(f.sessionId) + '/diff?mode=run&runId=' + f.macRunId + '&path=interactive.txt',
   )
+
   assert.ok(old.patch.includes('+fixture interactive edit'))
   assert.equal((await ok(route(f.sessionId))).workspace.path, f.linuxCwd)
   console.log(
@@ -395,6 +428,7 @@ if (mode === 'start') {
 } else if (mode === 'reconnected') {
   const f = JSON.parse(await readFile(fixturePath, 'utf8'))
   const r = await ok(workspace(f.sessionId) + '/file?path=base.txt')
+
   assert.equal(r.text, 'linux root\n')
   assert.equal(readRemote(f.linuxCwd + '/interactive.txt'), 'fixture interactive edit\n')
   assert.ok(
@@ -407,4 +441,4 @@ if (mode === 'start') {
   console.log(
     'Actual SSH tunnel reconnected: same remote checkout and historical Git checkpoint remained readable without creating another workspace.',
   )
-} else throw Error('Use start, offline or reconnected')
+} else throw new Error('Use start, offline or reconnected')

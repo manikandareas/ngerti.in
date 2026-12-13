@@ -31,6 +31,7 @@ class FixtureSocket implements SocketLike {
   }
   addEventListener(type: string, listener: (event: SocketEvent) => void) {
     const set = this.listeners.get(type) ?? new Set()
+
     set.add(listener)
     this.listeners.set(type, set)
   }
@@ -53,6 +54,7 @@ class FixtureSocket implements SocketLike {
 export async function createFixtureRuntime(rootPath = resolve('.dev/project-workspace-e2e')) {
   const root = await realpath(rootPath)
   const folder = resolve(root, 'native-fixture-control')
+
   await mkdir(folder, { recursive: true, mode: 0o700 })
   const sessions = new Map<string, Session>()
   const snapshot = (s?: Session) => ({
@@ -92,20 +94,21 @@ export async function createFixtureRuntime(rootPath = resolve('.dev/project-work
   const text = (s: Session, value: string) =>
     update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: value } })
   const start = (s: Session) => {
-    if (s.state === 'active') throw Error('fixture already active')
+    if (s.state === 'active') throw new Error('fixture already active')
     s.state = 'active'
     s.execution = { id: randomUUID(), state: 'active' }
     s.revision++
     status(s)
   }
   const finish = (s: Session) => {
-    if (s.state !== 'active' || !s.execution) throw Error('fixture not active')
+    if (s.state !== 'active' || !s.execution) throw new Error('fixture not active')
     s.state = 'idle'
     s.execution = { ...s.execution, state: 'finished' }
     s.revision++
     status(s)
     if (s.held) {
       const held = s.held
+
       s.held = undefined
       reply(held.socket, held.id, { stopReason: 'end_turn' })
     }
@@ -114,6 +117,7 @@ export async function createFixtureRuntime(rootPath = resolve('.dev/project-work
     const r = JSON.parse(data),
       p = r.params ?? {},
       id = r.id
+
     if (r.method === 'initialize')
       return reply(socket, id, {
         protocolVersion: 1,
@@ -124,6 +128,7 @@ export async function createFixtureRuntime(rootPath = resolve('.dev/project-work
     if (r.method === '_openab/runtime/state') return reply(socket, id, { state: 'ready' })
     if (r.method === 'session/new') {
       const cwd = await realpath(p._meta?.['dev.openab/workingDir'] ?? '').catch(() => null)
+
       if (!cwd || !cwd.startsWith(root + '/'))
         return fail(socket, id, 'Fixture checkout is not in fixture root')
       const s: Session = {
@@ -135,10 +140,13 @@ export async function createFixtureRuntime(rootPath = resolve('.dev/project-work
         execution: null,
         owner: socket,
       }
+
       sessions.set(s.id, s)
+
       return reply(socket, id, { sessionId: s.id, configOptions: [] })
     }
     const s = sessions.get(p.sessionId)
+
     if (r.method === '_openab/session/state') return reply(socket, id, snapshot(s))
     if (!s) return typeof id === 'number' ? fail(socket, id, 'Unknown fixture session') : undefined
     if (r.method === 'session/resume') {
@@ -148,6 +156,7 @@ export async function createFixtureRuntime(rootPath = resolve('.dev/project-work
         status(s)
         text(s, 'Fixture reattached.')
       }
+
       return
     }
     if (r.method === 'session/prompt') {
@@ -162,17 +171,21 @@ export async function createFixtureRuntime(rootPath = resolve('.dev/project-work
       const content = Array.isArray(p.prompt)
         ? p.prompt.map((part: any) => part.text ?? '').join('\n')
         : ''
+
       if (content.includes('hold fixture prompt')) {
         await writeFile(resolve(s.cwd, 'interactive-recovery.txt'), 'fixture interactive partial\n')
         text(s, 'Fixture interactive prompt remains active.')
         s.held = { socket, id }
+
         return
       }
       if (content.includes('multi file commit fixture')) {
         const git = (...args: string[]) => {
           const result = Bun.spawnSync(['git', '-C', s.cwd, ...args])
-          if (result.exitCode) throw Error('Fixture Git operation failed')
+
+          if (result.exitCode) throw new Error('Fixture Git operation failed')
         }
+
         await mkdir(resolve(s.cwd, 'src'), { recursive: true })
         await writeFile(resolve(s.cwd, 'src/committed.ts'), 'export const committed = true\n')
         git('add', '--', 'src/committed.ts')
@@ -185,14 +198,17 @@ export async function createFixtureRuntime(rootPath = resolve('.dev/project-work
       } else await writeFile(resolve(s.cwd, 'interactive.txt'), 'fixture interactive edit\n')
       text(s, 'Fixture interactive result.')
       finish(s)
+
       return reply(socket, id, { stopReason: 'end_turn' })
     }
     if (r.method === 'session/cancel') {
       if (s.state === 'active') finish(s)
+
       return
     }
     if (r.method === 'session/close') {
       sessions.delete(s.id)
+
       return reply(socket, id, {})
     }
     if (r.method === '_openab/session/config_options')
@@ -210,17 +226,20 @@ export async function createFixtureRuntime(rootPath = resolve('.dev/project-work
         const pending = resolve(folder, name),
           working = pending + '.working',
           result = pending + '.done'
+
         await rename(pending, working).catch(() => {})
         let response: unknown
+
         try {
           const command = JSON.parse(await readFile(working, 'utf8'))
           const s = [...sessions.values()].find((s) => s.cwd === command.cwd)
-          if (!s) throw Error('Fixture session not found')
+
+          if (!s) throw new Error('Fixture session not found')
           if (command.action === 'start') {
             start(s)
             text(s, 'Fixture autonomous turn started.')
           } else if (command.action === 'edit') {
-            if (s.state !== 'active') throw Error('Fixture not active')
+            if (s.state !== 'active') throw new Error('Fixture not active')
             await writeFile(
               resolve(s.cwd, 'runtime.txt'),
               String(command.marker ?? 'runtime fixture edit').slice(0, 100) + '\n',
@@ -230,7 +249,7 @@ export async function createFixtureRuntime(rootPath = resolve('.dev/project-work
             finish(s)
           } else if (command.action === 'state') {
             /* read only */
-          } else throw Error('Unknown fixture command')
+          } else throw new Error('Unknown fixture command')
           response = { ok: true, state: snapshot(s), nativeSessionId: s.id }
         } catch (error) {
           response = {
@@ -245,6 +264,8 @@ export async function createFixtureRuntime(rootPath = resolve('.dev/project-work
       processing = false
     }
   }, 100)
+
   timer.unref()
+
   return { connect: () => new FixtureSocket(receive), stop: () => clearInterval(timer) }
 }

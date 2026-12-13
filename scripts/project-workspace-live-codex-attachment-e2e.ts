@@ -21,15 +21,19 @@ const call = async (
     signal: AbortSignal.timeout(300000),
   })
   const d = r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text()
+
   if (r.status === 202 && path.endsWith('/attachment')) {
     await Bun.sleep(400)
+
     return call(path, body, method, expected)
   }
   assert.equal(r.status, expected, JSON.stringify(d).slice(-800))
+
   return d
 }
 const account = await call('/auth/me'),
   user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const p = await call('/agent/projects/' + info.project.id),
   runtimeId = `local_${user.id}_project-e2e-codex-mac_codex`
@@ -46,6 +50,7 @@ const upload = await call(
   'POST',
   201,
 )
+
 assert.ok(upload.files[0].uploadUrl.startsWith('http://127.0.0.1:32778/'))
 assert.equal(
   (
@@ -58,6 +63,7 @@ assert.equal(
   200,
 )
 const ready = await call(transfer + '/' + upload.groupId + '/finalize', {})
+
 assert.equal(ready.status, 'ready')
 const part = {
   type: 'transfer-upload',
@@ -91,10 +97,12 @@ const ask = async (streamId: string, msg: any, expected: string, initial = false
     messages: [msg],
   })
   let task, run
+
   for (let i = 0; i < 160; i++) {
     task = await call(route)
     run = (await call(w + '/runs')).find((r: any) => r.streamId === streamId)
     const index = task.messages.findIndex((m: any) => m.id === msg.id)
+
     if (
       run?.state === 'ready' &&
       index >= 0 &&
@@ -111,6 +119,7 @@ const ask = async (streamId: string, msg: any, expected: string, initial = false
   }
   assert.equal(run?.state, 'ready')
   const index = task.messages.findIndex((m: any) => m.id === msg.id)
+
   assert.ok(
     task.messages
       .slice(index + 1)
@@ -120,6 +129,7 @@ const ask = async (streamId: string, msg: any, expected: string, initial = false
           m.parts.some((x: any) => x.type === 'text' && x.text.includes(expected)),
       ),
   )
+
   return { task, run }
 }
 const initial = await ask(
@@ -139,6 +149,7 @@ const initial = await ask(
   true,
 )
 const cwd = initial.task.workspace.path
+
 assert.ok(
   cwd.startsWith(resolve(root, 'real-codex-mac/host-home/.ngertiin/project-worktrees') + '/'),
 )
@@ -147,6 +158,7 @@ const metadata = await call(
   w + '/attachment?' + new URLSearchParams({ messageId, groupId: upload.groupId }),
 )
 const file = metadata.files.find((f: any) => f.fileName === 'notes.txt')
+
 assert.ok(file)
 const expectedWorkspace = {
   path: cwd,
@@ -161,6 +173,7 @@ const saved = await call(w + '/attachment', {
   expectedWorkspace,
   path: 'reference.txt',
 })
+
 assert.equal(await readFile(resolve(cwd, 'reference.txt'), 'utf8'), first + '\n')
 await call(w + '/file', {
   operationId: randomUUID(),
@@ -183,6 +196,7 @@ const next = await ask(
   },
   second,
 )
+
 assert.equal(await readFile(resolve(cwd, 'attachment-proof.txt'), 'utf8'), second + '\n')
 assert.deepEqual(
   (await call(w + '/diff?mode=run&runId=' + next.run.id)).files.map((f: any) => f.path),

@@ -26,6 +26,7 @@ const stateFile = resolve(
       ? 'live-codex-recovery-natural-fixture.json'
       : 'live-codex-recovery-fixture.json',
 )
+
 assert.ok(mode === 'start' || mode === 'finish')
 const request = async (path: string, body?: unknown) => {
   const r = await fetch(api + path + (path.includes('?') ? '&' : '?') + 'teamId=' + teamId, {
@@ -33,11 +34,14 @@ const request = async (path: string, body?: unknown) => {
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   assert.equal(r.status, 200, path)
+
   return r
 }
 const get = async (path: string) => (await request(path)).json()
 const user = await get('/auth/me')
+
 assert.equal((user.user ?? user).email, 'project-e2e@example.test')
 const id = offlineReceipt
     ? process.argv[4]
@@ -52,16 +56,19 @@ const id = offlineReceipt
 const eventual = async (fn: () => Promise<any>, test: (v: any) => boolean, ms = 90000) => {
   const end = Date.now() + ms
   let result
+
   do {
     result = await fn()
     if (test(result)) return result
     await Bun.sleep(300)
   } while (Date.now() < end)
-  throw Error('Timed out: ' + JSON.stringify(result).slice(0, 1000))
+  throw new Error('Timed out: ' + JSON.stringify(result).slice(0, 1000))
 }
+
 if (mode === 'start') {
   const before = await get(route),
     cwd = before.workspace.path
+
   assert.ok(
     cwd.startsWith(resolve(root, 'real-codex-mac/host-home/.ngertiin/project-worktrees') + '/'),
   )
@@ -98,6 +105,7 @@ if (mode === 'start') {
   )
   const execution = active.task.runtimeState.execution.id
   const run = (await get(w + '/runs')).find((r: any) => r.streamId === streamId)
+
   assert.ok(run && run.state === 'awaiting_end')
   await writeFile(
     stateFile,
@@ -109,6 +117,7 @@ if (mode === 'start') {
   await stream
 } else {
   const f = JSON.parse(await readFile(stateFile, 'utf8'))
+
   assert.equal(f.id, id)
   // Do not claim a finish from a detached stream: native state and persisted Run decide.
   const state = await eventual(
@@ -130,6 +139,7 @@ if (mode === 'start') {
     180000,
   )
   const diff = await get(w + '/diff?mode=run&runId=' + f.runId)
+
   assert.deepEqual(diff.files.map((x: any) => x.path).sort(), [
     'recovery-end.txt',
     'recovery-start.txt',
@@ -146,6 +156,7 @@ if (mode === 'start') {
   if (natural) {
     assert.equal(state.task.runtimeState.phase, 'idle')
     const index = state.task.messages.findIndex((m: any) => m.id === f.messageId)
+
     assert.ok(
       state.task.messages
         .slice(index + 1)
@@ -158,6 +169,7 @@ if (mode === 'start') {
   }
   if (offlineReceipt) {
     const recovered = state.task.messages.filter((message: any) => message.id === f.streamId)
+
     assert.equal(recovered.length, 1)
     assert.equal(recovered[0].role, 'assistant')
     assert.equal(state.task.messages.at(-1)?.id, f.streamId)

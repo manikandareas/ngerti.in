@@ -16,22 +16,28 @@ const ok = async (path: string, body?: unknown, method = body === undefined ? 'G
     signal: AbortSignal.timeout(180000),
   })
   const d = r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text()
+
   assert.equal(r.status, 200, JSON.stringify(d).slice(0, 1200))
+
   return d
 }
 const me = await ok('/auth/me')
+
 assert.equal((me.user ?? me).email, 'project-e2e@example.test')
 const source = await ok('/agent/conversations/' + info.otherId)
 const sourceRoute = '/agent/conversations/' + source.sessionId,
   pRoute = '/agent/projects/' + source.workspace.projectId
+
 assert.ok(
   source.workspace.path.startsWith(
     resolve(root, 'real-codex-mac/host-home/.ngertiin/project-worktrees') + '/',
   ),
 )
 const model = (d: any) => d.options.find((o: any) => o.kind === 'model')?.currentValue
+
 assert.equal(model(await ok(sourceRoute + '/model-config')), 'gpt-6.1-sol')
 const original = await ok(pRoute)
+
 await ok(
   pRoute,
   {
@@ -45,6 +51,7 @@ try {
   const beforeMessageId = edited
     ? source.messages.findLast((message: any) => message.role === 'user')?.id
     : undefined
+
   if (edited) assert.ok(beforeMessageId)
   const input = {
     forkSessionId: randomUUID(),
@@ -54,14 +61,17 @@ try {
   }
   const fork = await ok(sourceRoute + '/project-workspace/fork', input)
   const route = '/agent/conversations/' + fork.sessionId
+
   assert.equal(fork.sessionId, input.forkSessionId)
   assert.equal(model(await ok(route + '/model-config')), 'gpt-6.1-sol')
   assert.equal((await ok(sourceRoute + '/project-workspace/fork', input)).sessionId, fork.sessionId)
   assert.equal(model(await ok(route + '/model-config')), 'gpt-6.1-sol')
   const before = await ok(route)
+
   if (beforeMessageId) {
     assert.ok(!before.messages.some((message: any) => message.id === beforeMessageId))
     const cut = source.messages.findIndex((message: any) => message.id === beforeMessageId)
+
     assert.deepEqual(
       before.messages.map((message: any) => message.id),
       source.messages
@@ -81,6 +91,7 @@ try {
     ],
   }
   const streamId = randomUUID()
+
   console.log(
     'Actual fork selected source GPT-6.1 Sol over different Project default; starting live turn:',
     fork.sessionId,
@@ -95,6 +106,7 @@ try {
     messages: [...before.messages.map(({ id, role, parts }: any) => ({ id, role, parts })), msg],
   })
   let current, run
+
   for (let i = 0; i < 120; i++) {
     current = await ok(route)
     run = (await ok(route + '/project-workspace/runs')).find((r: any) => r.streamId === streamId)
@@ -134,5 +146,6 @@ try {
   )
 } finally {
   const latest = await ok(pRoute)
+
   await ok(pRoute, { expectedRevision: latest.revision, settings: original.settings }, 'PATCH')
 }

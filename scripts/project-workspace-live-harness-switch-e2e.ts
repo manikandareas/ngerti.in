@@ -5,6 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 const evidence = resolve('.dev/project-workspace-e2e')
+
 assert.equal(process.env.MONGODB_DB, 'ngertiin_project_e2e')
 assert.equal(process.env.MONGODB_URI, 'mongodb://127.0.0.1:32777/?directConnection=true')
 const token = (await readFile(resolve(evidence, 'token'), 'utf8')).trim()
@@ -27,14 +28,18 @@ const request = async (
   const data = response.headers.get('content-type')?.includes('json')
     ? await response.json()
     : await response.text()
+
   assert.equal(response.status, expected, path + ': ' + JSON.stringify(data).slice(0, 1200))
+
   return data
 }
 const me = await request('/auth/me'),
   user = me.user ?? me
+
 assert.equal(user.email, 'project-e2e@example.test')
 const deviceId = 'project-e2e-codex-mac'
 const secondProvider = process.env.PROJECT_E2E_SECOND_PROVIDER ?? 'opencode'
+
 assert.ok(secondProvider === 'opencode' || secondProvider === 'pi')
 const secondModel =
   process.env.PROJECT_E2E_SECOND_MODEL ??
@@ -47,6 +52,7 @@ const root = resolve(home, 'repos/live-github-20261203')
 const remote = 'git@github.com:manikandareas/ngertiin-project-e2e-20261203.git'
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trimEnd()
+
 assert.equal(git(root, 'remote', 'get-url', 'origin'), remote)
 assert.equal(git(root, 'status', '--porcelain'), '')
 const sourceHead = git(root, 'rev-parse', 'HEAD')
@@ -62,6 +68,7 @@ const project = priorFixture
       'POST',
       201,
     )
+
 assert.equal(project.rootPath, root)
 if (!priorFixture)
   await request(
@@ -75,6 +82,7 @@ if (!priorFixture)
 const id = randomUUID(),
   route = '/agent/conversations/' + id,
   workspace = route + '/project-workspace'
+
 await writeFile(
   resolve(evidence, 'live-harness-switch-id.json'),
   JSON.stringify({ id, projectId: project.id }),
@@ -83,10 +91,11 @@ const sleep = (ms: number) => Bun.sleep(ms)
 const settle = async (streamId: string) => {
   for (let i = 0; i < 180; i++) {
     const run = (await request(workspace + '/runs')).find((r: any) => r.streamId === streamId)
+
     if (run?.state === 'ready') return run
     await sleep(500)
   }
-  throw Error('Project Run did not settle: ' + streamId)
+  throw new Error('Project Run did not settle: ' + streamId)
 }
 const prompt = async (
   provider: string,
@@ -100,6 +109,7 @@ const prompt = async (
   const prior = first
     ? []
     : (await request(route)).messages.map(({ id, role, parts }: any) => ({ id, role, parts }))
+
   console.log('Actual harness turn:', provider, id, streamId)
   await request('/agent/chat', {
     id,
@@ -123,14 +133,17 @@ const prompt = async (
   const run = await settle(streamId),
     task = await request(route)
   const index = task.messages.findIndex((m: any) => m.id === messageId)
+
   assert.ok(index >= 0)
   const answer = task.messages
     .slice(index + 1)
     .filter((m: any) => m.role === 'assistant')
     .flatMap((m: any) => m.parts.filter((p: any) => p.type === 'text').map((p: any) => p.text))
     .join('')
+
   assert.ok(answer.includes(expectedWord), answer)
   const diff = await request(workspace + '/diff?mode=run&runId=' + run.id)
+
   return { task, run, diff }
 }
 const restriction =
@@ -144,6 +157,7 @@ const first = await prompt(
   true,
 )
 const path = first.task.workspace.path
+
 assert.ok(path.startsWith(home + '/.ngertiin/project-worktrees/'))
 assert.equal(first.task.runtimeId, codex)
 assert.deepEqual(
@@ -160,6 +174,7 @@ if (process.argv.includes('--codex-only')) {
 }
 const { connectDb, db, closeDb } = await import('../apps/server/src/lib/db')
 const { liveAttachment } = await import('../apps/server/src/lib/agent/db/shared')
+
 await connectDb()
 try {
   const attachment = async () =>
@@ -169,13 +184,16 @@ try {
         .findOne({ sessionId: id, teamId, userId: user.id })) as never,
     )
   const oldNative = (await attachment())?.openabSessionId
+
   assert.ok(oldNative)
   const moved = await request(route + '/runtime', { runtimeId: secondary })
+
   assert.equal(moved.agentRuntime, secondProvider)
   assert.equal(moved.workspace.workspaceId, first.task.workspace.workspaceId)
   assert.equal(moved.workspace.path, path)
   assert.equal(moved.workspace.projectId, project.id)
   const movedTask = await request(route)
+
   assert.deepEqual(
     movedTask.messages.map((m: any) => m.id),
     first.task.messages.map((m: any) => m.id),
@@ -183,6 +201,7 @@ try {
   const model = (await request(route + '/model-config')).options.find(
     (opt: any) => opt.kind === 'model',
   )
+
   assert.ok(model.options.some((opt: any) => opt.value === secondModel))
   await request(route + '/model-config', { configId: model.id, value: secondModel }, 'PATCH')
   const second = await prompt(
@@ -192,6 +211,7 @@ try {
       ` Read project-proof.txt without changing it. Write only harness-proof.txt containing its exact content followed by a second line ${secondProof}. Reply ${secondProof}.`,
     secondProof,
   )
+
   assert.equal(second.task.runtimeId, secondary)
   assert.equal(second.task.workspace.workspaceId, first.task.workspace.workspaceId)
   assert.equal(second.task.workspace.path, path)
@@ -217,6 +237,7 @@ try {
   const historical = await request(
     workspace + '/diff?mode=run&runId=' + first.run.id + '&path=project-proof.txt',
   )
+
   assert.ok(historical.patch.includes('+NGERTIIN-GITHUB-LIVE-E2E'))
   assert.equal(git(root, 'rev-parse', 'HEAD'), sourceHead)
   assert.equal(git(root, 'status', '--porcelain'), '')

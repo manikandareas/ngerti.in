@@ -22,20 +22,26 @@ const request = async (
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
   const data = response.headers.get('content-type')?.includes('json') ? await response.json() : null
+
   if (!data) await response.body?.cancel()
+
   return { status: response.status, data }
 }
 const ok = async (token: string, path: string, body?: unknown, method?: string, expected = 200) => {
   const r = await request(token, path, body, method)
+
   assert.equal(r.status, expected, path + ': ' + JSON.stringify(r.data).slice(0, 600))
+
   return r.data
 }
 const ownerResult = await ok(ownerToken, '/auth/me'),
   owner = ownerResult.user ?? ownerResult
+
 assert.equal(owner.email, 'project-e2e@example.test')
 const { connectDb, closeDb } = await import('../apps/server/src/lib/db')
 const { issueEmailOtpCode } = await import('../apps/server/src/lib/email-otp')
 const { addUserToTeam } = await import('../apps/server/src/lib/identity/team-enrollment')
+
 await connectDb()
 const signIn = async (email: string) => {
   const code = await issueEmailOtpCode(email)
@@ -44,13 +50,17 @@ const signIn = async (email: string) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, code }),
   })
+
   assert.equal(res.status, 200, 'fixture verified sign-in')
+
   return res.json()
 }
 const second = await signIn(owner.email)
+
 assert.equal(second.user.id, owner.id)
 assert.notEqual(second.token, ownerToken)
 const member = await signIn('project-e2e-member-' + randomUUID().slice(0, 8) + '@example.test')
+
 assert.notEqual(member.user.id, owner.id)
 await addUserToTeam(teamId, member.user.id, 'EDITOR')
 await closeDb()
@@ -59,12 +69,13 @@ await writeFile(resolve(root, 'sync-member-token'), member.token, { mode: 0o600 
 const eventual = async <T>(fn: () => Promise<T>, done: (v: T) => boolean, timeout = 16000) => {
   const deadline = Date.now() + timeout
   let value: T
+
   do {
     value = await fn()
     if (done(value)) return value
     await Bun.sleep(150)
   } while (Date.now() < deadline)
-  throw Error('Timed out: ' + JSON.stringify(value!).slice(0, 400))
+  throw new Error('Timed out: ' + JSON.stringify(value!).slice(0, 400))
 }
 const follow = async (token: string) => {
   const controller = new AbortController()
@@ -72,6 +83,7 @@ const follow = async (token: string) => {
     headers: { Authorization: 'Bearer ' + token, Accept: 'text/event-stream' },
     signal: controller.signal,
   })
+
   assert.equal(response.status, 200)
   const events: Record<string, unknown>[] = []
   let ready = false,
@@ -80,16 +92,20 @@ const follow = async (token: string) => {
     const reader = response.body!.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
+
     try {
       while (true) {
         const { value, done } = await reader.read()
+
         if (done) break
         buffer += decoder.decode(value, { stream: true })
         for (let i = buffer.indexOf('\n\n'); i >= 0; i = buffer.indexOf('\n\n')) {
           const frame = buffer.slice(0, i)
+
           buffer = buffer.slice(i + 2)
           if (frame.startsWith(': ready')) ready = true
           const data = frame.split('\n').find((line) => line.startsWith('data: '))
+
           if (data) events.push(JSON.parse(data.slice(6)))
         }
       }
@@ -99,10 +115,12 @@ const follow = async (token: string) => {
       await reader.cancel().catch(() => {})
     }
   })()
+
   await eventual(
     async () => ready,
     (x) => x,
   )
+
   return {
     events,
     ended: () => ended,
@@ -125,6 +143,7 @@ const conversation = (s: typeof firstStream, sid: string) =>
 const makeTask = async (token: string, project: any, label: string) => {
   const sid = randomUUID(),
     route = '/agent/conversations/' + sid
+
   await ok(token, '/agent/chat', {
     id: sid,
     streamId: randomUUID(),
@@ -142,20 +161,26 @@ const makeTask = async (token: string, project: any, label: string) => {
     async () => {
       const t = await ok(token, route)
       const queue = await ok(token, route + '/queue')
+
       for (const m of queue.messages)
         if (m.mine) await ok(token, route + '/queue/' + m.id, undefined, 'DELETE')
+
       return t
     },
     (t) => t.workspace?.state === 'ready' && !t.activeRun,
     30000,
   )
+
   assert.equal(task.workspace.projectId, project.id)
+
   return { sid, route, task }
 }
+
 try {
   await Bun.sleep(900)
   const folder = resolve(root, 'folders', 'sync-owner-' + randomUUID()),
     memberFolder = resolve(root, 'folders', 'sync-member-' + randomUUID())
+
   await mkdir(folder, { recursive: true })
   await mkdir(memberFolder, { recursive: true })
   await writeFile(resolve(folder, 'owner.txt'), 'owner bytes\n')
@@ -167,6 +192,7 @@ try {
     'POST',
     201,
   )
+
   await eventual(
     async () => [count(firstStream), count(secondStream)],
     (x) => x.every((n) => n === 1),
@@ -182,6 +208,7 @@ try {
   )
   const label = 'Sync task ' + randomUUID().slice(0, 8)
   const task = await makeTask(ownerToken, project, label)
+
   await eventual(
     async () => [conversation(firstStream, task.sid), conversation(secondStream, task.sid)],
     (x) => x.every(Boolean),
@@ -215,6 +242,7 @@ try {
     { level: 'full', everyone: false, userIds: [member.user.id], managerIds: [member.user.id] },
     'PUT',
   )
+
   assert.ok(share.managerIds.includes(member.user.id))
   const memberRegistryBefore = count(memberStream),
     ownerRegistryBefore = count(firstStream)
@@ -225,6 +253,7 @@ try {
     'POST',
     201,
   )
+
   await eventual(
     async () => count(memberStream),
     (n) => n === memberRegistryBefore + 1,
@@ -244,6 +273,7 @@ try {
   )
   const ws = mt.route + '/project-workspace'
   const before = await ok(member.token, ws + '/file?path=member.txt')
+
   assert.equal(before.text, 'member bytes\n')
   const input = {
     operationId: randomUUID(),
@@ -251,6 +281,7 @@ try {
     expectedRevision: before.revision,
     text: 'before revocation\n',
   }
+
   await ok(member.token, ws + '/file', input)
   assert.equal(await readFile(resolve(memberFolder, 'member.txt'), 'utf8'), input.text)
   await ok(
@@ -260,6 +291,7 @@ try {
     'PUT',
   )
   const denied = await request(member.token, ws + '/file?path=member.txt')
+
   assert.ok([403, 404].includes(denied.status), JSON.stringify(denied.data))
   const write = await request(member.token, ws + '/file', {
     operationId: randomUUID(),
@@ -267,6 +299,7 @@ try {
     expectedRevision: null,
     text: 'forbidden\n',
   })
+
   assert.ok([403, 404].includes(write.status), JSON.stringify(write.data))
   assert.equal(await readFile(resolve(memberFolder, 'member.txt'), 'utf8'), input.text)
   assert.ok(

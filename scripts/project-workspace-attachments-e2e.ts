@@ -21,31 +21,41 @@ const request = async (
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   if (!response.headers.get('content-type')?.includes('json')) {
     await response.body?.cancel()
+
     return { status: response.status, data: null }
   }
   const data = await response.json()
+
   if (response.status === 202 && method === 'POST' && path.endsWith('/attachment')) {
     await Bun.sleep(400)
+
     return request(path, body, method)
   }
+
   return { status: response.status, data }
 }
 const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
   const r = await request(path, body, method)
+
   assert.equal(r.status, expected, path + ': ' + JSON.stringify(r.data))
+
   return r.data
 }
 const account = await ok('/auth/me'),
   user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const computer = { ownerId: user.id, deviceId: 'project-e2e-move-one' }
 const runtimeId = `local_${user.id}_${computer.deviceId}_codex`
 const projectPath = resolve(root, 'folders', 'attachment-' + randomUUID())
+
 await mkdir(resolve(projectPath, 'assets'), { recursive: true })
 const git = (...args: string[]) =>
   execFileSync('git', ['-C', projectPath, ...args], { encoding: 'utf8' }).trimEnd()
+
 git('init', '-q', '-b', 'main')
 git('config', 'user.name', 'Project E2E')
 git('config', 'user.email', 'project-e2e@example.test')
@@ -89,8 +99,10 @@ const created = await ok(
   'POST',
   201,
 )
+
 for (const source of uploads) {
   const item = created.files.find((file: { fileName: string }) => file.fileName === source.fileName)
+
   assert.ok(
     item.uploadUrl.startsWith('http://127.0.0.1:32778/'),
     'fixture must not upload to an external store',
@@ -100,9 +112,11 @@ for (const source of uploads) {
     headers: { 'content-type': source.contentType },
     body: source.bytes,
   })
+
   assert.equal(put.status, 200, 'fixture signed PUT')
 }
 const finalized = await ok(transferPath + '/' + created.groupId + '/finalize', {})
+
 assert.equal(finalized.status, 'ready')
 const part = {
   type: 'transfer-upload',
@@ -118,6 +132,7 @@ const sessionId = randomUUID(),
   messageId = randomUUID()
 const route = '/agent/conversations/' + sessionId,
   w = route + '/project-workspace'
+
 await ok('/agent/chat', {
   id: sessionId,
   streamId: randomUUID(),
@@ -138,9 +153,11 @@ await ok('/agent/chat', {
   ],
 })
 let task: any
+
 for (let attempts = 0; attempts < 100; attempts++) {
   task = await ok(route)
   const queue = await ok(route + '/queue')
+
   for (const message of queue.messages)
     if (message.mine) await ok(route + '/queue/' + message.id, undefined, 'DELETE')
   if (
@@ -155,10 +172,12 @@ assert.equal(task.workspace.state, 'ready')
 assert.ok(!task.activeRun)
 const path = task.workspace.path,
   workspaceId = task.workspace.workspaceId
+
 assert.ok(path.startsWith(resolve(root, 'move-host-home/.ngertiin/project-worktrees') + '/'))
 const expectedWorkspace = { path, workspaceId, computer }
 const source = { messageId, groupId: created.groupId }
 const metadata = await ok(w + '/attachment?' + new URLSearchParams(source))
+
 assert.equal(metadata.files.length, 2)
 assert.ok(metadata.files.every((file: any) => file.status === 'ready' && !('downloadUrl' in file)))
 assert.equal(
@@ -171,6 +190,7 @@ const textId = metadata.files.find((f: any) => f.fileName === 'notes.txt').id
 const base = { ...source, expectedWorkspace, fileId: binaryId }
 const importFile = (target: string, changes: Record<string, unknown> = {}) =>
   request(w + '/attachment', { ...base, operationId: randomUUID(), path: target, ...changes })
+
 assert.equal(
   (
     await importFile('file.bin', {
@@ -189,11 +209,13 @@ assert.equal(
 assert.equal((await importFile('../escape.bin')).status, 400)
 assert.equal((await importFile('.git/config')).status, 400)
 const conflict = await importFile('README.md')
+
 assert.equal(conflict.status, 409)
 assert.equal(conflict.data.error.code, 'project_file_changed')
 assert.equal(await readFile(resolve(path, 'README.md'), 'utf8'), 'preserve root\n')
 await symlink(projectPath, resolve(path, 'outside'))
 const symlinkRefusal = await importFile('outside/escape.bin')
+
 assert.equal(symlinkRefusal.status, 403)
 assert.equal(
   await stat(resolve(projectPath, 'escape.bin')).then(
@@ -204,6 +226,7 @@ assert.equal(
 )
 const attempt = { ...base, operationId: randomUUID(), path: 'assets/sample.bin' }
 const result = await ok(w + '/attachment', attempt)
+
 assert.equal(result.revision, createHash('sha256').update(uploads[1].bytes).digest('hex'))
 assert.deepEqual(await readFile(resolve(path, 'assets/sample.bin')), uploads[1].bytes)
 assert.equal(
@@ -224,11 +247,13 @@ const another = await ok(w + '/attachment', {
   fileId: textId,
   path: 'assets/api-note.txt',
 })
+
 assert.equal(another.size, uploads[0].bytes.length)
 assert.deepEqual(await readFile(resolve(path, 'assets/api-note.txt')), uploads[0].bytes)
 // A confirmed receipt can be recovered even after transfer TTL, without downloading again.
 const { connectDb, db, closeDb } = await import('../apps/server/src/lib/db')
 const { parseObjectId } = await import('../apps/server/src/lib/objectid')
+
 await connectDb()
 try {
   const group = db().collection('file_transfer_groups')
@@ -237,6 +262,7 @@ try {
     teamId: parseObjectId(teamId, 'teamId'),
   }
   const prior = await group.findOne(filter)
+
   assert.ok(prior?.expiresAt instanceof Date)
   // Temporarily expire only the disposable fixture group, then restore the record for the browser flow.
   await group.updateOne(filter, { $set: { expiresAt: new Date(Date.now() - 1) } })
@@ -252,6 +278,7 @@ try {
 const rootSessionId = randomUUID(),
   rootMessageId = randomUUID()
 const rootRoute = '/agent/conversations/' + rootSessionId
+
 await ok('/agent/chat', {
   id: rootSessionId,
   streamId: randomUUID(),
@@ -272,9 +299,11 @@ await ok('/agent/chat', {
   ],
 })
 let rootTask: any
+
 for (let attempts = 0; attempts < 100; attempts++) {
   rootTask = await ok(rootRoute)
   const queue = await ok(rootRoute + '/queue')
+
   for (const message of queue.messages)
     if (message.mine) await ok(rootRoute + '/queue/' + message.id, undefined, 'DELETE')
   if (

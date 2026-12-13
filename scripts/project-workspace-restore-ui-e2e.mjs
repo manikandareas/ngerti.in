@@ -10,8 +10,10 @@ const teamId = (await readFile(resolve(root, 'team-id'), 'utf8')).trim()
 const api = 'http://127.0.0.1:8342'
 const web = 'http://127.0.0.1:8341'
 const response = await fetch(api + '/auth/me', { headers: { Authorization: 'Bearer ' + token } })
+
 assert.equal(response.status, 200)
 const account = await response.json()
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 assert.equal(await readFile(resolve(fixture.path, 'rewind.txt'), 'utf8'), 'after')
 const browser = await chromium.launch({
@@ -20,6 +22,7 @@ const browser = await chromium.launch({
 })
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 const page = await context.newPage()
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -32,14 +35,17 @@ await context.addCookies([
 try {
   await page.goto(web + '/teams/' + teamId + '/agent/' + fixture.sessionId)
   const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   await toggle.waitFor({ timeout: 35_000 })
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   const workspace = page.getByRole('region', { name: 'Workspace', exact: true })
+
   await workspace.getByRole('button', { name: 'Diffs', exact: true }).click()
   await workspace.getByLabel('Diff source', { exact: true }).selectOption('run')
   await workspace.getByLabel('Choose run', { exact: true }).selectOption(fixture.runId)
   const recoveries = workspace.getByRole('button', { name: /Recovery checkpoint/ })
   const originalRecoveryCount = await recoveries.count()
+
   await workspace.getByRole('button', { name: 'Restore before run', exact: true }).click()
   await page.getByRole('button', { name: 'Preview restore', exact: true }).click()
   await page.getByRole('button', { name: 'Restore files', exact: true }).waitFor()

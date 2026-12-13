@@ -16,14 +16,18 @@ const request = async (path, body, method = body === undefined ? 'GET' : 'POST')
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   return { status: r.status, data: await r.json() }
 }
 const ok = async (path, body, method) => {
   const r = await request(path, body, method)
+
   assert.equal(r.status, 200, path)
+
   return r.data
 }
 const account = await ok('/auth/me')
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 const project = await ok('/agent/projects/' + f.projectId)
 const action = {
@@ -32,6 +36,7 @@ const action = {
   command:
     "printf 'browser action bytes\\n' > action-ui.txt; printf 'ACTION_BROWSER_DONE\\n'; exit 0",
 }
+
 await ok(
   '/agent/projects/' + f.projectId,
   { expectedRevision: project.revision, settings: { ...project.settings, actions: [action] } },
@@ -43,6 +48,7 @@ const browser = await chromium.launch({
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } }),
   page = await context.newPage()
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -55,19 +61,22 @@ await context.addCookies([
 const eventual = async (fn, done, ms = 15000) => {
   const end = Date.now() + ms
   let v
+
   do {
     v = await fn()
     if (done(v)) return v
     await new Promise((r) => setTimeout(r, 200))
   } while (Date.now() < end)
-  throw Error('Timed out: ' + JSON.stringify(v))
+  throw new Error('Timed out: ' + JSON.stringify(v))
 }
 const content = (path) => readFile(resolve(f.cwd, path), 'utf8').catch(() => null)
 const terminal = () => page.getByRole('dialog', { name: 'Workspace terminal', exact: true })
 const ready = async () => {
   const d = terminal()
+
   await d.waitFor({ timeout: 35000 })
   await d.getByRole('status').getByText('Connected', { exact: true }).waitFor({ timeout: 35000 })
+
   return d
 }
 const type = async (d, command) => {
@@ -82,17 +91,21 @@ const branchSwitch = () =>
     branch: 'terminal-branch',
     expectedWorkspace: f.binding,
   })
+
 try {
   await page.goto(web + '/teams/' + teamId + '/agent/' + f.sid, {
     waitUntil: 'domcontentloaded',
     timeout: 90000,
   })
   const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   await toggle.waitFor({ timeout: 45000 })
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   const ws = page.getByRole('region', { name: 'Workspace', exact: true })
+
   await ws.getByRole('button', { name: 'Terminal', exact: true }).click()
   let d = await ready()
+
   await type(d, "pwd -P; printf 'browser terminal bytes\\n' > browser-terminal.txt")
   await eventual(
     () => content('browser-terminal.txt'),
@@ -100,6 +113,7 @@ try {
   )
   assert.equal(await stat(resolve(f.projectPath, 'browser-terminal.txt')).catch(() => null), null)
   const blocked = await branchSwitch()
+
   assert.equal(blocked.status, 409)
   assert.equal(blocked.data.error.code, 'project_terminal_active')
   await page.screenshot({ path: resolve(root, 'project-terminal-actual.png') })
@@ -118,6 +132,7 @@ try {
     (r) => r.data.error?.code !== 'project_terminal_active',
     15000,
   )
+
   assert.equal(after.status, 409)
   assert.equal(after.data.error.code, 'project_checkout_dirty')
   await new Promise((r) => setTimeout(r, 7500))

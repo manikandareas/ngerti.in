@@ -7,16 +7,20 @@ import { probeLocalModels } from '../apps/web/host/main/local-runtime/model-prob
 
 const [rootArg, adapterArg, node, pi, ownerLogin, connection = 'commandcode'] =
   process.argv.slice(2)
+
 assert.ok(rootArg && adapterArg && node && pi && ownerLogin)
 assert.ok(connection === 'commandcode' || connection === 'openai-codex')
 const model = connection === 'commandcode' ? 'claude-haiku-4-5-20251001' : 'gpt-6.1-sol'
 const root = resolve(rootArg),
   adapter = resolve(adapterArg)
+
 assert.ok(root.endsWith('/.dev/project-workspace-e2e/real-pi-mac'))
 const home = root + '/agent-home'
+
 for (const dir of ['gateway-home', 'workspace', 'agent-home/.pi/agent'])
   await mkdir(root + '/' + dir, { recursive: true, mode: 0o700 })
 const owner = JSON.parse(await readFile(ownerLogin, 'utf8'))
+
 assert.equal(owner[connection]?.type, 'oauth')
 await writeFile(
   home + '/.pi/agent/auth.json',
@@ -52,6 +56,7 @@ const catalog = await probeLocalModels({
   cwd: env.NGERTIIN_RUNTIME_WORKSPACE,
   env,
 })
+
 assert.ok(
   catalog.models.some((m) => m.id.includes(connection) && m.id.includes(model)),
   'Genuine Pi ACP catalog must offer the selected connection: ' +
@@ -59,6 +64,7 @@ assert.ok(
 )
 const auth = randomBytes(32).toString('hex'),
   control = createHmac('sha256', auth).update('ngertiin-runtime-control-v1').digest('hex')
+
 await writeFile(
   root + '/gateway-config.json',
   JSON.stringify({ gateway: 'ws://127.0.0.1:18346/acp', auth, control, catalog }),

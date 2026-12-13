@@ -20,6 +20,7 @@ const request = async (
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(300000),
   })
+
   return {
     status: response.status,
     data: response.headers.get('content-type')?.includes('json')
@@ -29,17 +30,21 @@ const request = async (
 }
 const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
   const x = await request(path, body, method)
+
   assert.equal(x.status, expected, JSON.stringify(x.data).slice(0, 1500))
+
   return x.data
 }
 const account = await ok('/auth/me'),
   user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const parentId = info.otherId,
   route = (id: string) => '/agent/conversations/' + id,
   w = (id: string) => route(id) + '/project-workspace'
 const parent = await ok(route(parentId)),
   runtimeId = parent.runtimeId
+
 assert.equal(runtimeId, `local_${user.id}_project-e2e-codex-mac_codex`)
 assert.ok(
   parent.workspace.path.startsWith(
@@ -49,16 +54,18 @@ assert.ok(
 const eventual = async (fn: () => Promise<any>, predicate: (v: any) => boolean, limit = 180000) => {
   let value
   const deadline = Date.now() + limit
+
   do {
     value = await fn()
     if (predicate(value)) return value
     await Bun.sleep(500)
   } while (Date.now() < deadline)
-  throw Error('Timed out: ' + JSON.stringify(value).slice(0, 1600))
+  throw new Error('Timed out: ' + JSON.stringify(value).slice(0, 1600))
 }
 const ask = async (id: string, text: string, expected: string, history: any[] = []) => {
   const streamId = randomUUID(),
     messageId = randomUUID()
+
   console.log('Actual provider prompt dispatched:', id, streamId)
   const result = await request('/agent/chat', {
     id,
@@ -68,11 +75,13 @@ const ask = async (id: string, text: string, expected: string, history: any[] = 
     agentRuntime: 'codex',
     messages: [...history, { id: messageId, role: 'user', parts: [{ type: 'text', text }] }],
   })
+
   assert.equal(result.status, 200, JSON.stringify(result.data).slice(-1000))
   const answer = await eventual(
     async () => {
       const detail = await ok(route(id))
       const index = detail.messages.findIndex((m: any) => m.id === messageId)
+
       return index < 0
         ? ''
         : detail.messages
@@ -86,6 +95,7 @@ const ask = async (id: string, text: string, expected: string, history: any[] = 
     (value) => value.includes(expected),
     30000,
   )
+
   return { streamId, id, result: answer, messageId }
 }
 const tool = async (sessionId: string, name: string, args: Record<string, unknown>) => {
@@ -95,14 +105,17 @@ const tool = async (sessionId: string, name: string, args: Record<string, unknow
     method: 'tools/call',
     params: { name, arguments: { label: 'Live Project E2E', ...args } },
   })
+
   assert.equal(result.error, undefined, JSON.stringify(result.error))
   assert.equal(result.result?.isError, undefined, JSON.stringify(result.result).slice(0, 1200))
+
   return result.result.structuredContent
 }
 const completed = async (id: string, filename: string, content: string) => {
   const task = await eventual(
     async () => {
       const t = await request(route(id))
+
       return t.status === 200 ? t.data : null
     },
     (t) =>
@@ -114,6 +127,7 @@ const completed = async (id: string, filename: string, content: string) => {
           m.parts?.some((p: any) => p.type === 'text' && p.text?.includes(content)),
       ),
   )
+
   assert.equal(task.workspace.projectId, parent.workspace.projectId)
   assert.notEqual(task.workspace.path, parent.workspace.path)
   assert.equal(await readFile(resolve(task.workspace.path, filename), 'utf8'), content + '\n')
@@ -123,10 +137,12 @@ const completed = async (id: string, filename: string, content: string) => {
   )
   const run = runs.find((r: any) => r.state === 'ready'),
     diff = await ok(w(id) + '/diff?mode=run&runId=' + run.id)
+
   assert.ok(
     diff.files.some((f: any) => f.path === filename),
     JSON.stringify(diff.files),
   )
+
   return { task, run }
 }
 const parentBefore = parent.messages.map((m: any) => m.id)
@@ -140,6 +156,7 @@ const childId =
   `${digest.slice(0, 8)}-${digest.slice(8, 12)}-5${digest.slice(13, 16)}-a${digest.slice(17, 20)}-${digest.slice(20, 32)}`
 const childPrompt =
   'Authorized disposable checkout. Write only child-live.txt containing DELEGATED_CODEX_DONE plus newline. Do not read parent directories, credentials, use network or other tools. Reply DELEGATED_CODEX_DONE once written.'
+
 if (!resumeChild)
   await ask(
     parentId,
@@ -151,6 +168,7 @@ if (!resumeChild)
     'DELEGATION_SENT',
   )
 const child = await completed(childId, 'child-live.txt', 'DELEGATED_CODEX_DONE')
+
 assert.equal(child.task.parentSessionId, parentId)
 assert.equal(
   await readFile(resolve(parent.workspace.path, 'child-live.txt'), 'utf8').catch(() => null),
@@ -166,6 +184,7 @@ const side = await ok(w(parentId) + '/fork', {
   selection: { mode: 'worktree' },
 })
 const sideBefore = await ok(route(side.sessionId))
+
 assert.equal(sideBefore.projectFork.sourceSessionId, parentId)
 assert.equal(sideBefore.projectFork.context, 'portable')
 const sideTurn = await ask(
@@ -174,8 +193,10 @@ const sideTurn = await ask(
   'SIDE_CODEX_DONE',
   sideBefore.messages.map(({ id, role, parts }: any) => ({ id, role, parts })),
 )
+
 assert.ok(String(sideTurn.result).includes('SIDE_CODEX_DONE'))
 const sideDone = await completed(side.sessionId, 'side-live.txt', 'SIDE_CODEX_DONE')
+
 assert.equal(
   await readFile(resolve(parent.workspace.path, 'side-live.txt'), 'utf8').catch(() => null),
   null,
@@ -209,6 +230,7 @@ const worker = await ok(
   'POST',
   201,
 )
+
 await tool(chief.sessionId, 'update_self', {
   instructions:
     'Disposable E2E only. On a report for the one requested assignment, acknowledge receipt once with CHIEF_CODEX_RECEIVED and do not create or dispatch further work.',
@@ -223,6 +245,7 @@ for (const id of [chief.sessionId, worker.sessionId]) {
     { configId: 'model', value: 'gpt-6.1-sol' },
     'PATCH',
   )
+
   assert.equal(
     model.options.find((o: any) => o.kind === 'model')?.currentValue,
     'gpt-6.1-sol',
@@ -241,22 +264,26 @@ const assignment = await tool(chief.sessionId, 'assign_bot_task', {
     selection: { mode: 'worktree' },
   },
 })
+
 assert.ok(assignment.taskSessionId)
 const report = await eventual(
   async () => {
     const rows = await tool(chief.sessionId, 'list_bot_assignments', {
       workerBotId: worker.sessionId,
     })
+
     return rows.assignments.find((a: any) => a.assignmentId === assignment.assignmentId)
   },
   (a) => a?.report?.summary === 'ASSIGNMENT_CODEX_DONE' && a.status === 'ready',
 )
+
 assert.ok(report.dispatchedAt)
 const specialist = await completed(
   assignment.taskSessionId,
   'assignment-live.txt',
   'ASSIGNMENT_CODEX_DONE',
 )
+
 assert.equal(specialist.task.parentSessionId, worker.sessionId)
 assert.equal((await ok(route(worker.sessionId))).workspace, undefined)
 const chiefDone = await eventual(
@@ -268,6 +295,7 @@ const chiefDone = await eventual(
         m.parts?.some((p: any) => p.text?.includes('CHIEF_CODEX_RECEIVED')),
     ),
 )
+
 assert.ok(chiefDone.messages.length)
 await writeFile(
   resolve(root, 'live-codex-delegation-fixture.json'),

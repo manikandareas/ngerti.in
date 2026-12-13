@@ -8,6 +8,7 @@ export async function developProduct(root: string, webOnly: boolean, env = proce
     throw new Error("Use the deployed product services in production.");
   const apiPort = Number(env.PORT ?? "8332");
   const webPort = Number(env.NGERTIIN_PRODUCT_WEB_PORT ?? "8331");
+
   if (
     apiPort === webPort ||
     [apiPort, webPort].some((port) => !Number.isInteger(port) || port < 1024 || port > 65535)
@@ -41,6 +42,7 @@ export async function developProduct(root: string, webOnly: boolean, env = proce
   const stopped = new Promise<void>((resolve) =>
     stop.signal.addEventListener("abort", () => resolve(), { once: true }),
   );
+
   process.on("SIGINT", cancel);
   process.on("SIGTERM", cancel);
 
@@ -52,16 +54,21 @@ export async function developProduct(root: string, webOnly: boolean, env = proce
       stdout: "inherit",
       stderr: "inherit",
     });
+
     children.push(child);
+
     return child;
   };
+
   async function ready(child: ReturnType<typeof Bun.spawn>, url: string, name: string) {
     const deadline = Date.now() + 60_000;
+
     while (!stop.signal.aborted && child.exitCode === null && Date.now() < deadline) {
       const response = await fetch(url, {
         redirect: "error",
         signal: AbortSignal.any([stop.signal, AbortSignal.timeout(700)]),
       }).catch(() => undefined);
+
       await response?.body?.cancel();
       if (response?.ok && child.exitCode === null) return;
       await Promise.race([Bun.sleep(200), stopped]);
@@ -73,6 +80,7 @@ export async function developProduct(root: string, webOnly: boolean, env = proce
   try {
     for (const port of [apiPort, webPort]) {
       const listener = createServer();
+
       await new Promise<void>((resolve, reject) => {
         listener.once("error", () =>
           reject(new Error(`Development port ${port} is unavailable.`)),
@@ -95,6 +103,7 @@ export async function developProduct(root: string, webOnly: boolean, env = proce
     const apiExited = api.exited.then((code) => {
       throw new Error(`The product backend exited (${code}).`);
     });
+
     await Promise.race([
       ready(api, `${apiOrigin}/health/ready`, "The product backend"),
       apiExited,
@@ -117,6 +126,7 @@ export async function developProduct(root: string, webOnly: boolean, env = proce
     const webExited = web.exited.then((code) => {
       throw new Error(`The product renderer exited (${code}).`);
     });
+
     await Promise.race([ready(web, webOrigin, "The product renderer"), apiExited, webExited]);
     await verifyRendererResponse(
       await fetch(webOrigin, { redirect: "error", signal: AbortSignal.any([stop.signal, AbortSignal.timeout(2000)]) }),
@@ -131,6 +141,7 @@ export async function developProduct(root: string, webOnly: boolean, env = proce
           NGERTIIN_DESKTOP_HOME: desktopHome,
           NGERTIIN_DESKTOP_VITE_URL: webOrigin,
         });
+
     await Promise.race([
       stopped,
       apiExited,
@@ -139,6 +150,7 @@ export async function developProduct(root: string, webOnly: boolean, env = proce
         ? [
             desktop.exited.then((code) => {
               if (code) throw new Error(`Tauri exited (${code}).`);
+
               return stopped;
             }),
           ]
@@ -148,9 +160,11 @@ export async function developProduct(root: string, webOnly: boolean, env = proce
     if (!stop.signal.aborted) throw error;
   } finally {
     const exits = Promise.all(children.map((child) => child.exited));
+
     for (const child of [...children].reverse())
       if (child.exitCode === null) child.kill("SIGTERM");
     let timer: ReturnType<typeof setTimeout> | undefined;
+
     try {
       await Promise.race([
         exits,

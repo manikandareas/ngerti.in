@@ -10,19 +10,25 @@ const get = async (path) => {
   const r = await fetch('http://127.0.0.1:8342' + path + '?teamId=' + teamId, {
     headers: { Authorization: 'Bearer ' + token },
   })
+
   assert.equal(r.status, 200)
+
   return r.json()
 }
 const account = await get('/auth/me')
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 const detail = await get('/agent/conversations/' + f.sessionId)
+
 assert.equal(detail.workspace.path, f.path)
 assert.ok(f.path.startsWith(resolve(root, 'host-home/.ngertiin/project-worktrees') + '/'))
 const project = await get('/agent/projects/' + f.projectId)
+
 assert.equal(project.settings.cleanupDays, 2)
 const route = '/agent/conversations/' + f.sessionId + '/project-workspace/retention'
 let state
 const deadline = Date.now() + 150000
+
 do {
   state = await get(route)
   if (state.state === 'removed') break

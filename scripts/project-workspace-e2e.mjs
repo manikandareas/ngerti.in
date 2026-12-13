@@ -6,6 +6,7 @@ import { chromium } from 'playwright'
 const root = resolve(process.env.PROJECT_E2E_DIR ?? '.dev/project-workspace-e2e')
 const api = process.env.PROJECT_E2E_API ?? 'http://127.0.0.1:8342'
 const web = process.env.PROJECT_E2E_WEB ?? 'http://127.0.0.1:8341'
+
 assert.match(api, /^http:\/\/127\.0\.0\.1:\d+$/)
 assert.match(web, /^http:\/\/127\.0\.0\.1:\d+$/)
 const token = (await readFile(resolve(root, 'token'), 'utf8')).trim()
@@ -16,9 +17,11 @@ const request = async (path, method = 'GET', body) => {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
+
   return { status: response.status, data: await response.json() }
 }
 const account = await request('/auth/me')
+
 assert.equal(account.data.email ?? account.data.user?.email, 'project-e2e@example.test')
 
 const browser = await chromium.launch({
@@ -28,6 +31,7 @@ const browser = await chromium.launch({
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 const page = await context.newPage()
 const errors = []
+
 page.on('pageerror', (error) => errors.push(error.message))
 await context.addCookies([
   {
@@ -39,13 +43,17 @@ await context.addCookies([
   },
 ])
 const folder = resolve(root, 'folders', `browser-${Date.now()}`)
+
 await mkdir(folder, { recursive: true })
 const basename = folder.split('/').at(-1)
 const list = async () => {
   const response = await request('/agent/projects?teamId=' + teamId)
+
   assert.equal(response.status, 200)
+
   return response.data
 }
+
 try {
   await page.goto(web + '/teams/' + teamId + '/agent')
   await page
@@ -63,18 +71,23 @@ try {
   const created = (await list()).find(
     (p) => p.rootPath === folder || p.rootPath.endsWith('/' + basename),
   )
+
   assert.ok(created, 'UI must persist the Project to the real backend')
   const newTask = page.getByRole('button', { name: 'New task in ' + basename, exact: true })
+
   await newTask.waitFor()
   await newTask.locator('..').getByRole('button', { name: 'Project settings' }).click()
   const renamed = 'E2E renamed ' + Date.now()
+
   await page.getByLabel('Name', { exact: true }).fill(renamed)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByText(renamed, { exact: true }).first().waitFor()
   const project = (await list()).find((p) => p.id === created.id)
+
   assert.equal(project.name, renamed)
   assert.equal(project.rootPath, created.rootPath)
   const renamedTask = page.getByRole('button', { name: 'New task in ' + renamed, exact: true })
+
   await renamedTask.click()
   await page.getByText('New task in ' + renamed, { exact: true }).waitFor()
   await renamedTask.locator('..').getByRole('button', { name: 'Project settings' }).click()
@@ -83,11 +96,13 @@ try {
   assert.ok((await list()).find((p) => p.id === project.id).archivedAt)
   await page.getByRole('button', { name: 'Add project', exact: true }).first().click()
   const archivedRow = page.getByText(renamed, { exact: true }).first().locator('..')
+
   await archivedRow.getByRole('button', { name: 'Restore', exact: true }).click()
   await page.getByRole('button', { name: 'New task in ' + renamed, exact: true }).waitFor()
   assert.equal((await list()).find((p) => p.id === project.id).archivedAt, null)
   await page.keyboard.press('Escape')
   const repairedPath = resolve(root, 'folders', 'repaired-' + Date.now())
+
   await mkdir(repairedPath)
   await page
     .getByRole('button', { name: 'New task in ' + renamed, exact: true })
@@ -102,6 +117,7 @@ try {
       const response = await fetch('/_workspace/agent/projects?teamId=' + teamId, {
         headers: { 'x-ngertiin-client': 'workspace' },
       })
+
       return (
         response.ok && (await response.json()).find((p) => p.id === id)?.rootPath.endsWith(suffix)
       )
@@ -135,6 +151,7 @@ try {
   for (const mode of ['create', 'clone']) {
     const name = 'browser-' + mode + '-' + Date.now()
     const destination = resolve(root, 'folders', name)
+
     await page.getByRole('button', { name: 'Add project', exact: true }).first().click()
     await page.getByLabel('Computer', { exact: true }).selectOption('project-e2e-mac')
     await page.getByLabel('Project setup', { exact: true }).selectOption(mode)
@@ -150,6 +167,7 @@ try {
       .click()
     await page.getByRole('button', { name: 'New task in ' + name, exact: true }).waitFor()
     const created = (await list()).find((p) => p.rootPath.endsWith('/' + name))
+
     assert.equal(created.repositoryRoot, created.rootPath)
     assert.ok((await stat(resolve(destination, '.git'))).isDirectory())
     if (mode === 'clone') {
@@ -165,6 +183,7 @@ try {
   }
   // A second browser document gets the persisted Project, not a local folder cache.
   const fresh = await context.newPage()
+
   await fresh.goto(web + '/teams/' + teamId + '/agent')
   await fresh.getByText(renamed, { exact: true }).first().waitFor()
   await fresh.close()
@@ -172,10 +191,12 @@ try {
     resolve(root, 'failed-preparation-fixture.json'),
     'utf8',
   ).then(JSON.parse, () => null)
+
   if (failedFixture) {
     const failed = await request(
       '/agent/conversations/' + failedFixture.sessionId + '?teamId=' + teamId,
     )
+
     if (failed.data.workspace.state === 'failed') {
       await page.goto(web + '/teams/' + teamId + '/agent/' + failedFixture.sessionId)
       await page.getByText('Workspace preparation failed', { exact: true }).waitFor()
@@ -186,7 +207,9 @@ try {
             url + '/_workspace/agent/conversations/' + sessionId + '?teamId=' + teamId,
             { headers: { 'x-ngertiin-client': 'workspace' } },
           )
+
           if (!response.ok) return false
+
           return (await response.json()).workspace?.state === 'ready'
         },
         { url: web, teamId, sessionId: failedFixture.sessionId },
@@ -195,6 +218,7 @@ try {
       const ready = await request(
         '/agent/conversations/' + failedFixture.sessionId + '?teamId=' + teamId,
       )
+
       assert.equal(ready.data.messages.filter((message) => message.role === 'user').length, 1)
       assert.equal(
         ready.data.messages.find((message) => message.role === 'user').id,
@@ -221,14 +245,18 @@ try {
   }
   if (failedFixture?.workspaceSessionId) {
     const workspaceSessionId = failedFixture.workspaceSessionId
+
     await page.goto(web + '/teams/' + teamId + '/agent/' + workspaceSessionId)
     const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
     await toggle.waitFor()
     if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
     const workspace = page.getByRole('region', { name: 'Workspace', exact: true })
+
     await workspace.waitFor()
     await workspace.getByRole('button', { name: 'first.txt', exact: true }).click()
     const editor = page.getByLabel('Workspace file content', { exact: true })
+
     await editor.waitFor()
     assert.equal(await editor.inputValue(), 'first workspace\n')
     await editor.fill('first workspace\nbrowser workspace edit\n')
@@ -248,11 +276,13 @@ try {
     await page.keyboard.press('Escape')
     await workspace.getByRole('button', { name: 'Git', exact: true }).click()
     const fileRow = workspace.getByText('first.txt', { exact: true }).locator('..')
+
     await fileRow.getByRole('button', { name: 'Stage', exact: true }).click()
     await fileRow.getByRole('button', { name: 'Unstage', exact: true }).waitFor()
     const gitStatus = await request(
       '/agent/conversations/' + workspaceSessionId + '/project-workspace/git?teamId=' + teamId,
     )
+
     assert.equal(gitStatus.data.files.find((file) => file.path === 'first.txt').index, 'M')
     await page.screenshot({ path: resolve(root, 'project-git-ui.png') })
     await fileRow.getByRole('button', { name: 'Unstage', exact: true }).click()

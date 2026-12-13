@@ -6,20 +6,25 @@ import { resolve } from 'node:path'
 import { ObjectId } from '../apps/server/node_modules/mongodb/lib/index.js'
 
 const root = resolve('.dev/project-workspace-e2e')
+
 assert.equal(process.env.MONGODB_DB, 'ngertiin_project_e2e')
 assert.equal(process.env.MONGODB_URI, 'mongodb://127.0.0.1:32777/?directConnection=true')
 const app = JSON.parse(await readFile(resolve(root, 'live-github-app-private.json'), 'utf8'))
+
 assert.ok(app.id && app.slug && app.pem)
 process.env.GITHUB_APP_ID = String(app.id)
 process.env.GITHUB_APP_SLUG = app.slug
 process.env.GITHUB_APP_PRIVATE_KEY = app.pem
 const id = Number(process.argv[2])
+
 assert.ok(Number.isSafeInteger(id) && id > 0)
 const f = JSON.parse(await readFile(resolve(root, 'live-github-branch.json'), 'utf8'))
+
 assert.equal(f.githubRepository, 'manikandareas/ngertiin-project-e2e-20261203')
 const { getInstallation, listInstallationRepositories } =
   await import('../apps/server/src/lib/byos/github')
 const installation = await getInstallation(id)
+
 assert.equal(installation.appId, app.id)
 assert.equal(installation.repositorySelection, 'selected')
 assert.equal(installation.account.login, 'manikandareas')
@@ -42,14 +47,18 @@ const request = async (path: string, body?: unknown, method = body ? 'PATCH' : '
     signal: AbortSignal.timeout(60_000),
   })
   const value = await response.json()
+
   assert.equal(response.status, 200, `${path}: ${value.error?.code ?? response.status}`)
+
   return value
 }
 const account = await request('/auth/me'),
   user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const path = '/agent/conversations/' + f.taskId
 const task = await request(path)
+
 assert.ok(
   task.workspace.path.startsWith(
     resolve(root, 'real-codex-mac/host-home/.ngertiin/project-worktrees') + '/',
@@ -63,11 +72,13 @@ const requestedSelection = {
     deviceIds: [task.workspace.computer.deviceId],
   },
 }
+
 await connectDb()
 try {
   const team = new ObjectId(teamId)
   const collection = teamByosBindings()
   const existing = await collection.findOne({ _id: team })
+
   assert.ok(
     !existing?.githubInstallations?.some((binding) => binding.installationId !== id),
     'The fixture may not contain an unrelated installation.',
@@ -106,9 +117,11 @@ try {
         },
       },
     )
+
   try {
     await setAllowList([])
     const denied = await request(path + '/credentials', requestedSelection)
+
     assert.deepEqual(denied.options.githubInstallations, [])
     assert.deepEqual(denied.credentialAccess.githubInstallationIds, [])
   } finally {
@@ -118,8 +131,10 @@ try {
   await closeDb()
 }
 const selection = await request(path + '/credentials', requestedSelection)
+
 assert.deepEqual(selection.credentialAccess.githubInstallationIds, [String(id)])
 const pulls = await request(path + '/project-workspace/pulls')
+
 assert.deepEqual(
   pulls.installations.map((row: any) => row.id),
   [id],

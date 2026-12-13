@@ -17,12 +17,15 @@ const server = http.createServer((request, response) => {
         request.method === 'GET' &&
         upstream.statusCode === 200 &&
         Number(upstream.headers['content-length']) >= 1024 * 1024
+
       if (!slow) {
         upstream.pipe(response)
+
         return
       }
       const started = Date.now()
       let sent = 0
+
       console.log('fixture large object download started')
       response.on('close', () => {
         if (!response.writableEnded) upstream.destroy()
@@ -31,6 +34,7 @@ const server = http.createServer((request, response) => {
         for await (const chunk of upstream) {
           for (let offset = 0; offset < chunk.length; offset += 65536) {
             const part = chunk.subarray(offset, offset + 65536)
+
             sent += part.length
             await delay(Math.max(0, started + Math.ceil((sent * 1000) / (96 * 1024)) - Date.now()))
             if (response.destroyed) return
@@ -44,7 +48,9 @@ const server = http.createServer((request, response) => {
       }
     },
   )
+
   upstreamRequest.on('error', () => response.destroy())
   request.pipe(upstreamRequest)
 })
+
 server.listen(32779, '127.0.0.1', () => console.log('fixture storage proxy ready'))

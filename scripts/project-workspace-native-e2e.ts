@@ -20,6 +20,7 @@ const request = async (
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   return {
     status: r.status,
     data: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text(),
@@ -27,26 +28,31 @@ const request = async (
 }
 const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
   const r = await request(path, body, method)
+
   assert.equal(r.status, expected, `${path}: ${JSON.stringify(r.data).slice(0, 1500)}`)
+
   return r.data
 }
 const userResult = await ok('/auth/me'),
   user = userResult.user ?? userResult
+
 assert.equal(user.email, 'project-e2e@example.test')
 const runtimeId = `local_${user.id}_${deviceId}`
 const eventual = async <T>(fn: () => Promise<T>, done: (t: T) => boolean, timeout = 120000) => {
   const end = Date.now() + timeout
   let last: T
+
   do {
     last = await fn()
     if (done(last)) return last
     await Bun.sleep(500)
   } while (Date.now() < end)
-  throw Error('Fixture timed out: ' + JSON.stringify(last!).slice(0, 2000))
+  throw new Error('Fixture timed out: ' + JSON.stringify(last!).slice(0, 2000))
 }
 const control = async (cwd: string, action: string, marker?: string) => {
   assert.ok(cwd.startsWith(root + '/'))
   const file = resolve(root, 'native-fixture-control', 'command-' + randomUUID() + '.json')
+
   await writeFile(file + '.tmp', JSON.stringify({ cwd, action, marker }))
   await rename(file + '.tmp', file)
   const result = await eventual(
@@ -57,18 +63,23 @@ const control = async (cwd: string, action: string, marker?: string) => {
     (v) => Boolean(v),
     10000,
   )
+
   assert.equal(result.ok, true, result.error)
+
   return result
 }
 const route = (sid: string) => '/agent/conversations/' + sid
 const runs = (sid: string) => ok(route(sid) + '/project-workspace/runs')
 const fixturePath = resolve(root, 'native-run-ui-fixture.json')
 const mode = process.argv.at(-1)
+
 if (mode === 'start') {
   const folder = resolve(root, 'folders', 'native-run-' + randomUUID())
+
   await mkdir(folder, { recursive: true })
   const git = (...args: string[]) =>
     execFileSync('git', ['-C', folder, ...args], { encoding: 'utf8' }).trimEnd()
+
   git('init', '-q', '-b', 'main')
   git('config', 'user.name', 'Project E2E')
   git('config', 'user.email', 'project-e2e@example.test')
@@ -97,6 +108,7 @@ if (mode === 'start') {
   })
   const first = body('Native protocol fixture initial prompt')
   const result = await request('/agent/chat', first)
+
   assert.equal(result.status, 200, JSON.stringify(result.data).slice(0, 1500))
   assert.ok(
     String(result.data).includes('Fixture interactive result.'),
@@ -104,12 +116,14 @@ if (mode === 'start') {
   )
   const task = await ok(route(first.id)),
     cwd = task.workspace.path
+
   assert.ok(cwd.startsWith(resolve(root, 'native-host-home/.ngertiin/project-worktrees') + '/'))
   const interactive = await eventual(
     () => runs(first.id),
     (r) => r.some((p: any) => p.state === 'ready' && p.streamId === first.streamId),
   )
   const initial = interactive.find((p: any) => p.streamId === first.streamId)
+
   assert.equal(initial.baselineKind, 'before_prompt')
   assert.equal(initial.origin, 'interactive')
   assert.equal(
@@ -125,6 +139,7 @@ if (mode === 'start') {
     (r) => r.some((p: any) => p.origin === 'runtime' && p.state === 'awaiting_end'),
   )
   const run = observed.find((p: any) => p.origin === 'runtime' && p.state === 'awaiting_end')
+
   await control(cwd, 'edit', 'runtime observed edit')
   await control(cwd, 'finish')
   const finished = await eventual(
@@ -132,11 +147,13 @@ if (mode === 'start') {
     (r) => r.some((p: any) => p.id === run.id && p.state === 'ready'),
   )
   const runtime = finished.find((p: any) => p.id === run.id)
+
   assert.equal(runtime.baselineKind, 'observed')
   assert.equal(runtime.origin, 'runtime')
   const diff = await ok(
     route(first.id) + '/project-workspace/diff?mode=run&runId=' + run.id + '&path=runtime.txt',
   )
+
   assert.ok(diff.patch.includes('+runtime observed edit'))
   for (const stage of ['start', 'end']) {
     const refusal = await request(route(first.id) + '/project-workspace/restore-preview', {
@@ -144,10 +161,12 @@ if (mode === 'start') {
       runId: run.id,
       stage,
     })
+
     assert.equal(refusal.status, 409)
     assert.equal(refusal.data.error.code, 'project_checkpoint_review_only')
   }
   const detail = await ok(route(first.id))
+
   assert.equal(detail.messages.filter((m: any) => m.role === 'user').length, 1)
   assert.ok(
     detail.messages.some((m: any) => m.role === 'assistant' && m.turnOrigin === 'autonomous'),
@@ -164,6 +183,7 @@ if (mode === 'start') {
   const recovery = pending.find(
     (p: any) => p.origin === 'runtime' && p.id !== run.id && p.state === 'awaiting_end',
   )
+
   await control(cwd, 'edit', 'runtime recovery edit')
   const second = body('hold fixture prompt')
   // This real SSE request stays open until the fixture runtime ends the prompt.
@@ -183,6 +203,7 @@ if (mode === 'start') {
     (r) => r.some((p: any) => p.streamId === second.streamId && p.state === 'awaiting_end'),
   )
   const iRun = pendingInteractive.find((p: any) => p.streamId === second.streamId)
+
   await eventual(
     () => control(preparing.workspace.path, 'state').catch(() => null),
     (r) => r?.state?.execution?.state === 'active',
@@ -209,6 +230,7 @@ if (mode === 'start') {
   process.exit(0)
 } else if (mode === 'finish' || mode === 'finish-mutation') {
   const f = JSON.parse(await readFile(fixturePath, 'utf8'))
+
   await control(f.cwd, 'finish')
   await control(f.secondCwd, 'finish')
   if (mode === 'finish-mutation') {
@@ -220,10 +242,13 @@ if (mode === 'start') {
       expectedRevision: null,
       text: 'post recovery mutation\n',
     }
+
     await eventual(
       async () => {
         const result = await request(route(f.firstId) + '/project-workspace/file', input)
+
         assert.ok(result.status === 200 || result.status === 409, JSON.stringify(result.data))
+
         return result
       },
       (r) => r.status === 200,
@@ -237,6 +262,7 @@ if (mode === 'start') {
     150000,
   )
   const native = recovered.find((p: any) => p.id === f.recoveryId)
+
   assert.equal(native.endKind, 'recovered_observed')
   assert.equal(native.baselineKind, 'observed')
   const firstPatch = await ok(
@@ -245,6 +271,7 @@ if (mode === 'start') {
       f.recoveryId +
       '&path=runtime.txt',
   )
+
   assert.ok(firstPatch.patch.includes('+runtime recovery edit'))
   if (mode === 'finish-mutation') {
     const endFile = Bun.spawnSync([
@@ -255,6 +282,7 @@ if (mode === 'start') {
       '-e',
       native.end.commit + ':after-native.txt',
     ])
+
     assert.notEqual(endFile.exitCode, 0, 'The recovered checkpoint must precede the later mutation')
     console.log(
       'Mutation admission recovered the prior native run before allowing a new checkout write.',
@@ -266,6 +294,7 @@ if (mode === 'start') {
     150000,
   )
   const iRun = iRows.find((p: any) => p.id === f.interactiveId)
+
   assert.equal(iRun.baselineKind, 'before_prompt')
   assert.equal(iRun.endKind, 'recovered_observed')
   const iPatch = await ok(
@@ -274,12 +303,14 @@ if (mode === 'start') {
       f.interactiveId +
       '&path=interactive-recovery.txt',
   )
+
   assert.ok(iPatch.patch.includes('+fixture interactive partial'))
   const refusal = await request(route(f.secondId) + '/project-workspace/restore-preview', {
     source: 'run',
     runId: f.interactiveId,
     stage: 'end',
   })
+
   assert.equal(refusal.status, 409)
   assert.equal(refusal.data.error.code, 'project_checkpoint_review_only')
   assert.equal(
@@ -291,4 +322,4 @@ if (mode === 'start') {
   console.log(
     'Exact runtime execution identity survived lost backend observer; recovered end snapshots used original receipts after lease expiry, not a fabricated baseline.',
   )
-} else throw Error('Use start, finish or finish-mutation')
+} else throw new Error('Use start, finish or finish-mutation')

@@ -4,36 +4,20 @@ import { runtimeMatchesProjectComputer } from './projects/computer'
 import { resolveProjectComputer } from './projects/host'
 import { tool } from 'ai'
 import { z } from 'zod'
-
-import {
-  assignBotTask,
-  listBotAssignments,
-  cancelBotAssignment,
-  reportAssignment,
-} from './bot-assignments'
-import { TASK_STATUSES } from './task-reports'
-import { botAvatarSchema } from './bot-avatars'
-import { listManagedBots, ownedBot, requireChief, updateManagedBot } from './bot-management'
+import { assignBotTask, listBotAssignments, cancelBotAssignment } from './bot-assignments'
+import { listManagedBots, ownedBot, requireChief } from './bot-management'
 import { getSessionBypass } from './auto-mode/store'
-import { setAgentThreadArchived, updateThread } from './thread-bridge'
+import { setAgentThreadArchived } from './thread-bridge'
 import { currentPick } from './thread-runtime'
 import { withLabel } from './tools-skilled/labeling'
 import { createTrigger, listTriggers, updateTrigger, deleteTrigger } from './trigger-service'
 import { agentTriggers } from './trigger-db'
 import { ObjectId } from 'mongodb'
-
 import type { ThreadActor } from './thread-bridge'
 
+import { profile, changeBot } from './bot-profile-change'
+
 const botId = z.string().min(1).max(128)
-const profile = {
-  name: z.string().trim().min(1).max(120).optional(),
-  avatar: botAvatarSchema.optional(),
-  instructions: z.string().trim().max(8000).optional(),
-  runtimeId: z.string().min(1).max(320).optional(),
-  model: z.string().min(1).max(500).optional(),
-  effort: z.string().min(1).max(100).optional(),
-  fullAccess: z.literal(false).optional(),
-}
 const name = z.string().trim().min(1).max(100)
 const instruction = z.string().trim().min(1).max(8000)
 const routineId = z.string().regex(/^[a-f0-9]{24}$/)
@@ -48,43 +32,6 @@ export function createBotManagementTools(actor: ThreadActor) {
     shape: T,
     execute: (value: z.infer<z.ZodObject<T>>) => Promise<unknown>,
   ) => withLabel(tool({ description, inputSchema: z.object(shape).strict(), execute }), shape)
-
-  async function change(id: string, input: z.infer<z.ZodObject<typeof profile>>) {
-    await requireChief(actor)
-    await ownedBot(actor, id)
-    const { name, avatar, instructions, ...settings } = input
-    const patch = {
-      ...(name === undefined ? {} : { title: name }),
-      ...(avatar === undefined ? {} : { avatar }),
-      ...(instructions === undefined ? {} : { instructions }),
-    }
-
-    const hasSettings = [
-      settings.runtimeId,
-      settings.model,
-      settings.effort,
-      settings.fullAccess,
-    ].some((value) => value !== undefined)
-
-    if (!Object.keys(patch).length && !hasSettings) throw new Error('No changes provided.')
-    const changed = []
-
-    try {
-      if (Object.keys(patch).length) changed.push(await updateManagedBot(actor, id, patch))
-      if (hasSettings) changed.push(await updateThread(actor, id, settings))
-
-      return { ok: true, changes: changed }
-    } catch (error) {
-      return {
-        ok: false,
-        changes: changed,
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Change failed. Read the Bot to reconcile its settings.',
-      }
-    }
-  }
 
   async function routine(id: string) {
     await requireChief(actor)
@@ -199,7 +146,7 @@ export function createBotManagementTools(actor: ThreadActor) {
     update_bot: define(
       'Update another owned Bot’s profile or model/runtime settings for the owner’s requested work. Read it first; only the person can widen permissions.',
       { botId, ...profile },
-      ({ botId, ...input }) => change(botId, input),
+      ({ botId, ...input }) => changeBot(actor, botId, input),
     ),
     update_bots: define(
       'Apply the same requested profile or model change to selected owned Bots. Each Bot is checked independently.',
@@ -213,7 +160,7 @@ export function createBotManagementTools(actor: ThreadActor) {
 
         for (const id of new Set(botIds)) {
           try {
-            results.push({ botId: id, ...(await change(id, input)) })
+            results.push({ botId: id, ...(await changeBot(actor, id, input)) })
           } catch (error) {
             results.push({
               botId: id,
@@ -319,21 +266,4 @@ export function createBotManagementTools(actor: ThreadActor) {
   }
 }
 
-export function createAssignmentReportTool(actor: ThreadActor) {
-  const shape = {
-    assignmentId: z.string().regex(/^[a-f0-9]{64}$/),
-    reportId: z.string().min(1).max(128),
-    status: z.enum(TASK_STATUSES),
-    summary: z.string().trim().min(1).max(3000),
-  }
-
-  return withLabel(
-    tool({
-      description:
-        'Report a material result or blocker for the assignment you received. Use ready for review, done only after verification. Do not include secrets.',
-      inputSchema: z.object(shape).strict(),
-      execute: (input) => reportAssignment(actor, input),
-    }),
-    shape,
-  )
-}
+export { createAssignmentReportTool } from './tools-assignment-report'

@@ -1,9 +1,10 @@
 // Wire-level types for the OpenAB ACP client and the session-creation
 // options it forwards to the runtime's inner claude-agent-acp session.
 import { runsBehindAcpShim } from './runtime-provider'
-
 import type { PreviewAgentUpdate, PreviewTextMetadata } from './preview-agent-update'
 import type { OpenAbProvider } from './runtime-provider'
+
+import type { OpenAbPermissionHandler } from './acp-permissions'
 
 export const ACP_INITIALIZE_PARAMS = {
   protocolVersion: 1,
@@ -76,62 +77,6 @@ export type OpenAbSessionRuntime = {
   env?: Record<string, string>
   workingDirectory?: string
 }
-
-export type OpenAbPermissionOption = {
-  optionId: string
-  name: string
-  kind: string
-}
-
-export type OpenAbPermissionRequest = {
-  sessionId: string
-  toolCall: {
-    toolCallId: string
-    title: string
-    rawInput?: unknown
-  }
-  options: OpenAbPermissionOption[]
-}
-
-export type OpenAbPermissionOutcome = {
-  outcome: { outcome: 'selected'; optionId: string } | { outcome: 'cancelled' }
-}
-
-export type OpenAbPermissionHandler = (
-  request: OpenAbPermissionRequest,
-) => Promise<OpenAbPermissionOutcome>
-
-export function supportsPermissionRelay(initializeResult: unknown): boolean {
-  if (!initializeResult || typeof initializeResult !== 'object') return false
-  const capabilities = (initializeResult as Record<string, unknown>).agentCapabilities
-
-  if (!capabilities || typeof capabilities !== 'object') return false
-  const meta = (capabilities as Record<string, unknown>)._meta
-
-  return (
-    Boolean(meta) &&
-    typeof meta === 'object' &&
-    (meta as Record<string, unknown>)['dev.openab/permissionRelay'] === true
-  )
-}
-
-function runtimeCapability(initializeResult: Record<string, unknown>, name: string) {
-  return (initializeResult.agentCapabilities as { _meta?: Record<string, unknown> } | undefined)
-    ?._meta?.[name]
-}
-
-export function supportsProjectTerminals(initialized: Record<string, unknown>) {
-  return ['runtimeTerminal', 'runtimeTerminalCwd', 'runtimeTerminalSessions'].every(
-    (name) => runtimeCapability(initialized, 'dev.openab/' + name) === true,
-  )
-}
-
-export const supportsRuntimeAuthority = (initializeResult: Record<string, unknown>) =>
-  runtimeCapability(initializeResult, 'dev.openab/sessionAuthority') === 2
-
-/** The runtime accepts `_openab/session/credentials` while a turn runs. */
-export const supportsCredentialRefresh = (initializeResult: Record<string, unknown>) =>
-  runtimeCapability(initializeResult, 'dev.openab/credentialRefresh') === true
 
 // The skills credential names the turn's sender, whose personal skills the runtime
 // re-syncs before each prompt.
@@ -307,3 +252,16 @@ export type PendingCallContext = Pick<
   PendingCall,
   'sessionId' | 'onTextDelta' | 'onAgentUpdate' | 'onPermissionRequest' | 'onAccepted' | 'accepted'
 >
+
+export {
+  supportsPermissionRelay,
+  supportsProjectTerminals,
+  supportsRuntimeAuthority,
+  supportsCredentialRefresh,
+} from './acp-permissions'
+export type {
+  OpenAbPermissionOption,
+  OpenAbPermissionRequest,
+  OpenAbPermissionOutcome,
+  OpenAbPermissionHandler,
+} from './acp-permissions'

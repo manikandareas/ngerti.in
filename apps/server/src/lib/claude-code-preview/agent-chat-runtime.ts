@@ -4,10 +4,6 @@ import { sameRuntimeUrl } from '@/lib/agent/devices/local-runtime/address'
 import { RunHandoff } from '@/lib/lifecycle'
 
 import { registry } from './agent-chat-registry'
-import {
-  setClaudeCodeAutonomousPermissionHandler,
-  setClaudeCodeAutonomousUpdateHandler,
-} from './autonomous-session-observer'
 import { backgroundWorkPrompt, markBackgroundWorkLost } from './background-work'
 import { openConversationSession } from './open-conversation-session'
 import { redactedPromptUpdates } from './redacted-prompt-updates'
@@ -44,16 +40,16 @@ export {
   cancelPreviewConversationSession,
 } from './agent-chat-registry'
 
-export { openConversationSession } from './open-conversation-session'
+export { openConversationSession }
 
-export { setClaudeCodeAutonomousUpdateHandler, setClaudeCodeAutonomousPermissionHandler }
-export type {
-  ClaudeCodeAutonomousContext,
-  ClaudeCodeAutonomousPermission,
-  ClaudeCodeAutonomousUpdate,
+export {
+  setClaudeCodeAutonomousUpdateHandler,
+  setClaudeCodeAutonomousPermissionHandler,
+  type ClaudeCodeAutonomousContext,
+  type ClaudeCodeAutonomousPermission,
+  type ClaudeCodeAutonomousUpdate,
 } from './autonomous-session-observer'
-export { resolveConversationChatRuntime } from './conversation-chat-route'
-export type { ConversationChatRuntime } from './conversation-chat-route'
+export { resolveConversationChatRuntime, type ConversationChatRuntime } from './conversation-chat-route'
 
 // A handoff lets go of the stream only; the runtime keeps running the turn.
 const cancels = (signal: AbortSignal) => signal.aborted && !(signal.reason instanceof RunHandoff)

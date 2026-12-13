@@ -12,6 +12,7 @@ import {
 test('message links retain their Task, message and filename when reopened', () => {
   const href = runtimeMessageFileHref('./docs/notes%20%26%20plans.pdf', 'team', 'task-1', 'reply:1')
   const link = new URL(href, 'https://workspace.test')
+
   assert.equal(link.pathname, '/teams/team/files')
   assert.deepEqual(Object.fromEntries(link.searchParams), {
     path: '/workspace/docs/notes & plans.pdf',

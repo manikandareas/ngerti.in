@@ -11,6 +11,7 @@ export async function voiceTranscribe(
     throw buildAtlasError('The recording is too long to transcribe.', 'recording_too_large')
   }
   const form = new FormData()
+
   if (prompt) form.set('prompt', prompt)
   form.set(
     'file',

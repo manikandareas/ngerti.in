@@ -45,6 +45,7 @@ export function PlanCard({
   const progress = useMemo(() => (plan ? planToProgress(plan) : undefined), [plan])
 
   if (!plan || !payload) return <>{fallback}</>
+
   return (
     <PlanTool
       key={plan.id}

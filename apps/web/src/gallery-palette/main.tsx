@@ -14,7 +14,8 @@ import { toast } from '../components/ui/toast'
 import { CurrentUserContext } from '../hooks/useCurrentUser'
 import { ThemeContext } from '../hooks/useTheme'
 import { queryClient } from '../lib/query/client'
-import { comparisons, monochromes, ratios, snippet, type Mode } from './palettes'
+import { comparisons, monochromes, ratios, snippet  } from './palettes'
+import type {Mode} from './palettes';
 import { Workspace } from './Workspace'
 
 installFixtures()
@@ -39,10 +40,12 @@ function Gallery() {
   // Root variables also reach the app's legacy aliases, menus and dialogs rendered in portals.
   useLayoutEffect(() => {
     const html = document.documentElement
+
     html.classList.toggle('light', mode === 'light')
     if (theme === themes[mode]) return
     for (const [key, value] of Object.entries(theme))
       html.style.setProperty(cssVariable(key), cssValue(value))
+
     return () => {
       for (const key of Object.keys(theme)) html.style.removeProperty(cssVariable(key))
     }
@@ -99,6 +102,7 @@ function Gallery() {
                   value={comparisons.includes(palette) ? palette.name : ''}
                   onChange={(event) => {
                     const match = comparisons.find((entry) => entry.name === event.target.value)
+
                     if (match) setPalette(match)
                   }}
                 >
@@ -213,6 +217,7 @@ function Gallery() {
 }
 
 const root = document.getElementById('root')
+
 if (root)
   createRoot(root).render(
     <QueryClientProvider client={queryClient}>

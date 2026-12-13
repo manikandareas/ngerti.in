@@ -109,6 +109,7 @@ export function persistWorkspaceStore(
 
     if (buckets === lastBuckets) return
     const previous = lastBuckets
+
     lastBuckets = buckets
     const changed: PersistedWorkspaceBySession = {}
     const dropped = Object.keys(written).filter((key) => !(key in buckets))

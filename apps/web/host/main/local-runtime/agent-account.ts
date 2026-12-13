@@ -37,6 +37,7 @@ async function claudeAccountId(env: NodeJS.ProcessEnv): Promise<string | undefin
 async function codexAccountId(env: NodeJS.ProcessEnv): Promise<string | undefined> {
   const dir = env.CODEX_HOME ?? path.join(homeOf(env), '.codex')
   const auth = await readJson(path.join(dir, 'auth.json'))
+
   if (auth?.auth_mode === 'apikey') return undefined
   const claims = jwtClaims((auth?.tokens as { id_token?: unknown } | undefined)?.id_token)
   const openai = claims?.['https://api.openai.com/auth'] as

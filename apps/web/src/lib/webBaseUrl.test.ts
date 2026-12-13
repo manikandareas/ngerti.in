@@ -34,9 +34,11 @@ test('falls back in a non-browser environment without a bridge', async () => {
 test('uses the browser origin when the workspace client supplies a method fallback', async () => {
   const environment = globalThis as { location?: Location }
   const previous = environment.location
+
   environment.location = new URL('http://127.0.0.1:18331/teams/x') as unknown as Location
   try {
     const m = await load({ webBaseUrl: () => Promise.reject(new Error('Unimplemented')) })
+
     assert.equal(m.toAbsoluteAtlasUrl('/teams/x'), 'http://127.0.0.1:18331/teams/x')
     assert.ok(m.isAppWebUrl('/teams/x'))
   } finally {

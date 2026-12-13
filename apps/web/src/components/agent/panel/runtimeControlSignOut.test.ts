@@ -48,6 +48,7 @@ test('green: an online Box with a signed-in agent sends', () => {
 
 test('checking or losing a bound key never asks for CLI login or switches the account', () => {
   const selected = control({ online: true, signedIn: false })
+
   selected.value = { ...selected.value!, provider: 'pi', keyState: 'checking' }
   assert.equal(selectedAgentReachability(selected), null)
   assert.equal(runtimeControlSendBlock(selected), 'Checking connection…')

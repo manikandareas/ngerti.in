@@ -40,8 +40,10 @@ export function useConversationFollowEffects({
   }
 
   const previousTab = useRef(tab.id)
+
   useEffect(() => {
     const sameTab = previousTab.current === tab.id
+
     previousTab.current = tab.id
     if (sameTab && userLockedScrollRef.current) return
     shouldFollowRef.current = true
@@ -66,9 +68,12 @@ export function useConversationFollowEffects({
   // follows only a reader at the bottom. Keyed on the last message, not the count,
   // so an earlier page loading above is not new content.
   const lastMessageId = useRef(lastMsg?.id)
+
   useEffect(() => {
     const ownNew = lastMessageId.current !== lastMsg?.id && lastMsgIsOwn
+
     lastMessageId.current = lastMsg?.id
+
     return followLatestOrMarkUnseen(ownNew)
   }, [followLatestOrMarkUnseen, lastMsg?.id, lastMsgIsOwn, lastStreamToken])
 

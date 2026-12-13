@@ -98,11 +98,14 @@ export function ChatSummaryPanel({
   const unified = Boolean(sidebar && sidebarOwner)
   const active = unified && sidebar?.owner === sidebarOwner
   const callbacks = useRef({ onOpen, onClose })
+
   callbacks.current = { onOpen, onClose }
   const register = sidebar?.register
   const kind = props.groupAgents ? 'Group' : props.lead ? 'Agent' : 'Task'
+
   useLayoutEffect(() => {
     if (!active || !register || !sidebarOwner) return
+
     return register({
       owner: sidebarOwner,
       sessionId: props.sessionId,
@@ -229,6 +232,7 @@ function BotInstructionsSection({
   const [draft, setDraft] = useState<string>()
   const [saving, setSaving] = useState(false)
   const client = useQueryClient()
+
   if (!conversation?.avatar) return null
   const canEdit = conversation.isOwner === true && usesWorkspaceClient
   const text = conversation.instructions ?? ''
@@ -245,6 +249,7 @@ function BotInstructionsSection({
         { instructions: draft },
       )
       const queryKey = queryKeys.agentSessions(teamId)
+
       await client.cancelQueries({ queryKey })
       client.setQueryData<AgentConversation[]>(queryKey, (rows) =>
         rows?.map((row) =>
@@ -259,6 +264,7 @@ function BotInstructionsSection({
       setSaving(false)
     }
   }
+
   if (draft !== undefined)
     return (
       <div className="px-2">
@@ -310,6 +316,7 @@ function BotInstructionsSection({
         {text}
       </p>
     ) : null
+
   return (
     <SummarySection title={t('Bot instructions')}>
       {text ? (
@@ -552,6 +559,7 @@ function SummaryBody({
       )}
     </>
   )
+
   if (inline)
     return (
       <div
@@ -591,6 +599,7 @@ function GroupHero({ title, agents }: { title: string; agents: ChannelAgent[] })
   const online = agents.filter(
     (agent) => agent.presence && agent.presence.state !== 'offline',
   ).length
+
   return (
     <>
       <header className="flex shrink-0 flex-col items-center px-4 pt-5 pb-2 text-center">

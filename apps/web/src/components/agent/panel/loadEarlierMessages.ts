@@ -41,8 +41,10 @@ export async function runLoadEarlierMessages(ctx: LoadEarlierCtx, tabId: string)
         }
 
         const messages = [...earlier, ...t.messages]
+
         if (historyWindowTooLarge(messages))
           return { ...t, loadingEarlier: false, historyWindowFull: true }
+
         return {
           ...t,
           messages,

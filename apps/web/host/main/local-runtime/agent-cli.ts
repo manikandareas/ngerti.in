@@ -121,6 +121,7 @@ async function claudeLogin(
 ): Promise<Partial<AgentCliStatus> & { loggedIn: boolean | null }> {
   const home = homeOf(env)
   const selected = await readClaudeRuntimeLogin(home, env)
+
   if (selected) return { loggedIn: true, ...selected }
   const oauth = (await readClaudeCredential(home, env))?.claudeAiOauth as
     { accessToken?: unknown; refreshToken?: unknown; subscriptionType?: unknown } | undefined
@@ -128,6 +129,7 @@ async function claudeLogin(
     ? await readJson(path.join(env.CLAUDE_CONFIG_DIR, '.claude.json'))
     : null
   const email = (config?.oauthAccount as { emailAddress?: unknown } | undefined)?.emailAddress
+
   return {
     loggedIn: Boolean(oauth?.accessToken || oauth?.refreshToken),
     ...(typeof email === 'string' ? { account: email } : {}),
@@ -143,6 +145,7 @@ export async function readClaudeRuntimeLogin(
   const config = env.CLAUDE_CONFIG_DIR ?? path.join(home, '.claude')
   const settings = await readJson(path.join(config, 'settings.json'))
   const key = (settings?.env as { ANTHROPIC_API_KEY?: unknown } | undefined)?.ANTHROPIC_API_KEY
+
   if (typeof key === 'string' && key) return { apiKey: true }
   const record = await readJson(path.join(config, '.ngertiin-oauth-token.json'))
 

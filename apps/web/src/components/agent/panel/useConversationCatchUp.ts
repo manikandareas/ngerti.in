@@ -273,6 +273,7 @@ export function useConversationCatchUp(acc: Acc): void {
         )
       } catch (error) {
         const current = tabsRef.current.find((tab) => tab.sessionId === sessionId)
+
         if (
           !state.stopped &&
           isConversationUnavailable(error) &&

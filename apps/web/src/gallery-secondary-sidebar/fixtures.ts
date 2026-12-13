@@ -36,6 +36,7 @@ export const GROUP = 'gallery-group'
 export const TASK = 'gallery-task'
 export const BOT_TASK = 'gallery-bot-task'
 const NOW = Date.now()
+
 export const iso = (minutes = 0) => new Date(NOW - minutes * 60_000).toISOString()
 const member = { ...USER, role: 'ADMINISTRATOR', joinedAt: iso(50000) }
 const teammates = [
@@ -45,16 +46,19 @@ const teammates = [
 ].map((person) => ({ ...person, role: 'EDITOR' as const, joinedAt: iso(20000) }))
 // Who each chat is shared with, changed by the Share card.
 const accessStates = new Map<string, ConversationAccessState>()
+
 function accessOf(id: string) {
   if (!accessStates.has(id))
     accessStates.set(id, {
       participants: [{ ...USER, isOwner: true, role: 'owner' }],
       generalAccess: 'none',
     })
+
   return accessStates.get(id)!
 }
 function setAccess(id: string, change: Partial<ConversationAccessState>) {
   accessStates.set(id, { ...accessOf(id), ...change })
+
   return accessOf(id)
 }
 const credentialOptions = {
@@ -127,6 +131,7 @@ const second = {
   avatarBackground: 'sky',
   agentRuntime: 'claude-code',
 } satisfies AgentConversation
+
 export const AGENTS: ChannelAgent[] = [bot, second].map((row) => ({
   sessionId: row.sessionId,
   title: row.title,
@@ -544,6 +549,7 @@ const goals = new Map<
     coordinatorId?: string
   }[]
 >()
+
 function routines(id: string) {
   if (!triggers.has(id))
     triggers.set(id, [
@@ -578,6 +584,7 @@ function routines(id: string) {
         ...(id === GROUP ? { groupRoutineExecutor: 'auto' } : {}),
       },
     ])
+
   return triggers.get(id)!
 }
 function sessionGoals(id: string) {
@@ -605,6 +612,7 @@ function sessionGoals(id: string) {
         revision: 2,
       },
     ])
+
   return goals.get(id)!
 }
 let bypass = false
@@ -620,6 +628,7 @@ const RUNTIME_FILES: Record<string, string> = {
   'tokens.json': '{\n  "radius": 12,\n  "space": [4, 8, 12, 16]\n}\n',
   'Header.tsx': 'export function Header() {\n  return <header>Release 4.2</header>\n}\n',
 }
+
 /** A sample workspace file by name, as the runtime reads it: base64 data. */
 function runtimeFile(path: string) {
   const name = path.split('/').at(-1) ?? ''
@@ -629,14 +638,17 @@ function runtimeFile(path: string) {
 }
 const fallbacks: Record<string, string | null> = {}
 const terminalListeners = new Set<(event: { id: string; type: 'data'; data: string }) => void>()
+
 export function installFixtures() {
   const originalFetch = window.fetch.bind(window)
+
   // ProjectTerminalDialog talks directly to this object rather than window.api.
   Object.assign(workspaceRuntimeStreams, {
     onLocalTerminalEvent: (
       listener: (event: { id: string; type: 'data'; data: string }) => void,
     ) => {
       terminalListeners.add(listener)
+
       return () => terminalListeners.delete(listener)
     },
     localTerminalStart: async (id: string) => {
@@ -651,6 +663,7 @@ export function installFixtures() {
           ),
         100,
       )
+
       return { id, shell: 'Gallery' }
     },
     localTerminalInput: async (id: string, data: string) => {
@@ -686,6 +699,7 @@ export function installFixtures() {
       groupAgents = AGENTS.filter(
         (agent) => agent.sessionId === agentId || groupAgents.includes(agent),
       )
+
       return { agents: groupAgents }
     },
     agentRemoveChannelAgent: async (_id, _team, agentId) => {
@@ -720,16 +734,19 @@ export function installFixtures() {
       conversations = conversations.map((r) =>
         r.sessionId === sessionId ? { ...r, credentialAccess } : r,
       )
+
       return { credentialAccess, options: credentialOptions }
     },
     agentGetAutoModeBypass: async () => ({ bypass }),
     agentSetAutoModeBypass: async (_id, value) => {
       bypass = value
+
       return { bypass }
     },
     agentMarkConversationRead: ok,
     agentRenameConversation: async (id, title) => {
       conversations = conversations.map((r) => (r.sessionId === id ? { ...r, title } : r))
+
       return detail(id)
     },
     agentSetConversationAvatar: async (id, avatar, _team, background) => {
@@ -738,24 +755,29 @@ export function installFixtures() {
           ? { ...r, avatar, avatarBackground: background ?? r.avatarBackground }
           : r,
       )
+
       return { avatar }
     },
     agentSetChiefOfStaff: async (id) => {
       conversations = conversations.map((r) => ({ ...r, isChiefOfStaff: r.sessionId === id }))
+
       return ok()
     },
     agentSetConversationArchived: async (id, archived) => {
       conversations = conversations.map((r) =>
         r.sessionId === id ? { ...r, archivedAt: archived ? iso() : undefined } : r,
       )
+
       return { ok: true, archived, sessionIds: [id] }
     },
     agentListTriggers: async (_team, id) => routines(id),
     agentUpdateTrigger: async (id, patch) => {
       for (const rows of triggers.values()) {
         const row = rows.find((r) => r.id === id)
+
         if (row) return Object.assign(row, patch)
       }
+
       return unsupported(id)
     },
     agentGetSessionConfig: async () => ({ status: 'ready', options: [] }),
@@ -767,6 +789,7 @@ export function installFixtures() {
           ? { ...r, inputRequests: r.inputRequests?.filter((q) => q.id !== requestId) }
           : r,
       )
+
       return ok()
     },
     agentSnoozeDecision: async (id, requestId, _team, until) => {
@@ -780,6 +803,7 @@ export function installFixtures() {
             }
           : r,
       )
+
       return ok()
     },
     agentAnswerDecision: async (id, requestId) => {
@@ -788,10 +812,12 @@ export function installFixtures() {
           ? { ...r, inputRequests: r.inputRequests?.filter((q) => q.id !== requestId) }
           : r,
       )
+
       return ok()
     },
     agentPostChannelMessage: async (_channel, _team, text, id) => {
       posts.push(message(id, 'user', text))
+
       return ok()
     },
     agentGetConversationMessages: async () => ({ messages: [], hasMore: false, nextCursor: null }),
@@ -818,10 +844,12 @@ export function installFixtures() {
     fileTransferDownloadOne: async ({ fileName }) => {
       const url = URL.createObjectURL(new Blob(['Gallery sample output'], { type: 'text/plain' }))
       const a = document.createElement('a')
+
       a.href = url
       a.download = fileName
       a.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
+
       return { saved: true }
     },
     atlasListTeamMembers: async () => [member, ...teammates],
@@ -874,10 +902,12 @@ export function installFixtures() {
         runtimes.find((r) => r.id === id)!,
         patch,
       )
+
       return ok()
     },
     atlasPutRuntimeFallback: async (_team, id, fallback) => {
       fallbacks[id] = fallback
+
       return { fallbacks }
     },
     atlasRequestRuntimeUpdate: async () => ({ version: '0.131.0' }),
@@ -960,15 +990,18 @@ export function installFixtures() {
     }),
     teamSkillsDeleteObject: async (_team, key) => {
       files = files.filter((f) => f.key !== key)
+
       return ok()
     },
     teamSkillsDeleteSkill: async (_team, name) => {
       skills = skills.filter((s) => s.name !== name)
       files = files.filter((f) => !f.key.startsWith(`skills/${name}/`))
+
       return ok()
     },
     teamSkillsPutObject: async (_team, key) => {
       files.push({ key, size: 1024, etag: 'demo-upload', lastModified: iso() })
+
       return ok()
     },
     agentListMemories: async (_cursor, _limit, _team, scope, state) => ({
@@ -1003,12 +1036,14 @@ export function installFixtures() {
       memories = memories.map((m) =>
         m.id === id ? { ...m, disabledAt: iso(), disabledBy: USER.id, disabledReason: reason } : m,
       )
+
       return ok()
     },
     agentRestoreMemory: async (id) => {
       memories = memories.map((m) =>
         m.id === id ? { ...m, disabledAt: undefined, disabledReason: undefined } : m,
       )
+
       return ok()
     },
     agentListJournalConversations: async () => ({
@@ -1082,11 +1117,13 @@ export function installFixtures() {
     onAppShortcut: () => () => {},
   }
   const original = window.api
+
   window.api = new Proxy(original, {
     get(target, key, receiver) {
       if (typeof key !== 'string') return Reflect.get(target, key, receiver)
       if (Object.hasOwn(methods, key)) return methods[key]
       if (key.startsWith('on')) return () => () => {}
+
       // Keep all unknown actions local (including native operations).
       return (..._args: unknown[]) => unsupported(key)
     },
@@ -1094,27 +1131,31 @@ export function installFixtures() {
   window.fetch = async (input, init) => {
     const raw = typeof input === 'string' || input instanceof URL ? String(input) : input.url
     const url = new URL(raw, location.href)
+
     if (url.origin === location.origin && !url.pathname.startsWith('/_workspace'))
       return originalFetch(input, init)
     const path = url.pathname.replace(/^\/_workspace/, '')
     const method = init?.method ?? 'GET'
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {}
     const json = (data: unknown) => Response.json(data)
-    const goal = path.match(
-      /^\/agent\/conversations\/([^/]+)\/goals(?:\/([^/]+))?(?:\/coordinator)?$/,
-    )
+    const goal = /^\/agent\/conversations\/([^/]+)\/goals(?:\/([^/]+))?(?:\/coordinator)?$/.exec(path)
+
     if (goal) {
       const list = sessionGoals(goal[1]!)
+
       if (goal[2] && method === 'PATCH') {
         const row = list.find((g) => g.id === goal[2])
+
         if (row)
           Object.assign(row, {
             ...body,
             ...(body.coordinator_id ? { coordinatorId: body.coordinator_id } : {}),
             revision: row.revision + 1,
           })
+
         return json(row ?? {})
       }
+
       return json({ goals: list, canManage: true })
     }
     if (path === '/agent/triggers' && method === 'POST') {
@@ -1128,7 +1169,9 @@ export function installFixtures() {
         updatedAt: iso(),
         nextRunAt: iso(-10),
       }
+
       routines(body.targetSessionId).push(row)
+
       return json(row)
     }
     if (path.endsWith('/test-fire')) return json({ ok: true })
@@ -1157,13 +1200,16 @@ export function installFixtures() {
       })
     if (path.includes('/project-workspace/')) {
       const endpoint = path.split('/project-workspace/')[1]
+
       if (endpoint === 'fork') {
         const sessionId = body.forkSessionId
+
         conversations.push({
           ...base(sessionId, 'Fork of release review'),
           workspace,
           parentSessionId: TASK,
         })
+
         return json({ sessionId, workspace, context: 'portable' })
       }
       if (endpoint === 'repositories')
@@ -1197,8 +1243,10 @@ export function installFixtures() {
       if (endpoint === 'file') {
         if (method === 'POST') {
           savedFiles.set(body.path, body.text)
+
           return json({ revision: 'demo-2', size: body.text.length })
         }
+
         return json({
           size: 218,
           revision: 'demo-1',
@@ -1284,6 +1332,7 @@ export function installFixtures() {
         })
       if (endpoint?.includes('actions')) return json([])
     }
+
     return Response.json(
       { error: { code: 'gallery_only', message: 'This action is not connected in the gallery.' } },
       { status: 404 },

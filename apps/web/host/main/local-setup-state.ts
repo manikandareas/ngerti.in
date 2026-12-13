@@ -143,6 +143,7 @@ export function updateTeam(key: string, change: (team: TeamState) => void) {
 /** Personal stores are per member, so a different sign-in on this computer starts fresh. */
 export async function stateKey(teamId: string): Promise<string> {
   const userId = await localSetupHost().userId()
+
   if (!userId) throw new Error('Sign in before syncing local setup')
 
   return `${userId}:${teamId}`

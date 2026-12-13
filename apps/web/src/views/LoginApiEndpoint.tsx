@@ -36,12 +36,14 @@ export function LoginApiEndpoint({ inputClassName, onChange, onNeedsServer }: Pr
 
   useEffect(() => {
     const controller = new AbortController()
+
     if (desktop?.workspaceServer) {
       void desktop
         .workspaceServer('read')
         .then(async (response) => {
           if (!response.ok) return
           const { origin } = (await response.json()) as { origin: string }
+
           if (controller.signal.aborted) return
           setCurrent(origin)
           setEditing(!origin)
@@ -53,6 +55,7 @@ export function LoginApiEndpoint({ inputClassName, onChange, onNeedsServer }: Pr
         if (!controller.signal.aborted) { setCurrent(origin); setEditing(!origin); onNeedsServer(!origin) }
       })
     }
+
     return () => controller.abort()
   }, [desktop, onNeedsServer])
 
@@ -74,21 +77,27 @@ export function LoginApiEndpoint({ inputClassName, onChange, onNeedsServer }: Pr
     }
     setSaving(true)
     let restarting = false
+
     try {
       if (desktop?.workspaceServer) {
         const response = await desktop.workspaceServer('save', normalized)
+
         if (!response.ok) throw await workspaceError(response)
         const { changed } = (await response.json()) as { changed: boolean }
+
         if (changed) {
           const restart = await desktop.workspaceServer('restart').catch(() => null)
+
           if (restart && !restart.ok) throw await workspaceError(restart)
           if (!restart) throw new Error(t('Server saved. Reopen Ngertiin to connect.'))
           restarting = true
+
           return
         }
         setCurrent(normalized)
       } else {
         const next = await api.appSetApiEndpoint(normalized)
+
         setAvatarApiOrigin(next)
         setCurrent(next)
       }

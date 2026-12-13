@@ -75,6 +75,7 @@ const desktop = isDesktop
       controlToken?: string
     } | null)
   : null
+
 if (
   isDesktop &&
   (!desktop ||
@@ -88,6 +89,7 @@ const bridgeMode =
 const bridgeLocalFiles =
   desktop?.bridgeLocalFiles === true || process.env.NGERTIIN_BRIDGE_LOCAL_FILES === '1'
 let activeCuaLeases = 0
+
 function notifyDesktopCuaLease(active: boolean, info?: { session?: string; title?: string }): void {
   if (!desktop?.controlUrl || !desktop.controlToken) return
   void fetch(desktop.controlUrl, {
@@ -111,6 +113,7 @@ function handleCuaLeaseChange(active: boolean, info?: { session: string; title?:
 const connectCua =
   process.platform === 'darwin' ? createCuaStreamFactory(handleCuaLeaseChange) : undefined
 let desktopClosed: () => void = () => process.exit(1)
+
 if (desktop)
   setInterval(() => {
     if (process.ppid !== desktop.parentPid) desktopClosed()
@@ -183,6 +186,7 @@ const deviceCredential = await deviceCredentialFor({
   expectedUserId: desktop?.userId,
   headers: { [CLIENT_VERSION_HEADER]: CLIENT_VERSION_VALUE },
 })
+
 if (desktop && !deviceCredential) {
   console.error('The local runtime needs a device credential.')
   process.exit(1)
@@ -233,6 +237,7 @@ if (bridgeMode) {
     tunnel?.stop()
     process.exit(0)
   }
+
   if (desktop) {
     if (process.ppid !== desktop.parentPid) process.exit(1)
     desktopClosed = () => {

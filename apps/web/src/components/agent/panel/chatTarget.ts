@@ -78,8 +78,10 @@ export function locateChatTarget(
 
   if (!element) {
     const id = target.toolCallId ?? target.messageId
+
     if (id && attempt < 8 && revealVirtualRow(root, id))
       requestAnimationFrame(() => locateChatTarget(root, target, attempt + 1))
+
     return false
   }
   const toggle = element

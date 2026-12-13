@@ -14,8 +14,10 @@ test('Slack and Discord inventory and mapping requests preserve the upstream con
   const member = { ...user, ngertiinUserId: 'member' }
   const connection = { configured: true, installation: null, channels: [], linkedDiscordUserId: null }
   const calls: [string, unknown][] = []
+
   globalThis.fetch = (async (url, init) => {
     const key = `${init?.method} ${url}`
+
     calls.push([key, typeof init?.body === 'string' ? JSON.parse(init.body) : undefined])
     if (init?.method === 'DELETE') return new Response(null, { status: 204 })
     if (url === discord) return Response.json(connection)
@@ -23,6 +25,7 @@ test('Slack and Discord inventory and mapping requests preserve the upstream con
       return Response.json(init?.method === 'PUT' ? { mapping: channel } : { mappings: [channel] })
     if (String(url).startsWith('/_workspace/slack/user-mappings'))
       return Response.json(init?.method === 'PUT' || String(url).includes('/me?') ? { mapping: member } : { mappings: [member] })
+
     return Response.json({ fixture: true })
   }) as typeof fetch
   try {
@@ -67,6 +70,7 @@ test('messaging connectors finish an authorized desktop flow and report a declin
   const locationDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'location')
   const origin = 'http://127.0.0.1:9000'
   const state = 'b'.repeat(48)
+
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { ngertiinDesktop: {} } })
   Object.defineProperty(globalThis, 'location', {
     configurable: true, value: { origin, hostname: '127.0.0.1' },
@@ -74,22 +78,27 @@ test('messaging connectors finish an authorized desktop flow and report a declin
   const calls: string[] = []
   let provider = ''
   let declined = false
+
   globalThis.fetch = (async (url, init) => {
     const path = String(url)
     const method = init?.method
+
     calls.push(`${method} ${path}`)
     if (path.endsWith('/start-oauth') || path.endsWith('/start-link')) {
       provider = path.startsWith(slack) ? 'slack' : 'discord'
       assert.deepEqual(JSON.parse(String(init?.body)), { workspaceReturn: { kind: 'desktop', origin } })
+
       return Response.json({ authorizeUrl: 'https://example.test/authorize', state })
     }
     if (path === '/_desktop/personal-credential/authorize') {
       assert.deepEqual(JSON.parse(String(init?.body)), { provider, state, authorizeUrl: 'https://example.test/authorize' })
+
       return Response.json({ provider, state, code: 'fixture' })
     }
     if (method === 'DELETE') return new Response(null, { status: 204 })
     assert.equal(path, `/_workspace/teams/${team}/connector-oauth/${state}/complete`)
     assert.deepEqual(JSON.parse(String(init?.body)), { code: 'fixture' })
+
     return Response.json(declined ? { error: 'installation_changed' } : { team_id: team, binding_id: 'fixture' })
   }) as typeof fetch
   try {

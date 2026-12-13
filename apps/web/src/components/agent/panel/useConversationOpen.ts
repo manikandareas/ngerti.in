@@ -210,6 +210,7 @@ export function useConversationOpen(acc: Acc) {
             selection: { mode: 'same' },
             ...(edit ? { beforeMessageId: edit.messageId } : {}),
           })
+
           announceTimelineChange(sourceSessionId)
           if (openGenerationRef.current === generation) {
             if (edit)
@@ -220,6 +221,7 @@ export function useConversationOpen(acc: Acc) {
               }
             await openConversation(result.sessionId)
           }
+
           return
         }
         const transcript = finalizeIncompleteTools(

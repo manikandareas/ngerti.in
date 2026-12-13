@@ -30,6 +30,7 @@ export const workspaceKnowledge = {
     request(skillPath(teamId, 'history', scope, { name })),
   teamSkillsPutObject: (teamId, key, file, scope) => {
     const form = new FormData()
+
     form.set('key', key)
     form.set(
       'file',
@@ -38,6 +39,7 @@ export const workspaceKnowledge = {
       }),
       file.filename,
     )
+
     return request(skillPath(teamId, 'object', scope), 'POST', form, 120_000)
   },
   teamSkillsDeleteObject: (teamId, key, scope) =>

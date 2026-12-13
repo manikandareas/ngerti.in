@@ -15,6 +15,7 @@ test('Files scopes runtime requests and uses bounded same-origin media reads', a
   const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (resource, init) => {
     if (resource === bytes) {
       expect(init?.credentials).toBe('same-origin')
+
       return new Response(
         new ReadableStream({
           cancel: () => {
@@ -33,6 +34,7 @@ test('Files scopes runtime requests and uses bounded same-origin media reads', a
     expect(resource).toBe(`${runtime}/transfer`)
     expect(init?.method).toBe('POST')
     expect(JSON.parse(String(init?.body))).toEqual({ sessionId: 'task', path })
+
     return Response.json({
       groupId,
       fileId,
@@ -41,8 +43,10 @@ test('Files scopes runtime requests and uses bounded same-origin media reads', a
       url: 'https://signed.example',
     })
   })
+
   try {
     const args = [teamId, 'runtime', 'task', path] as const
+
     expect(await workspaceRuntimeFiles.atlasListRuntimeFiles(...args)).toEqual({
       entries: [],
       truncated: false,
@@ -72,6 +76,7 @@ test('Open in browser uses an isolated tab on Web and a scoped file selection on
   const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (path, init) => {
     expect(path).toBe(`/_workspace/teams/${teamId}/agent-runtimes/runtime/files/transfer`)
     expect(init?.method).toBe('POST')
+
     return Response.json({ groupId, fileId, fileName: 'result.html', size: 66 })
   })
   const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
@@ -85,6 +90,7 @@ test('Open in browser uses an isolated tab on Web and a scoped file selection on
     },
     location: { replace: (url: string) => opened.push(url) },
   }
+
   try {
     Object.defineProperty(globalThis, 'window', { configurable: true, value: { open: () => tab } })
     await workspaceRuntimeFiles.atlasOpenHtmlFile(...args)
@@ -126,8 +132,10 @@ test('Tauri linked files stay on the desktop and only a missing file falls back 
   const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (path) => {
     requests.push(String(path))
     if (path === url) return new Response(Uint8Array.of(37, 80, 68, 70))
+
     return Response.json({ name: 'missing locally.txt', size: 2, data: 'aGk=' })
   })
+
   try {
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
@@ -140,6 +148,7 @@ test('Tauri linked files stay on the desktop and only a missing file falls back 
             if (action === 'read')
               return Response.json({ name: 'draft.txt', data: 'ZmlsZQ==', size: 4 })
             if (action === 'openHtml') return Response.json({ opened: true })
+
             return Response.json({ fileId, fileName: 'slides.pdf', size: 4 })
           },
         },
@@ -150,6 +159,7 @@ test('Tauri linked files stay on the desktop and only a missing file falls back 
       value: { createElement: () => link },
     })
     const scope = ['team', 'runtime', 'task'] as const
+
     expect(
       await workspaceRuntimeFiles.atlasReadLinkedFile(...scope, '/workspace/draft.txt'),
     ).toEqual({ name: 'draft.txt', data: 'ZmlsZQ==', size: 4, origin: 'this-computer' })
@@ -157,8 +167,10 @@ test('Tauri linked files stay on the desktop and only a missing file falls back 
       ...scope,
       '/workspace/slides.pdf',
     )
+
     expect(transfer).toMatchObject({ url, origin: 'this-computer' })
     const file = { teamId: 'team', groupId: transfer.groupId, fileId }
+
     expect(await workspaceAttachments.fileTransferReadOne({ ...file, maxBytes: 4 })).toEqual(
       Uint8Array.of(37, 80, 68, 70),
     )

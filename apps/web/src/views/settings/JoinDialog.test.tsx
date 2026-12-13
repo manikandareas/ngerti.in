@@ -13,6 +13,7 @@ const browser: Record<string, unknown> = {
   navigator: dom.navigator,
   IS_REACT_ACT_ENVIRONMENT: true,
 }
+
 for (const key of Object.getOwnPropertyNames(dom))
   if (!(key in globalThis)) browser[key] = Reflect.get(dom, key)
 for (const [key, value] of Object.entries(browser))
@@ -40,6 +41,7 @@ test('Web shows the manual join, while Tauri can start and close an SSH join', a
   const cancelled: string[] = []
   let finishJoin: ((result: SshJoinResult) => void) | undefined
   const container = dom.document.createElement('div')
+
   dom.document.body.append(container)
   const root = createRoot(container as unknown as HTMLElement)
   const view = () => <JoinDialog join={token} onClose={() => {}} />
@@ -47,6 +49,7 @@ test('Web shows the manual join, while Tauri can start and close an SSH join', a
     const button = [...container.querySelectorAll('button')].find(
       (element) => element.textContent === label,
     )
+
     assert.ok(button, label)
     await act(() => button.click())
   }
@@ -60,6 +63,7 @@ test('Web shows the manual join, while Tauri can start and close an SSH join', a
       ngertiinDesktop: {
         sshJoin(id: string, host: string) {
           requests.push([id, host])
+
           return new Promise<SshJoinResult>((resolve) => {
             finishJoin = resolve
           })

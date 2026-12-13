@@ -61,7 +61,9 @@ export function WorkspaceSplits({
       setNarrowWeb(query.matches)
       setDrawerOpen(false)
     }
+
     query.addEventListener('change', change)
+
     return () => query.removeEventListener('change', change)
   }, [])
 

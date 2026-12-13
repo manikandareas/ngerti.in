@@ -9,9 +9,11 @@ test('profile and signed-in devices use the upstream workspace contracts', async
   const input = { name: 'Updated', username: 'owner', avatarURL: '' }
   const session = { id: '0123456789abcdef01234567', current: false }
   const calls: unknown[][] = []
+
   globalThis.fetch = (async (path, init) => {
     assert.equal(new Headers(init?.headers).get('x-ngertiin-client'), 'workspace')
     const body = init?.body
+
     calls.push([
       path,
       init?.method,

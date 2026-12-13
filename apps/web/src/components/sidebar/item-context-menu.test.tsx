@@ -10,11 +10,14 @@ import { queryKeys } from '../../lib/query/keys'
 import type { AgentConversation } from '../../api'
 
 const calls: string[] = []
+
 type MenuItem = { key: string; label: string; onSelect: () => void }
 let renderedItems: MenuItem[] = []
+
 mock.module('../ContextMenu', () => ({
   ContextMenu: ({ items }: { items: MenuItem[] }) => {
     renderedItems = items
+
     return null
   },
 }))
@@ -78,9 +81,11 @@ function menuFor(row: Partial<AgentConversation>, chief?: string): MenuItem[] {
     },
     unlinkChat: () => Promise.resolve(),
   })
+
   renderedItems = []
   renderToStaticMarkup(createElement(QueryClientProvider, { client }, element))
   client.clear()
+
   return renderedItems
 }
 const labels = (row: Partial<AgentConversation>) => menuFor(row).map((item) => item.label)

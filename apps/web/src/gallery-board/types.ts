@@ -5,7 +5,7 @@ export type ExecutionState = 'idle' | 'waiting_deps' | 'queued' | 'running' | 'b
 export type CardStage = 'work' | 'review'
 export type AvatarTone = 'sand' | 'peach' | 'rose' | 'lilac' | 'sky' | 'mint' | 'sage' | 'slate'
 
-export interface BotActor {
+export type BotActor = {
   id: string
   name: string
   role: 'chief' | 'worker' | 'reviewer'
@@ -14,26 +14,26 @@ export interface BotActor {
   runtimeLabel: string
 }
 
-export interface TeamMember {
+export type TeamMember = {
   id: string
   name: string
   initials: string
   avatarTone: AvatarTone
 }
 
-export interface ProjectRef {
+export type ProjectRef = {
   id: string
   name: string
   repo: string
 }
 
-export interface ArtifactFile {
+export type ArtifactFile = {
   id: string
   name: string
   size: string
 }
 
-export interface Board {
+export type Board = {
   id: string
   name: string
   keyPrefix: string
@@ -43,7 +43,7 @@ export interface Board {
   nextNumber: number
 }
 
-export interface BoardColumn {
+export type BoardColumn = {
   id: string
   boardId: string
   name: string
@@ -52,7 +52,7 @@ export interface BoardColumn {
   autoStart: boolean
 }
 
-export interface TicketComment {
+export type TicketComment = {
   id: string
   kind: 'comment' | 'activity'
   authorType: 'user' | 'bot' | 'system'
@@ -64,7 +64,7 @@ export interface TicketComment {
   createdAt: string
 }
 
-export interface BoardCard {
+export type BoardCard = {
   id: string
   boardId: string
   columnId: string

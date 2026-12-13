@@ -24,9 +24,11 @@ export async function* workspaceEvents(body: ReadableStream<Uint8Array>, onChunk
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+
   try {
     for (;;) {
       const { done, value } = await reader.read()
+
       if (done) break
       onChunk?.()
       buffer += decoder.decode(value, { stream: true })
@@ -34,6 +36,7 @@ export async function* workspaceEvents(body: ReadableStream<Uint8Array>, onChunk
         if (end.index > maxFrameChars)
           throw new RangeError('Workspace event exceeds the size limit')
         const event = parseSseEvent(buffer.slice(0, end.index))
+
         buffer = buffer.slice(end.index + end[0].length)
         if (event && typeof event === 'object') yield event as Record<string, unknown>
       }
@@ -52,6 +55,7 @@ export function isWorkspaceAgentChangesConnected(teamId: string): boolean {
 
 export function onWorkspaceAgentChanges(listener: (change: AgentChange) => void) {
   changes.add(listener)
+
   return () => {
     changes.delete(listener)
   }
@@ -60,14 +64,17 @@ export function onWorkspaceAgentChanges(listener: (change: AgentChange) => void)
 export function followWorkspaceAgentChanges(teamId: string): () => void {
   if (!teamId) return () => {}
   let entry = followed.get(teamId)
+
   if (!entry) {
     entry = { controller: new AbortController(), readers: 0 }
     followed.set(teamId, entry)
     void follow(teamId, entry.controller.signal)
   }
   const subscription = entry
+
   subscription.readers++
   let released = false
+
   return () => {
     if (released) return
     released = true
@@ -94,11 +101,13 @@ function emit(change: AgentChange) {
 
 async function follow(teamId: string, signal: AbortSignal) {
   let retryMs = 500
+
   while (!signal.aborted) {
     const silent = new AbortController()
     let timer = setTimeout(() => silent.abort(), silenceMs)
     let connected = false
     let openedAt = 0
+
     try {
       const response = await workspaceFetch(
         `/teams/${encodeURIComponent(teamId)}/agent-changes`,
@@ -107,6 +116,7 @@ async function follow(teamId: string, signal: AbortSignal) {
         AbortSignal.any([signal, silent.signal]),
         { accept: 'text/event-stream' },
       )
+
       if (signal.aborted || !response.ok || !response.body) {
         await response.body?.cancel()
         if (signal.aborted || [401, 403, 404].includes(response.status)) return

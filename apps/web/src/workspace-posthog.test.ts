@@ -8,6 +8,7 @@ test('PostHog connects and selects projects using the upstream workspace API', a
   const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
   const locationDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'location')
   const origin = 'http://127.0.0.1:9000'
+
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { ngertiinDesktop: {} } })
   Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin, hostname: '127.0.0.1' } })
   const team = '0123456789abcdef01234567'
@@ -17,16 +18,20 @@ test('PostHog connects and selects projects using the upstream workspace API', a
   const project = { id: 42, name: 'Fixture' }
   const integration = { id: binding, label: 'Analytics', projects: [project] }
   const calls: string[] = []
+
   globalThis.fetch = (async (url, init) => {
     const path = String(url)
     const method = init?.method
+
     calls.push(`${method} ${path}`)
     if (path === `${base}/start-oauth`) {
       assert.deepEqual(JSON.parse(String(init?.body)), { label: 'Analytics', region: 'us', workspaceReturn: { kind: 'desktop', origin } })
+
       return Response.json({ authorizeUrl: 'https://example.test/posthog', state })
     }
     if (path === '/_desktop/personal-credential/authorize') {
       assert.deepEqual(JSON.parse(String(init?.body)), { provider: 'posthog', state, authorizeUrl: 'https://example.test/posthog' })
+
       return Response.json({ provider: 'posthog', state, code: 'fixture-completion' })
     }
     if (path.endsWith('/complete')) return Response.json({ binding_id: binding, team_id: team, account_name: 'Fixture' })
@@ -35,10 +40,12 @@ test('PostHog connects and selects projects using the upstream workspace API', a
     if (path.endsWith('/available-projects')) return Response.json({ projects: [project] })
     if (path.endsWith('/projects')) {
       assert.deepEqual(JSON.parse(String(init?.body)), { projectIds: [42] })
+
       return Response.json(integration)
     }
     if (path.endsWith('/access')) return Response.json({ memberAllowList: ['fixture'] })
     assert.equal(method, 'DELETE')
+
     return new Response(null, { status: 204 })
   }) as typeof fetch
 

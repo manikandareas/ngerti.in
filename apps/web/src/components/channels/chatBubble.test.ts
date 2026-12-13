@@ -47,6 +47,7 @@ test('user and assistant bubbles are distinct and keep their text and links read
 
       for (const token of [text, 'text.link']) {
         const ratio = contrast(hex(theme[token]), fill)
+
         assert.ok(ratio >= 4.5, `${mode} ${role} ${token}: ${ratio.toFixed(2)}:1`)
       }
     }

@@ -78,8 +78,10 @@ test('project and task metadata hints invalidate only the appropriate scoped vie
   const otherTask = ['project-workspace', 'project-team', 'other', 'files']
   const attachment = ['project-workspace', 'project-team', 'task', 'attachment-import', 'op']
   const keys = [registry, other, sidebar, action, workspace, otherTask, attachment]
+
   for (const key of keys) client.setQueryData(key, {})
   const stale = () => keys.map((key) => client.getQueryState(key)?.isInvalidated === true)
+
   applyChange(client, { teamId: 'project-team', sessionId: 'task', listingChanged: true })
   assert.deepEqual(stale(), [false, false, true, false, false, false, false])
   client.setQueryData(sidebar, {})

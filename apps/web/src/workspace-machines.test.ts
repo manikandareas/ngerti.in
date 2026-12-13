@@ -7,8 +7,10 @@ test('device lists and Box agent changes use the workspace transport', async () 
   const teamId = 'team-1'
   const devices = { devices: [{ deviceId: 'box/1', platform: 'linux' }], boxAvailable: true }
   const calls: unknown[] = []
+
   globalThis.fetch = (async (path, init) => {
     calls.push([init?.method, path, init?.body ? JSON.parse(String(init.body)) : undefined])
+
     return Response.json(String(path).startsWith('/_workspace/agent/devices?') ||
       path === '/_workspace/agent/devices' ? devices : {})
   }) as typeof fetch
@@ -50,9 +52,11 @@ test('device lists and Box agent changes use the workspace transport', async () 
 test('refreshing available models uses the selected runtime', async () => {
   const previous = globalThis.fetch
   const teamId = '0123456789abcdef01234567'
+
   globalThis.fetch = (async (url, init) => {
     expect(url).toBe(`/_workspace/teams/${teamId}/agent-runtimes/local-owner/models/refresh`)
     expect(init?.method).toBe('POST')
+
     return Response.json({ changed: true })
   }) as typeof fetch
   try {
@@ -90,6 +94,7 @@ test('Box actions and account reads use their scoped workspace endpoints', async
     if (path === `${team}/agent-runtimes/quota`) return Response.json({ quotas })
     if (path === `${team}/agent-runtimes/quota/history?range=7d`)
       return Response.json({ series: [] })
+
     return Response.json({})
   }) as typeof fetch
 

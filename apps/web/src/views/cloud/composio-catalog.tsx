@@ -79,6 +79,7 @@ export function ComposioCatalog({
 
   useEffect(() => {
     let active = true
+
     request<{ connections: Connection[]; canConnect: boolean; canManageTeam: boolean }>(path)
       .then((r) => {
         if (active) { setConnections(r.connections); setCanConnect(r.canConnect); setCanManageTeam(r.canManageTeam) }
@@ -86,6 +87,7 @@ export function ComposioCatalog({
       .catch((e) => {
         if (active) setError(parseAtlasError(e).message)
       })
+
     return () => {
       active = false
     }
@@ -93,10 +95,13 @@ export function ComposioCatalog({
 
   // Sign-in happens in the browser: coming back to the app picks up the finished connection.
   const awaiting = connections.some((row) => row.status !== 'active')
+
   useEffect(() => {
     if (!awaiting) return
     const onFocus = () => void reload().catch(() => {})
+
     window.addEventListener('focus', onFocus)
+
     return () => window.removeEventListener('focus', onFocus)
   }, [awaiting, path])
 
@@ -105,6 +110,7 @@ export function ComposioCatalog({
   }, [filter, category, path])
   useEffect(() => {
     let active = true
+
     setLoading(true)
     const timer = setTimeout(() => {
       request<Catalog>(
@@ -126,6 +132,7 @@ export function ComposioCatalog({
           if (active) setLoading(false)
         })
     }, 200)
+
     return () => {
       active = false
       clearTimeout(timer)
@@ -335,6 +342,7 @@ export function ComposioCatalog({
                         toolkit: item.slug,
                         scope,
                       })
+
                       if (result.authorizeUrl) await api.appOpenExternal(result.authorizeUrl)
                     })
                   }

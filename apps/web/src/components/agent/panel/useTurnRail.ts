@@ -80,6 +80,7 @@ export function useTurnRail(
           turnOf.has(el.dataset.messageId ?? ''),
         ),
       )
+
       for (const el of observed)
         if (!rendered.has(el)) {
           observer.unobserve(el)
@@ -93,9 +94,12 @@ export function useTurnRail(
         }
       pick()
     }
+
     sync()
     const mutations = new MutationObserver(sync)
+
     mutations.observe(root, { childList: true, subtree: true })
+
     return () => {
       mutations.disconnect()
       observer.disconnect()
@@ -112,6 +116,7 @@ export function useTurnRail(
       if (!el) {
         onBeforeJump()
         revealVirtualRow(root, id, 'start')
+
         return
       }
       const align = () => {

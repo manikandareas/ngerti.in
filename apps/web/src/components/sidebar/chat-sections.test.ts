@@ -327,6 +327,7 @@ test('a specialist assignment in a registered Project appears once in Projects, 
       ],
     },
   ])
+
   assert.deepEqual(layout(sections), {
     Channels: ['agent-session:dm', 'ordinary'],
     Tasks: ['assignment', 'descendant'],

@@ -15,16 +15,20 @@ test('the audit renderer preserves scopes and hands the server ZIP to the browse
     },
     remove() {},
   }
+
   Object.defineProperty(globalThis, 'document', {
     configurable: true,
     value: { createElement: () => links, body: { append() {} } },
   })
   const paths: URL[] = []
+
   globalThis.fetch = (async (input, options) => {
     const url = new URL(String(input), 'https://fixture.example')
+
     paths.push(url)
     assert.equal(new Headers(options?.headers).get('x-ngertiin-client'), 'workspace')
     if (!url.pathname.endsWith('/export')) return Response.json({})
+
     return new Response('zip', {
       headers: {
         'Content-Type': 'application/zip',
@@ -36,10 +40,12 @@ test('the audit renderer preserves scopes and hands the server ZIP to the browse
   }) as typeof fetch
   try {
     const scope = { teamId: 'team', scope: 'team' as const }
+
     await workspaceAudit.agentListJournalConversations({ ...scope, cursor: 'ts~id' })
     await workspaceAudit.agentListJournalEvents({ ...scope, mutationsOnly: true })
     await workspaceAudit.agentGetJournal('session', scope.teamId)
     const result = await workspaceAudit.agentExportJournal({ ...scope, sessionIds: ['session'] })
+
     assert.equal(paths[0]?.searchParams.get('cursor'), 'ts~id')
     assert.equal(paths[0]?.searchParams.get('view'), 'conversations')
     assert.equal(paths[1]?.searchParams.get('mutationsOnly'), 'true')

@@ -18,9 +18,11 @@ const adapter = (provider: string) => ({
 
 test('model refresh uses running agent catalogs without restarting the local runtime', async () => {
   const { controller, events } = harness()
+
   await controller.setUser('alice')
   try {
     const before = [...events]
+
     assert.deepEqual(await controller.instanceRequest({ method: 'models' }), { changed: false })
     assert.deepEqual(events, before)
   } finally {
@@ -512,6 +514,7 @@ test('runtime presence drops subscription usage when the selected account or bil
     assert.equal(status()?.agents.codex?.accountKey, '1111222233334444')
 
     const reads = usageReads()
+
     cli.codex = { ...signedIn, apiKey: true, accountKey: '1111222233334444' }
     await controller.refresh(false, ['codex'])
     assert.deepEqual(status()?.agents.codex?.cli, { installed: true, loggedIn: true, apiKey: true })

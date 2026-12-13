@@ -122,6 +122,7 @@ test('one parent pixel reflects aggregate state, prioritizing approval and ongoi
       }),
     )
     const window = new Window()
+
     window.document.body.innerHTML = html
     const dots = window.document.querySelectorAll('[data-chat-fold-toggle] .tt-px')
 

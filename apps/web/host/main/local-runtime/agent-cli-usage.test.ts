@@ -82,13 +82,16 @@ test('an API-key runtime does not query the subscription still on disk', async (
   const claude = homeWith('.claude/.credentials.json', {
     claudeAiOauth: { accessToken: 'stale-subscription' },
   })
+
   writeFileSync(
     path.join(claude, '.claude/settings.json'),
     JSON.stringify({ env: { ANTHROPIC_API_KEY: 'fixture-key' } }),
   )
   let requests = 0
+
   stubFetch(() => {
     requests++
+
     return Response.json({})
   })
 
@@ -119,14 +122,17 @@ test('the selected account must match before and after the reading', async () =>
   const home = homeWith('.codex/auth.json', auth('first'))
   const env = { HOME: home }
   let requests = 0
+
   stubFetch((_url, headers) => {
     requests++
     assert.equal(headers.authorization, 'Bearer token-first')
     writeFileSync(path.join(home, '.codex/auth.json'), JSON.stringify(auth('second')))
+
     return Response.json({ plan_type: 'plus' })
   })
   try {
     const first = await readAccountKey('codex', env)
+
     assert.ok(first)
     assert.equal(await readAgentUsage('codex', env, first), undefined)
     assert.equal(await readAgentUsage('codex', env, first), undefined)
@@ -142,9 +148,11 @@ test('a one-year Claude token suppresses ordinary OAuth usage until it expires',
   })
   const tokenPath = path.join(home, '.claude/.ngertiin-oauth-token.json')
   let requests = 0
+
   stubFetch((_url, headers) => {
     requests++
     assert.equal(headers.authorization, 'Bearer fixture-oauth')
+
     return Response.json({ seven_day: { utilization: 10 } })
   })
   try {

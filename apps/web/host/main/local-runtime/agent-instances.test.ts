@@ -35,6 +35,7 @@ test('same-provider instances persist and isolate homes, processes, usage and ro
     userEnv: async () => ({ PATH: '/mock', HOME: '/host', CODEX_HOME: '/host/.codex' }),
     probeCli: async (_provider, _env, home) => {
       probeHomes.push(home)
+
       return {
         installed: true,
         loggedIn: home === undefined || home !== signedOutHome,
@@ -163,9 +164,11 @@ test('same-provider instances persist and isolate homes, processes, usage and ro
   probeHomes.length = 0
   await controller.instanceRequest({ method: 'refresh', instanceId: first.instanceId })
   const instances = controller.state().instances
+
   assert.deepEqual(probeHomes, [signedOutHome])
   const firstCli = instances?.find(({ instanceId }) => instanceId === first.instanceId)?.cli
   const secondCli = instances?.find(({ instanceId }) => instanceId === second.instanceId)?.cli
+
   assert.equal(firstCli?.installed && firstCli.loggedIn, false)
   assert.equal(secondCli?.installed && secondCli.loggedIn, true)
   assert.deepEqual(

@@ -23,6 +23,7 @@ type Props = {
 
 export function WorkspaceAttachmentButton(props: Props) {
   const [open, setOpen] = useState(false)
+
   if (
     !props.part.groupId ||
     props.part.status === 'uploading' ||
@@ -30,6 +31,7 @@ export function WorkspaceAttachmentButton(props: Props) {
     !props.part.files.some((file) => file.status === 'ready')
   )
     return null
+
   return (
     <>
       <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
@@ -63,10 +65,12 @@ function ImportDialog({
       expectedWorkspace.computer.deviceId,
       expectedWorkspace.workspaceId,
     ])
+
   type Attempt = { operationId: string; fileId: string; path: string }
   const [pending, setPending] = useState<Attempt | null>(() => {
     try {
       const value = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+
       return value &&
         typeof value.operationId === 'string' &&
         typeof value.fileId === 'string' &&
@@ -123,10 +127,12 @@ function ImportDialog({
   const progress =
     transfer.data && 'pending' in transfer.data ? transfer.data.operation.progress : undefined
   const active = Boolean(transfer.data && 'pending' in transfer.data && !transfer.isError)
+
   useEffect(() => {
     if (!pending || busy) return
     if (transfer.isError) {
       const info = atlasErrorInfo(transfer.error)
+
       setError(info.message)
       if (
         [
@@ -174,6 +180,7 @@ function ImportDialog({
   }
   const inputClass =
     'w-full min-w-0 rounded-md border border-line-control bg-surface px-2.5 py-2 text-sm'
+
   return (
     <Modal
       open

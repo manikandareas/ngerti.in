@@ -107,9 +107,11 @@ test('a Task carries its project folder only to the chosen agent on this compute
   requests.length = 0
   const state = context('codex')
   const folder = '/Users/me/release'
+
   state.ctx.projectComputer = { userId: 'viewer', deviceId: 'mac' }
   startNextTaskIn('same-workspace', folder)
   const runtime = state.ctx.newConversationRuntime!
+
   state.ctx.newConversationRuntime = {
     ...runtime,
     kind: 'local',
@@ -244,8 +246,10 @@ test('a registered project uses its own computer, including a shared Box transpo
     createdAt: '',
     updatedAt: '',
   }
+
   startNextTaskIn('same-workspace', project.rootPath, project)
   const runtime = state.ctx.newConversationRuntime!
+
   state.ctx.newConversationRuntime = { ...runtime, kind: 'local', id: 'local_viewer_box_codex' }
   assert.equal(runStartChatWith(state.ctx, 'review'), false)
   assert.equal(nextTaskProject('same-workspace'), '/repo')

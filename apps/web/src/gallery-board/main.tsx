@@ -129,6 +129,7 @@ function BoardPrototypeApp() {
 
   useEffect(() => {
     const html = document.documentElement
+
     if (theme === 'light') html.classList.add('light')
     else html.classList.remove('light')
   }, [theme])
@@ -140,6 +141,7 @@ function BoardPrototypeApp() {
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => setToast(null), 3200)
+
     return () => clearTimeout(timer)
   }, [toast])
 
@@ -148,6 +150,7 @@ function BoardPrototypeApp() {
       if (e.key === 'Escape' && selectedCardId) setSelectedCardId(null)
     }
     window.addEventListener('keydown', onKeyDown)
+
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [selectedCardId])
 
@@ -168,11 +171,13 @@ function BoardPrototypeApp() {
 
   const boardCards = useMemo(() => {
     const q = search.trim().toLowerCase()
+
     return allCardsInBoard.filter((c) => {
       if (q && !c.title.toLowerCase().includes(q) && !c.key.toLowerCase().includes(q)) return false
       if (filterProject !== 'all' && (c.projectId ?? 'none') !== filterProject) return false
       if (filterBot !== 'all' && (c.assigneeBotId ?? 'none') !== filterBot) return false
       if (filterExec !== 'all' && c.executionState !== filterExec) return false
+
       return true
     })
   }, [allCardsInBoard, search, filterProject, filterBot, filterExec])
@@ -185,12 +190,14 @@ function BoardPrototypeApp() {
 
   function isCardDone(card: BoardCard): boolean {
     const col = columns.find((c) => c.id === card.columnId)
+
     return col?.category === 'done' || card.executionState === 'done'
   }
 
   function hasUnfinishedDeps(card: BoardCard, currentCards = cards): boolean {
     return card.dependencyIds.some((depId) => {
       const dep = currentCards.find((c) => c.id === depId)
+
       return dep ? !isCardDone(dep) : false
     })
   }
@@ -206,6 +213,7 @@ function BoardPrototypeApp() {
       tone: 'sky' as const,
       type: 'user' as const,
     }
+
     setCards((prev) =>
       prev.map((c) =>
         c.id === cardId
@@ -238,6 +246,7 @@ function BoardPrototypeApp() {
 
   function handleStartCard(cardId: string, viaAutoStart = false) {
     const target = cards.find((c) => c.id === cardId)
+
     if (!target) return
     if (!target.assigneeBotId) {
       showToast(
@@ -245,6 +254,7 @@ function BoardPrototypeApp() {
           ? `Moved ${target.key} — assign a Bot first to auto-start.`
           : `Assign a Bot to ${target.key} before starting.`,
       )
+
       return
     }
     if (hasUnfinishedDeps(target)) {
@@ -253,12 +263,14 @@ function BoardPrototypeApp() {
       )
       appendActivity(cardId, 'queued — waiting on prerequisites to finish')
       showToast(`${target.key} queued: waiting on prerequisites`)
+
       return
     }
     const bot = BOTS.find((b) => b.id === target.assigneeBotId)
     const project = PROJECTS.find((p) => p.id === target.projectId)
     const sessionId = target.workSessionId ?? `task-${Math.floor(100 + Math.random() * 900)}`
     const createdNow = !target.workSessionId
+
     setCards((prev) =>
       prev.map((c) =>
         c.id === cardId
@@ -290,6 +302,7 @@ function BoardPrototypeApp() {
 
   function handleStopCard(cardId: string) {
     const target = cards.find((c) => c.id === cardId)
+
     if (!target) return
     setCards((prev) =>
       prev.map((c) =>
@@ -308,9 +321,11 @@ function BoardPrototypeApp() {
 
   function handleResumeCard(cardId: string, info: string) {
     const target = cards.find((c) => c.id === cardId)
+
     if (!target) return
     const bot = BOTS.find((b) => b.id === target.assigneeBotId)
     const sessionId = target.workSessionId ?? `task-${Math.floor(100 + Math.random() * 900)}`
+
     setCards((prev) =>
       prev.map((c) =>
         c.id === cardId
@@ -337,9 +352,11 @@ function BoardPrototypeApp() {
         c.dependencyIds.includes(completedCardId) &&
         !hasUnfinishedDeps(c, nextCards),
     )
+
     if (!waiting.length) return
     for (const depCard of waiting) {
       const sessionId = depCard.workSessionId ?? `task-${Math.floor(100 + Math.random() * 900)}`
+
       setCards((prev) =>
         prev.map((c) =>
           c.id === depCard.id
@@ -358,6 +375,7 @@ function BoardPrototypeApp() {
   function handleMoveCardColumn(cardId: string, targetColumnId: string, beforeCardId?: string | null) {
     const card = cards.find((c) => c.id === cardId)
     const targetCol = columns.find((c) => c.id === targetColumnId)
+
     if (!card || !targetCol) return
 
     const colCards = cards
@@ -365,8 +383,10 @@ function BoardPrototypeApp() {
       .sort((a, b) => a.order - b.order)
 
     let nextOrder = 1000
+
     if (beforeCardId) {
       const idx = colCards.findIndex((c) => c.id === beforeCardId)
+
       if (idx === 0) nextOrder = colCards[0].order / 2
       else if (idx > 0) nextOrder = (colCards[idx - 1].order + colCards[idx].order) / 2
       else nextOrder = (colCards[colCards.length - 1]?.order ?? 0) + 1000
@@ -388,6 +408,7 @@ function BoardPrototypeApp() {
           }
         : c,
     )
+
     setCards(nextCards)
 
     if (colChanged) {
@@ -402,6 +423,7 @@ function BoardPrototypeApp() {
 
   function handleMoveCardBoard(cardId: string, targetBoardId: string, targetColumnId: string) {
     const targetBoard = boards.find((b) => b.id === targetBoardId)
+
     if (!targetBoard) return
     setCards((prev) =>
       prev.map((c) =>
@@ -416,9 +438,11 @@ function BoardPrototypeApp() {
 
   function handleDeleteCard(cardId: string) {
     const card = cards.find((c) => c.id === cardId)
+
     if (!card) return
     if (card.executionState === 'running') {
       showToast('Stop the running Bot before deleting this ticket.')
+
       return
     }
     setCards((prev) => prev.filter((c) => c.id !== cardId))
@@ -438,13 +462,16 @@ function BoardPrototypeApp() {
       body,
       createdAt: 'Just now',
     }
+
     setCards((prev) =>
       prev.map((c) => (c.id === cardId ? { ...c, comments: [...c.comments, newComment] } : c)),
     )
 
     const mentionedBot = BOTS.find((b) => body.toLowerCase().includes(`@${b.name.toLowerCase()}`))
+
     if (mentionedBot) {
       const targetCard = cards.find((c) => c.id === cardId)
+
       setTimeout(() => {
         const replyBody =
           mentionedBot.id === targetCard?.assigneeBotId
@@ -452,6 +479,7 @@ function BoardPrototypeApp() {
             : mentionedBot.role === 'chief'
               ? `Noted on ${targetCard?.key}. I can adjust columns or reassign this ticket whenever you're ready.`
               : `Saw your mention on ${targetCard?.key}. I'll verify the submitted deliverables against your note.`
+
         setCards((prev) =>
           prev.map((c) =>
             c.id === cardId
@@ -481,6 +509,7 @@ function BoardPrototypeApp() {
 
   function handleCreateCard(columnId: string) {
     const title = quickAddTitle.trim()
+
     if (!title) return
     const col = columns.find((c) => c.id === columnId)
     const nextNum = activeBoard.nextNumber
@@ -551,6 +580,7 @@ function BoardPrototypeApp() {
 
   function handleAddColumn() {
     const name = newColName.trim()
+
     if (!name) return
     const maxOrder = boardColumns.reduce((m, c) => Math.max(m, c.order), 0)
     const col: BoardColumn = {
@@ -561,6 +591,7 @@ function BoardPrototypeApp() {
       order: maxOrder + 1000,
       autoStart: newColAutoStart,
     }
+
     setColumns((prev) => [...prev, col])
     setNewColName('')
     setNewColCategory('unstarted')
@@ -574,10 +605,13 @@ function BoardPrototypeApp() {
     const ordered = [...boardColumns]
     const fromIdx = ordered.findIndex((c) => c.id === sourceColId)
     const toIdx = ordered.findIndex((c) => c.id === targetColId)
+
     if (fromIdx === -1 || toIdx === -1) return
     const [moved] = ordered.splice(fromIdx, 1)
+
     ordered.splice(toIdx, 0, moved)
     const orderMap = new Map(ordered.map((c, idx) => [c.id, (idx + 1) * 1000]))
+
     setColumns((prev) =>
       prev.map((c) => (orderMap.has(c.id) ? { ...c, order: orderMap.get(c.id)! } : c)),
     )
@@ -585,11 +619,14 @@ function BoardPrototypeApp() {
 
   function handleRequestDeleteColumn(col: BoardColumn) {
     const remaining = boardColumns.filter((c) => c.id !== col.id)
+
     if (!remaining.length) {
       showToast('A board must keep at least one column.')
+
       return
     }
     const count = cards.filter((c) => c.columnId === col.id).length
+
     if (count === 0) {
       setColumns((prev) => prev.filter((c) => c.id !== col.id))
       showToast(`Deleted column "${col.name}"`)
@@ -602,6 +639,7 @@ function BoardPrototypeApp() {
   function confirmDeleteColumn() {
     if (!deleteColModal) return
     const { col, targetColId } = deleteColModal
+
     setCards((prev) =>
       prev.map((c) => (c.columnId === col.id ? { ...c, columnId: targetColId } : c)),
     )
@@ -612,6 +650,7 @@ function BoardPrototypeApp() {
 
   function handleCreateBoard() {
     const name = newBoardName.trim()
+
     if (!name) return
     const prefix =
       name
@@ -633,6 +672,7 @@ function BoardPrototypeApp() {
       { id: `col-${id}-2`, boardId: id, name: 'In Progress', category: 'started', order: 2000, autoStart: true },
       { id: `col-${id}-3`, boardId: id, name: 'Done', category: 'done', order: 3000, autoStart: false },
     ]
+
     setBoards((prev) => [...prev, board])
     setColumns((prev) => [...prev, ...seedCols])
     setActiveBoardId(id)
@@ -645,6 +685,7 @@ function BoardPrototypeApp() {
   function handleSaveBoardSettings() {
     const name = editBoardName.trim()
     const prefix = editBoardPrefix.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+
     if (!name || !prefix) return
     setBoards((prev) =>
       prev.map((b) =>
@@ -661,9 +702,11 @@ function BoardPrototypeApp() {
   function simChiefAddColumn() {
     if (boardColumns.some((c) => c.name.toLowerCase() === 'qa staging')) {
       showToast('Chief of Staff: "QA Staging" already exists on this board.')
+
       return
     }
     const maxOrder = boardColumns.reduce((m, c) => Math.max(m, c.order), 0)
+
     setColumns((prev) => [
       ...prev,
       {
@@ -680,6 +723,7 @@ function BoardPrototypeApp() {
 
   function simBotCreateTicket() {
     const targetCol = boardColumns.find((c) => c.category === 'unstarted') ?? boardColumns[0]
+
     if (!targetCol) return
     const nextNum = activeBoard.nextNumber
     const newCard: BoardCard = {
@@ -720,6 +764,7 @@ function BoardPrototypeApp() {
         },
       ],
     }
+
     setBoards((prev) =>
       prev.map((b) => (b.id === activeBoard.id ? { ...b, nextNumber: b.nextNumber + 1 } : b)),
     )
@@ -731,14 +776,17 @@ function BoardPrototypeApp() {
     const runningWork = allCardsInBoard.find(
       (c) => c.executionState === 'running' && c.stage === 'work',
     )
+
     if (!runningWork) {
       showToast('No running work ticket. Start a card or drag one to an autoStart column.')
+
       return
     }
     const hasReviewer = Boolean(runningWork.reviewerBotId)
     const targetCol = hasReviewer
       ? boardColumns.find((c) => c.category === 'review') ?? boardColumns.find((c) => c.category === 'done')
       : boardColumns.find((c) => c.category === 'done')
+
     if (!targetCol) return
 
     const fileName = runningWork.requiredArtifactName ?? `${runningWork.key.toLowerCase()}-output.md`
@@ -760,6 +808,7 @@ function BoardPrototypeApp() {
           }
         : c,
     )
+
     setCards(nextCards)
     appendActivity(
       runningWork.id,
@@ -780,8 +829,10 @@ function BoardPrototypeApp() {
     const reviewingCard = allCardsInBoard.find(
       (c) => c.executionState === 'running' && c.stage === 'review',
     )
+
     if (!reviewingCard) {
       showToast('No ticket currently in active Review stage.')
+
       return
     }
     if (decision === 'approve') {
@@ -796,6 +847,7 @@ function BoardPrototypeApp() {
             }
           : c,
       )
+
       setCards(nextCards)
       appendActivity(
         reviewingCard.id,
@@ -806,6 +858,7 @@ function BoardPrototypeApp() {
       showToast(`ReviewBot approved ${reviewingCard.key} → ${doneCol.name}`)
     } else {
       const startedCol = boardColumns.find((c) => c.category === 'started') ?? boardColumns[0]
+
       setCards((prev) =>
         prev.map((c) =>
           c.id === reviewingCard.id
@@ -831,6 +884,7 @@ function BoardPrototypeApp() {
   // Full-Page Ticket Detail View
   if (selectedCard) {
     const idx = boardCards.findIndex((c) => c.id === selectedCard.id)
+
     return (
       <>
         <BoardTicketDetail
@@ -845,6 +899,7 @@ function BoardPrototypeApp() {
           onBack={() => setSelectedCardId(null)}
           onNavigate={(delta) => {
             const next = boardCards[idx + delta]
+
             if (next) setSelectedCardId(next.id)
           }}
           onSelectCard={(id) => setSelectedCardId(id)}
@@ -858,6 +913,7 @@ function BoardPrototypeApp() {
           onAddComment={handleAddComment}
           onOpenTask={(sessionId, title, kind) => {
             const proj = PROJECTS.find((p) => p.id === selectedCard.projectId)
+
             setTaskPreview({ sessionId, title, kind, projectName: proj?.name ?? null })
           }}
           onDownloadArtifact={(name) => showToast(`Downloading deliverable "${name}"…`)}
@@ -1183,6 +1239,7 @@ function BoardPrototypeApp() {
                         onChange={(e) => setEditingColName(e.target.value)}
                         onBlur={() => {
                           const trimmed = editingColName.trim()
+
                           if (trimmed) {
                             setColumns((prev) =>
                               prev.map((c) => (c.id === col.id ? { ...c, name: trimmed } : c)),

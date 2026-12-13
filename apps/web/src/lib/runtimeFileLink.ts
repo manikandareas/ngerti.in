@@ -29,7 +29,9 @@ export function runtimeMessageFileHref(
 ): string {
   if (!teamId || !sessionId) return href
   const path = runtimeFilePathFromHref(href)
+
   if (!path) return href
+
   return pageLocationForNavigation(
     emptyNavigation({ kind: 'team', teamId }, 'team.files', {
       filter: path,

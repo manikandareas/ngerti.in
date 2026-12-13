@@ -144,6 +144,7 @@ test('group chat draws only replyable questions asked in that channel, until ans
   const direct = chat('dm-bot', undefined, 'Private question')
   const task = chat('task', undefined, 'Task question')
   const readOnly = { ...chat('read-only', undefined, 'Read-only question'), readOnly: true }
+
   group.inputRequests![0]!.channelId = 'group'
   direct.inputRequests![0]!.channelId = 'dm'
   readOnly.inputRequests![0]!.channelId = 'group'

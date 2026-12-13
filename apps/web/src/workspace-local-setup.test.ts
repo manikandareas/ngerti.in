@@ -8,9 +8,12 @@ test('the desktop setup UI uses the native worker for each existing operation', 
   const calls: unknown[] = []
   const teamId = '0123456789abcdef01234567'
   const reviewed = [{ relPath: 'notes.md', realPath: '/fixture/notes.md' }]
+
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
-    value: { ngertiinDesktop: { localSetup: async (action: unknown) => { calls.push(action); return {} } } },
+    value: { ngertiinDesktop: { localSetup: async (action: unknown) => { calls.push(action);
+
+ return {} } } },
   })
   try {
     resumeWorkspaceLocalSetup()

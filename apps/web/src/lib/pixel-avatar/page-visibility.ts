@@ -16,6 +16,7 @@ export function isPageVisible() {
   // WKWebView can remain document.hidden during a background launch although its native window
   // is already shown. The host observes app hide, minimize and sleep directly.
   if (typeof window !== 'undefined' && desktopVisibility()?.nativeVisibility) return nativeVisible
+
   return !document.hidden && nativeVisible
 }
 
@@ -34,6 +35,7 @@ export function subscribePageVisibility(listener: () => void): () => void {
       })
     }
   }
+
   return () => {
     listeners.delete(listener)
     if (!listeners.size) {

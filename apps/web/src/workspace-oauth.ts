@@ -96,12 +96,14 @@ export async function authorizeWorkspaceOAuth(
   const url = new URL(authorizeUrl)
   const local =
     url.protocol === 'http:' && url.hostname === '127.0.0.1' && location.hostname === '127.0.0.1'
+
   if ((url.protocol !== 'https:' && !local) || url.username || url.password) {
     throw new Error('The provider authorization URL is invalid.')
   }
   if (!workspaceDesktopBridge()) {
     sessionStorage.setItem(storageKey, JSON.stringify(flow))
     location.assign(url.href)
+
     return
   }
   const response = await fetch('/_desktop/personal-credential/authorize', {
@@ -110,21 +112,27 @@ export async function authorizeWorkspaceOAuth(
     body: JSON.stringify({ provider: flow.provider, state: flow.state, authorizeUrl: url.href }),
     signal,
   })
+
   if (!response.ok) throw new Error('The account connection could not finish in the browser.')
   const received = (await response.json()) as OAuthCallback
+
   if (received.state !== flow.state || received.provider !== flow.provider) {
     throw new Error('The account connection did not match this request.')
   }
   signal.throwIfAborted()
+
   return received
 }
 
 /** Called before the workspace mounts, so the one-time result stays out of URL observers. */
 export function takeWorkspaceOAuthReturn(fragment: string) {
   const prefix = `#${fragment}?`
+
   if (typeof window === 'undefined' || !location.hash.startsWith(prefix)) return null
 
   const params = new URLSearchParams(location.hash.slice(prefix.length))
+
   history.replaceState(history.state, '', `${location.pathname}${location.search}`)
+
   return params
 }

@@ -21,9 +21,11 @@ test('Bot import previews the selected ZIP without copying it, then applies that
     files: [archive],
     click() { this.dispatchEvent(new Event(cancel ? 'cancel' : 'change')) },
   })
+
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => input } })
   globalThis.fetch = (async (url, init) => {
     const route = new URL(String(url), 'http://example.test')
+
     calls.push(`${init?.method} ${route.pathname}`)
     for (const [key, value] of Object.entries(target)) assert.equal(route.searchParams.get(key), value)
     if (route.pathname === `${base}/preview`) {
@@ -31,13 +33,16 @@ test('Bot import previews the selected ZIP without copying it, then applies that
       assert.equal(new Headers(init?.headers).get('content-type'), 'application/zip')
       if (calls.length > 1) assert.match(route.searchParams.get('copyId') ?? '', /^[a-f0-9-]{36}$/u)
       else assert.equal(route.searchParams.get('copyId'), null)
+
       return Response.json(preview)
     }
     if (route.pathname.endsWith('/apply')) {
       assert.deepEqual(JSON.parse(String(init?.body)), selection)
+
       return Response.json({ ...preview, running: true })
     }
     assert.equal(route.pathname, `${base}/${id}`)
+
     return Response.json(preview)
   }) as typeof fetch
 
@@ -50,6 +55,7 @@ test('Bot import previews the selected ZIP without copying it, then applies that
     cancel = true
     assert.equal(await workspaceBotImport.agentChooseBotImport(target), null)
     const oversized = new File([], 'too-large.zip')
+
     Object.defineProperty(oversized, 'size', { value: 101 * 1024 * 1024 })
     await assert.rejects(previewWorkspaceBotImport(target, oversized), /100 MiB/)
     assert.deepEqual(calls, [
@@ -67,12 +73,14 @@ test('Bot export instructions download as SKILL.md', async () => {
   const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
   let clicked = false
   const link = { href: '', download: '', click() { clicked = true }, remove() {} }
+
   Object.defineProperty(globalThis, 'document', {
     configurable: true, value: { createElement: () => link, body: { append() {} } },
   })
   globalThis.fetch = (async (url, init) => {
     assert.equal(url, `${base}/export-skill`)
     assert.equal(init?.method, 'GET')
+
     return new Response('# Export instructions', { headers: { 'content-type': 'text/plain' } })
   }) as typeof fetch
   try {

@@ -29,6 +29,7 @@ import type { RuntimeExecution } from '../../../lib/runtimeExecution.ts'
 test('completing one draft releases its selected file without retaining the finished send', () => {
   const completePath = 'workspace-files/fixture-complete/report.txt'
   const waitingPath = 'workspace-files/fixture-waiting/notes.txt'
+
   stagedWorkspaceAttachments.set(completePath, new File(['report'], 'report.txt'))
   stagedWorkspaceAttachments.set(waitingPath, new File(['notes'], 'notes.txt'))
   rememberDispatchedDraft('fixture-completed-stream', {
@@ -38,6 +39,7 @@ test('completing one draft releases its selected file without retaining the fini
   })
   try {
     const completed = takeDispatchedDraft('fixture-completed-stream')
+
     for (const path of completed?.filePaths ?? []) discardWorkspaceAttachment(path)
     assert.equal(dispatchedDraft('fixture-completed-stream'), undefined)
     assert.equal(stagedWorkspaceAttachments.has(completePath), false)

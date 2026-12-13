@@ -4,6 +4,7 @@ import type { Project } from '../../lib/projectRegistry'
 
 type Actions = NonNullable<Project['settings']['actions']>
 const input = 'mt-1 w-full rounded border border-line-control bg-surface p-2 text-xs'
+
 export function ProjectActionsEditor({
   actions,
   onChange,
@@ -13,6 +14,7 @@ export function ProjectActionsEditor({
 }) {
   const replace = (index: number, patch: Partial<Actions[number]>) =>
     onChange(actions.map((action, i) => (i === index ? { ...action, ...patch } : action)))
+
   return (
     <details className="rounded-md border border-line-control p-2">
       <summary className="cursor-pointer text-xs font-medium text-main">

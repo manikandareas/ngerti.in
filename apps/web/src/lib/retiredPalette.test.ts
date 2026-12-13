@@ -39,6 +39,7 @@ function sourceFiles(dir: string): string[] {
 
     if (entry.isDirectory()) {
       if (/^(?:gallery-.+|sidebar-(?:prototype|redesign)|pixel-avatars)$/.test(entry.name)) return []
+
       return sourceFiles(path)
     }
 

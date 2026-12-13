@@ -7,6 +7,7 @@ import { act, createElement } from 'react'
 import type { ReactNode } from 'react'
 
 const dom = new Window()
+
 Object.assign(dom, { api: {} })
 const browser: Record<string, unknown> = {
   window: dom,

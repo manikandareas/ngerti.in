@@ -19,6 +19,7 @@ function schedule() {
   timer = setTimeout(() => {
     timer = undefined
     const now = performance.now()
+
     for (const entry of entries) if (canDraw(entry)) entry.frame(now, false)
     schedule()
   }, 1000 / 12)
@@ -37,6 +38,7 @@ function refreshModal() {
     '[role="dialog"][aria-modal="true"], [role="dialog"][data-state="open"], [role="alertdialog"]:not([aria-modal="false"])',
   )
   const next = dialogs[dialogs.length - 1]
+
   if (next === modal) return
   modal = next
   refresh()
@@ -66,10 +68,12 @@ export function subscribeAvatarFrame(element: Element, frame: Frame): () => void
     }
   }
   const entry = { element, frame, visible: !observer }
+
   entries.add(entry)
   observer?.observe(element)
   if (entry.visible && canDraw(entry)) frame(performance.now(), media?.matches ?? false)
   schedule()
+
   return () => {
     observer?.unobserve(element)
     entries.delete(entry)

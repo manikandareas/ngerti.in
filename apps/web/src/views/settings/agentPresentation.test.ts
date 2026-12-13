@@ -38,6 +38,7 @@ function local(id: string, deviceId: string, signedIn: boolean | null): RuntimeI
 test('local runtime login controls distinguish configured providers and API-key authentication', () => {
   const runtime = local('codex', 'mac', true)
   const authenticated = { ...runtime, local: { ...runtime.local!, online: true } }
+
   // A reported account sign-in by itself is not evidence of a subscription.
   assert.deepEqual(localRuntimeLoginControl(authenticated), {})
   assert.deepEqual(localRuntimeLoginControl({ ...authenticated, local: { ...authenticated.local, apiKey: true } }), {
@@ -53,6 +54,7 @@ test('local runtime login controls distinguish configured providers and API-key 
     ...authenticated,
     local: { ...authenticated.local, credentialExpiresAt: '2026-12-01T00:00:00.000Z' },
   }, Date.parse('2026-11-25T00:00:00.000Z'))
+
   assert.equal(renewal.action, 'Sign in')
   assert.match(renewal.note ?? '', /expires in 6 days/)
   assert.deepEqual(localRuntimeLoginControl({ ...authenticated, local: { ...authenticated.local, signedIn: false } }), { action: 'Sign in' })

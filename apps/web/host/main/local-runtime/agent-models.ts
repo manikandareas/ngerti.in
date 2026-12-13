@@ -97,6 +97,7 @@ export function discoverModels(
     void read().then((changed) => {
       if (!live()) {
         dispose()
+
         return
       }
       // The last good list stays reported while a failed read is tried again.
@@ -116,6 +117,7 @@ export function discoverModels(
       inFlight ??
       (signedOut() || Date.now() - readAt < MODEL_ON_DEMAND_MS ? Promise.resolve(false) : read()),
   }
+
   function dispose() {
     disposed = true
     clearTimeout(scheduled)

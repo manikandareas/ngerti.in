@@ -100,6 +100,7 @@ test('the runtime offers only its bundled fixed programs as jobs', () => {
       `${jobs};session-homes=/usr/bin/env ELECTRON_RUN_AS_NODE=1 ${launch.nodeExecPath} ${path.join(root, 'session-home-reclaim-job.mjs')}`,
     )
     const packaged = { ...bundled, nodeExecPath: '/Applications/Ngertiin Tauri.app/node' }
+
     assert.deepEqual(JSON.parse(openabEnv(packaged).OPENAB_RUNTIME_JOBS), {
       attachments: [
         '/usr/bin/env',
@@ -265,6 +266,7 @@ test('packaged sign-in preserves each path as one argument', () => {
   const home = '/Users/with space'
   const macPrefix =
     process.platform === 'darwin' ? ['/usr/bin/env', `HOME=${home}`, `USERPROFILE=${home}`] : []
+
   try {
     writeFileSync(wrapper, '')
     const bundled = {
@@ -272,6 +274,7 @@ test('packaged sign-in preserves each path as one argument', () => {
       bundle: { ...launch.bundle, root },
       env: { ...launch.env, HOME: home },
     }
+
     assert.deepEqual(JSON.parse(agentLoginEnv(bundled).OPENAB_RUNTIME_LOGIN_COMMAND), [
       ...macPrefix,
       launch.nodeExecPath,

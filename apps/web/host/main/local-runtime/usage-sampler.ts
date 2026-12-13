@@ -47,6 +47,7 @@ export function createUsageSampler(
     }, USAGE_SAMPLE_MS).unref()
     const cli = agent.cli
     const account = quotaAccount(cli)
+
     if (account === undefined) {
       signedOut.add(provider)
 

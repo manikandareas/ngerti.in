@@ -14,6 +14,7 @@ test('a task workspace cache never aliases the same filename or path on a differ
     computer: { ...binding.computer, deviceId: 'linux' },
   })
   const moved = workspaceBindingQueryKey('team', 'task', { ...binding, workspaceId: 'two' })
+
   assert.notDeepEqual(mac, linux)
   assert.notDeepEqual(mac, moved)
   assert.notDeepEqual(mac, workspaceBindingQueryKey('team', 'task', { ...binding, path: '/other' }))

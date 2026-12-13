@@ -14,9 +14,11 @@ test(
   { skip: process.platform === 'win32' },
   async (t) => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'ngertiin-claude-token-'))
+
     t.after(() => rmSync(dir, { recursive: true, force: true }))
     const agentHome = path.join(dir, 'claude-home')
     const expiresAt = new Date(Date.now() + 86_400_000).toISOString()
+
     mkdirSync(agentHome)
     writeFileSync(path.join(dir, 'claude'), '#!/bin/sh\nprintf "2.1.0\\n"\n', { mode: 0o700 })
     writeFileSync(
@@ -29,6 +31,7 @@ test(
     )
 
     const cli = await probeAgentCli('claude-code', { PATH: dir, HOME: dir }, agentHome)
+
     assert.equal(cli.installed, true)
     assert.ok(cli.installed && cli.loggedIn)
     assert.equal(cli.credentialExpiresAt, expiresAt)

@@ -1,8 +1,9 @@
 import {
   hexToChannels,
-  themes,
-  type Theme,
+  themes
+
 } from '../../../../packages/design-tokens/src/tokens.mjs'
+import type {Theme} from '../../../../packages/design-tokens/src/tokens.mjs';
 
 export type Mode = 'light' | 'dark'
 
@@ -180,13 +181,16 @@ function luminance(hex: string) {
     .split(', ')
     .map((c) => {
       const s = Number(c) / 255
+
       return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
     })
+
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
 function contrast(a: string, b: string) {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+
   return (hi + 0.05) / (lo + 0.05)
 }
 
@@ -194,9 +198,11 @@ export function ratios(theme: Theme) {
   const surfaces = ['surface.canvas', 'surface.sheet', 'surface.sunken', 'surface.raised']
   const selected = theme['state.selected']
   const backgrounds = surfaces.map((key) => theme[key] as string)
+
   if (typeof selected !== 'string') {
     const canvas = hexToChannels(backgrounds[0]).split(', ').map(Number)
     const tint = hexToChannels(selected.color).split(', ').map(Number)
+
     backgrounds.push(
       '#' +
         canvas
@@ -211,6 +217,7 @@ export function ratios(theme: Theme) {
   const pair = (a: string, b: string) => contrast(theme[a] as string, theme[b] as string)
   const minimum = (key: string) =>
     Math.min(...backgrounds.map((bg) => contrast(theme[key] as string, bg)))
+
   return {
     Primary: minimum('text.primary'),
     Secondary: minimum('text.secondary'),

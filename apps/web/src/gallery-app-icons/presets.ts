@@ -1,12 +1,13 @@
 import {
-  type PixelAvatar,
-  randomPixelAvatar,
+
+  randomPixelAvatar
 } from '../lib/pixel-avatar/engine.ts'
+import type {PixelAvatar} from '../lib/pixel-avatar/engine.ts';
 
 export type IconBackdropStyle = 'solid' | 'gradient' | 'radial' | 'grid'
 export type IconFrameShape = 'squircle' | 'rounded' | 'circle' | 'none'
 
-export interface IconBackdropPreset {
+export type IconBackdropPreset = {
   id: string
   label: string
   bg: string
@@ -16,12 +17,12 @@ export interface IconBackdropPreset {
 }
 
 /** Hand-drawn sprite (≤16×16): each char maps to a palette color; unknown chars are transparent. */
-export interface PixelSprite {
+export type PixelSprite = {
   rows: readonly string[]
   palette: Readonly<Record<string, string>>
 }
 
-export interface IconConfig {
+export type IconConfig = {
   avatar: PixelAvatar
   /** When set, rendered instead of the avatar engine output. */
   sprite?: PixelSprite
@@ -34,7 +35,7 @@ export interface IconConfig {
   gloss: boolean
 }
 
-export interface CuratedIconPreset {
+export type CuratedIconPreset = {
   id: string
   title: string
   tagline: string
@@ -441,6 +442,7 @@ const CUTE_STYLES: IconBackdropStyle[] = ['gradient', 'radial', 'grid', 'solid']
 export function createRandomIconConfig(seed = Math.random().toString(36).slice(2, 10)): IconConfig {
   const base = randomPixelAvatar(seed)
   const hash = [...seed].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, 7)
+
   return {
     avatar: {
       ...base,

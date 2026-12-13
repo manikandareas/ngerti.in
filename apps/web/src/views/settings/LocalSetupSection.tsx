@@ -136,6 +136,7 @@ export function LocalSetupSection({ team }: { team: AtlasTeam | undefined }) {
       </div>
     )
   }
+
   return <LocalSetupController team={team} />
 }
 

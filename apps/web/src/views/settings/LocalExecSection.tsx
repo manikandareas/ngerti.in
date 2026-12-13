@@ -48,6 +48,7 @@ function WorkspaceLocalExec(props: Props) {
     enabled: Boolean(userId && deviceId),
     queryFn: async () => {
       const { devices } = await api.boxListDevices()
+
       return devices.find(
         (row) => row.ownerUserId === userId && row.deviceId === deviceId && !row.box,
       ) ?? null
@@ -65,6 +66,7 @@ function WorkspaceLocalExec(props: Props) {
   if (device.isLoading || identity.isLoading)
     return <div aria-busy="true" className="h-16 animate-pulse rounded-lg bg-state-selected" />
   const current = identity.data
+
   if (!current)
     return (
       <p className="text-[13px] text-secondary">
@@ -73,6 +75,7 @@ function WorkspaceLocalExec(props: Props) {
           : t('Open Ngertiin Desktop to manage this computer.')}
       </p>
     )
+
   return (
     <LocalExecIdentity
       {...props}

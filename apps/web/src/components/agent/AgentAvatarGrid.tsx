@@ -38,6 +38,7 @@ export function AgentAvatarGrid({
   const selectedValue = avatar ? encodePixelAvatar(avatar) : undefined
   const [customizing, setCustomizing] = useState(false)
   const [focused, setFocused] = useState(Math.max(0, PRESETS.indexOf(selectedValue ?? '')))
+
   function update(patch: Partial<PixelAvatar>) {
     if (!avatar) return
     onPreview(null)
@@ -230,6 +231,7 @@ function AvatarOptions<T extends string>({
       <div className="flex flex-wrap gap-1">
         {(Object.keys(options) as T[]).map((key) => {
           const option = options[key]
+
           return (
             <button
               key={key}

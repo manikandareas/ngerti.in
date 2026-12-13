@@ -50,6 +50,7 @@ const runtime = (
 
 function DeviceProbe() {
   const device = useThisComputer()
+
   return <output data-device>{device?.deviceId}</output>
 }
 
@@ -67,6 +68,7 @@ function render(
   let catalog: RuntimeInstance[] | undefined
   const fetch = globalThis.fetch
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
+
   Object.assign(dom, {
     ngertiinDesktop: desktop
       ? { localRuntime, projectDeviceId: async () => (localRuntime ? 'standalone-cli' : 'mac') }
@@ -76,6 +78,7 @@ function render(
     assert.equal(new Headers(init?.headers).get('x-ngertiin-client'), 'workspace')
     if (path === '/_workspace/agent/devices/mac' && init?.method === 'PATCH') {
       changes.push(JSON.parse(String(init.body)))
+
       return Response.json({ ok: true })
     }
     assert.equal(init?.method, 'GET')
@@ -88,6 +91,7 @@ function render(
       })
     if (path === '/_workspace/agent/devices/mac/audit?includeUnfinished=true&limit=20') {
       execAuditRequests.push(path)
+
       return Response.json({ entries: [], nextCursor: null })
     }
     if (path === '/_workspace/teams') {
@@ -95,9 +99,11 @@ function render(
     }
     if (typeof path === 'string' && path.startsWith('/_workspace/agent/devices/')) {
       const url = new URL(path, dom.location.href)
+
       assert.equal(url.pathname, '/_workspace/agent/devices/mac/runtime-activity')
       assert.equal(url.searchParams.get('limit'), '20')
       const before = url.searchParams.get('before')
+
       activityRequests.push(url.search)
       const id = before ? 'earlier' : 'latest'
 
@@ -123,6 +129,7 @@ function render(
   }) as typeof fetch
 
   const container = dom.document.createElement('div')
+
   dom.document.body.append(container)
   const root = createRoot(container as unknown as HTMLElement)
   const user = { id: 'viewer', name: 'Viewer', username: 'viewer', email: 'viewer@example.test' }
@@ -162,6 +169,7 @@ function render(
       const button = [...container.querySelectorAll('button')].find(
         (element) => element.textContent === text,
       )
+
       assert.ok(button, text)
       await act(() => button.click())
     },
@@ -171,8 +179,10 @@ function render(
     changeLabel: (label: string) =>
       act(() => {
         const input = container.querySelector('input')
+
         assert.ok(input)
         const set = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set
+
         set?.call(input, label)
         input.dispatchEvent(new dom.Event('input', { bubbles: true }))
       }),
@@ -191,6 +201,7 @@ async function until(check: () => void) {
   for (let attempt = 0; ; attempt++) {
     try {
       check()
+
       return
     } catch (error) {
       if (attempt === 30) throw error
@@ -201,6 +212,7 @@ async function until(check: () => void) {
 
 test('Tauri Settings retries the Team catalog and shows this account’s local runtimes', async () => {
   const ui = render('settings', true)
+
   try {
     await ui.show()
     await until(() => assert.match(ui.text(), /Could not load runtimes/))
@@ -236,6 +248,7 @@ test('Tauri Settings retries the Team catalog and shows this account’s local r
 
 test('Web onboarding can continue or add a Team computer', async () => {
   const ui = render('onboarding', false)
+
   try {
     await ui.show()
     assert.match(ui.text(), /Connect a computer to use its runtimes/)
@@ -262,8 +275,10 @@ test('Tauri can retry a memory-blocked start and stop the registered runtime', a
           ? { phase: 'running', deviceId: 'mac' }
           : { phase: 'memory-measurement-unavailable', deviceId: null }
     if (action === 'stop') state = { phase: 'stopped', deviceId: 'mac' }
+
     return state
   })
+
   try {
     ui.setCatalog([runtime('Packaged Codex', { signedIn: false })])
     await ui.show()
@@ -288,6 +303,7 @@ test('Tauri can retry a memory-blocked start and stop the registered runtime', a
 test('the workspace receives the registered Tauri device identity after an initial CLI fallback without opening Settings', async () => {
   let state: DesktopRuntimeStatus = { phase: 'running', deviceId: null }
   const ui = render('probe', true, async () => state)
+
   try {
     await ui.show()
     await until(() => assert.equal(ui.device(), 'standalone-cli'))
@@ -301,6 +317,7 @@ test('the workspace receives the registered Tauri device identity after an initi
 
 test('Local exec looks up the signed-in owner’s computer and updates its server label', async () => {
   const ui = render('local-exec', true, async () => ({ phase: 'stopped', deviceId: 'mac' }))
+
   try {
     await ui.show()
     await until(() => assert.equal(ui.label(), 'My Mac'))

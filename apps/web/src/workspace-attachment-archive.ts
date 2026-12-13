@@ -1,6 +1,7 @@
 import { Zip, ZipDeflate } from 'fflate'
 
 const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
+
 export const MAX_ARCHIVE_ENTRIES = 65_535
 const INPUT_CHUNK_BYTES = 256 * 1024
 
@@ -33,6 +34,7 @@ export async function zipWorkspaceAttachments(entries: AttachmentEntry[], name: 
       const extension = dot > base.lastIndexOf('/') + 1 ? dot : base.length
       let entryName = base
       let copy = 2
+
       while (names.has(entryName)) {
         entryName = `${base.slice(0, extension)} (${copy})${base.slice(extension)}`
         copy++
@@ -40,10 +42,12 @@ export async function zipWorkspaceAttachments(entries: AttachmentEntry[], name: 
       names.add(entryName)
 
       const entry = new ZipDeflate(entryName, { level: 6 })
+
       zip.add(entry)
       for (let offset = 0; offset < file.size; offset += INPUT_CHUNK_BYTES) {
         signal?.throwIfAborted()
         const block = await file.slice(offset, offset + INPUT_CHUNK_BYTES).arrayBuffer()
+
         signal?.throwIfAborted()
         entry.push(new Uint8Array(block))
       }

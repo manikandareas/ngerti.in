@@ -67,6 +67,7 @@ export function useChatItems({
   // A listing poll or a pane redraw can leave every chat unchanged. Reuse the
   // rows and their status nodes until the inputs or time labels can change.
   const minute = Math.floor(Date.now() / 60_000)
+
   return useMemo(() => {
     const byId = new Map(
       agentSessions.map((conversation) => [conversation.sessionId, conversation]),

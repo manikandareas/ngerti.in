@@ -24,11 +24,13 @@ const instaboxPath = (teamId: string) => `/teams/${encodeURIComponent(teamId)}/i
 
 function runtimePath(teamId: string, runtimeId?: string) {
   const base = `/teams/${encodeURIComponent(teamId)}/agent-runtimes`
+
   return runtimeId ? `${base}/${encodeURIComponent(runtimeId)}` : base
 }
 
 export async function refreshWorkspaceRuntimeModels(teamId?: string, runtimeId?: string) {
   if (!teamId || !runtimeId) return false
+
   return (await request<{ changed: boolean }>(
     `${runtimePath(teamId, runtimeId)}/models/refresh`, 'POST', undefined, 45_000,
   )).changed

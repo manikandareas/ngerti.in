@@ -75,6 +75,7 @@ function ProvidersSectionBody({
     queryKey,
     queryFn: () => api.atlasListProviderConnections(teamId),
   })
+
   useToolbarPrimaryAction(isAdmin ? t('Add API key') : null, () => onAdding(true))
 
   const reload = () => void client.invalidateQueries({ queryKey })

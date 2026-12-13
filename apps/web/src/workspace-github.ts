@@ -21,6 +21,7 @@ export const workspaceGithub = {
     const data = await request<{ installations?: GithubInstallation[] } | GithubInstallation[]>(
       installations(teamId),
     )
+
     return Array.isArray(data) ? data : data.installations ?? []
   },
   atlasStartGithubInstall: startWorkspaceGithubInstall,
@@ -30,17 +31,18 @@ export const workspaceGithub = {
   atlasListGithubRepositories: async (teamId, id) =>
     (await request<{ repositories: GithubRepository[] }>(`${installation(teamId, id)}/repositories`))
       .repositories ?? [],
-  atlasListGithubPulls: async (teamId, id, owner, repo, state = 'open') => {
+  atlasListGithubPulls: async (teamId, id, owner, repo, state) => {
     const data = await request<GithubPR[] | {
       pulls?: GithubPR[]
       pullRequests?: GithubPR[]
       prs?: GithubPR[]
     }>(withQuery(`${repoPath(teamId, id, owner, repo)}/pulls`, { state }))
+
     return Array.isArray(data) ? data : data.pulls ?? data.pullRequests ?? data.prs ?? []
   },
   atlasGetGithubPull: (teamId, id, owner, repo, number) =>
     request<GithubPRDetail>(`${repoPath(teamId, id, owner, repo)}/pulls/${number}`),
-  atlasListGithubActionRuns: (teamId, id, owner, repo, page = 1) =>
+  atlasListGithubActionRuns: (teamId, id, owner, repo, page) =>
     request<{ runs: GithubWorkflowRun[]; totalCount: number }>(
       withQuery(`${repoPath(teamId, id, owner, repo)}/actions/runs`, { page }),
     ),

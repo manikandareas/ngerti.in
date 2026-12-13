@@ -306,6 +306,7 @@ export function BrowserView(props: Parameters<typeof EmbeddedBrowserView>[0]) {
   const native =
     typeof document !== 'undefined' &&
     typeof (document.createElement('webview') as Partial<WebviewTag>).getURL === 'function'
+
   return native ? <EmbeddedBrowserView {...props} /> : <ExternalBrowserPane {...props} />
 }
 
@@ -313,8 +314,10 @@ function ExternalBrowserPane({ url, onNavigate }: Parameters<typeof EmbeddedBrow
   const [address, setAddress] = useState(url ?? '')
   const [current, setCurrent] = useState<string | undefined>(url)
   const [opened, setOpened] = useState(false)
+
   async function visit(value: string) {
     const normalized = normalizeBrowserUrl(value.trim())
+
     if (!/^https?:\/\//i.test(normalized)) return
     setAddress(normalized)
     setCurrent(normalized)

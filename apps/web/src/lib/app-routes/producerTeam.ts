@@ -177,6 +177,7 @@ export function teamPageLocation(
       .map((part) => part.trim())
       .filter(Boolean)
       .slice(0, 2)
+
     return pageLocation(parts.length ? `${base}/${parts.map(pathSegment).join('/')}` : base)
   }
   if (active === 'team.audit') {
@@ -184,11 +185,13 @@ export function teamPageLocation(
   }
   if (active === 'team.files') {
     const query = new URLSearchParams()
+
     if (navigation.filter) query.set('path', navigation.filter)
     if (navigation.fileSource) {
       query.set('task', navigation.fileSource.sessionId)
       if (navigation.fileSource.messageId) query.set('message', navigation.fileSource.messageId)
     }
+
     return pageLocation(`/teams/${pathSegment(scope.teamId)}/files${query.size ? `?${query}` : ''}`)
   }
   if (active === 'team.artifact') {

@@ -12,5 +12,6 @@ export function freshMentions(
 export function rememberMentionIds(seen: ReadonlySet<string> | null, mentions: readonly ChannelMention[]) {
   const current = new Set(mentions.map((mention) => mention.messageId))
   const history = [...(seen ?? [])].filter((id) => !current.has(id)).slice(-500)
+
   return new Set([...history, ...current])
 }

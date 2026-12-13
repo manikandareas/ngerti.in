@@ -12,11 +12,14 @@ type Bootstrap = { userId: string; dataDir: string; homeDir: string; origin: str
 async function dispatch(raw: unknown): Promise<unknown> {
   if (!raw || typeof raw !== 'object' || !('action' in raw)) throw new Error('Invalid setup action')
   const action = raw as { action: string; teamId?: string; enabled?: boolean; folders?: string[]; name?: string; reviewed?: { relPath: string; realPath: string }[] }
+
   if (action.action === 'resume') {
     if (teamKeys().some((key) => readTeam(key).autoSync)) startLocalSetupWatcher()
+
     return null
   }
   const teamId = action.teamId
+
   if (!teamId || !/^[a-f0-9]{24}$/u.test(teamId)) throw new Error('Choose a workspace first')
 
   switch (action.action) {
@@ -26,13 +29,16 @@ async function dispatch(raw: unknown): Promise<unknown> {
     case 'auto-sync':
       if (typeof action.enabled !== 'boolean') throw new Error('Invalid sync preference')
       await setLocalSetupAutoSync(teamId, action.enabled)
+
       return null
     case 'folders':
       if (!Array.isArray(action.folders) || !action.folders.every((folder) => typeof folder === 'string')) throw new Error('Invalid folders')
+
       return setLocalSetupFolders(teamId, action.folders)
     case 'approve-links':
       if (typeof action.name !== 'string' || !Array.isArray(action.reviewed)) throw new Error('Invalid skill review')
       await approveLinkedSkill(teamId, action.name, action.reviewed)
+
       return syncLocalSetupAfter(teamId)
     default: throw new Error('Unknown setup action')
   }
@@ -43,9 +49,11 @@ async function dispatch(raw: unknown): Promise<unknown> {
 const input = createInterface({ input: process.stdin, terminal: false, crlfDelay: Infinity })
 const lines = input[Symbol.asyncIterator]()
 const first = await lines.next()
+
 if (first.done) process.exit(0)
 const bootstrap = JSON.parse(first.value) as Bootstrap
 const origin = new URL(bootstrap.origin)
+
 if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || origin.origin !== bootstrap.origin || !bootstrap.userId || !bootstrap.dataDir || !bootstrap.homeDir || !bootstrap.sessionCookie) process.exit(1)
 configureLocalSetupHost({
   dataDir: () => bootstrap.dataDir,
@@ -53,12 +61,15 @@ configureLocalSetupHost({
   userId: async () => bootstrap.userId,
   transport: createLocalSetupWorkspaceTransport((path, init) => {
     const headers = new Headers(init.headers)
+
     headers.set('cookie', bootstrap.sessionCookie)
+
     return fetch(new URL(path, origin), { ...init, headers, redirect: 'error' }).then((response) => {
       if (response.status === 401) {
         stopLocalSetupWatcher()
         input.close()
       }
+
       return response
     })
   }),
@@ -68,6 +79,7 @@ try {
   for await (const line of lines) {
     try {
       const result = await dispatch(JSON.parse(line))
+
       process.stdout.write(`${JSON.stringify({ ok: true, result: result ?? null })}\n`)
     } catch (error) {
       process.stdout.write(`${JSON.stringify({ ok: false, error: error instanceof Error ? error.message : 'Setup action failed' })}\n`)

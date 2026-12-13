@@ -97,7 +97,9 @@ function FindBar({
 }) {
   useLayoutEffect(() => {
     const lists = rootRef.current?.querySelectorAll('[data-virtual-chat-rows]') ?? []
+
     for (const list of lists) list.dispatchEvent(new CustomEvent('ngertiin:chat-find-mode', { detail: true }))
+
     return () => { for (const list of lists) list.dispatchEvent(new CustomEvent('ngertiin:chat-find-mode', { detail: false })) }
   }, [rootRef])
   const [query, setQuery] = useState('')

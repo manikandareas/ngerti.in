@@ -179,6 +179,7 @@ test('a failed Code transfer stays retryable only on its Task and does not enter
   await runDispatchTurn(state.ctx, 'tab', 'send without the attachment', [])
   await settle()
   const request = calls.find(([kind]) => kind === 'start')?.[1] as StartArgs
+
   assert.deepEqual(
     request.messages.map((item) => item.id),
     ['u1', 'a1', 'send without the attachment'],
@@ -201,6 +202,7 @@ test('failed project preparation retries the saved user message without appendin
       state: 'failed',
     },
   })
+
   await runDispatchTurn(state.ctx, 'tab', '', [], undefined, undefined, 'u1')
   await settle()
   assert.equal(state.tabs()[0].messages.length, 1)

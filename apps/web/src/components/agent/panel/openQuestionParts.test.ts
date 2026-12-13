@@ -78,6 +78,7 @@ test('a question the transcript already draws is never drawn again', () => {
 test('a failed stored tool does not hide a question that is still open', () => {
   const message = stored('q1', { question: shipIt.question, options: shipIt.options })
   const part = message.parts[1]
+
   if (part.type !== 'tool') throw new Error('Expected a tool part')
   part.state = 'output-error'
   part.errorText = 'The runtime disconnected before receiving the result.'

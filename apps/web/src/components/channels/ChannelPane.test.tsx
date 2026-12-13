@@ -177,6 +177,7 @@ test('a listed Bot chat opens with its name, runtime and credentials before it l
   )
   // #3790: what the Bot may use is set here, each row opening its picker or menu.
   const tools = panel.querySelector('section[aria-label="Tools"]')
+
   assert.ok(tools)
   assert.ok([...tools.querySelectorAll('button')].some((button) => button.textContent.includes('Credentials')))
   assert.match(tools.textContent, /Full Access/)

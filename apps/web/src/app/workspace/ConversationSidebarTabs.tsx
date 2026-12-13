@@ -15,6 +15,7 @@ import type { SidebarDetails } from './ConversationSidebarContext'
 import type { WorkspaceController } from './useWorkspaceController'
 
 const TOOLS = ['Files', 'Computer', 'Browser', 'Terminal'] as const
+
 type Tool = (typeof TOOLS)[number]
 
 export function category(active?: string): Tool | 'Resources' {
@@ -22,6 +23,7 @@ export function category(active?: string): Tool | 'Resources' {
   if (active === 'team.desktop') return 'Computer'
   if (active === 'team.browser') return 'Browser'
   if (active === 'team.terminal') return 'Terminal'
+
   return 'Resources'
 }
 
@@ -65,12 +67,15 @@ export function ConversationSidebarTabs({
           (tab.fileSource?.sessionId ?? ws.selectedSessionId) === sessionId
         )
       if (tool === 'Terminal') return (tab.filter || ws.selectedSessionId) === sessionId
+
       return desktopTabSession(tab.id) === sessionId || tab.filter === `session:${sessionId}`
     })
+
     details.closeDetails()
     if (existing) {
       workspaceActions.activateTab(existing.id)
       workspaceActions.setDockOpen(true)
+
       return
     }
     const scope = { kind: 'team' as const, teamId }
@@ -82,6 +87,7 @@ export function ConversationSidebarTabs({
           : tool === 'Computer'
             ? emptyNavigation(scope, 'team.desktop', { filter: `session:${sessionId}` })
             : emptyNavigation(scope, 'team.browser')
+
     workspaceActions.openTab(createWorkspaceTabFromNavigation(navigation), {
       openDock: true,
       replaceLoneFreshTab: true,
@@ -95,6 +101,7 @@ export function ConversationSidebarTabs({
       ? ['Resources' as const]
       : []),
   ]
+
   return (
     <>
       <nav className="flex h-[42px] shrink-0 items-stretch gap-1 border-b border-line-control px-3">
@@ -120,6 +127,7 @@ export function ConversationSidebarTabs({
                 if (name === details.kind) sidebar?.selectDetails()
                 else if (name === 'Resources') {
                   const resource = ws.tabs.find(isResource)
+
                   details.closeDetails()
                   if (resource) workspaceActions.activateTab(resource.id)
                   workspaceActions.setDockOpen(true)
@@ -164,6 +172,7 @@ export function ConversationSidebarTabs({
           aria-label={t('Close sidebar')}
           onClick={(event) => {
             const surface = event.currentTarget.closest('.workspace-conversation-surface')
+
             sidebar?.toggle()
             surface?.querySelector<HTMLElement>('[data-summary-toggle]')?.focus()
           }}

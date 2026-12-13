@@ -20,10 +20,12 @@ test('every available translation preserves its interpolation contract', () => {
 test('an untranslated string falls back to English in a non-English locale', async () => {
   const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
   const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+
   try {
     Object.defineProperty(globalThis, 'window', { configurable: true, value: { addEventListener() {} } })
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => 'id' } })
     const translated = await import('./index.ts?locale=id-test')
+
     assert.equal(translated.locale, 'id')
     assert.equal(translated.t('Not a real key {n}', { n: 3 }), 'Not a real key 3')
     assert.equal(translated.t('Open|state'), MESSAGES.id['Open|state'] ?? 'Open')

@@ -83,18 +83,22 @@ export function usePanelBase(acc: Acc) {
   const [localTabs, setTabs] = useState<Tab[]>([])
   const readRelevantRuntimeStates = useMemo(() => {
     let selected = new Map<string, RuntimeExecution>()
+
     return () => {
       const all = getRuntimeStates()
       const next = new Map(selected)
       let changed = false
+
       for (const tab of localTabs) {
         const state = all.get(tab.sessionId)
+
         if (state === selected.get(tab.sessionId)) continue
         if (state) next.set(tab.sessionId, state)
         else next.delete(tab.sessionId)
         changed = true
       }
       if (changed) selected = next
+
       return selected
     }
   }, [localTabs])

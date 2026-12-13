@@ -107,6 +107,7 @@ test('registered projects on different computers with identical paths stay separ
     () => ({}),
     [project('a', 'MacBook'), project('b', 'Cloud')],
   )
+
   assert.deepEqual(shape(rows), ['MacBook', '  one', 'Cloud', '  two'])
 })
 
@@ -131,5 +132,6 @@ test('an explicit different Project membership wins over a parent in another Pro
     () => ({}),
     [makeProject('a'), makeProject('b')],
   )
+
   assert.deepEqual(shape(rows), ['a', '  parent', 'b', '  child'])
 })

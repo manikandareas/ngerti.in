@@ -44,11 +44,13 @@ export function BotAccessSection({
     enabled: boolean,
   ) => {
     const selected = value[key] ?? []
+
     onChange({
       ...value,
       [key]: enabled ? [...new Set([...selected, id])] : selected.filter((each) => each !== id),
     })
   }
+
   return (
     <SummarySection ref={ref} title={t('Tools')}>
       {owned ? (

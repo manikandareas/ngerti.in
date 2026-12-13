@@ -14,6 +14,7 @@ export function withQuery(
   query: Record<string, string | number | boolean | undefined>,
 ) {
   const params = new URLSearchParams()
+
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== false) params.set(key, String(value))
   }
@@ -29,6 +30,7 @@ export function workspaceFetch(
   extraHeaders?: Record<string, string>,
 ): Promise<Response> {
   const requestSignal = AbortSignal.any([signal, documentRequests.signal])
+
   if (requestSignal.aborted) return Promise.reject(workspaceErrorReason(requestSignal.reason, true))
   const binary = body instanceof FormData || body instanceof Blob
 

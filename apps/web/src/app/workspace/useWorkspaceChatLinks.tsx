@@ -289,8 +289,10 @@ export function useWorkspaceChatLinks(a: Args) {
     if (usesWorkspaceClient && teamsLoaded && !openedWorkspaceEntry) {
       openedWorkspaceEntry = true
       const { href, pathname, search } = window.location
+
       if (pathname.startsWith('/teams/')) openAppOpenDeepLink({ path: pathname + search, url: href })
     }
+
     return api.onAppOpenDeepLink(openAppOpenDeepLink)
   }, [paneActive, teamsLoaded, openAppOpenDeepLink])
 

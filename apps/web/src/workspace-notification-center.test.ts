@@ -11,18 +11,21 @@ const notice = (sessionId: string, messageId?: string): WorkspaceNotice => ({
 
 test('new mentions are deduplicated, focused windows are quiet, and a click opens its original conversation', () => {
   let focused = true
-  const shown: Array<{ notice: WorkspaceNotice; click: () => void; close: () => void }> = []
+  const shown: { notice: WorkspaceNotice; click: () => void; close: () => void }[] = []
   const activated: WorkspaceNotice[] = []
   const center = createWorkspaceNotificationCenter({
     focused: () => focused,
     system(item, click, closed) {
       const handle = { notice: item, click, close: closed }
+
       shown.push(handle)
+
       return handle
     },
     fallback() { assert.fail('system notification available') },
     activate(item) { activated.push(item) },
   })
+
   center.notify(notice('focused', 'm1'))
   focused = false
   center.notify(notice('focused', 'm1'))
@@ -47,6 +50,7 @@ test('unavailable system notices are deferred until focus and keep only the late
     fallback(item, click) { shown.push(item); actions.push(click) },
     activate(item) { activated.push(item.sessionId) },
   })
+
   center.notify({ ...notice('group'), body: 'Earlier' })
   center.notify({ ...notice('group'), body: 'x'.repeat(1000) })
   center.notify(notice('task'))
@@ -71,6 +75,7 @@ test('background notification retention is bounded, and closing the account rele
     system: () => ({ close() { closes++ } }),
     fallback() {}, activate() {},
   })
+
   for (let i = 0; i < 60; i++) center.notify(notice(`task-${i}`))
   assert.equal(closes, 10)
   center.close()

@@ -18,10 +18,12 @@ const settle = async () => {
 
 test('warm thread cache is bounded without evicting active queries or unrelated data', async () => {
   const client = new QueryClient()
+
   installThreadCacheBudget(client)
   client.setQueryData(key('active'), { messages: ['active'] })
   const observer = new QueryObserver(client, { queryKey: key('active'), enabled: false })
   const release = observer.subscribe(() => {})
+
   client.setQueryData(['other'], { keep: true })
   for (let index = 0; index < 20; index++)
     client.setQueryData(key(String(index)), { messages: [String(index)] })
@@ -38,6 +40,7 @@ test('warm thread cache is bounded without evicting active queries or unrelated 
 
 test('Task and Bot windows share the inactive budget; active history has a row and byte ceiling', async () => {
   const client = new QueryClient()
+
   installThreadCacheBudget(client)
   for (let i = 0; i < 8; i++) {
     client.setQueryData(key(String(i)), { messages: [String(i)] })

@@ -52,6 +52,7 @@ export function WorkspaceRestoreDialog({
       onClose()
     } catch (err) {
       const info = atlasErrorInfo(err)
+
       setError(info.message)
       // Keep the same receipt ID if the computer did not confirm the effect.
       setUnknown(
@@ -64,6 +65,7 @@ export function WorkspaceRestoreDialog({
       void client.invalidateQueries({ queryKey: workspaceQueryKey(teamId, sessionId) })
     }
   }
+
   return (
     <Modal
       open

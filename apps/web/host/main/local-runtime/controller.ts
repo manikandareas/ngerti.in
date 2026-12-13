@@ -106,6 +106,7 @@ export class LocalRuntimeController {
 
     for (const provider of LOCAL_AGENT_PROVIDERS) {
       const agent = this.agents[provider]
+
       agent.usage = undefined
       agent.usageAt = undefined
       updateAgentCli(agent, cached[provider] ?? null)
@@ -221,6 +222,7 @@ export class LocalRuntimeController {
   instanceRequest(request: unknown): Promise<unknown> {
     if (request && typeof request === 'object' && 'method' in request && request.method === 'models') {
       if (!this.userId) return Promise.reject(new Error('Sign in to Ngertiin first'))
+
       return refreshRunningModels().then((changed) => ({ changed }))
     }
     if (!this.instances) return Promise.reject(new Error('Instance management unavailable'))

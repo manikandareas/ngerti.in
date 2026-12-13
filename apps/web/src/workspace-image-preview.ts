@@ -10,6 +10,7 @@ export async function workspaceImagePreview(file: File): Promise<string | null> 
   if (typeof createImageBitmap === 'function' && typeof document !== 'undefined') {
     let bitmap: ImageBitmap | undefined
     let canvas: HTMLCanvasElement | undefined
+
     try {
       bitmap = await createImageBitmap(file, {
         resizeWidth: THUMBNAIL_EDGE,
@@ -20,8 +21,10 @@ export async function workspaceImagePreview(file: File): Promise<string | null> 
       canvas.width = THUMBNAIL_EDGE
       canvas.height = THUMBNAIL_EDGE
       const context = canvas.getContext('2d')
+
       if (context) {
         context.drawImage(bitmap, 0, 0, THUMBNAIL_EDGE, THUMBNAIL_EDGE)
+
         return canvas.toDataURL('image/webp', 0.8)
       }
     } catch {
@@ -36,8 +39,10 @@ export async function workspaceImagePreview(file: File): Promise<string | null> 
   }
 
   if (file.size > MAX_FALLBACK_BYTES || typeof FileReader === 'undefined') return null
+
   return new Promise((resolve) => {
     const reader = new FileReader()
+
     reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
     reader.onerror = () => resolve(null)
     reader.onabort = () => resolve(null)

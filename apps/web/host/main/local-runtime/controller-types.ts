@@ -171,6 +171,7 @@ export function quotaAccount(cli: AgentCliStatus | null): string | undefined {
     cli.credentialExpiresAt
   )
     return
+
   return cli.accountKey ?? cli.account ?? ''
 }
 
@@ -190,6 +191,7 @@ export function reportedCredential(cli: AgentCliStatus | null | undefined): {
   if (!cli?.installed || cli.loggedIn !== true) return {}
   if (cli.customProvider) return { customProvider: true }
   if (cli.apiKey) return { apiKey: true }
+
   return cli.credentialExpiresAt ? { credentialExpiresAt: cli.credentialExpiresAt } : {}
 }
 

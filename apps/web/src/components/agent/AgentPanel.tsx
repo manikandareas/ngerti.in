@@ -231,8 +231,10 @@ export const AgentPanel = memo(function AgentPanel({
   const c: PanelViewCtx = { ...acc15, ...computePanelRenderState(acc15) }
   const { activeId, setActiveId } = c
   const previousTabIds = useRef(new Set<string>())
+
   useEffect(() => {
     const current = new Set(c.tabs.map((tab) => tab.sessionId))
+
     for (const id of previousTabIds.current) {
       if (current.has(id)) continue
       c.lastSyncedRef.current.delete(id)
@@ -256,9 +258,11 @@ export const AgentPanel = memo(function AgentPanel({
           ),
         )
         const next = previous.filter((tab) => tab === active || retained.has(tab))
+
         return next.length === previous.length ? previous : next
       })
     }, 60_000)
+
     return () => window.clearInterval(timer)
   }, [activeId, c.setTabs, c.uploadingTabsRef])
 

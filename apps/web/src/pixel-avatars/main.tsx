@@ -5,15 +5,16 @@ import { avatarColors } from '../../../../packages/pixel-avatar/palette.ts'
 import {
   GRID,
   paint,
-  type PixelAvatar,
+
   pixelAccessories,
   pixelAnimations,
   pixelFaces,
   pixelShapes,
   randomPixelAvatar,
   renderPixels,
-  samplePose,
+  samplePose
 } from '../lib/pixel-avatar/engine.ts'
+import type {PixelAvatar} from '../lib/pixel-avatar/engine.ts';
 
 import './pixel-avatars.css'
 
@@ -56,6 +57,7 @@ function Sprite({
     }
 
     draw(performance.now(), matchMedia('(prefers-reduced-motion: reduce)').matches)
+
     return subscribeAvatarFrame(ref.current!, draw)
   }, [avatar, loading])
 

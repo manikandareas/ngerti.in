@@ -109,6 +109,7 @@ export async function runDispatchTurn(
     const { buildUserMsg, optimisticPart, runUpload } = attachmentTurn
 
     const retryKey = tab.workspace?.projectId ? uploadScope(teamId, tab) : undefined
+
     // Mark the tab busy so a second send queues instead of racing the upload.
     uploadingTabsRef.current.add(tabId)
     // Surface the message + loading card before the (potentially slow) upload.

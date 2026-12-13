@@ -75,13 +75,16 @@ export function withChatSections(
   const projectTree = (item: Item) => {
     const seen = new Set<string>()
     let row = originals.get(item.key) ?? item
+
     while (row && !row.bot && !row.channel && !seen.has(row.key)) {
       if (row.projectId) return true
       seen.add(row.key)
       const parent = row.parentKey && originals.get(row.parentKey)
+
       if (!parent) break
       row = parent
     }
+
     return false
   }
   const chatByBot = new Map<string, string>()

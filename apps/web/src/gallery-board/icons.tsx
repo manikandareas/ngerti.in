@@ -96,6 +96,7 @@ export function AvatarCircle({
       : size === 'md'
         ? 'h-6 w-6 text-[10.5px]'
         : 'h-5 w-5 text-[10px]'
+
   return (
     <span
       title={title}

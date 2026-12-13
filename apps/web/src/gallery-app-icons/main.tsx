@@ -4,28 +4,31 @@ import { createRoot } from 'react-dom/client'
 import { avatarColors } from '../../../../packages/pixel-avatar/palette.ts'
 import { encodePixelAvatar } from '../../../../packages/pixel-avatar/recipe.ts'
 import {
-  type PixelAvatar,
+
   pixelAccessories,
   pixelFaces,
   pixelShapes,
-  randomPixelAvatar,
+  randomPixelAvatar
 } from '../lib/pixel-avatar/engine.ts'
+import type {PixelAvatar} from '../lib/pixel-avatar/engine.ts';
 import {
   BACKDROP_PRESETS,
   CURATED_ICON_PRESETS,
-  createRandomIconConfig,
-  type IconBackdropStyle,
-  type IconConfig,
-  type IconFrameShape,
+  createRandomIconConfig
+
+
+
 } from './presets.ts'
+import type {IconBackdropStyle, IconConfig, IconFrameShape} from './presets.ts';
 import { NUSANTARA_ICON_PRESETS, SPRITE_ICON_PRESETS } from './sprites.ts'
 import {
   downloadIconPng,
   downloadIconSvg,
   renderIconDataUrl,
-  renderIconToCanvas,
-  type RenderIconOptions,
+  renderIconToCanvas
+
 } from './renderer.ts'
+import type {RenderIconOptions} from './renderer.ts';
 
 import './app-icons.css'
 
@@ -65,6 +68,7 @@ function IconCanvas({
   useEffect(() => {
     if (!ref.current) return
     const opts: RenderIconOptions = { frameOverride, outerShadow }
+
     renderIconToCanvas(ref.current, config, renderSize, opts)
   }, [config, renderSize, frameOverride, outerShadow])
 
@@ -96,6 +100,7 @@ function Chips<T extends string>({
       <div className="ai-chips">
         {(Object.keys(options) as T[]).map((key) => {
           const opt = options[key]
+
           return (
             <button
               key={key}
@@ -129,9 +134,11 @@ function AppIconStudio() {
   // Live-update this browser tab's favicon so you can judge real 16×16 legibility immediately
   useEffect(() => {
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+
     if (!link) return
     if (!liveFavicon) {
       link.href = '/ngertiin.png'
+
       return
     }
     link.href = renderIconDataUrl(config, 64, {
@@ -166,6 +173,7 @@ function AppIconStudio() {
         gloss: config.gloss,
       },
     }
+
     try {
       await navigator.clipboard.writeText(JSON.stringify(payload, null, 2))
       setCopied(true)
@@ -268,6 +276,7 @@ function AppIconStudio() {
             <div className="ai-gallery-grid">
               {wildBatch.map((item, idx) => {
                 const wildId = `wild-${idx}-${item.avatar.seed}`
+
                 return (
                   <button
                     key={wildId}
@@ -594,6 +603,7 @@ function AppIconStudio() {
                 className="ai-chip"
                 onClick={() => {
                   const next = randomPixelAvatar(newSeed())
+
                   updateAvatar({ ...next, blush: true, outline: true })
                 }}
               >

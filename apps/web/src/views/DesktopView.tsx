@@ -119,11 +119,13 @@ export function ConversationDesktop({
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string>()
   const display = screen ?? screens?.desktops[0]?.display
+
   async function open() {
     setOpening(true)
     setError(undefined)
     try {
       const result = await api.openSessionDesktop(teamId, sessionId)
+
       setScreen(result.display)
       void state.refetch()
     } catch (err) {
@@ -132,6 +134,7 @@ export function ConversationDesktop({
       setOpening(false)
     }
   }
+
   return (
     <PageMeta pageKey="team.desktop" title={t('Computer')} icon={<Monitor className="size-3.5" />}>
       <div className="flex min-h-0 flex-1 flex-col">

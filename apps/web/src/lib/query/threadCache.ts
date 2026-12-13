@@ -6,8 +6,10 @@ export const WARM_THREAD_TTL_MS = 5 * 60_000
 
 /** A conservative payload estimate, not process heap accounting. Cache it per immutable snapshot. */
 const sizes = new WeakMap<object, number>()
+
 export function threadPayloadBytes(value: object): number {
   const cached = sizes.get(value)
+
   if (cached !== undefined) return cached
   let bytes = 0
   const seen = new WeakSet<object>()
@@ -19,6 +21,7 @@ export function threadPayloadBytes(value: object): number {
       if (seen.has(entry)) return
       if (depth > 64) {
         bytes = Infinity
+
         return
       }
       seen.add(entry)
@@ -31,8 +34,10 @@ export function threadPayloadBytes(value: object): number {
       }
     } else bytes += 8
   }
+
   visit(value)
   sizes.set(value, bytes)
+
   return bytes
 }
 
@@ -49,6 +54,7 @@ export function installThreadCacheBudget(client: QueryClient): void {
   const used = new WeakMap<Query, number>()
   let recency = 0
   let scheduled = false
+
   cache.subscribe((event) => {
     if (!isThread(event.query)) return
     if (
@@ -73,11 +79,13 @@ export function installThreadCacheBudget(client: QueryClient): void {
         .sort((a, b) => (used.get(b) ?? 0) - (used.get(a) ?? 0))
       let bytes = 0
       let count = 0
+
       for (const query of inactive) {
         const size =
           query.state.data && typeof query.state.data === 'object'
             ? threadPayloadBytes(query.state.data)
             : 0
+
         if (count >= WARM_THREAD_LIMIT || bytes + size > WARM_THREAD_BYTES) cache.remove(query)
         else {
           count++
@@ -90,6 +98,7 @@ export function installThreadCacheBudget(client: QueryClient): void {
 
 const ACTIVE_HISTORY_BYTES = 8 * 1024 * 1024
 const ACTIVE_HISTORY_ROWS = 1000
+
 export function historyWindowTooLarge(messages: readonly unknown[]) {
   return (
     messages.length > ACTIVE_HISTORY_ROWS || threadPayloadBytes(messages) > ACTIVE_HISTORY_BYTES

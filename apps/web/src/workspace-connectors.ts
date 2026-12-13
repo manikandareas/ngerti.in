@@ -29,11 +29,12 @@ const linearPath = (teamId: string, bindingId: string) =>
 
 function connectorAccessPath(teamId: string, collection: string, bindingId: string) {
   const leaf = collection === 'onprem-clusters' ? 'member-access' : 'access'
+
   return `${teamPath(teamId)}/${encodeURIComponent(collection)}/${encodeURIComponent(bindingId)}/${leaf}`
 }
 
 function normalizeAccountIds<T extends { id: string }>(
-  items: Array<T & { accountId?: string }>,
+  items: (T & { accountId?: string })[],
 ): T[] {
   return Array.isArray(items)
     ? items.map((item) => ({ ...item, id: item.accountId ?? item.id }))
@@ -143,6 +144,7 @@ export const workspaceConnectors = {
     const data = await request<{ clientId: string | null; composio?: boolean }>(
       `${teamPath(teamId)}/google-oauth-client`,
     )
+
     return { clientId: data.clientId, composio: data.composio ?? false }
   },
   atlasSetTeamGoogleClient: async (teamId, clientId, clientSecret) => {

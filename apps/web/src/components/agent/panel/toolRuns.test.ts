@@ -346,6 +346,7 @@ test('an artifact card is lifted out of a folded turn to sit under the answer', 
 test('specialized tool cards keep the ordinary authorization row while awaiting approval', () => {
   for (const name of ['render_artifact', 'render_chart', 'request_user_decision', 'skill']) {
     const waiting = { ...tool(name), state: 'approval-requested' } as ToolPart
+
     assert.deepEqual(segmentParts([waiting], 0, 1), [{ kind: 'toolRun', indices: [0] }])
     assert.deepEqual(foldedTurnLayout([waiting], 0, 1), { planIndices: [], foldHasWork: true })
     assert.equal(pendingApproval([waiting]), waiting)

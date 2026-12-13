@@ -33,6 +33,7 @@ export function RuntimeTerminalView({ teamId, sessionId }: { teamId: string; ses
     (!workspace.state || workspace.state === 'ready')
       ? { computer: workspace.computer, path: workspace.path, workspaceId: workspace.workspaceId }
       : undefined
+
   return (
     <PageMeta
       pageKey="team.terminal"
@@ -89,10 +90,12 @@ function ProjectTerminalPane({
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)
   const [activated, setActivated] = useState(isActive)
+
   if (isActive && !activated) setActivated(true)
 
   useEffect(() => {
     const element = host.current
+
     if (!element || !target || !tabId || !activated) return
     let disposed = false
     let ready = false
@@ -104,8 +107,10 @@ function ProjectTerminalPane({
       scrollback: 5000,
       theme: xtermThemeFor(initialTheme.current),
     })
+
     terminalRef.current = terminal
     const fit = new FitAddon()
+
     terminal.loadAddon(fit)
     terminal.open(element)
     if (element.clientWidth && element.clientHeight) fit.fit()
@@ -120,6 +125,7 @@ function ProjectTerminalPane({
       fit.fit()
       if (ready) void api.localTerminalResize(tabId, terminal.cols, terminal.rows).catch(() => {})
     })
+
     resize.observe(element)
     const timer = window.setTimeout(() => {
       void api
@@ -162,6 +168,7 @@ function ProjectTerminalPane({
           },
         )
     }, 0)
+
     return () => {
       disposed = true
       window.clearTimeout(timer)

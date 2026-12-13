@@ -1,5 +1,6 @@
 import { GRID, renderPixels, samplePose } from '../lib/pixel-avatar/engine.ts'
-import { getBackdropPreset, type IconConfig } from './presets.ts'
+import { getBackdropPreset  } from './presets.ts'
+import type {IconConfig} from './presets.ts';
 
 // Matches apps/desktop/scripts/generate-icons.ts & apps/desktop/assets/macos-icon-mask.svg:
 // On a 1024px canvas, the macOS tile is 824px centered (inset 100px) with rx=185.
@@ -12,13 +13,16 @@ export function iconPixels(config: IconConfig): (string | null)[] {
   if (!config.sprite) return renderPixels(config.avatar, samplePose('still', 0))
   const { rows, palette } = config.sprite
   const pixels: (string | null)[] = new Array(GRID * GRID).fill(null)
+
   rows.forEach((row, y) => {
     ;[...row].forEach((ch, x) => {
       const color = palette[ch]
+
       if (!color || x * 2 >= GRID || y * 2 >= GRID) return
       for (let d = 0; d < 4; d++) pixels[(y * 2 + (d >> 1)) * GRID + x * 2 + (d & 1)] = color
     })
   })
+
   return pixels
 }
 
@@ -31,6 +35,7 @@ function traceRoundedRect(
   r: number,
 ) {
   const radius = Math.min(r, w / 2, h / 2)
+
   ctx.beginPath()
   ctx.moveTo(x + radius, y)
   ctx.arcTo(x + w, y, x + w, y + h, radius)
@@ -40,7 +45,7 @@ function traceRoundedRect(
   ctx.closePath()
 }
 
-export interface RenderIconOptions {
+export type RenderIconOptions = {
   /** Override frame shape (e.g., full-bleed rounded for tiny favicons, squircle for macOS dock). */
   frameOverride?: IconConfig['frame']
   /** Include the subtle outer drop shadow on macOS squircle previews. */
@@ -60,6 +65,7 @@ export function renderIconToCanvas(
   canvas.width = size
   canvas.height = size
   const ctx = canvas.getContext('2d')!
+
   ctx.clearRect(0, 0, size, size)
 
   const frame = options.frameOverride ?? config.frame
@@ -108,6 +114,7 @@ export function renderIconToCanvas(
 
     if (config.backdropStyle === 'gradient') {
       const grad = ctx.createLinearGradient(tileX, tileY, tileX, tileY + tileSize)
+
       grad.addColorStop(0, backdrop.bg)
       grad.addColorStop(1, backdrop.bg2)
       ctx.fillStyle = grad
@@ -116,12 +123,14 @@ export function renderIconToCanvas(
       const cx = tileX + tileSize * 0.5
       const cy = tileY + tileSize * 0.42
       const grad = ctx.createRadialGradient(cx, cy, tileSize * 0.05, cx, cy, tileSize * 0.65)
+
       grad.addColorStop(0, backdrop.bg)
       grad.addColorStop(1, backdrop.bg2)
       ctx.fillStyle = grad
       ctx.fillRect(tileX, tileY, tileSize, tileSize)
     } else if (config.backdropStyle === 'grid') {
       const grad = ctx.createLinearGradient(tileX, tileY, tileX, tileY + tileSize)
+
       grad.addColorStop(0, backdrop.bg)
       grad.addColorStop(1, backdrop.bg2)
       ctx.fillStyle = grad
@@ -129,8 +138,10 @@ export function renderIconToCanvas(
 
       if (size >= 48) {
         const step = tileSize / 16
+
         ctx.fillStyle = backdrop.gridColor
         const dot = Math.max(1, step * 0.16)
+
         for (let gx = 1; gx < 16; gx++) {
           for (let gy = 1; gy < 16; gy++) {
             ctx.fillRect(
@@ -147,6 +158,7 @@ export function renderIconToCanvas(
     // Subtle top gloss sheen for Big Sur / Sequoia depth
     if (config.gloss && size >= 48) {
       const sheen = ctx.createLinearGradient(tileX, tileY, tileX, tileY + tileSize * 0.52)
+
       sheen.addColorStop(0, backdrop.dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.45)')
       sheen.addColorStop(1, 'rgba(255,255,255,0)')
       ctx.fillStyle = sheen
@@ -164,10 +176,12 @@ export function renderIconToCanvas(
   let maxX = -1
   let minY = GRID
   let maxY = -1
+
   for (let i = 0; i < pixels.length; i++) {
     if (!pixels[i]) continue
     const x = i % GRID
     const y = Math.floor(i / GRID)
+
     if (x < minX) minX = x
     if (x > maxX) maxX = x
     if (y < minY) minY = y
@@ -194,6 +208,7 @@ export function renderIconToCanvas(
     const shadowY = originY + (maxY + 1.15) * pixelStep
     const shadowRx = ((maxX - minX + 1) * pixelStep) * 0.38
     const shadowRy = Math.max(2, pixelStep * 1.1)
+
     ctx.save()
     ctx.fillStyle = backdrop.dark ? 'rgba(0, 0, 0, 0.42)' : 'rgba(40, 32, 24, 0.14)'
     ctx.beginPath()
@@ -205,19 +220,23 @@ export function renderIconToCanvas(
   // Paint crisp pixel grid (integer-snapped rectangles avoid subpixel seams)
   for (let y = 0; y < GRID; y++) {
     let x = 0
+
     while (x < GRID) {
       const color = pixels[y * GRID + x]
+
       if (!color) {
         x++
         continue
       }
       let run = 1
+
       while (x + run < GRID && pixels[y * GRID + x + run] === color) run++
 
       const px0 = Math.floor(originX + x * pixelStep)
       const py0 = Math.floor(originY + y * pixelStep)
       const px1 = Math.ceil(originX + (x + run) * pixelStep)
       const py1 = Math.ceil(originY + (y + 1) * pixelStep)
+
       ctx.fillStyle = color
       ctx.fillRect(px0, py0, Math.max(1, px1 - px0), Math.max(1, py1 - py0))
       x += run
@@ -262,10 +281,12 @@ export function renderIconSvg(config: IconConfig, size = 512): string {
   let maxX = -1
   let minY = GRID
   let maxY = -1
+
   for (let i = 0; i < pixels.length; i++) {
     if (!pixels[i]) continue
     const x = i % GRID
     const y = Math.floor(i / GRID)
+
     if (x < minX) minX = x
     if (x > maxX) maxX = x
     if (y < minY) minY = y
@@ -289,6 +310,7 @@ export function renderIconSvg(config: IconConfig, size = 512): string {
       `<clipPath id="tile-clip"><rect x="${tileX}" y="${tileY}" width="${tileSize}" height="${tileSize}" rx="${tileRadius}"/></clipPath>`,
     )
     let fillAttr = backdrop.bg
+
     if (config.backdropStyle === 'gradient' || config.backdropStyle === 'grid') {
       defs.push(
         `<linearGradient id="bg-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${backdrop.bg}"/><stop offset="100%" stop-color="${backdrop.bg2}"/></linearGradient>`,
@@ -317,32 +339,39 @@ export function renderIconSvg(config: IconConfig, size = 512): string {
     const shadowY = (originY + (maxY + 1.15) * pixelStep).toFixed(2)
     const shadowRx = (((maxX - minX + 1) * pixelStep) * 0.38).toFixed(2)
     const shadowRy = Math.max(2, pixelStep * 1.1).toFixed(2)
+
     layers.push(
       `<ellipse cx="${(tileX + tileSize / 2).toFixed(2)}" cy="${shadowY}" rx="${shadowRx}" ry="${shadowRy}" fill="${backdrop.dark ? 'rgba(0,0,0,0.42)' : 'rgba(40,32,24,0.14)'}" clip-path="url(#tile-clip)"/>`,
     )
   }
 
   const rects: string[] = []
+
   for (let y = 0; y < GRID; y++) {
     let x = 0
+
     while (x < GRID) {
       const color = pixels[y * GRID + x]
+
       if (!color) {
         x++
         continue
       }
       let run = 1
+
       while (x + run < GRID && pixels[y * GRID + x + run] === color) run++
       const rx = (originX + x * pixelStep).toFixed(2)
       const ry = (originY + y * pixelStep).toFixed(2)
       const rw = (run * pixelStep + 0.15).toFixed(2)
       const rh = (pixelStep + 0.15).toFixed(2)
+
       rects.push(`<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${color}"/>`)
       x += run
     }
   }
 
   const clipAttr = !isTransparent ? ' clip-path="url(#tile-clip)"' : ''
+
   layers.push(`<g shape-rendering="crispEdges"${clipAttr}>${rects.join('')}</g>`)
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${layers.join('')}</svg>`
@@ -354,7 +383,9 @@ export function renderIconDataUrl(
   options?: RenderIconOptions,
 ): string {
   const canvas = document.createElement('canvas')
+
   renderIconToCanvas(canvas, config, size, options)
+
   return canvas.toDataURL('image/png')
 }
 
@@ -365,11 +396,13 @@ export function downloadIconPng(
   options?: RenderIconOptions,
 ) {
   const canvas = document.createElement('canvas')
+
   renderIconToCanvas(canvas, config, size, options)
   canvas.toBlob((blob) => {
     if (!blob) return
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
+
     link.href = url
     link.download = filename
     link.click()
@@ -382,6 +415,7 @@ export function downloadIconSvg(config: IconConfig, filename: string) {
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
+
   link.href = url
   link.download = filename
   link.click()

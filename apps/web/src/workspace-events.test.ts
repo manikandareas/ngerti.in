@@ -22,6 +22,7 @@ test('terminal chat failure reporting uses the original stream and never starts 
     message: 'Run disconnected',
   }
   let calls = 0
+
   globalThis.fetch = (async (url, init) => {
     calls++
     assert.equal(url, '/_workspace/agent/chat/stream-1/report-failure')
@@ -60,14 +61,17 @@ test('a change source that closes immediately falls back and retries without a t
   const originalFetch = globalThis.fetch
   let requests = 0
   const states: boolean[] = []
+
   globalThis.fetch = (async () => {
     requests++
+
     return new Response(': ready\n\n')
   }) as typeof fetch
   const unsubscribe = onWorkspaceAgentChanges(({ connected }) => {
     if (connected !== undefined) states.push(connected)
   })
   const stop = followWorkspaceAgentChanges('failed-source')
+
   try {
     await new Promise((resolve) => setTimeout(resolve, 1150))
     assert.equal(requests, 2)
@@ -89,9 +93,12 @@ test('workspace Team changes are shared by panes and released on the last unmoun
   const received: unknown[] = []
   const unsubscribe = onWorkspaceAgentChanges((event) => received.push(event))
   const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
+
   globalThis.fetch = (async (input, init) => {
     const signal = init?.signal
+
     assert.ok(signal)
+
     return new Response(
       new ReadableStream<Uint8Array>({
         start(body) {
@@ -105,6 +112,7 @@ test('workspace Team changes are shared by panes and released on the last unmoun
   try {
     const releaseSidebar = followWorkspaceAgentChanges('team-a')
     const releaseChat = followWorkspaceAgentChanges('team-a')
+
     await settle()
     assert.equal(requests.length, 1)
     releaseSidebar()
@@ -114,6 +122,7 @@ test('workspace Team changes are shared by panes and released on the last unmoun
     releaseChat()
     assert.equal(requests[0]?.signal.aborted, true)
     const releaseNewTeam = followWorkspaceAgentChanges('team-b')
+
     await settle()
     assert.equal(requests[1]?.url, '/_workspace/teams/team-b/agent-changes')
     requests[1]?.body.enqueue(
@@ -136,6 +145,7 @@ test('workspace Team changes are shared by panes and released on the last unmoun
 
     stopWorkspaceAgentChanges()
     const releaseAfterSignIn = followWorkspaceAgentChanges('team-b')
+
     releaseNewTeam()
     assert.equal(requests[1]?.signal.aborted, true)
     assert.equal(requests[2]?.signal.aborted, false)
@@ -157,9 +167,12 @@ test('workspace chat resumes after the last complete frame and accepts a termina
   const second = { type: 'text-delta', delta: 'two' }
   const complete = { type: 'atlas-turn-complete' }
   const messages = [{ role: 'user', content: 'Continue this task.' }]
+
   globalThis.fetch = (async (_input, init) => {
     const body = JSON.parse(String(init?.body))
+
     requests.push(body)
+
     return new Response(
       body.resume
         ? `data: ${JSON.stringify(second)}\n\ndata: ${JSON.stringify(complete)}\n\n`
@@ -211,9 +224,11 @@ test('workspace chat checks the existing run when the initial POST loses its res
   const originalFetch = globalThis.fetch
   const requests: unknown[] = []
   const received: unknown[] = []
+
   globalThis.fetch = (async (_input, init) => {
     requests.push(JSON.parse(String(init?.body)))
     if (requests.length === 1) throw new TypeError('Failed to fetch')
+
     return Response.json(
       { error: { code: 'stream_not_resumable', message: 'Run unavailable.' } },
       { status: 409 },
@@ -253,8 +268,10 @@ test('workspace chat reconnects after missing headers, then allows a quiet respo
   const unsubscribe = onWorkspaceTurn(({ event }) => events.push(event))
   const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
   let body: ReadableStreamDefaultController<Uint8Array> | undefined
+
   globalThis.fetch = (async (_input, init) => {
     const signal = init?.signal
+
     assert.ok(signal)
     requests.push({ signal, body: JSON.parse(String(init?.body)) })
     if (requests.length < 3) {
@@ -262,6 +279,7 @@ test('workspace chat reconnects after missing headers, then allows a quiet respo
         signal.addEventListener('abort', () => reject(signal.reason), { once: true })
       })
     }
+
     return new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
@@ -277,6 +295,7 @@ test('workspace chat reconnects after missing headers, then allows a quiet respo
     sessionId: 'session-1',
     messages: [{ role: 'user', content: 'Run this once.' }],
   })
+
   try {
     t.mock.timers.tick(4_999)
     assert.equal(requests[0]?.signal.aborted, false)
@@ -345,6 +364,7 @@ test('workspace chat rebases a rejected transcript window once with the same mes
       const requests: Record<string, unknown>[] = []
       const events: unknown[] = []
       const unsubscribe = onWorkspaceTurn(({ event }) => events.push(event))
+
       globalThis.fetch = (async (_input, init) => {
         requests.push(JSON.parse(String(init?.body)))
         if (requests.length === 1 || storedMessageCount === undefined) {
@@ -359,6 +379,7 @@ test('workspace chat rebases a rejected transcript window once with the same mes
             { status: 409 },
           )
         }
+
         return new Response(
           'data: {"type":"atlas-turn-complete"}\n\ndata: {"type":"atlas-stream-done"}\n\n',
         )
@@ -415,6 +436,7 @@ test('workspace chat delivers live approval and completion frames in the rendere
   const frames = [approval, complete, { type: 'atlas-stream-done' }]
 
   const originalFetch = globalThis.fetch
+
   globalThis.fetch = (async () =>
     new Response(
       frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join(''),
@@ -442,15 +464,18 @@ test('workspace chat reconciles a disconnected preparation and polls the same or
   const messages = [
     { id: 'first-prompt', role: 'user', parts: [{ type: 'text', text: 'Prepare project' }] },
   ]
+
   globalThis.fetch = (async (_input, init) => {
     calls.push(JSON.parse(String(init?.body)))
     if (calls.length === 1) throw new TypeError('Connection lost after preparation started')
     if (calls.length <= 3) return Response.json({ status: 'preparing' }, { status: 202 })
+
     return new Response(
       'data: {"type":"atlas-turn-complete"}\n\ndata: {"type":"atlas-stream-done"}\n\n',
     )
   }) as typeof fetch
   const unsubscribe = onWorkspaceTurn(({ event }) => events.push(event))
+
   try {
     await startWorkspaceTurn({
       sessionId: 'project-task',

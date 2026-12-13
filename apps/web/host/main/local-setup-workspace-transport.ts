@@ -6,11 +6,13 @@ type Send = (path: string, init: RequestInit) => Promise<Response>
 
 function instructionPath(teamId: string, id?: string) {
   const base = `/teams/${encodeURIComponent(teamId)}/instructions`
+
   return id ? `${base}/${encodeURIComponent(id)}` : base
 }
 
 function skillPath(teamId: string, leaf: string, scope?: string, query = {}) {
   const params = new URLSearchParams({ ...query, ...(scope === 'personal' ? { scope } : {}) })
+
   return `/teams/${encodeURIComponent(teamId)}/skills/${leaf}${params.size ? `?${params}` : ''}`
 }
 
@@ -28,10 +30,13 @@ export function createLocalSetupWorkspaceTransport(send: Send): LocalSetupTransp
       redirect: 'error',
       signal: AbortSignal.timeout(timeout),
     })
+
     if (!response.ok) {
       const failure = await response.json().catch(() => null) as { error?: { message?: string; code?: string } } | null
+
       throw buildAtlasError(failure?.error?.message ?? `Workspace request failed (${response.status}).`, failure?.error?.code)
     }
+
     return response.status === 204 ? (undefined as T) : response.json() as Promise<T>
   }
 
@@ -47,8 +52,10 @@ export function createLocalSetupWorkspaceTransport(send: Send): LocalSetupTransp
     teamSkillsDeleteSkill: (teamId, name, scope) => request(skillPath(teamId, 'skill', scope, { name }), 'DELETE'),
     teamSkillsPutObject: (teamId, key, file, scope) => {
       const form = new FormData()
+
       form.set('key', key)
       form.set('file', new Blob([new Uint8Array(file.bytes)], { type: file.contentType ?? 'application/octet-stream' }), file.filename)
+
       return request(skillPath(teamId, 'object', scope), 'POST', form, 120_000)
     },
   }

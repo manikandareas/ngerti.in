@@ -44,6 +44,7 @@ export async function loadChannel(client: QueryClient, teamId: string, channelId
   })
 
   if (last.revision !== channelRevision(probe)) return all()
+
   return {
     ...last,
     detail: {
@@ -62,8 +63,10 @@ export function prefetchChannel(client: QueryClient, teamId: string, channelId: 
   // One that failed (a chat left or deleted) is read again only when it is opened.
   if (client.getQueryState(queryKey)?.status === 'error') return
   const inFlight = prefetching.get(client) ?? new Set<string>()
+
   prefetching.set(client, inFlight)
   const key = JSON.stringify(queryKey)
+
   if (inFlight.has(key) || inFlight.size >= MAX_PREFETCH_IN_FLIGHT) return
   inFlight.add(key)
   client

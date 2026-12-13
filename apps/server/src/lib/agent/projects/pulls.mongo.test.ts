@@ -4,6 +4,7 @@ import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ObjectId } from 'mongodb'
+import { config } from '@/config'
 import { db, connectDb, closeDb } from '@/lib/db'
 import { useGithubHttp } from '@/lib/test/doubles/github-http'
 import { useGithubAppAuth } from '@/lib/test/doubles/github-app-auth'
@@ -50,6 +51,7 @@ let pullReadFailure = false,
   remoteSha: string,
   checks: 'failed' | 'pending' | 'passed' = 'failed'
 let wrongRepo = false
+let pullPermission: 'read' | 'write' = 'write'
 const localGit = (...args: string[]) => {
   const r = Bun.spawnSync(['git', '-C', path, ...args])
 
@@ -97,6 +99,19 @@ useGithubHttp({
     expect(parsed.origin).toBe('https://api.github.com')
     const pathname = parsed.pathname
 
+    if (pathname === '/app/installations/' + String(selection.installationId))
+      return Response.json({
+        id: selection.installationId,
+        account: { id: 100, login: 'example', type: 'Organization' },
+        permissions: {
+          pull_requests: pullPermission,
+          contents: 'read',
+          checks: 'read',
+          statuses: 'read',
+        },
+        events: ['pull_request', 'check_suite', 'status'],
+        suspended_at: null,
+      })
     if (pathname.endsWith('/access_tokens'))
       return Response.json({ token: 'fixture-provider-token', expires_at: '2099-01-01T00:00:00Z' })
     if (pathname === '/repos/example/fork')
@@ -255,6 +270,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       remoteSha = commit
       pullReadFailure = false
       wrongRepo = false
+      pullPermission = 'write'
       checks = 'failed'
     })
     const payload = (target: PullTarget, base = 'main'): PullCreate => ({
@@ -316,10 +332,29 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
 
       expect(merged.state).toBe('merged')
       expect(merged.ci).toBe('passed')
-      expect(
-        (await settleProjectPull(scope, sessionId, { ...num, resourceId: created.resource!.id }))
-          .projectOrganization?.settledAt,
-      ).toBeTruthy()
+      // The fixture runs one server with an in-process reservation when Redis is absent.
+      const nodeEnv = config.nodeEnv
+
+      try {
+        config.nodeEnv = 'development'
+        const settled = await settleProjectPull(scope, sessionId, {
+          ...num,
+          resourceId: created.resource!.id,
+        })
+
+        expect(settled.projectOrganization?.settledAt).toBeTruthy()
+      } finally {
+        config.nodeEnv = nodeEnv
+      }
+    }, 30_000)
+    test('lost installation write permission blocks creation after a valid lookup', async () => {
+      const preview = await lookupProjectPulls(scope, sessionId, selection)
+
+      pullPermission = 'read'
+      await expect(
+        createProjectPull(scope, sessionId, payload(preview.target)),
+      ).rejects.toMatchObject({ code: 'project_github_permission' })
+      expect(posts).toHaveLength(0)
     }, 30_000)
     test('no push and stale local/remote identity or access never dispatch a provider write', async () => {
       const preview = await lookupProjectPulls(scope, sessionId, selection)

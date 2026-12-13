@@ -349,7 +349,9 @@ export const Sidebar = memo(function Sidebar({
       {collapsed && (
         <div
           className="absolute left-0 top-0 bottom-0 z-30 w-2.5"
-          onMouseEnter={() => setPeek(true)}
+          onPointerMove={(event) => {
+            if (event.pointerType === 'mouse' && !event.buttons) setPeek(true)
+          }}
         />
       )}
       {!collapsed && (
@@ -365,9 +367,11 @@ export const Sidebar = memo(function Sidebar({
         style={{ width, transform: showSidebar ? 'translateX(0)' : 'translateX(-100%)' }}
         data-sidebar-collapsed={collapsed ? 'true' : 'false'}
         data-focus-region={showSidebar ? 'sidebar' : undefined}
-        onMouseEnter={collapsed ? () => setPeek(true) : undefined}
-        // Only leaving past the trailing edge dismisses the peek.
-        onMouseLeave={collapsed ? (event) => setPeek(event.clientX < width) : undefined}
+        // Closing under a stationary pointer also fires a leave event.
+        // Only a fresh movement at the window edge can reopen the sidebar.
+        onMouseLeave={(event) => {
+          if (collapsed && event.clientX >= width) setPeek(false)
+        }}
         onKeyDown={(event) => {
           if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
           if (collapsed && peek) {

@@ -3,74 +3,25 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-const root = resolve('.dev/project-workspace-e2e')
-const token = (await readFile(resolve(root, 'token'), 'utf8')).trim(),
-  teamId = (await readFile(resolve(root, 'team-id'), 'utf8')).trim()
-const api = 'http://127.0.0.1:8342',
-  deviceId = 'project-e2e-native'
-const request = async (
-  path: string,
-  body?: unknown,
-  method = body === undefined ? 'GET' : 'POST',
-) => {
-  const r = await fetch(api + path + (path.includes('?') ? '&' : '?') + 'teamId=' + teamId, {
-    method,
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })
 
-  return {
-    status: r.status,
-    data: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text(),
-  }
-}
-const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
-  const r = await request(path, body, method)
+import { prepareNativeRuntime } from './project-workspace-native-fixture'
 
-  assert.equal(r.status, expected, `${path}: ${JSON.stringify(r.data).slice(0, 1500)}`)
+const {
+  root,
+  teamId,
+  deviceId,
+  request,
+  ok,
+  runtimeId,
+  eventual,
+  control,
+  route,
+  runs,
+  fixturePath,
+} = await prepareNativeRuntime()
 
-  return r.data
-}
-const userResult = await ok('/auth/me'),
-  user = userResult.user ?? userResult
-
-assert.equal(user.email, 'project-e2e@example.test')
-const runtimeId = `local_${user.id}_${deviceId}`
-const eventual = async <T>(fn: () => Promise<T>, done: (t: T) => boolean, timeout = 120000) => {
-  const end = Date.now() + timeout
-  let last: T
-
-  do {
-    last = await fn()
-    if (done(last)) return last
-    await Bun.sleep(500)
-  } while (Date.now() < end)
-  throw new Error('Fixture timed out: ' + JSON.stringify(last!).slice(0, 2000))
-}
-const control = async (cwd: string, action: string, marker?: string) => {
-  assert.ok(cwd.startsWith(root + '/'))
-  const file = resolve(root, 'native-fixture-control', 'command-' + randomUUID() + '.json')
-
-  await writeFile(file + '.tmp', JSON.stringify({ cwd, action, marker }))
-  await rename(file + '.tmp', file)
-  const result = await eventual(
-    () =>
-      readFile(file + '.done', 'utf8')
-        .then((v) => JSON.parse(v))
-        .catch(() => null),
-    (v) => Boolean(v),
-    10000,
-  )
-
-  assert.equal(result.ok, true, result.error)
-
-  return result
-}
-const route = (sid: string) => '/agent/conversations/' + sid
-const runs = (sid: string) => ok(route(sid) + '/project-workspace/runs')
-const fixturePath = resolve(root, 'native-run-ui-fixture.json')
 const mode = process.argv.at(-1)
 
 if (mode === 'start') {
@@ -186,8 +137,9 @@ if (mode === 'start') {
 
   await control(cwd, 'edit', 'runtime recovery edit')
   const second = body('hold fixture prompt')
+
   // This real SSE request stays open until the fixture runtime ends the prompt.
-  const held = request('/agent/chat', second).catch(() => null)
+  void request('/agent/chat', second).catch(() => null)
   const preparing = await eventual(
     async () => {
       try {
@@ -226,7 +178,6 @@ if (mode === 'start') {
     'Both runtime-owned and interactive executions remain active with durable baseline. Restart the backend, then run finish.',
   )
   // The fixture backend restart is performed by the orchestrator, not here.
-  void held
   process.exit(0)
 } else if (mode === 'finish' || mode === 'finish-mutation') {
   const f = JSON.parse(await readFile(fixturePath, 'utf8'))

@@ -167,7 +167,9 @@ const connect = async (extra: Record<string, string> = {}) => {
     } else if (frame.type === 'exit') exit = frame.code ?? 0
     else if (frame.type === 'error') err = frame.message
   })
-  socket.addEventListener('close', () => (ended = true))
+  socket.addEventListener('close', () => {
+    ended = true
+  })
   socket.addEventListener('error', () => {
     err = 'socket error'
     ended = true

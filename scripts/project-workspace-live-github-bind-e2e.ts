@@ -3,7 +3,10 @@
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { ObjectId } from '../apps/server/node_modules/mongodb/lib/index.js'
+import { createRequire } from 'node:module'
+
+const server = createRequire(new URL('../apps/server/package.json', import.meta.url))
+const { ObjectId } = server('mongodb')
 
 const root = resolve('.dev/project-workspace-e2e')
 

@@ -15,12 +15,14 @@ const linuxFixture = process.env.PROJECT_E2E_LINUX_FIXTURE === '1' && process.pl
 const fixtureOrigin = linuxFixture
   ? /^http:\/\/(?:127\.0\.0\.1|host\.docker\.internal):\d+$/
   : /^http:\/\/127\.0\.0\.1:\d+$/
+
 if (!origin || !fixtureOrigin.test(origin) || !tokenFile)
   throw new Error('Project E2E requires an explicit fixture backend and test token file.')
 const token = (await readFile(tokenFile, 'utf8')).trim()
 const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
 const me = await fetch(`${origin}/auth/me`, { headers })
 const profile = (await me.json()) as { email?: string; user?: { email?: string } }
+
 if (!me.ok || (profile.email ?? profile.user?.email) !== 'project-e2e@example.test')
   throw new Error('Refusing to register a fixture host for a non-test account.')
 
@@ -37,11 +39,12 @@ const native = nativeFixture
 const moveFixture = process.env.PROJECT_E2E_MOVE_FIXTURE === '1'
 const terminalGateway = process.env.PROJECT_E2E_TERMINAL_GATEWAY
 const terminalKeysFile = process.env.PROJECT_E2E_TERMINAL_KEYS_FILE
+
 if (
   terminalGateway &&
   (!/^ws:\/\/127\.0\.0\.1:\d+\/acp$/.test(terminalGateway) || !terminalKeysFile)
 )
-  throw Error('Terminal fixture must use a private loopback gateway.')
+  throw new Error('Terminal fixture must use a private loopback gateway.')
 const terminalKeys = terminalGateway
   ? JSON.parse(await readFile(terminalKeysFile!, 'utf8'))
   : undefined
@@ -54,11 +57,12 @@ const realOpenCode = realOpenCodeConfig
 const realPiConfig = process.env.PROJECT_E2E_REAL_PI_CONFIG
 const realPi = realPiConfig ? JSON.parse(await readFile(realPiConfig, 'utf8')) : undefined
 const attachmentJob = process.env.PROJECT_E2E_REAL_CODEX_ATTACHMENT_JOB
+
 if (realCodex && !/^ws:\/\/127\.0\.0\.1:\d+\/acp$/.test(realCodex.gateway))
-  throw Error('Real Codex fixture must use a private loopback gateway.')
+  throw new Error('Real Codex fixture must use a private loopback gateway.')
 for (const secondary of [realOpenCode, realPi])
   if (secondary && (!realCodex || !/^ws:\/\/127\.0\.0\.1:\d+\/acp$/.test(secondary.gateway)))
-    throw Error(
+    throw new Error(
       'A real secondary provider requires a private gateway on the real Codex fixture Computer.',
     )
 
@@ -89,12 +93,14 @@ const fixtureAgent = {
     controls: {},
   },
 }
+
 for (const [deviceId, label] of computers) {
   const response = await fetch(`${origin}/agent/devices`, {
     method: 'PUT',
     headers,
     body: JSON.stringify({ deviceId, label, platform: process.platform, allowLocalExec: true }),
   })
+
   if (!response.ok) throw new Error(`Device registration failed: ${response.status}`)
   const client = new RuntimeTunnelClient({
     connectBackend: () =>
@@ -105,6 +111,7 @@ for (const [deviceId, label] of computers) {
       const real = { codex: realCodex, opencode: realOpenCode, pi: realPi }[
         provider as 'codex' | 'opencode' | 'pi'
       ]
+
       return real
         ? (new WebSocket(real.gateway, [
             `openab.bearer.${purpose === 'control' ? real.control : real.auth}`,
@@ -153,6 +160,7 @@ for (const [deviceId, label] of computers) {
     }),
     onChange: (online) => console.log(`${deviceId}: ${online ? 'online' : 'offline'}`),
   })
+
   clients.push(client)
   client.start()
 }
@@ -161,5 +169,6 @@ const stop = () => {
   clients.forEach((client) => client.stop())
   process.exit(0)
 }
+
 process.on('SIGTERM', stop)
 process.on('SIGINT', stop)

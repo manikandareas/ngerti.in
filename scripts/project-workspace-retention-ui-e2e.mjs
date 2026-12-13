@@ -12,10 +12,13 @@ const api = 'http://127.0.0.1:8342',
 const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
 const request = async (path) => {
   const response = await fetch(api + path + '?teamId=' + teamId, { headers })
+
   assert.equal(response.status, 200)
+
   return response.json()
 }
 const account = await request('/auth/me')
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 assert.ok(f.path.startsWith(resolve(root, 'host-home/.ngertiin/project-worktrees') + '/'))
 assert.equal((await request('/agent/conversations/' + f.sessionId)).workspace.path, f.path)
@@ -25,6 +28,7 @@ const browser = await chromium.launch({
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
 const page = await context.newPage()
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -37,13 +41,17 @@ await context.addCookies([
 try {
   await page.goto(web + '/teams/' + teamId + '/agent/' + f.sessionId)
   const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   await toggle.waitFor({ timeout: 35000 })
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   const ws = page.getByRole('region', { name: 'Workspace', exact: true })
+
   await ws.getByRole('button', { name: 'Preview worktree cleanup', exact: true }).click()
   const confirm = ws.getByRole('button', { name: 'Confirm worktree cleanup', exact: true })
+
   await confirm.waitFor({ timeout: 45000 })
   const disclosures = ws.getByText('Full path', { exact: true })
+
   assert.equal(await disclosures.count(), f.repositories.length)
   for (const [index, repo] of f.repositories.entries()) {
     await disclosures.nth(index).click()
@@ -52,6 +60,7 @@ try {
   }
   const regionBounds = await ws.boundingBox()
   const buttonBounds = await confirm.boundingBox()
+
   assert.ok(
     buttonBounds.x + buttonBounds.width <= regionBounds.x + regionBounds.width + 1,
     'Preview must stay within Workspace panel',
@@ -59,6 +68,7 @@ try {
   await page.screenshot({ path: resolve(root, 'project-retention-preview.png') })
   await confirm.click()
   const recreate = ws.getByRole('button', { name: 'Recreate workspace', exact: true })
+
   await recreate.waitFor({ timeout: 45000 })
   assert.equal(await stat(f.path).catch(() => null), null)
   await ws

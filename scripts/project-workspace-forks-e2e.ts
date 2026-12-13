@@ -14,35 +14,45 @@ const fixture = JSON.parse(await readFile(resolve(root, 'restore-ui-fixture.json
   sessionId: string
   path: string
 }
+
 async function request(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') {
   const res = await fetch(api + path + (path.includes('?') ? '&' : '?') + 'teamId=' + teamId, {
     method,
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   if (!res.headers.get('content-type')?.includes('json')) {
     await res.body?.cancel()
+
     return { status: res.status, data: null }
   }
+
   return { status: res.status, data: await res.json() }
 }
 async function ok(path: string, body?: unknown) {
   const result = await request(path, body)
+
   assert.equal(result.status, 200, JSON.stringify(result.data))
+
   return result.data
 }
 const account = await ok('/auth/me')
 const user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const route = (id: string) => '/agent/conversations/' + id
 const source = await ok(route(fixture.sessionId))
+
 assert.equal(source.workspace.path, fixture.path)
 // Test visible-text import from a real stored transcript, not a model provider.
 const { connectDb, closeDb } = await import('../apps/server/src/lib/db')
 const { appendTranscriptMessages } = await import('../apps/server/src/lib/agent/db')
+
 await connectDb()
 const assistantId = randomUUID()
 const userId = randomUUID()
+
 try {
   await appendTranscriptMessages({
     sessionId: source.sessionId,
@@ -70,11 +80,13 @@ const sourceBefore = await ok(route(source.sessionId))
 const forkRoute = route(source.sessionId) + '/project-workspace/fork'
 const sameInput = { forkSessionId: randomUUID(), kind: 'fork', selection: { mode: 'same' } }
 const same = await ok(forkRoute, sameInput)
+
 assert.equal(same.workspace.workspaceId, source.workspace.workspaceId)
 assert.equal(same.workspace.path, source.workspace.path)
 assert.equal(same.context, 'portable')
 assert.equal((await ok(forkRoute, sameInput)).sessionId, same.sessionId)
 const detail = await ok(route(same.sessionId))
+
 assert.equal(detail.projectFork.sourceSessionId, source.sessionId)
 assert.equal(detail.projectFork.context, 'portable')
 assert.equal(detail.projectFork.requestHash, undefined)
@@ -91,6 +103,7 @@ const side = await ok(forkRoute, {
   kind: 'side-chat',
   selection: { mode: 'worktree' },
 })
+
 assert.notEqual(side.workspace.path, source.workspace.path)
 assert.notEqual(side.workspace.workspaceId, source.workspace.workspaceId)
 assert.equal((await ok(route(side.sessionId))).projectFork.kind, 'side-chat')
@@ -103,8 +116,10 @@ const existing = await ok(forkRoute, {
   selection: { mode: 'existing', path: side.workspace.path },
   beforeMessageId: userId,
 })
+
 assert.equal(existing.workspace.workspaceId, side.workspace.workspaceId)
 const earlier = await ok(route(existing.sessionId))
+
 assert.ok(!earlier.messages.some((message: { id: string }) => message.id === userId))
 assert.ok(earlier.messages.some((message: { id: string }) => message.id === assistantId))
 const sideDetail = await ok(route(side.sessionId))
@@ -113,6 +128,7 @@ const newMessage = {
   role: 'user',
   parts: [{ type: 'text', text: 'Side chat only prompt fixture' }],
 }
+
 await ok('/agent/chat', {
   id: side.sessionId,
   streamId: randomUUID(),
@@ -130,6 +146,7 @@ await ok('/agent/chat', {
   ],
 })
 let queued = false
+
 for (let i = 0; i < 40; i++) {
   queued = (await ok(route(side.sessionId) + '/queue')).messages.some(
     (message: { id: string }) => message.id === newMessage.id,

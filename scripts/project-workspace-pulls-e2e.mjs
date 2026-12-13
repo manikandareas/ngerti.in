@@ -18,12 +18,15 @@ const request = async (path, body) => {
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
+
   return { status: r.status, data: await r.json() }
 }
 const account = await request('/auth/me')
+
 assert.equal(account.status, 200)
 assert.equal((account.data.user ?? account.data).email, 'project-e2e@example.test')
 const detail = await request('/agent/conversations/' + f.sessionId)
+
 assert.equal(detail.status, 200)
 assert.equal(detail.data.workspace.path, f.path)
 assert.ok(
@@ -32,6 +35,7 @@ assert.ok(
 )
 const git = (repo, ...args) =>
   execFileSync('git', ['-C', resolve(f.path, repo), ...args], { encoding: 'utf8' }).trimEnd()
+
 git(
   f.repositoryA,
   'config',
@@ -69,6 +73,7 @@ git(
 )
 const url = '/agent/conversations/' + f.sessionId + '/project-workspace/pulls'
 const first = await request(url + '?repository=' + encodeURIComponent(f.repositoryA))
+
 assert.equal(first.status, 200, JSON.stringify(first.data))
 assert.equal(first.data.head, git(f.repositoryA, 'branch', '--show-current'))
 assert.equal(first.data.commit, git(f.repositoryA, 'rev-parse', 'HEAD'))
@@ -83,10 +88,12 @@ assert.deepEqual(
   },
 )
 const second = await request(url + '?repository=' + encodeURIComponent(f.repositoryB))
+
 assert.equal(second.status, 200)
 assert.equal(second.data.remotes.find((row) => row.name === 'project-pr-ambiguous').push, null)
 assert.ok(!second.data.remotes.some((row) => row.name === 'project-pr-fixture'))
 const wrong = await request(url + '?repository=notes')
+
 assert.equal(wrong.status, 409)
 const selection = {
   repository: f.repositoryA,
@@ -95,6 +102,7 @@ const selection = {
   installationId: 999999999,
 }
 const denied = await request(url + '/lookup', selection)
+
 assert.equal(denied.status, 403, JSON.stringify(denied.data))
 assert.equal(denied.data.error.code, 'credential_not_selected')
 const refused = await request(url + '/create', {
@@ -113,6 +121,7 @@ const refused = await request(url + '/create', {
   base: 'main',
   draft: true,
 })
+
 assert.equal(refused.status, 403, JSON.stringify(refused.data))
 assert.equal(refused.data.error.code, 'credential_not_selected')
 assert.deepEqual(
@@ -125,6 +134,7 @@ const browser = await chromium.launch({
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } }),
   page = await context.newPage()
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -137,13 +147,17 @@ await context.addCookies([
 try {
   await page.goto(web + '/teams/' + teamId + '/agent/' + f.sessionId)
   const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   await toggle.waitFor({ timeout: 35000 })
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   const ws = page.getByRole('region', { name: 'Workspace', exact: true })
+
   await ws.getByRole('button', { name: 'PRs', exact: true }).click()
   const repo = ws.getByLabel('Workspace repository', { exact: true })
+
   await repo.selectOption(f.repositoryA)
   const head = ws.getByLabel('PR push remote', { exact: true })
+
   await head.waitFor()
   assert.equal(await head.inputValue(), 'project-pr-fixture')
   assert.equal(

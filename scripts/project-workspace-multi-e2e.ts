@@ -11,25 +11,32 @@ const root = resolve('.dev/project-workspace-e2e')
 const token = (await readFile(resolve(root, 'token'), 'utf8')).trim(),
   teamId = (await readFile(resolve(root, 'team-id'), 'utf8')).trim()
 const api = 'http://127.0.0.1:8342'
+
 async function request(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') {
   const res = await fetch(api + path + (path.includes('?') ? '&' : '?') + 'teamId=' + teamId, {
     method,
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   if (!res.headers.get('content-type')?.includes('json')) {
     await res.body?.cancel()
+
     return { status: res.status, data: null }
   }
+
   return { status: res.status, data: await res.json() }
 }
 async function ok(path: string, body?: unknown, method?: string, expected = 200) {
   const res = await request(path, body, method)
+
   assert.equal(res.status, expected, path + ': ' + JSON.stringify(res.data))
+
   return res.data
 }
 const account = await ok('/auth/me')
 const user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const scope = { ownerId: user.id, teamId },
   computer = { ownerId: user.id, deviceId: 'project-e2e-mac' }
@@ -39,11 +46,13 @@ const A = 'apps/web',
   B = 'services/api'
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trimEnd()
+
 for (const [relativePath, branch] of [
   [A, 'frontend-base'],
   [B, 'backend-base'],
 ] as const) {
   const cwd = resolve(projectRoot, relativePath)
+
   await mkdir(cwd, { recursive: true })
   git(cwd, 'init', '-q', '-b', 'main')
   git(cwd, 'config', 'user.name', 'Project E2E')
@@ -69,6 +78,7 @@ const project = await ok(
 )
 const projectRoute = '/agent/projects/' + project.id
 const discovery = await ok(projectRoute + '/repositories')
+
 assert.deepEqual(discovery.folders, [A, B])
 assert.ok(!discovery.folders.includes('alias'))
 const reject = await request(
@@ -76,6 +86,7 @@ const reject = await request(
   { expectedRevision: project.revision, settings: { repositoryFolders: [A, A + '/nested'] } },
   'PATCH',
 )
+
 assert.equal(reject.status, 400)
 assert.equal(
   (
@@ -99,8 +110,10 @@ let saved = await ok(
   },
   'PATCH',
 )
+
 assert.deepEqual(saved.settings.repositoryFolders, [A, B])
 const options = await ok(projectRoute + '/checkouts')
+
 assert.equal(options.canWorktree, true)
 assert.deepEqual(
   options.repositories.map((row: { relativePath: string }) => row.relativePath),
@@ -127,11 +140,13 @@ const body = (selection: unknown) => ({
 const launch = async (input: ReturnType<typeof body>) => {
   await ok('/agent/chat', input)
   const detail = await ok(route(input.id))
+
   assert.equal(detail.workspace.state, 'ready')
   assert.equal(
     detail.messages.filter((message: { role: string }) => message.role === 'user').length,
     1,
   )
+
   return detail.workspace
 }
 const select = {
@@ -146,9 +161,11 @@ const [first, second, shared] = await Promise.all([
   launch(secondBody),
   launch(rootBody),
 ])
+
 assert.notEqual(first.path, second.path)
 assert.equal(shared.path, projectRoot)
 const layout = await ok(w(firstBody.id) + '/repositories')
+
 assert.deepEqual(
   layout.repositories.map((row: { relativePath: string }) => row.relativePath),
   [A, B],
@@ -168,10 +185,13 @@ assert.equal(await readFile(resolve(first.path, B, 'base.txt'), 'utf8'), 'backen
 await assert.rejects(readFile(resolve(first.path, 'notes/shared.txt')), { code: 'ENOENT' })
 assert.equal((await launch(firstBody)).path, first.path)
 const reuse = body({ mode: 'existing', path: second.path })
+
 assert.equal((await launch(reuse)).workspaceId, second.workspaceId)
 const invalid = body({ mode: 'worktree', baseRefs: { [A]: 'HEAD', [B]: 'refs/heads/absent' } })
+
 assert.equal((await request('/agent/chat', invalid)).status, 409)
 const invalidTask = await ok(route(invalid.id))
+
 assert.equal(invalidTask.workspace.state, 'failed')
 assert.equal(invalidTask.messages[0].id, invalid.messages[0]!.id)
 assert.equal(
@@ -185,18 +205,22 @@ console.log(
 )
 
 const hook = resolve(projectRoot, B, '.git/hooks/post-checkout')
+
 await writeFile(hook, '#!/bin/sh\nexit 1\n')
 await chmod(hook, 0o755)
 const compensated = body(select)
 const fail = await request('/agent/chat', compensated)
+
 assert.equal(fail.status, 409, JSON.stringify(fail.data))
 assert.equal(fail.data.error.code, 'project_layout_compensated')
 const prep = await ok(w(compensated.id) + '/preparation')
+
 assert.equal(prep.state, 'failed')
 assert.equal(await stat(prep.path).catch(() => null), null)
 await rm(hook)
 assert.equal((await ok(w(compensated.id) + '/retry-preparation', undefined, 'POST')).retried, 1)
 const retry = await launch({ ...compensated, streamId: randomUUID() })
+
 assert.equal(retry.path, prep.path)
 assert.ok(git(resolve(retry.path, A), 'branch', '--show-current').endsWith('-r1'))
 assert.equal((await ok(route(compensated.id))).messages[0].id, compensated.messages[0]!.id)
@@ -204,9 +228,11 @@ await writeFile(hook, '#!/bin/sh\nprintf precious > ignored.txt\nexit 1\n')
 await chmod(hook, 0o755)
 const partial = body(select)
 const incomplete = await request('/agent/chat', partial)
+
 assert.equal(incomplete.status, 409, JSON.stringify(incomplete.data))
 assert.equal(incomplete.data.error.code, 'project_layout_partial')
 const partialPrep = await ok(w(partial.id) + '/preparation')
+
 assert.equal(await readFile(resolve(partialPrep.path, B, 'ignored.txt'), 'utf8'), 'precious')
 assert.equal((await ok(w(partial.id) + '/retry-preparation', undefined, 'POST')).retried, 0)
 await rm(hook)
@@ -215,6 +241,7 @@ console.log(
 )
 
 const repoQuery = (repo: string) => '?repository=' + encodeURIComponent(repo)
+
 await writeFile(resolve(first.path, A, 'run-a.txt'), 'before-a\n')
 await writeFile(resolve(first.path, B, 'run-b.txt'), 'before-b\n')
 assert.equal((await ok(w(firstBody.id) + '/git')).available, false)
@@ -231,6 +258,7 @@ assert.equal(
 assert.equal((await request(w(firstBody.id) + '/git?repository=notes')).status, 409)
 const gitA = await ok(w(firstBody.id) + '/git' + repoQuery(A))
 const gitB = await ok(w(firstBody.id) + '/git' + repoQuery(B))
+
 assert.ok(gitA.files.some((file: { path: string }) => file.path === 'run-a.txt'))
 assert.ok(!gitA.files.some((file: { path: string }) => file.path === 'run-b.txt'))
 assert.ok(gitB.files.some((file: { path: string }) => file.path === 'run-b.txt'))
@@ -247,20 +275,25 @@ const cwd = await ok(w(firstBody.id) + '/action', {
   repository: B,
   operationId: randomUUID(),
 })
+
 assert.equal(cwd.output.trim(), resolve(first.path, B))
 const files = await ok(w(firstBody.id) + '/files?path=' + encodeURIComponent('apps/web'))
+
 assert.ok(files.entries.some((entry: { name: string }) => entry.name === 'run-a.txt'))
 const { connectDb, db, closeDb } = await import('../apps/server/src/lib/db')
 const { beginCheckoutRun } = await import('../apps/server/src/lib/agent/projects/project-runs')
 const { drainAgentProducers } = await import('../apps/server/src/lib/agent/producer-drain')
 const { snapshotCommand, parseSnapshot } =
   await import('../apps/server/src/lib/agent/projects/snapshots')
+
 await connectDb()
 let runId: string
+
 try {
   const row = await db()
     .collection('agent_project_workspaces')
     .findOne({ _id: first.workspaceId, ...scope } as never)
+
   assert.ok(row?.repositories)
   const checkout = {
     sessionId: firstBody.id,
@@ -278,6 +311,7 @@ try {
     )
   const streamId = randomUUID()
   const run = await beginCheckoutRun(scope, checkout, streamId, undefined, capture)
+
   await run.beforePrompt()
   assert.equal(
     (
@@ -296,6 +330,7 @@ try {
   assert.equal(await drainAgentProducers(10000), true)
   const rows = await ok(w(firstBody.id) + '/runs')
   const record = rows.find((item: { streamId: string }) => item.streamId === streamId)
+
   assert.equal(record.state, 'ready')
   assert.equal(record.repositories.length, 2)
   runId = record.id
@@ -306,15 +341,18 @@ try {
     partialStream,
     undefined,
     async (s, c, path, ref) => {
-      if (path === resolve(first.path, B)) throw Error('Intentional snapshot fixture failure')
+      if (path === resolve(first.path, B)) throw new Error('Intentional snapshot fixture failure')
+
       return capture(s, c, path, ref)
     },
   )
+
   await partialRun.finished({})
   assert.equal(await drainAgentProducers(10000), true)
   const partialRecord = (await ok(w(firstBody.id) + '/runs')).find(
     (item: { streamId: string }) => item.streamId === partialStream,
   )
+
   assert.equal(partialRecord.state, 'partial')
   assert.equal(
     partialRecord.repositories.find((item: { relativePath: string }) => item.relativePath === B)
@@ -343,6 +381,7 @@ for (const [repo, file] of [
   const diff = await ok(
     w(firstBody.id) + '/diff?mode=run&runId=' + runId + '&repository=' + encodeURIComponent(repo),
   )
+
   assert.ok(diff.files.some((row: { path: string }) => row.path === file))
   assert.equal(diff.files.length, 1)
 }
@@ -352,6 +391,7 @@ const preview = await ok(w(firstBody.id) + '/restore-preview', {
   stage: 'start',
   repository: A,
 })
+
 await ok(w(firstBody.id) + '/restore', { restoreId: preview.restoreId })
 assert.equal(await readFile(resolve(first.path, A, 'run-a.txt'), 'utf8'), 'before-a\n')
 assert.equal(await readFile(resolve(first.path, B, 'run-b.txt'), 'utf8'), 'after-b\n')
@@ -371,6 +411,7 @@ const undo = await ok(w(firstBody.id) + '/restore-preview', {
   restoreId: preview.restoreId,
   repository: A,
 })
+
 await ok(w(firstBody.id) + '/restore', { restoreId: undo.restoreId })
 assert.equal(await readFile(resolve(first.path, A, 'run-a.txt'), 'utf8'), 'after-a\n')
 assert.equal(await readFile(resolve(first.path, B, 'run-b.txt'), 'utf8'), 'after-b\n')
@@ -385,6 +426,7 @@ const side = await ok(w(firstBody.id) + '/fork', {
   kind: 'side-chat',
   selection: { mode: 'worktree' },
 })
+
 assert.notEqual(side.workspace.path, first.path)
 for (const repo of [A, B])
   assert.equal(
@@ -398,6 +440,7 @@ saved = await ok(
 )
 assert.equal((await ok(w(firstBody.id) + '/repositories')).repositories.length, 2)
 const newRoot = await launch(body({ mode: 'root' }))
+
 assert.notEqual(newRoot.workspaceId, shared.workspaceId)
 saved = await ok(
   projectRoute,

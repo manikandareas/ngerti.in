@@ -12,13 +12,16 @@ const api = 'http://127.0.0.1:8342',
 const account = await fetch(api + '/auth/me', {
   headers: { Authorization: 'Bearer ' + token },
 }).then((r) => r.json())
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 const status = async () => {
   const r = await fetch(
     api + '/agent/conversations/' + f.sessionId + '/project-workspace/operation?teamId=' + teamId,
     { headers: { Authorization: 'Bearer ' + token } },
   )
+
   assert.equal(r.status, 200)
+
   return r.json()
 }
 const browser = await chromium.launch({
@@ -26,6 +29,7 @@ const browser = await chromium.launch({
   ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}),
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -43,14 +47,18 @@ const open = async () => {
     .getByRole('button', { name: 'Save to workspace', exact: true })
     .click({ timeout: 35000 })
   const dialog = page.getByRole('dialog', { name: 'Save attachment to workspace' })
+
   await dialog.waitFor()
+
   return dialog
 }
 const progress = (dialog) =>
   dialog.getByRole('progressbar', { name: 'Attachment transfer progress' })
+
 try {
   await page.goto(web + '/teams/' + teamId + '/agent/' + f.sessionId)
   let dialog = await open()
+
   await dialog.getByLabel('Attachment', { exact: true }).selectOption({ label: 'large.bin' })
   await dialog.getByLabel('Workspace file path', { exact: true }).fill(destination)
   await dialog.getByRole('button', { name: 'Save file', exact: true }).click()
@@ -61,6 +69,7 @@ try {
       0,
   )
   const first = await status()
+
   assert.ok(first?.operationId)
   assert.equal(
     await stat(resolve(f.cwd, destination)).then(
@@ -83,6 +92,7 @@ try {
   await page.screenshot({ path: resolve(root, 'project-attachment-slow-resumed.png') })
   await dialog.waitFor({ state: 'hidden', timeout: 120000 })
   const bytes = await readFile(resolve(f.cwd, destination))
+
   assert.equal(bytes.length, f.size)
   assert.equal(createHash('sha256').update(bytes).digest('hex'), f.revision)
   assert.equal(

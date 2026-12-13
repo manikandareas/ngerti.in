@@ -11,6 +11,7 @@ const tokens = await Promise.all(
     readFile(resolve(root, x), 'utf8').then((v) => v.trim()),
   ),
 )
+
 assert.notEqual(tokens[0], tokens[1])
 const api = 'http://127.0.0.1:8342',
   web = 'http://127.0.0.1:8341'
@@ -25,11 +26,14 @@ const request = async (
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   assert.equal(r.status, 200, path)
+
   return r.json()
 }
 const profile = await request('/auth/me'),
   other = await request('/auth/me', undefined, 'GET', tokens[1])
+
 assert.equal((profile.user ?? profile).email, 'project-e2e@example.test')
 assert.equal((profile.user ?? profile).id, (other.user ?? other).id)
 const browser = await chromium.launch({
@@ -38,6 +42,7 @@ const browser = await chromium.launch({
 })
 const context = async (token) => {
   const c = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
+
   await c.addCookies([
     {
       name: 'ngertiin_session',
@@ -47,6 +52,7 @@ const context = async (token) => {
       sameSite: 'Strict',
     },
   ])
+
   return c
 }
 const [first, second, member] = await Promise.all(tokens.map(context))
@@ -62,6 +68,7 @@ const inProject = async (p, should) =>
     ({ pid, sid, should }) => {
       const project = document.querySelector(`[data-task-reflow-key="project:${pid}"]`),
         task = document.querySelector(`[data-task-reflow-key="agent-session:${sid}"]`)
+
       return !!project && !!task && (project.parentElement === task.parentElement) === should
     },
     { pid: f.projectId, sid: f.sessionId, should },
@@ -76,15 +83,19 @@ const rename = async (p, from, to) => {
       r.request().method() === 'PATCH' &&
       r.status() === 200,
   )
+
   await p.getByRole('button', { name: 'Save', exact: true }).click()
   await receipt
   await newTask(p, to).waitFor()
 }
+
 try {
   if (process.argv.includes('--tail')) {
     const archived = await current()
+
     assert.ok(archived.archivedAt)
     const detached = await request('/agent/conversations/' + f.sessionId)
+
     assert.equal(detached.workspace.projectId, undefined)
     assert.equal(detached.workspace.path, f.folder)
     await a.goto(route, { waitUntil: 'domcontentloaded', timeout: 90000 })
@@ -108,6 +119,7 @@ try {
       ({ pid, sid }) => {
         const p = document.querySelector(`[data-task-reflow-key="project:${pid}"]`),
           t = document.querySelector(`[data-task-reflow-key="agent-session:${sid}"]`)
+
         return !!p && (!t || p.parentElement === t.parentElement)
       },
       { pid: f.projectId, sid: f.sessionId },
@@ -118,6 +130,7 @@ try {
     await inProject(b, true)
     assert.equal(await taskRow(b).count(), 1)
     const final = await request('/agent/conversations/' + f.sessionId)
+
     assert.equal(final.workspace.projectId, f.projectId)
     assert.equal(final.workspace.path, f.folder)
     await b.screenshot({ path: resolve(root, 'project-sync-reattached.png') })
@@ -126,6 +139,7 @@ try {
     )
   } else {
     const connections = []
+
     b.on('response', (r) => {
       if (r.url().includes('/agent-changes') && r.status() === 200) connections.push(Date.now())
     })
@@ -135,7 +149,8 @@ try {
       waitUntil: 'domcontentloaded',
       timeout: 90000,
     })
-    let name = (await current()).name
+    const name = (await current()).name
+
     await Promise.all([
       newTask(a, name).waitFor({ timeout: 200000 }),
       newTask(b, name).waitFor({ timeout: 200000 }),
@@ -155,6 +170,7 @@ try {
     await new Promise((r) => setTimeout(r, 700))
     assert.ok(connections.length > 0, 'second browser follows the scoped push stream')
     const renamed = 'Sync live ' + randomUUID().slice(0, 8)
+
     await rename(a, name, renamed)
     await newTask(b, renamed).waitFor({ timeout: 3000 })
     assert.equal(await newTask(b, name).count(), 0)
@@ -165,27 +181,31 @@ try {
     )
     await second.setOffline(true)
     const offlineName = 'Sync recovered ' + randomUUID().slice(0, 8)
+
     await rename(a, renamed, offlineName)
     assert.equal(await newTask(b, renamed).count(), 1)
     const n = connections.length
+
     // Chromium's offline emulation blocks new requests but can retain an existing
     // SSE response. The isolated backend restart guarantees the live stream drops.
     if (process.env.PROJECT_SYNC_RESTART_GATE) {
       console.log('OFFLINE_READY: restart isolated fixture backend now')
       const deadline = Date.now() + 90000
+
       while (
         !(await stat(process.env.PROJECT_SYNC_RESTART_GATE).then(
           () => true,
           () => false,
         ))
       ) {
-        if (Date.now() > deadline) throw Error('fixture restart gate not released')
+        if (Date.now() > deadline) throw new Error('fixture restart gate not released')
         await new Promise((r) => setTimeout(r, 250))
       }
     }
     await second.setOffline(false)
     await newTask(b, offlineName).waitFor({ timeout: 25000 })
     const deadline = Date.now() + 25000
+
     while (connections.length <= n && Date.now() < deadline)
       await new Promise((r) => setTimeout(r, 250))
     assert.ok(connections.length > n, 'second browser reconnected its actual event stream')
@@ -196,6 +216,7 @@ try {
     await inProject(a, false)
     await inProject(b, false)
     const detail = await request('/agent/conversations/' + f.sessionId)
+
     assert.equal(detail.workspace.projectId, undefined)
     assert.equal(detail.workspace.path, f.folder)
     await b.screenshot({ path: resolve(root, 'project-sync-detached.png') })
@@ -206,6 +227,7 @@ try {
     await a.getByRole('button', { name: 'Archive project', exact: true }).click()
     await projectRow(b).waitFor({ state: 'hidden', timeout: 20000 })
     const archived = await current()
+
     assert.ok(archived.archivedAt)
     await request(projectPath, { expectedRevision: archived.revision, archived: false })
     await newTask(b, offlineName).waitFor({ timeout: 20000 })
@@ -216,6 +238,7 @@ try {
       ({ pid, sid }) => {
         const project = document.querySelector(`[data-task-reflow-key="project:${pid}"]`),
           task = document.querySelector(`[data-task-reflow-key="agent-session:${sid}"]`)
+
         return !!project && (!task || project.parentElement === task.parentElement)
       },
       { pid: f.projectId, sid: f.sessionId },

@@ -20,19 +20,25 @@ const request = async (
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   if (!res.headers.get('content-type')?.includes('json')) {
     await res.body?.cancel()
+
     return { status: res.status, data: null }
   }
+
   return { status: res.status, data: await res.json() }
 }
 const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
   const r = await request(path, body, method)
+
   assert.equal(r.status, expected, path + ': ' + JSON.stringify(r.data))
+
   return r.data
 }
 const account = await ok('/auth/me')
 const user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const scope = { ownerId: user.id, teamId },
   computer = { ownerId: user.id, deviceId: 'project-e2e-mac' },
@@ -41,10 +47,13 @@ const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trimEnd()
 const route = (id: string) => '/agent/conversations/' + id
 const w = (id: string) => route(id) + '/project-workspace'
+
 async function fixture(folders: string[]) {
   const projectRoot = resolve(root, 'folders', 'retention-' + randomUUID())
+
   for (const relative of folders) {
     const dir = resolve(projectRoot, relative)
+
     await mkdir(dir, { recursive: true })
     git(dir, 'init', '-q', '-b', 'main')
     git(dir, 'config', 'user.name', 'Project E2E')
@@ -61,6 +70,7 @@ async function fixture(folders: string[]) {
     201,
   )
   const p = '/agent/projects/' + project.id
+
   if (folders[0])
     project = await ok(
       p,
@@ -79,8 +89,10 @@ async function fixture(folders: string[]) {
         { id: randomUUID(), role: 'user', parts: [{ type: 'text', text: 'Retention fixture' }] },
       ],
     }
+
     await ok('/agent/chat', input)
     const detail = await ok(route(id))
+
     assert.equal(detail.workspace.state, 'ready')
     if (detail.workspace.path !== projectRoot)
       assert.ok(
@@ -88,13 +100,16 @@ async function fixture(folders: string[]) {
           resolve(root, 'host-home/.ngertiin/project-worktrees') + '/',
         ),
       )
+
     return { id, input, ...detail.workspace }
   }
+
   return { projectRoot, project, p, launch }
 }
 const one = await fixture([''])
 const task = await one.launch({ mode: 'worktree' })
 const protection = await one.launch({ mode: 'root' })
+
 assert.equal((await ok(w(protection.id) + '/retention')).managed, false)
 assert.equal((await request(w(protection.id) + '/retention-preview')).status, 409)
 assert.equal((await request(w(task.id) + '/retention-preview')).status, 409)
@@ -104,6 +119,7 @@ assert.equal((await ok(w(task.id) + '/retention-preview')).eligible, false)
 assert.equal(await readFile(resolve(task.path, 'ignored.txt'), 'utf8'), 'precious')
 await rm(resolve(task.path, 'ignored.txt'))
 const initial = await ok(w(task.id) + '/retention-preview')
+
 assert.equal(initial.eligible, true)
 await writeFile(resolve(task.path, 'untracked.txt'), 'precious')
 assert.equal(
@@ -119,6 +135,7 @@ const { snapshotCommand, parseSnapshot } =
   await import('../apps/server/src/lib/agent/projects/snapshots')
 const { cleanupRetainedWorkspaces } =
   await import('../apps/server/src/lib/agent/projects/retention')
+
 await connectDb()
 try {
   const checkout = {
@@ -133,6 +150,7 @@ try {
   const capture = async (_scope: unknown, _computer: unknown, path: string, ref: string) =>
     parseSnapshot(execFileSync('sh', ['-c', snapshotCommand(path, ref)], { encoding: 'utf8' }))
   const run = await beginCheckoutRun(scope, checkout, randomUUID(), undefined, capture)
+
   assert.equal(
     (await request(w(task.id) + '/retention', { action: 'remove', preview: initial.preview }))
       .status,
@@ -144,14 +162,18 @@ try {
   assert.equal(await drainAgentProducers(10000), true)
   const runs = await ok(w(task.id) + '/runs')
   const runId = runs.find((r: { state: string }) => r.state === 'ready').id
+
   git(task.path, 'add', 'file.txt')
   git(task.path, 'commit', '-qm', 'merged fixture edit')
   assert.equal((await ok(w(task.id) + '/retention-preview')).eligible, false)
   const branch = git(task.path, 'branch', '--show-current')
+
   git(one.projectRoot, 'merge', '--ff-only', branch)
   const preview = await ok(w(task.id) + '/retention-preview')
+
   assert.equal(preview.eligible, true)
   const terminalId = randomUUID()
+
   await db()
     .collection('agent_project_terminals')
     .insertOne({ _id: terminalId, ...scope, checkout, state: 'open' } as never)
@@ -179,6 +201,7 @@ try {
     { projectId: null },
     'PATCH',
   )
+
   assert.equal(detach.status, 409)
   assert.equal(detach.data.error.code, 'project_workspace_retained')
   const refused = await request('/agent/chat', {
@@ -188,6 +211,7 @@ try {
       { id: randomUUID(), role: 'user', parts: [{ type: 'text', text: 'must not dispatch' }] },
     ],
   })
+
   assert.equal(refused.status, 409)
   assert.equal(refused.data.error.code, 'project_workspace_retained')
   assert.ok(
@@ -205,6 +229,7 @@ try {
   const wi = { _id: task.workspaceId, ...scope } as never
   const record = await ws.findOne(wi)
   const operationId = record!.retention.operationId
+
   await ws.updateOne(wi, { $set: { 'retention.state': 'removing' } })
   await db()
     .collection('agent_project_operations')
@@ -220,16 +245,20 @@ try {
   // Create a shared managed worktree; cleanup must not remove any shared checkout.
   const shared = await one.launch({ mode: 'worktree' })
   const reference = await one.launch({ mode: 'existing', path: shared.path })
+
   assert.equal(reference.workspaceId, shared.workspaceId)
   await ok(route(shared.id) + '/project-organization', { settled: true }, 'PATCH')
   const result = await request(w(shared.id) + '/retention-preview')
+
   assert.equal(result.status, 409)
   assert.equal(result.data.error.code, 'project_checkout_shared')
   assert.ok(await stat(shared.path))
   // Automatic rule should not touch active/unsettled or non-opted-in projects.
   const auto = await one.launch({ mode: 'worktree' })
+
   await ok(route(auto.id) + '/project-organization', { settled: true }, 'PATCH')
   const old = new Date(Date.now() - 3 * 86_400_000)
+
   await db()
     .collection('agent_conversations')
     .updateOne(
@@ -242,6 +271,7 @@ try {
   await cleanupRetainedWorkspaces()
   assert.ok(await stat(auto.path))
   const latestProject = await ok(one.p)
+
   await ok(
     one.p,
     { expectedRevision: latestProject.revision, settings: { cleanupDays: 2 } },
@@ -254,12 +284,14 @@ try {
   // Browser tests the explicit UI cleanup action, using this clean task.
   const two = await fixture(['apps/web', 'services/api'])
   const multi = await two.launch({ mode: 'worktree' })
+
   await ok(route(multi.id) + '/project-organization', { settled: true }, 'PATCH')
   await writeFile(resolve(multi.path, 'outside.txt'), 'outside')
   assert.equal((await ok(w(multi.id) + '/retention-preview')).eligible, false)
   assert.equal(await readFile(resolve(multi.path, 'outside.txt'), 'utf8'), 'outside')
   await rm(resolve(multi.path, 'outside.txt'))
   const m = await ok(w(multi.id) + '/retention-preview')
+
   assert.equal(m.eligible, true)
   assert.equal(m.repositories.length, 2)
   await writeFile(

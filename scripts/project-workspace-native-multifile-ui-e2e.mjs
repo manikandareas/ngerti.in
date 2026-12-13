@@ -11,6 +11,7 @@ const api = 'http://127.0.0.1:8342',
 const account = await fetch(api + '/auth/me', {
   headers: { Authorization: 'Bearer ' + token },
 }).then((r) => r.json())
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 const browser = await chromium.launch({
   headless: true,
@@ -18,6 +19,7 @@ const browser = await chromium.launch({
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } }),
   page = await context.newPage()
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -33,9 +35,11 @@ try {
     timeout: 90000,
   })
   const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   await toggle.waitFor({ timeout: 45000 })
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   const ws = page.getByRole('region', { name: 'Workspace', exact: true })
+
   await ws.getByRole('button', { name: 'Diffs', exact: true }).click()
   await ws.getByLabel('Diff source', { exact: true }).selectOption('run')
   await ws.getByLabel('Choose run', { exact: true }).selectOption(f.firstRun)

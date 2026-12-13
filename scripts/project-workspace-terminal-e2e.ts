@@ -18,26 +18,32 @@ const api = 'http://127.0.0.1:8342',
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
     const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null
+
     if (!data) await res.body?.cancel()
+
     return { status: res.status, data }
   }
 const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
   const r = await request(path, body, method)
+
   assert.equal(r.status, expected, path + ': ' + JSON.stringify(r.data).slice(0, 800))
+
   return r.data
 }
 const eventual = async <T>(fn: () => Promise<T>, done: (v: T) => boolean, timeout = 15000) => {
   let x: T
   const deadline = Date.now() + timeout
+
   do {
     x = await fn()
     if (done(x)) return x
     await Bun.sleep(150)
   } while (Date.now() < deadline)
-  throw Error('Timed out: ' + JSON.stringify(x!).slice(-1200))
+  throw new Error('Timed out: ' + JSON.stringify(x!).slice(-1200))
 }
 const account = await ok('/auth/me'),
   user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const computer = { ownerId: user.id, deviceId: 'project-e2e-terminal' },
   runtimeId = `local_${user.id}_${computer.deviceId}`
@@ -45,9 +51,11 @@ const fixturePath = resolve(root, 'project-terminal-ui-fixture.json')
 const route = (sid: string) => '/agent/conversations/' + sid,
   workspace = (sid: string) => route(sid) + '/project-workspace'
 const projectPath = resolve(root, 'folders', 'terminal-' + randomUUID())
+
 await mkdir(projectPath, { recursive: true })
 const git = (path: string, ...args: string[]) =>
   execFileSync('git', ['-C', path, ...args], { encoding: 'utf8' }).trimEnd()
+
 git(projectPath, 'init', '-q', '-b', 'main')
 git(projectPath, 'config', 'user.name', 'Project E2E')
 git(projectPath, 'config', 'user.email', 'project-e2e@example.test')
@@ -66,6 +74,7 @@ let project = await ok(
   201,
 )
 const actionId = 'terminal-action-fixture'
+
 project = await ok(
   '/agent/projects/' + project.id,
   {
@@ -85,6 +94,7 @@ project = await ok(
 )
 const sid = randomUUID(),
   messageId = randomUUID()
+
 await ok('/agent/chat', {
   id: sid,
   streamId: randomUUID(),
@@ -109,14 +119,17 @@ const task = await eventual(
   async () => {
     const detail = await ok(route(sid))
     const q = await ok(route(sid) + '/queue')
+
     for (const m of q.messages)
       if (m.mine) await ok(route(sid) + '/queue/' + m.id, undefined, 'DELETE')
+
     return detail
   },
   (t) => t.workspace?.state === 'ready' && !t.activeRun,
   45000,
 )
 const cwd = task.workspace.path
+
 assert.ok(cwd.startsWith(resolve(root, 'terminal-host-home/.ngertiin/project-worktrees') + '/'))
 const binding = { path: cwd, workspaceId: task.workspace.workspaceId, computer }
 const path = '/teams/' + teamId + '/project-terminal/' + sid
@@ -132,6 +145,7 @@ const stale = await fetch(api + path + '?' + params({ ...binding, path: projectP
     'Sec-WebSocket-Key': randomBytes(16).toString('base64'),
   },
 })
+
 assert.equal(stale.status, 409, await stale.text())
 const connect = async (extra: Record<string, string> = {}) => {
   const socket = new WebSocket(api.replace('http:', 'ws:') + path + '?' + params(binding, extra), {
@@ -142,8 +156,10 @@ const connect = async (extra: Record<string, string> = {}) => {
     exit: number | undefined,
     ended = false,
     err: string | undefined
+
   socket.addEventListener('message', (event) => {
     const frame = JSON.parse(String(event.data))
+
     if (frame.type === 'ready') ready = true
     else if (frame.type === 'data') {
       output += Buffer.from(frame.data, 'base64').toString('utf8')
@@ -162,6 +178,7 @@ const connect = async (extra: Record<string, string> = {}) => {
     30000,
   )
   assert.equal(ready, true, err ?? 'terminal closed before ready')
+
   return {
     socket,
     output: () => output,
@@ -175,6 +192,7 @@ const connect = async (extra: Record<string, string> = {}) => {
   }
 }
 const terminal = await connect()
+
 try {
   terminal.send(
     "printf '\\nCWD_BEGIN\\n'; pwd -P; printf 'CWD_END\\n'; printf 'terminal edit\\n' > terminal.txt\n",
@@ -198,6 +216,7 @@ try {
     branch: 'terminal-branch',
     expectedWorkspace: binding,
   })
+
   assert.equal(blocked.status, 409, JSON.stringify(blocked.data))
   assert.equal(blocked.data.error.code, 'project_terminal_active')
   terminal.send('sleep 30\n')
@@ -215,6 +234,7 @@ try {
   terminal.close()
 }
 const { connectDb, db, closeDb } = await import('../apps/server/src/lib/db')
+
 await connectDb()
 try {
   await eventual(
@@ -230,6 +250,7 @@ try {
 }
 assert.equal((await ok(workspace(sid) + '/file?path=terminal.txt')).text, 'terminal edit\n')
 const action = await connect({ actionId })
+
 try {
   await eventual(
     async () => action.output(),

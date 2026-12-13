@@ -20,26 +20,32 @@ const request = async (
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
   const data = response.headers.get('content-type')?.includes('json') ? await response.json() : null
+
   if (!data) await response.body?.cancel()
+
   return { status: response.status, data }
 }
 const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
   const r = await request(path, body, method)
+
   assert.equal(r.status, expected, path + ': ' + JSON.stringify(r.data).slice(0, 900))
+
   return r.data
 }
 const eventual = async <T>(fn: () => Promise<T>, done: (v: T) => boolean, timeout = 120000) => {
   const deadline = Date.now() + timeout
   let result: T
+
   do {
     result = await fn()
     if (done(result)) return result
     await Bun.sleep(700)
   } while (Date.now() < deadline)
-  throw Error('Timed out: ' + JSON.stringify(result!).slice(0, 900))
+  throw new Error('Timed out: ' + JSON.stringify(result!).slice(0, 900))
 }
 const account = await ok('/auth/me'),
   user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const computer = { ownerId: user.id, deviceId: 'project-e2e-move-one' }
 const runtimeId = `local_${user.id}_${computer.deviceId}_codex`
@@ -53,11 +59,14 @@ const exists = (p: string) =>
     () => false,
   )
 const mode = process.argv.at(-1)
+
 if (mode === 'start') {
   const projectPath = resolve(root, 'folders', 'slow-attachment-' + randomUUID())
+
   await mkdir(resolve(projectPath, 'assets'), { recursive: true })
   const git = (...args: string[]) =>
     execFileSync('git', ['-C', projectPath, ...args], { encoding: 'utf8' })
+
   git('init', '-q', '-b', 'main')
   git('config', 'user.name', 'Project E2E')
   git('config', 'user.email', 'project-e2e@example.test')
@@ -88,6 +97,7 @@ if (mode === 'start') {
     201,
   )
   const item = created.files[0]
+
   assert.ok(item.uploadUrl.startsWith('http://127.0.0.1:32779/'), 'must use loopback fixture proxy')
   assert.equal(
     (
@@ -100,9 +110,11 @@ if (mode === 'start') {
     200,
   )
   const finalized = await ok(transferPath + '/' + created.groupId + '/finalize', {})
+
   assert.equal(finalized.status, 'ready')
   const sessionId = randomUUID(),
     messageId = randomUUID()
+
   await ok('/agent/chat', {
     id: sessionId,
     streamId: randomUUID(),
@@ -134,13 +146,16 @@ if (mode === 'start') {
     async () => {
       const task = await ok(route(sessionId))
       const queue = await ok(route(sessionId) + '/queue')
+
       for (const m of queue.messages)
         if (m.mine) await ok(route(sessionId) + '/queue/' + m.id, undefined, 'DELETE')
+
       return task
     },
     (t) => t.workspace?.state === 'ready' && !t.activeRun,
   )
   const cwd = task.workspace.path
+
   assert.ok(cwd.startsWith(resolve(root, 'move-host-home/.ngertiin/project-worktrees') + '/'))
   const source = { messageId, groupId: created.groupId }
   const metadata = await ok(workspace(sessionId) + '/attachment?' + new URLSearchParams(source))
@@ -153,6 +168,7 @@ if (mode === 'start') {
   }
   const started = Date.now()
   const pending = await ok(workspace(sessionId) + '/attachment', attempt, 'POST', 202)
+
   assert.equal(pending.pending, true)
   assert.equal(pending.operation.operationId, attempt.operationId)
   assert.ok(Date.now() - started < 10000)
@@ -192,11 +208,14 @@ if (mode === 'start') {
     expectedRevision: null,
     text: 'after transfer',
   }
+
   // No import receipt polling: a fresh mutation must reconcile the abandoned lease itself.
   await eventual(
     async () => {
       const r = await request(workspace(f.sessionId) + '/file', attempt)
+
       assert.ok(r.status === 200 || r.status === 409, JSON.stringify(r.data))
+
       return r
     },
     (r) => r.status === 200,
@@ -206,6 +225,7 @@ if (mode === 'start') {
   assert.equal(await readFile(resolve(f.cwd, attempt.path), 'utf8'), attempt.text)
   assert.equal(await exists(resolve(f.projectPath, f.attempt.path)), false)
   const result = await ok(workspace(f.sessionId) + '/attachment', f.attempt)
+
   assert.deepEqual(result, { size: f.size, revision: f.revision })
   assert.deepEqual(await ok(workspace(f.sessionId) + '/attachment', f.attempt), result)
   assert.equal(
@@ -219,9 +239,10 @@ if (mode === 'start') {
   )
   assert.equal(await exists(resolve(f.cwd, 'assets/wrong.bin')), false)
   const operation = await ok('/agent/projects/operations/' + f.attempt.operationId)
+
   assert.equal(operation.status, 'succeeded')
   assert.equal(operation.background, true)
   console.log(
     'After actual backend restart, one detached object read completed, original hash and receipt survived, another mutation released the abandoned lease without polling, and replay did not overwrite or redirect.',
   )
-} else throw Error('Use start or finish')
+} else throw new Error('Use start or finish')

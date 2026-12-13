@@ -10,6 +10,7 @@ test('only explicit style/structure and development-only prototypes are deferred
     { filePath: cwd + '/src/gallery-example/demo.ts', messages: [error('no-return-assign'), error(null, true)] },
   ]
   const report = classifyLint('web', diagnostics, cwd)
+
   assert.deepEqual(report.debt.map((item) => item.rule), ['max-lines', 'no-return-assign'])
   assert.deepEqual(report.blocking.map((item) => item.rule), ['@typescript-eslint/no-floating-promises', 'react-hooks/rules-of-hooks', 'unknown-rule', 'fatal'])
 })
@@ -22,6 +23,7 @@ test('audited false-positive counts cannot grow silently', () => {
       severity: 2, ruleId: 'no-control-regex', message: 'deliberate control-character validation',
     })),
   }], cwd)
+
   assert.equal(result.audited.length, 4)
   assert.equal(result.blocking.length, 1)
 })

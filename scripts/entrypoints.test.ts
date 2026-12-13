@@ -6,6 +6,7 @@ import { rendererTestRunner, testProductRenderer } from "./test-web";
 
 test("default validation targets the adopted product and native account client", async () => {
   const scripts = (await Bun.file(new URL("../package.json", import.meta.url)).json()).scripts;
+
   expect(scripts["build:web"]).toContain("apps/web");
   expect(scripts["typecheck:server"]).toContain("apps/server");
   expect(scripts["typecheck:web"]).toContain("apps/web");
@@ -26,6 +27,7 @@ test("renderer validation preserves the real runner for upstream Node mocks and 
 test("product renderer validation actually discovers and runs both test formats", async () => {
   const root = await mkdtemp(join(tmpdir(), "ngertiin-product-tests-"));
   const desktop = join(root, "apps/web");
+
   try {
     await mkdir(join(desktop, "src"), { recursive: true });
     await writeFile(join(desktop, "src/native.test.ts"), `

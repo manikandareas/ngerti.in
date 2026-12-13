@@ -21,19 +21,25 @@ const request = async (
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   if (!response.headers.get('content-type')?.includes('json')) {
     await response.body?.cancel()
+
     return { status: response.status, data: null }
   }
+
   return { status: response.status, data: await response.json() }
 }
 const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
   const r = await request(path, body, method)
+
   assert.equal(r.status, expected, path + ': ' + JSON.stringify(r.data))
+
   return r.data
 }
 const account = await ok('/auth/me')
 const user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const scope = { ownerId: user.id, teamId },
   firstComputer = { ownerId: user.id, deviceId: 'project-e2e-move-one' },
@@ -45,8 +51,10 @@ const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trimEnd()
 const fixture = async (computer: typeof firstComputer, folders: string[]) => {
   const path = resolve(root, 'folders', 'move-' + randomUUID())
+
   for (const folder of folders) {
     const dir = resolve(path, folder)
+
     await mkdir(dir, { recursive: true })
     git(dir, 'init', '-q', '-b', 'main')
     git(dir, 'config', 'user.name', 'Project E2E')
@@ -61,12 +69,14 @@ const fixture = async (computer: typeof firstComputer, folders: string[]) => {
     'POST',
     201,
   )
+
   if (folders[0])
     project = await ok(
       '/agent/projects/' + project.id,
       { expectedRevision: project.revision, settings: { repositoryFolders: folders } },
       'PATCH',
     )
+
   return project
 }
 const one = await fixture(firstComputer, [''])
@@ -75,6 +85,7 @@ const sessionId = randomUUID()
 const route = '/agent/conversations/' + sessionId,
   w = route + '/project-workspace'
 const messageId = randomUUID()
+
 await ok('/agent/chat', {
   id: sessionId,
   streamId: randomUUID(),
@@ -91,22 +102,26 @@ await ok('/agent/chat', {
   ],
 })
 const original = await ok(route)
+
 assert.equal(original.workspace.state, 'ready')
 const oldPath = original.workspace.path
+
 assert.ok(oldPath.startsWith(resolve(root, 'move-host-home/.ngertiin/project-worktrees') + '/'))
 // The fixture transport cannot execute model calls. Wait for any failed initial
 // run to settle and withdraw only any fixture human queue item.
 async function idle() {
   const deadline = Date.now() + 60_000
+
   do {
     const detail = await ok(route)
     const queue = await ok(route + '/queue')
+
     for (const message of queue.messages)
       if (message.mine) await ok(route + '/queue/' + message.id, undefined, 'DELETE')
     if (!detail.activeRun && !queue.messages.some((m: { mine: boolean }) => !m.mine)) return detail
     await Bun.sleep(500)
   } while (Date.now() < deadline)
-  throw Error('Fixture did not become idle')
+  throw new Error('Fixture did not become idle')
 }
 await idle()
 const { connectDb, db, closeDb } = await import('../apps/server/src/lib/db')
@@ -114,6 +129,7 @@ const { beginCheckoutRun } = await import('../apps/server/src/lib/agent/projects
 const { drainAgentProducers } = await import('../apps/server/src/lib/agent/producer-drain')
 const { snapshotCommand, parseSnapshot } =
   await import('../apps/server/src/lib/agent/projects/snapshots')
+
 await connectDb()
 try {
   const taskFilter = { sessionId, userId: user.id, teamId }
@@ -129,16 +145,19 @@ try {
   const capture = async (_scope: unknown, _computer: unknown, path: string, ref: string) =>
     parseSnapshot(execFileSync('sh', ['-c', snapshotCommand(path, ref)], { encoding: 'utf8' }))
   const run = await beginCheckoutRun(scope, checkout, randomUUID(), undefined, capture)
+
   await run.beforePrompt()
   await writeFile(resolve(oldPath, 'file.txt'), 'old computer edit\n')
   await run.finished({})
   assert.equal(await drainAgentProducers(10000), true)
   const rows = await ok(w + '/runs')
   const snapshot = rows.find((row: { state: string }) => row.state === 'ready')
+
   assert.ok(snapshot)
   // Explicit fixture transcript marker, not model output: keep the baseline
   // move's failed-prompt automatic retry out of this workspace-binding test.
   const { appendTranscriptMessages } = await import('../apps/server/src/lib/agent/db')
+
   await appendTranscriptMessages({
     sessionId,
     userId: user.id,
@@ -158,27 +177,34 @@ try {
     ],
   })
   const same = await ok(route + '/runtime', { runtimeId: firstClaude })
+
   assert.equal(same.workspace.workspaceId, original.workspace.workspaceId)
   assert.equal(same.workspace.runtimeId, firstClaude)
   assert.equal(same.workspace.path, oldPath)
   const current = await idle()
+
   assert.equal(current.workspace.runtimeId, firstClaude)
   const beforeMove = await db().collection('agent_conversations').findOne(taskFilter)
+
   assert.equal(beforeMove!.workspaceHistory?.length ?? 0, 0)
   // Exact selection from target Computer's scoped registered Projects.
   const preview = await ok(route + '/runtime-move?runtimeId=' + encodeURIComponent(secondCodex))
+
   assert.ok(preview.projectDestination.projects.some((p: { id: string }) => p.id === two.id))
   assert.ok(!preview.projectDestination.projects.some((p: { id: string }) => p.id === one.id))
   const missing = await request(route + '/runtime', { runtimeId: secondCodex })
+
   assert.equal(missing.status, 409)
   assert.equal(missing.data.error.code, 'project_move_destination_required')
   const wrong = await request(route + '/runtime', {
     runtimeId: secondCodex,
     projectMove: { operationId: randomUUID(), projectId: one.id, selection: { mode: 'root' } },
   })
+
   assert.equal(wrong.status, 409)
   assert.equal(wrong.data.error.code, 'project_move_destination_invalid')
   const blockedTerminal = randomUUID()
+
   await db()
     .collection('agent_project_terminals')
     .insertOne({
@@ -192,6 +218,7 @@ try {
       runtimeId: secondCodex,
       projectMove: { operationId: randomUUID(), projectId: two.id, selection: { mode: 'root' } },
     })
+
     assert.equal(withTerminal.status, 409)
     assert.equal(withTerminal.data.error.code, 'project_terminal_active')
     assert.equal((await ok(route)).workspace.path, oldPath)
@@ -210,10 +237,12 @@ try {
   }
   const move = { runtimeId: secondCodex, projectMove: input }
   const failed = await request(route + '/runtime', move)
+
   assert.equal(failed.status, 409, JSON.stringify(failed.data))
   assert.equal((await ok(route)).workspace.path, oldPath)
   assert.equal(await readFile(resolve(oldPath, 'file.txt'), 'utf8'), 'old computer edit\n')
   const pending = await ok(route + '/runtime-move?runtimeId=' + encodeURIComponent(secondCodex))
+
   assert.deepEqual(pending.projectDestination.pending, input)
   assert.equal(
     (
@@ -227,6 +256,7 @@ try {
   // Known missing base becomes available; exact receipt can be resumed.
   git(resolve(two.rootPath, 'apps/web'), 'branch', 'fixture-move')
   const moved = await ok(route + '/runtime', move)
+
   assert.equal(moved.runtimeId, secondCodex)
   assert.equal(moved.workspace.projectId, two.id)
   assert.equal(moved.workspace.computer.deviceId, secondComputer.deviceId)
@@ -237,13 +267,16 @@ try {
   )
   assert.equal(await readFile(resolve(oldPath, 'file.txt'), 'utf8'), 'old computer edit\n')
   const receipt = await ok(route + '/runtime', move)
+
   assert.equal(receipt.workspace.path, moved.workspace.path)
   const stored = await db().collection('agent_conversations').findOne(taskFilter)
+
   assert.equal(stored!.workspaceHistory.length, 1)
   assert.equal(stored!.workspaceHistory[0].workspace.path, oldPath)
   assert.equal(stored!.workspaceHistory[0].workspace.runtimeId, firstClaude)
   assert.equal(stored!.workspaceHistory[0].workspace.projectId, one.id)
   const after = await ok(route)
+
   assert.ok(after.messages.some((m: { id: string }) => m.id === messageId))
   assert.ok(
     (await ok(w + '/diff?mode=run&runId=' + snapshot.id + '&path=file.txt')).patch.includes(

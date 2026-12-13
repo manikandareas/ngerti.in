@@ -12,10 +12,13 @@ const request = async (path) => {
   const res = await fetch(api + path + (path.includes('?') ? '&' : '?') + 'teamId=' + teamId, {
     headers: { Authorization: 'Bearer ' + token },
   })
+
   assert.ok(res.ok, 'API request: ' + res.status)
+
   return res.json()
 }
 const account = await request('/auth/me')
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 const before = await request('/agent/conversations/' + fixture.sourceId)
 const browser = await chromium.launch({
@@ -27,6 +30,7 @@ const context = await browser.newContext({
   reducedMotion: 'reduce',
 })
 const page = await context.newPage()
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -38,6 +42,7 @@ await context.addCookies([
 ])
 try {
   const project = await request('/agent/projects/' + fixture.projectId)
+
   await page.goto(web + '/teams/' + teamId + '/agent')
   await page
     .getByRole('button', { name: 'New task', exact: true })
@@ -52,12 +57,14 @@ try {
     assert.equal(await page.getByLabel('Task project', { exact: true }).count(), 0)
     assert.equal(await page.getByText('Use a scratch folder', { exact: true }).count(), 0)
   }
+
   await assertStandalone()
   await page.screenshot({ path: resolve(root, 'standalone-task-composer.png') })
   await projectTask.click()
   await composer.waitFor({ timeout: 35000 })
   await page.getByText('New task in ' + project.name, { exact: true }).waitFor()
   const checkout = page.getByLabel('Workspace', { exact: true })
+
   await checkout.selectOption('worktree', { timeout: 35000 })
   assert.equal(await checkout.inputValue(), 'worktree')
   await page.getByLabel('Base reference', { exact: true }).waitFor()
@@ -67,9 +74,11 @@ try {
   await assertStandalone()
   await page.goto(web + '/teams/' + teamId + '/agent/' + fixture.sourceId)
   const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   await toggle.waitFor({ timeout: 35000 })
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   const workspace = page.getByRole('region', { name: 'Workspace', exact: true })
+
   await workspace.getByRole('button', { name: 'Side chat', exact: true }).click()
   await page.getByLabel('Fork workspace', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Create side chat', exact: true }).waitFor()
@@ -78,13 +87,17 @@ try {
   const wait = page.waitForResponse(
     (res) => res.url().includes('/project-workspace/fork') && res.request().method() === 'POST',
   )
+
   await page.getByRole('button', { name: 'Create side chat', exact: true }).click()
   const response = await wait
+
   assert.equal(response.status(), 200)
   const fork = await response.json()
+
   assert.notEqual(fork.workspace.path, before.workspace.path)
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   const panes = page.locator('[data-workspace-split-pane]')
+
   await panes.nth(1).waitFor({ timeout: 25000 })
   const sourcePane = panes.filter({
     has: page.getByText('Workspace: ' + before.workspace.path.split('/').at(-1), { exact: true }),
@@ -92,13 +105,16 @@ try {
   const sidePane = panes.filter({
     has: page.getByText('Workspace: ' + fork.workspace.path.split('/').at(-1), { exact: true }),
   })
+
   await sourcePane.waitFor()
   await sidePane.waitFor()
   const sideToggle = sidePane.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   if ((await sideToggle.getAttribute('aria-pressed')) !== 'true') await sideToggle.click()
   await sidePane.getByText('Portable side chat', { exact: true }).waitFor()
   await sidePane.getByRole('button', { name: 'Open source task', exact: true }).waitFor()
   const detail = await request('/agent/conversations/' + fork.sessionId)
+
   assert.equal(detail.projectFork.sourceSessionId, fixture.sourceId)
   assert.equal(detail.projectFork.kind, 'side-chat')
   assert.equal(

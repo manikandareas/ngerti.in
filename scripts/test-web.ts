@@ -9,24 +9,30 @@ export function rendererTestRunner(path: string, source: string): "bun" | "node"
 export async function testProductRenderer(root: string) {
   const cwd = join(root, "apps/web");
   const files = new Set<string>();
+
   for (const pattern of ["src/**/*.test.ts", "src/**/*.test.tsx", "host/**/*.test.ts", "host/**/*.test.tsx", "local-runtime/*.test.mjs"]) {
     for await (const path of new Bun.Glob(pattern).scan({ cwd, onlyFiles: true })) files.add(path);
   }
   const nodeTests: string[] = [];
   const bunTests: string[] = [];
+
   for (const path of [...files].sort()) {
     const source = await Bun.file(join(cwd, path)).text();
+
     (rendererTestRunner(path, source) === "bun" ? bunTests : nodeTests).push(path);
   }
   if (!files.size) throw new Error("No adopted renderer or local runtime tests were found.");
   const node = Bun.which("node");
+
   if (nodeTests.length && !node) throw new Error("Node.js is required for the upstream renderer tests.");
   let failedBatches = 0;
   const run = async (args: string[]) => {
     const child = Bun.spawn(args, { cwd, stdout: "inherit", stderr: "inherit", stdin: "ignore" });
     const code = await child.exited;
+
     if (code) failedBatches++;
   };
+
   // Upstream Node tests depend on Node's test-module mocking and timers. One
   // worker at a time keeps the validation from overwhelming a small Mac.
   for (let offset = 0; offset < nodeTests.length; offset += 32) {

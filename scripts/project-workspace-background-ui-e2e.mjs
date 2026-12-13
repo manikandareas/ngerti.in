@@ -13,16 +13,20 @@ const request = async (path) => {
   const r = await fetch(api + path + (path.includes('?') ? '&' : '?') + 'teamId=' + teamId, {
     headers: { Authorization: 'Bearer ' + token },
   })
+
   assert.equal(r.status, 200)
+
   return r.json()
 }
 const account = await request('/auth/me')
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 const browser = await chromium.launch({
   headless: true,
   ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}),
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -35,19 +39,24 @@ await context.addCookies([
 const page = await context.newPage()
 const waitFor = async (fn, timeout = 90000) => {
   const deadline = Date.now() + timeout
+
   do {
     const value = await fn()
+
     if (value) return value
     await new Promise((r) => setTimeout(r, 500))
   } while (Date.now() < deadline)
-  throw Error('Fixture timed out')
+  throw new Error('Fixture timed out')
 }
+
 try {
   if (process.env.RESUME_FIXTURE_SESSION) {
     const sid = process.env.RESUME_FIXTURE_SESSION
     const saved = await request('/agent/conversations/' + sid)
+
     assert.equal(saved.workspace.state, 'preparing')
     const receipt = await request('/agent/conversations/' + sid + '/project-workspace/preparation')
+
     assert.equal(receipt.setupOperation.status, 'succeeded')
     await page.goto(web + '/teams/' + teamId + '/agent/' + sid)
     await page
@@ -55,8 +64,10 @@ try {
       .click({ timeout: 35000 })
     const resumed = await waitFor(async () => {
       const r = await request('/agent/conversations/' + sid)
+
       return r.workspace.state === 'ready' ? r : null
     }, 35000)
+
     assert.equal(resumed.messages.filter((m) => m.role === 'user').length, 1)
     assert.equal(resumed.messages[0].id, saved.messages[0].id)
     assert.equal(
@@ -74,6 +85,7 @@ try {
   }
   await page.goto(web + '/teams/' + teamId + '/agent')
   const target = resolve(root, 'folders', 'browser-cancel-clone-' + randomUUID())
+
   await page
     .getByRole('button', { name: 'Add project', exact: true })
     .first()
@@ -92,20 +104,25 @@ try {
     const key = Object.keys(localStorage).find((k) =>
       k.startsWith('ngertiin.projectProvision.v1.' + teamId),
     )
+
     return JSON.parse(localStorage.getItem(key)).operationId
   }, teamId)
   const operation = await waitFor(async () => {
     const op = await request('/agent/projects/operations/' + opId)
+
     return op.hostState === 'running' && op.progress?.phase ? op : null
   }, 20000)
+
   assert.ok(operation.progress.phase)
   await page.locator('progress').waitFor({ timeout: 18000 })
   await page.screenshot({ path: resolve(root, 'project-clone-progress.png') })
   await page.getByRole('button', { name: 'Stop clone', exact: true }).click()
   const cancelled = await waitFor(async () => {
     const op = await request('/agent/projects/operations/' + opId)
+
     return op.cancelled === true ? op : null
   }, 20000)
+
   assert.equal(cancelled.status, 'failed')
   await page.getByText('Clone stopped', { exact: true }).waitFor({ timeout: 20000 })
   assert.equal(
@@ -132,6 +149,7 @@ try {
   await page.getByLabel('Workspace', { exact: true }).selectOption('worktree')
   const message = 'Browser long setup fixture ' + randomUUID().slice(0, 8)
   const composer = page.getByRole('textbox', { name: 'Message', exact: true })
+
   await composer.fill(message)
   const posted = page.waitForRequest(
     (request) =>
@@ -141,10 +159,12 @@ try {
         .postDataJSON()
         ?.messages?.some((m) => m.role === 'user' && m.parts?.some((p) => p.text === message)),
   )
+
   await composer.press('Enter')
   const sent = (await posted).postDataJSON()
   const sid = sent.id
   const preparing = page.getByRole('status').filter({ hasText: 'Preparing: Slow fixture setup' })
+
   await preparing.waitFor({ timeout: 35000 })
   await page.getByRole('button', { name: 'Stop preparation', exact: true }).waitFor()
   const reconnect = await fetch(api + '/agent/chat?teamId=' + teamId, {
@@ -159,18 +179,23 @@ try {
       resumeFrom: 0,
     }),
   })
+
   assert.equal(reconnect.status, 202)
   assert.equal((await reconnect.json()).status, 'preparing')
   const before = await request('/agent/conversations/' + sid)
+
   assert.equal(before.workspace.state, 'preparing')
   assert.ok(!before.activeRun)
   assert.equal(before.messages.filter((m) => m.role === 'user').length, 1)
   const started = Date.now()
+
   await page.screenshot({ path: resolve(root, 'project-setup-progress.png') })
   const ready = await waitFor(async () => {
     const row = await request('/agent/conversations/' + sid)
+
     return row.workspace.state === 'ready' ? row : null
   }, 75000)
+
   assert.ok(Date.now() - started >= 25_000, 'browser must wait through the long setup')
   assert.equal(
     await readFile(resolve(ready.workspace.path, 'setup-started.txt'), 'utf8'),

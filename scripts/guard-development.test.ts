@@ -40,6 +40,7 @@ test("rejects missing or malformed macOS memory readings", () => {
 test("counts only resident memory in the guarded group", () => {
   const halfRamKiB = Math.ceil(totalmem() / 2048);
   const sample = (rows: string) => (path: string) => (path === "/bin/ps" ? rows : normalHost);
+
   expect(readMacMemoryProblem(20, sample(`21 ${halfRamKiB}\n20 12`))).toBeUndefined();
   expect(readMacMemoryProblem(20, sample(`20 ${halfRamKiB - 128}\n20 128`))).toContain(
     "MiB resident memory",
@@ -49,10 +50,12 @@ test("counts only resident memory in the guarded group", () => {
 test.skipIf(process.platform === "win32")("refuses to spawn when host memory cannot be read", async () => {
   const directory = mkdtempSync(join(tmpdir(), "ngertiin-memory-guard-startup-"));
   const receipt = join(directory, "pids");
+
   try {
     const code = await runGuardedDevelopment(directory, "/bin/sh", fixture(receipt), () =>
       readMacMemoryProblem(undefined, () => undefined),
     );
+
     expect(code).toBe(1);
     expect(await Bun.file(receipt).exists()).toBe(false);
   } finally {
@@ -71,8 +74,10 @@ test.skipIf(process.platform === "win32")("stops the development process and its
       deniedProbe = true;
       throw Object.assign(new Error("Cannot probe the process group"), { code: "EPERM" });
     }
+
     return kill(pid, signal);
   });
+
   try {
     const code = await runGuardedDevelopment(
       directory,
@@ -80,12 +85,15 @@ test.skipIf(process.platform === "win32")("stops the development process and its
       fixture(receipt),
       (pid) => {
         group = pid;
+
         return readMacMemoryProblem(pid, (path) => (path === "/bin/ps" ? undefined : normalHost));
       },
     );
+
     expect(code).toBe(1);
     expect(deniedProbe).toBe(true);
     const [runner, worker] = readFileSync(receipt, "utf8").split(" ").map(Number);
+
     expect(() => process.kill(runner!, 0)).toThrow();
     expect(() => process.kill(worker!, 0)).toThrow();
   } finally {
@@ -104,6 +112,7 @@ test.skipIf(process.platform === "win32")("stops a detached development group on
     () => undefined,
   );
   let pids = "";
+
   try {
     for (let attempt = 0; attempt < 50 && !pids; attempt++) {
       pids = await Bun.file(receipt).text().catch(() => "");

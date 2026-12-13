@@ -12,8 +12,10 @@ const api = 'http://127.0.0.1:8342',
 const res = await fetch(api + '/auth/me?teamId=' + teamId, {
   headers: { Authorization: 'Bearer ' + token },
 })
+
 assert.equal(res.status, 200)
 const account = await res.json()
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 const browser = await chromium.launch({
   headless: true,
@@ -21,6 +23,7 @@ const browser = await chromium.launch({
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
 const page = await context.newPage()
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -33,11 +36,14 @@ await context.addCookies([
 const openDiffs = async (sid) => {
   await page.goto(web + '/teams/' + teamId + '/agent/' + sid)
   const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   await toggle.waitFor({ timeout: 35000 })
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   const ws = page.getByRole('region', { name: 'Workspace', exact: true })
+
   await ws.getByRole('button', { name: 'Diffs', exact: true }).click()
   await ws.getByLabel('Diff source', { exact: true }).selectOption('run')
+
   return ws
 }
 const run = async (ws, id) => ws.getByLabel('Choose run', { exact: true }).selectOption(id)
@@ -52,8 +58,10 @@ const review = async (ws, name, patch, screenshot) => {
     .getByRole('button', { name: 'Close modal', exact: true })
     .click()
 }
+
 try {
   let ws = await openDiffs(f.firstId)
+
   await run(ws, f.observedId)
   await ws.getByText(observedText, { exact: true }).waitFor()
   assert.equal(await ws.getByRole('button', { name: 'Restore before run', exact: true }).count(), 0)

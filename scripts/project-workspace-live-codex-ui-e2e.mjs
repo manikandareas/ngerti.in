@@ -11,14 +11,17 @@ const api = 'http://127.0.0.1:8342',
 const me = await fetch(api + '/auth/me', { headers: { Authorization: 'Bearer ' + token } }).then(
   (r) => r.json(),
 )
+
 assert.equal((me.user ?? me).email, 'project-e2e@example.test')
 const [id, run, stem, changed, platform] = process.argv.slice(2)
+
 assert.ok(id && run && stem && changed && ['mac', 'linux'].includes(platform))
 const browser = await chromium.launch({
   headless: true,
   ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}),
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -29,6 +32,7 @@ await context.addCookies([
   },
 ])
 const page = await context.newPage()
+
 try {
   await page.goto(web + '/teams/' + teamId + '/agent/' + id, {
     waitUntil: 'domcontentloaded',
@@ -36,9 +40,11 @@ try {
   })
   await page.getByText('LIVE_CODEX_DONE', { exact: true }).last().waitFor({ timeout: 45000 })
   const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   await toggle.waitFor({ timeout: 45000 })
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   const ws = page.getByRole('region', { name: 'Workspace', exact: true })
+
   await ws.getByRole('button', { name: 'Diffs', exact: true }).click()
   await ws.getByLabel('Diff source', { exact: true }).selectOption('run')
   await ws.getByLabel('Choose run', { exact: true }).selectOption(run)

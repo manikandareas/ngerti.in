@@ -12,13 +12,17 @@ const request = async (path) => {
   const r = await fetch(api + path + '?teamId=' + teamId, {
     headers: { Authorization: 'Bearer ' + token },
   })
+
   assert.equal(r.status, 200)
+
   return r.json()
 }
 const account = await request('/auth/me')
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 const route = '/agent/conversations/' + f.sessionId
 const before = await request(route)
+
 assert.equal(before.workspace.path, f.currentPath)
 assert.equal(before.runtimeId, f.secondCodex)
 const browser = await chromium.launch({
@@ -27,6 +31,7 @@ const browser = await chromium.launch({
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } }),
   page = await context.newPage()
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -39,9 +44,11 @@ await context.addCookies([
 try {
   await page.goto(web + '/teams/' + teamId + '/agent/' + f.sessionId)
   const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   await toggle.waitFor({ timeout: 35000 })
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   const ws = page.getByRole('region', { name: 'Workspace', exact: true })
+
   await ws.getByRole('button', { name: 'Diffs', exact: true }).click()
   await ws.getByLabel('Workspace repository', { exact: true }).waitFor()
   await ws.getByLabel('Diff source', { exact: true }).selectOption('run')
@@ -56,17 +63,22 @@ try {
     .getByRole('button', { name: 'Close modal', exact: true })
     .click()
   const runtime = page.getByRole('button', { name: /Runtime: Codex in Project Move E2E Two/ })
+
   await runtime.waitFor({ timeout: 35000 })
   await runtime.click()
   const computer = page.getByRole('menuitem', { name: /Project Move E2E One/ })
+
   await computer.waitFor()
   await computer.hover()
   const codex = page.getByRole('menuitem', { name: /^Codex(?:\s|$)/ }).last()
+
   await codex.waitFor()
   await codex.click()
   const dialog = page.getByRole('dialog', { name: /Move to/ })
+
   await dialog.waitFor({ timeout: 35000 })
   const submit = dialog.getByRole('button', { name: 'Move task', exact: true })
+
   assert.equal(await submit.isDisabled(), true, 'Must choose destination explicitly')
   await dialog.getByLabel('Destination project', { exact: true }).selectOption(f.firstProject)
   await dialog.getByLabel('Destination workspace', { exact: true }).selectOption('worktree')
@@ -75,6 +87,7 @@ try {
   await submit.click()
   await dialog.waitFor({ state: 'hidden', timeout: 120000 })
   const moved = await request(route)
+
   assert.equal(moved.runtimeId, f.firstCodex)
   assert.equal(moved.workspace.projectId, f.firstProject)
   assert.notEqual(moved.workspace.path, f.oldPath)

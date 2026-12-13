@@ -22,19 +22,25 @@ const request = async (
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
+
   if (!r.headers.get('content-type')?.includes('json')) {
     await r.body?.cancel()
+
     return { status: r.status, data: null }
   }
+
   return { status: r.status, data: await r.json() }
 }
 const ok = async (path: string, body?: unknown, method?: string, expected = 200) => {
   const r = await request(path, body, method)
+
   assert.equal(r.status, expected, path + ': ' + JSON.stringify(r.data))
+
   return r.data
 }
 const account = await ok('/auth/me'),
   user = account.user ?? account
+
 assert.equal(user.email, 'project-e2e@example.test')
 const deviceId = 'project-e2e-move-one',
   runtimeId = `local_${user.id}_${deviceId}_codex`
@@ -42,6 +48,7 @@ const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trimEnd()
 const createRepo = async (prefix: string, bytes = Buffer.from('project fixture\n')) => {
   const path = resolve(root, 'folders', prefix + '-' + randomUUID())
+
   await mkdir(path, { recursive: true })
   git(path, 'init', '-q', '-b', 'main')
   git(path, 'config', 'user.name', 'Project E2E')
@@ -49,11 +56,13 @@ const createRepo = async (prefix: string, bytes = Buffer.from('project fixture\n
   await writeFile(resolve(path, 'source.bin'), bytes)
   git(path, 'add', '-A')
   git(path, 'commit', '-qm', 'initial')
+
   return path
 }
 const createTaskProject = async (name: string, command: string) => {
   const path = await createRepo('background-setup')
   let p = await ok('/agent/projects', { deviceId, rootPath: path, name }, 'POST', 201)
+
   p = await ok(
     '/agent/projects/' + p.id,
     {
@@ -64,6 +73,7 @@ const createTaskProject = async (name: string, command: string) => {
     },
     'PATCH',
   )
+
   return p
 }
 const bodyFor = (project: any) => ({
@@ -90,17 +100,20 @@ const prep = (body: any) => taskRoute(body) + '/project-workspace/preparation'
 const eventual = async <T>(fn: () => Promise<T>, success: (t: T) => boolean, timeout = 90_000) => {
   const until = Date.now() + timeout
   let last: T
+
   do {
     last = await fn()
     if (success(last)) return last
     await Bun.sleep(500)
   } while (Date.now() < until)
-  throw Error('Fixture timed out: ' + JSON.stringify(last!))
+  throw new Error('Fixture timed out: ' + JSON.stringify(last!))
 }
 const mode = process.argv.at(-1)
+
 if (mode === 'start') {
   const source = await createRepo('background-clone-source', randomBytes(3 * 1024 * 1024))
   const hook = resolve(root, 'background-pack-hook.sh')
+
   // Actual pack-objects output is slowed down, not replaced. Only fixture HOME uses this hook.
   await writeFile(
     hook,
@@ -111,6 +124,7 @@ if (mode === 'start') {
     if (e.code === 'ENOENT') return null
     throw e
   })
+
   await writeFile(backupPath, JSON.stringify({ config }))
   execFileSync('git', ['config', '--file', fixtureConfig, 'uploadpack.packObjectsHook', hook])
   const clone = {
@@ -122,6 +136,7 @@ if (mode === 'start') {
   }
   const started = Date.now(),
     r = await request('/agent/projects/provision', clone)
+
   assert.equal(r.status, 202, JSON.stringify(r.data))
   assert.equal(r.data.operation.status, 'unknown')
   assert.ok(['starting', 'running'].includes(r.data.operation.hostState))
@@ -131,6 +146,7 @@ if (mode === 'start') {
   )
   const body = bodyFor(project),
     first = await request('/agent/chat', body)
+
   assert.equal(first.status, 202, JSON.stringify(first.data))
   assert.equal(first.data.status, 'preparing')
   const preparing = await eventual(
@@ -138,13 +154,16 @@ if (mode === 'start') {
     (row) => row.setupOperation?.hostState === 'running',
     15000,
   )
+
   assert.equal(preparing.state, 'preparing')
   assert.equal(preparing.setupOperation.hostState, 'running')
   assert.equal(await readFile(resolve(preparing.path, 'setup-started.txt'), 'utf8'), 'start\n')
   const detail = await ok(taskRoute(body))
+
   assert.equal(detail.messages.filter((m: any) => m.role === 'user').length, 1)
   assert.ok(!detail.activeRun)
   const checkouts = await ok('/agent/projects/' + project.id + '/checkouts')
+
   assert.equal(
     checkouts.worktrees.find((row: any) => row.path === preparing.path)?.unavailable,
     true,
@@ -154,8 +173,10 @@ if (mode === 'start') {
     409,
   )
   const shared = bodyFor(project)
+
   shared.workspace.selection = { mode: 'existing', path: preparing.path } as any
   const refused = await request('/agent/chat', shared)
+
   assert.equal(refused.status, 409)
   assert.equal(refused.data.error.code, 'project_workspace_not_ready')
   const alias = await ok(
@@ -165,11 +186,13 @@ if (mode === 'start') {
     201,
   )
   const other = bodyFor(alias)
+
   other.workspace.selection = { mode: 'root' }
   const otherStart = await request('/agent/chat', {
     ...other,
     clientCapabilities: { serverQueue: true },
   })
+
   assert.ok([200, 202].includes(otherStart.status), JSON.stringify(otherStart.data))
   const overlap = await request(taskRoute(other) + '/project-workspace/file', {
     operationId: randomUUID(),
@@ -177,6 +200,7 @@ if (mode === 'start') {
     expectedRevision: null,
     text: 'must not write',
   })
+
   assert.equal(overlap.status, 409)
   assert.equal(overlap.data.error.code, 'project_checkout_busy')
   assert.equal(
@@ -213,12 +237,15 @@ if (mode === 'start') {
     (r) => {
       if (r.status === 202) {
         assert.ok(['starting', 'running'].includes(r.data.operation.hostState))
+
         return false
       }
       assert.equal(r.status, 201, JSON.stringify(r.data))
+
       return true
     },
   )
+
   assert.ok(Date.now() - f.started >= 30_000, 'clone must exceed original local exec timeout')
   assert.equal(
     createHash('sha256')
@@ -235,14 +262,18 @@ if (mode === 'start') {
     (r) => {
       if (r.status === 202) {
         assert.equal(r.data.status, 'preparing')
+
         return false
       }
       assert.equal(r.status, 200, JSON.stringify(r.data))
+
       return true
     },
   )
+
   assert.equal(setupResult.status, 200)
   const detail = await ok(taskRoute(f.body))
+
   assert.equal(detail.workspace.state, 'ready')
   assert.equal(detail.workspace.path, f.workspace)
   assert.equal(await readFile(resolve(f.workspace, 'setup-started.txt'), 'utf8'), 'start\n')
@@ -261,12 +292,14 @@ if (mode === 'start') {
   )
   const body = bodyFor(p),
     first = await request('/agent/chat', body)
+
   assert.equal(first.status, 202, JSON.stringify(first.data))
   const preparing = await eventual(
     () => ok(prep(body)),
     (row) => row.setupOperation?.hostState === 'running',
     15000,
   )
+
   assert.equal(preparing.setupOperation.hostState, 'running')
   assert.equal(
     (await request(taskRoute(body) + '/project-workspace/cancel-preparation', {}, 'POST')).status,
@@ -277,6 +310,7 @@ if (mode === 'start') {
     (s) => s.state === 'cancelled' && s.setupOperation?.cancelled === true,
     20000,
   )
+
   assert.equal(stopped.setupOperation.status, 'failed')
   assert.equal(
     await stat(resolve(stopped.path, 'setup-done.txt')).then(
@@ -291,11 +325,13 @@ if (mode === 'start') {
     1,
   )
   const retry = { ...body, streamId: randomUUID() }
+
   await eventual(
     () => request('/agent/chat', retry),
     (r) => {
       if (r.status === 202) return false
       assert.equal(r.status, 200, JSON.stringify(r.data))
+
       return true
     },
   )
@@ -310,13 +346,15 @@ if (mode === 'start') {
     'Browser long setup ' + randomUUID().slice(0, 8),
     "printf 'start\\n' >> setup-started.txt; sleep 34; printf 'done\\n' >> setup-done.txt",
   )
+
   await writeFile(fixturePath, JSON.stringify({ ...f, uiProject }))
   console.log(
     'Actual host cancellation between preparation polls confirmed; no late effect, explicit retry ran only failed step and retained message.',
   )
 } else if (mode === 'cleanup') {
   const { config } = JSON.parse(await readFile(backupPath, 'utf8'))
+
   if (config === null) await unlink(fixtureConfig)
   else await writeFile(fixtureConfig, config)
   console.log('Fixture-only Git hook configuration restored.')
-} else throw Error('Use start, finish or cleanup')
+} else throw new Error('Use start, finish or cleanup')

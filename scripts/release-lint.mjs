@@ -83,15 +83,18 @@ export function classifyLint(app, results, cwd) {
   const debt = []
   const audited = []
   let warnings = 0
+
   for (const result of results) {
     const file = relative(cwd, result.filePath).replaceAll('\\', '/')
     const remaining = { ...AUDITED[app]?.[file] }
+
     for (const message of result.messages) {
       if (message.severity !== 2) {
         warnings += 1
         continue
       }
       const finding = { file, line: message.line ?? 0, rule: message.ruleId ?? 'fatal', message: message.message }
+
       // Fatal/parsing failures always block, including in otherwise deferred files.
       if (message.fatal || !message.ruleId) blocking.push(finding)
       else if (STRUCTURAL_DEBT.has(message.ruleId) || (app === 'web' && isPrototype(file))) debt.push(finding)
@@ -102,19 +105,23 @@ export function classifyLint(app, results, cwd) {
       else blocking.push(finding)
     }
   }
+
   return { blocking, debt, audited, warnings }
 }
 
 async function main() {
   const app = process.argv[2]
+
   if (app !== 'server' && app !== 'web') throw new Error('Usage: node scripts/release-lint.mjs server|web [report.json]')
   const cwd = resolve('apps', app)
   const { ESLint } = createRequire(resolve(cwd, 'package.json'))('eslint')
   const lint = new ESLint({ cwd })
   const results = await lint.lintFiles(['.'])
   const report = classifyLint(app, results, cwd)
+
   if (process.argv[3]) await writeFile(process.argv[3], JSON.stringify(report, null, 2))
   const counts = {}
+
   for (const finding of report.debt) counts[finding.rule] = (counts[finding.rule] ?? 0) + 1
   console.log(`Release lint: ${report.blocking.length} correctness errors; ${report.debt.length} deferred style/structure or prototype errors; ${report.audited.length} audited exceptions; ${report.warnings} warnings.`)
   console.log('Deferred debt by rule:', JSON.stringify(counts))

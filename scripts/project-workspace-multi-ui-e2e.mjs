@@ -13,10 +13,13 @@ const request = async (path) => {
   const r = await fetch(api + path + (path.includes('?') ? '&' : '?') + 'teamId=' + teamId, {
     headers: { Authorization: 'Bearer ' + token },
   })
+
   assert.equal(r.status, 200)
+
   return r.json()
 }
 const account = await request('/auth/me')
+
 assert.equal((account.user ?? account).email, 'project-e2e@example.test')
 const projectRoute = '/agent/projects/' + fixture.projectId
 const git = (path, ...args) =>
@@ -27,6 +30,7 @@ const browser = await chromium.launch({
 })
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } }),
   page = await context.newPage()
+
 await context.addCookies([
   {
     name: 'ngertiin_session',
@@ -37,12 +41,14 @@ await context.addCookies([
   },
 ])
 const route = web + '/teams/' + teamId + '/agent'
+
 try {
   await page.goto(route)
   const newTask = page.getByRole('button', {
     name: 'New task in ' + fixture.projectName,
     exact: true,
   })
+
   await newTask.waitFor({ timeout: 35000 })
   const settings = newTask
     .locator('..')
@@ -51,15 +57,19 @@ try {
     await settings.click()
     await page.getByRole('button', { name: 'Discover repositories', exact: true }).click()
     const input = page.getByLabel('Repository folders', { exact: true })
+
     await input.waitFor()
     const B = page.getByLabel(fixture.repositoryB, { exact: true })
+
     await B.waitFor()
     if ((await B.isChecked()) !== wanted) await B.setChecked(wanted)
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await input.waitFor({ state: 'hidden' })
     const actual = await request(projectRoute)
+
     assert.equal(actual.settings.repositoryFolders.includes(fixture.repositoryB), wanted)
   }
+
   await saveFolders(false)
   await saveFolders(true)
   await newTask.click()
@@ -75,27 +85,34 @@ try {
     let element = [...document.querySelectorAll('select')].find(
       (el) => el.getAttribute('aria-label') === label,
     )
+
     if (!element) return false
     while (element) {
       const css = getComputedStyle(element)
+
       if (Number(css.opacity) < 0.98 || css.visibility === 'hidden') return false
       element = element.parentElement
     }
+
     return true
   }, 'Base reference · ' + fixture.repositoryB)
   await page.screenshot({ path: resolve(root, 'project-multi-draft.png'), animations: 'disabled' })
   await page.goto(route + '/' + fixture.sessionId)
   const toggle = page.getByRole('button', { name: 'Toggle task summary', exact: true })
+
   await toggle.waitFor()
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click()
   const ws = page.getByRole('region', { name: 'Workspace', exact: true })
+
   await ws
     .getByText('Isolated repository layout; other project folders are excluded.', { exact: true })
     .waitFor()
   await ws.getByRole('button', { name: 'Git', exact: true }).click()
   const repo = ws.getByLabel('Workspace repository', { exact: true })
+
   await repo.selectOption(fixture.repositoryA)
   const rowA = ws.getByText('run-a.txt', { exact: true }).locator('..')
+
   await rowA.getByRole('button', { name: 'Stage', exact: true }).click()
   await rowA.getByRole('button', { name: 'Unstage', exact: true }).waitFor()
   assert.equal(
@@ -120,6 +137,7 @@ try {
   await page.keyboard.press('Escape')
   const recoveries = ws.getByRole('button', { name: /Recovery checkpoint/ })
   const priorRecoveryCount = await recoveries.count()
+
   await ws.getByRole('button', { name: 'Restore before run', exact: true }).click()
   await page.getByRole('button', { name: 'Preview restore', exact: true }).click()
   await page.getByRole('button', { name: 'Restore files', exact: true }).waitFor()

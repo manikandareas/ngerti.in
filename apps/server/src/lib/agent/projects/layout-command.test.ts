@@ -21,6 +21,7 @@ test('repository paths reject overlapping or case-equivalent selections', () => 
     'services/api',
   ])
 })
+// Three real two-repository checkouts and their cleanup can exceed 20s on a busy Mac.
 test('layout preserves relative paths, compensates only clean created worktrees, and keeps unknown/dirty effects', async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'ngertiin-layout-')))
 
@@ -92,4 +93,4 @@ test('layout preserves relative paths, compensates only clean created worktrees,
   } finally {
     await rm(home, { recursive: true, force: true })
   }
-}, 20_000)
+}, 60_000)

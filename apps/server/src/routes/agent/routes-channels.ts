@@ -1,8 +1,6 @@
 import { randomUUID } from 'node:crypto'
-
 import { Hono } from 'hono'
 import { z } from 'zod'
-
 import { mapInBatches } from '@/lib/agent/bounded-batches'
 import {
   agentConversations,
@@ -10,7 +8,6 @@ import {
   getReadableConversation,
   upsertConversationShell,
 } from '@/lib/agent/db'
-import { listChannelAgents } from '@/lib/agent/db/channel-agents'
 import {
   addChannelAgent,
   isChannel,
@@ -18,78 +15,25 @@ import {
   ownsChannelAgent,
   removeChannelAgent,
 } from '@/lib/agent/db/channels'
-import { addConversationParticipants } from '@/lib/agent/db/participants'
-import {
-  channelFileScope,
-  channelUploadPart,
-  resolveChannelFiles,
-} from '@/lib/agent/channel-attachments'
-import { downloadFile } from '@/lib/file-transfer/download'
-import { downloadZip } from '@/lib/file-transfer/download-zip'
-import { withPresence } from '@/lib/agent/channel-agent-presence'
 import { channelFacesField } from '@/lib/agent/channel-faces'
-import { postChannelMessage, wakeChannelAgents } from '@/lib/agent/channel-chat'
-import { replyQuote } from '@/lib/agent/channel-reply'
-import { resolveWorkReferences } from '@/lib/agent/work-references'
-import { resolveMentions } from '@/lib/agent/mentions'
-import { createMessageMetadata } from '@/lib/agent/message-attribution'
 import { AppError } from '@/lib/errors'
-
 import { buildConversationOwnerMap } from './conversation-view'
-import {
-  assertConversationSendable,
-  readTeamIdCandidate,
-  resolveVerifiedTeamId,
-} from './team-scope'
-
-import type { AgentConversation } from '@/lib/agent/db'
+import { assertConversationSendable } from './team-scope'
 import type { AuthVariables } from '@/middleware/auth'
-import type { Context } from 'hono'
+
+import {
+  readBody,
+  requireTeam,
+  MAX_TITLE_LENGTH,
+  agentsResponse,
+  channelOrNotFound,
+} from './channel-route-helpers'
+import { registerChannelMessages } from './channel-messages'
 
 // A channel is a conversation that runs no agent: a channel where people and
 // agents talk. Its people are the conversation's participants, managed by the
 // participants routes; this router adds the agents and the messages.
 export const channelRoutes = new Hono<{ Variables: AuthVariables }>()
-
-const MAX_TITLE_LENGTH = 200
-// A chat message, not a document.
-const MAX_MESSAGE_LENGTH = 20_000
-
-type Body = Record<string, unknown>
-
-async function readBody(c: Context): Promise<Body> {
-  return (await c.req.json().catch(() => ({}))) as Body
-}
-
-async function requireTeam(c: Context<{ Variables: AuthVariables }>, body: Body = {}) {
-  const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c, body.teamId))
-
-  if (!teamId) throw new AppError(403, 'forbidden', 'Workspace membership is required')
-
-  return teamId
-}
-
-function requireText(value: unknown, name: string, max: number): string {
-  const text = typeof value === 'string' ? value.trim() : ''
-
-  if (!text || text.length > max)
-    throw new AppError(400, 'invalid_request', `${name} must be 1 to ${String(max)} characters`)
-
-  return text
-}
-
-function channelOrNotFound(conversation: AgentConversation | null): AgentConversation {
-  if (!conversation || !isChannel(conversation))
-    throw new AppError(404, 'not_found', 'Channel not found')
-
-  return conversation
-}
-
-async function agentsResponse(channel: AgentConversation | null) {
-  const found = channelOrNotFound(channel)
-
-  return { agents: await withPresence(found.teamId, await listChannelAgents(found)) }
-}
 
 channelRoutes.post('/channels', async (c) => {
   const body = await readBody(c)
@@ -246,91 +190,4 @@ channelRoutes.delete('/conversations/:sessionId/agents/:agentSessionId', async (
 })
 
 // Retry after an agent could not reply: it reads again what it has not read yet.
-channelRoutes.post('/conversations/:sessionId/agents/:agentSessionId/wake', async (c) => {
-  const teamId = await requireTeam(c)
-  const channel = channelOrNotFound(
-    await assertConversationSendable(c.req.param('sessionId'), c.get('userId'), teamId),
-  )
-  const agentSessionId = c.req.param('agentSessionId')
-
-  if (!channel.agentSessionIds?.includes(agentSessionId))
-    throw new AppError(404, 'not_found', 'This agent is not in the channel')
-  // A person's wake, as their post would be, but for this agent alone.
-  await wakeChannelAgents({ ...channel, teamId, agentSessionIds: [agentSessionId] }, undefined)
-
-  return c.body(null, 204)
-})
-
-// A file posted here, for anyone who can read the chat.
-channelRoutes.get('/conversations/:sessionId/attachments/:groupId', async (c) => {
-  const teamId = await requireTeam(c)
-  const channel = channelOrNotFound(
-    await getReadableConversation(c.req.param('sessionId'), c.get('userId'), teamId),
-  )
-
-  const groupId = c.req.param('groupId')
-  const bytes = c.req.header('x-atlas-file-bytes')
-
-  if (bytes === 'zip')
-    return downloadZip(await channelFileScope(channel, groupId), groupId, c.req.raw)
-  if (bytes === '1')
-    return downloadFile(await channelFileScope(channel, groupId), groupId, c.req.raw)
-
-  return c.json(await resolveChannelFiles(channel, groupId))
-})
-
-// Record the message with its addressee before the selected Bot wakes.
-channelRoutes.post('/conversations/:sessionId/channel-messages', async (c) => {
-  const userId = c.get('userId')
-  const body = await readBody(c)
-  const teamId = await requireTeam(c, body)
-  const channel = channelOrNotFound(
-    await assertConversationSendable(c.req.param('sessionId'), userId, teamId),
-  )
-
-  if (channel.chiefDestination && channel.agentSessionIds?.[0]) {
-    const bot = await getConversationBySessionId(channel.agentSessionIds[0])
-
-    if (bot?.botOnboarding === 'pending' && !bot.runtimeId)
-      throw new AppError(
-        409,
-        'runtime_required',
-        'Choose a runtime to chat. Private updates can already arrive here.',
-      )
-  }
-  // A file may go without words, as in any chat.
-  const upload =
-    typeof body.upload === 'string' && body.upload
-      ? await channelUploadPart(teamId, userId, body.upload)
-      : undefined
-  const text =
-    upload && !(typeof body.text === 'string' && body.text.trim())
-      ? ''
-      : requireText(body.text, 'text', MAX_MESSAGE_LENGTH)
-  // A client id makes a resend the same message; the transcript skips ids it has.
-
-  if (typeof body.id === 'string' && body.id.startsWith('briefing-'))
-    throw new AppError(400, 'invalid_request', 'This message ID is reserved.')
-  const id = typeof body.id === 'string' && body.id.length <= 100 ? body.id : randomUUID()
-  const [metadata, mentions, references] = await Promise.all([
-    createMessageMetadata(
-      userId,
-      'ngertiin',
-      c.req.header('X-Ngertiin-Device-Id')?.trim() || undefined,
-    ),
-    resolveMentions(teamId, body.mentions, userId),
-    resolveWorkReferences(teamId, userId, text, channel.agentSessionIds ?? []),
-  ])
-
-  if (references.length) metadata.references = references
-  if (mentions.length > 0) metadata.mentions = mentions
-  // A reply quotes what it answers, as the server read it; an unknown id is no reply.
-  const replyTo = await replyQuote(channel, body.replyTo)
-
-  if (replyTo) metadata.replyTo = replyTo
-  await postChannelMessage(channel, { id, text, metadata, files: upload ? [upload] : [] })
-  // Speaking in a channel is joining it, as it is anywhere else.
-  if (userId !== channel.userId) await addConversationParticipants(channel.sessionId, [userId])
-
-  return c.json({ id }, 201)
-})
+registerChannelMessages(channelRoutes)

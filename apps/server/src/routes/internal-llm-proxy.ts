@@ -1,5 +1,4 @@
 import { Hono } from 'hono'
-
 import {
   defaultProviderAccessDeps,
   defaultProviderUsageStore,
@@ -12,41 +11,20 @@ import {
 } from '@/lib/agent/providers'
 import { decryptDatabaseCredential } from '@/lib/database-credentials'
 import { AppError } from '@/lib/errors'
-import { blockedUrlReason, OutboundBlockedError, pinnedFetch } from '@/lib/net/safe-outbound'
+import { OutboundBlockedError, pinnedFetch } from '@/lib/net/safe-outbound'
 import { logError } from '@/lib/observability'
-import { stripTrailingSlashes } from '@/lib/agent/text-scan'
-
 import type { ProviderAccessDeps, ProviderKind, ProviderUsageStore } from '@/lib/agent/providers'
 import type { Context } from 'hono'
 
-export const PROXY_SUPPORTED_PROVIDERS = [
-  'openai-api',
-  'anthropic-api',
-  'muse-code',
-  'custom-openai',
-] as const
-
-export type ProxyProviderKind = (typeof PROXY_SUPPORTED_PROVIDERS)[number]
-
-const UPSTREAM_BASE: Record<Exclude<ProxyProviderKind, 'custom-openai'>, string> = {
-  'openai-api': 'https://api.openai.com',
-  'anthropic-api': 'https://api.anthropic.com',
-  'muse-code': 'https://api.meta.ai',
-}
-
-const FIXED_UPSTREAMS = new Set(Object.values(UPSTREAM_BASE))
-
-const FORWARD_REQUEST_HEADERS = [
-  'content-type',
-  'accept',
-  'anthropic-version',
-  'anthropic-beta',
-  'openai-beta',
-  'openai-organization',
-  'openai-project',
-]
-
-export type UpstreamFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
+import {
+  FIXED_UPSTREAMS,
+  extractBearerToken,
+  isProxyProvider,
+  extractRequestedModel,
+  resolveUpstreamUrl,
+  FORWARD_REQUEST_HEADERS,
+} from './llm-proxy-requests'
+import type { UpstreamFetch } from './llm-proxy-requests'
 
 export type LlmProxyDeps = {
   access: ProviderAccessDeps
@@ -78,86 +56,37 @@ const defaultLlmProxyDeps: LlmProxyDeps = {
   isRunActive: isProviderTurnActive,
 }
 
-function isProxyProvider(value: string): value is ProxyProviderKind {
-  return (PROXY_SUPPORTED_PROVIDERS as readonly string[]).includes(value)
-}
-
-function resolveUpstreamUrl(
-  provider: ProxyProviderKind,
-  baseUrl: string | undefined,
-  suffix: string,
-  search: string,
-): string {
-  const rawBase =
-    provider === 'custom-openai'
-      ? baseUrl
-      : provider === 'muse-code'
-        ? baseUrl || UPSTREAM_BASE['muse-code']
-        : UPSTREAM_BASE[provider]
-
-  if (!rawBase) {
-    throw new AppError(400, 'provider_base_url_required', 'Custom OpenAI provider requires a baseUrl')
-  }
-
-  let parsed: URL
-
-  try {
-    parsed = new URL(rawBase)
-  } catch {
-    throw new AppError(400, 'provider_base_url_invalid', 'Invalid upstream baseUrl configured')
-  }
-
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new AppError(400, 'provider_base_url_invalid', 'Upstream baseUrl must use http(s)')
-  }
-  const blocked = blockedUrlReason(rawBase)
-
-  if (blocked) {
-    throw new AppError(403, 'provider_base_url_blocked', `Upstream host is not permitted: ${blocked}`)
-  }
-
-  const cleanBase = stripTrailingSlashes(rawBase)
-  const cleanSuffix = suffix.replace(/^\/+/u, '')
-
-  return `${cleanBase}/${cleanSuffix}${search}`
-}
-
-function extractBearerToken(header: string | undefined): string | null {
-  if (!header) return null
-  const match = /^Bearer\s+([^\s]+)$/iu.exec(header.trim())
-
-  return match?.[1] ?? null
-}
-
-function extractRequestedModel(rawBody: string | undefined, contentType: string | undefined): string | undefined {
-  if (!rawBody || !contentType?.toLowerCase().includes('application/json')) return undefined
-  try {
-    const parsed = JSON.parse(rawBody) as { model?: unknown }
-
-    return typeof parsed?.model === 'string' && parsed.model.trim() ? parsed.model.trim() : undefined
-  } catch {
-    return undefined
-  }
-}
-
 async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Response> {
   // Anthropic clients send their key as x-api-key, OpenAI clients as a bearer token.
-  const token = extractBearerToken(c.req.header('authorization')) ?? c.req.header('x-api-key')?.trim()
+  const token =
+    extractBearerToken(c.req.header('authorization')) ?? c.req.header('x-api-key')?.trim()
   const claims = token ? verifyLlmProxyToken(token) : null
 
   if (!claims) {
-    throw new AppError(401, 'invalid_proxy_token', 'A valid short-lived per-run LLM proxy token is required')
+    throw new AppError(
+      401,
+      'invalid_proxy_token',
+      'A valid short-lived per-run LLM proxy token is required',
+    )
   }
 
   // A token read out of a finished turn (e.g. from another process's environ) is worthless.
   if (deps.isRunActive && !deps.isRunActive(claims.connectionId, claims.runId)) {
-    throw new AppError(401, 'proxy_token_run_ended', 'This LLM proxy token belongs to a finished run')
+    throw new AppError(
+      401,
+      'proxy_token_run_ended',
+      'This LLM proxy token belongs to a finished run',
+    )
   }
 
   const providerParam = c.req.param('provider') ?? ''
 
   if (!isProxyProvider(providerParam)) {
-    throw new AppError(404, 'provider_proxy_unsupported', `Unsupported proxy provider: ${providerParam}`)
+    throw new AppError(
+      404,
+      'provider_proxy_unsupported',
+      `Unsupported proxy provider: ${providerParam}`,
+    )
   }
 
   // The token's run is bound to this connection: a grant removed mid-turn reads as revoked.
@@ -169,7 +98,11 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
   )
 
   if (connection.billingMode !== 'api_key') {
-    throw new AppError(400, 'provider_billing_mismatch', 'LLM credential proxy only serves API-key connections')
+    throw new AppError(
+      400,
+      'provider_billing_mismatch',
+      'LLM credential proxy only serves API-key connections',
+    )
   }
   if (connection.provider !== providerParam) {
     throw new AppError(
@@ -182,7 +115,11 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
     throw new AppError(403, 'provider_disabled', 'This provider connection is currently disabled')
   }
   if (!connection.encryptedSecret) {
-    throw new AppError(409, 'provider_secret_missing', 'No API key is configured for this provider connection')
+    throw new AppError(
+      409,
+      'provider_secret_missing',
+      'No API key is configured for this provider connection',
+    )
   }
 
   const method = c.req.method.toUpperCase()
@@ -245,7 +182,11 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
     .catch((error: unknown) => {
       if (!(error instanceof OutboundBlockedError)) throw error
       throw error.status === 400
-        ? new AppError(403, 'provider_base_url_blocked', `Upstream host is not permitted: ${error.message}`)
+        ? new AppError(
+            403,
+            'provider_base_url_blocked',
+            `Upstream host is not permitted: ${error.message}`,
+          )
         : new AppError(502, 'provider_upstream_unreachable', error.message)
     })
 
@@ -272,7 +213,7 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
         connectionId: claims.connectionId,
         runId: claims.runId,
         provider: connection.provider as ProviderKind,
-        ...(usage.model ?? requestedModel ? { model: usage.model ?? requestedModel } : {}),
+        ...((usage.model ?? requestedModel) ? { model: usage.model ?? requestedModel } : {}),
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,
         totalTokens: usage.totalTokens,
@@ -323,3 +264,6 @@ export function createInternalLlmProxyRoutes(deps: LlmProxyDeps = defaultLlmProx
 }
 
 export const internalLlmProxyRoutes = createInternalLlmProxyRoutes()
+
+export { PROXY_SUPPORTED_PROVIDERS } from './llm-proxy-requests'
+export type { ProxyProviderKind, UpstreamFetch } from './llm-proxy-requests'

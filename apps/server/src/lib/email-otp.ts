@@ -1,11 +1,8 @@
 import { createHash, createHmac, hkdfSync, randomInt, timingSafeEqual } from 'node:crypto'
-
 import { MongoServerError } from 'mongodb'
-
 import type { NgertiinUser } from '@/lib/identity'
 import type { SignInSource } from '@/lib/request-origin'
 import type { Collection, ObjectId } from 'mongodb'
-
 import { config } from '@/config'
 import { db } from '@/lib/db'
 import { recordDevEmail } from '@/lib/dev-inbox'
@@ -16,6 +13,8 @@ import { signInWithVerifiedEmail } from '@/lib/identity'
 import { logError, logEvent } from '@/lib/observability'
 import { signInDevice, signInPlace } from '@/lib/request-origin'
 import { redisEnabled } from '@/lib/redis'
+
+import { normalizeEmail, SENDABLE_EMAIL, invalidEmail } from './email-otp-address'
 
 const CODE_TTL_MS = 10 * 60 * 1000
 const RESEND_COOLDOWN_MS = 60 * 1000
@@ -216,31 +215,6 @@ export async function verifyEmailOtp(email: string, code: string): Promise<Ngert
 
 function newCode(): string {
   return randomInt(0, 1_000_000).toString().padStart(6, '0')
-}
-
-const ADDRESS = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
-// What a code is mailed to: dot atoms, '@', hostname labels (RFC 5321 without
-// quoted forms), so a typo is answered instead of failing the send. An address
-// outside it still signs in with a code an operator issued.
-const ATOM = "[a-z0-9!#$%&'*+/=?^_`{|}~-]+"
-const LABEL = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?'
-const TLD = '[a-z][a-z0-9-]*[a-z0-9]'
-const SENDABLE_EMAIL = new RegExp(`^${ATOM}(?:\\.${ATOM})*@(?:${LABEL}\\.)+${TLD}$`)
-
-function normalizeEmail(email: string): string {
-  const normalized = email.trim().toLowerCase()
-
-  if (normalized.length > 254 || !ADDRESS.test(normalized)) throw invalidEmail()
-
-  return normalized
-}
-
-function invalidEmail(): AppError {
-  return new AppError(
-    400,
-    'invalid_email',
-    "That email address doesn't look right. Check it and try again.",
-  )
 }
 
 // HMAC keyed with a secret so a leaked collection alone can't be brute forced

@@ -6,7 +6,6 @@ import './runtime-version'
 // a bare import because import sorting moves named imports, and did: metrics
 // were never exported while this sat below '@/index-app'.
 import '@/otel/bootstrap'
-
 import { config } from '@/config'
 import { app, websocket } from '@/index-app'
 import { startBotImportCleanup } from '@/lib/agent/bot-import/cleanup'
@@ -15,26 +14,23 @@ import { startDockerBoxSweep } from '@/lib/agent/devices/box-docker-sweep'
 import { startFreeBoxSweep } from '@/lib/agent/devices/box-free-sweep'
 import { startProactiveMailSweeps } from '@/lib/proactive-calendar'
 import { conversationAutoArchive } from '@/lib/agent/conversation-auto-archive'
-import { assertRegistryInvariants } from '@/lib/agent/memory-slots'
 import {
   initMemoryRetentionRollup,
   shutdownMemoryRetentionRollup,
 } from '@/lib/agent/memory-slots/attribution-store'
-import { cancelOpenAgentPlans } from '@/lib/agent/plans'
 import { drainHttpAndAgentProducers } from '@/lib/agent/producer-drain'
 import { startQueuedTurn } from '@/lib/agent/queued-turn'
 import { flushGuardWrites } from '@/lib/agent/run-store'
 import { startProactiveDeliveries } from '@/lib/agent/proactive-delivery'
 import { startRoutineHeartbeats } from '@/lib/agent/routine-heartbeat-scheduler'
-import { retireSubscriptionConnections } from '@/lib/agent/providers'
 import { startLegacyUserSandboxRetirement } from '@/lib/agent/sandboxes'
-import { retireSingleOwnerRuntimes, startOrgRuntimeBinding } from '@/lib/instance/org-runtime'
+import { startOrgRuntimeBinding } from '@/lib/instance/org-runtime'
 import { setupWorkLinks } from '@/lib/agent/work-links'
 import { startGithubWatches } from '@/lib/agent/projects/github-watch'
 import { installCodeQueues } from '@/lib/agent/code-queue'
 import { installQueuedTurnStarter } from '@/lib/agent/session-released'
 import { initStuckTurnProbe, shutdownStuckTurnProbe } from '@/lib/agent/stuck-turn-probe'
-import { flushTraceWrites, setupTraceIndexes } from '@/lib/agent/trace-store/store'
+import { flushTraceWrites } from '@/lib/agent/trace-store/store'
 import { initTriggerScheduler } from '@/lib/agent/trigger-worker'
 import { startWorkspaceGoals } from '@/lib/agent/workspace-goal-scheduler'
 import { startWorkspaceBoard } from '@/lib/agent/workspace-board-scheduler'
@@ -48,23 +44,21 @@ import {
   initRuntimeMetricsSampler,
   shutdownRuntimeMetricsSampler,
 } from '@/lib/claude-code-preview/runtime-metrics-sampler'
-import { connectDb, closeDb } from '@/lib/db'
+import { closeDb } from '@/lib/db'
 import { watchDevLauncher } from '@/lib/dev-launcher-watchdog'
 import { devTlsOptions } from '@/lib/dev-tls'
 import { startEventLoopStallLog } from '@/lib/event-loop-stall'
-import { backfillPersonalTokenExpiry } from '@/lib/identity/cli-tokens'
-import { initInternalTokens } from '@/lib/internal-token'
 import { initJournalSealer, shutdownJournalSealer } from '@/lib/journal/seal-scheduler'
 import { markShuttingDown } from '@/lib/lifecycle'
-import { setupMcpOAuthIndexes } from '@/lib/oauth/store'
 import { logError, logEvent } from '@/lib/observability'
 import { shutdownPostHog } from '@/lib/posthog'
 import { assertProductionConfig } from '@/lib/production-config-guard'
 import { closeRedis } from '@/lib/redis'
 import { startHealthTelemetry } from '@/lib/telemetry/report'
-import { setupIndexes, tolerateIndexConflict } from '@/models/indexes'
 import { shutdownTelemetry } from '@/otel/bootstrap'
 import { drainInFlightAgentRuns, startAgentRunStallSweeper } from '@/routes/agent'
+
+import { prepareBackendStorage } from './backend-storage'
 
 // A killed terminal/launcher cannot run its normal process-group teardown.
 // Before startup completes SIGTERM exits directly; afterward it drains below
@@ -79,40 +73,7 @@ assertProductionConfig(config)
 
 // Fail fast on a malformed signing key; load the conversation-token key first.
 
-await Promise.all([connectDb(), initInternalTokens()])
-await setupTraceIndexes().catch((error: unknown) => {
-  logError('agent.trace.indexes_failed', error)
-})
-logEvent('info', 'backend.mongodb.connected')
-// Memory provider registry boot gate: a malformed provider bundle or a
-// MEMORY_PROVIDER default naming an unregistered/external provider fails the
-// deploy here, never a turn (SPI spec §a; A1 external-as-default rejection).
-assertRegistryInvariants()
-// Build indexes before listening. setupIndexes() runs its groups in parallel
-// (Promise.all), so the old serial ~24s cost is gone — but this deliberately
-// stays on the startup path: several groups carry UNIQUE indexes (identity,
-// email-otp, invitations, slack/lark, …), and serving requests before
-// those constraints exist would let duplicate/invalid records slip in on a fresh
-// deploy. Index-spec conflicts (Mongo 85/86) are tolerated per group — see
-// tolerateIndexConflict. Everything else still fails the boot.
-await setupIndexes()
-await tolerateIndexConflict(setupMcpOAuthIndexes, 'mcp-oauth')
-logEvent('info', 'backend.mongodb.indexes_ready')
-
-// Plans were replaced by approval decisions (#2316): an agent Plan still open
-// would wait forever. Idempotent — a no-op once none remain.
-const cancelledPlans = await cancelOpenAgentPlans()
-
-if (cancelledPlans > 0) {
-  logEvent('info', 'backend.migration.agent_plans_cancelled', { plans: cancelledPlans })
-}
-
-await backfillPersonalTokenExpiry()
-
-// Subscriptions moved to the member's computer (plan C3): the old connections are
-// archived and their conversations unbound. Idempotent.
-await retireSubscriptionConnections()
-await retireSingleOwnerRuntimes()
+await prepareBackendStorage()
 
 // A queued message starts when the turn ahead lets go; a runtime back wakes its agents.
 await installCodeQueues()

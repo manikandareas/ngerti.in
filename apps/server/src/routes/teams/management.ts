@@ -1,8 +1,6 @@
 import { ObjectId } from 'mongodb'
 import { z } from 'zod'
-
 import { revokeDepartedMember } from '@/lib/byos/departing-member'
-import { OPENAB_PROVIDERS } from '@/lib/claude-code-preview/runtime-provider'
 import { extractEmailDomain, isPublicEmailDomain } from '@/lib/email-domains'
 import { AppError } from '@/lib/errors'
 import {
@@ -21,43 +19,17 @@ import { setTeamAllowPersonalComputers } from '@/lib/identity/discovery'
 import { zv } from '@/lib/validate'
 import { requireTeamRole } from '@/middleware/auth'
 import { avatarBodyLimit } from '@/routes/auth'
-
 import type { NgertiinTeam } from '@/lib/identity/types'
 import type { TeamAuthVariables } from '@/middleware/auth'
 import type { Context, Hono } from 'hono'
 
-const updateTeamSchema = z
-  .object({
-    name: z.string().trim().min(1).max(80),
-    // Older Desktop builds resend the icon URL they loaded. The icon is set
-    // by uploading it to /avatar, so the field is accepted and ignored.
-    avatarUrl: z.string().optional(),
-  })
-  .strict()
-
-const updateTeamMemberRoleSchema = z
-  .object({
-    role: z.enum(['ADMINISTRATOR', 'EDITOR', 'VIEWER']),
-  })
-  .strict()
-
-const transferOwnershipSchema = z
-  .object({
-    userId: z.string().refine((value) => ObjectId.isValid(value), 'Invalid userId'),
-  })
-  .strict()
-
-const updateEmailDomainDiscoverySchema = z
-  .object({
-    enabled: z.boolean(),
-  })
-  .strict()
-
-const updateAgentRuntimeSchema = z
-  .object({
-    runtime: z.enum(OPENAB_PROVIDERS),
-  })
-  .strict()
+import {
+  updateTeamSchema,
+  updateAgentRuntimeSchema,
+  updateEmailDomainDiscoverySchema,
+  updateTeamMemberRoleSchema,
+  transferOwnershipSchema,
+} from './management-schemas'
 
 /** The team as its routes return it, or a 404 when the update found no team. */
 export function teamJson(c: Context<{ Variables: TeamAuthVariables }>, team: NgertiinTeam | null) {

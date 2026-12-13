@@ -1,236 +1,14 @@
-import { hasAsciiControl } from './path-characters'
-import { gitStateCommand } from './git-state'
 import { z } from 'zod'
 import { AppError } from '@/lib/errors'
-import { relativeProjectPath, repositoryPath } from './contracts'
 import { quoteProjectArgument as quote, runProjectCommand, inspectProjectRoot } from './host'
-import { requireTaskCheckout } from './task-binding'
 import { requireProjectRun, runRepositoryCheckpoint } from './project-run-store'
-import { inspectRepository, selectCheckoutRepository } from './repositories'
+import { inspectRepository } from './repositories'
 import { requireProjectWorkspace } from './workspace-store'
 import type { ProjectScope } from './host'
 import type { TaskCheckout } from './task-binding'
 
-export const gitRef = z
-  .string()
-  .min(1)
-  .max(512)
-  .refine((ref) => !ref.startsWith('-') && !hasAsciiControl(ref))
-const commitId = z.string().regex(/^[a-f0-9]{40,64}$/)
-
-export const gitRepositoryInput = z
-  .object({ repository: repositoryPath.optional(), teamId: z.string().optional() })
-  .strict()
-export const gitDiffInput = z
-  .object({
-    mode: z.enum(['working', 'staged', 'unstaged', 'run', 'branch', 'commit']),
-    runId: z
-      .string()
-      .regex(/^[a-f0-9]{64}$/)
-      .optional(),
-    baseRef: gitRef.optional(),
-    commit: commitId.optional(),
-    context: z.enum(['3', '12', '40', '100']).optional(),
-    whitespace: z.literal('ignore').optional(),
-    path: relativeProjectPath.optional(),
-    repository: repositoryPath.optional(),
-    teamId: z.string().optional(),
-  })
-  .strict()
-
-export function parseGitStatus(output: string) {
-  const fields = output.split('\0')
-  const branch = fields[0]?.startsWith('## ') ? fields.shift()!.slice(3) : ''
-  const files: { path: string; index: string; worktree: string; oldPath?: string }[] = []
-
-  for (let i = 0; i < fields.length - 1; i++) {
-    const field = fields[i]
-
-    if (!field || field.length < 4 || field[2] !== ' ') continue
-    const entry: (typeof files)[number] = {
-      path: field.slice(3),
-      index: field.charAt(0),
-      worktree: field.charAt(1),
-    }
-
-    if (/[RC]/.test(entry.index + entry.worktree)) entry.oldPath = fields[++i]
-    files.push(entry)
-  }
-
-  return { branch, files, truncated: Boolean(output && !output.endsWith('\0')) }
-}
-
-export type GitChange = {
-  path: string
-  status: string
-  oldPath?: string
-  added?: number
-  removed?: number
-  binary?: boolean
-}
-export function parseGitChanges(names: string, numbers: string) {
-  const fields = names.split('\0')
-  const files: GitChange[] = []
-
-  for (let index = 0; index < fields.length - 1;) {
-    const status = fields[index++]
-
-    if (!status) break
-    const path = fields[index++]
-
-    if (!path) break
-    if (/^[RC]/.test(status)) {
-      const renamed = fields[index++]
-
-      if (!renamed) break
-      files.push({ path: renamed, oldPath: path, status })
-    } else files.push({ path, status })
-  }
-  const byPath = new Map(files.map((file) => [file.path, file]))
-  const stats = numbers.split('\0')
-
-  for (let index = 0; index < stats.length - 1;) {
-    const field = stats[index++]
-
-    if (!field) break
-    const match = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(field)
-
-    if (!match) continue
-    let path = match[3]
-
-    if (!path) {
-      index++ // old path
-      path = stats[index++]
-    }
-    const file = path ? byPath.get(path) : undefined
-
-    if (!file) continue
-    if (match[1] === '-' || match[2] === '-') file.binary = true
-    else {
-      file.added = Number(match[1])
-      file.removed = Number(match[2])
-    }
-  }
-
-  return {
-    files,
-    truncated: Boolean((names && !names.endsWith('\0')) || (numbers && !numbers.endsWith('\0'))),
-  }
-}
-
-const git = (args: string[]) => 'git --no-pager --literal-pathspecs ' + args.map(quote).join(' ')
-const runGit = (scope: ProjectScope, checkout: TaskCheckout, args: string[]) =>
-  runProjectCommand(scope, checkout.computer, 'cd -- ' + quote(checkout.path) + ' && ' + git(args))
-
-export async function requireGitCheckout(
-  scope: ProjectScope,
-  sessionId: string,
-  repository?: string,
-) {
-  const { checkout: workspace, task } = await requireTaskCheckout(scope, sessionId)
-  const checkout = selectCheckoutRepository(workspace, repository)
-
-  if (checkout.repositoryRoot !== checkout.path)
-    throw new AppError(
-      409,
-      'project_git_unavailable',
-      'Open a Git repository root to use Git tools.',
-    )
-
-  return { checkout, task, workspace }
-}
-
-export async function projectGitStatus(
-  scope: ProjectScope,
-  sessionId: string,
-  repository?: string,
-) {
-  const { checkout: workspace } = await requireTaskCheckout(scope, sessionId)
-
-  if (workspace.repositories?.length && repository === undefined)
-    return { available: false as const, repositoryRequired: true as const }
-  const checkout = selectCheckoutRepository(workspace, repository)
-
-  if (checkout.repositoryRoot !== checkout.path) return { available: false as const }
-  const [status, log, remotes, refs] = await Promise.all([
-    runProjectCommand(
-      scope,
-      checkout.computer,
-      'cd -- ' + quote(checkout.path) + ' && ' + gitStateCommand,
-    ),
-    runGit(scope, checkout, [
-      'log',
-      '-z',
-      '-n',
-      '30',
-      '--no-show-signature',
-      '--format=%H%x00%ct%x00%s',
-    ]),
-    runGit(scope, checkout, ['remote']),
-    runGit(scope, checkout, [
-      'for-each-ref',
-      '--format=%(refname)%00%(symref)',
-      'refs/heads',
-      'refs/remotes',
-      'refs/tags',
-    ]),
-  ])
-  const revision = status.stdout.slice(0, 64)
-
-  if (status.exitCode || !/^[a-f0-9]{64}$/.test(revision) || status.stdout[64] !== '\n')
-    throw new AppError(409, 'project_git_unavailable', 'Git status is unavailable.')
-  const history: { commit: string; time: string; title: string }[] = []
-  const commits = log.exitCode ? [] : log.stdout.split('\0')
-
-  for (let i = 0; i + 2 < commits.length; i += 3) {
-    const [commit, seconds, title] = commits.slice(i, i + 3)
-
-    if (
-      !commit ||
-      !seconds ||
-      title === undefined ||
-      !commitId.safeParse(commit).success ||
-      !/^\d{1,12}$/.test(seconds)
-    )
-      break
-    history.push({
-      commit,
-      time: new Date(Number(seconds) * 1000).toISOString(),
-      title,
-    })
-  }
-  const references = refs.exitCode
-    ? []
-    : refs.stdout
-        .split('\n')
-        .filter(Boolean)
-        .map((row) => row.split('\0'))
-  const remoteNames = remotes.exitCode ? [] : remotes.stdout.split('\n').filter(Boolean)
-  const defaultBranches = remoteNames.flatMap((remote) => {
-    const prefix = 'refs/remotes/' + remote + '/'
-    const target = references.find(([ref]) => ref === prefix + 'HEAD')?.[1]
-
-    return target?.startsWith(prefix) ? [{ remote, branch: target.slice(prefix.length) }] : []
-  })
-  const planned =
-    checkout.projectId && checkout.workspaceId
-      ? await requireProjectWorkspace(scope, checkout.projectId, checkout.workspaceId)
-      : undefined
-
-  return {
-    available: true as const,
-    revision,
-    ...parseGitStatus(status.stdout.slice(65)),
-    history,
-    baseCommit: checkout.selectedRepository
-      ? checkout.repositories?.find((row) => row.relativePath === checkout.selectedRepository)
-          ?.baseCommit
-      : planned?.baseCommit,
-    refs: references.map((row) => row[0]!),
-    remotes: remoteNames,
-    defaultBranches,
-  }
-}
+import { gitDiffInput, requireGitCheckout, runGit, commitId, git } from './git-checkout'
+import { parseGitStatus, parseGitChanges } from './git-status'
 
 const diffFlags = ['--no-ext-diff', '--no-textconv', '--no-color', '-M']
 
@@ -444,3 +222,13 @@ export async function projectGitDiff(scope: ProjectScope, sessionId: string, inp
 
   return result
 }
+
+export {
+  gitRef,
+  gitRepositoryInput,
+  gitDiffInput,
+  requireGitCheckout,
+  projectGitStatus,
+} from './git-checkout'
+export { parseGitStatus, parseGitChanges } from './git-status'
+export type { GitChange } from './git-status'

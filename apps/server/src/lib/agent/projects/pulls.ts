@@ -1,215 +1,40 @@
-import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
-import { bindSessionResource, resourceConversation } from '../session-resources'
+import { resourceConversation } from '../session-resources'
 import { acquireCheckoutLease } from './checkout-leases'
 import { assertSharedCheckoutIdle } from './checkout-mutation'
 import { githubCapabilities } from './github-links'
 import { requireGitCheckout } from './git-read'
-import { readPullCheckout, pullInstallations } from './pull-context'
+import { readPullCheckout } from './pull-context'
 import { assertNoProjectTerminals } from './terminal-store'
 import { organizeProjectTask } from './task-organization'
 import {
   assertExpectedTarget,
   isMerged,
-  pullReviewDetails,
   pullSettleInput,
   pullToken,
   pullView,
   readBranch,
   readExactPull,
-  readPulls,
   resolvePullTarget,
 } from './pull-provider'
 import {
   assertSamePullOperation,
   dispatchPullOperation,
   getPullOperation,
-  listPullOperations,
   markPullLinked,
   preparePullOperation,
   pullBinding,
   reconcilePullOperation,
   samePullBinding,
 } from './pull-operations'
-import type { PullBinding } from './pull-operations'
-import type { GithubPull, PullCreate, PullNumber, PullSelection, PullTarget } from './pull-provider'
-import type { AgentConversation } from '../db/shared'
+import type { PullCreate } from './pull-provider'
 import type { ProjectScope } from './host'
 
+import { linkPull, actor, linkedResource, links } from './pull-links'
+import { verifiedCheckout } from './pull-lookup'
+
 export const reconcilePullInput = z.object({ operationId: z.string().uuid() }).strict()
-const actor = (scope: ProjectScope, sessionId: string) => ({
-  userId: scope.ownerId,
-  teamId: scope.teamId,
-  sessionId,
-})
-const keyOf = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
-const resourceKey = (target: PullTarget, number: number) => `${target.baseRepositoryId}/${number}`
-
-type PullLink = ProjectScope & {
-  _id: string
-  sessionId: string
-  resourceId: string
-  binding: PullBinding
-  target: PullTarget
-  number: number
-  installationId: number
-  linkedAt: Date
-}
-const links = () => db().collection<PullLink>('agent_project_pull_links')
-
-function linkedResource(
-  task: AgentConversation,
-  target: PullTarget,
-  installationId: number,
-  number: number,
-) {
-  return task.linkedResources?.find(
-    (row) =>
-      row.provider === 'github' &&
-      row.kind !== 'issue' &&
-      row.integrationId === String(installationId) &&
-      row.resourceId === resourceKey(target, number),
-  )
-}
-
-export async function projectPullContext(
-  scope: ProjectScope,
-  sessionId: string,
-  repository?: string,
-) {
-  const { checkout, task } = await requireGitCheckout(scope, sessionId, repository)
-  const [local, installations, operations] = await Promise.all([
-    readPullCheckout(scope, checkout),
-    pullInstallations(task),
-    listPullOperations(scope, sessionId, pullBinding(checkout)),
-  ])
-
-  return { ...local, installations, operations }
-}
-export async function verifiedCheckout(
-  scope: ProjectScope,
-  sessionId: string,
-  input: PullSelection,
-  manage = false,
-) {
-  const { checkout } = await requireGitCheckout(scope, sessionId, input.repository)
-  const task = await resourceConversation(actor(scope, sessionId), manage)
-  const token = await pullToken(task, input.installationId)
-  const resolved = await resolvePullTarget(await readPullCheckout(scope, checkout), input, token)
-
-  return { checkout, task, token, ...resolved }
-}
-export async function lookupProjectPulls(
-  scope: ProjectScope,
-  sessionId: string,
-  input: PullSelection,
-) {
-  const { task, token, target, defaultBranch, remoteHead, pushed, baseWritable, dirty } =
-    await verifiedCheckout(scope, sessionId, input)
-  const [{ pulls, truncated }, permissions] = await Promise.all([
-    readPulls(token, target),
-    githubCapabilities(input.installationId).catch(() => null),
-  ])
-
-  return {
-    target,
-    defaultBranch,
-    remoteHead,
-    pushed,
-    baseWritable: baseWritable && permissions?.review === true,
-    dirty,
-    truncated,
-    pulls: pulls.map((pull) => ({
-      ...pullView(pull, target),
-      linkedResourceId: linkedResource(task, target, input.installationId, pull.number)?.id,
-    })),
-  }
-}
-
-/** Existing linkedResources remains the authority for PR state, webhook delivery
- * and permissions. This private binding only associates it with the checkout. */
-async function linkPull(
-  scope: ProjectScope,
-  sessionId: string,
-  binding: PullBinding,
-  target: PullTarget,
-  installationId: number,
-  pull: GithubPull,
-  explicit = false,
-) {
-  const resource = await bindSessionResource(
-    actor(scope, sessionId),
-    { provider: 'github', installationId, repository: target.baseRepository, number: pull.number },
-    resourceKey(target, pull.number),
-    { explicit },
-  )
-  const _id = keyOf([
-    scope.teamId,
-    scope.ownerId,
-    sessionId,
-    binding.workspaceId,
-    binding.path,
-    binding.selectedRepository,
-    resource.id,
-  ])
-
-  await links().updateOne(
-    { _id, ...scope, sessionId },
-    {
-      $setOnInsert: {
-        _id,
-        ...scope,
-        sessionId,
-        resourceId: resource.id,
-        binding,
-        target,
-        number: pull.number,
-        installationId,
-        linkedAt: new Date(),
-      },
-    },
-    { upsert: true },
-  )
-
-  return resource
-}
-export async function linkProjectPull(scope: ProjectScope, sessionId: string, input: PullNumber) {
-  const { checkout, token, target } = await verifiedCheckout(scope, sessionId, input, true)
-
-  assertExpectedTarget(target, input.expected)
-  const pull = await readExactPull(token, target, input.number)
-
-  return {
-    resource: await linkPull(
-      scope,
-      sessionId,
-      pullBinding(checkout),
-      target,
-      input.installationId,
-      pull,
-      true,
-    ),
-    pull: pullView(pull, target),
-  }
-}
-export async function inspectProjectPull(
-  scope: ProjectScope,
-  sessionId: string,
-  input: PullNumber,
-) {
-  const { task, token, target } = await verifiedCheckout(scope, sessionId, input)
-
-  assertExpectedTarget(target, input.expected)
-  const pull = await readExactPull(token, target, input.number)
-
-  return {
-    ...pullView(pull, target),
-    linkedResourceId: linkedResource(task, target, input.installationId, pull.number)?.id,
-    ...(await pullReviewDetails(token, target, pull)),
-  }
-}
 
 async function completePull(
   scope: ProjectScope,
@@ -382,3 +207,11 @@ export async function settleProjectPull(
 
   return organizeProjectTask(scope, sessionId, { settled: true })
 }
+
+export {
+  projectPullContext,
+  verifiedCheckout,
+  lookupProjectPulls,
+  linkProjectPull,
+  inspectProjectPull,
+} from './pull-lookup'

@@ -138,6 +138,8 @@ export async function readChannelMessages(
     | 'sessionId'
     | 'userId'
     | 'messageCount'
+    | 'group'
+    | 'external'
     | 'agentReadIndex'
     | 'agentSessionIds'
     | 'instructions'
@@ -164,6 +166,11 @@ export async function readChannelMessages(
       sessionId: channel.sessionId,
       userId: channel.userId,
       index: { $gt: after },
+      // The same recorded recipient owns live, queued and reconnect delivery.
+      // An explicit channel_read can still retrieve the rest of the group context.
+      ...(peek && channel.group && !channel.external
+        ? { 'metadata.replyAgentId': agentSessionId }
+        : {}),
       // Its own posts are not news to it, and must not push others' off the page.
       'metadata.sender.id': { $ne: agentSessionId },
       // Nor is an answer to a question card: the agent that asked was given it as it was given.

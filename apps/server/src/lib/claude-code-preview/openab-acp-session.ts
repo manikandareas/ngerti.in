@@ -120,6 +120,12 @@ function runtimeCapability(initializeResult: Record<string, unknown>, name: stri
     ?._meta?.[name]
 }
 
+export function supportsProjectTerminals(initialized: Record<string, unknown>) {
+  return ['runtimeTerminal', 'runtimeTerminalCwd', 'runtimeTerminalSessions'].every(
+    (name) => runtimeCapability(initialized, 'dev.openab/' + name) === true,
+  )
+}
+
 export const supportsRuntimeAuthority = (initializeResult: Record<string, unknown>) =>
   runtimeCapability(initializeResult, 'dev.openab/sessionAuthority') === 2
 

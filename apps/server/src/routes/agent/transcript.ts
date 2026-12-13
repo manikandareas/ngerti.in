@@ -272,7 +272,9 @@ export function serializeConversationDoc(
 ) {
   const {
     _id,
+    dismissedResourceKeys: _dismissedResourceKeys,
     runtimeOperation: _runtimeOperation,
+    projectRetitle: _projectRetitle,
     workspaceHistory: _workspaceHistory,
     workspacePreparation: _workspacePreparation,
     projectSettlementActions: _projectSettlementActions,
@@ -311,6 +313,7 @@ export function serializeConversationDoc(
       dispatchStatus: _status,
       ...visible
     } = delegation as NonNullable<AgentConversation['delegation']>
+
     rest.delegation = visible
   }
   if (projectFork && typeof projectFork === 'object') {
@@ -319,6 +322,7 @@ export function serializeConversationDoc(
       throughIndex: _through,
       ...visible
     } = projectFork as NonNullable<AgentConversation['projectFork']>
+
     rest.projectFork = visible
   }
   const open = openInputRequests(conversation as ConversationInputRequests, answering)

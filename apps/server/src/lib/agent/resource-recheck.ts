@@ -21,6 +21,7 @@ export function resourceFinished(resource: SessionResource) {
 }
 
 function recheckDue(resource: SessionResource, now: number) {
+  if (resource.watch) return false
   if (resourceFinished(resource)) return false
   if (resource.provider === 'github' && !resource.repository) return false
   if (resource.provider !== 'linear' && !resource.number) return false

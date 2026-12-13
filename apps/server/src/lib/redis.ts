@@ -117,6 +117,39 @@ export function getSubscriber(): Redis {
   return _subscriber
 }
 
+const handshakes = new WeakMap<Redis, Promise<void>>()
+
+/** ioredis can write SUBSCRIBE during the handshake, before its final INFO.
+ * Redis then rejects INFO in subscriber mode. Wait only in that window so
+ * offline queuing, reconnects and Sentinel role checks keep their usual behavior. */
+export async function changeSubscription(
+  client: Redis,
+  action: 'subscribe' | 'unsubscribe',
+  channel: string,
+): Promise<unknown> {
+  if (client.status === 'connect') {
+    let pending = handshakes.get(client)
+
+    if (!pending) {
+      pending = new Promise<void>((resolve) => {
+        const resume = () => {
+          client.off('ready', resume)
+          client.off('close', resume)
+          handshakes.delete(client)
+          resolve()
+        }
+
+        client.once('ready', resume)
+        client.once('close', resume)
+      })
+      handshakes.set(client, pending)
+    }
+    await pending
+  }
+
+  return client[action](channel)
+}
+
 /** A subscriber can go silent without an error; only a new connection proves it again. */
 export function reconnectSubscriber(): void {
   if (_subscriber && forceReconnect(_subscriber)) {

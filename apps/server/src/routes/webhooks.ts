@@ -1,3 +1,6 @@
+import { bodyLimit } from 'hono/body-limit'
+import { verifyWebhookSignature } from '@/lib/byos/github-app-auth'
+import { routeResourceWebhook } from '@/lib/agent/resource-webhook'
 import { Hono } from 'hono'
 import { ObjectId } from 'mongodb'
 
@@ -20,6 +23,33 @@ import type { AwsSnsEnvelope, NormalizedCloudWatchSnsPayload } from '@/lib/aws/s
 import type { Context } from 'hono'
 
 export const webhooksRoutes = new Hono()
+
+webhooksRoutes.post('/github', bodyLimit({ maxSize: 4 * 1024 * 1024 }), async (c) => {
+  const raw = new Uint8Array(await c.req.arrayBuffer())
+  const signature = c.req.header('x-hub-signature-256')
+
+  if (
+    !signature ||
+    !/^sha256=[a-f0-9]{64}$/.test(signature) ||
+    !verifyWebhookSignature(raw, signature)
+  )
+    throw new AppError(401, 'github_signature_invalid', 'Invalid GitHub webhook signature.')
+  const event = c.req.header('x-github-event')
+  const delivery = c.req.header('x-github-delivery')
+
+  if (!event || !delivery || delivery.length > 200 || event.length > 80)
+    throw new AppError(400, 'github_delivery_invalid', 'Missing GitHub event or delivery ID.')
+  let payload: unknown
+
+  try {
+    payload = JSON.parse(new TextDecoder().decode(raw))
+  } catch {
+    throw new AppError(400, 'github_payload_invalid', 'Invalid GitHub webhook body.')
+  }
+  await routeResourceWebhook(event, payload, delivery)
+
+  return c.json({ ok: true })
+})
 
 // Public endpoint — no auth middleware. Auth is the shared secret passed in
 // the `X-Webhook-Secret` header (bearer-token style), compared in constant
@@ -154,7 +184,21 @@ async function deliver(c: Context, trigger: AgentTrigger, payload: unknown) {
     }
   }
   try {
-    const { run } = await fireTrigger(trigger, payload, { runKind: 'webhook' })
+    const deliveryId =
+      c.req.header('Idempotency-Key') ??
+      c.req.header('X-GitHub-Delivery') ??
+      c.req.header('X-Delivery-Id')
+
+    if (trigger.projectBinding && (!deliveryId || !/^[a-zA-Z0-9._:-]{1,160}$/.test(deliveryId)))
+      throw new AppError(
+        400,
+        'webhook_delivery_required',
+        'Send a stable Idempotency-Key with each Project event.',
+      )
+    const { run } = await fireTrigger(trigger, payload, {
+      runKind: 'webhook',
+      ...(deliveryId ? { fireId: deliveryId, deliveryId } : {}),
+    })
 
     // Accepted: the turn runs in the background, after the sender has its answer.
     void run.catch((err: unknown) => {

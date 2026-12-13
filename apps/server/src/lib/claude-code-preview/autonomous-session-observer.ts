@@ -1,3 +1,4 @@
+import { agentConversations } from '@/lib/agent/db/shared'
 import { getConversationPreviewAttachment, setConversationPromptSuggestion } from '@/lib/agent/db'
 import { sameRuntimeUrl } from '@/lib/agent/devices/local-runtime/address'
 import { logError, logEvent } from '@/lib/observability'
@@ -194,12 +195,43 @@ export function observeAutonomousUpdates(session: TeamSession): void {
         logHandlerError(error, session)
       })
   }
+  let pendingWindow: { used: number; size: number; at: Date } | undefined
+  let recordingWindow = false
+  // Keep one in-flight write and only the latest pending reading. A replaced native session
+  // cannot contaminate the next session, even when its last update arrives late.
+  const recordWindow = async () => {
+    if (recordingWindow) return
+    recordingWindow = true
+    try {
+      while (pendingWindow) {
+        const value = pendingWindow
+
+        pendingWindow = undefined
+        await agentConversations().updateOne(
+          {
+            sessionId: session.conversationId,
+            teamId: session.teamId,
+            userId: session.conversationOwnerUserId ?? session.userId,
+            'claudeCodePreview.openabSessionId': session.openabSessionId,
+            'claudeCodePreview.forceNew': { $ne: true },
+            'workspace.projectId': { $exists: true },
+          },
+          { $set: { 'claudeCodePreview.contextWindow': value } },
+        )
+      }
+    } catch (error) {
+      logHandlerError(error, session)
+    } finally {
+      recordingWindow = false
+    }
+  }
   const deliver = (update: OpenAbSessionUpdate) => {
     if ('runtimeSnapshot' in update && update.runtimeSnapshot)
       session.runtimeExecutionSnapshot = update.runtimeSnapshot
     if (update.kind === 'agent' && update.update.kind === 'runtime-state') {
       session.runtimeProjectionObserved = true
       const snapshot = update.update.snapshot
+
       session.runtimeExecutionSnapshot = snapshot
 
       update = {
@@ -221,6 +253,12 @@ export function observeAutonomousUpdates(session: TeamSession): void {
       return
     if (update.kind === 'async-task') {
       observeCodexAsyncTask(session, update)
+
+      return
+    }
+    if (update.kind === 'context-window') {
+      pendingWindow = { used: update.used, size: update.size, at: new Date() }
+      void recordWindow()
 
       return
     }

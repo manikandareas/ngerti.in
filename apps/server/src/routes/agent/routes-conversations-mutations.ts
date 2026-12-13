@@ -1,3 +1,5 @@
+import { tokenTeamScope } from '@/lib/identity/token-team-scope'
+import { agentConversations as projectConversations } from '@/lib/agent/db/shared'
 import { z } from 'zod'
 
 import { addedCredentialIds, answerCredentialAsks } from '@/lib/agent/credential-asks'
@@ -122,6 +124,28 @@ agent.patch('/conversations/:sessionId/credentials', async (c) => {
 
 agent.patch('/conversations/:sessionId/title', async (c) => {
   const body = await c.req.json<Record<string, unknown>>()
+
+  if (body.action === 'regenerate' && body.title === undefined) {
+    const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c, body.teamId))
+
+    if (!teamId || tokenTeamScope())
+      throw new AppError(403, 'account_required', 'Use your account to request a new title.')
+    const result = await projectConversations().updateOne(
+      {
+        sessionId: c.req.param('sessionId'),
+        teamId,
+        userId: c.get('userId'),
+        'workspace.projectId': { $exists: true },
+        archivedAt: { $exists: false },
+      },
+      { $set: { projectRetitle: true } },
+    )
+
+    if (!result.matchedCount)
+      throw new AppError(404, 'not_found', 'Choose an active Code task you own.')
+
+    return c.json({ requested: true })
+  }
   const title = z.string().trim().min(1).max(120).safeParse(body.title)
 
   if (!title.success)

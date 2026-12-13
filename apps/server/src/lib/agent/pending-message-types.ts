@@ -28,6 +28,9 @@ export type PendingUserMessage = {
   /** Fully rendered for the model by the bridge that received it, so draining
    *  never has to know which channel the message came from. */
   renderedText: string
+  /** Revalidate an external wake when it reaches the front of a held queue. */
+  projectOccurrence?: string
+  resourceWatch?: { resourceId: string; digest: string }
   source: string
   receivedAt: string
   /** Set for an app send: the turn it starts is a chat turn, never folded into another. */
@@ -48,7 +51,7 @@ export type PendingUserMessage = {
 // events keep one each, and the parked one keeps its acknowledged id. An app
 // message keeps its client id, so a resent copy of one already waiting is the same.
 export function wakeUpKey(message: PendingUserMessage): string {
-  if (message.source === 'app' || message.source === 'agent.thread')
+  if (message.projectOccurrence || message.source === 'app' || message.source === 'agent.thread')
     return `${message.source} ${message.id}`
   const url = message.source === 'agent.resource' ? message.metadata?.resourceUrl : undefined
 

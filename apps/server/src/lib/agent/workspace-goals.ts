@@ -1,10 +1,10 @@
 import { z } from 'zod'
 
-import { agentMessages, getConversationBySessionId, getReadableConversation } from '@/lib/agent/db'
-import { canReplyIn } from '@/lib/agent/devices/conversation-computer'
-import { activeRunForSession, agentRuns } from '@/lib/agent/run-admission'
+import { getConversationBySessionId } from '@/lib/agent/db'
+import { liveGoalTurn, workspaceGoals } from './workspace-goal-context'
+import { agentRuns } from '@/lib/agent/run-admission'
 import { requestAgentRunCancellation } from '@/lib/agent/run-store'
-import { db, withTransaction } from '@/lib/db'
+import { withTransaction } from '@/lib/db'
 import { recordResponsibility } from './proactive-reports'
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
@@ -16,7 +16,7 @@ import { isProactiveTurn } from './proactive-turn'
 import { contributedEvidence, settleGoalContributions } from './workspace-goal-contributions'
 import { checkpointEvidenceIds, currentGoalEvidence, retainGoalEvidence } from './workspace-goal-checkpoints'
 import { goalVerificationInput, verifyWorkspaceGoalEvidence } from './workspace-goal-evidence'
-import { directGoalSource, goalGroupForBot, groupGoalSource } from './workspace-group-goals'
+import { goalGroupForBot, groupGoalSource } from './workspace-group-goals'
 import type { GoalEvidenceRequest } from './workspace-goal-contributions'
 import type { GoalVerification } from './workspace-goal-evidence'
 import type { GoalEvidenceCheckpoint } from './workspace-goal-checkpoints'
@@ -93,7 +93,7 @@ export type WorkspaceGoal = GoalScope & {
   updatedAt: Date
 }
 
-export const workspaceGoals = () => db().collection<WorkspaceGoal>('agent_workspace_goals')
+export { liveGoalTurn, workspaceGoals } from './workspace-goal-context'
 
 export async function setupWorkspaceGoalIndexes() {
   await workspaceGoals().createIndex({ teamId: 1, sessionId: 1, ownerId: 1, updatedAt: -1 })
@@ -171,60 +171,6 @@ export async function listTeamGoals(teamId: string, ownerId: string, limit = 20)
     .toArray()
 
   return goals.map((goal) => ({ ...goalView(goal), sessionId: goal.sessionId }))
-}
-
-export async function liveGoalTurn(ctx: PreviewToolContext) {
-  const conversation = await getReadableConversation(ctx.sessionId, ctx.userId, ctx.teamId)
-  const context = conversation?.claudeCodePreviewContext
-  const sourceMessageId = context?.activeTurnMessageId
-  if (
-    !conversation ||
-    conversation.teamId !== ctx.teamId ||
-    !ctx.turnKey ||
-    context?.activeTurnKey !== ctx.turnKey ||
-    !sourceMessageId ||
-    !(await canReplyIn(conversation, ctx.userId))
-  ) {
-    throw new AppError(403, 'goal_requires_user_turn', 'Goals require a verified active turn')
-  }
-
-  const scope = { teamId: ctx.teamId, sessionId: ctx.sessionId, ownerId: conversation.userId }
-  const run = await activeRunForSession(scope.ownerId, scope.sessionId)
-  const source = await agentMessages().findOne(
-    { sessionId: scope.sessionId, userId: scope.ownerId, messageId: sourceMessageId, role: 'user' },
-    { projection: { turnKind: 1, metadata: 1 } },
-  )
-  if (
-    !run ||
-    run.streamId !== ctx.streamId ||
-    run.streamId !== context.activeTurnStreamId ||
-    run.actorUserId !== ctx.userId ||
-    !run.startedAt ||
-    (!source && context.activeTurnKind !== 'proactive') ||
-    source?.turnKind === 'plan-approval'
-  ) {
-    throw new AppError(403, 'goal_requires_user_turn', 'Goals require a verified active turn')
-  }
-
-  const human =
-    context.activeTurnOrigin === 'user' &&
-    !!source &&
-    (!source.metadata || source.metadata.sender?.type === 'user')
-  const directSource =
-    !human && source && ctx.userId === scope.ownerId
-      ? await directGoalSource(scope.teamId, scope.sessionId, scope.ownerId, source.metadata)
-      : null
-  return {
-    scope,
-    sourceMessageId: directSource ?? sourceMessageId,
-    streamId:
-      context.activeTurnKind === 'proactive'
-        ? (context.proactiveSourceStreamId ?? run.streamId)
-        : run.streamId,
-    startedAt: new Date(run.startedAt),
-    human: human || directSource !== null,
-    notice: source?.metadata,
-  }
 }
 
 export async function captureWorkspaceGoal(

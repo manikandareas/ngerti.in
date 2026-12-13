@@ -1,5 +1,7 @@
 import { ownBody, withQuestionsInBody } from '@/lib/agent/tools-skilled/decision-tools'
 
+import { linkWorkQuestion } from '../work-prompts'
+import { logError } from '@/lib/observability'
 import { agentConversations } from './shared'
 
 import type { SecretField } from '@/lib/agent/tools-skilled/decision-secrets'
@@ -85,13 +87,20 @@ export async function addInputRequest(
   sessionId: string,
   userId: string,
   request: Omit<InputRequest, 'status'>,
+  streamId?: string,
 ): Promise<void> {
   const entry: InputRequest = { ...request, status: 'open' }
 
-  await agentConversations().updateOne(
-    { sessionId, userId },
+  const saved = await agentConversations().updateOne(
+    { sessionId, userId, 'inputRequests.id': { $ne: entry.id } },
     { $push: { inputRequests: { $each: [entry] } } },
   )
+
+  if (saved.modifiedCount && streamId && !entry.channelId)
+    await linkWorkQuestion(userId, sessionId, streamId, entry.id).catch((error: unknown) => {
+      // The authoritative request remains answerable in its original Task and Inbox.
+      logError('agent.work.question_link_failed', error, { session_id: sessionId })
+    })
 }
 
 /** The agent corrects a request while it is still open; an answered one stays as answered. */
@@ -184,9 +193,26 @@ export async function resolveInputRequest(
   sessionId: string,
   userId: string,
   id: string,
+  expected?: InputRequest,
 ): Promise<boolean> {
   const result = await agentConversations().updateOne(
-    { sessionId, userId, 'inputRequests.id': id },
+    {
+      sessionId,
+      userId,
+      ...(expected
+        ? {
+            inputRequests: {
+              $elemMatch: {
+                id,
+                category: expected.category,
+                status: 'open' as const,
+                askedAt: expected.askedAt,
+                updatedAt: expected.updatedAt ?? { $exists: false },
+              },
+            },
+          }
+        : { 'inputRequests.id': id }),
+    },
     { $pull: { inputRequests: { id } } },
   )
 

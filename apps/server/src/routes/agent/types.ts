@@ -38,9 +38,13 @@ export type AgentChatBody = {
   /** Model settings picked before the conversation had a session; applied when one starts. */
   initialSessionConfig?: RuntimeDefaults
   /** The folder a new task works in, on the runtime it starts on. Honoured only on the owner's first turn. */
+  resumeQueueRevision?: number
+  codeBot?: { id: string; revision: string }
+  launchIntent?: 'flow' | 'code'
   workspace?: {
     kind: 'folder'
     path: string
+    projectRevision?: number
     projectId?: string
     scratch?: boolean
     selection?: import('@/lib/agent/projects/contracts').WorkspaceSelection

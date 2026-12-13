@@ -15,6 +15,7 @@ import type { ThreadActor } from './thread-bridge'
  */
 export async function stopAgentThread(actor: ThreadActor, threadId: string) {
   const { source, target } = await authorizeThreadDelivery({ ...actor, targetSessionId: threadId })
+
   await requirePeerManagement(actor, source, target)
   if (target.avatar)
     throw new Error(
@@ -35,7 +36,9 @@ export async function stopAgentThread(actor: ThreadActor, threadId: string) {
     )
     await requestProjectPreparationCancellation(actor.userId, 'delegation-' + threadId)
   }
-  const queued = await listPendingUserMessages(target.userId, threadId)
+  const queued = target.workspace?.projectId
+    ? []
+    : await listPendingUserMessages(target.userId, threadId)
   const dropped = await takePendingUserMessages(
     target.userId,
     threadId,
@@ -45,6 +48,7 @@ export async function stopAgentThread(actor: ThreadActor, threadId: string) {
   const { stopConversationTurn } = await import('@/routes/agent/run-cancel')
 
   const nativeStop = await stopConversationTurn(target)
+
   logEvent('info', 'agent.runtime.cancel_requested', {
     auth_source: 'agent_tool',
     user_id: actor.userId,
@@ -57,7 +61,7 @@ export async function stopAgentThread(actor: ThreadActor, threadId: string) {
 
   return {
     threadId,
-    status: 'stopped',
+    status: target.workspace?.projectId ? 'stop_requested' : 'stopped',
     nativeStop,
     droppedQueuedMessages: dropped.length,
     _links: { web: `/teams/${actor.teamId}/agent/${threadId}` },

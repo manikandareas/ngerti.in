@@ -150,7 +150,7 @@ export async function finishPreviewTurn(args: {
       output: { planId: plan.id, status: plan.status },
     }))
 
-  await askPlanDecisions(sessionId, userId, nativePlans, nativePlanSteps)
+  await askPlanDecisions(sessionId, userId, nativePlans, nativePlanSteps, run.streamId)
   const nativePlanParts = previewAssistantMessageParts({
     reasoning: '',
     text: '',

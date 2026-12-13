@@ -3,7 +3,7 @@
 // SSE stream) lives on one: a local run is appended directly, anything else is
 // published on a Redis channel the hosting replica subscribes to for the
 // duration of the preview turn.
-import { getSubscriber, redisEnabled, withRedis } from '@/lib/redis'
+import { changeSubscription, getSubscriber, redisEnabled, withRedis } from '@/lib/redis'
 
 import type { PublishPreviewFrame } from './preview-tool-context'
 import type { AgentRun } from '@/routes/agent/types'
@@ -108,14 +108,14 @@ export function createPreviewFrameBridge(host: () => Promise<RunHost>) {
     }
 
     subscriber.on('message', onMessage)
-    void subscriber.subscribe(channel).catch(() => {
+    void changeSubscription(subscriber, 'subscribe', channel).catch(() => {
       // Only cross-replica frames are lost without the subscription; the turn is unaffected.
     })
 
     return () => {
       clearConsumer()
       subscriber.off('message', onMessage)
-      void subscriber.unsubscribe(channel).catch(() => {})
+      void changeSubscription(subscriber, 'unsubscribe', channel).catch(() => {})
     }
   }
 

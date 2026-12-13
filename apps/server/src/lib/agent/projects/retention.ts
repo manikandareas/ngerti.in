@@ -20,7 +20,16 @@ import type { TaskCheckout } from './task-binding'
 import type { AgentConversation } from '../db/shared'
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
 export const retentionInput = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('exclude'),
+      workspaceId: z.string().min(1).max(320),
+      expectedRevision: z.number().int().nonnegative(),
+      excluded: z.boolean(),
+    })
+    .strict(),
   z.object({ action: z.literal('remove'), preview: z.string().regex(/^[0-9a-f]{64}$/) }).strict(),
   z.object({ action: z.literal('recreate') }).strict(),
   z.object({ action: z.literal('reconcile') }).strict(),
@@ -41,10 +50,12 @@ async function context(scope: ProjectScope, sessionId: string) {
     teamId: scope.teamId,
   })
   const binding = task?.workspace
+
   if (!task || !binding?.projectId || !binding.workspaceId || !binding.computer || !task.runtimeId)
     throw new AppError(404, 'project_workspace_missing', 'This task has no project workspace.')
   const workspace = await requireProjectWorkspace(scope, binding.projectId, binding.workspaceId)
   const project = await requireProject(scope, binding.projectId)
+
   if (
     !workspace.managed ||
     workspace.selection.mode !== 'worktree' ||
@@ -81,6 +92,7 @@ async function context(scope: ProjectScope, sessionId: string) {
       sourcePath: project.rootPath,
     },
   ]
+
   return {
     task,
     workspace,
@@ -115,6 +127,8 @@ async function assertEligibleTask(
   if (removing) {
     if (
       (!task.archivedAt && !task.projectOrganization?.settledAt) ||
+      (!!task.projectOrganization?.settledAt &&
+        Date.now() - task.projectOrganization.settledAt.getTime() < 10_000) ||
       ['pending', 'failed'].includes(task.projectOrganization?.settlementStatus ?? '')
     )
       throw new AppError(
@@ -136,6 +150,7 @@ async function inspect(scope: ProjectScope, ctx: Awaited<ReturnType<typeof conte
     ctx.checkout.computer,
     retentionCommand({ ...ctx.input, mode: 'preview', repos: ctx.repos }),
   )
+
   if (result.exitCode)
     throw new AppError(
       409,
@@ -143,6 +158,7 @@ async function inspect(scope: ProjectScope, ctx: Awaited<ReturnType<typeof conte
       'The computer could not inspect this workspace.',
     )
   let parsed: unknown
+
   try {
     parsed = JSON.parse(result.stdout)
   } catch {
@@ -158,21 +174,28 @@ async function inspect(scope: ProjectScope, ctx: Awaited<ReturnType<typeof conte
       z.object({ eligible: z.literal(false), reason: z.string() }),
     ])
     .safeParse(parsed)
+
   if (!response.success)
     throw new AppError(
       502,
       'project_retention_unavailable',
       'The computer returned an invalid workspace preview.',
     )
+
   return response.data
 }
 
 /** Lightweight state lookup, including historical repository identities while offline. */
 export async function workspaceRetention(scope: ProjectScope, sessionId: string) {
   try {
-    const { workspace, task } = await context(scope, sessionId)
+    const { workspace, task, project } = await context(scope, sessionId)
+
     return {
       managed: true,
+      workspaceId: workspace._id,
+      cleanupExcluded: !!workspace.cleanupExcluded,
+      cleanupRevision: workspace.cleanupRevision ?? 0,
+      cleanupDays: project.settings.cleanupDays ?? null,
       state: workspace.retention?.state ?? 'ready',
       repositories: workspace.retention?.repositories ?? [],
       canPreview: Boolean(task.archivedAt || task.projectOrganization?.settledAt),
@@ -189,6 +212,7 @@ export async function workspaceRetention(scope: ProjectScope, sessionId: string)
 
 export async function previewWorkspaceRetention(scope: ProjectScope, sessionId: string) {
   const ctx = await context(scope, sessionId)
+
   if (ctx.workspace.retention)
     throw new AppError(
       409,
@@ -197,6 +221,7 @@ export async function previewWorkspaceRetention(scope: ProjectScope, sessionId: 
     )
   await assertEligibleTask(ctx.task, ctx.checkout, true)
   const result = await inspect(scope, ctx)
+
   return result.eligible
     ? { ...result, preview: hash([ctx.workspace._id, result.repositories]) }
     : result
@@ -209,7 +234,42 @@ export async function changeWorkspaceRetention(
   automatic = false,
 ) {
   const original = await context(scope, sessionId)
+
+  if (request.action === 'exclude') {
+    const { workspace } = original
+
+    if (workspace._id !== request.workspaceId || workspace.retention || automatic)
+      throw new AppError(
+        409,
+        'project_retention_conflict',
+        'Refresh this worktree before changing cleanup settings.',
+      )
+    const changed = await projectWorkspaces().updateOne(
+      {
+        _id: workspace._id,
+        ...scope,
+        projectId: workspace.projectId,
+        retention: { $exists: false },
+        cleanupRevision:
+          request.expectedRevision === 0 ? { $exists: false } : request.expectedRevision,
+      },
+      {
+        $set: { cleanupExcluded: request.excluded, updatedAt: new Date() },
+        $inc: { cleanupRevision: 1 },
+      },
+    )
+
+    if (!changed.modifiedCount)
+      throw new AppError(
+        409,
+        'project_retention_conflict',
+        'Cleanup settings changed. Refresh this worktree.',
+      )
+
+    return { state: 'ready' as const }
+  }
   const release = await claimAgentRunForSession(scope.ownerId, sessionId, true)
+
   if (!release)
     throw new AppError(409, 'project_retention_busy', 'Wait for the current task operation.')
   try {
@@ -218,6 +278,7 @@ export async function changeWorkspaceRetention(
     const reconcile = request.action === 'reconcile'
     const removing = reconcile ? prior?.state === 'removing' : request.action === 'remove'
     const inProgress = prior?.state === 'removing' || prior?.state === 'recreating'
+
     if (
       (reconcile && !inProgress) ||
       (!reconcile && inProgress) ||
@@ -237,14 +298,17 @@ export async function changeWorkspaceRetention(
     let dispatched = false
     let confirmed = false
     let persisted = false
+
     try {
       let repositories: RetainedRepository[]
+
       if (reconcile) repositories = prior!.repositories
       else {
         await assertEligibleTask(ctx.task, ctx.checkout, removing)
         if (
           automatic &&
-          (ctx.project.unregisteredAt ||
+          (ctx.workspace.cleanupExcluded ||
+            ctx.project.unregisteredAt ||
             !eligibleForAutomaticCleanup(ctx.task, ctx.project.settings.cleanupDays, new Date()))
         )
           throw new AppError(
@@ -254,6 +318,7 @@ export async function changeWorkspaceRetention(
           )
         if (removing) {
           const preview = await inspect(scope, ctx)
+
           if (!preview.eligible) throw new AppError(409, 'project_retention_unsafe', preview.reason)
           if (
             request.action !== 'remove' ||
@@ -267,12 +332,14 @@ export async function changeWorkspaceRetention(
           repositories = preview.repositories
         } else repositories = prior!.repositories
         const latest = await context(scope, sessionId)
+
         if (latest.workspace._id !== ctx.workspace._id)
           throw new AppError(409, 'project_retention_conflict', 'The workspace binding changed.')
         await assertEligibleTask(latest.task, ctx.checkout, removing)
         if (
           automatic &&
-          (latest.project.unregisteredAt ||
+          (latest.workspace.cleanupExcluded ||
+            latest.project.unregisteredAt ||
             !eligibleForAutomaticCleanup(
               latest.task,
               latest.project.settings.cleanupDays,
@@ -288,6 +355,7 @@ export async function changeWorkspaceRetention(
         const claim = await projectWorkspaces().updateOne(
           {
             ...filter,
+            ...(automatic ? { cleanupExcluded: { $ne: true as const } } : {}),
             ...(prior
               ? { 'retention.operationId': prior.operationId }
               : { retention: { $exists: false } }),
@@ -299,6 +367,7 @@ export async function changeWorkspaceRetention(
             },
           },
         )
+
         if (!claim.modifiedCount)
           throw new AppError(409, 'project_retention_conflict', 'The workspace retention changed.')
         persisted = true
@@ -310,18 +379,21 @@ export async function changeWorkspaceRetention(
           if (e instanceof AppError && e.code === 'project_operation_missing') return null
           throw e
         })
+
         if (!operation || operation.status === 'pending') {
           await projectWorkspaces().updateOne(
             { ...filter, 'retention.operationId': operationId },
             { $set: { 'retention.state': 'partial' } },
           )
           confirmed = true
+
           return { state: 'partial' as const }
         }
       }
       await lease.assertHeld()
       dispatched = true
       const mode = removing ? 'remove' : 'recreate'
+
       await runProjectOperation(
         scope,
         ctx.checkout.computer,
@@ -336,6 +408,7 @@ export async function changeWorkspaceRetention(
           ? { $set: { 'retention.state': 'removed', updatedAt: new Date() } }
           : { $unset: { retention: '' }, $set: { updatedAt: new Date() } },
       )
+
       if (!updated.modifiedCount)
         throw new AppError(
           409,
@@ -343,6 +416,7 @@ export async function changeWorkspaceRetention(
           'The workspace receipt needs reconciliation.',
         )
       confirmed = true
+
       return { state: removing ? ('removed' as const) : ('ready' as const) }
     } catch (error) {
       if (error instanceof AppError && error.code === 'project_operation_failed') {
@@ -369,6 +443,7 @@ function eligibleForAutomaticCleanup(
 ) {
   if (!days || !task.projectOrganization?.settledAt || !task.lastActiveAt) return false
   const cutoff = now.getTime() - days * 86_400_000
+
   return (
     task.projectOrganization.settledAt.getTime() < cutoff && task.lastActiveAt.getTime() < cutoff
   )
@@ -440,6 +515,7 @@ export async function cleanupRetainedWorkspaces(now = new Date()) {
       { $unwind: '$retentionWorkspace' },
       {
         $match: {
+          'retentionWorkspace.cleanupExcluded': { $ne: true },
           'retentionWorkspace.managed': true,
           'retentionWorkspace.state': 'ready',
           'retentionWorkspace.retention': { $exists: false },
@@ -457,13 +533,17 @@ export async function cleanupRetainedWorkspaces(now = new Date()) {
       { $unset: ['retentionWorkspace', 'retentionProject'] },
     ])
     .toArray()
+
   for (const task of candidates) {
     if (!task.teamId) continue
     const scope = { teamId: task.teamId, ownerId: task.userId }
+
     try {
       const ctx = await context(scope, task.sessionId)
+
       if (
         ctx.workspace.retention ||
+        ctx.workspace.cleanupExcluded ||
         ctx.project.unregisteredAt ||
         !eligibleForAutomaticCleanup(task, ctx.project.settings.cleanupDays, now)
       )
@@ -473,6 +553,7 @@ export async function cleanupRetainedWorkspaces(now = new Date()) {
         { $set: { retentionCheckedAt: now } },
       )
       const preview = await previewWorkspaceRetention(scope, task.sessionId)
+
       if (preview.eligible)
         await changeWorkspaceRetention(
           scope,

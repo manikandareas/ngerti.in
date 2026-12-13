@@ -42,6 +42,7 @@ export type ConversationChatRequest = {
   runtime?: OpenAbProvider
   runtimeId?: string
   purpose?: 'transport' | 'control'
+  providerConnectionId?: string
   /** The conversation this turn is for, even before it is stored; a shared computer asks about it. */
   sessionId?: string
   /** Where this turn comes from (a channel or trigger), which may differ from where the conversation began. */
@@ -76,7 +77,7 @@ type RoutedConversation =
       AgentConversation,
       'sessionId' | 'userId' | 'agentRuntime' | 'claudeCodePreview' | 'runtimeId'
     > &
-      Partial<Pick<AgentConversation, 'metadata'>>)
+      Partial<Pick<AgentConversation, 'metadata' | 'providerConnectionId' | 'projectBot'>>)
   | null
 
 /**
@@ -136,7 +137,15 @@ async function resolveChatRuntime(
 
   if (!teamId) throw new Error('OpenAB conversation is missing its Team scope.')
   if (instance?.kind === 'local' && localAgentUser) {
-    const endpoint = await resolveLocalRuntimeEndpoint(teamId, instance.id, localAgentUser, purpose)
+    const endpoint = await resolveLocalRuntimeEndpoint(
+      teamId,
+      instance.id,
+      localAgentUser,
+      purpose,
+      undefined,
+      request.providerConnectionId ?? conversation?.providerConnectionId ??
+        conversation?.projectBot?.providerConnectionId,
+    )
 
     if (conversation && !conversation.runtimeId)
       await stampConversationRuntimeInstance(conversation.sessionId, instance.id, instance.label)

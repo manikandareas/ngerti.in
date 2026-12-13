@@ -27,7 +27,7 @@ import {
   runtimeStatusWithUpdate,
 } from '@/lib/claude-code-preview/runtime-updates'
 import { offeredSessionConfig } from '@/lib/claude-code-preview/session-config-catalog'
-import { sessionConfigPickSchema } from '@/lib/claude-code-preview/session-config-options'
+import { runtimeModelQuerySchema } from '@/lib/claude-code-preview/session-config-options'
 import { AppError } from '@/lib/errors'
 import { zv } from '@/lib/validate'
 import { requireTeamRole } from '@/middleware/auth'
@@ -115,12 +115,13 @@ export function registerAgentRuntimeRoutes(teamScoped: Hono<{ Variables: TeamAut
   // A conversation that has not started yet picks from the runtime's own choices.
   teamScoped.get(
     '/agent-runtimes/:runtimeId/model-config',
-    zv('query', sessionConfigPickSchema),
+    zv('query', runtimeModelQuerySchema),
     async (c) => {
+      const { providerConnectionId, ...pick } = c.req.valid('query')
       const { options, reason } = await offeredSessionConfig(
         (model) =>
-          runtimeModelCatalog(c.get('teamId'), c.req.param('runtimeId'), model, c.get('userId')),
-        c.req.valid('query'),
+          runtimeModelCatalog(c.get('teamId'), c.req.param('runtimeId'), model, c.get('userId'), providerConnectionId),
+        pick,
       )
 
       return c.json({ status: 'dormant', options, ...(reason ? { reason } : {}) })

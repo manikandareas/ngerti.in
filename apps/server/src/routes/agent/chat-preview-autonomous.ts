@@ -134,6 +134,7 @@ export function createClaudeCodeAutonomousUpdateHandler(deps: AutonomousTurnDeps
       // Session-level notices, handled by the session observer; none is turn content.
       if (
         update.update.kind === 'async-task' ||
+        update.update.kind === 'context-window' ||
         update.update.kind === 'prompt-suggestion' ||
         update.update.kind === 'rate-limit'
       )
@@ -210,7 +211,7 @@ export function createClaudeCodeAutonomousUpdateHandler(deps: AutonomousTurnDeps
       } else if (update.update.update.kind === 'thought') {
         turn.reasoning += update.update.update.text
         turn.orderedParts.appendReasoning(update.update.update.text)
-        turn.emit({ type: 'reasoning-delta', delta: update.update.update.text })
+        turn.emit({ type: 'reasoning-delta', delta: '' })
       } else if (update.update.update.kind === 'tool') {
         const toolUpdate = update.update.update
 

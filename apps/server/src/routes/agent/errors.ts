@@ -16,6 +16,8 @@ import { errorTelemetryProperties } from '@/lib/observability'
 import type { AgentRunTrace } from './types'
 import type { MessageMetadata } from '@/lib/agent/message-metadata'
 
+import { visibleDelivery } from '@/lib/agent/message-metadata'
+export { visibleDelivery }
 export function serializeMessageDoc(message: {
   messageId: string
   role: 'user' | 'assistant'
@@ -24,12 +26,22 @@ export function serializeMessageDoc(message: {
   createdAt?: Date
   metadata?: MessageMetadata
   turnOrigin?: 'autonomous'
+  excludedFromContext?: boolean
   turnKind?: 'plan-approval'
 }) {
   return {
+    ...(message.excludedFromContext ? { excludedFromContext: true } : {}),
     id: message.messageId,
     role: message.role,
-    parts: message.parts,
+    parts: message.parts.flatMap((part) => {
+      const entry = part as { type?: string; text?: string } | undefined
+
+      if (entry?.type === 'reasoning') return []
+      if (message.role === 'user' && entry?.type === 'text' && typeof entry.text === 'string')
+        return [{ ...entry, text: visibleDelivery(message.metadata, entry.text) }]
+
+      return [part]
+    }),
     ...(message.metadata ? { metadata: message.metadata } : {}),
     // First-persisted time: turn start for user messages, turn end for
     // assistant messages — the pair yields a "worked for" duration client-side.

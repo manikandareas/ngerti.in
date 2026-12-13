@@ -2,7 +2,7 @@ import { AppError } from '@/lib/errors'
 
 import { defaultProviderAccessDeps, requireBoundProviderAccess } from './access'
 import { mintLlmProxyToken } from './llm-proxy-token'
-import { acquireProviderTurnLease } from './turn-lease'
+import { acquireProviderTurnLease, requireReadyConnection } from './turn-lease'
 import { stripTrailingSlashes } from '@/lib/agent/text-scan'
 
 import type { ProviderAccessDeps } from './access'
@@ -26,8 +26,7 @@ function assertOwnerUsesPersonalConnection(connection: ProviderConnection, actor
   }
 }
 
-// API-key connections run only on Pi (C4), which takes a per-session models.json; every
-// other agent signs in with a member's own subscription on their own computer.
+// Pi uses a per-session models.json. A Meta key belongs only to the native MSP adapter.
 const PI_PROXY_PROVIDERS = new Set<ProviderConnection['provider']>([
   'anthropic-api',
   'openai-api',
@@ -38,13 +37,25 @@ export function assertHarnessCanUseConnection(
   connection: ProviderConnection,
   harness: string | undefined,
 ) {
-  if (harness === 'pi' && PI_PROXY_PROVIDERS.has(connection.provider)) return
+  if (
+    (harness === 'pi' && PI_PROXY_PROVIDERS.has(connection.provider)) ||
+    (harness === 'muse-code' && connection.provider === 'muse-code' && connection.billingMode === 'api_key')
+  ) return requireReadyConnection(connection)
   throw new AppError(
     409,
     'provider_harness_unsupported',
     `${connection.label} cannot be used with this agent. Choose ${connection.label} in the agent picker instead.`,
     { connectionId: connection.connectionId, provider: connection.provider, harness },
   )
+}
+
+export function requireHarnessConnection(harness: string | undefined, connectionId?: string) {
+  if (harness === 'muse-code' && !connectionId?.trim())
+    throw new AppError(
+      409,
+      'provider_connection_required',
+      'Choose a Muse Code API key before starting this task.',
+    )
 }
 
 /**
@@ -61,7 +72,7 @@ export async function prepareProviderTurnDispatch(args: {
   connectionId: string
   runId: string
   backendBaseUrl: string
-  /** The runtime's agent; only `pi` takes an API-key connection. */
+  /** The resolved runtime, independently checked against the selected connection. */
   harness?: string
   accessDeps?: ProviderAccessDeps
   maxConcurrentTurns?: number
@@ -98,7 +109,7 @@ export async function prepareProviderTurnDispatch(args: {
       actorId: args.actorId,
       connectionId: connection.connectionId,
       allowedModels: connection.limits?.allowedModels,
-      // shortcut: adapters read the token from spawn env, so it must outlive the turn; upgrade to a per-call helper reading OPENAB_CREDENTIALS_DIR when turns exceed 1h.
+      // OpenAB refreshes the credential file before each turn.
       ttlSec: 60 * 60,
     })
     const base = stripTrailingSlashes(args.backendBaseUrl)

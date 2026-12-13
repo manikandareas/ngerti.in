@@ -30,6 +30,7 @@ const LOGIN_FAILED: Record<OpenAbProvider, string> = {
   hermes: 'Sign-in did not complete. Start again and check the details you entered.',
   dsh: 'Sign-in did not complete. Start again and paste the full address the browser ends on.',
   pi: 'Sign-in did not complete. Start again and check the API key you entered.',
+  'muse-code': 'Choose a Muse Code API key in Settings to use this agent.',
 }
 
 async function controlEndpoint(teamId: string, runtimeId: string, userId?: string) {

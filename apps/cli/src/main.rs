@@ -6,6 +6,7 @@ mod api;
 mod app;
 mod bots;
 mod cli;
+mod code;
 mod config;
 mod login;
 mod render;
@@ -57,6 +58,11 @@ enum Command {
         /// Approve commands that need approval (otherwise they are denied).
         #[arg(long)]
         approve: bool,
+    },
+    /// Work with registered projects and Code tasks in the selected team.
+    Code {
+        #[command(subcommand)]
+        command: code::CodeCommand,
     },
     /// Open the TUI on a task, or pick one.
     Resume { session: Option<String> },
@@ -309,6 +315,7 @@ async fn run(args: Args) -> Result<i32> {
             }
             cli::exec(&mut ctx, prompt.trim().to_string(), session, runtime, approve).await
         }
+        Some(Command::Code { command }) => code::run(&ctx, command).await.map(|_| 0),
         Some(Command::Conversations { query }) => cli::conversations(&ctx, query.as_deref()).await.map(|_| 0),
         Some(Command::Triggers { command: Some(TriggersCommand::Usage { trigger }), .. }) => {
             triggers::usage(&ctx, &trigger).await.map(|_| 0)

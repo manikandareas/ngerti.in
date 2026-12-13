@@ -97,7 +97,7 @@ describe('input requests', () => {
 
     expect(updates).toEqual([
       {
-        filter: { sessionId: 's1', userId: 'owner' },
+        filter: { sessionId: 's1', userId: 'owner', 'inputRequests.id': { $ne: request.id } },
         update: { $push: { inputRequests: { $each: [{ ...request, status: 'open' }] } } },
       },
     ])

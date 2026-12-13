@@ -99,7 +99,7 @@ const review = (state: string) => ({ user: { login: 'reviewer' }, state })
 const healthUpdate = (health: string | null) => [
   { _id: { $in: [kept] } },
   { $set: { 'linkedResources.$[resource].health': health } },
-  { arrayFilters: [{ 'resource.key': 'github/12/34/56' }] },
+  { arrayFilters: [{ 'resource.key': 'github/12/34/56', 'resource.watch': { $exists: false } }] },
 ]
 
 test('a failed CI run turns a linked PR tag red, only where its integration is still usable', async () => {
@@ -145,7 +145,9 @@ test('a merge stores the state and drops any stale health', async () => {
           'linkedResources.$[resource].health': null,
         },
       },
-      { arrayFilters: [{ 'resource.key': 'github/12/34/56' }] },
+      {
+        arrayFilters: [{ 'resource.key': 'github/12/34/56', 'resource.watch': { $exists: false } }],
+      },
     ],
   ])
 })

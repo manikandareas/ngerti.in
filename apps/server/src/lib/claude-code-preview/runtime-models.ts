@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto'
 
 import { z } from 'zod'
 
+import { parseLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
+import { requireProviderAccess } from '@/lib/agent/providers/access'
+import { assertHarnessCanUseConnection } from '@/lib/agent/providers/turn-dispatch'
 import { fastChoicesSchema } from '@/lib/agent/devices/local-runtime/protocol'
 
 import { controlRegistry } from './agent-chat-registry'
@@ -16,6 +19,7 @@ import { parseSessionConfigOptions } from './session-config-options'
 
 import type { RuntimeInstance } from './runtime-instances'
 import type { TeamRuntimeEndpoint } from './team-openab-runtime'
+import type { ProviderKind } from '@/lib/agent/providers/types'
 
 export const runtimeModelsSchema = z
   .array(
@@ -188,8 +192,71 @@ export function requireModelRuntimeInstance(
   return require(teamId, runtimeId, userId)
 }
 
-export const runtimeModelCatalog = createRuntimeModelCatalog({
+const readRuntimeModels = createRuntimeModelCatalog({
   requireInstance: requireModelRuntimeInstance,
   discover: async (teamId, instance, model) =>
     resolveDefaultModel(await discoverModels(teamId, instance, model)),
 })
+
+/** A computer reports no authenticated Muse catalog before a connection is selected.
+ * Keep the key's explicit choices outside the shared discovery cache. The adapter
+ * checks the selected ID against the live MSP catalog before sending a prompt. */
+export function museModelChoices(
+  catalog: RuntimeModelCatalog,
+  allowed?: string[],
+): RuntimeModelCatalog {
+  if (!allowed?.length) return catalog
+  const permitted = new Set(allowed.filter((id) => id !== 'default' && !id.endsWith('-contributor')))
+  const models = catalog.models.length
+    ? catalog.models.filter(({ id }) => permitted.has(id))
+    : [...permitted].map((id) => ({ id, name: id }))
+  const controls = catalog.controls
+
+  return {
+    models,
+    ...(controls?.modelId && models.some(({ id }) => id === controls.modelId) ? { controls } : {}),
+  }
+}
+
+/** Pi ACP selects provider/model. The key's allowlist and upstream requests
+ * use the provider's bare model IDs, which may themselves contain slashes. */
+export function piModelChoices(
+  catalog: RuntimeModelCatalog,
+  kind: Exclude<ProviderKind, 'muse-code'>,
+  allowed?: string[],
+): RuntimeModelCatalog {
+  const provider = { 'openai-api': 'openai', 'anthropic-api': 'anthropic', 'custom-openai': 'custom-openai' }[kind]
+  const prefix = provider + '/'
+  const known = new Map(catalog.models.map((model) => [model.id, model]))
+  const models = allowed?.length
+    ? [...new Set(allowed)].map((name) => known.get(prefix + name) ?? { id: prefix + name, name })
+    : catalog.models.filter(({ id }) => id.startsWith(prefix))
+  const controls = catalog.controls
+
+  return {
+    models,
+    ...(controls?.modelId && models.some(({ id }) => id === controls.modelId) ? { controls } : {}),
+    ...(!models.length ? { reason: 'undiscovered' as const } : {}),
+  }
+}
+
+export async function runtimeModelCatalog(
+  teamId: string,
+  runtimeId: string,
+  model?: string,
+  userId?: string,
+  connectionId?: string,
+): Promise<RuntimeModelCatalog> {
+  const catalog = await readRuntimeModels(teamId, runtimeId, model, userId)
+
+  if (!connectionId || !userId) return catalog
+  const harness = parseLocalRuntimeId(runtimeId)?.provider ??
+    (await requireModelRuntimeInstance(teamId, runtimeId, userId)).provider
+  const { connection } = await requireProviderAccess(userId, teamId, connectionId, 'use')
+
+  assertHarnessCanUseConnection(connection, harness)
+
+  return connection.provider === 'muse-code'
+    ? museModelChoices(catalog, connection.limits?.allowedModels)
+    : piModelChoices(catalog, connection.provider, connection.limits?.allowedModels)
+}

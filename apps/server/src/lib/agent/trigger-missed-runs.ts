@@ -134,7 +134,9 @@ function alertMissedRun(trigger: AgentTrigger, expected: Date, notify: typeof no
       sessionId: trigger.targetSessionId,
       teamId: trigger.teamId,
       title: 'Trigger missed a run',
-      body: `${trigger.name} was due at ${describeDueTime(expected, trigger.timeZone)} and did not run.`,
+      body: trigger.projectBinding
+        ? 'A scheduled Project run was missed. Open the Task for details.'
+        : `${trigger.name} was due at ${describeDueTime(expected, trigger.timeZone)} and did not run.`,
     })
   }
 }

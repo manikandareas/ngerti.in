@@ -3,6 +3,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { logError } from '@/lib/observability'
 
 import { delegatedProjectBinding, prepareDelegatedWorkspace } from './projects/delegation-workspace'
+import { workOrigin } from './work-links'
+import { requireProject } from './projects/store'
 import { claimAgentRunForSession } from './run-admission'
 import { getSessionBypass, initializeSessionBypass } from './auto-mode/store'
 import {
@@ -33,6 +35,8 @@ export async function prepareThread(
   pick: ThreadModelPick & {
     runtimeId?: string
     requestId?: string
+    projectId?: string
+    reviewCriteria?: string[]
     workspaceMode?: 'inherit' | 'isolated'
   },
 ) {
@@ -40,7 +44,30 @@ export async function prepareThread(
   const runtime = await assertThreadRuntime(actor, pick.runtimeId)
   const runtimeId = runtime?.id ?? source.runtimeId
   const scope = { ownerId: actor.userId, teamId: actor.teamId }
-  const project = Boolean(source.workspace?.projectId || pick.workspaceMode)
+  const project = Boolean(source.workspace?.projectId || pick.workspaceMode || pick.projectId)
+
+  if (
+    source.workspace?.projectId &&
+    pick.projectId &&
+    source.workspace.projectId !== pick.projectId
+  )
+    throw new Error(
+      'This parent already uses a different Project. Choose the correct parent or start from its Bot.',
+    )
+  const selected = pick.projectId ?? source.workspace?.projectId
+
+  if (project && !selected)
+    throw new Error('Choose a registered Project before starting Code work.')
+  if (selected) {
+    const row = await requireProject(scope, selected)
+
+    if (row.archivedAt || row.unregisteredAt)
+      throw new Error('Restore this Project before delegating work.')
+  }
+  const origin = project ? await workOrigin(actor, source) : undefined
+
+  if (pick.reviewCriteria?.length && !project)
+    throw new Error('Choose a registered Project for a Code review.')
   if (project && !pick.requestId)
     throw new Error(
       'Supply a stable requestId for a Project Task so workspace preparation can be resumed.',
@@ -57,6 +84,8 @@ export async function prepareThread(
                 .update(
                   JSON.stringify([
                     pick.workspaceMode ?? 'inherit',
+                    ...(pick.projectId ? [pick.projectId] : []),
+                    ...(pick.reviewCriteria ? [pick.reviewCriteria] : []),
                     pick.runtimeId ?? null,
                     pick.model ?? null,
                     pick.effort ?? null,
@@ -65,6 +94,9 @@ export async function prepareThread(
                 )
                 .digest('hex'),
               pendingPrompt: prompt,
+              originId: origin?.originId,
+              originMessageId: origin?.originMessageId,
+              ...(pick.reviewCriteria?.length ? { reviewCriteria: pick.reviewCriteria } : {}),
             }
           : {}),
       }
@@ -78,6 +110,7 @@ export async function prepareThread(
       task.teamId !== actor.teamId ||
       task.parentSessionId !== actor.sessionId ||
       task.archivedAt ||
+      (task.delegation?.originId && task.delegation.originId !== origin?.originId) ||
       task.delegation?.requestId !== delegation?.requestId ||
       task.delegation?.promptHash !== delegation?.promptHash ||
       (task.delegation?.workspaceKey ?? null) !== (delegation?.workspaceKey ?? null)
@@ -89,8 +122,10 @@ export async function prepareThread(
       throw new Error(
         'This Project Task was stopped before delivery. Use a new requestId only for newly requested work.',
       )
+
     return task
   }
+
   if (existing && delegation) {
     if (verify(existing).delegation?.ready) return { threadId, messageId }
     if (!project || !existing.workspace?.projectId)
@@ -100,19 +135,35 @@ export async function prepareThread(
   }
   const { getActiveAgentRunForSession, readRunChannels } = await import('./run-store')
   const active = await getActiveAgentRunForSession(actor.userId, actor.sessionId)
-  const originChannelIds = active ? await readRunChannels(actor.userId, active.streamId) : []
+  const originChannelIds = origin
+    ? origin.originId === actor.sessionId
+      ? []
+      : [origin.originId]
+    : active
+      ? await readRunChannels(actor.userId, active.streamId)
+      : []
 
   const release = project ? await claimAgentRunForSession(actor.userId, threadId, true) : undefined
+
   if (project && !release) throw new Error('This Task is preparing. Retry the same requestId.')
   try {
     let child: AgentConversation | null = existing
+
     if (!child) {
       const workspace = await delegatedProjectBinding(
         scope,
         source,
         runtimeId,
         threadId,
-        pick.workspaceMode ? { mode: pick.workspaceMode } : undefined,
+        pick.projectId && !source.workspace?.projectId
+          ? {
+              mode: 'project',
+              projectId: pick.projectId,
+              selection: { mode: pick.workspaceMode === 'isolated' ? 'worktree' : 'root' },
+            }
+          : pick.workspaceMode
+            ? { mode: pick.workspaceMode }
+            : undefined,
       )
       const { isNew } = await upsertConversationShell({
         ...filter,
@@ -129,6 +180,7 @@ export async function prepareThread(
         parentGrants: source,
         workspace,
       })
+
       child = await getConversationBySessionId(threadId)
       if (delegation && !isNew) {
         if (verify(child).delegation?.ready) return { threadId, messageId }
@@ -148,6 +200,7 @@ export async function prepareThread(
     const { currentPick, setThreadModel } = await import('./thread-runtime')
     const inherits =
       !pick.model && !pick.effort && !pick.fast && (!runtime || runtime.id === source.runtimeId)
+
     try {
       await setThreadModel(threadId, actor.userId, inherits ? currentPick(source) : pick, {
         actorId: actor.userId,
@@ -155,22 +208,26 @@ export async function prepareThread(
         via: 'create_thread',
       })
     } catch (error) {
+      if (project) throw error
       if (inherits) logError('agent.thread.parent_model_failed', error, { session_id: threadId })
       else {
         // Keep a prepared Project Task repairable; legacy unused Tasks retain their old behavior.
-        if (!project) await setConversationArchived(threadId, true)
+        await setConversationArchived(threadId, true)
         throw error
       }
     }
     if (delegation)
       await agentConversations().updateOne(filter, { $set: { 'delegation.ready': true } })
     const { noteDelegation } = await import('./delegation-note')
-    await noteDelegation(
-      actor,
-      originChannelIds,
-      { sessionId: threadId, title, agentRuntime: runtime?.provider ?? source.agentRuntime },
-      'create_thread',
-    )
+
+    if (!project)
+      await noteDelegation(
+        actor,
+        originChannelIds,
+        { sessionId: threadId, title, agentRuntime: runtime?.provider ?? source.agentRuntime },
+        'create_thread',
+      )
+
     return { threadId, messageId }
   } finally {
     release?.()

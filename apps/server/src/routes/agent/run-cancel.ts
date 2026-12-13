@@ -1,3 +1,4 @@
+import { holdCodeQueue } from '@/lib/agent/code-queue'
 import { liveAttachment } from '@/lib/agent/db/shared'
 import { getLocalActiveAgentRun } from '@/lib/agent/run-admission'
 import { getActiveAgentRunForSession, requestAgentRunCancellation } from '@/lib/agent/run-store'
@@ -53,6 +54,13 @@ export async function stopConversationTurn(
 ): Promise<'requested' | 'runtime_unreachable'> {
   const { userId, sessionId } = conversation
 
+  if (conversation.workspace?.projectId) {
+    const active =
+      getLocalActiveAgentRun(userId, sessionId) ??
+      (await getActiveAgentRunForSession(userId, sessionId))
+
+    await holdCodeQueue(userId, sessionId, active?.streamId)
+  }
   // The call's next sentence would start the turn again, so its bot leaves.
   // Not awaited: Stop never waits on Recall.
   if (conversation.meeting)

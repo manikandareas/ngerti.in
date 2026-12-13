@@ -10,6 +10,7 @@ import {
   readRunChannels,
   reserveActiveAgentRunForSession,
 } from './run-store'
+import { codeQueueBlocked } from './code-queue'
 import { sessionReleased } from './session-released'
 
 import type { AgentRun } from '@/routes/agent/types'
@@ -25,7 +26,13 @@ export function getLocalActiveAgentRun(
   userId: string,
   sessionId: string,
   { claimsOnly = false } = {},
-): { streamId: string; startedAt: string; actorUserId: string; channelIds: string[]; deferredHeartbeat?: boolean } | null {
+): {
+  streamId: string
+  startedAt: string
+  actorUserId: string
+  channelIds: string[]
+  deferredHeartbeat?: boolean
+} | null {
   let latest: AgentRun | null = null
 
   // eslint-disable-next-line sonarjs/no-empty-collection -- shared map is populated by registerAgentRun in run-registry
@@ -127,6 +134,12 @@ export async function claimAgentRunForSession(
   }
 
   try {
+    if (!runtimeOperation && (await codeQueueBlocked(userId, sessionId))) {
+      agentRunSessionReservations.delete(key)
+      await releaseRemoteReservation()
+
+      return null
+    }
     if (!runtimeOperation) await assertConversationRuntimeAvailable(sessionId)
   } catch (error) {
     agentRunSessionReservations.delete(key)

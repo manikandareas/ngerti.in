@@ -175,7 +175,7 @@ test('a merge records when it happened on every linked tag', async () => {
         'linkedResources.$[resource].mergedAt': '2026-10-29T03:12:00Z',
       },
     },
-    { arrayFilters: [{ 'resource.key': 'github/12/34/56' }] },
+    { arrayFilters: [{ 'resource.key': 'github/12/34/56', 'resource.watch': { $exists: false } }] },
   ])
 })
 
@@ -198,7 +198,7 @@ test('a PR turned into a draft and back marks every linked tag, keeping its heal
           'linkedResources.$[resource].draft': draft,
         },
       },
-      { arrayFilters: [{ 'resource.key': 'github/12/34/56' }] },
+      { arrayFilters: [{ 'resource.key': 'github/12/34/56', 'resource.watch': { $exists: false } }] },
     ])
   }
 })

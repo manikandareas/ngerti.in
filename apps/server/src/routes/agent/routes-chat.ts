@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
+import { holdCodeQueue } from '@/lib/agent/code-queue'
 import { requestProjectPreparationCancellation } from '@/lib/agent/projects/preparation'
 import { requestAgentRunCancellation } from '@/lib/agent/run-store'
 import { logSpanError, startTraceSpan } from '@/lib/agent/tracing'
@@ -58,6 +59,7 @@ agent.post('/chat/:streamId/abort', async (c) => {
       last_finish_reason: run.lastFinishReason,
       run_age_ms: Date.now() - run.createdAt,
     })
+    await holdCodeQueue(userId, run.sessionId, streamId)
     signalAgentRunCancellation(run)
     // Cancellation is a request, not a terminal state. Keep the run, its SSE
     // stream, and its distributed ownership alive until the OpenAB prompt

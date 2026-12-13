@@ -16,6 +16,7 @@ export type OpenAbSessionUpdate =
   | ({ kind: 'text'; text: string } & PreviewTextMetadata)
   | { kind: 'agent'; update: PreviewAgentUpdate }
   | { kind: 'status'; status: string; runtimeSnapshot?: SessionExecutionState }
+  | { kind: 'context-window'; used: number; size: number }
   | { kind: 'prompt-suggestion'; suggestion: string }
   | { kind: 'rate-limit'; rateLimit: ClaudeRateLimitUpdate }
   | {
@@ -249,7 +250,23 @@ export function deliverOpenAbSessionUpdate(args: {
   const rawUpdate = params.update
 
   if (typeof sessionId !== 'string' || !rawUpdate || typeof rawUpdate !== 'object') return
-  const update = normalizeUpdate(rawUpdate as Record<string, unknown>)
+  const payload = rawUpdate as Record<string, unknown>
+
+  // This is a session reading. It never ends a prompt, counts as output or owns billing.
+  if (payload.sessionUpdate === 'usage_update' && !args.cancelledSessions.has(sessionId)) {
+    const { used, size } = payload
+
+    if (
+      typeof used === 'number' &&
+      Number.isSafeInteger(used) &&
+      used >= 0 &&
+      typeof size === 'number' &&
+      Number.isSafeInteger(size) &&
+      size > 0
+    )
+      args.notify(sessionId, { kind: 'context-window', used, size })
+  }
+  const update = normalizeUpdate(payload)
 
   if (!update) return
   if (update.kind === 'agent' && update.update.kind === 'runtime-state') {
@@ -272,6 +289,7 @@ export function deliverOpenAbSessionUpdate(args: {
   if (
     update.kind === 'async-task' ||
     update.kind === 'status' ||
+    update.kind === 'context-window' ||
     update.kind === 'prompt-suggestion' ||
     update.kind === 'rate-limit'
   ) {

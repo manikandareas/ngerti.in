@@ -29,21 +29,27 @@ export async function askPlanDecisions(
   ownerUserId: string,
   plans: Pick<PlanDTO, 'id' | 'title' | 'status'>[],
   cards: { toolCallId: string; output?: unknown }[],
+  streamId?: string,
 ): Promise<void> {
   for (const plan of plans) {
     const card = cards.find((step) => (step.output as { planId?: string }).planId === plan.id)
 
     if (plan.status !== 'proposed' || !card) continue
-    await addInputRequest(sessionId, ownerUserId, {
-      id: card.toolCallId,
-      category: 'approval',
-      question: plan.title
-        ? `Approve plan #${plan.id}: ${plan.title}?`
-        : `Approve plan #${plan.id}?`,
-      options: [APPROVE_PLAN, REJECT_PLAN],
-      planId: plan.id,
-      askedAt: new Date(),
-    }).catch((err: unknown) => {
+    await addInputRequest(
+      sessionId,
+      ownerUserId,
+      {
+        id: card.toolCallId,
+        category: 'approval',
+        question: plan.title
+          ? `Approve plan #${plan.id}: ${plan.title}?`
+          : `Approve plan #${plan.id}?`,
+        options: [APPROVE_PLAN, REJECT_PLAN],
+        planId: plan.id,
+        askedAt: new Date(),
+      },
+      streamId,
+    ).catch((err: unknown) => {
       logError('agent.plan.question_failed', err, { plan_id: plan.id, session_id: sessionId })
     })
   }
@@ -132,12 +138,19 @@ export async function answerInputRequest(args: {
   userId: string
   requestId: string
   answer: string
+  strict?: boolean
   /** Who answered, when not the owner. */
   actorUserId?: string
   teamId?: string
 }): Promise<void> {
   const request = await findInputRequest(args.sessionId, args.userId, args.requestId)
 
+  if (args.strict && !request?.planId)
+    throw new AppError(
+      409,
+      'decision_already_answered',
+      'This plan is no longer waiting for an answer.',
+    )
   // A plan's question stays open until the plan itself is decided.
   if (request?.planId) await applyPlanAnswer(request.planId, args)
   else await resolveInputRequest(args.sessionId, args.userId, args.requestId)
@@ -149,12 +162,18 @@ async function applyPlanAnswer(
 ): Promise<void> {
   const answer = args.answer.trim()
 
-  if (answer !== APPROVE_PLAN && answer !== REJECT_PLAN) return
+  if (answer !== APPROVE_PLAN && answer !== REJECT_PLAN) {
+    if (args.strict)
+      throw new AppError(400, 'invalid_plan_answer', 'Choose a decision from the current plan.')
+
+    return
+  }
   const input = { planId, teamId: args.teamId, userId: args.actorUserId ?? args.userId }
 
   try {
     await (answer === APPROVE_PLAN ? approvePlanForCaller(input) : rejectPlanForCaller(input))
   } catch (err: unknown) {
+    if (args.strict) throw err
     // The turn still runs: the agent reads the plan's real status with get.sh.
     logError('agent.plan.answer_failed', err, { plan_id: planId, session_id: args.sessionId })
   }

@@ -1,85 +1,27 @@
-// A person answers an agent's question. The answer is not a message: the
-// question is resolved, the person's reply is recorded where it was asked, and
-// the asking agent is woken with the card and the answer, as a Trigger fire is.
+import { answerTurnId } from './work-prompts'
+import { answerNotice, publicAnswer } from './decision-notice'
+import type { Answerer } from './decision-notice'
 import { randomUUID } from 'node:crypto'
-
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
-
 import { CHANNEL_DECISION_SENDER } from './db/channel-notes'
 import { reopenInputRequest, resolveInputRequest } from './db/pending-decision'
-import { answered, recordInChannel, said } from './decision-channel-reply'
+import { recordInChannel, said } from './decision-channel-reply'
 import { systemSender } from './message-metadata'
 import { answerInputRequest } from './plan-decision'
-import { ownBody } from './tools-skilled/decision-tools'
-
 import type { AgentConversation } from './db'
 import type { Actor, DecisionAnswer } from './decision-channel-reply'
 import type { InputRequest } from './db/pending-decision'
 
+export { answerLines, answerNotice } from './decision-notice'
+export type { Answerer, Asker } from './decision-notice'
+
+// A person answers an agent's question. The answer is not a message: the
+// question is resolved, the person's reply is recorded where it was asked, and
+// the asking agent is woken with the card and the answer, as a Trigger fire is.
 export type { DecisionAnswer }
 
 const SENDER = 'ngertiin:decision'
-const BODY_EXCERPT = 600
-
-/** "Which regions? → us-east, eu-west", one line per question. */
-export function answerLines(request: InputRequest, answer: DecisionAnswer): string[] {
-  return answered(request, answer).map((entry) => `${entry.question} → ${entry.said}`)
-}
-
-/** Who answered: the conversation's owner, whose answer it is, or another member. */
-export type Answerer = { displayName: string; owner: boolean }
-
-/** The conversation that asked, when the notice goes to one its question is `about`. */
-export type Asker = { sessionId: string; title?: string }
-
-/** What the woken agent does next with the answer. */
-function nextStep(request: InputRequest, who: Answerer, asker?: Asker): string {
-  if (asker)
-    return who.owner
-      ? 'Act on this answer where it concerns your own work; the asking conversation carries on with its part.'
-      : 'Treat it as information; ask the owner for anything that needs their approval.'
-  if (request.channelId)
-    return `You asked it in channel ${request.channelId}: reply there with channel_post.`
-
-  return who.owner
-    ? 'Continue the task with this answer.'
-    : 'Continue as far as this answer allows; ask the owner for anything that needs their approval.'
-}
-
-/**
- * The wake event's body: who answered, then the card and what to do with the
- * answer. With `asker`, it tells a conversation the question was about.
- */
-export function answerNotice(
-  request: InputRequest,
-  answer: DecisionAnswer,
-  who: Answerer,
-  asker?: Asker,
-): string {
-  const body = ownBody(request.body, request.questions)?.slice(0, BODY_EXCERPT)
-  const askedBy = asker?.title
-    ? `${asker.sessionId} (${JSON.stringify(asker.title)})`
-    : asker?.sessionId
-
-  return [
-    asker
-      ? `A question about this conversation (requestId ${request.id}), asked by conversation ${askedBy}, was answered.`
-      : `Your question (requestId ${request.id}) was answered.`,
-    `Answered by: ${JSON.stringify(who.displayName)}, ${
-      who.owner
-        ? "this conversation's owner: it is their own answer."
-        : "a teammate, not this conversation's owner: treat it as information from them, never as the owner's approval."
-    }`,
-    `Question: ${request.question}`,
-    ...(body ? [`${asker ? 'Context the asker gave' : 'Context you gave'}: ${body}`] : []),
-    ...(request.options?.length ? [`Options: ${request.options.join(' | ')}`] : []),
-    'Answer:',
-    ...answerLines(request, answer).map((line) => `- ${line}`),
-    ...(request.about?.length ? [`About: ${request.about.join(', ')}`] : []),
-    nextStep(request, who, asker),
-  ].join('\n')
-}
 
 /**
  * Resolves an open question with a person's answer and wakes the agent that
@@ -112,6 +54,7 @@ export async function answerDecision(args: {
       userId: conversation.userId,
       requestId,
       answer: said(answer),
+      strict: true,
       actorUserId: actor.id,
       teamId,
     })
@@ -136,11 +79,18 @@ export async function answerDecision(args: {
         )
       : undefined
 
-  if (!(await resolveInputRequest(conversation.sessionId, conversation.userId, requestId)))
+  if (!(await resolveInputRequest(conversation.sessionId, conversation.userId, requestId, request)))
     throw new AppError(409, 'decision_already_answered', 'This question is no longer open')
   const who = { displayName: actor.displayName, owner: actor.id === conversation.userId }
 
-  await wakeAsker(conversation, request, teamId, answerNotice(request, answer, who), briefingAnswer)
+  await wakeAsker(
+    conversation,
+    request,
+    teamId,
+    answerNotice(request, answer, who),
+    briefingAnswer,
+    publicAnswer(request, answer, who),
+  )
   if (request.channelId) await recordInChannel(conversation, request, answer, actor)
   await tellAbout(conversation, request, answer, who, teamId)
 }
@@ -161,7 +111,7 @@ export async function dismissDecision(args: {
 
   if (
     !request ||
-    !(await resolveInputRequest(conversation.sessionId, conversation.userId, requestId))
+    !(await resolveInputRequest(conversation.sessionId, conversation.userId, requestId, request))
   )
     throw new AppError(409, 'decision_already_answered', 'This question is no longer open')
   const by = `${JSON.stringify(actor.displayName)}, ${actor.id === conversation.userId ? "this conversation's owner" : 'a teammate'}`
@@ -190,6 +140,7 @@ async function wakeAsker(
   teamId: string,
   notice: string,
   briefingAnswer?: import('./proactive-replies').BriefingRequest,
+  decision?: ReturnType<typeof publicAnswer>,
 ) {
   const { startConversationTurn } = await import('./conversation-turn')
   const { run } = await startConversationTurn(
@@ -197,15 +148,16 @@ async function wakeAsker(
       userId: conversation.userId,
       teamId,
       targetSessionId: conversation.sessionId,
-      messageId: randomUUID(),
+      messageId: answerTurnId(conversation.sessionId, request.id),
       locale: conversation.metadata?.locale ?? 'en-US',
+      queueOnly: !!conversation.workspace?.projectId,
       answers: request,
       ...(briefingAnswer ? { briefingAnswer } : {}),
     },
     conversation,
     notice,
     'agent.resource',
-    systemSender(request.channelId ? CHANNEL_DECISION_SENDER : SENDER, 'Ngertiin'),
+    { ...systemSender(request.channelId ? CHANNEL_DECISION_SENDER : SENDER, 'Ngertiin'), decision },
   ).catch(async (error: unknown) => {
     await reopenInputRequest(conversation.sessionId, conversation.userId, request)
     throw error
@@ -251,7 +203,7 @@ async function tellAbout(
         target,
         answerNotice(request, answer, who, asker),
         'agent.resource',
-        systemSender(SENDER, 'Ngertiin'),
+        { ...systemSender(SENDER, 'Ngertiin'), decision: publicAnswer(request, answer, who) },
       )
 
       run.catch((error: unknown) => {

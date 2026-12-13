@@ -5,7 +5,7 @@ import { liveChief } from '@/lib/agent/chief-store'
 import { updateConversationSettings } from '@/lib/agent/db/settings-history'
 import { actOnBriefing, briefingItems } from '@/lib/agent/proactive-actions'
 import { patchProactiveSettings, proactiveView } from '@/lib/agent/proactive-settings'
-import { assertHarnessCanUseConnection, requireProviderAccess } from '@/lib/agent/providers'
+import { assertHarnessCanUseConnection, requireHarnessConnection, requireProviderAccess } from '@/lib/agent/providers'
 import {
   requireRuntimeInstance,
   withRuntimeReadiness,
@@ -133,6 +133,7 @@ agent.post('/proactive/introduction', async (c) => {
     (!body.providerConnectionId && instance.local?.signedIn === false)
   )
     throw new AppError(409, 'runtime_offline', 'Choose an available private runtime.')
+  requireHarnessConnection(instance.provider, body.providerConnectionId)
   if (body.providerConnectionId) {
     const { connection } = await requireProviderAccess(
       scope.ownerId,

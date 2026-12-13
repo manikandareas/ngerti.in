@@ -54,6 +54,12 @@ export async function setupAgentIndexes(): Promise<void> {
       .collection('agent_task_reports')
       .createIndex({ deliveredAt: 1, droppedAt: 1, createdAt: 1 })
     await db()
+      .collection('agent_task_reports')
+      .createIndex(
+        { sessionId: 1, promptMessageId: 1, createdAt: -1 },
+        { partialFilterExpression: { promptMessageId: { $exists: true } } },
+      )
+    await db()
       .collection('agent_bot_assignments')
       .createIndex({ userId: 1, teamId: 1, coordinatorBotId: 1, updatedAt: -1 })
     await db()

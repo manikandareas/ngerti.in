@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 
-import { getRedis, getSubscriber, reconnectSubscriber, redisEnabled } from '@/lib/redis'
+import {
+  changeSubscription,
+  getRedis,
+  getSubscriber,
+  reconnectSubscriber,
+  redisEnabled,
+} from '@/lib/redis'
 
 import { processSingleton } from './singleton'
 
@@ -148,7 +154,7 @@ export function createRedisTunnelBus(): TunnelBus {
 
       if (!subscribed) {
         subscribed = (leaving.get(channel) ?? Promise.resolve()).then(() =>
-          getSubscriber().subscribe(channel),
+          changeSubscription(getSubscriber(), 'subscribe', channel),
         )
         ready.set(channel, subscribed)
       }
@@ -159,7 +165,7 @@ export function createRedisTunnelBus(): TunnelBus {
         ready.delete(channel)
         const left: Promise<unknown> = previous
           .catch(() => undefined)
-          .then(() => getSubscriber().unsubscribe(channel))
+          .then(() => changeSubscription(getSubscriber(), 'unsubscribe', channel))
           .catch(() => undefined)
           .finally(() => {
             if (leaving.get(channel) === left) leaving.delete(channel)

@@ -15,12 +15,18 @@ export async function discardRuntimeDeletion(teamId: string, runtimeId: string):
 export async function assertConversationRuntimeAvailable(sessionId: string) {
   const conversation = await agentConversations().findOne(
     { sessionId },
-    { projection: { runtimeOperation: 1, kind: 1 } },
+    { projection: { runtimeOperation: 1, kind: 1, projectRecoveryId: 1 } },
   )
 
   // Every turn claims its session through here, so this is the one place a
   // channel refuses them: it has no agent of its own to run.
   assertNotChannel(conversation)
+  if (conversation?.projectRecoveryId)
+    throw new AppError(
+      409,
+      'project_history_recovery',
+      'Check the unfinished rewind before continuing this task.',
+    )
   if (conversation?.runtimeOperation && conversation.runtimeOperation.expiresAt > new Date())
     throw new AppError(
       409,

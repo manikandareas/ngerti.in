@@ -11,6 +11,7 @@ import { getDeletionRequest, requestAccountDeletion } from '@/lib/identity/accou
 import { readAIConsent, saveAIConsent } from '@/lib/identity/ai-consent'
 import { MAX_AVATAR_UPLOAD_BYTES, removeAvatar, uploadAvatar } from '@/lib/identity/avatar-upload'
 import { setPasswordWithEmailCode, signInFromRequest } from '@/lib/identity/password'
+import { codeAccountPreferences, codePreferencesSchema } from '@/lib/identity/code-preferences'
 import { updateProfile } from '@/lib/identity/profile'
 import { canCreateTeam } from '@/lib/instance/policy'
 import { FIRST_TOUCH_COOKIE, recordSignupSource } from '@/lib/identity/signup-source'
@@ -63,6 +64,13 @@ auth.get('/ai-consent', requireAuth, async (c) => c.json(await readAIConsent(c.g
 
 auth.put('/ai-consent', requireAuth, async (c) =>
   c.json(await saveAIConsent(c.get('userId'), await c.req.json().catch(() => null))),
+)
+
+auth.get('/me/code', requireAuth, async (c) =>
+  c.json(await codeAccountPreferences(c.get('userId'))),
+)
+auth.patch('/me/code', requireAuth, zv('json', codePreferencesSchema), async (c) =>
+  c.json(await codeAccountPreferences(c.get('userId'), c.req.valid('json'))),
 )
 
 auth.patch('/me', requireAuth, async (c) =>

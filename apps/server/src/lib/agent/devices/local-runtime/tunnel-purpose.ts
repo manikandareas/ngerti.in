@@ -11,5 +11,6 @@ export type TunnelPurpose =
   | 'cua'
   | 'browser'
   | 'browserView'
+  | 'projectBrowser'
   | 'vnc'
   | 'instances'

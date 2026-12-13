@@ -67,11 +67,15 @@ const CAPABILITY: Partial<Record<TunnelPurpose, keyof LocalRuntimeStatus>> = {
   cua: 'localCua',
   browser: 'localBrowser',
   browserView: 'localBrowserView',
+  projectBrowser: 'localProjectBrowser',
   instances: 'agentInstances',
 }
 
 /** Why a connected computer cannot take this stream; the person still reads "offline". */
-function refusal(status: LocalRuntimeStatus | undefined, target: DeviceStreamTarget) {
+export function deviceStreamRefusal(
+  status: LocalRuntimeStatus | undefined,
+  target: DeviceStreamTarget,
+) {
   if (status && tunnelModeOf(status) === 'bridge' && target.actorId !== target.userId) {
     return 'bridge_owner_only'
   }
@@ -255,7 +259,7 @@ export class DeviceRuntimeSocket {
 
     try {
       const presence = await this.deps.presence.get(userId, deviceId)
-      const cause = presence ? refusal(presence.status, this.target) : 'no_presence'
+      const cause = presence ? deviceStreamRefusal(presence.status, this.target) : 'no_presence'
 
       if (!presence || cause) {
         this.fail('connect', cause ?? 'no_presence')

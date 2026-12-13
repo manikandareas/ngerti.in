@@ -235,6 +235,40 @@ describe('waking a channel’s agents', () => {
     expect(wokenSessions()).toEqual(['agent-b'])
   })
 
+  test('group delivery uses the chosen Bot across renames, lead changes and reconnect', async () => {
+    await agentConversations().updateOne(
+      { sessionId: 'channel' },
+      { $set: { group: true, agentReadIndex: { 'agent-a': -1, 'agent-b': -1 } } },
+    )
+    for (const sessionId of ['agent-a', 'agent-b']) {
+      await agentConversations().updateOne(
+        { sessionId },
+        { $set: { avatar: '07-ada', title: 'Writer' } },
+      )
+    }
+    await say('Review the selected Task.', {
+      ...person,
+      references: [{ kind: 'bot', id: 'agent-b', addressed: true }],
+    })
+    expect(wokenSessions()).toEqual(['agent-b'])
+    await catchUp()
+    wakes = []
+    await agentConversations().updateOne(
+      { sessionId: 'agent-b' },
+      { $set: { title: 'Editor' } },
+    )
+    await agentConversations().updateOne(
+      { sessionId: 'channel' },
+      { $set: { leadAgentSessionId: 'agent-a' } },
+    )
+    await wakeMissedPosts({ sessionId: { $in: ['agent-a', 'agent-b'] } })
+    expect(wokenSessions()).toEqual(['agent-b'])
+    await catchUp()
+    wakes = []
+    await say('Review ready.', agentSpeaker('agent-b'), 'agent-b')
+    expect(wokenSessions()).toEqual([])
+  })
+
   test('a person’s post wakes every agent as its own owner, with the channel as data', async () => {
     expect(await say('hello')).toBe(true)
     expect(wokenSessions()).toEqual(['agent-a', 'agent-b'])

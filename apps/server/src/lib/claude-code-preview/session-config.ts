@@ -136,7 +136,7 @@ function runtimeCatalog(conversation: AgentConversation, viewerUserId?: string):
   const { teamId, runtimeId } = conversation
 
   return teamId && runtimeId
-    ? (model) => runtimeModelCatalog(teamId, runtimeId, model, viewerUserId)
+    ? (model) => runtimeModelCatalog(teamId, runtimeId, model, viewerUserId, conversation.providerConnectionId ?? conversation.projectBot?.providerConnectionId)
     : undefined
 }
 

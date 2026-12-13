@@ -466,15 +466,17 @@ export async function beginCheckoutRun(
   }
 }
 
-export async function listProjectRuns(scope: ProjectScope, sessionId: string) {
+export async function listProjectRuns(scope: ProjectScope, sessionId: string, runId?: string) {
   // Recovery is best-effort and never hides the durable receipt if the
   // Computer or native status cannot be reached.
-  const { reconcileObservedProjectRuns } = await import('./runtime-project-runs')
-  await reconcileObservedProjectRuns(scope, sessionId).catch((error) =>
-    logError('agent.project_checkpoint.reconcile_list_failed', error, { session_id: sessionId }),
-  )
+  if (!runId) {
+    const { reconcileObservedProjectRuns } = await import('./runtime-project-runs')
+    await reconcileObservedProjectRuns(scope, sessionId).catch((error) =>
+      logError('agent.project_checkpoint.reconcile_list_failed', error, { session_id: sessionId }),
+    )
+  }
   const rows = await projectRuns()
-    .find({ ...scope, sessionId })
+    .find({ ...scope, sessionId, ...(runId ? { _id: runId } : {}) })
     .sort({ createdAt: -1 })
     .limit(50)
     .toArray()

@@ -41,7 +41,10 @@ export function createPushSender(deps: TurnNotifierDeps) {
     conversation?: PushConversation | null,
     badgeCount?: number,
   ): Promise<PushDevice[]> {
-    const { sessionId, teamId, aps, speaker, deliveryId, ...alert } = push
+    const { sessionId, teamId, aps, speaker, deliveryId, ...content } = push
+    const alert = conversation?.workspace?.projectId
+      ? { title: 'Ngertiin · Code', body: 'A Code task has an update.' }
+      : content
     const projectId = deps.fcmProject?.()
     const badge = badgeCount ?? (await deps.unreadCount(userId))
     const agentIdentity = conversation ? (speaker ?? notificationIdentity(conversation)) : undefined

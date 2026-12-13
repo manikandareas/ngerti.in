@@ -31,7 +31,14 @@ export function registerTriggerItemRoutes(agentTriggersRoutes: Hono<{ Variables:
   agentTriggersRoutes.get('/:triggerId', async (c) => {
     const { triggerId } = c.req.param()
 
-    return c.json(await getTrigger(triggerId, await triggerActor(c, c.req.query('teamId'))))
+    const trigger = await getTrigger(triggerId, await triggerActor(c, c.req.query('teamId')))
+
+    return c.json({
+      ...trigger,
+      ...(trigger.canManage && trigger.triggerType === 'webhook'
+        ? { webhookUrl: webhookUrlFor(triggerId) }
+        : {}),
+    })
   })
 
   // What this trigger's fires spent over the last seven days. Reading it needs
@@ -63,6 +70,10 @@ export function registerTriggerItemRoutes(agentTriggersRoutes: Hono<{ Variables:
     const actor = withClient(c, await triggerActor(c, body.teamId))
     const created = await createTrigger(
       {
+        ...(body.onceAt === undefined
+          ? {}
+          : { onceAt: new Date(typeof body.onceAt === 'string' ? body.onceAt : NaN) }),
+        ...(body.projectPolicy === undefined ? {} : { projectPolicy: body.projectPolicy }),
         targetSessionId: body.targetSessionId,
         name: body.name,
         triggerType: body.triggerType as TriggerType,

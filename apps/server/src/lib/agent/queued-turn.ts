@@ -6,6 +6,7 @@ import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 import { logEvent } from '@/lib/observability'
 
+import { codeQueueBlocked, codeQueueHeld, parkCodeMessages, finishCodeDelivery } from './code-queue'
 import { reportUndelivered, runTurn } from './conversation-turn'
 import { getConversationBySessionId } from './db'
 import { workspaceQueueBlocked } from './projects/checkout-leases'
@@ -40,6 +41,7 @@ async function ready(userId: string, sessionId: string, target: AgentConversatio
   if (await turnRunner.hasActiveAgentRunForSession(userId, sessionId)) return false
   if (await workspaceQueueBlocked(target)) {
     retryQueuedTurn(userId, sessionId)
+
     return false
   }
   if (!target?.claudeCodePreview) return { detached: false }
@@ -122,6 +124,7 @@ export async function startQueuedTurn(
   sessionId: string,
   released = false,
 ): Promise<void> {
+  if (await codeQueueBlocked(userId, sessionId)) return
   // Before the claim, whose release would start the queue again.
   const waiting = queueHead(await listPendingUserMessages(userId, sessionId), userId)[0]
 
@@ -152,7 +155,12 @@ export async function startQueuedTurn(
     }
 
     if (await waitForBox(userId, sessionId, target, queue)) return
-    const head = await takePendingUserMessages(userId, sessionId, queueHead(queue, userId))
+    const head = await takePendingUserMessages(
+      userId,
+      sessionId,
+      queueHead(queue, userId),
+      'promote',
+    )
     const first = head[0]
 
     if (!first) {
@@ -176,11 +184,18 @@ export async function startQueuedTurn(
     }
     if (runtime.detached) {
       await holdForReattach(target, head)
+      if (target.workspace?.projectId) await finishCodeDelivery(userId, sessionId, head)
+
+      return
+    }
+    if (target.workspace?.projectId && (await codeQueueHeld(userId, sessionId))) {
+      await parkCodeMessages(userId, sessionId, head, true)
 
       return
     }
     if (first.chat) {
       handedOff = await launchChat(target, { ...first, chat: first.chat }, release)
+      if (target.workspace?.projectId) await finishCodeDelivery(userId, sessionId, head)
 
       return
     }
@@ -196,6 +211,7 @@ export async function startQueuedTurn(
       first.source,
       head,
     )
+    if (target.workspace?.projectId) await finishCodeDelivery(userId, sessionId, head)
   } finally {
     if (!handedOff) release()
   }

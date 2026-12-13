@@ -41,7 +41,9 @@ export async function rollbackTriggerUpdate(input: {
 
   if (rolledBack && reconcileCron) {
     try {
-      if (trigger.enabled && trigger.cronExpression) {
+      if (trigger.enabled && trigger.onceAt)
+        await (await import('../trigger-scheduler')).scheduleOneTime(trigger)
+      else if (trigger.enabled && trigger.cronExpression) {
         await scheduleCronTrigger(triggerId, trigger.cronExpression, trigger.timeZone)
       } else {
         await unscheduleCronTrigger(triggerId)

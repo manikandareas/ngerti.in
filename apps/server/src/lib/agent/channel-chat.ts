@@ -10,6 +10,7 @@ import {
   steerQueuedNotice,
   steerRunningTurn,
 } from './channel-wake'
+import { groupRecipient } from './group-recipient'
 import { noteReplyFailed } from './reply-failed'
 import { replyQuote } from './channel-reply'
 import { chatName, isChannel } from './db/channels'
@@ -51,6 +52,9 @@ export async function postChannelMessage(
     )
   )
     return false
+  const group = channel.group && !channel.external
+  const recipient = group && !authorSessionId ? await groupRecipient(channel, post) : undefined
+
   await appendConversationMessages({
     sessionId: channel.sessionId,
     userId: channel.userId,
@@ -60,64 +64,24 @@ export async function postChannelMessage(
         id: post.id,
         role: 'user',
         parts: [...(post.text ? [{ type: 'text', text: post.text }] : []), ...(post.files ?? [])],
-        metadata: post.metadata,
+        metadata: recipient ? { ...post.metadata, replyAgentId: recipient } : post.metadata,
       },
     ],
   })
   await bumpConversationActivity(channel.sessionId, channel.userId)
   await notePost({ ...channel, teamId }, post, authorSessionId !== undefined)
+  if (authorSessionId && group) return true
   if (authorSessionId)
     await agentConversations().updateOne(
       { sessionId: authorSessionId },
       { $addToSet: { channelWakes: channel.sessionId } },
     )
   else {
-    const recipients = await leadGroupRecipients(channel, post)
+    const recipients = group ? (recipient ? [recipient] : []) : channel.agentSessionIds
     await wakeChannelAgents({ ...channel, teamId, agentSessionIds: recipients }, undefined)
   }
 
   return true
-}
-
-/** A led group has one responder: a reply to a member, an explicit @name, or the lead. */
-async function leadGroupRecipients(channel: AgentConversation, post: Post): Promise<string[]> {
-  const ids = channel.agentSessionIds ?? []
-  const lead = channel.leadAgentSessionId
-  if (!channel.group || !lead || !ids.includes(lead)) return ids
-  const replyId = post.metadata.replyTo?.id
-  if (replyId) {
-    const original = await agentMessages().findOne({
-      sessionId: channel.sessionId,
-      userId: channel.userId,
-      messageId: replyId,
-    })
-    const sender = original?.metadata?.sender
-    if (sender?.type === 'agent' && ids.includes(sender.id)) return [sender.id]
-  }
-  const members = await agentConversations()
-    .find({
-      sessionId: { $in: ids },
-      teamId: channel.teamId,
-      avatar: { $exists: true },
-      archivedAt: { $exists: false },
-    })
-    .toArray()
-  const text = post.text.toLowerCase()
-  const addressed = members
-    .filter((member) => {
-      const name = '@' + member.title.toLowerCase()
-      const at = text.indexOf(name)
-      return at >= 0 && (!text[at + name.length] || /[\s,.:!?#]/u.test(text[at + name.length]!))
-    })
-    .sort((a, b) => b.title.length - a.title.length)
-  if (
-    addressed.length &&
-    (addressed.length === 1 || addressed[0]!.title.length > addressed[1]!.title.length)
-  )
-    return [addressed[0]!.sessionId]
-  return members.some((member) => member.sessionId === lead)
-    ? [lead]
-    : members.slice(0, 1).map((member) => member.sessionId)
 }
 
 /**
@@ -134,15 +98,7 @@ export async function wakeAfterTurn(agentSessionId: string): Promise<void> {
   for (const channelId of agent?.channelWakes ?? []) {
     const channel = await getConversationBySessionId(channelId)
 
-    if (
-      channel?.teamId &&
-      isChannel(channel) &&
-      !(
-        channel.group &&
-        channel.leadAgentSessionId &&
-        channel.agentSessionIds?.includes(channel.leadAgentSessionId)
-      )
-    )
+    if (channel?.teamId && isChannel(channel) && (!channel.group || channel.external))
       await wakeChannelAgents({ ...channel, teamId: channel.teamId }, agentSessionId)
   }
 }

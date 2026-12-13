@@ -6,6 +6,7 @@ import {
   isProviderTurnActive,
   offboardMemberProviders,
   prepareProviderTurnDispatch,
+  requireHarnessConnection,
   resetProviderTurnLeasesForTest,
 } from './index'
 
@@ -100,6 +101,20 @@ describe('API-key provider dispatch and offboarding', () => {
     await expect(
       dispatch(makeConnection({ provider: 'muse-code' }), 'user-b'),
     ).rejects.toMatchObject({ code: 'provider_harness_unsupported' })
+    expect(isProviderTurnActive(connection.connectionId, 'run-user-b')).toBe(false)
+  })
+
+  test('Muse Code requires its own API-key connection and never uses a Pi key', async () => {
+    expect(() => requireHarnessConnection('muse-code')).toThrow('Choose a Muse Code API key')
+    await expect(dispatch(makeConnection({}), 'user-b', 'muse-code')).rejects.toMatchObject({
+      code: 'provider_harness_unsupported',
+    })
+    const connection = makeConnection({ provider: 'muse-code' })
+    const turn = await dispatch(connection, 'user-b', 'muse-code')
+
+    expect(turn.adapterEnv.NGERTIIN_LLM_PROXY_URL).toBe('http://backend:3000/internal/llm-proxy/muse-code')
+    expect(turn.adapterEnv.META_API_KEY).toBeUndefined()
+    turn.release()
     expect(isProviderTurnActive(connection.connectionId, 'run-user-b')).toBe(false)
   })
 

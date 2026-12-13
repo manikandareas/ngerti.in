@@ -20,6 +20,7 @@ export type NgertiinUserDoc = {
   username: string
   avatarURL: string
   language: string
+  automaticCodeTitles?: boolean
   aiConsent?: { version: string; accepted: boolean; updatedAt: Date }
   passwordHash?: string
   sessionsInvalidBefore?: number

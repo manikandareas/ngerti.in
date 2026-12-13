@@ -1,3 +1,5 @@
+import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
+import { requireBoundProviderAccess, assertHarnessCanUseConnection, requireHarnessConnection } from '@/lib/agent/providers'
 import { randomUUID } from 'node:crypto'
 
 import {
@@ -43,6 +45,7 @@ export function runtimeMoveComputerGap(
   runtimeId: string,
 ) {
   const people = conversationParticipantIds(conversation).filter((id) => id !== conversation.userId)
+
   return computerUseGap({ ...conversation, runtimeId }, userId, people)
 }
 
@@ -65,9 +68,21 @@ export async function moveConversationRuntime(
 
   if (!teamId || conversation.userId !== userId)
     throw new AppError(403, 'conversation_read_only', 'Only the conversation owner can move it.')
-  if (options.projectMove && conversation.runtimeId === targetId) {
+  if (conversation.projectRecoveryId)
+    throw new AppError(
+      409,
+      'project_history_recovery',
+      'Resolve the unfinished rewind before moving this task.',
+    )
+  if (
+    options.projectMove &&
+    conversation.runtimeId === targetId &&
+    (!options.projectMove.sourceWorkspaceId ||
+      options.projectMove.sourceWorkspaceId !== conversation.workspace?.workspaceId)
+  ) {
     const workspace = await committedProjectMove(conversation, targetId, options.projectMove)
     const provider = runtimeProvider(conversation.agentRuntime)
+
     return {
       runtimeId: targetId,
       runtimeLabel: conversation.runtimeLabel ?? targetId,
@@ -85,8 +100,9 @@ export async function moveConversationRuntime(
   // session as the plain-text preamble previewHistoryPreamble builds from the
   // stored transcript, so Claude Code ↔ Codex is just another move. Files stay
   // behind, since every conversation on a runtime shares its /workspace.
-  if (conversation.runtimeId === target.id) {
+  if (conversation.runtimeId === target.id && !options.projectMove) {
     const workspace = conversation.workspace
+
     return {
       runtimeId: target.id,
       runtimeLabel: target.label,
@@ -94,6 +110,26 @@ export async function moveConversationRuntime(
       ...(workspace ? { workspace } : {}),
     }
   }
+  const checkBilling = async (task: AgentConversation) => {
+    if (!task.workspace?.projectId) return
+    const connectionId = await boundProviderConnectionId(task)
+
+    requireHarnessConnection(target.provider, connectionId)
+
+    if (connectionId) {
+      const { connection } = await requireBoundProviderAccess(userId, teamId, connectionId)
+
+      assertHarnessCanUseConnection(connection, target.provider)
+    } else if (target.local?.signedIn === false) {
+      throw new AppError(
+        409,
+        'runtime_sign_in_required',
+        'Sign in on the destination Computer before moving this Task.',
+      )
+    }
+  }
+
+  await checkBilling(conversation)
   const endpoints = await resolveTeamRuntimeEndpoints(teamId, target.provider)
   const development = developmentRuntimeEndpoint(target.provider)
 
@@ -111,6 +147,7 @@ export async function moveConversationRuntime(
       teamId,
       userId: ownerId,
       runtimeId: conversation.runtimeId ?? { $exists: false },
+      projectRecoveryId: { $exists: false },
       $or: [
         { runtimeOperation: { $exists: false } },
         { 'runtimeOperation.expiresAt': { $lte: new Date() } },
@@ -167,9 +204,11 @@ export async function moveConversationRuntime(
         },
         { projection: { _id: 1 } },
       )
+
       if (!held)
         throw new AppError(409, 'runtime_move_conflict', 'The runtime move is no longer owned.')
     }
+
     projectMove = await prepareProjectRuntimeMove(
       latest,
       target.id,
@@ -179,7 +218,9 @@ export async function moveConversationRuntime(
     // A cross-Computer move carries history only. Do not automatically replay
     // a failed prompt whose files or effects may belong to the old checkout.
     retry =
-      options.reason || crossing ? null : await lastFailedPrompt(conversation.sessionId, ownerId)
+      options.reason || crossing || latest.workspace?.projectId
+        ? null
+        : await lastFailedPrompt(conversation.sessionId, ownerId)
     const sourceUrl = latest.claudeCodePreview?.runtimeUrl
     const saved = latest?.claudeCodePreview
       ? storedPick(latest.claudeCodePreview)
@@ -188,8 +229,9 @@ export async function moveConversationRuntime(
     // where none is, so the moved Task never runs on a level nobody sees.
     // Another provider's ids mean nothing there: its choices start over.
     const sameProvider = target.provider === provider
+    const connectionId = target.provider === 'muse-code' ? await boundProviderConnectionId(latest) : undefined
     const pick = await offeredSessionConfig(
-      (model) => runtimeModelCatalog(teamId, target.id, model, userId),
+      (model) => runtimeModelCatalog(teamId, target.id, model, userId, connectionId),
       (sameProvider && saved) || {},
     ).then(
       ({ kept }) => kept,
@@ -202,10 +244,13 @@ export async function moveConversationRuntime(
           : { actorId: userId, via: 'runtime_move' })),
       ...(retry ? { retrying: true as const } : {}),
     }
+
     if (projectMove) {
       await projectMove.assertHeld()
       await assertTaskIdle(latest)
+      await checkBilling(latest)
       const currentTarget = await requireRuntimeInstance(teamId, target.id, userId)
+
       if (currentTarget.status !== 'active')
         throw new AppError(409, 'runtime_unavailable', 'The destination agent was disabled.')
       if (currentTarget.kind === 'local')
@@ -272,8 +317,10 @@ export async function moveConversationRuntime(
           { sessionId: conversation.sessionId, teamId, userId: ownerId },
           { session },
         )
+
         if (!moved) throw new AppError(404, 'not_found', 'Conversation not found')
         const gap = await runtimeMoveComputerGap(moved, userId, target.id)
+
         if (!gap) return
         if (!gap.computer || !gap.canGrant)
           throw new AppError(
@@ -283,10 +330,12 @@ export async function moveConversationRuntime(
             { userIds: gap.needing },
           )
         const by = { actorUserId: userId, via: 'conversation_move' as const }
+
         if (!(await addTeamUse(gap.computer, teamId, gap.needing, by, session)))
           throw new AppError(404, 'device_not_found', 'Device is not available')
       }
     }
+
     if (options.grantComputerUse || projectMove?.crossing) await withTransaction(commit)
     else await commit()
     closeMovedSession(teamId, conversation.sessionId)
@@ -322,7 +371,7 @@ export async function moveConversationRuntime(
  * computer. Best effort, since the move is already done; the hourly reclaim
  * sweep retries a home still in use, and the runtime's idle sweep frees the rest.
  */
-function closeMovedSession(teamId: string, conversationId: string) {
+export function closeMovedSession(teamId: string, conversationId: string) {
   const key = `${teamId}:${conversationId}`
   const session = sessionsByConversation.get(key)
 

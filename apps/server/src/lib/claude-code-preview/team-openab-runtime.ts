@@ -4,6 +4,7 @@ import {
   runtimeBuildInfo,
   runtimeJobs,
   supportsPermissionRelay,
+  supportsProjectTerminals,
   supportsRuntimeAuthority,
 } from './openab-acp-session'
 
@@ -166,6 +167,7 @@ export function createTeamRuntimeRegistry<Client extends TeamPreviewClient>(
   const runtimes = new Map<string, Promise<Client>>()
   const connectedAt = new Map<string, number>()
   const buildInfoByKey = new Map<string, RuntimeBuildInfo>()
+  const projectTerminals = new Map<string, boolean>()
   const jobsByKey = new Map<string, string[]>()
 
   // One shared connection per (team, runtime endpoint) — a team may run on
@@ -194,6 +196,7 @@ export function createTeamRuntimeRegistry<Client extends TeamPreviewClient>(
               )
             }
 
+            projectTerminals.set(key, supportsProjectTerminals(initialized))
             jobsByKey.set(key, runtimeJobs(initialized))
 
             return runtimeBuildInfo(initialized)
@@ -220,6 +223,7 @@ export function createTeamRuntimeRegistry<Client extends TeamPreviewClient>(
             runtimes.delete(key)
             connectedAt.delete(key)
             buildInfoByKey.delete(key)
+            projectTerminals.delete(key)
             jobsByKey.delete(key)
           }
         }
@@ -273,5 +277,13 @@ export function createTeamRuntimeRegistry<Client extends TeamPreviewClient>(
   const runtimeJobsOf = (teamId: string, endpoint: TeamRuntimeEndpoint): readonly string[] =>
     jobsByKey.get(teamRuntimeKey(teamId, endpoint)) ?? []
 
-  return { acquire, connectionInfo, runtimeJobs: runtimeJobsOf }
+  const terminalSupport = (teamId: string, endpoint: TeamRuntimeEndpoint) =>
+    projectTerminals.get(teamRuntimeKey(teamId, endpoint))
+  const attachmentSupport = (teamId: string, endpoint: TeamRuntimeEndpoint) => {
+    const jobs = jobsByKey.get(teamRuntimeKey(teamId, endpoint))
+
+    return jobs && (jobs.includes('attachments') || jobs.includes('panel'))
+  }
+
+  return { acquire, connectionInfo, runtimeJobs: runtimeJobsOf, terminalSupport, attachmentSupport }
 }

@@ -21,6 +21,8 @@ export type CreateTriggerInput = {
   triggerType: TriggerType
   cronExpression?: string
   timeZone?: string
+  onceAt?: Date
+  projectPolicy?: unknown
   /** Existing conversation every fire is delivered into. Every Trigger has one. */
   targetSessionId: string
   messageTemplate: string
@@ -68,6 +70,7 @@ export async function assertBindableSession(
       'targetSessionId must be a Task you own in this team',
     )
   }
+
   return target
 }
 
@@ -108,12 +111,14 @@ export function validateLoopSchedule(triggerType: TriggerType, schedule: unknown
   if (triggerType !== 'loop')
     throw new AppError(400, 'invalid_loop_schedule', 'A Loop schedule requires a Loop Routine')
   const parsed = loopScheduleSchema.safeParse(schedule)
+
   if (!parsed.success)
     throw new AppError(
       400,
       'invalid_loop_schedule',
       parsed.error.issues[0]?.message ?? 'Invalid Loop schedule',
     )
+
   return parsed.data
 }
 
@@ -147,6 +152,9 @@ export function serializeTrigger(
 ) {
   const {
     _id,
+    projectBinding,
+    projectDeliveryAt: _projectDeliveryAt,
+    projectDelivery,
     webhookSecret,
     dedupeKey: _dedupeKey,
     executionCredentialAccess: _executionCredentialAccess,
@@ -171,6 +179,17 @@ export function serializeTrigger(
 
   return {
     id: _id?.toString(),
+    ...(projectBinding && exposeGroupInstructions
+      ? {
+          projectPolicy: {
+            target: projectBinding.target,
+            ...(projectBinding.continueAtReset ? { continueAtReset: true } : {}),
+            resumeAtReset: projectBinding.resumeAtReset,
+            projectId: projectBinding.projectId,
+          },
+          ...(projectDelivery ? { projectDelivery } : {}),
+        }
+      : {}),
     ...(!proactive
       ? rest
       : {

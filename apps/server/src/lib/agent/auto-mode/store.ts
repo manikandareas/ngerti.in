@@ -46,6 +46,21 @@ export async function modeSource(conversationId: string): Promise<string> {
   return (await credentialSourceOf(conversationId))?.sessionId ?? conversationId
 }
 
+// The Project picker lists only owned, top-level Bots. No descendant can
+// supply an independent bypass setting for this list.
+export async function rootsWithBypass(userId: string, rootIds: string[]) {
+  const grants = rootIds.length
+    ? await authorizations()
+        .find(
+          { userId, conversationId: { $in: rootIds }, bypass: true },
+          { projection: { conversationId: 1 } },
+        )
+        .toArray()
+    : []
+
+  return new Set(grants.map((grant) => grant.conversationId))
+}
+
 /** First-turn preference: never overwrite an explicit toggle or a retry's state. */
 export async function initializeSessionBypass(
   conversationId: string,

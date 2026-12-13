@@ -16,6 +16,7 @@ export type TaskReport = {
   sessionId: string
   parentSessionId: string
   reportId: string
+  promptMessageId?: string
   assignmentId?: string
   status: TaskStatus
   summary: string
@@ -72,12 +73,14 @@ export async function reportTask(
     throw new Error('Report only from an active Task to its parent owned by you in this team.')
 
   const id = taskReportKey(userId, teamId, sessionId, report.reportId)
+  const promptMessageId = child.claudeCodePreviewContext?.activeWorkPromptId
   const entry: TaskReport = {
     _id: id,
     userId,
     teamId,
     sessionId,
     parentSessionId: parent.sessionId,
+    ...(promptMessageId ? { promptMessageId } : {}),
     ...report,
     createdAt: new Date(),
   }

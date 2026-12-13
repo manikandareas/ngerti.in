@@ -52,7 +52,29 @@ try {
     if (bytes.includes(0)) return null;
     try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; }
   };
-  if (input.action === 'list') {
+  if (input.action === 'applications' || input.action === 'open') {
+    const available = [];
+    if (process.platform === 'darwin') {
+      available.push('Finder');
+      for (const name of ['Visual Studio Code', 'Cursor', 'Zed', 'Xcode', 'Sublime Text']) {
+        const bundle = '/Applications/' + name + '.app';
+        if (await fs.realpath(bundle).catch(() => null) === bundle && (await fs.lstat(bundle)).isDirectory())
+          available.push(name);
+      }
+    }
+    if (input.action === 'open') {
+      if (!available.includes(input.application)) fail('editor_missing');
+      const info = await fs.lstat(target);
+      if (input.path && !info.isFile()) fail('not_a_file');
+      if (!input.path && !info.isDirectory()) fail('not_a_directory');
+      const { execFileSync } = await import('node:child_process');
+      const args = input.application === 'Finder' ? ['-R', target] :
+        ['-a', '/Applications/' + input.application + '.app', target];
+      try { execFileSync('/usr/bin/open', args, { stdio: 'ignore', timeout: 8000 }); }
+      catch { fail('editor_missing'); }
+    }
+    process.stdout.write(JSON.stringify({ available }));
+  } else if (input.action === 'list') {
     if (!(await fs.stat(target)).isDirectory()) fail('not_a_directory');
     const entries = [];
     let truncated = false;
@@ -68,18 +90,44 @@ try {
     const query = input.query.toLowerCase();
     const queue = [''];
     const entries = [];
+    const deadline = Date.now() + 8000;
+    let scanned = 0;
     let visited = 0;
     let truncated = false;
-    while (queue.length && entries.length < 100 && visited < 12000) {
+    scan: while (queue.length && entries.length < 100 && visited < 12000) {
       const relative = queue.pop();
       const folder = path.join(root, relative);
       if (await fs.realpath(folder).catch(() => '') !== folder) continue;
       const dir = await fs.opendir(folder).catch(() => null);
       if (!dir) continue;
       for await (const entry of dir) {
-        if (++visited > 12000 || entries.length >= 100) { truncated = true; break; }
+        if (++visited > 12000 || entries.length >= 100 || Date.now() > deadline || scanned > 32 * 1024 * 1024) {
+          truncated = true; break scan;
+        }
         if (!validPart(entry.name) || entry.isSymbolicLink()) continue;
         const candidate = relative ? relative + '/' + entry.name : entry.name;
+        if (candidate.length > 4096) continue;
+        if (input.content) {
+          if (entry.isDirectory() && !['node_modules','.cache','.next','target','dist','vendor'].includes(entry.name)) queue.push(candidate);
+          if (!entry.isFile()) continue;
+          const filename = path.join(root,candidate);
+          if (await fs.realpath(filename).catch(() => '') !== filename) continue;
+          const file = await read(filename).catch(() => null);
+          if (!file) continue;
+          scanned += file.bytes.length;
+          const text = textOf(file.bytes);
+          if (!text) continue;
+          let line = 0;
+          for (const source of text.split('\n')) {
+            line++;
+            const index = source.toLowerCase().indexOf(query);
+            if (index === -1) continue;
+            const start = Math.max(0,index-70);
+            entries.push({ path:candidate, kind:'file', line, column:index+1, snippet:source.slice(start,start+240).trim() });
+            if (entries.length === 100) { truncated = true; break scan; }
+          }
+          continue;
+        }
         if (candidate.toLowerCase().includes(query) && (entry.isFile() || entry.isDirectory()))
           entries.push({ path: candidate, kind: entry.isDirectory() ? 'directory' : 'file' });
         if (entry.isDirectory()) queue.push(candidate);
@@ -90,7 +138,7 @@ try {
     if (!parts.length) fail('not_a_file');
     const file = await read(target);
     const text = textOf(file.bytes);
-    process.stdout.write(JSON.stringify({ size: file.bytes.length, revision: file.revision, binary: text === null, data: text === null ? undefined : file.bytes.toString('base64') }));
+    process.stdout.write(JSON.stringify({ size: file.bytes.length, revision: file.revision, binary: text === null, data: text === null && !input.preview ? undefined : file.bytes.toString('base64') }));
   } else if (input.action === 'import') {
     if (!parts.length || !Number.isSafeInteger(input.size) || input.size <= 0 || input.size > transferLimit) fail('file_too_large');
     if (await fs.lstat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error; })) fail('file_changed');
@@ -170,7 +218,7 @@ try {
   } else fail('invalid_path');
 } catch (error) {
   const code = error.code === 'ENOENT' ? 'file_not_found' : ['EACCES', 'ELOOP'].includes(error.code) ? 'forbidden_path' : error.message;
-  const codes = { file_changed: 17, forbidden_path: 18, invalid_path: 19, file_too_large: 20, file_not_found: 21, not_a_file: 22, not_a_directory: 22, transfer_failed: 24 };
+  const codes = { file_changed: 17, forbidden_path: 18, invalid_path: 19, file_too_large: 20, file_not_found: 21, not_a_file: 22, not_a_directory: 22, transfer_failed: 24, editor_missing: 25 };
   const status = codes[code] || 1;
   process.stdout.write(JSON.stringify({ error: status === 1 ? 'file_operation_failed' : code }));
   process.exitCode = status;

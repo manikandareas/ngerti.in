@@ -42,6 +42,12 @@ export function validateChatBody(body: AgentChatBody): void {
   ) {
     throw new AppError(400, 'invalid_request', 'Body must include { id, messages }')
   }
+  if (
+    !body.resume &&
+    body.streamId &&
+    body.messages.some((message) => message?.role === 'user' && message.id === body.streamId)
+  )
+    throw new AppError(400, 'invalid_request', 'Use distinct message and stream identifiers.')
   validateRequestedAgentRuntime(body.agentRuntime)
   validateRequestedRuntimeId(body.runtimeId)
   if (body.initialSessionConfig !== undefined) {
@@ -62,6 +68,39 @@ export function validateChatBody(body: AgentChatBody): void {
       'workspace must be { kind: "folder", path } with an absolute path',
     )
   }
+  if (
+    body.codeBot !== undefined &&
+    (body.launchIntent !== 'code' ||
+      !body.workspace?.projectId ||
+      typeof body.codeBot?.id !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(body.codeBot.id) ||
+      typeof body.codeBot?.revision !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(body.codeBot.revision))
+  )
+    throw new AppError(400, 'invalid_project_bot', 'Choose a Bot for a registered Project.')
+  if (
+    body.launchIntent !== undefined &&
+    body.launchIntent !== 'flow' &&
+    body.launchIntent !== 'code'
+  )
+    throw new AppError(400, 'invalid_request', 'Unknown launch intent.')
+  if (
+    body.launchIntent === 'code' &&
+    !body.resume &&
+    (!body.workspace?.projectId || body.workspace.scratch || !body.runtimeId)
+  )
+    throw new AppError(
+      409,
+      'project_selection_required',
+      'Choose a registered project and a computer agent.',
+    )
+  if (body.launchIntent === 'flow' && body.workspace?.projectId)
+    throw new AppError(409, 'project_binding_conflict', 'Open a registered project task in Code.')
+  if (
+    body.workspace?.projectRevision !== undefined &&
+    !Number.isSafeInteger(body.workspace.projectRevision)
+  )
+    throw new AppError(400, 'invalid_request', 'Invalid project revision.')
   const baseIndex = body.baseIndex ?? 0
 
   if (!Number.isInteger(baseIndex) || baseIndex < 0) {

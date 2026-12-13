@@ -1,9 +1,7 @@
-// The server queue is a session's only queue. Every new message from any
-// client runs now when the session is free, or waits in the queue behind
-// whatever arrived first, human or agent. The release that frees the session
-// starts the next one (startQueuedTurn).
+import { messageText } from './queueable-chat'
+import type { QueueableChat } from './queueable-chat'
+import { codeQueueBlocked, codeQueueHeld, parkCodeMessages } from '@/lib/agent/code-queue'
 import { randomUUID } from 'node:crypto'
-
 import { agentMessages } from '@/lib/agent/db'
 import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
 import { parseMessageMetadata } from '@/lib/agent/message-metadata'
@@ -15,67 +13,24 @@ import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/agent-
 import { AppError } from '@/lib/errors'
 import { signNgertiinToken } from '@/lib/identity'
 import { logEvent } from '@/lib/observability'
-
 import { launchAcceptedChatTurn } from './chat-post-run'
 import { buildSlackBoundTurnPlan, findSlackBoundThread } from './chat-slack-bound'
-import { assertDecisionUnanswered, decisionReplyOf } from './decision-reply'
+import { assertDecisionUnanswered } from './decision-reply'
 import { claimAgentRunForSession, createAgentRun } from './run-registry'
 import { queuedChatBody } from './session-queue-body'
 import { getFirstUserMessage } from './transcript'
 import { acceptAgentRun } from './turn-start-frame'
-
 import type { AgentChatBody, AgentRunTrace, InternalChatCtx } from './types'
-import type { AgentConversation, AgentCredentialAccess } from '@/lib/agent/db'
+import type { AgentConversation } from '@/lib/agent/db'
 import type { PendingUserMessage, QueuedChatTurn } from '@/lib/agent/pending-message-types'
-import type { SessionExecutionState } from '@/lib/claude-code-preview/runtime-execution-snapshot'
-import type { UIMessage } from 'ai'
-import type { Context } from 'hono'
 
+export { messageText, queuedChatContext } from './queueable-chat'
+export type { QueueableChat } from './queueable-chat'
+// The server queue is a session's only queue. Every new message from any
+// client runs now when the session is free, or waits in the queue behind
+// whatever arrived first, human or agent. The release that frees the session
+// starts the next one (startQueuedTurn).
 const QUEUED_TOKEN_TTL_SECONDS = 8 * 60 * 60
-
-export type QueueableChat = {
-  body: AgentChatBody
-  conversation: AgentConversation | null
-  runOwnerUserId: string
-  userId: string
-  streamId: string
-  readOnlyResume: boolean
-  clientView: UIMessage[]
-  snapshot: SessionExecutionState | undefined
-  context: Omit<QueuedChatTurn, 'streamId' | 'message' | 'credentialAccess'>
-  credentialAccess: AgentCredentialAccess | undefined
-  /** Its Box is offline and resuming: the message waits in the queue for it. */
-  runtimeOffline?: boolean
-}
-
-/** The per-turn desktop context a queued send runs with later. */
-export function queuedChatContext(
-  c: Context,
-  locale: string,
-  body: Pick<AgentChatBody, 'clientCapabilities' | 'decisionReplyTo'>,
-  kubeContext: string | undefined,
-): QueueableChat['context'] {
-  const diagramId = c.req.header('X-Atlas-Diagram-Id')?.trim()
-  const capabilities = body.clientCapabilities
-  const decisionReplyTo = decisionReplyOf(body)
-
-  return {
-    locale,
-    localTools: capabilities?.localTools === true,
-    ...(capabilities?.secretCard === true ? { secretCard: true } : {}),
-    ...(decisionReplyTo ? { decisionReplyTo } : {}),
-    currentUrl:
-      c.req.header('X-Atlas-Url') ?? c.req.header('referer') ?? c.req.header('origin') ?? null,
-    ...(kubeContext ? { kubeContext } : {}),
-    ...(diagramId ? { diagramId } : {}),
-  }
-}
-
-export function messageText(message: UIMessage): string {
-  return message.parts
-    .flatMap((part) => (part.type === 'text' && part.text ? [part.text] : []))
-    .join('\n\n')
-}
 
 // A queued id is shown to everyone in the conversation and removed by value.
 const QUEUED_ID = /^[\w-]{1,128}$/
@@ -112,7 +67,13 @@ export async function admitQueueableChat(
     args.runtimeOffline === true ||
     (Boolean(conversation?.claudeCodePreview) && args.snapshot?.state === 'disconnected')
 
-  if (conversation?.claudeCodePreview && args.snapshot?.schemaVersion !== 2 && !waits) return null
+  if (
+    conversation?.claudeCodePreview &&
+    !conversation.workspace?.projectId &&
+    args.snapshot?.schemaVersion !== 2 &&
+    !waits
+  )
+    return null
   if (!QUEUED_ID.test(message.id))
     throw new AppError(400, 'invalid_request', 'A message id may use letters, digits, - and _')
   if (JSON.stringify(message).length > MAX_QUEUED_MESSAGE_CHARS)
@@ -122,9 +83,11 @@ export async function admitQueueableChat(
   const owner = args.runOwnerUserId
   const sessionId = args.body.id
   // Nothing overtakes a message that is already waiting.
-  const release = (await hasQueuedTranscriptMessage(owner, sessionId))
-    ? null
-    : await claimAgentRunForSession(owner, sessionId)
+  const release =
+    args.body.resumeQueueRevision !== undefined ||
+    (await hasQueuedTranscriptMessage(owner, sessionId))
+      ? null
+      : await claimAgentRunForSession(owner, sessionId)
   // Runtime-owned work (an automatic continuation) holds no backend claim.
   const runtimeBusy = waits || (args.snapshot?.schemaVersion === 2 && !args.snapshot.actions?.send)
 
@@ -147,9 +110,24 @@ export async function admitQueueableChat(
   // Run now; a runtime refusal mid-start puts it at the head of the queue. A
   // conversation not stored yet always runs now: its first turn stores it before
   // the runtime can refuse, so nothing ever waits for a conversation that may never exist.
-  if (!conversation || (release && !runtimeBusy))
+  if (
+    !conversation ||
+    (release &&
+      !runtimeBusy &&
+      !(conversation.workspace?.projectId && (await codeQueueBlocked(owner, sessionId))))
+  )
     return { mode: 'run', release: release ?? (() => {}), item }
-  const queued = await enqueuePendingUserMessage(owner, sessionId, item)
+  let queued
+
+  try {
+    queued =
+      args.body.resumeQueueRevision === undefined
+        ? await enqueuePendingUserMessage(owner, sessionId, item)
+        : await parkCodeMessages(owner, sessionId, [item], false, args.body.resumeQueueRevision)
+  } catch (error) {
+    release?.()
+    throw error
+  }
 
   // Letting go of the claim starts the queue; otherwise nudge it ourselves.
   if (release) release()
@@ -221,7 +199,10 @@ export async function launchQueuedChatTurn(
 
     return
   }
+  if (conversation.workspace?.projectId && (await codeQueueHeld(conversation.userId, sessionId)))
+    throw new AppError(409, 'queue_held', 'The queue is paused.')
   const body = queuedChatBody(sessionId, teamId, chat)
+
   await findSlackBoundThread(sessionId, conversation.metadata?.source)
   const { messages } = await buildSlackBoundTurnPlan({
     body,
@@ -231,11 +212,12 @@ export async function launchQueuedChatTurn(
     runOwnerUserId: conversation.userId,
     teamId,
   })
-  const chatRuntime = await resolveConversationChatRuntime(teamId, conversation, {
-    userId: actorUserId,
-  })
   // A queued send runs on the conversation's (or its Bot's) provider, rechecked like a direct one.
   const providerConnectionId = await boundProviderConnectionId(conversation)
+  const chatRuntime = await resolveConversationChatRuntime(teamId, conversation, {
+    userId: actorUserId,
+    providerConnectionId,
+  })
   const requestId = randomUUID()
   const chatSpan = startTraceSpan({
     name: 'turn',

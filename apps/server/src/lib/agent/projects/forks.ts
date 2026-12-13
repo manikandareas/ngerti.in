@@ -8,6 +8,7 @@ import {
   recordMessageEditedInFork,
   upsertConversationShell,
 } from '../db'
+import { visibleDelivery } from '../message-metadata'
 import { resolveProjectBinding } from './binding'
 import { workspaceSelection } from './contracts'
 import { worktreeFromCheckout } from './delegation-workspace'
@@ -23,6 +24,7 @@ export const projectForkInput = z
     forkSessionId: z.string().uuid(),
     kind: z.enum(['fork', 'side-chat']),
     selection: z.union([z.object({ mode: z.literal('same') }).strict(), workspaceSelection]),
+    selectionOnly: z.boolean().optional(),
     beforeMessageId: z.string().min(1).max(200).optional(),
     retrySetup: z.boolean().optional(),
   })
@@ -41,6 +43,7 @@ export async function portableForkMessages(
   }[] = []
   let omitted = false
   let scanned = 0
+
   for await (const row of rows) {
     if (++scanned > 500) {
       omitted = true
@@ -48,11 +51,18 @@ export async function portableForkMessages(
     }
     const parts = row.parts.flatMap((part) => {
       const value = part as { type?: unknown; text?: unknown } | null
+
       return value?.type === 'text' && typeof value.text === 'string' && value.text.trim()
-        ? [{ type: 'text' as const, text: value.text }]
+        ? [
+            {
+              type: 'text' as const,
+              text: row.role === 'user' ? visibleDelivery(row.metadata, value.text) : value.text,
+            },
+          ]
         : []
     })
     const size = parts.reduce((total, part) => total + part.text.length, 0)
+
     if (!size) continue
     if (size > budget) {
       omitted = true
@@ -61,6 +71,7 @@ export async function portableForkMessages(
     budget -= size
     messages.unshift({ id: row.messageId, role: row.role, parts })
   }
+
   return { messages, omitted }
 }
 
@@ -68,12 +79,14 @@ export async function createProjectFork(
   scope: ProjectScope,
   sourceSessionId: string,
   input: z.infer<typeof projectForkInput>,
+  routine?: { title: string; credentials?: NonNullable<AgentConversation['credentialAccess']> },
 ) {
   const source = await agentConversations().findOne({
     sessionId: sourceSessionId,
     userId: scope.ownerId,
     teamId: scope.teamId,
   })
+
   if (
     !source?.workspace?.projectId ||
     !source.runtimeId ||
@@ -81,14 +94,36 @@ export async function createProjectFork(
     source.kind === 'channel'
   )
     throw new AppError(404, 'project_fork_source_missing', 'Choose an owned Project Task to fork.')
+  if (source.projectRecoveryId)
+    throw new AppError(
+      409,
+      'project_history_recovery',
+      'Resolve the unfinished rewind before forking this task.',
+    )
   if (sourceSessionId === input.forkSessionId)
     throw new AppError(409, 'project_fork_conflict', 'Choose a new Task ID.')
+  if (input.selectionOnly && !routine && (input.kind !== 'side-chat' || input.beforeMessageId))
+    throw new AppError(
+      400,
+      'project_fork_selection',
+      'Only a new side chat can start with a selection.',
+    )
   const requestHash = createHash('sha256')
-    .update(JSON.stringify([sourceSessionId, input.kind, input.selection, input.beforeMessageId]))
+    .update(
+      JSON.stringify([
+        sourceSessionId,
+        input.kind,
+        input.selection,
+        input.beforeMessageId,
+        ...(input.selectionOnly ? [true] : []),
+        ...(routine ? ['routine'] : []),
+      ]),
+    )
     .digest('hex')
   const filter = { sessionId: input.forkSessionId, userId: scope.ownerId, teamId: scope.teamId }
   let fork: AgentConversation | null = await agentConversations().findOne(filter)
   const sourceMessages = { sessionId: sourceSessionId, userId: scope.ownerId }
+
   if (!fork) {
     const { checkout } = await requireTaskCheckout(scope, sourceSessionId)
     const cut = input.beforeMessageId
@@ -100,30 +135,30 @@ export async function createProjectFork(
           sort: { index: -1 },
           projection: { index: 1 },
         })
+
     if (input.beforeMessageId && !cut)
       throw new AppError(
         404,
         'project_fork_message_missing',
         'The source message is no longer available.',
       )
-    const throughIndex = cut ? cut.index - (input.beforeMessageId ? 1 : 0) : -1
+    const throughIndex =
+      !input.selectionOnly && cut ? cut.index - (input.beforeMessageId ? 1 : 0) : -1
     let selection =
       input.selection.mode === 'same'
         ? { mode: 'existing' as const, path: checkout.path }
         : input.selection
+
     if (selection.mode === 'worktree')
       selection = await worktreeFromCheckout(scope, checkout, selection)
     const project = await requireProject(scope, source.workspace.projectId)
+
     if (project.archivedAt || project.unregisteredAt)
       throw new AppError(409, 'project_archived', 'Restore the project before creating a fork.')
     const { currentPick } = await import('../thread-runtime')
-    const pick = currentPick(source)
-    const initialSessionConfig = {
-      ...(project.settings.defaultRuntimeId === source.runtimeId && project.settings.defaultModel
-        ? { model: project.settings.defaultModel }
-        : {}),
-      ...pick,
-    }
+    const initialSessionConfig = currentPick(source)
+    const { boundProviderConnectionId } = await import('../db/credential-source')
+    const providerConnectionId = await boundProviderConnectionId(source)
     const workspace =
       input.selection.mode === 'same' && source.workspace.workspaceId
         ? { ...source.workspace }
@@ -134,14 +169,19 @@ export async function createProjectFork(
             input.forkSessionId,
             selection,
           )
+
     await upsertConversationShell({
       ...filter,
-      title: `${input.kind === 'side-chat' ? 'Side chat' : 'Fork'}: ${source.title}`.slice(0, 200),
+      ...(routine?.credentials ? { credentialAccess: routine.credentials } : {}),
+      title:
+        routine?.title ??
+        `${input.kind === 'side-chat' ? 'Side chat' : 'Fork'}: ${source.title}`.slice(0, 200),
       firstMessage: '',
       source: 'app',
       agentRuntime: source.agentRuntime,
       runtimeId: source.runtimeId,
       runtimeLabel: source.runtimeLabel,
+      ...(providerConnectionId ? { providerConnectionId } : {}),
       ...(Object.keys(initialSessionConfig).length ? { initialSessionConfig } : {}),
       workspace,
       projectFork: {
@@ -152,8 +192,10 @@ export async function createProjectFork(
         throughIndex,
         state: 'copying',
       },
-      // Retain the managing Bot relationship without copying its private session or credentials.
-      ...(source.parentSessionId ? { parentSessionId: source.parentSessionId } : {}),
+      // A side chat never reports to the source Bot or receives its credential grants.
+      ...(!routine && input.kind === 'fork' && source.parentSessionId
+        ? { parentSessionId: source.parentSessionId }
+        : {}),
     })
     fork = await agentConversations().findOne(filter)
   }
@@ -169,11 +211,16 @@ export async function createProjectFork(
     )
   if (fork.projectFork.state === 'copying') {
     const rows = agentMessages()
-      .find({ ...sourceMessages, index: { $lte: fork.projectFork.throughIndex } })
+      .find({
+        ...sourceMessages,
+        excludedFromContext: { $ne: true },
+        index: { $lte: fork.projectFork.throughIndex },
+      })
       .sort({ index: -1 })
       .limit(501)
       .batchSize(10)
     const copied = await portableForkMessages(rows)
+
     // The application uses its existing portable history preamble on the first
     // prompt. A new native session is created, never an implicit native rewind.
     await appendTranscriptMessages({
@@ -203,12 +250,13 @@ export async function createProjectFork(
       },
     )
   }
-  await recordMessageEditedInFork(
-    sourceSessionId,
-    scope.ownerId,
-    input.forkSessionId,
-    input.beforeMessageId ? 'message_edited' : 'conversation_forked',
-  )
+  if (!routine && input.kind !== 'side-chat')
+    await recordMessageEditedInFork(
+      sourceSessionId,
+      scope.ownerId,
+      input.forkSessionId,
+      input.beforeMessageId ? 'message_edited' : 'conversation_forked',
+    )
   fork = await agentConversations().findOne(filter)
   if (!fork?.workspace)
     throw new AppError(409, 'project_workspace_missing', 'The fork workspace is missing.')
@@ -219,6 +267,7 @@ export async function createProjectFork(
       fork.sessionId,
       `fork:${fork.sessionId}`,
     )
+
     try {
       fork = await prepareProjectTask(scope, fork, preparation.assertContinue)
       await preparation.ready()
@@ -226,6 +275,7 @@ export async function createProjectFork(
       await preparation.failed(error)
     }
   }
+
   return {
     sessionId: input.forkSessionId,
     workspace: fork?.workspace,

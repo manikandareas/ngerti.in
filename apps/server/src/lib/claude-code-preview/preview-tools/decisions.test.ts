@@ -144,7 +144,7 @@ describe('decision tool module', () => {
     // Kept on the conversation for the Inbox, under the request id the call's result names.
     expect(result.structuredContent).toMatchObject({ requestId: frames[0]!.toolCallId })
     expect(conversationUpdates.at(-1)).toEqual([
-      { sessionId: 'conv-1', userId: 'u1' },
+      { sessionId: 'conv-1', userId: 'u1', 'inputRequests.id': { $ne: frames[0]!.toolCallId } },
       {
         $push: {
           inputRequests: {

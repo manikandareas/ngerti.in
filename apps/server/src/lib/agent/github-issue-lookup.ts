@@ -25,6 +25,7 @@ export async function resolveGithubIssue(
     number: number
     title: string
     state: string
+    updated_at?: string
     pull_request?: unknown
   }
   const repo = (await repoResponse.json()) as { id: number; full_name: string }
@@ -42,6 +43,7 @@ export async function resolveGithubIssue(
     title: issue.title.slice(0, 300),
     state: issue.state,
     url: `https://github.com/${repo.full_name}/issues/${String(issue.number)}`,
+    providerUpdatedAt: issue.updated_at,
     kind: 'issue',
   }
 }

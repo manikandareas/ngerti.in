@@ -13,8 +13,8 @@ import type { ChangeStream, ChangeStreamDocument } from 'mongodb'
 /** What decides who hears of a change, read from the conversation as it is now. */
 export type ChangedConversation = Pick<
   AgentConversation,
-  'sessionId' | 'teamId' | 'userId' | 'generalAccess' | 'kind' | 'participantIds'
-> & { transcriptUpdatedAt?: Date; workspaceChanged?: boolean }
+  'sessionId' | 'teamId' | 'userId' | 'generalAccess' | 'kind' | 'participantIds' | 'chiefPrivate'
+> & { transcriptUpdatedAt?: Date; workspaceChanged?: boolean; listingChanged?: boolean }
 
 export type ChangedProjectRegistry = { projectRegistry: true; teamId: string; ownerId: string }
 export type ChangedBoardResource = {
@@ -29,7 +29,7 @@ type ChangedAgentResource = ChangedConversation | ChangedProjectRegistry | Chang
 
 /** What a viewer hears: which conversation, project registry, or board changed. */
 export type ConversationChange =
-  | { sessionId: string; revision: string; workspaceChanged?: true }
+  | { sessionId: string; revision: string; workspaceChanged?: true; listingChanged?: true }
   | { projectRegistry: true }
   | { boardChanged: true; boardId: string; cardId?: string }
 
@@ -43,6 +43,7 @@ const changeQueueBytes = 16 * 1024
  */
 export function seesChange(conversation: ChangedConversation, teamId: string, viewerId: string) {
   if (conversation.teamId !== teamId) return false
+  if (conversation.chiefPrivate) return conversation.userId === viewerId
 
   return (
     conversation.userId === viewerId ||
@@ -54,6 +55,10 @@ export function seesChange(conversation: ChangedConversation, teamId: string, vi
 // Mongo's updateDescription has literal dotted field names. Match both root
 // and nested keys, including unset fields, instead of treating them as paths.
 const workspaceFields = /^(workspace|projectOrganization|archivedAt|runtimeId|title)(\.|$)/
+// The unread counter is committed separately from the transcript. Prompt and watch updates
+// may have no transcript change at all. Emit an invalidation, never their content.
+const listingFields =
+  /^(activitySeq|inputRequests|linkedResources|readSeq|memberReadSeq|providerConnectionId|messageCount)(\.|$)/
 const watchedFields =
   /^(transcriptUpdatedAt|messageCount|title|agentSessionIds|faces|timelineEvents|workspace|projectOrganization|archivedAt|runtimeId)(\.|$)/
 
@@ -145,7 +150,7 @@ function watch() {
         $match: {
           $or: [
             { operationType: { $in: ['insert', 'replace'] } },
-            { changedKeys: { $in: [watchedFields] } },
+            { changedKeys: { $in: [watchedFields, listingFields] } },
           ],
         },
       },
@@ -159,6 +164,7 @@ function watch() {
               'teamId',
               'userId',
               'generalAccess',
+              'chiefPrivate',
               'kind',
               'participantIds',
               'transcriptUpdatedAt',
@@ -215,6 +221,7 @@ function watch() {
     const keys = (event as typeof event & { changedKeys?: string[] }).changedKeys ?? []
     publish({
       ...conversation,
+      listingChanged: keys.some((key) => listingFields.test(key)),
       workspaceChanged:
         event.operationType === 'insert' ||
         event.operationType === 'replace' ||
@@ -404,6 +411,10 @@ export function conversationChangesBody({
               change = {
                 sessionId: resource.sessionId,
                 revision: resource.transcriptUpdatedAt?.toISOString() ?? '',
+                ...(resource.listingChanged &&
+                (resource.userId === viewerId || isParticipant(resource, viewerId))
+                  ? { listingChanged: true }
+                  : {}),
                 ...(resource.workspaceChanged && resource.userId === viewerId
                   ? { workspaceChanged: true }
                   : {}),

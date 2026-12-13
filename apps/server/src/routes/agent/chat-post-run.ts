@@ -1,3 +1,4 @@
+import { AppError } from '@/lib/errors'
 // The detached execution of an accepted /agent/chat turn: persist the user
 // turn, run the model and pump its frames into the run. Split from
 // routes-chat-post.ts so the route reads as request orchestration and stays
@@ -7,7 +8,7 @@ import { config } from '@/config'
 import { agentConversations } from '@/lib/agent/db'
 import { keepFirstSessionPick } from '@/lib/agent/db/conversations-runtime'
 import { trackAgentProducer } from '@/lib/agent/producer-drain'
-import { prepareProviderTurnDispatch } from '@/lib/agent/providers'
+import { prepareProviderTurnDispatch, requireHarnessConnection } from '@/lib/agent/providers'
 import { recordRuntimeTurnUsage } from '@/lib/agent/turn-usage-record'
 import { noteLostTurn } from '@/lib/agent/undelivered-send'
 import { previewMcpBaseUrl } from '@/lib/claude-code-preview/credentials-mcp'
@@ -102,6 +103,7 @@ export function launchAcceptedChatTurn(args: {
     let providerTurn: Awaited<ReturnType<typeof prepareProviderTurnDispatch>> | undefined
 
     try {
+      requireHarnessConnection(chatRuntime.runtime, teamId ? args.providerConnectionId : undefined)
       if (args.providerConnectionId && teamId) {
         providerTurn = await prepareProviderTurnDispatch({
           actorId: chatCtx.userId,
@@ -148,7 +150,7 @@ export function launchAcceptedChatTurn(args: {
         chatCtx.userId === run.userId &&
         isFirstTurn(body, null)
           ? offeredSessionConfig(
-              (model) => runtimeModelCatalog(teamId, runtimeId, model, run.userId),
+              (model) => runtimeModelCatalog(teamId, runtimeId, model, run.userId, args.providerConnectionId),
               body.initialSessionConfig,
             ).then(
               ({ kept }) => kept,
@@ -167,6 +169,19 @@ export function launchAcceptedChatTurn(args: {
         )
       const kept = await initialPick
 
+      if (
+        body.launchIntent === 'code' &&
+        body.initialSessionConfig &&
+        Object.entries(body.initialSessionConfig).some(
+          ([key, value]) =>
+            value !== 'default' && kept?.[key as keyof typeof body.initialSessionConfig] !== value,
+        )
+      )
+        throw new AppError(
+          409,
+          'project_model_unavailable',
+          'The selected model settings are no longer available on this connection.',
+        )
       if (kept && Object.keys(kept).length)
         await keepFirstSessionPick(sessionId, teamId, kept, {
           actorId: run.userId,

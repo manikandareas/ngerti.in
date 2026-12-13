@@ -221,6 +221,15 @@ export function startRuntimeHandoffAdoption(): () => void {
     void (async () => {
       cursor = await sweepAbandonedAgentRuns(cursor)
       await adoptRuntimeHandoffs()
+      // A slow checkout review must never delay run recovery or queue admission.
+      if (queueCursor === '0')
+        void import('../agent/work-review')
+          .then(({ sweepWorkReviews }) => sweepWorkReviews())
+          .catch((error) => logError('agent.review.scan_failed', error))
+      if (queueCursor === '0')
+        void import('../agent/projects/task-organization')
+          .then(({ sweepSettlements }) => sweepSettlements())
+          .catch((error) => logError('agent.settlement.scan_failed', error))
       queueCursor = await sweepQueuedSessions(queueCursor)
     })()
       .catch((error: unknown) => {

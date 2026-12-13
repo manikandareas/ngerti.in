@@ -144,7 +144,8 @@ export async function getConversationTranscriptForAgent(
       {
         sessionId: options.sessionId,
         userId: conversation.userId,
-        index: { $gte: fromIndex, $lt: fromIndex + limit + 1 },
+        excludedFromContext: { $ne: true },
+        index: { $gte: fromIndex },
       },
       { projection: { index: 1, role: 1, parts: 1, messageId: 1, metadata: 1, createdAt: 1 } },
     )

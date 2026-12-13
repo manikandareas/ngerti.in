@@ -60,7 +60,7 @@ test('tsconfig files may carry comments and trailing commas', () => {
   assert.deepEqual(config, { compilerOptions: { baseUrl: '.' } })
 })
 
-const TWO_ROOTS = [{ name: 'desktop', roots: ['apps/web/src', 'apps/web/electron'] }]
+const TWO_ROOTS = [{ name: 'desktop', roots: ['apps/web/src', 'apps/web/host'] }]
 
 test('a target whose roots all exist is measurable', () => {
   const { present, skipped } = partitionTargets(TWO_ROOTS, () => true)
@@ -84,7 +84,7 @@ test('a target with no roots at all is skipped, not failed', () => {
 test('a target missing only some roots is a mistake, and says which', () => {
   assert.throws(
     () => partitionTargets(TWO_ROOTS, (root) => root === 'apps/web/src'),
-    /desktop: roots missing from an otherwise present target: apps\/desktop\/electron/,
+    /desktop: roots missing from an otherwise present target: apps\/web\/host/,
   )
 })
 

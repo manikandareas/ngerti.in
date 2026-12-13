@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-// madge depends on typescript, so it is always present alongside it.
+// Use the root's explicit TypeScript dependency for JSONC and Madge's peer.
 import ts from 'typescript'
 
 // madge counts `import type` edges that TypeScript erases, so `skipTypeImports`

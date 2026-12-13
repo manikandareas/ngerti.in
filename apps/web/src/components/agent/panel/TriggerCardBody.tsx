@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useMinuteClock } from '../../../hooks/useMinuteClock'
 
 import { t } from '../../../i18n'
 import { nextOccurrencesAfter } from '../../../views/triggers/calendar/occurrences'
@@ -14,19 +14,6 @@ const RUN_TIME = new Intl.DateTimeFormat(undefined, {
   hour: 'numeric',
   minute: '2-digit',
 })
-
-// Next runs move on as time passes; a minute is as fine as they are shown.
-function useMinuteClock(): Date {
-  const [now, setNow] = useState(() => new Date())
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60_000)
-
-    return () => window.clearInterval(timer)
-  }, [])
-
-  return now
-}
 
 export function NextRuns({ trigger }: { trigger: AgentTrigger }) {
   const now = useMinuteClock()

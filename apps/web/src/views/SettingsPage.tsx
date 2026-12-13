@@ -85,7 +85,8 @@ export function SettingsPage({
     if (!row) return
     row.scrollIntoView({ block: 'center' })
     row.classList.remove('settings-row-flash')
-    void row.offsetWidth
+    // Force layout between toggles so a repeated visit restarts the highlight.
+    row.getBoundingClientRect()
     row.classList.add('settings-row-flash')
   }, [targetRow, section])
 

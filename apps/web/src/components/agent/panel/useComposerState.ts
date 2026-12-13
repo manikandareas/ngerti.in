@@ -56,7 +56,9 @@ export function useComposerState({
   const [imageThumbs, setImageThumbs] = useState<Record<string, string>>({})
   const imageThumbsRef = useRef(imageThumbs)
 
-  imageThumbsRef.current = imageThumbs
+  useEffect(() => {
+    imageThumbsRef.current = imageThumbs
+  }, [imageThumbs])
 
   useEffect(() => {
     const wanted = new Set(filePaths.filter(isImageAttachmentPath))

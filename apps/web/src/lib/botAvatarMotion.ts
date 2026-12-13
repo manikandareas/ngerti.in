@@ -1,6 +1,5 @@
 import { BOT_AVATARS } from './botAvatars.ts'
 
-import type { BotAvatarFile } from './botAvatars.ts'
 
 const PERIOD_S = 6
 
@@ -30,7 +29,7 @@ const KEYFRAMES = `@keyframes bot-body{
  * point so a sidebar of running agents never moves in lockstep. Otherwise it plays once
  * from the start.
  */
-export function withBotAvatarMotion(svg: string, file: BotAvatarFile, loop = true): string {
+export function withBotAvatarMotion(svg: string, file: string, loop = true): string {
   const delay = loop
     ? -Math.round(((BOT_AVATARS.findIndex((avatar) => avatar === file) * 0.618034) % 1) * PERIOD_S * 100) / 100
     : 0
@@ -47,11 +46,11 @@ export function withBotAvatarMotion(svg: string, file: BotAvatarFile, loop = tru
 /** How long one play of the loop lasts. */
 export const BOT_AVATAR_LOOP_MS = PERIOD_S * 1000
 
-const sources = new Map<BotAvatarFile, Promise<string | false>>()
-const looping = new Map<BotAvatarFile, string>()
+const sources = new Map<string, Promise<string | false>>()
+const looping = new Map<string, string>()
 
 /** The still SVG text of a character, fetched once. False if it could not load. */
-export function loadBotAvatarSvg(file: BotAvatarFile): Promise<string | false> {
+export function loadBotAvatarSvg(file: string): Promise<string | false> {
   const pending =
     sources.get(file) ??
     fetch(`/bot-avatars/${file}`)
@@ -73,12 +72,12 @@ export function loadBotAvatarSvg(file: BotAvatarFile): Promise<string | false> {
 }
 
 /** The looping copy if it is already built, so a remounted running avatar never blinks still. */
-export function readyLoopingBotAvatarUrl(file: BotAvatarFile): string | undefined {
+export function readyLoopingBotAvatarUrl(file: string): string | undefined {
   return looping.get(file)
 }
 
 /** The looping copy of a character, shared by every running agent that wears it. */
-export async function loopingBotAvatarUrl(file: BotAvatarFile): Promise<string | undefined> {
+export async function loopingBotAvatarUrl(file: string): Promise<string | undefined> {
   const ready = looping.get(file)
 
   if (ready) return ready
@@ -96,7 +95,7 @@ export async function loopingBotAvatarUrl(file: BotAvatarFile): Promise<string |
  * A fresh copy that plays the loop once from the start. Each image URL keeps one
  * animation clock, so a replay needs a new URL; revoke it once the play ends.
  */
-export async function playOnceBotAvatarUrl(file: BotAvatarFile): Promise<string | undefined> {
+export async function playOnceBotAvatarUrl(file: string): Promise<string | undefined> {
   const svg = await loadBotAvatarSvg(file)
 
   return svg === false ? undefined : svgUrl(withBotAvatarMotion(svg, file, false))

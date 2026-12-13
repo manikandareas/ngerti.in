@@ -31,9 +31,10 @@ export function useDesktopRuntimeStatus(userId?: string, watch: 'none' | 'regist
     retry: false,
     staleTime: 15_000,
     refetchInterval: ({ state }) => {
-      if (state.data?.phase !== 'running') return false
+      const running = state.data?.phase === 'running'
+      const waiting = watch === 'registration' && !state.data?.deviceId
 
-      return watch === 'running' || (watch === 'registration' && !state.data.deviceId) ? 3_000 : false
+      return running && (watch === 'running' || waiting) ? 3_000 : false
     },
   })
 }

@@ -215,6 +215,7 @@ export function Conversation({
       </div>
       {historyOpen && (tab.historyBaseIndex ?? 0) > 0 && (
         <HistoryPages
+          key={JSON.stringify([teamId, tab.sessionId, tab.historyBaseIndex])}
           sessionId={tab.sessionId}
           teamId={teamId}
           before={tab.historyBaseIndex!}

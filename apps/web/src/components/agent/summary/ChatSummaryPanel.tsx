@@ -99,7 +99,9 @@ export function ChatSummaryPanel({
   const active = unified && sidebar?.owner === sidebarOwner
   const callbacks = useRef({ onOpen, onClose })
 
-  callbacks.current = { onOpen, onClose }
+  useLayoutEffect(() => {
+    callbacks.current = { onOpen, onClose }
+  }, [onOpen, onClose])
   const register = sidebar?.register
   const kind = props.groupAgents ? 'Group' : props.lead ? 'Agent' : 'Task'
 

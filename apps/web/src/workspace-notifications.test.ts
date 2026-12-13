@@ -8,7 +8,7 @@ test('a workspace notification click raises the desktop and dispatches the exist
   const notices: FixtureNotification[] = []
 
   class FixtureNotification {
-    static permission = 'granted'
+    static readonly permission = 'granted'
     onclick?: () => void
     onclose?: () => void
     onerror?: () => void

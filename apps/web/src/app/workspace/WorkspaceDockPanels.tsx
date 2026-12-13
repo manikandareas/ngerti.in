@@ -90,12 +90,14 @@ export function WorkspaceDockPanels({
     setDragging(false)
   }
 
+  const resizable = visible && !workspaceDockExpanded
+
+  if (dragging && !resizable) setDragging(false)
   useEffect(() => {
-    if (visible && !workspaceDockExpanded) return
+    if (resizable) return
     if (resize.current?.frame) cancelAnimationFrame(resize.current.frame)
     resize.current = null
-    setDragging(false)
-  }, [visible, workspaceDockExpanded])
+  }, [resizable])
   useEffect(
     () => () => {
       if (resize.current?.frame) cancelAnimationFrame(resize.current.frame)

@@ -259,7 +259,7 @@ export function AssistantReplyChrome({
   at?: number
   children: ReactNode
 }) {
-  if (!provider && !title) return children
+  if (!provider && !title) return <>{children}</>
 
   return (
     <div className="tt flex min-w-0 items-start gap-3">

@@ -40,28 +40,26 @@ export const BOT_AVATARS = [
 /** Only the first 28 are derived from an ID, so appending a character never changes an Agent's face. */
 export const DEFAULT_BOT_AVATAR_COUNT = 28
 
-export type BotAvatarFile = string
-
 /** The name an Agent stores when someone picks a character: the file without `.svg`. */
-export function botAvatarName(file: BotAvatarFile): string {
+export function botAvatarName(file: string): string {
   return file.replace(/\.svg$/, '')
 }
 
 // Sentence case would lowercase a person's surname ("Van gogh").
-const NAME_LABELS: Partial<Record<BotAvatarFile, string>> = {
+const NAME_LABELS: Partial<Record<string, string>> = {
   '03-mona-lisa.svg': 'Mona Lisa',
   '10-van-gogh.svg': 'Van Gogh',
   '29-amelia-earhart.svg': 'Amelia Earhart',
 }
 
 /** "22-lady-with-an-ermine.svg" → "Lady with an ermine"; people keep their capitals. */
-export function botAvatarLabel(file: BotAvatarFile): string {
+export function botAvatarLabel(file: string): string {
   const words = botAvatarName(file).slice(3).replaceAll('-', ' ')
 
   return NAME_LABELS[file] ?? words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-export function derivedBotAvatar(agentId: string): BotAvatarFile {
+export function derivedBotAvatar(agentId: string): string {
   let hash = 2166136261
 
   for (const char of agentId) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0
@@ -70,7 +68,7 @@ export function derivedBotAvatar(agentId: string): BotAvatarFile {
 }
 
 /** The picked character when this build ships it, else the one the ID selects. */
-export function botAvatarFile(agentId: string, picked?: string | null): BotAvatarFile {
+export function botAvatarFile(agentId: string, picked?: string | null): string {
   return parsePixelAvatar(picked) || (picked && /^\d{2}-[a-z0-9-]{1,40}$/.test(picked))
     ? picked!
     : newPixelAvatarId(agentId)

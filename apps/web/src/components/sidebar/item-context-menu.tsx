@@ -1,3 +1,4 @@
+import { useMinuteClock } from '../../hooks/useMinuteClock'
 import { request, withQuery } from '../../workspace-request'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -118,8 +119,9 @@ export function SidebarItemContextMenu({
         )
       : []
   const organization = menu.item.projectOrganization
+  const now = useMinuteClock().getTime()
   const snoozed = Boolean(
-    organization?.snoozedUntil && Date.parse(organization.snoozedUntil) > Date.now(),
+    organization?.snoozedUntil && Date.parse(organization.snoozedUntil) > now,
   )
 
   async function organize(changes: Parameters<typeof organizeProjectTask>[2]) {

@@ -19,7 +19,7 @@ test('same-provider instances persist and isolate homes, processes, usage and ro
   const starts: OpenabProcessOptions[] = []
   const usageHomes: string[] = []
   const probeHomes: (string | undefined)[] = []
-  let signedOutHome: string | undefined
+  const signedOutHomes = new Set<string>()
   let tunnels = 0
   let resolveRuntime: Parameters<LocalRuntimeControllerDeps['createTunnel']>[0]
   const adapter = { entry: '/mock/adapter', bridge: '/mock/bridge', version: '1' }
@@ -38,7 +38,7 @@ test('same-provider instances persist and isolate homes, processes, usage and ro
 
       return {
         installed: true,
-        loggedIn: home === undefined || home !== signedOutHome,
+        loggedIn: home === undefined || !signedOutHomes.has(home),
         path: process.execPath,
       }
     },
@@ -160,7 +160,9 @@ test('same-provider instances persist and isolate homes, processes, usage and ro
   )
   assert.equal(readFileSync(path.join(runs[0].agentHome, 'auth.json'), 'utf8'), '{"mock":true}')
 
-  signedOutHome = runs[0].agentHome
+  const signedOutHome = runs[0].agentHome
+
+  if (signedOutHome) signedOutHomes.add(signedOutHome)
   probeHomes.length = 0
   await controller.instanceRequest({ method: 'refresh', instanceId: first.instanceId })
   const instances = controller.state().instances

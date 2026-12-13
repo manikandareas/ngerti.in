@@ -192,7 +192,7 @@ export function teamPageLocation(
       if (navigation.fileSource.messageId) query.set('message', navigation.fileSource.messageId)
     }
 
-    return pageLocation(`/teams/${pathSegment(scope.teamId)}/files${query.size ? `?${query}` : ''}`)
+    return pageLocation(`/teams/${pathSegment(scope.teamId)}/files${query.size ? '?' + query.toString() : ''}`)
   }
   if (active === 'team.artifact') {
     // One tab per artifact, opened from its card in the chat; there is no list page.

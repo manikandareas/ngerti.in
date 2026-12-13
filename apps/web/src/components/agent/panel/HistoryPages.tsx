@@ -30,8 +30,6 @@ export function HistoryPages({
   useEffect(() => {
     let cancelled = false
 
-    setPage(null)
-    setFailed(false)
     void api
       .agentGetConversationMessages(sessionId, { before: cursor, limit: 30, window: 1 }, teamId)
       .then((result) => {
@@ -48,6 +46,7 @@ export function HistoryPages({
 
   const move = (next: number[]) => {
     setPage(null)
+    setFailed(false)
     setCursors(next)
   }
 
@@ -71,7 +70,13 @@ export function HistoryPages({
             {page ? (
               children(page.messages)
             ) : failed ? (
-              <button className="text-sm text-secondary" onClick={() => setAttempt((n) => n + 1)}>
+              <button
+                className="text-sm text-secondary"
+                onClick={() => {
+                  setFailed(false)
+                  setAttempt((n) => n + 1)
+                }}
+              >
                 {t('Retry')}
               </button>
             ) : (

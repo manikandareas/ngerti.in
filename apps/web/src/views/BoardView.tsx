@@ -223,9 +223,9 @@ export function BoardView({
         !busyRef.current &&
         Boolean(query.state.data?.cards.some((card) => card.start_requested))
 
-      if (!shouldPoll) return false
+      const interval = sseConnected ? 15_000 : 2000
 
-      return sseConnected ? 15_000 : 2000
+      return shouldPoll ? interval : false
     },
   })
 
@@ -347,14 +347,15 @@ export function BoardView({
       allBoards[0],
     [data?.board, allBoards, effectiveBoardId],
   )
+  const boardColumns = data?.columns
+  const boardCards = data?.cards
   const columns = useMemo(
-    () =>
-      data?.columns ? [...data.columns].sort((a, b) => a.order - b.order) : EMPTY_COLUMNS,
-    [data?.columns],
+    () => boardColumns ? boardColumns.toSorted((a, b) => a.order - b.order) : EMPTY_COLUMNS,
+    [boardColumns],
   )
   const allCards = useMemo(
-    () => (data?.cards ? [...data.cards].sort((a, b) => a.order - b.order) : EMPTY_CARDS),
-    [data?.cards],
+    () => boardCards ? boardCards.toSorted((a, b) => a.order - b.order) : EMPTY_CARDS,
+    [boardCards],
   )
   const detailBots = data?.bots
   const listBots = boardsList.data?.bots

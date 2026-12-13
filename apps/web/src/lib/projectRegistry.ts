@@ -38,7 +38,7 @@ export type Project = {
 }
 
 const projectPath = (teamId: string, id?: string) =>
-  withQuery(`/agent/projects${id ? `/${encodeURIComponent(id)}` : ''}`, { teamId })
+  withQuery(`/agent/projects${id ? '/' + encodeURIComponent(id) : ''}`, { teamId })
 
 export function registerProject(teamId: string, deviceId: string, rootPath: string) {
   return request<Project>(projectPath(teamId), 'POST', { deviceId, rootPath }, 45_000)

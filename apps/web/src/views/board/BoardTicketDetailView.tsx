@@ -95,9 +95,9 @@ export function BoardTicketDetailView({
         data?.card.start_requested || awaitingBots(data?.comments ?? []).length,
       )
 
-      if (!active) return false
+      const interval = sseConnected ? 15_000 : 2000
 
-      return sseConnected ? 15_000 : 2000
+      return active ? interval : false
     },
   })
   const card = detailQuery.data?.card

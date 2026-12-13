@@ -64,7 +64,7 @@ export function PullPanel(props: Props & { pr: PrDetails; updating: boolean }) {
       <details open={!!pr.health}>
         <summary className={summary}>{t('Checks and logs')}</summary>
         {pr.checks?.map((row) => (
-          <div key={row.url + '/' + row.id} className="grid gap-1 py-1">
+          <div key={`${row.url}/${row.id}`} className="grid gap-1 py-1">
             <button className={external} onClick={() => onLink(row.url)}>
               {row.name} · {row.status} ↗
             </button>

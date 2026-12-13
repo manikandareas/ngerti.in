@@ -16,9 +16,9 @@ import type { GrafanaInstance } from './types/onprem-git'
 const team = (teamId: string) => `/teams/${encodeURIComponent(teamId)}`
 const grafana = (teamId: string) => `${team(teamId)}/grafana-instances`
 const betterstack = (teamId: string, id?: string) =>
-  `${team(teamId)}/betterstack-integrations${id ? `/${encodeURIComponent(id)}` : ''}`
+  `${team(teamId)}/betterstack-integrations${id ? '/' + encodeURIComponent(id) : ''}`
 const uptimeKuma = (teamId: string, id?: string) =>
-  `${team(teamId)}/uptime-kuma-instances${id ? `/${encodeURIComponent(id)}` : ''}`
+  `${team(teamId)}/uptime-kuma-instances${id ? '/' + encodeURIComponent(id) : ''}`
 
 // Transport adaptation of electron/atlas/grafana.ts, betterstack.ts and uptime-kuma.ts (5f19c1db).
 export const workspaceMonitoring = {

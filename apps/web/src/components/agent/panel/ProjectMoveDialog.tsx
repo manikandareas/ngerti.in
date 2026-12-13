@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { t } from '../../../i18n'
 import { projectCheckoutOptions } from '../../../lib/projectRegistry'
 import { Modal } from '../../Modal'
@@ -30,7 +30,7 @@ export function ProjectMoveDialog({
     destination.pending?.selection ?? { mode: 'root' },
   )
   const [busy, setBusy] = useState(false)
-  const receipt = useRef<ProjectMoveRequest | undefined>(destination.pending)
+  const [receipt, setReceipt] = useState<ProjectMoveRequest | undefined>(destination.pending)
   const project = destination.projects.find((row) => row.id === projectId)
   const options = useQuery({
     queryKey: ['project-checkouts', teamId, projectId],
@@ -47,8 +47,8 @@ export function ProjectMoveDialog({
     } else setSelection({ mode })
   }
   const same =
-    receipt.current?.projectId === projectId &&
-    JSON.stringify(receipt.current.selection) === JSON.stringify(selection)
+    receipt?.projectId === projectId &&
+    JSON.stringify(receipt.selection) === JSON.stringify(selection)
   const ready =
     project &&
     (same ||
@@ -61,8 +61,8 @@ export function ProjectMoveDialog({
   const submit = async () => {
     if (!ready || busy) return
     const request =
-      same && receipt.current
-        ? receipt.current
+      same && receipt
+        ? receipt
         : {
             operationId: crypto.randomUUID(),
             projectId,
@@ -71,7 +71,7 @@ export function ProjectMoveDialog({
             projectRevision: project.revision,
           }
 
-    receipt.current = request
+    setReceipt(request)
     setBusy(true)
     try {
       await onMove(request)

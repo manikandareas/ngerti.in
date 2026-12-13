@@ -9,11 +9,10 @@ import { SidebarPageTabs } from './SidebarPageTabs'
 import { SidebarSectionHeading } from './SidebarSectionHeading'
 import './sidebar-pages.css'
 
-import type { BotAvatarFile } from '../../lib/botAvatars'
 import type { UserInfo } from '../../types'
 
 // The bots a team starts with are not there yet, so their names stay blank.
-const BOTS: [BotAvatarFile, string][] = [
+const BOTS: [string, string][] = [
   ['01-vermeer-girl.svg', '56%'],
   ['07-ada.svg', '40%'],
   ['03-mona-lisa.svg', '48%'],

@@ -190,6 +190,7 @@ export async function resolveChatLaunch(
   ) {
     await initializeSessionBypass(id, userId, body.permissionMode === 'bypass')
   }
+
   return {
     userId,
     requestId,

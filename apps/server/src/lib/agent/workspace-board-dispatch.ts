@@ -31,6 +31,7 @@ async function blockClaimedRun(card: BoardCard, streamId: string, blocker: strin
 
 export async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () => boolean) {
   const dispatch = await prepareBoardDispatch(card, stopped)
+
   if (!dispatch) return
   const {
     teamId,

@@ -35,6 +35,7 @@ export async function postAgentChat(
   prepared?: AgentChatBody,
 ) {
   const admission = await prepareChatAdmission(c, prepared)
+
   if (admission instanceof Response) return admission
   const {
     userId,

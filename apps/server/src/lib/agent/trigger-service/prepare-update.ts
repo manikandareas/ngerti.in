@@ -133,6 +133,7 @@ export async function prepareTriggerUpdate(
     }
     nextCronExpression = patch.cronExpression.trim()
   }
+
   return {
     _id,
     trigger,

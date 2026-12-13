@@ -130,6 +130,7 @@ export async function claimHeartbeat(trigger: AgentTrigger) {
   })
 
   if (!release) return
+
   return {
     teamId,
     ownerId,

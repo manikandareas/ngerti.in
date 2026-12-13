@@ -58,6 +58,7 @@ export async function prepareTriggerRun(params: TriggerRunParams) {
   // A conversation opened over MCP starts with the app's default selection, as a
   // new chat does; a Task under a Bot uses the Bot's instead.
   const mcpFirstTurn = source === 'mcp' && !existingConversation && !params.parentSessionId
+
   return {
     userId,
     teamId,

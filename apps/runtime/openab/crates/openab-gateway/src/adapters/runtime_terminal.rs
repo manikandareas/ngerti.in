@@ -1,4 +1,7 @@
-//! Operator-only interactive PTYs. Each socket owns its processes; disconnect kills them.
+//! Operator-only interactive PTYs. Project sessions opt in to host ownership.
+#[cfg(unix)]
+#[path = "runtime_terminal_sessions.rs"]
+mod sessions;
 use serde_json::{json, Value};
 use tokio::sync::mpsc::{self, UnboundedSender};
 
@@ -10,11 +13,15 @@ pub fn enabled() -> bool {
 }
 
 pub struct Terminals {
+    #[cfg(unix)]
+    sessions: sessions::Leases,
     running: std::collections::HashMap<String, mpsc::Sender<Value>>,
 }
 impl Terminals {
     pub fn new() -> Self {
         Self {
+            #[cfg(unix)]
+            sessions: Default::default(),
             running: Default::default(),
         }
     }
@@ -31,6 +38,13 @@ impl Terminals {
             .as_str()
             .filter(|s| super::runtime_login::valid_attempt_id(s))
             .ok_or("Invalid terminal id")?;
+        #[cfg(unix)]
+        if self.sessions.owns(id)
+            || method.ends_with("/attach")
+            || (method.ends_with("/start") && params.get("binding").is_some())
+        {
+            return self.sessions.request(method, id, params, output);
+        }
         self.running.retain(|_, tx| !tx.is_closed());
         if method.ends_with("/start") {
             if self.running.contains_key(id) {
@@ -258,7 +272,13 @@ mod unix {
             }
         }
         resize(master.as_raw_fd(), params)?;
-        let mut command = tokio::process::Command::new("/bin/sh");
+        let shell = match params["shell"].as_str() {
+            None | Some("sh") => "/bin/sh",
+            Some("bash") => "/bin/bash",
+            Some("zsh") => "/bin/zsh",
+            _ => return Err(io::Error::other("Unsupported shell")),
+        };
+        let mut command = tokio::process::Command::new(shell);
         command
             .arg("-i")
             .env_clear()

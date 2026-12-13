@@ -4,6 +4,7 @@ import path from 'node:path'
 
 import { CUA_PLUGIN_CACHE } from './agent-home.ts'
 import { CuaHost, codexHome, failed } from './cua-host.ts'
+import { claimDesktopInput, MAC_SCREEN } from './desktop-input.ts'
 import { LocalExecStream } from './exec-stream.ts'
 
 import type { CuaCall, CuaElicitation, CuaToolResult, ServerConfig } from './cua-host.ts'
@@ -172,6 +173,18 @@ export class LocalCuaStream implements SocketLike {
       return failed(
         'Computer Use is not installed on this computer. It needs the ChatGPT/Codex App with Computer Use enabled.',
       )
+    const release = claimDesktopInput(MAC_SCREEN, call.session)
+
+    if (!release)
+      return failed('The screen is in use. Wait until the current controller releases it.')
+    try {
+      return await this.runWithInput(call, config)
+    } finally {
+      release()
+    }
+  }
+
+  private async runWithInput(call: CuaCall, config: ServerConfig): Promise<CuaToolResult> {
     let host = hosts.get(call.session)
 
     if (!host) {

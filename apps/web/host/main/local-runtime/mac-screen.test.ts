@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -139,6 +139,8 @@ test('the host starts once, and opening waits until it listens', async () => {
   // A host already listening is reused rather than started again.
   await startHost(pool, '/nonexistent/mac-screen-host')
   stopHost()
+  assert.deepEqual(macScreenStatus(pool).desktops, [])
+  assert.equal(existsSync(screenSocket(pool)), false)
 })
 
 test('another conversation gets the screen only once nobody watches it', async () => {
@@ -172,4 +174,58 @@ test('two conversations opening the screen at once: one gets it, the other is re
   const winner = results[0].status === 'fulfilled' ? 's1' : 's2'
 
   assert.deepEqual(macScreenStatus(pool).desktops, [{ display: 0, sessionId: winner }])
+})
+
+test('a failed reconnect cannot keep a dead Mac screen reserved', async () => {
+  const dir = newPool()
+  const pool = path.join(dir, 'desktops')
+  const deps = macScreenDeps(pool, () => ({ agents: {} }) as never, {
+    binary: () => '/nonexistent',
+    owner: () => 'u1',
+  })
+
+  assert.equal(
+    enableMacScreen(dir, () => undefined, 'darwin'),
+    pool,
+  )
+  await openMacScreen(pool, 'old', started)
+  const stream = deps.connectVnc()
+  const now = Date.now()
+  const touched = new Date(now - 170_000)
+
+  utimesSync(path.join(pool, '0.lock'), touched, touched)
+  const closed = new Promise<void>((resolve) => stream.addEventListener('close', () => resolve()))
+
+  await tick()
+  stream.send(JSON.stringify({ t: 'open', sessionId: 'old', display: 0, viewer: 'u1' }))
+  await closed
+  assert.deepEqual(macScreenStatus(pool, now + 12_000).desktops, [])
+})
+
+test('a restarted host drops a stale screen before the idle timeout', async () => {
+  const dir = newPool()
+  const pool = path.join(dir, 'desktops')
+
+  enableMacScreen(dir, () => undefined, 'darwin')
+  await openMacScreen(pool, 'old', started)
+  assert.equal(macScreenStatus(pool).desktops.length, 1)
+  enableMacScreen(dir, () => undefined, 'darwin')
+  await tick()
+  assert.deepEqual(macScreenStatus(pool).desktops, [])
+})
+
+test('concurrent starts share the native process and its exit removes the screen', async (t) => {
+  const pool = newPool()
+  const binary = fakeHost(
+    `exec "${process.execPath}" -e "require('node:net').createServer().listen(process.argv[1]); setTimeout(() => process.exit(0), 500)" "$1"`,
+  )
+
+  t.after(stopHost)
+  await Promise.all([
+    openMacScreen(pool, 's1', () => startHost(pool, binary)),
+    openMacScreen(pool, 's1', () => startHost(pool, binary)),
+  ])
+  assert.equal(macScreenStatus(pool).desktops[0]?.sessionId, 's1')
+  for (let i = 0; i < 100 && macScreenStatus(pool).desktops.length; i++) await tick()
+  assert.deepEqual(macScreenStatus(pool).desktops, [])
 })

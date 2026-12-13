@@ -95,10 +95,14 @@ export function findAgentCli(provider: LocalAgentProvider, env: NodeJS.ProcessEn
   const dirs = [
     ...(envValue(env, 'PATH') ?? '').split(path.delimiter).filter(Boolean),
     ...fallbackDirs(home, env),
+    ...(provider === 'muse-code'
+      ? [path.join(home, '.local', 'share', 'ngertiin', 'harnesses', 'muse', 'bin')]
+      : []),
   ]
   const command =
-    ({ 'claude-code': 'claude', antigravity: 'agy' } as Record<string, string>)[provider] ??
-    provider
+    (
+      { 'claude-code': 'claude', antigravity: 'agy', 'muse-code': 'muse' } as Record<string, string>
+    )[provider] ?? provider
   const names = process.platform === 'win32' ? [`${command}.exe`, `${command}.cmd`] : [command]
 
   for (const file of [

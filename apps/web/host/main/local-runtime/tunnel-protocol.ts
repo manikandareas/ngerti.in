@@ -17,6 +17,7 @@ export type StreamPurpose =
   | 'cua'
   | 'browser'
   | 'browserView'
+  | 'projectBrowser'
   | 'vnc'
   | 'instances'
 
@@ -96,4 +97,5 @@ export type LocalRuntimeTunnelStatus = {
   desktops?: { sessionId: string; display: number }[]
   /** Opens a conversation's desktop on request (`method: 'desktop'`). */
   desktopOpen?: boolean
+  desktopInputLease?: boolean
 }

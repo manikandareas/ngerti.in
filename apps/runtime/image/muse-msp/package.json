@@ -1,0 +1,8 @@
+{
+  "name": "ngertiin-muse-msp-runtime",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@muse-code/sdk": "1.4.20"
+  }
+}

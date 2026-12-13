@@ -2,6 +2,8 @@ import { readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import path from 'node:path'
 
+import { claimDesktopInput, MAC_SCREEN } from './desktop-input.ts'
+
 import type { SocketEvent, SocketLike } from './tunnel-client.ts'
 import type { Socket } from 'node:net'
 
@@ -18,11 +20,8 @@ const WATCHING_MS = 60_000
  * One viewer of one session's desktop, multiplexed on the device tunnel like
  * the other streams. The first frame names the session, the display and the
  * viewer, and the display is connected only if its lock is that session's.
- * From then on frames are RFB bytes in base64 both ways: the viewer is the
- * owner and may always type. A control frame from the viewer hands the desktop
- * to them or back to the agent: while a human holds it, that display's
- * computer-use proxy refuses input tools. The stream closing hands it back.
- * Two viewers of one desktop share the lock, last writer wins.
+ * The backend filters RFB input until the host acknowledges ownership. Concurrent
+ * viewers stay read-only. Only the controller can renew or give the display back.
  */
 export class VncStream implements SocketLike {
   readyState = 0
@@ -31,6 +30,7 @@ export class VncStream implements SocketLike {
   /** The display's control file, once the display is known. */
   private control = ''
   private viewer = ''
+  private releaseInput?: () => void
   private renew: ReturnType<typeof setInterval> | undefined
   private watching: ReturnType<typeof setInterval> | undefined
   /** The display's lock names another session now. */
@@ -84,13 +84,22 @@ export class VncStream implements SocketLike {
         display?: number
         viewer?: string
         owner?: string
+        confirm?: boolean
       }
       const { display, sessionId } = frame
 
       if (frame.t === 'open' && !this.socket && sessionId && typeof display === 'number')
         this.open(sessionId, display, frame.viewer ?? '')
-      else if (frame.t === 'control' && this.control) this.handOver(frame.owner === 'human')
-      else throw new Error('Invalid desktop frame')
+      else if (frame.t === 'control' && this.control) {
+        const requested = frame.owner === 'human'
+        const granted = this.handOver(requested)
+
+        if (frame.confirm === true) {
+          const owner = !requested ? 'agent' : granted ? 'human' : 'busy'
+
+          this.emit('message', { data: JSON.stringify({ t: 'control', owner }) })
+        } else if (requested && !granted) this.close()
+      } else throw new Error('Invalid desktop frame')
     } catch {
       this.close()
     }
@@ -126,12 +135,16 @@ export class VncStream implements SocketLike {
       }
     }
 
-    touch()
-    this.watching = setInterval(touch, WATCHING_MS)
     const target = this.port(display)
     const socket = typeof target === 'string' ? connect(target) : connect(target, '127.0.0.1')
 
     this.socket = socket
+    // A reconnect attempt to a dead socket must not extend the display lease.
+    socket.once('connect', () => {
+      if (this.readyState !== 1 || this.socket !== socket || !this.stillHeld()) return
+      touch()
+      this.watching = setInterval(touch, WATCHING_MS)
+    })
     socket.on('data', (chunk: Buffer) => {
       if (this.stillHeld()) this.emit('message', { data: chunk.toString('base64') })
     })
@@ -139,25 +152,52 @@ export class VncStream implements SocketLike {
     socket.on('error', () => this.close())
   }
 
-  /** The lock the proxy reads: a human owner must be renewed; the agent needs no entry. */
-  private handOver(toHuman: boolean): void {
-    this.handedOver?.(toHuman)
+  private handOver(toHuman: boolean): boolean {
+    if (!toHuman) {
+      if (this.releaseInput) this.release()
+
+      return true
+    }
+    if (!this.stillHeld()) return false
+    if (this.releaseInput) return true
+    this.releaseInput = claimDesktopInput(this.owner ? MAC_SCREEN : this.control, this)
+    if (!this.releaseInput) return false
+    if (!this.writeControl(true)) {
+      this.releaseInput()
+      this.releaseInput = undefined
+
+      return false
+    }
+    this.handedOver?.(true)
+    this.renew = setInterval(() => {
+      if (this.stillHeld() && !this.writeControl(true)) this.close()
+    }, CONTROL_RENEW_MS)
+
+    return true
+  }
+
+  private release(): void {
     clearInterval(this.renew)
     this.renew = undefined
-    const write = () => {
-      if (!this.stillHeld()) return
-      try {
-        writeFileSync(
-          this.control,
-          toHuman ? `human ${this.viewer} ${String(Math.floor(Date.now() / 1000))}\n` : 'agent\n',
-        )
-      } catch {
-        // The desktop is gone; the stream ends with its socket.
-      }
-    }
+    if (!this.lost && this.held()) this.writeControl(false)
+    this.releaseInput?.()
+    this.releaseInput = undefined
+    this.handedOver?.(false)
+  }
 
-    write()
-    if (toHuman) this.renew = setInterval(write, CONTROL_RENEW_MS)
+  /** The Linux proxy pauses input on a recent human lock. Mac input shares the host lease. */
+  private writeControl(human: boolean): boolean {
+    if (this.owner) return true
+    try {
+      writeFileSync(
+        this.control,
+        human ? `human ${this.viewer} ${String(Math.floor(Date.now() / 1000))}\n` : 'agent\n',
+      )
+
+      return true
+    } catch {
+      return false
+    }
   }
 
   /** False, and the stream ended, once the display went to another session: its lock and control are not ours. */
@@ -174,8 +214,7 @@ export class VncStream implements SocketLike {
     if (this.readyState === 3) return
     this.readyState = 3
     // Hands back only a desktop still this session's; another's lock is not ours to write.
-    if (this.renew && !this.lost) this.handOver(false)
-    clearInterval(this.renew)
+    if (this.releaseInput) this.release()
     clearInterval(this.watching)
     this.socket?.destroy()
     this.emit('close', { code: 1000 })

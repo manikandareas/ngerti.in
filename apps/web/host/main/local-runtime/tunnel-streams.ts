@@ -38,6 +38,7 @@ export type TunnelClientDeps = {
   connectBrowser?: () => SocketLike
   /** A phone watching one of a conversation's dock browser tabs (`browser-view.ts`). */
   connectBrowserView?: () => SocketLike
+  connectProjectBrowser?: () => SocketLike
   connectVnc?: () => SocketLike
   activity?: {
     open(id: string, purpose: string): void
@@ -72,6 +73,7 @@ export function connectLocalStream(
     cua: deps.connectCua,
     browser: deps.connectBrowser,
     browserView: deps.connectBrowserView,
+    projectBrowser: deps.connectProjectBrowser,
     vnc: deps.connectVnc,
   }
 

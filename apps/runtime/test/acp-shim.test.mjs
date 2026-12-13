@@ -174,10 +174,14 @@ test('opencode shares only its own data directory with the runtime home', async 
   })
 })
 
-test('a link the OS refuses never fails the turn, and Windows gets a junction', async () => {
+test('refused optional links do not fail the turn and use junctions on Windows', async () => {
   // Windows refuses a symlink to a user without Developer Mode or an administrator.
   const links = []
   const refused = mock.method(fs, 'symlinkSync', (...args) => {
+    // The macOS login Keychain is required. Simulate an existing link while
+    // refusing only the optional OpenCode and Gradle directories.
+    if (process.platform === 'darwin' && args[1].endsWith('/Library/Keychains'))
+      throw Object.assign(new Error('Keychains already linked'), { code: 'EEXIST' })
     links.push(args)
     throw Object.assign(new Error('EPERM: operation not permitted, symlink'), { code: 'EPERM' })
   })

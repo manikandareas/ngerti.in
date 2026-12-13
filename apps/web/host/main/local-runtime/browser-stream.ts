@@ -9,6 +9,7 @@ type Listener = (event: SocketEvent) => void
 export type BrowserCall = {
   action:
     | 'tabs'
+    | 'click'
     | 'open'
     | 'dock'
     | 'focus'
@@ -25,6 +26,7 @@ export type BrowserCall = {
   /** The conversation calling; it sees and drives only the tabs it opened. */
   session: string
   tab?: number
+  point?: { x: number; y: number }
   /** A dock tab's workspace id, for `focus` and `close` from the iPhone's Dock panel. */
   dockTab?: string
   /** For `dock_open`: an app path, as New Tab and dock history name pages, or a workspace page key. */

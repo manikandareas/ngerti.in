@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test, { mock } from 'node:test'
 
+import { claimDesktopInput, MAC_SCREEN } from './desktop-input.ts'
 import { VncStream } from './vnc-stream.ts'
 
 import type { AddressInfo, Socket } from 'node:net'
@@ -188,4 +189,91 @@ test('a write from the viewer alone, with the server silent, is refused once the
   assert.equal(stream.readyState, 3)
   assert.equal(Buffer.concat(received).length, 0)
   server.close()
+})
+
+test('only the viewer granted input can renew or hand the desktop back', async () => {
+  const pool = mkdtempSync(path.join(tmpdir(), 'pool-'))
+  const control = path.join(pool, '4.xdg', 'instabox-control')
+
+  mkdirSync(path.dirname(control))
+  writeFileSync(path.join(pool, '4.lock'), JSON.stringify({ sessionId: 'task' }))
+  const server = createServer((socket) => socket.resume())
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const connect = () => new VncStream(pool, () => (server.address() as AddressInfo).port)
+  const one = connect()
+  const two = connect()
+  const received: string[] = []
+  const take = JSON.stringify({ t: 'control', owner: 'human', confirm: true })
+  const give = JSON.stringify({ t: 'control', owner: 'agent', confirm: true })
+
+  try {
+    await tick()
+    for (const stream of [one, two]) {
+      stream.addEventListener('message', (event) =>
+        received.push(JSON.parse(String(event.data)).owner),
+      )
+      stream.send(JSON.stringify({ t: 'open', sessionId: 'task', display: 4, viewer: 'me' }))
+    }
+    await tick()
+    one.send(take)
+    two.send(take)
+    two.send(give)
+    assert.match(readFileSync(control, 'utf8'), /^human me \d+\n$/u)
+    assert.deepEqual(received, ['human', 'busy', 'agent'])
+    one.close()
+    assert.equal(readFileSync(control, 'utf8'), 'agent\n')
+    two.send(take)
+    assert.equal(received.at(-1), 'human')
+    one.close()
+    assert.match(readFileSync(control, 'utf8'), /^human me \d+\n$/u)
+    two.send(give)
+    assert.equal(readFileSync(control, 'utf8'), 'agent\n')
+  } finally {
+    one.close()
+    two.close()
+    server.close()
+  }
+})
+
+test('a Mac viewer cannot overlap a Computer Use call or keep its claim after disconnect', async () => {
+  const pool = mkdtempSync(path.join(tmpdir(), 'pool-'))
+
+  writeFileSync(path.join(pool, '0.lock'), JSON.stringify({ sessionId: 'task' }))
+  const server = createServer((socket) => socket.resume())
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const screen = new VncStream(
+    pool,
+    () => (server.address() as AddressInfo).port,
+    undefined,
+    () => 'me',
+  )
+  const call = claimDesktopInput(MAC_SCREEN, 'task')
+  const received: string[] = []
+  const take = JSON.stringify({ t: 'control', owner: 'human', confirm: true })
+
+  try {
+    await tick()
+    screen.addEventListener('message', (event) =>
+      received.push(JSON.parse(String(event.data)).owner),
+    )
+    screen.send(JSON.stringify({ t: 'open', sessionId: 'task', display: 0, viewer: 'me' }))
+    await tick()
+    screen.send(take)
+    assert.ok(call)
+    call()
+    screen.send(take)
+    assert.deepEqual(received, ['busy', 'human'])
+    assert.equal(claimDesktopInput(MAC_SCREEN, 'other'), undefined)
+    screen.close()
+    const next = claimDesktopInput(MAC_SCREEN, 'other')
+
+    assert.ok(next)
+    next()
+  } finally {
+    call?.()
+    screen.close()
+    server.close()
+  }
 })

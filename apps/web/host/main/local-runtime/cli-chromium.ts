@@ -21,7 +21,11 @@ type Message = {
 export type Listener = (method: string, params: Record<string, unknown>, sessionId?: string) => void
 
 const NAMES = ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable']
-const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+const MAC_BROWSERS = [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+]
 
 /** One debugging connection: commands answered by id, events to the listeners. */
 export class Cdp {
@@ -89,7 +93,7 @@ export function findBrowser(env = process.env): string | undefined {
   for (const name of NAMES)
     for (const dir of dirs) if (existsSync(join(dir, name))) return join(dir, name)
 
-  return process.platform === 'darwin' && existsSync(MAC_CHROME) ? MAC_CHROME : undefined
+  return process.platform === 'darwin' ? MAC_BROWSERS.find((path) => existsSync(path)) : undefined
 }
 
 /** A headless Chromium on its own profile; it quits when the host does, as its pipe closes. */
@@ -102,6 +106,10 @@ export function launchChromium(executable: string, profile: string): Browser {
     '--no-default-browser-check',
     '--hide-scrollbars',
     '--mute-audio',
+    '--disable-background-networking',
+    '--disable-sync',
+    '--disable-extensions',
+    '--disable-component-update',
   ]
 
   // Chromium will not start as root with its sandbox, as `ngertiin agent` may run on a server.

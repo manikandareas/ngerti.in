@@ -661,6 +661,7 @@ test('a host run by the `ngertiin` CLI reports that CLI, which a Box updates by'
     dsh: { runtime: null },
     hermes: { runtime: null },
     pi: { runtime: null },
+    'muse-code': { runtime: null },
   } as unknown as Parameters<typeof tunnelStatusOf>[0]
   const before = process.env.NGERTIIN_CLI_VERSION
 
@@ -685,7 +686,7 @@ test('a running agent reports which account it spends beside its usage, not in i
     accountKey: '359cc9796000792b',
   }
   const agents = Object.fromEntries(
-    ['claude-code', 'codex', 'grok', 'antigravity', 'opencode', 'dsh', 'hermes', 'pi'].map((p) => [
+    ['claude-code', 'codex', 'grok', 'antigravity', 'opencode', 'dsh', 'hermes', 'pi', 'muse-code'].map((p) => [
       p,
       p === 'claude-code' ? { runtime: {}, cli: signedIn } : { runtime: null },
     ]),

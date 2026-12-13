@@ -16,6 +16,7 @@ export const LOCAL_AGENT_NAMES: Record<LocalAgentProvider, string> = {
   dsh: 'DeepSeek Harness',
   hermes: 'Hermes Agent',
   pi: 'Pi',
+  'muse-code': 'Muse Code',
 }
 
 /**
@@ -76,6 +77,7 @@ export const AGENT_HOME_UNAVAILABLE: Record<LocalAgentProvider, string> = {
   dsh: 'Ngertiin could not prepare a separate DeepSeek Harness home on this computer.',
   hermes: 'Ngertiin could not prepare a separate Hermes Agent home on this computer.',
   pi: 'Ngertiin could not prepare a separate Pi home on this computer.',
+  'muse-code': 'Ngertiin could not prepare a separate Muse Code home on this computer.',
 }
 
 export const INSTALL_HINT: Record<LocalAgentProvider, string> = {
@@ -88,5 +90,6 @@ export const INSTALL_HINT: Record<LocalAgentProvider, string> = {
   dsh: 'Install DeepSeek Harness with `npm install -g @deepseek-ai/dsh` (Node.js 24.9 or newer) to run it as a local runtime.',
   hermes:
     'Install Hermes Agent with its one-line installer from hermes-agent.nousresearch.com, which sets up Python and uv itself, to run it as a local runtime.',
+  'muse-code': 'Install the Muse Code CLI and select a Meta API key in Settings.',
   pi: 'Install Pi with `npm install -g @earendil-works/pi-coding-agent` (Node.js 22.19 or newer) to run it as a local runtime.',
 }

@@ -10,11 +10,11 @@
 // the way a Box's pool does (desktop-session.mjs), and the stream touches it
 // every minute while someone watches. Another conversation gets the screen only
 // once nobody has watched it for IDLE_MS, when the lock is freed; a stream
-// whose lock went to another session ends (vnc-stream.ts). Unlike a Box,
-// nothing pauses the agent's input tools here while the owner has the screen.
+// whose lock went to another session ends (vnc-stream.ts). A human viewer
+// and Computer Use calls share the foreground input lease in this host.
 
 import { spawn } from 'node:child_process'
-import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { lstatSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import path from 'node:path'
 
@@ -46,10 +46,48 @@ export function enableMacScreen(
   const pool = path.join(dataDir, 'desktops')
 
   watchDesktops(pool, changed)
+  // A previous process may have exited abruptly, leaving its socket and display lock.
+  const previous = readHolder(pool)
+
+  if (previous)
+    void listening(screenSocket(pool)).then((alive) => {
+      if (!alive && readHolder(pool)?.since === previous.since) releaseDisplay(pool, previous.pid)
+    })
   // Frees an idle lock; the watcher then reports the screen gone.
   setInterval(() => holder(pool), 60_000).unref()
 
   return pool
+}
+
+type DisplayLock = { sessionId: string; since: number; pid?: number }
+
+function readHolder(pool: string): DisplayLock | undefined {
+  try {
+    return JSON.parse(readFileSync(lockFile(pool), 'utf8')) as DisplayLock
+  } catch {
+    return undefined
+  }
+}
+
+function releaseDisplay(pool: string, pid?: number) {
+  const current = readHolder(pool)
+
+  if (!current || current.pid !== pid) return
+  try {
+    // A terminated host can leave its Unix socket behind. Only unlink this
+    // host's socket, never an unrelated file or a replacement's display.
+    const socket = screenSocket(pool)
+
+    if (pid && lstatSync(socket, { throwIfNoEntry: false })?.isSocket())
+      rmSync(socket, { force: true })
+  } catch {
+    // A socket cleanup failure must not keep the display reserved.
+  }
+  try {
+    rmSync(lockFile(pool), { force: true })
+  } catch {
+    // A removed pool is already unavailable.
+  }
 }
 
 /** The session holding the screen; a lock nobody has watched for IDLE_MS is freed. */
@@ -61,7 +99,7 @@ function holder(pool: string, now = Date.now()): string | undefined {
       return undefined
     }
 
-    return (JSON.parse(readFileSync(lockFile(pool), 'utf8')) as { sessionId?: string }).sessionId
+    return readHolder(pool)?.sessionId
   } catch {
     return undefined
   }
@@ -87,7 +125,8 @@ function listening(socket: string): Promise<boolean> {
   })
 }
 
-let host: ChildProcess | undefined
+let host: { pool: string; child: ChildProcess } | undefined
+const starting = new Map<string, Promise<void>>()
 
 /**
  * Starts the bundle's host for this screen unless one already listens; rejects with its reason.
@@ -98,15 +137,34 @@ export async function startHost(
   binary: string,
   ownPermissions = false,
 ): Promise<void> {
+  const pending = starting.get(pool)
+
+  if (pending) return pending
+  const ready = launchHost(pool, binary, ownPermissions)
+
+  starting.set(pool, ready)
+  try {
+    await ready
+  } finally {
+    starting.delete(pool)
+  }
+}
+
+async function launchHost(pool: string, binary: string, ownPermissions: boolean) {
   const socket = screenSocket(pool)
 
   if (await listening(socket)) return
-  host?.kill()
+  stopHost()
   const args = ownPermissions ? [socket, '--own-permissions'] : [socket]
   const child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'] })
   let output = ''
 
-  host = child
+  host = { pool, child }
+  child.once('exit', () => {
+    if (host?.child !== child) return
+    host = undefined
+    if (child.pid) releaseDisplay(pool, child.pid)
+  })
   const collect = (chunk: Buffer) => {
     output += chunk.toString()
   }
@@ -130,8 +188,10 @@ export async function startHost(
       settled = true
       clearTimeout(deadline)
       child.off('exit', exited)
-      if (error) reject(error)
-      else resolve()
+      if (error) {
+        if (host?.child === child) stopHost()
+        reject(error)
+      } else resolve()
     }
     const poll = () => {
       if (!settled) void listening(socket).then((on) => (on ? finish() : setTimeout(poll, 100)))
@@ -145,8 +205,12 @@ export async function startHost(
 
 /** Stops the host this process started, when the app quits. */
 export function stopHost(): void {
-  host?.kill()
+  if (!host) return
+  const { pool, child } = host
+
   host = undefined
+  if (child.pid) releaseDisplay(pool, child.pid)
+  child.kill()
 }
 
 process.once('exit', stopHost)
@@ -163,7 +227,11 @@ export async function openMacScreen(
 
   if (held && held !== sessionId)
     throw new Error('This Mac’s screen is open in another agent. Close it there first.')
-  writeFileSync(lockFile(pool), JSON.stringify({ sessionId, since: Date.now() }), { mode: 0o600 })
+  const pid = host?.pool === pool ? host.child.pid : undefined
+
+  writeFileSync(lockFile(pool), JSON.stringify({ sessionId, since: Date.now(), pid }), {
+    mode: 0o600,
+  })
 
   return SCREEN
 }
@@ -211,6 +279,6 @@ export function macScreenDeps(
       instances,
     ),
     connectVnc: () => new VncStream(pool, () => screenSocket(pool), host.handOver, host.owner),
-    status: () => ({ ...status(), ...macScreenStatus(pool) }),
+    status: () => ({ ...status(), ...macScreenStatus(pool), desktopInputLease: true }),
   }
 }

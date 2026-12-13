@@ -94,6 +94,8 @@ async function loginOf(
   agentHome: string | undefined,
 ): Promise<Partial<AgentCliStatus> & { loggedIn: boolean | null }> {
   if (!runtimeEnv || !agentHome) return { loggedIn: null }
+  // Muse authenticates per turn through the chosen Ngertiin connection. Never probe a personal login.
+  if (provider === 'muse-code') return { loggedIn: null }
   if (provider === 'antigravity') return { loggedIn: await antigravityStatus(file, runtimeEnv) }
   if (provider === 'opencode')
     return run(file, OPENCODE_AUTH_LIST, runtimeEnv).then(parseOpenCodeAuthList, () => ({

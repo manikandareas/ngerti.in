@@ -33,6 +33,9 @@ export function discoverModels(
   workspace: string,
   sendStatus: () => void,
 ): () => void {
+  // Muse can discover models only with the connection selected for a turn.
+  // The picker reads that connection's restrictions from the server.
+  if (run.provider === 'muse-code') return () => {}
   const runtime = agent.runtime
   let disposed = false
   const live = () => !disposed && run.current() && agent.runtime === runtime

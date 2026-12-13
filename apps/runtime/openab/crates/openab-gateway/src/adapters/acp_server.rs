@@ -2399,6 +2399,8 @@ async fn handle_acp_connection(
                     | "_openab/runtime/login/cancel"
                     | "_openab/runtime/login/input"
                     | "_openab/runtime/terminal/start"
+                    | "_openab/runtime/terminal/attach"
+                    | "_openab/runtime/terminal/detach"
                     | "_openab/runtime/terminal/ack"
                     | "_openab/runtime/terminal/input"
                     | "_openab/runtime/terminal/resize"
@@ -2420,6 +2422,8 @@ async fn handle_acp_connection(
                 let mut resp = handle_initialize(&req, mcp_enabled);
                 if let Some(result) = resp.result.as_mut() {
                     result["agentCapabilities"]["_meta"]["dev.openab/runtimeTerminal"] =
+                        json!(runtime_terminal::enabled());
+                    result["agentCapabilities"]["_meta"]["dev.openab/runtimeTerminalSessions"] =
                         json!(runtime_terminal::enabled());
                     result["agentCapabilities"]["_meta"]["dev.openab/runtimeTerminalCwd"] =
                         json!(runtime_terminal::enabled());
@@ -2807,6 +2811,8 @@ async fn handle_acp_connection(
                 let _ = out_tx.send(serde_json::to_string(&response).unwrap());
             }
             "_openab/runtime/terminal/start"
+            | "_openab/runtime/terminal/attach"
+            | "_openab/runtime/terminal/detach"
             | "_openab/runtime/terminal/ack"
             | "_openab/runtime/terminal/input"
             | "_openab/runtime/terminal/resize"

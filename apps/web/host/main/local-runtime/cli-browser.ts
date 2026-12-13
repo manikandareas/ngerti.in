@@ -2,12 +2,11 @@
 // Chromium on the computer, driven over its debugging pipe, so no debugging port is opened.
 
 import { join } from 'node:path'
-
+import { ProjectBrowserPool } from './project-browser.ts'
 import { startRecording, stopRecording } from './browser-recording.ts'
 import { LocalBrowserStream } from './browser-stream.ts'
 import { Cdp, launchChromium, recorder } from './cli-chromium.ts'
 import { failed } from './cua-host.ts'
-
 import type { RecordedTab } from './browser-recording.ts'
 import type { BrowserCall } from './browser-stream.ts'
 import type { Browser, Listener } from './cli-chromium.ts'
@@ -21,7 +20,6 @@ type Tab = RecordedTab & {
   stopped: Set<() => void>
 }
 
-// As on Desktop (browser-tabs.ts).
 const LOAD_TIMEOUT_MS = 20_000
 const CALL_TIMEOUT_MS = 30_000
 const VIEWPORT = { width: 1440, height: 900 }
@@ -292,6 +290,11 @@ export function cliBrowser(dataDir: string, executable: string | undefined) {
     () => launchChromium(executable, join(dataDir, 'browser')),
     join(dataDir, 'har'),
   )
+  const profile = join(dataDir, 'project-browser')
+  const previews = new ProjectBrowserPool(() => launchChromium(executable, profile))
 
-  return { connectBrowser: () => new LocalBrowserStream(run) }
+  return {
+    connectBrowser: () => new LocalBrowserStream((input) => previews.call(input, run)),
+    connectProjectBrowser: () => previews.connect(),
+  }
 }

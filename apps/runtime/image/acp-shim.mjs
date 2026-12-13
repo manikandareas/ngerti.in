@@ -47,7 +47,7 @@ const SESSION_ENV = new Set([
   'AWS_PROFILE',
   'GH_TOKEN',
   'GITHUB_TOKEN',
-  // An org API key's proxy binding; the backend sends it only to Pi (pi-session.mjs).
+  // The backend selects the provider. Pi and Muse use a per-turn proxy credential.
   'NGERTIIN_LLM_PROXY_URL',
   'NGERTIIN_LLM_PROXY_TOKEN',
   'NGERTIIN_LLM_PROXY_MODELS',
@@ -140,6 +140,13 @@ export const PROVIDERS = {
     mcpServers: (env, servers) => writePiMcpServers(env.PI_CODING_AGENT_DIR, servers),
     // pi-acp ends a failed turn as if Pi had replied; Pi's session file says why it failed.
     turnError: (env, sessionId) => piTurnError(env.PI_CODING_AGENT_DIR, sessionId),
+    instruct: null,
+    serialPrompts: true,
+  },
+  'muse-code': {
+    adapter: true,
+    command: [process.execPath, fileURLToPath(new URL('./muse-msp/adapter.mjs', import.meta.url))],
+    home: () => ({}),
     instruct: null,
     serialPrompts: true,
   },

@@ -78,7 +78,11 @@ export class RuntimeTunnelClient {
     const capabilities: TunnelCapability[] = [
       ...(base.capabilities ?? []),
       ...(this.deps.connectCua ? (['cua'] as const) : []),
-      ...(this.deps.connectBrowser || this.deps.connectBrowserView ? (['browser'] as const) : []),
+      ...(this.deps.connectBrowser ||
+      this.deps.connectBrowserView ||
+      this.deps.connectProjectBrowser
+        ? (['browser'] as const)
+        : []),
       ...(this.deps.connectUpload ||
       this.deps.connectDownload ||
       this.deps.connectFile ||
@@ -106,6 +110,7 @@ export class RuntimeTunnelClient {
         localCua: Boolean(this.deps.connectCua),
         localBrowser: Boolean(this.deps.connectBrowser),
         localBrowserView: Boolean(this.deps.connectBrowserView),
+        localProjectBrowser: Boolean(this.deps.connectProjectBrowser),
         localAttachments: Boolean(this.deps.connectAttachments),
         fileImport: Boolean(this.deps.connectFile),
       },

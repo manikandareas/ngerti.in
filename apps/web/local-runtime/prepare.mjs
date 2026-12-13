@@ -71,6 +71,13 @@ export const ADAPTERS = {
     version: 'pi-acp@0.0.34',
     patchTarget: 'node_modules/pi-acp/dist/index.js',
   },
+  // Only the gateway speaks OpenAB. The local CLI is driven by the matching Muse SDK over MSP.
+  'muse-code': {
+    shim: true,
+    dir: 'muse-msp',
+    entry: 'index.mjs',
+    version: 'muse-msp@1.4.20',
+  },
 }
 /** The shim and the modules it imports, as the image ships them. */
 const SHIM_SOURCES = [
@@ -164,6 +171,10 @@ function buildShim(provider, out) {
   if (dir) {
     for (const file of ['package.json', 'package-lock.json'])
       cpSync(join(RUNTIME_DIR, dir, file), join(out, file))
+    if (provider === 'muse-code') {
+      for (const file of ['adapter.mjs', 'proxy.mjs'])
+        cpSync(join(RUNTIME_DIR, dir, file), join(out, dir, file))
+    }
     run(
       'npm',
       ['ci', '--omit=dev', '--omit=optional', '--ignore-scripts', '--no-audit', '--no-fund'],

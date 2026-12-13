@@ -23,7 +23,7 @@ const sonarqubePath = (teamId: string) => `${teamPath(teamId)}/sonarqube-integra
 const notionPath = (teamId: string) => `${teamPath(teamId)}/notion-integrations`
 const larkPath = (teamId: string) => `${teamPath(teamId)}/lark-installations`
 const gitlabPath = (teamId: string, bindingId?: string) =>
-  `${teamPath(teamId)}/gitlab-bindings${bindingId ? `/${encodeURIComponent(bindingId)}` : ''}`
+  `${teamPath(teamId)}/gitlab-bindings${bindingId ? '/' + encodeURIComponent(bindingId) : ''}`
 const linearPath = (teamId: string, bindingId: string) =>
   `${teamPath(teamId)}/linear-workspaces/${encodeURIComponent(bindingId)}`
 

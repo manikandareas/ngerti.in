@@ -15,7 +15,6 @@ import type { PixelAvatar } from '../../lib/pixel-avatar/engine'
 
 import { BotAvatarImage } from './BotAvatarImage'
 
-import type { BotAvatarFile } from '../../lib/botAvatars'
 import type React from 'react'
 
 const COLUMNS = 7
@@ -28,10 +27,10 @@ export function AgentAvatarGrid({
   onPreview,
 }: {
   /** Absent when no character is picked, as for a Bot wearing a photo. */
-  value?: BotAvatarFile
-  onChange: (file: BotAvatarFile) => void
+  value?: string
+  onChange: (file: string) => void
   /** The avatar under the pointer, or null once it leaves the grid. */
-  onPreview: (file: BotAvatarFile | null) => void
+  onPreview: (file: string | null) => void
 }) {
   const tiles = useRef<(HTMLButtonElement | null)[]>([])
   const avatar = value ? resolvePixelAvatar(value) : undefined

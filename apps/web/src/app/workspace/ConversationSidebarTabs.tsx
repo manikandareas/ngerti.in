@@ -18,7 +18,7 @@ const TOOLS = ['Files', 'Computer', 'Browser', 'Terminal'] as const
 
 type Tool = (typeof TOOLS)[number]
 
-export function category(active?: string): Tool | 'Resources' {
+function category(active?: string): Tool | 'Resources' {
   if (active === 'team.files' || active === 'team.artifact') return 'Files'
   if (active === 'team.desktop') return 'Computer'
   if (active === 'team.browser') return 'Browser'
@@ -61,12 +61,13 @@ export function ConversationSidebarTabs({
     const existing = ws.tabs.find((tab) => {
       if (category(tab.active) !== tool) return false
       if (tool === 'Browser') return true
+      if (!sessionId) return false
       if (tool === 'Files')
         return (
           tab.active === 'team.files' &&
-          (tab.fileSource?.sessionId ?? ws.selectedSessionId) === sessionId
+          (tab.fileSource?.sessionId ?? ws.selectedSessionId ?? '') === sessionId
         )
-      if (tool === 'Terminal') return (tab.filter || ws.selectedSessionId) === sessionId
+      if (tool === 'Terminal') return (tab.filter || ws.selectedSessionId || '') === sessionId
 
       return desktopTabSession(tab.id) === sessionId || tab.filter === `session:${sessionId}`
     })

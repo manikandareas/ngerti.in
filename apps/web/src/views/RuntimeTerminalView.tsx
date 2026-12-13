@@ -81,7 +81,7 @@ function ProjectTerminalPane({
 }) {
   const { tabId, isActive } = useWorkspaceTab()
   // Keep the authorized binding stable for the lifetime of this tab attachment.
-  const expected = useRef(binding).current
+  const [expected] = useState(binding)
   const { resolved } = useTheme()
   const initialTheme = useRef(resolved)
   const host = useRef<HTMLDivElement>(null)

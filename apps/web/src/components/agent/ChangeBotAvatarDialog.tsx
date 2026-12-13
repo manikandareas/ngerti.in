@@ -23,7 +23,6 @@ import { AvatarBackgroundPicker } from './AvatarBackgroundPicker'
 import { BotAvatarImage } from './BotAvatarImage'
 
 import type { BotAvatarBackground } from '../../lib/botAvatarBackgrounds'
-import type { BotAvatarFile } from '../../lib/botAvatars'
 import type { ChangeBotAvatarRequest } from '../../lib/changeBotAvatar'
 
 /** Mounted once: the face picker `openChangeBotAvatar` asks for. */
@@ -51,7 +50,7 @@ function ChangeBotAvatarDialog({
     return BOT_AVATAR_BACKGROUNDS.find((name) => name === known) ?? 'none'
   })
   const [background, setBackground] = useState<BotAvatarBackground>(savedBackground)
-  const [preview, setPreview] = useState<BotAvatarFile | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const shown = preview ?? picked
 

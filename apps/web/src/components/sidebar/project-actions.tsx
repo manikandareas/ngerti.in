@@ -101,6 +101,10 @@ export function RowButton({
 
 /** Beside Tasks: open a folder on this computer, or clone a repository into one. */
 export function AddProjectButton({ teamId }: { teamId: string }) {
+  return <ProjectPicker key={teamId} teamId={teamId} />
+}
+
+function ProjectPicker({ teamId }: { teamId: string }) {
   const [open, setOpen] = useState(false)
   const [archived, setArchived] = useState<Project[]>([])
   const [cloning, setCloning] = useState(false)
@@ -117,8 +121,9 @@ export function AddProjectButton({ teamId }: { teamId: string }) {
     (typeof window !== 'undefined' && window.api && 'selectLocalFolder' in window.api)
   const canClone = Boolean(nativePicker && desktop?.projectDeviceId)
 
-  useEffect(() => {
-    if (!open) return
+  function toggleProjectPicker(next: boolean) {
+    setOpen(next)
+    if (!next) return
     try {
       const saved = JSON.parse(readAccountStorage(storageKey) ?? 'null') as ProjectProvision | null
 
@@ -135,7 +140,7 @@ export function AddProjectButton({ teamId }: { teamId: string }) {
         .getQueryData<Project[]>(queryKeys.projects(teamId))
         ?.filter((project) => project.archivedAt) ?? [],
     )
-  }, [open, teamId, storageKey])
+  }
   if (!localPicker) return null
 
   const pickFolders = () => (nativePicker ? nativePicker() : api.selectLocalFolder())
@@ -264,7 +269,7 @@ export function AddProjectButton({ teamId }: { teamId: string }) {
 
   return (
     <span className="ml-auto">
-      <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Root open={open} onOpenChange={toggleProjectPicker}>
         <Tooltip
           content={t('Add a project folder')}
           trigger={<Popover.Trigger aria-label={t('Add project')} className={iconButton} />}
@@ -490,7 +495,12 @@ export function ProjectSettingsButton({
   )
 
   const [agents, setAgents] = useState<RuntimeInstance[]>([])
-  const [models, setModels] = useState<{ value: string; name: string }[]>([])
+  const [modelCatalog, setModelCatalog] = useState<{
+    teamId: string
+    agent: string
+    models: { value: string; name: string }[]
+  }>()
+  const models = modelCatalog?.teamId === teamId && modelCatalog.agent === defaultAgent ? modelCatalog.models : []
 
   useEffect(() => {
     if (!open) return
@@ -511,14 +521,16 @@ export function ProjectSettingsButton({
     }
   }, [open, teamId, project])
   useEffect(() => {
-    setModels([])
     if (!open || !defaultAgent) return
     let live = true
 
     void api
       .atlasGetRuntimeModelConfig(teamId, defaultAgent, {})
       .then((config) => {
-        if (live) setModels(config.options.find((option) => option.kind === 'model')?.options ?? [])
+        if (live) setModelCatalog({
+          teamId, agent: defaultAgent,
+          models: config.options.find((option) => option.kind === 'model')?.options ?? [],
+        })
       })
       .catch(() => {})
 

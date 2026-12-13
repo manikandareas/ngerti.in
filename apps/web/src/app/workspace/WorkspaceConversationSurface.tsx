@@ -96,7 +96,7 @@ function FlowWorkspace({
 
     return () => setRegistered((current) => (current === details ? null : current))
   }, [])
-  const details = registered?.owner === owner ? registered : null
+  const details = owner && registered && registered.owner === owner ? registered : null
   const detailsVisible = Boolean(details?.open && !ws.dockOpen)
   const visible = ws.dockOpen || detailsVisible
   const lastSidebar = useRef<{ owner: string | null; tool: boolean } | undefined>(undefined)
@@ -118,18 +118,18 @@ function FlowWorkspace({
   }
   // A link or native tool request can open the dock outside these tabs. Keep one
   // surface visible, while a newly requested summary can still take its place.
-  const [previous, setPrevious] = useState({ owner, open: Boolean(details?.open) })
+  const previous = useRef({ owner, open: Boolean(details?.open) })
 
   useLayoutEffect(() => {
-    const opened = previous.owner === owner && !previous.open && details?.open
+    const opened = previous.current.owner === owner && !previous.current.open && details?.open
+
+    previous.current = { owner, open: Boolean(details?.open) }
 
     if (details?.open && ws.dockOpen) {
       if (opened) ws.workspaceActions.setDockOpen(false)
       else details.closeDetails()
     }
-    if (previous.owner !== owner || previous.open !== Boolean(details?.open))
-      setPrevious({ owner, open: Boolean(details?.open) })
-  }, [details, owner, previous, ws.dockOpen, ws.workspaceActions])
+  }, [details, owner, ws.dockOpen, ws.workspaceActions])
 
   const openTask = async (id: string) => {
     try {

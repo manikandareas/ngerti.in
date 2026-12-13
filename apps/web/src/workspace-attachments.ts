@@ -11,6 +11,8 @@ import { PDF_PREVIEW_BYTES_MAX } from './components/agent/panel/transferDownload
 import { MAX_ARCHIVE_ENTRIES, zipWorkspaceAttachments } from './workspace-attachment-archive.ts'
 import {
   discardWorkspaceAttachment,
+  pathForFile,
+  pathForFolder,
   stagedWorkspaceAttachments as attachments,
 } from './workspace-attachment-store.ts'
 import { workspaceImagePreview } from './workspace-image-preview.ts'
@@ -19,6 +21,8 @@ import { workspaceAttachmentTransfers } from './workspace-transfer-queue.ts'
 
 import type { FileTransferGroup } from './types/app-misc'
 import type { AttachmentEntry } from './workspace-attachment-archive'
+
+export { pathForFile }
 
 const pendingFiles = new Map<string, () => Promise<File>>()
 const MAX_FILES_PER_TRANSFER = 20
@@ -32,14 +36,6 @@ const transferPath = (teamId: string) => `/teams/${encodeURIComponent(teamId)}/f
 export const localWorkspaceFileGroup = 'desktop-local'
 export const localWorkspaceFileUrl = (fileId: string, download = false) =>
   `/_workspace/desktop-file-bytes/${encodeURIComponent(fileId)}${download ? '?download=1' : ''}`
-
-export function pathForFile(file: File) {
-  const path = `workspace-files/${crypto.randomUUID()}/${file.webkitRelativePath || file.name}`
-
-  attachments.set(path, file)
-
-  return path
-}
 
 // Each draft owns its removal independently, while the File itself is immutable.
 export function copyWorkspaceAttachment(path: string) {
@@ -60,14 +56,6 @@ export function stageWorkspaceFile(id: string, name: string, read: () => Promise
   const path = `workspace-files/${encodeURIComponent(id)}/${name}`
 
   pendingFiles.set(path, read)
-
-  return path
-}
-
-function pathForFolder(name: string, entries: AttachmentEntry[]) {
-  const path = `workspace-folders/${crypto.randomUUID()}/${name}`
-
-  attachments.set(path, { name, entries })
 
   return path
 }
@@ -249,10 +237,11 @@ type FileGroupScope = {
 
 function fileGroupPath({ teamId, groupId, sessionId, channelId }: FileGroupScope) {
   const id = encodeURIComponent(groupId)
+  const session = sessionId ? `/agent-sessions/${encodeURIComponent(sessionId)}` : ''
 
   return channelId
     ? `/agent/conversations/${encodeURIComponent(channelId)}/attachments/${id}?teamId=${encodeURIComponent(teamId)}`
-    : `${sessionId ? `/agent-sessions/${encodeURIComponent(sessionId)}` : ''}${transferPath(teamId)}/${id}/download`
+    : `${session}${transferPath(teamId)}/${id}/download`
 }
 
 export function workspaceFileUrl(

@@ -13,7 +13,7 @@ function instructionPath(teamId: string, id?: string) {
 function skillPath(teamId: string, leaf: string, scope?: string, query = {}) {
   const params = new URLSearchParams({ ...query, ...(scope === 'personal' ? { scope } : {}) })
 
-  return `/teams/${encodeURIComponent(teamId)}/skills/${leaf}${params.size ? `?${params}` : ''}`
+  return `/teams/${encodeURIComponent(teamId)}/skills/${leaf}${params.size ? '?' + params.toString() : ''}`
 }
 
 /** The same instruction and skill APIs as Electron, using an account-bound workspace transport. */

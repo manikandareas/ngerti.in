@@ -28,7 +28,7 @@ export function BotAvatarImage({
 
     if (!ctx || !canvas) return
     const avatar = resolvePixelAvatar(file)
-    const phase = [...avatar.seed].reduce((n, ch) => n + ch.charCodeAt(0) * 97, 0) % 3600
+    const phase = Array.from(avatar.seed).reduce((n, ch) => n + ch.charCodeAt(0) * 97, 0) % 3600
     const started = performance.now()
     let last = ''
     let frameAt = -Infinity

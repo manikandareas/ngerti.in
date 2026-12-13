@@ -5,7 +5,7 @@ import type { PosthogIntegration, PosthogProject } from './types/posthog'
 import type { WindowPosthogApi } from './api/window-posthog'
 
 const base = (teamId: string, id?: string) =>
-  `/teams/${encodeURIComponent(teamId)}/posthog-integrations${id ? `/${encodeURIComponent(id)}` : ''}`
+  `/teams/${encodeURIComponent(teamId)}/posthog-integrations${id ? '/' + encodeURIComponent(id) : ''}`
 
 export const workspacePosthog = {
   atlasListPosthogIntegrations: async (teamId) =>

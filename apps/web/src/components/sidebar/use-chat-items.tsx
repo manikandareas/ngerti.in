@@ -1,3 +1,4 @@
+import { useMinuteClock } from '../../hooks/useMinuteClock'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { isBotRow, useAgentAvatarPicks } from '../../lib/agentAvatarChoices'
@@ -66,7 +67,7 @@ export function useChatItems({
   }, [agentSessions, runtimeStates, openId, unreadSessions])
   // A listing poll or a pane redraw can leave every chat unchanged. Reuse the
   // rows and their status nodes until the inputs or time labels can change.
-  const minute = Math.floor(Date.now() / 60_000)
+  const minute = Math.floor(useMinuteClock().getTime() / 60_000)
 
   return useMemo(() => {
     const byId = new Map(

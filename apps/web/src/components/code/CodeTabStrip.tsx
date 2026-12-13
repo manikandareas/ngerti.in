@@ -65,7 +65,8 @@ export function CodeTabStrip(props: Props) {
   return (
     <div
       className={clsx(
-        'titlebar-no-drag relative flex h-11 shrink-0 items-center gap-0.5 border-b border-line-control px-1.5 text-secondary',
+        'titlebar-no-drag relative flex shrink-0 items-center gap-0.5 border-b border-line-control px-1.5 text-secondary',
+        props.corner || narrow ? 'desk-titlebar-row' : 'h-11',
         props.corner && CORNER_TITLEBAR_CLASS,
       )}
     >

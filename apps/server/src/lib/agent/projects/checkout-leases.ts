@@ -2,39 +2,21 @@ import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { db, withTransaction } from '@/lib/db'
 import { AppError } from '@/lib/errors'
-import { agentConversations } from '../db/shared'
-import { activeRunForSession } from '../run-admission'
-import { assertNativeTaskIdle } from './task-idle'
 import type { ProjectScope } from './host'
 import type { AgentConversation } from '../db/shared'
 import type { TaskCheckout } from './task-binding'
 
-export type CheckoutLease = ProjectScope & {
-  _id: string
-  checkout: TaskCheckout
-  operationId: string
-  purpose: 'run' | 'mutation'
-  token: string
-  state: 'held' | 'settling' | 'unknown'
-  expiresAt: Date
-  createdAt: Date
-}
-const leases = () => db().collection<CheckoutLease>('agent_project_checkout_leases')
-const admission = () =>
-  db().collection<{ _id: string; version: number }>('agent_project_checkout_admission')
-const hostFilter = (checkout: TaskCheckout) => ({
-  'checkout.computer.ownerId': checkout.computer.ownerId,
-  'checkout.computer.deviceId': checkout.computer.deviceId,
-})
+import {
+  leases,
+  hostFilter,
+  overlaps,
+  checkoutKey,
+  admission,
+  leaseDuration,
+} from './checkout-lease-store'
+import type { CheckoutLease } from './checkout-lease-store'
+import { reconcileLease } from './checkout-lease-recovery'
 
-function overlaps(one: TaskCheckout, two: TaskCheckout) {
-  const a = one.repositoryRoot ?? one.path
-  const b = two.repositoryRoot ?? two.path
-
-  return (
-    a === b || a.startsWith(b === '/' ? '/' : b + '/') || b.startsWith(a === '/' ? '/' : a + '/')
-  )
-}
 export async function workspaceMutationStatus(scope: ProjectScope, sessionId: string) {
   const row = await leases().findOne({
     ...scope,
@@ -46,9 +28,6 @@ export async function workspaceMutationStatus(scope: ProjectScope, sessionId: st
     ? { operationId: row.operationId, state: row.state, expiresAt: row.expiresAt }
     : null
 }
-export async function releaseConfirmedMutationLease(scope: ProjectScope, operationId: string) {
-  await leases().deleteMany({ ...scope, operationId, purpose: 'mutation' })
-}
 export async function hasCheckoutMutationLease(checkout: TaskCheckout) {
   const rows = await leases()
     .find({ ...hostFilter(checkout), purpose: 'mutation' })
@@ -58,148 +37,6 @@ export async function hasCheckoutMutationLease(checkout: TaskCheckout) {
     if (overlaps(checkout, row.checkout) && !(await reconcileLease(row))) return true
 
   return false
-}
-const leaseDuration = 90_000
-
-export const checkoutKey = (checkout: TaskCheckout) =>
-  createHash('sha256')
-    .update(
-      JSON.stringify([
-        checkout.computer.ownerId,
-        checkout.computer.deviceId,
-        checkout.repositoryRoot ?? checkout.path,
-      ]),
-    )
-    .digest('hex')
-
-export async function canRecoverProjectRunLease(
-  scope: ProjectScope,
-  checkout: TaskCheckout,
-  streamId: string,
-) {
-  const held = await leases().findOne({
-    _id: checkoutKey(checkout),
-    ...scope,
-    purpose: 'run',
-    operationId: streamId,
-    'checkout.sessionId': checkout.sessionId,
-  })
-
-  return !held || held.expiresAt <= new Date()
-}
-
-async function reconcileLease(lease: CheckoutLease) {
-  if (lease.expiresAt > new Date()) return false
-  if (lease.purpose === 'run') return reconcileRun(lease)
-  // A detached import may finish while its dialog is closed. Only its exact
-  // persisted host receipt can release the abandoned mutation claim.
-  const scope = { ownerId: lease.ownerId, teamId: lease.teamId }
-  const { operationStatus, reconcileProjectOperation } = await import('./operations')
-  const status = await operationStatus(scope, lease.operationId).catch(() => null)
-
-  // The conversation transaction can commit just before the server dies.
-  // An in-progress or compensating rewind keeps its checkout blocked.
-  if (!status) {
-    const { rewindFinished } = await import('./history')
-
-    if (!(await rewindFinished(scope, lease.operationId, lease.checkout))) return false
-
-    return !!(
-      await leases().deleteOne({
-        _id: lease._id,
-        token: lease.token,
-        expiresAt: { $lte: new Date() },
-      })
-    ).deletedCount
-  }
-  if ((status.kind !== 'file_import' || !status.background) && status.kind !== 'apply_attempt')
-    return false
-  const result =
-    status.status === 'unknown'
-      ? await reconcileProjectOperation(scope, lease.operationId).catch(() => null)
-      : status
-
-  if (result?.status !== 'succeeded' && result?.status !== 'failed') return false
-  const removed = await leases().deleteOne({
-    _id: lease._id,
-    token: lease.token,
-    expiresAt: { $lte: new Date() },
-  })
-
-  return Boolean(removed.deletedCount)
-}
-
-async function reconcileRun(lease: CheckoutLease) {
-  if (lease.purpose !== 'run' || lease.expiresAt > new Date()) return false
-  const task = await agentConversations().findOne({
-    sessionId: lease.checkout.sessionId,
-    teamId: lease.teamId,
-    userId: lease.ownerId,
-  })
-
-  // An old host/session binding cannot be safely inferred from the task's new runtime.
-  if (
-    !task ||
-    task.runtimeId !== lease.checkout.runtimeId ||
-    task.workspace?.path !== lease.checkout.path
-  )
-    return false
-  if (
-    (await activeRunForSession(lease.ownerId, lease.checkout.sessionId))?.streamId ===
-    lease.operationId
-  )
-    return false
-  try {
-    await assertNativeTaskIdle(task)
-  } catch {
-    return false
-  }
-  // Give an exact native execution a chance to settle before the next queued
-  // turn changes its checkout. If no proof is available, retain the old fallback.
-  const scope = { ownerId: lease.ownerId, teamId: lease.teamId }
-  const native = await db()
-    .collection('agent_project_runs')
-    .findOne(
-      {
-        ...scope,
-        sessionId: lease.checkout.sessionId,
-        streamId: lease.operationId,
-        nativeKey: { $exists: true },
-        state: { $in: ['capturing', 'awaiting_end', 'pending'] },
-      },
-      { projection: { _id: 1 } },
-    )
-
-  if (native) {
-    const { reconcileObservedProjectRuns } = await import('./runtime-project-runs')
-
-    await reconcileObservedProjectRuns(scope, lease.checkout.sessionId)
-    const current = await leases().findOne({ _id: lease._id })
-
-    if (!current) return true
-    if (current.token !== lease.token) return false
-  }
-  const removed = await leases().deleteOne({
-    _id: lease._id,
-    token: lease.token,
-    expiresAt: { $lte: new Date() },
-  })
-
-  if (!removed.deletedCount) return false
-  // There was no confirmed end capture; do not manufacture one from a later checkout.
-  await db()
-    .collection('agent_project_runs')
-    .updateOne(
-      {
-        ownerId: lease.ownerId,
-        teamId: lease.teamId,
-        streamId: lease.operationId,
-        state: { $in: ['capturing', 'awaiting_end', 'pending'] },
-      },
-      { $set: { state: 'unavailable', reason: 'run_interrupted', updatedAt: new Date() } },
-    )
-
-  return true
 }
 
 /** Pre-admission for shared workspace queues. Authoritative acquisition still
@@ -377,3 +214,11 @@ export async function acquireCheckoutLease(
     },
   }
 }
+
+export {
+  releaseConfirmedMutationLease,
+  checkoutKey,
+  canRecoverProjectRunLease,
+} from './checkout-lease-store'
+export type { CheckoutLease } from './checkout-lease-store'
+export { bindProjectRunRecovery } from './checkout-lease-recovery'

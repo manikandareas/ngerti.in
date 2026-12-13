@@ -1,0 +1,202 @@
+import { Worker } from 'bullmq'
+import { ObjectId } from 'mongodb'
+import { serving } from '@/lib/event-loop-stall'
+import { logError, logEvent } from '@/lib/observability'
+import { redisEnabled } from '@/lib/redis'
+import { agentTriggers, liveTriggerShapeFilter } from './trigger-db'
+import { executeTrigger } from './trigger-executor'
+import { startMissedRunDetector, stopMissedRunDetector } from './trigger-missed-runs'
+import { AGENT_TRIGGER_QUEUE, buildBullMQConnection } from './trigger-scheduler-setup'
+
+import {
+  openTriggerQueue,
+  expireTriggers,
+  scheduleOneTime,
+  scheduleCronTrigger,
+  scheduleUsageReset,
+  removeOrphanJobSchedulers,
+  closeTriggerQueues,
+} from './trigger-scheduler'
+
+const EXPIRY_SWEEP_JOB = 'expire-triggers'
+
+let _worker: Worker | undefined
+
+/** Returns `true` if the scheduler started, `false` if it was skipped (Redis
+ *  disabled). Throws when Redis is enabled but misconfigured. */
+export async function initTriggerScheduler(): Promise<boolean> {
+  if (!redisEnabled()) {
+    logEvent('warn', 'agent.trigger_scheduler.redis_disabled')
+
+    return false
+  }
+
+  const connection = buildBullMQConnection()
+
+  const queue = openTriggerQueue(connection)
+
+  _worker = new Worker(
+    AGENT_TRIGGER_QUEUE,
+    // A stall during a job names it, as it names the requests being served.
+    async (job) =>
+      serving('job', job.name, async () => {
+        if (job.name === 'task-report') {
+          const { deliverTaskReport } = await import('./task-report-delivery')
+
+          await deliverTaskReport(job.data.reportId)
+
+          return
+        }
+        if (job.name === 'recover-task-reports') {
+          const { recoverTaskReports } = await import('./task-reports')
+
+          await recoverTaskReports()
+          await (await import('./bot-assignments')).recoverBotAssignments()
+          await (await import('./project-delegation-recovery')).recoverProjectDelegations()
+
+          return
+        }
+        if (job.name === 'resource-session-turn') {
+          const { executeResourceTurn } = await import('./resource-turn')
+
+          await executeResourceTurn(job.data)
+
+          return
+        }
+        if (job.name === 'project-usage-reset') {
+          await (
+            await import('./projects/routine-resume')
+          ).resumeUsageOccurrence(job.data.occurrenceId)
+
+          return
+        }
+        if (job.name === 'answer-delivery') {
+          const { deliverWaitingAnswers } = await import('./deliver-waiting-answers')
+
+          await deliverWaitingAnswers((job.data as { sessionId: string }).sessionId)
+
+          return
+        }
+        if (job.name === EXPIRY_SWEEP_JOB) {
+          const expired = await expireTriggers()
+
+          if (expired > 0) logEvent('info', 'agent.trigger.expiry_sweep', { expired })
+
+          return
+        }
+        const { triggerId } = job.data as { triggerId: string }
+        const trigger = await agentTriggers().findOne({ _id: new ObjectId(triggerId) })
+
+        if (!trigger?.enabled) return
+        // Belt-and-braces: the hourly sweep is the primary expiry path, but a
+        // fire that races it must not execute an already-expired trigger.
+        if (trigger.expiresAt && trigger.expiresAt.getTime() <= Date.now()) return
+        if (trigger.triggerType !== 'cron') return
+        if (trigger.onceAt) {
+          if (
+            job.data.onceAt !== trigger.onceAt.getTime() ||
+            job.data.revision !== trigger.configRevision ||
+            trigger.onceAt.getTime() > Date.now()
+          )
+            return
+        } else if (job.data.onceAt) return
+        // Recorded before the turn so a long or failing turn still counts as fired.
+        // A missed run is over only once a turn has run (recordTriggerRan).
+        await agentTriggers().updateOne({ _id: trigger._id }, { $set: { lastFiredAt: new Date() } })
+        await executeTrigger(trigger, undefined, {
+          runKind: 'scheduled',
+          ...(job.id ? { fireId: job.id } : {}),
+        })
+      }),
+    { connection, concurrency: 3 },
+  )
+
+  _worker.on('failed', (job, err) => {
+    void whoseJob(job?.data).then((owner) =>
+      logError('agent.trigger_scheduler.job_failed', err, { job_id: job?.id, ...owner }),
+    )
+    if (job?.name === 'task-report') {
+      void import('./task-reports')
+        .then(({ taskReports }) =>
+          taskReports().updateOne(
+            { _id: job.data.reportId },
+            {
+              $set: {
+                deliveryError:
+                  'Report notification failed; inspect the parent conversation and queue before retrying.',
+              },
+            },
+          ),
+        )
+        .catch((error: unknown) => {
+          logError('agent.task_report.failure_record_failed', error)
+        })
+    }
+  })
+
+  await queue.upsertJobScheduler(
+    'task-report-recovery',
+    { every: 60_000 },
+    {
+      name: 'recover-task-reports',
+      opts: { removeOnComplete: 1, removeOnFail: 10 },
+    },
+  )
+
+  const cronTriggers = await agentTriggers()
+    .find({ ...liveTriggerShapeFilter, triggerType: 'cron', enabled: true })
+    .toArray()
+
+  for (const trigger of cronTriggers) {
+    if (trigger.onceAt) await scheduleOneTime(trigger)
+    else if (trigger._id && trigger.cronExpression) {
+      await scheduleCronTrigger(trigger._id.toString(), trigger.cronExpression, trigger.timeZone)
+    }
+  }
+  const { db } = await import('@/lib/db')
+  const waiting = db()
+    .collection<{ _id: string; state: string; resetAt: Date }>('agent_project_occurrences')
+    .find({ state: 'waiting', resetAt: { $exists: true } }, { projection: { resetAt: 1 } })
+
+  for await (const row of waiting) await scheduleUsageReset(row._id, row.resetAt)
+  const removedOrphanCount = await removeOrphanJobSchedulers()
+
+  // Hourly expiry sweep: disables triggers whose expiresAt has passed.
+  await queue.upsertJobScheduler(
+    'trigger-expiry-sweep',
+    { pattern: '0 * * * *' },
+    { name: EXPIRY_SWEEP_JOB, opts: { attempts: 1, removeOnComplete: 24, removeOnFail: 24 } },
+  )
+
+  startMissedRunDetector()
+
+  logEvent('info', 'agent.trigger_scheduler.initialized', {
+    cron_trigger_count: cronTriggers.length,
+    removed_orphan_schedule_count: removedOrphanCount,
+  })
+
+  return true
+}
+
+export async function stopTriggerWorkers(): Promise<void> {
+  stopMissedRunDetector()
+  await _worker?.close()
+  _worker = undefined
+}
+
+export async function shutdownTriggerScheduler(): Promise<void> {
+  await stopTriggerWorkers()
+  await closeTriggerQueues()
+}
+
+/** The Trigger a failed fire belongs to, so its log line says whose it is (#3718). */
+async function whoseJob(data: unknown): Promise<Record<string, string | undefined>> {
+  const triggerId = (data as { triggerId?: unknown } | undefined)?.triggerId
+
+  if (typeof triggerId !== 'string' || !ObjectId.isValid(triggerId)) return {}
+  const trigger = await agentTriggers()
+    .findOne({ _id: new ObjectId(triggerId) }, { projection: { teamId: 1, targetSessionId: 1 } })
+    .catch(() => null)
+
+  return { trigger_id: triggerId, team_id: trigger?.teamId, session_id: trigger?.targetSessionId }
+}

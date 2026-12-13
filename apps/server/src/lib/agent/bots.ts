@@ -4,7 +4,7 @@ import { initializeSessionBypass } from './auto-mode/store'
 import { derivedAvatar } from './bot-avatars'
 import { BOT_DISCOVERY_INSTRUCTIONS } from './bot-starters'
 import { botChange, upsertConversationShell } from './db'
-import { ensureProactiveRoutine } from './proactive-routine'
+import { ensureProactiveRoutine } from './proactive-setup'
 
 import type { BotAvatar, BotAvatarBackground } from './bot-avatars'
 import type { AgentConversation } from './db'

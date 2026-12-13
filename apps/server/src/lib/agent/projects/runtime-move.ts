@@ -13,7 +13,7 @@ import {
 } from './workspaces'
 import { acquireCheckoutLease } from './checkout-leases'
 import { assertTaskIdle } from './task-idle'
-import { assertNoProjectTerminals } from './terminal-activity'
+import { assertNoProjectTerminals } from './terminal-store'
 import { requireTaskCheckout } from './task-binding'
 import type { TaskCheckout } from './task-binding'
 import type { ProjectMoveInput } from './contracts'

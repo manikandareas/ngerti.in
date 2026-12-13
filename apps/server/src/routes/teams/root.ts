@@ -2,11 +2,11 @@ import { ObjectId } from 'mongodb'
 import { z } from 'zod'
 
 import { AppError } from '@/lib/errors'
+import { createTeamForUser } from '@/lib/identity/team-enrollment'
+import { joinTeamByEmailDomain } from '@/lib/identity/join-by-domain'
 import {
-  createTeamForUser,
   getDiscoverableTeamsForEmail,
   getMyTeams,
-  joinTeamByEmailDomain,
 } from '@/lib/identity'
 import { bindOrgRuntime } from '@/lib/instance/org-runtime'
 import { claimTeamCreation } from '@/lib/instance/policy'

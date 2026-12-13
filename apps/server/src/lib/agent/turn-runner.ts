@@ -1,46 +1,62 @@
-// The seam every chat bridge (Slack, Lark, Discord) runs turns
-// through, instead of importing `@/routes/agent` directly.
-//
-// Two constraints shape this file:
-//  - `@/routes/agent` is loaded lazily because it transitively imports the
-//    bridges that call back into here.
-//  - Every method resolves its implementation at call time, so a test that
-//    installs a fake in `beforeEach` is honoured no matter which file the
-//    runner loaded first. `mock.module` cannot do this: consumers bind the
-//    module's exports at import time, so the winner is decided by load order
-//    and four suites mocking `@/routes/agent` silently stole each other's
-//    recorders.
-type AgentRoutes = typeof import('@/routes/agent')
+import type {
+  admitChannelTurn,
+  claimAgentRunForSession,
+  claimAgentRunOrEnqueue,
+  hasActiveAgentRunForSession,
+} from '@/routes/agent/run-registry'
+import type { launchQueuedChatTurn } from '@/routes/agent/session-queue-turn'
+import type { runAgentForTrigger } from '@/routes/agent/trigger-run'
 
 export type TurnRunner = {
-  runAgentForTrigger: AgentRoutes['runAgentForTrigger']
-  claimAgentRunOrEnqueue: AgentRoutes['claimAgentRunOrEnqueue']
-  admitChannelTurn: AgentRoutes['admitChannelTurn']
-  claimAgentRunForSession: AgentRoutes['claimAgentRunForSession']
-  hasActiveAgentRunForSession: AgentRoutes['hasActiveAgentRunForSession']
-  launchQueuedChatTurn: AgentRoutes['launchQueuedChatTurn']
+  admitChannelTurn: typeof admitChannelTurn
+  claimAgentRunForSession: typeof claimAgentRunForSession
+  claimAgentRunOrEnqueue: typeof claimAgentRunOrEnqueue
+  hasActiveAgentRunForSession: typeof hasActiveAgentRunForSession
+  launchQueuedChatTurn: typeof launchQueuedChatTurn
+  runAgentForTrigger: typeof runAgentForTrigger
 }
 
+// Only the two launchers can dispatch back into a channel. Wire them when the
+// router is assembled. Admission is also used independently by queue workers.
+type Launchers = Pick<TurnRunner, 'runAgentForTrigger' | 'launchQueuedChatTurn'>
+let defaults: Launchers | undefined
 let installed: Partial<TurnRunner> | null = null
 
-async function resolve<K extends keyof TurnRunner>(name: K): Promise<TurnRunner[K]> {
-  const override = installed?.[name]
-
-  if (override) return override
-
-  return (await import('@/routes/agent'))[name]
+export function bindTurnRunner(runner: Launchers) {
+  defaults = runner
 }
 
+function resolve<K extends keyof Launchers>(name: K): Launchers[K] {
+  const implementation = installed?.[name] ?? defaults?.[name]
+
+  if (!implementation) throw new Error('Agent turn runner is not initialized.')
+
+  return implementation
+}
+
+// Resolve at dispatch time so per-test overrides work regardless of import order.
 export const turnRunner: TurnRunner = {
-  runAgentForTrigger: async (params) => (await resolve('runAgentForTrigger'))(params),
-  claimAgentRunOrEnqueue: async (args) => (await resolve('claimAgentRunOrEnqueue'))(args),
-  admitChannelTurn: async (args, timing) => (await resolve('admitChannelTurn'))(args, timing),
-  claimAgentRunForSession: async (userId, sessionId) =>
-    (await resolve('claimAgentRunForSession'))(userId, sessionId),
-  hasActiveAgentRunForSession: async (userId, sessionId) =>
-    (await resolve('hasActiveAgentRunForSession'))(userId, sessionId),
-  launchQueuedChatTurn: async (conversation, item, release) =>
-    (await resolve('launchQueuedChatTurn'))(conversation, item, release),
+  admitChannelTurn: async (...args) =>
+    (installed?.admitChannelTurn ?? (await import('@/routes/agent/run-registry')).admitChannelTurn)(
+      ...args,
+    ),
+  claimAgentRunForSession: async (...args) =>
+    (
+      installed?.claimAgentRunForSession ??
+      (await import('@/routes/agent/run-registry')).claimAgentRunForSession
+    )(...args),
+  claimAgentRunOrEnqueue: async (...args) =>
+    (
+      installed?.claimAgentRunOrEnqueue ??
+      (await import('@/routes/agent/run-registry')).claimAgentRunOrEnqueue
+    )(...args),
+  hasActiveAgentRunForSession: async (...args) =>
+    (
+      installed?.hasActiveAgentRunForSession ??
+      (await import('@/routes/agent/run-registry')).hasActiveAgentRunForSession
+    )(...args),
+  launchQueuedChatTurn: async (...args) => resolve('launchQueuedChatTurn')(...args),
+  runAgentForTrigger: async (...args) => resolve('runAgentForTrigger')(...args),
 }
 
 /**

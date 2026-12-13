@@ -146,7 +146,7 @@ export async function bindSessionResource(
           watch: {
             mode: 'notify' as const,
             revision: randomUUID(),
-            digest: (await import('./projects/github-links')).observedRevision(resolved),
+            digest: (await import('./projects/github-permissions')).observedRevision(resolved),
           },
         }
       : {}),

@@ -3,7 +3,7 @@ import { getTeamMembership } from '@/lib/identity/teams'
 import { ownerKey, proactiveOwners } from './chief-store'
 import { agentConversations } from './db/shared'
 import { waitingOnYou } from './proactive-access'
-import { newReport, safeSummary } from './proactive-reports'
+import { newReport, safeSummary } from './proactive-report-content'
 import { proactiveReports } from './proactive-store'
 
 /** Open questions are already durable. Enqueue the reminder once without waking a model. */

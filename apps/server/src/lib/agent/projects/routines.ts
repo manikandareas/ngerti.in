@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { ObjectId } from 'mongodb'
 import { AppError } from '@/lib/errors'
-import { codeQueue } from '../code-queue'
+import { codeQueue } from '../code-queue-store'
 import { credentialSource } from '../db/credential-source'
-import { agentTriggers } from '../trigger-db'
 import { requireTaskCheckout } from './task-binding'
 import type { AgentConversation } from '../db/shared'
 import type { AgentTrigger } from '../trigger-db'
@@ -139,33 +137,6 @@ export async function deliverProjectRoutine(
     await record(occ, { state: 'blocked', reason: failure(reason) }, ['preparing', 'waiting'])
     throw new AppError(409, 'project_routine_blocked', failure(reason))
   }
-}
-
-export async function resumeUsageOccurrence(id: string) {
-  const occ = await occurrences().findOne({ _id: id, state: 'waiting' })
-
-  if (!occ) return
-  const trigger = await agentTriggers().findOne({
-    _id: new ObjectId(occ.triggerId),
-    enabled: true,
-    configRevision: occ.revision,
-    userId: occ.userId,
-    teamId: occ.teamId,
-  })
-
-  if (!trigger || occ.stamp.kind !== 'scheduled') {
-    await record(occ, { state: 'blocked', reason: 'Schedule changed.' }, ['waiting'])
-
-    return
-  }
-  const { fireTrigger } = await import('../trigger-executor')
-  const { run } = await fireTrigger(trigger, undefined, {
-    runKind: 'scheduled',
-    fireId: occ.stamp.fireId,
-    retryId: id,
-  })
-
-  await run
 }
 
 export { bindProjectRoutine } from './routine-binding'

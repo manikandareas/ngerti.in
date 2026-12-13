@@ -7,6 +7,7 @@ import { Hono } from 'hono'
 
 import { errorHandler } from '@/lib/errors'
 import { useIdentity } from '@/lib/test/doubles/identity'
+import { useTeamEnrollment } from '@/lib/test/doubles/team-enrollment'
 
 import type { NgertiinTeam } from '@/lib/identity/types'
 import type { AuthVariables } from '@/middleware/auth'
@@ -32,8 +33,8 @@ const CREATED: NgertiinTeam = {
   billing: { activated: false, active: false },
 }
 
+useTeamEnrollment({ createTeamForUser: () => Promise.resolve(CREATED) })
 useIdentity({
-  createTeamForUser: () => Promise.resolve(CREATED),
   // `getMyTeams` resolves the caller's membership, so the listing carries a role.
   getMyTeams: () => Promise.resolve([CREATED]),
 })

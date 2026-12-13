@@ -152,7 +152,7 @@ export async function runTurn(
     let unread = pending.filter((message) => !history.answered.has(message.id))
 
     if (unread.some((row) => row.projectOccurrence)) {
-      const { projectOccurrenceForTurn } = await import('./projects/routines')
+      const { projectOccurrenceForTurn } = await import('./projects/routine-occurrence')
       const index = unread.findIndex((row) => row.projectOccurrence)
       // A routine has its own provider and usage stamp even when queued alongside other messages.
       const split = index === 0 ? 1 : index
@@ -173,7 +173,7 @@ export async function runTurn(
       }
     }
     if (unread.some((row) => row.resourceWatch)) {
-      const { authorizedResourceTurn } = await import('./resource-webhook')
+      const { authorizedResourceTurn } = await import('./resource-turn-access')
       const eligible = await Promise.all(
         unread.map(
           async (row) =>
@@ -275,7 +275,7 @@ export async function runTurn(
         await unmarkRead?.()
         if (head.projectOccurrence)
           await (
-            await import('./projects/routines')
+            await import('./projects/routine-occurrence')
           ).settleProjectOccurrence(head.projectOccurrence, 'queued')
         await requeueTurnQueue(data.userId, data.targetSessionId, rest, {
           ...head,
@@ -293,7 +293,7 @@ export async function runTurn(
     await recordFiresRan(fresh)
     if (head.projectOccurrence)
       await (
-        await import('./projects/routines')
+        await import('./projects/routine-occurrence')
       ).settleProjectOccurrence(head.projectOccurrence, 'completed')
     // Not awaited: it waits for the computer to come back, which may be never,
     // and this turn's claim must not wait with it.
@@ -303,7 +303,7 @@ export async function runTurn(
   } catch (error) {
     if (taken[0]?.projectOccurrence)
       await (
-        await import('./projects/routines')
+        await import('./projects/routine-occurrence')
       ).settleProjectOccurrence(taken[0].projectOccurrence, 'failed')
     // Not run, or failed: a later notice shows the same posts again.
     await unmarkRead?.()
@@ -346,7 +346,7 @@ export async function reportUndelivered(
   for (const message of messages) {
     if (message.projectOccurrence)
       await (
-        await import('./projects/routines')
+        await import('./projects/routine-occurrence')
       ).settleProjectOccurrence(message.projectOccurrence, 'failed')
     const senderId = message.metadata?.sourceSessionId
 

@@ -3,26 +3,6 @@ import { delegationThreadId, deliverDelegation } from './thread-bridge'
 import { getTeamMembership } from '@/lib/identity'
 import { logError } from '@/lib/observability'
 
-export async function markProjectDelegationAccepted(
-  userId: string,
-  teamId: string,
-  sessionId: string,
-  status: 'started' | 'queued',
-) {
-  await agentConversations().updateOne(
-    {
-      sessionId,
-      userId,
-      teamId,
-      'delegation.pendingPrompt': { $exists: true },
-    },
-    {
-      $unset: { 'delegation.pendingPrompt': '' },
-      $set: { 'delegation.dispatchAcceptedAt': new Date(), 'delegation.dispatchStatus': status },
-    },
-  )
-}
-
 /** Reuse the existing durable delivery id; never create another Task or assume
  * that a prompt reached the native runtime. Only ready preparations qualify. */
 export async function recoverProjectDelegations() {
@@ -69,3 +49,5 @@ export async function recoverProjectDelegations() {
     }
   }
 }
+
+export { markProjectDelegationAccepted } from './project-delegation-status'

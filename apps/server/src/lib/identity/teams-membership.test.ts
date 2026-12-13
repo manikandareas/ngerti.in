@@ -31,7 +31,7 @@ useDb({
   }),
 })
 
-const { addUserToTeam } = await import('./teams')
+const { addUserToTeam } = await import('./team-enrollment')
 
 describe('addUserToTeam', () => {
   beforeEach(() => {

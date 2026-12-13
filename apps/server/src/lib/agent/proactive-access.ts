@@ -6,7 +6,7 @@ import { listOpenInputRequests } from './db/pending-decision'
 import { agentConversations } from './db/shared'
 import { queuedAnswers } from './pending-queue'
 import { proactiveRoutineFilter } from './proactive'
-import { proactiveWatches } from './proactive-watches'
+import { proactiveWatches } from './proactive-watch-store'
 import { agentTriggers } from './trigger-db'
 
 import type { Audience } from './chief-store'
@@ -104,7 +104,7 @@ export async function canUseSignal(
       return receiver?.bot.sessionId === botId && receiver.bot.userId === ownerId
     }
     case 'connection': {
-      const { connections } = await import('@/lib/composio-connectors')
+      const { connections } = await import('@/lib/composio-accounts')
 
       return (
         ObjectId.isValid(ref.id) &&
@@ -126,7 +126,7 @@ export async function canUseSignal(
         )
       )
     case 'goal': {
-      const { workspaceGoals } = await import('./workspace-goals')
+      const { workspaceGoals } = await import('./workspace-goal-context')
 
       return Boolean(await workspaceGoals().findOne({ _id: ref.id, teamId, ownerId }))
     }
@@ -175,7 +175,7 @@ export async function reportSource(row: StoredReport, now: Date, session?: Clien
   )
     return null
   if (refs.goalId) {
-    const { workspaceGoals } = await import('./workspace-goals')
+    const { workspaceGoals } = await import('./workspace-goal-context')
 
     if (
       !(await workspaceGoals().findOne(

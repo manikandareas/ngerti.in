@@ -51,7 +51,7 @@ export async function linkWorkQuestion(
   streamId: string,
   requestId: string,
 ) {
-  const { projectRuns } = await import('./projects/project-runs')
+  const { projectRuns } = await import('./projects/project-run-store')
   const run = await projectRuns().findOne(
     { ownerId: userId, sessionId, streamId },
     { projection: { promptMessageId: 1, teamId: 1, 'checkout.workspaceId': 1 } },

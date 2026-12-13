@@ -1,12 +1,13 @@
 import { ObjectId } from 'mongodb'
-import { config } from '@/config'
-import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 import { composioAuthConfigId, composioRequest } from '@/lib/composio'
 import { getTeamMembership } from '@/lib/identity'
 import { encryptDatabaseCredential } from '@/lib/database-credentials'
 import { directMcpTools, executeDirectMcp, verifyDirectMcp } from '@/lib/direct-mcp'
 import type { DirectMcp } from '@/lib/direct-mcp'
+
+import { composioEnabled, connections, composioIdentity } from './composio-accounts'
+import type { Connection } from './composio-accounts'
 
 type Category = { id: string; name: string }
 type Toolkit = {
@@ -28,28 +29,6 @@ export type Connector = {
   managed: boolean
   noAuth: boolean
   authSchemes: string[]
-}
-export type Connection = {
-  _id: ObjectId
-  teamId: string
-  userId: string
-  scope: 'personal' | 'team'
-  toolkit: string
-  label: string
-  logo: string
-  accountId: string
-  authConfigId: string
-  status: 'pending' | 'active'
-  custom?: boolean
-  directMcp?: DirectMcp
-  /** Gmail: the Composio trigger instance that reports new mail for proactive Bots. */
-  mailTriggerId?: string
-  createdAt: Date
-}
-export const connections = () => db().collection<Connection>('composio_connections')
-export const composioIdentity = (teamId: string, userId: string) => `${teamId}:${userId}`
-export function composioEnabled() {
-  return Boolean(config.byos.composio.apiKey)
 }
 function required() {
   if (!composioEnabled())
@@ -148,8 +127,7 @@ async function settlePending(teamId: string, userId: string) {
     })
     .toArray()
 
-  for (const row of pending)
-    if (await accountActive(row).catch(() => false)) await markActive(row)
+  for (const row of pending) if (await accountActive(row).catch(() => false)) await markActive(row)
 }
 async function markActive(row: Connection) {
   await connections().updateOne({ _id: row._id }, { $set: { status: 'active' } })
@@ -322,7 +300,12 @@ export async function selectedComposioConnection(
     )
   const row = await ownOrTeam(teamId, userId, id)
 
-  if (row.toolkit === 'composio') throw new AppError(403, 'connector_unavailable', 'Composio project administration is not a connector')
+  if (row.toolkit === 'composio')
+    throw new AppError(
+      403,
+      'connector_unavailable',
+      'Composio project administration is not a connector',
+    )
   if (row.status !== 'active' || !(await accountActive(row)))
     throw new AppError(403, 'connector_inactive', 'Reconnect this connector')
 
@@ -367,7 +350,10 @@ export async function executeComposioConnection(
   const detail = await composioRequest<{ items: { slug: string; toolkit: { slug: string } }[] }>(
     'GET',
     '/tools?' +
-      new URLSearchParams({ tool_slugs: tool, user_id: composioIdentity(row.teamId, row.userId) }).toString(),
+      new URLSearchParams({
+        tool_slugs: tool,
+        user_id: composioIdentity(row.teamId, row.userId),
+      }).toString(),
   )
 
   if (
@@ -427,7 +413,9 @@ export async function startCustomMcp(
   const id = new ObjectId()
   const directMcp: DirectMcp = {
     url: input.url,
-    ...(input.auth === 'api_key' && input.apiKey ? { token: encryptDatabaseCredential(input.apiKey) } : {}),
+    ...(input.auth === 'api_key' && input.apiKey
+      ? { token: encryptDatabaseCredential(input.apiKey) }
+      : {}),
   }
 
   await verifyDirectMcp(directMcp)
@@ -451,3 +439,6 @@ export async function startCustomMcp(
 
   return { connection: publicConnection(row) }
 }
+
+export { connections, composioIdentity, composioEnabled } from './composio-accounts'
+export type { Connection } from './composio-accounts'

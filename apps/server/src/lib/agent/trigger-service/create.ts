@@ -53,7 +53,7 @@ export async function createTrigger(
 
   await requireScopedPeerManagement(ctx, target)
   const projectBinding = await (
-    await import('../projects/routines')
+    await import('../projects/routine-binding')
   ).bindProjectRoutine(target, input, ctx)
   const heartbeatInterval =
     input.triggerType === 'heartbeat' || input.heartbeatIntervalSeconds !== undefined

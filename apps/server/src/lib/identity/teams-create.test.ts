@@ -42,7 +42,7 @@ useDb({
   }),
 })
 
-const { createTeamForUser } = await import('@/lib/identity/teams')
+const { createTeamForUser } = await import('@/lib/identity/team-enrollment')
 
 describe('createTeamForUser', () => {
   test("reports the seeded membership's role — today, the creator administers", async () => {

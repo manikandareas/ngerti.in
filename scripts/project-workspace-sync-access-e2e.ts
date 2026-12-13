@@ -35,7 +35,7 @@ const ownerResult = await ok(ownerToken, '/auth/me'),
 assert.equal(owner.email, 'project-e2e@example.test')
 const { connectDb, closeDb } = await import('../apps/server/src/lib/db')
 const { issueEmailOtpCode } = await import('../apps/server/src/lib/email-otp')
-const { addUserToTeam } = await import('../apps/server/src/lib/identity')
+const { addUserToTeam } = await import('../apps/server/src/lib/identity/team-enrollment')
 await connectDb()
 const signIn = async (email: string) => {
   const code = await issueEmailOtpCode(email)

@@ -1,73 +1,25 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 import { agentConversations, agentMessages } from '../db/shared'
 import { activeRunForSession } from '../run-admission'
 import { listPendingUserMessages } from '../pending-queue'
 import { acquireCheckoutLease } from './checkout-leases'
 import { assertSharedCheckoutIdle } from './checkout-mutation'
-import { projectRuns } from './project-runs'
+import { projectRuns } from './project-run-store'
 import { selectCheckoutRepository } from './repositories'
-import { sameCheckout } from './restores'
 import { buildRewind, verifyRewind } from './rewind-checkpoint'
 import { requireTaskCheckout } from './task-binding'
 import { assertTaskIdle } from './task-idle'
-import { assertNoProjectTerminals } from './terminal-activity'
-import { requireProjectWorkspace } from './workspaces'
+import { assertNoProjectTerminals } from './terminal-store'
+import { requireProjectWorkspace } from './workspace-store'
 import type { AgentConversation } from '../db/shared'
 import type { ProjectScope } from './host'
 import type { TaskCheckout } from './task-binding'
-import type { RewindCheckpoint } from './rewind-checkpoint'
 
-export const historyPreviewInput = z.discriminatedUnion('mode', [
-  z
-    .object({ mode: z.enum(['conversation', 'files']), messageId: z.string().min(1).max(200) })
-    .strict(),
-  z.object({ mode: z.enum(['fresh', 'restart']) }).strict(),
-])
-export const historyApplyInput = z.object({ operationId: z.string().uuid() }).strict()
-type Mode = z.infer<typeof historyPreviewInput>['mode']
-export type Operation = ProjectScope & {
-  _id: string
-  sessionId: string
-  mode: Mode
-  state: 'preview' | 'applying' | 'compensating' | 'recovery' | 'complete' | 'cancelled'
-  checkout: TaskCheckout
-  messageCount: number
-  lastId?: string
-  priorId?: string
-  from: number
-  turns: number
-  checkpoints: RewindCheckpoint[]
-  createdAt: Date
-  changedAt?: Date
-}
-export const history = () => db().collection<Operation>('agent_project_history')
+import { owner, history, historyPreviewInput } from './history-store'
+import type { Operation } from './history-store'
 
-export async function rewindFinished(
-  scope: ProjectScope,
-  operationId: string,
-  checkout: TaskCheckout,
-) {
-  const row = await history().findOne(
-    {
-      ...scope,
-      _id: operationId,
-      sessionId: checkout.sessionId,
-      mode: 'files',
-      state: { $in: ['complete', 'cancelled'] },
-    },
-    { projection: { checkout: 1 } },
-  )
-
-  return !!row && sameCheckout(row.checkout, checkout)
-}
-export const owner = (scope: ProjectScope, sessionId: string) => ({
-  teamId: scope.teamId,
-  userId: scope.ownerId,
-  sessionId,
-})
 export const changed = () =>
   new AppError(
     409,
@@ -292,3 +244,12 @@ export async function previewHistory(
 
   return result(row)
 }
+
+export {
+  historyPreviewInput,
+  historyApplyInput,
+  history,
+  rewindFinished,
+  owner,
+} from './history-store'
+export type { Operation } from './history-store'

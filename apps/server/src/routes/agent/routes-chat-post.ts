@@ -1,21 +1,4 @@
-import { randomUUID } from 'node:crypto'
-
-import { codeLaunch } from '@/lib/agent/projects/code-launch'
-import { initializeSessionBypass } from '@/lib/agent/auto-mode/store'
-import { agentConversations } from '@/lib/agent/db'
-import { parseLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
-import { boundProviderConnectionId as boundProviderConnectionIdOf } from '@/lib/agent/db/credential-source'
-import {
-  beginProjectPreparation,
-  projectPreparationIsPending,
-} from '@/lib/agent/projects/preparation'
-import {
-  assertHarnessCanUseConnection,
-  requireHarnessConnection,
-  providerAccessRevoked,
-  requireBoundProviderAccess,
-  requireProviderAccess,
-} from '@/lib/agent/providers'
+import { requireHarnessConnection } from '@/lib/agent/providers'
 import { startTraceSpan } from '@/lib/agent/tracing'
 import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/agent-chat-runtime'
 import { conversationExecutionState } from '@/lib/claude-code-preview/session-execution-state'
@@ -23,31 +6,26 @@ import { AppError } from '@/lib/errors'
 import { signNgertiinToken } from '@/lib/identity'
 import { logEvent } from '@/lib/observability'
 import { requestClient } from '@/lib/request-origin'
-
-import { resolveChatConversation } from './chat-conversation'
-import { isFirstTurn, shouldInitializePermissionMode } from './chat-permission-mode'
 import { launchAcceptedChatTurn, persistAppTurn } from './chat-post-run'
 import { awaitAdoptedPreviewRun, resolvePreviewWaitFromChat } from './chat-preview-resume'
 import { handleExistingRun, resumeFromRedisOrThrow } from './chat-resume'
-import { buildSlackBoundTurnPlan, findSlackBoundThread } from './chat-slack-bound'
-import { acceptClientTail, validateChatBody } from './chat-validate'
-import { resolveAgentCredentialAccess } from './credential-resolve'
+import { buildSlackBoundTurnPlan } from './chat-slack-bound'
 import { agent } from './router'
-import { agentRunKey, agentRuns, claimAgentRunForSession, createAgentRun } from './run-registry'
+import { claimAgentRunForSession, createAgentRun } from './run-registry'
 import { streamAgentRunResponse } from './run-stream'
 import { admitRuntimeChat } from './runtime-chat-admission'
 import { isQueued, queuedReply, queueForWaitingRuntime } from './session-queue-share-approval'
 import { queueForSignIn } from './session-queue-sign-in'
-import { admitQueueableChat, queuedChatContext, queuedChatReply } from './session-queue-turn'
-import { readTeamIdCandidate, resolveVerifiedTeamId, sanitizeKubeContextHeader } from './team-scope'
-import { getFirstUserMessage, persistAcceptedConversationTurn } from './transcript'
+import { admitQueueableChat, queuedChatReply } from './session-queue-turn'
+import { getFirstUserMessage } from './transcript'
 import { acceptAgentRun } from './turn-start-frame'
-
 import type { AgentChatBody, AgentRunTrace, InternalChatCtx } from './types'
 import type { PendingUserMessage } from '@/lib/agent/pending-messages'
-
 import type { Context } from 'hono'
 import type { AuthVariables } from '@/middleware/auth'
+
+import { prepareChatAdmission } from './chat-admission'
+import { resolveAdmissionSnapshot } from './chat-admission-snapshot'
 
 agent.post('/chat', (c) => postAgentChat(c))
 
@@ -56,362 +34,30 @@ export async function postAgentChat(
   c: Context<{ Variables: AuthVariables }>,
   prepared?: AgentChatBody,
 ) {
-  const userId = c.get('userId')
-  const requestId = c.get('requestId') ?? randomUUID()
-  const locale = c.req.header('X-Atlas-Locale') ?? 'en-US'
-  const body =
-    prepared ??
-    (await c.req.json<AgentChatBody>().catch(() => {
-      throw new AppError(400, 'invalid_request', 'The request body is not valid JSON')
-    }))
-  const { id } = body
-  const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c, body.teamId))
-
-  validateChatBody(body)
-  const streamId = body.streamId?.trim() || randomUUID()
-  const localToolsEnabled = body.clientCapabilities?.localTools === true
-  let conversationForResume = await resolveChatConversation(body, userId, teamId)
-
-  if (conversationForResume?.projectFork?.state === 'copying')
-    throw new AppError(409, 'project_fork_preparing', 'Wait for the fork history to be copied.')
-  const runOwnerUserId = conversationForResume?.userId ?? userId
-
-  const requestedRuntimeId = body.runtimeId
-  const pickedProviderConnectionId = body.providerConnectionId?.trim()
-  const boundProviderConnectionId =
-    pickedProviderConnectionId ||
-    (!body.resume && conversationForResume
-      ? await boundProviderConnectionIdOf(conversationForResume)
-      : undefined)
-  const newWorkspace = !body.resume && body.workspace && !conversationForResume?.workspace
-
-  async function checkConnection() {
-    const local = requestedRuntimeId ? parseLocalRuntimeId(requestedRuntimeId) : undefined
-
-    if (local && body.agentRuntime && local.provider !== body.agentRuntime)
-      throw new AppError(409, 'runtime_provider_mismatch', 'Choose the agent on this computer again.')
-    const harness = local?.provider ?? body.agentRuntime ?? conversationForResume?.agentRuntime
-
-    requireHarnessConnection(harness, boundProviderConnectionId)
-    if (!boundProviderConnectionId) return
-    if (!teamId) throw providerAccessRevoked()
-    const { connection } = pickedProviderConnectionId
-      ? await requireProviderAccess(userId, teamId, boundProviderConnectionId, 'use')
-      : await requireBoundProviderAccess(userId, teamId, boundProviderConnectionId)
-
-    if (harness) assertHarnessCanUseConnection(connection, harness)
-  }
-
-  // An invalid first selection must not reserve a launch ID, bind a checkout or save a turn.
-  // A replay can still attach to an already accepted run without granting a new turn.
-  if (newWorkspace) await checkConnection()
-
-  let projectBot: import('@/lib/agent/db').AgentConversation['projectBot']
-  let launch: Awaited<ReturnType<typeof codeLaunch>> | undefined
-
-  if (conversationForResume?.projectRecoveryId)
-    throw new AppError(
-      409,
-      'project_history_recovery',
-      'Resolve the unfinished rewind before sending.',
-    )
-  if (!body.resume && (body.workspace?.projectId || conversationForResume?.workspace?.projectId)) {
-    const bound = conversationForResume?.workspace
-    const projectId = bound?.projectId ?? body.workspace?.projectId
-
-    if (
-      !teamId ||
-      !projectId ||
-      conversationForResume?.archivedAt ||
-      conversationForResume?.memberArchivedAt?.[userId]
-    )
-      throw new AppError(409, 'project_task_unavailable', 'Restore this task before sending.')
-    if (
-      body.workspace &&
-      (body.workspace.scratch ||
-        !body.workspace.projectId ||
-        (bound?.projectId && bound.projectId !== body.workspace.projectId))
-    )
-      throw new AppError(
-        409,
-        'project_binding_conflict',
-        'This task belongs to a different checkout.',
-      )
-    const { requireProject } = await import('@/lib/agent/projects/store')
-    const project = await requireProject({ teamId, ownerId: runOwnerUserId }, projectId)
-
-    if (project.archivedAt || project.unregisteredAt)
-      throw new AppError(409, 'project_archived', 'Restore this project before sending.')
-    if (
-      body.workspace &&
-      (body.workspace.path !== project.rootPath ||
-        (body.workspace.projectRevision !== undefined &&
-          body.workspace.projectRevision !== project.revision))
-    )
-      throw new AppError(
-        409,
-        'project_binding_conflict',
-        'Project changed. Review the checkout before sending.',
-      )
-    const followup =
-      prepared && !body.workspace && bound?.workspaceId
-        ? { projectId, workspaceId: bound.workspaceId }
-        : undefined
-
-    if ((body.launchIntent === 'code' && body.workspace) || followup) {
-      if (runOwnerUserId !== userId)
-        throw new AppError(403, 'not_owner', 'Only the owner can launch this task.')
-      launch = await codeLaunch(
-        body,
-        userId,
-        teamId,
-        streamId,
-        project.revision,
-        !!bound?.projectId,
-        followup,
-      )
-      if (launch.accepted) {
-        if (launch.accepted === 'preparing') return c.json({ status: 'preparing' }, 202)
-        const prior = agentRuns.get(agentRunKey(runOwnerUserId, streamId))
-
-        if (!prepared && prior?.sessionId === id)
-          return streamAgentRunResponse(prior, body.resumeFrom)
-        if (launch.accepted === 'queued')
-          return queuedChatReply(body, { status: 'queued', streamId })
-
-        return c.json({ status: 'accepted', streamId, sessionId: id }, 202)
-      }
-    }
-    if (body.codeBot || conversationForResume?.projectBot) {
-      const { resolveTaskBot, assertTaskBot } = await import('@/lib/agent/projects/task-bots')
-      const scope = { teamId, ownerId: runOwnerUserId }
-
-      if (conversationForResume?.projectBot) {
-        await assertTaskBot(scope, conversationForResume)
-        if (
-          body.providerConnectionId !== undefined &&
-          body.providerConnectionId !== conversationForResume.projectBot.providerConnectionId
-        )
-          throw new AppError(409, 'project_bot_changed', 'Use the connection selected on this Bot.')
-      }
-      if (body.codeBot) projectBot = await resolveTaskBot(scope, project, body)
-    }
-    if (body.launchIntent === 'code' && body.initialSessionConfig && body.runtimeId) {
-      const { verifyProjectModel } = await import('@/lib/agent/projects/attempt-selection')
-
-      await verifyProjectModel(
-        { teamId, ownerId: runOwnerUserId },
-        body.runtimeId,
-        body.initialSessionConfig,
-        boundProviderConnectionId,
-      )
-    }
-    if (bound?.projectId && body.runtimeId && body.runtimeId !== bound.runtimeId)
-      throw new AppError(409, 'project_runtime_conflict', 'Select the agent bound to this task.')
-  }
-  if (
-    !projectBot &&
-    runOwnerUserId === userId &&
-    shouldInitializePermissionMode(body, conversationForResume)
-  ) {
-    await initializeSessionBypass(id, userId, body.permissionMode === 'bypass')
-  }
-  const readOnlyResume = body.resume === true && runOwnerUserId !== userId
-  // Resolve Slack binding alongside attribution.
-  const clientViewPromise = acceptClientTail(
+  const admission = await prepareChatAdmission(c, prepared)
+  if (admission instanceof Response) return admission
+  const {
+    userId,
+    requestId,
+    locale,
     body,
     id,
-    runOwnerUserId,
-    conversationForResume,
-    userId,
-    c.req.header('X-Ngertiin-Device-Id')?.trim() || undefined,
-    c.get('cliToken'),
-    teamId,
-  )
-  const slackThread =
-    !body.resume && conversationForResume
-      ? await findSlackBoundThread(id, conversationForResume.metadata?.source)
-      : null
-  const clientView = await clientViewPromise
-
-  if ((body.workspace?.projectId || body.workspace?.scratch) && !body.resume) {
-    if (
-      !teamId ||
-      !body.runtimeId ||
-      runOwnerUserId !== userId ||
-      (!isFirstTurn(body, conversationForResume) &&
-        !(body.workspace.projectId
-          ? conversationForResume?.workspace?.projectId === body.workspace.projectId
-          : conversationForResume?.workspace?.scratchId))
-    )
-      throw new AppError(
-        409,
-        'project_binding_conflict',
-        'Choose a project and agent before starting a task.',
-      )
-    const { bindProjectTask, bindScratchTask } = await import('@/lib/agent/projects/task-binding')
-    const binding = {
-      scope: { teamId, ownerId: userId },
-      sessionId: id,
-      runtimeId: body.runtimeId,
-      firstMessage: getFirstUserMessage(clientView),
-      locale,
-      existing: conversationForResume,
-    }
-
-    if (launch && !(await launch.prepare())) return c.json({ status: 'preparing' }, 202)
-    try {
-      conversationForResume = body.workspace.projectId
-        ? await bindProjectTask({
-            ...binding,
-            projectBot,
-            projectId: body.workspace.projectId,
-            selection: body.workspace.selection,
-          })
-        : await bindScratchTask(binding)
-    } finally {
-      await launch?.bound()
-    }
-  }
-
-  const boundWorkspace = conversationForResume?.workspace
-
-  if (!body.resume && teamId && boundWorkspace?.projectId && boundWorkspace.workspaceId) {
-    const { requireProjectWorkspace } = await import('@/lib/agent/projects/workspaces')
-    const row = await requireProjectWorkspace(
-      { teamId, ownerId: runOwnerUserId },
-      boundWorkspace.projectId,
-      boundWorkspace.workspaceId,
-    )
-
-    if (row.retention)
-      throw new AppError(
-        409,
-        'project_workspace_retained',
-        'Recreate the retained workspace before sending another message.',
-      )
-  }
-
-  if (
-    !body.resume &&
-    (conversationForResume?.workspace?.workspaceId ||
-      conversationForResume?.workspace?.scratchId) &&
-    conversationForResume.workspace.state !== 'ready'
-  ) {
-    if (!teamId || runOwnerUserId !== userId)
-      throw new AppError(
-        409,
-        'project_workspace_not_ready',
-        'The task owner must prepare the workspace.',
-      )
-    const { prepareProjectTask } = await import('@/lib/agent/projects/task-binding')
-    const preparation = await beginProjectPreparation(
-      { teamId, ownerId: userId },
-      id,
-      streamId,
-    ).catch((error: unknown) => {
-      if (error instanceof AppError && error.code === 'project_preparation_pending') return null
-      throw error
-    })
-
-    if (!preparation) return c.json({ status: 'preparing' }, 202)
-    try {
-      await persistAcceptedConversationTurn({
-        sessionId: id,
-        userId,
-        teamId,
-        messages: clientView,
-        firstMessage: getFirstUserMessage(clientView),
-        locale,
-        credentialAccess: undefined,
-        source: 'app',
-        agentRuntime: body.agentRuntime,
-        runtimeId: conversationForResume.runtimeId,
-      })
-      conversationForResume = await prepareProjectTask(
-        { teamId, ownerId: userId },
-        conversationForResume,
-        preparation.assertContinue,
-        true,
-      )
-      await preparation.ready()
-    } catch (error) {
-      if (error instanceof AppError && error.code === 'project_preparation_pending') {
-        try {
-          await preparation.pending()
-
-          return c.json({ status: 'preparing' }, 202)
-        } catch (pendingError) {
-          await preparation.failed(pendingError)
-        }
-      }
-      await preparation.failed(error)
-    }
-  }
-
-  const kubeContext = sanitizeKubeContextHeader(c.req.header('X-Atlas-Kube-Context'))
-  const requestedCredentialAccess =
-    body.credentialAccess !== undefined && !readOnlyResume && runOwnerUserId === userId
-      ? await resolveAgentCredentialAccess({
-          teamId,
-          userId,
-          selection: body.credentialAccess,
-          stored: conversationForResume?.credentialAccess,
-          kubeContext,
-        })
-      : null
-  const runKey = agentRunKey(runOwnerUserId, streamId)
-  const existingRun = agentRuns.get(runKey)
-  const resumeParams = {
-    requestId,
-    userId,
-    runOwnerUserId,
-    sessionId: id,
     teamId,
     streamId,
-    body,
+    localToolsEnabled,
+    conversationForResume,
+    runOwnerUserId,
+    requestedRuntimeId,
+    boundProviderConnectionId,
+    launch,
     readOnlyResume,
-    conversation: conversationForResume,
+    slackThread,
     clientView,
-    credentialAccess: requestedCredentialAccess?.access,
-    context: queuedChatContext(c, locale, body, kubeContext),
-  }
+    kubeContext,
+    requestedCredentialAccess,
+    resumeParams,
+  } = admission
 
-  if (existingRun) {
-    const attached = handleExistingRun(existingRun, resumeParams)
-
-    if (attached) return attached
-  }
-  if (body.resume) {
-    if (
-      teamId &&
-      runOwnerUserId === userId &&
-      conversationForResume?.workspace?.state === 'preparing' &&
-      (await projectPreparationIsPending({ teamId, ownerId: userId }, id, streamId))
-    )
-      return c.json({ status: 'preparing' }, 202)
-
-    return await resumeFromRedisOrThrow(resumeParams)
-  }
-  if (
-    conversationForResume?.projectOrganization?.settledAt ||
-    conversationForResume?.projectOrganization?.snoozedUntil
-  ) {
-    await agentConversations().updateOne(
-      { sessionId: id, userId: runOwnerUserId, teamId },
-      {
-        $set: {
-          'projectOrganization.settledAt': null,
-          'projectOrganization.snoozedUntil': null,
-          'projectOrganization.settlementStatus': 'ready',
-        },
-        $inc: { 'projectOrganization.revision': 1 },
-        $unset: { projectSettlementActions: '' },
-      },
-    )
-  }
-  if (!newWorkspace) await checkConnection()
-  if (launch && !(await launch.claim())) return c.json({ status: 'preparing' }, 202)
   let handedOff = false
 
   try {
@@ -438,37 +84,7 @@ export async function postAgentChat(
     let releaseAgentRunClaim: (() => void) | null = null
     let queuedItem: PendingUserMessage | undefined
 
-    // The runtime says whether it can take work; a new message also holds the session claim.
-    const runtimeSnapshot = conversationForResume?.claudeCodePreview
-      ? await conversationExecutionState(conversationForResume)
-      : undefined
-
-    if (body.resumeQueueRevision !== undefined) {
-      if (
-        !conversationForResume?.workspace?.projectId ||
-        userId !== runOwnerUserId ||
-        c.get('cliToken')?.kind === 'agent' ||
-        !Number.isSafeInteger(body.resumeQueueRevision) ||
-        body.resume ||
-        body.continueAfterInterruption ||
-        body.resumeReason ||
-        body.decisionReplyTo ||
-        body.messages.at(-1)?.role !== 'user'
-      )
-        throw new AppError(
-          403,
-          'queue_owner_required',
-          'Only the task owner can resume with a new message.',
-        )
-      const { hasActiveAgentRunForSession } = await import('@/lib/agent/run-admission')
-
-      if (
-        (await hasActiveAgentRunForSession(userId, id)) ||
-        (runtimeSnapshot &&
-          (!runtimeSnapshot.actions?.send || runtimeSnapshot.state === 'disconnected'))
-      )
-        throw new AppError(409, 'stop_pending', 'Wait for confirmation that the agent is idle.')
-    }
+    const runtimeSnapshot = await resolveAdmissionSnapshot(c, admission)
     const runtimeOwnsAdmission = runtimeSnapshot?.schemaVersion === 2
 
     if (!readOnlyResume) {

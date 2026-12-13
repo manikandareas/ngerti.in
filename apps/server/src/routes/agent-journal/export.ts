@@ -1,9 +1,7 @@
 import { zipSync } from 'fflate'
 import { BSON } from 'mongodb'
-
 import { agentConversations } from '@/lib/agent/db'
 import { fetchCachedUsers } from '@/lib/agent/directory'
-import { MUTATING_TOOL_NAMES } from '@/lib/agent/journal-capture'
 import { skillAuditEvent } from '@/lib/agent/skill-audit-events'
 import { skillEvents } from '@/lib/agent/skill-store/metadata'
 import { db } from '@/lib/db'
@@ -15,7 +13,6 @@ import {
 } from '@/lib/journal/compliance-export'
 import { buildComplianceExportFiles } from '@/lib/journal/compliance-export-files'
 import { SEAL_STATE_COLLECTION } from '@/lib/journal/sealer'
-import { resolveVerifiedTeamId } from '@/routes/agent'
 import {
   EXPORT_MAX_AGENT_EVENTS,
   EXPORT_MAX_RESOURCE_EVENTS,
@@ -23,15 +20,15 @@ import {
   JOURNAL_CONVERSATION_PROJECTION,
   contentMatches,
   journalConversationTitle,
-  normalizeRangeTimestamp,
   readableJournalConversations,
 } from '@/routes/agent-journal/shared'
-
 import type { JournalDoc } from '@/lib/journal'
 import type { ComplianceExportBundle } from '@/lib/journal/compliance-export'
 import type { SealStateDoc } from '@/lib/journal/sealer'
 import type { AuthVariables } from '@/middleware/auth'
 import type { Hono } from 'hono'
+
+import { exportFilters } from './export-filters'
 
 const maxExportBytes = 32 * 1024 * 1024
 
@@ -53,68 +50,17 @@ function exportTooLarge() {
  */
 export function registerAgentJournalExportRoute(agentJournal: Hono<{ Variables: AuthVariables }>) {
   agentJournal.get('/export', async (c) => {
-    const userId = c.get('userId')
-    const scope = c.req.query('scope') === 'team' ? 'team' : 'mine'
-    const requestedTeam = c.req.query('teamId')
-    const teamId = await resolveVerifiedTeamId(c, requestedTeam)
-
-    if (requestedTeam && !teamId) throw new AppError(403, 'forbidden', 'Team access is required')
-
-    if (scope === 'team' && !teamId) {
-      throw new AppError(400, 'invalid_request', 'scope=team requires a valid teamId')
-    }
-
-    const selected: Record<string, unknown> =
-      scope === 'team'
-        ? { 'actor.teamId': teamId }
-        : { 'actor.userId': userId, ...(teamId ? { 'actor.teamId': teamId } : {}) }
-    const filterUserId = c.req.query('userId')
-
-    if (filterUserId) {
-      if (scope !== 'team' && filterUserId !== userId) {
-        throw new AppError(403, 'forbidden', 'userId filter requires scope=team')
-      }
-      selected['actor.userId'] = filterUserId
-    }
-    const requestedSessionId = c.req.query('sessionId')
-    const requestedSessionIds = (c.req.query('sessionIds') ?? '')
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean)
-
-    if (requestedSessionId && requestedSessionIds.length > 0) {
-      throw new AppError(400, 'invalid_request', 'Use either sessionId or sessionIds, not both')
-    }
-    if (requestedSessionIds.length > EXPORT_MAX_SESSIONS) {
-      throw new AppError(
-        413,
-        'compliance_export_too_large',
-        `Select at most ${String(EXPORT_MAX_SESSIONS)} sessions per export`,
-      )
-    }
-    const explicitSessionIds = requestedSessionId
-      ? [requestedSessionId]
-      : [...new Set(requestedSessionIds)]
-
-    if (explicitSessionIds.length > 0) {
-      selected.sessionId = { $in: explicitSessionIds }
-    }
-
-    const from = normalizeRangeTimestamp('from', c.req.query('from'))
-    const to = normalizeRangeTimestamp('to', c.req.query('to'))
-
-    if (from && to && from > to) {
-      throw new AppError(400, 'invalid_request', 'from must be before to')
-    }
-    if (explicitSessionIds.length === 0 && (from || to)) {
-      selected.ts = { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) }
-    }
-    const mutationsOnly = c.req.query('mutationsOnly') === 'true'
-
-    if (explicitSessionIds.length === 0 && mutationsOnly) {
-      selected.type = 'tool_call_intent'
-      selected['payload.toolName'] = { $in: [...MUTATING_TOOL_NAMES] }
-    }
+    const {
+      userId,
+      teamId,
+      scope,
+      selected,
+      explicitSessionIds,
+      filterUserId,
+      from,
+      to,
+      mutationsOnly,
+    } = await exportFilters(c)
 
     const journal = db().collection<JournalDoc>(JOURNAL_COLLECTION)
     const selectedRows = await journal

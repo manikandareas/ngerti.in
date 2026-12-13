@@ -1,38 +1,22 @@
-import { randomUUID } from 'node:crypto'
-
 import './chat-preview-autonomous-runs'
-
-import { agentConversations } from '@/lib/agent/db/shared'
-import { recordLocalRuntimeTurn } from '@/lib/agent/devices/local-runtime/activity'
 import { AgentJournal } from '@/lib/agent/journal-capture/journal'
 import { beginProjectRun } from '@/lib/agent/projects/project-runs'
 import { logError } from '@/lib/observability'
 import { takeSteerSender } from '@/lib/agent/steer-senders'
-import {
-  previewRuntimeObservability,
-  runClaudeCodePreviewPrompt,
-} from '@/lib/claude-code-preview/agent-chat-runtime'
+import { runClaudeCodePreviewPrompt } from '@/lib/claude-code-preview/agent-chat-runtime'
 import { withoutEmptyTurnSentinel } from '@/lib/claude-code-preview/codex-turn-failure'
-import { handleOpenAbPermissionRequest } from '@/lib/claude-code-preview/openab-permission-bridge'
 import { consumeTurnUsage } from '@/lib/claude-code-preview/preview-agent-update'
-import {
-  createPreviewAssistantPartAccumulator,
-  interruptToolSteps,
-} from '@/lib/claude-code-preview/preview-transcript'
-import { watchPreviewTurnPauses } from '@/lib/claude-code-preview/preview-turn-pause'
+import { interruptToolSteps } from '@/lib/claude-code-preview/preview-transcript'
 import { fallBackAfterFailure } from '@/lib/claude-code-preview/runtime-fallback'
 import { noteOutdated, queuedRefusal, resentAfter } from '@/lib/claude-code-preview/runtime-refusal'
 import { steeringReceipt } from '@/lib/claude-code-preview/steering-receipt'
-import { createTurnDiagnostics } from '@/lib/claude-code-preview/turn-diagnostics'
 import { RunHandoff } from '@/lib/lifecycle'
-
-import { previewTurnAccess, renewPreviewTurnEnv } from './chat-preview-access'
+import { renewPreviewTurnEnv } from './chat-preview-access'
 import {
   finishPreviewTurn,
   persistHandedOffPreviewTurn,
   persistInterruptedPreviewTurn,
 } from './chat-preview-finish'
-import { installPreviewFrameConsumer } from './chat-preview-frame-consumer'
 import {
   CONNECTION_LOST_TOOL_ERROR,
   HANDED_OFF,
@@ -41,121 +25,41 @@ import {
   handedOff,
   lostToReattach,
 } from './chat-preview-handoff'
-import { carriedUserMessages, preparePreviewTurn } from './chat-preview-prepare'
-import { createPreviewRunState, createPreviewToolLog, requeueUnsent } from './chat-preview-run'
-import { handlePreviewToolUpdate, trackSteerCutOff } from './chat-preview-tool-update'
-import { appendAgentRunError, appendAgentRunPhase } from './run-frames'
-import { turnSnapshots } from './turn-snapshots'
-
+import { requeueUnsent } from './chat-preview-run'
+import { appendAgentRunError } from './run-frames'
 import type { PreviewChatTurnArgs, TurnEnd } from './chat-preview-run'
-import type { PreviewDecision } from '@/lib/claude-code-preview/decision-waiter'
-import type { OpenAbPermissionHandler } from '@/lib/claude-code-preview/openab-acp-session'
-import type { UIMessage } from 'ai'
+
+import { preparePreviewDispatch } from './chat-preview-dispatch'
 
 export type { PreviewChatTurnArgs } from './chat-preview-run'
 
 const ACP_STOP_REASONS = ['end_turn', 'max_tokens', 'max_turn_requests', 'refusal', 'cancelled']
 
 export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): Promise<TurnEnd> {
-  const { run, sessionId, teamId, userId } = args
-  const actorUserId = args.actorUserId ?? userId
-  const requestId = run.trace?.requestId ?? randomUUID()
-  const startedAt = Date.now()
-  const acc = { text: '', reasoning: '' }
-  const orderedParts = createPreviewAssistantPartAccumulator()
-  const toolLog = createPreviewToolLog()
-  const state = createPreviewRunState({ run, userId, sessionId })
-  const tracking = turnSnapshots(run, { sessionId, runtimeId: args.endpoint.runtimeId })
-  const diagnostic = createTurnDiagnostics(
-    {
-      streamId: run.streamId,
-      startedAt,
-      runtimeId: args.endpoint.runtimeId,
-    },
-    () => ({
-      ...previewRuntimeObservability(teamId, args.endpoint.provider, [args.endpoint.url]),
-      toolSteps: () => toolLog.list(),
-      aborted: state.signal.aborted,
-    }),
-  )
-  const pauses = new AbortController()
-  const steered: UIMessage[] = []
-  const steer = trackSteerCutOff(state.emit, toolLog)
-
-  appendAgentRunPhase(run, 'connecting-model')
-  const [prepared, desktops] = await Promise.all([preparePreviewTurn(args, requestId), tracking])
-  const clearActiveTurn = () => prepared.clearActiveTurn()
-
-  installPreviewFrameConsumer(state, toolLog, prepared.memory)
-
-  const access = await previewTurnAccess(args, prepared, () => state.unbind())
-
-  if (args.endpoint.local)
-    void recordLocalRuntimeTurn({
-      ownerUserId: args.endpoint.local.userId,
-      deviceId: args.endpoint.local.deviceId,
-      teamId,
-      sessionId,
-      actorUserId,
-    })
-  steered.push(...carriedUserMessages(prepared.carried))
-  appendAgentRunPhase(run, 'thinking')
-  const adopt = async (decision: PreviewDecision) => {
-    const previous = state.current().streamId
-
-    if (!state.onResume(decision)) return
-    const resumed = state.current()
-
-    args.onRunHandoff?.(resumed)
-    const stored = await agentConversations()
-      .updateOne(
-        {
-          sessionId,
-          userId,
-          teamId,
-          'claudeCodePreviewContext.activeTurnKey': requestId,
-          'claudeCodePreviewContext.activeTurnStreamId': previous,
-        },
-        {
-          $set: {
-            'claudeCodePreviewContext.activeTurnStreamId': resumed.streamId,
-            'claudeCodePreviewContext.activeTurnInitialStreamId': run.streamId,
-          },
-        },
-      )
-      .catch(() => null)
-
-    if (!stored?.matchedCount) resumed.abortController.abort()
-  }
-
-  void watchPreviewTurnPauses({
-    userId,
+  const dispatch = await preparePreviewDispatch(args)
+  const {
+    run,
     sessionId,
-    signal: pauses.signal,
-    onPause: (wait) => {
-      state.onPause(wait)
-    },
-    onResume: (_wait, decision) => adopt(decision),
-  })
-
-  const handleTool = (update: Parameters<typeof handlePreviewToolUpdate>[2]) => {
-    handlePreviewToolUpdate(state.emit, toolLog, update)
-    if (toolLog.list().some((step) => step.toolCallId === update.toolCallId)) {
-      orderedParts.appendTool(update.toolCallId)
-    }
-  }
-  const permissionRequest: OpenAbPermissionHandler = (request) => {
-    return handleOpenAbPermissionRequest({
-      userId: actorUserId,
-      conversationOwnerUserId: userId,
-      conversationId: sessionId,
-      request,
-      emit: state.emit,
-      handleTool,
-      signal: state.signal,
-      onDecision: adopt,
-    })
-  }
+    teamId,
+    userId,
+    actorUserId,
+    requestId,
+    startedAt,
+    acc,
+    orderedParts,
+    toolLog,
+    state,
+    diagnostic,
+    pauses,
+    steered,
+    steer,
+    prepared,
+    desktops,
+    clearActiveTurn,
+    access,
+    handleTool,
+    permissionRequest,
+  } = dispatch
 
   let workspaceRun: Awaited<ReturnType<typeof beginProjectRun>>
   const promptOnce = (beforePrompt?: (nativeSessionId: string) => Promise<void>) =>

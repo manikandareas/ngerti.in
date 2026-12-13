@@ -1,46 +1,25 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-
-import { agentConversations } from '@/lib/agent/db/shared'
 import {
   chosenManagers,
-  deviceAccessDeps,
   isDeviceBridge,
   losingUse,
   memberAccess,
   requireDeviceAccess,
-  revokeBoxStreams,
   withManagers,
 } from '@/lib/agent/devices/box-access'
-import { setTeamUse, teamGrant, teamUse } from '@/lib/agent/devices/device-grants'
-import {
-  decideShareApproval,
-  dropShareApprovals,
-  findOwnShareApproval,
-  listPendingShareApprovals,
-  listPendingShareApprovalsFrom,
-} from '@/lib/agent/devices/local-share-store'
-import {
-  SHARE_TRUST_DURATIONS,
-  dropShareTrusts,
-  listShareTrusts,
-  trustTeammate,
-} from '@/lib/agent/devices/local-share-trust'
+import { teamGrant, teamUse } from '@/lib/agent/devices/device-grants'
+import { SHARE_TRUST_DURATIONS } from '@/lib/agent/devices/local-share-trust'
 import { LOCAL_SHARE_LEVELS } from '@/lib/agent/devices/local-share-types'
-import { getAgentDevice, isActiveTeamMember } from '@/lib/agent/devices/store'
 import { AppError } from '@/lib/errors'
-import { getTeamMembers } from '@/lib/identity'
 import { logError } from '@/lib/observability'
 import { zv } from '@/lib/validate'
-
-import { settleShareApprovalQueue } from './session-queue-share-approval'
 import { readTeamIdCandidate } from './team-scope'
-
-import type { DeviceAccessDeps } from '@/lib/agent/devices/box-access'
-import type { ShareApproval } from '@/lib/agent/devices/local-share-store'
 import type { LocalShareLevel } from '@/lib/agent/devices/local-share-types'
-import type { AgentDevice } from '@/lib/agent/devices/store'
 import type { AuthVariables } from '@/middleware/auth'
+
+import { defaultDependencies } from './device-share-dependencies'
+import type { DeviceShareRouteDependencies } from './device-share-dependencies'
 
 // Who may use a person's own computer, in the shape released desktops send: any level but
 // `off` lets them use it (see box-access). The approval and trust routes are left for removal.
@@ -61,57 +40,6 @@ const decisionSchema = z.object({
 })
 const trustParam = deviceParam.extend({ actorId: z.string().trim().min(1).max(64) })
 const ownApprovalQuery = z.object({ sessionId: z.string().trim().min(1).max(128) })
-
-export type DeviceShareRouteDependencies = {
-  access: DeviceAccessDeps
-  isMember: (userId: string, teamId: string) => Promise<boolean>
-  teamMembers: (teamId: string) => Promise<{ id: string }[]>
-  getDevice: (ownerId: string, deviceId: string) => Promise<AgentDevice | null>
-  setUse: typeof setTeamUse
-  revokeStreams: (devices: AgentDevice[], actorIds: string[], teamId: string) => Promise<void>
-  dropApprovals: typeof dropShareApprovals
-  pendingApprovals: (ownerId: string, teamId: string) => Promise<ShareApproval[]>
-  pendingFrom: typeof listPendingShareApprovalsFrom
-  decide: typeof decideShareApproval
-  ownApproval: typeof findOwnShareApproval
-  settleQueue: (approval: ShareApproval) => Promise<void>
-  trust: typeof trustTeammate
-  listTrusts: typeof listShareTrusts
-  dropTrusts: typeof dropShareTrusts
-  conversationTitles: (sessionIds: string[]) => Promise<Map<string, string>>
-}
-
-/** The titles of the conversations waiting, so the owner sees what they approve. */
-async function getConversationTitles(sessionIds: string[]): Promise<Map<string, string>> {
-  if (!sessionIds.length) return new Map()
-  const rows = await agentConversations()
-    .find(
-      { sessionId: { $in: [...new Set(sessionIds)] } },
-      { projection: { sessionId: 1, title: 1 } },
-    )
-    .toArray()
-
-  return new Map(rows.flatMap((row) => (row.title ? [[row.sessionId, row.title] as const] : [])))
-}
-
-const defaultDependencies: DeviceShareRouteDependencies = {
-  access: deviceAccessDeps,
-  isMember: isActiveTeamMember,
-  teamMembers: (teamId) => getTeamMembers(teamId),
-  getDevice: getAgentDevice,
-  setUse: setTeamUse,
-  revokeStreams: revokeBoxStreams,
-  dropApprovals: dropShareApprovals,
-  pendingApprovals: listPendingShareApprovals,
-  pendingFrom: listPendingShareApprovalsFrom,
-  decide: decideShareApproval,
-  ownApproval: findOwnShareApproval,
-  settleQueue: settleShareApprovalQueue,
-  trust: trustTeammate,
-  listTrusts: listShareTrusts,
-  dropTrusts: dropShareTrusts,
-  conversationTitles: getConversationTitles,
-}
 
 const OFF = { level: 'off' as const, everyone: false, userIds: [] as string[] }
 // Nothing caps sharing any more; released desktops still read a ceiling.
@@ -306,3 +234,5 @@ export function createDeviceShareRoutes(deps: DeviceShareRouteDependencies = def
 
   return routes
 }
+
+export type { DeviceShareRouteDependencies } from './device-share-dependencies'

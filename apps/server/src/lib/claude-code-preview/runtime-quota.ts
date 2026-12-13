@@ -1,22 +1,14 @@
-import { z } from 'zod'
-
 import { logError } from '@/lib/observability'
-
 import { runtimeLabel } from './runtime-provider'
-import { normalizeGrokUsage } from './runtime-quota-grok'
 import { recordRuntimeQuotaSample } from './runtime-quota-history'
 import { probeRuntimeQuota } from './runtime-quota-probe'
-import {
-  clampPercent,
-  codexWindowLabel,
-  quotaCredentialNote,
-  unavailable,
-} from './runtime-quota-shape'
+import { clampPercent, quotaCredentialNote, unavailable } from './runtime-quota-shape'
 import { RuntimeCapabilityError } from './team-openab-runtime'
-
 import type { RuntimeInstance } from './runtime-instances'
 import type { RuntimeQuotaReading } from './runtime-quota-probe'
 import type { RuntimeQuota, RuntimeQuotaWindow } from './runtime-quota-shape'
+
+import { NORMALIZE, STREAMED_CLAUDE_WINDOW_LABELS } from './quota-normalization'
 
 export type { RuntimeQuota, RuntimeQuotaWindow } from './runtime-quota-shape'
 
@@ -33,147 +25,6 @@ const STALE_GRACE_MS = 30 * 60_000
 // without the job, a lost connection. Asking again costs one local job, so an
 // agent that comes back shows its usage in seconds rather than minutes.
 const RETRY_HOLD_MS = 30_000
-
-const claudeWindow = z
-  .object({
-    utilization: z.number().nullable().optional(),
-    resets_at: z.string().nullable().optional(),
-  })
-  .nullable()
-  .optional()
-
-const claudeModelScopedWindow = z.object({
-  display_name: z.string(),
-  utilization: z.number().nullable().optional(),
-  resets_at: z.string().nullable().optional(),
-})
-
-const claudeUsageSchema = z
-  .object({
-    five_hour: claudeWindow,
-    seven_day: claudeWindow,
-    seven_day_opus: claudeWindow,
-    seven_day_sonnet: claudeWindow,
-    model_scoped: z.array(claudeModelScopedWindow).nullable().optional(),
-  })
-  .passthrough()
-
-const codexWindow = z
-  .object({
-    used_percent: z.number().optional(),
-    limit_window_seconds: z.number().optional(),
-    reset_after_seconds: z.number().optional(),
-  })
-  .nullable()
-  .optional()
-
-const codexUsageSchema = z
-  .object({
-    plan_type: z.string().optional(),
-    rate_limit: z
-      .object({ primary_window: codexWindow, secondary_window: codexWindow })
-      .nullable()
-      .optional(),
-  })
-  .passthrough()
-
-type ClaudeWindowKey = 'five_hour' | 'seven_day' | 'seven_day_opus' | 'seven_day_sonnet'
-const CLAUDE_WINDOWS: [ClaudeWindowKey, string][] = [
-  ['five_hour', '5-hour'],
-  ['seven_day', 'Weekly'],
-  ['seven_day_opus', 'Weekly · Opus'],
-  ['seven_day_sonnet', 'Weekly · Sonnet'],
-]
-
-export function normalizeClaudeUsage(
-  instance: RuntimeInstance,
-  body: unknown,
-  fetchedAt: string,
-): RuntimeQuota {
-  const parsed = claudeUsageSchema.safeParse(body)
-
-  if (!parsed.success) return unavailable(instance, fetchedAt, 'Unrecognized usage response')
-  const windows: RuntimeQuotaWindow[] = []
-
-  for (const [key, label] of CLAUDE_WINDOWS) {
-    const window = parsed.data[key]
-
-    if (!window || typeof window.utilization !== 'number') continue
-    windows.push({
-      id: key,
-      label,
-      usedPercent: clampPercent(window.utilization),
-      resetsAt: window.resets_at ?? null,
-    })
-  }
-  for (const entry of parsed.data.model_scoped ?? []) {
-    if (typeof entry.utilization !== 'number') continue
-    const token = entry.display_name.toLowerCase().replace(/[^a-z0-9]+/g, '_')
-    const id = `seven_day_${token}`
-
-    if (windows.some((existing) => existing.id === id)) continue
-    windows.push({
-      id,
-      label: `Weekly · ${entry.display_name}`,
-      usedPercent: clampPercent(entry.utilization),
-      resetsAt: entry.resets_at ?? null,
-    })
-  }
-
-  return {
-    runtimeId: instance.id,
-    provider: instance.provider,
-    fetchedAt,
-    available: windows.length > 0,
-    ...(windows.length ? {} : { reason: 'No usage windows reported' }),
-    windows,
-  }
-}
-
-export function normalizeCodexUsage(
-  instance: RuntimeInstance,
-  body: unknown,
-  fetchedAt: string,
-): RuntimeQuota {
-  const parsed = codexUsageSchema.safeParse(body)
-
-  if (!parsed.success) return unavailable(instance, fetchedAt, 'Unrecognized usage response')
-  const fetchedMs = Date.parse(fetchedAt)
-  const windows: RuntimeQuotaWindow[] = []
-  const entries = [
-    ['primary', parsed.data.rate_limit?.primary_window, 'Primary'],
-    ['secondary', parsed.data.rate_limit?.secondary_window, 'Secondary'],
-  ] as const
-
-  for (const [id, window, fallback] of entries) {
-    if (!window || typeof window.used_percent !== 'number') continue
-    windows.push({
-      id,
-      label: codexWindowLabel(window.limit_window_seconds, fallback),
-      usedPercent: clampPercent(window.used_percent),
-      resetsAt:
-        typeof window.reset_after_seconds === 'number'
-          ? new Date(fetchedMs + window.reset_after_seconds * 1000).toISOString()
-          : null,
-    })
-  }
-
-  return {
-    runtimeId: instance.id,
-    provider: instance.provider,
-    fetchedAt,
-    available: windows.length > 0,
-    ...(windows.length ? {} : { reason: 'No usage windows reported' }),
-    ...(parsed.data.plan_type ? { plan: parsed.data.plan_type } : {}),
-    windows,
-  }
-}
-
-const NORMALIZE = {
-  'claude-code': normalizeClaudeUsage,
-  codex: normalizeCodexUsage,
-  grok: normalizeGrokUsage,
-} as const
 
 export type RuntimeQuotaDeps = {
   probe: typeof probeRuntimeQuota
@@ -332,7 +183,9 @@ export function fetchRuntimeQuota(
         previous.resolved = h.quota
         previous.result = Promise.resolve(h.quota)
         previous.expires = now() + h.holdMs
-        previous.staleUntil = h.quota.available ? previous.expires + STALE_GRACE_MS : previous.expires
+        previous.staleUntil = h.quota.available
+          ? previous.expires + STALE_GRACE_MS
+          : previous.expires
       })
     }
 
@@ -360,8 +213,6 @@ export function fetchRuntimeQuota(
 
   return entry.result
 }
-
-const STREAMED_CLAUDE_WINDOW_LABELS = new Map<string, string>(CLAUDE_WINDOWS)
 
 /**
  * Applies a passive mid-turn `SDKRateLimitInfo` update streamed over ACP to cached
@@ -442,3 +293,5 @@ export function applyStreamedClaudeRateLimit(
 export function clearRuntimeQuotaCache() {
   cache.clear()
 }
+
+export { normalizeClaudeUsage, normalizeCodexUsage } from './quota-normalization'

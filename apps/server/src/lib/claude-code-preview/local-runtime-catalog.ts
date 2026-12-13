@@ -1,239 +1,16 @@
-import {
-  isPendingRemoval,
-  keepsAgent,
-  registryKey,
-  reportedAgents,
-  withReport,
-} from '@/lib/agent/devices/agent-registry'
-import {
-  deviceAccessDeps,
-  deviceOwner,
-  isDeviceBridge,
-  listAccessibleDevices,
-} from '@/lib/agent/devices/box-access'
-import {
-  localRuntimeId,
-  localRuntimeUrl,
-  opaqueComputerId,
-  opaqueRuntimeId,
-  parseLocalRuntimeId,
-} from '@/lib/agent/devices/local-runtime/address'
-import { runtimePresenceStore } from '@/lib/agent/devices/local-runtime/presence'
-import { tunnelModeOf } from '@/lib/agent/devices/local-runtime/protocol'
+import { isPendingRemoval, keepsAgent } from '@/lib/agent/devices/agent-registry'
+import { isDeviceBridge } from '@/lib/agent/devices/box-access'
+import { localRuntimeUrl, parseLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import { requireAgentSignInAccess, requireDeviceUse } from '@/lib/agent/devices/manage-access'
-import { isActiveTeamMember } from '@/lib/agent/devices/store'
 import { AppError } from '@/lib/errors'
-
 import { runtimeLabel } from './runtime-provider'
 import { runtimeGone } from './runtime-refusal'
-
 import type { RuntimeModelCatalog } from './runtime-models'
 import type { PreviewRuntimeStatus } from './runtime-status'
 import type { TeamRuntimeEndpoint } from './team-openab-runtime'
-import type { RegisteredAgent } from '@/lib/agent/devices/agent-registry'
-import type { DeviceAccessDeps } from '@/lib/agent/devices/box-access'
-import type { LocalAgentRef, RuntimeTargetRef } from '@/lib/agent/devices/local-runtime/address'
-import type { LocalRuntimePresence } from '@/lib/agent/devices/local-runtime/presence'
-import type {
-  LocalAgentProvider,
-  LocalAgentStatus,
-  LocalRuntimeStatus,
-} from '@/lib/agent/devices/local-runtime/protocol'
-import type { LocalShareLevel } from '@/lib/agent/devices/local-share-types'
-import type { AgentDeviceBox } from '@/lib/agent/devices/store'
 
-export type LocalRuntimeSummary = {
-  /** Who owns the computer; its address names the transport owner, which a handover keeps. */
-  ownerUserId: string
-  deviceId: string
-  deviceLabel: string
-  /** The agent's own name; absent while it has its provider's. */
-  agentLabel?: string
-  instanceId?: string
-  /** The team member who added this agent through Ngertiin; absent for older and default agents. */
-  addedBy?: { userId: string; at: string }
-  /** Whether the computer reports this agent right now. */
-  online: boolean
-  /** Whether the owner's own CLI is signed in; null when the computer cannot tell. */
-  signedIn: boolean | null
-  apiKey?: true
-  customProvider?: true
-  credentialExpiresAt?: string
-  /** Seen signed in at least once: the agent registry. A host's default agent no one used has none. */
-  everSignedIn?: true
-  /** Provider usage the computer reported, raw; normalized in runtime-quota. */
-  usage?: unknown
-  /** When that computer read the usage above. */
-  usageAt?: string
-  /** Which account's quota the agent spends, hashed by that computer; see runtime-quota-shape. */
-  accountKey?: string
-  /** Present when the computer is a Box Ngertiin made, rather than someone's own machine. */
-  box?: Pick<AgentDeviceBox, 'provider'>
-  /** Present when it is a teammate's own computer they share with the viewer; see local-share. */
-  shared?: { level: Exclude<LocalShareLevel, 'off'> }
-  /** The computer opens its desktop on request (runtime-desktop). */
-  desktopOpen?: true
-}
-
-export type LocalRuntimeInstance = {
-  id: string
-  runtimeId: string
-  computerId: string
-  ref: RuntimeTargetRef
-  provider: LocalAgentProvider
-  label: string
-  status: 'active'
-  kind: 'local'
-  createdAt: string
-  local: LocalRuntimeSummary
-}
-
-export type LocalRuntimeCatalogDeps = {
-  access: DeviceAccessDeps
-  isMember: (userId: string, teamId: string) => Promise<boolean>
-  getPresence: (userId: string, deviceId: string) => Promise<LocalRuntimePresence | null>
-}
-
-const defaultDeps: LocalRuntimeCatalogDeps = {
-  access: deviceAccessDeps,
-  isMember: (userId, teamId) => isActiveTeamMember(userId, teamId),
-  getPresence: (userId, deviceId) => runtimePresenceStore().get(userId, deviceId),
-}
-
-/** Explicit instances never fall back to a provider's legacy default. */
-export function reportedLocalAgent(
-  status: LocalRuntimeStatus | undefined,
-  ref: Pick<LocalAgentRef, 'provider' | 'instanceId'>,
-): LocalAgentStatus | undefined {
-  return ref.instanceId
-    ? status?.instances?.find(
-        (instance) => instance.instanceId === ref.instanceId && instance.provider === ref.provider,
-      )
-    : status?.agents[ref.provider]
-}
-
-/**
- * The agents this person may place a conversation on, in a team they belong to:
- * their own computers, the Boxes shared with them, and teammates' computers shared with them.
- */
-export async function listOwnLocalRuntimes(
-  teamId: string,
-  userId: string,
-  deps: LocalRuntimeCatalogDeps = defaultDeps,
-): Promise<LocalRuntimeInstance[]> {
-  if (!(await deps.isMember(userId, teamId))) return []
-  const devices = await listAccessibleDevices(userId, teamId, deps.access)
-  const listed = await Promise.all(
-    devices.map(async (device): Promise<LocalRuntimeInstance[]> => {
-      // A Device Bridge exposes only local companion tools (cua/browser/files), never harnesses.
-      if (isDeviceBridge(device)) return []
-      // A teammate's computer: the desktop's approval wait still reads its level.
-      const shared = !device.box && deviceOwner(device) !== userId
-      const presence = await deps.getPresence(device.userId, device.deviceId)
-
-      if (presence?.status && tunnelModeOf(presence.status) === 'bridge') return []
-      // Every agent this computer ever had signed in, plus whatever it reports now (an
-      // added agent appears once signed in; until then only its sign-in reaches it).
-      const known = new Map<string, RegisteredAgent>()
-      const registered = new Set((device.agents ?? []).map(registryKey))
-      // One removed while the computer was offline stays gone until the computer deletes it.
-      const seen = [...(device.agents ?? []), ...reportedAgents(presence?.status)].filter(
-        (agent) => !isPendingRemoval(agent, device.removedAgents ?? []),
-      )
-
-      for (const agent of seen)
-        known.set(registryKey(agent), withReport(known.get(registryKey(agent)), agent))
-      const running = [...known.values()]
-
-      return Promise.all(
-        running.map(async (agent): Promise<LocalRuntimeInstance> => {
-          const { provider, instanceId, label } = agent
-          const id = localRuntimeId({
-            userId: device.userId,
-            deviceId: device.deviceId,
-            provider,
-            instanceId,
-          })
-          const reported = presence ? reportedLocalAgent(presence.status, agent) : undefined
-          const signedIn = reported ? reported.cli.loggedIn : agent.signedIn
-          const customProvider = signedIn === true && reported?.cli.customProvider === true
-          const apiKey = signedIn === true && !customProvider && reported?.cli.apiKey === true
-          const expiresAt =
-            signedIn === true && !apiKey && !customProvider
-              ? reported?.cli.credentialExpiresAt
-              : undefined
-          const subscription =
-            signedIn !== false &&
-            !reported?.cli.apiKey &&
-            !reported?.cli.customProvider &&
-            !reported?.cli.credentialExpiresAt
-              ? reported
-              : undefined
-          const added =
-            instanceId && device.addedAgents?.find((entry) => entry.instanceId === instanceId)
-
-          const ownerId = deviceOwner(device)
-          const computerId =
-            device.computerId ??
-            opaqueComputerId({ userId: device.userId, deviceId: device.deviceId })
-          const runtimeId = opaqueRuntimeId({
-            kind: 'local',
-            userId: device.userId,
-            deviceId: device.deviceId,
-            provider,
-            instanceId,
-          })
-
-          return {
-            id,
-            runtimeId,
-            computerId,
-            ref: {
-              kind: device.box ? 'vps_org' : 'local_device',
-              ownerId: device.userId,
-              teamId: device.box?.teamId ?? teamId,
-              deviceId: device.deviceId,
-              provider,
-              ...(instanceId ? { instanceId } : {}),
-            },
-            provider,
-            label: `${label ?? runtimeLabel(provider)} in ${device.label}`,
-            status: 'active',
-            kind: 'local',
-            createdAt: device.createdAt.toISOString(),
-            local: {
-              ownerUserId: ownerId,
-              deviceId: device.deviceId,
-              deviceLabel: device.label,
-              ...(label ? { agentLabel: label } : {}),
-              ...(presence?.status?.desktopOpen === true ? { desktopOpen: true as const } : {}),
-              ...(device.box ? { box: { provider: device.box.provider } } : {}),
-              ...(shared ? { shared: { level: 'full' as const } } : {}),
-              ...(instanceId ? { instanceId } : {}),
-              ...(added ? { addedBy: { userId: added.userId, at: added.at.toISOString() } } : {}),
-              // Reachable right now; offline, the last report still says who is signed in.
-              online: reported !== undefined,
-              signedIn,
-              ...(customProvider ? { customProvider: true as const } : {}),
-              ...(apiKey ? { apiKey: true as const } : {}),
-              ...(expiresAt ? { credentialExpiresAt: expiresAt } : {}),
-              ...(registered.has(registryKey(agent)) ? { everSignedIn: true as const } : {}),
-              ...(subscription?.accountKey ? { accountKey: subscription.accountKey } : {}),
-              ...(subscription?.usage !== undefined
-                ? {
-                    usage: subscription.usage,
-                    ...(subscription.usageAt ? { usageAt: subscription.usageAt } : {}),
-                  }
-                : {}),
-            },
-          }
-        }),
-      )
-    }),
-  )
-
-  return listed.flat()
-}
+import { defaultDeps, reportedLocalAgent } from './local-agent-report'
+import type { LocalRuntimeCatalogDeps } from './local-agent-report'
 
 /**
  * Checked on every turn and control call: someone who may use the computer, in a
@@ -367,3 +144,11 @@ export async function localRuntimeStatus(
           : {}),
   }
 }
+
+export { reportedLocalAgent } from './local-agent-report'
+export type {
+  LocalRuntimeSummary,
+  LocalRuntimeInstance,
+  LocalRuntimeCatalogDeps,
+} from './local-agent-report'
+export { listOwnLocalRuntimes } from './local-runtime-list'

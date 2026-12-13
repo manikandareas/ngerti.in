@@ -27,12 +27,13 @@ const CONFIG_PATH = join(SRC_DIR, 'config.ts')
 const CONFIG_SECTIONS_DIR = join(SRC_DIR, 'config')
 const ENV_EXAMPLE_PATH = join(APP_DIR, '.env.example')
 
-// Only these non-interpolated literals execute on the authorized project computer.
+// Only the non-interpolated program bodies run on a remote Computer or in a runtime job.
 const REMOTE_PROJECT_PROGRAMS: Record<string, string> = {
   'src/lib/agent/projects/layout-command.ts': 'layoutProgram',
   'src/lib/agent/projects/file-program.ts': 'PROJECT_FILE_PROGRAM',
   'src/lib/agent/projects/retention-command.ts': 'program',
   'src/lib/agent/projects/background-operation.ts': 'WORKER',
+  'src/lib/claude-code-preview/quota-program.ts': 'RUNTIME_QUOTA_PROBE',
 }
 
 function withoutRemoteProjectProgram(file: string, text: string): string {
@@ -88,9 +89,6 @@ const BYPASS_ALLOWLIST = new Set([
   // runtime's environment, never the backend's config. The protocol tests
   // verify that transport/skills secrets are stripped from the adapter env.
   'src/lib/claude-code-preview/runtime-model-probe.ts',
-  // Same shape: the usage probe runs inside the agent's container as a runtime
-  // `panel` job, and its process.env is that job's cleared environment.
-  'src/lib/claude-code-preview/runtime-quota-probe.ts',
 ])
 
 // `scripts/` is also scanned (the Dockerfile does `COPY apps/server/scripts

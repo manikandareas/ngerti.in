@@ -48,8 +48,17 @@ function AppIconPicker() {
 
   useEffect(() => {
     let mounted = true
-    void api.appGetAppIcon().then((icon) => { if (mounted) setSelected(icon) }).catch(() => {})
-    return () => { mounted = false }
+
+    void api
+      .appGetAppIcon()
+      .then((icon) => {
+        if (mounted) setSelected(icon)
+      })
+      .catch(() => {})
+
+    return () => {
+      mounted = false
+    }
   }, [])
 
   const choose = async (id: string) => {
@@ -87,7 +96,12 @@ function AppIconPicker() {
                 : 'border-transparent hover:bg-state-hover',
             )}
           >
-            <img src={usesWorkspaceClient && id === 'A' ? '/ngertiin.png' : `/app-icons/${id}.png`} alt="" className="w-full h-full" draggable={false} />
+            <img
+              src={usesWorkspaceClient && id === 'A' ? '/ngertiin.png' : `/app-icons/${id}.png`}
+              alt=""
+              className="w-full h-full"
+              draggable={false}
+            />
           </button>
         ))}
       </div>
@@ -135,7 +149,10 @@ export function AppearanceSection() {
             })}
           </div>
         </SettingsRow>
-        <SettingsRow label={t('Language')} description={t('Used for menus and messages in the app.')}>
+        <SettingsRow
+          label={t('Language')}
+          description={t('Used for menus and messages in the app.')}
+        >
           <AppSelect
             value={locale}
             onValueChange={(next) => setLocale(next as typeof locale)}

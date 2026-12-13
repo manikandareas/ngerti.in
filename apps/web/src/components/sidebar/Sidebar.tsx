@@ -1,7 +1,8 @@
 import clsx from 'clsx'
 import { Archive, Columns3, House, Inbox, Plus, Store } from 'lucide-react'
-import { memo, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useState } from 'react'
 
+import { useStableCallback } from '../../hooks/useStableCallback'
 import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
 import { t } from '../../i18n'
 import { RenameConversationDialog } from '../agent/panel/ConversationTitleEditor'
@@ -12,15 +13,27 @@ import { isChatSection, withChatSections, withSectionActions } from './chat-sect
 import { SidebarHeaderBar } from './header'
 import { ChiefSelectionDialog } from './ChiefSelectionDialog'
 import { useChiefSetup } from './useChiefSetup'
+import { triage } from './codeTriage'
+import { AppAlertDialog } from '../ui/alert-dialog'
 import { SidebarItemContextMenu } from './item-context-menu'
 import { SidebarBackControl, SidebarNavStack } from './nav-stack'
 import { SidebarIdentitySelector } from './parts'
-import { AddProjectButton, RowButton } from './project-actions'
+import { RowButton } from './project-actions'
 import { useRowConfirms } from './row-confirms'
 import { chatSectionActions, useProjectRows } from './section-actions'
 import { SidebarSectionList } from './sections-list'
 import { teamSections } from './sections-services'
-import { splitProjectRows } from './task-projects'
+import { CodeSidebar } from './CodeSidebar'
+import { ModeTitle } from './ModeTitle'
+import { usePaneId } from '../../app/workspace/WorkspacePaneContext'
+import { getsCodeUpdates, watchStamp } from '../../app/workspace/code/codeNotices'
+import {
+  newCodeDraft,
+  setWorkMode,
+  taskMode,
+  useWorkTarget,
+  workMode,
+} from '../../app/workspace/code/workMode'
 import { SidebarFooter } from './SidebarFooter'
 import { setSidebarMode } from './sidebarModeStore'
 import { settingsBackTarget } from './types'
@@ -130,6 +143,8 @@ export const Sidebar = memo(function Sidebar({
       onOpenPath,
       onOpenKey,
     })
+  const [snooze, setSnooze] = useState<ItemMenuRequest['item']>()
+  const [until, setUntil] = useState('')
   const [itemMenu, setItemMenu] = useState<ItemMenuRequest | null>(null)
   const confirms = useRowConfirms(teamId, archiveChat)
   const projects = useProjectRows(teamId, onSelect, chrome.toggleGroup)
@@ -138,9 +153,88 @@ export const Sidebar = memo(function Sidebar({
     closeDrawer()
     if (chief?.chiefBotId === botId && chief.dmChannelId)
       return onSelect('agent-session:' + chief.dmChannelId)
+
     return openBotChannel(teamId, botId, onSelect)
   }
-  const renderSections = withChatSections(sections, openBot, projects.rows)
+  const paneId = usePaneId()
+  const { mode: resolved, state } = useWorkTarget(teamId, paneId, agentSessionId, !chatShown)
+  const mode = resolved ?? state.mode
+  const codeKeys = useMemo(
+    () =>
+      new Set(
+        agentSessions
+          .filter((row) => taskMode(row) === 'code')
+          .map((row) => 'agent-session:' + row.sessionId),
+      ),
+    [agentSessions],
+  )
+  const codeItems = useMemo(
+    () => (chatItems ?? []).filter((item) => codeKeys.has(item.key) && !item.botNested),
+    [chatItems, codeKeys],
+  )
+  const renderSections = withChatSections(
+    sections.map((section) =>
+      section.title === 'Agents'
+        ? { ...section, items: section.items.filter((item) => !codeKeys.has(item.key)) }
+        : section,
+    ),
+    openBot,
+  )
+
+  useLayoutEffect(() => {
+    if (!resolved || !teamView) return
+    const saved = workMode(teamId, paneId)
+
+    if (!chatShown) {
+      if (active.startsWith('team.')) setWorkMode(teamId, paneId, { mode: 'flow', page: active })
+
+      return
+    }
+    if (agentSessionId) {
+      const projectId = agentSessions.find((row) => row.sessionId === agentSessionId)?.workspace
+        ?.projectId
+
+      setWorkMode(
+        teamId,
+        paneId,
+        resolved === 'flow'
+          ? { mode: 'flow', flow: agentSessionId, page: undefined }
+          : {
+              mode: 'code',
+              code: agentSessionId,
+              ...(projectId && saved.filter && projectId !== saved.filter
+                ? { filter: undefined }
+                : {}),
+            },
+      )
+    }
+  }, [teamView, resolved, teamId, paneId, agentSessionId, chatShown, active, agentSessions])
+  const openMode = (target: 'flow' | 'code') => {
+    if (target === mode) return
+    const id = state[target]
+    const row = agentSessions.find((task) => task.sessionId === id && taskMode(task) === target)
+
+    if (target === 'code' && !row && !state.drafts.some((draft) => draft.id === state.draftId))
+      newCodeDraft(teamId, paneId, state.filter)
+    else setWorkMode(teamId, paneId, { mode: target })
+    if (
+      target === 'flow' &&
+      state.page &&
+      [
+        'team.home',
+        'team.inbox',
+        'team.board',
+        'team.archived-chats',
+        'team.integrations',
+      ].includes(state.page)
+    )
+      selectFlat(state.page)
+    else if (row) selectFlat('agent-session:' + row.sessionId)
+    else {
+      setSidebarMode(teamId, 1)
+      selectFlat('team.agent')
+    }
+  }
 
   if (dynamicNavigation && teamView && favoriteItems.length > 0) {
     renderSections.splice(1, 0, { title: 'Favorites', items: favoriteItems })
@@ -154,13 +248,15 @@ export const Sidebar = memo(function Sidebar({
 
   const createTask = () => {
     setSidebarMode(teamId, 1)
+    if (mode === 'code') newCodeDraft(teamId, paneId, state.filter)
+    else setWorkMode(teamId, paneId, { flow: null, page: undefined })
     selectFlat('team.agent')
   }
   const bots = sidebarSections.find((section) => section.title === 'Channels')
   const tasks = sidebarSections.find((section) => section.title === 'Tasks')
-  const projectSections = splitProjectRows(tasks?.items ?? [])
   const orderedBots = [...(bots?.items ?? [])].sort((a, b) => {
     const pinned = Number(Boolean(favoriteMatch(b))) - Number(Boolean(favoriteMatch(a)))
+
     return (
       pinned ||
       (favoriteMatch(a) && favoriteMatch(b)
@@ -196,28 +292,24 @@ export const Sidebar = memo(function Sidebar({
           <Plus className="size-3.5" />
         </RowButton>
       ),
-      items: projectSections.tasks,
-    },
-    {
-      title: 'Projects',
-      action: <AddProjectButton teamId={teamId} />,
-      items: projectSections.projects,
-      loading: tasks?.loading,
+      items: tasks?.items ?? [],
     },
   ]
-  const selectFlat = (key: string) => {
+  const selectFlat = useStableCallback((key: string) => {
     if (teamView && key.startsWith('agent-session:')) {
       if (orderedBots.some((item) => item.key === key)) setSidebarMode(teamId, 0)
       else setSidebarMode(teamId, 1)
     }
     projects.select(key)
     closeDrawer()
-  }
+  })
+  const searchCode = useStableCallback(() => onSearch?.())
+
   useChatNavKeys(
     teamView ? flatSections : sidebarSections,
     chrome.isGroupCollapsed,
     selectFlat,
-    chatNavKeysLive,
+    chatNavKeysLive && mode === 'flow',
   )
   const listProps = {
     scope: teamScope,
@@ -269,6 +361,7 @@ export const Sidebar = memo(function Sidebar({
         />
       )}
       <aside
+        inert={!showSidebar}
         style={{ width, transform: showSidebar ? 'translateX(0)' : 'translateX(-100%)' }}
         data-sidebar-collapsed={collapsed ? 'true' : 'false'}
         data-focus-region={showSidebar ? 'sidebar' : undefined}
@@ -276,7 +369,16 @@ export const Sidebar = memo(function Sidebar({
         // Only leaving past the trailing edge dismisses the peek.
         onMouseLeave={collapsed ? (event) => setPeek(event.clientX < width) : undefined}
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && !event.defaultPrevented) closeDrawer()
+          if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
+          if (collapsed && peek) {
+            event.preventDefault()
+            setPeek(false)
+            document
+              .querySelector<HTMLElement>(
+                '[data-workspace-corner]:not([inert] *, [hidden] *) button[aria-pressed]',
+              )
+              ?.focus()
+          } else closeDrawer()
         }}
         className={clsx(
           'sidebar-surface absolute left-0 top-0 bottom-0 z-40 flex flex-col overflow-hidden',
@@ -306,9 +408,33 @@ export const Sidebar = memo(function Sidebar({
             onForward={onForward}
             history={history}
             chatOf={(id) => agentSessions.find((chat) => chat.sessionId === id)}
-            onSearch={onSearch}
+            onSearch={mode === 'code' ? undefined : onSearch}
           />
-          {teamView ? (
+          {teamView && (
+            <ModeTitle
+              mode={mode}
+              attention={
+                codeItems.some((item) => item.dot === 'waiting') ||
+                agentSessions.some((task) => getsCodeUpdates(task) && !!watchStamp(task))
+              }
+              change={openMode}
+              create={createTask}
+            />
+          )}
+          {teamView && mode === 'code' ? (
+            <CodeSidebar
+              key={teamId + paneId}
+              teamId={teamId}
+              paneId={paneId}
+              items={codeItems}
+              sessions={agentSessions}
+              select={selectFlat}
+              menu={setItemMenu}
+              search={onSearch ? searchCode : undefined}
+              live={chatNavKeysLive}
+              sessionId={agentSessionId}
+            />
+          ) : teamView ? (
             <nav
               onScroll={chrome.handleNavScroll}
               className="workspace-flat-sidebar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 scrollbar-thin scrollbar-overlay"
@@ -373,8 +499,38 @@ export const Sidebar = memo(function Sidebar({
           onClose={() => setChiefTarget(null)}
         />
       )}
+      {snooze && (
+        <AppAlertDialog
+          open
+          title={t('Snooze until…')}
+          description={
+            <input
+              type="datetime-local"
+              value={until}
+              aria-label={t('Wake time')}
+              onChange={(event) => setUntil(event.target.value)}
+              className="mt-2 w-full rounded-md border border-line bg-surface px-2 py-1.5 text-primary"
+            />
+          }
+          confirmLabel={t('Snooze')}
+          onClose={() => setSnooze(undefined)}
+          onConfirm={async () => {
+            const value = Date.parse(until)
+
+            if (!Number.isFinite(value) || value <= Date.now())
+              throw new Error(t('Choose a future time.'))
+            await triage(teamId, [
+              { item: snooze, changes: { snoozedUntil: new Date(value).toISOString() } },
+            ])
+          }}
+        />
+      )}
       {itemMenu && (
         <SidebarItemContextMenu
+          onCustomSnooze={(item) => {
+            setUntil('')
+            setSnooze(item)
+          }}
           menu={itemMenu}
           onChangeChief={setChiefTarget}
           teamId={teamId}

@@ -7,6 +7,8 @@ import { t } from '../../../i18n'
 import { AGENT_PROVIDER } from '../../../types/runtime'
 import { AgentAvatar } from '../AgentAvatar'
 
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
+import { isRoutineActivity, failedOutput } from './activity'
 import { useRowDisclosure } from './rowDisclosure'
 import { formatWorkDuration } from './streamText'
 
@@ -75,8 +77,11 @@ export function CollapsedWorkView({
    * megabytes, so CSS-only hiding still blocks conversation open on its DOM. */
   children: () => ReactNode
 }) {
+  const density = useCodeHost()?.activity
   const tools = steps.filter((part): part is ToolPart => part.type === 'tool')
-  const errors = tools.filter((part) => part.state === 'output-error').length
+  const errors = tools.filter(
+    (part) => part.state === 'output-error' || failedOutput(part.output),
+  ).length
   let kind: 'wait' | 'run' | 'fail' | 'ok' | 'think' | undefined
 
   if (tools.some((part) => part.state === 'approval-requested')) kind = 'wait'
@@ -99,6 +104,15 @@ export function CollapsedWorkView({
     `fold:${label ?? ''}:${messageIds[0] ?? toolCallIds[0] ?? ''}`,
     false,
   )
+
+  const quiet =
+    steps.length > 0 &&
+    steps.every(isRoutineActivity) &&
+    !errors &&
+    kind !== 'wait' &&
+    kind !== 'run'
+
+  if (quiet && (density === 'zen' || (density === 'hide-success' && kind === 'ok'))) return null
 
   return (
     <div
@@ -134,7 +148,7 @@ export function CollapsedWorkView({
             'inline-flex min-w-0 flex-wrap items-center gap-1.5 text-[13px] text-tertiary hover:text-main/80',
           )}
         >
-          {kind && (
+          {kind && density !== 'compact' && (
             <span
               className="tt-px"
               data-kind={kind}
@@ -144,12 +158,14 @@ export function CollapsedWorkView({
             />
           )}
           {/* 'Activity' doubles as the fold's id above, so it is translated only here. */}
-          {label === 'Activity'
-            ? t('Activity')
-            : (label ??
-              (seconds === null
-                ? t('Worked')
-                : t('Worked for {duration}', { duration: formatWorkDuration(seconds) })))}
+          {density === 'compact' && quiet && tools.length
+            ? t('{n} steps', { n: String(tools.length) })
+            : label === 'Activity'
+              ? t('Activity')
+              : (label ??
+                (seconds === null
+                  ? t('Worked')
+                  : t('Worked for {duration}', { duration: formatWorkDuration(seconds) })))}
           {!open && errors > 0 && (
             <span className="text-tertiary">
               · {errors === 1 ? t('1 error') : t('{n} errors', { n: String(errors) })}

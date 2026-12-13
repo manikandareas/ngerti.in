@@ -1,33 +1,30 @@
-import { useCallback, useEffect } from 'react'
-
+import { useLocalSessionAttachments } from './useLocalSessionAttachments'
+import { useEffect } from 'react'
 import { api } from '../../../api'
 import { useStableCallback } from '../../../hooks/useStableCallback'
 import { t } from '../../../i18n/index.ts'
-import { stageLocalSessionAttachment } from '../../../workspace-local-sessions'
 import { toast } from '../../ui/toast'
-
+import { insertImageRefs, insertMentionIntoEditor, insertTextIntoEditor } from './composerSerialize'
 import {
   handleComposerPasteText,
-  insertImageRefs,
-  insertMentionIntoEditor,
-  insertTextIntoEditor,
   dropAttachmentPaths,
   saveClipboardAttachments,
-} from './composerSerialize'
-import { useComposerRecall } from './useComposerRecall'
+} from './composerTransfer'
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
+import { useCodePreferences } from '../../../app/workspace/code/codePreferences'
+import { useComposerRecall, textAroundCaret } from './useComposerRecall'
 import { useComposerSeed } from './useComposerSeed'
-
 import type { ComposerSend } from './composerMentionChips'
 import type { ComposerRecall } from './composerRecall'
 import type { AgentPromptSeed } from './model'
 import type { ComposerState } from './useComposerState'
-import type { LocalAgentSessionInfo, LocalSessionSource } from '../../../api'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 
 export function useComposerActions(
   state: ComposerState,
   {
     readOnly,
+    executing = false,
     sendBlocked = false,
     streaming,
     onSend,
@@ -37,6 +34,7 @@ export function useComposerActions(
     recall,
   }: {
     readOnly: boolean
+    executing?: boolean
     sendBlocked?: boolean
     streaming: boolean
     onSend: ComposerSend
@@ -46,6 +44,8 @@ export function useComposerActions(
     recall?: ComposerRecall
   },
 ) {
+  const code = useCodeHost()
+  const preferences = useCodePreferences()
   const recalls = useComposerRecall(state, readOnly, recall)
 
   function clearDraft() {
@@ -92,7 +92,7 @@ export function useComposerActions(
     insertMention,
   })
 
-  function submit(mode?: 'queue') {
+  function submit(mode?: 'queue', advance = false) {
     if (readOnly || sendBlocked) return
     if (state.composingRef.current) return
     const v = state.readText().trim()
@@ -102,6 +102,7 @@ export function useComposerActions(
     // the text, its attachments and its folder chips stay for another try.
     if (!onSend(v, state.filePaths, undefined, { mode })) return
     clearDraft()
+    if (advance && code) window.requestAnimationFrame(code.advance)
   }
 
   async function selectFile() {
@@ -140,41 +141,42 @@ export function useComposerActions(
     void selectFolder()
   }
 
-  function attachSession(session: LocalAgentSessionInfo) {
-    if (readOnly) return
-    state.setAttachmentMenuOpen(false)
-    const path = stageLocalSessionAttachment(session)
-    state.setFilePaths((prev) => Array.from(new Set([...prev, path])))
-  }
-
-  const ensureLocalSessions = useCallback(
-    (source: LocalSessionSource) => {
-      if (state.localSessionsLoading[source]) return
-      state.setLocalSessionsLoading((prev) => ({ ...prev, [source]: true }))
-      state.setLocalSessionsError((prev) => ({ ...prev, [source]: undefined }))
-      api
-        .listLocalAgentSessions(source)
-        .then((sessions) => {
-          state.setLocalSessionsBySource((prev) => ({ ...prev, [source]: sessions }))
-        })
-        .catch((err: unknown) => {
-          state.setLocalSessionsError((prev) => ({
-            ...prev,
-            [source]: err instanceof Error ? err.message : String(err),
-          }))
-        })
-        .finally(() => {
-          state.setLocalSessionsLoading((prev) => ({ ...prev, [source]: false }))
-        })
-    },
-    [state],
-  )
+  const { attachSession, ensureLocalSessions } = useLocalSessionAttachments(state, readOnly)
 
   function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
     const native = e.nativeEvent as globalThis.KeyboardEvent & {
       keyCode?: number
     }
 
+    if (
+      code &&
+      !readOnly &&
+      !state.composingRef.current &&
+      !native.isComposing &&
+      native.keyCode !== 229 &&
+      e.key === 'ArrowUp' &&
+      (preferences.editQueue === 'alt-up'
+        ? e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey
+        : preferences.editQueue === 'mod-shift-up' &&
+          e.shiftKey &&
+          !e.altKey &&
+          (e.metaKey || e.ctrlKey)) &&
+      textAroundCaret(state.ref.current)?.[0] === ''
+    ) {
+      const edit = Array.from(
+        e.currentTarget
+          .closest('[data-chat-composer]')
+          ?.querySelectorAll<HTMLButtonElement>('[data-edit-queue]') ?? [],
+      ).at(-1)
+
+      if (edit) {
+        e.preventDefault()
+        e.stopPropagation()
+        edit.click()
+
+        return
+      }
+    }
     if (recalls.onKeyDown(e)) return
 
     // Tab drops the whole suggestion in. It is an example prompt rather than a
@@ -195,9 +197,13 @@ export function useComposerActions(
       !native.isComposing &&
       native.keyCode !== 229
     ) {
-      // Enter keeps the default send behavior; the send menu offers queueing.
       e.preventDefault()
-      submit()
+      const opposite = Boolean(
+        code && (preferences.send === 'enter' ? e.metaKey || e.ctrlKey : !(e.metaKey || e.ctrlKey)),
+      )
+      const queue = Boolean(code && executing && (preferences.followUp === 'queue') !== opposite)
+
+      submit(queue ? 'queue' : undefined, opposite && !executing)
     }
   }
 
@@ -205,7 +211,7 @@ export function useComposerActions(
   // shows a folder icon + "FOLDER" type instead of "FILE". Pickers set
   // folderPaths directly; pasted/dropped paths don't know their kind, so we ask
   // the main process to stat them.
-  function attachPaths(paths: string[]) {
+  const attachPaths = useStableCallback((paths: string[]) => {
     if (paths.length === 0) return
     addFiles(paths)
     void api
@@ -216,7 +222,7 @@ export function useComposerActions(
       .catch(() => {
         // Non-fatal — the attachment is still usable, just labeled as a file.
       })
-  }
+  })
 
   // Publish an "attach these dropped files" handler so the panel-level drop zone
   // can route a drop here. A drop's DataTransfer is the same shape as
@@ -272,6 +278,9 @@ export function useComposerActions(
   }
 
   return {
+    addFiles,
+    attachPaths,
+    insertText,
     submit,
     selectAttachment,
     selectFolderAttachment,

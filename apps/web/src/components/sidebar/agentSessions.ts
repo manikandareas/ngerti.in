@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query'
 
 import { api } from '../../api.ts'
 import { queryKeys } from '../../lib/query/keys.ts'
+import { pushed } from '../channels/agentChanges.ts'
 
 import { loadSidebarChats } from './load-sidebar-chats.ts'
 import { AGENT_SESSIONS_POLL_MS } from './state.ts'
@@ -26,14 +27,25 @@ export const agentSessionsQuery = (teamId: string) =>
     },
   })
 
-/** {@link agentSessionsQuery}, polled every `pollMs` (`false`: not by this reader); undefined until listed once. */
-export function useAgentSessions(
-  teamId: string,
-  pollMs: number | false | (() => number | false) = AGENT_SESSIONS_POLL_MS,
-) {
+/** Live changes invalidate the listing. Keep a slower repair read for missed
+ * events while idle and retain the fast path during a turn or disconnection. */
+export function useAgentSessions(teamId: string, pollMs?: number | false | (() => number | false)) {
   return useQuery({
     ...agentSessionsQuery(teamId),
-    refetchInterval: pollMs,
+    refetchInterval:
+      pollMs ??
+      (({ state }) =>
+        state.status === 'success' &&
+        state.data &&
+        pushed(teamId) &&
+        !state.data.some(
+          (row) =>
+            row.activeRun ||
+            row.runtimeState?.state === 'active' ||
+            row.workspace?.state === 'preparing',
+        )
+          ? 20_000
+          : AGENT_SESSIONS_POLL_MS),
   })
 }
 

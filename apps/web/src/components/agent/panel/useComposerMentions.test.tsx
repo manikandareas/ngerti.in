@@ -8,6 +8,7 @@ const reads = { members: 0, chats: 0 }
 
 mock.module('../../../api.ts', () => ({
   api: {
+    boxListDevices: async () => ({ devices: [] }),
     atlasListTeamMembers: async () => {
       reads.members++
 
@@ -29,6 +30,13 @@ mock.module('../../../api.ts', () => ({
   },
 }))
 
+mock.module('../../../lib/projectRegistry', () => ({
+  getProject: async () => ({ id: 'repo', name: 'Harbor' }),
+  useProjectRegistry: () => ({
+    data: [{ id: 'repo', name: 'Harbor', computer: { deviceId: 'd1' } }],
+  }),
+}))
+
 // The menu as plain rows: what it is given to show, and nothing else.
 mock.module('./composerMentionOptions', () => ({
   MentionPicker: ({ options }: { options: { kind: string; [key: string]: unknown }[] }) =>
@@ -43,7 +51,9 @@ mock.module('./composerMentionOptions', () => ({
             ? (option.member as { name: string }).name
             : option.kind === 'device'
               ? (option.device as { label: string }).label
-              : (option.session as { title: string }).title,
+              : option.kind === 'project'
+                ? (option.project as { name: string }).name
+                : (option.session as { title: string }).title,
         ),
       ),
     ),
@@ -129,6 +139,7 @@ test('every @ shows people, computers and chats at once, filtered without anothe
     assert.match(menu, /Alice Chen/)
     assert.match(menu, /Build box/)
     assert.match(menu, /Deploy agent/)
+    assert.match(menu, /Harbor/)
     assert.doesNotMatch(menu, /This chat/, 'the chat being written in is not offered')
 
     await type('@dep')
@@ -136,6 +147,7 @@ test('every @ shows people, computers and chats at once, filtered without anothe
 
     assert.match(filtered, /Deploy agent/)
     assert.doesNotMatch(filtered, /Alice Chen/)
+    assert.doesNotMatch(filtered, /Harbor/)
     await wait(200)
     assert.deepEqual(reads, before, 'typing reads nothing more')
   } finally {

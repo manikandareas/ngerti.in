@@ -34,6 +34,7 @@ export type RuntimeControl = {
     provider: RuntimeInstance['provider']
     label: string
     status?: RuntimeInstance['status']
+    keyState?: 'checking' | 'unavailable'
   } | null
   options?: RuntimeInstance[]
   /** The open conversation: a teammate's computer may still be asking its owner about it. */
@@ -117,7 +118,7 @@ export function RuntimeSelector({
   const selected = value?.id ? options.find((instance) => instance.id === value.id) : undefined
   // An API key's entry names the key, never the Pi that runs it.
   const apiKey = Boolean(selected?.apiKeyOf)
-  const providerName = AGENT_PROVIDER[value?.provider ?? 'claude-code'].label
+  const providerName = value && !apiKey ? AGENT_PROVIDER[value.provider].label : undefined
   const [internalOpen, setInternalOpen] = useState(false)
   const open = menuOpen ?? internalOpen
   const setOpen = (next: boolean) => {
@@ -210,8 +211,8 @@ export function RuntimeSelector({
           }
           title={
             lockedComputer
-              ? `${lockedComputer.label} · ${apiKey ? label : providerName}`
-              : apiKey
+              ? `${lockedComputer.label} · ${providerName ?? label}`
+              : !providerName
                 ? label
                 : `${label} · ${providerName}`
           }

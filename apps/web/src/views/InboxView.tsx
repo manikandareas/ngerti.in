@@ -1,6 +1,9 @@
 import { Inbox } from 'lucide-react'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
+import { getsCodeUpdates, watchStamp } from '../app/workspace/code/codeNotices'
+import { useAgentSessions } from '../components/sidebar/agentSessions'
+import { useAgentUnreadSessions } from '../lib/agentUnreadSessions'
 import { EmptyState } from '../components/EmptyState'
 import { toast } from '../components/ui/toast'
 import { useWorkspaceTab } from '../hooks/useWorkspaceTab'
@@ -51,8 +54,26 @@ export function InboxView({
   const snoozed = useInboxQuestions(teamId, refreshKey, true)
   const selected = useInboxSelection(teamId)
   // An invite is only announced, never listed.
-  const mentions = useChannelMentions(teamId)?.filter((mention) => !mention.invited) ?? []
+  const allMentions = useChannelMentions(teamId)?.filter((mention) => !mention.invited) ?? []
   const needle = query.trim().toLowerCase()
+  const mentions = allMentions.filter(
+    ({ title, text, sender }) =>
+      !needle || [title, text, sender?.name].some((value) => value?.toLowerCase().includes(needle)),
+  )
+  const [expandedUpdates, setExpandedUpdates] = useState(false)
+  const tasks = useAgentSessions(teamId, false).data
+  const unread = useAgentUnreadSessions()
+  const allUpdates =
+    tasks?.filter(
+      (task) =>
+        getsCodeUpdates(task) &&
+        !task.inputRequests?.length &&
+        (unread.has(task.sessionId) || watchStamp(task)),
+    ) ?? []
+  const updates = allUpdates.filter(
+    (task) => !needle || (task.title || t('Untitled task')).toLowerCase().includes(needle),
+  )
+  const count = (all?.length ?? 0) + allMentions.length + allUpdates.length
   const rows = all?.filter(
     ({ conversation, request }) =>
       !needle ||
@@ -69,7 +90,7 @@ export function InboxView({
     if (openId) selectInboxQuestion(teamId, openId)
   }, [teamId, openId])
   useEffect(() => onLoading?.(all === null), [all, onLoading])
-  useEffect(() => onCount?.(all?.length ?? 0), [all?.length, onCount])
+  useEffect(() => onCount?.(count), [count, onCount])
 
   const move = useCallback(
     (row: InboxQuestion | undefined) => {
@@ -115,15 +136,28 @@ export function InboxView({
     const dismissed = 'dismissed' in reply
 
     move(rows?.at(at + 1) ?? rows?.at(at - 1))
-    replyInInbox(teamId, row.conversation.sessionId, row.request.id, reply, (reason) =>
-      toast.error(
-        dismissed ? t('Could not dismiss question') : t('Could not send your answer'),
-        reason,
-      ),
+    replyInInbox(
+      teamId,
+      row.conversation.sessionId,
+      row.request.id,
+      'dismissed' in reply
+        ? reply
+        : {
+            ...reply,
+            expected: {
+              category: row.request.category,
+              version: row.request.updatedAt ?? row.request.askedAt,
+            },
+          },
+      (reason) =>
+        toast.error(
+          dismissed ? t('Could not dismiss question') : t('Could not send your answer'),
+          reason,
+        ),
     )
   }
 
-  const caughtUp = all?.length === 0 && mentions.length === 0
+  const empty = rows?.length === 0 && mentions.length === 0 && updates.length === 0
 
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -145,7 +179,12 @@ export function InboxView({
             openListed(teamId, { sessionId, kind: 'channel' }, onOpenConversation)
           }
         />
-        {caughtUp && (
+        {empty && needle && (
+          <p role="status" className="p-4 text-center text-sm text-tertiary">
+            {t('No matches')}
+          </p>
+        )}
+        {empty && !needle && (
           <EmptyState
             icon={Inbox}
             title={t("You're all caught up")}
@@ -174,6 +213,41 @@ export function InboxView({
             onOpenSource={(source) => openListed(teamId, source, onOpenConversation)}
             onOpenLink={onOpenLink}
           />
+        )}
+        {updates.length > 0 && (
+          <section aria-label={t('Code updates')} className="shrink-0 px-2 py-3 text-[12.5px]">
+            <h3 className="mb-1 px-2 text-xs font-medium text-tertiary">{t('Code updates')}</h3>
+            {(expandedUpdates ? updates : updates.slice(0, 5)).map((task) => (
+              <button
+                type="button"
+                key={task.sessionId}
+                className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-state-hover"
+                onClick={() => onOpenConversation(task.sessionId)}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-main">
+                    {task.title || t('Untitled task')}
+                  </span>
+                  <span className="block truncate text-tertiary">
+                    {watchStamp(task) ? t('Linked item updated') : t('Unread reply')}
+                  </span>
+                </span>
+                <span className="shrink-0 text-secondary">{t('Open in Code')}</span>
+              </button>
+            ))}
+            {updates.length > 5 && (
+              <button
+                type="button"
+                onClick={() => setExpandedUpdates(!expandedUpdates)}
+                aria-expanded={expandedUpdates}
+                className="rounded-md px-2 py-1 text-secondary hover:bg-state-hover"
+              >
+                {expandedUpdates
+                  ? t('Show less')
+                  : t('See all ({count})', { count: updates.length })}
+              </button>
+            )}
+          </section>
         )}
       </div>
     </div>

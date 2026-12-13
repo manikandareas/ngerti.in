@@ -1,3 +1,4 @@
+import { useCodeNotices } from '../../app/workspace/code/codeNotices'
 import { useQueryClient } from '@tanstack/react-query'
 import { FileBox } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,8 +13,10 @@ import { customResourceNavigationKey } from '../../lib/customResourceNavigation'
 import { cssDurationMs } from '../../lib/motion'
 import { queryKeys } from '../../lib/query/keys'
 import { readSwrCache, writeSwrCache } from '../../lib/swrCache'
+import { useAgentChanges } from '../channels/agentChanges'
 import { toast } from '../ui/toast'
 
+import { useTriageRetries } from './codeTriage'
 import { removeChat, retitleChat, useAgentSessions } from './agentSessions'
 import { crdCacheKey } from './state'
 import { useChatItems } from './use-chat-items'
@@ -128,6 +131,11 @@ export function useSidebarChats({
 }) {
   const client = useQueryClient()
   const listing = useAgentSessions(teamId)
+
+  // Keep the shared stream alive in Flow too, where the Project registry may be unmounted.
+  useAgentChanges(teamId)
+  useTriageRetries(teamId, listing.dataUpdatedAt)
+  useCodeNotices(teamId, listing.data)
   const agentSessions = listing.data ?? NONE
   const refresh = useCallback(
     () => void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) }),

@@ -1,8 +1,5 @@
 import { importInChunks } from '../host/agent/transcript-import.ts'
-import {
-  storedMessageCountFromDetails,
-  windowTranscript,
-} from '../host/agent/transcript-window.ts'
+import { storedMessageCountFromDetails, windowTranscript } from '../host/agent/transcript-window.ts'
 
 import { parseAtlasError } from './api/errors.ts'
 import { request, withQuery } from './workspace-request.ts'
@@ -40,6 +37,7 @@ export const workspaceAgent = {
     }),
   agentListConversations: (teamId, options) => {
     const { triggerIds, ...query } = options ?? {}
+
     return request(
       withQuery('/agent/conversations', { teamId, ...query, triggerId: triggerIds?.join(',') }),
     )
@@ -73,6 +71,7 @@ export const workspaceAgent = {
 
     if (data.import) return importInChunks(messages, put)
     const tail = windowTranscript(messages, baseIndex)
+
     try {
       await put(tail.messages, tail.baseIndex)
     } catch (error) {
@@ -81,6 +80,7 @@ export const workspaceAgent = {
         failure.code === 'transcript_out_of_sync'
           ? storedMessageCountFromDetails(failure.details)
           : undefined
+
       if (storedCount === undefined) throw error
       await put(tail.messages, storedCount)
     }
@@ -102,10 +102,11 @@ export const workspaceAgent = {
       {},
       30_000,
     ),
-  agentSteerConversation: (id, text, teamId, groupId, queuedId) =>
+  agentSteerConversation: (id, text, teamId, groupId, queuedId, requestId) =>
     request(inTeam(at(id, '/steer'), teamId), 'POST', {
       text,
       ...(groupId ? { groupId } : {}),
+      ...(requestId ? { requestId } : {}),
       ...(queuedId ? { queuedId } : {}),
     }),
   agentListQueue: (id, teamId) => request(inTeam(at(id, '/queue'), teamId)),

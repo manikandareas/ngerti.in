@@ -7,7 +7,7 @@ import { cssDurationMs } from '../../../lib/motion'
 import { discardWorkspaceAttachment } from '../../../workspace-attachment-store'
 
 import { isImageAttachmentPath } from './attachments'
-import { focusAtEnd, readEditorText, renumberImageRefs } from './composerSerialize'
+import { readEditorText, renumberImageRefs } from './composerSerialize'
 import { AGENT_COMPACT_PLACEHOLDER, AGENT_PLACEHOLDER_PROMPTS } from './constants'
 
 import type { LocalAgentSessionInfo, LocalSessionSource } from '../../../api'
@@ -20,7 +20,6 @@ export function useComposerState({
   readOnlyPlaceholder,
   streaming,
   autoFocus,
-  focusKey,
   promptSuggestion,
   placeholder,
 }: {
@@ -29,8 +28,6 @@ export function useComposerState({
   readOnlyPlaceholder?: string
   streaming: boolean
   autoFocus: boolean
-  /** The conversation shown; switching to another one takes the caret even mid-reply or with a draft. */
-  focusKey?: string
   promptSuggestion?: string | null
   /** The idle text, e.g. a channel's "Message #name"; offers no Tab completion. */
   placeholder?: string
@@ -58,11 +55,13 @@ export function useComposerState({
   // instead of a generic chip. Keyed by path; loaded lazily.
   const [imageThumbs, setImageThumbs] = useState<Record<string, string>>({})
   const imageThumbsRef = useRef(imageThumbs)
+
   imageThumbsRef.current = imageThumbs
 
   useEffect(() => {
     const wanted = new Set(filePaths.filter(isImageAttachmentPath))
     const previous = imageThumbsRef.current
+
     if (Object.keys(previous).some((path) => !wanted.has(path))) {
       setImageThumbs((current) =>
         Object.fromEntries(Object.entries(current).filter(([path]) => wanted.has(path))),
@@ -241,17 +240,6 @@ export function useComposerState({
     // Not on `autoFocus` itself: a click that focuses a split pane keeps what it clicked.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEmpty, readOnly, streaming])
-
-  useEffect(() => {
-    if (!autoFocus || readOnly) return
-    // After the draft restore, so typing continues the draft rather than prefixing it.
-    const frame = window.requestAnimationFrame(() => {
-      if (ref.current) focusAtEnd(ref.current)
-    })
-
-    return () => window.cancelAnimationFrame(frame)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusKey])
 
   useEffect(() => {
     const next = readOnly

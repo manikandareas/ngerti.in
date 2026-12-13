@@ -39,14 +39,26 @@ function notifyClosedConversationStop(
   const { sessionId, title } = streamOwner
   const teamId = ctx.teamIdRef.current
 
+  let code: boolean | undefined
+
   void buildClosedConversationNotification({
     title,
     fetchMessages: async () => {
       const detail = await api.agentGetConversation(sessionId, teamId, { tail: 4 })
 
+      code = !!detail.workspace?.projectId
+
       return fromPersistedMessages(detail.messages)
     },
-  }).then((notification) => ctx.fireStopNotification(notification, sessionId))
+  }).then((notification) => {
+    if (teamId !== ctx.teamIdRef.current) return
+    ctx.fireStopNotification(
+      code === undefined
+        ? { title: '', body: '', code: 'turn' }
+        : { ...notification, code: code ? 'turn' : undefined },
+      sessionId,
+    )
+  })
 }
 
 export function runEndEventEffects(
@@ -77,6 +89,7 @@ export function runEndEventEffects(
     const queuedPaths = new Set(
       tabsRef.current.flatMap((tab) => (tab.queued ?? []).flatMap((item) => item.filePaths)),
     )
+
     for (const path of draft?.filePaths ?? [])
       if (!queuedPaths.has(path)) discardWorkspaceAttachment(path)
   }

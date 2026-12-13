@@ -36,7 +36,7 @@ export function relatedSessionIds(
 }
 
 /** The open requests of these conversations, each once, oldest first. */
-function openRequestsOf(conversations: readonly AgentConversation[]): SessionInputRequest[] {
+export function openRequestsOf(conversations: readonly AgentConversation[]): SessionInputRequest[] {
   return [
     ...new Map(
       conversations.map((conversation) => [conversation.sessionId, conversation]),

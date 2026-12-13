@@ -20,7 +20,7 @@ export function WorkspaceSearch({
   ws: WorkspaceController
   userId: string
   shown: boolean
-  onCommand: (id: string) => void
+  onCommand: (id: string, searchText?: string) => void
 }) {
   const pane = useWorkspacePane()
   const [mounted, setMounted] = useState(shown)

@@ -2,6 +2,7 @@ import { api } from '../api'
 
 import type { DesktopTarget } from '../api/local-terminal-types'
 
+export type DesktopControl = 'human' | 'agent' | 'busy' | 'unsupported'
 type Handler<E> = ((event: E) => void) | null
 
 function toBytes(base64: string): ArrayBuffer {
@@ -38,6 +39,8 @@ export class IpcVncChannel {
   onmessage: Handler<{ data: ArrayBuffer }> = null
   onclose: Handler<CloseEvent> = null
   onerror: Handler<Event> = null
+  oncontrol?: (owner: DesktopControl) => void
+  private pending?: ReturnType<typeof setTimeout>
   private readonly id: string
   private readonly stop: () => void
 
@@ -48,8 +51,31 @@ export class IpcVncChannel {
       if (event.type === 'open') {
         this.readyState = WebSocket.OPEN
         this.onopen?.(new Event('open'))
-      } else if (event.type === 'data') this.onmessage?.({ data: toBytes(event.data) })
-      else this.finish()
+      } else if (event.type === 'data') {
+        if (!event.data.startsWith('{')) {
+          this.onmessage?.({ data: toBytes(event.data) })
+
+          return
+        }
+        try {
+          const { t, owner } = JSON.parse(event.data)
+
+          if (
+            !this.pending ||
+            t !== 'control' ||
+            !['human', 'agent', 'busy', 'unsupported'].includes(owner)
+          ) {
+            this.close()
+
+            return
+          }
+          clearTimeout(this.pending)
+          this.pending = undefined
+          this.oncontrol?.(owner)
+        } catch {
+          this.close()
+        }
+      } else this.finish()
     })
   }
 
@@ -68,19 +94,28 @@ export class IpcVncChannel {
 
   /** Who holds the desktop: a human viewer pauses the agent's input tools on it. */
   control(owner: 'human' | 'agent'): void {
-    if (this.readyState === WebSocket.OPEN)
-      void api.runtimeDesktopInput(this.id, JSON.stringify({ t: 'control', owner }))
+    if (this.readyState !== WebSocket.OPEN || this.pending) return
+    // Without confirmation the view stays read-only. Closing also drops a lost grant.
+    this.pending = setTimeout(() => this.close(), 5000)
+    void api
+      .runtimeDesktopInput(this.id, JSON.stringify({ t: 'control', owner, confirm: true }))
+      .catch(() => this.close())
   }
 
   close(): void {
+    if (this.readyState === WebSocket.CLOSED) return
     void api.runtimeDesktopClose(this.id)
     this.finish()
   }
 
   private finish(): void {
     if (this.readyState === WebSocket.CLOSED) return
+    clearTimeout(this.pending)
+    this.pending = undefined
     this.readyState = WebSocket.CLOSED
     this.stop()
-    this.onclose?.(new CloseEvent('close'))
+    // As with WebSocket, close fires after close() returns. noVNC arms its
+    // disconnection timer while unwinding the call.
+    queueMicrotask(() => this.onclose?.(new CloseEvent('close')))
   }
 }

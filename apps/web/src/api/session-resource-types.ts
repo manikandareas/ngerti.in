@@ -15,6 +15,16 @@ export type SessionResource = {
   draft?: boolean
   /** A GitHub issue rather than a pull request; absent for pull requests. */
   kind?: 'issue'
+  headCommit?: string
+  relatedTo?: string
+  watch?: {
+    mode: 'off' | 'notify' | 'wake'
+    revision: string
+    digest: string
+    lastSeen?: string
+    changedAt?: string
+    paused?: 'access' | 'finished'
+  }
   linkedAt: string
 }
 

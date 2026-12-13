@@ -9,6 +9,7 @@ import {
   usePublishSessionArtifacts,
 } from '../artifacts/useSessionArtifacts'
 
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { conversationActivity } from './activity'
 import { AssistantMessage } from './AssistantMessage'
 import { toolAnchorIds } from './chatTarget'
@@ -82,8 +83,10 @@ function MessageList({
   usePublishSessionArtifacts(tab.sessionId, tab.messages)
   useOpenRequestedArtifact(tab.sessionId, teamId, onOpenNgertiinLink)
   const downloadsByMessage = useTransferDownloads(tab, teamId, hasEarlier)
+  const density = useCodeHost()?.activity
   const workspaceImport = useMemo(() => {
     const workspace = tab.workspace
+
     if (
       tab.readOnly ||
       tab.foreign ||
@@ -91,6 +94,7 @@ function MessageList({
       (workspace.state && workspace.state !== 'ready')
     )
       return undefined
+
     return {
       sessionId: tab.sessionId,
       workspace: {
@@ -287,7 +291,7 @@ function MessageList({
             ]
           })}
           scrollRef={scrollRef}
-          gap={16}
+          gap={density === 'compact' ? 8 : density === 'zen' ? 22 : 16}
           estimate={240}
         />
       )}

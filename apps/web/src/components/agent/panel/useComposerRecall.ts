@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 
+import { isImageAttachmentPath } from './attachments'
 import { caretAtEdge, historyStep, IDLE_CURSOR, recallKey } from './composerRecall'
-import { focusAtEnd, restoreEditorText, serializeNode } from './composerSerialize'
+import { draftMentions, focusAtEnd, restoreEditorText, serializeNode } from './composerSerialize'
 
 import type { ComposerRecall } from './composerRecall'
 import type { ComposerState } from './useComposerState'
@@ -20,7 +21,7 @@ function replaceDraft(state: ComposerState, text: string, filePaths: string[] = 
 }
 
 /** The editor's text on each side of the caret, or null with no caret in it. */
-function textAroundCaret(el: HTMLDivElement | null): [string, string] | null {
+export function textAroundCaret(el: HTMLDivElement | null): [string, string] | null {
   const selection = window.getSelection()
 
   if (!el || !selection?.rangeCount) return null
@@ -51,6 +52,7 @@ export function useComposerRecall(
   recall: ComposerRecall | undefined,
 ) {
   const cursor = useRef(IDLE_CURSOR)
+  const savedMentions = useRef<ReturnType<typeof draftMentions>>([])
   const history = recall?.history
   const sent = history?.length ?? 0
 
@@ -104,8 +106,18 @@ export function useComposerRecall(
 
     if (!step) return false
     e.preventDefault()
+    if (cursor.current.index === null) savedMentions.current = draftMentions(state.ref.current)
     cursor.current = step.cursor
-    replaceDraft(state, step.text)
+    if (step.cursor.index === null && state.ref.current) {
+      restoreEditorText(
+        state.ref.current,
+        step.text,
+        state.filePaths.filter(isImageAttachmentPath).length,
+        savedMentions.current,
+      )
+      state.syncEmpty()
+      focusAtEnd(state.ref.current)
+    } else replaceDraft(state, step.text)
 
     return true
   }

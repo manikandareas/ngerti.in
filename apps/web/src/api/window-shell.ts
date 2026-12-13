@@ -119,6 +119,7 @@ export type WindowShellApi = {
       connected?: boolean
       projectRegistry?: true
       workspaceChanged?: true
+      listingChanged?: true
     }) => void,
   ): () => void
   onAgentPlanUpdated(cb: (payload: { plan: Plan }) => void): () => void

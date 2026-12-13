@@ -73,6 +73,7 @@ export function useBotRuntimeControl(
           sessionId: current.sessionId,
           agentRuntime: current.agentRuntime,
           runtimeId: current.runtimeId,
+          providerConnectionId: current.providerConnectionId,
           runtimeLabel: current.runtimeLabel,
           movingTo,
           readOnly: current.readOnly,

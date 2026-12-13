@@ -21,6 +21,21 @@ export type AgentTrigger = {
   triggerType: AgentTriggerType
   cronExpression?: string
   timeZone?: string
+  onceAt?: string
+  webhookUrl?: string
+  projectPolicy?: {
+    projectId: string
+    target: 'current' | 'new-worktree'
+    resumeAtReset: boolean
+    continueAtReset?: boolean
+  }
+  projectDelivery?: {
+    state: 'preparing' | 'queued' | 'started' | 'completed' | 'failed' | 'blocked' | 'waiting'
+    sessionId?: string
+    at: string
+    resetAt?: string
+    reason?: string
+  }
   /** Every fire is delivered into this conversation instead of a new one. */
   targetSessionId?: string
   messageTemplate: string

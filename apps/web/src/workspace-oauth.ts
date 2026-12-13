@@ -41,6 +41,14 @@ type WorkspaceDesktopBridge = {
   appVersion?: string
   appIcon?(this: void, icon?: string): Promise<string>
   trayScope?(teamId: string | null): Promise<void>
+  notificationPermission?(this: void, ask: boolean): Promise<NotificationPermission | 'unsupported'>
+  showNotification?(
+    title: string,
+    body: string,
+    open: () => void,
+    closed: () => void,
+    failed: () => void,
+  ): { close(): void }
   focusWindow?(): Promise<void>
   webBaseUrl?: string
   openExternal(url: string): Promise<void>
@@ -51,7 +59,12 @@ type WorkspaceDesktopBridge = {
   localSessions?: {
     (this: void, action: 'list', source: LocalSessionSource): Promise<LocalAgentSessionInfo[]>
     (this: void, action: 'attach', source: LocalSessionSource, id: string): Promise<Blob>
-    (this: void, action: 'read', source: LocalSessionSource, id: string): Promise<{
+    (
+      this: void,
+      action: 'read',
+      source: LocalSessionSource,
+      id: string,
+    ): Promise<{
       title: string
       messages: AgentPersistedMessage[]
       dropped: number
@@ -115,4 +128,3 @@ export function takeWorkspaceOAuthReturn(fragment: string) {
   history.replaceState(history.state, '', `${location.pathname}${location.search}`)
   return params
 }
-

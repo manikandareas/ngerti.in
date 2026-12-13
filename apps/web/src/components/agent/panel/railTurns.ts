@@ -77,9 +77,15 @@ export function pickRailTurns(messages: Message[]): RailTurn[] {
   for (const message of messages) {
     if (message.role === 'user') {
       const title =
-        message.turnKind === 'plan-approval'
-          ? t('Plan approval')
-          : firstLine(messageText(message)) || t('Attachment')
+        message.metadata?.source === 'agent.resource'
+          ? message.metadata.decision?.question
+            ? firstLine(message.metadata.decision.question)
+            : message.metadata.sender.displayName
+          : message.metadata?.source === 'agent.thread'
+            ? message.metadata.sender.displayName
+            : message.turnKind === 'plan-approval'
+              ? t('Plan approval')
+              : firstLine(messageText(message)) || t('Attachment')
 
       turns.push({ id: message.id, messageIds: [message.id], title })
       continue

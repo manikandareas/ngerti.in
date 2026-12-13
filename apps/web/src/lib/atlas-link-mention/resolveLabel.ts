@@ -1,3 +1,5 @@
+import { t } from '../../i18n'
+import { getProject } from '../projectRegistry'
 import { api } from '../../api'
 import { listAlertRules, listDashboards } from '../../grafana/client'
 
@@ -15,6 +17,9 @@ export async function resolveMentionLabel(
   target: MentionTarget,
   cacheKey: string,
 ): Promise<string | null> {
+  // Work labels are viewer-specific and grants can change while a draft is open.
+  if (target.type === 'registered-project' || target.type === 'agent-session')
+    return doResolve(target)
   const cached = labelCache.get(cacheKey)
 
   if (cached) return cached
@@ -139,6 +144,11 @@ async function doResolve(target: MentionTarget): Promise<string | null> {
 
         return [`Plan ${num}`.trim(), plan.title].filter(Boolean).join(' · ')
       }
+      case 'registered-project': {
+        const project = await getProject(target.teamId, target.projectId)
+
+        return project.unregisteredAt ? t('Private or unavailable') : project.name
+      }
       case 'agent-session': {
         // Its name, kind and face: none of its messages, which a long session holds tens of thousands of.
         const conversation = await api.agentGetConversation(target.sessionId, target.teamId, {
@@ -147,7 +157,7 @@ async function doResolve(target: MentionTarget): Promise<string | null> {
           runtimeState: 'omit',
         })
 
-        return conversation.title || null
+        return conversation.title || t('Untitled task')
       }
       // No richer backend name to resolve — the parsed link already carries
       // everything the chip shows.
@@ -167,6 +177,8 @@ async function doResolve(target: MentionTarget): Promise<string | null> {
         return null
     }
   } catch {
-    return null
+    return target.type === 'registered-project' || target.type === 'agent-session'
+      ? t('Private or unavailable')
+      : null
   }
 }

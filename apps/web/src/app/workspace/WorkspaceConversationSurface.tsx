@@ -1,3 +1,8 @@
+import { useAgentSessions } from '../../components/sidebar/agentSessions'
+import { CodeWorkspace } from './code/CodeWorkspace'
+import { readTask, taskMode, useWorkTarget, setWorkMode, workMode } from './code/workMode'
+import { t } from '../../i18n'
+import { toast } from '../../components/ui/toast'
 import { clsx } from 'clsx'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { usePaneId } from './WorkspacePaneContext'
@@ -24,6 +29,56 @@ export function WorkspaceConversationSurface({
   ws: WorkspaceController
   user: UserInfo
 }) {
+  const teamId = ws.scope?.teamId ?? ''
+  const paneId = usePaneId()
+  const target = useWorkTarget(teamId, paneId, ws.selectedSessionId, ws.mainPageOpen)
+  const destination = ws.surfaceHistory[ws.surfaceHistoryIndex]?.draftSurface
+
+  useLayoutEffect(() => {
+    if (!teamId || ws.mainPageOpen || ws.selectedSessionId || !destination) return
+    const saved = workMode(teamId, paneId)
+
+    if (destination === 'flow')
+      setWorkMode(teamId, paneId, { mode: 'flow', flow: null, page: undefined })
+    else if (destination.startsWith('code:')) {
+      const draftId = destination.slice('code:'.length)
+
+      if (saved.drafts.some((draft) => draft.id === draftId))
+        setWorkMode(teamId, paneId, { mode: 'code', code: null, draftId })
+    }
+  }, [destination, teamId, paneId, ws.selectedSessionId, ws.mainPageOpen])
+  useRegisterPaneSession(paneId, ws.selectedSessionId)
+  if (!teamId) return null
+  if (!target.mode)
+    return (
+      <div className="m-auto text-sm text-secondary">
+        {target.error ? t('This task is unavailable') : t('Loading…')}
+      </div>
+    )
+  if (target.mode === 'code')
+    return <CodeWorkspace ws={ws} user={user} teamId={teamId} task={target.task} />
+
+  return <FlowWorkspace ws={ws} user={user} teamId={teamId} />
+}
+
+function FlowWorkspace({
+  ws,
+  user,
+  teamId,
+}: {
+  ws: WorkspaceController
+  user: UserInfo
+  teamId: string
+}) {
+  const sessions = useAgentSessions(teamId, false)
+  const navigation = useRef(0)
+
+  useLayoutEffect(
+    () => () => {
+      navigation.current++
+    },
+    [ws.selectedSessionId, ws.mainPageOpen, teamId],
+  )
   const [taskSessionId, setTaskSessionId] = useState<string | null>(null)
   const surfaceKey = `${ws.scope?.teamId ?? ''}:${ws.selectedSessionId ?? ''}:${ws.mainPageOpen}`
   const [seededSurfaceKey, setSeededSurfaceKey] = useState(surfaceKey)
@@ -32,14 +87,13 @@ export function WorkspaceConversationSurface({
     setSeededSurfaceKey(surfaceKey)
     setTaskSessionId(null)
   }
-  const paneId = usePaneId()
-  useRegisterPaneSession(paneId, ws.selectedSessionId)
   const taskOpen = Boolean(taskSessionId) && !ws.mainPageOpen
   const owner = ws.mainPageOpen ? null : taskOpen ? taskSessionId : ws.selectedSessionId
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
   const [registered, setRegistered] = useState<SidebarDetails | null>(null)
   const register = useCallback((details: SidebarDetails) => {
     setRegistered(details)
+
     return () => setRegistered((current) => (current === details ? null : current))
   }, [])
   const details = registered?.owner === owner ? registered : null
@@ -65,8 +119,10 @@ export function WorkspaceConversationSurface({
   // A link or native tool request can open the dock outside these tabs. Keep one
   // surface visible, while a newly requested summary can still take its place.
   const [previous, setPrevious] = useState({ owner, open: Boolean(details?.open) })
+
   useLayoutEffect(() => {
     const opened = previous.owner === owner && !previous.open && details?.open
+
     if (details?.open && ws.dockOpen) {
       if (opened) ws.workspaceActions.setDockOpen(false)
       else details.closeDetails()
@@ -74,6 +130,20 @@ export function WorkspaceConversationSurface({
     if (previous.owner !== owner || previous.open !== Boolean(details?.open))
       setPrevious({ owner, open: Boolean(details?.open) })
   }, [details, owner, previous, ws.dockOpen, ws.workspaceActions])
+
+  const openTask = async (id: string) => {
+    try {
+      const attempt = ++navigation.current
+      const task =
+        sessions.data?.find((row) => row.sessionId === id) ?? (await readTask(teamId, id))
+
+      if (attempt !== navigation.current) return
+      if (taskMode(task) === 'code') ws.workspaceActions.selectSession(id, { teamId })
+      else setTaskSessionId(id)
+    } catch (error) {
+      toast.apiError(t('This task is unavailable'), error)
+    }
+  }
 
   return (
     <ConversationSidebarContext.Provider
@@ -89,7 +159,7 @@ export function WorkspaceConversationSurface({
               ws={ws}
               user={user}
               workspaceExpanded={(ws.dockOpen && ws.workspaceDockExpanded) || ws.mainPageOpen}
-              onOpenTask={setTaskSessionId}
+              onOpenTask={(id) => void openTask(id)}
             />
           </div>
           {ws.mainPageTab && (

@@ -1,8 +1,12 @@
+import { useStableCallback } from '../../hooks/useStableCallback'
+import { useCodeHost } from './code/CodeContext'
 import { agentSessionUrl } from '../../components/agent/sessionUrl'
 import { clsx } from 'clsx'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 import { AgentAvatar } from '../../components/agent/AgentAvatar'
+import { LinkedTasks } from '../../components/channels/LinkedWork'
+import { useLinkedWork } from '../../components/channels/useLinkedWork'
 import { AgentPanel } from '../../components/agent/AgentPanel'
 import { EditableConversationTitle } from '../../components/agent/panel/ConversationTitleEditor'
 import { SessionHeaderMenu } from '../../components/agent/SessionHeaderMenu'
@@ -43,6 +47,7 @@ export function WorkspaceAgentPane({
   workspaceExpanded?: boolean
   foreground?: boolean
 }) {
+  const codeHost = useCodeHost()
   const pane = useWorkspacePane()
   const paneId = usePaneId()
   const sidebar = useConversationSidebar()
@@ -59,7 +64,7 @@ export function WorkspaceAgentPane({
     consumeChatPrompt,
     enqueueChatPrompt,
     currentTeam,
-    firstRunDevForced,
+    firstRunDevForced: unbound,
     openSettingsSection,
     pendingChatPrompt,
     setAgentSidebarPendingImport,
@@ -77,12 +82,12 @@ export function WorkspaceAgentPane({
   const savedSessionId = currentHeading.saved ? selectedSessionId : null
   // The titlebar menu's Rename opens the same inline editor as clicking the title.
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null)
-  const inputQueue = useSessionInputRequests(savedSessionId, teamId)
+  const linked = useLinkedWork(teamId, savedSessionId, paneInFront, (sessionId) =>
+    workspaceActions.selectSession(sessionId, { teamId }),
+  )
+  const inputQueue = useSessionInputRequests(savedSessionId, teamId, undefined, linked.answerable)
   const openQuestions = useOpenQuestions(savedSessionId, inputQueue)
-  const unbound = firstRunDevForced
-  // Workspace context is consumed only when dispatching the next turn. Keep it
-  // fresh through stable refs so changing a right-hand tab does not pass new
-  // props through AgentPanel and re-render the entire open transcript.
+  // Read current context at dispatch without re-rendering the transcript when a tab changes.
   const runtimeUrlRef = useRef<string | undefined>(activePageUrl)
   const runtimeKubeContextRef = useRef<string | null | undefined>(activeKubeContext)
 
@@ -105,15 +110,9 @@ export function WorkspaceAgentPane({
     },
     [workspaceActions],
   )
-  const handleOpenAgentSettings = useCallback(
-    () => openSettingsSection('workspace.agent'),
-    [openSettingsSection],
-  )
-  const handleImportConsumed = useCallback(
-    () => setAgentSidebarPendingImport(null),
-    [setAgentSidebarPendingImport],
-  )
-  const handleLocateConsumed = useCallback(() => setAuditChatLocate(null), [setAuditChatLocate])
+  const handleOpenAgentSettings = useStableCallback(() => openSettingsSection('workspace.agent'))
+  const handleImportConsumed = useStableCallback(() => setAgentSidebarPendingImport(null))
+  const handleLocateConsumed = useStableCallback(() => setAuditChatLocate(null))
   const handleOpenRequest = useCallback(
     (sessionId: string, target?: JournalChatTarget) => {
       workspaceActions.selectSession(sessionId, { keepMainPage: true })
@@ -174,15 +173,19 @@ export function WorkspaceAgentPane({
                 )
               }
             />
-            {savedSessionId && (
-              <SessionTitlebarResources
-                key={`resources-${savedSessionId}`}
-                sessionId={savedSessionId}
-                teamId={teamId}
-                onOpen={stableOpenSessionResource}
-                onOpenTab={openDockTab}
-              />
-            )}
+            {savedSessionId &&
+              !codeHost &&
+              foreground &&
+              !workspaceExpanded &&
+              !ws.mainPageOpen && (
+                <SessionTitlebarResources
+                  key={`resources-${savedSessionId}`}
+                  sessionId={savedSessionId}
+                  teamId={teamId}
+                  onOpen={stableOpenSessionResource}
+                  onOpenTab={openDockTab}
+                />
+              )}
           </div>
           {savedSessionId && (
             <SessionParticipants
@@ -213,7 +216,7 @@ export function WorkspaceAgentPane({
             />
           )}
           {!savedSessionId && pane?.split && <PaneMenu onClosePane={pane.closePane} />}
-          {savedSessionId && (
+          {savedSessionId && !codeHost && (
             <ChatSummaryToggle
               active={paneInFront}
               hidden={tight}
@@ -221,11 +224,13 @@ export function WorkspaceAgentPane({
               sessionId={savedSessionId}
             />
           )}
+          {codeHost?.toolbar}
           {pane?.split && <PaneCloseButton onClosePane={pane.closePane} />}
           {/* The rest of the header moves the window, so a pane moves by its grip. Electron cuts
             no-drag holes in page order, so the grip comes after the drag area it sits over. */}
           <PaneGrip label={currentHeading.title} />
         </div>
+        <LinkedTasks rows={linked.rows} more={linked.more} />
         <SessionFindBar
           key={selectedSessionId ?? 'home'}
           rootRef={transcriptRef}
@@ -247,7 +252,7 @@ export function WorkspaceAgentPane({
               // A pane in the background that opens a chat must not take the keyboard.
               focusComposerOnOpen={paneInFront}
               newChatRequest={ws.newChatRequest}
-              newChatDraftId={paneId}
+              newChatDraftId={codeHost?.draft ? 'code:' + codeHost.draft.id : paneId}
               sessionId={selectedSessionId}
               sessionReadOnly={selectedSessionReadOnly}
               openQuestions={openQuestions}
@@ -265,7 +270,7 @@ export function WorkspaceAgentPane({
               onTitleChange={handleTitleChange}
             />
           </div>
-          {savedSessionId && (
+          {savedSessionId && !codeHost && (
             <ChatSummaryPanel
               sidebarOwner={savedSessionId}
               key={savedSessionId}

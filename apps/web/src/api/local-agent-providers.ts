@@ -11,6 +11,7 @@ export const LOCAL_AGENT_PROVIDERS = [
   'dsh',
   'hermes',
   'pi',
+  'muse-code',
 ] as const
 
 export type LocalAgentProvider = (typeof LOCAL_AGENT_PROVIDERS)[number]

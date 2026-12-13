@@ -12,12 +12,14 @@ import { RepositoryBaseRefs } from '../panel/ProjectCheckoutControl'
 import type { ProjectForkSelection } from '../../../lib/projectWorkspace'
 
 const selectClass = 'w-full rounded-md border border-line-control bg-surface px-2 py-1.5 text-sm'
+
 export function ProjectForkDialog({
   teamId,
   sessionId,
   projectId,
   path,
   kind,
+  quote,
   onClose,
   onOpen,
 }: {
@@ -26,6 +28,7 @@ export function ProjectForkDialog({
   projectId: string
   path: string
   kind: 'fork' | 'side-chat'
+  quote?: string
   onClose: () => void
   onOpen: (sessionId: string) => void
 }) {
@@ -57,8 +60,10 @@ export function ProjectForkDialog({
         forkSessionId,
         kind,
         selection: selected,
+        ...(quote ? { selectionOnly: true } : {}),
         retrySetup: attempted,
       })
+
       await client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
       applyChange(client, { teamId, sessionId })
       applyChange(client, { teamId, sessionId: result.sessionId })
@@ -70,6 +75,7 @@ export function ProjectForkDialog({
       setBusy(false)
     }
   }
+
   return (
     <Modal
       open
@@ -81,10 +87,17 @@ export function ProjectForkDialog({
     >
       <div className="grid gap-3 p-4 text-sm">
         <p className="text-secondary">
-          {t(
-            'Start a separate task with recent conversation text. Native sessions, approvals, attachments and tools are not copied. The original task and its history stay unchanged.',
-          )}
+          {quote
+            ? t('Only the selected text is added to the new draft. You can edit it before sending.')
+            : t(
+                'Start a separate task with recent conversation text. Native sessions, approvals, attachments and tools are not copied. The original task and its history stay unchanged.',
+              )}
         </p>
+        {quote && (
+          <blockquote className="max-h-36 overflow-y-auto whitespace-pre-wrap break-words border-l border-line-control pl-2 text-xs">
+            {quote}
+          </blockquote>
+        )}
         <label className="grid gap-1">
           {t('Workspace')}
           <select
@@ -94,6 +107,7 @@ export function ProjectForkDialog({
             value={selected.mode}
             onChange={(event) => {
               const mode = event.target.value as 'same' | 'worktree' | 'existing'
+
               setSelection(mode === 'existing' ? { mode, path: existing[0]!.path } : { mode })
             }}
           >

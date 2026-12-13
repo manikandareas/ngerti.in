@@ -146,9 +146,9 @@ export const workspaceMachines = {
         withQuery(`${runtimePath(teamId)}/quota/history`, { range }),
       )
     ).series,
-  atlasGetRuntimeModelConfig: (teamId, runtimeId, pick) =>
+  atlasGetRuntimeModelConfig: (teamId, runtimeId, pick, providerConnectionId) =>
     request(
-      withQuery(`${runtimePath(teamId, runtimeId)}/model-config`, pick),
+      withQuery(`${runtimePath(teamId, runtimeId)}/model-config`, { ...pick, providerConnectionId }),
       'GET',
       undefined,
       60_000,

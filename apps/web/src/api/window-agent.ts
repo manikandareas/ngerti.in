@@ -77,6 +77,8 @@ export type WindowAgentApi = AgentDecisionApi & {
   ): Promise<SessionConfigState>
   agentStart(args: AgentStartArgs): Promise<void>
   agentNotifyStopped(args: {
+    code?: 'turn' | 'watch' | 'input'
+    messageId?: string
     title: string
     body: string
     sessionId: string
@@ -154,11 +156,22 @@ export type WindowAgentApi = AgentDecisionApi & {
     teamId?: string,
     groupId?: string,
     queuedId?: string,
+    requestId?: string,
   ): Promise<{ ok: boolean; messageId: string; text?: string; upload?: Record<string, unknown> }>
   agentListQueue(
     sessionId: string,
     teamId?: string,
-  ): Promise<{ messages: { id: string; mine: boolean; text: string }[] }>
+  ): Promise<{
+    messages: { id: string; mine: boolean; text: string }[]
+    control?: {
+      revision: number
+      held: boolean
+      reason?: string
+      settling: boolean
+      canResume: boolean
+      uncertain?: { id: string; text: string }[]
+    }
+  }>
   agentUnqueueMessage(
     sessionId: string,
     messageId: string,

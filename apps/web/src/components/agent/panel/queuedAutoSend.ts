@@ -31,7 +31,9 @@ export function dispatchedDraft(streamId: string): SendDraft | undefined {
 /** A confirmed completed turn no longer needs its local upload draft for recall. */
 export function takeDispatchedDraft(streamId: string): SendDraft | undefined {
   const draft = dispatchedDrafts.get(streamId)
+
   dispatchedDrafts.delete(streamId)
+
   return draft
 }
 
@@ -66,7 +68,7 @@ export function syncQueued(tab: Tab, server: { id: string; mine: boolean; text: 
   const local = new Map((tab.queued ?? []).map((item) => [item.id, item]))
   const waiting = server
     .filter((item) => item.mine)
-    .map((item) => local.get(item.id) ?? { id: item.id, text: item.text, filePaths: [] })
+    .map((item) => ({ id: item.id, filePaths: [], ...local.get(item.id), text: item.text }))
   const known = new Set(waiting.map((item) => item.id))
 
   return {

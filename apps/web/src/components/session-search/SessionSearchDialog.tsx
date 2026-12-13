@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import { Search, UserRound, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { useCodeCommands } from '../../app/workspace/code/codeBindings'
 import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
 import { t } from '../../i18n'
 import { teamMembersQuery } from '../../lib/query/team'
@@ -30,7 +31,7 @@ type Props = {
   /** The closing transition has finished; the parent can unmount now. */
   onExited: () => void
   onOpen: (sessionId: string, beside: boolean) => void
-  onCommand: (id: string) => void
+  onCommand: (id: string, searchText?: string) => void
 }
 
 /** Unmounted on close/team change, so a workspace never inherits another search. */
@@ -50,6 +51,8 @@ export function SessionSearchDialog({
   const [owner, setOwner] = useState<TeamMember | null>(null)
   const debouncedQuery = useDebouncedValue(query, 200)
   const searchQuery = query.trim() ? debouncedQuery : ''
+  const inCode = useCodeCommands().length > 0 && !owner
+  const title = inCode ? t('Search tasks and commands') : t('Search Bots, tasks and people')
   const inputRef = useRef<HTMLInputElement>(null)
   // Closing hands focus back to where it was, but not to the Search button
   // (its ring and tooltip would light up) and not once a result took the user elsewhere.
@@ -143,7 +146,7 @@ export function SessionSearchDialog({
               }
             }}
           >
-            <Dialog.Title className="sr-only">{t('Search Bots, tasks and people')}</Dialog.Title>
+            <Dialog.Title className="sr-only">{title}</Dialog.Title>
             {/* One line of text to type in: no box inside the sheet, one hairline under it. */}
             {/* Focus shows as the hairline darkening, not as a box around the query. */}
             <InputGroup className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line-control px-4 focus-within:!ring-0 focus-within:border-line-active">
@@ -156,11 +159,19 @@ export function SessionSearchDialog({
                 role="combobox"
                 aria-expanded
                 aria-autocomplete="list"
-                aria-label={mode === 'people' ? t('Search people') : t('Search Bots and tasks')}
+                aria-label={
+                  mode === 'people'
+                    ? t('Search people')
+                    : inCode
+                      ? title
+                      : t('Search Bots and tasks')
+                }
                 placeholder={
                   mode === 'people'
                     ? t('Search people…')
-                    : t('Search Bots, tasks, people or pages…')
+                    : inCode
+                      ? t('Search tasks, commands or project content…')
+                      : t('Search Bots, tasks, people or pages…')
                 }
                 className="text-[15px] text-main placeholder:text-tertiary"
               />
@@ -225,7 +236,7 @@ export function SessionSearchDialog({
               }}
               onCommand={(id) => {
                 navigated.current = true
-                onCommand(id)
+                onCommand(id, id === 'code.searchText' ? searchQuery : undefined)
               }}
             />
           </Dialog.Popup>

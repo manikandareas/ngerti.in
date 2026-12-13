@@ -166,7 +166,11 @@ export function organizeProjectTask(
   sessionId: string,
   changes: {
     projectId?: string | null
+    pinned?: boolean
+    order?: number | null
+    expectedRevision?: number
     settled?: boolean
+    lastActiveAt?: string
     snoozedUntil?: string | null
   },
 ) {
@@ -204,6 +208,7 @@ export function searchProjectTasks(
 
 export function useProjectRegistry(teamId: string) {
   useAgentChanges(teamId)
+
   return useQuery({
     queryKey: queryKeys.projects(teamId),
     queryFn: () => request<Project[]>(projectPath(teamId)),

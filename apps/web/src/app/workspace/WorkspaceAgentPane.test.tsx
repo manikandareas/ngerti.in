@@ -30,6 +30,9 @@ mock.module('../../components/agent/SessionParticipants', () => ({ SessionPartic
 mock.module('../../components/agent/SessionHeaderMenu', () => ({ SessionHeaderMenu: none }))
 mock.module('../../components/agent/summary/ChatSummaryPanel', () => ({ ChatSummaryPanel: none }))
 mock.module('../../components/agent/summary/ChatSummaryToggle', () => ({ ChatSummaryToggle: none }))
+mock.module('../../components/channels/useLinkedWork', () => ({
+  useLinkedWork: () => ({ rows: [], answerable: undefined, more: undefined }),
+}))
 mock.module('../../components/agent/summary/useSessionInputRequests', () => ({
   // The Task waits on a question of its own.
   useSessionInputRequests: () => ({
@@ -78,7 +81,7 @@ test('a new Task asks for its resources once stored, and its composer answers no
   dom.document.body.append(container)
   const root = createRoot(container as unknown as HTMLElement)
   const ws = new Proxy(
-    { selectedSessionId: 'new-task', workspaceActions: {} },
+    { selectedSessionId: 'new-task', workspaceActions: {}, mainPageOpen: false },
     { get: (target, key) => (key in target ? target[key as keyof typeof target] : noop) },
   )
   const render = () =>
@@ -87,6 +90,7 @@ test('a new Task asks for its resources once stored, and its composer answers no
         createElement(WorkspaceAgentPane, {
           ws: ws as never,
           teamId: 'team-1',
+          foreground: true,
           user: { id: 'user-1', name: 'Ada' } as never,
         }),
       ),

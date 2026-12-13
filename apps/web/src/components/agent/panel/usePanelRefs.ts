@@ -1,3 +1,4 @@
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 import { EMPTY_CREDENTIAL_OPTIONS, EMPTY_CREDENTIAL_ACCESS } from './constants'
@@ -42,6 +43,7 @@ export function usePanelRefs() {
   useLayoutEffect(() => {
     credentialOptionsRef.current = credentialOptions
   }, [credentialOptions])
+  const draft = useCodeHost()?.draft
   const [draftCredentialAccess, setDraftCredentialAccess] =
     useState<AgentCredentialSelection>(EMPTY_CREDENTIAL_ACCESS)
   const [draftCredentialTouched, setDraftCredentialTouched] = useState(false)
@@ -99,9 +101,11 @@ export function usePanelRefs() {
     credentialOptions,
     setCredentialOptions,
     credentialOptionsRef,
-    draftCredentialAccess,
+    draftCredentialAccess: draft
+      ? (draft.credentialAccess ?? EMPTY_CREDENTIAL_ACCESS)
+      : draftCredentialAccess,
     setDraftCredentialAccess,
-    draftCredentialTouched,
+    draftCredentialTouched: draft ? !!draft.credentialAccess : draftCredentialTouched,
     setDraftCredentialTouched,
     credentialsSaving,
     setCredentialsSaving,

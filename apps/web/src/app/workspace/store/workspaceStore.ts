@@ -37,7 +37,12 @@ type CurrentSessionAction = WorkspaceAction extends infer A
 export type WorkspaceActions = {
   selectSession: (
     sessionId: string | null,
-    options?: { readOnly?: boolean; teamId?: string; keepMainPage?: boolean },
+    options?: {
+      readOnly?: boolean
+      teamId?: string
+      keepMainPage?: boolean
+      draftSurface?: string
+    },
   ) => void
   /** Opens the main page, landing on `updater`'s page in the same step so it is one history entry. */
   openMainPage: (teamId: string, updater?: TabUpdater) => void
@@ -117,6 +122,7 @@ export function createWorkspaceStore(
         readOnly: options?.readOnly ?? false,
         teamId: options?.teamId,
         keepMainPage: options?.keepMainPage,
+        draftSurface: options?.draftSurface,
         resetHomeScroll: sessionId === null && !options?.keepMainPage,
       }),
     openMainPage: (teamId, updater) => dispatch({ type: 'openMainPage', teamId, updater }),

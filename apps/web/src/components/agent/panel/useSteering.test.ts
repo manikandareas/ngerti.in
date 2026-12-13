@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
 import { before, mock, test } from 'node:test'
 
+import { clearFailedUploads, failedUploads, uploadScope } from './codeUploadRetries.ts'
 import type { Message, Tab } from './model.ts'
 
 let steer: () => Promise<{ messageId: string; text: string }>
-let sendSteering: (tabId: string, text: string) => Promise<void>
+let sendSteering: (
+  tabId: string,
+  text: string,
+  filePaths?: string[],
+  queuedId?: string,
+) => Promise<void>
 const tabsRef: { current: Tab[] } = { current: [] }
 const setTabs = (next: Tab[] | ((tabs: Tab[]) => Tab[])) => {
   tabsRef.current = typeof next === 'function' ? next(tabsRef.current) : next
@@ -15,7 +21,14 @@ before(async () => {
     namedExports: { useCallback: (fn: unknown) => fn, createContext: () => ({}) },
   })
   mock.module('../../../api.ts', {
-    namedExports: { api: { agentSteerConversation: () => steer() } },
+    namedExports: {
+      api: {
+        agentSteerConversation: () => steer(),
+        fileTransferUpload: async () => {
+          throw new Error('fixture upload')
+        },
+      },
+    },
   })
   mock.module('../../../api/errors.ts', { namedExports: { parseAtlasError: () => ({}) } })
   mock.module('../../../i18n/index.ts', { namedExports: { t: (text: string) => text } })
@@ -75,4 +88,31 @@ test('a steer stays visible when the stream is resumed while it is in flight', a
 
   assert.ok(shown(current()).includes('also check the logs'))
   assert.deepEqual(current().queued, [])
+})
+
+test('a failed attachment before steer has no uncertain delivery or duplicate queue item', async () => {
+  const active = {
+    ...tab('stream-1', [user('first')]),
+    workspace: {
+      kind: 'folder' as const,
+      path: '/repo',
+      runtimeId: 'runtime',
+      projectId: 'project',
+    },
+  }
+
+  tabsRef.current = [active]
+  const key = uploadScope('team', active)
+
+  steer = async () => assert.fail('no steer before upload')
+  await sendSteering('tab', 'please check', ['file.pdf'])
+  assert.deepEqual(current().queued, [])
+  assert.equal(failedUploads(key)?.[0]?.text, 'please check')
+  clearFailedUploads()
+  const queued = { id: 'queued', text: 'kept', filePaths: ['file.pdf'] }
+
+  tabsRef.current = [{ ...active, queued: [queued] }]
+  await sendSteering('tab', queued.text, queued.filePaths, queued.id)
+  assert.deepEqual(current().queued, [{ ...queued, steering: false }])
+  assert.equal(failedUploads(key), undefined)
 })

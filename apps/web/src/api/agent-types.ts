@@ -27,13 +27,17 @@ export type WorkspaceSelection =
   | { mode: 'existing'; path: string }
 
 export type ProjectMoveRequest = {
+  sourceWorkspaceId?: string
+  projectRevision?: number
   operationId: string
   projectId: string
   selection: WorkspaceSelection
 }
 export type ProjectMoveDestination = {
   required: true
-  projects: { id: string; name: string; rootPath: string }[]
+  sourceWorkspaceId?: string
+  sameComputer?: boolean
+  projects: { id: string; name: string; rootPath: string; revision?: number }[]
   pending?: ProjectMoveRequest
 }
 
@@ -105,6 +109,14 @@ export type ChannelFace = {
 }
 
 export type AgentConversation = {
+  taskMode?: 'flow' | 'code'
+  projectRecoveryId?: string
+  projectHistory?: {
+    operationId: string
+    mode: 'conversation' | 'files' | 'restart' | 'fresh'
+    turns: number
+    changedAt: string
+  }
   isChiefOfStaff?: boolean
   /** Answered questions whose agent has not run the answer yet, with the line their card shows. */
   waitingAnswers?: { requestId: string; note: string }[]
@@ -150,6 +162,7 @@ export type AgentConversation = {
   lastActiveAt: string
   /** Owner-set archive marker; conversation stays intact and listable. */
   archivedAt?: string
+  projectBot?: { sessionId: string }
   /** The conversation that opened this one as a thread; the sidebar nests it there. */
   parentSessionId?: string
   workspace?: {
@@ -170,7 +183,11 @@ export type AgentConversation = {
     omittedHistory?: boolean
   }
   projectOrganization?: {
+    pinned?: boolean
+    order?: number
+    revision?: number
     settledAt?: string | null
+    snoozedAt?: string | null
     snoozedUntil?: string | null
     settlementStatus?: 'pending' | 'ready' | 'failed'
   }
@@ -180,6 +197,7 @@ export type AgentConversation = {
   claudeCodeRuntimeAttached?: boolean
   agentRuntime?: AgentProvider
   runtimeId?: string
+  providerConnectionId?: string
   runtimeLabel?: string
   /** A reply running right now, on any client. */
   activeRun?: { streamId: string; startedAt: string | null } | null
@@ -283,6 +301,7 @@ export type AgentMessageMetadata = {
   source: 'ngertiin' | 'slack' | 'discord' | 'lark' | 'agent.thread' | 'agent.resource'
   sentAt: string
   /** The session an agent.thread message came from. */
+  decision?: import('../components/agent/panel/decisionNotice').DecisionNotice
   sourceSessionId?: string
   /** The message this one replies to. */
   replyTo?: AgentMessageReply
@@ -293,6 +312,10 @@ export type AgentMessageMetadata = {
   unattested?: true
   /** Teammates it @mentions, as the server resolved them. */
   mentions?: AgentMessageMention[]
+  references?: (
+    | { kind: 'bot'; id: string; addressed?: true }
+    | { kind: 'flow' | 'code' | 'project'; id: string }
+  )[]
   /** A channel's wake notice: the newest post it brought. */
   channelPost?: AgentChannelPost
 }
@@ -303,6 +326,7 @@ export type AgentPersistedMessage = {
   role: 'user' | 'assistant'
   parts: unknown[]
   turnOrigin?: 'autonomous'
+  excludedFromContext?: boolean
   turnKind?: 'plan-approval'
   stoppedByUser?: boolean
   /** ISO time the message was first persisted — turn start for user

@@ -1,3 +1,4 @@
+import type { CodeHost } from '../../../app/workspace/code/CodeContext'
 import { getActiveDiagramId } from '../../../architecture/activeDiagram.ts'
 import { t } from '../../../i18n/index.ts'
 import { agentTier } from '../../../lib/agentName.ts'
@@ -11,7 +12,7 @@ import {
 } from '../../../lib/taskProjects.ts'
 import { toast } from '../../ui/toast.ts'
 
-import { credentialSelectionSignature } from './credentialAccess.ts'
+import { credentialSelectionSignature, emptyCredentialAccess } from './credentialAccess.ts'
 import { newConversationCredentialAccessForRequest } from './credentialRequest.ts'
 import { optimisticSenderMetadata } from './optimisticSender.ts'
 import { markMessageSent } from './sentMessageMotion.ts'
@@ -44,7 +45,7 @@ export type StartChatCtx = Pick<
   | 'uploadingTabsRef'
   | 'urlRef'
   | 'onOpenAgentSettings'
-> & { projectComputer: ThisComputer }
+> & { projectComputer: ThisComputer; codeHost?: CodeHost | null }
 
 export function runStartChatWith(
   ctx: StartChatCtx,
@@ -62,7 +63,7 @@ export function runStartChatWith(
     currentUser,
     projectComputer,
     credentialAccessRef,
-    defaultPermissionMode,
+    defaultPermissionMode: directPermissionMode,
     kubeContextRef,
     lastCredentialSyncedRef,
     newConversationRuntime,
@@ -79,6 +80,19 @@ export function runStartChatWith(
     onOpenAgentSettings,
   } = ctx
 
+  const code = ctx.codeHost
+  const defaultPermissionMode = code?.bot?.permissionMode ?? directPermissionMode
+
+  if (
+    code?.draft?.bot &&
+    (!code.bot ||
+      code.bot.runtimeId !== newConversationRuntime?.id ||
+      code.bot.providerConnectionId !== newConversationProviderConnectionId)
+  ) {
+    toast.error(t('Choose a Bot with an available connection on this computer.'))
+
+    return false
+  }
   if (newConversationRuntime?.status !== 'active') {
     toast.error(
       t('Choose an available runtime'),
@@ -91,10 +105,28 @@ export function runStartChatWith(
     // Refused: no conversation was opened, so the draft stays with the caller.
     return false
   }
-  const registered = nextRegisteredProject(teamId)
-  const scratch = nextScratchEnabled(teamId)
+  const registered = code ? code.project : nextRegisteredProject(teamId)
+
+  if (
+    code &&
+    (!teamId ||
+      !code.draft ||
+      code.draft.inheritCheckout ||
+      code.draft.launching ||
+      !registered ||
+      registered.archivedAt ||
+      registered.unregisteredAt ||
+      registered.id !== code.draft.projectId)
+  ) {
+    toast.error(t('Choose a project'))
+
+    return false
+  }
+  const scratch = !code && nextScratchEnabled(teamId)
+
   if (scratch && newConversationRuntime.kind !== 'local') {
     toast.error(t('Choose a computer agent for the scratch folder.'))
+
     return false
   }
   const onThisComputer =
@@ -102,16 +134,29 @@ export function runStartChatWith(
     (registered
       ? projectMatchesRuntime(registered, newConversationRuntime)
       : agentTier(newConversationRuntime, projectComputer) === 'local')
-  if (nextTaskProject(teamId) && !onThisComputer) {
+
+  if ((registered || nextTaskProject(teamId)) && !onThisComputer) {
     toast.error(t('This project needs a runtime on this computer.'))
+
     return false
   }
   const id = uid()
   const sessionId = uid()
-  const workspace = takeNextTaskWorkspace(
-    teamId,
-    scratch ? newConversationRuntime.kind === 'local' : onThisComputer,
-  )
+  const reconcile = code?.launch(sessionId)
+  const workspace =
+    code?.draft && registered
+      ? {
+          kind: 'folder' as const,
+          path: registered.rootPath,
+          projectId: registered.id,
+          selection: code.draft.selection,
+          projectRevision: registered.revision,
+          scratch: undefined,
+        }
+      : takeNextTaskWorkspace(
+          teamId,
+          scratch ? newConversationRuntime.kind === 'local' : onThisComputer,
+        )
 
   // Preserve the selected mode immediately. Transcript sync can create the
   // conversation before /chat initializes its permissions, so the permissions
@@ -141,13 +186,16 @@ export function runStartChatWith(
   if (!initialMessage) markMessageSent(userMsg.id)
   const streamId = newAgentStreamId()
   const streamStartedAt = Date.now()
-  const credentialAccess = newConversationCredentialAccess
-  const credentialAccessForRequest = newConversationCredentialAccessForRequest(credentialAccess)
+  const credentialAccess = code?.bot ? emptyCredentialAccess() : newConversationCredentialAccess
+  const credentialAccessForRequest = code?.bot
+    ? undefined
+    : newConversationCredentialAccessForRequest(credentialAccess)
   const initial: Tab = {
     id,
     sessionId,
     agentRuntime: newConversationRuntime.provider,
     runtimeId: newConversationRuntime.id,
+    providerConnectionId: newConversationProviderConnectionId,
     runtimeLabel: newConversationRuntime.label,
     ...(workspace &&
       (workspace.projectId || workspace.scratch) && {
@@ -204,6 +252,8 @@ export function runStartChatWith(
         permissionMode: defaultPermissionMode,
         agentRuntime: newConversationRuntime.provider,
         runtimeId: newConversationRuntime.id,
+        ...(code?.draft?.bot ? { codeBot: code.draft.bot } : {}),
+        launchIntent: workspace?.projectId ? 'code' : 'flow',
         workspace,
         ...(newConversationProviderConnectionId
           ? { providerConnectionId: newConversationProviderConnectionId }
@@ -212,7 +262,9 @@ export function runStartChatWith(
           ? { initialSessionConfig: newConversationSessionConfig }
           : {}),
       })
+      .then(() => reconcile?.())
       .catch((err: unknown) => {
+        void reconcile?.()
         const message = err instanceof Error ? err.message : String(err)
 
         trackError(
@@ -317,6 +369,7 @@ export function runStartChatWith(
           streamId: null,
           streamStartedAt: null,
         })
+        void reconcile?.()
         toast.apiError(t('Upload failed'), err)
       })
 

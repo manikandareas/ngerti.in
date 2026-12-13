@@ -13,6 +13,7 @@ type Change = {
   connected?: boolean
   projectRegistry?: true
   workspaceChanged?: true
+  listingChanged?: true
 }
 
 // Teams whose push stream is up. Any other team's chats poll: before the first connect, while
@@ -41,7 +42,7 @@ type Cached = { agents?: { sessionId: string }[] } | undefined
  */
 export function applyChange(
   client: QueryClient,
-  { teamId, sessionId, connected: up, projectRegistry, workspaceChanged }: Change,
+  { teamId, sessionId, connected: up, projectRegistry, workspaceChanged, listingChanged }: Change,
 ) {
   if (up !== undefined) {
     // Told again what it already knows (every view that asks to follow hears it): nothing to read.
@@ -50,13 +51,17 @@ export function applyChange(
     else connected.delete(teamId)
     for (const changed of watchers) changed()
   }
+  if (sessionId === null && !projectRegistry && up !== false)
+    void client.invalidateQueries({ queryKey: ['provider-connections', teamId] })
   if (projectRegistry || sessionId === null) {
     void client.invalidateQueries({ queryKey: queryKeys.projects(teamId) })
     void client.invalidateQueries({ queryKey: ['project-action-settings', teamId] })
   }
   if (projectRegistry) return
-  if (workspaceChanged || sessionId === null) {
+  if (listingChanged || workspaceChanged || sessionId === null) {
     void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
+  }
+  if (workspaceChanged || sessionId === null) {
     void client.invalidateQueries({
       queryKey:
         sessionId === null

@@ -1,20 +1,17 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMentionOptions } from './useMentionOptions'
 import { useState } from 'react'
-
+import type { ComposerContext } from './useCodeReferences'
+import { taskMode } from '../../../app/workspace/code/workMode'
 import { api } from '../../../api'
 import { t } from '../../../i18n'
-import { agentAvatarPick } from '../../../lib/agentAvatarChoices'
-import { participantsQuery, teamMembersQuery } from '../../../lib/query/team'
-import { agentSessionsQuery } from '../../sidebar/agentSessions'
+import { agentAvatarPick, isBotRow } from '../../../lib/agentAvatarChoices'
 import { AppAlertDialog } from '../../ui/alert-dialog'
 import { needsComputerUse } from '../computerUse'
 import { ComputerUseConfirm } from '../ComputerUseConfirm'
-
-import { matchDevices, matchMembers, matchSessions, mentionQuery } from './composerMention'
+import { mentionQuery } from './composerMention'
 import { mentionedMembers, optionChip } from './composerMentionChips'
 import { MentionPicker } from './composerMentionOptions'
 import { announceTimelineChange } from './timelineEvents'
-
 import type { ComputerUseRequest } from '../computerUse'
 import type { ComposerSend, MentionOption } from './composerMentionChips'
 import type { CredentialSelectorControl } from './credentialSections'
@@ -50,8 +47,9 @@ export function useComposerMentions(
     only?: { agentIds: string[]; selfId: string }
   },
   credentials?: Pick<CredentialSelectorControl, 'options' | 'value' | 'onChange'>,
+  context?: ComposerContext,
 ) {
-  const [query, setQuery] = useState<string | null>(null)
+  const [token, setQuery] = useState<string | null>(null)
   const [active, setActive] = useState(0)
   const [anchor, setAnchor] = useState<{
     getBoundingClientRect: () => DOMRect
@@ -59,43 +57,19 @@ export function useComposerMentions(
   } | null>(null)
   const [uninvited, setUninvited] = useState<TeamMember[]>([])
   const [computerUse, setComputerUse] = useState<ComputerUseRequest | null>(null)
-  // Everything the menu offers is read once and kept fresh in the background —
-  // the Chats are the sidebar's own list — and every keystroke only filters it,
-  // so the menu opens complete, never section by section.
-  const teamId = scope?.teamId ?? ''
-  const only = scope?.only
-  const channelId = only ? scope.sessionId : undefined
-  const team = useQuery({ ...teamMembersQuery(teamId), enabled: Boolean(scope) })
-  const access = useQuery({
-    ...participantsQuery(teamId, channelId ?? ''),
-    enabled: Boolean(channelId),
-  })
-  const chats = useQuery({ ...agentSessionsQuery(teamId), enabled: Boolean(scope) })
-  const here = channelId ? new Set(access.data?.participants.map((person) => person.id)) : null
-  const members = (team.data ?? []).filter(
-    (m) => !here || (here.has(m.id) && m.id !== only?.selfId),
-  )
-  const loading = team.isLoading || access.isLoading || chats.isLoading
-  const matches: MentionOption[] =
-    query === null || loading
-      ? []
-      : [
-          ...matchMembers(members, query).map((member): MentionOption => ({
-            kind: 'member',
-            member,
-          })),
-          ...matchDevices(credentials?.options.devices ?? [], query).map(
-            (device): MentionOption => ({ kind: 'device', device }),
-          ),
-          ...matchSessions(chats.data ?? [], query, scope?.sessionId).map(
-            (session): MentionOption => ({ kind: 'session', session }),
-          ),
-        ]
+  const { teamId, chats, members, matches } = useMentionOptions(token, scope, credentials, context)
 
   function onInput() {
     const el = editorRef.current
     const caret = el && caretText(el)
-    const next = caret && scope ? mentionQuery(caret.node.data.slice(0, caret.offset)) : null
+    const before = caret && scope ? caret.node.data.slice(0, caret.offset) : ''
+    const mention = mentionQuery(before)
+    const next =
+      mention !== null
+        ? '@' + mention
+        : context
+          ? (/(?:^|\s)([#$][^\s#$]{0,60})$/.exec(before)?.[1] ?? null)
+          : null
 
     setQuery(next)
     setActive(0)
@@ -111,12 +85,44 @@ export function useComposerMentions(
     const el = editorRef.current
     const caret = el && caretText(el)
 
-    if (!caret || query === null || !scope) return
+    if (!caret || !token || !scope || !caret.node.data.slice(0, caret.offset).endsWith(token))
+      return
     const range = document.createRange()
 
-    range.setStart(caret.node, caret.offset - query.length - 1)
+    range.setStart(caret.node, caret.offset - token.length)
     range.setEnd(caret.node, caret.offset)
     range.deleteContents()
+    insertOption(option, range)
+  }
+
+  function dropTask(key: string) {
+    const el = editorRef.current
+
+    if (!scope || !el || chats.isError) return false
+    const session = chats.data?.find((row) => 'agent-session:' + row.sessionId === key)
+
+    if (
+      !session ||
+      session.sessionId === scope.sessionId ||
+      session.archivedAt ||
+      session.triggerRun ||
+      session.kind === 'channel' ||
+      isBotRow(session) ||
+      taskMode(session) !== 'code'
+    )
+      return false
+    el.focus()
+    const range = document.createRange()
+
+    range.selectNodeContents(el)
+    range.collapse(false)
+    insertOption({ kind: 'code', session }, range)
+
+    return true
+  }
+
+  function insertOption(option: MentionOption, range: Range) {
+    if (!scope) return
     const chip = optionChip(option, scope.teamId, scope.only?.agentIds)
 
     if (
@@ -145,15 +151,28 @@ export function useComposerMentions(
   /** Handles the picker's keys; true when the key was its to take. */
   function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>): boolean {
     // An IME's Enter confirms its candidate, not a member.
-    if (matches.length === 0 || e.nativeEvent.isComposing) return false
+    if (
+      e.nativeEvent.isComposing ||
+      e.nativeEvent.keyCode === 229 ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey
+    )
+      return false
+    if (token && e.key === 'Escape') {
+      setQuery(null)
+      e.preventDefault()
+      e.stopPropagation()
+
+      return true
+    }
+    if (matches.length === 0) return false
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const step = e.key === 'ArrowDown' ? 1 : -1
 
       setActive((index) => (index + step + matches.length) % matches.length)
     } else if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
       select(matches[active] ?? matches[0])
-    } else if (e.key === 'Escape') {
-      setQuery(null)
     } else return false
     e.preventDefault()
 
@@ -243,5 +262,5 @@ export function useComposerMentions(
     </>
   )
 
-  return { onInput, onKeyDown, wrapSend, ui }
+  return { onInput, onKeyDown, dropTask, wrapSend, ui }
 }

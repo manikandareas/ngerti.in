@@ -15,7 +15,16 @@ mock.module('react', {
     useRef: <T>(current: T) => ({ current }),
   },
 })
-mock.module('./composerSerialize.ts', { namedExports: { restoreEditorText: () => {} } })
+const taskLink = 'https://app.example.test/teams/team/agent/task'
+
+mock.module('./composerSerialize.ts', {
+  namedExports: {
+    serializeNode: () => '',
+    focusAtEnd: () => {},
+    restoreEditorText: () => {},
+    draftMentions: () => [{ start: 5, url: taskLink }],
+  },
+})
 mock.module('./attachments.ts', { namedExports: { isImageAttachmentPath: () => false } })
 
 const items = new Map<string, string>()
@@ -50,10 +59,11 @@ test('a reload right after an edit keeps that edit, not the draft saved before i
 
   claimComposerDrafts('user')
   useComposerDraft(state, 'team:session')
-  text = '/e2e'
+  text = 'Read ' + taskLink
   editListenerRef.current!()
   window.dispatchEvent(new Event('pagehide'))
-  assert.equal(loadComposerDraft('team:session')?.text, '/e2e')
+  assert.equal(loadComposerDraft('team:session')?.text, text)
+  assert.deepEqual(loadComposerDraft('team:session')?.mentions, [{ start: 5, url: taskLink }])
 
   // Cleared, then the page goes away before the save delay is up.
   text = ''

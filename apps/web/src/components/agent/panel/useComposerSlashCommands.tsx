@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { t } from '../../../i18n'
 
 import {
@@ -46,7 +47,8 @@ export function useComposerSlashCommands(
   const { commands: listedCommands, runtimeId } = agent
   const panelCommands = useContext(SlashCommandsContext)
   const [remembered, setRemembered] = useState(() => readAgentCommands(runtimeId))
-  const agentCommands = listedCommands ?? remembered
+  const code = useCodeHost()
+  const agentCommands = listedCommands ?? (code ? [] : remembered)
   const [token, setToken] = useState<SlashToken | null>(null)
   // The text node and caret offset the token was read from, for the replacement.
   const where = useRef<{ node: Text; end: number } | null>(null)
@@ -74,8 +76,8 @@ export function useComposerSlashCommands(
   const shown = slashShownRow(matches, active, enterTarget)
 
   useEffect(() => {
-    if (runtimeId && listedCommands) rememberAgentCommands(runtimeId, listedCommands)
-  }, [runtimeId, listedCommands])
+    if (!code && runtimeId && listedCommands) rememberAgentCommands(runtimeId, listedCommands)
+  }, [runtimeId, listedCommands, code])
 
   function close() {
     setToken(null)
@@ -113,7 +115,7 @@ export function useComposerSlashCommands(
       return
     }
     // The agent may have listed its commands, or been switched, since this composer opened.
-    if (token === null && !listedCommands) setRemembered(readAgentCommands(runtimeId))
+    if (!code && token === null && !listedCommands) setRemembered(readAgentCommands(runtimeId))
     where.current = { node: text, end: sel.anchorOffset }
     // The strip sits on the composer itself, as wide as it, not at the caret.
     const card = el.closest<HTMLElement>('.composer-surface') ?? el

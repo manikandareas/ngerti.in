@@ -5,6 +5,7 @@ import { api } from '../../../api.ts'
 import { t } from '../../../i18n/index.ts'
 import { toast } from '../../ui/toast.ts'
 
+import { keepFailedUpload, uploadScope } from './codeUploadRetries.ts'
 import { optimisticSenderMetadata } from './optimisticSender.ts'
 import { normalizeTransferUploadPart } from './parts.ts'
 import { withoutQueued } from './queuedAutoSend.ts'
@@ -54,6 +55,11 @@ export function useSteering({
               : t,
           ),
         )
+      let retryKey =
+        tab.workspace?.projectId && filePaths.length && teamId
+          ? uploadScope(teamId, tab)
+          : undefined
+
       try {
         // Attachments take the normal upload path; the backend places them on
         // the runtime and returns them with the receipt.
@@ -62,12 +68,15 @@ export function useSteering({
             ? (await api.fileTransferUpload({ teamId, sessionId: tab.sessionId, filePaths }))
                 .groupId
             : undefined
+
+        retryKey = undefined
         const sent = await api.agentSteerConversation(
           tab.sessionId,
           text,
           teamId,
           groupId,
           queuedId,
+          tab.workspace?.projectId ? id : undefined,
         )
         const metadata = optimisticSenderMetadata(currentUser, Date.now())
         const upload = sent.upload ? normalizeTransferUploadPart(sent.upload) : null
@@ -89,9 +98,36 @@ export function useSteering({
           ),
         )
       } catch (error) {
+        if (retryKey) {
+          const toastId = toast.apiError(t('Upload failed'), error)
+
+          if (queuedId) markSteering(false)
+          else {
+            setTabs((tabs) => tabs.map((t) => (t.id === tabId ? withoutQueued(t, id) : t)))
+            keepFailedUpload(retryKey, { id, toastId, text, filePaths })
+          }
+
+          return
+        }
+        if (tab.workspace?.projectId)
+          window.dispatchEvent(new CustomEvent('ngertiin:queue-change', { detail: tab.sessionId }))
         if (queuedId) {
           markSteering(false)
-          toast.apiError(t('Could not send into the running turn; it is still in the queue'), error)
+          toast.apiError(
+            tab.workspace?.projectId && !isSteeringUnavailable(error)
+              ? t('Check delivery in the queue before trying again.')
+              : t('Could not send into the running turn. Your message is still queued.'),
+            error,
+          )
+
+          return
+        }
+        if (tab.workspace?.projectId && !isSteeringUnavailable(error)) {
+          markSteering(false)
+          toast.apiError(
+            t('Delivery is unconfirmed. Check the conversation before trying again.'),
+            error,
+          )
 
           return
         }

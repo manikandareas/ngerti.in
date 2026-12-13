@@ -16,6 +16,7 @@ export type Message = {
   /** The attached runtime resumed this session without a new user message. */
   turnOrigin?: 'autonomous'
   /** A user turn the app generated for a plan approval, not typed text. */
+  excludedFromContext?: boolean
   turnKind?: 'plan-approval'
   stoppedByUser?: boolean
   /** First-persisted time (ms): turn start for user messages, turn end for
@@ -168,6 +169,7 @@ export type Tab = {
   agentRuntime?: AgentProvider
   workspace?: AgentConversation['workspace']
   runtimeId?: string
+  providerConnectionId?: string
   runtimeLabel?: string
   /** Who was asked to sign this agent in, as last read from the server. */
   signInRequest?: import('../../../api/agent-types').AgentSignInRequest
@@ -175,6 +177,14 @@ export type Tab = {
   // They are dispatched one at a time, in order, once the current turn ends
   // cleanly (no error). Optional so older persisted snapshots keep loading;
   // read with `?? []`.
+  queueControl?: {
+    revision: number
+    held: boolean
+    reason?: string
+    settling: boolean
+    canResume: boolean
+    uncertain?: { id: string; text: string }[]
+  }
   queued?: QueuedMessage[]
   // Deterministic-failure detector: the last normalized error that latched and
   // how many times in a row it did. Deliberately NOT cleared when a new turn

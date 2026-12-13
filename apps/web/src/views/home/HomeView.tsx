@@ -78,11 +78,24 @@ function InboxSection({
     const dismissed = 'dismissed' in reply
 
     next()
-    replyInInbox(teamId, row.conversation.sessionId, row.request.id, reply, (reason) =>
-      toast.error(
-        dismissed ? t('Could not dismiss question') : t('Could not send your answer'),
-        reason,
-      ),
+    replyInInbox(
+      teamId,
+      row.conversation.sessionId,
+      row.request.id,
+      'dismissed' in reply
+        ? reply
+        : {
+            ...reply,
+            expected: {
+              category: row.request.category,
+              version: row.request.updatedAt ?? row.request.askedAt,
+            },
+          },
+      (reason) =>
+        toast.error(
+          dismissed ? t('Could not dismiss question') : t('Could not send your answer'),
+          reason,
+        ),
     )
   }
 

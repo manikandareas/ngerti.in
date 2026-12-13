@@ -29,6 +29,7 @@ export type WorkspaceAction =
       teamId?: string
       keepMainPage?: boolean
       resetHomeScroll?: boolean
+      draftSurface?: string
     }
   | { type: 'openMainPage'; teamId: string; updater?: TabUpdater }
   | { type: 'stepSurface'; direction: -1 | 1 }

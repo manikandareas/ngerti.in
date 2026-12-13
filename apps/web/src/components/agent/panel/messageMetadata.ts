@@ -87,6 +87,16 @@ export function parseMessageMetadata(value: unknown): AgentMessageMetadata | und
     },
     source: m.source,
     sentAt: m.sentAt,
+    ...(m.source === 'agent.resource' &&
+    m.sender.id.startsWith('ngertiin:decision') &&
+    m.decision &&
+    typeof m.decision.answeredBy === 'string' &&
+    typeof m.decision.question === 'string' &&
+    typeof m.decision.requestId === 'string' &&
+    Array.isArray(m.decision.options) &&
+    Array.isArray(m.decision.answers)
+      ? { decision: m.decision }
+      : {}),
     ...(typeof m.sourceSessionId === 'string' && m.sourceSessionId
       ? { sourceSessionId: m.sourceSessionId }
       : {}),

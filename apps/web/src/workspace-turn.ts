@@ -1,7 +1,4 @@
-import {
-  storedMessageCountFromDetails,
-  windowTranscript,
-} from '../host/agent/transcript-window.ts'
+import { storedMessageCountFromDetails, windowTranscript } from '../host/agent/transcript-window.ts'
 import { agentHttpProductEvent } from '../shared/agent-product-events.ts'
 import {
   CHAT_STREAM_FIRST_BYTE_MAX_ATTEMPTS,
@@ -15,7 +12,6 @@ import {
   effectiveFirstByteTimeout,
   isAgentGatewayStatus,
 } from '../shared/agent-stream-recovery.ts'
-
 import { parseAtlasError } from './api/errors.ts'
 import { workspaceEvents } from './workspace-events.ts'
 import { workspaceError, workspaceFetch } from './workspace-request.ts'
@@ -30,6 +26,7 @@ const streams = new Map<string, AbortController>()
 
 export function onWorkspaceTurn(listener: (payload: AgentEvent) => void) {
   listeners.add(listener)
+
   return () => {
     listeners.delete(listener)
   }
@@ -44,6 +41,7 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
   const { streamId, sessionId, locale, url, kubeContext, diagramId, ...input } = args
   const existing = streams.get(streamId)
   const controller = new AbortController()
+
   streams.set(streamId, controller)
   existing?.abort()
 
@@ -77,6 +75,7 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
     accept: 'text/event-stream',
     ...(locale ? { 'x-atlas-locale': locale } : {}),
   }
+
   try {
     for (;;) {
       controller.signal.throwIfAborted()
@@ -89,6 +88,7 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
       }
       let finished = false
       let successful = false
+
       try {
         responseTimer = setTimeout(
           () => attempt.abort('headers-timeout'),
@@ -110,10 +110,13 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
           signal,
           headers,
         )
+
         firstByteTimeouts = 0
         resetIdle()
         if (response.status === 202) {
           const queued = await response.json().catch(() => ({}))
+
+          if (queued.status === 'accepted') return
           if (queued.status === 'preparing') {
             // A read-only stream reattachment has no original prompt to admit.
             // The task shows its persisted preparation and the explicit Resume control.
@@ -130,6 +133,7 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
             continue
           }
           emit({ type: 'queued', message: queued.message, waitingFor: queued.waitingFor })
+
           return
         }
         if (!response.ok) {
@@ -138,8 +142,9 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
             throw new Error('The server connection dropped.')
           }
           const failure = parseAtlasError(await workspaceError(response))
+
           if (
-            preparationPending &&
+            (preparationPending || input.launchIntent === 'code') &&
             reattach &&
             resumeFrom === 0 &&
             (failure.code === 'stream_not_resumable' ||
@@ -167,6 +172,7 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
               errorCode: failure.code,
             },
           )
+
           return
         }
         if (!response.body) throw new Error('The agent did not open a response stream.')
@@ -186,8 +192,10 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
           if (event.type === 'error') {
             if (successful) continue
             const productEvent = agentHttpProductEvent(event)
+
             if (productEvent) {
               emit(productEvent)
+
               return
             }
             finished = true
@@ -239,6 +247,7 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
       emit({ type: 'aborted' })
     else {
       const failure = parseAtlasError(error)
+
       emit({
         type: 'error',
         error: controller.signal.aborted ? 'The agent response timed out.' : failure.message,
@@ -260,6 +269,7 @@ export async function abortWorkspaceTurn(streamId: string): Promise<StopResponse
   const response = await workspaceFetch(path, 'POST', undefined, AbortSignal.timeout(15_000)).catch(
     () => null,
   )
+
   if (!response) return { status: 'failed' }
   if (response.status === 404) return { status: 'not_found' }
   if (response.status === 401) return { status: 'unauthenticated' }
@@ -282,6 +292,7 @@ export async function reportWorkspaceTurnFailure(
       payload,
       AbortSignal.timeout(10_000),
     )
+
     await response.body?.cancel()
   } catch {
     // Keep the original failure visible even when diagnostics are unavailable.

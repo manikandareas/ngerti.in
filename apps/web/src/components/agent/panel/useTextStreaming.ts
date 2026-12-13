@@ -141,9 +141,31 @@ export function useTextStreaming(acc: Acc) {
   // always learns WHY from the notification alone. The main process drops it
   // when a window has focus — the transcript is right there in that case.
   const fireStopNotification = useCallback(
-    (notification: { title: string; body: string }, sessionId: string) => {
+    (notification: { title: string; body: string; code?: 'turn' }, sessionId: string) => {
+      const current = tabsRef.current.find((row) => row.sessionId === sessionId)
+      // An unclassified or closed stream must not put its content on a lock screen.
+      const privateTask =
+        notification.code ||
+        current?.workspace?.projectId ||
+        (!current && !('code' in notification))
+
       void window.api
-        .agentNotifyStopped({ ...notification, sessionId, teamId: teamIdRef.current })
+        .agentNotifyStopped({
+          ...notification,
+          sessionId,
+          teamId: teamIdRef.current,
+          ...(privateTask
+            ? {
+                code: 'turn',
+                body: '',
+                title: current?.workspace?.projectId
+                  ? current.title
+                  : notification.code
+                    ? notification.title
+                    : '',
+              }
+            : {}),
+        })
         .catch((cause: unknown) => {
           reportFrontendError(
             {
@@ -156,7 +178,7 @@ export function useTextStreaming(acc: Acc) {
           )
         })
     },
-    [],
+    [tabsRef, teamIdRef],
   )
 
   return {

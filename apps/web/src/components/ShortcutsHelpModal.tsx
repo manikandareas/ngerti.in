@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import { codeCommands, useCodeBindings } from '../app/workspace/code/codeBindings'
 import { SHORTCUT_GROUPS } from '../lib/shortcutsCatalog'
 
 import { Modal } from './Modal'
@@ -11,10 +12,21 @@ type Props = {
 
 /** The ⌘/ cheat sheet: every app shortcut, grouped, one row per action. */
 export function ShortcutsHelpModal({ open, onClose }: Props) {
+  const keys = useCodeBindings()
+  const groups = [
+    ...SHORTCUT_GROUPS,
+    {
+      title: t('Code'),
+      entries: codeCommands.flatMap(([id, label]) =>
+        keys[id] ? [{ label, combos: [keys[id]] }] : [],
+      ),
+    },
+  ]
+
   return (
     <Modal open={open} onClose={onClose} title={t('Keyboard shortcuts')} width={520}>
       <div className="grid grid-cols-1 gap-5 px-5 py-4 sm:grid-cols-2">
-        {SHORTCUT_GROUPS.map((group) => (
+        {groups.map((group) => (
           <section key={group.title}>
             <h3 className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-tertiary">
               {group.title}

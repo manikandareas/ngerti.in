@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react'
 import { api } from '../../../api.ts'
 
 import {
+  reconcileStoredCredentialAccess,
   defaultCredentialAccess,
   normalizeCredentialAccess,
   credentialOptionsLoaded,
@@ -97,7 +98,9 @@ export function usePanelTranscripts(acc: Acc) {
     [credentialOptions],
   )
   const newConversationCredentialAccess = includeBoundOnpremCredential(
-    draftCredentialTouched ? draftCredentialAccess : defaultCredentialAccessValue,
+    draftCredentialTouched
+      ? reconcileStoredCredentialAccess(draftCredentialAccess, credentialOptions)
+      : defaultCredentialAccessValue,
     credentialOptions,
     kubeContext,
   )

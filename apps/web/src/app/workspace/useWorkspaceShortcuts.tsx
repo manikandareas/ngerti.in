@@ -14,7 +14,8 @@ import { workspaceDesktopBridge } from '../../workspace-oauth'
 
 import type { DesktopMode } from '../../workspace-oauth'
 
-import { useWorkspacePane } from './WorkspacePaneContext'
+import { newWork } from './code/workMode'
+import { usePaneId, useWorkspacePane } from './WorkspacePaneContext'
 
 import type { WorkspaceActiveTabResult } from './useWorkspaceActiveTab'
 import type { WorkspaceShellStateResult } from './useWorkspaceShellState'
@@ -35,6 +36,7 @@ type Args = WorkspaceShellStateResult &
  * working while an xterm terminal or Monaco editor has focus.
  */
 export function useWorkspaceShortcuts(a: Args) {
+  const paneId = usePaneId()
   const paneActive = useWorkspacePane()?.active ?? true
   const queryClient = useQueryClient()
   const currentUserId = useCurrentUser()?.id
@@ -58,9 +60,11 @@ export function useWorkspaceShortcuts(a: Args) {
 
   useEffect(() => {
     if (!paneActive) return
-    void workspaceDesktopBridge()?.trayScope?.(teamId).catch(() => {
-      // The native menu remains unavailable until the workspace supplies its scope.
-    })
+    void workspaceDesktopBridge()
+      ?.trayScope?.(teamId)
+      .catch(() => {
+        // The native menu remains unavailable until the workspace supplies its scope.
+      })
   }, [paneActive, teamId])
 
   useEffect(() => {
@@ -68,19 +72,22 @@ export function useWorkspaceShortcuts(a: Args) {
 
     const open = (event: Event) => {
       if (onboardingActive || createOrJoinOpen || invitationTakeoverOpen) return
-      const detail = (event as CustomEvent<{
-        action: string
-        teamId?: string
-        sessionId?: string
-        readOnly?: boolean
-        boardId?: string
-        cardId?: string
-        mode?: DesktopMode
-      } | null>).detail
+      const detail = (
+        event as CustomEvent<{
+          action: string
+          teamId?: string
+          sessionId?: string
+          readOnly?: boolean
+          boardId?: string
+          cardId?: string
+          mode?: DesktopMode
+        } | null>
+      ).detail
 
       if (!detail) return
       if (detail.action === 'set-desktop-mode' && detail.mode) {
         const bridge = workspaceDesktopBridge()
+
         if (bridge?.localRuntime) {
           void bridge
             .localRuntime({ action: 'set_mode', mode: detail.mode })
@@ -91,13 +98,17 @@ export function useWorkspaceShortcuts(a: Args) {
             })
             .catch(() => {})
         }
+
         return
       }
       if (detail.action === 'settings') {
         openSettingsSection(USER_SETTINGS_DEFAULT_SECTION)
       } else if (detail.action === 'new-chat') {
         setSettingsOpen(false)
-        workspaceActions.selectSession(null)
+        workspaceActions.selectSession(null, {
+          teamId: teamId ?? undefined,
+          draftSurface: newWork(teamId, paneId),
+        })
       } else if (
         detail.action === 'open-chat' &&
         teamId &&
@@ -127,6 +138,7 @@ export function useWorkspaceShortcuts(a: Args) {
     return () => window.removeEventListener('ngertiin:tray-action', open)
   }, [
     paneActive,
+    paneId,
     teamId,
     currentUserId,
     queryClient,
@@ -168,6 +180,13 @@ export function useWorkspaceShortcuts(a: Args) {
 
         return
       }
+      if (
+        action === 'reopen-closed-tab' &&
+        !window.dispatchEvent(
+          new CustomEvent('ngertiin:code-shortcut', { detail: action, cancelable: true }),
+        )
+      )
+        return
       if (action === 'reopen-closed-tab') {
         reopenLastClosedTab()
 
@@ -195,7 +214,10 @@ export function useWorkspaceShortcuts(a: Args) {
       }
       if (action === 'new-chat') {
         setSettingsOpen(false)
-        workspaceActions.selectSession(null)
+        workspaceActions.selectSession(null, {
+          teamId: teamId ?? undefined,
+          draftSurface: newWork(teamId, paneId),
+        })
 
         return
       }
@@ -227,6 +249,8 @@ export function useWorkspaceShortcuts(a: Args) {
     })
   }, [
     paneActive,
+    paneId,
+    teamId,
     workspaceActions,
     settingsOpen,
     shortcutsHelpOpen,

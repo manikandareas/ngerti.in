@@ -28,6 +28,7 @@ before(async () => {
     namedExports: {
       credentialOptionsLoaded: () => false,
       defaultCredentialAccess: identity,
+      reconcileStoredCredentialAccess: identity,
       normalizeCredentialAccess: identity,
       pruneCredentialAccessToOptions: identity,
     },

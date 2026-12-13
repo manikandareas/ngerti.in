@@ -118,6 +118,20 @@ test('3px preview, outside cancellation, additional slot and drag back to unpin'
     assert.equal(dom.document.querySelector('[data-bot-pin-zone]'), null)
     const source = query('[data-bot-pin-key="a"]')
 
+    let opened = 0
+
+    source.addEventListener('click', () => opened++)
+    await act(() => {
+      source.dispatchEvent(
+        new dom.PointerEvent('pointerdown', { bubbles: true, button: 0, buttons: 0, clientX: 100 }),
+      )
+      event(dom, 'pointermove', 420)
+      event(dom, 'pointerup', 100)
+      source.click()
+    })
+    assert.equal(opened, 1, 'a WebKit accessibility click survives an unrelated cursor move')
+    assert.deepEqual(mutations, [])
+
     source.getBoundingClientRect = () => ({
       x: 80,
       y: 60,

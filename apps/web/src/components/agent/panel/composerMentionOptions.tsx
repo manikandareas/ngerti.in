@@ -1,5 +1,14 @@
 import clsx from 'clsx'
-import { Laptop } from 'lucide-react'
+import {
+  FileText,
+  Boxes,
+  BookOpen,
+  Wrench,
+  GitPullRequest,
+  Unplug,
+  Folder,
+  Laptop,
+} from 'lucide-react'
 import { useId } from 'react'
 
 import { t } from '../../../i18n'
@@ -25,9 +34,18 @@ function Row({ icon, label, detail }: { icon: ReactNode; label: string; detail?:
 }
 
 const SECTION_TITLES: Record<MentionOption['kind'], string> = {
+  file: t('Files'),
+  model: t('Model references'),
+  pull: t('Linked pull requests'),
+  skill: t('Skills'),
+  connector: t('Connected apps'),
+  tool: t('MCP tools'),
   member: t('People'),
   device: t('Computers'),
-  session: t('Bots and tasks'),
+  bot: t('Bots'),
+  project: t('Projects'),
+  flow: t('Flow tasks'),
+  code: t('Code tasks'),
 }
 
 function MentionOptionRow({
@@ -38,6 +56,29 @@ function MentionOptionRow({
   devices: Extract<MentionOption, { kind: 'device' }>['device'][]
 }) {
   switch (option.kind) {
+    case 'file':
+    case 'model':
+    case 'pull':
+    case 'skill':
+    case 'connector':
+    case 'tool': {
+      const Icon = {
+        file: FileText,
+        model: Boxes,
+        pull: GitPullRequest,
+        skill: BookOpen,
+        connector: Unplug,
+        tool: Wrench,
+      }[option.kind]
+
+      return (
+        <Row
+          icon={<Icon size={16} className="shrink-0 text-tertiary" />}
+          label={option.label}
+          detail={option.detail}
+        />
+      )
+    }
     case 'member':
       return (
         <Row
@@ -61,7 +102,17 @@ function MentionOptionRow({
           detail={deviceDetail(option.device, devices)}
         />
       )
-    case 'session':
+    case 'project':
+      return (
+        <Row
+          icon={<Folder size={16} className="shrink-0 text-tertiary" />}
+          label={option.project.name}
+          detail={option.detail}
+        />
+      )
+    case 'flow':
+    case 'code':
+    case 'bot':
       return (
         <Row
           icon={
@@ -72,6 +123,7 @@ function MentionOptionRow({
               size={18}
             />
           }
+          detail={option.detail}
           label={option.session.title || option.session.firstMessage || t('Untitled task')}
         />
       )
@@ -99,7 +151,7 @@ export function MentionPicker({
 }) {
   const headingId = useId()
   // Each kind is contiguous; `index` stays the option's place in the whole list.
-  const sections = (['member', 'device', 'session'] as const)
+  const sections = [...new Set(options.map((option) => option.kind))]
     .map((kind) => ({
       kind,
       rows: options.flatMap((option, index) => (option.kind === kind ? [{ option, index }] : [])),
@@ -110,7 +162,7 @@ export function MentionPicker({
     <ComposerPicker
       open={options.length > 0}
       anchor={anchor}
-      className="w-[280px]"
+      className="w-[340px] max-w-[90vw]"
       onClose={onClose}
     >
       {sections.map(({ kind, rows }, sectionIndex) => (

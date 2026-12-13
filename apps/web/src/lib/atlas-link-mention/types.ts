@@ -128,4 +128,5 @@ export type MentionTarget =
       resourceId: string
     }
   | { type: 'plan'; teamId: string; planId: string }
+  | { type: 'registered-project'; teamId: string; projectId: string }
   | { type: 'agent-session'; teamId: string; sessionId: string }

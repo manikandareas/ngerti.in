@@ -7,6 +7,7 @@ import type { AgentConversation, AgentInputRequest } from '../../../api/agent-ty
  * is answered in its secure card, never by typing in the chat.
  */
 export type ReplyQuestion = {
+  expected?: { category: string; version: string }
   id: string
   question: string
   /** The markdown the agent wrote to decide from. */
@@ -39,6 +40,8 @@ export type DecisionCardRef = {
 /** One open request as a question; a `credential` one is a secret. */
 export function requestQuestion({
   id,
+  askedAt,
+  updatedAt,
   question,
   body,
   options,
@@ -53,6 +56,8 @@ export function requestQuestion({
 }: Pick<
   AgentInputRequest,
   | 'id'
+  | 'askedAt'
+  | 'updatedAt'
   | 'question'
   | 'body'
   | 'options'
@@ -67,6 +72,7 @@ export function requestQuestion({
 >): ReplyQuestion {
   return {
     id,
+    ...(askedAt ? { expected: { category, version: updatedAt ?? askedAt } } : {}),
     question,
     ...(body && { body }),
     ...(options && { options }),

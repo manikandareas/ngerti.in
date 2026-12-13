@@ -1,3 +1,4 @@
+import { request, withQuery } from '../../workspace-request'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
@@ -9,6 +10,7 @@ import {
   Link2,
   LogOut,
   Pencil,
+  RefreshCw,
   SmilePlus,
   Pin,
   PinOff,
@@ -31,7 +33,7 @@ import { projectMatchesRuntime } from '../../lib/taskProjects'
 import { leaveSession } from '../agent/channelPeople'
 import { agentSessionUrl } from '../agent/sessionUrl'
 import { makeBot } from '../channels/botChannel'
-import { applyChange } from '../channels/agentChanges'
+import { triage } from './codeTriage'
 import { ContextMenu } from '../ContextMenu'
 import { toast } from '../ui/toast'
 
@@ -56,7 +58,9 @@ export function SidebarItemContextMenu({
   unlinkChat,
   renameChat,
   onChangeChief,
+  onCustomSnooze,
 }: {
+  onCustomSnooze?: (item: Item) => void
   onChangeChief?: (botId?: string) => void
   menu: ItemMenuRequest
   teamId: string
@@ -117,17 +121,9 @@ export function SidebarItemContextMenu({
   const snoozed = Boolean(
     organization?.snoozedUntil && Date.parse(organization.snoozedUntil) > Date.now(),
   )
+
   async function organize(changes: Parameters<typeof organizeProjectTask>[2]) {
-    try {
-      const saved = await organizeProjectTask(teamId, sessionId, changes)
-      client.setQueryData<AgentConversation[]>(queryKeys.agentSessions(teamId), (rows) =>
-        rows?.map((row) => (row.sessionId === sessionId ? { ...row, ...saved } : row)),
-      )
-      applyChange(client, { teamId, sessionId })
-      void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
-    } catch (error) {
-      toast.apiError(t('Could not organize task'), error)
-    }
+    await triage(teamId, [{ item: menu.item, changes }])
   }
 
   return (
@@ -136,7 +132,7 @@ export function SidebarItemContextMenu({
       y={menu.y}
       onClose={onClose}
       items={[
-        ...(canFavorite(menu.item)
+        ...(!menu.item.projectId && canFavorite(menu.item)
           ? [
               favoriteMatch(menu.item)
                 ? {
@@ -182,6 +178,40 @@ export function SidebarItemContextMenu({
                       onSelect: () =>
                         renameChat(menu.item.botChannelOf ?? sessionId, menu.item.label),
                     },
+                    ...(menu.item.projectId &&
+                    noun === 'task' &&
+                    client
+                      .getQueryData<AgentConversation[]>(queryKeys.agentSessions(teamId))
+                      ?.some((row) => row.sessionId === sessionId && row.isOwner && !row.archivedAt)
+                      ? [
+                          {
+                            key: 'regenerate',
+                            label: t('Regenerate title on next reply'),
+                            icon: RefreshCw,
+                            onSelect: async () => {
+                              try {
+                                await request(
+                                  withQuery(
+                                    '/agent/conversations/' +
+                                      encodeURIComponent(sessionId) +
+                                      '/title',
+                                    { teamId },
+                                  ),
+                                  'PATCH',
+                                  { action: 'regenerate' },
+                                )
+                                toast.info(
+                                  t(
+                                    'A new title was requested for the next reply. Renaming the task cancels it.',
+                                  ),
+                                )
+                              } catch (error) {
+                                toast.apiError(t('Could not request a new title'), error)
+                              }
+                            },
+                          },
+                        ]
+                      : []),
                     // A Bot's chat wears the Bot's face, so its row changes the Bot's.
                     ...(noun === 'bot'
                       ? [
@@ -223,13 +253,13 @@ export function SidebarItemContextMenu({
                 : []),
             ]
           : []),
-        ...(projectActions && menu.item.projectId
+        ...(menu.item.projectId && !menu.item.readOnlyChat
           ? [
               {
-                key: 'project-settle',
-                label: organization?.settledAt ? t('Reopen task') : t('Settle task'),
-                icon: CheckCircle,
-                onSelect: () => organize({ settled: !organization?.settledAt }),
+                key: 'project-pin',
+                label: organization?.pinned ? t('Unpin') : t('Pin'),
+                icon: organization?.pinned ? PinOff : Pin,
+                onSelect: () => organize({ pinned: !organization?.pinned }),
               },
               {
                 key: 'project-snooze',
@@ -239,6 +269,43 @@ export function SidebarItemContextMenu({
                   organize({
                     snoozedUntil: snoozed ? null : new Date(Date.now() + 86_400_000).toISOString(),
                   }),
+              },
+              ...(!snoozed
+                ? [
+                    {
+                      key: 'project-hour',
+                      label: t('Snooze 1h'),
+                      icon: Clock,
+                      onSelect: () =>
+                        organize({ snoozedUntil: new Date(Date.now() + 3600000).toISOString() }),
+                    },
+                    {
+                      key: 'project-indefinite',
+                      label: t('Snooze until new activity'),
+                      icon: Clock,
+                      onSelect: () => organize({ snoozedUntil: '9999-12-31T23:59:59.000Z' }),
+                    },
+                    ...(onCustomSnooze
+                      ? [
+                          {
+                            key: 'project-custom',
+                            label: t('Snooze until…'),
+                            icon: Clock,
+                            onSelect: () => onCustomSnooze(menu.item),
+                          },
+                        ]
+                      : []),
+                  ]
+                : []),
+            ]
+          : []),
+        ...(projectActions && menu.item.projectId
+          ? [
+              {
+                key: 'project-settle',
+                label: organization?.settledAt ? t('Reopen task') : t('Settle task'),
+                icon: CheckCircle,
+                onSelect: () => organize({ settled: !organization?.settledAt }),
               },
               ...(organization?.settledAt &&
               organization.settlementStatus !== 'ready' &&

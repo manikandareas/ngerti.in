@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { before, mock, test } from 'node:test'
 
+import { failedUploads, removeFailedUpload, uploadScope } from './codeUploadRetries.ts'
 import type { DispatchTurnCtx } from './dispatchTurn.ts'
 import type { Message, Tab } from './model'
 import { inboxCount } from '../../../views/inbox/inboxItems.ts'
@@ -44,7 +45,10 @@ before(async () => {
         messageId: text,
         optimisticPart: () => null,
         buildUserMsg: (): Message => ({ id: text, role: 'user', parts: [{ type: 'text', text }] }),
-        runUpload: () => Promise.resolve(null),
+        runUpload: () =>
+          text === 'attachment failed'
+            ? Promise.reject(new Error('fixture upload'))
+            : Promise.resolve(null),
       }),
     },
   })
@@ -142,6 +146,49 @@ async function settle() {
   for (let i = 0; i < 5; i++) await Promise.resolve()
 }
 
+test('a failed Code transfer stays retryable only on its Task and does not enter later turns', async () => {
+  calls.length = 0
+  const state = context({
+    runtimeId: 'computer',
+    workspace: {
+      kind: 'folder',
+      path: '/repo',
+      runtimeId: 'computer',
+      projectId: 'project',
+      state: 'ready',
+    },
+  })
+  const key = uploadScope('team', state.tabs()[0])
+  const mentions = [{ id: 'member', displayName: 'Pat' }]
+
+  await runDispatchTurn(state.ctx, 'tab', 'attachment failed', ['local/path'], undefined, mentions)
+  const tab = state.tabs()[0]
+
+  assert.equal(calls.length, 0)
+  assert.deepEqual(tab.messages, history)
+  assert.equal(state.ctx.uploadingTabsRef.current.has('tab'), false)
+  const retry = failedUploads(key)?.[0]
+
+  assert.ok(retry)
+  assert.deepEqual(
+    [retry.text, retry.filePaths, retry.mentions, retry.mode],
+    ['attachment failed', ['local/path'], mentions, 'queue'],
+  )
+  assert.equal(failedUploads(uploadScope('other', tab)), undefined)
+  assert.equal(failedUploads(uploadScope('team', { ...tab, sessionId: 'different' })), undefined)
+  await runDispatchTurn(state.ctx, 'tab', 'send without the attachment', [])
+  await settle()
+  const request = calls.find(([kind]) => kind === 'start')?.[1] as StartArgs
+  assert.deepEqual(
+    request.messages.map((item) => item.id),
+    ['u1', 'a1', 'send without the attachment'],
+  )
+  assert.equal(removeFailedUpload(key, retry), true)
+  assert.equal(removeFailedUpload(key, retry), false)
+  assert.equal(failedUploads(key), undefined)
+  toasts.length = 0
+})
+
 test('failed project preparation retries the saved user message without appending another', async () => {
   calls.length = 0
   const state = context({
@@ -158,6 +205,7 @@ test('failed project preparation retries the saved user message without appendin
   await settle()
   assert.equal(state.tabs()[0].messages.length, 1)
   const start = calls.find(([kind]) => kind === 'start')?.[1] as StartArgs
+
   assert.deepEqual(
     start.messages.map((message) => message.id),
     ['u1'],

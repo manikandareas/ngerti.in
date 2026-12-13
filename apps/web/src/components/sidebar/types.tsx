@@ -86,11 +86,7 @@ export type Item = {
   /** A task's project folder. */
   projectPath?: string
   projectId?: string
-  projectOrganization?: {
-    settledAt?: string | null
-    snoozedUntil?: string | null
-    settlementStatus?: 'pending' | 'ready' | 'failed'
-  }
+  projectOrganization?: import('../../api/agent-types').AgentConversation['projectOrganization']
   taskRuntimeId?: string
   /** A project's row, which folds its tasks. */
   project?: boolean

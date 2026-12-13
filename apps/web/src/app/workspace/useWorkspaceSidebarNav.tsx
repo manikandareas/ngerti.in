@@ -10,7 +10,8 @@ import { isTeamManagementKey } from '../../lib/teamOverviewNav'
 import { settingsSectionForPage } from '../../views/settings/settingsNav'
 
 import { selectActiveTab, selectCurrentBucket, selectScope } from './store/workspaceState'
-import { useWorkspacePane } from './WorkspacePaneContext'
+import { draftSurface } from './code/workMode'
+import { usePaneId, useWorkspacePane } from './WorkspacePaneContext'
 
 import type { WorkspaceAccountsResult } from './useWorkspaceAccounts'
 import type { WorkspaceActiveTabResult } from './useWorkspaceActiveTab'
@@ -43,6 +44,7 @@ type Args = WorkspaceProps &
   WorkspaceClusterEntryResult
 
 export function useWorkspaceSidebarNav(a: Args) {
+  const paneId = usePaneId()
   const focusSession = useWorkspacePane()?.focusSession
   const {
     workspaceStore,
@@ -106,7 +108,9 @@ export function useWorkspaceSidebarNav(a: Args) {
         const teamId = selectScope(workspaceStore.getState())?.teamId
 
         if (sessionId && focusSession?.(sessionId, teamId)) return
-        workspaceActions.selectSession(sessionId ?? null)
+        workspaceActions.selectSession(sessionId ?? null, {
+          draftSurface: !sessionId && teamId ? draftSurface(teamId, paneId) : undefined,
+        })
 
         return
       }
@@ -160,6 +164,7 @@ export function useWorkspaceSidebarNav(a: Args) {
       workspaceActions.openTab({ ...next, favoriteTitle })
     },
     [
+      paneId,
       focusSession,
       openManagementPage,
       openSettingsSection,

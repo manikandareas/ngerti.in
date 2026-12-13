@@ -20,6 +20,7 @@ before(async () => {
   const react = await import('react')
 
   mock.module('react', { namedExports: { ...react, useCallback: (fn: unknown) => fn } })
+  mock.module('../../../app/workspace/code/CodeContext.ts', { namedExports: { useCodeHost: () => null } })
   mock.module('./model.ts', { namedExports: { HOME_TAB_ID: 'home' } })
   mock.module('./textUtils.ts', { namedExports: { fileNameFromPath: (path: string) => path } })
   mock.module('../../../hooks/useCurrentUser.ts', { namedExports: { useCurrentUser: () => null } })

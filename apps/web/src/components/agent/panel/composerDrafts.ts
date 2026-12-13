@@ -1,7 +1,13 @@
+import { accountScoped } from '../../../app/accountStorage.ts'
+
+export type DraftMention =
+  { start: number; name: string; userId: string } | { start: number; url: string }
 export type ComposerDraft = {
   text: string
   filePaths: string[]
   folderPaths: string[]
+  mentions?: DraftMention[]
+  selection?: { anchor: number; focus: number }
 }
 
 type StoredDraft = ComposerDraft & { updatedAt: number }
@@ -30,9 +36,9 @@ function strings(value: unknown): string[] {
     : []
 }
 
-function read(storage: Storage | undefined): DraftStore {
+function read(storage: Storage | undefined, key = accountScoped(STORAGE_KEY)): DraftStore {
   try {
-    const parsed = JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null') as Partial<DraftStore> | null
+    const parsed = JSON.parse(storage?.getItem(key) ?? 'null') as Partial<DraftStore> | null
     const drafts: Record<string, StoredDraft> = {}
 
     for (const [key, value] of Object.entries(parsed?.drafts ?? {})) {
@@ -41,6 +47,26 @@ function read(storage: Storage | undefined): DraftStore {
         text: value.text,
         filePaths: strings(value.filePaths),
         folderPaths: strings(value.folderPaths),
+        ...(value.selection &&
+        [value.selection.anchor, value.selection.focus].every(
+          (n) => Number.isSafeInteger(n) && n >= 0 && n <= value.text.length,
+        )
+          ? { selection: { anchor: value.selection.anchor, focus: value.selection.focus } }
+          : {}),
+        ...(Array.isArray(value.mentions)
+          ? {
+              mentions: value.mentions
+                .slice(0, 100)
+                .filter(
+                  (row: DraftMention) =>
+                    row &&
+                    Number.isSafeInteger(row.start) &&
+                    ('url' in row
+                      ? typeof row.url === 'string'
+                      : typeof row.name === 'string' && typeof row.userId === 'string'),
+                ),
+            }
+          : {}),
         updatedAt: typeof value.updatedAt === 'number' ? value.updatedAt : 0,
       }
     }
@@ -53,7 +79,7 @@ function read(storage: Storage | undefined): DraftStore {
 
 function write(storage: Storage | undefined, store: DraftStore): void {
   try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify(store))
+    storage?.setItem(accountScoped(STORAGE_KEY), JSON.stringify(store))
   } catch {
     // Quota or blocked storage: a draft is a convenience, never an error.
   }
@@ -74,19 +100,33 @@ export function newChatDraftKey(teamId: string | undefined, surface: string): st
   return composerDraftKey(teamId, surface === 'primary' ? 'new' : `new:${surface}`)
 }
 
-/** Bind drafts to the signed-in account; another account's drafts are dropped. */
+/** Only migrate a legacy draft store if the signed-in user owns it. */
 export function claimComposerDrafts(userId: string, storage = defaultStorage()): void {
   const store = read(storage)
 
   if (store.owner === userId) return
   unsaved.clear()
+  const legacy = accountScoped(STORAGE_KEY) !== STORAGE_KEY ? read(storage, STORAGE_KEY) : undefined
+
+  if (legacy?.owner === userId && !store.owner) {
+    write(storage, legacy)
+    if (read(storage).owner === userId) {
+      try {
+        storage?.removeItem(STORAGE_KEY)
+      } catch {
+        /* A restricted store cannot be migrated. */
+      }
+    }
+
+    return
+  }
   write(storage, { owner: userId, drafts: {} })
 }
 
 export function clearComposerDrafts(storage = defaultStorage()): void {
   unsaved.clear()
   try {
-    storage?.removeItem(STORAGE_KEY)
+    storage?.removeItem(accountScoped(STORAGE_KEY))
   } catch {
     // Blocked storage has nothing to clear.
   }
@@ -96,10 +136,16 @@ export function loadComposerDraft(key: string, storage = defaultStorage()): Comp
   const store = read(storage)
 
   if (!store.owner) return null
-  const draft = unsaved.get(key) ?? store.drafts[key]
+  const draft = unsaved.get(accountScoped(key)) ?? store.drafts[key]
 
   return draft
-    ? { text: draft.text, filePaths: draft.filePaths, folderPaths: draft.folderPaths }
+    ? {
+        text: draft.text,
+        filePaths: draft.filePaths,
+        folderPaths: draft.folderPaths,
+        ...(draft.selection ? { selection: draft.selection } : {}),
+        ...(draft.mentions?.length ? { mentions: draft.mentions } : {}),
+      }
     : null
 }
 
@@ -117,8 +163,8 @@ export function saveComposerDraft(
   const empty = !draft.text.trim() && draft.filePaths.length === 0
   const tooLong = draft.text.length > MAX_TEXT_LENGTH
 
-  unsaved.delete(key)
-  if (tooLong && !empty) unsaved.set(key, draft)
+  unsaved.delete(accountScoped(key))
+  if (tooLong && !empty) unsaved.set(accountScoped(key), draft)
   if (empty || tooLong) {
     if (!(key in drafts)) return
     delete drafts[key]

@@ -137,7 +137,7 @@ export function AddProviderDialog({
           <input
             type="text"
             value={allowedModels}
-            placeholder="gpt-5.4, claude-sonnet-4-6"
+            placeholder={provider === 'muse-code' ? 'muse-spark' : 'gpt-5.4, claude-sonnet-4-6'}
             onChange={(e) => setAllowedModels(e.target.value)}
             className={inputClasses}
           />

@@ -17,6 +17,7 @@ const pathFor = (
     teamId,
     ...query,
   })
+
 export const workspaceQueryKey = (teamId: string, sessionId: string) =>
   ['project-workspace', teamId, sessionId] as const
 export const workspaceBindingQueryKey = (
@@ -29,6 +30,7 @@ export type WorkspaceFile = {
   size: number
   revision: string
   binary: boolean
+  preview?: { mime: string; data: string }
   editable: boolean
   text: string | null
 }
@@ -36,9 +38,11 @@ export type WorkspaceGit =
   | { available: false }
   | {
       available: true
+      revision: string
       branch: string
       refs: string[]
       remotes: string[]
+      defaultBranches?: { remote: string; branch: string }[]
       baseCommit?: string
       truncated: boolean
       files: { path: string; oldPath?: string; index: string; worktree: string }[]
@@ -85,7 +89,53 @@ export type GitAction =
   | { action: 'stage' | 'unstage'; paths: string[] }
   | { action: 'commit'; message: string }
   | { action: 'switch'; branch: string }
-  | { action: 'push' | 'pull'; remote: string }
+  | { action: 'push' | 'pull' | 'fetch' | 'publish' | 'refresh_default'; remote: string }
+
+export type WorkspaceStatus = {
+  revision: number
+  host: {
+    state: 'connected' | 'access' | 'offline'
+    version?: string
+    exec: boolean
+    browser: boolean
+    terminal: boolean | null
+    attachments?: boolean | null
+  }
+  pick: { model?: string; effort?: string; fast?: string }
+  runtimeId?: string
+  billing: 'agent' | 'provider'
+  inherited: boolean
+  contextWindow?: { used: number; size: number; at: string }
+  usage?: AgentConversation['tokenUsage']
+}
+export function workspaceStatus(teamId: string, sessionId: string, binding: WorkspaceBinding) {
+  return request<WorkspaceStatus>(pathFor(teamId, sessionId, 'status'), 'POST', binding)
+}
+
+export function workspaceTools(teamId: string, sessionId: string, binding: WorkspaceBinding) {
+  return request<{ tools: string[]; connectors: string[] }>(
+    pathFor(teamId, sessionId, 'tools'),
+    'POST',
+    binding,
+  )
+}
+
+export function workspaceEditor(
+  teamId: string,
+  sessionId: string,
+  expectedWorkspace: WorkspaceBinding,
+  application?: string,
+  path?: string,
+) {
+  return request<{ available: string[] }>(
+    pathFor(teamId, sessionId, 'editor'),
+    'POST',
+    application
+      ? { action: 'open', expectedWorkspace, application, path }
+      : { action: 'applications', expectedWorkspace },
+    45_000,
+  )
+}
 
 export const workspaceFiles = (
   teamId: string,
@@ -104,21 +154,36 @@ export const workspaceSearch = (
   sessionId: string,
   query: string,
   binding: WorkspaceBinding,
+  content = false,
+  signal?: AbortSignal,
 ) =>
-  request<{ entries: { path: string; kind: Kind }[]; truncated: boolean }>(
-    pathFor(teamId, sessionId, 'search', { query, expectedWorkspace: JSON.stringify(binding) }),
+  request<{
+    entries: { path: string; kind: Kind; line?: number; column?: number; snippet?: string }[]
+    truncated: boolean
+  }>(
+    pathFor(teamId, sessionId, 'search', {
+      query,
+      content: content ? '1' : undefined,
+      expectedWorkspace: JSON.stringify(binding),
+    }),
     'GET',
     undefined,
     45_000,
+    signal,
   )
 export const workspaceFile = (
   teamId: string,
   sessionId: string,
   path: string,
   binding: WorkspaceBinding,
+  preview = false,
 ) =>
   request<WorkspaceFile>(
-    pathFor(teamId, sessionId, 'file', { path, expectedWorkspace: JSON.stringify(binding) }),
+    pathFor(teamId, sessionId, 'file', {
+      path,
+      preview: preview ? '1' : undefined,
+      expectedWorkspace: JSON.stringify(binding),
+    }),
     'GET',
     undefined,
     45_000,
@@ -178,8 +243,8 @@ export const workspaceRepositories = (teamId: string, sessionId: string) =>
   }>(pathFor(teamId, sessionId, 'repositories'), 'GET', undefined, 45_000)
 export const workspaceGit = (teamId: string, sessionId: string, repository?: string) =>
   request<WorkspaceGit>(pathFor(teamId, sessionId, 'git', { repository }), 'GET', undefined, 45_000)
-export const workspaceRuns = (teamId: string, sessionId: string) =>
-  request<WorkspaceRun[]>(pathFor(teamId, sessionId, 'runs'))
+export const workspaceRuns = (teamId: string, sessionId: string, runId?: string) =>
+  request<WorkspaceRun[]>(pathFor(teamId, sessionId, 'runs', { runId }))
 export const workspaceDiff = (teamId: string, sessionId: string, selection: DiffSelection) =>
   request<{ files: GitChange[]; truncated: boolean }>(
     pathFor(teamId, sessionId, 'diff', selection),
@@ -187,12 +252,19 @@ export const workspaceDiff = (teamId: string, sessionId: string, selection: Diff
     undefined,
     45_000,
   )
-export const workspacePatch = (teamId: string, sessionId: string, selection: DiffSelection) =>
-  request<{ patch: string; truncated: boolean }>(
+export type PatchOptions = { context?: '3' | '12' | '40' | '100'; whitespace?: 'ignore' }
+export const workspacePatch = (
+  teamId: string,
+  sessionId: string,
+  selection: DiffSelection & PatchOptions,
+  signal?: AbortSignal,
+) =>
+  request<{ revision: string; patch: string; truncated: boolean }>(
     pathFor(teamId, sessionId, 'diff', selection),
     'GET',
     undefined,
     45_000,
+    signal,
   )
 export const mutateWorkspaceGit = (
   teamId: string,
@@ -201,11 +273,12 @@ export const mutateWorkspaceGit = (
   operationId: string,
   repository: string | undefined,
   expectedWorkspace: WorkspaceBinding,
+  expectedRevision: string,
 ) =>
   request<{ ok: boolean; operationId: string }>(
     pathFor(teamId, sessionId, 'git'),
     'POST',
-    { ...action, operationId, repository, expectedWorkspace },
+    { ...action, operationId, repository, expectedWorkspace, expectedRevision },
     45_000,
   )
 export const workspacePendingOperation = (teamId: string, sessionId: string) =>
@@ -231,11 +304,12 @@ export const runWorkspaceAction = (
   operationId: string,
   repository: string | undefined,
   expectedWorkspace: WorkspaceBinding,
+  expectedProjectRevision?: number,
 ) =>
   request<{ status: 'succeeded' | 'failed'; exitCode: number; output: string; truncated: boolean }>(
     pathFor(teamId, sessionId, 'action'),
     'POST',
-    { actionId, operationId, repository, expectedWorkspace },
+    { actionId, operationId, repository, expectedWorkspace, expectedProjectRevision },
     45_000,
   )
 export const workspacePreparation = (teamId: string, sessionId: string) =>
@@ -296,6 +370,39 @@ export const workspaceRestores = (teamId: string, sessionId: string) =>
     }[]
   >(pathFor(teamId, sessionId, 'restores'))
 
+export type HistoryMode = 'conversation' | 'files' | 'fresh' | 'restart'
+export type HistoryOperation = {
+  operationId: string
+  mode: HistoryMode
+  turns: number
+  state: 'preview' | 'applying' | 'compensating' | 'recovery' | 'complete' | 'cancelled'
+  createdAt: string
+  changedAt?: string
+  repositories: { repository?: string; files: string[]; stagingChanges: boolean }[]
+}
+export const workspaceHistory = (teamId: string, sessionId: string) =>
+  request<{ pending: HistoryOperation | null; recent: HistoryOperation[] }>(
+    pathFor(teamId, sessionId, 'history'),
+  )
+export const previewHistory = (
+  teamId: string,
+  sessionId: string,
+  mode: HistoryMode,
+  messageId?: string,
+) =>
+  request<HistoryOperation>(
+    pathFor(teamId, sessionId, 'history-preview'),
+    'POST',
+    { mode, messageId },
+    120_000,
+  )
+export const applyHistory = (teamId: string, sessionId: string, operationId: string) =>
+  request<HistoryOperation>(
+    pathFor(teamId, sessionId, 'history-apply'),
+    'POST',
+    { operationId },
+    180_000,
+  )
 export type ProjectForkSelection = { mode: 'same' } | import('./projectRegistry').WorkspaceSelection
 export const createWorkspaceFork = (
   teamId: string,
@@ -303,6 +410,7 @@ export const createWorkspaceFork = (
   input: {
     forkSessionId: string
     kind: 'fork' | 'side-chat'
+    selectionOnly?: boolean
     selection: ProjectForkSelection
     beforeMessageId?: string
     retrySetup?: boolean
@@ -433,6 +541,10 @@ export const settleWorkspacePull = (
 
 type RetentionRepository = { relativePath: string; branch: string; commit: string; path: string }
 export type WorkspaceRetention = {
+  workspaceId?: string
+  cleanupExcluded?: boolean
+  cleanupRevision?: number
+  cleanupDays?: number | null
   managed: boolean
   state: 'ready' | 'removing' | 'removed' | 'recreating' | 'partial'
   repositories: RetentionRepository[]
@@ -453,7 +565,10 @@ export const previewRetention = (teamId: string, sessionId: string) =>
 export const changeRetention = (
   teamId: string,
   sessionId: string,
-  input: { action: 'remove'; preview: string } | { action: 'recreate' | 'reconcile' },
+  input:
+    | { action: 'remove'; preview: string }
+    | { action: 'recreate' | 'reconcile' }
+    | { action: 'exclude'; workspaceId: string; expectedRevision: number; excluded: boolean },
 ) =>
   request<{ state: WorkspaceRetention['state'] }>(
     pathFor(teamId, sessionId, 'retention'),

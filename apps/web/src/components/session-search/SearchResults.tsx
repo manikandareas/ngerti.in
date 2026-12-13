@@ -10,6 +10,7 @@ import { onBotsPage } from '../sidebar/chat-item'
 
 import { searchPreview } from './matchedResource'
 import { PaletteCommandRows } from './PaletteCommandRows'
+import { useCodeCommands } from '../../app/workspace/code/codeBindings'
 import { matchPaletteCommands } from './paletteCommands'
 import { kindOf, metaFor, trackOpened } from './searchResultMeta'
 import { GroupLabel, ResultSkeleton } from './searchResultParts'
@@ -54,9 +55,14 @@ export function SearchResults({
   const results = useSearchResults(teamId, userId, mode, query, loadPeople, owner?.id)
   const [selected, setSelected] = useState(0)
   const listId = useId()
+  const code = useCodeCommands()
+  const noSessions = !results.loading && !results.error && !results.sessions.length
   const commands = useMemo(
-    () => (mode === 'sessions' && !owner ? matchPaletteCommands(query, otherTeams) : []),
-    [mode, owner, query, otherTeams],
+    () =>
+      !pending && mode === 'sessions' && !owner
+        ? matchPaletteCommands(query, otherTeams, code, noSessions)
+        : [],
+    [pending, mode, owner, query, otherTeams, code, noSessions],
   )
   // As the sidebar lists them: chats and Bots under Bots, everything else under Tasks.
   const sessions = useMemo(() => {
@@ -228,7 +234,7 @@ export function SearchResults({
       {busy && <ResultSkeleton />}
       <div role="status" className="px-4 text-sm text-secondary">
         {busy && <span className="sr-only">{t('Searching…')}</span>}
-        {!busy && !results.error && resultCount === 0 && (
+        {!busy && !results.error && !commands.length && resultCount === 0 && (
           <p className="py-5">
             {results.recent
               ? t('Bots and tasks you open will appear here. Type to search your team.')

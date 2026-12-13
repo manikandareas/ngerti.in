@@ -1,14 +1,13 @@
+import { extractPlanMentions } from './extractPlanMentions'
 import { FileText } from 'lucide-react'
 import { memo, useCallback, useMemo, useState } from 'react'
-
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { t } from '../../../i18n'
-import { parseAtlasLink } from '../../../lib/atlasLinkMention'
 import { trustedAvatarURL } from '../../../lib/avatarUrl'
 import { pastedTextLabel, splitPastedText } from '../../../lib/pastedText'
 import { Avatar } from '../../Avatar'
 import { MessageResponse } from '../MessageResponse'
 import { PlanCard } from '../PlanTool'
-
 import { AgentEventMessage } from './AgentEventMessage'
 import { EditMessageForm } from './EditMessageForm'
 import { CopyMessageButton, EditMessageButton } from './messageActions'
@@ -22,39 +21,10 @@ import { formatMessageTimestamp } from './streamText'
 import { UploadedFilesCard } from './uploadedFilesCard'
 import { WorkspaceAttachmentButton } from './WorkspaceAttachmentButton'
 import { useSentMessageMotion } from './useSentMessageMotion'
-
 import type { Message } from './model'
 import type { ImageAttachmentPart, LocalFilePart, TextPart, TransferUploadPart } from './parts'
 import type { ReactNode } from 'react'
 import type { AttachmentWorkspace } from '../../../lib/projectWorkspace'
-
-// Pull plan references out of message text. The composer serializes a plan
-// mention chip back to its Ngertiin URL (`…/teams/T/plans/<n>`), so a sent
-// message carries the URL as plain text; parse those out so we can render the
-// referenced plan inline. Deduped by planId, first-seen order preserved.
-const PLAN_MENTION_TRAILING_PUNCT = new Set(['.', ',', ';', ':', '!', '?', ']', ')', '>', '}'])
-
-function extractPlanMentions(text: string): { planId: string; teamId: string }[] {
-  const out: { planId: string; teamId: string }[] = []
-  const seen = new Set<string>()
-  const re = /https:\/\/localhost\/\S+/g
-  let m: RegExpExecArray | null
-
-  while ((m = re.exec(text)) !== null) {
-    let urlEnd = m[0].length
-
-    while (urlEnd > 0 && PLAN_MENTION_TRAILING_PUNCT.has(m[0][urlEnd - 1])) urlEnd--
-    const url = m[0].slice(0, urlEnd)
-    const target = parseAtlasLink(url)
-
-    if (target?.type !== 'plan') continue
-    if (seen.has(target.planId)) continue
-    seen.add(target.planId)
-    out.push({ planId: target.planId, teamId: target.teamId })
-  }
-
-  return out
-}
 
 export const UserMessage = memo(
   ({
@@ -109,8 +79,12 @@ export const UserMessage = memo(
       .trim()
 
     // Attachments can't be carried into the edit, so only text-only messages offer it.
+    const code = useCodeHost()
     const canEdit =
-      Boolean(onEdit && copyableText) && !images.length && !files.length && !uploads.length
+      Boolean(!message.excludedFromContext && onEdit && copyableText) &&
+      !images.length &&
+      !files.length &&
+      !uploads.length
     const source = message.metadata?.source
 
     if (message.metadata && (source === 'agent.thread' || source === 'agent.resource'))
@@ -196,8 +170,18 @@ export const UserMessage = memo(
                 </div>
               ),
             )}
+            {message.excludedFromContext && (
+              <span className="text-xs text-tertiary">
+                {t('Earlier history · outside current context')}
+              </span>
+            )}
             {editing && onEdit && (
               <EditMessageForm
+                history={
+                  code && teamId && workspaceImport
+                    ? { teamId, sessionId: workspaceImport.sessionId, messageId: message.id }
+                    : undefined
+                }
                 text={copyableText}
                 onCancel={() => setEditing(false)}
                 onSend={(text) => {
@@ -256,7 +240,7 @@ export const UserMessage = memo(
                     {formatMessageTimestamp(message.createdAt)}
                   </span>
                 )}
-                {canEdit && <EditMessageButton onClick={() => setEditing(true)} />}
+                {canEdit && <EditMessageButton code={!!code} onClick={() => setEditing(true)} />}
                 {copyableText && (
                   <CopyMessageButton text={copyableText} label={t('Copy message')} />
                 )}

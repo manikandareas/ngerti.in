@@ -1,11 +1,9 @@
-import { api } from '../../../api'
 import { svg } from '../../../lib/atlas-link-mention/icons'
 import { isAtlasUrl, renderMentionChip } from '../../../lib/atlasLinkMention'
-import { pastesAsChip, splitPastedText } from '../../../lib/pastedText'
-import { captureWorkspaceFolderDrop, workspaceAttachments } from '../../../workspace-attachments'
-
-import { attachmentDragPaths } from './attachmentDrag'
-import { pastePieces } from './composerPaste'
+import { splitPastedText } from '../../../lib/pastedText'
+import { MENTION_ATTR, nameChip } from './composerMentionChips'
+import type { DraftMention } from './composerDrafts'
+import { referencePattern, restoreCodeReference } from './codeReferences'
 import { pastedTextChip } from './composerPastedText'
 import { isImageAttachmentPath } from './attachments'
 
@@ -61,6 +59,7 @@ export function serializeNode(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? ''
   if (node.nodeName === 'BR') return '\n'
   if (node instanceof HTMLElement) {
+    if (node.dataset.codeReference) return node.dataset.codeReference
     if (node.dataset.atlasUrl) return node.dataset.atlasUrl
     if (node.dataset.imageRef) return `[Image #${node.dataset.imageRef}]`
     if (node.dataset.pastedText !== undefined) return node.dataset.pastedText
@@ -100,17 +99,73 @@ export function focusAtEnd(el: HTMLElement) {
   window.getSelection()?.addRange(caret)
 }
 
-export function restoreEditorText(el: HTMLDivElement, text: string, images = 0) {
-  const nodes: Node[] = []
+export function draftMentions(el: HTMLDivElement | null): DraftMention[] {
+  if (!el) return []
+  const mentions: DraftMention[] = []
 
-  for (const segment of splitPastedText(text)) {
-    if (segment.pasted) nodes.push(pastedTextChip(segment.text))
-    else restoreLines(nodes, segment.text, images)
+  for (const chip of el.querySelectorAll<HTMLElement>('[' + MENTION_ATTR + '],[data-atlas-url]')) {
+    const userId = chip.getAttribute(MENTION_ATTR)
+    const url = chip.dataset.atlasUrl
+
+    if (!url && (!userId || !chip.textContent?.startsWith('@'))) continue
+    const range = document.createRange()
+
+    range.selectNodeContents(el)
+    range.setEndBefore(chip)
+    const holder = document.createElement('div')
+
+    holder.append(range.cloneContents())
+    const start = readEditorText(holder).length
+
+    if (url) mentions.push({ start, url })
+    else if (userId && chip.textContent)
+      mentions.push({ userId, name: chip.textContent.slice(1), start })
   }
+
+  return mentions
+}
+
+export function restoreEditorText(
+  el: HTMLDivElement,
+  text: string,
+  images = 0,
+  mentions: DraftMention[] = [],
+) {
+  const links = !el.closest('[data-plain-prompt-links]')
+  const nodes: Node[] = []
+  const add = (part: string) => {
+    for (const segment of splitPastedText(part)) {
+      if (segment.pasted) nodes.push(pastedTextChip(segment.text))
+      else restoreLines(nodes, segment.text, images, links)
+    }
+  }
+  let offset = 0
+
+  // The preview preference only affects pasted text. Preserve the typed
+  // identity of a Task, Project or member the user explicitly selected.
+  for (const mention of mentions) {
+    const { start } = mention
+
+    if (start < offset) continue
+    if ('url' in mention) {
+      if (!isAtlasUrl(mention.url) || !text.startsWith(mention.url, start)) continue
+      add(text.slice(offset, start))
+      nodes.push(renderMentionChip(mention.url))
+      offset = start + mention.url.length
+    } else {
+      const { name, userId } = mention
+
+      if (!userId || !name || !text.startsWith('@' + name, start)) continue
+      add(text.slice(offset, start))
+      nodes.push(nameChip(name, userId))
+      offset = start + name.length + 1
+    }
+  }
+  add(text.slice(offset))
   el.replaceChildren(...nodes)
 }
 
-function restoreLines(nodes: Node[], text: string, images: number) {
+function restoreLines(nodes: Node[], text: string, images: number, links: boolean) {
   text.split('\n').forEach((line, index) => {
     if (index > 0) nodes.push(document.createElement('br'))
     // split() with a capture group puts each reference's N at an odd index.
@@ -124,10 +179,19 @@ function restoreLines(nodes: Node[], text: string, images: number) {
 
         return
       }
-      for (const part of segment.split(/(\S+)/)) {
-        if (!part) continue
-        nodes.push(isAtlasUrl(part) ? renderMentionChip(part) : document.createTextNode(part))
-      }
+      segment.split(referencePattern).forEach((piece, index) => {
+        if (index % 2) {
+          nodes.push(restoreCodeReference(piece))
+
+          return
+        }
+        for (const part of piece.split(/(\S+)/)) {
+          if (!part) continue
+          nodes.push(
+            links && isAtlasUrl(part) ? renderMentionChip(part) : document.createTextNode(part),
+          )
+        }
+      })
     })
   })
 }
@@ -219,80 +283,5 @@ export function insertTextIntoEditor(
   if (sel) {
     sel.removeAllRanges()
     sel.addRange(range)
-  }
-}
-
-/**
- * The local paths a drop attaches. An attachment dragged from another chat is
- * already a local file, so its path is used as-is; read synchronously, since
- * the drop's data is gone once the event returns.
- */
-export function dropAttachmentPaths(dt: DataTransfer): Promise<string[]> {
-  const dragged = attachmentDragPaths(dt)
-
-  if (dragged.length > 0) return Promise.resolve(dragged)
-  if (
-    typeof window !== 'undefined' &&
-    window.api?.getPathForFile === workspaceAttachments.getPathForFile
-  ) {
-    const folders = captureWorkspaceFolderDrop(dt)
-    if (folders) return folders
-  }
-  return saveClipboardAttachments(dt)
-}
-
-export async function saveClipboardAttachments(data: DataTransfer): Promise<string[]> {
-  // Real local paths (dropped/pasted Finder items) are used AS-IS, like the
-  // file/folder picker. Only clipboard bytes with no local path (e.g. a pasted
-  // screenshot) are written to a temp file. Routing real paths through
-  // savePastedAttachments recursively copied them — instant for a small file,
-  // but multi-second for a large dropped folder (e.g. ~/go).
-  const directPaths = new Set<string>()
-  const files: { name: string; type: string; bytes: ArrayBuffer }[] = []
-  const clipboardFiles = Array.from(data.files)
-  const itemFiles = Array.from(data.items)
-    .filter((item) => item.kind === 'file')
-    .map((item) => item.getAsFile())
-    .filter((file): file is File => file !== null)
-  const allFiles = [...clipboardFiles, ...itemFiles].filter(
-    (file, index, list) =>
-      list.findIndex(
-        (candidate) => candidate.name === file.name && candidate.size === file.size,
-      ) === index,
-  )
-
-  for (const file of allFiles) {
-    const filePath = api.getPathForFile(file)
-
-    if (filePath) {
-      directPaths.add(filePath)
-      continue
-    }
-    files.push({
-      name: file.name || `pasted-${String(files.length + 1)}`,
-      type: file.type,
-      bytes: await file.arrayBuffer(),
-    })
-  }
-
-  const savedFromBytes =
-    files.length > 0 ? await api.savePastedAttachments({ paths: [], files }) : []
-
-  return [...directPaths, ...savedFromBytes]
-}
-
-export function handleComposerPasteText(
-  el: HTMLDivElement,
-  raw: string,
-  insertMention: (url: string) => void,
-) {
-  if (pastesAsChip(raw)) {
-    insertChipIntoEditor(el, pastedTextChip(raw))
-
-    return
-  }
-  for (const piece of pastePieces(raw, isAtlasUrl)) {
-    if ('url' in piece) insertMention(piece.url)
-    else document.execCommand('insertText', false, piece.text)
   }
 }

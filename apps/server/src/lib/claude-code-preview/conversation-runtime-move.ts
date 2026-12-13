@@ -47,6 +47,7 @@ export async function moveConversationRuntime(
   options: RuntimeMoveOptions = {},
 ) {
   const prepared = await prepareRuntimeMove(conversation, targetId, userId, options)
+
   if (prepared.token === undefined) return prepared
   const { teamId, ownerId, provider, target, crossing, checkBilling, token } = prepared
 

@@ -13,8 +13,7 @@ import { closeAutonomousTranscript } from './team-openab-runtime'
 
 import {
   invokePermissionHandler,
-  attachmentIsCurrent,
-  backgroundToolHandler,
+  invokeBackgroundTool,
   autonomousContext,
   logHandlerError,
   invokeUpdateHandler,
@@ -32,13 +31,9 @@ export function observeAutonomousUpdates(session: TeamSession): void {
 
     if (tool.status !== 'completed' && tool.status !== 'failed') return
 
-    void attachmentIsCurrent(session)
-      .then(async (current) => {
-        if (current) await backgroundToolHandler?.(autonomousContext(session), tool)
-      })
-      .catch((error: unknown) => {
-        logHandlerError(error, session)
-      })
+    void invokeBackgroundTool(session, tool).catch((error: unknown) => {
+      logHandlerError(error, session)
+    })
   }
   let pendingWindow: { used: number; size: number; at: Date } | undefined
   let recordingWindow = false

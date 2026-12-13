@@ -116,7 +116,7 @@ export async function prepareBoardDispatch(card: BoardCard, stopped: () => boole
   const existingSessionId = reviewing ? card.reviewSessionId : card.workSessionId
   const sessionId = existingSessionId ?? randomUUID()
   const locale = bot.metadata?.locale ?? 'en-US'
-  let target = existingSessionId ? await getConversationBySessionId(existingSessionId) : null
+  const target = existingSessionId ? await getConversationBySessionId(existingSessionId) : null
 
   if (
     existingSessionId &&
@@ -144,6 +144,7 @@ export async function prepareBoardDispatch(card: BoardCard, stopped: () => boole
 
     return
   }
+
   return {
     teamId,
     reviewing,

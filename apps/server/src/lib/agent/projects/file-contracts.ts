@@ -6,8 +6,10 @@ import {
 } from './contracts'
 
 const readLimit = 512 * 1024
+
 export const writeLimit = 48 * 1024
 const teamId = z.string().optional()
+
 export const revision = z.string().regex(/^[a-f0-9]{64}$/)
 
 export const browseWorkspaceInput = z

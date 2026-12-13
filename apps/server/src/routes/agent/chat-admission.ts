@@ -24,6 +24,7 @@ export async function prepareChatAdmission(
   prepared?: AgentChatBody,
 ) {
   const resolved = await resolveChatLaunch(c, prepared)
+
   if (resolved instanceof Response) return resolved
   const {
     userId,
@@ -240,6 +241,7 @@ export async function prepareChatAdmission(
   }
   if (!newWorkspace) await checkConnection(conversationForResume)
   if (launch && !(await launch.claim())) return c.json({ status: 'preparing' }, 202)
+
   return {
     userId,
     requestId,

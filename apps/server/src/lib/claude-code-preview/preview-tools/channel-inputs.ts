@@ -7,6 +7,7 @@ const label = z
   .max(200)
   .describe('Short step label in the conversation language.')
 const channelId = z.string().uuid().describe('The channelId from the channel wake-up.')
+
 export const read = z.object({ label, channelId }).strict()
 export const post = z
   .object({

@@ -16,6 +16,7 @@ import { writeTrigger } from './trigger-history'
 import type { Audience } from './chief-store'
 
 const oldTemplate = '26015bd5aa3c917b52e1cf91e7341302cfd9537b7d68d7a0fb7c87f0041a7a2e'
+
 export const legacyScope = ({ ownerId, teamId }: Audience) => ({
   teamId,
   userId: ownerId,

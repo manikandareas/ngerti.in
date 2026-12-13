@@ -27,6 +27,7 @@ export async function admitHeartbeat(
   stopped: () => boolean,
 ) {
   const claim = await claimHeartbeat(trigger)
+
   if (!claim) return
   const {
     teamId,

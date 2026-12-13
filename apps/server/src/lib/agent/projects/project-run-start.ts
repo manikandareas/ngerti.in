@@ -173,6 +173,7 @@ export async function beginCheckoutRun(
     await lease.release()
     throw error
   }
+
   return checkoutRunHandle({
     scope,
     checkout,

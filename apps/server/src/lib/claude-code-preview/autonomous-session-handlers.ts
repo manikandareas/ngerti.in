@@ -51,10 +51,18 @@ type BackgroundToolHandler = (
   context: ClaudeCodeAutonomousContext,
   update: Extract<PreviewAgentUpdate, { kind: 'tool' }>,
 ) => Promise<void>
-export let backgroundToolHandler: BackgroundToolHandler | undefined
+let backgroundToolHandler: BackgroundToolHandler | undefined
 
 export function setClaudeCodeBackgroundToolHandler(handler: BackgroundToolHandler): void {
   backgroundToolHandler = handler
+}
+
+export async function invokeBackgroundTool(
+  session: TeamSession,
+  tool: Extract<PreviewAgentUpdate, { kind: 'tool' }>,
+) {
+  if (await attachmentIsCurrent(session))
+    await backgroundToolHandler?.(autonomousContext(session), tool)
 }
 
 export function autonomousContext(session: TeamSession): ClaudeCodeAutonomousContext {
@@ -76,7 +84,7 @@ export function autonomousContext(session: TeamSession): ClaudeCodeAutonomousCon
 const cancelled = (): OpenAbPermissionOutcome => ({ outcome: { outcome: 'cancelled' } })
 
 /** The durable attachment still names this exact runtime and inner session. */
-export async function attachmentIsCurrent(session: TeamSession): Promise<boolean> {
+async function attachmentIsCurrent(session: TeamSession): Promise<boolean> {
   const attachment = await getConversationPreviewAttachment(session.conversationId, session.teamId)
 
   return Boolean(

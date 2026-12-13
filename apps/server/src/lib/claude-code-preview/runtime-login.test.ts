@@ -338,6 +338,7 @@ test('a page OpenCode watches itself takes no answer; one that ends on loopback 
 
 test("Antigravity's Google sign-in takes the code Google's callback page shows", async () => {
   const { acceptsAnswer } = await import('./runtime-login-step')
+
   await claimRuntimeLogin('team', 'runtime', 'admin')
   const code = '4/0Abco6Ukwxrb_y5EiL0YO5gi2rh6vBt6jxYPSOEmr-AbC'
 

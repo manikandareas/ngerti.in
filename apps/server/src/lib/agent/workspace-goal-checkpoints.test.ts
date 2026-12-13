@@ -26,8 +26,10 @@ const peer = {
 test('successful Goal continuations retain evidence with the original source scope', () => {
   const checkpoints = retainGoalEvidence([], first, new Set(['first']), false)
   const current = currentGoalEvidence(second, checkpoints, [peer])
+
   expect(current.evidenceIds).toEqual(['second', 'unverified'])
   const next = retainGoalEvidence(checkpoints, current, new Set(['second', 'peer']), false)
+
   expect(next).toEqual([first, { ...second, evidenceIds: ['second'] }])
   expect(checkpointEvidenceIds(next)).toEqual(['first', 'second'])
   expect(retainGoalEvidence(next, current, new Set(['second']), false)).toEqual(next)
@@ -36,6 +38,7 @@ test('successful Goal continuations retain evidence with the original source sco
 test('a final recheck prunes expired results without losing other source scopes', () => {
   const checkpoints = [first, { ...second, evidenceIds: ['second'] }]
   const final = { ...second, startedAt: new Date('2026-01-01T02:00:00Z'), evidenceIds: [] }
+
   expect(retainGoalEvidence(checkpoints, final, new Set(), false)).toEqual(checkpoints)
   expect(retainGoalEvidence(checkpoints, final, new Set(['first', 'second']), true)).toEqual(checkpoints)
   expect(retainGoalEvidence(checkpoints, final, new Set(['second']), true)).toEqual([checkpoints[1]!])

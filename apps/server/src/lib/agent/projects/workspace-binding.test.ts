@@ -17,6 +17,7 @@ test('a previously opened workspace cannot address a different device, path or c
     computer: checkout.computer,
     workspaceId: checkout.workspaceId,
   })
+
   expect(() => assertExpectedWorkspace(checkout, expected)).not.toThrow()
   for (const other of [
     { ...expected, path: '/other' },

@@ -439,6 +439,7 @@ test('a desktop viewer under backpressure releases its device stream', async () 
   const finished = new Promise<void>((resolve) => {
     void privateBus.subscribe(holderChannel('owner', 'box'), (raw) => {
       const message = JSON.parse(raw) as HolderMessage
+
       if (message.t === 'open')
         void privateBus.publish(streamChannel(message.s), JSON.stringify({ t: 'opened', s: message.s }))
       if (message.t === 'data')

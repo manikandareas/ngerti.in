@@ -9,6 +9,7 @@ const phases = [
   'Updating files',
   'Downloading attachment',
 ] as const
+
 export const backgroundReceipt = z.discriminatedUnion('state', [
   z.object({ state: z.literal('unknown') }),
   z.object({
@@ -122,6 +123,7 @@ export function backgroundReceiptCommand(
 ) {
   if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Invalid operation receipt')
   const encoded = input && Buffer.from(JSON.stringify(input), 'utf8').toString('base64')
+
   return `umask 077
 receipt="$HOME/.ngertiin/project-receipts/${id}"
 ${

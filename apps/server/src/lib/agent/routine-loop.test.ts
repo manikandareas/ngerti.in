@@ -12,6 +12,7 @@ test('Loop waits from settlement, caps backoff and resets on a different reading
   const third = advanceRoutineLoop({ ...input, previous: second.pacing })
   const failed = advanceRoutineLoop({ ...input, previous: third.pacing, result: undefined })
   const changed = advanceRoutineLoop({ ...input, previous: failed.pacing, result: { reading: 2 } })
+
   expect([first, second, third, failed, changed].map(({ pacing }) => pacing?.delaySeconds)).toEqual(
     [2, 4, 5, 5, 2],
   )
@@ -20,6 +21,7 @@ test('Loop waits from settlement, caps backoff and resets on a different reading
 
 test('Loop distinguishes run limit, verified condition and resumable safety limit', () => {
   const input = { schedule, settledAt, dispatched: true, progress: { runs: 99, budgetUsed: 99 } }
+
   expect(advanceRoutineLoop({ ...input, dispatched: false }).progress.runs).toBe(99)
   expect(advanceRoutineLoop({ ...input, condition: 'mismatch' }).progress.reason).toBe(
     'safety_limit',

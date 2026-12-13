@@ -66,8 +66,10 @@ test('create RPC confirms the exact instance over the existing device tunnel', a
 test('refreshes model catalogs over the existing instance channel', async () => {
   const { bus, deps } = setup()
   let stream = ''
+
   await bus.subscribe(holderChannel('owner', 'box'), (raw) => {
     const frame = JSON.parse(raw) as HolderMessage
+
     if (frame.t === 'open') {
       stream = frame.s
       expect(frame.purpose).toBe('instances')

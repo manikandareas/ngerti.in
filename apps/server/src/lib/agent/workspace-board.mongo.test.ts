@@ -50,8 +50,10 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
 
     test('seeds default Team board and isolates Private boards between members', async () => {
       const listA = await listBoards(ownerA)
+
       expect(listA.boards).toHaveLength(1)
       const [defaultBoard] = listA.boards
+
       expect(defaultBoard?.visibility).toBe('team')
       expect(defaultBoard?.name).toBe('General')
 
@@ -60,13 +62,16 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         visibility: 'private',
         template: 'simple',
       })
+
       expect(privateA.board.visibility).toBe('private')
       expect(privateA.columns).toHaveLength(3)
 
       const listAAfter = await listBoards(ownerA)
+
       expect(listAAfter.boards.map((b) => b.id)).toContain(privateA.board.id)
 
       const listB = await listBoards(ownerB)
+
       expect(listB.boards.map((b) => b.id)).toContain(defaultBoard!.id)
       expect(listB.boards.map((b) => b.id)).not.toContain(privateA.board.id)
 
@@ -83,8 +88,10 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         template: 'simple',
       })
       const detail = await getBoardDetail(ownerA, board.id)
+
       expect(detail.columns.map((c) => c.name)).toEqual(['Todo', 'In Progress', 'Done'])
       const [todoCol, progressCol, doneCol] = detail.columns
+
       expect(todoCol && progressCol && doneCol).toBeTruthy()
 
       const qaCol = await createBoardColumn(ownerA, board.id, {
@@ -97,6 +104,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         name: 'QA Verified',
         auto_start: true,
       })
+
       expect(renamedQa.name).toBe('QA Verified')
       expect(renamedQa.auto_start).toBe(true)
 
@@ -106,6 +114,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         progressCol!.id,
         doneCol!.id,
       ])
+
       expect(reordered.map((c) => c.id)).toEqual([
         todoCol!.id,
         qaCol.id,
@@ -123,6 +132,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         dependency_ids: [],
         required_artifact_name: null,
       })
+
       expect(card.key).toBe('ENG-1')
       // Lazy Task creation: no Task conversation created until execution starts.
       expect(card.work_session_id).toBeNull()
@@ -136,6 +146,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       // Deleting with destination migrates the card atomically.
       await deleteBoardColumn(ownerA, board.id, qaCol.id, doneCol!.id)
       const afterDetail = await getBoardCardDetail(ownerB, board.id, card.id)
+
       expect(afterDetail.card.column_id).toBe(doneCol!.id)
       expect(afterDetail.card.is_done).toBe(true)
     })
@@ -152,6 +163,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         name: 'Product Operations',
         starred: true,
       })
+
       expect(updatedBoard.name).toBe('Product Operations')
       expect(updatedBoard.starred).toBe(true)
 
@@ -172,6 +184,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         title: 'Audit billing CSV exports',
         priority: 'urgent',
       })
+
       expect(edited.title).toBe('Audit billing CSV exports')
       expect(edited.priority).toBe('urgent')
 
@@ -180,6 +193,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         column_id: secondCol!.id,
         order: 500,
       })
+
       expect(moved.column_id).toBe(secondCol!.id)
       expect(moved.order).toBe(500)
 
@@ -187,10 +201,12 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         body: 'Looks good — @DevBot please check rounding.',
         mentions: [{ type: 'bot', id: 'bot-1', label: 'DevBot' }],
       })
+
       expect(comment.body).toContain('@DevBot')
       expect(mentionedBotIds).toEqual(['bot-1'])
 
       const full = await getBoardCardDetail(ownerA, board.id, card.id)
+
       expect(full.comments.some((c) => c.kind === 'comment' && c.id === comment.id)).toBe(true)
       expect(full.comments.some((c) => c.kind === 'activity')).toBe(true)
 
@@ -203,6 +219,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         dependency_ids: [card.id],
         required_artifact_name: null,
       })
+
       expect(dependent.dependency_ids).toEqual([card.id])
 
       await deleteBoardCard(ownerA, board.id, card.id)
@@ -211,6 +228,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       })
       // Deleting a prerequisite unlinks it so the dependent can still start.
       const unlinked = await getBoardCardDetail(ownerA, board.id, dependent.id)
+
       expect(unlinked.card.dependency_ids).toEqual([])
     })
 
@@ -231,6 +249,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
 
       // VIEWER can read Team boards, create Private boards, but cannot mutate Team boards.
       const viewerDetail = await getBoardDetail(viewer, teamBoard.id)
+
       expect(viewerDetail.board.id).toBe(teamBoard.id)
       await expect(
         createBoard(viewer, { name: 'Viewer Team', visibility: 'team', template: 'empty' }),
@@ -276,6 +295,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         dependency_ids: [cardA.id],
         required_artifact_name: null,
       })
+
       await expect(
         updateBoardCard(ownerA, teamBoard.id, cardA.id, {
           expected_revision: cardA.revision,
@@ -305,6 +325,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         archived: true,
       })
       const cardBAfterArchive = await getBoardCardDetail(ownerA, teamBoard.id, cardB.id)
+
       expect(cardBAfterArchive.card.dependency_ids).toEqual([])
 
       // Cross-board move allocates a fresh key under the destination board's prefix.
@@ -313,6 +334,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         target_board_id: destBoard.id,
         column_id: destCols[0]!.id,
       })
+
       expect(movedAcross.board_id).toBe(destBoard.id)
       expect(movedAcross.key).toBe('DST-1')
 
@@ -322,6 +344,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         archived: true,
       })
       const archivedCard = await workspaceBoard().findOne({ _id: cardB.id })
+
       expect(archivedCard?.archivedAt).toBeTruthy()
       expect(archivedCard?.startRequested).toBe(false)
     })
@@ -353,6 +376,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         dependency_ids: [],
         required_artifact_name: null,
       })
+
       await workspaceBoard().updateOne(
         { _id: blockedCard.id },
         { $set: { runState: 'blocked', startRequested: false, blocker: 'Missing token' } },
@@ -371,6 +395,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       )
 
       const trayA = await getBoardTrayActivity(ownerA)
+
       expect(trayA.attention.some((c) => c.card_id === blockedCard.id && c.run_status === 'blocked')).toBe(
         true,
       )
@@ -384,6 +409,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       ).toBe(true)
 
       const trayB = await getBoardTrayActivity(ownerB)
+
       expect(trayB.attention.some((c) => c.card_id === blockedCard.id)).toBe(false)
       expect(trayB.working.some((c) => c.card_id === runningCard.id)).toBe(false)
     })

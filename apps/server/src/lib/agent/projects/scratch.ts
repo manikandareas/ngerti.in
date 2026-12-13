@@ -18,6 +18,7 @@ export async function promoteScratchTask(
   input: z.infer<typeof promoteScratchInput>,
 ) {
   const { task, checkout } = await requireTaskCheckout(scope, sessionId)
+
   if (!task.workspace?.scratchId)
     throw new AppError(409, 'project_scratch_required', 'This task does not have a scratch folder.')
   if (task.workspace.projectId && task.workspace.workspaceId)
@@ -26,6 +27,7 @@ export async function promoteScratchTask(
       workspace: task.workspace,
     }
   const release = await claimAgentRunForSession(scope.ownerId, sessionId, true)
+
   if (!release)
     throw new AppError(409, 'task_busy', 'Wait for the task to finish before promoting its folder.')
   try {
@@ -37,6 +39,7 @@ export async function promoteScratchTask(
     })
     const storedProject = await requireProject(scope, project.id)
     const planned = await planProjectWorkspace(storedProject, sessionId, { mode: 'root' })
+
     await prepareProjectWorkspace(scope, project.id, planned._id)
     const workspace = {
       ...task.workspace,
@@ -58,12 +61,14 @@ export async function promoteScratchTask(
         $push: { workspaceHistory: { workspace: task.workspace, movedAt: new Date() } },
       },
     )
+
     if (!result.matchedCount)
       throw new AppError(
         409,
         'project_binding_conflict',
         'The task workspace changed. Refresh and retry.',
       )
+
     return { project, workspace }
   } finally {
     release()

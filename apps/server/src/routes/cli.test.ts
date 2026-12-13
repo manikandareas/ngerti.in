@@ -27,14 +27,17 @@ describe('self-hosted CLI installer', () => {
       latest: () => Promise.resolve({ version: '0.5.4', url: 'http://localhost/cli/releases/0.5.4', body: '' }),
     })
     const res = await app.request('/install')
+
     expect(res.status).toBe(200)
     const script = await res.text()
+
     expect(script).toContain('NGERTIIN_API_URL')
     expect(script).toContain('/cli/releases/')
   })
 
   test('reports that distribution must be configured', async () => {
     const res = await createCliRoutes({ latest: () => Promise.resolve(null) }).request('/install')
+
     expect(res.status).toBe(503)
   })
 })

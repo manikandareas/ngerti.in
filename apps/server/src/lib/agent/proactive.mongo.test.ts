@@ -18,6 +18,7 @@ const botOf = (streamId: string) => ({ ...scope, sessionId: `bot-${streamId}` })
 
 async function seed(streamId: string, run: Record<string, unknown> = {}) {
   const now = new Date()
+
   await agentTriggers().insertOne({
     _id: new ObjectId(),
     userId: scope.ownerId,
@@ -33,6 +34,7 @@ async function seed(streamId: string, run: Record<string, unknown> = {}) {
     createdAt: now,
     updatedAt: now,
   })
+
   return botOf(streamId)
 }
 
@@ -44,6 +46,7 @@ describe('reserved proactive key', () => {
     messageTemplate: 'x',
     dedupeKey: 'proactive:bot',
   }
+
   test('only the server may create it, and only for its own session', () => {
     expect(() => validateCreateTriggerShape(input, { source: 'user' })).toThrow()
     expect(() =>
@@ -81,6 +84,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('proactive visibility', () => {
   test('a Goal the check started cannot unlock publication', async () => {
     const bot = await seed('s3')
     const now = new Date()
+
     await workspaceGoals().insertOne({
       _id: crypto.randomUUID(),
       ...bot,

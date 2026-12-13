@@ -43,6 +43,7 @@ export async function deliverTaskReport(id: string) {
         child.projectAssignment.workerBotId === specialist.sessionId,
       )
     : Boolean(child?.avatar)
+
   if (
     !member ||
     !child ||

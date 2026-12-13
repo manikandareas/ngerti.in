@@ -17,9 +17,11 @@ const portal = 'https://stripe.example.test/portal'
 function fixture(provider: () => string | undefined, ...responses: Response[]) {
   const calls: unknown[] = []
   const backend = new Hono<{ Variables: TeamAuthVariables }>()
+
   backend.onError(errorHandler)
   backend.use('*', async (c, next) => {
     const token = c.req.header('authorization')?.slice('Bearer '.length)
+
     if (!token) return c.body(null, 401)
     c.set('authToken', token)
     c.set('teamId', teamId)
@@ -37,7 +39,9 @@ function fixture(provider: () => string | undefined, ...responses: Response[]) {
         typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
       ])
       const response = responses.shift()
+
       if (!response) throw new Error('Unexpected billing request')
+
       return response
     }) as typeof fetch),
   )
@@ -73,6 +77,7 @@ test('only the Team admin can request checkout, the existing portal and subscrip
   expect((await f.request('subscription')).status).toBe(401)
   expect(f.calls).toEqual([])
   const page = await f.request('page', 'admin-fixture', { vcpus: 4 })
+
   expect(page.headers.get('cache-control')).toBe('no-store')
   expect(await page.json()).toEqual({ url: portal })
   expect(await (await f.request('subscription', 'admin-fixture')).json()).toEqual({
@@ -92,16 +97,19 @@ test('the backend rejects injected service addresses, invalid links and large re
     Response.json({ url: 'javascript:alert(1)' }),
     new Response('fixture', { headers: { 'content-length': String(1024 * 1024) } }),
   )
+
   expect(
     (await f.request('page', 'admin-fixture', { url: 'https://other.example.test' })).status,
   ).toBe(400)
   expect(f.calls).toEqual([])
   const invalidLink = await f.request('page', 'admin-fixture', {})
+
   expect(invalidLink.status).toBe(503)
   expect(await invalidLink.json()).toMatchObject({ error: { code: 'billing_unavailable' } })
   expect((await f.request('subscription', 'admin-fixture')).status).toBe(503)
 
   const insecure = fixture(() => 'http://billing.example.test')
+
   expect((await insecure.request('page', 'admin-fixture', {})).status).toBe(503)
   expect(insecure.calls).toEqual([])
 })

@@ -76,6 +76,7 @@ health.get('/ready', async (c) => {
   }
   try {
     const hello = await db().command({ hello: 1 })
+
     // Routines, shared work and live change streams require a transactional MongoDB deployment.
     if (!hello.setName && hello.msg !== 'isdbgrid') {
       return c.json({ status: 'db_replica_set_required' }, 503)

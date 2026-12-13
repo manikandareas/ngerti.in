@@ -128,6 +128,7 @@ export async function runClaudeCodePreviewPrompt(args: {
     },
     args.conversationOwnerUserId ?? args.userId,
   )
+
   if (projectDirectory && session.runtime?.workingDirectory !== projectDirectory.path)
     throw new Error('Native session is attached to a different project checkout.')
 

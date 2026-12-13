@@ -214,6 +214,7 @@ export async function appendTranscriptMessages(
       }),
       agentMessages().countDocuments(scope),
     ])
+
     if (expectedLastMessageId && last?.messageId !== expectedLastMessageId)
       return { ...shell, count: before, lastIndex: last?.index ?? -1 }
     const storedIds = new Set(stored.map((message) => message.messageId))
@@ -243,13 +244,16 @@ export function recoveredDeliveryParts(parts: unknown[], streamId: string, text:
   const values = parts as { type?: string; id?: string; text?: string }[]
   const interrupted = (part: (typeof values)[number]) =>
     part?.type === 'turn-interrupted' && part.id === `${streamId}:delivery-paused`
+
   if (!values.some(interrupted)) return
   const prefix = values
     .filter((part) => part?.type === 'text')
     .map((part) => part.text ?? '')
     .join('')
+
   if (!text.startsWith(prefix)) return
   const suffix = text.slice(prefix.length)
+
   return [
     ...values.filter((part) => !interrupted(part)),
     ...(suffix ? [{ type: 'text', text: suffix }] : []),
@@ -264,15 +268,19 @@ export async function recoverDeliveryInterruptedReply(
   return withTranscriptWriteLock(data.sessionId, data.userId, async () => {
     const scope = { sessionId: data.sessionId, userId: data.userId }
     const last = await agentMessages().findOne(scope, { sort: { index: -1 } })
+
     if (last?.messageId !== streamId || last.role !== 'assistant') return false
     const parts = recoveredDeliveryParts(last.parts, streamId, text)
+
     if (!parts) return false
     const result = await agentMessages().updateOne(
       { ...scope, messageId: streamId, index: last.index, parts: last.parts },
       { $set: { parts } },
     )
+
     if (!result.modifiedCount) return false
     await recordTranscript(data, await agentMessages().countDocuments(scope), new Date(), false)
+
     return true
   })
 }

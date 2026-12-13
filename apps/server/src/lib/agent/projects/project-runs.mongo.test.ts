@@ -23,14 +23,19 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
     let second: TaskCheckout
     const git = (path: string, ...args: string[]) => {
       const result = Bun.spawnSync(['git', '-C', path, ...args])
+
       if (result.exitCode) throw new Error(result.stderr.toString())
+
       return result.stdout.toString().trimEnd()
     }
     const capture: typeof captureProjectSnapshot = async (_scope, _computer, path, ref) => {
       const result = Bun.spawnSync(['sh', '-c', snapshotCommand(path, ref)])
+
       if (result.exitCode) throw new Error(result.stderr.toString())
+
       return parseSnapshot(result.stdout.toString())
     }
+
     beforeAll(async () => {
       home = await mkdtemp(join(tmpdir(), 'project-run-'))
       await connectDb()
@@ -41,6 +46,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       git(home, 'add', 'file.txt')
       git(home, 'commit', '-qm', 'baseline')
       const other = home + '-second'
+
       git(home, 'worktree', 'add', '-b', 'second', other)
       checkout = {
         path: home,
@@ -88,6 +94,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         beginCheckoutRun(scope, checkout, 'one', undefined, capture),
         beginCheckoutRun(scope, second, 'two', undefined, capture),
       ])
+
       await expect(
         beginCheckoutRun(scope, { ...checkout, sessionId: 'shared' }, 'other', undefined, capture),
       ).rejects.toThrow('owns this checkout')
@@ -98,22 +105,26 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       expect(await drainAgentProducers(5_000)).toBe(true)
       const first = (await listProjectRuns(scope, checkout.sessionId))[0]
       const secondRun = (await listProjectRuns(scope, second.sessionId))[0]
+
       expect(first?.state).toBe('ready')
       expect(secondRun?.state).toBe('ready')
       expect(git(checkout.path, 'show', first!.end!.commit + ':file.txt')).toBe('first run')
       expect(git(second.path, 'show', secondRun!.end!.commit + ':file.txt')).toBe('second run')
       const next = await beginCheckoutRun(scope, checkout, 'next', undefined, capture)
+
       await writeFile(join(checkout.path, 'file.txt'), 'next run\n')
       await next.finished({})
       expect(await drainAgentProducers(5_000)).toBe(true)
       const record = (await listProjectRuns(scope, checkout.sessionId)).find(
         (row) => row.streamId === 'next',
       )!
+
       expect(git(checkout.path, 'show', record.baseline!.commit + ':file.txt')).toBe('first run')
       expect(git(checkout.path, 'show', record.end!.commit + ':file.txt')).toBe('next run')
     })
     test('interrupted run is not fabricated; a later idle confirmation releases its checkout', async () => {
       const old = await beginCheckoutRun(scope, checkout, 'interrupted', undefined, capture)
+
       await old.interrupted()
       expect(
         (await listProjectRuns(scope, checkout.sessionId)).find(
@@ -124,6 +135,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       const prior = (await listProjectRuns(scope, checkout.sessionId)).find(
         (row) => row.streamId === 'interrupted',
       )
+
       expect(prior?.state).toBe('unavailable')
       expect(prior?.end).toBeUndefined()
       await next.finished({ unsent: true })
@@ -131,6 +143,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
     test('recovered native execution retains original baseline and fences an older observer', async () => {
       const native = { sessionId: randomUUID(), epoch: randomUUID(), executionId: randomUUID() }
       const streamId = randomUUID()
+
       await writeFile(join(checkout.path, 'file.txt'), 'observed start\n')
       const old = await beginCheckoutRun(scope, checkout, streamId, undefined, capture, {
         origin: 'runtime',
@@ -139,6 +152,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         stillActive: () => true,
       })
       const record = (await projectRuns().findOne({ ...scope, streamId }))!
+
       expect(record.baselineKind).toBe('observed')
       await writeFile(join(checkout.path, 'file.txt'), 'observed end\n')
       await old.interrupted()
@@ -149,10 +163,12 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         recoveredEnd: true,
         verifyEnd: async () => true,
       })
+
       await old.interrupted()
       await recovery.finished({})
       expect(await drainAgentProducers(5000)).toBe(true)
       const result = (await projectRuns().findOne({ _id: record._id }))!
+
       expect(result.state).toBe('ready')
       expect(result.endKind).toBe('recovered_observed')
       expect(result.baseline?.commit).toBe(record.baseline?.commit)
@@ -169,8 +185,10 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         origin: 'runtime',
         stillActive: () => ++observations === 1,
       })
+
       await run.finished({})
       const row = (await projectRuns().findOne({ ...scope, streamId }))!
+
       expect(row.state).toBe('unavailable')
       expect(row.reason).toBe('runtime_baseline_late')
       expect(row.baseline).toBeUndefined()
@@ -188,19 +206,23 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         acquireCheckoutLease(scope, parent, 'mutation', 'parent'),
         acquireCheckoutLease(scope, nested, 'run', 'nested'),
       ])
+
       expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
       expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
       const sibling = await acquireCheckoutLease(scope, second, 'mutation', 'sibling')
+
       await sibling.release()
       for (const result of results) if (result.status === 'fulfilled') await result.value.release()
     })
     test('unknown mutation ownership cannot be taken by a different operation', async () => {
       const first = await acquireCheckoutLease(scope, checkout, 'mutation', 'mutation1')
+
       await first.unknown()
       await expect(acquireCheckoutLease(scope, checkout, 'mutation', 'mutation2')).rejects.toThrow(
         'owns this checkout',
       )
       const recovery = await acquireCheckoutLease(scope, checkout, 'mutation', 'mutation1')
+
       await recovery.assertHeld()
       await recovery.release()
     })

@@ -16,11 +16,13 @@ export async function resolveProjectBinding(
   selection?: WorkspaceSelection,
 ): Promise<NonNullable<AgentConversation['workspace']>> {
   const project = await requireProject(scope, projectId)
+
   if (project.archivedAt || project.unregisteredAt)
     throw new AppError(409, 'project_archived', 'Restore this project before starting a new task.')
   if (!runtimeMatchesProjectComputer(runtimeId, project.computer))
     throw new AppError(409, 'project_computer_mismatch', 'Choose an agent on the project computer.')
   const planned = await planProjectWorkspace(project, sessionId, selection)
+
   return {
     kind: 'folder',
     path: planned.path ?? project.rootPath,

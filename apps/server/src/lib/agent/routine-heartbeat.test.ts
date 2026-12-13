@@ -8,14 +8,17 @@ import { settleRoutine } from './routine-heartbeat'
 
 let memory = portabilityDb()
 let transactions = 0
+
 useDb({
   db: (() => ({
     collection: (name: string) => {
       const collection = memory.collection(name)
+
       return {
         ...collection,
         findOne: async (query: Record<string, unknown>) => {
           const row = await collection.findOne(query)
+
           return row ? { ...row } : null
         },
       }
@@ -49,7 +52,9 @@ async function seedLoop(maxRuns: number) {
     loopSchedule: { maxRuns, intervalSeconds: 60 },
     heartbeatRun: { streamId: 'stream', startedAt: now, scheduledFor: now, dispatchedAt: now, configRevision: 1 },
   }
+
   await memory.collection('agent_triggers').insertOne(row)
+
   return row
 }
 

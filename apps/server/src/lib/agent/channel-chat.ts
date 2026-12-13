@@ -78,6 +78,7 @@ export async function postChannelMessage(
     )
   else {
     const recipients = group ? (recipient ? [recipient] : []) : channel.agentSessionIds
+
     await wakeChannelAgents({ ...channel, teamId, agentSessionIds: recipients }, undefined)
   }
 
@@ -174,6 +175,7 @@ export async function postAsAgent(
     },
     agent.sessionId,
   )
+
   return id
 }
 

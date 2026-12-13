@@ -118,6 +118,7 @@ export async function assertTriggerAccess(
   }
   if (level !== 'read' && actorContext.sessionId && resource.targetSessionId) {
     const target = await getConversationBySessionId(resource.targetSessionId)
+
     if (!target) throw new AppError(404, 'not_found', 'Trigger not found')
     await requireScopedPeerManagement(actorContext, target)
   }

@@ -53,6 +53,7 @@ export async function requestGoalEvidence(
     state: 'active',
     coordinator: { sessionId: scope.sessionId, ownerId: ctx.userId },
   })
+
   if (!goal || input.bot_id === scope.sessionId || ctx.userId !== scope.ownerId) throw unavailable()
   if (
     goal.inFlight?.streamId !== streamId &&
@@ -64,6 +65,7 @@ export async function requestGoalEvidence(
     goalGroupForBot(scope.teamId, goal.sessionId, scope.sessionId),
     getConversationBySessionId(input.bot_id),
   ])
+
   if (
     !peer ||
     !group?.agentSessionIds?.includes(peer.sessionId) ||
@@ -77,6 +79,7 @@ export async function requestGoalEvidence(
     { ...binding, 'evidenceRequests.sessionId': { $ne: peer.sessionId } },
     { $push: { evidenceRequests: { sessionId: peer.sessionId, ownerId: peer.userId } } },
   )
+
   if (
     !result.matchedCount &&
     !(await workspaceGoals().findOne(
@@ -88,6 +91,7 @@ export async function requestGoalEvidence(
     ))
   )
     throw unavailable()
+
   return { requested: true }
 }
 
@@ -97,9 +101,11 @@ export async function submitGoalEvidence(
 ) {
   const { scope, streamId, startedAt, notice } = await liveGoalTurn(ctx)
   const groupId = channelIdOf({ source: notice?.source, metadata: notice })
+
   if (!groupId || notice?.sender.type !== 'system' || ctx.userId !== scope.ownerId)
     throw unavailable()
   const group = await goalGroupForBot(scope.teamId, groupId, scope.sessionId)
+
   if (!group) throw unavailable()
   const member = { sessionId: scope.sessionId, ownerId: scope.ownerId }
   const goal = await workspaceGoals().findOne({
@@ -111,6 +117,7 @@ export async function submitGoalEvidence(
     coordinator: { $exists: true },
     evidenceRequests: { $elemMatch: member },
   })
+
   if (!goal) throw unavailable()
 
   const evidenceIds = [...new Set(input.evidence_artifact_ids)].sort()
@@ -142,9 +149,11 @@ export async function submitGoalEvidence(
   const published = new Set(
     (post?.parts ?? []).flatMap((part) => {
       const file = part as { type?: string; groupId?: string }
+
       return file.type === 'transfer-download' && file.groupId ? [file.groupId] : []
     }),
   )
+
   if (count !== evidenceIds.length || evidenceIds.some((id) => !published.has(id)))
     throw new AppError(
       400,
@@ -154,8 +163,10 @@ export async function submitGoalEvidence(
   const incumbent = goal.evidenceRequests?.find(
     (request) => request.sessionId === scope.sessionId,
   )?.submission
+
   if (incumbent?.streamId === streamId) {
     if (JSON.stringify(incumbent.evidenceIds) !== JSON.stringify(evidenceIds)) throw unavailable()
+
     return { submitted: true }
   }
   const result = await workspaceGoals().updateOne(
@@ -169,7 +180,9 @@ export async function submitGoalEvidence(
     },
     { $set: { 'evidenceRequests.$.submission': { streamId, startedAt, evidenceIds } } },
   )
+
   if (!result.matchedCount) throw unavailable()
+
   return { submitted: true }
 }
 
@@ -189,11 +202,13 @@ export async function settleGoalContributions(
     state: 'active' as const,
     evidenceRequests: { $elemMatch: request },
   }
+
   for await (const goal of workspaceGoals().find(match)) {
     const accepted =
       completed &&
       (await goalGroupForBot(scope.teamId, goal.sessionId, scope.sessionId)) &&
       (await getTeamMembership(scope.ownerId, scope.teamId))
+
     await workspaceGoals().updateOne(
       { ...match, _id: goal._id, generation: goal.generation },
       accepted
@@ -208,9 +223,11 @@ export async function contributedEvidence(
   selected: readonly string[],
 ): Promise<EvidenceScope[]> {
   const sources: EvidenceScope[] = []
+
   for (const { sessionId, ownerId, submission } of goal.evidenceRequests ?? []) {
     if (!submission?.ready) continue
     const evidenceIds = submission.evidenceIds.filter((id) => selected.includes(id))
+
     if (
       !evidenceIds.length ||
       !(await goalGroupForBot(goal.teamId, goal.sessionId, sessionId)) ||
@@ -226,5 +243,6 @@ export async function contributedEvidence(
       evidenceIds,
     })
   }
+
   return sources
 }

@@ -15,6 +15,7 @@ export async function liveGoalTurn(ctx: PreviewToolContext) {
   const conversation = await getReadableConversation(ctx.sessionId, ctx.userId, ctx.teamId)
   const context = conversation?.claudeCodePreviewContext
   const sourceMessageId = context?.activeTurnMessageId
+
   if (
     !conversation ||
     conversation.teamId !== ctx.teamId ||
@@ -32,6 +33,7 @@ export async function liveGoalTurn(ctx: PreviewToolContext) {
     { sessionId: scope.sessionId, userId: scope.ownerId, messageId: sourceMessageId, role: 'user' },
     { projection: { turnKind: 1, metadata: 1 } },
   )
+
   if (
     !run ||
     run.streamId !== ctx.streamId ||
@@ -52,6 +54,7 @@ export async function liveGoalTurn(ctx: PreviewToolContext) {
     !human && source && ctx.userId === scope.ownerId
       ? await directGoalSource(scope.teamId, scope.sessionId, scope.ownerId, source.metadata)
       : null
+
   return {
     scope,
     sourceMessageId: directSource ?? sourceMessageId,

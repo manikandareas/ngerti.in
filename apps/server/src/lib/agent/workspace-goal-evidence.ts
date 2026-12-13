@@ -66,8 +66,10 @@ export async function checkRoutineFile(
     },
     { sort: { createdAt: -1, _id: -1 } },
   )
+
   if (!file) return 'missing'
   const group = groups.find(({ _id }) => _id.equals(file.groupId))
+
   if (
     !group ||
     !['ready', 'partial'].includes(group.status) ||
@@ -79,8 +81,10 @@ export async function checkRoutineFile(
     return 'unavailable'
   try {
     const provider = getStorageProvider(scope.teamId)
+
     if ((await provider.headObject(objectRef(file)))?.size !== file.actualSize) return 'unavailable'
     const matched = await matchesText(provider, file, condition.exactText)
+
     return matched === null ? 'unavailable' : matched ? 'matched' : 'mismatch'
   } catch {
     return 'unavailable'
@@ -122,8 +126,10 @@ export async function verifyWorkspaceGoalEvidence(
     .toArray()
   const provider = files.length ? getStorageProvider(scope.teamId) : undefined
   const confirmed: FileTransferItem[] = []
+
   for (const file of files) {
     const object = await provider?.headObject(objectRef(file))
+
     if (object?.size === file.actualSize) confirmed.push(file)
   }
   const confirmedGroups = new Set(confirmed.map((file) => file.groupId.toHexString()))
@@ -139,6 +145,7 @@ export async function verifyWorkspaceGoalEvidence(
     fileId: file._id.toHexString(),
     name: file.fileName,
   }))
+
   if (!verification) {
     return {
       passed:
@@ -155,6 +162,7 @@ export async function verifyWorkspaceGoalEvidence(
 
   const accepted: GoalVerification['accepted'] = []
   const remaining: string[] = []
+
   for (const check of verification.checks) {
     const name = check.artifact_name
     const matching = confirmed
@@ -167,6 +175,7 @@ export async function verifyWorkspaceGoalEvidence(
       provider &&
       (check.exact_text === undefined || (await matchesText(provider, retained, check.exact_text)))
     const file = retainedMatches ? retained : matching[0]
+
     if (
       file &&
       provider &&
@@ -179,6 +188,7 @@ export async function verifyWorkspaceGoalEvidence(
       )
     }
   }
+
   return {
     passed: remaining.length === 0,
     evidenceIds: [...new Set(accepted.map((entry) => entry.groupId))],
@@ -195,20 +205,24 @@ function objectRef(file: FileTransferItem) {
 
 async function matchesText(provider: StorageProvider, file: FileTransferItem, expected: string) {
   const size = file.actualSize ?? 0
+
   if (size <= 0 || size > 65_536) return false
   const object = await provider.openDownload(objectRef(file), undefined, AbortSignal.timeout(10_000))
   const reader = object.body.getReader()
   const bytes = new Uint8Array(size)
   let offset = 0
+
   try {
     for (;;) {
       const { done, value } = await reader.read()
+
       if (done) break
       if (offset + value.byteLength > size) return false
       bytes.set(value, offset)
       offset += value.byteLength
     }
     const normalize = (text: string) => text.replaceAll('\r\n', '\n').replace(/\n$/u, '')
+
     return (
       offset === size &&
       normalize(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) === normalize(expected)

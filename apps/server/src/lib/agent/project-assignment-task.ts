@@ -12,6 +12,7 @@ export function assignmentTaskId(id: string) {
   const digest = createHash('sha256')
     .update('project-assignment:' + id)
     .digest('hex')
+
   return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-5${digest.slice(13, 16)}-a${digest.slice(17, 20)}-${digest.slice(20, 32)}`
 }
 
@@ -23,11 +24,13 @@ export async function prepareAssignmentTask(
   worker: AgentConversation,
 ) {
   const sessionId = assignment.taskSessionId
+
   if (!sessionId || !assignment.workspace)
     throw new Error('Project assignment is missing its Task.')
   const scope = { ownerId: assignment.userId, teamId: assignment.teamId }
   const filter = { sessionId, userId: scope.ownerId, teamId: scope.teamId }
   const release = await claimAgentRunForSession(scope.ownerId, sessionId, true)
+
   if (!release)
     throw new AppError(
       409,
@@ -36,6 +39,7 @@ export async function prepareAssignmentTask(
     )
   try {
     let task: AgentConversation | null = await agentConversations().findOne(filter)
+
     if (!task) {
       const workspace = await delegatedProjectBinding(
         scope,
@@ -44,6 +48,7 @@ export async function prepareAssignmentTask(
         sessionId,
         assignment.workspace,
       )
+
       if (!workspace?.projectId) throw new Error('Choose a registered Project for the assignment.')
       await upsertConversationShell({
         ...filter,
@@ -81,6 +86,7 @@ export async function prepareAssignmentTask(
     )
     if (!task.initialSessionConfig && task.runtimeId === worker.runtimeId) {
       const { currentPick, setThreadModel } = await import('./thread-runtime')
+
       await setThreadModel(sessionId, scope.ownerId, currentPick(worker), {
         actorId: scope.ownerId,
         agentSessionId: coordinator.sessionId,
@@ -89,6 +95,7 @@ export async function prepareAssignmentTask(
         logError('agent.assignment.worker_model_failed', error, { session_id: sessionId }),
       )
     }
+
     return sessionId
   } finally {
     release()

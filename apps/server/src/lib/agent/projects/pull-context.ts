@@ -44,6 +44,7 @@ const checkoutSchema = z.object({
   remotes: z.array(remoteSchema).max(64),
   truncated: z.boolean(),
 })
+
 export type PullCheckout = z.infer<typeof checkoutSchema>
 
 // Remote URLs may contain credentials. Parse effective fetch/push URLs on the
@@ -75,6 +76,7 @@ const status=git('status','--porcelain=v1','--untracked-files=all');if(status===
 const remotes=names.slice(0,64).filter(name=>/^[A-Za-z0-9][A-Za-z0-9_.\/-]{0,255}$/.test(name)).map(name=>({name,fetch:effective(name,false),push:effective(name,true)}));
 process.stdout.write(JSON.stringify({head:git('symbolic-ref','--quiet','--short','HEAD'),commit:git('rev-parse','--verify','HEAD'),dirty:!!status,remotes,truncated:names.length>64}));
 `
+
 export function pullContextCommand(path: string) {
   return `runner=$(command -v node || command -v bun) || exit 1; exec "$runner" -e ${quote(contextProgram)} -- ${quote(path)}`
 }
@@ -84,6 +86,7 @@ export async function readPullCheckout(scope: ProjectScope, checkout: TaskChecko
     checkout.computer,
     pullContextCommand(checkout.path),
   )
+
   if (result.exitCode)
     throw new AppError(
       409,
@@ -109,8 +112,10 @@ export async function pullInstallations(task: AgentConversation) {
       )
         return null
       const binding = await findGithubInstallation(new ObjectId(task.teamId!), id)
+
       return binding ? { id, label: binding.accountLogin } : null
     }),
   )
+
   return results.filter((item) => item !== null)
 }

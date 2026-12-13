@@ -172,6 +172,7 @@ test('only the new runtime output gets that runtime’s file provenance', async 
     ],
     { id: 'source-runtime', firstOutputIndex: 1 },
   )
+
   await appendTranscriptMessages({
     sessionId: SESSION,
     userId: OWNER,
@@ -204,6 +205,7 @@ test('recovered output appends only after its original last message and never du
       },
     ],
   }
+
   await appendTranscriptMessages(data, 'earlier-message')
   expect(store).toHaveLength(before)
   await appendTranscriptMessages(data, expected)
@@ -218,6 +220,7 @@ test('only an exact delivery-paused prefix can receive the recovered final suffi
     { type: 'tool-shell', state: 'output-available' },
     { type: 'turn-interrupted', id: 'stream:delivery-paused' },
   ]
+
   expect(recoveredDeliveryParts(parts, 'stream', 'Working.\nDone.')).toEqual([
     parts[0]!,
     parts[1]!,

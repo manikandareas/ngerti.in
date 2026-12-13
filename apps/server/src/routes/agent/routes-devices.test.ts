@@ -728,6 +728,7 @@ describe('agent device routes', () => {
 
     role = 'EDITOR'
     const first = create()
+
     await new Promise((resolve) => setTimeout(resolve, 10))
     const second = await create()
 

@@ -66,9 +66,11 @@ export function workspaceOAuthResponse(
   result: { provider: string; state: string; code?: string; error?: string },
 ) {
   const query = new URLSearchParams({ provider: result.provider, state: result.state })
+
   if (result.error) query.set('error', result.error)
   else if (result.code) query.set('code', result.code)
   const url = new URL(target.origin)
+
   if (target.kind === 'desktop') {
     url.pathname = '/_desktop/personal-credential/callback'
     url.search = query.toString()
@@ -77,6 +79,7 @@ export function workspaceOAuthResponse(
   }
   c.header('Cache-Control', 'no-store')
   c.header('Referrer-Policy', 'no-referrer')
+
   return c.redirect(url.toString(), 303)
 }
 

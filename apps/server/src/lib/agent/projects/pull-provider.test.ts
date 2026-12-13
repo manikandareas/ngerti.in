@@ -22,6 +22,7 @@ const pull: GithubPull = {
   base: { ref: 'main', repo },
 }
 const requests: string[] = []
+
 beforeEach(() => {
   requests.length = 0
 })
@@ -51,6 +52,7 @@ useGithubHttp({
           },
         ],
       })
+
     return new Response(null, { status: 404 })
   },
 })

@@ -52,7 +52,9 @@ let pullReadFailure = false,
 let wrongRepo = false
 const localGit = (...args: string[]) => {
   const r = Bun.spawnSync(['git', '-C', path, ...args])
-  if (r.exitCode) throw Error(r.stderr.toString())
+
+  if (r.exitCode) throw new Error(r.stderr.toString())
+
   return r.stdout.toString().trimEnd()
 }
 const rawPull = (number: number, base: string, merged = false) => ({
@@ -67,6 +69,7 @@ const rawPull = (number: number, base: string, merged = false) => ({
   base: { ref: base, repo: baseRepository },
   mergeable_state: 'clean',
 })
+
 useGithubAppAuth({ generateAppJwt: () => 'fixture-jwt' })
 useIdentity({ getTeamMembership: async () => ({ role: 'MEMBER' }) })
 useByosAccount({
@@ -76,20 +79,24 @@ useByosAccount({
 useProjectHost({
   inspectProjectRoot: async (_scope, _device, rootPath) => {
     expect(rootPath).toBe(path)
+
     return { rootPath: path, repositoryRoot: path, computer }
   },
   runProjectCommand: async (_scope, _computer, command) => {
     expect(_scope).toEqual(scope)
     expect(_computer).toEqual(computer)
     const r = Bun.spawnSync(['sh', '-c', command])
+
     return { exitCode: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() }
   },
 })
 useGithubHttp({
   githubFetch: async (url, init) => {
     const parsed = new URL(url)
+
     expect(parsed.origin).toBe('https://api.github.com')
     const pathname = parsed.pathname
+
     if (pathname.endsWith('/access_tokens'))
       return Response.json({ token: 'fixture-provider-token', expires_at: '2099-01-01T00:00:00Z' })
     if (pathname === '/repos/example/fork')
@@ -97,6 +104,7 @@ useGithubHttp({
     if (pathname === '/repos/example/upstream') return Response.json(baseRepository)
     if (pathname.includes('/branches/')) {
       const branch = decodeURIComponent(pathname.split('/branches/')[1]!)
+
       return Response.json({
         name: branch,
         commit: { sha: branch === 'feature/test' ? remoteSha : commit },
@@ -105,17 +113,21 @@ useGithubHttp({
     if (pathname.endsWith('/pulls') && init.method === 'POST') {
       if (typeof init.body !== 'string') throw new Error('Expected a JSON request body')
       const body = JSON.parse(init.body)
+
       posts.push(body)
       if (mode === 'rejected') return new Response('validation failed', { status: 422 })
-      if (mode === 'invisible') throw Error('transport vanished before provider observation')
+      if (mode === 'invisible') throw new Error('transport vanished before provider observation')
       const pull = rawPull(nextNumber++, body.base)
+
       providerPulls.push(pull)
-      if (mode === 'lost') throw Error('response lost after effect')
+      if (mode === 'lost') throw new Error('response lost after effect')
+
       return Response.json(pull, { status: 201 })
     }
     if (pathname.endsWith('/pulls')) {
       const base = parsed.searchParams.get('base'),
         state = parsed.searchParams.get('state')
+
       return Response.json(
         providerPulls.filter(
           (p) =>
@@ -143,11 +155,12 @@ useGithubHttp({
     if (/\/pulls\/\d+$/.test(pathname)) {
       if (pullReadFailure) return new Response('not available', { status: 404 })
       const number = Number(pathname.split('/').at(-1))
+
       return providerPulls.some((p) => p.number === number)
         ? Response.json(providerPulls.find((p) => p.number === number))
         : new Response('', { status: 404 })
     }
-    throw Error('Unexpected fixture provider request: ' + pathname)
+    throw new Error('Unexpected fixture provider request: ' + pathname)
   },
 })
 
@@ -170,6 +183,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       await connectDb()
       await setupProjectIndexes()
       const now = new Date()
+
       await projects().insertOne({
         _id: projectId,
         ...scope,
@@ -252,8 +266,10 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       body: 'Review this fixture',
       draft: true,
     })
+
     test('remote fork identity, explicit create, same-ID retry, linked resource, CI/review status, merged settlement', async () => {
       const context = await projectPullContext(scope, sessionId)
+
       expect(context.remotes).toEqual([
         { name: 'origin', push: 'example/fork', fetch: 'example/fork' },
         { name: 'upstream', push: 'example/upstream', fetch: 'example/upstream' },
@@ -262,11 +278,13 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
         { id: selection.installationId, label: 'Fixture GitHub' },
       ])
       const preview = await lookupProjectPulls(scope, sessionId, selection)
+
       expect(preview.pushed).toBe(true)
       expect(preview.target.headRepositoryId).toBe(101)
       expect(preview.target.baseRepositoryId).toBe(100)
       const request = payload(preview.target)
       const created = await createProjectPull(scope, sessionId, request)
+
       expect(created.confirmation).toBe('created')
       expect(created.resource?.repository).toBe('example/upstream')
       expect(created.resource?.id).toBeTruthy()
@@ -287,6 +305,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       expect(posts).toHaveLength(1)
       const num = { ...selection, expected: preview.target, number: created.pull.number }
       const details = await inspectProjectPull(scope, sessionId, num)
+
       expect(details.ci).toBe('failed')
       expect(details.reviews).toEqual([{ user: 'reviewer', state: 'APPROVED' }])
       checks = 'pending'
@@ -294,6 +313,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       providerPulls = [rawPull(created.pull.number, 'main', true)]
       checks = 'passed'
       const merged = await inspectProjectPull(scope, sessionId, num)
+
       expect(merged.state).toBe('merged')
       expect(merged.ci).toBe('passed')
       expect(
@@ -303,6 +323,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
     }, 30_000)
     test('no push and stale local/remote identity or access never dispatch a provider write', async () => {
       const preview = await lookupProjectPulls(scope, sessionId, selection)
+
       remoteSha = 'f'.repeat(40)
       await expect(
         createProjectPull(scope, sessionId, payload(preview.target)),
@@ -322,18 +343,22 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
     }, 30_000)
     test('lost response is read-only on retry, and unresolved target blocks another operation until reconciliation', async () => {
       const preview = await lookupProjectPulls(scope, sessionId, selection)
+
       mode = 'lost'
       const first = payload(preview.target, 'release')
+
       await expect(createProjectPull(scope, sessionId, first)).rejects.toMatchObject({
         code: 'project_pr_unknown',
       })
       expect(posts).toHaveLength(1)
       const recovered = await reconcileProjectPull(scope, sessionId, first.operationId)
+
       expect(recovered.confirmation).toBe('reconciled')
       expect(recovered.resource).toBeTruthy()
       expect(posts).toHaveLength(1)
       mode = 'invisible'
       const second = payload(preview.target, 'another')
+
       await expect(createProjectPull(scope, sessionId, second)).rejects.toMatchObject({
         code: 'project_pr_unknown',
       })
@@ -353,6 +378,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
     }, 30_000)
     test('wrong fork cannot be linked; confirmed provider effect with unavailable link is recoverable without another POST', async () => {
       const preview = await lookupProjectPulls(scope, sessionId, selection)
+
       providerPulls.push({
         ...rawPull(88, 'main'),
         head: { ref: 'feature/test', sha: commit, repo: { id: 999, full_name: 'example/other' } },
@@ -364,6 +390,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       pullReadFailure = true
       const create = payload(preview.target, 'retry-link')
       const created = await createProjectPull(scope, sessionId, create)
+
       expect(created.linkPending).toBe(true)
       expect((await getPullOperation(scope, sessionId, create.operationId))?.state).toBe(
         'confirmed',

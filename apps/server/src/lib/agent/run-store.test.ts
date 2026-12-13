@@ -112,6 +112,7 @@ class FakeRedis {
       `${String(index + 1)}-0`,
       fields,
     ])
+
     return Promise.resolve(rows.slice(offset, count === undefined ? rows.length : offset + count))
   }
 
@@ -687,6 +688,7 @@ describe('run stream buffer', () => {
 
   test('resumes across Redis replay batches and withholds frames bound to another session', async () => {
     const streamId = 'replay-scope'
+
     for (let i = 0; i < 80; i++)
       mirrorAgentRunFrame(
         USER,
@@ -703,6 +705,7 @@ describe('run stream buffer', () => {
       streamId,
     })
     const replayed = await allowed!.text()
+
     expect(replayed).not.toContain('segment-65-end')
     expect(replayed).toContain('segment-66-end')
     expect(replayed).toContain('segment-79-end')
@@ -714,6 +717,7 @@ describe('run stream buffer', () => {
       streamId,
     })
     const withheld = await refused!.text()
+
     expect(withheld).toContain('stream_unresumable')
     expect(withheld).not.toContain('segment-')
   })

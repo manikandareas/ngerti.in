@@ -37,6 +37,7 @@ const REMOTE_PROJECT_PROGRAMS: Record<string, string> = {
 
 function withoutRemoteProjectProgram(file: string, text: string): string {
   const name = REMOTE_PROJECT_PROGRAMS[file]
+
   if (!name) return text
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
   const declaration = source.statements
@@ -44,6 +45,7 @@ function withoutRemoteProjectProgram(file: string, text: string): string {
     .flatMap((statement) => [...statement.declarationList.declarations])
     .find((entry) => entry.name.getText(source) === name)
   const value = declaration?.initializer
+
   if (!value || !ts.isTaggedTemplateExpression(value) ||
       value.tag.getText(source) !== 'String.raw' || !ts.isNoSubstitutionTemplateLiteral(value.template))
     throw new Error(`Remote project program ${file}:${name} must be a non-interpolated String.raw literal`)

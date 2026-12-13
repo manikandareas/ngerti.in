@@ -33,6 +33,7 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
  * A claim directory without a receipt is deliberately not replayed. */
 export function receiptCommand(id: string, command: string, canCreate: boolean) {
   if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Invalid operation receipt')
+
   return `umask 077
 receipt="$HOME/.ngertiin/project-receipts/${id}"
 mkdir -p -- "$HOME/.ngertiin/project-receipts" || exit 76
@@ -75,6 +76,7 @@ async function claimProjectOperation(
     },
     { upsert: true, returnDocument: 'after' },
   )
+
   if (!operation || operation.fingerprint !== hash)
     throw new AppError(
       409,
@@ -92,6 +94,7 @@ async function claimProjectOperation(
       },
     },
   )
+
   return { id, filter, operation, claimed: claim.modifiedCount === 1 }
 }
 
@@ -112,6 +115,7 @@ export async function runProjectOperation(
     fingerprint,
   )
   let result: Awaited<ReturnType<typeof runProjectCommand>>
+
   try {
     result = await dispatch(scope, computer, receiptCommand(id, command, claimed))
   } catch (error) {
@@ -122,6 +126,7 @@ export async function runProjectOperation(
     throw error
   }
   const receipt = /^NGERTIIN_RECEIPT:(\d+)\n/.exec(result.stdout)
+
   if (result.exitCode !== 0 || !receipt) {
     await operations().updateOne(
       { ...filter, status: { $in: ['pending', 'unknown'] } },
@@ -135,6 +140,7 @@ export async function runProjectOperation(
     )
   }
   const exitCode = Number(receipt[1])
+
   await operations().updateOne(
     { ...filter, status: 'unknown' },
     {
@@ -154,6 +160,7 @@ export async function runProjectOperation(
           : {}),
       },
     )
+
   return { output: result.stdout.slice(receipt[0].length), id }
 }
 
@@ -164,17 +171,20 @@ async function observeBackground(
   dispatch = runProjectCommand,
 ): Promise<BackgroundReceipt> {
   let receipt: BackgroundReceipt = { state: 'unknown' }
+
   try {
     const result = await dispatch(
       scope,
       row.computer,
       backgroundReceiptCommand(row._id, input, Boolean(row.cancelRequestedAt)),
     )
+
     if (result.exitCode === 0) receipt = backgroundReceipt.parse(JSON.parse(result.stdout))
   } catch {
     // A transport failure is not cancellation or completion evidence.
   }
   const filter = { _id: row._id, ...scope, status: 'unknown' as const }
+
   if ('exitCode' in receipt) {
     await operations().updateOne(filter, {
       $set: {
@@ -202,6 +212,7 @@ async function observeBackground(
       },
     })
   }
+
   return receipt
 }
 
@@ -231,6 +242,7 @@ export async function runBackgroundProjectOperation(
   const deadline = Date.now() + (options.waitMs ?? 1200)
   let launch = claimed ? { kind, command } : undefined
   let receipt: BackgroundReceipt
+
   for (;;) {
     try {
       if (!launch) await options.assertContinue?.()
@@ -240,6 +252,7 @@ export async function runBackgroundProjectOperation(
       throw error
     }
     const row = await operations().findOne(filter)
+
     if (!row)
       throw new AppError(409, 'project_operation_unknown', 'The operation receipt is unavailable.')
     // A previously confirmed result still requires its host receipt, as with synchronous effects.
@@ -279,6 +292,7 @@ export async function cancelBackgroundProjectOperation(
     ...scope,
   }
   const row = await operations().findOne(filter)
+
   if (!row) throw new AppError(404, 'project_operation_missing', 'Operation not found.')
   if (!row.background)
     throw new AppError(
@@ -292,8 +306,10 @@ export async function cancelBackgroundProjectOperation(
       { $set: { cancelRequestedAt: new Date(), updatedAt: new Date() } },
       { returnDocument: 'after' },
     )
+
     if (requested) await observeBackground(scope, requested, undefined, dispatch)
   }
+
   return operationStatus(scope, operationId)
 }
 
@@ -302,7 +318,9 @@ export async function operationStatus(scope: ProjectScope, operationId: string) 
     _id: digest(JSON.stringify([scope.teamId, scope.ownerId, operationId])),
     ...scope,
   })
+
   if (!row) throw new AppError(404, 'project_operation_missing', 'Operation not found.')
+
   return {
     operationId,
     status: row.status,
@@ -324,11 +342,13 @@ export async function reconcileProjectOperation(scope: ProjectScope, operationId
     ...scope,
   }
   const row = await operations().findOne(filter)
+
   if (!row) throw new AppError(404, 'project_operation_missing', 'Operation not found.')
   if (row.status === 'unknown' && row.background) await observeBackground(scope, row)
   else if (row.status === 'unknown') {
     const result = await runProjectCommand(scope, row.computer, receiptCommand(row._id, '', false))
     const receipt = /^NGERTIIN_RECEIPT:(\d+)\n/.exec(result.stdout)
+
     if (result.exitCode === 0 && receipt) {
       await operations().updateOne(
         { ...filter, status: 'unknown' },
@@ -342,5 +362,6 @@ export async function reconcileProjectOperation(scope: ProjectScope, operationId
       )
     }
   }
+
   return operationStatus(scope, operationId)
 }

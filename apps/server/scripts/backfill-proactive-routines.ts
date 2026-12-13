@@ -17,6 +17,7 @@ async function main(): Promise<void> {
   const apply = process.argv.includes('--apply')
   const zoneFlag = process.argv.indexOf('--time-zone')
   const timeZone = zoneFlag >= 0 ? process.argv[zoneFlag + 1] : 'UTC'
+
   if (!timeZone || !isValidTimeZone(timeZone)) throw new Error(`Invalid --time-zone ${String(timeZone)}`)
 
   await connectDb()
@@ -29,6 +30,7 @@ async function main(): Promise<void> {
       .toArray()
     let created = 0
     let failed = 0
+
     for (const bot of bots) {
       if (bot.kind === 'channel' || !bot.teamId) continue
       if (await agentTriggers().findOne({ dedupeKey: proactiveDedupeKey(bot.sessionId) })) continue
@@ -42,6 +44,7 @@ async function main(): Promise<void> {
         sessionId: bot.sessionId,
         timeZone,
       })
+
       if (row) created++
       else failed++
     }

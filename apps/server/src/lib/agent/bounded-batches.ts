@@ -7,6 +7,7 @@ export async function mapInBatches<T, R>(
   if (!Number.isInteger(size) || size < 1) throw new Error('Invalid batch size.')
   const results: R[] = []
   let batch: T[] = []
+
   for await (const item of inputs) {
     batch.push(item)
     if (batch.length === size) {
@@ -15,5 +16,6 @@ export async function mapInBatches<T, R>(
     }
   }
   if (batch.length) results.push(...await map(batch))
+
   return results
 }

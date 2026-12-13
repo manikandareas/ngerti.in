@@ -77,6 +77,7 @@ export async function getAgentCredentialOptions(
       devices: [],
       ...emptyConnectorCredentialOptions(),
     }
+
   if (!teamId) return empty
   const teamObjectId = parseObjectId(teamId, 'teamId')
   const doc = await teamByosBindings().findOne(

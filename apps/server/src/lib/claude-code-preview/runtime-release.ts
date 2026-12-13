@@ -62,9 +62,11 @@ function parseRelease(release: GitHubRelease, prefix: string): RuntimeRelease | 
   if (release.draft || release.prerelease || !stableRuntimeVersion(version)) return null
 
   let url = ''
+
   if (release.html_url) {
     try {
       const link = new URL(release.html_url)
+
       if (['https:', 'http:'].includes(link.protocol) && !link.username && !link.password)
         url = link.toString()
     } catch {
@@ -144,6 +146,7 @@ export async function latestRuntimeRelease(
 /** The CLI is released by the operator, without an upstream service. */
 export function latestCliRelease(): Promise<RuntimeRelease | null> {
   const version = config.releases.cliVersion
+
   return Promise.resolve(stableRuntimeVersion(version) && config.releases.cliDirectory
     ? { version, url: '', body: '' }
     : null)

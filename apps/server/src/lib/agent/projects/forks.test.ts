@@ -17,6 +17,7 @@ test('portable fork history keeps ordered visible turns but never copies native 
       { type: 'file', url: 'source-transfer' },
     ]),
   ]
+
   expect(await portableForkMessages(rows)).toEqual({
     messages: [
       { id: 'user', role: 'user', parts: [{ type: 'text', text: 'Request' }] },

@@ -51,6 +51,7 @@ async function authorizeBoardTool(ctx: PreviewToolContext, requireChief = false)
     conversation && !conversation.archivedAt
       ? await getTeamMembership(ctx.userId, ctx.teamId)
       : null
+
   if (
     !conversation ||
     conversation.archivedAt ||
@@ -71,6 +72,7 @@ async function authorizeBoardTool(ctx: PreviewToolContext, requireChief = false)
   const parent = conversation.parentSessionId
     ? await getConversationBySessionId(conversation.parentSessionId).catch(() => null)
     : null
+
   return {
     scope: { teamId: ctx.teamId, ownerId: ctx.userId, teamRole: membership.role },
     conversation,
@@ -89,14 +91,17 @@ async function resolveBoardId(
 ) {
   if (explicitBoardId) return explicitBoardId
   const projectId = conversation?.workspace?.projectId
+
   if (projectId) {
     const matched = await workspaceBoards().findOne({
       ...accessibleBoardFilter(scope),
       defaultProjectId: projectId,
     })
+
     if (matched) return matched._id
   }
   const fallback = await ensureDefaultBoard(scope)
+
   return fallback._id
 }
 
@@ -109,6 +114,7 @@ export function boardTools(ctx: PreviewToolContext) {
       inputSchema: z.object({ label: labelField }),
       execute: async () => {
         const { scope } = await authorizeBoardTool(ctx)
+
         return listBoards(scope)
       },
     }),
@@ -130,8 +136,10 @@ export function boardTools(ctx: PreviewToolContext) {
           if (column_id && card.column_id !== column_id) return false
           if (project_id && card.project_id !== project_id) return false
           if (assignee_agent_id && card.assignee_agent_id !== assignee_agent_id) return false
+
           return true
         })
+
         return { board: detail.board, columns: detail.columns, cards }
       },
     }),
@@ -144,6 +152,7 @@ export function boardTools(ctx: PreviewToolContext) {
       }),
       execute: async ({ board_id, card_id }) => {
         const { scope } = await authorizeBoardTool(ctx)
+
         return getBoardCardDetail(scope, board_id, card_id)
       },
     }),
@@ -164,6 +173,7 @@ export function boardTools(ctx: PreviewToolContext) {
           rest.project_id === undefined
             ? (conversation.workspace?.projectId ?? undefined)
             : rest.project_id
+
         return createBoardCard(
           scope,
           resolvedId,
@@ -188,6 +198,7 @@ export function boardTools(ctx: PreviewToolContext) {
       }),
       execute: async ({ label: _label, board_id, card_id, ...rest }) => {
         const { scope, actor } = await authorizeBoardTool(ctx)
+
         return updateBoardCard(scope, board_id, card_id, rest, actor)
       },
     }),
@@ -205,6 +216,7 @@ export function boardTools(ctx: PreviewToolContext) {
       }),
       execute: async ({ label: _label, board_id, card_id, ...rest }) => {
         const { scope, actor } = await authorizeBoardTool(ctx)
+
         return moveBoardCard(scope, board_id, card_id, rest, actor)
       },
     }),
@@ -226,6 +238,7 @@ export function boardTools(ctx: PreviewToolContext) {
           { body, mentions: [] },
           actor,
         )
+
         return { comment }
       },
     }),
@@ -239,6 +252,7 @@ export function boardTools(ctx: PreviewToolContext) {
       }),
       execute: async ({ board_id, card_id, expected_revision }) => {
         const { scope, actor } = await authorizeBoardTool(ctx)
+
         return changeBoardCard(scope, board_id, card_id, expected_revision, 'start', '', actor)
       },
     }),
@@ -252,6 +266,7 @@ export function boardTools(ctx: PreviewToolContext) {
       }),
       execute: async ({ board_id, card_id, expected_revision }) => {
         const { scope, actor } = await authorizeBoardTool(ctx)
+
         return changeBoardCard(scope, board_id, card_id, expected_revision, 'stop', '', actor)
       },
     }),
@@ -286,6 +301,7 @@ export function chiefBoardTools(ctx: PreviewToolContext) {
       inputSchema: newBoardSchema.omit({ id: true }).extend({ label: labelField }),
       execute: async ({ label: _label, ...input }) => {
         const { scope } = await authorizeBoardTool(ctx, true)
+
         return createBoard(scope, input)
       },
     }),
@@ -294,6 +310,7 @@ export function chiefBoardTools(ctx: PreviewToolContext) {
       inputSchema: updateBoardSchema.extend({ label: labelField, board_id: boardIdSchema }),
       execute: async ({ label: _label, board_id, ...input }) => {
         const { scope } = await authorizeBoardTool(ctx, true)
+
         return updateBoard(scope, board_id, input)
       },
     }),
@@ -305,6 +322,7 @@ export function chiefBoardTools(ctx: PreviewToolContext) {
       }),
       execute: async ({ label: _label, board_id, ...input }) => {
         const { scope } = await authorizeBoardTool(ctx, true)
+
         return createBoardColumn(scope, board_id, input)
       },
     }),
@@ -317,6 +335,7 @@ export function chiefBoardTools(ctx: PreviewToolContext) {
       }),
       execute: async ({ label: _label, board_id, column_id, ...input }) => {
         const { scope } = await authorizeBoardTool(ctx, true)
+
         return updateBoardColumn(scope, board_id, column_id, input)
       },
     }),
@@ -329,6 +348,7 @@ export function chiefBoardTools(ctx: PreviewToolContext) {
       }),
       execute: async ({ board_id, column_ids }) => {
         const { scope } = await authorizeBoardTool(ctx, true)
+
         return { columns: await reorderBoardColumns(scope, board_id, column_ids) }
       },
     }),
@@ -343,6 +363,7 @@ export function chiefBoardTools(ctx: PreviewToolContext) {
       }),
       execute: async ({ board_id, column_id, target_column_id }) => {
         const { scope } = await authorizeBoardTool(ctx, true)
+
         return deleteBoardColumn(scope, board_id, column_id, target_column_id)
       },
     }),

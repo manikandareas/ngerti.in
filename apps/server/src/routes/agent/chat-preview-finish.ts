@@ -123,8 +123,10 @@ export async function finishPreviewTurn(args: {
       args.text,
     ).catch((err: unknown) => {
       traceAgentChatError('agent.heartbeat.quiet_check_failed', err, run.trace, {})
+
       return false
     })
+
     if (quiet) {
       try {
         await settleRoutine(
@@ -134,6 +136,7 @@ export async function finishPreviewTurn(args: {
           args.text,
         )
         args.onRuntimeComplete?.()
+
         return
       } catch (err) {
         traceAgentChatError('agent.heartbeat.quiet_settle_failed', err, run.trace, {})

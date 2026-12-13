@@ -32,11 +32,13 @@ export async function requireChief(actor: ThreadActor) {
       'chief_of_staff_required',
       'Chief of Staff is required for this operation.',
     )
+
   return bot
 }
 
 export async function ownedBot(actor: ThreadActor, botId: string, includeArchived = false) {
   const bot = await getConversationBySessionId(botId)
+
   if (
     !bot?.avatar ||
     bot.kind ||
@@ -46,6 +48,7 @@ export async function ownedBot(actor: ThreadActor, botId: string, includeArchive
     (!includeArchived && bot.archivedAt)
   )
     throw new AppError(404, 'not_found', 'Bot not found')
+
   return bot
 }
 
@@ -60,11 +63,13 @@ export async function requirePeerManagement(
     credentialSource(source),
     credentialSource(target),
   ])
+
   if (sourceRoot.sessionId === targetRoot.sessionId && !target.avatar) return
   const root =
     targetRoot.sessionId === target.sessionId
       ? target
       : await getConversationBySessionId(targetRoot.sessionId)
+
   if (root?.avatar) await requireChief(actor)
 }
 
@@ -79,6 +84,7 @@ export async function updateManagedBot(
 ) {
   await requireChief(actor)
   const target = await ownedBot(actor, botId)
+
   if (botId === actor.sessionId) throw new Error('Use update_self for your own profile.')
   if (Object.keys(patch).length === 0) throw new Error('No profile changes provided.')
   const result = await agentConversations().updateOne(
@@ -101,9 +107,11 @@ export async function updateManagedBot(
       }),
     },
   )
+
   if (!result.matchedCount) throw new Error('Bot no longer available.')
   if (patch.avatar !== undefined && target._id)
     await (await import('@/lib/identity/avatar-upload')).pruneAvatars(target._id.toHexString())
+
   return { session_id: botId, updated: Object.keys(patch) }
 }
 
@@ -136,6 +144,7 @@ export async function listManagedBots(actor: ThreadActor, cursor?: string) {
     botRuntimes(actor.teamId, bots),
     Promise.all(bots.map((bot) => listPendingUserMessages(bot.userId, bot.sessionId))),
   ])
+
   return {
     bots: bots.map((bot, i) => ({
       session_id: bot.sessionId,
@@ -169,8 +178,10 @@ export async function requireScopedPeerManagement(
     rootLink.sessionId === target.sessionId
       ? target
       : await getConversationBySessionId(rootLink.sessionId)
+
   if (!root?.avatar) return
   const source = await getConversationBySessionId(actor.sessionId)
+
   if (!actor.teamId || !source || source.userId !== actor.userId || source.teamId !== actor.teamId)
     throw new AppError(403, 'forbidden', 'The management source is not owned by this person.')
   await requirePeerManagement(

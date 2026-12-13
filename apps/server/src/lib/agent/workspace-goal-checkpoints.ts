@@ -14,6 +14,7 @@ export function currentGoalEvidence(
   contributions: readonly EvidenceScope[],
 ): EvidenceScope {
   const retained = new Set(checkpointEvidenceIds([...checkpoints, ...contributions]))
+
   return { ...source, evidenceIds: source.evidenceIds.filter((id) => !retained.has(id)) }
 }
 
@@ -31,5 +32,6 @@ export function retainGoalEvidence(
     : [...checkpoints]
   const retained = new Set(checkpointEvidenceIds(previous))
   const evidenceIds = current.evidenceIds.filter((id) => confirmed.has(id) && !retained.has(id))
+
   return evidenceIds.length ? [...previous, { ...current, evidenceIds }] : previous
 }

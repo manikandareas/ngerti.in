@@ -13,14 +13,18 @@ test('Voice input forwards the selected team’s recording as multipart', async 
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
       expect(await request.clone().text()).toContain('Content-Type: audio/webm')
       const form = await request.formData()
+
       expect(form.get('prompt')).toBe('Project terminology')
       const audio = form.get('file') as File
+
       expect(audio.name).toBe('dictation.webm')
       expect([...new Uint8Array(await audio.arrayBuffer())]).toEqual([17, 34])
+
       return Response.json({ text: 'Hello', language: 'english' })
     }),
   )
   const form = new FormData()
+
   form.set('file', new Blob([Uint8Array.of(17, 34)], { type: 'audio/webm' }), 'dictation.webm')
   form.set('prompt', 'Project terminology')
   const response = await app.request(`/_workspace${path}`, {
@@ -28,6 +32,7 @@ test('Voice input forwards the selected team’s recording as multipart', async 
     headers: { cookie: 'ngertiin_session=fixture-session', 'x-ngertiin-client': 'workspace' },
     body: form,
   })
+
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual({ text: 'Hello', language: 'english' })
 })
@@ -49,15 +54,18 @@ test('Files forwards only scoped runtime and same-origin download requests', asy
     workspaceClient(async (request) => {
       dispatches++
       const url = new URL(request.url)
+
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
       if (paths.includes(url.pathname)) {
         if (url.searchParams.get('mode') === 'zip') {
           expect(request.headers.get('x-atlas-file-bytes')).toBe('zip')
+
           return new Response(null, { headers: { 'content-type': 'application/zip' } })
         }
         expect(url.searchParams.get('fileId')).toBe(file)
         expect(request.headers.get('x-atlas-file-bytes')).toBe('1')
         expect(request.headers.get('range')).toBe('bytes=1-2')
+
         return new Response(Uint8Array.of(2, 3), {
           status: 206,
           headers: { 'content-range': 'bytes 1-2/5', 'content-security-policy': 'sandbox' },
@@ -67,11 +75,14 @@ test('Files forwards only scoped runtime and same-origin download requests', asy
       expect(request.headers.has('x-atlas-file-bytes')).toBe(false)
       const input =
         request.method === 'POST' ? await request.json() : Object.fromEntries(url.searchParams)
+
       expect(input).toEqual({ sessionId: 'task-1', path: '/workspace/report & notes.txt' })
+
       return Response.json({ ok: true })
     }),
   )
   const query = new URLSearchParams({ sessionId: 'task-1', path: '/workspace/report & notes.txt' })
+
   for (const path of [runtime, `${runtime}/content`]) {
     expect(
       (
@@ -97,17 +108,20 @@ test('Files forwards only scoped runtime and same-origin download requests', asy
 
   for (const path of paths) {
     const url = `/_workspace/file-bytes${path}?fileId=${file}`
+
     expect((await app.request(url)).status).toBe(401)
     expect(
       (await app.request(url, { headers: { ...session, 'sec-fetch-site': 'same-site' } })).status,
     ).toBe(403)
     const response = await app.request(url, { headers: { ...session, range: 'bytes=1-2' } })
+
     expect(response.status).toBe(206)
     expect(response.headers.get('content-range')).toBe('bytes 1-2/5')
     expect(response.headers.get('content-security-policy')).toBe('sandbox')
     expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([2, 3])
   }
   const zip = await app.request(`/_workspace/file-bytes${paths[0]}?mode=zip`, { headers: session })
+
   expect(zip.headers.get('content-type')).toBe('application/zip')
   expect((await app.request(`/_workspace/file-bytes${runtime}`, { headers: session })).status).toBe(
     404,
@@ -150,15 +164,18 @@ test('workspace forwards signed-in Team settings, preferences, usage, and worksp
     '/_workspace',
     workspaceClient(async (request) => {
       const url = new URL(request.url)
+
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
       calls.push(`${request.method} ${url.pathname}${url.search}`)
       if (request.method === 'PUT' && url.pathname.endsWith('/avatar')) {
         expect(request.headers.get('content-type')).toBe('application/octet-stream')
         expect([...new Uint8Array(await request.arrayBuffer())]).toEqual([8, 254])
       }
+
       return new Response(null, { status: 204 })
     }),
   )
+
   for (const entry of expected) {
     const [method, path] = entry.split(' ')
     const upload = entry === `PUT ${team}/avatar`
@@ -171,6 +188,7 @@ test('workspace forwards signed-in Team settings, preferences, usage, and worksp
       },
       body: upload ? Uint8Array.of(8, 254) : undefined,
     })
+
     expect(response.status).toBe(204)
   }
   expect(calls).toEqual(expected)
@@ -178,6 +196,7 @@ test('workspace forwards signed-in Team settings, preferences, usage, and worksp
     const response = await app.request(`/_workspace${team}/${path}`, {
       headers: { 'x-ngertiin-client': 'workspace', cookie: 'ngertiin_session=fixture-session' },
     })
+
     expect(response.status).toBe(404)
   }
 
@@ -198,9 +217,11 @@ test('workspace forwards Task transcript imports under the signed-in scope', asy
       expect(new URL(request.url).searchParams.get('teamId')).toBe(teamId)
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
       expect(await request.json()).toEqual(body)
+
       return Response.json({ ok: true })
     }),
   )
+
   expect(
     (
       await app.request(`/_workspace${route}?teamId=${teamId}`, {
@@ -222,6 +243,7 @@ test('workspace ZIP export retains streaming download headers behind same-origin
     workspaceClient((request) => {
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
       expect(request.headers.get('x-migration-account')).toBe('user')
+
       return new Response('zip', {
         headers: {
           'Content-Type': 'application/zip',
@@ -234,6 +256,7 @@ test('workspace ZIP export retains streaming download headers behind same-origin
   )
   const path = '/_workspace/teams/0123456789abcdef01234567/migration/export'
   const headers = { 'x-ngertiin-client': 'workspace', cookie: 'ngertiin_session=fixture-session' }
+
   expect((await app.request(path, { method: 'POST', headers })).status).toBe(400)
   expect(
     (
@@ -255,6 +278,7 @@ test('workspace ZIP export retains streaming download headers behind same-origin
       'sec-fetch-site': 'same-origin',
     },
   })
+
   expect(response.status).toBe(200)
   expect(response.headers.get('Content-Disposition')).toContain('ngertiin-team.zip')
   expect(response.headers.get('Content-Length')).toBe('3')
@@ -305,8 +329,10 @@ test('workspace refuses legacy connector credential paths', async () => {
   const app = new Hono().route('/_workspace', workspaceClient(() => {
     throw new Error('retired route was forwarded')
   }))
+
   for (const path of [`${team}/github-installations/42/access`, `${team}/aws-accounts/42/credentials`]) {
     const response = await app.request(`/_workspace${path}`, { headers: { 'x-ngertiin-client': 'workspace' } })
+
     expect(response.status).toBe(404)
   }
 })
@@ -317,17 +343,21 @@ test('workspace skill uploads preserve personal scope and the multipart file', a
     '/_workspace',
     workspaceClient(async (request) => {
       const url = new URL(request.url)
+
       expect(url.pathname).toBe(`/teams/${teamId}/skills/object`)
       expect(url.searchParams.get('scope')).toBe('personal')
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
       const form = await request.formData()
+
       expect(form.get('key')).toBe('skills/fixture/SKILL.md')
       expect(await (form.get('file') as File).text()).toBe('Fixture skill')
+
       return Response.json({ ok: true }, { status: 201 })
     }),
   )
   const headers = { 'x-ngertiin-client': 'workspace', cookie: 'ngertiin_session=fixture-session' }
   const form = new FormData()
+
   form.set('key', 'skills/fixture/SKILL.md')
   form.set('file', new File(['Fixture skill'], 'SKILL.md', { type: 'text/markdown' }))
 
@@ -356,6 +386,7 @@ test('workspace avatar uploads preserve signed-in image bytes', async () => {
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
       expect(request.headers.get('content-type')).toBe('application/octet-stream')
       expect(new Uint8Array(await request.arrayBuffer())).toEqual(image)
+
       return Response.json({ avatar: '/avatars/fixture.webp' })
     }),
   )
@@ -377,9 +408,11 @@ test('workspace routes personal profile and signed-in devices through the active
   const app = new Hono().route('/_workspace', workspaceClient(async (request) => {
     expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
     const path = new URL(request.url).pathname
+
     calls.push(`${request.method} ${path}`)
     if (request.method === 'PUT')
       expect(new Uint8Array(await request.arrayBuffer())).toEqual(new Uint8Array([8, 254]))
+
     return Response.json({ ok: true })
   }))
   const headers = { 'x-ngertiin-client': 'workspace', cookie: 'ngertiin_session=fixture-session' }
@@ -391,9 +424,11 @@ test('workspace routes personal profile and signed-in devices through the active
     ['DELETE', '/auth/sessions/0123456789abcdef01234567'],
     ['DELETE', '/auth/sessions'],
   ] as const
+
   for (const [method, path] of routes) {
     const body = method === 'PUT' ? new Uint8Array([8, 254]) : undefined
     const response = await app.request(`/_workspace${path}`, { method, headers, body })
+
     expect(response.status).toBe(200)
   }
   expect(calls).toEqual(routes.map(([method, path]) => `${method} ${path}`))
@@ -407,6 +442,7 @@ test('renderer computer selection uses user routes without exposing device trans
     workspaceClient((request) => {
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
       forwarded.push(`${request.method} ${new URL(request.url).pathname}`)
+
       return Response.json({ ok: true })
     }),
   )
@@ -489,12 +525,14 @@ test('the workspace forwards Box controls under the user session and leaves the 
     '/_workspace',
     workspaceClient(async (request) => {
       const url = new URL(request.url)
+
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
       forwarded.push([
         request.method,
         `${url.pathname}${url.search}`,
         request.body ? await request.json() : undefined,
       ])
+
       return new Response(null, { status: 204 })
     }),
   )
@@ -526,6 +564,7 @@ test('the workspace forwards Box controls under the user session and leaves the 
       headers,
       body: JSON.stringify(body),
     })
+
     expect(response.status, `${method} ${path}`).toBe(204)
   }
   expect((await app.request(`/_workspace${device}/runtime-tunnel`, { headers })).status).toBe(404)
@@ -546,14 +585,17 @@ test('the workspace forwards Routine controls to the authenticated trigger API',
     '/_workspace',
     workspaceClient(async (request) => {
       const url = new URL(request.url)
+
       handles.push(url.pathname)
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
       expect(url.searchParams.get('teamId')).toBe('0123456789abcdef01234567')
       if (request.method === 'PATCH') expect(await request.json()).toEqual({ enabled: false })
+
       return Response.json({ ok: true })
     }),
   )
   const scope = '?teamId=0123456789abcdef01234567'
+
   expect((await app.request(`/_workspace/agent/triggers${scope}`, { headers })).status).toBe(200)
   expect((await app.request(`/_workspace${trigger}${scope}`, { headers })).status).toBe(200)
   expect(
@@ -617,6 +659,7 @@ test('conversation changes stream through the authenticated workspace transport'
           cancelled = true
         },
       })
+
       return new Response(body, {
         headers: { 'content-type': 'text/event-stream' },
       })
@@ -628,14 +671,17 @@ test('conversation changes stream through the authenticated workspace transport'
     accept: 'text/event-stream',
   }
   const events = await app.request(`/_workspace/teams/${teamId}/agent-changes`, { headers })
+
   expect(events.headers.get('x-accel-buffering')).toBe('no')
   const reader = events.body!.getReader()
+
   expect(new TextDecoder().decode((await reader.read()).value)).toBe(
     'data: {"sessionId":"chat-1"}\n\n',
   )
   await reader.cancel()
   expect(cancelled).toBe(true)
   const tools = await app.request('/_workspace/agent-sessions/chat-1/mcp-tools', { headers })
+
   expect(tools.status).toBe(404)
 })
 
@@ -648,6 +694,7 @@ test('the workspace forwards queue reads and sender takebacks to the conversatio
     workspaceClient((request) => {
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
       requests.push(`${request.method} ${new URL(request.url).pathname}`)
+
       return Response.json({ ok: true })
     }),
   )
@@ -671,6 +718,7 @@ test('the renderer can establish a cookie session without receiving its bearer t
       if (new URL(request.url).pathname === '/auth/email/verify-code') {
         return Response.json({ token: 'fixture-token', user: { id: 'member' } })
       }
+
       return Response.json({ teams: [] })
     }),
   )
@@ -680,8 +728,10 @@ test('the renderer can establish a cookie session without receiving its bearer t
     headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'member@example.test', code: '000000' }),
   })
+
   expect(await signIn.json()).toEqual({ id: 'member' })
   const cookie = signIn.headers.get('set-cookie')!
+
   for (const flag of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/_workspace']) {
     expect(cookie).toContain(flag)
   }
@@ -690,6 +740,7 @@ test('the renderer can establish a cookie session without receiving its bearer t
   const teams = await app.request('/_workspace/teams', {
     headers: { ...headers, cookie: cookie.split(';')[0]!, authorization: 'Bearer ignored' },
   })
+
   expect(await teams.json()).toEqual({ teams: [] })
   expect(requests[1]?.headers.get('authorization')).toBe('Bearer fixture-token')
   expect(requests[1]?.headers.has('cookie')).toBe(false)
@@ -718,19 +769,25 @@ test('account switching keeps both verified sessions and ends the selected sessi
   const cookies = new Map<string, string>()
   const app = new Hono().route('/_workspace', workspaceClient(async (request) => {
     const path = new URL(request.url).pathname
+
     if (path === '/auth/email/verify-code') {
       const { id } = (await request.json()) as { id: string }
       const token = `fixture-${id}`
+
       accounts.set(token, id)
+
       return Response.json({ user: { id }, token })
     }
     const token = request.headers.get('authorization')?.slice('Bearer '.length) ?? ''
     const id = accounts.get(token)
+
     if (!id) return new Response(null, { status: 401 })
     if (path === '/auth/sessions/current') {
       accounts.delete(token)
+
       return new Response(null, { status: 204 })
     }
+
     return Response.json({ id })
   }))
   const call = async (path: string, method = 'GET', body?: object) => {
@@ -744,12 +801,15 @@ test('account switching keeps both verified sessions and ends the selected sessi
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
+
     for (const set of response.headers.getSetCookie()) {
       const [pair] = set.split(';')
       const [name, value] = pair!.split('=')
+
       if (value) cookies.set(name!, value)
       else cookies.delete(name!)
     }
+
     return response
   }
 
@@ -792,9 +852,11 @@ test('AI Providers requests reach the backend through the workspace client', asy
     '/_workspace',
     workspaceClient((request) => {
       forwarded.push(`${request.method} ${new URL(request.url).pathname}`)
+
       return Response.json({})
     }),
   )
+
   for (const [method, path] of calls) {
     const response = await app.request(`/_workspace${path}`, {
       method,
@@ -805,6 +867,7 @@ test('AI Providers requests reach the backend through the workspace client', asy
       },
       ...(method === 'GET' ? {} : { body: '{}' }),
     })
+
     expect(`${method} ${path} ${response.status}`).toBe(`${method} ${path} 200`)
   }
   expect(forwarded).toEqual(calls.map(([method, path]) => `${method} ${path}`))

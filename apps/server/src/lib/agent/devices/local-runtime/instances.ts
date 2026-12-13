@@ -90,6 +90,7 @@ function requestInstances(
 
 export async function refreshLocalModelCatalog(target: Target, options: Options = {}) {
   const answer = await requestInstances(target, { method: 'models' }, { timeoutMs: 40_000, ...options })
+
   return answer.changed === true
 }
 

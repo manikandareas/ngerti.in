@@ -43,8 +43,10 @@ export function workspaceDirectory(
     assertProjectRuntime(workspace, runtimeId)
     if (workspace.state && workspace.state !== 'ready')
       throw new AppError(409, 'project_workspace_not_ready', 'This task workspace is not ready.')
+
     return workspace.path
   }
+
   return workspace && workspace.runtimeId === runtimeId ? workspace.path : undefined
 }
 

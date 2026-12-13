@@ -31,10 +31,13 @@ function downloadHandoffRateLimitSecret(): string | undefined {
 
 function desktopDownloadUrl(): string | undefined {
   const value = optional('NGERTIIN_DESKTOP_DOWNLOAD_URL')
+
   if (!value) return undefined
   const url = new URL(value)
+
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password)
     throw new Error('NGERTIIN_DESKTOP_DOWNLOAD_URL must be an HTTP(S) release URL without credentials')
+
   return url.toString()
 }
 

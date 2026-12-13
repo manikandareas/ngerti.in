@@ -58,12 +58,15 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('Project registry on MongoDB', ()
 
   test('duplicate registration, distinct computers, legacy linking, revisions and private scope', async () => {
     const [first, retry] = await Promise.all([create('mac'), create('mac')])
+
     expect(first.id).toBe(retry.id)
     const other = await create('other')
+
     expect(other.id).not.toBe(first.id)
     expect((await listProjects(scope)).length).toBe(2)
     const legacy = await agentConversations().findOne({ sessionId: scope.teamId + '-legacy' })
     const ambiguous = await agentConversations().findOne({ sessionId: scope.teamId + '-ambiguous' })
+
     expect(legacy?.workspace?.projectId).toBe(first.id)
     expect(legacy?.workspace?.path).toBe('/repo/test')
     expect(ambiguous?.workspace?.projectId).toBeUndefined()
@@ -73,6 +76,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('Project registry on MongoDB', ()
       pinned: true,
       archived: true,
     })
+
     expect(archived.name).toBe('My Project')
     expect(archived.archivedAt).toBeTruthy()
     expect(archived.pinnedAt).toBeTruthy()
@@ -86,6 +90,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('Project registry on MongoDB', ()
     await closeDb()
     await connectDb()
     const persisted = await requireProject(scope, first.id)
+
     expect(persisted.name).toBe('My Project')
     expect(
       (

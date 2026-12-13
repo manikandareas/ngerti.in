@@ -106,10 +106,12 @@ export function registerAgentRuntimeRoutes(teamScoped: Hono<{ Variables: TeamAut
     const userId = c.get('userId')
     const instance = await requireRuntimeInstance(teamId, c.req.param('runtimeId'), userId)
     const local = instance.kind === 'local' ? parseLocalRuntimeId(instance.id) : undefined
+
     if (!local || local.userId !== userId) return c.json({ changed: false })
     const changed = await refreshLocalModelCatalog({
       userId, actorId: userId, teamId, deviceId: local.deviceId,
     })
+
     return c.json({ changed })
   })
   // A conversation that has not started yet picks from the runtime's own choices.

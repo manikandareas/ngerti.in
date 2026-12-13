@@ -87,9 +87,11 @@ export async function postAgentChat(
 
   async function checkConnection() {
     const local = requestedRuntimeId ? parseLocalRuntimeId(requestedRuntimeId) : undefined
+
     if (local && body.agentRuntime && local.provider !== body.agentRuntime)
       throw new AppError(409, 'runtime_provider_mismatch', 'Choose the agent on this computer again.')
     const harness = local?.provider ?? body.agentRuntime ?? conversationForResume?.agentRuntime
+
     requireHarnessConnection(harness, boundProviderConnectionId)
     if (!boundProviderConnectionId) return
     if (!teamId) throw providerAccessRevoked()

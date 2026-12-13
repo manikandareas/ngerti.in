@@ -188,6 +188,7 @@ test('a failed retry handoff keeps a visible error and can be retried again', as
 
 test('project assignment report belongs to the exact specialist Task, and delivery rechecks the Bot parent', async () => {
   const child = { userId: 'u', teamId: 't', sessionId: 'child', locale: 'en' }
+
   store.rows.agent_conversations = [
     { sessionId: 'chief', userId: 'u', teamId: 't', avatar: 'chief', title: 'Chief' },
     { sessionId: 'worker', userId: 'u', teamId: 't', avatar: 'worker', title: 'Worker' },
@@ -215,6 +216,7 @@ test('project assignment report belongs to the exact specialist Task, and delive
     status: 'ready' as const,
     summary: 'Reviewed',
   }
+
   await expect(reportAssignment(child, report)).rejects.toThrow('Only the Bot')
   store.rows.agent_messages = [
     { sessionId: 'child', userId: 'u', messageId: 'bot-assignment-assignment' },

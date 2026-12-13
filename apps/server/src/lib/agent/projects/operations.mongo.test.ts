@@ -13,6 +13,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
   'Project operation receipts on MongoDB and a real shell',
   () => {
     let home: string
+
     beforeAll(async () => {
       home = await mkdtemp(join(tmpdir(), 'project-operation-'))
       await connectDb()
@@ -28,17 +29,20 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       command,
     ) => {
       const result = Bun.spawnSync(['sh', '-c', command], { env: { ...process.env, HOME: home } })
+
       return {
         exitCode: result.exitCode,
         stdout: result.stdout.toString(),
         stderr: result.stderr.toString(),
       }
     }
+
     test('lost response is recovered with the same receipt; losing receipt cannot trigger another effect', async () => {
       const id = randomUUID()
       const command = 'printf x >> "$HOME/effect"'
       const run = (exec = dispatch) =>
         runProjectOperation(scope, computer, id, 'create', 'fingerprint', command, exec)
+
       await expect(
         run(async (...args) => {
           await dispatch(...args)
@@ -47,6 +51,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       ).rejects.toThrow('disconnected')
       expect((await operationStatus(scope, id)).status).toBe('unknown')
       const receipt = await run()
+
       expect((await operationStatus(scope, id)).status).toBe('succeeded')
       await run()
       expect(await readFile(join(home, 'effect'), 'utf8')).toBe('x')
@@ -69,6 +74,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
           'printf y >> "$HOME/effect"',
           exec,
         )
+
       await expect(
         run(async () => {
           throw new Error('disconnected before receipt')
@@ -78,6 +84,7 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)(
       const failed = randomUUID()
       const fail = () =>
         runProjectOperation(scope, computer, failed, 'test', 'failure', 'exit 19', dispatch)
+
       await expect(fail()).rejects.toThrow('did not finish')
       await expect(fail()).rejects.toThrow('did not finish')
       expect((await operationStatus(scope, failed)).status).toBe('failed')

@@ -58,20 +58,25 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
   const ownerId = reviewing ? (card.reviewerOwnerId ?? card.ownerId) : card.ownerId
   const scope = { ownerId, teamId }
   const parentId = reviewing ? card.reviewer_agent_id : card.assignee_agent_id
+
   if (!parentId) {
     await blockBeforeDispatch(card, 'The assigned Bot is unavailable.')
+
     return
   }
   if (!(await getTeamMembership(ownerId, teamId))) {
     await blockBeforeDispatch(card, 'Access to this Team has changed.')
+
     return
   }
   const bot = await getBoardBot(scope, parentId).catch((error: unknown) => {
     if (error instanceof AppError && error.status === 404) return null
     throw error
   })
+
   if (!bot) {
     await blockBeforeDispatch(card, 'The assigned Bot is unavailable.')
+
     return
   }
   const prerequisites = reviewing
@@ -80,9 +85,11 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
         if (error instanceof AppError && error.status === 404) return null
         throw error
       })
+
   if (!prerequisites) {
     // An archived prerequisite never finishes; block instead of retrying every sweep.
     await blockBeforeDispatch(card, 'A prerequisite card was archived. Update its prerequisites.')
+
     return
   }
   if (prerequisites.some(({ isDone }) => !isDone)) return
@@ -100,9 +107,11 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
           files: [],
         })
       }
+
       return verifyBoardCandidate(item)
     }),
   )
+
   if (candidates.some((evidence) => !evidence)) {
     if (reviewing) {
       await workspaceBoard().updateOne(
@@ -119,11 +128,14 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
         },
       )
     } else await blockBeforeDispatch(card, 'A prerequisite deliverable is no longer available.')
+
     return
   }
   const attachmentIds = new Set(candidates.flatMap((evidence) => evidence?.groupIds ?? []))
+
   if (attachmentIds.size > 20) {
     await blockBeforeDispatch(card, 'The prerequisite results exceed the attachment limit.')
+
     return
   }
 
@@ -132,6 +144,7 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
   const sessionId = existingSessionId ?? randomUUID()
   const locale = bot.metadata?.locale ?? 'en-US'
   let target = existingSessionId ? await getConversationBySessionId(existingSessionId) : null
+
   if (
     existingSessionId &&
     (!target ||
@@ -141,17 +154,21 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
       target.parentSessionId !== parentId)
   ) {
     await blockBeforeDispatch(card, 'The card’s Task is unavailable.')
+
     return
   }
 
   if (existingSessionId && (await hasPendingUserMessages(ownerId, sessionId))) return
   const release = await claimAgentRunForSession(ownerId, sessionId).catch((error: unknown) => {
     logError('agent.board.claim_failed', error, { session_id: sessionId })
+
     return null
   })
+
   if (!release) return
   if (stopped()) {
     release()
+
     return
   }
 
@@ -185,8 +202,10 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
       release()
       throw error
     })
+
   if (!claimed.modifiedCount) {
     release()
+
     return
   }
   emitBoardChangeById(card.boardId, card._id)
@@ -206,6 +225,7 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
         runtimeId: bot.runtimeId,
         runtimeLabel: bot.runtimeLabel,
       })
+
       if (isNew) {
         await initializeSessionBypass(sessionId, ownerId, await getSessionBypass(parentId, ownerId))
         await setThreadModel(sessionId, ownerId, currentPick(bot), {
@@ -221,6 +241,7 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
       logError('agent.board.materialize_failed', error, { session_id: sessionId })
       await blockClaimedRun(card, streamId, 'Could not prepare the card’s Task.')
       release()
+
       return
     }
   }
@@ -234,6 +255,7 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
   ) {
     await blockClaimedRun(card, streamId, 'The card’s Task is unavailable.')
     release()
+
     return
   }
 
@@ -254,8 +276,10 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
         error instanceof AppError
           ? error.message
           : 'Could not bind the linked Project workspace for this card.'
+
       await blockClaimedRun(card, streamId, msg)
       release()
+
       return
     }
   }
@@ -286,6 +310,7 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
   running.add(streamId)
   void trackAgentProducer(async () => {
     let admitted = false
+
     try {
       await runAgentForTrigger({
         userId: ownerId,
@@ -325,6 +350,7 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
               },
               { projection: { _id: 1 } },
             )
+
             if (!row || !(await getTeamMembership(ownerId, teamId)))
               throw new AppError(409, 'board_card_changed', 'This card no longer admits a turn')
             await getBoardBot(scope, parentId)
@@ -367,6 +393,7 @@ async function dispatchCard(card: BoardCard, running: Set<string>, stopped: () =
             $inc: { revision: 1 },
           },
         )
+
         if (queued.modifiedCount) return
       }
       logError('agent.board.turn_failed', error, { session_id: sessionId })
@@ -395,20 +422,24 @@ export function dispatchBoardCommentMentions(args: {
   mentionedBotIds: string[]
 }) {
   const { scope, card, authorName, commentBody, mentionedBotIds } = args
+
   if (!mentionedBotIds.length) return
 
   for (const botId of mentionedBotIds.slice(0, 3)) {
     void trackAgentProducer(async () => {
       const bot = await getBoardBot(scope, botId).catch(() => null)
+
       if (!bot) return
       const targetSessionId =
         botId === card.assignee_agent_id && card.workStarted && card.workSessionId
           ? card.workSessionId
           : botId
+
       if (await hasPendingUserMessages(scope.ownerId, targetSessionId)) return
       const release = await claimAgentRunForSession(scope.ownerId, targetSessionId).catch(
         () => null,
       )
+
       if (!release) return
       try {
         const locale = bot.metadata?.locale ?? 'en-US'
@@ -426,6 +457,7 @@ export function dispatchBoardCommentMentions(args: {
             commentBody,
           }),
         ].join('\n')
+
         await runAgentForTrigger({
           userId: scope.ownerId,
           teamId: scope.teamId,
@@ -469,6 +501,7 @@ async function sweep(running: Set<string>, scan: BoardQueueScan, stopped: () => 
     .find({ 'currentRun.startedAt': { $lt: cutoff } })
     .limit(32)
     .toArray()
+
   for (const card of stale) {
     if (card.currentRun && !running.has(card.currentRun.streamId))
       await settleBoardRun(
@@ -485,6 +518,7 @@ async function sweep(running: Set<string>, scan: BoardQueueScan, stopped: () => 
   const pending = await board
     .aggregate<BoardCard>(boardQueuePipeline(board.collectionName, scan.after))
     .toArray()
+
   await visitBoardQueuePage(pending, scan, () => stopped() || running.size >= 3, (card) =>
     dispatchCard(card, running, stopped).catch((error: unknown) =>
       logError('agent.board.dispatch_failed', error, { card_id: card._id }),
@@ -506,6 +540,7 @@ export function startWorkspaceBoard() {
         sweeping = false
       })
   }, 2000)
+
   return () => {
     stopped = true
     clearInterval(timer)

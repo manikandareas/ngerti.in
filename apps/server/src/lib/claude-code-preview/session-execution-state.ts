@@ -126,16 +126,19 @@ export async function recoverSessionOutput(
   execution: { sessionId: string; epoch: string; executionId: string },
 ): Promise<string | undefined> {
   const attachment = liveAttachment(conversation)
+
   if (!conversation.teamId || attachment?.openabSessionId !== execution.sessionId) return
   const { endpoint } = await resolveConversationChatRuntime(conversation.teamId, conversation, {
     purpose: 'control',
   })
+
   if (!endpoint || !sameRuntimeUrl(endpoint.url, attachment.runtimeUrl)) return
   const client = await OpenAbAcpClient.connect({
     ...endpoint,
     connectTimeoutMs: 3_000,
     callTimeoutMs: 3_000,
   })
+
   try {
     await client.initialize()
     const receipt = await client.getSessionOutputReceipt(
@@ -143,6 +146,7 @@ export async function recoverSessionOutput(
       execution.epoch,
       execution.executionId,
     )
+
     if (
       typeof receipt.text === 'string' &&
       receipt.text.length &&

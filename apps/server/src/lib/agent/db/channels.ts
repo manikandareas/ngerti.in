@@ -93,6 +93,7 @@ export async function removeChannelAgent(
     { sessionId: channelId, kind: 'channel', leadAgentSessionId: agentSessionId },
     { $unset: { leadAgentSessionId: '' } },
   )
+
   return await agentConversations().findOneAndUpdate(
     { sessionId: channelId, kind: 'channel', chiefPrivate: { $ne: true } },
     { $pull: { agentSessionIds: agentSessionId } },
@@ -283,6 +284,7 @@ export async function listChannelMentions(teamId: string, viewerId: string) {
         ]
       }),
     )
+
     return found.flat()
   })
 

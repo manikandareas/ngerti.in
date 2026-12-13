@@ -58,6 +58,7 @@ function required() {
 function catalogLogo(value?: string) {
   try {
     const url = new URL(value ?? '')
+
     return url.protocol === 'https:' && url.hostname === 'logos.composio.dev' ? url.href : ''
   } catch {
     return ''
@@ -76,6 +77,7 @@ const normalize = (t: Toolkit): Connector => ({
   authSchemes: t.auth_schemes ?? [],
 })
 let catalog: { expires: number; rows: Promise<Connector[]> } | undefined
+
 export async function composioCatalog() {
   required()
   if (!catalog || catalog.expires <= Date.now()) {
@@ -83,17 +85,20 @@ export async function composioCatalog() {
       const items: Connector[] = []
       let cursor: string | undefined
       let scanned = 0
+
       do {
         const params = new URLSearchParams({
           limit: '500',
           type: 'native',
           sort_by: 'alphabetically',
         })
+
         if (cursor) params.set('cursor', cursor)
         const page = await composioRequest<{ items: Toolkit[]; next_cursor?: string }>(
           'GET',
           '/toolkits?' + params.toString(),
         )
+
         // Only publish connectors that need no provider-side configuration.
         items.push(
           ...page.items
@@ -104,13 +109,16 @@ export async function composioCatalog() {
         scanned += page.items.length
         cursor = page.next_cursor
       } while (cursor && scanned < 5000)
+
       return items
     })()
+
     catalog = { expires: Date.now() + 5 * 60_000, rows }
     rows.catch(() => {
       if (catalog?.rows === rows) catalog = undefined
     })
   }
+
   return catalog.rows
 }
 export const publicConnection = (row: Connection) => ({
@@ -151,6 +159,7 @@ async function markActive(row: Connection) {
 export async function listComposioConnections(teamId: string, userId: string, activeOnly = false) {
   if (!(await getTeamMembership(userId, teamId))) return []
   await settlePending(teamId, userId)
+
   return connections()
     .find({
       teamId,
@@ -165,6 +174,7 @@ async function ownOrTeam(teamId: string, userId: string, id: string, change = fa
   const membership = await getTeamMembership(userId, teamId)
   const row = await connections().findOne({ _id: new ObjectId(id), teamId })
   const admin = membership?.role === 'ADMINISTRATOR'
+
   if (
     !membership ||
     !row ||
@@ -175,6 +185,7 @@ async function ownOrTeam(teamId: string, userId: string, id: string, change = fa
         : row.status === 'active')
   )
     throw new AppError(404, 'not_found', 'Connection not found')
+
   return row
 }
 
@@ -186,6 +197,7 @@ export async function startComposioConnector(
 ) {
   required()
   const membership = await getTeamMembership(userId, teamId)
+
   if (
     !membership ||
     membership.role === 'VIEWER' ||
@@ -193,6 +205,7 @@ export async function startComposioConnector(
   )
     throw new AppError(403, 'forbidden', 'Only a team administrator may add a Team connection')
   const toolkit = (await composioCatalog()).find((x) => x.slug === slug)
+
   if (!toolkit) throw new AppError(404, 'not_found', 'Toolkit not found')
   const row: Connection = {
     _id: new ObjectId(),
@@ -207,9 +220,11 @@ export async function startComposioConnector(
     status: 'pending',
     createdAt: new Date(),
   }
+
   if (toolkit.noAuth) {
     row.status = 'active'
     await connections().insertOne(row)
+
     return { connection: publicConnection(row) }
   }
   row.authConfigId = await composioAuthConfigId(toolkit.slug)
@@ -223,10 +238,12 @@ export async function startComposioConnector(
     },
   )
   const url = new URL(link.redirect_url)
+
   if (url.protocol !== 'https:' || url.hostname !== 'connect.composio.dev')
     throw new AppError(502, 'composio_request_failed', 'Unexpected connection URL')
   row.accountId = link.connected_account_id
   await connections().insertOne(row)
+
   return { connection: publicConnection(row), authorizeUrl: url.href }
 }
 async function accountActive(row: Connection) {
@@ -238,6 +255,7 @@ async function accountActive(row: Connection) {
     toolkit?: { slug: string }
     auth_config?: { id: string }
   }>('GET', '/connected_accounts/' + encodeURIComponent(row.accountId))
+
   return (
     account.status === 'ACTIVE' &&
     !account.is_disabled &&
@@ -248,23 +266,28 @@ async function accountActive(row: Connection) {
 }
 export async function refreshComposioConnector(teamId: string, userId: string, id: string) {
   const row = await ownOrTeam(teamId, userId, id, true)
+
   if (row.directMcp) {
     await verifyDirectMcp(row.directMcp)
     row.status = 'active'
   } else row.status = (await accountActive(row)) ? 'active' : 'pending'
   if (row.status === 'active') await markActive(row)
   else await connections().updateOne({ _id: row._id }, { $set: { status: row.status } })
+
   return publicConnection(row)
 }
 export async function removeComposioConnector(teamId: string, userId: string, id: string) {
   const row = await ownOrTeam(teamId, userId, id, true)
+
   if (row.scope === 'team') {
     const role = (await getTeamMembership(userId, teamId))?.role
+
     if (!role || role !== 'ADMINISTRATOR')
       throw new AppError(403, 'forbidden', 'Only team administrators may remove Team connections')
   }
   if (row.directMcp) {
     await connections().deleteOne({ _id: row._id })
+
     return
   }
   if (row.custom)
@@ -298,9 +321,11 @@ export async function selectedComposioConnection(
       'Select this connection in the conversation first',
     )
   const row = await ownOrTeam(teamId, userId, id)
+
   if (row.toolkit === 'composio') throw new AppError(403, 'connector_unavailable', 'Composio project administration is not a connector')
   if (row.status !== 'active' || !(await accountActive(row)))
     throw new AppError(403, 'connector_inactive', 'Reconnect this connector')
+
   return row
 }
 export async function composioToolCatalog(row: Connection, query: string) {
@@ -314,14 +339,15 @@ export async function composioToolCatalog(row: Connection, query: string) {
     user_id: composioIdentity(row.teamId, row.userId),
   })
   const res = await composioRequest<{
-    items: Array<{
+    items: {
       slug: string
       name: string
       description: string
       input_parameters: unknown
       toolkit: { slug: string }
-    }>
+    }[]
   }>('GET', '/tools?' + params.toString())
+
   return res.items
     .filter((x) => x.toolkit.slug.toLowerCase() === toolkit.toLowerCase())
     .map(({ slug, name, description, input_parameters }) => ({
@@ -343,6 +369,7 @@ export async function executeComposioConnection(
     '/tools?' +
       new URLSearchParams({ tool_slugs: tool, user_id: composioIdentity(row.teamId, row.userId) }).toString(),
   )
+
   if (
     !detail.items.some(
       (item) => item.slug === tool && item.toolkit.slug.toLowerCase() === row.toolkit.toLowerCase(),
@@ -359,6 +386,7 @@ export async function executeComposioConnection(
     proxy_execute: { enable: false },
     ...(row.accountId ? { connected_accounts: { [row.toolkit]: [row.accountId] } } : {}),
   })
+
   try {
     return await composioRequest(
       'POST',
@@ -389,6 +417,7 @@ export async function startCustomMcp(
   },
 ) {
   const membership = await getTeamMembership(userId, teamId)
+
   if (
     !membership ||
     membership.role === 'VIEWER' ||
@@ -400,6 +429,7 @@ export async function startCustomMcp(
     url: input.url,
     ...(input.auth === 'api_key' && input.apiKey ? { token: encryptDatabaseCredential(input.apiKey) } : {}),
   }
+
   await verifyDirectMcp(directMcp)
   const row: Connection = {
     _id: id,
@@ -416,6 +446,8 @@ export async function startCustomMcp(
     directMcp,
     createdAt: new Date(),
   }
+
   await connections().insertOne(row)
+
   return { connection: publicConnection(row) }
 }

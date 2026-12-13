@@ -106,6 +106,7 @@ test('authenticated renderer previews a ZIP and cannot confirm as a different ac
     headers,
     body: zip,
   })
+
   expect(preview.status).toBe(200)
   const { sha256 } = (await preview.json()) as { sha256: string }
   const wrongAccount = await workspace.request('/_workspace/teams/migration/import', {
@@ -117,6 +118,7 @@ test('authenticated renderer previews a ZIP and cannot confirm as a different ac
     },
     body: zip,
   })
+
   expect(wrongAccount.status).toBe(409)
   expect(await wrongAccount.json()).toMatchObject({ error: { code: 'migration_account_changed' } })
 })

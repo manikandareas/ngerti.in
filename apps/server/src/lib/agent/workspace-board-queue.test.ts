@@ -14,10 +14,12 @@ test('a full page of busy cards does not starve the rest of the Board', async ()
   const attempts: string[] = []
   const dispatch = async (card: BoardQueueCursor) => { attempts.push(card._id) }
   const firstPage = cards.slice(0, BOARD_QUEUE_PAGE_SIZE)
+
   await visitBoardQueuePage(firstPage, scan, () => false, dispatch)
   expect(scan.after).toEqual(cards[31])
   const now = new Date('2026-01-01T00:05:00.000Z')
   const pipeline = boardQueuePipeline('agent_workspace_board', scan.after, now)
+
   expect(pipeline[0]).toEqual({ $match: {
     startRequested: true,
     runState: { $in: ['waiting_deps', 'queued'] },
@@ -67,6 +69,7 @@ test('Board scan retains its last examined card at capacity and wraps only after
   const scan: BoardQueueScan = {}
   const visited: string[] = []
   const dispatch = async ({ _id }: BoardQueueCursor) => { visited.push(_id) }
+
   await visitBoardQueuePage(cards, scan, () => visited.length === 1, dispatch)
   expect(scan.after).toEqual(cards[0])
   expect(visited).toEqual(['a'])

@@ -130,6 +130,7 @@ export async function listOwnLocalRuntimes(
       // A teammate's computer: the desktop's approval wait still reads its level.
       const shared = !device.box && deviceOwner(device) !== userId
       const presence = await deps.getPresence(device.userId, device.deviceId)
+
       if (presence?.status && tunnelModeOf(presence.status) === 'bridge') return []
       // Every agent this computer ever had signed in, plus whatever it reports now (an
       // added agent appears once signed in; until then only its sign-in reaches it).
@@ -293,6 +294,7 @@ export async function resolveLocalRuntimeEndpoint(
     purpose !== 'login' &&
     ref.provider !== 'muse-code' &&
     !(ref.provider === 'pi' && (purpose === 'control' || providerConnectionId?.trim()))
+
   if (agent?.cli.loggedIn === false && needsLogin)
     throw new AppError(
       409,

@@ -17,11 +17,13 @@ import type { Hono } from 'hono'
 async function readJournalPage(cursor: AsyncIterable<JournalDoc>) {
   let bytes = 0
   const docs: JournalDoc[] = []
+
   for await (const doc of cursor) {
     bytes += BSON.calculateObjectSize(doc)
     if (docs.length && bytes > 16 * 1024 * 1024) break
     docs.push(doc)
   }
+
   return docs
 }
 
@@ -31,6 +33,7 @@ export function registerAgentJournalSessionRoute(agentJournal: Hono<{ Variables:
     const userId = c.get('userId')
     const requestedTeam = c.req.query('teamId')
     const teamId = await resolveVerifiedTeamId(c, requestedTeam)
+
     if (requestedTeam && !teamId) throw new AppError(403, 'forbidden', 'Team access is required')
 
     const conversation = await getReadableConversation(sessionId, userId, teamId)

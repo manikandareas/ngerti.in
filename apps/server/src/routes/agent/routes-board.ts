@@ -52,10 +52,13 @@ async function boardScope(c: Context<{ Variables: AuthVariables }>) {
   if (tokenTeamScope())
     throw new AppError(403, 'board_account_required', 'The Board requires an account session')
   const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c))
+
   if (!teamId) throw new AppError(400, 'team_required', 'Choose a Team to open its Board')
   const ownerId = c.get('userId')
   const membership = await getTeamMembership(ownerId, teamId)
+
   if (!membership) throw new AppError(403, 'forbidden', 'You are not a member of this Team')
+
   return { teamId, ownerId, teamRole: membership.role }
 }
 
@@ -112,6 +115,7 @@ agent.patch(
   zv('json', updateBoardColumnSchema),
   async (c) => {
     const { boardId, columnId } = c.req.valid('param')
+
     return c.json(
       await updateBoardColumn(await boardScope(c), boardId, columnId, c.req.valid('json')),
     )
@@ -121,19 +125,23 @@ agent.delete('/boards/:boardId/columns/:columnId', zv('param', columnParams), as
   const { boardId, columnId } = c.req.valid('param')
   const raw = await c.req.text()
   let parsed: z.infer<typeof deleteBoardColumnSchema> = {}
+
   if (raw.trim()) {
     let json: unknown
+
     try {
       json = JSON.parse(raw)
     } catch {
       throw new AppError(400, 'invalid_json', 'Request body must be valid JSON')
     }
     const result = deleteBoardColumnSchema.safeParse(json)
+
     if (!result.success) {
       throw new AppError(400, 'invalid_request', result.error.issues[0]?.message ?? 'Invalid body')
     }
     parsed = result.data
   }
+
   return c.json(await deleteBoardColumn(await boardScope(c), boardId, columnId, parsed.target_column_id))
 })
 
@@ -154,6 +162,7 @@ agent.post(
 )
 agent.get('/boards/:boardId/cards/:cardId', zv('param', cardParams), async (c) => {
   const { boardId, cardId } = c.req.valid('param')
+
   return c.json(await getBoardCardDetail(await boardScope(c), boardId, cardId))
 })
 agent.patch(
@@ -162,6 +171,7 @@ agent.patch(
   zv('json', updateBoardCardSchema),
   async (c) => {
     const { boardId, cardId } = c.req.valid('param')
+
     return c.json(
       await updateBoardCard(await boardScope(c), boardId, cardId, c.req.valid('json')),
     )
@@ -173,11 +183,13 @@ agent.post(
   zv('json', moveBoardCardSchema),
   async (c) => {
     const { boardId, cardId } = c.req.valid('param')
+
     return c.json(await moveBoardCard(await boardScope(c), boardId, cardId, c.req.valid('json')))
   },
 )
 agent.delete('/boards/:boardId/cards/:cardId', zv('param', cardParams), async (c) => {
   const { boardId, cardId } = c.req.valid('param')
+
   return c.json(await deleteBoardCard(await boardScope(c), boardId, cardId))
 })
 
@@ -188,6 +200,7 @@ for (const action of ['start', 'stop'] as const) {
     zv('json', boardCommand),
     async (c) => {
       const { boardId, cardId } = c.req.valid('param')
+
       return c.json(
         await changeBoardCard(
           await boardScope(c),
@@ -208,6 +221,7 @@ agent.post(
   async (c) => {
     const { boardId, cardId } = c.req.valid('param')
     const { expected_revision, information } = c.req.valid('json')
+
     return c.json(
       await changeBoardCard(
         await boardScope(c),
@@ -224,6 +238,7 @@ agent.post(
 // ---- Ticket Comments ----
 agent.get('/boards/:boardId/cards/:cardId/comments', zv('param', cardParams), async (c) => {
   const { boardId, cardId } = c.req.valid('param')
+
   return c.json({ comments: await listBoardComments(await boardScope(c), boardId, cardId) })
 })
 
@@ -236,6 +251,7 @@ agent.post(
     const { boardId, cardId } = c.req.valid('param')
     const input = c.req.valid('json')
     const result = await addBoardComment(scope, boardId, cardId, input)
+
     if (result.mentionedBotIds.length) {
       dispatchBoardCommentMentions({
         scope,
@@ -245,6 +261,7 @@ agent.post(
         mentionedBotIds: result.mentionedBotIds,
       })
     }
+
     return c.json({ comment: result.comment }, 201)
   },
 )

@@ -81,6 +81,7 @@ export async function assertMeetingBudget(teamId: string, limit: number, now = D
 /** A still frame of the same pixel recipe the apps display. */
 export async function faceJpeg(agent: Pick<AgentConversation, 'sessionId' | 'avatar'>) {
   const result = botAvatarPatchSchema.safeParse(agent.avatar)
+
   return pixelFaceJpeg(result.success ? result.data : derivedAvatar(agent.sessionId))
 }
 

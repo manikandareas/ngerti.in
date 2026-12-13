@@ -17,6 +17,7 @@ export const requireAuth: MiddlewareHandler<{ Variables: AuthVariables }> = asyn
   if (!header?.startsWith('Bearer ')) {
     throw new AppError(401, 'unauthorized', 'Missing Bearer token')
   }
+
   return requireAuthToken(c, next, header.slice('Bearer '.length))
 }
 

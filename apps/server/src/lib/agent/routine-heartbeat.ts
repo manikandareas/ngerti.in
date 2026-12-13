@@ -40,6 +40,7 @@ function heartbeatBinding(scope: HeartbeatScope, streamId: string) {
 export function heartbeatWindow(due: Date, now: Date, intervalSeconds: number) {
   const interval = intervalSeconds * 1000
   const scheduledFor = new Date(now.getTime() - ((now.getTime() - due.getTime()) % interval))
+
   return { scheduledFor, nextAt: new Date(scheduledFor.getTime() + interval) }
 }
 
@@ -57,6 +58,7 @@ async function activeTurn(ctx: PreviewToolContext) {
 
 async function activeRoutine(ctx: PreviewToolContext) {
   const { scope, streamId } = await activeTurn(ctx)
+
   return heartbeatBinding(scope, streamId)
 }
 
@@ -64,7 +66,9 @@ export async function markRoutineNoUpdate(ctx: PreviewToolContext) {
   const updated = await agentTriggers().updateOne(await activeRoutine(ctx), {
     $set: { 'heartbeatRun.noUpdate': true },
   })
+
   if (!updated.matchedCount) throw notHeartbeat()
+
   return { recorded: true }
 }
 
@@ -94,12 +98,14 @@ export async function observeRoutineLoop(ctx: PreviewToolContext, reading: numbe
     },
     { $set: { 'heartbeatRun.reading': reading } },
   )
+
   if (!updated.matchedCount)
     throw new AppError(
       409,
       'routine_observation_conflict',
       'Record one reading per active Loop run',
     )
+
   return { recorded: true }
 }
 
@@ -115,11 +121,13 @@ export async function activeLoopFileStream(scope: HeartbeatScope, producerStream
     },
     { projection: { _id: 1 } },
   )
+
   return loop ? streamId : undefined
 }
 
 export async function cancelRoutineRun(trigger: AgentTrigger) {
   const streamId = trigger.heartbeatRun?.streamId
+
   if (!(trigger.triggerType === 'loop' || trigger.groupRoutineExecutor) || !streamId) return
   const sessionId = trigger.heartbeatRun?.sessionId ?? trigger.targetSessionId
   const local = [...agentRuns.values()].find(
@@ -129,6 +137,7 @@ export async function cancelRoutineRun(trigger: AgentTrigger) {
       run.sessionId === sessionId &&
       run.heartbeatStreamId === streamId,
   )
+
   if (local) local.abortController.abort()
   else await requestAgentRunCancellation(trigger.userId, streamId)
 }
@@ -154,6 +163,7 @@ export async function heartbeatMayBeQuiet(scope: HeartbeatScope, streamId: strin
     },
     { projection: { _id: 1 } },
   )
+
   return !artifact
 }
 
@@ -170,8 +180,10 @@ export async function settleRoutine(
     heartbeatOutcome: outcome,
     ...(outcome !== 'failed' ? { lastRunAt: settledAt } : {}),
   }
+
   for (;;) {
     const trigger = await triggers.findOne(binding)
+
     if (!trigger?.heartbeatRun) return
     if (isProactiveRoutine(trigger)) {
       await withTransaction(async (session) => {
@@ -253,6 +265,7 @@ export async function settleRoutine(
         $unset: { heartbeatRun: '' },
         ...(outcome !== 'failed' ? { $inc: { heartbeatCount: 1 } } : {}),
       })
+
       return
     }
     const { heartbeatRun: run, loopSchedule } = trigger
@@ -289,6 +302,7 @@ export async function settleRoutine(
       result,
       settledAt,
     })
+
     if (!current && trigger.loopProgress?.reason) progress.reason = trigger.loopProgress.reason
     const applied = await writeTrigger(
       {
@@ -416,6 +430,7 @@ export async function reconcileLostHeartbeat(trigger: AgentTrigger) {
         $unset: { heartbeatRun: '' },
       },
     )
+
     return
   }
   const error = 'The last Routine outcome is unknown. Inspect the Task before resuming.'
@@ -424,6 +439,7 @@ export async function reconcileLostHeartbeat(trigger: AgentTrigger) {
     heartbeatOutcome: 'unknown',
     executionAuthorizationError: error,
   } as const
+
   await writeTrigger(
     {
       before: trigger,

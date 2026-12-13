@@ -70,6 +70,7 @@ posthogAppRoutes.get('/callback', async (c) => {
     const pending = await posthogPendingOAuth().findOne(
       { _id: state, expiresAt: { $gt: new Date() } }, { projection: { workspaceReturn: 1 } },
     )
+
     return desktopCallback(c, {
       state,
       error: errorParam,

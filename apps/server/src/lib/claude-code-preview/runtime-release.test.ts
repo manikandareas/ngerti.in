@@ -40,6 +40,7 @@ test('runtime discovery uses the configured feed, skips other releases, and foll
   const savedFeed = config.releases.feedUrl
   const feed = 'https://feed.fixture.invalid/releases'
   const changelog = 'https://release.fixture.invalid/runtime-v0.1.10'
+
   config.releases.feedUrl = feed
   const image = (version: string, provider = 'codex') =>
     `${NGERTIIN_RUNTIME_REPOSITORY}:${version}-${provider}`
@@ -49,7 +50,9 @@ test('runtime discovery uses the configured feed, skips other releases, and foll
   globalThis.fetch = (async (url: FetchInput) => {
     requests.push(url instanceof Request ? url.url : String(url))
     const response = responses.shift()
+
     if (!response) throw new Error('Unexpected request')
+
     return response
   }) as typeof fetch
 
@@ -89,6 +92,7 @@ test('runtime discovery uses the configured feed, skips other releases, and foll
     resetRuntimeReleaseCache()
     config.releases.feedUrl = undefined
     const count = requests.length
+
     expect(await latestRuntimeRelease('codex', true)).toBeNull()
     expect(requests).toHaveLength(count)
   } finally {
@@ -102,6 +106,7 @@ test('each provider follows the newest release that published it', async () => {
   resetRuntimeReleaseCache()
   const originalFetch = globalThis.fetch
   const savedFeed = config.releases.feedUrl
+
   config.releases.feedUrl = 'https://feed.fixture.invalid/releases'
   const image = (version: string, provider: string) =>
     `${NGERTIIN_RUNTIME_REPOSITORY}:${version}-${provider}`

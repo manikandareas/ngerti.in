@@ -14,6 +14,7 @@ import type { TaskCheckout } from './task-binding'
 export async function assertSharedCheckoutIdle(checkout: TaskCheckout, exclusive = false) {
   const root = checkout.repositoryRoot ?? checkout.path
   const ancestors = ['/']
+
   for (const part of root.split('/').filter(Boolean))
     ancestors.push((ancestors.at(-1) === '/' ? '' : (ancestors.at(-1) ?? '')) + '/' + part)
   const tasks = await agentConversations()
@@ -37,6 +38,7 @@ export async function assertSharedCheckoutIdle(checkout: TaskCheckout, exclusive
     (task) =>
       task.workspace?.computer || runtimeMatchesProjectComputer(task.runtimeId, checkout.computer),
   )
+
   if (exclusive && matching.some((task) => task.sessionId !== checkout.sessionId))
     throw new AppError(
       409,
@@ -70,11 +72,13 @@ export async function runCheckoutMutation(
   let dispatched = false
   let confirmed = false
   let priorUnknown = lease.recovered
+
   try {
     const prior = await operationStatus(scope, operationId).catch((error: unknown) => {
       if (error instanceof AppError && error.code === 'project_operation_missing') return null
       throw error
     })
+
     priorUnknown ||= prior?.status === 'unknown'
     if (!prior || prior.status === 'pending') {
       if (
@@ -102,9 +106,11 @@ export async function runCheckoutMutation(
           command,
         )
       : await runProjectOperation(scope, checkout.computer, operationId, kind, fingerprint, command)
+
     if (!result)
       throw new AppError(409, 'project_attachment_pending', 'Attachment transfer is still running.')
     confirmed = true
+
     return result
   } catch (error) {
     if (

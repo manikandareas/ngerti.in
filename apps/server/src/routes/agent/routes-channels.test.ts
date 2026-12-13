@@ -424,6 +424,7 @@ test('the Inbox calls an unnamed chat by everyone but the viewer', async () => {
 test('a group owner can set and clear a member as Group Lead, not a non-owner', async () => {
   const response = await send('POST', '/channels', { group: true, title: 'Project room' })
   const { sessionId } = (await response.json()) as { sessionId: string }
+
   await seedAgent('lead-bot', OWNER)
   expect(
     (await send('POST', `/conversations/${sessionId}/agents`, { sessionId: 'lead-bot' })).status,

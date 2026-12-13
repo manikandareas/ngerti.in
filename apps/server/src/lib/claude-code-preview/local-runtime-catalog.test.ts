@@ -89,6 +89,7 @@ describe('local runtime catalog', () => {
 
   test('local runtime status and quota use the host’s active billing method', async () => {
     const usage = { seven_day: { utilization: 16, resets_at: null } }
+
     for (const [mode, value, note] of [
       ['apiKey', true, 'Subscription usage is unavailable for API-key runtimes'],
       ['customProvider', true, 'Usage is managed by the configured model provider'],
@@ -307,8 +308,10 @@ describe('local runtime catalog', () => {
     }
     const id = localRuntimeId({ ...ref, provider: 'muse-code' })
     const endpoint = await resolveLocalRuntimeEndpoint('t1', id, 'owner', 'transport', deps)
+
     expect(endpoint.provider).toBe('muse-code')
     const [listed] = await listOwnLocalRuntimes('t1', 'owner', deps)
+
     expect(listed?.local.signedIn).toBe(false)
   })
 
@@ -323,6 +326,7 @@ describe('local runtime catalog', () => {
     await expect(resolveLocalRuntimeEndpoint('t1', id, 'owner', 'transport', deps))
       .rejects.toMatchObject({ code: 'runtime_login_required' })
     const endpoint = await resolveLocalRuntimeEndpoint('t1', id, 'owner', 'transport', deps, 'key')
+
     expect(endpoint.provider).toBe('pi')
     expect((await resolveLocalRuntimeEndpoint('t1', id, 'owner', 'control', deps)).authKey).toBe('control')
     expect((await listOwnLocalRuntimes('t1', 'owner', deps))[0]?.local.signedIn).toBe(false)

@@ -34,6 +34,7 @@ let gap: { computer: AgentDevice | null; needing: string[]; canGrant: boolean } 
 let sessions: [string, unknown][] = []
 const transaction = {} as ClientSession
 let failAudit = false
+
 useConversationComputer({ computerUseGap: async () => gap })
 
 useRuntimeModels({
@@ -58,10 +59,12 @@ useDb({
   db: () => ({
     collection(name: string) {
       const collection = memory.collection(name)
+
       return {
         ...collection,
         updateOne: async (filter: object, update: object, options?: { session: ClientSession }) => {
           if (options?.session) sessions.push(['task', options.session])
+
           return collection.updateOne(filter, update, options)
         },
         findOneAndUpdate: async (
@@ -70,12 +73,14 @@ useDb({
           options?: { session: ClientSession },
         ) => {
           if (options?.session) sessions.push(['device', options.session])
+
           return collection.findOneAndUpdate(filter, update, options)
         },
         insertOne: async (doc: object, options?: { session: ClientSession }) => {
           if (options?.session) sessions.push(['audit', options.session])
           if (name === 'agent_device_access_audit' && failAudit)
             throw new Error('audit unavailable')
+
           return collection.insertOne(doc)
         },
       }
@@ -83,6 +88,7 @@ useDb({
   }),
   withTransaction: async (body) => {
     const snapshot = structuredClone(conversation)
+
     try {
       await body(transaction)
     } catch (error) {
@@ -231,6 +237,7 @@ function destinationGrant() {
     label: 'Destination',
     access: [{ teamId: 'team', everyone: false, userIds: [], managerIds: [] }],
   } as unknown as AgentDevice
+
   memory.rows('agent_devices').push(device)
   conversation.participantIds = ['teammate']
   gap = { computer: device, needing: ['teammate'], canGrant: true }
@@ -265,6 +272,7 @@ test('a failed access write does not leave a moved Task or close the old session
   destinationGrant()
   failAudit = true
   const closed: string[] = []
+
   sessionsByConversation.set('team:conversation', {
     openabSessionId: 'native-old',
     client: {

@@ -72,6 +72,7 @@ export function streamAgentRunResponse(run: AgentRun, resumeFrom?: number): Resp
           if (closed) return
           if (run.completedReplayBytes === null) {
             close('completed_replay_reclaimed')
+
             return
           }
           try {

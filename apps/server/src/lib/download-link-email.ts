@@ -88,6 +88,7 @@ export async function sendDownloadLinkEmail(email: string): Promise<void> {
 
 export function buildDownloadLinkEmail(): { subject: string; text: string; html: string } {
   const downloadPageUrl = config.releases.desktopDownloadUrl
+
   if (!downloadPageUrl)
     throw new AppError(503, 'desktop_release_unavailable', 'No desktop release is configured on this server')
 

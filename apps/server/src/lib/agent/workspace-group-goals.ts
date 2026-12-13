@@ -9,6 +9,7 @@ import type { MessageMetadata } from './message-metadata'
 /** The channel owns the Goal; its attached Bot owns the runtime session. */
 export async function goalGroupForBot(teamId: string, groupId: string, botId: string) {
   const group = await getConversationBySessionId(groupId)
+
   return group &&
     isChannel(group) &&
     group.group &&
@@ -56,6 +57,7 @@ async function channelGoalSource(
   const group = directOwnerId === undefined
     ? await goalGroupForBot(teamId, channelId, botId)
     : await getConversationBySessionId(channelId)
+
   if (!group) return null
   if (directOwnerId !== undefined && (
     !isChannel(group) || group.group || group.external || group.archivedAt ||
@@ -78,6 +80,7 @@ async function channelGoalSource(
     { projection: { messageId: 1 } },
   )
   const authorId = notice.channelPost.sender.id
+
   if (!post || !(await getTeamMembership(authorId, teamId)) || !(await canReplyIn(group, authorId)))
     return null
 

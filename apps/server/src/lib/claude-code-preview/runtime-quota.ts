@@ -429,7 +429,7 @@ export function applyStreamedClaudeRateLimit(
       windows: [updatedWindow],
     }
 
-    cache.set(`${prefix}`, {
+    cache.set(prefix, {
       expires: currentTime + PROVIDER_HOLD_MS,
       staleUntil: currentTime + PROVIDER_HOLD_MS + STALE_GRACE_MS,
       resolved: seeded,

@@ -14,6 +14,7 @@ test('the local SSE subscriber encodes on demand and still drains a finished run
   const stored = new Proxy(frames, {
     get(target, name, receiver) {
       if (typeof name === 'string' && /^\d+$/.test(name)) readCount++
+
       return Reflect.get(target, name, receiver)
     },
   })
@@ -25,8 +26,10 @@ test('the local SSE subscriber encodes on demand and still drains a finished run
     subscribers: new Set(),
   } as AgentRun
   const response = streamAgentRunResponse(run, 2)
+
   expect(readCount).toBeLessThan(10)
   const body = await response.text()
+
   expect(body).not.toContain('"index":1,')
   expect(body).toContain('"index":2,')
   expect(body).toContain('"index":19,')

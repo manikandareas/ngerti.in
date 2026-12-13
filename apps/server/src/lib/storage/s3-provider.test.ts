@@ -71,6 +71,7 @@ test('same-origin relay reads ranges over the internal object endpoint', async (
     fetch(request) {
       receivedPath = new URL(request.url).pathname
       receivedRange = request.headers.get('range')
+
       return new Response(Uint8Array.of(24, 25), {
         status: 206,
         headers: { 'content-range': 'bytes 3-4/20', 'content-length': '2' },
@@ -78,6 +79,7 @@ test('same-origin relay reads ranges over the internal object endpoint', async (
     },
   })
   const original = config.fileTransfer.s3
+
   config.fileTransfer.s3 = {
     bucket: 'test-transfers',
     region: 'us-east-1',
@@ -93,6 +95,7 @@ test('same-origin relay reads ranges over the internal object endpoint', async (
       'bytes=3-4',
       AbortSignal.timeout(5_000),
     )
+
     expect(object.size).toBe(2)
     expect(object.contentRange).toBe('bytes 3-4/20')
     expect([...new Uint8Array(await new Response(object.body).arrayBuffer())]).toEqual([24, 25])

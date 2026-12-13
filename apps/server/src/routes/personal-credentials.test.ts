@@ -252,6 +252,7 @@ test('workspace OAuth returns only to the registered renderer and requires the i
   const workspaceOrigin = config.auth.workspaceOrigin
   const authOrigin = config.auth.publicBaseUrl
   const localStack = config.localStack
+
   config.auth.workspaceOrigin = 'https://workspace.test'
   const begin = (kind: string, origin: string) =>
     app.request('/personal-credentials/github/start', {
@@ -259,6 +260,7 @@ test('workspace OAuth returns only to the registered renderer and requires the i
       headers: { 'x-test-user': 'alice', 'content-type': 'application/json' },
       body: JSON.stringify({ workspaceReturn: { kind, origin } }),
     })
+
   try {
     config.localStack = true
     config.auth.publicBaseUrl = 'http://localhost:18431'
@@ -271,19 +273,23 @@ test('workspace OAuth returns only to the registered renderer and requires the i
       ['desktop', 'http://127.0.0.1:51726'],
     ] as const) {
       const started = await begin(kind, origin)
+
       expect(started.status).toBe(200)
       const { state } = (await started.json()) as { state: string }
       const approval = await app.request(
         `/personal-credentials/github/callback?state=${state}&code=provider-code`,
       )
+
       expect(approval.status).toBe(303)
       expect(approval.headers.get('cache-control')).toBe('no-store')
       const back = new URL(approval.headers.get('location')!)
+
       expect(back.origin).toBe(origin)
       const returned =
         kind === 'web'
           ? new URLSearchParams(back.hash.slice('#personal-credential?'.length))
           : back.searchParams
+
       expect(back.pathname).toBe(kind === 'web' ? '/' : '/_desktop/personal-credential/callback')
       expect(returned.get('state')).toBe(state)
       const code = returned.get('code')!

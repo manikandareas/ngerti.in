@@ -91,6 +91,7 @@ agent.get('/conversations', async (c) => {
   // Capped so a client can't submit an unbounded regex source string.
   const search = c.req.query('search')?.trim().slice(0, 200) || undefined
   const projectId = c.req.query('projectId')
+
   if (projectId !== undefined) {
     if (
       !projectIdSchema.safeParse(projectId).success ||
@@ -244,6 +245,7 @@ agent.get('/conversations/:sessionId', async (c) => {
   const messages = (await withCurrentAgentNames(result.messages, teamId)).map(serializeMessageDoc)
   // Absolute stored index keeps the previous-page cursor even for a bounded window.
   const baseIndex = result.messages[0]?.index ?? 0
+
   return c.json({
     ...conversationForViewer,
     ...(inherited ? { credentialSource: { sessionId: source.sessionId } } : {}),

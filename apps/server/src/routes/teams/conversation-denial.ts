@@ -81,5 +81,6 @@ export function conversationDenialMessage(method: string, suffix: string | null)
   if (collection === null || !CONNECTOR_COLLECTIONS.has(collection)) {
     return `${opening} ${BOUNDARY} Do the work through a capability the conversation already has, or tell the user which step to take in the Ngertiin app.`
   }
+
   return `${opening} ${BOUNDARY} This legacy connector API is no longer available to conversations. Use connector_list and connector_search_tools to discover capabilities in selected app connections. If no supported operation is available, explain the limitation rather than directing the user to a retired integration.`
 }

@@ -74,6 +74,7 @@ export async function createBot(
   if (bot.botCreation && !isNew) {
     const { getConversationBySessionId } = await import('./db')
     const current = await getConversationBySessionId(sessionId)
+
     if (
       !current ||
       current.userId !== userId ||
@@ -83,6 +84,7 @@ export async function createBot(
     )
       throw new Error('This requestId is already bound to a different Bot creation.')
     await initializeSessionBypass(sessionId, userId, bypass)
+
     return { sessionId, title: current.title, avatar: current.avatar }
   }
   await initializeSessionBypass(sessionId, userId, bypass)

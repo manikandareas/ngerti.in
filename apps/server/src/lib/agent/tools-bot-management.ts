@@ -58,13 +58,16 @@ export function createBotManagementTools(actor: ThreadActor) {
       ...(avatar === undefined ? {} : { avatar }),
       ...(instructions === undefined ? {} : { instructions }),
     }
+
     if (!Object.keys(patch).length && !Object.values(settings).some((value) => value !== undefined))
       throw new Error('No changes provided.')
     const changed = []
+
     try {
       if (Object.keys(patch).length) changed.push(await updateManagedBot(actor, id, patch))
       if (Object.values(settings).some((value) => value !== undefined))
         changed.push(await updateThread(actor, id, settings))
+
       return { ok: true, changes: changed }
     } catch (error) {
       return {
@@ -85,9 +88,11 @@ export function createBotManagementTools(actor: ThreadActor) {
       userId: actor.userId,
       teamId: actor.teamId,
     })
+
     if (!found?.targetSessionId || found.triggerType === 'webhook')
       throw new Error('Routine not found.')
     await ownedBot(actor, found.targetSessionId)
+
     return found
   }
 
@@ -115,6 +120,7 @@ export function createBotManagementTools(actor: ThreadActor) {
             } catch {
               return null
             }
+
             return {
               projectId: project.id,
               name: project.name,
@@ -125,6 +131,7 @@ export function createBotManagementTools(actor: ThreadActor) {
             }
           }),
         )
+
         return { projects: visible.filter(Boolean) }
       },
     ),
@@ -170,6 +177,7 @@ export function createBotManagementTools(actor: ThreadActor) {
       async ({ botId }) => {
         await requireChief(actor)
         const bot = await ownedBot(actor, botId, true)
+
         return {
           session_id: bot.sessionId,
           name: bot.title,
@@ -197,6 +205,7 @@ export function createBotManagementTools(actor: ThreadActor) {
       async ({ botIds, ...input }) => {
         await requireChief(actor)
         const results = []
+
         for (const id of new Set(botIds)) {
           try {
             results.push({ botId: id, ...(await change(id, input)) })
@@ -208,6 +217,7 @@ export function createBotManagementTools(actor: ThreadActor) {
             })
           }
         }
+
         return { results }
       },
     ),
@@ -221,6 +231,7 @@ export function createBotManagementTools(actor: ThreadActor) {
         await requireChief(actor)
         await ownedBot(actor, botId, true)
         if (botId === actor.sessionId) throw new Error('The owner can archive this Bot in the app.')
+
         return setAgentThreadArchived(actor, botId, archived)
       },
     ),
@@ -230,6 +241,7 @@ export function createBotManagementTools(actor: ThreadActor) {
       async ({ botId }) => {
         await requireChief(actor)
         await ownedBot(actor, botId)
+
         return {
           routines: (await listTriggers(actor, botId)).filter(
             (entry) => entry.triggerType !== 'webhook',
@@ -249,6 +261,7 @@ export function createBotManagementTools(actor: ThreadActor) {
       async ({ botId, name, instruction, cronExpression, timeZone, requestId }) => {
         await requireChief(actor)
         await ownedBot(actor, botId)
+
         return createTrigger(
           {
             targetSessionId: botId,
@@ -281,6 +294,7 @@ export function createBotManagementTools(actor: ThreadActor) {
       },
       async ({ routineId, instruction, ...patch }) => {
         await routine(routineId)
+
         return updateTrigger(routineId, actor, {
           ...patch,
           ...(instruction === undefined ? {} : { messageTemplate: instruction }),
@@ -293,6 +307,7 @@ export function createBotManagementTools(actor: ThreadActor) {
       async ({ routineId }) => {
         await routine(routineId)
         await deleteTrigger(routineId, actor)
+
         return { deleted: true }
       },
     ),
@@ -306,6 +321,7 @@ export function createAssignmentReportTool(actor: ThreadActor) {
     status: z.enum(TASK_STATUSES),
     summary: z.string().trim().min(1).max(3000),
   }
+
   return withLabel(
     tool({
       description:

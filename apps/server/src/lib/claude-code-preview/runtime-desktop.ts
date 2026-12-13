@@ -247,6 +247,7 @@ export function runtimeDesktopEvents(
         if (!tab && data.length > MAX_OUTPUT_CHARS) {
           close()
           ws.close(1009, 'Desktop frame is too large')
+
           return
         }
         if (inputLease && data.startsWith('{')) {
@@ -272,6 +273,7 @@ export function runtimeDesktopEvents(
         }
         input.server(Buffer.from(data, 'base64'))
         const peer = ws.raw as { sendText?: (text: string) => number } | undefined
+
         if (tab || !peer?.sendText) ws.send(data)
         else if (peer.sendText(data) <= 0) {
           // A slow viewer must release the tunnel rather than queue more frames.

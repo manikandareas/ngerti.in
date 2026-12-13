@@ -63,12 +63,14 @@ function scopeOf(c: {
 fileTransfersRoutes.post('/', zv('json', createSchema), async (c) => {
   const { direction, files, label } = c.req.valid('json')
   const scope = scopeOf(c)
+
   if (
     direction === 'download' &&
     scope.sessionId &&
     c.get('previewConversationOwnerUserId') === scope.userId
   ) {
     const active = await activeRunForSession(scope.userId, scope.sessionId)
+
     if (active?.actorUserId === scope.userId) {
       scope.producerStreamId = active.streamId
       scope.routineStreamId = await activeLoopFileStream(
@@ -114,6 +116,7 @@ fileTransfersRoutes.get('/:groupId/download', async (c) => {
   const scope = scopeOf(c)
   const groupId = c.req.param('groupId')
   const bytes = c.req.header('x-atlas-file-bytes')
+
   if (bytes === 'zip') return downloadZip(scope, groupId, c.req.raw)
   if (bytes === '1') return downloadFile(scope, groupId, c.req.raw)
 

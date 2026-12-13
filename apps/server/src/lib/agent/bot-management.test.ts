@@ -114,6 +114,7 @@ test('assignment reports belong to their assigned worker and do not reparent it'
     status: 'ready' as const,
     summary: 'Draft ready for review.',
   }
+
   await expect(reportAssignment(actor, report)).rejects.toThrow('Only the Bot')
   await reportAssignment(worker, report)
   await reportAssignment(worker, report)
@@ -129,6 +130,7 @@ test('the role endpoint requires a sign-in session and rejects direct role toggl
   const otherId = new ObjectId().toHexString()
   let identity = ownerId
   let signedIn = false
+
   store.rows.agent_conversations = [
     { sessionId: 'chief', userId: ownerId, teamId, avatar: '07-ada', title: 'Chief' },
   ]
@@ -145,6 +147,7 @@ test('the role endpoint requires a sign-in session and rejects direct role toggl
   await import('@/routes/agent/routes-conversations-avatar')
   const { agent } = await import('@/routes/agent/router')
   const { errorHandler } = await import('@/lib/errors')
+
   agent.onError(errorHandler)
   const set = (enabled: boolean) =>
     agent.request(`/conversations/chief/chief-of-staff?teamId=${teamId}`, {
@@ -152,6 +155,7 @@ test('the role endpoint requires a sign-in session and rejects direct role toggl
       headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
       body: JSON.stringify({ isChiefOfStaff: enabled }),
     })
+
   expect((await set(true)).status).toBe(403)
   signedIn = true
   identity = otherId

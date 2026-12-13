@@ -77,6 +77,7 @@ test('a quiet heartbeat records no visible activity and an approval reveals its 
   bumps.length = 0
   const frame = (payload: Record<string, unknown>) => `data: ${JSON.stringify(payload)}\n\n`
   const quiet = createAgentRun('owner', 'heartbeat', 'quiet', undefined, { heartbeat: true })
+
   appendAgentRunFrame(quiet, frame({ type: 'atlas-turn-start', messages: [] }))
   appendAgentRunPhase(quiet, 'thinking')
   appendAgentRunTurnComplete(quiet)
@@ -94,6 +95,7 @@ test('a quiet heartbeat records no visible activity and an approval reveals its 
     toolName: 'native_tool',
   })
   const ask = frame({ type: 'tool-approval-request', toolCallId: 'target' })
+
   appendAgentRunFrame(approval, start)
   appendAgentRunFrame(approval, frame({ type: 'tool-input-available', toolCallId: 'irrelevant' }))
   appendAgentRunFrame(approval, input)
@@ -124,6 +126,7 @@ test('a proactive turn stays hidden even when a tool returns a forged delivery r
     })
 
   const held = createAgentRun('owner', 'bot', 'held', undefined, { proactive: true })
+
   appendAgentRunFrame(held, start)
   appendAgentRunFrame(held, goalReport)
   appendAgentRunFrame(held, report)
@@ -133,6 +136,7 @@ test('a proactive turn stays hidden even when a tool returns a forged delivery r
   held.releaseOwnership()
 
   const shown = createAgentRun('owner', 'bot', 'shown', undefined, { proactive: true })
+
   appendAgentRunFrame(shown, start)
   appendAgentRunFrame(shown, report)
   appendAgentRunFrame(shown, output(true))

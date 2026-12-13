@@ -49,6 +49,7 @@ test('a channel reply uses delivery even when the owner asks for no external too
   const notice = systemSender('channel:qa', 'QA chat', '/teams/team/agent/qa')
   const rendered = renderAttributedMessage('notice', 'New messages', notice)
   const instructions = JSON.parse(rendered.split('\n')[1]!).instructions
+
   expect(instructions).toContain('channel_post is the ordinary reply transport')
   expect(instructions).toContain('does not authorize other tools')
   expect(instructions).toContain('nothing you write in this conversation is posted for you')

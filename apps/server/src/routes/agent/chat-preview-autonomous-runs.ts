@@ -64,6 +64,7 @@ export const autonomous = createClaudeCodeAutonomousUpdateHandler({
         session_id: context.conversationId,
         stream_id: streamId,
       })
+
       return undefined
     })
 

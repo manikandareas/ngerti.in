@@ -110,9 +110,11 @@ test('workspace Team controls retain editor, administrator, and owner gates', as
       workspaceClient((request) => {
         if (request.headers.get('authorization') !== 'Bearer test-session')
           return new Response(null, { status: 401 })
+
         return teamRoutes.fetch(request)
       }),
     )
+
     return (method: string, suffix = '', body?: unknown) =>
       app.request(`/_workspace${path}${suffix}`, {
         method,
@@ -128,6 +130,7 @@ test('workspace Team controls retain editor, administrator, and owner gates', as
   const edit = workspace('EDITOR', 'editor')
   const admin = workspace('ADMINISTRATOR', 'admin')
   const owner = workspace('ADMINISTRATOR', 'owner')
+
   expect((await view('PATCH', '', { name: 'New title' })).status).toBe(403)
   expect((await view('PUT', '/avatar', {})).status).toBe(403)
   expect(await (await edit('PATCH', '', { name: 'New title' })).json()).toMatchObject({

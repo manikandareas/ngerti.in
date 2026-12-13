@@ -49,6 +49,7 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
   const loop = trigger.triggerType === 'loop' ? trigger.loopSchedule : undefined
   const intervalSeconds =
     trigger.triggerType === 'loop' ? loop?.intervalSeconds : trigger.heartbeatIntervalSeconds
+
   if (!teamId || !targetSessionId || !_id || !heartbeatNextAt || !intervalSeconds) return
   const revision = triggerConfigRevisionFilter(trigger.configRevision ?? 0)
   const proactive = trigger.proactive
@@ -78,11 +79,13 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
           },
         },
       )
+
       return
     }
   }
   const canDispatch = async () => {
     const target = await getConversationBySessionId(targetSessionId)
+
     if (
       !target ||
       target.userId !== ownerId ||
@@ -93,9 +96,11 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
     )
       return null
     if (groupRoutineExecutor) return resolveGroupRoutineBot(target, groupRoutineExecutor)
+
     return target.kind !== 'channel' ? target : null
   }
   const task = await canDispatch()
+
   if (!task) {
     await pauseTrigger(
       trigger,
@@ -104,6 +109,7 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
         : 'The Routine Task or its access is no longer available.',
       new Date(),
     )
+
     return
   }
   if (proactive && task.botOnboarding === 'pending' && !task.runtimeId) {
@@ -119,6 +125,7 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
   const scope = { teamId, ownerId, sessionId }
   const hasHigherPriorityWork = async () => {
     if (await hasPendingUserMessages(ownerId, sessionId)) return true
+
     return (
       !!loop &&
       !!(await workspaceGoals().findOne(
@@ -140,11 +147,14 @@ async function admitHeartbeat(trigger: AgentTrigger, running: Set<string>, stopp
       ))
     )
   }
+
   if (await hasHigherPriorityWork()) return
   const release = await claimAgentRunForSession(ownerId, sessionId).catch((error: unknown) => {
     logError('agent.heartbeat.claim_failed', error, { session_id: sessionId })
+
     return null
   })
+
   if (!release) return
   let handedOff = false
 
@@ -409,6 +419,7 @@ async function sweep(running: Set<string>, scan: { after?: ObjectId }, stopped: 
     })
     .limit(32)
     .toArray()
+
   for (const row of stale)
     if (row.heartbeatRun && !running.has(row.heartbeatRun.streamId))
       await reconcileLostHeartbeat(row)
@@ -433,6 +444,7 @@ async function sweep(running: Set<string>, scan: { after?: ObjectId }, stopped: 
     .sort({ _id: 1 })
     .limit(32)
     .toArray()
+
   for (const row of due) {
     if (stopped() || running.size >= 3) return
     // Advance past checks that cannot run without changing their scheduled times.
@@ -458,6 +470,7 @@ export function startRoutineHeartbeats() {
         sweeping = false
       })
   }, 1000)
+
   return () => {
     stopped = true
     clearInterval(timer)

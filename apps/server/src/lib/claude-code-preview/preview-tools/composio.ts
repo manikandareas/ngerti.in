@@ -23,14 +23,17 @@ export function composioTools(
 ) {
   async function selected() {
     const row = await getConversationBySessionId(ctx.sessionId)
+
     if (
       !row ||
       row.teamId !== ctx.teamId ||
       row.userId !== (ctx.conversationOwnerUserId ?? ctx.userId)
     )
       throw new AppError(404, 'not_found', 'Conversation not found')
+
     return (await credentialSource(row)).credentialAccess?.composioConnectionIds ?? []
   }
+
   return {
     connector_list: tool({
       description:
@@ -38,6 +41,7 @@ export function composioTools(
       inputSchema: z.object({ label: labelField }),
       execute: async () => {
         const ids = await selected()
+
         return (await listComposioConnections(ctx.teamId, ctx.userId, true))
           .filter((r) => ids.includes(r._id.toHexString()))
           .map(publicConnection)
@@ -58,6 +62,7 @@ export function composioTools(
           connection_id,
           await selected(),
         )
+
         return composioToolCatalog(row, query)
       },
     }),

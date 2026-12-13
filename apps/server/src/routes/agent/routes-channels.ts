@@ -168,15 +168,18 @@ channelRoutes.patch('/conversations/:sessionId/lead', async (c) => {
     .object({ leadAgentSessionId: z.string().min(1).max(128).nullable() })
     .strict()
     .safeParse(await readBody(c))
+
   if (!body.success) throw new AppError(400, 'invalid_request', 'Invalid group lead')
   const teamId = await requireTeam(c)
   const id = c.req.param('sessionId')
   const channel = channelOrNotFound(await getReadableConversation(id, c.get('userId'), teamId))
   const lead = body.data.leadAgentSessionId
+
   if (!channel.group || channel.userId !== c.get('userId'))
     throw new AppError(403, 'forbidden', 'Only the group owner can change its lead')
   if (lead) {
     const member = await getConversationBySessionId(lead)
+
     if (!member?.avatar || member.teamId !== teamId || member.archivedAt || isChannel(member))
       throw new AppError(400, 'invalid_request', 'The lead must be an active Bot')
   }
@@ -194,7 +197,9 @@ channelRoutes.patch('/conversations/:sessionId/lead', async (c) => {
       ? { $set: { leadAgentSessionId: lead, lastActiveAt: new Date() } }
       : { $unset: { leadAgentSessionId: '' }, $set: { lastActiveAt: new Date() } },
   )
+
   if (!result.matchedCount) throw new AppError(409, 'conflict', 'The group membership changed')
+
   return c.json({ leadAgentSessionId: lead })
 })
 

@@ -7,9 +7,12 @@ import { sortedRepositoryFolders } from './repositories'
 
 const git = (path: string, ...args: string[]) => {
   const r = Bun.spawnSync(['git', '-C', path, ...args])
-  if (r.exitCode) throw Error(r.stderr.toString())
+
+  if (r.exitCode) throw new Error(r.stderr.toString())
+
   return r.stdout.toString().trimEnd()
 }
+
 test('repository paths reject overlapping or case-equivalent selections', () => {
   expect(() => sortedRepositoryFolders(['a', 'a-b', 'a/c'])).toThrow('non-overlapping')
   expect(() => sortedRepositoryFolders(['A', 'a'])).toThrow('non-overlapping')
@@ -20,10 +23,12 @@ test('repository paths reject overlapping or case-equivalent selections', () => 
 })
 test('layout preserves relative paths, compensates only clean created worktrees, and keeps unknown/dirty effects', async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'ngertiin-layout-')))
+
   try {
     const sources = await Promise.all(
       ['apps/web', 'services/api'].map(async (relativePath) => {
         const sourcePath = join(home, 'source', relativePath)
+
         await mkdir(sourcePath, { recursive: true })
         git(sourcePath, 'init', '-q', '-b', 'main')
         git(sourcePath, 'config', 'user.name', 'Layout Test')
@@ -32,6 +37,7 @@ test('layout preserves relative paths, compensates only clean created worktrees,
         await writeFile(join(sourcePath, '.gitignore'), 'ignored.txt\n')
         git(sourcePath, 'add', '-A')
         git(sourcePath, 'commit', '-qm', 'base')
+
         return {
           relativePath,
           sourcePath,
@@ -43,6 +49,7 @@ test('layout preserves relative paths, compensates only clean created worktrees,
     const target = (id: string) => join(home, '.ngertiin/project-worktrees/project', id)
     const run = (id: string, branch: string) => {
       const path = target(id)
+
       return Bun.spawnSync(
         [
           'sh',
@@ -56,12 +63,14 @@ test('layout preserves relative paths, compensates only clean created worktrees,
       )
     }
     const good = run('good', 'fixture-good')
-    if (good.exitCode) throw Error(String(good.exitCode) + ':' + good.stderr.toString('utf8'))
+
+    if (good.exitCode) throw new Error(String(good.exitCode) + ':' + good.stderr.toString('utf8'))
     expect(await readFile(join(target('good'), 'apps/web/file.txt'), 'utf8')).toBe('apps/web')
     expect(await readFile(join(target('good'), 'services/api/file.txt'), 'utf8')).toBe(
       'services/api',
     )
     const hook = join(sources[1]!.commonDir, 'hooks/post-checkout')
+
     await writeFile(hook, '#!/bin/sh\nexit 1\n')
     await chmod(hook, 0o755)
     expect(run('compensated', 'fixture-compensated').exitCode).toBe(31)

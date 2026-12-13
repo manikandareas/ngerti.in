@@ -212,9 +212,11 @@ export async function addTeamUse(
       { userId: device.userId, deviceId: device.deviceId },
       session ? { session } : undefined,
     )
+
     if (!current) return false
     const grant = teamGrant(current, teamId)
     const owner = current.box?.createdBy ?? current.userId
+
     if (
       (current.box && current.box.teamId !== teamId) ||
       (owner !== by.actorUserId && !grant?.managerIds.includes(by.actorUserId))
@@ -225,6 +227,7 @@ export async function addTeamUse(
         'Only the owner or a manager of that computer can give teammates use of it.',
       )
     const use = teamUse(current, teamId)
+
     if (use.everyone || userIds.every((id) => use.userIds.includes(id))) return true
     if (
       await setTeamUse(

@@ -170,6 +170,7 @@ export async function updateConversationSettings(
   session?: ClientSession,
 ): Promise<{ matchedCount: number }> {
   const options = session ? { session } : undefined
+
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const doc = await agentConversations().findOne(filter, options)
 

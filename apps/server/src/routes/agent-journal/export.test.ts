@@ -85,10 +85,12 @@ useDb({
             expect(filter).toEqual({
               $or: [{ sessionId: 'shared', seq: { $lte: journalDocs.length } }],
             })
+
             return cursor(journalDocs)
           },
         }
       if (name === 'agent_conversations') return { find: () => cursor(rooms) }
+
       return { find: () => cursor([]), findOne: async () => null }
     },
   }),
@@ -100,6 +102,7 @@ const { registerAgentJournalSessionRoute } = await import('./session')
 
 function app() {
   const journal = new Hono<{ Variables: AuthVariables }>()
+
   journal.onError(errorHandler)
   journal.use('*', async (c, next) => {
     expect(c.req.header('authorization')).toBe('Bearer renderer-session')
@@ -110,6 +113,7 @@ function app() {
   registerAgentJournalListRoute(journal)
   registerAgentJournalSessionRoute(journal)
   const backend = new Hono().route('/agent-journal', journal)
+
   return new Hono().route(
     '/_workspace',
     workspaceClient((request) => backend.fetch(request)),
@@ -123,13 +127,16 @@ test('mine audit ZIP keeps verifiable evidence files and excludes revoked conver
     `/_workspace/agent-journal/export?scope=mine&teamId=${team}&format=zip`,
     { headers },
   )
+
   expect(response.status).toBe(200)
   expect(response.headers.get('x-audit-session-count')).toBe('1')
   expect(response.headers.get('x-audit-event-count')).toBe('1')
   const entries = unzipSync(new Uint8Array(await response.arrayBuffer()))
+
   expect(Object.keys(entries)).toContain('verify.mjs')
   expect(Object.keys(entries)).toContain('SHA256SUMS.txt')
   const manifest = strFromU8(entries['manifest.json']!)
+
   expect(JSON.parse(manifest).sessions).toMatchObject([
     { sessionId: 'shared', integrity: { chainOk: true } },
   ])
@@ -144,6 +151,7 @@ test('explicit revoked session and former Team access fail instead of falling ba
       `/_workspace/agent-journal/export?scope=${scope}&teamId=${team}&sessionId=revoked`,
       { headers },
     )
+
     expect(response.status).toBe(404)
   }
   for (const path of ['', '/shared', '/export']) {
@@ -151,18 +159,21 @@ test('explicit revoked session and former Team access fail instead of falling ba
       `/_workspace/agent-journal${path}?scope=mine&teamId=000000000000000000000001`,
       { headers },
     )
+
     expect(formerTeam.status).toBe(403)
   }
 })
 
 test('audit export rejects an oversized snapshot before building the archive', async () => {
   const contentHot = Array<string>(12_000).fill('x'.repeat(1024))
+
   journalDocs = [1, 2, 3].map((seq) => ({ ...event, seq, contentHot }))
   try {
     const response = await app().request(
       `/_workspace/agent-journal/export?teamId=${team}&format=zip`,
       { headers },
     )
+
     expect(response.status).toBe(413)
     expect(await response.json()).toMatchObject({ error: { code: 'compliance_export_too_large' } })
   } finally {

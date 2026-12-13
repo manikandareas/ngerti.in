@@ -183,6 +183,7 @@ export function meterEventStream(
   const take = (line: string) => {
     if (!line.startsWith('data:')) return
     let event: Record<string, unknown>
+
     try {
       event = JSON.parse(line.slice(5)) as Record<string, unknown>
     } catch {
@@ -190,6 +191,7 @@ export function meterEventStream(
     }
     for (const source of [event, event.message, event.response]) {
       const found = extractUpstreamTokenUsage(source)
+
       usage.model ??= found.model
       usage.inputTokens = Math.max(usage.inputTokens, found.inputTokens)
       usage.outputTokens = Math.max(usage.outputTokens, found.outputTokens)
@@ -205,9 +207,11 @@ export function meterEventStream(
   void (async () => {
     const decoder = new TextDecoder()
     let pending = ''
+
     try {
       for await (const chunk of meter as unknown as AsyncIterable<Uint8Array>) {
         const lines = (pending + decoder.decode(chunk, { stream: true })).split('\n')
+
         pending = lines.pop() ?? ''
         lines.forEach((line) => take(line.trim()))
       }

@@ -39,6 +39,7 @@ export async function projectPreparationIsPending(
     state: 'preparing',
     cancelRequestedAt: { $exists: false },
   })
+
   return Boolean(
     row &&
     (await agentConversations().findOne(
@@ -77,6 +78,7 @@ export async function beginProjectPreparation(
     },
     { upsert: true, returnDocument: 'after' },
   )
+
   if (!row || row.sessionId !== sessionId)
     throw new AppError(
       409,
@@ -100,10 +102,12 @@ export async function beginProjectPreparation(
       $set: { workspacePreparation: { streamId, token, expiresAt: new Date(Date.now() + 90_000) } },
     },
   )
+
   if (!claimed.modifiedCount) {
     const current = await agentConversations().findOne(taskFilter, {
       projection: { workspacePreparation: 1 },
     })
+
     if (current?.workspacePreparation?.streamId === streamId)
       throw new AppError(409, 'project_preparation_pending', 'The workspace is still preparing.')
     throw new AppError(
@@ -113,6 +117,7 @@ export async function beginProjectPreparation(
     )
   }
   const owned = { ...taskFilter, 'workspacePreparation.token': token }
+
   if (row.state === 'failed')
     await rows().updateOne(
       { ...filter, state: 'failed', cancelRequestedAt: { $exists: false } },
@@ -120,11 +125,13 @@ export async function beginProjectPreparation(
     )
   const assertContinue = async () => {
     const latest = await rows().findOne(filter)
+
     if (!latest || latest.cancelRequestedAt || latest.state === 'cancelled') throw cancelled()
     const renewed = await agentConversations().updateOne(
       { ...owned, 'workspacePreparation.expiresAt': { $gt: new Date() } },
       { $set: { 'workspacePreparation.expiresAt': new Date(Date.now() + 90_000) } },
     )
+
     if (!renewed.matchedCount)
       throw new AppError(
         409,
@@ -132,6 +139,7 @@ export async function beginProjectPreparation(
         'The preparation ownership changed. Retry after reconciliation.',
       )
   }
+
   return {
     assertContinue,
     async pending() {
@@ -147,9 +155,11 @@ export async function beginProjectPreparation(
         { ...filter, state: 'preparing', cancelRequestedAt: { $exists: false } },
         { $set: { state: 'ready', updatedAt: new Date() } },
       )
+
       if (!result.modifiedCount) {
         await assertContinue()
         const latest = await rows().findOne(filter)
+
         if (latest?.state !== 'ready')
           throw new AppError(409, 'project_preparation_conflict', 'Retry workspace preparation.')
       }
@@ -160,6 +170,7 @@ export async function beginProjectPreparation(
       const stopped =
         Boolean(latest?.cancelRequestedAt) ||
         (error instanceof AppError && error.code === 'project_preparation_cancelled')
+
       await rows().updateOne(
         { ...filter, state: 'preparing' },
         {
@@ -168,6 +179,7 @@ export async function beginProjectPreparation(
       )
       if (stopped) {
         const task = await agentConversations().findOne(owned, { projection: { workspace: 1 } })
+
         if (task?.workspace)
           await agentConversations().updateOne(owned, {
             $set: { workspace: { ...task.workspace, state: 'cancelled' } },
@@ -187,6 +199,7 @@ export async function requestProjectPreparationCancellation(ownerId: string, str
     { $set: { cancelRequestedAt: new Date(), updatedAt: new Date() } },
     { returnDocument: 'after' },
   )
+
   if (!result) return false
   const scope = { ownerId, teamId: result.teamId }
   const filter = {
@@ -215,6 +228,7 @@ export async function requestProjectPreparationCancellation(ownerId: string, str
     (await agentConversations().findOne(filter, {
       projection: { workspace: 1, workspacePreparation: 1 },
     }))
+
   if (task?.workspace?.projectId && task.workspace.workspaceId) {
     const { projectWorkspaces } = await import('./workspaces')
     const workspaceFilter = {
@@ -224,8 +238,10 @@ export async function requestProjectPreparationCancellation(ownerId: string, str
     }
     const workspace = await projectWorkspaces().findOne(workspaceFilter)
     const operationId = workspace?.setupProgress?.operationId
+
     if (operationId) {
       const stopped = await cancelBackgroundProjectOperation(scope, operationId).catch(() => null)
+
       if (stopped?.status === 'failed' || stopped?.status === 'succeeded')
         await releaseConfirmedMutationLease(scope, operationId)
     }
@@ -241,6 +257,7 @@ export async function requestProjectPreparationCancellation(ownerId: string, str
         $unset: { workspacePreparation: '' },
       },
     )
+
     if (expired.modifiedCount) {
       await projectWorkspaces().updateOne(
         { ...workspaceFilter, state: { $ne: 'ready' } },
@@ -252,6 +269,7 @@ export async function requestProjectPreparationCancellation(ownerId: string, str
       )
     }
   }
+
   return true
 }
 
@@ -260,12 +278,14 @@ export async function cancelTaskProjectPreparation(scope: ProjectScope, sessionI
     { sessionId, userId: scope.ownerId, teamId: scope.teamId },
     { projection: { workspacePreparation: 1 } },
   )
+
   if (!task?.workspacePreparation)
     throw new AppError(
       409,
       'project_preparation_missing',
       'This task has no pending workspace preparation.',
     )
+
   return {
     requested: await requestProjectPreparationCancellation(
       scope.ownerId,

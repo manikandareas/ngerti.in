@@ -152,9 +152,12 @@ agent.patch('/conversations/:sessionId/chief-of-staff', async (c) => {
     .object({ expectedChiefRevision: z.number().int().nonnegative() })
     .strict()
     .safeParse(await c.req.json().catch(() => ({})))
+
   if (!body.success) throw new AppError(400, 'invalid_request', 'Invalid Chief of Staff setting')
   const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c))
+
   if (!teamId) throw new AppError(403, 'forbidden', 'Workspace membership is required')
+
   return c.json(
     await setChiefOfStaff(
       c.get('userId'),
@@ -174,8 +177,10 @@ agent.patch('/conversations/:sessionId/bot-instructions', async (c) => {
     .object({ instructions: z.string().trim().max(8000) })
     .strict()
     .safeParse(await c.req.json().catch(() => ({})))
+
   if (!body.success) throw new AppError(400, 'invalid_request', 'Invalid Bot instructions')
   const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c))
+
   if (!teamId) throw new AppError(403, 'forbidden', 'Workspace membership is required')
   if (
     !(await updateBotSelf(c.req.param('sessionId'), c.get('userId'), teamId, {
@@ -183,6 +188,7 @@ agent.patch('/conversations/:sessionId/bot-instructions', async (c) => {
     }))
   )
     throw new AppError(404, 'not_found', 'Bot not found')
+
   return c.json({ instructions: body.data.instructions })
 })
 

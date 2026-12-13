@@ -7,12 +7,16 @@ import { parseSnapshot, snapshotCommand } from './snapshots'
 test('Git snapshots preserve staged and unstaged files, index, branch, commits and untracked binary', async () => {
   const root = await mkdtemp(join(tmpdir(), 'ngertiin-snapshots-'))
   const repo = join(root, "work 'tree'")
+
   await mkdir(repo)
   const git = (...args: string[]) => {
     const result = Bun.spawnSync(['git', '-C', repo, ...args])
+
     if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+
     return result.stdout.toString().trimEnd()
   }
+
   try {
     git('init', '-q', '-b', 'main')
     git('config', 'user.name', 'Snapshot Test')
@@ -36,10 +40,13 @@ test('Git snapshots preserve staged and unstaged files, index, branch, commits a
         '-c',
         snapshotCommand(repo, 'refs/ngertiin/checkpoints/' + 'a'.repeat(64) + '/' + stage),
       ])
+
       if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+
       return parseSnapshot(result.stdout.toString())
     }
     const start = run('start')
+
     expect(start.head).toBe(originalHead)
     expect(git('show', start.indexTree! + ':staged.txt')).toBe('staged')
     expect(git('show', start.commit + ':staged.txt')).toBe('unstaged')
@@ -54,6 +61,7 @@ test('Git snapshots preserve staged and unstaged files, index, branch, commits a
     const committedHead = git('rev-parse', 'HEAD')
     const postIndex = await readFile(join(repo, '.git/index'))
     const end = run('end')
+
     expect(end.head).toBe(committedHead)
     expect(git('diff', '--name-status', '-M', start.commit, end.commit)).toContain(
       'R100\trename.txt\trenamed.txt',

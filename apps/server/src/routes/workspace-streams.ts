@@ -15,12 +15,14 @@ export function workspaceStreams(recheckMs = 30_000) {
 
   teamScoped.use('*', (c, next) => {
     const token = getCookie(c, sessionCookie)
+
     if (!token) throw new AppError(401, 'unauthorized', 'Sign in to open a runtime stream')
     const origin = c.req.header('origin')
     const site = c.req.header('sec-fetch-site')
     const request = new URL(c.req.url)
     // TLS terminators can give the backend HTTP while preserving the public Host.
     const secureOrigin = `https://${request.host}`
+
     if ((site && site !== 'same-origin') || (origin !== request.origin && origin !== secureOrigin))
       throw new AppError(403, 'forbidden', 'Runtime streams must use the workspace origin')
 
@@ -48,6 +50,7 @@ export function workspaceStreams(recheckMs = 30_000) {
       onOpen(event, socket) {
         const recheck = async () => {
           const active = await authenticateToken(token)
+
           if (stopped) return
           const member =
             active &&
@@ -55,6 +58,7 @@ export function workspaceStreams(recheckMs = 30_000) {
             'sessionId' in active &&
             active.sessionId === sessionId &&
             (await getTeamMembership(userId, teamId))
+
           if (stopped) return
           if (!member) socket.close(1008, 'Workspace access changed')
           else schedule()
@@ -68,6 +72,7 @@ export function workspaceStreams(recheckMs = 30_000) {
             recheckMs,
           )
         }
+
         schedule()
         events.onOpen?.(event, socket)
       },

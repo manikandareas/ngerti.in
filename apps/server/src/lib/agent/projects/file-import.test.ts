@@ -23,11 +23,13 @@ test('attachment import is binary-safe, bounded, no-overwrite and refuses symlin
     port: 0,
     async fetch(request) {
       const path = new URL(request.url).pathname
+
       if (path === '/race') {
         arrived()
         await gate
       }
       if (path === '/redirect') return Response.redirect(new URL('/data', request.url).toString())
+
       return new Response(path === '/short' ? data.subarray(0, 2) : data)
     },
   })
@@ -55,12 +57,16 @@ test('attachment import is binary-safe, bounded, no-overwrite and refuses symlin
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
     ])
+
     if (background) expect(stderr).toContain('Downloading attachment: 0%')
     else expect(stderr).toBe('')
+
     return { status, stdout }
   }
+
   try {
     const actual = await run('binary.dat', '/data')
+
     expect(actual.status).toBe(0)
     expect(JSON.parse(actual.stdout)).toEqual({
       size: data.length,
@@ -74,6 +80,7 @@ test('attachment import is binary-safe, bounded, no-overwrite and refuses symlin
     await symlink(tmpdir(), join(root, 'out'))
     expect((await run('out/blocked', '/data')).status).toBe(18)
     const racing = run('race.dat', '/race', data.length, true)
+
     await requestArrived
     expect((await readdir(root)).sort()).toEqual(['binary.dat', 'out'])
     expect((await readdir(staging)).length).toBe(1)

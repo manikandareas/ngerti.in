@@ -44,6 +44,7 @@ export function boxBillingRoutes(
   fetchBilling: typeof fetch = fetch,
 ) {
   const routes = new Hono<{ Variables: TeamAuthVariables }>()
+
   routes.use('*', requireTeamRole('ADMINISTRATOR'))
 
   // The renderer uses its same-origin cookie. Only the configured billing service receives the bearer.
@@ -54,9 +55,11 @@ export function boxBillingRoutes(
     vcpus?: number,
   ): Promise<unknown> {
     const configured = httpsUrl.safeParse(billingUrl())
+
     if (!configured.success)
       throw new AppError(503, 'billing_unavailable', 'This deployment has no billing service')
     const target = new URL(configured.data)
+
     target.pathname = `${target.pathname.replace(/\/$/u, '')}/teams/${encodeURIComponent(teamId)}/${operation}`
     target.search = ''
     target.hash = ''
@@ -74,12 +77,14 @@ export function boxBillingRoutes(
       throw unavailable()
     })
     const bytes = await readBoundedBody(response, 256 * 1024)
+
     if (!bytes) {
       await response.body?.cancel().catch(() => {})
       throw unavailable()
     }
 
     let value: unknown
+
     try {
       value = JSON.parse(new TextDecoder().decode(bytes))
     } catch {
@@ -88,6 +93,7 @@ export function boxBillingRoutes(
     if (response.ok) return value
 
     const error = providerFailure.safeParse(value)
+
     switch (error.data?.error) {
       case 'already_subscribed':
         throw new AppError(409, 'already_subscribed', 'This team already has a plan')
@@ -110,9 +116,11 @@ export function boxBillingRoutes(
   routes.get('/subscription', async (c) => {
     const value = await exchange(c.get('teamId'), c.get('authToken'), 'subscription')
     const result = subscription.safeParse(value)
+
     if (!result.success)
       throw new AppError(502, 'billing_unavailable', 'Billing returned an invalid subscription')
     c.header('cache-control', 'no-store')
+
     return c.json(result.data)
   })
 
@@ -125,12 +133,15 @@ export function boxBillingRoutes(
         ? await exchange(teamId, token, 'portal')
         : await exchange(teamId, token, 'checkout', vcpus).catch((error: unknown) => {
             if (!(error instanceof AppError) || error.code !== 'already_subscribed') throw error
+
             return exchange(teamId, token, 'portal')
           })
     const result = pageOutput.safeParse(value)
+
     if (!result.success)
       throw new AppError(502, 'billing_unavailable', 'Billing returned an invalid link')
     c.header('cache-control', 'no-store')
+
     return c.json(result.data)
   })
 

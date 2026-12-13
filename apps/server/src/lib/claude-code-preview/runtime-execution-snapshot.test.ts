@@ -36,6 +36,7 @@ function lifecycleSnapshot(tools: unknown[]) {
 
 test('only a well-formed native execution identity is retained', () => {
   const id = '17ffab8e-8c26-4125-8fab-14bdb5b47391'
+
   expect(
     parseSessionExecutionState({ ...lifecycleSnapshot([]), execution: { id, state: 'active' } })
       .execution,

@@ -16,6 +16,7 @@ export const SESSION_TOKEN_PREFIX = 'nus_'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const IDLE_MS = 14 * DAY_MS
+
 export const SESSION_ABSOLUTE_MS = 30 * DAY_MS
 const TOUCH_RESOLUTION_MS = 60_000
 

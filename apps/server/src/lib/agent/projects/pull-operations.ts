@@ -69,6 +69,7 @@ const fingerprint = (input: PullCreate) =>
     input.body,
     input.draft,
   ])
+
 export async function getPullOperation(scope: ProjectScope, sessionId: string, id: string) {
   return operations().findOne({ _id: operationKey(scope, id), ...scope, sessionId })
 }
@@ -90,6 +91,7 @@ export async function preparePullOperation(
   const now = new Date()
   const filter = { _id: operationKey(scope, input.operationId), ...scope, sessionId }
   let row: PullOperation | null
+
   try {
     row = await operations().findOneAndUpdate(
       filter,
@@ -118,7 +120,7 @@ export async function preparePullOperation(
       )
     throw error
   }
-  if (!row) throw Error('Pull request operation missing')
+  if (!row) throw new Error('Pull request operation missing')
   assertSamePullOperation(row, input)
   if (!samePullBinding(row.binding, binding))
     throw new AppError(
@@ -126,6 +128,7 @@ export async function preparePullOperation(
       'project_pr_target_changed',
       'The Task checkout changed. Refresh the pull request details.',
     )
+
   return row
 }
 const unknown = () =>
@@ -140,6 +143,7 @@ const failed = () =>
     'project_pr_failed',
     'GitHub did not create the pull request. Refresh and correct the request before starting a new operation.',
   )
+
 async function confirm(
   row: PullOperation,
   pull: GithubPull,
@@ -157,7 +161,9 @@ async function confirm(
     { returnDocument: 'after' },
   )
   const stored = changed ?? (await operations().findOne(filter))
+
   if (stored?.state !== 'confirmed' || stored.number !== pull.number) throw unknown()
+
   return { row: stored, pull }
 }
 export async function reconcilePullOperation(row: PullOperation, token: string) {
@@ -181,6 +187,7 @@ export async function reconcilePullOperation(row: PullOperation, token: string) 
         row.dispatchedAt && Date.parse(pull.created_at) >= row.dispatchedAt.getTime() - 5_000,
     )
     const matches = opened.length ? opened : recent
+
     if (!truncated && matches.length === 1) return await confirm(row, matches[0]!, 'reconciled')
   } catch (error) {
     if (error instanceof AppError && error.code === 'credential_not_selected') throw error
@@ -198,6 +205,7 @@ export async function dispatchPullOperation(
   assertSamePullOperation(row, input)
   if (row.state !== 'pending') return reconcilePullOperation(row, token)
   const lookup = await readPulls(token, row.target, row.base, 'open')
+
   if (lookup.truncated || lookup.pulls.length > 1)
     throw new AppError(
       409,
@@ -213,6 +221,7 @@ export async function dispatchPullOperation(
     sessionId: row.sessionId,
   }
   let claimed: PullOperation | null
+
   try {
     claimed = await operations().findOneAndUpdate(
       { ...filter, state: 'pending' },
@@ -230,10 +239,13 @@ export async function dispatchPullOperation(
   }
   if (!claimed) {
     const current = await operations().findOne(filter)
+
     if (!current) throw unknown()
+
     return reconcilePullOperation(current, token)
   }
   let response: Awaited<ReturnType<typeof submitPull>>
+
   try {
     response = await submitPull(freshToken, row.target, input)
   } catch {
@@ -245,6 +257,7 @@ export async function dispatchPullOperation(
   if (response.status === 422) {
     try {
       const matching = await readPulls(token, row.target, row.base, 'open')
+
       if (!matching.truncated && matching.pulls.length === 1)
         return await confirm(claimed, matching.pulls[0]!, 'existing')
       if (matching.truncated || matching.pulls.length > 1) throw unknown()
@@ -258,6 +271,7 @@ export async function dispatchPullOperation(
       { $set: { state: 'failed', updatedAt: new Date() } },
     )
     const current = await operations().findOne(filter)
+
     if (current?.state === 'confirmed') return reconcilePullOperation(current, token)
     throw failed()
   }
@@ -278,6 +292,7 @@ export async function listPullOperations(
     .sort({ updatedAt: -1 })
     .limit(20)
     .toArray()
+
   return rows.map((row) => ({
     historical: !samePullBinding(row.binding, binding),
     operationId: row.operationId,

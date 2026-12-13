@@ -89,6 +89,7 @@ export async function prepareProviderTurnDispatch(args: {
   assertHarnessCanUseConnection(connection, args.harness)
   // Pi lists a custom endpoint's models only from what it is told.
   const models = connection.limits?.allowedModels ?? []
+
   if (connection.provider === 'custom-openai' && models.length === 0)
     throw new AppError(
       409,

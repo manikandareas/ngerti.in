@@ -385,6 +385,7 @@ test('create_bot gives a caller that needs approvals a Bot that needs them too',
 
 test('create_bot saves instructions in the initial shell, not a second profile write', async () => {
   const updates = selfUpdates.length
+
   await createSessionTools('u', 'c', 'team').create_bot!.execute!(
     { label: 'New Bot', name: 'Helper', instructions: 'Watch releases.' },
     { toolCallId: 'bot', messages: [] },

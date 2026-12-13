@@ -70,6 +70,7 @@ export function createAgentRun(
   })
 
   let run: AgentRun | undefined
+
   run = {
     key: agentRunKey(userId, streamId),
     streamId,
@@ -103,6 +104,7 @@ export function createAgentRun(
       },
     }),
   }
+
   return run
 }
 
@@ -280,6 +282,7 @@ export function scheduleAgentRunCleanup(run: AgentRun) {
   if (run.completedReplayBytes > completedReplayBudget) reclaimCompletedReplay(run)
   const completed = [...agentRuns.values()].filter((entry) => (entry.completedReplayBytes ?? 0) > 0)
   let retained = completed.reduce((bytes, entry) => bytes + (entry.completedReplayBytes ?? 0), 0)
+
   if (retained > completedReplayBudget) {
     completed.sort((first, second) => first.lastAccessAt - second.lastAccessAt)
     for (const entry of completed) {
@@ -295,10 +298,12 @@ export function scheduleAgentRunCleanup(run: AgentRun) {
   const { key } = run
   const timer = setTimeout(() => {
     const current = agentRuns.get(key)
+
     if (current?.done && current.cleanupTimer === timer) {
       reclaimCompletedReplay(current)
       agentRuns.delete(key)
     }
   }, AGENT_RUN_TTL_MS).unref()
+
   run.cleanupTimer = timer
 }

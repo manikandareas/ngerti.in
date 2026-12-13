@@ -299,6 +299,7 @@ export async function reportedQuota(
   if (!agent) return { error: 'Agent is offline', offline: true }
   if (agent.cli.loggedIn === false) return { error: 'Sign in required', asked: true }
   const note = quotaCredentialNote(agent.cli)
+
   if (note) return { error: note }
   if (agent.usage === undefined) return { error: 'The agent has not reported usage yet' }
 

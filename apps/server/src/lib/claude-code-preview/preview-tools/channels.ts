@@ -340,6 +340,7 @@ export function channelToolModule({
               await agentFileParts(self, files),
               replyTo,
             )
+
             if (!messageId) throw new Error('The Bot is no longer in this Group Chat.')
 
             return { posted: true, channelId: id, messageId, files: files.length }

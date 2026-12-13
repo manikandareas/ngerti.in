@@ -17,9 +17,11 @@ export async function resolveGroupRoutineBot(group: AgentConversation, executor:
   const members = group.agentSessionIds ?? []
   const candidates =
     executor === 'auto' ? [...new Set([group.leadAgentSessionId, ...members])] : [executor]
+
   for (const id of candidates) {
     if (!id || !members.includes(id)) continue
     const bot = await getConversationBySessionId(id)
+
     if (
       bot?.avatar &&
       !bot.archivedAt &&
@@ -29,11 +31,13 @@ export async function resolveGroupRoutineBot(group: AgentConversation, executor:
     )
       return bot
   }
+
   return null
 }
 
 export async function requireGroupRoutineExecutor(group: AgentConversation, value: unknown) {
   const executor = value === undefined ? 'auto' : value
+
   if (typeof executor !== 'string' || !(await resolveGroupRoutineBot(group, executor))) {
     throw new AppError(
       409,
@@ -41,5 +45,6 @@ export async function requireGroupRoutineExecutor(group: AgentConversation, valu
       'Choose an active Bot you own in this Group Chat',
     )
   }
+
   return executor
 }

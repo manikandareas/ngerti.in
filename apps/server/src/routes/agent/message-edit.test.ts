@@ -44,6 +44,7 @@ useAgentDb({
     messages,
   }) => {
     const isNew = !forks[sessionId]
+
     forks[sessionId] = {
       sessionId,
       userId,
@@ -61,6 +62,7 @@ useAgentDb({
       createdAt: new Date(),
       updatedAt: new Date(),
     }))
+
     return { isNew }
   },
   recordMessageEditedInFork: async (sessionId, actorId, forkSessionId, kind) => {
@@ -69,6 +71,7 @@ useAgentDb({
   },
 })
 const app = new Hono().route('/agent', agent)
+
 app.route(
   '/_workspace',
   workspaceClient((request) => app.fetch(request)),
@@ -177,6 +180,7 @@ test('workspace Task imports hydrate the previous chunk before linking the store
         messages: [{ id, role: 'user', parts: [{ type: 'text', text: id }] }],
       }),
     })
+
   expect((await put('s1', 'overwrite')).status).toBe(403)
   expect((await linkFromWorkspace('forks')).status).toBe(404)
   expect((await put('f1', 'first')).status).toBe(200)

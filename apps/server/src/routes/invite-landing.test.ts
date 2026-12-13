@@ -7,9 +7,11 @@ import { inviteLandingPage } from './invite-landing'
 describe('inviteLandingPage', () => {
   test('names the team and offers open + configured download actions', () => {
     const saved = config.releases.desktopDownloadUrl
+
     try {
       config.releases.desktopDownloadUrl = 'https://releases.fixture.invalid/desktop'
       const html = inviteLandingPage('Acme')
+
       expect(html).toContain('Join <b>Acme</b> on Ngertiin')
       expect(html).toContain('href="ngertiin://open"')
       expect(html).toContain('href="https://releases.fixture.invalid/desktop">Download Ngertiin')
@@ -21,9 +23,11 @@ describe('inviteLandingPage', () => {
 
   test('without a published desktop release, offers the workspace instead', () => {
     const saved = config.releases.desktopDownloadUrl
+
     try {
       config.releases.desktopDownloadUrl = undefined
       const html = inviteLandingPage('Acme')
+
       expect(html).toContain('>Open workspace</a>')
       expect(html).not.toContain('>Download Ngertiin</a>')
     } finally {

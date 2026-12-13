@@ -28,8 +28,10 @@ async function committedHead(scope: ProjectScope, checkout: TaskCheckout, path: 
     `git -C ${quote(path)} rev-parse --verify HEAD`,
   )
   const commit = result.stdout.trim()
+
   if (result.exitCode || !/^[a-f0-9]{40,64}$/.test(commit))
     throw new AppError(409, 'project_base_invalid', 'The source checkout has no committed base.')
+
   return commit
 }
 
@@ -53,6 +55,7 @@ export async function worktreeFromCheckout(
         ),
       ),
     )
+
     return { ...requested, baseRefs: { ...baseRefs, ...requested.baseRefs } }
   }
   if (checkout.repositoryRoot !== checkout.path)
@@ -61,6 +64,7 @@ export async function worktreeFromCheckout(
       'project_worktree_unsupported',
       'Choose the shared workspace for a non-Git project.',
     )
+
   return {
     ...requested,
     baseRef: requested.baseRef ?? (await committedHead(scope, checkout, checkout.path)),
@@ -77,6 +81,7 @@ export async function delegatedProjectBinding(
   if (request?.mode === 'project') {
     if (!targetRuntimeId)
       throw new AppError(409, 'project_computer_required', 'Choose a computer agent.')
+
     return resolveProjectBinding(
       scope,
       request.projectId,
@@ -93,6 +98,7 @@ export async function delegatedProjectBinding(
         'The source Task has no registered project workspace.',
       )
     assertProjectRuntime(source.workspace, targetRuntimeId)
+
     return (
       source.workspace && {
         ...source.workspace,
@@ -105,6 +111,7 @@ export async function delegatedProjectBinding(
   assertProjectRuntime(source.workspace, targetRuntimeId)
   const { checkout } = await requireTaskCheckout(scope, source.sessionId)
   const project = await requireProject(scope, source.workspace.projectId)
+
   if (project.archivedAt || project.unregisteredAt)
     throw new AppError(409, 'project_archived', 'Restore the project before delegating work.')
   if (!request || request.mode === 'inherit')
@@ -112,12 +119,14 @@ export async function delegatedProjectBinding(
   // Reconfiguration must not turn an isolated child into a different layout.
   const currentFolders = [...(project.settings.repositoryFolders ?? [])].sort()
   const sourceFolders = (checkout.repositories ?? []).map((repo) => repo.relativePath).sort()
+
   if (JSON.stringify(currentFolders) !== JSON.stringify(sourceFolders))
     throw new AppError(
       409,
       'project_workspace_changed',
       'The project layout changed. Choose an explicit destination workspace.',
     )
+
   return resolveProjectBinding(
     scope,
     project._id,
@@ -135,10 +144,12 @@ export async function prepareDelegatedWorkspace(
   if (!task.workspace?.projectId || !task.workspace.workspaceId) return
   if (task.workspace.state === 'ready') {
     await requireTaskCheckout(scope, task.sessionId)
+
     return
   }
   if (task.workspace.state === 'failed') await retryFailedSetup(scope, task.sessionId)
   const preparation = await beginProjectPreparation(scope, task.sessionId, streamId)
+
   try {
     await prepareProjectTask(scope, task, preparation.assertContinue)
     await preparation.ready()

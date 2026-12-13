@@ -94,6 +94,7 @@ async function commitSignedInAgent(doc: RuntimeLoginDoc): Promise<void> {
 
 async function refreshSignedOutAgent(doc: RuntimeLoginDoc): Promise<void> {
   const ref = parseLocalRuntimeId(doc.runtimeId)
+
   if (!ref || !doc.userId) return
   await refreshLocalAgentInstance(
     { userId: ref.userId, actorId: doc.userId, deviceId: ref.deviceId, teamId: doc.teamId },

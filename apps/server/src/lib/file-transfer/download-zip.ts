@@ -2,7 +2,8 @@ import { posix } from 'node:path'
 
 import { Zip, ZipPassThrough } from 'fflate'
 
-import { loadGroup, type TransferScope } from './service-shared'
+import { loadGroup } from './service-shared'
+import type {TransferScope} from './service-shared';
 
 import { AppError } from '@/lib/errors'
 import { getStorageProvider } from '@/lib/storage'
@@ -12,13 +13,16 @@ import { fileTransferItems } from '@/models'
 function zipComponent(part: string): string {
   const safe = part.replace(/[\p{Cc}:*?"<>|]/gu, '_')
   let end = safe.length
+
   while (end > 0 && (safe[end - 1] === ' ' || safe[end - 1] === '.')) end--
+
   return safe.slice(0, end)
 }
 
 export async function downloadZip(scope: TransferScope, groupId: string, request: Request) {
   const group = await loadGroup(scope, groupId)
   const files = await fileTransferItems().find({ groupId: group._id, status: 'ready' }).toArray()
+
   if (files.length === 0) throw new AppError(404, 'file_not_found', 'No downloadable files found')
 
   const provider = getStorageProvider(scope.teamId.toHexString())
@@ -26,6 +30,7 @@ export async function downloadZip(scope: TransferScope, groupId: string, request
   const writer = body.writable.getWriter()
   const abort = new AbortController()
   const signal = AbortSignal.any([abort.signal, request.signal, AbortSignal.timeout(180_000)])
+
   void writer.closed.catch(() => abort.abort())
 
   async function writeArchive() {
@@ -35,6 +40,7 @@ export async function downloadZip(scope: TransferScope, groupId: string, request
       if (error) throw error
       output.push(bytes)
     })
+
     async function flush() {
       for (const chunk of output) await writer.write(chunk)
       output.length = 0
@@ -53,6 +59,7 @@ export async function downloadZip(scope: TransferScope, groupId: string, request
         const stem = path.slice(0, path.length - ext.length)
         let name = path
         let n = 1
+
         while (entries.has(name.toLowerCase())) {
           name = `${stem} (${n})${ext}`
           n++
@@ -66,12 +73,15 @@ export async function downloadZip(scope: TransferScope, groupId: string, request
           signal,
         )
         const entry = new ZipPassThrough(name)
+
         zip.add(entry)
         const reader = object.body.getReader()
         let written = 0
+
         try {
           for (;;) {
             const { value, done } = await reader.read()
+
             if (done) break
             written += value.byteLength
             if (written > file.declaredSize)
@@ -95,6 +105,7 @@ export async function downloadZip(scope: TransferScope, groupId: string, request
     }
   }
   void writeArchive()
+
   return new Response(body.readable, {
     headers: {
       'cache-control': 'no-store, no-transform',

@@ -20,6 +20,7 @@ useAgentDb({
   agentMessages: () => ({
     findOne: async (filter: Record<string, unknown>) => {
       query = filter
+
       return persisted ? { messageId: 'post' } : null
     },
   }) as never,
@@ -53,6 +54,7 @@ test('a DM Goal requires the same owner, active channel, attached Bot and persis
     { ...direct, archivedAt: new Date() },
     { ...direct, external: 'slack' },
   ]
+
   for (const variant of variants) {
     channel = variant
     expect(await directGoalSource('team', 'bot', 'owner', notice)).toBeNull()
@@ -72,6 +74,7 @@ test('a DM Goal requires the same owner, active channel, attached Bot and persis
 test('Group Chat Goals remain attributed to the Group rather than the Bot DM', async () => {
   channel = { ...direct, group: true }
   const source = await groupGoalSource('team', 'bot', notice)
+
   expect(source?.group.sessionId).toBe('channel')
   expect(source?.messageId).toBe('post')
   channel = direct

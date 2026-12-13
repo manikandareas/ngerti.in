@@ -550,6 +550,7 @@ describe('personal skill tools E2E', () => {
       path: 'SKILL.md',
       scope: 'personal',
     })
+
     expect(read.ok).toBe(true)
     expect(read.text).toContain('# Notes')
     expect(read).not.toHaveProperty('presignedUrl')
@@ -558,6 +559,7 @@ describe('personal skill tools E2E', () => {
       name: 'my-notes',
       path: 'SKILL.md',
     })
+
     expect(wrongScope.ok).toBe(false)
 
     const team = await execTool(tools.skill_list, { label: 'List team' })

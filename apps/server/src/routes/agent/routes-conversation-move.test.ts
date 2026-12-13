@@ -32,6 +32,7 @@ const endpoints = ['first', 'second'].map((id) => ({
 let checks = 0
 const moves: unknown[] = []
 const memory = portabilityDb()
+
 useDb({ db: () => memory })
 const conversation = {
   sessionId: 'task',
@@ -74,6 +75,7 @@ useRuntimeRegistry({ resolveTeamRuntimeEndpoints: async () => endpoints })
 useConversationRuntimeMove({
   runtimeMoveComputerGap: async () => {
     checks++
+
     return {
       computer: { label: 'Destination', deviceId: 'mac' },
       needing: [memberId],
@@ -82,6 +84,7 @@ useConversationRuntimeMove({
   },
   moveConversationRuntime: async (_conversation, target, userId, options) => {
     moves.push({ target, userId, grant: options?.grantComputerUse })
+
     return { runtimeId: target, runtimeLabel: 'Destination', agentRuntime: 'codex' }
   },
 })
@@ -89,6 +92,7 @@ useConversationRuntimeMove({
 await import('./routes-conversation-move')
 const { agent } = await import('./router')
 const runtimeFiles = new Hono<{ Variables: TeamAuthVariables }>()
+
 runtimeFiles.use('*', requireAuth, requireTeamMember())
 registerRuntimeFileRoutes(runtimeFiles)
 const api = new Hono()
@@ -103,6 +107,7 @@ const app = new Hono().route(
 test('the workspace Move preview and commit require a verified Team and the Task owner', async () => {
   function request(actor: string, team: string, move = false) {
     const path = move ? 'runtime' : 'runtime-move'
+
     return app.request(
       `/_workspace/agent/conversations/task/${path}?teamId=${team}&runtimeId=${runtimeId}`,
       {
@@ -124,12 +129,14 @@ test('the workspace Move preview and commit require a verified Team and the Task
   expect(checks).toBe(0)
   expect(moves).toEqual([])
   const preview = await request('owner', teamId)
+
   expect(preview.status).toBe(200)
   expect(await preview.json()).toMatchObject({
     canGrant: true,
     losing: [{ id: memberId, name: 'Member' }],
   })
   const moved = await request('owner', teamId, true)
+
   expect(moved.status).toBe(200)
   expect(await moved.json()).toMatchObject({ runtimeId })
   expect(moves).toEqual([{ target: runtimeId, userId: ownerId, grant: true }])
@@ -156,6 +163,7 @@ test('an explicit cross-Computer Project destination cannot be supplied by a non
       }),
     },
   )
+
   expect(response.status).toBe(403)
   expect(await response.json()).toMatchObject({ error: { code: 'project_account_required' } })
   expect(moves.length).toBe(before)
@@ -163,6 +171,7 @@ test('an explicit cross-Computer Project destination cannot be supplied by a non
 
 test('reopened file links use recorded message provenance across successive moves', async () => {
   const scope = { sessionId: 'task', userId: ownerId }
+
   memory
     .rows('agent_messages')
     .push(
@@ -179,6 +188,7 @@ test('reopened file links use recorded message provenance across successive move
         headers: { 'x-ngertiin-client': 'workspace', cookie: `ngertiin_session=${actor}` },
       },
     )
+
   for (const [messageId, id, label] of [
     ['known', 'first', 'First'],
     ['legacy-first', 'first', 'First'],
@@ -186,6 +196,7 @@ test('reopened file links use recorded message provenance across successive move
     ['new', runtimeId, 'Next'],
   ]) {
     const response = await open(messageId!)
+
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       runtimeId: id,
@@ -213,16 +224,20 @@ test('an old file link reaches the original bytes when each runtime has the same
             stderr: 'pipe',
           })
           const stdout = await new Response(child.stdout).text()
+
           expect(await child.exited).toBe(0)
+
           return { stdout }
         },
       }) as unknown as Awaited<ReturnType<typeof controlRegistry.acquire>>,
   )
   const jobs = spyOn(controlRegistry, 'runtimeJobs').mockReturnValue(['panel'])
   const headers = { 'x-ngertiin-client': 'workspace', cookie: 'ngertiin_session=owner' }
+
   try {
     for (const id of ['first', 'second']) {
       const cwd = join(root, id)
+
       await mkdir(cwd)
       await writeFile(join(cwd, 'report.txt'), `saved by ${id}`)
       memory
@@ -232,14 +247,17 @@ test('an old file link reaches the original bytes when each runtime has the same
         `/_workspace/agent/conversations/task/file-source?teamId=${teamId}&messageId=file-${id}`,
         { headers },
       )
+
       expect(source.status).toBe(200)
       const { runtimeId: selected } = (await source.json()) as { runtimeId: string }
       const result = await app.request(
         `/_workspace/teams/${teamId}/agent-runtimes/${selected}/files/content?sessionId=task&path=%2Fworkspace%2Freport.txt`,
         { headers },
       )
+
       expect(result.status).toBe(200)
       const { data } = (await result.json()) as { data: string }
+
       expect(Buffer.from(data, 'base64').toString()).toBe(`saved by ${id}`)
     }
   } finally {

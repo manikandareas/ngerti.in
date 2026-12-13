@@ -29,6 +29,7 @@ plaudAppRoutes.get('/callback', async (c) => {
       { _id: state },
       { projection: { workspaceReturn: 1 } },
     )
+
     return teamConnectorCallback(
       c,
       'plaud',

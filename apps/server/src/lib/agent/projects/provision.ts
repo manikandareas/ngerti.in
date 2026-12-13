@@ -21,16 +21,18 @@ export async function browseProjectFolders(
 ) {
   const computer = await resolveProjectComputer(scope, input.deviceId)
   const target = input.path ? quoteProjectArgument(input.path) : '"$HOME"'
-  const command = `cd -- ${target} || exit 1; pwd -P && printf '\\0' || exit 1; count=0; for item in ./*; do [ -d "$item" ] || continue; printf '%s\\0' "${'$'}{item#./}"; count=$((count+1)); [ "$count" -lt 200 ] || break; done`
+  const command = `cd -- ${target} || exit 1; pwd -P && printf '\\0' || exit 1; count=0; for item in ./*; do [ -d "$item" ] || continue; printf '%s\\0' "\${item#./}"; count=$((count+1)); [ "$count" -lt 200 ] || break; done`
   const result = await runProjectCommand(scope, computer, command)
   const [root, ...names] = result.stdout.split('\0')
   const path = root?.replace(/\n$/, '')
+
   if (result.exitCode !== 0 || !path?.startsWith('/') || /[\u0000-\u001f\u007f]/u.test(path))
     throw new AppError(
       409,
       'project_folder_missing',
       'The folder is not available on this computer.',
     )
+
   return {
     path,
     parent: posix.dirname(path),
@@ -46,6 +48,7 @@ export async function provisionProject(
   input: z.infer<typeof provisionProjectInput>,
 ) {
   const name = posix.basename(input.rootPath)
+
   if (!name || name === '.' || name === '..' || input.rootPath === '/')
     throw new AppError(
       400,
@@ -64,6 +67,7 @@ export async function provisionProject(
     path,
     input.mode === 'create' ? Boolean(input.initGit) : input.source,
   ])
+
   if (input.mode === 'clone') {
     const result = await runBackgroundProjectOperation(
       scope,
@@ -73,6 +77,7 @@ export async function provisionProject(
       fingerprint,
       command,
     )
+
     if (!result)
       return { pending: true as const, operation: await operationStatus(scope, input.operationId) }
   } else
@@ -84,5 +89,6 @@ export async function provisionProject(
       fingerprint,
       command,
     )
+
   return createProject(scope, { deviceId: input.deviceId, rootPath: path, name: input.name })
 }

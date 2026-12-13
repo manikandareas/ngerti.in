@@ -6,22 +6,30 @@ import { parseSnapshot, snapshotCommand } from './snapshots'
 import { restoreCheckpointCommand } from './restore-command'
 
 const ref = (c: string) => 'refs/ngertiin/checkpoints/' + c.repeat(64) + '/restore'
+
 test('restore preserves HEAD, ignored files, staging and a recovery checkpoint; refuses stale or colliding files', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ngertiin-restore-')))
+
   try {
     const repo = join(root, "isolated 'worktree'")
+
     await mkdir(repo)
     const git = (...args: string[]) => {
       const result = Bun.spawnSync(['git', '-C', repo, ...args])
+
       if (result.exitCode) throw new Error(result.stderr.toString())
+
       return result.stdout.toString().trimEnd()
     }
     const run = (cmd: string) => Bun.spawnSync(['sh', '-c', cmd])
     const capture = (id: string) => {
       const result = run(snapshotCommand(repo, ref(id)))
+
       if (result.exitCode) throw new Error(result.stderr.toString())
+
       return parseSnapshot(result.stdout.toString())
     }
+
     git('init', '-q', '-b', 'main')
     git('config', 'user.name', 'Restore Test')
     git('config', 'user.email', 'restore@example.test')
@@ -36,6 +44,7 @@ test('restore preserves HEAD, ignored files, staging and a recovery checkpoint; 
     await writeFile(join(repo, 'untracked.bin'), new Uint8Array([0, 255, 1]))
     await writeFile(join(repo, 'ignored.txt'), 'keep')
     const target = capture('a')
+
     git('rm', 'collision.txt')
     await writeFile(join(repo, '.gitignore'), 'ignored.txt\ncollision.txt\n')
     await writeFile(join(repo, 'file.txt'), 'later')
@@ -46,6 +55,7 @@ test('restore preserves HEAD, ignored files, staging and a recovery checkpoint; 
     const head = git('rev-parse', 'HEAD')
     const before = git('write-tree')
     const collision = run(restoreCheckpointCommand(repo, preview, target, ref('c')))
+
     if (collision.exitCode !== 25)
       throw new Error(String(collision.exitCode) + ': ' + collision.stderr.toString('utf8'))
     expect(collision.exitCode).toBe(25)
@@ -59,6 +69,7 @@ test('restore preserves HEAD, ignored files, staging and a recovery checkpoint; 
     expect(await readFile(join(repo, 'file.txt'), 'utf8')).toBe('stale preview')
     const fresh = capture('e')
     const result = run(restoreCheckpointCommand(repo, fresh, target, ref('f')))
+
     if (result.exitCode) throw new Error(String(result.exitCode) + ': ' + result.stderr.toString('utf8'))
     expect(git('rev-parse', 'HEAD')).toBe(head)
     expect(git('branch', '--show-current')).toBe('main')

@@ -43,6 +43,7 @@ function matches(doc: Doc, query: Doc): boolean {
         actual.length === expected.length &&
         actual.every((value, index) => value === expected[index])
       )
+
     return Array.isArray(actual) ? actual.includes(expected) : actual === expected
   })
 }

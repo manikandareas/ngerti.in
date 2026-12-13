@@ -195,6 +195,7 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
   const suffix = prefixMatch?.[1] ?? ''
   const museModels =
     providerParam === 'muse-code' && method === 'GET' && suffix === 'muse-code/models'
+
   if (providerParam === 'muse-code' && !museModels) {
     if (method !== 'POST' || suffix !== 'v1/responses')
       throw new AppError(403, 'provider_path_unsupported', 'Unsupported Muse Code request')

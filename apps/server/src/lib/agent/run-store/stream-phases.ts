@@ -48,6 +48,7 @@ async function verifyReplayEntry(ctx: StreamResumeContext, entry: ParsedEntry) {
   )
   await ctx.emit(`data: ${JSON.stringify({ type: STREAM_DONE_NEEDLE })}\n\n`)
   ctx.close('stream_session_not_verified')
+
   return false
 }
 
@@ -140,11 +141,14 @@ export async function backfillAgentRunHistory(ctx: StreamResumeContext): Promise
     await sleep(RESUME_ATTACH_RETRY_MS)
   }
   let skipped = 0
+
   while (!state.closed) {
     const after = state.lastId === '0' ? '-' : `(${state.lastId}`
     const rows = await withRedis((c) => c.xrange(key, after, '+', 'COUNT', replayBatchSize))
+
     if (!rows) throw new Error('Could not read the saved agent stream')
     const entries = parseEntries(rows)
+
     if (entries.length !== rows.length)
       throw new Error('The saved stream contains an invalid frame')
     for (const entry of entries) {

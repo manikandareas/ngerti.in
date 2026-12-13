@@ -127,6 +127,7 @@ export async function loadInstructionsBlock(
 
     if (specialistId && conversation?.parentSessionId === specialistId) {
       const specialist = await getConversationBySessionId(conversation.parentSessionId)
+
       if (
         specialist?.avatar &&
         !specialist.archivedAt &&

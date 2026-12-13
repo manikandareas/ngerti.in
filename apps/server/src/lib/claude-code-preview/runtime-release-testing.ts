@@ -31,7 +31,9 @@ function serve({ version, advertises = IMAGE_PROVIDERS }: RuntimeFeed): void {
   globalThis.fetch = (async (input: string | URL | Request) => {
     requests++
     const url = new URL(input instanceof Request ? input.url : String(input))
+
     if (url.origin + url.pathname !== feedUrl) throw new Error('Unexpected release feed request')
+
     return version
       ? Response.json([{
           tag_name: `runtime-v${version}`,

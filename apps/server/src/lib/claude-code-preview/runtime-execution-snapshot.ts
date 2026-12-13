@@ -135,6 +135,7 @@ export function parseSessionExecutionState(value: Record<string, unknown>): Sess
   const commands = sanitizeCommands(value.commands)
 
   const execution = value.execution as Record<string, unknown> | null | undefined
+
   if (
     execution &&
     (typeof execution.id !== 'string' ||

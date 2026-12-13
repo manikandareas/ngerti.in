@@ -196,6 +196,7 @@ export async function captureWorkspaceGoal(
     input.expected_revision === 0 &&
     !input.goal_id &&
     (await isProactiveTurn(bot, streamId))
+
   if (!human && !groupSource && !botStarted)
     throw new AppError(
       403,
@@ -233,6 +234,7 @@ export async function captureWorkspaceGoal(
       fromCapture: true as const,
     },
   }
+
   if (input.expected_revision === 0) {
     if (groupSource) {
       const { leadAgentSessionId, agentSessionIds = [] } = groupSource.group
@@ -240,6 +242,7 @@ export async function captureWorkspaceGoal(
         leadAgentSessionId && agentSessionIds.includes(leadAgentSessionId)
           ? leadAgentSessionId
           : agentSessionIds[0]
+
       if (selected !== bot.sessionId)
         throw new AppError(403, 'goal_coordinator_required', 'The group lead captures new Goals')
     }
@@ -257,6 +260,7 @@ export async function captureWorkspaceGoal(
       ...(verification ? { verification } : {}),
       createdAt: now,
     }
+
     try {
       if (botStarted) {
         await withTransaction(async (session) => {
@@ -293,6 +297,7 @@ export async function captureWorkspaceGoal(
       if ((error as { code?: unknown }).code !== 11000) throw error
       throw changedGoal()
     }
+
     return goalView(goal)
   }
 
@@ -334,7 +339,9 @@ export async function captureWorkspaceGoal(
     },
     { returnDocument: 'after' },
   )
+
   if (!revised) throw changedGoal()
+
   return goalView(revised)
 }
 
@@ -343,6 +350,7 @@ export async function reportWorkspaceGoal(
   input: z.infer<typeof reportGoalInput>,
 ) {
   const { scope, streamId, startedAt, human, notice } = await liveGoalTurn(ctx)
+
   if ((input.disposition === 'continue') !== Boolean(input.continuation))
     throw new AppError(
       400,
@@ -355,6 +363,7 @@ export async function reportWorkspaceGoal(
     revision: input.expected_revision,
     state: 'active' as const,
   })
+
   if (!goal) throw changedGoal()
   const groupHuman =
     goal.coordinator && ctx.userId === scope.ownerId
@@ -362,6 +371,7 @@ export async function reportWorkspaceGoal(
         goal.sessionId
       : false
   const userTurn = goal.coordinator ? groupHuman : human
+
   if (goal.coordinator && !(await goalGroupForBot(scope.teamId, goal.sessionId, scope.sessionId)))
     throw changedGoal()
   if (!userTurn && goal.inFlight?.streamId !== streamId) throw changedGoal()
@@ -371,6 +381,7 @@ export async function reportWorkspaceGoal(
     revision: goal.revision,
     generation: goal.generation,
   }
+
   if (
     input.disposition === 'completed' &&
     !input.evidence_artifact_ids.length &&
@@ -405,6 +416,7 @@ export async function reportWorkspaceGoal(
       : {}),
   }
   const normalize = (value: string) => value.trim().replace(/\s+/gu, ' ')
+
   if (
     !userTurn &&
     report.wake &&
@@ -437,7 +449,9 @@ export async function reportWorkspaceGoal(
     },
     { returnDocument: 'after' },
   )
+
   if (!revised) throw changedGoal()
+
   return goalView(revised)
 }
 
@@ -463,6 +477,7 @@ export async function settleWorkspaceGoals(scope: GoalScope, streamId: string, c
     const report = goal.report?.streamId === streamId ? goal.report : undefined
     let checkpoints = goal.evidenceCheckpoints ?? []
     let verdict: Awaited<ReturnType<typeof verifyWorkspaceGoalEvidence>> | undefined
+
     if (maySettle && report && (report.disposition === 'completed' || report.evidenceIds.length)) {
       try {
         const finishing = report.disposition === 'completed'
@@ -480,12 +495,14 @@ export async function settleWorkspaceGoals(scope: GoalScope, streamId: string, c
           startedAt: report.startedAt,
           evidenceIds: report.evidenceIds,
         }, checkpoints, contributions)
+
         if (finishing || current.evidenceIds.length) {
           const checked = await verifyWorkspaceGoalEvidence(
             current,
             finishing ? goal.verification : undefined,
             finishing ? [...checkpoints, ...contributions] : [],
           )
+
           // Only actual ready storage objects become progress checkpoints. A
           // final check drops expired/unavailable checkpoints rather than
           // allowing them to block every future attempt.
@@ -616,16 +633,20 @@ export async function controlWorkspaceGoal(
     ],
     { returnDocument: 'before' },
   )
+
   if (!goal) {
     if (input.state !== 'stopped') {
       const unchanged = await workspaceGoals().findOne({ ...match, state: input.state })
+
       if (unchanged) return goalView(unchanged)
     }
     throw changedGoal()
   }
   await cancelWorkspaceGoalRun(goal)
   const current = await workspaceGoals().findOne({ ...scope, _id: id })
+
   if (!current) throw changedGoal()
+
   return goalView(current)
 }
 
@@ -639,6 +660,7 @@ export async function assignGroupGoal(
     goalGroupForBot(scope.teamId, scope.sessionId, sessionId),
     getConversationBySessionId(sessionId),
   ])
+
   if (
     !group ||
     group.userId !== scope.ownerId ||
@@ -656,6 +678,7 @@ export async function assignGroupGoal(
   const collection = workspaceGoals()
   const match = { ...scope, _id: id, revision: expected_revision, coordinator: { $exists: true } }
   const goal = await collection.findOne({ ...match, state: { $in: ['active', 'paused'] } })
+
   if (!goal) throw changedGoal()
   if (goal.coordinator?.sessionId === sessionId) return goalView(goal)
   const now = new Date()
@@ -692,8 +715,10 @@ export async function assignGroupGoal(
     },
     { returnDocument: 'after' },
   )
+
   if (!reassigned) throw changedGoal()
   await cancelWorkspaceGoalRun(goal)
+
   return goalView(reassigned)
 }
 
@@ -702,6 +727,7 @@ async function cancelWorkspaceGoalRun(goal: WorkspaceGoal) {
     const streamId = goal.inFlight.streamId
     const execution = goalExecutionScope(goal)
     const local = agentRuns.get(`${execution.ownerId}:${streamId}`)
+
     if (local && !local.done) local.abortController.abort()
     else
       await requestAgentRunCancellation(execution.ownerId, streamId).catch((error: unknown) => {

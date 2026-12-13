@@ -54,6 +54,7 @@ useStorage({
       if (range === 'bytes=20-')
         throw Object.assign(new Error('InvalidRange'), { $metadata: { httpStatusCode: 416 } })
       const bytes = ref.key === 'second' ? Uint8Array.of(26, 27) : Uint8Array.of(24, 25)
+
       return {
         body: new Response(bytes).body,
         size: bytes.length,
@@ -71,6 +72,7 @@ function request(file = fileId, range?: string) {
 
 test('ready files are scoped, stream ranges and serve HTML as an attachment', async () => {
   const scope = { teamId, userId: 'owner' }
+
   await expect(
     downloadFile({ ...scope, teamId: new ObjectId() }, groupId.toHexString(), request()),
   ).rejects.toThrow('File transfer not found')
@@ -82,6 +84,7 @@ test('ready files are scoped, stream ranges and serve HTML as an attachment', as
     groupId.toHexString(),
     request(fileId, 'bytes=0-1,3-4'),
   )
+
   expect(multipart.status).toBe(416)
   expect(reads).toBe(0)
 
@@ -90,26 +93,31 @@ test('ready files are scoped, stream ranges and serve HTML as an attachment', as
     groupId.toHexString(),
     request(fileId, 'bytes=20-'),
   )
+
   expect(unsatisfiable.status).toBe(416)
   expect(unsatisfiable.headers.get('content-range')).toBe('bytes */20')
   const media = await downloadFile(scope, groupId.toHexString(), request(fileId, 'bytes=3-4'))
+
   expect(media.status).toBe(206)
   expect(media.headers.get('content-range')).toBe('bytes 3-4/20')
   expect(media.headers.get('content-type')).toBe('video/mp4')
   expect(media.headers.get('content-disposition')).toBeNull()
   expect([...new Uint8Array(await media.arrayBuffer())]).toEqual([24, 25])
   const openHtml = new Request(`http://test/download?fileId=${fileId.toHexString()}&mode=html`)
+
   await expect(downloadFile(scope, groupId.toHexString(), openHtml)).rejects.toThrow(
     'Only HTML files',
   )
 
   fileName = 'preview.html'
   const html = await downloadFile(scope, groupId.toHexString(), request())
+
   expect(html.headers.get('content-type')).toBe('application/octet-stream')
   expect(html.headers.get('content-disposition')).toStartWith('attachment; filename="preview.html"')
   expect(html.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'")
   await html.body?.cancel()
   const document = await downloadFile(scope, groupId.toHexString(), openHtml)
+
   expect(document.headers.get('content-type')).toBe('text/html; charset=utf-8')
   expect(document.headers.get('content-disposition')).toBeNull()
   expect(document.headers.get('content-security-policy')).toStartWith(
@@ -122,10 +130,12 @@ test('ready files are scoped, stream ranges and serve HTML as an attachment', as
 test('ZIP uses one object at a time and preserves bytes with safe unique names', async () => {
   const before = reads
   const response = await downloadZip({ teamId, userId: 'owner' }, groupId.toHexString(), request())
+
   expect(response.headers.get('content-type')).toBe('application/zip')
   expect(response.headers.get('content-disposition')).toContain('attachment; filename="files.zip"')
   expect(reads - before).toBe(1)
   const files = unzipSync(new Uint8Array(await response.arrayBuffer()))
+
   expect(reads - before).toBe(2)
   expect(files).toEqual({
     'folder/notes.txt': Uint8Array.of(24, 25),

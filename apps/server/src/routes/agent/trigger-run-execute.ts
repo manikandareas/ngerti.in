@@ -143,6 +143,7 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
     ...(effectiveRuntimeId ? { runtimeId: effectiveRuntimeId } : {}),
   })
   const runtimeProvider = chatRuntime.runtime
+
   requireHarnessConnection(chatRuntime.runtime, effectiveProviderConnectionId)
   const runtimeModelId = chatRuntime.runtime
 

@@ -20,6 +20,7 @@ async function sweep(running: Set<string>, scan: { after?: string }, stopped: ()
   const collection = workspaceGoals()
   const now = new Date()
   const cutoff = new Date(now.getTime() - HEADLESS_TURN_DEADLINE_MS - 120_000)
+
   // Unknown outcomes must be reviewed rather than replayed against the same external systems.
   await collection.updateMany(
     {
@@ -56,12 +57,15 @@ async function sweep(running: Set<string>, scan: { after?: string }, stopped: ()
     const instruction = goal.evidenceReadyAt
       ? 'Review the evidence from the assigned Bot in the Group Chat and decide the next step.'
       : goal.wake?.instruction
+
     if (!instruction) continue
     const { _id, revision, generation } = goal
     const execution = goalExecutionScope(goal)
     const { teamId, sessionId, ownerId } = execution
+
     if (await hasPendingUserMessages(ownerId, sessionId)) continue
     const target = await getConversationBySessionId(sessionId)
+
     async function stillAuthorized(current: AgentConversation | null) {
       return (
         current &&
@@ -99,8 +103,10 @@ async function sweep(running: Set<string>, scan: { after?: string }, stopped: ()
       continue
     const release = await claimAgentRunForSession(ownerId, sessionId).catch((error: unknown) => {
       logError('agent.goal.claim_failed', error, { session_id: sessionId })
+
       return null
     })
+
     if (!release) continue
     if (stopped()) {
       release()
@@ -128,6 +134,7 @@ async function sweep(running: Set<string>, scan: { after?: string }, stopped: ()
         release()
         throw error
       })
+
     if (!admitted.modifiedCount) {
       release()
       continue
@@ -135,6 +142,7 @@ async function sweep(running: Set<string>, scan: { after?: string }, stopped: ()
     running.add(streamId)
     void trackAgentProducer(async () => {
       let promptAuthorized = false
+
       try {
         await runAgentForTrigger({
           userId: ownerId,
@@ -187,6 +195,7 @@ async function sweep(running: Set<string>, scan: { after?: string }, stopped: ()
                 },
                 { projection: { _id: 1 } },
               )
+
               if (!current || !(await stillAuthorized(await getConversationBySessionId(sessionId))))
                 throw new AppError(409, 'goal_changed', 'This Goal no longer admits a continuation')
               promptAuthorized = true
@@ -233,6 +242,7 @@ export function startWorkspaceGoals() {
         sweeping = false
       })
   }, 2000)
+
   return () => {
     stopped = true
     clearInterval(timer)

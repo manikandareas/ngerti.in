@@ -77,6 +77,7 @@ function open(options: { isMember?: () => Promise<boolean>; clock?: { at: number
 describe('conversation changes, as one member hears them', () => {
   test('a failed change source ends the SSE reader instead of emitting idle heartbeats', async () => {
     const stream = open()
+
     stream.fail()
     await stream.settle()
     expect(stream.ended()).toBe(true)
@@ -85,6 +86,7 @@ describe('conversation changes, as one member hears them', () => {
 
   test('registry hints are owner-only and carry no project metadata or identifiers', async () => {
     const stream = open()
+
     stream.project({ ownerId: 'other' })
     stream.project({ teamId: 'other-team' })
     stream.project({})
@@ -101,6 +103,7 @@ describe('conversation changes, as one member hears them', () => {
 
   test('activity only refreshes listed chats and never exposes private chief activity', async () => {
     const stream = open()
+
     stream.change({ sessionId: 'mine', userId: VIEWER, listingChanged: true })
     stream.change({ sessionId: 'joined', participantIds: [VIEWER], listingChanged: true })
     stream.change({ sessionId: 'unlisted', generalAccess: 'view', listingChanged: true })
@@ -190,9 +193,11 @@ describe('conversation changes, as one member hears them', () => {
         clock,
         isMember: () => {
           checks++
+
           return result.promise
         },
       })
+
       clock.at = MEMBERSHIP_RECHECK_MS
       stream.change({ sessionId: 'first', generalAccess: 'view' })
       stream.change({ sessionId: 'second', generalAccess: 'view' })
@@ -212,6 +217,7 @@ describe('conversation changes, as one member hears them', () => {
     const clock = { at: 0 }
     const result = Promise.withResolvers<boolean>()
     const stream = open({ clock, isMember: () => result.promise })
+
     clock.at = MEMBERSHIP_RECHECK_MS
     for (let index = 0; index < 1_000; index++)
       stream.change({ sessionId: `chat-${index}`, generalAccess: 'view' })
@@ -224,6 +230,7 @@ describe('conversation changes, as one member hears them', () => {
 
   test('delivers team board changes to members and isolates private board changes to their owner', async () => {
     const stream = open()
+
     stream.boardChange({ teamId: TEAM, boardId: 'team-board', cardId: 'card-1' })
     stream.boardChange({ teamId: TEAM, boardId: 'priv-other', ownerId: 'someone-else' })
     stream.boardChange({ teamId: TEAM, boardId: 'priv-mine', cardId: 'card-2', ownerId: VIEWER })
@@ -244,6 +251,7 @@ describe('conversation changes, as one member hears them', () => {
       viewerId: VIEWER,
       subscribe: (_team, next) => {
         listener = next
+
         return () => {
           unsubscribed = true
         }
@@ -251,10 +259,12 @@ describe('conversation changes, as one member hears them', () => {
       isMember: async () => true,
       heartbeatMs: 60_000,
     })
+
     for (let index = 0; index < 1_000; index++)
       listener?.({ teamId: TEAM, userId: VIEWER, sessionId: `chat-${index}` })
     expect(unsubscribed).toBe(true)
     const pending = await new Response(body).text()
+
     expect(pending).toContain('"sessionId":"chat-0"')
     expect(pending).not.toContain('"sessionId":"chat-999"')
     expect(pending.length).toBeLessThan(17 * 1024)

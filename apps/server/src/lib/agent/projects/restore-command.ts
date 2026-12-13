@@ -53,7 +53,7 @@ index=$(git rev-parse --git-path index) || exit 1
 # Refuse Git special index flags that a tree-only checkpoint cannot restore.
 [ -z "$(git ls-files -v | grep -E '^[a-zS] ')" ] || exit 26
 [ -z "$(git ls-files --unmerged)" ] || exit 26
-temp=$(mktemp -d "${'$'}{TMPDIR:-/tmp}/ngertiin-restore.XXXXXXXX") || exit 1
+temp=$(mktemp -d "\${TMPDIR:-/tmp}/ngertiin-restore.XXXXXXXX") || exit 1
 (umask 077; set -C; : > "$index.lock") 2>/dev/null || { rm -rf -- "$temp"; exit 24; }
 lock_inode=$(ls -di "$index.lock" | awk '{print $1}')
 trap 'if [ -n "$lock_inode" ] && [ "$(ls -di "$index.lock" 2>/dev/null | cut -d " " -f 1)" = "$lock_inode" ]; then rm -f -- "$index.lock"; fi; rm -rf -- "$temp"' EXIT

@@ -85,6 +85,7 @@ test('moving a stored message within a transcript preserves its file source', as
   seen.writes = undefined
   await sync([{ id: 'm1', role: 'assistant', parts: [{ type: 'text', text: 'hello' }] }])
   const written = (seen.writes as Write[] | undefined)?.[0]
+
   expect(written?.updateOne.update.$set).toMatchObject({
     messageId: 'm1',
     fileRuntimeId: 'original-runtime',

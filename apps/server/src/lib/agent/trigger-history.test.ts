@@ -168,12 +168,15 @@ test('a Group Routine exposes its schedule while keeping its instructions and hi
     groupRoutineExecutor: 'bot',
     loopSchedule: { intervalSeconds: 60, until: { artifactName: 'done.txt', exactText: 'done' } },
   }
+
   await writeTrigger({ before, after, by: { actorId: 'owner', via: 'request' } }, async () => true)
 
   const [change] = await readTriggerHistory({ userId: 'owner', teamId: 'team' })
+
   expect(change?.after?.groupRoutineExecutor).toBe('bot')
   expect(await readTriggerHistory({ userId: 'teammate', teamId: 'team' })).toEqual([])
   const shared = serializeTrigger(after, false, false)
+
   expect(shared.messageTemplate).toBe('')
   expect(shared.loopSchedule).toEqual({ intervalSeconds: 60, until: undefined })
 })

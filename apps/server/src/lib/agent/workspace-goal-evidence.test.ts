@@ -6,10 +6,12 @@ import { useModels } from '@/lib/test/doubles/models'
 import { verifyWorkspaceGoalEvidence } from './workspace-goal-evidence'
 
 let query: Record<string, unknown> | undefined
+
 useModels({
   fileTransferGroups: () => ({
     find: (filter: Record<string, unknown>) => {
       query = filter
+
       return { toArray: async () => [] }
     },
   }),
@@ -28,12 +30,14 @@ test('Group Goal file lookup fences peer evidence to the producing Bot turn', as
   const peer = {
     ...coordinator, sessionId: 'peer', actorId: 'member', producerStreamId: 'peer-turn',
   }
+
   await verifyWorkspaceGoalEvidence(coordinator)
   expect(query?.$or).toEqual([{
     _id: { $in: [groupId] }, sessionId: 'coordinator', userId: 'owner', createdAt: { $gte: now },
   }])
 
   const result = await verifyWorkspaceGoalEvidence(coordinator, undefined, [peer])
+
   expect(query?.teamId).toEqual(teamId)
   expect(query?.$or).toContainEqual({
     _id: { $in: [groupId] }, sessionId: 'peer', userId: 'member', producerStreamId: 'peer-turn',
@@ -56,6 +60,7 @@ test('a previously accepted result must still be available at final completion',
     attemptsUsed: 1,
     accepted: [{ name: 'report.txt', groupId: groupId.toHexString() }],
   }, [earlier])
+
   expect(query?.$or).toContainEqual({
     _id: { $in: [groupId] }, sessionId: 'coordinator', userId: 'owner', createdAt: { $gte: earlier.startedAt },
   })

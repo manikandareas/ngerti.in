@@ -9,9 +9,11 @@ const release = 'https://releases.fixture.invalid/desktop'
 describe('buildDownloadLinkEmail', () => {
   test('the configured release link appears in both the text and HTML body', () => {
     const saved = config.releases.desktopDownloadUrl
+
     try {
       config.releases.desktopDownloadUrl = release
       const email = buildDownloadLinkEmail()
+
       expect(email.text).toContain(release)
       expect(email.html).toContain(`href="${release}"`)
       expect(email.html).not.toContain('/api/desktop/download')
@@ -22,6 +24,7 @@ describe('buildDownloadLinkEmail', () => {
 
   test('the release page link is the first URL in the text body', () => {
     const saved = config.releases.desktopDownloadUrl
+
     try {
       config.releases.desktopDownloadUrl = release
       expect(buildDownloadLinkEmail().text.match(/https?:\/\/\S+/)?.[0]).toBe(release)
@@ -32,6 +35,7 @@ describe('buildDownloadLinkEmail', () => {
 
   test('does not build an email when no desktop release is configured', () => {
     const saved = config.releases.desktopDownloadUrl
+
     try {
       config.releases.desktopDownloadUrl = undefined
       expect(buildDownloadLinkEmail).toThrow('No desktop release is configured')

@@ -21,6 +21,7 @@ const installRunStore = useAgentRunStore({
   streamAgentRunFromRedis: async (owner, streamId, offset, trace) => {
     requests.push([owner, streamId, offset, trace?.sessionId])
     trace?.span?.end()
+
     return new Response(done)
   },
 })
@@ -38,6 +39,7 @@ test('the completed replay cache reclaims the older payload and a stalled reader
     for (const run of runs) registerAgentRun(run)
     active.frames.push(text)
     const stalled = streamAgentRunResponse(older)
+
     older.frames = [...replay]
     older.done = true
     for (const subscriber of older.subscribers) subscriber.poke()
@@ -54,6 +56,7 @@ test('the completed replay cache reclaims the older payload and a stalled reader
     expect(older.frames).toHaveLength(0)
     expect(older.subscribers.size).toBe(0)
     const partial = await stalled.text()
+
     expect(partial).toContain(text)
     expect(partial).not.toContain(done)
     expect(recent.frames).toHaveLength(replay.length)
@@ -71,6 +74,7 @@ test('the completed replay cache reclaims the older payload and a stalled reader
       readOnlyResume: false,
     }
     const attached = await handleExistingRun(older, params)
+
     expect(await attached?.text()).toBe(done)
     expect(requests).toEqual([['owner', older.streamId, 1, older.sessionId]])
     expect(() => handleExistingRun(older, { ...params, sessionId: recent.sessionId })).toThrow(
@@ -114,6 +118,7 @@ test('an oversized completed run can replay text and finish after trimming tool 
     run.frames.push(toolFrame)
     const live = streamAgentRunResponse(run).body!.getReader()
     const decoder = new TextDecoder()
+
     expect(decoder.decode((await live.read()).value)).toBe(': atlas-heartbeat\n\n')
     expect(decoder.decode((await live.read()).value)).toBe(toolFrame)
     await live.cancel()
@@ -136,6 +141,7 @@ test('an oversized completed run can replay text and finish after trimming tool 
       readOnlyResume: false,
     })
     const trimmed = { ...tool, output: { omitted: true, bytes: JSON.stringify(output).length } }
+
     expect(await attached?.text()).toBe(
       `: atlas-heartbeat\n\ndata: ${JSON.stringify(trimmed)}\n\n${answer}${done}`,
     )

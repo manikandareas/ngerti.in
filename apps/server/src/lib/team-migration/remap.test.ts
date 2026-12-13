@@ -136,6 +136,7 @@ test('fresh import rewrites ids, assigns custody to importer and grants no sourc
 
 test('a Group Routine imports paused with its Bot remapped or unavailable', async () => {
   const archive = await fixture()
+
   try {
     const ids = await migrationIds(archive, actor)
     const remapRoutine = (executor: string) =>

@@ -14,6 +14,7 @@ const oid = /^[a-f0-9]{40,64}$/
 export function snapshotCommand(repository: string, reference: string) {
   if (!/^refs\/ngertiin\/checkpoints\/[a-f0-9]{64}\/(start|end|restore)$/.test(reference))
     throw new Error('Invalid checkpoint reference')
+
   return `cd -- ${quote(repository)} || exit 1
 ref=${quote(reference)}
 # Recover an already-written snapshot without recapturing a changed checkout.
@@ -23,7 +24,7 @@ if checkpoint=$(git rev-parse --verify "$ref" 2>/dev/null); then
 fi
 [ "$(git config --bool core.sparseCheckout 2>/dev/null)" != true ] || exit 19
 head=$(git rev-parse --verify HEAD 2>/dev/null) || head=-
-temp=$(mktemp -d "${'$'}{TMPDIR:-/tmp}/ngertiin-checkpoint.XXXXXXXX") || exit 1
+temp=$(mktemp -d "\${TMPDIR:-/tmp}/ngertiin-checkpoint.XXXXXXXX") || exit 1
 trap 'rm -rf -- "$temp"' EXIT HUP INT TERM
 index=-
 original_index=$(git rev-parse --git-path index) || exit 1
@@ -52,6 +53,7 @@ git show -s --format='%H%n%ct%n%B' "$checkpoint"`
 
 export function parseSnapshot(output: string): ProjectSnapshot {
   const [commit, seconds, head, indexTree, ...tail] = output.trimEnd().split('\n')
+
   if (
     !commit ||
     !seconds ||
@@ -68,6 +70,7 @@ export function parseSnapshot(output: string): ProjectSnapshot {
       'project_checkpoint_invalid',
       'The computer returned an invalid checkpoint.',
     )
+
   return {
     commit,
     head: head === '-' ? null : head,
@@ -83,7 +86,9 @@ export async function captureProjectSnapshot(
   reference: string,
 ) {
   const result = await runProjectCommand(scope, computer, snapshotCommand(repository, reference))
+
   if (result.exitCode !== 0)
     throw new AppError(409, 'project_checkpoint_failed', 'The checkout could not be captured.')
+
   return parseSnapshot(result.stdout)
 }

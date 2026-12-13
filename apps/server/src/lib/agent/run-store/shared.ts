@@ -90,6 +90,7 @@ export function parseEntries(raw: unknown): ParsedEntry[] {
     // fields is a flat [k, v, k, v, ...] array.
     let frame: string | undefined
     let sessionId: string | undefined
+
     for (let i = 0; i < fields.length - 1; i += 2) {
       if (fields[i] === 'f') frame = fields[i + 1]
       if (fields[i] === 's') sessionId = fields[i + 1]

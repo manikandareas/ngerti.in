@@ -20,6 +20,7 @@ export function registerTeamMigrationRoutes(routes: Hono<{ Variables: TeamAuthVa
     const teamId = c.get('teamId')
     const actorId = c.get('userId')
     const expected = c.req.header('X-Migration-Account')
+
     if (expected !== undefined && expected !== actorId)
       throw new AppError(
         409,

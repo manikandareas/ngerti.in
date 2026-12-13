@@ -50,6 +50,7 @@ export function appendAgentRunFrame(run: AgentRun, frame: string) {
     return
   if (run.deferredHeartbeat) {
     const held = run.deferredHeartbeat
+
     if (frameType === AGENT_TURN_START_EVENT) held.start = frame
     if (frameType === AGENT_STREAM_DONE_EVENT) run.frames.push(frame)
     if (frameType === 'tool-input-available' || frameType === 'tool-approval-request') {
@@ -62,6 +63,7 @@ export function appendAgentRunFrame(run: AgentRun, frame: string) {
         revealHeartbeat(run, toolCallId)
       } else if (toolCallId && frame.length <= 32768) {
         const oldest = held.toolInputs.keys().next().value
+
         if (held.toolInputs.size >= 16 && oldest) held.toolInputs.delete(oldest)
         held.toolInputs.set(toolCallId, frame)
       }
@@ -116,6 +118,7 @@ export function revealHeartbeat(run: AgentRun, toolCallId?: string) {
   run.deferredHeartbeat = undefined
   if (held.start) appendAgentRunFrame(run, held.start)
   const requiredTool = toolCallId && held.toolInputs.get(toolCallId)
+
   if (requiredTool) appendAgentRunFrame(run, requiredTool)
 }
 

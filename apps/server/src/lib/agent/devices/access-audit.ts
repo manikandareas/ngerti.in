@@ -111,6 +111,7 @@ export async function recordDeviceAccessChange(
 ): Promise<void> {
   if (session) {
     await deviceAccessAudit().insertOne(entry, { session })
+
     return
   }
   try {

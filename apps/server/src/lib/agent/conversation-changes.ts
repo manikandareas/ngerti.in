@@ -79,6 +79,7 @@ const BOARD_VISIBILITY_TTL_MS = 60_000
 async function resolveBoardAudience(boardId: string): Promise<string | undefined | null> {
   const now = Date.now()
   const cached = boardVisibilityCache.get(boardId)
+
   if (cached && cached.expiresAt > now) {
     return cached.visibility === 'private' ? cached.ownerId : undefined
   }
@@ -88,6 +89,7 @@ async function resolveBoardAudience(boardId: string): Promise<string | undefined
     )
     .findOne({ _id: boardId }, { projection: { visibility: 1, ownerId: 1 } })
     .catch(() => null)
+
   if (!board) return null
   if (boardVisibilityCache.size > 500) boardVisibilityCache.clear()
   boardVisibilityCache.set(boardId, {
@@ -95,6 +97,7 @@ async function resolveBoardAudience(boardId: string): Promise<string | undefined
     ownerId: board.ownerId,
     expiresAt: now + BOARD_VISIBILITY_TTL_MS,
   })
+
   return board.visibility === 'private' ? board.ownerId : undefined
 }
 
@@ -113,6 +116,7 @@ function closeStreams() {
   const closingProjects = projectStream
   const closingBoardCards = boardCardStream
   const closingBoardComments = boardCommentStream
+
   stream = null
   projectStream = null
   boardCardStream = null
@@ -210,15 +214,19 @@ function watch() {
       ],
       { fullDocument: 'updateLookup' },
     )
+
   stream = opened
   projectStream = projects
   boardCardStream = boardCards
   boardCommentStream = boardComments
   const publish = dispatchResource
+
   opened.on('change', (event) => {
     const conversation = 'fullDocument' in event ? event.fullDocument : undefined
+
     if (!conversation?.teamId) return
     const keys = (event as typeof event & { changedKeys?: string[] }).changedKeys ?? []
+
     publish({
       ...conversation,
       listingChanged: keys.some((key) => listingFields.test(key)),
@@ -231,6 +239,7 @@ function watch() {
   })
   projects.on('change', (event) => {
     const project = 'fullDocument' in event ? event.fullDocument : undefined
+
     if (!project?.teamId || !project.ownerId) return
     publish({ projectRegistry: true, teamId: project.teamId, ownerId: project.ownerId })
     failures = 0
@@ -248,13 +257,16 @@ function watch() {
     })
     failures = 0
   }
+
   boardCards.on('change', (event) => {
     const doc = 'fullDocument' in event ? event.fullDocument : undefined
+
     if (!doc?.teamId || !doc.boardId) return
     emitBoardFromStream(doc.teamId, doc.boardId, doc._id)
   })
   boardComments.on('change', (event) => {
     const doc = 'fullDocument' in event ? event.fullDocument : undefined
+
     if (!doc?.teamId || !doc.boardId) return
     emitBoardFromStream(doc.teamId, doc.boardId, doc.cardId)
   })
@@ -275,6 +287,7 @@ function watch() {
       for (const subscription of [...team]) subscription.unavailable()
     if (listeners.size > 0) setTimeout(watch, Math.min(60_000, 1_000 * 2 ** (failures - 1))).unref()
   }
+
   opened.on('error', fail)
   projects.on('error', fail)
   boardCards.on('error', fail)
@@ -352,6 +365,7 @@ export function conversationChangesBody({
           // Reconnection makes the client revalidate after dropped notifications.
           if ((controller.desiredSize ?? 0) < frame.byteLength) {
             end()
+
             return
           }
           try {
@@ -365,6 +379,7 @@ export function conversationChangesBody({
           if (closed || !checkDue()) return
           if (checkingMembership) {
             end()
+
             return
           }
           checkingMembership = true
@@ -375,6 +390,7 @@ export function conversationChangesBody({
               if (closed) return
               if (!member || checkDue()) {
                 end()
+
                 return
               }
               checkingMembership = false
@@ -386,6 +402,7 @@ export function conversationChangesBody({
 
         send(encoder.encode(': ready\n\n'))
         const heartbeat = encoder.encode(': heartbeat\n\n')
+
         timer = setInterval(() => {
           recheckMembership()
           send(heartbeat)
@@ -395,6 +412,7 @@ export function conversationChangesBody({
           (resource) => {
             if (closed) return
             let change: ConversationChange
+
             if ('projectRegistry' in resource) {
               if (resource.teamId !== teamId || resource.ownerId !== viewerId) return
               change = { projectRegistry: true }
@@ -421,12 +439,15 @@ export function conversationChangesBody({
               }
             }
             const frame = encoder.encode(`data: ${JSON.stringify(change)}\n\n`)
+
             if (!checkingMembership && !checkDue()) {
               send(frame)
+
               return
             }
             if (pendingBytes + frame.byteLength > changeQueueBytes) {
               end()
+
               return
             }
             pending.push(frame)

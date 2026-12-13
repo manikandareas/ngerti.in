@@ -55,6 +55,7 @@ linearAppRoutes.get('/setup', async (c) => {
       { _id: state, expiresAt: { $gt: new Date() } },
       { projection: { workspaceReturn: 1 } },
     )
+
     return desktopCallback(
       c,
       {
@@ -81,6 +82,7 @@ linearAppRoutes.get('/setup', async (c) => {
   }
   const back = (params: Record<string, string>) =>
     desktopCallback(c, params, pending.workspaceReturn)
+
   if (pending.expiresAt.getTime() < Date.now()) {
     return back({
       state,

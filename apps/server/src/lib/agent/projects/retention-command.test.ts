@@ -7,11 +7,15 @@ import type { RetainedRepository } from './retention-command'
 
 const git = (path: string, ...args: string[]) => {
   const r = Bun.spawnSync(['git', '-C', path, ...args])
-  if (r.exitCode) throw Error(r.stderr.toString())
+
+  if (r.exitCode) throw new Error(r.stderr.toString())
+
   return r.stdout.toString().trimEnd()
 }
+
 test('only clean, merged and registered worktrees can be removed and recreated, preserving branches', async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'ngertiin-retention-')))
+
   try {
     const projectRoot = join(home, 'source')
     const root = join(home, '.ngertiin/project-worktrees/project/workspace')
@@ -19,6 +23,7 @@ test('only clean, merged and registered worktrees can be removed and recreated, 
       ['apps/web', 'services/api'].map(async (relativePath) => {
         const sourcePath = join(projectRoot, relativePath)
         const path = join(root, relativePath)
+
         await mkdir(sourcePath, { recursive: true })
         git(sourcePath, 'init', '-q', '-b', 'main')
         git(sourcePath, 'config', 'user.name', 'Retention Test')
@@ -29,6 +34,7 @@ test('only clean, merged and registered worktrees can be removed and recreated, 
         git(sourcePath, 'commit', '-qm', 'base')
         await mkdir(join(path, '..'), { recursive: true })
         git(sourcePath, 'worktree', 'add', '-b', 'fixture', path)
+
         return {
           sourcePath,
           path,
@@ -55,8 +61,10 @@ test('only clean, merged and registered worktrees can be removed and recreated, 
         ],
         { env: { ...process.env, HOME: home } },
       )
+
       return { exit: r.exitCode, data: JSON.parse(r.stdout.toString()) }
     }
+
     expect(run('preview').data.eligible).toBe(true)
     await writeFile(join(repos[0]!.path, 'ignored.txt'), 'precious')
     expect(run('preview').data.reason).toContain('ignored')

@@ -358,7 +358,7 @@ async function patch(
   noIndex: boolean,
 ) {
   const shell = `cd -- ${quote(checkout.path)} || exit 1
-tmp=$(mktemp "${'$'}{TMPDIR:-/tmp}/ngertiin-patch.XXXXXXXX") || exit 1
+tmp=$(mktemp "\${TMPDIR:-/tmp}/ngertiin-patch.XXXXXXXX") || exit 1
 trap 'rm -f -- "$tmp"' EXIT HUP INT TERM
 ${git(args)} >"$tmp"
 code=$?

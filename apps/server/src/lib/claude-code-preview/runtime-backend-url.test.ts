@@ -137,6 +137,7 @@ describe('what a self-hosted session is handed', () => {
 
   test('a loopback development stack supplies its listener to internal runtimes only', () => {
     const { host, localStack } = config
+
     try {
       config.host = '127.0.0.1'
       config.localStack = true

@@ -6,6 +6,7 @@ export function coreConfig() {
   const publicBaseUrl = (optional('NGERTIIN_AUTH_BASE_URL') ?? optional('NGERTIIN_PUBLIC_URL') ?? `http://localhost:${String(process.env.PORT ?? 3000)}`).replace(/\/$/, '')
   const workspaceOrigin = optional('NGERTIIN_WORKSPACE_ORIGIN')
   const authOrigin = new URL(workspaceOrigin ?? publicBaseUrl)
+
   return {
     port: Number(process.env.PORT ?? 3000),
     host: optional('NGERTIIN_BIND_HOST'),

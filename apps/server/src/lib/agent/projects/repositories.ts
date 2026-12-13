@@ -18,6 +18,7 @@ export type WorkspaceRepository = {
 export function sortedRepositoryFolders(paths: string[]) {
   const sorted = repositoryFolders.parse(paths).sort()
   const keys = sorted.map((path) => path.normalize('NFC').toLowerCase()).sort()
+
   if (
     keys.some((path, index) =>
       keys.slice(0, index).some((parent) => path === parent || path.startsWith(parent + '/')),
@@ -28,6 +29,7 @@ export function sortedRepositoryFolders(paths: string[]) {
       'project_repository_overlap',
       'Choose separate, non-overlapping repository folders.',
     )
+
   return sorted
 }
 
@@ -44,18 +46,21 @@ export async function inspectRepository(
     `cd -- ${quote(path)} && [ "$(pwd -P)" = ${quote(path)} ] && [ "$(git rev-parse --show-toplevel)" = ${quote(path)} ] && cd -- "$(git rev-parse --git-common-dir)" && pwd -P`,
   )
   const commonDir = result.stdout.trimEnd()
+
   if (result.exitCode || !commonDir.startsWith('/') || /[\u0000-\u001f\u007f]/u.test(commonDir))
     throw new AppError(
       409,
       'project_repository_changed',
       'A configured repository is missing or is not a canonical Git root.',
     )
+
   return commonDir
 }
 
 export async function resolveRepositoryFolders(project: Project, folders: string[]) {
   const scope = { ownerId: project.ownerId, teamId: project.teamId }
   const sorted = sortedRepositoryFolders(folders)
+
   if (!sorted.length) return []
   const root = await inspectProjectRoot(
     scope,
@@ -63,11 +68,13 @@ export async function resolveRepositoryFolders(project: Project, folders: string
     project.rootPath,
     project.computer.ownerId,
   )
+
   if (root.rootPath !== project.rootPath)
     throw new AppError(409, 'project_folder_changed', 'The project folder changed.')
   const rows = await Promise.all(
     sorted.map(async (relativePath) => {
       const path = posix.join(project.rootPath, relativePath)
+
       return {
         relativePath,
         sourcePath: path,
@@ -76,12 +83,14 @@ export async function resolveRepositoryFolders(project: Project, folders: string
       }
     }),
   )
+
   if (new Set(rows.map((row) => row.commonDir)).size !== rows.length)
     throw new AppError(
       400,
       'project_repository_duplicate',
       'Choose one folder per Git repository, rather than several worktrees of it.',
     )
+
   return rows
 }
 
@@ -108,6 +117,7 @@ while(queue.length && folders.length<100 && visited<3000){
 }
 process.stdout.write(JSON.stringify({folders:folders.sort(),truncated:truncated||queue.length>0}));
 `
+
 export async function discoverRepositoryFolders(project: Project) {
   const scope = { ownerId: project.ownerId, teamId: project.teamId }
   const result = await runProjectCommand(
@@ -115,6 +125,7 @@ export async function discoverRepositoryFolders(project: Project) {
     project.computer,
     `runner=$(command -v node || command -v bun) || exit 1; exec "$runner" --input-type=module -e ${quote(discoveryProgram)} -- ${quote(project.rootPath)}`,
   )
+
   if (result.exitCode)
     throw new AppError(
       409,
@@ -125,6 +136,7 @@ export async function discoverRepositoryFolders(project: Project) {
     const decoded = z
       .object({ folders: z.array(z.string()).max(100), truncated: z.boolean() })
       .parse(JSON.parse(result.stdout))
+
     return {
       ...decoded,
       folders: decoded.folders.filter((path) => repositoryPath.safeParse(path).success),
@@ -145,12 +157,14 @@ export function selectCheckoutRepository(
 ) {
   if (!checkout.repositories?.length && relativePath === undefined) return checkout
   const repository = checkout.repositories?.find((row) => row.relativePath === relativePath)
+
   if (!repository)
     throw new AppError(
       409,
       'project_repository_required',
       'Choose a repository from this workspace.',
     )
+
   return {
     ...checkout,
     workspacePath: checkout.workspacePath ?? checkout.path,

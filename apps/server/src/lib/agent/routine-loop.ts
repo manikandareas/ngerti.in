@@ -16,9 +16,11 @@ export function advanceRoutineLoop(input: {
   const runs = (progress?.runs ?? 0) + count
   const budgetUsed = Math.min(100, (progress?.budgetUsed ?? 0) + count)
   let pacing = schedule.selfPaced ? input.previous : undefined
+
   if (schedule.selfPaced && result) {
     const digest = createHash('sha256').update(JSON.stringify(result)).digest('hex')
     const ceiling = schedule.selfPaced.maxIntervalSeconds ?? Math.max(schedule.intervalSeconds, 900)
+
     pacing = {
       digest,
       delaySeconds:
@@ -35,6 +37,7 @@ export function advanceRoutineLoop(input: {
         : budgetUsed === 100
           ? 'safety_limit'
           : undefined
+
   return {
     progress: {
       runs,

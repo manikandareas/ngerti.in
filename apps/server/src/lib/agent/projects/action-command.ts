@@ -36,6 +36,7 @@ export async function runSetupActions(
   for (let index = options.startAt ?? 0; index < actions.length; index++) {
     const action = actions[index]!
     const operationId = actionOperationId(workspaceId, action, action.attempt)
+
     await progress({ completed: index, total: actions.length, current: action.name, operationId })
     // A setup belongs to the checkout before a native Task has attached. Use
     // its stable workspace identity for a recoverable, overlapping mutation lease.
@@ -53,6 +54,7 @@ export async function runSetupActions(
       'mutation',
       operationId,
     )
+
     try {
       await lease.assertHeld()
       const result = await runBackgroundProjectOperation(
@@ -64,12 +66,14 @@ export async function runSetupActions(
         shellCommand(path, action.command),
         { waitMs: options.yieldIfPending ? 900 : 75_000, assertContinue: options.assertContinue },
       )
+
       if (!result)
         throw new AppError(409, 'project_preparation_pending', 'Workspace setup is still running.')
     } finally {
       const status = await operationStatus(scope, operationId).catch((error: unknown) =>
         error instanceof AppError && error.code === 'project_operation_missing' ? null : undefined,
       )
+
       if (
         (status === null && !lease.recovered) ||
         status?.status === 'succeeded' ||

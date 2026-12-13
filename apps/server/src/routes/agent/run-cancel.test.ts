@@ -75,6 +75,7 @@ describe('stopConversationTurn', () => {
   test('a queued Task without any native attachment can withdraw its backend work', async () => {
     const active = spyOn(runStore, 'getActiveAgentRunForSession').mockResolvedValue(null as never)
     const cancel = spyOn(runtime, 'cancelConversationRuntime').mockResolvedValue(undefined)
+
     try {
       expect(
         await stopConversationTurn({

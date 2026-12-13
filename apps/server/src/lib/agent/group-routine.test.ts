@@ -25,6 +25,7 @@ const conversations = new Map<string, AgentConversation>([
   ['archived-bot', { ...bot, sessionId: 'archived-bot', archivedAt: new Date() }],
   ['task', task],
 ])
+
 useAgentDb({ getConversationBySessionId: async (id) => conversations.get(id) ?? null })
 
 const group: AgentConversation = {
@@ -43,6 +44,7 @@ test('Automatic uses the eligible lead and falls back to an eligible member', as
     leadAgentSessionId: 'teammates-bot',
     agentSessionIds: ['teammates-bot', 'archived-bot', 'foreign-bot', 'task', 'bot'],
   }
+
   expect((await resolveGroupRoutineBot(fallback, 'auto'))?.sessionId).toBe('bot')
   expect(await requireGroupRoutineExecutor(group, undefined)).toBe('auto')
 })

@@ -89,6 +89,7 @@ export async function beginProjectRun(
   promptMessageId?: string,
 ) {
   const checkout = await validateTaskWorkspace(scope, sessionId, runtimeId)
+
   return checkout
     ? beginCheckoutRun(scope, checkout, streamId, signal, captureProjectSnapshot, {
         promptMessageId,
@@ -128,14 +129,17 @@ export async function beginCheckoutRun(
   const filter = { ...identityFilter, captureToken }
   let baseline: ProjectSnapshot | undefined
   let repositoryCaptures: RepositoryCheckpoint[] | undefined
+
   try {
     const now = new Date()
+
     if (options.existing) {
       const row = await projectRuns().findOneAndUpdate(
         { ...identityFilter, nativeKey, state: { $in: ['capturing', 'awaiting_end', 'pending'] } },
         { $set: { captureToken } },
         { returnDocument: 'after' },
       )
+
       if (!row)
         throw new AppError(
           409,
@@ -182,6 +186,7 @@ export async function beginCheckoutRun(
         },
         { upsert: true, returnDocument: 'after' },
       )
+
       if (!row || row.captureToken !== captureToken || row.state !== 'capturing')
         throw new AppError(409, 'project_run_conflict', 'This run already has a workspace receipt.')
       if (options.stillActive && !(await options.stillActive())) {
@@ -193,6 +198,7 @@ export async function beginCheckoutRun(
           checkout.repositories.map(async (repo): Promise<RepositoryCheckpoint> => {
             try {
               await lease.assertHeld()
+
               return {
                 relativePath: repo.relativePath,
                 state: 'awaiting_end',
@@ -209,6 +215,7 @@ export async function beginCheckoutRun(
           }),
         )
         const any = repositoryCaptures.some((repo) => repo.baseline)
+
         await projectRuns().updateOne(filter, {
           $set: {
             state: any ? 'awaiting_end' : 'failed',
@@ -264,6 +271,7 @@ export async function beginCheckoutRun(
   let nativeSessionId = options.nativeSessionId
   let nativeBound = Boolean(options.native)
   let bindingWrites = Promise.resolve()
+
   return {
     async beforePrompt(session?: string) {
       await lease.assertHeld()
@@ -277,6 +285,7 @@ export async function beginCheckoutRun(
     observeRuntime(snapshot: SessionExecutionState) {
       if (nativeBound || snapshot.execution?.state !== 'active') return
       const native = nativeProjectExecution(nativeSessionId, snapshot)
+
       if (!native) return
       nativeBound = true
       bindingWrites = bindingWrites
@@ -319,10 +328,12 @@ export async function beginCheckoutRun(
         } finally {
           await lease.release()
         }
+
         return
       }
       if (!baseline && !repositoryCaptures?.some((repo) => repo.baseline)) {
         await lease.release()
+
         return
       }
       // Chat completion does not depend on snapshot success. The checkout stays
@@ -337,8 +348,10 @@ export async function beginCheckoutRun(
             endKind: options.recoveredEnd ? 'recovered_observed' : 'observed',
           },
         })
+
         if (!held.matchedCount) {
           await lease.release()
+
           return
         }
       } catch (error) {
@@ -347,6 +360,7 @@ export async function beginCheckoutRun(
       }
       void trackAgentProducer(async () => {
         let retainLease = false
+
         try {
           await lease.assertHeld()
           if (options.verifyEnd && !(await options.verifyEnd())) {
@@ -354,6 +368,7 @@ export async function beginCheckoutRun(
             await projectRuns().updateOne(filter, {
               $set: { state: 'pending', reason: 'native_end_unconfirmed', updatedAt: new Date() },
             })
+
             return
           }
           if (repositoryCaptures) {
@@ -363,8 +378,9 @@ export async function beginCheckoutRun(
                 const target = checkout.repositories?.find(
                   (row) => row.relativePath === repo.relativePath,
                 )
+
                 try {
-                  if (!target) throw Error('Stored repository missing')
+                  if (!target) throw new Error('Stored repository missing')
                   await lease.assertHeld()
                   const end = await capture(
                     scope,
@@ -372,12 +388,14 @@ export async function beginCheckoutRun(
                     target.path,
                     checkpointRef(_id, 'end'),
                   )
+
                   return { ...repo, state: 'ready', end }
                 } catch {
                   return { ...repo, state: 'failed', reason: 'end_failed' }
                 }
               }),
             )
+
             if (options.verifyEnd && !(await options.verifyEnd())) {
               retainLease = true
               await projectRuns().updateOne(filter, {
@@ -387,9 +405,11 @@ export async function beginCheckoutRun(
                   updatedAt: new Date(),
                 },
               })
+
               return
             }
             const ready = settled.filter((repo) => repo.state === 'ready').length
+
             await projectRuns().updateOne(filter, {
               $set: {
                 state: ready === settled.length ? 'ready' : ready ? 'partial' : 'failed',
@@ -399,6 +419,7 @@ export async function beginCheckoutRun(
               },
               ...(ready === settled.length ? { $unset: { reason: '' } } : {}),
             })
+
             return
           }
           const end = await capture(
@@ -407,11 +428,13 @@ export async function beginCheckoutRun(
             checkout.path,
             checkpointRef(_id, 'end'),
           )
+
           if (options.verifyEnd && !(await options.verifyEnd())) {
             retainLease = true
             await projectRuns().updateOne(filter, {
               $set: { state: 'unavailable', reason: 'runtime_end_changed', updatedAt: new Date() },
             })
+
             return
           }
           await projectRuns().updateOne(filter, {
@@ -471,6 +494,7 @@ export async function listProjectRuns(scope: ProjectScope, sessionId: string, ru
   // Computer or native status cannot be reached.
   if (!runId) {
     const { reconcileObservedProjectRuns } = await import('./runtime-project-runs')
+
     await reconcileObservedProjectRuns(scope, sessionId).catch((error) =>
       logError('agent.project_checkpoint.reconcile_list_failed', error, { session_id: sessionId }),
     )
@@ -480,6 +504,7 @@ export async function listProjectRuns(scope: ProjectScope, sessionId: string, ru
     .sort({ createdAt: -1 })
     .limit(50)
     .toArray()
+
   return rows.map((row) => ({
     id: row._id,
     streamId: row.streamId,
@@ -501,7 +526,9 @@ export async function listProjectRuns(scope: ProjectScope, sessionId: string, ru
 
 export async function requireProjectRun(scope: ProjectScope, sessionId: string, id: string) {
   const row = await projectRuns().findOne({ _id: id, ...scope, sessionId })
+
   if (!row) throw new AppError(404, 'project_run_missing', 'Workspace run not found.')
+
   return row
 }
 
@@ -511,6 +538,7 @@ export function runRepositoryCheckpoint(row: ProjectRun, relativePath?: string) 
   const checkpoint = row.checkout.repositories?.length
     ? row.repositories?.find((repo) => repo.relativePath === relativePath)
     : row
+
   if (
     !['ready', 'partial'].includes(row.state) ||
     checkpoint?.state !== 'ready' ||
@@ -522,5 +550,6 @@ export function runRepositoryCheckpoint(row: ProjectRun, relativePath?: string) 
       'project_checkpoint_unavailable',
       'This repository has no confirmed run checkpoint.',
     )
+
   return { checkout, baseline: checkpoint.baseline, end: checkpoint.end }
 }

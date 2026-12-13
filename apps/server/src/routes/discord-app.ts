@@ -31,6 +31,7 @@ discordAppRoutes.get('/setup', async (c) => {
 
   if (!pending) return callback(c, { state, error: 'expired_state' })
   const back = (params: Record<string, string>) => callback(c, params, pending.workspaceReturn)
+
   if (pending.expiresAt.getTime() <= Date.now()) return back({ state, error: 'expired_state' })
   if (error || !code) return back({ state, error: error ?? 'missing_code' })
   const membership = await getTeamMembership(pending.requesterUserId, pending.teamId)

@@ -93,6 +93,7 @@ test('workspace session forwards the full device agent lifecycle to the scoped b
   const workspace = new Hono().route('/_workspace', workspaceClient((request) => {
     if (request.headers.get('authorization') !== 'Bearer fixture-owner')
       return new Response(null, { status: 401 })
+
     return backend.fetch(request)
   }))
   const headers = {
@@ -106,9 +107,11 @@ test('workspace session forwards the full device agent lifecycle to the scoped b
     headers: requestHeaders,
     body: JSON.stringify({ teamId, provider: 'codex', instanceId: id }),
   })
+
   expect((await create({ ...headers, cookie: '' })).status).toBe(401)
   expect(calls).toEqual([])
   const added = await create(headers)
+
   expect(added.status).toBe(201)
   expect(await added.json()).toMatchObject({ instanceId: id, runtimeId: `local_owner_box_codex_${id}` })
   const renamed = await workspace.request(`${base}/${id}`, {
@@ -116,6 +119,7 @@ test('workspace session forwards the full device agent lifecycle to the scoped b
     headers,
     body: JSON.stringify({ teamId, label: 'Review' }),
   })
+
   expect(renamed.status).toBe(200)
   expect((await workspace.request(`${base}/${id}?teamId=wrong-team`, {
     method: 'DELETE', headers,

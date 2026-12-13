@@ -21,6 +21,7 @@ useIdentity({
   authenticateToken: async (token) => {
     const id =
       token === 'owner' && ownerSignedIn ? ownerId : token === 'teammate' ? teammateId : null
+
     return id
       ? ({ user: { id, email: 'fixture@example.test', name: 'Fixture' }, sessionId: id } as never)
       : null
@@ -46,6 +47,7 @@ useRuntimeDesktop({
   runtimeDesktopTarget: async (team: string, user: string, owner: unknown, display: string) => {
     calls.push(['desktop', team, user, owner, display])
     if (user !== ownerId) throw new AppError(404, 'not_found', 'Conversation desktop not found')
+
     return { display }
   },
   runtimeDesktopEvents: () => echo,
@@ -58,10 +60,12 @@ useRuntimeTerminal({
     options: unknown,
   ) => {
     calls.push(['terminal', team, user, sessionId, options])
+
     return { sessionId }
   },
   runtimeTerminalEvents: (_target: unknown, size: unknown) => {
     calls.push(size)
+
     return echo
   },
 })
@@ -70,6 +74,7 @@ const { workspaceStreams } = await import('./workspace-streams')
 
 test('the browser cookie reaches the upstream stream handler on a real upgrade after origin and Team checks', async () => {
   const app = new Hono()
+
   app.onError(errorHandler)
   app.route('/_workspace/streams/teams/:teamId', workspaceStreams(15))
   const server = Bun.serve({
@@ -84,12 +89,14 @@ test('the browser cookie reaches the upstream stream handler on a real upgrade a
 
   async function roundTrip(target: string) {
     const url = new URL(`${path}/${target}`, origin)
+
     url.protocol = 'ws:'
     const socket = new WebSocket(url, { headers })
 
     try {
       return await new Promise<unknown>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('Fixture upgrade timed out')), 1000)
+
         socket.addEventListener('error', () => {
           clearTimeout(timer)
           reject(new Error('Upgrade failed'))
@@ -109,6 +116,7 @@ test('the browser cookie reaches the upstream stream handler on a real upgrade a
 
   try {
     const desktop = `${origin}${path}/runtime-desktop/task-1/3`
+
     expect((await fetch(desktop, { headers: { origin } })).status).toBe(401)
     expect(
       (await fetch(desktop, { headers: { ...headers, origin: 'https://other.example.test' } }))
@@ -130,6 +138,7 @@ test('the browser cookie reaches the upstream stream handler on a real upgrade a
       workspaceId: 'a'.repeat(64),
       computer: { ownerId: 'owner', deviceId: 'computer' },
     }
+
     expect(
       await roundTrip(
         'project-terminal/task-1?' +
@@ -201,12 +210,14 @@ test('the browser cookie reaches the upstream stream handler on a real upgrade a
       },
     ]) {
       const socket = new WebSocket(desktop.replace('http:', 'ws:'), { headers })
+
       try {
         const closed = await new Promise<number>((resolve, reject) => {
           const timer = setTimeout(
             () => reject(new Error('Stream did not close after revocation')),
             1000,
           )
+
           socket.addEventListener('open', revoke, { once: true })
           socket.addEventListener(
             'close',
@@ -217,6 +228,7 @@ test('the browser cookie reaches the upstream stream handler on a real upgrade a
             { once: true },
           )
         })
+
         expect(closed).toBe(1008)
       } finally {
         socket.close()

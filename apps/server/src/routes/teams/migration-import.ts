@@ -52,6 +52,7 @@ export function registerTeamImportRoutes(routes: Hono<{ Variables: AuthVariables
       throw new AppError(403, 'user_session_required', 'Sign in to import a team archive')
     const userId = c.get('userId')
     const expected = c.req.header('X-Migration-Account')
+
     if (expected !== undefined && expected !== userId)
       throw new AppError(
         409,

@@ -32,6 +32,7 @@ composioConnectorRoutes.get('/catalog', async (c) => {
               .includes(word),
           )),
   )
+
   matched.sort(
     (a, b) =>
       Number(b.slug === q || b.name.toLowerCase() === q) -
@@ -43,6 +44,7 @@ composioConnectorRoutes.get('/catalog', async (c) => {
     ...new Map(items.flatMap((x) => x.categories.map((y) => [y.id, y] as const))).values(),
   ].sort((a, b) => a.name.localeCompare(b.name))
   const page = Math.max(0, Math.min(100, Math.floor(Number(c.req.query('page')) || 0)))
+
   return c.json({
     enabled: true,
     canManageTeam: c.get('teamRole') === 'ADMINISTRATOR',
@@ -73,6 +75,7 @@ composioConnectorRoutes.post(
   ),
   async (c) => {
     const body = c.req.valid('json')
+
     return c.json(
       await startComposioConnector(c.get('teamId'), c.get('userId'), body.scope, body.toolkit),
       201,
@@ -84,6 +87,7 @@ composioConnectorRoutes.post('/:id/refresh', async (c) =>
 )
 composioConnectorRoutes.delete('/:id', async (c) => {
   await removeComposioConnector(c.get('teamId'), c.get('userId'), c.req.param('id'))
+
   return c.body(null, 204)
 })
 
@@ -93,8 +97,10 @@ const publicHttpsUrl = z
   .max(2048)
   .refine((value) => {
     const url = new URL(value)
+
     return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
   }, 'Use a public HTTPS URL without credentials')
+
 composioConnectorRoutes.post(
   '/custom',
   zv(

@@ -109,5 +109,6 @@ export function retentionCommand(input: {
     Partial<Pick<RetainedRepository, 'branch' | 'commit' | 'commonDir'>>)[]
 }) {
   const data = Buffer.from(JSON.stringify(input)).toString('base64')
+
   return `runner=$(command -v node || command -v bun) || exit 1; exec "$runner" -e ${quote(program)} -- ${quote(data)}`
 }

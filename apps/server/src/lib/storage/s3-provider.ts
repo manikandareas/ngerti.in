@@ -116,6 +116,7 @@ export class S3StorageProvider implements StorageProvider {
       new GetObjectCommand({ Bucket: ref.bucket, Key: ref.key, Range: range }),
       { abortSignal: signal },
     )
+
     if (!out.Body) throw new Error('Object storage returned no file body')
 
     return {

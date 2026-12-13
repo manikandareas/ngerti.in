@@ -8,9 +8,12 @@ test('GitHub remote context reads effective push/fetch endpoints without returni
   const root = await realpath(await mkdtemp(join(tmpdir(), 'project-pr-context-')))
   const git = (...args: string[]) => {
     const result = Bun.spawnSync(['git', '-C', root, ...args])
-    if (result.exitCode) throw Error(result.stderr.toString())
+
+    if (result.exitCode) throw new Error(result.stderr.toString())
+
     return result.stdout.toString().trimEnd()
   }
+
   try {
     git('init', '-q', '-b', 'main')
     git('config', 'user.name', 'Fixture')
@@ -35,12 +38,15 @@ test('GitHub remote context reads effective push/fetch endpoints without returni
     git('config', 'url.https://github.com/example/.insteadOf', 'fixture:')
     git('remote', 'add', 'rewrite', 'fixture:rewritten.git')
     const result = Bun.spawnSync(['sh', '-c', pullContextCommand(root)])
+
     expect(result.exitCode).toBe(0)
     const output = result.stdout.toString()
+
     expect(output).not.toContain('fixture-secret')
     expect(output).not.toContain('fixture-user')
     expect(output).not.toContain(root)
     const context = JSON.parse(output)
+
     expect(context.head).toBe('feature/one')
     expect(context.commit).toBe(git('rev-parse', 'HEAD'))
     expect(context.dirty).toBe(false)

@@ -46,6 +46,7 @@ test('a registered project survives provider swaps, but refuses an unrelated com
       computer: { ownerId: 'owner', deviceId: 'mac' },
     },
   }
+
   expect(workspaceDirectory(conversation, 'local_owner_mac_codex')).toBe('/Users/me/infra')
   expect(() => workspaceDirectory(conversation, 'local_owner_other_codex')).toThrow()
   expect(() => workspaceDirectory(conversation, 'local_other_mac_codex')).toThrow()

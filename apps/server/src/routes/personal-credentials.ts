@@ -123,6 +123,7 @@ personalCredentialRoutes.get('/:provider/callback', async (c) => {
   const target = pending ? pending.workspaceReturn : undefined
   const back = (params: Record<string, string>) => {
     if (!target) return desktopCallbackResponse(c, DESKTOP_RETURN, params)
+
     return workspaceOAuthResponse(c, target, 'personal-credential', {
       provider,
       state,
@@ -293,6 +294,7 @@ composioRoutes.post('/execute', zv('json', executeSchema), async (c) => {
     )
   }
   const claims = await ownerClaims(c.req.header('Authorization') ?? '', provider)
+
   await assertProactiveMaySend(
     { teamId: claims.tid, sessionId: claims.sid, ownerId: claims.own },
     claims.streamId,

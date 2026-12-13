@@ -55,6 +55,7 @@ useAgentDb({
   updateBotSelf: async (session, user, team, update) => {
     if (session !== 's1' || user !== owner || team !== teamId || !currentAvatar) return false
     instructionsSaved = update.instructions
+
     return true
   },
   getReadableConversation: async (_session, _user, team) =>
@@ -178,6 +179,7 @@ test("the owner changes a Bot's face, and taking it away makes it a Task", async
 test('stores custom pixel recipes and rejects invalid recipe fields', async () => {
   currentAvatar = '07-ada'
   const recipe = 'pixel-v1:agent-1:cat:mint:dot:jelly:sprout:1:0'
+
   expect((await pick(recipe)).status).toBe(200)
   expect(saved).toEqual([recipe])
   for (const invalid of [
@@ -423,9 +425,11 @@ test('standing instructions use the Bot owner and verified workspace; agent cred
       headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
       body: JSON.stringify({ instructions }),
     })
+
   expect((await patch('Watch releases.')).status).toBe(403)
   signedInPerson = true
   const savedInstructions = await patch('  Watch releases.  ')
+
   expect(savedInstructions.status).toBe(200)
   expect(instructionsSaved).toBe('Watch releases.')
   expect(await savedInstructions.json()).toMatchObject({ instructions: 'Watch releases.' })

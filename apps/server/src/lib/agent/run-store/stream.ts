@@ -41,6 +41,7 @@ export async function streamAgentRunFromRedis(
   let unblock: (() => void) | undefined
   const resumeProducer = () => {
     const wake = unblock
+
     unblock = undefined
     wake?.()
   }

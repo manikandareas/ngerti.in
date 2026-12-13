@@ -13,9 +13,11 @@ export function workspaceReturn(value: unknown) {
 
   const parsed = destination.safeParse(value)
   const origin = parsed.success && URL.parse(parsed.data.origin)
+
   if (parsed.success && origin && origin.origin === parsed.data.origin) {
     const loopback =
       origin.protocol === 'http:' && origin.hostname === '127.0.0.1' && Number(origin.port) >= 1024
+
     if (parsed.data.kind === 'desktop' && loopback) return parsed.data
     if (parsed.data.kind === 'web') {
       const configured = config.auth.workspaceOrigin ?? config.auth.publicBaseUrl
@@ -24,6 +26,7 @@ export function workspaceReturn(value: unknown) {
         (origin.protocol === 'http:' &&
           origin.hostname === 'localhost' &&
           origin.origin === config.auth.publicBaseUrl)
+
       if (
         (origin.protocol === 'https:' && configured === origin.origin) ||
         (localWeb && config.localStack)

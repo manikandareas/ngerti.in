@@ -169,6 +169,7 @@ export function createDeviceShareRoutes(deps: DeviceShareRouteDependencies = def
         readTeamIdCandidate(c),
         c.req.valid('param').deviceId,
       )
+
       if (isDeviceBridge(device))
         throw new AppError(
           403,

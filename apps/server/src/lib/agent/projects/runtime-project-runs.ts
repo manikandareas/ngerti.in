@@ -52,6 +52,7 @@ function sameCheckout(a: TaskCheckout, b: TaskCheckout) {
 
 async function currentTask(observation: RuntimeProjectObservation) {
   const { scope, sessionId, runtimeId, nativeSessionId, runtimeUrl } = observation
+
   if (!runtimeId || !nativeSessionId) return null
   const task = await agentConversations().findOne({
     sessionId,
@@ -60,6 +61,7 @@ async function currentTask(observation: RuntimeProjectObservation) {
     runtimeId,
   })
   const attachment = liveAttachment(task)
+
   if (
     !task?.workspace?.computer ||
     (task.workspace.state && task.workspace.state !== 'ready') ||
@@ -67,6 +69,7 @@ async function currentTask(observation: RuntimeProjectObservation) {
     (runtimeUrl && !sameRuntimeUrl(attachment.runtimeUrl, runtimeUrl))
   )
     return null
+
   return task
 }
 
@@ -130,6 +133,7 @@ async function reconcileProjectOutput(
 ) {
   if (row.origin !== 'interactive' || !row.promptMessageId) return
   const filter = { _id: row._id, ownerId: row.ownerId, teamId: row.teamId }
+
   try {
     if (
       !(
@@ -149,8 +153,10 @@ async function reconcileProjectOutput(
       last?.messageId === row.streamId &&
       last.role === 'assistant' &&
       last.parts.some((part) => (part as { id?: string })?.id === `${row.streamId}:delivery-paused`)
+
     if (missing || paused) {
       const text = await recoverSessionOutput(task, native)
+
       if (text) {
         const data = {
           sessionId: row.sessionId,
@@ -168,6 +174,7 @@ async function reconcileProjectOutput(
             },
           ],
         }
+
         if (missing) await appendTranscriptMessages(data, row.promptMessageId)
         else await recoverDeliveryInterruptedReply(data, row.streamId, text)
       }
@@ -195,6 +202,7 @@ async function reconcileReadyProjectOutput(scope: ProjectScope, sessionId: strin
     { sort: { createdAt: -1 } },
   )
   const native = row?.nativeExecution
+
   if (!row || !native) return
   const observation = {
     scope,
@@ -205,6 +213,7 @@ async function reconcileReadyProjectOutput(scope: ProjectScope, sessionId: strin
   const task = await currentTask(observation)
   const bound = task && currentBinding(task, row.checkout)
   const snapshot = bound ? await probe(task) : null
+
   if (
     task &&
     snapshot?.phase === 'idle' &&
@@ -248,9 +257,11 @@ async function verifyExecution(
   state: 'active' | 'finished',
 ) {
   const task = await currentTask(observation)
+
   if (!task || !currentBinding(task, checkout)) return false
   if (!native) return true // Legacy local observer: no exact native identity, review-only baseline.
   const snapshot = await probe(task)
+
   return Boolean(
     snapshot &&
     matchesExecution(observation, native, snapshot, state) &&
@@ -273,6 +284,7 @@ async function unavailable(
       .update(JSON.stringify([scope.teamId, scope.ownerId, sessionId, streamId]))
       .digest('hex')
   const now = new Date()
+
   await projectRuns()
     .updateOne(
       { _id: id, ...scope, sessionId },
@@ -312,12 +324,15 @@ export async function beginObservedProjectRun(
 ) {
   const { scope, sessionId, runtimeId } = observation
   const task = await currentTask(observation)
+
   if (!task) return undefined
   let checkout: TaskCheckout | undefined
+
   try {
     checkout = await validateTaskWorkspace(scope, sessionId, runtimeId)
   } catch {
     await unavailable(observation, boundCheckout(task), streamId, 'runtime_checkout_unavailable')
+
     return undefined
   }
   if (!checkout) return undefined
@@ -326,6 +341,7 @@ export async function beginObservedProjectRun(
   const existing = nativeKey
     ? await projectRuns().findOne({ ...scope, sessionId, nativeKey })
     : null
+
   if (
     existing &&
     (!pendingStates.includes(existing.state) || !sameCheckout(existing.checkout, checkout))
@@ -343,8 +359,10 @@ export async function beginObservedProjectRun(
         nativeSessionId: observation.nativeSessionId,
         nativeKey: { $exists: false },
       })
+
   if (prior) return undefined
   let handle: Awaited<ReturnType<typeof beginCheckoutRun>>
+
   try {
     handle = await beginCheckoutRun(scope, checkout, streamId, undefined, captureProjectSnapshot, {
       origin: 'runtime',
@@ -373,14 +391,17 @@ export async function beginObservedProjectRun(
       ['project_checkout_busy', 'project_run_conflict'].includes(error.code)
     ))
       throw error
+
     return undefined
   }
+
   return {
     async finish(end: RuntimeProjectEnd) {
       const confirmed =
         end.complete &&
         end.observation.nativeSessionId === observation.nativeSessionId &&
         (!native || matchesExecution(end.observation, native, end.observation.snapshot, 'finished'))
+
       if (confirmed && (await verifyExecution(observation, checkout!, undefined, 'finished')))
         await handle.finished({})
       else await handle.interrupted()
@@ -411,8 +432,10 @@ export async function reconcileObservedProjectRuns(scope: ProjectScope, sessionI
     .sort({ updatedAt: 1 })
     .limit(3)
     .toArray()
+
   for (const row of rows) {
     const native = row.nativeExecution
+
     if (!native || !(await canRecoverProjectRunLease(scope, row.checkout, row.streamId))) continue
     const claim = await projectRuns().updateOne(
       {
@@ -426,6 +449,7 @@ export async function reconcileObservedProjectRuns(scope: ProjectScope, sessionI
       },
       { $set: { reconcileCheckedAt: new Date() } },
     )
+
     if (!claim.modifiedCount) continue
     const observation: RuntimeProjectObservation = {
       scope,
@@ -434,11 +458,14 @@ export async function reconcileObservedProjectRuns(scope: ProjectScope, sessionI
       nativeSessionId: native.sessionId,
     }
     const task = await currentTask(observation)
+
     if (!task || !currentBinding(task, row.checkout)) continue
     const snapshot = await probe(task)
+
     if (!snapshot || !idleForCheckpoint(snapshot)) continue
     try {
       const checkout = await validateTaskWorkspace(scope, sessionId, task.runtimeId)
+
       if (!checkout || !sameCheckout(checkout, row.checkout)) continue
       if (!matchesExecution(observation, native, snapshot, 'finished')) {
         // The current native execution proves idle, but not this recorded end.
@@ -446,6 +473,7 @@ export async function reconcileObservedProjectRuns(scope: ProjectScope, sessionI
           recoverRun: true,
           waitForSettlement: false,
         })
+
         try {
           await projectRuns().updateOne(
             { _id: row._id, ...scope, state: { $in: pendingStates } },
@@ -477,6 +505,7 @@ export async function reconcileObservedProjectRuns(scope: ProjectScope, sessionI
           verifyEnd: () => verifyExecution(observation, checkout, native, 'finished'),
         },
       )
+
       if (snapshot.phase === 'idle') await reconcileProjectOutput(row, task, native)
       await handle.finished({})
     } catch (error) {

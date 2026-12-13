@@ -106,6 +106,7 @@ test('adding access retries on a concurrent change and cannot resurrect a revoke
     ...stored,
     access: [{ teamId: 'team', everyone: false, userIds: ['other'], managerIds: ['lead'] }],
   }
+
   calls.length = 0
   deviceReads = [stored, changed]
   // The first compare-and-set lost; the second sees the new grant and keeps it.

@@ -69,11 +69,14 @@ export async function readableJournalConversations(
 ) {
   const granted = conversations.filter((conversation) => readsConversation(conversation, viewerId))
   const memberships = new Set<string>(verifiedTeamId ? [verifiedTeamId] : [])
+
   if (!verifiedTeamId) {
     const teams = new Set(granted.flatMap(({ teamId }) => (teamId ? [teamId] : [])))
+
     for (const teamId of teams)
       if (await getTeamMembership(viewerId, teamId)) memberships.add(teamId)
   }
+
   return new Map(
     granted
       .filter(({ teamId }) => (teamId ? memberships.has(teamId) : !verifiedTeamId))
@@ -93,6 +96,7 @@ export async function unreadableSessionIds(
     .toArray()
 
   const readable = await readableJournalConversations(docs, viewerId, verifiedTeamId)
+
   return new Set(sessionIds.filter((id) => !readable.has(id)))
 }
 

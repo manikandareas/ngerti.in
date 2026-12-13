@@ -69,6 +69,7 @@ export function goalTools(ctx: PreviewToolContext) {
       inputSchema: z.strictObject({ label: labelField, group_id: z.string().uuid().optional() }),
       execute: async ({ group_id }) => {
         const conversation = await getReadableConversation(ctx.sessionId, ctx.userId, ctx.teamId)
+
         if (!conversation || conversation.teamId !== ctx.teamId)
           throw new AppError(404, 'not_found', 'Conversation not found')
         if (

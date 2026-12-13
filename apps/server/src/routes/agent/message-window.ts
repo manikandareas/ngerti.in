@@ -14,6 +14,7 @@ export function messageWindow(
   const [base, ...previous] = (known && known.length <= 6650 ? known : '').split(':')
   const offset = baseIndex - Number(base)
   let reused = 0
+
   if (
     known &&
     Number.isSafeInteger(offset) &&
@@ -23,6 +24,7 @@ export function messageWindow(
   ) {
     while (reused < hashes.length && hashes[reused] === previous[offset + reused]) reused++
   }
+
   return {
     messages: messages.slice(reused),
     messagesFirstIndex: baseIndex + reused,

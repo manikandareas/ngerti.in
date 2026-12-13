@@ -144,6 +144,7 @@ export function registerAgentJournalExportRoute(agentJournal: Hono<{ Variables: 
           .toArray()
       : []
     const readableById = await readableJournalConversations(convDocs, userId, teamId)
+
     if (explicitSessionIds.some((id) => !readableById.has(id)))
       throw new AppError(404, 'not_found', 'Conversation not found')
     const sessionIds = selectedRows.map((row) => row._id).filter((id) => readableById.has(id))
@@ -186,13 +187,16 @@ export function registerAgentJournalExportRoute(agentJournal: Hono<{ Variables: 
     }
 
     let bytes = 0
+
     async function collect<T extends object>(cursor: AsyncIterable<T>, limit: number) {
       const rows: T[] = []
+
       for await (const row of cursor) {
         bytes += BSON.calculateObjectSize(row)
         if (rows.length >= limit || bytes > maxExportBytes) throw exportTooLarge()
         rows.push(row)
       }
+
       return rows
     }
 
@@ -298,6 +302,7 @@ export function registerAgentJournalExportRoute(agentJournal: Hono<{ Variables: 
       Object.fromEntries(files.map((file) => [file.name, Buffer.from(file.content)])),
       { level: 1 },
     )
+
     return new Response(new Uint8Array(archive), {
       headers: {
         'Content-Type': 'application/zip',

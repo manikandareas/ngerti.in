@@ -20,6 +20,7 @@ test('GitHub repository views use the upstream workspace API', async () => {
     [`GET ${repo}/pulls?state=open`, { pulls: [pull] }],
     [`GET ${repo}/pulls?state=closed`, { pullRequests: [pull] }],
     [`GET ${repo}/pulls/8`, detail],
+    [`GET ${repo}/actions/runs?page=1`, actions],
     [`GET ${repo}/actions/runs?page=2`, actions],
   ])
   const calls: string[] = []
@@ -40,6 +41,7 @@ test('GitHub repository views use the upstream workspace API', async () => {
     assert.deepEqual(await workspaceGithub.atlasListGithubPulls(team, 42, 'acme', 'project'), [pull])
     assert.deepEqual(await workspaceGithub.atlasListGithubPulls(team, 42, 'acme', 'project', 'closed'), [pull])
     assert.deepEqual(await workspaceGithub.atlasGetGithubPull(team, 42, 'acme', 'project', 8), detail)
+    assert.deepEqual(await workspaceGithub.atlasListGithubActionRuns(team, 42, 'acme', 'project'), actions)
     assert.deepEqual(await workspaceGithub.atlasListGithubActionRuns(team, 42, 'acme', 'project', 2), actions)
     await workspaceGithub.atlasUnbindGithubInstallation(team, 42)
     assert.deepEqual(calls, [...fixtures.keys(), `DELETE ${path}/42`])

@@ -556,6 +556,26 @@ async fn remote_gateway_never_loads_local_runtime_or_renderer_credentials_and_bl
         value,
         json!({"native":true,"cookie":false,"organization":"intended-org","forwarded":false})
     );
+    #[cfg(target_os = "macos")]
+    {
+        // A notification must stay inside the desktop host, even without a live app handle.
+        let endpoint = format!("{}/_workspace/desktop-notifications", gateway.origin);
+        let notice = || client.post(&endpoint).header("Origin", &gateway.origin);
+        let signed = || notice().header("x-ngertiin-desktop", &gateway.workspace_server_token);
+        let cookie = "ngertiin_session=fixture";
+        for (request, expected) in [
+            (notice().header("Cookie", cookie), 403),
+            (signed(), 401),
+            (signed().header("Cookie", cookie), 503),
+        ] {
+            let result = request
+                .json(&json!({"action":"status"}))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(result.status(), expected);
+        }
+    }
     let access = remote.authorization().await.unwrap();
     let expired = client
         .get(format!(

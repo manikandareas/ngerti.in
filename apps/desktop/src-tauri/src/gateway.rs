@@ -321,6 +321,34 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             Err(_) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
         };
     }
+    #[cfg(target_os = "macos")]
+    if path == "/_workspace/desktop-notifications" {
+        if request.method() != Method::POST
+            || origin != Some(&state.origin)
+            || !has_desktop_token(&state, headers)
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let Some(cookie) = workspace_session_cookie(headers) else {
+            return StatusCode::UNAUTHORIZED.into_response();
+        };
+        let Some(app) = &state.app else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        let Ok(body) = to_bytes(request.into_body(), 4096).await else {
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        };
+        let session = {
+            let scope = state.workspace_streams.lock().await;
+            match &*state.tray_session.lock().await {
+                TraySession::Unobserved => {}
+                TraySession::Current(current) if current == cookie => {}
+                _ => return StatusCode::UNAUTHORIZED.into_response(),
+            }
+            scope.clone()
+        };
+        return crate::notifications::handle(app, &body, session).await;
+    }
     if path == "/_workspace/desktop-tray-scope" {
         if request.method() != Method::POST
             || origin != Some(&state.origin)
@@ -686,6 +714,10 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                     crate::tray_menu::set_scope(app, None);
                 }
                 streams.cancel();
+                #[cfg(target_os = "macos")]
+                if let Some(app) = &state.app {
+                    crate::notifications::clear(app);
+                }
                 *streams = CancellationToken::new();
                 if let Some(cookie) = previous_cookie {
                     state.local_runtime.lock().await.sign_out(&cookie).await;
@@ -1720,7 +1752,7 @@ async fn static_asset(state: &GatewayState, request: Request<Body>) -> Response 
         ""
     };
     let csp = format!(
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://logos.composio.dev; font-src 'self' data:; connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:*{storage}; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://logos.composio.dev; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:*{storage}; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
     );
     headers.insert(
         header::CONTENT_SECURITY_POLICY,

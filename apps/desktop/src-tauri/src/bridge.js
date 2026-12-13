@@ -3,6 +3,31 @@
   let visible = true;
   let trayScopeUpdate = Promise.resolve();
   const listeners = new Set();
+  const notices = new Map();
+  async function nativeNotice(payload) {
+    const response = await fetch("/_workspace/desktop-notifications", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+      signal: AbortSignal.timeout(payload.action === "request" ? 125000 : 12000),
+      keepalive: payload.action === "close",
+    });
+    if (!response.ok) throw new Error("The desktop notification request failed.");
+    return response.json();
+  }
+  Object.defineProperty(window, "__ngertiinNotice", {
+    value(id, clicked) {
+      const notice = notices.get(id);
+      if (!notice) return;
+      notices.delete(id);
+      if (clicked) notice.open();
+      else notice.closed();
+    },
+  });
+  window.addEventListener?.("pagehide", () => {
+    for (const notice of notices.values()) notice.close();
+  });
   const sshJoins = new Map();
   const sshJoinRequest = (method, body, signal) =>
     fetch("/_workspace/desktop-ssh-join", {
@@ -49,6 +74,28 @@
         };
         trayScopeUpdate = trayScopeUpdate.then(update, update);
         return trayScopeUpdate;
+      },
+      notificationPermission(ask) {
+        return nativeNotice({ action: ask === true ? "request" : "status" });
+      },
+      showNotification(title, body, open, closed, failed) {
+        const id = crypto.randomUUID();
+        const dismiss = () => nativeNotice({ action: "close", id }).catch(() => {});
+        const close = () => {
+          if (notices.delete(id)) void dismiss();
+        };
+        notices.set(id, { open, closed, close });
+        void nativeNotice({ action: "show", id, title, body }).then((status) => {
+          if (status === "accepted") {
+            // The window may have closed the handle before the host accepted it.
+            if (!notices.has(id)) void dismiss();
+          } else if (notices.delete(id)) failed();
+        }).catch(() => {
+          if (!notices.has(id)) return;
+          close();
+          failed();
+        });
+        return { close };
       },
       async focusWindow() {
         await fetch("/_desktop/focus", { method: "POST", signal: AbortSignal.timeout(5000) });

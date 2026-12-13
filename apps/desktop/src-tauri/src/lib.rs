@@ -9,6 +9,8 @@ mod local_sessions;
 mod local_setup;
 mod log;
 mod native_auth;
+#[cfg(target_os = "macos")]
+mod notifications;
 mod personal_credential;
 mod power;
 mod profile;

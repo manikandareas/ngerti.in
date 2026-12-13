@@ -111,6 +111,7 @@ export function useConversationCatchUp(acc: Acc): void {
                   ...(probe.runtimeId && {
                     agentRuntime: probe.agentRuntime,
                     runtimeId: probe.runtimeId,
+                    providerConnectionId: probe.providerConnectionId,
                     runtimeLabel: probe.runtimeLabel,
                   }),
                 }

@@ -24,6 +24,7 @@ export function WorkspaceRetention({
   const [preview, setPreview] = useState<RetentionPreview>()
   const [busy, setBusy] = useState(false)
   const client = useQueryClient()
+
   if (!retention.managed) return null
   const change = async (input: Parameters<typeof changeRetention>[2]) => {
     setBusy(true)
@@ -47,6 +48,7 @@ export function WorkspaceRetention({
       setBusy(false)
     }
   }
+
   if (retention.state !== 'ready')
     return (
       <div className="rounded border border-line-control p-2 text-xs text-secondary grid grid-cols-1 min-w-0 gap-2">
@@ -74,55 +76,91 @@ export function WorkspaceRetention({
         )}
       </div>
     )
-  if (!retention.canPreview) return null
+  const { workspaceId, cleanupRevision, cleanupDays, cleanupExcluded } = retention
+  const allowExclusion = !compact && !!workspaceId && cleanupRevision !== undefined
+
+  if (!retention.canPreview && !allowExclusion) return null
+
   return (
     <div className="grid grid-cols-1 min-w-0 gap-1 text-xs text-secondary">
-      {!preview ? (
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void inspect()}>
-          {t('Preview worktree cleanup')}
-        </Button>
-      ) : (
-        <div className="rounded border border-line-control p-2 grid grid-cols-1 min-w-0 gap-2">
-          {preview.eligible ? (
-            <>
-              <p>
-                {t(
-                  'Remove these clean, merged worktree folders? Branches and task history will remain.',
-                )}
-              </p>
-              {preview.repositories.map((repo) => (
-                <div key={repo.path} className="min-w-0">
-                  <p className="font-medium text-main">{repo.relativePath || t('Repository')}</p>
-                  <p className="truncate" title={repo.branch}>
-                    {repo.branch} · {repo.commit.slice(0, 8)}
-                  </p>
-                  <details>
-                    <summary className="cursor-pointer">{t('Full path')}</summary>
-                    <p className="break-all">{repo.path}</p>
-                  </details>
-                </div>
-              ))}
-              <Button
-                size="sm"
-                disabled={busy}
-                onClick={() => void change({ action: 'remove', preview: preview.preview })}
-              >
-                {t('Confirm worktree cleanup')}
-              </Button>
-            </>
-          ) : (
-            <p>{preview.reason}</p>
+      {allowExclusion && (
+        <>
+          <p>
+            {cleanupDays === 1
+              ? t('Project cleanup · 1 day after settlement')
+              : cleanupDays
+                ? t('Project cleanup · {days} days after settlement', { days: String(cleanupDays) })
+                : t('Automatic cleanup is off for this Project.')}
+          </p>
+          <label className="flex items-start gap-2 py-1 text-main">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={!!cleanupExcluded}
+              disabled={busy}
+              onChange={(e) =>
+                void change({
+                  action: 'exclude',
+                  workspaceId,
+                  expectedRevision: cleanupRevision,
+                  excluded: e.target.checked,
+                })
+              }
+            />
+            {t('Keep this worktree out of automatic cleanup')}
+          </label>
+          {!retention.canPreview && (
+            <p>{t('Settle this task before previewing manual cleanup.')}</p>
           )}
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => setPreview(undefined)}
-          >
-            {t('Cancel')}
-          </Button>
-        </div>
+        </>
       )}
+      {retention.canPreview &&
+        (!preview ? (
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void inspect()}>
+            {t('Preview worktree cleanup')}
+          </Button>
+        ) : (
+          <div className="rounded border border-line-control p-2 grid grid-cols-1 min-w-0 gap-2">
+            {preview.eligible ? (
+              <>
+                <p>
+                  {t(
+                    'Remove these clean, merged worktree folders? Branches and task history will remain.',
+                  )}
+                </p>
+                {preview.repositories.map((repo) => (
+                  <div key={repo.path} className="min-w-0">
+                    <p className="font-medium text-main">{repo.relativePath || t('Repository')}</p>
+                    <p className="truncate" title={repo.branch}>
+                      {repo.branch} · {repo.commit.slice(0, 8)}
+                    </p>
+                    <details>
+                      <summary className="cursor-pointer">{t('Full path')}</summary>
+                      <p className="break-all">{repo.path}</p>
+                    </details>
+                  </div>
+                ))}
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void change({ action: 'remove', preview: preview.preview })}
+                >
+                  {t('Confirm worktree cleanup')}
+                </Button>
+              </>
+            ) : (
+              <p>{preview.reason}</p>
+            )}
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setPreview(undefined)}
+            >
+              {t('Cancel')}
+            </Button>
+          </div>
+        ))}
     </div>
   )
 }

@@ -9,6 +9,7 @@ type AgentChange = {
   connected?: boolean
   projectRegistry?: true
   workspaceChanged?: true
+  listingChanged?: true
   boardChanged?: true
   boardId?: string
   cardId?: string
@@ -138,6 +139,7 @@ async function follow(teamId: string, signal: AbortSignal) {
             teamId,
             sessionId: event.sessionId,
             ...(event.workspaceChanged === true ? { workspaceChanged: true } : {}),
+            ...(event.listingChanged === true ? { listingChanged: true } : {}),
           })
         }
       }

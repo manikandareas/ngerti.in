@@ -156,3 +156,15 @@ test('a draft too long to store is kept whole for the session, never cut short',
   saveComposerDraft(key, draft(''), storage)
   assert.equal(loadComposerDraft(key, storage), null)
 })
+
+test('a draft keeps the selection direction and ignores positions outside the prompt', () => {
+  const storage = memoryStorage()
+
+  claimComposerDrafts('reader', storage)
+  const value = { ...draft('Check this branch'), selection: { anchor: 10, focus: 6 } }
+
+  saveComposerDraft('session', value, storage)
+  assert.deepEqual(loadComposerDraft('session', storage), value)
+  saveComposerDraft('session', { ...draft('Hi'), selection: value.selection }, storage)
+  assert.deepEqual(loadComposerDraft('session', storage), draft('Hi'))
+})

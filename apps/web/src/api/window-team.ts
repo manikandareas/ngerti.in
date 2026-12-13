@@ -162,6 +162,7 @@ export type WindowTeamApi = {
     teamId: string,
     runtimeId: string,
     pick: SessionConfigPick,
+    providerConnectionId?: string,
   ): Promise<SessionConfigState>
   atlasRequestRuntimeUpdate(teamId: string, runtimeId: string): Promise<{ version: string }>
   /** `wake` resumes a paused Box: only a sign-in waiting for its agent asks for it. */

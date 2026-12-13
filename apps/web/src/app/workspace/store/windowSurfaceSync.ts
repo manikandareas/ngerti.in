@@ -76,13 +76,19 @@ export function applyPaneSurface(store: WorkspaceStore, saved: PaneSurface) {
  * A launch lands on Home once the teams are known, unless something (a deep
  * link, a click) already opened a chat or a page. Returns a stop for unmount.
  */
-export function openHomeOnLaunch(store: WorkspaceStore): () => void {
+export function openHomeOnLaunch(
+  store: WorkspaceStore,
+  restoreLast?: (teamId: string) => boolean,
+): () => void {
+  let started = false
   const settle = () => {
     const state = store.getState()
     const teamId = state.teamScope?.teamId
 
     if (!state.teamsKnown || !teamId) return false
-    if (state.sessionId === null && !state.mainPageOpen) {
+    if (started) return true
+    started = true
+    if (state.sessionId === null && !state.mainPageOpen && !restoreLast?.(teamId)) {
       store.actions.openMainPage(teamId, (tab) => ({
         ...tab,
         ...emptyNavigation({ kind: 'team', teamId }, 'team.home'),

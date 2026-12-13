@@ -1,3 +1,4 @@
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { api } from '../../../api'
@@ -14,6 +15,7 @@ import type { PermissionMode } from '../../../lib/permissionMode'
 type Acc = Pick<PanelCtx, 'activeId' | 'setHistory' | 'setTabs' | 'tabs' | 'tabsRef' | 'teamId'>
 
 export function usePanelPermissions(acc: Acc) {
+  const code = useCodeHost()
   const { activeId, setHistory, setTabs, tabs, tabsRef, teamId } = acc
 
   const activeTab = useMemo(() => tabs.find((t) => t.id === activeId) ?? null, [tabs, activeId])
@@ -91,9 +93,16 @@ export function usePanelPermissions(acc: Acc) {
   }, [])
   const selectDefaultPermissionMode = useCallback(
     (bypass: boolean) => {
-      applyDefaultPermissionMode(bypass ? 'bypass' : 'auto')
+      const mode = bypass ? 'bypass' : 'auto'
+
+      if (code?.draft) {
+        if (!code.draft.bot) code.chooseDraft({ ...code.draft, permissionMode: mode })
+
+        return
+      }
+      applyDefaultPermissionMode(mode)
     },
-    [applyDefaultPermissionMode],
+    [applyDefaultPermissionMode, code],
   )
   const applyBypass = useCallback(
     (sessionId: string, next: boolean) => {
@@ -142,6 +151,7 @@ export function usePanelPermissions(acc: Acc) {
             attached: conversation.claudeCodeRuntimeAttached === true,
             provider: conversation.agentRuntime,
             runtimeId: conversation.runtimeId,
+            providerConnectionId: conversation.providerConnectionId,
             runtimeLabel: conversation.runtimeLabel,
           },
         ]),
@@ -155,6 +165,7 @@ export function usePanelPermissions(acc: Acc) {
             (tab.claudeCodeRuntimeAttached === attached.attached &&
               tab.agentRuntime === attached.provider &&
               tab.runtimeId === attached.runtimeId &&
+              tab.providerConnectionId === attached.providerConnectionId &&
               tab.runtimeLabel === attached.runtimeLabel)
             ? tab
             : {
@@ -162,6 +173,7 @@ export function usePanelPermissions(acc: Acc) {
                 claudeCodeRuntimeAttached: attached.attached,
                 agentRuntime: attached.provider,
                 runtimeId: attached.runtimeId,
+                providerConnectionId: attached.providerConnectionId,
                 runtimeLabel: attached.runtimeLabel,
               }
         }),
@@ -176,7 +188,7 @@ export function usePanelPermissions(acc: Acc) {
     activePendingAuthToolCallId,
     bypassBySession,
     setBypassBySession,
-    defaultPermissionMode,
+    defaultPermissionMode: code?.draft?.permissionMode ?? defaultPermissionMode,
     setDefaultPermissionMode,
     applyDefaultPermissionMode,
     selectDefaultPermissionMode,

@@ -1,5 +1,6 @@
 import { answerDecision } from '../../views/inbox/useInbox'
 import { inputRequestKey } from '../agent/summary/sessionInputRequests'
+import type { LinkedQuestion } from '../agent/summary/useSessionInputRequests'
 import { useSessionInputRequests } from '../agent/summary/useSessionInputRequests'
 
 import { BotChatQuestion } from './BotChatQuestions'
@@ -30,6 +31,8 @@ export function useBotChatQuestions(
   empty: boolean,
   groupChannelId?: string,
   choosingRuntime = false,
+  linked: readonly LinkedQuestion[] = [],
+  originId?: string,
 ): {
   rows: TimelineRow[]
   credentials?: CredentialSelectorControl & { unset: boolean }
@@ -39,11 +42,20 @@ export function useBotChatQuestions(
   const ownCredentials = botOwned ? botCredentials : undefined
   // A chat opening draws what the Inbox lists now, never a cached row's old
   // questions, and never another Bot's.
-  const { requests } = useSessionInputRequests(botId ?? null, teamId, groupChannelId)
+  const { requests } = useSessionInputRequests(botId ?? null, teamId, groupChannelId, linked)
 
   const rows = requests.map((request) => {
     const answer = (decision: DecisionAnswer, requestId: string) =>
-      void answerDecision(teamId, request.sessionId, requestId, decision)
+      void answerDecision(teamId, request.sessionId, requestId, {
+        ...decision,
+        expected: {
+          category: request.inputRequest.category,
+          version: request.inputRequest.updatedAt ?? request.inputRequest.askedAt,
+          ...(linked.some((row) => row.sessionId === request.sessionId && row.id === requestId)
+            ? { originId }
+            : {}),
+        },
+      })
 
     return {
       at: Date.parse(request.inputRequest.askedAt) || 0,

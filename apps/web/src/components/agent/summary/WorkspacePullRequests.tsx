@@ -105,6 +105,7 @@ export function WorkspacePullRequests({
     setReview(null)
     try {
       const result = await lookupWorkspacePulls(teamId, sessionId, input)
+
       setLookup(result)
       setBase(result.defaultBranch)
     } catch (err) {
@@ -122,6 +123,7 @@ export function WorkspacePullRequests({
   }
   const inspect = async (pull: PullItem) => {
     const payload = numberInput(pull)
+
     if (!payload) return
     setBusy(true)
     setError('')
@@ -147,11 +149,13 @@ export function WorkspacePullRequests({
     )
   const link = async (pull: PullItem) => {
     const payload = numberInput(pull)
+
     if (!payload) return
     setBusy(true)
     setError('')
     try {
       const result = await linkWorkspacePull(teamId, sessionId, payload)
+
       updatePull(result.pull, result.resource.id)
       setReview((prev) =>
         prev?.number === pull.number ? { ...prev, linkedResourceId: result.resource.id } : prev,
@@ -174,6 +178,7 @@ export function WorkspacePullRequests({
           'GitHub confirmed the pull request, but the Task link is pending. Check the operation receipt.',
         ),
       )
+
       return
     }
     // A historical receipt may refer to another checkout; refresh before showing it in this list.
@@ -196,6 +201,7 @@ export function WorkspacePullRequests({
       showResult(await createWorkspacePull(teamId, sessionId, payload))
     } catch (err) {
       const info = atlasErrorInfo(err)
+
       setError(info.message)
       if (
         [
@@ -230,6 +236,7 @@ export function WorkspacePullRequests({
   }
   const settle = async (pull: PullItem) => {
     const payload = numberInput(pull)
+
     if (!payload || !pull.linkedResourceId) return
     setBusy(true)
     setError('')
@@ -255,6 +262,7 @@ export function WorkspacePullRequests({
       lookup.target.headRepositoryId === lookup.target.baseRepositoryId &&
       base.trim() === lookup.target.head
     )
+
   if (context.isPending) return <p className="text-xs text-secondary">{t('Reading repository…')}</p>
   if (context.isError)
     return (
@@ -265,6 +273,7 @@ export function WorkspacePullRequests({
         </Button>
       </div>
     )
+
   return (
     <div className="grid gap-2 text-xs text-secondary">
       <div className="flex items-center justify-between gap-1">
@@ -469,7 +478,11 @@ export function WorkspacePullRequests({
                 )}
               </p>
             ) : !lookup.baseWritable ? (
-              <p>{t('The base repository is archived or disabled.')}</p>
+              <p>
+                {t(
+                  'Check that the base repository accepts pull requests and the selected installation has write access.',
+                )}
+              </p>
             ) : (
               <>
                 {lookup.dirty && (

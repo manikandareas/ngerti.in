@@ -10,6 +10,7 @@ import type { RefObject, TouchEvent as ReactTouchEvent, WheelEvent as ReactWheel
 
 export function useConversationScroll({
   tab,
+  restoringPosition,
   lastMsg,
   lastMsgIsOwn,
   lastStreamToken,
@@ -26,6 +27,7 @@ export function useConversationScroll({
   setShowJumpToLatest,
 }: {
   tab: Tab
+  restoringPosition: RefObject<boolean>
   lastMsg: Message | undefined
   lastMsgIsOwn: boolean
   lastStreamToken: string
@@ -41,6 +43,7 @@ export function useConversationScroll({
   touchStartYRef: RefObject<number | null>
   setShowJumpToLatest: (show: boolean) => void
 }) {
+  const paging = useRef(false)
   const isNearBottom = useCallback((el: HTMLDivElement) => {
     return el.scrollHeight - el.scrollTop - el.clientHeight <= AUTO_SCROLL_BOTTOM_THRESHOLD
   }, [])
@@ -51,6 +54,7 @@ export function useConversationScroll({
     const el = ref.current
 
     if (!el) return
+    paging.current = false
     autoScrollUntilRef.current = Date.now() + 250
     el.scrollTop = el.scrollHeight
     shouldFollowRef.current = true
@@ -87,19 +91,60 @@ export function useConversationScroll({
       window.clearTimeout(timeoutId)
     }
   }, [scrollToBottom, userScrollIntentVersionRef])
+  const hasEarlier = (tab.historyBaseIndex ?? 0) > 0
+  // Preserve a logical row across prepends even if a measured row changes height.
+  const earlierAnchorRef = useRef<ReturnType<typeof captureChatPosition>>(null)
+  const captureEarlierAnchor = useCallback(() => {
+    const el = ref.current
+
+    earlierAnchorRef.current = el ? captureChatPosition(el) : null
+  }, [ref])
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    const anchor = earlierAnchorRef.current
+
+    earlierAnchorRef.current = null
+    if (el && anchor) return restoreChatPosition(el, anchor)
+  }, [ref, tab.historyBaseIndex])
+
+  const maybeLoadEarlier = useCallback(
+    (el: HTMLDivElement) => {
+      if (
+        !paging.current ||
+        !onLoadEarlier ||
+        !hasEarlier ||
+        tab.loadingEarlier ||
+        el.scrollTop >= EARLIER_MESSAGES_SCROLL_THRESHOLD
+      )
+        return
+      captureEarlierAnchor()
+      if (!earlierAnchorRef.current) return
+      paging.current = false
+      onLoadEarlier()
+    },
+    [onLoadEarlier, hasEarlier, tab.loadingEarlier, captureEarlierAnchor],
+  )
   const handleUserScrollIntent = useCallback(() => {
+    paging.current = true
     userScrollIntentVersionRef.current += 1
     autoScrollUntilRef.current = 0
   }, [autoScrollUntilRef, userScrollIntentVersionRef])
-  const lockScrollToHistory = useCallback(() => {
+  const prepareHistoryJump = useCallback(() => {
     const el = ref.current
 
     handleUserScrollIntent()
+    paging.current = false
     if (!el || el.scrollHeight <= el.clientHeight) return
     shouldFollowRef.current = false
     userLockedScrollRef.current = true
     setShowJumpToLatest(true)
   }, [handleUserScrollIntent, ref, setShowJumpToLatest, shouldFollowRef, userLockedScrollRef])
+  const lockScrollToHistory = useCallback(() => {
+    prepareHistoryJump()
+    paging.current = true
+    if (ref.current && ref.current.scrollTop <= 0) maybeLoadEarlier(ref.current)
+  }, [prepareHistoryJump, maybeLoadEarlier, ref])
   const handleWheel = useCallback(
     (event: ReactWheelEvent<HTMLDivElement>) => {
       if (event.deltaY < 0) {
@@ -156,41 +201,13 @@ export function useConversationScroll({
       userLockedScrollRef,
     ],
   )
-  const hasEarlier = (tab.historyBaseIndex ?? 0) > 0
-  // Viewport anchor for earlier-page prepends: the first rendered message and
-  // its on-screen offset at request time. Re-anchoring to the element (rather
-  // than scrollHeight math) stays correct with content-visibility placeholders,
-  // whose heights only materialize lazily (DEFERRED_MESSAGE_STYLE).
-  const earlierAnchorRef = useRef<ReturnType<typeof captureChatPosition>>(null)
-  const captureEarlierAnchor = useCallback(() => {
-    const el = ref.current
-    earlierAnchorRef.current = el ? captureChatPosition(el) : null
-  }, [ref])
-
-  useLayoutEffect(() => {
-    const el = ref.current
-    const anchor = earlierAnchorRef.current
-    earlierAnchorRef.current = null
-    if (el && anchor) return restoreChatPosition(el, anchor)
-  }, [ref, tab.historyBaseIndex])
-
   const handleScroll = useCallback(() => {
     const el = ref.current
 
-    if (!el) return
-    // Scroll-up paging: only while the user is deliberately reading history
-    // (userLockedScrollRef), so the mount-time jump-to-bottom pass can't fire
-    // a page load from its transient scrollTop=0.
-    if (
-      onLoadEarlier &&
-      hasEarlier &&
-      !tab.loadingEarlier &&
-      userLockedScrollRef.current &&
-      el.scrollTop < EARLIER_MESSAGES_SCROLL_THRESHOLD
-    ) {
-      captureEarlierAnchor()
-      onLoadEarlier()
-    }
+    if (!el || restoringPosition.current) return
+    // A jump on the turn rail can land at the first row. Only a deliberate
+    // scroll should advance into the previous page and move the rail.
+    if (userLockedScrollRef.current) maybeLoadEarlier(el)
     const nearBottom = isNearBottom(el)
     const atBottom = isAtBottom(el)
 
@@ -227,15 +244,13 @@ export function useConversationScroll({
     }
   }, [
     autoScrollUntilRef,
-    captureEarlierAnchor,
-    hasEarlier,
+    maybeLoadEarlier,
+    restoringPosition,
     isAtBottom,
     isNearBottom,
-    onLoadEarlier,
     ref,
     setShowJumpToLatest,
     shouldFollowRef,
-    tab.loadingEarlier,
     unseenNewContentRef,
     userLockedScrollRef,
   ])
@@ -265,5 +280,6 @@ export function useConversationScroll({
     handleTouchMove,
     handleUserScrollIntent,
     lockScrollToHistory,
+    prepareHistoryJump,
   }
 }

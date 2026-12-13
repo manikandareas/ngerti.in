@@ -2,15 +2,20 @@ import type { WorkspaceBinding } from './workspace-binding'
 
 export type LocalTerminalEvent =
   | { id: string; type: 'data'; data: string }
-  | { id: string; type: 'exit'; code: number }
+  | { id: string; type: 'exit'; code: number; output?: string }
+  | { id: string; type: 'detached' | 'expired' | 'connected' | 'busy' }
   // Ends a replay. `resumed`: an earlier view already answered its queries.
   | { id: string; type: 'replayed'; resumed: boolean }
 
 export type TerminalTarget = {
   teamId: string
   sessionId: string
+  persistent?: boolean
+  reconnect?: boolean
+  shell?: string
   projectWorkspace?: boolean
   expectedWorkspace?: WorkspaceBinding
+  projectRevision?: number
   actionId?: string
   repository?: string
 }

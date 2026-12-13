@@ -27,7 +27,6 @@ import {
   selectTabAtIn,
   updateTabIn,
 } from './workspaceTabOps.ts'
-
 import type { TabUpdater, WorkspaceAction, WorkspaceStoreDeps } from './workspaceActions'
 import type { TabBucket, WorkspaceState } from './workspaceState'
 
@@ -87,6 +86,7 @@ function selectSession(
   return {
     ...state,
     sessionId: action.sessionId,
+    draftSurface: action.sessionId ? undefined : action.draftSurface,
     newChatRequest,
     sessionReadOnly: action.readOnly,
     teamScope,

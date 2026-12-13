@@ -42,3 +42,26 @@ test('another team is found by name and switches to it', () => {
   )
   assert.ok(matchPaletteCommands('switch', teams).length >= 2)
 })
+
+test('only the focused checkout offers navigation and a fallback for a symbol', () => {
+  const code = ['launcher', 'files', 'search', 'terminal'].map((name) => ({
+    ...PALETTE_COMMANDS[0],
+    id: 'code.' + name,
+    label: name,
+  }))
+  const symbol = 'splitProjectRows'
+
+  assert.deepEqual(
+    matchPaletteCommands(' ', [], code).map((item) => item.id),
+    ['code.launcher', 'code.files', 'code.search'],
+  )
+  assert.deepEqual(matchPaletteCommands(symbol, [], [], true), [])
+  assert.deepEqual(matchPaletteCommands(symbol, [], code.slice(0, 2), true), [])
+  assert.deepEqual(matchPaletteCommands(symbol, [], code), [])
+  const [search] = matchPaletteCommands(symbol, [], code, true)
+
+  assert.equal(search.id, 'code.searchText')
+  assert.match(search.label, /splitProjectRows/)
+  assert.equal(search.combo, undefined)
+  assert.equal(matchPaletteCommands('terminal', [], code, true)[0].id, 'code.terminal')
+})

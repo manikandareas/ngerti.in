@@ -7,6 +7,7 @@ import { useWorkspaceTab } from '../hooks/useWorkspaceTab'
 import { t } from '../i18n'
 import { keepDesktopConnected } from '../lib/desktopConnection'
 import { IpcVncChannel } from '../lib/ipcVncChannel'
+import type { DesktopControl } from '../lib/ipcVncChannel'
 import {
   desktopTabSession,
   sessionDesktopTitle,
@@ -43,11 +44,22 @@ function awaitPicture(host: HTMLElement, shown: () => void, failed: () => void):
   }
 }
 
-/** A Box pauses the agent's input tools while the owner holds its display; a Mac's screen (:0) does not. */
-const holdingStatus = (display: number) =>
-  display === 0
-    ? t('You have the Mac’s screen; Ngertiin can still use it too.')
-    : t('You have the desktop; Ngertiin’s input tools wait until you hand it back.')
+type ControlState = DesktopControl | 'pending'
+
+function controlStatus(state: ControlState) {
+  switch (state) {
+    case 'human':
+      return t('You control this desktop.')
+    case 'pending':
+      return t('Waiting for the Computer…')
+    case 'busy':
+      return t('Another window or Task controls this desktop.')
+    case 'unsupported':
+      return t('Update this Computer to take control.')
+    case 'agent':
+      return t('Watching the runtime’s desktop.')
+  }
+}
 
 /**
  * A conversation's own desktop on its Box, watched over the Box's tunnel;
@@ -61,12 +73,16 @@ export function SessionDesktopView({
   teamId,
   display,
   sessionId,
+  computerName,
+  onDisconnect,
   switcher,
 }: {
   teamId: string
   display: number
   /** Another of the viewer's conversations on the Box; else the one whose tab this is. */
   sessionId?: string
+  computerName?: string
+  onDisconnect?: () => void
   switcher?: React.ReactNode
 }) {
   const { tabId } = useWorkspaceTab()
@@ -77,7 +93,7 @@ export function SessionDesktopView({
   const channelRef = useRef<IpcVncChannel | null>(null)
   const retryRef = useRef<() => void>(() => {})
   const [phase, setPhase] = useState<DesktopPhase>({ kind: 'connecting' })
-  const [holding, setHolding] = useState(false)
+  const [control, setControl] = useState<ControlState>('agent')
   const title = useSyncExternalStore(subscribeSessionDesktops, () =>
     conversationId ? sessionDesktopTitle(conversationId, display) : undefined,
   )
@@ -94,6 +110,17 @@ export function SessionDesktopView({
       rfb.viewOnly = true
       rfb.scaleViewport = true
       rfb.background = 'transparent'
+      // Some WebKit mouse-down events name the pressed button but report an
+      // empty bitmask. noVNC reads only the mask and would send a second release.
+      const normalizePress = (event: MouseEvent) => {
+        if (rfb.viewOnly || event.buttons || !(event.target instanceof HTMLCanvasElement)) return
+        const mask = [1, 4, 2][event.button]
+
+        if (mask && Object.isExtensible(event))
+          Object.defineProperty(event, 'buttons', { value: mask })
+      }
+
+      target.addEventListener('mousedown', normalizePress, true)
       // Connected once the desktop shows: a stream that never draws counts as a failed
       // attempt, so the tab says so instead of staying blank.
       let stopWaiting: (() => void) | undefined
@@ -104,12 +131,20 @@ export function SessionDesktopView({
       rfb.addEventListener('disconnect', closed)
       rfbRef.current = rfb
       channelRef.current = channel
-      setHolding(false)
+      setControl('agent')
+      channel.oncontrol = (owner) => {
+        if (channelRef.current !== channel) return
+        rfb.viewOnly = owner !== 'human'
+        setControl(owner)
+      }
 
       return () => {
         stopWaiting?.()
+        target.removeEventListener('mousedown', normalizePress, true)
         rfb.removeEventListener('disconnect', closed)
+        channel.oncontrol = undefined
         rfb.disconnect()
+        channel.close()
         if (rfbRef.current === rfb) rfbRef.current = null
         if (channelRef.current === channel) channelRef.current = null
       }
@@ -128,34 +163,47 @@ export function SessionDesktopView({
   }, [conversationId, tabId, teamId, display])
 
   const toggle = () => {
-    const next = !holding
+    const channel = channelRef.current
 
-    channelRef.current?.control(next ? 'human' : 'agent')
-    if (rfbRef.current) rfbRef.current.viewOnly = !next
-    setHolding(next)
+    if (!channel || control === 'pending' || control === 'unsupported') return
+    if (rfbRef.current) rfbRef.current.viewOnly = true
+    setControl('pending')
+    channel.control(control === 'human' ? 'agent' : 'human')
   }
 
   return (
     <DesktopFrame
-      title={title ?? t('Desktop :{display}', { display: String(display) })}
+      title={title ?? computerName ?? t('Desktop :{display}', { display: String(display) })}
       phase={conversationId ? phase : { kind: 'connecting' }}
       status={
         !conversationId
           ? t('Select a runtime to see its desktop.')
-          : phase.kind !== 'connected'
-            ? undefined
-            : holding
-              ? holdingStatus(display)
-              : t('Watching the runtime’s desktop.')
+          : phase.kind === 'connected'
+            ? controlStatus(control)
+            : undefined
       }
       action={
-        <button
-          type="button"
-          onClick={toggle}
-          className="rounded border border-line-control px-2 py-0.5 text-main hover:bg-state-hover"
-        >
-          {holding ? t('Hand back') : t('Take over')}
-        </button>
+        <>
+          {control !== 'unsupported' && (
+            <button
+              type="button"
+              onClick={toggle}
+              disabled={control === 'pending'}
+              className="rounded border border-line-control px-2 py-0.5 text-main hover:bg-state-hover disabled:opacity-60"
+            >
+              {control === 'human' ? t('Hand back') : t('Take over')}
+            </button>
+          )}
+          {onDisconnect && (
+            <button
+              className="rounded px-2 py-0.5 text-secondary hover:bg-state-hover"
+              type="button"
+              onClick={onDisconnect}
+            >
+              {t('Disconnect')}
+            </button>
+          )}
+        </>
       }
       switcher={switcher}
       onRetry={() => retryRef.current()}

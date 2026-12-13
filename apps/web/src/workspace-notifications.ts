@@ -12,26 +12,41 @@ let unsubscribeVisibility: (() => void) | undefined
 const center = createWorkspaceNotificationCenter({
   focused: () => isPageVisible() && document.hasFocus(),
   system(notice, open, closed, failed) {
+    const desktop = workspaceDesktopBridge()
+
+    if (desktop?.showNotification)
+      return desktop.showNotification(notice.title, notice.body, open, closed, failed)
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return null
     const notification = new Notification(notice.title, {
       body: notice.body,
-      ...(notice.messageId ? { tag: `${notice.teamId ?? ''}/${notice.sessionId}/${notice.messageId}` } : {}),
+      ...(notice.messageId
+        ? { tag: `${notice.teamId ?? ''}/${notice.sessionId}/${notice.messageId}` }
+        : {}),
     })
+
     notification.onclick = open
     notification.onclose = closed
     notification.onerror = failed
+
     return notification
   },
   fallback(notice, open) {
-    void Promise.all([import('./components/ui/toast'), import('./i18n')]).then(([{ toast }, { t }]) => {
-      if (workspaceDocumentSignal().aborted) return
-      toast.info(notice.title, notice.body, { action: { label: t('Open conversation'), onClick: open } })
-    }).catch(() => {})
+    void Promise.all([import('./components/ui/toast'), import('./i18n')])
+      .then(([{ toast }, { t }]) => {
+        if (workspaceDocumentSignal().aborted) return
+        toast.info(notice.title, notice.body, {
+          action: { label: t('Open conversation'), onClick: open },
+        })
+      })
+      .catch(() => {})
   },
   activate({ sessionId, teamId }) {
     window.focus()
-    void workspaceDesktopBridge()?.focusWindow?.().catch(() => {})
+    void workspaceDesktopBridge()
+      ?.focusWindow?.()
+      .catch(() => {})
     const payload = { sessionId, teamId }
+
     if (!listeners.size) pendingActivation = payload
     else for (const listener of listeners) listener(payload)
   },
@@ -46,6 +61,11 @@ function startVisibilityListener() {
 export const workspaceNotifications = {
   agentNotifyStopped: async (notice) => {
     startVisibilityListener()
+    if (notice.code) {
+      const { deliverCodeNotice } = await import('./app/workspace/code/codeNotices')
+
+      return deliverCodeNotice(notice, notice.code, (input) => center.notify(input))
+    }
     center.notify(notice)
   },
   agentNotifyMention: async (notice) => {
@@ -58,13 +78,17 @@ export const workspaceNotifications = {
     listeners.add(listener)
     if (pendingActivation) {
       const payload = pendingActivation
+
       queueMicrotask(() => {
         if (!listeners.has(listener) || pendingActivation !== payload) return
         pendingActivation = undefined
         listener(payload)
       })
     }
-    return () => { listeners.delete(listener) }
+
+    return () => {
+      listeners.delete(listener)
+    }
   },
 } satisfies Partial<Window['api']>
 

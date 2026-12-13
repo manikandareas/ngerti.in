@@ -18,12 +18,14 @@ export function workspaceShortcutAction(
     (sessionActive ? matchSessionShortcut(input, mac) : null) ??
     regionShortcut(input) ??
     computersShortcut(input, mac)
+
   if (sessionAction) return sessionAction
 
   const key = input.key.toLowerCase()
   const code = input.code
   const { shift } = input
   const modOnly = mac ? input.meta && !input.control : input.control && !input.meta
+
   if (!modOnly || input.alt) return null
 
   if (!shift && key === 'k') return 'search-sessions'
@@ -40,6 +42,7 @@ export function workspaceShortcutAction(
   if (!shift && (key === '/' || code === 'Slash')) return 'shortcuts-help'
   if (shift && key === 't') return 'reopen-closed-tab'
   if (!shift && /^[1-9]$/.test(key)) return `select-tab-${key}` as AppShortcutAction
+
   return null
 }
 
@@ -51,12 +54,46 @@ export function workspaceDesktopShortcuts(target: EventTarget, mac: boolean) {
 
   const keydown = (raw: Event) => {
     const event = raw as KeyboardEvent
+
     if (!subscribers.size || suspended || event.defaultPrevented || event.repeat) return
-    const action = workspaceShortcutAction({
-      key: event.key, code: event.code, meta: event.metaKey, control: event.ctrlKey,
-      alt: event.altKey, shift: event.shiftKey, isComposing: event.isComposing,
-    }, mac, sessionActive)
+    const element =
+      typeof Element !== 'undefined' && event.target instanceof Element ? event.target : null
+
+    if (
+      element?.closest('[data-binding-editor],[data-code-device],[data-code-browser]') ||
+      (element?.closest('[data-code-terminal],.xterm') && event.key !== 'F6') ||
+      (element?.closest('[data-code-chat] [contenteditable="true"]') &&
+        event.altKey &&
+        event.key === 'ArrowUp' &&
+        !event.shiftKey)
+    )
+      return
+    const action = workspaceShortcutAction(
+      {
+        key: event.key,
+        code: event.code,
+        meta: event.metaKey,
+        control: event.ctrlKey,
+        alt: event.altKey,
+        shift: event.shiftKey,
+        isComposing: event.isComposing,
+      },
+      mac,
+      sessionActive,
+    )
+
     if (!action) return
+    if (
+      (action === 'focus-next-region' || action === 'focus-previous-region') &&
+      !target.dispatchEvent(
+        new CustomEvent('ngertiin:code-shortcut', { detail: action, cancelable: true }),
+      )
+    ) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+
+      return
+    }
     // The upstream native shortcut consumes the key before it reaches the page.
     // In particular do not also fire the sidebar's DOM fallback.
     event.preventDefault()
@@ -68,12 +105,17 @@ export function workspaceDesktopShortcuts(target: EventTarget, mac: boolean) {
     onAppShortcut: (subscriber: (action: AppShortcutAction) => void) => {
       if (!subscribers.size) target.addEventListener('keydown', keydown, true)
       subscribers.add(subscriber)
+
       return () => {
         subscribers.delete(subscriber)
         if (!subscribers.size) target.removeEventListener('keydown', keydown, true)
       }
     },
-    suspendAppShortcuts: (next: boolean) => { suspended = next },
-    setSessionShortcutsActive: (next: boolean) => { sessionActive = next },
+    suspendAppShortcuts: (next: boolean) => {
+      suspended = next
+    },
+    setSessionShortcutsActive: (next: boolean) => {
+      sessionActive = next
+    },
   }
 }

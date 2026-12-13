@@ -60,7 +60,7 @@ test("a conversation's one open request is its one question", () => {
         },
       ],
     }),
-    [older],
+    [{ ...older, expected: { category: 'preference', version: '2026-10-28T00:00:00Z' } }],
   )
 })
 
@@ -76,7 +76,12 @@ test('a credential question is a secret, answered in its card', () => {
   ]
 
   assert.deepEqual(conversationQuestions({ inputRequests }), [
-    { id: 'q9', question: 'Paste the deploy token', secret: true },
+    {
+      id: 'q9',
+      question: 'Paste the deploy token',
+      secret: true,
+      expected: { category: 'credential', version: '2026-10-28T00:00:00Z' },
+    },
   ])
   // Its secure card still answers exactly that request.
   assert.equal(
@@ -106,8 +111,16 @@ test('every open request of a conversation is a question, oldest first; settled 
       ],
     }),
     [
-      { id: 'early', question: 'early?' },
-      { id: 'late', question: 'late?' },
+      {
+        id: 'early',
+        question: 'early?',
+        expected: { category: 'preference', version: '2026-10-28T01:00:00Z' },
+      },
+      {
+        id: 'late',
+        question: 'late?',
+        expected: { category: 'preference', version: '2026-10-28T02:00:00Z' },
+      },
     ],
   )
 })

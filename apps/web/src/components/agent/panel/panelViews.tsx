@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { api } from '../../../api'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { useStableCallback } from '../../../hooks/useStableCallback'
@@ -12,6 +13,7 @@ import {
   retryWorkspacePreparation,
   workspacePreparation,
   workspaceRetention,
+  workspaceBindingQueryKey,
   workspaceQueryKey,
 } from '../../../lib/projectWorkspace'
 import { runtimeIsExecuting, runtimeAllows } from '../../../lib/runtimeExecution'
@@ -35,6 +37,7 @@ import { AuthorizationActionContext } from './parts'
 import { ownsPermissionMode } from './permissionModeMenu'
 import { canStopTurn, waitingMessages } from './queuedAutoSend'
 import { useQueuedShareApproval } from './queuedShareApproval'
+import { FailedUploads } from './FailedUploads'
 import { QueuedStrip } from './QueuedStrip'
 import { cardReplyId } from './replyTarget'
 import { serverHasConversation } from './sessionActions'
@@ -93,6 +96,7 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
     queryKey: [...workspaceQueryKey(teamId ?? '', activeTab?.sessionId ?? ''), 'preparation'],
     queryFn: () => workspacePreparation(teamId!, activeTab!.sessionId),
     enabled: Boolean(
+      c.visible &&
       teamId &&
       (activeTab?.workspace?.projectId || activeTab?.workspace?.scratchId) &&
       activeTab.workspace.state &&
@@ -101,11 +105,18 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
     refetchInterval: 2_000,
     retry: false,
   })
+  const workspace = useCodeHost()?.workspace
+  const binding =
+    workspace && workspace.sessionId === activeTab?.sessionId ? workspace.binding : undefined
+  const workspaceKey =
+    binding && teamId && activeTab
+      ? workspaceBindingQueryKey(teamId, activeTab.sessionId, binding)
+      : workspaceQueryKey(teamId ?? '', activeTab?.sessionId ?? '')
   const retention = useQuery({
-    queryKey: [...workspaceQueryKey(teamId ?? '', activeTab?.sessionId ?? ''), 'retention'],
+    queryKey: [...workspaceKey, 'retention'],
     queryFn: () => workspaceRetention(teamId!, activeTab!.sessionId),
-    enabled: Boolean(teamId && activeTab?.workspace?.projectId && !activeTab.foreign),
-    refetchInterval: 4_000,
+    enabled: Boolean(c.visible && teamId && activeTab?.workspace?.projectId && !activeTab.foreign),
+    refetchInterval: binding ? false : 4_000,
     retry: false,
   })
   const workspaceRetained = Boolean(retention.data && retention.data.state !== 'ready')
@@ -358,10 +369,16 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
                 </TurnSwitchAgentContext.Provider>
               </ConnectCardContext.Provider>
             </div>
-            <div ref={setComposer} className="col-start-1 row-start-2 z-10">
+            <div data-chat-composer ref={setComposer} className="col-start-1 row-start-2 z-10">
               <ChatColumn sidebar={isSidebarMode}>
-                {waitingMessages(activeTab).length > 0 && (
+                {activeTab.workspace?.projectId && !workspaceRetained && (
+                  <FailedUploads tab={activeTab} teamId={teamId} sendInActive={sendInActive} />
+                )}
+                {(waitingMessages(activeTab).length > 0 || activeTab.queueControl?.held) && (
                   <QueuedStrip
+                    control={activeTab.queueControl}
+                    sessionId={activeTab.sessionId}
+                    teamId={teamId}
                     items={waitingMessages(activeTab)}
                     approval={queuedApproval}
                     canSteer={runtimeAllows(activeTab.runtimeState, 'steer')}

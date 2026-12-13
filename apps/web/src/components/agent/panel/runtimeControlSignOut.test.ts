@@ -46,6 +46,18 @@ test('green: an online Box with a signed-in agent sends', () => {
   assert.equal(runtimeControlSendBlock(control({ online: true })), null)
 })
 
+test('checking or losing a bound key never asks for CLI login or switches the account', () => {
+  const selected = control({ online: true, signedIn: false })
+  selected.value = { ...selected.value!, provider: 'pi', keyState: 'checking' }
+  assert.equal(selectedAgentReachability(selected), null)
+  assert.equal(runtimeControlSendBlock(selected), 'Checking connection…')
+  selected.unavailable = true
+  selected.value.keyState = 'unavailable'
+  assert.equal(selectedAgentReachability(selected), null)
+  assert.equal(shouldSwitchAgent(selected), false)
+  assert.match(runtimeControlSendBlock(selected)!, /API key/)
+})
+
 test('yellow: a signed-out agent on an online Box cannot send', () => {
   const signedOut = control({ online: true, signedIn: false })
 

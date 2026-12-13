@@ -43,7 +43,13 @@ test('a secret is answered from its secure card', () => {
 
   assert.equal(question.answerable, true)
   assert.deepEqual(question.questions, [
-    { id: 'req-1', question: 'Paste the key', secret: true, secretName: 'API_KEY' },
+    {
+      id: 'req-1',
+      question: 'Paste the key',
+      secret: true,
+      secretName: 'API_KEY',
+      expected: { category: 'credential', version: '2026-11-09T03:00:00Z' },
+    },
   ])
 })
 

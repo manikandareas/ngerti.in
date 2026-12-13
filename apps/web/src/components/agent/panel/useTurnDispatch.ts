@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 
+import { useCodeHost } from '../../../app/workspace/code/CodeContext.ts'
 import { api } from '../../../api.ts'
 import { useCurrentUser } from '../../../hooks/useCurrentUser.ts'
 import { useThisComputer } from '../../../hooks/useThisComputer.ts'
@@ -49,6 +50,7 @@ type Acc = Pick<
 >
 
 export function useTurnDispatch(acc: Acc) {
+  const codeHost = useCodeHost()
   const currentUser = useCurrentUser()
   const projectComputer = useThisComputer()
   const {
@@ -89,6 +91,7 @@ export function useTurnDispatch(acc: Acc) {
       const start = (runtime: typeof newConversationRuntime) =>
         runStartChatWith(
           {
+            codeHost,
             currentUser,
             projectComputer,
             setBypassBySession,
@@ -133,6 +136,7 @@ export function useTurnDispatch(acc: Acc) {
       return true
     },
     [
+      codeHost,
       currentUser,
       projectComputer,
       setBypassBySession,
@@ -260,7 +264,13 @@ export function useTurnDispatch(acc: Acc) {
       const tab = tabsRef.current.find((t) => t.id === activeId)
 
       if (!tab || tab.readOnly) return false
-      const route = routeSend(tab.runtimeState, turnKind, questionId, mode)
+      // Steering carries plain text. Keep typed recipients on the message transport.
+      const route = routeSend(
+        tab.runtimeState,
+        turnKind,
+        questionId,
+        tab.workspace?.projectId && mentions?.length ? 'queue' : mode,
+      )
 
       // A refused steer falls back to the same server queue as an explicit queued send.
       if (route.steer) {

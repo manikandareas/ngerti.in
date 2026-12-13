@@ -1,17 +1,23 @@
-import { useEffect } from 'react'
-
+import { codeDraftIssue } from './codeDraftIssue'
+import { useTaskProject } from './useTaskProject'
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
+import { CodeProjectPicker } from '../../code/CodeProjectPicker'
+import { useState } from 'react'
+import { ComparePicker } from '../../code/CodeModelCompare'
+import { ConfirmAttempts } from '../../code/ConfirmAttempts'
+import { CodeAttempts } from '../../code/CodeAttempts'
+import { Button } from '../../ui/button'
+import { toast } from '../../ui/toast'
 import { useThisComputer } from '../../../hooks/useThisComputer.ts'
 import { t } from '../../../i18n'
-import { agentTier } from '../../../lib/agentName'
+import { agentName, agentTier } from '../../../lib/agentName'
 import {
   pickNextTaskAgent,
   projectMatchesRuntime,
   projectName,
   useNextRegisteredProject,
-  useNextTaskProject,
 } from '../../../lib/taskProjects'
 import { openAgentSetup } from '../../../views/onboarding/setup/agentSetupStore'
-
 import { AgentHomePage } from './AgentHomePage'
 import { ChatColumn } from './ChatColumn'
 import { Composer } from './Composer'
@@ -20,12 +26,10 @@ import { Welcome } from './homeAnimation'
 import { useLocalSessionImport } from './importLocalSession'
 import { ModelSelector } from './ModelSelector'
 import { ProjectCheckoutControl } from './ProjectCheckoutControl'
-import { noAgentToRun } from './runtimeControlSignOut'
+import { noAgentToRun, runtimeControlSendBlock } from './runtimeControlSignOut'
 import { useAddAgent } from './useAddAgent'
 import { useRuntimeModelConfig } from './useRuntimeModelConfig'
-
 import type { PanelViewCtx } from './ctx'
-import type { RuntimeInstance } from '../../../types/runtime'
 
 export function PanelHomePage({ c }: { c: PanelViewCtx }) {
   const {
@@ -57,21 +61,20 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
   const draftKey = newChatDraftKey(teamId, c.newChatDraftId)
   const projectComputer = useThisComputer()
   const project = useTaskProject(c, projectComputer)
-  const registered = useNextRegisteredProject(teamId)
-  const projectControl =
-    registered && teamId ? (
-      <ProjectCheckoutControl teamId={teamId} project={registered} />
-    ) : undefined
+  const host = useCodeHost()
+  const legacy = useNextRegisteredProject(teamId)
+  const registered = host ? host.project : legacy
+  const [confirmation, setConfirmation] = useState<{ draftId: string; prompt: string }>()
   const projectRuntimes = registered
     ? newConversationOptions.filter(
         (agent) => agent.kind === 'local' && projectMatchesRuntime(registered, agent),
       )
     : newConversationOptions
+  const compare = host?.draft?.models?.length
+  const assigned = !!host?.draft?.bot
   const lockedComputer = registered
     ? {
-        label:
-          projectRuntimes[0]?.local?.deviceLabel ??
-          registered.computer.deviceId,
+        label: projectRuntimes[0]?.local?.deviceLabel ?? registered.computer.deviceId,
       }
     : undefined
   const addAgent = useAddAgent(teamId, selectConversationRuntime)
@@ -100,14 +103,15 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     onSelect: (runtimeId: string) => {
       const agent = newConversationOptions.find((instance) => instance.id === runtimeId)
 
-      pickNextTaskAgent(
-        teamId,
-        !agent ||
-          (agent.kind === 'local' &&
-            (registered
-              ? projectMatchesRuntime(registered, agent)
-              : agentTier(agent, projectComputer) === 'local')),
-      )
+      if (!host)
+        pickNextTaskAgent(
+          teamId,
+          !agent ||
+            (agent.kind === 'local' &&
+              (registered
+                ? projectMatchesRuntime(registered, agent)
+                : agentTier(agent, projectComputer) === 'local')),
+        )
       selectConversationRuntime(runtimeId)
     },
     loading: runtimeInstancesLoading,
@@ -126,38 +130,129 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     modelRuntimeId,
     newConversationSessionConfig,
     pickNewConversationSessionConfig,
+    newConversationAgent?.apiKeyOf?.connectionId,
   )
   const newConversationModelControl = modelRuntimeId && newConversationRuntime && (
     <ModelSelector control={modelControl} disabled={false} hero={variant === 'page'} />
   )
 
+  const draftModels = modelControl.data?.options.find((option) => option.kind === 'model')?.options
+  const issue = codeDraftIssue(
+    host,
+    modelRuntimeId
+      ? runtimeControlSendBlock(runtimeControl)
+      : t('Choose a Bot with an available connection on this computer.'),
+    modelControl,
+    newConversationSessionConfig,
+  )
+  const projectControl =
+    teamId && (host?.draft || registered) ? (
+      <>
+        {host?.draft && (
+          <CodeProjectPicker
+            teamId={teamId}
+            host={host}
+            issue={issue.refreshing ? undefined : issue.reason}
+            resetModel={issue.reset ? () => pickNewConversationSessionConfig({}) : undefined}
+            runtimeLabel={
+              newConversationAgent ? agentName(newConversationAgent, projectComputer) : undefined
+            }
+          />
+        )}
+        <div className="mb-2 flex flex-wrap items-start gap-x-2 gap-y-1">
+          {registered && <ProjectCheckoutControl teamId={teamId} project={registered} />}
+          {!assigned && registered && host?.draft && (
+            <ComparePicker
+              teamId={teamId}
+              key={host.draft.id + registered.id}
+              project={registered}
+              draft={host.draft}
+              host={host}
+              current={newConversationAgent?.id}
+              options={projectRuntimes}
+            />
+          )}
+        </div>
+        {!assigned &&
+          registered &&
+          host?.draft &&
+          confirmation?.draftId === host.draft.id &&
+          c.homeShown && (
+            <ConfirmAttempts
+              teamId={teamId}
+              draft={host.draft}
+              options={projectRuntimes}
+              project={registered}
+              prompt={confirmation.prompt}
+              permissionMode={defaultPermissionMode}
+              credentialAccess={c.newConversationCredentialAccess}
+              close={() => setConfirmation(undefined)}
+            />
+          )}
+      </>
+    ) : undefined
   const bypassControl = {
     active: defaultPermissionMode === 'bypass',
     onSelect: selectDefaultPermissionMode,
   }
+
+  if (teamId && host?.draft?.comparisonId && registered && c.homeShown)
+    return (
+      <div className="min-w-0 flex-1 overflow-y-auto p-4">
+        <div className="mx-auto grid max-w-4xl gap-3 pt-8">
+          <div className="flex items-center justify-between gap-1">
+            <strong>{registered.name}</strong>
+            <Button size="sm" variant="secondary" onClick={host.advance}>
+              {t('Next draft')}
+            </Button>
+          </div>
+          <CodeAttempts
+            teamId={teamId}
+            projectId={registered.id}
+            groupId={host.draft.comparisonId}
+            open={(id) => host.selectTask?.(id)}
+          />
+        </div>
+      </div>
+    )
 
   return variant === 'page' ? (
     <>
       {addAgent.dialog}
       <AgentHomePage
         onOpenNgertiinLink={c.onOpenNgertiinLink}
-        onImportSession={importSession}
+        onImportSession={host ? undefined : importSession}
         isTeamAdmin={isTeamAdmin}
         onOpenConversation={(sessionId, title) => void c.openConversation(sessionId, title)}
         newChatRequest={c.newChatRequest}
         shown={c.homeShown}
         userName={c.userName}
-        project={project}
+        project={host ? registered?.rootPath : project}
         projectTitle={registered?.name}
         projectControl={projectControl}
-        onSend={(text, filePaths, mentions) =>
-          sendInActive(text, filePaths, undefined, undefined, mentions)
-        }
+        onSend={(text, filePaths, mentions) => {
+          if (host?.draft && compare) {
+            if (!registered) toast.error(t('Choose a project'))
+            else if (filePaths.length || mentions?.length)
+              toast.error(
+                t(
+                  'Use a text prompt for parallel tasks. Add files and mentions to the individual tasks.',
+                ),
+              )
+            else if (text.trim()) setConfirmation({ draftId: host.draft.id, prompt: text })
+
+            return false
+          }
+
+          return sendInActive(text, filePaths, undefined, undefined, mentions)
+        }}
         onStop={stopActive}
-        credentialSelector={visibleHomeCredentialSelector}
-        runtimeControl={runtimeControl}
-        newConversationModelControl={newConversationModelControl}
-        bypassControl={bypassControl}
+        launchBlock={issue.reason}
+        credentialSelector={assigned ? undefined : visibleHomeCredentialSelector}
+        runtimeControl={assigned || compare ? undefined : runtimeControl}
+        draftModels={draftModels}
+        newConversationModelControl={compare ? null : newConversationModelControl}
+        bypassControl={assigned ? undefined : bypassControl}
         // The page keeps both views mounted; only the one on screen takes a seed, or it is sent twice.
         pendingSeed={c.homeShown ? pendingPromptReady : null}
         onSeedConsumed={onPromptConsumed}
@@ -184,10 +279,12 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
             sendInActive(text, filePaths, undefined, undefined, mentions)
           }
           onStop={stopActive}
-          credentialSelector={visibleHomeCredentialSelector}
-          runtimeControl={runtimeControl}
+          launchBlock={issue.reason}
+          credentialSelector={assigned ? undefined : visibleHomeCredentialSelector}
+          runtimeControl={assigned ? undefined : runtimeControl}
+          draftModels={draftModels}
           newConversationModelControl={newConversationModelControl}
-          bypassControl={bypassControl}
+          bypassControl={assigned ? undefined : bypassControl}
           pendingSeed={pendingPromptReady}
           onSeedConsumed={onPromptConsumed}
           sidebar={isSidebarMode}
@@ -199,36 +296,4 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
       </ChatColumn>
     </>
   )
-}
-
-/** A task started from a project runs on this computer, where its folder is. */
-function useTaskProject(
-  c: PanelViewCtx,
-  computer: ReturnType<typeof useThisComputer>,
-): string | null {
-  const { teamId, newConversationRuntime, runtimeInstances, selectConversationRuntime } = c
-  const project = useNextTaskProject(teamId)
-  const registered = useNextRegisteredProject(teamId)
-
-  useEffect(() => {
-    // Registered projects have an independent choice in useNewConversationRuntime.
-    if (registered) return
-    const here = (agent: RuntimeInstance) =>
-      agent.kind === 'local' && agentTier(agent, computer) === 'local'
-    if (!project || (newConversationRuntime && here(newConversationRuntime))) return
-    const agent = runtimeInstances.find(
-      (instance) => instance.status === 'active' && here(instance),
-    )
-
-    if (agent) selectConversationRuntime(agent.id)
-  }, [
-    project,
-    registered,
-    newConversationRuntime,
-    runtimeInstances,
-    computer,
-    selectConversationRuntime,
-  ])
-
-  return project
 }

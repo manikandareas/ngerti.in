@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { FileDiff } from 'lucide-react'
+import { useStableCallback } from '../../../hooks/useStableCallback'
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
 import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
@@ -11,6 +12,8 @@ import {
   workspaceRuns,
   workspaceRestores,
 } from '../../../lib/projectWorkspace'
+import { CodePatch } from '../../code/CodePatch'
+import { ChangeSearch } from '../../code/ChangeSearch'
 import { Modal } from '../../Modal'
 import { Button } from '../../ui/button'
 import { WorkspaceRestoreDialog } from './WorkspaceRestoreDialog'
@@ -44,6 +47,13 @@ export function WorkspaceChanges({
   retained = false,
   workspaceId,
   workspacePath,
+  inline = false,
+  onOpenFile,
+  onQuote,
+  onSelection,
+  active = true,
+  initialHunk,
+  onHunk,
 }: {
   teamId: string
   sessionId: string
@@ -53,20 +63,41 @@ export function WorkspaceChanges({
   retained?: boolean
   workspaceId?: string
   workspacePath?: string
+  inline?: boolean
+  initialHunk?: number
+  onHunk?: (hunk: number) => void
+  active?: boolean
+  onSelection?: (selection: DiffSelection, runAt?: number) => void
+  onOpenFile?: (path: string, line?: number) => void
+  onQuote?: (text: string) => void
 }) {
   const base = workspaceBindingQueryKey(teamId, sessionId, binding)
   const [mode, setMode] = useState<DiffSelection['mode']>(
     retained ? 'run' : (initial?.mode ?? 'working'),
   )
-  const [runRepository, setRunRepository] = useState<string | undefined>()
+  const [runRepository, setRunRepository] = useState<string | undefined>(
+    initial?.mode === 'run' ? initial.repository : undefined,
+  )
   const [runId, setRunId] = useState(initial?.runId ?? '')
   const [baseRef, setBaseRef] = useState(initial?.baseRef ?? '')
   const [commit, setCommit] = useState(initial?.commit ?? '')
-  const [selected, setSelected] = useState<DiffSelection | null>(null)
+  const [selected, setSelected] = useState<DiffSelection | null>(initial?.path ? initial : null)
+  const [focus, setFocus] = useState<{ line: number; query: string; nonce: number }>()
+
+  function choose(
+    next: DiffSelection | null,
+    match?: { line: number; query: string; nonce: number },
+  ) {
+    setSelected(next)
+    setFocus(match)
+    onHunk?.(0)
+  }
   const [restore, setRestore] = useState<RestoreSource | null>(null)
   const previousRepository = useRef(repository)
+
   useEffect(() => {
-    if (previousRepository.current !== undefined && previousRepository.current !== repository) {
+    if (previousRepository.current !== repository) {
+      choose(null)
       setBaseRef('')
       setCommit('')
     }
@@ -76,23 +107,35 @@ export function WorkspaceChanges({
   const restores = useQuery({
     queryKey: [...base, 'restores'],
     queryFn: () => workspaceRestores(teamId, sessionId),
-    enabled: !retained && mode === 'run',
+    enabled: active && !retained && mode === 'run',
     retry: false,
   })
   const git = useQuery({
     queryKey: [...base, 'git', repository],
     queryFn: () => workspaceGit(teamId, sessionId, repository),
     retry: false,
-    enabled: !retained,
+    enabled: active && !retained,
     refetchInterval: 8_000,
   })
   const runs = useQuery({
     queryKey: [...base, 'runs'],
     queryFn: () => workspaceRuns(teamId, sessionId),
+    enabled: active,
     refetchInterval: 4_000,
     retry: false,
   })
-  const currentRun = runs.data?.find((row) => row.id === (runId || runs.data?.[0]?.id))
+  // Links in Flow and saved tabs may point outside the recent page. Fetch
+  // that one checkpoint without silently selecting a more recent turn.
+  const recent = runId ? runs.data?.find((row) => row.id === runId) : runs.data?.[0]
+  const older = useQuery({
+    queryKey: [...base, 'runs', runId],
+    queryFn: () => workspaceRuns(teamId, sessionId, runId),
+    enabled: active && mode === 'run' && !!runId && runs.isSuccess && !recent,
+    retry: false,
+  })
+  const requested = !recent && runId ? older.data?.find((row) => row.id === runId) : undefined
+  const currentRun = recent ?? requested
+  const options = requested ? [...(runs.data ?? []), requested] : (runs.data ?? [])
   const historical = Boolean(
     currentRun && (currentRun.workspaceId !== workspaceId || currentRun.path !== workspacePath),
   )
@@ -125,31 +168,57 @@ export function WorkspaceChanges({
         : mode === 'commit'
           ? Boolean(repo && selectedCommit)
           : Boolean(repo)
+  const choice = JSON.stringify({
+    ...selection,
+    ...(mode === 'run' && !runId ? { runId: undefined } : {}),
+    path: selected?.path,
+  })
+  const runAt = mode === 'run' && runId && currentRun ? Date.parse(currentRun.createdAt) : undefined
+  const publishChoice = useStableCallback((value: DiffSelection, at?: number) =>
+    onSelection?.(value, at),
+  )
+
+  useEffect(() => {
+    if (enabled && active) publishChoice(JSON.parse(choice) as DiffSelection, runAt)
+  }, [enabled, active, choice, publishChoice, runAt])
   const diff = useQuery({
     queryKey: [...base, 'diff', selection],
     queryFn: () => workspaceDiff(teamId, sessionId, selection),
-    enabled,
+    enabled: active && enabled,
     retry: false,
     refetchInterval: mode === 'working' || mode === 'staged' || mode === 'unstaged' ? 7_000 : false,
   })
+
   return (
-    <div className="grid gap-2 text-xs">
+    <div className="grid min-w-0 grid-cols-1 gap-2 text-xs">
       <select
         aria-label={t('Diff source')}
         className={selectClass}
-        value={mode}
-        onChange={(event) => setMode(event.target.value as DiffSelection['mode'])}
+        value={mode === 'run' && !runId ? 'latest' : mode}
+        onChange={(event) => {
+          const value = event.target.value
+
+          choose(null)
+          if (value === 'run' || value === 'latest') {
+            setRunId(value === 'latest' ? '' : (currentRun?.id ?? runs.data?.[0]?.id ?? ''))
+            setRunRepository(undefined)
+            setMode('run')
+          } else setMode(value as DiffSelection['mode'])
+        }}
       >
         {!retained && (
           <>
-            <option value="working">{t('Working tree')}</option>
+            <option value="working">{t('Uncommitted')}</option>
             <option value="staged">{t('Staged')}</option>
             <option value="unstaged">{t('Unstaged')}</option>
-            <option value="branch">{t('Branch changes')}</option>
-            <option value="commit">{t('Commit')}</option>
+            <option value="branch">{t('Changes against base')}</option>
+            <option value="commit">{t('Commits')}</option>
           </>
         )}
-        <option value="run">{t('Run checkpoint')}</option>
+        <option value="latest">{t('Latest turn')}</option>
+        <option value="run" disabled={!options.length}>
+          {t('Turn')}
+        </option>
       </select>
       {mode === 'run' && (
         <>
@@ -158,12 +227,13 @@ export function WorkspaceChanges({
             className={selectClass}
             value={currentRun?.id ?? ''}
             onChange={(event) => {
+              choose(null)
               setRunId(event.target.value)
               setRunRepository(undefined)
             }}
           >
-            {!runs.data?.length && <option value="">{t('No captured runs')}</option>}
-            {runs.data?.map((row) => (
+            {!currentRun && <option value="">{runId ? t('Turn') : t('No captured runs')}</option>}
+            {options.map((row) => (
               <option key={row.id} value={row.id}>
                 {new Date(row.createdAt).toLocaleString()} ·{' '}
                 {row.origin === 'runtime' ? t('Runtime started') + ' · ' : ''}
@@ -178,7 +248,10 @@ export function WorkspaceChanges({
                 aria-label={t('Run repository')}
                 className={selectClass}
                 value={selectedRunRepository ?? ''}
-                onChange={(event) => setRunRepository(event.target.value)}
+                onChange={(event) => {
+                  choose(null)
+                  setRunRepository(event.target.value)
+                }}
               >
                 {runRepositories.map((row) => (
                   <option key={row.relativePath} value={row.relativePath}>
@@ -193,6 +266,10 @@ export function WorkspaceChanges({
               {t('Previous workspace · review only')}
             </p>
           )}
+          {!currentRun && runId && runs.isSuccess && (
+            <p role="status">{older.isPending ? t('Loading…') : t('Checkpoint unavailable')}</p>
+          )}
+          {runs.isError && <p role="alert">{atlasErrorInfo(runs.error).message}</p>}
           {currentRun && <p className="text-secondary">{runStatus(selectedState(currentRun))}</p>}
           {currentRun?.baselineKind === 'observed' && (
             <p className="text-tertiary">
@@ -288,7 +365,10 @@ export function WorkspaceChanges({
           aria-label={t('Diff base reference')}
           className={selectClass}
           value={selectedBase}
-          onChange={(event) => setBaseRef(event.target.value)}
+          onChange={(event) => {
+            choose(null)
+            setBaseRef(event.target.value)
+          }}
         >
           <option value="">{t('Choose base reference')}</option>
           {repo?.baseCommit && (
@@ -308,7 +388,10 @@ export function WorkspaceChanges({
           aria-label={t('Choose commit')}
           className={selectClass}
           value={selectedCommit}
-          onChange={(event) => setCommit(event.target.value)}
+          onChange={(event) => {
+            choose(null)
+            setCommit(event.target.value)
+          }}
         >
           {repo?.history.map((item) => (
             <option key={item.commit} value={item.commit}>
@@ -324,6 +407,21 @@ export function WorkspaceChanges({
           <p className="text-secondary">{atlasErrorInfo(diff.error).message}</p>
         ) : (
           <>
+            {inline && active && diff.data.files.length > 0 && (
+              <ChangeSearch
+                key={JSON.stringify(selection)}
+                teamId={teamId}
+                sessionId={sessionId}
+                selection={selection}
+                paths={diff.data.files.filter((file) => !file.binary).map((file) => file.path)}
+                open={(hit, query) =>
+                  choose(
+                    { ...selection, path: hit.path },
+                    { line: hit.index, query, nonce: Date.now() },
+                  )
+                }
+              />
+            )}
             <div className="max-h-64 overflow-y-auto">
               {diff.data?.files.map((file) => (
                 <SummaryRow
@@ -340,7 +438,13 @@ export function WorkspaceChanges({
                       </span>
                     )
                   }
-                  onClick={() => setSelected({ ...selection, path: file.path })}
+                  onClick={() =>
+                    choose(
+                      inline && file.path === selected?.path
+                        ? null
+                        : { ...selection, path: file.path },
+                    )
+                  }
                 />
               ))}
             </div>
@@ -361,7 +465,23 @@ export function WorkspaceChanges({
           onClose={() => setRestore(null)}
         />
       )}
-      {selected && (
+      {selected && inline && enabled && (
+        <CodePatch
+          key={JSON.stringify({ ...selection, path: selected.path })}
+          active={active}
+          binding={binding}
+          teamId={teamId}
+          sessionId={sessionId}
+          selection={{ ...selection, path: selected.path }}
+          focus={focus}
+          initialHunk={initialHunk}
+          onHunk={onHunk}
+          onOpenFile={historical || retained ? undefined : onOpenFile}
+          onQuote={onQuote}
+          onClose={() => choose(null)}
+        />
+      )}
+      {selected && !inline && (
         <PatchDialog
           binding={binding}
           teamId={teamId}
@@ -394,6 +514,7 @@ function PatchDialog({
   })
   const patch = query.data?.patch ?? ''
   const lines = patch.split('\n')
+
   return (
     <Modal open onClose={onClose} title={selection.path ?? t('Diff')} width={900}>
       <div className="p-4">

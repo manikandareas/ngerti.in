@@ -2,6 +2,7 @@ import { GeneralSection } from './GeneralSection'
 import { InstructionsSection } from './InstructionsSection'
 import { LocalSetupSection } from './LocalSetupSection'
 import { PersonalCredentialsSection } from './PersonalCredentialsSection'
+import { CodePreferencesSection } from './CodePreferencesSection'
 import { AppearanceSection } from './personalSections'
 import { PrivacySection } from './PrivacySection'
 import { ProfileSection } from './ProfileSection'
@@ -42,22 +43,15 @@ const SECTIONS: Partial<Record<string, (props: SectionProps) => ReactNode>> = {
     <PersonalCredentialsSection team={team} onOpenSection={onOpenSection} />
   ),
   'account.security': ({ onSignOut }) => <SecuritySection onSignOut={onSignOut} />,
+  'preferences.code': ({ team }) => <CodePreferencesSection teamId={team?.id} />,
   'device.appearance': () => <AppearanceSection />,
   'device.updates': () => <UpdatesSection />,
   'device.privacy': () => <PrivacySection />,
   'device.localRuntime': ({ team, onOpenConversation }) => (
-    <ThisComputerCard
-      teamId={team?.id}
-      onOpenConversation={onOpenConversation}
-      defaultExpanded
-    />
+    <ThisComputerCard teamId={team?.id} onOpenConversation={onOpenConversation} defaultExpanded />
   ),
   'device.localExec': ({ team, onOpenConversation }) => (
-    <ThisComputerCard
-      teamId={team?.id}
-      onOpenConversation={onOpenConversation}
-      defaultExpanded
-    />
+    <ThisComputerCard teamId={team?.id} onOpenConversation={onOpenConversation} defaultExpanded />
   ),
 }
 

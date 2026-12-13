@@ -10,7 +10,11 @@ import type { NavigationSnapshot } from '../../../lib/appRoutes'
 const SURFACE_HISTORY_LIMIT = 50
 
 function sameSurfacePlace(a: WorkspaceSurface, b: WorkspaceSurface): boolean {
-  return a.sessionId === b.sessionId && a.mainPageOpen === b.mainPageOpen
+  return (
+    a.sessionId === b.sessionId &&
+    a.mainPageOpen === b.mainPageOpen &&
+    a.draftSurface === b.draftSurface
+  )
 }
 
 function samePage(a: SurfaceEntry, b: SurfaceEntry): boolean {
@@ -59,7 +63,11 @@ export function recordSurface(next: WorkspaceState, pageHistory?: TabHistoryMode
   ) {
     return next
   }
-  const blankChat = current?.sessionId === null && !current.mainPageOpen && !to.mainPageOpen
+  const blankChat =
+    current?.sessionId === null &&
+    !current.draftSurface &&
+    !current.mainPageOpen &&
+    !to.mainPageOpen
   const pageMove =
     current !== undefined &&
     sameSurfacePlace(current, to) &&

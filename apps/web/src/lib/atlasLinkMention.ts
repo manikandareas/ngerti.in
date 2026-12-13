@@ -44,12 +44,22 @@ export function parseAtlasLink(rawUrl: string): MentionTarget | null {
   // Detect trailing slash before splitting drops it — S3 prefix URLs end
   // with `/` to distinguish folders from objects with the same path.
   const trailingSlash = url.pathname.length > 1 && url.pathname.endsWith('/')
-  const segs = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
+  let segs: string[]
+
+  try {
+    segs = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
+  } catch {
+    return null
+  }
 
   // `/teams/<T>/...`
   if (segs[0] !== 'teams' || !segs[1]) return null
   const teamId = segs[1]
   const rest = segs.slice(2)
+
+  if (rest[0] === 'projects' && rest[1] && rest.length === 2 && !rest[1].includes('/')) {
+    return { type: 'registered-project', teamId, projectId: rest[1] }
+  }
 
   // /teams/T/connectors/<parent>/... (legacy: /teams/T/settings/integrations/…)
   const connectorSegs =

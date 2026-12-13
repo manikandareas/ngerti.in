@@ -39,7 +39,9 @@ export function DesktopFrame({
             {title}
           </span>
           {switcher}
-          <span className="min-w-0 flex-1 truncate">{status}</span>
+          <span role="status" className="min-w-24 flex-1 break-words">
+            {status}
+          </span>
           {phase.kind === 'connected' && action}
         </div>
         <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-state-selected ring-1 ring-line-control">

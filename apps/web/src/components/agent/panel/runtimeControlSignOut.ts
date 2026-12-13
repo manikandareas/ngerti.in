@@ -35,7 +35,7 @@ export function selectedAgentReachability(
 ): AgentReachability | null {
   const id = control?.value?.id
 
-  if (!id) return null
+  if (!id || control.value?.keyState) return null
   const local = control.options?.find((instance) => instance.id === id)?.local
 
   if (pausedBoxLabel(local) !== null) return null
@@ -69,6 +69,7 @@ export function runtimeGone(control: RuntimeControl | undefined): control is Run
  * computer is offline and this person may move the conversation.
  */
 export function shouldSwitchAgent(control: RuntimeControl | undefined): boolean {
+  if (control?.value?.keyState) return false
   const offline = selectedAgentReachability(control) === 'offline'
 
   return (offline && Boolean(control?.onSelect)) || runtimeGone(control)
@@ -76,6 +77,8 @@ export function shouldSwitchAgent(control: RuntimeControl | undefined): boolean 
 
 /** What the banner and the send button say about a gone agent. */
 export function runtimeGoneText(control: Pick<RuntimeControl, 'value'>): string {
+  if (control.value?.keyState === 'unavailable')
+    return t('The API key for this conversation is unavailable. Check your provider settings.')
   const name = control.value?.label ?? t('The runtime')
 
   // On a person's computer, losing access looks the same as removal: the server never says
@@ -92,6 +95,8 @@ export function runtimeGoneText(control: Pick<RuntimeControl, 'value'>): string 
 
 /** Why the next message cannot go, or null when it can: no agent, or one that cannot take it. */
 export function runtimeControlSendBlock(control: RuntimeControl | undefined): string | null {
+  if (control?.value?.keyState === 'checking') return t('Checking connection…')
+  if (control?.value?.keyState === 'unavailable') return runtimeGoneText(control)
   if (control?.onSelect && (!control.value || control.value.status === 'disabled'))
     return t('Choose a runtime to send')
   // Its agent was removed: a message would only come back as runtime_not_found.

@@ -158,7 +158,8 @@ export const agentApi = {
     teamId?: string,
     groupId?: string,
     queuedId?: string,
-  ) => window.api.agentSteerConversation(sessionId, text, teamId, groupId, queuedId),
+    requestId?: string,
+  ) => window.api.agentSteerConversation(sessionId, text, teamId, groupId, queuedId, requestId),
   agentSaveSecret: (sessionId: string, name: string, value: string, teamId?: string) =>
     window.api.agentSaveSecret(sessionId, name, value, teamId),
   agentListQueue: (sessionId: string, teamId?: string) =>

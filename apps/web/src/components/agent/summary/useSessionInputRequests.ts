@@ -6,10 +6,14 @@ import { useAnsweredOnDevice, useInboxListing } from '../../../views/inbox/useIn
 import { useAgentSessions } from '../../sidebar/agentSessions.ts'
 
 import {
+  inputRequestKey,
+  openRequestsOf,
   openQuestionsInChannel,
   openQuestionsUnder,
   relatedSessionIds,
 } from './sessionInputRequests.ts'
+
+export type LinkedQuestion = { sessionId: string; id: string }
 
 /**
  * The open questions of a session and every agent under it that the viewer may
@@ -21,6 +25,7 @@ export function useSessionInputRequests(
   sessionId: string | null,
   teamId: string,
   channelId?: string,
+  linked: readonly LinkedQuestion[] = [],
 ) {
   // Opening another session shows the last listing at once, and reloads it.
   // Streams, replies, dismissals, focus and runtime changes reload it at once.
@@ -32,17 +37,42 @@ export function useSessionInputRequests(
   const rows = [...(known ?? []), ...(pending ?? [])]
   // Shared sessions: whoever may reply in a conversation may answer its questions.
   const replyable = pending?.filter((conversation) => !conversation.readOnly)
-  const requests =
+  const own =
     channelId && pending
       ? openQuestionsInChannel(channelId, pending, answered)
       : sessionId && replyable
         ? openQuestionsUnder(sessionId, replyable, known ?? [], answered)
         : []
 
+  const requests = [...own]
+
+  if (!failed && replyable && linked.length) {
+    const eligible = new Set(linked.map(({ sessionId, id }) => sessionId + ':' + id))
+
+    for (const question of own) eligible.delete(inputRequestKey(question))
+    for (const row of openRequestsOf(replyable)) {
+      const item = row.inputRequest
+
+      if (
+        !eligible.has(inputRequestKey(row)) ||
+        answered.has(item.id) ||
+        item.secretName ||
+        item.fields ||
+        item.category === 'credential' ||
+        item.category === 'integration' ||
+        item.channelId
+      )
+        continue
+      requests.push(row)
+    }
+  }
+
   // A sub-agent starting, stopping or waiting is when it asks or takes an answer.
   useRefreshOnRuntimeChange(
     sessionId
-      ? [...relatedSessionIds(sessionId, rows)].sort((a, b) => a.localeCompare(b)).join(',')
+      ? [...relatedSessionIds(sessionId, rows), ...linked.map((row) => row.sessionId)]
+          .sort((a, b) => a.localeCompare(b))
+          .join(',')
       : '',
   )
 

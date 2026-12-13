@@ -128,7 +128,7 @@ export function answerDecision(
 ): Promise<boolean> {
   return answeringInbox(
     requestId,
-    api.agentAnswerDecision(sessionId, requestId, teamId, answer).then(() => {
+    api.agentAnswerDecision(sessionId, requestId, teamId, answer).finally(() => {
       refreshInputRequests()
     }),
   ).then(
@@ -190,7 +190,10 @@ export function cardAnswers(
   questions: readonly ReplyQuestion[] | undefined,
 ) {
   return (answer: DecisionAnswer, card: DecisionCardRef) =>
-    answerDecision(teamId, sessionId, cardReplyId(card, questions), answer)
+    answerDecision(teamId, sessionId, cardReplyId(card, questions), {
+      ...answer,
+      expected: questions?.find((row) => row.id === cardReplyId(card, questions))?.expected,
+    })
 }
 
 /** Why the last answer to this question failed, until it is answered again. */
@@ -216,7 +219,9 @@ export function useInboxListing(teamId: string, reloadKey?: unknown) {
   useEffect(() => {
     if (Object.is(shownKey.current, reloadKey)) return
     shownKey.current = reloadKey
-    void refetch()
+    // The panel clears its saved session while the next heading loads.
+    // Refresh for the actual destination, once its identity is known.
+    if (reloadKey !== null) void refetch()
   }, [reloadKey, refetch])
 
   return listing

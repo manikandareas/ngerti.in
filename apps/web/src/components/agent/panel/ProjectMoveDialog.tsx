@@ -63,7 +63,14 @@ export function ProjectMoveDialog({
     const request =
       same && receipt.current
         ? receipt.current
-        : { operationId: crypto.randomUUID(), projectId, selection }
+        : {
+            operationId: crypto.randomUUID(),
+            projectId,
+            selection,
+            sourceWorkspaceId: destination.sourceWorkspaceId,
+            projectRevision: project.revision,
+          }
+
     receipt.current = request
     setBusy(true)
     try {
@@ -74,17 +81,28 @@ export function ProjectMoveDialog({
   }
   const control =
     'w-full min-w-0 rounded-md border border-line-control bg-surface px-2 py-2 text-xs'
+
   return (
     <Modal
       open
       onClose={() => {
         if (!busy) onCancel()
       }}
-      title={t('Move to {name}?', { name: targetLabel })}
+      title={
+        destination.sameComputer
+          ? t('Move to another Project')
+          : t('Move to {name}?', { name: targetLabel })
+      }
       closeOnBackdrop={false}
-      description={t(
-        'Only conversation history moves. Files and uncommitted changes stay on the original Computer. A fresh native session will use the selected destination checkout.',
-      )}
+      description={
+        destination.sameComputer
+          ? t(
+              'Keep this Task link and its connection. Recent messages travel into a new session. Files and local changes stay in the original Project.',
+            )
+          : t(
+              'Only conversation history moves. Files and uncommitted changes stay on the original Computer. A fresh native session will use the selected destination checkout.',
+            )
+      }
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="secondary" disabled={busy} onClick={onCancel}>
@@ -221,7 +239,7 @@ export function ProjectMoveDialog({
         ) : (
           <p>
             {t(
-              'Register an accessible Project on the destination Computer first. No workspace has been moved.',
+              'Register another accessible Project on this Computer first. Your workspace is unchanged.',
             )}
           </p>
         )}

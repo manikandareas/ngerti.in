@@ -104,6 +104,7 @@ export function iconNameForType(target: MentionTarget): string {
       return 'bell'
     case 'monitoring-item':
       return 'bell'
+    case 'registered-project':
     case 'plan':
       return 'layers'
     case 'agent-session':

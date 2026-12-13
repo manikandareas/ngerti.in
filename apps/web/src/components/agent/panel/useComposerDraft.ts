@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 
 import { isImageAttachmentPath } from './attachments.ts'
 import { loadComposerDraft, saveComposerDraft } from './composerDrafts.ts'
-import { restoreEditorText } from './composerSerialize.ts'
+import { draftSelection, focusDraft } from './composerSelection.ts'
+import { draftMentions, restoreEditorText } from './composerSerialize.ts'
 
 import type { ComposerDraft } from './composerDrafts.ts'
 import type { ComposerState } from './useComposerState'
@@ -10,7 +11,11 @@ import type { ComposerState } from './useComposerState'
 const SAVE_DELAY_MS = 250
 
 /** Keep the unsent text and attachments of each conversation's composer across switches and reloads. */
-export function useComposerDraft(state: ComposerState, draftKey: string | undefined) {
+export function useComposerDraft(
+  state: ComposerState,
+  draftKey: string | undefined,
+  autoFocus = false,
+) {
   const {
     editListenerRef,
     filePaths,
@@ -25,6 +30,7 @@ export function useComposerDraft(state: ComposerState, draftKey: string | undefi
   const timer = useRef<number | undefined>(undefined)
   const restoredFiles = useRef<string[] | null>(null)
   const activeKey = useRef<string | undefined>(undefined)
+  const selection = useRef<ComposerDraft['selection']>(undefined)
   const loadedOnce = useRef(false)
 
   function flush() {
@@ -40,7 +46,9 @@ export function useComposerDraft(state: ComposerState, draftKey: string | undefi
     pending.current = {
       key,
       draft: {
+        ...(selection.current ? { selection: selection.current } : {}),
         text: readText(),
+        mentions: draftMentions(ref.current),
         filePaths: restoredFiles.current ?? filePaths,
         folderPaths: [...folderPaths],
       },
@@ -60,6 +68,7 @@ export function useComposerDraft(state: ComposerState, draftKey: string | undefi
     const switched = loadedOnce.current
     const draft = loadComposerDraft(draftKey)
 
+    selection.current = draft?.selection
     loadedOnce.current = true
     activeKey.current = draftKey
     if (switched || draft) {
@@ -67,16 +76,34 @@ export function useComposerDraft(state: ComposerState, draftKey: string | undefi
         el,
         draft?.text ?? '',
         draft?.filePaths.filter(isImageAttachmentPath).length,
+        draft?.mentions,
       )
       restoredFiles.current = draft?.filePaths.length ? draft.filePaths : null
       setFilePaths(draft?.filePaths ?? [])
       setFolderPaths(new Set(draft?.folderPaths ?? []))
       syncEmpty()
     }
+    const rememberSelection = () => {
+      if (!activeKey.current || el.ownerDocument.activeElement !== el) return
+      const current = draftSelection(el)
+
+      if (
+        !current ||
+        (current.focus === selection.current?.focus && current.anchor === selection.current.anchor)
+      )
+        return
+      selection.current = current
+      if (pending.current) pending.current.draft.selection = current
+      else editListenerRef.current?.()
+    }
+
+    el.ownerDocument?.addEventListener('selectionchange', rememberSelection)
     // A reload or a closed window never unmounts the composer, so it saves here too.
     window.addEventListener('pagehide', flush)
 
     return () => {
+      el.ownerDocument?.removeEventListener('selectionchange', rememberSelection)
+      selection.current = undefined
       window.removeEventListener('pagehide', flush)
       flush()
       activeKey.current = undefined
@@ -85,11 +112,38 @@ export function useComposerDraft(state: ComposerState, draftKey: string | undefi
   }, [draftKey])
 
   useEffect(() => {
+    if (!autoFocus) return
+    const saved = selection.current
+    const frame = window.requestAnimationFrame(() => {
+      if (ref.current) focusDraft(ref.current, saved)
+    })
+
+    return () => window.cancelAnimationFrame(frame)
+    // Re-focusing a split pane must leave the clicked control alone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey])
+
+  useEffect(() => {
     if (restoredFiles.current) {
-      if (filePaths !== restoredFiles.current) return
+      if (!restoredFiles.current.every((path) => filePaths.includes(path))) return
       restoredFiles.current = null
     }
     record()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filePaths, folderPaths])
+
+  const preserveCodeDraft = () => {
+    // A project turn may still fail its admission checks after the tab opens.
+    if (!activeKey.current?.includes(':new:code:')) return
+    record()
+    flush()
+    activeKey.current = undefined
+  }
+
+  return {
+    preserveCodeDraft,
+    restoreFocus: () => {
+      if (ref.current) focusDraft(ref.current, selection.current)
+    },
+  }
 }

@@ -4,6 +4,11 @@ import clsx from 'clsx'
 import { X } from 'lucide-react'
 import { useState } from 'react'
 
+import { createPortal } from 'react-dom'
+import { copyWorkspaceAttachment } from '../../../workspace-attachments'
+import { taskFileTargets } from '../../../app/workspace/code/taskDrop'
+import { workspaceDesktopBridge } from '../../../workspace-oauth'
+import { useSidebarRowDrag } from '../../sidebar/useSidebarRowDrag'
 import { t } from '../../../i18n'
 
 import { setAttachmentDragData } from './attachmentDrag'
@@ -22,6 +27,36 @@ export function AttachmentChips({
   imageThumbs: Record<string, string>
   onRemove: (filePath: string) => void
 }) {
+  const nativeWindow = !!workspaceDesktopBridge()
+  const { dragged, ghost, onPointerDownCapture, onClickCapture, onDragStartCapture } =
+    useSidebarRowDrag(
+      filePaths.map((key) => ({ key })),
+      {
+        attribute: 'data-attachment-path',
+        onDrop(item, target, source, clientX, clientY) {
+          if (!target || source.contains(target)) return
+          const row = target.closest('[data-code-file-drop]')
+
+          if (row) {
+            taskFileTargets.get(row)?.(Promise.resolve([copyWorkspaceAttachment(item.key)]))
+
+            return
+          }
+          const dataTransfer = new DataTransfer()
+
+          setAttachmentDragData(dataTransfer, [item.key])
+          target.dispatchEvent(
+            new DragEvent('drop', {
+              bubbles: true,
+              cancelable: true,
+              clientX,
+              clientY,
+              dataTransfer,
+            }),
+          )
+        },
+      },
+    )
   const [preview, setPreview] = useState<number | null>(null)
   const previewable = filePaths.filter((p) => isImageAttachmentPath(p) && imageThumbs[p])
   const images = filePaths.filter(isImageAttachmentPath)
@@ -32,7 +67,10 @@ export function AttachmentChips({
     // (the thumbnail's image is draggable on its own) hands its path to
     // whichever chat it is dropped on.
     <div
-      className="mb-2 flex flex-wrap items-center gap-2"
+      className="mb-2 flex flex-wrap items-center gap-2 select-none"
+      onPointerDownCapture={nativeWindow ? onPointerDownCapture : undefined}
+      onDragStartCapture={nativeWindow ? onDragStartCapture : undefined}
+      onClickCapture={nativeWindow ? onClickCapture : undefined}
       onDragStart={(e) => {
         const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-attachment-path]')
 
@@ -40,6 +78,16 @@ export function AttachmentChips({
           setAttachmentDragData(e.dataTransfer, [chip.dataset.attachmentPath])
       }}
     >
+      {dragged &&
+        createPortal(
+          <div
+            ref={ghost}
+            className="pointer-events-none fixed left-0 top-0 z-[9999] max-w-56 truncate rounded-lg bg-surface-raised px-3 py-2 text-xs text-main shadow-lg"
+          >
+            {fileNameFromPath(dragged)}
+          </div>,
+          document.body,
+        )}
       {filePaths.map((filePath) => {
         const isFolder = folderPaths.has(filePath)
         const isImage = isImageAttachmentPath(filePath)
@@ -67,7 +115,7 @@ export function AttachmentChips({
           <div
             key={filePath}
             data-attachment-path={filePath}
-            draggable
+            draggable={!nativeWindow}
             // Canvas-coloured, so the chip still reads against the
             // composer now that the composer itself is the light surface.
             className="surface-raised group relative flex h-12 max-w-[220px] items-center gap-2.5 rounded-lg bg-agentCanvas pl-2 pr-3"

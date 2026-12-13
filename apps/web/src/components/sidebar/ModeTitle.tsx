@@ -1,0 +1,53 @@
+import clsx from 'clsx'
+import { comboText } from '../../lib/platform'
+import { Plus } from '../code/icons'
+import { t } from '../../i18n'
+import { IconButton } from '../ui/icon-button'
+import { StatusDot } from '../ui/status-dot'
+import type { WorkMode } from '../../app/workspace/code/workMode'
+
+export function ModeTitle({
+  mode,
+  attention,
+  change,
+  create,
+}: {
+  mode: WorkMode
+  attention: boolean
+  change: (mode: WorkMode) => void
+  create: () => void
+}) {
+  return (
+    <div className="titlebar-no-drag flex items-end gap-3 px-4 pb-2.5 pt-0.5">
+      {(['flow', 'code'] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          aria-pressed={mode === m}
+          onClick={() => change(m)}
+          className={clsx(
+            'relative text-[19px] font-semibold tracking-tight transition-colors rounded-sm focus-visible:outline-line-active',
+            mode === m ? 'text-primary' : 'text-tertiary hover:text-secondary',
+          )}
+        >
+          {m === 'flow' ? 'Flow' : 'Code'}
+          {m === 'code' && mode === 'flow' && attention && (
+            <StatusDot
+              tone="attention"
+              label={t('A Code Task needs you')}
+              className="absolute -right-2 top-1"
+            />
+          )}
+        </button>
+      ))}
+      <span className="ml-auto pb-0.5">
+        <IconButton
+          label={mode === 'code' ? t('New Task') : t('New chat')}
+          shortcut={comboText('mod+n')}
+          icon={<Plus />}
+          onClick={create}
+        />
+      </span>
+    </div>
+  )
+}

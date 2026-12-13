@@ -9,9 +9,9 @@ import type {
 import type { ExecutionTargetKind, RuntimeInstance } from '../types/runtime.ts'
 
 export const PROVIDER_KIND_META: Record<ProviderConnectionKind, { label: string }> = {
-  'muse-code': { label: 'Muse Code' },
   'openai-api': { label: 'OpenAI' },
   'anthropic-api': { label: 'Anthropic' },
+  'muse-code': { label: 'Muse Code' },
   'custom-openai': { label: 'Custom OpenAI' },
 }
 
@@ -88,51 +88,58 @@ export function computerCategoryLabel(input: {
   return t('Other computers')
 }
 
-// Mirrors the server's harness check: org API keys run only on Pi.
-const PI_API_KEY_PROVIDERS = new Set(['anthropic-api', 'openai-api', 'custom-openai'])
+// An API key is listed only on the runtime that can execute it.
+const KEY_RUNTIME: Record<ProviderConnectionKind, RuntimeInstance['provider']> = {
+  'muse-code': 'muse-code',
+  'anthropic-api': 'pi',
+  'openai-api': 'pi',
+  'custom-openai': 'pi',
+}
 
-/** The kinds an admin can add: a key of any other kind could never run (Muse Code on Pi). */
-export const ADDABLE_PROVIDER_KINDS = PROVIDER_KIND_LIST.filter((kind) =>
-  PI_API_KEY_PROVIDERS.has(kind),
-)
+export const ADDABLE_PROVIDER_KINDS = PROVIDER_KIND_LIST
 
-/**
- * The picker's agents with each usable API key listed by its owner's name on every computer
- * that runs Pi; Pi runs the key, but is never shown for it. A team runtime's own Pi has no
- * sign-in of its own, so only a member's computer keeps its Pi listed.
- */
+/** Only the saved connection can stand in for the host's personal CLI account.
+ * Existing conversations still address the host by its real runtime ID. */
+export function boundApiKeyAgent(
+  instance: RuntimeInstance,
+  key: ProviderConnection | undefined,
+): RuntimeInstance | undefined {
+  if (!key || key.status !== 'ready' || KEY_RUNTIME[key.provider] !== instance.provider) return
+  if (instance.provider === 'muse-code' && instance.kind !== 'local') return
+
+  return {
+    ...instance,
+    label: key.label,
+    apiKeyOf: { runtimeId: instance.id, connectionId: key.connectionId, scope: key.scope },
+    ...(instance.local
+      ? {
+          local: {
+            ...instance.local,
+            agentLabel: key.label,
+            accountLabel: undefined,
+            signedIn: true,
+            apiKey: true as const,
+          },
+        }
+      : {}),
+  }
+}
+
+/** Local Pi also supports its own login. Muse Code always needs a named connection. */
 export function withApiKeyAgents(
   instances: RuntimeInstance[],
   connections: ProviderConnection[],
 ): RuntimeInstance[] {
-  const keys = connections.filter(
-    (connection) =>
-      connection.status !== 'revoked' && PI_API_KEY_PROVIDERS.has(connection.provider),
-  )
-
   return instances.flatMap((instance) => {
-    if (instance.provider !== 'pi' || instance.apiKeyOf) return [instance]
-
+    if (instance.apiKeyOf || (instance.provider !== 'pi' && instance.provider !== 'muse-code'))
+      return [instance]
     return [
-      ...(instance.kind === 'local' ? [instance] : []),
-      ...keys.map((key) => ({
-        ...instance,
-        id: `${instance.id}#key:${key.connectionId}`,
-        label: key.label,
-        apiKeyOf: { runtimeId: instance.id, connectionId: key.connectionId, scope: key.scope },
-        // The key needs no sign-in on that computer.
-        ...(instance.local
-          ? {
-              local: {
-                ...instance.local,
-                agentLabel: key.label,
-                accountLabel: undefined,
-                signedIn: true,
-                apiKey: true as const,
-              },
-            }
-          : {}),
-      })),
+      ...(instance.kind === 'local' && instance.provider === 'pi' ? [instance] : []),
+      ...connections.flatMap((key) => {
+        const agent = boundApiKeyAgent(instance, key)
+
+        return agent ? [{ ...agent, id: `${instance.id}#key:${key.connectionId}` }] : []
+      }),
     ]
   })
 }

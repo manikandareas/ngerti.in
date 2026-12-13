@@ -39,13 +39,17 @@ export function useTurnFailureActions(c: PanelViewCtx, control: RuntimeControl |
   const reinstall = reinstallProvider(failure?.cause, runtime, useCliComputer())
   const [open, setOpen] = useState(false)
   const move = control?.onSelect
-  const offered = offersFallbackSetup({
-    cause: failure?.cause,
-    runtime,
-    edits: runtime ? editsRuntime(runtime, managesRuntime(runtime, device, c.isTeamAdmin)) : false,
-    canMove: Boolean(move),
-    fallbacks,
-  })
+  const offered =
+    !c.activeTab?.workspace?.projectId &&
+    offersFallbackSetup({
+      cause: failure?.cause,
+      runtime,
+      edits: runtime
+        ? editsRuntime(runtime, managesRuntime(runtime, device, c.isTeamAdmin))
+        : false,
+      canMove: Boolean(move),
+      fallbacks,
+    })
 
   const turnSwitch = turnSwitchAgent(
     c.activeTab,

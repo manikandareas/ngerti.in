@@ -1,4 +1,4 @@
-import { faOpenai } from '@fortawesome/free-brands-svg-icons'
+import { faMeta, faOpenai } from '@fortawesome/free-brands-svg-icons'
 
 import type { AgentProvider } from '../../../types/runtime'
 import type { ReactElement, SVGProps } from 'react'
@@ -18,7 +18,15 @@ export function ClaudeIcon(props: SVGProps<SVGSVGElement>) {
 export const ClaudeCodeIcon = ClaudeIcon
 
 export function CodexIcon(props: SVGProps<SVGSVGElement>) {
-  const [width, height, , , path] = faOpenai.icon
+  return brandIcon(faOpenai, props)
+}
+
+function MuseIcon(props: SVGProps<SVGSVGElement>) {
+  return brandIcon(faMeta, props)
+}
+
+function brandIcon(brand: typeof faOpenai, props: SVGProps<SVGSVGElement>) {
+  const [width, height, , , path] = brand.icon
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} fill="currentColor" aria-hidden="true" {...props}>
@@ -85,6 +93,7 @@ const PROVIDER_ICON: Record<AgentProvider, (props: SVGProps<SVGSVGElement>) => R
   hermes: HermesIcon,
   dsh: DeepSeekIcon,
   pi: PiIcon,
+  'muse-code': MuseIcon,
 }
 
 /** The agent's mark; Claude Code's when the provider is unknown, as for legacy records. */
@@ -92,7 +101,7 @@ export function AgentProviderIcon({
   provider,
   ...props
 }: SVGProps<SVGSVGElement> & { provider: AgentProvider | null | undefined }) {
-  const Icon = PROVIDER_ICON[provider ?? 'claude-code']
+  const Icon = provider && Object.hasOwn(PROVIDER_ICON, provider) ? PROVIDER_ICON[provider] : ClaudeIcon
 
   return <Icon {...props} />
 }

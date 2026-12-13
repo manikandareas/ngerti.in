@@ -4,6 +4,7 @@ import {
   CircleUserRound,
   Download,
   FileText,
+  CodeXml,
   KeyRound,
   Monitor,
   NotebookPen,
@@ -93,6 +94,26 @@ const PREFERENCES: SettingsNavGroup = {
       rows: [t('Theme'), t('Language'), t('App icon')],
     },
     {
+      key: 'preferences.code',
+      label: 'Code',
+      icon: CodeXml,
+      rows: [
+        t('Send message'),
+        t('Working tasks'),
+        t('Activity'),
+        t('Keyboard shortcuts'),
+        t('Notifications'),
+        t('Project defaults'),
+        t('Automatic task titles'),
+        t('Text suggestions'),
+        t('Voice input'),
+        t('Prompt link previews'),
+        t('Read selection aloud'),
+        t('Favorite models'),
+        t('Confirm before discarding a draft'),
+      ],
+    },
+    {
       key: 'preferences.instructions',
       label: t('Personal instructions'),
       icon: NotebookPen,
@@ -180,7 +201,12 @@ function administrationGroup(isAdmin: boolean): SettingsNavGroup {
   // Members cannot change providers or read the audit trail, so the pages are not offered.
   if (isAdmin) {
     items.push(
-      { key: 'workspace.providers', label: t('AI Providers'), icon: KeyRound, rows: [t('API keys')] },
+      {
+        key: 'workspace.providers',
+        label: t('AI Providers'),
+        icon: KeyRound,
+        rows: [t('API keys')],
+      },
       { key: 'workspace.audit', label: t('Audit log'), icon: ScrollText },
     )
   }

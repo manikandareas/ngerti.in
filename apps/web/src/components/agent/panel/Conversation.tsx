@@ -56,7 +56,12 @@ export function Conversation({
   const scrollKey = JSON.stringify([currentUserId, teamId, tab.sessionId])
   const remembered = rememberedChatPosition(scrollKey)
   const shouldFollowRef = useRef(!remembered)
-  useChatScrollMemory(ref, scrollKey, tab.messages.length > 0)
+  const restoringPosition = useChatScrollMemory(ref, scrollKey, tab.messages.length > 0, {
+    base: tab.historyBaseIndex,
+    loading: tab.loadingEarlier,
+    messages: tab.messages,
+    load: tab.historyWindowFull ? undefined : onLoadEarlier,
+  })
   const unseenNewContentRef = useRef(false)
   const autoScrollUntilRef = useRef(0)
   const userScrollIntentVersionRef = useRef(0)
@@ -104,8 +109,10 @@ export function Conversation({
     handleTouchMove,
     handleUserScrollIntent,
     lockScrollToHistory,
+    prepareHistoryJump,
   } = useConversationScroll({
     tab,
+    restoringPosition,
     lastMsg,
     lastMsgIsOwn,
     lastStreamToken,
@@ -241,7 +248,7 @@ export function Conversation({
           )}
         </HistoryPages>
       )}
-      <TurnRail messages={tab.messages} scrollRef={ref} onBeforeJump={lockScrollToHistory} />
+      <TurnRail messages={tab.messages} scrollRef={ref} onBeforeJump={prepareHistoryJump} />
       {jump.show && <JumpToLatestButton unseen={jump.unseen} onClick={scrollToBottom} />}
       {feedbackCommentFor && (
         <FeedbackCommentDialog

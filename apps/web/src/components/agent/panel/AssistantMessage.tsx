@@ -2,6 +2,7 @@ import { memo, useCallback, useContext } from 'react'
 
 import { t } from '../../../i18n'
 import { normalizeRecallFirstOrder, recallLeadCount } from '../../../lib/agentMessagePartOrder'
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { runtimeMessageFileHref } from '../../../lib/runtimeFileLink'
 import { MessageResponse } from '../MessageResponse'
 import { isPlanProposalToolName } from '../planReference'
@@ -106,15 +107,18 @@ export const AssistantMessage = memo(
     ) => void
     onRequestFeedbackComment?: (messageId: string) => void
   }) => {
+    const openCodeLink = useCodeHost()?.openLink
     const openMessageLink = useCallback(
       (href: string, beside: boolean) =>
-        onOpenNgertiinLink?.(
+        openCodeLink?.(href) ||
+        (onOpenNgertiinLink?.(
           beside
             ? href
             : runtimeMessageFileHref(href, teamId, sessionId, streaming ? undefined : message.id),
           beside,
-        ) ?? false,
-      [onOpenNgertiinLink, teamId, sessionId, streaming, message.id],
+        ) ??
+          false),
+      [openCodeLink, onOpenNgertiinLink, teamId, sessionId, streaming, message.id],
     )
     const renderAgentLink = useAgentLinks(teamId, onOpenNgertiinLink)
     const normalizedParts = normalizeRecallFirstOrder(message.parts)
@@ -327,6 +331,7 @@ export const AssistantMessage = memo(
         )}
       </div>
     )
+
     return (
       <AssistantReplyChrome
         agentId={sessionId ?? message.id}

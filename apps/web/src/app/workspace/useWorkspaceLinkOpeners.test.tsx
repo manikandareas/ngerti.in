@@ -12,6 +12,7 @@ async function paneUnderSettings(run: (pane: Awaited<ReturnType<typeof mountPane
   const values = {
     window: dom,
     document: dom.document,
+    location: dom.location,
     CustomEvent: dom.CustomEvent,
     IS_REACT_ACT_ENVIRONMENT: true,
   }

@@ -57,6 +57,9 @@ mock.module('../../../api', () => ({
     },
   },
 }))
+mock.module('../../../hooks/useProviderConnections', () => ({
+  useProviderConnections: () => ({ data: undefined, isFetching: false }),
+}))
 mock.module('../../../api/errors', () => ({ decideErrorToast: () => ({ action: 'show' }) }))
 mock.module('../../../i18n/index.ts', () => ({
   t: (text: string, params?: { name: string }) =>

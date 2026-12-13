@@ -28,6 +28,7 @@ export function SessionInputQueue({
   const title = requests.length
     ? t('Needs your input · {count}', { count: requests.length })
     : t('Needs your input')
+
   if (loaded && !failed && requests.length === 0) return null
 
   return (
@@ -44,6 +45,7 @@ export function SessionInputQueue({
         {requests.map((request) => {
           const id = inputRequestKey(request)
           const open = expanded === id
+
           return (
             <Row
               key={id}
@@ -67,7 +69,14 @@ export function SessionInputQueue({
                         fullBody
                         dismissible
                         onAnswer={(answer, requestId) =>
-                          void answerDecision(teamId, request.sessionId, requestId, answer)
+                          void answerDecision(teamId, request.sessionId, requestId, {
+                            ...answer,
+                            expected: {
+                              category: request.inputRequest.category,
+                              version:
+                                request.inputRequest.updatedAt ?? request.inputRequest.askedAt,
+                            },
+                          })
                         }
                       />
                     )}

@@ -7,7 +7,13 @@ import { revealVirtualRow } from './virtualRowNavigation.ts'
 
 import type { RefObject } from 'react'
 
-type Position = { id: string; offset: number; pixel: number } | null
+type Position = { id: string; offset: number; pixel: number; base?: number } | null
+type EarlierHistory = {
+  base?: number
+  loading?: boolean
+  load?: () => void
+  messages: readonly { id: string }[]
+}
 const positions = new Map<string, Position>()
 const ROWS = '[data-post-id], [data-message-id]'
 const MAX_POSITIONS = 100
@@ -19,14 +25,17 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined
 
 function loadPositions() {
   const key = accountScoped(STORAGE_KEY)
+
   if (key === loadedKey) return
   positions.clear()
   loadedKey = key
   if (key === STORAGE_KEY) return // No unauthenticated or unscoped disk cache.
   try {
     const raw = readLocalStorage(key)
+
     if (!raw || raw.length > 64_000) return
     const stored = JSON.parse(raw)
+
     if (Date.now() - stored.at > TTL_MS || !Array.isArray(stored.entries)) return
     for (const [id, position] of stored.entries.slice(-MAX_POSITIONS)) {
       if (typeof id !== 'string' || id.length > 500) continue
@@ -35,7 +44,9 @@ function loadPositions() {
         (typeof position?.id === 'string' &&
           position.id.length <= 256 &&
           Number.isFinite(position.offset) &&
-          Number.isFinite(position.pixel))
+          Number.isFinite(position.pixel) &&
+          (position.base === undefined ||
+            (Number.isSafeInteger(position.base) && position.base >= 0)))
       )
         positions.set(id, position)
     }
@@ -48,6 +59,7 @@ function flushPositions() {
   clearTimeout(saveTimer)
   saveTimer = undefined
   const key = accountScoped(STORAGE_KEY)
+
   if (!diskPaused && key !== STORAGE_KEY && key === loadedKey) {
     writeLocalStorage(key, JSON.stringify({ at: Date.now(), entries: [...positions] }))
   }
@@ -59,6 +71,7 @@ export function clearChatPositions() {
   saveTimer = undefined
   positions.clear()
   const key = accountScoped(STORAGE_KEY)
+
   if (key !== STORAGE_KEY) writeLocalStorage(key, '')
 }
 
@@ -78,6 +91,7 @@ export function rememberChatPosition(key: string, position: Position) {
 
 export function rememberedChatPosition(key: string) {
   loadPositions()
+
   return positions.get(key) ?? null
 }
 
@@ -85,12 +99,15 @@ export function captureChatPosition(el: HTMLElement): Position | undefined {
   if (el.scrollHeight - el.scrollTop - el.clientHeight <= 24) return null
   const viewport = el.getBoundingClientRect()
   const top = viewport.top
+
   for (const row of el.querySelectorAll<HTMLElement>(ROWS)) {
     const rect = row.getBoundingClientRect()
     const id = row.dataset.postId ?? row.dataset.messageId
+
     if (id && rect.height > 0 && rect.bottom > top && rect.top < viewport.bottom)
       return { id, offset: rect.top - top, pixel: el.scrollTop }
   }
+
   return undefined
 }
 
@@ -107,8 +124,10 @@ export function restoreChatPosition(
   const align = () => {
     attempts++
     const row = el.querySelector<HTMLElement>(selector)
+
     if (row) {
       const delta = row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.offset
+
       if (Math.abs(delta) < 1) settled++
       else {
         settled = 0
@@ -119,7 +138,9 @@ export function restoreChatPosition(
     if (attempts < 12 && settled < 2) frame = requestAnimationFrame(align)
     else onFinish?.()
   }
+
   frame = requestAnimationFrame(align)
+
   return () => cancelAnimationFrame(frame)
 }
 
@@ -128,31 +149,66 @@ export function useChatScrollMemory(
   ref: RefObject<HTMLDivElement | null>,
   key: string,
   ready: boolean,
+  history?: EarlierHistory,
 ) {
-  const initial = useRef(rememberedChatPosition(key))
-  const restored = useRef(false)
+  const completed = useRef<string | undefined>(undefined)
+  const requested = useRef<{ key: string; base: number } | undefined>(undefined)
+  const restoring = useRef(false)
+  const page = useRef(history)
+  const base = history?.base ?? 0
+  const loading = Boolean(history?.loading)
+
+  useLayoutEffect(() => {
+    page.current = history
+  })
   useLayoutEffect(() => {
     const el = ref.current
+
     if (!ready || !el) return
-    const anchor = restored.current ? null : initial.current
-    restored.current = true
-    let restoring = Boolean(anchor)
-    let cancel = anchor
-      ? restoreChatPosition(el, anchor, () => {
-          restoring = false
+    const anchor = completed.current === key ? null : rememberedChatPosition(key)
+    let cancel: (() => void) | undefined
+    const finish = () => {
+      completed.current = key
+      restoring.current = false
+    }
+
+    if (anchor) {
+      restoring.current = true
+      const history = page.current
+      const missing =
+        history?.load &&
+        anchor.base !== undefined &&
+        base > anchor.base &&
+        !history.messages.some((row) => row.id === anchor.id)
+      const attempted = requested.current?.key === key && requested.current.base === base
+
+      // The first response contains only the tail. Walk back only as far as
+      // the saved window and never retry a failed page in a render loop.
+      if (missing && !loading && !attempted) {
+        const frame = requestAnimationFrame(() => {
+          requested.current = { key, base }
+          page.current?.load?.()
         })
-      : undefined
+
+        cancel = () => cancelAnimationFrame(frame)
+      } else if (!missing || !loading) {
+        cancel = restoreChatPosition(el, anchor, finish)
+      }
+    } else finish()
     const interrupt = () => {
-      if (!restoring) return
+      if (!restoring.current) return
       cancel?.()
       cancel = undefined
-      restoring = false
+      finish()
     }
+    const historyEnabled = !!page.current
     let saveFrame = 0
     const saveNow = () => {
-      if (restoring || el.clientHeight === 0) return
+      if (restoring.current || el.clientHeight === 0) return
       const position = captureChatPosition(el)
-      if (position !== undefined) rememberChatPosition(key, position)
+
+      if (position !== undefined)
+        rememberChatPosition(key, position && historyEnabled ? { ...position, base } : position)
     }
     const save = () => {
       cancelAnimationFrame(saveFrame)
@@ -165,11 +221,14 @@ export function useChatScrollMemory(
       saveNow()
       flushPositions()
     }
+
     window.addEventListener('pagehide', pageHide)
     el.addEventListener('scroll', save, { passive: true })
     el.addEventListener('wheel', interrupt, { passive: true })
     el.addEventListener('touchstart', interrupt, { passive: true })
     el.addEventListener('pointerdown', interrupt, { passive: true })
+    el.addEventListener('keydown', interrupt)
+
     return () => {
       cancel?.()
       cancelAnimationFrame(saveFrame)
@@ -179,6 +238,9 @@ export function useChatScrollMemory(
       el.removeEventListener('wheel', interrupt)
       el.removeEventListener('touchstart', interrupt)
       el.removeEventListener('pointerdown', interrupt)
+      el.removeEventListener('keydown', interrupt)
     }
-  }, [key, ready, ref])
+  }, [key, ready, ref, base, loading])
+
+  return restoring
 }

@@ -37,6 +37,7 @@ import { ChannelMessages } from './ChannelMessages'
 import { ReplyingBanner } from './channelParts'
 import { sendingPost, stillSending } from './sendingPosts'
 import { showBotQuestion } from './showBotQuestion'
+import { useLinkedWork } from './useLinkedWork'
 import { useBotChatQuestions } from './useBotChatQuestions'
 import { useBotComposerControls } from './useBotComposerControls'
 import { useBotTaskAccess } from './useBotTaskAccess'
@@ -127,6 +128,7 @@ export function ChannelPane({
     JSON.stringify([user.id, teamId, channelId]),
     detail !== null,
   )
+  const linked = useLinkedWork(teamId, channelId, !!detail && visible, onOpenSession)
   const questions = useBotChatQuestions(
     teamId,
     bot,
@@ -135,6 +137,8 @@ export function ChannelPane({
     !messages.length,
     !bot && detail && !detail.readOnly ? channelId : undefined,
     needsRuntime,
+    linked.answerable,
+    channelId,
   )
   const send: ComposerSend = (text, filePaths, mentions, options) => {
     void postDraft(text, filePaths, mentions, options)
@@ -288,6 +292,7 @@ export function ChannelPane({
                   )}
                 </HistoryPages>
               )}
+              {detail && linked.more}
               {detail && (
                 <ChannelMessages
                   botId={bot}
@@ -300,7 +305,7 @@ export function ChannelPane({
                   onOpenSession={onOpenSession}
                   onOpenNgertiinLink={onOpenNgertiinLink}
                   channelId={channelId}
-                  extraRows={questions.rows}
+                  extraRows={[...questions.rows, ...linked.rows]}
                   fixes={fixes}
                   onReply={
                     detail.readOnly || needsRuntime

@@ -28,6 +28,7 @@ import type { AgentConversation } from '../../../api/agent-types'
 const ProjectTerminalDialog = lazy(() =>
   import('./ProjectTerminalDialog').then((module) => ({ default: module.ProjectTerminalDialog })),
 )
+
 import type { DiffSelection, WorkspaceBinding } from '../../../lib/projectWorkspace'
 
 export function ProjectWorkspaceSection({
@@ -45,6 +46,7 @@ export function ProjectWorkspaceSection({
   onOpenSession,
   onOpenSideSession,
   onOpenLink,
+  detailsOnly,
 }: {
   teamId: string
   sessionId: string
@@ -60,6 +62,7 @@ export function ProjectWorkspaceSection({
   onOpenSession: (sessionId: string) => void
   onOpenSideSession?: (sessionId: string) => void
   onOpenLink: (url: string) => void
+  detailsOnly?: { retained: boolean }
 }) {
   const [fork, setFork] = useState<'fork' | 'side-chat' | null>(null)
   const [tab, setTab] = useState<'files' | 'git' | 'changes' | 'actions' | 'pulls' | null>(null)
@@ -83,16 +86,18 @@ export function ProjectWorkspaceSection({
   const retention = useQuery({
     queryKey: [...base, 'retention'],
     queryFn: () => workspaceRetention(teamId, sessionId),
-    enabled: Boolean(projectId),
+    enabled: !detailsOnly && Boolean(projectId),
     refetchInterval: 4000,
     retry: false,
   })
-  const retained = Boolean(retention.data && retention.data.state !== 'ready')
-  const activeTab = retained ? 'changes' : tab
+  const retained =
+    detailsOnly?.retained ?? Boolean(retention.data && retention.data.state !== 'ready')
+  const activeTab = detailsOnly ? null : retained ? 'changes' : tab
 
   const layout = useQuery({
     queryKey: [...base, 'repositories'],
     queryFn: () => workspaceRepositories(teamId, sessionId),
+    enabled: !detailsOnly,
     retry: false,
     staleTime: 5_000,
   })
@@ -127,6 +132,7 @@ export function ProjectWorkspaceSection({
     setChecking(true)
     try {
       const result = await reconcileWorkspaceOperation(teamId, operationId)
+
       if (result.status === 'succeeded') toast.success(t('Operation confirmed'))
       else if (result.status === 'failed')
         toast.error(t('The operation failed. Check the workspace before trying again.'))
@@ -138,14 +144,17 @@ export function ProjectWorkspaceSection({
       setChecking(false)
     }
   }
+
   return (
     <SummarySection
       title={t('Workspace')}
       header={
         <div className="mt-1 grid grid-cols-1 min-w-0 gap-2">
-          <p className="truncate text-xs text-tertiary" title={path}>
-            {path}
-          </p>
+          {!detailsOnly && (
+            <p className="truncate text-xs text-tertiary" title={path}>
+              {path}
+            </p>
+          )}
           {parentSessionId && !projectFork && (
             <button
               className="text-xs text-secondary underline text-left"
@@ -205,73 +214,75 @@ export function ProjectWorkspaceSection({
                 </Button>
               </form>
             ))}
-          {retention.data && (
+          {!detailsOnly && retention.data && (
             <WorkspaceRetention teamId={teamId} sessionId={sessionId} retention={retention.data} />
           )}
-          <ul aria-label={t('Workspace tools')} className="-mx-2.5">
-            {(
-              [
-                {
-                  id: 'files',
-                  title: path.split('/').filter(Boolean).at(-1) ?? t('Workspace'),
-                  note: path,
-                  icon: <FolderGit2 />,
-                },
-                {
-                  id: 'git',
-                  title: t('Git'),
-                  note: t('Branches and history'),
-                  icon: <GitBranch />,
-                },
-                {
-                  id: 'changes',
-                  title: t('Changes'),
-                  note: t('Review, stage and commit'),
-                  icon: <FileDiff />,
-                },
-                {
-                  id: 'pulls',
-                  title: t('Pull requests'),
-                  note: t('Open or update one from this branch'),
-                  icon: <GitPullRequest />,
-                },
-                ...(projectId
-                  ? [
-                      {
-                        id: 'actions' as const,
-                        title: t('Actions'),
-                        note: t('The project’s own commands'),
-                        icon: <Play />,
-                      },
-                    ]
-                  : []),
-              ] as const
-            )
-              .filter((item) => !retained || item.id === 'changes')
-              .map((item) => (
+          {!detailsOnly && (
+            <ul aria-label={t('Workspace tools')} className="-mx-2.5">
+              {(
+                [
+                  {
+                    id: 'files',
+                    title: path.split('/').filter(Boolean).at(-1) ?? t('Workspace'),
+                    note: path,
+                    icon: <FolderGit2 />,
+                  },
+                  {
+                    id: 'git',
+                    title: t('Git'),
+                    note: t('Branches and history'),
+                    icon: <GitBranch />,
+                  },
+                  {
+                    id: 'changes',
+                    title: t('Changes'),
+                    note: t('Review, stage and commit'),
+                    icon: <FileDiff />,
+                  },
+                  {
+                    id: 'pulls',
+                    title: t('Pull requests'),
+                    note: t('Open or update one from this branch'),
+                    icon: <GitPullRequest />,
+                  },
+                  ...(projectId
+                    ? [
+                        {
+                          id: 'actions' as const,
+                          title: t('Actions'),
+                          note: t('The project’s own commands'),
+                          icon: <Play />,
+                        },
+                      ]
+                    : []),
+                ] as const
+              )
+                .filter((item) => !retained || item.id === 'changes')
+                .map((item) => (
+                  <Row
+                    key={item.id}
+                    icon={item.icon}
+                    title={item.title}
+                    note={item.note}
+                    expanded={activeTab === item.id}
+                    onClick={() => {
+                      setSelection(undefined)
+                      setTab(activeTab === item.id ? null : item.id)
+                    }}
+                    end={<Chevron open={activeTab === item.id} />}
+                  />
+                ))}
+              {!retained && (
                 <Row
-                  key={item.id}
-                  icon={item.icon}
-                  title={item.title}
-                  note={item.note}
-                  expanded={activeTab === item.id}
-                  onClick={() => {
-                    setSelection(undefined)
-                    setTab(activeTab === item.id ? null : item.id)
-                  }}
-                  end={<Chevron open={activeTab === item.id} />}
+                  icon={<Terminal />}
+                  title={t('Terminal')}
+                  note={t('Workspace terminal')}
+                  onClick={() => setTerminal({ repository: terminalRepository })}
+                  end={<Chevron open={false} />}
                 />
-              ))}
-            {!retained && (
-              <Row
-                icon={<Terminal />}
-                title={t('Terminal')}
-                note={t('Workspace terminal')}
-                onClick={() => setTerminal({ repository: terminalRepository })}
-                end={<Chevron open={false} />}
-              />
-            )}
-          </ul>
+              )}
+            </ul>
+          )}
           {activeTab && repositories.length > 0 && (
             <div className="grid gap-1 text-xs text-secondary">
               {activeTab === 'files' ? (

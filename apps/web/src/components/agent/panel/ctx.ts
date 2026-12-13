@@ -176,7 +176,10 @@ export type PanelCtx = {
   enqueueTextDelta: (streamId: string, delta: string) => void
   flushTextBuffer: (streamId: string) => void
   deferEndUntilTextDrained: (streamId: string, onDrained: () => void) => boolean
-  fireStopNotification: (notification: { title: string; body: string }, sessionId: string) => void
+  fireStopNotification: (
+    notification: { title: string; body: string; code?: 'turn' },
+    sessionId: string,
+  ) => void
   continueTurnAfterClientTools: (payload: {
     tabId: string
     sessionId: string

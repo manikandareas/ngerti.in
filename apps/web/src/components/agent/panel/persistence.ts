@@ -184,9 +184,11 @@ export function normalizePersistedPart(part: unknown): Part | null {
 // Keeps every stored message, even one with nothing to show: tab.messages[i]
 // is conversation index historyBaseIndex + i, and transcript tails splice by it.
 const normalizedRows = new WeakMap<AgentPersistedMessage, Message>()
+
 export function fromPersistedMessages(messages: AgentPersistedMessage[]): Message[] {
   return messages.map((message): Message => {
     const cached = normalizedRows.get(message)
+
     if (cached) return cached
     const parts = message.parts
       .map(normalizePersistedPart)
@@ -199,12 +201,15 @@ export function fromPersistedMessages(messages: AgentPersistedMessage[]): Messag
       parts,
       ...(message.metadata?.version === 1 ? { metadata: message.metadata } : {}),
       ...(message.turnOrigin === 'autonomous' ? { turnOrigin: 'autonomous' as const } : {}),
+      ...(message.excludedFromContext ? { excludedFromContext: true } : {}),
       ...(message.turnKind === 'plan-approval' ? { turnKind: 'plan-approval' as const } : {}),
       ...(message.stoppedByUser === true ? { stoppedByUser: true } : {}),
       ...(Number.isFinite(createdAt) ? { createdAt } : {}),
       ...(message.feedback ? { feedback: message.feedback } : {}),
     }
+
     normalizedRows.set(message, row)
+
     return row
   })
 }

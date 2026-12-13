@@ -90,7 +90,17 @@ export function DesktopView({
 }
 
 /** A sidebar Computer tab starts with its conversation's actual screens, and can request one. */
-function ConversationDesktop({ teamId, sessionId }: { teamId: string; sessionId: string }) {
+export function ConversationDesktop({
+  teamId,
+  sessionId,
+  computerName,
+  onDisconnect,
+}: {
+  teamId: string
+  sessionId: string
+  computerName?: string
+  onDisconnect?: () => void
+}) {
   const { isActive } = useWorkspaceTab()
   const state = useQuery({
     queryKey: ['sidebar-desktop', teamId, sessionId],
@@ -125,12 +135,19 @@ function ConversationDesktop({ teamId, sessionId }: { teamId: string; sessionId:
   return (
     <PageMeta pageKey="team.desktop" title={t('Computer')} icon={<Monitor className="size-3.5" />}>
       <div className="flex min-h-0 flex-1 flex-col">
+        {display === undefined && computerName && (
+          <div className="border-b border-line-control px-3 py-2 text-xs text-secondary">
+            {computerName}
+          </div>
+        )}
         {display !== undefined ? (
           <SessionDesktopView
             key={display}
             teamId={teamId}
             sessionId={sessionId}
             display={display}
+            computerName={computerName}
+            onDisconnect={onDisconnect}
           />
         ) : (
           <div className="mx-3 mt-3 flex aspect-[16/10] shrink-0 flex-col rounded-2xl bg-[rgba(var(--color-text-base),0.04)]">
@@ -153,7 +170,7 @@ function ConversationDesktop({ teamId, sessionId }: { teamId: string; sessionId:
             </Empty>
           </div>
         )}
-        {screens && screens.desktops.length > 0 && (
+        {screens && screens.desktops.length > (onDisconnect ? 1 : 0) && (
           <div className="ssr-stack shrink-0 pb-4 pt-3">
             <Section id="screens" title={t('Screens')} count={screens.desktops.length}>
               <ul>

@@ -4,6 +4,7 @@ import { track, trackError } from '../../../lib/analytics.ts'
 import { answeringInbox } from '../../../views/inbox/useInbox.ts'
 import { toast } from '../../ui/toast.ts'
 
+import { keepFailedUpload, uploadScope } from './codeUploadRetries.ts'
 import { makeAttachmentTurn } from './attachments.ts'
 import { supersedePendingApprovals, finalizeIncompleteTools } from './clientTools.ts'
 import {
@@ -89,6 +90,7 @@ export async function runDispatchTurn(
     tab.messages[0].id === retryWorkspaceMessageId
       ? tab.messages[0]
       : undefined
+
   if (retryWorkspaceMessageId && (!retry || filePaths.length)) return
   stoppedRunIdsRef.current.delete(tab.sessionId)
 
@@ -105,6 +107,8 @@ export async function runDispatchTurn(
 
   if (filePaths.length > 0 && attachmentTurn) {
     const { buildUserMsg, optimisticPart, runUpload } = attachmentTurn
+
+    const retryKey = tab.workspace?.projectId ? uploadScope(teamId, tab) : undefined
     // Mark the tab busy so a second send queues instead of racing the upload.
     uploadingTabsRef.current.add(tabId)
     // Surface the message + loading card before the (potentially slow) upload.
@@ -117,6 +121,28 @@ export async function runDispatchTurn(
       uploadPart = await runUpload()
     } catch (err) {
       uploadingTabsRef.current.delete(tabId)
+      if (retryKey) {
+        // Nothing was sent. Exclude even the text from future turns and offer a local retry.
+        setTabs((prev) =>
+          prev.map((item) =>
+            item.id === tabId
+              ? { ...item, messages: item.messages.filter((m) => m.id !== messageId) }
+              : item,
+          ),
+        )
+        keepFailedUpload(retryKey, {
+          id: messageId,
+          toastId: toast.apiError(t('Upload failed'), err),
+          text,
+          filePaths,
+          turnKind,
+          mentions,
+          questionId: ctx.decisionReplyTo,
+          mode: 'queue',
+        })
+
+        return
+      }
       // Patch the card to error against the latest tab state, then persist so
       // a reopened conversation doesn't show a stale uploading card.
       const current = tabsRef.current.find((t) => t.id === tabId)
@@ -172,6 +198,13 @@ export async function runDispatchTurn(
     answeringInbox(
       ctx.decisionReplyTo,
       window.api.agentStart({
+        ...(tab.workspace?.projectId &&
+        tab.queueControl?.held &&
+        tab.queueControl.canResume &&
+        tab.queueControl.reason === 'stop' &&
+        !ctx.decisionReplyTo
+          ? { resumeQueueRevision: tab.queueControl.revision }
+          : {}),
         decisionReplyTo: ctx.decisionReplyTo,
         streamId,
         sessionId: tab.sessionId,

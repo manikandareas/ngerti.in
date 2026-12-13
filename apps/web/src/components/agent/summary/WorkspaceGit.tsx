@@ -1,77 +1,33 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useWorkspaceGit } from './useWorkspaceGit'
+import type { GitPanelProps } from './useWorkspaceGit'
 import { GitBranch, GitCommitHorizontal } from 'lucide-react'
-import { useState } from 'react'
 import { t } from '../../../i18n'
 import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
-import {
-  mutateWorkspaceGit,
-  workspaceGit,
-  workspaceBindingQueryKey,
-} from '../../../lib/projectWorkspace'
 import { Button } from '../../ui/button'
 import { AppAlertDialog } from '../../ui/alert-dialog'
-import { toast } from '../../ui/toast'
 import { SummaryRow } from './ChatSummaryRows'
-import type { GitAction, WorkspaceBinding } from '../../../lib/projectWorkspace'
 
 const inputClass =
   'w-full min-w-0 rounded-md border border-line-control bg-surface px-2 py-1.5 text-xs'
 
-export function WorkspaceGitPanel({
-  teamId,
-  sessionId,
-  binding,
-  onReviewCommit,
-  repository,
-}: {
-  teamId: string
-  sessionId: string
-  binding: WorkspaceBinding
-  repository?: string
-  onReviewCommit: (commit: string) => void
-}) {
-  const client = useQueryClient()
-  const base = workspaceBindingQueryKey(teamId, sessionId, binding)
-  const query = useQuery({
-    queryKey: [...base, 'git', repository],
-    queryFn: () => workspaceGit(teamId, sessionId, repository),
-    refetchInterval: 7_000,
-    retry: false,
-  })
-  const [message, setMessage] = useState('')
-  const [branch, setBranch] = useState('')
-  const [remote, setRemote] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [pending, setPending] = useState<{ action: GitAction; operationId: string } | null>(null)
-  const [confirm, setConfirm] = useState<GitAction | null>(null)
-  const run = async (action: GitAction, operationId: string = crypto.randomUUID()) => {
-    setBusy(true)
-    setPending({ action, operationId })
-    try {
-      await mutateWorkspaceGit(teamId, sessionId, action, operationId, repository, binding)
-      setPending(null)
-      if (action.action === 'commit') setMessage('')
-      toast.success(t('Git updated'))
-    } catch (error) {
-      const info = atlasErrorInfo(error)
-      toast.error(info.message)
-      if (
-        [
-          'project_operation_failed',
-          'project_checkout_dirty',
-          'project_checkout_busy',
-          'task_busy',
-          'project_git_unavailable',
-          'project_workspace_changed',
-          'validation_error',
-        ].includes(info.code ?? '')
-      )
-        setPending(null)
-    } finally {
-      setBusy(false)
-      void client.invalidateQueries({ queryKey: base })
-    }
-  }
+export function WorkspaceGitPanel(props: GitPanelProps) {
+  const { onReviewCommit } = props
+  const {
+    query,
+    message,
+    setMessage,
+    branch,
+    setBranch,
+    remote,
+    setRemote,
+    busy,
+    pending,
+    confirm,
+    revision,
+    setConfirm,
+    run,
+  } = useWorkspaceGit(props)
+
   if (query.isPending) return <p className="text-xs text-secondary">{t('Reading Git status…')}</p>
   if (query.isError)
     return <p className="text-xs text-secondary">{atlasErrorInfo(query.error).message}</p>
@@ -84,8 +40,14 @@ export function WorkspaceGitPanel({
   const branches = git.refs
     .filter((ref) => ref.startsWith('refs/heads/'))
     .map((ref) => ref.slice(11))
-  const selectedRemote = remote || git.remotes[0] || ''
-  const disabled = busy || Boolean(pending)
+  const selectedRemote = git.remotes.includes(remote) ? remote : (git.remotes[0] ?? '')
+  const defaultBranch = git.defaultBranches?.find((item) => item.remote === selectedRemote)?.branch
+  const disabled = busy || Boolean(pending) || !revision
+  const conflicts = git.files.filter((file) =>
+    ['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'].includes(file.index + file.worktree),
+  )
+  const publish = !git.branch.includes('...')
+
   return (
     <div className="grid gap-2 text-xs">
       <div className="flex items-center gap-2 text-secondary">
@@ -94,6 +56,13 @@ export function WorkspaceGitPanel({
           {git.branch || t('Unknown branch')}
         </span>
       </div>
+      {!revision && <p role="alert">{t('Update the server to change Git state safely.')}</p>}
+      {conflicts.length > 0 && (
+        <p role="alert" className="text-status-danger">
+          {t('Resolve conflicts and stage the files before committing.')}{' '}
+          {conflicts.map((file) => file.path).join(', ')}
+        </p>
+      )}
       {pending && (
         <div className="rounded border border-line-control p-2 text-secondary">
           {t('Check the previous Git operation before starting another.')}
@@ -101,7 +70,7 @@ export function WorkspaceGitPanel({
             size="sm"
             className="mt-1 w-full"
             disabled={busy}
-            onClick={() => void run(pending.action, pending.operationId)}
+            onClick={() => void run(pending.action, pending.operationId, pending.revision)}
           >
             {t('Check Git operation')}
           </Button>
@@ -110,6 +79,7 @@ export function WorkspaceGitPanel({
       <div className="max-h-56 overflow-y-auto">
         {git.files.map((file) => {
           const filePaths = [file.path, ...(file.oldPath ? [file.oldPath] : [])]
+
           return (
             <div key={file.path} className="flex min-w-0 items-center gap-1 py-1">
               <span
@@ -158,7 +128,9 @@ export function WorkspaceGitPanel({
       />
       <Button
         size="sm"
-        disabled={disabled || !staged.length || !message.trim()}
+        disabled={
+          disabled || !!conflicts.length || !staged.length || !message.trim() || git.truncated
+        }
         onClick={() => void run({ action: 'commit', message })}
       >
         {t('Commit staged files')}
@@ -198,7 +170,32 @@ export function WorkspaceGitPanel({
                 </option>
               ))}
             </select>
-            <div className="flex gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate text-secondary" title={defaultBranch}>
+                {defaultBranch
+                  ? t('Default · {branch}', { branch: defaultBranch })
+                  : t('Default branch unknown')}
+              </span>
+              <button
+                type="button"
+                className="shrink-0 text-xs hover:underline disabled:opacity-60"
+                disabled={disabled || !selectedRemote}
+                title={t(
+                  'Fetch the remote default branch without changing local files or switching branches.',
+                )}
+                onClick={() => void run({ action: 'refresh_default', remote: selectedRemote })}
+              >
+                {t('Refresh default branch')}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              <Button
+                size="sm"
+                disabled={disabled || !selectedRemote}
+                onClick={() => void run({ action: 'fetch', remote: selectedRemote })}
+              >
+                {t('Fetch')}
+              </Button>
               <Button
                 size="sm"
                 className="flex-1"
@@ -211,9 +208,11 @@ export function WorkspaceGitPanel({
                 size="sm"
                 className="flex-1"
                 disabled={disabled || !selectedRemote}
-                onClick={() => setConfirm({ action: 'push', remote: selectedRemote })}
+                onClick={() =>
+                  setConfirm({ action: publish ? 'publish' : 'push', remote: selectedRemote })
+                }
               >
-                {t('Push branch')}
+                {publish ? t('Publish branch') : t('Push branch')}
               </Button>
             </div>
           </>
@@ -238,22 +237,34 @@ export function WorkspaceGitPanel({
         <AppAlertDialog
           open
           title={
-            confirm.action === 'push'
-              ? t('Push this branch?')
-              : confirm.action === 'pull'
-                ? t('Pull this branch?')
-                : t('Switch checkout branch?')
+            confirm.action === 'publish'
+              ? t('Publish this branch and set its upstream?')
+              : confirm.action === 'push'
+                ? t('Push this branch?')
+                : confirm.action === 'pull'
+                  ? t('Pull this branch?')
+                  : t('Switch checkout branch?')
           }
           description={
-            confirm.action === 'push'
-              ? t('This updates the selected remote branch. It does not force-push.')
-              : confirm.action === 'pull'
-                ? t('Only a clean fast-forward is allowed. No merge commit or rebase is created.')
-                : t(
-                    'Other tasks using this checkout will see the selected branch. Active work and dirty files block the switch.',
-                  )
+            confirm.action === 'push' || confirm.action === 'publish' ? (
+              <>
+                {confirm.remote} · {git.branch} · {git.history[0]?.commit.slice(0, 9)}
+                <br />
+                {t('This updates the selected remote branch. It does not force-push.')}
+              </>
+            ) : confirm.action === 'pull' ? (
+              t('Only a clean fast-forward is allowed. No merge commit or rebase is created.')
+            ) : (
+              t(
+                'Other tasks using this checkout will see the selected branch. Active work and dirty files block the switch.',
+              )
+            )
           }
-          onConfirm={() => run(confirm)}
+          onConfirm={() => {
+            const { revision: reviewed, ...action } = confirm
+
+            return run(action, undefined, reviewed)
+          }}
           onClose={() => setConfirm(null)}
         />
       )}

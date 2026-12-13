@@ -116,7 +116,9 @@ test('workspace Team changes are shared by panes and released on the last unmoun
     const releaseNewTeam = followWorkspaceAgentChanges('team-b')
     await settle()
     assert.equal(requests[1]?.url, '/_workspace/teams/team-b/agent-changes')
-    requests[1]?.body.enqueue(new TextEncoder().encode('data: {"sessionId":"chat-b"}\n\n'))
+    requests[1]?.body.enqueue(
+      new TextEncoder().encode('data: {"sessionId":"chat-b","listingChanged":true}\n\n'),
+    )
     requests[1]?.body.enqueue(
       new TextEncoder().encode(
         'data: {"projectRegistry":true}\n\ndata: {"sessionId":"task","workspaceChanged":true}\n\n',
@@ -127,7 +129,7 @@ test('workspace Team changes are shared by panes and released on the last unmoun
       { teamId: 'team-a', sessionId: null, connected: true },
       { teamId: 'team-a', sessionId: null, connected: false },
       { teamId: 'team-b', sessionId: null, connected: true },
-      { teamId: 'team-b', sessionId: 'chat-b' },
+      { teamId: 'team-b', sessionId: 'chat-b', listingChanged: true },
       { teamId: 'team-b', sessionId: null, projectRegistry: true },
       { teamId: 'team-b', sessionId: 'task', workspaceChanged: true },
     ])

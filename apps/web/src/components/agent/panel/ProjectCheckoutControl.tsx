@@ -1,3 +1,4 @@
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useQuery } from '@tanstack/react-query'
 import { t } from '../../../i18n'
 import { projectCheckoutOptions } from '../../../lib/projectRegistry'
@@ -7,22 +8,30 @@ import type { Project } from '../../../lib/projectRegistry'
 const control = 'rounded-md border border-line-control bg-surface px-2 py-1 text-xs max-w-[280px]'
 
 export function ProjectCheckoutControl({ teamId, project }: { teamId: string; project: Project }) {
-  const selection = useNextWorkspaceSelection(teamId)
+  const host = useCodeHost()
+  const legacy = useNextWorkspaceSelection(teamId)
+  const selection = host?.draft?.selection ?? legacy
+  const update = (next: NonNullable<typeof selection>) =>
+    host?.draft
+      ? host.chooseDraft({ ...host.draft, inheritCheckout: undefined, selection: next })
+      : selectNextWorkspace(teamId, next)
   const options = useQuery({
     queryKey: ['project-checkouts', teamId, project.id],
     queryFn: () => projectCheckoutOptions(teamId, project.id),
     staleTime: 5_000,
     retry: false,
   })
+
   if (!selection) return null
   const otherWorktrees =
     options.data?.worktrees.filter((item) => !item.unavailable && item.path !== project.rootPath) ??
     []
   const choose = (mode: 'root' | 'worktree' | 'existing') => {
     if (mode === 'existing') {
-      if (otherWorktrees[0]) selectNextWorkspace(teamId, { mode, path: otherWorktrees[0].path })
-    } else selectNextWorkspace(teamId, { mode })
+      if (otherWorktrees[0]) update({ mode, path: otherWorktrees[0].path })
+    } else update({ mode })
   }
+
   return (
     <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-secondary">
       <label htmlFor="project-checkout-mode">{t('Workspace')}</label>
@@ -30,6 +39,7 @@ export function ProjectCheckoutControl({ teamId, project }: { teamId: string; pr
         id="project-checkout-mode"
         className={control}
         value={selection.mode}
+        disabled={!!host?.draft?.models?.length}
         onChange={(event) => choose(event.target.value as typeof selection.mode)}
       >
         <option value="root">{t('Current checkout')}</option>
@@ -45,7 +55,7 @@ export function ProjectCheckoutControl({ teamId, project }: { teamId: string; pr
           repositories={options.data.repositories}
           baseRefs={selection.baseRefs}
           defaultLabel={t('Source HEAD')}
-          onChange={(baseRefs) => selectNextWorkspace(teamId, { mode: 'worktree', baseRefs })}
+          onChange={(baseRefs) => update({ mode: 'worktree', baseRefs })}
         />
       ) : (
         selection.mode === 'worktree' && (
@@ -53,9 +63,7 @@ export function ProjectCheckoutControl({ teamId, project }: { teamId: string; pr
             aria-label={t('Base reference')}
             className={control}
             value={selection.baseRef ?? 'HEAD'}
-            onChange={(event) =>
-              selectNextWorkspace(teamId, { mode: 'worktree', baseRef: event.target.value })
-            }
+            onChange={(event) => update({ mode: 'worktree', baseRef: event.target.value })}
           >
             <option value="HEAD">HEAD ({t('current commit')})</option>
             {options.data?.refs.map((ref) => (
@@ -71,9 +79,7 @@ export function ProjectCheckoutControl({ teamId, project }: { teamId: string; pr
           aria-label={t('Existing worktree')}
           className={control}
           value={selection.path}
-          onChange={(event) =>
-            selectNextWorkspace(teamId, { mode: 'existing', path: event.target.value })
-          }
+          onChange={(event) => update({ mode: 'existing', path: event.target.value })}
         >
           {otherWorktrees.map((item) => (
             <option key={item.path} value={item.path}>
@@ -113,6 +119,7 @@ export function RepositoryBaseRefs({
             disabled={disabled}
             onChange={(event) => {
               const refs = { ...baseRefs }
+
               if (event.target.value) refs[repo.relativePath] = event.target.value
               else delete refs[repo.relativePath]
               onChange(refs)

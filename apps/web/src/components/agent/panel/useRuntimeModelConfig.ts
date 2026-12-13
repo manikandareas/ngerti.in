@@ -10,7 +10,7 @@ import { refreshLocalModels } from './refreshLocalModels'
 import type { ModelControl } from './ModelSelector'
 import type { SessionConfigPick, SessionConfigState } from '../../../api/session-config-types'
 
-type Result = { key: string; runtimeId: string; data?: SessionConfigState; error?: string }
+type Result = { key: string; scope: string; data?: SessionConfigState; error?: string }
 
 /** Model settings for a conversation that has no session yet, read from the
  *  runtime itself. Picks stay with the caller and go out with the first
@@ -20,26 +20,29 @@ export function useRuntimeModelConfig(
   runtimeId: string | undefined,
   pick: SessionConfigPick,
   onPick: (pick: SessionConfigPick) => void,
+  providerConnectionId?: string,
 ): ModelControl {
   const [open, setOpen] = useState(false)
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState<Result>()
-  const key = JSON.stringify([teamId, runtimeId, pick, revision])
+  const { model, effort, fast } = pick
+  const scope = JSON.stringify([teamId, runtimeId, providerConnectionId])
+  const key = JSON.stringify([scope, model, effort, fast, revision])
 
   useEffect(() => {
     if (!teamId || !runtimeId) return
     let cancelled = false
 
-    api.atlasGetRuntimeModelConfig(teamId, runtimeId, pick).then(
+    api.atlasGetRuntimeModelConfig(teamId, runtimeId, { model, effort, fast }, providerConnectionId).then(
       (data) => {
-        if (!cancelled) setResult({ key, runtimeId, data })
+        if (!cancelled) setResult({ key, scope, data })
       },
       () => {
         // Unreachable reads as offline, like a conversation's agent would.
         if (!cancelled)
           setResult({
             key,
-            runtimeId,
+            scope,
             data: { status: 'offline', options: [] },
             error: t('Could not load models. Check the runtime connection and retry.'),
           })
@@ -49,9 +52,9 @@ export function useRuntimeModelConfig(
     return () => {
       cancelled = true
     }
-  }, [teamId, runtimeId, pick, key])
+  }, [teamId, runtimeId, providerConnectionId, model, effort, fast, key, scope])
 
-  const shown = result?.runtimeId === runtimeId ? result : undefined
+  const shown = result?.scope === scope ? result : undefined
   const pending = shown?.key !== key
 
   return {

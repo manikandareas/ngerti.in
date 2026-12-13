@@ -1,13 +1,14 @@
+import type { SessionRuntimeContext } from './sessionRuntimeContext'
 import { useCallback, useMemo, useRef, useState } from 'react'
-
 import { api } from '../../../api'
 import { decideErrorToast } from '../../../api/errors'
+import { useProviderConnections } from '../../../hooks/useProviderConnections'
 import { t } from '../../../i18n/index.ts'
 import { agentAvatarPick } from '../../../lib/agentAvatarChoices.ts'
 import { localAgentMoveWarning, moveNotice } from '../../../lib/localAgentSharing'
+import { boundApiKeyAgent } from '../../../lib/providerPresentation'
 import { AGENT_PROVIDER } from '../../../types/runtime'
 import { toast } from '../../ui/toast'
-
 import type { ProjectMoveDestination, ProjectMoveRequest } from '../../../api/agent-types'
 import type { PanelViewCtx } from './ctx'
 import type { RuntimeControl } from './RuntimeSelector'
@@ -29,36 +30,6 @@ export function useConversationRuntimeControl(c: PanelViewCtx): {
   }
 }
 
-type RuntimeTab = Pick<
-  NonNullable<PanelViewCtx['activeTab']>,
-  | 'id'
-  | 'sessionId'
-  | 'agentRuntime'
-  | 'runtimeId'
-  | 'runtimeLabel'
-  | 'movingTo'
-  | 'readOnly'
-  | 'foreign'
-  | 'streaming'
-  | 'timelineEvents'
-  | 'workspace'
->
-type SessionRuntimeContext = Pick<
-  PanelViewCtx,
-  | 'teamId'
-  | 'isTeamAdmin'
-  | 'runtimeInstances'
-  | 'runtimeInstancesLoading'
-  | 'runtimeInstancesError'
-  | 'runtimeQuotas'
-  | 'onOpenAgentSettings'
-  | 'currentUser'
-  | 'refreshHistory'
-> & {
-  activeTab: RuntimeTab | null
-  update: (patch: Partial<RuntimeTab>) => void
-}
-
 /** Shared move flow for a Task and its Bot chat, including host-trust confirmation. */
 export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeControl | undefined {
   const {
@@ -76,8 +47,14 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
   const sessionId = tab?.sessionId
   const tabId = tab?.id
   const provider = tab?.agentRuntime ?? 'claude-code'
+  const projectId = tab?.workspace?.projectId
   const moving = Boolean(tab?.movingTo)
   const moveInFlight = useRef(false)
+  const connectionId = tab?.providerConnectionId
+  const { data: connections, isFetching: checkingConnection } = useProviderConnections(
+    connectionId && !tab?.readOnly ? teamId : undefined,
+    connectionId,
+  )
 
   const move = useCallback(
     async (runtimeId: string, grantComputerUse?: boolean, projectMove?: ProjectMoveRequest) => {
@@ -105,6 +82,16 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
       moveInFlight.current = true
       setTab({ movingTo: target.label })
       try {
+        if (projectId) {
+          const { unsavedCodeFiles } = await import('../../code/unsavedCodeFiles')
+
+          if ([...unsavedCodeFiles.keys()].some((key) => key.includes(sessionId))) {
+            toast.error(t('Save or discard your edits before moving this Task.'))
+            setTab({ movingTo: undefined })
+
+            return
+          }
+        }
         const result = await api.agentMoveConversationRuntime(
           sessionId,
           teamId,
@@ -123,7 +110,11 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
           runtimeLabel: result.runtimeLabel,
           agentRuntime: result.agentRuntime,
           ...(detail
-            ? { timelineEvents: detail.timelineEvents, workspace: detail.workspace }
+            ? {
+                timelineEvents: detail.timelineEvents,
+                workspace: detail.workspace,
+                providerConnectionId: detail.providerConnectionId,
+              }
             : result.workspace
               ? { workspace: result.workspace }
               : {}),
@@ -137,6 +128,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
               import('../../../lib/openedConversation'),
             ])
           const key = queryKeys.agentSessions(teamId)
+
           await queryClient.cancelQueries({ queryKey: key })
           queryClient.setQueryData<import('../../../api/agent-types').AgentConversation[]>(
             key,
@@ -148,6 +140,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
                       workspace: result.workspace,
                       runtimeId: result.runtimeId,
                       agentRuntime: result.agentRuntime,
+                      ...(detail && { providerConnectionId: detail.providerConnectionId }),
                     }
                   : row,
               ),
@@ -158,6 +151,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
         }
         window.dispatchEvent(new Event('ngertiin:conversation-runtime-moved'))
         void refreshHistory()
+
         return true
       } catch (cause) {
         setTab({ movingTo: undefined })
@@ -174,7 +168,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
         moveInFlight.current = false
       }
     },
-    [moving, refreshHistory, runtimeInstances, sessionId, setTab, tabId, teamId],
+    [moving, refreshHistory, runtimeInstances, sessionId, setTab, tabId, teamId, projectId],
   )
 
   // Explain host trust, and who would lose reply, before a move.
@@ -194,7 +188,20 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
     // A teammate's conversation: its agent's state and fixes, nothing to pick, as only its
     // owner can move it.
     const canMove = !tab?.foreign
-    const current = runtimeInstances.find((instance) => instance.id === tab?.runtimeId)
+    const host = runtimeInstances.find((instance) => instance.id === tab?.runtimeId)
+    const keyed =
+      host && connectionId
+        ? boundApiKeyAgent(
+            host,
+            connections?.find((key) => key.connectionId === connectionId),
+          )
+        : undefined
+    const current = keyed ?? host
+    const keyState =
+      connectionId && host && !keyed ? (checkingConnection ? 'checking' : 'unavailable') : undefined
+    const quotas = connectionId ? new Map(runtimeQuotas) : undefined
+
+    if (quotas && host) quotas.delete(host.id)
 
     return {
       teamId,
@@ -205,8 +212,11 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
         provider,
         label: current?.label ?? tab?.runtimeLabel ?? AGENT_PROVIDER[provider].label,
         status: current?.status,
+        keyState,
       },
-      options: runtimeInstances,
+      options: keyed
+        ? runtimeInstances.map((instance) => (instance === host ? keyed : instance))
+        : runtimeInstances,
       ...(canMove && {
         onSelect: (runtimeId: string, access) => {
           if (moving || moveInFlight.current) return
@@ -218,11 +228,23 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
           const hostTrust = localAgentMoveWarning(target, access, c.currentUser?.id)
 
           const request = api.agentCheckConversationMove(sessionId, teamId, runtimeId)
+
           moveCheck.current = request
           void request
             .then((check) => {
               if (moveCheck.current !== request) return
-              const notice = moveNotice(target, hostTrust, check)
+              const warning = moveNotice(target, hostTrust, check)
+              const notice = tab?.workspace?.projectId
+                ? [
+                    warning,
+                    t(
+                      'Use {name} for future turns. This starts a new session with recent conversation history. Any linked billing connection must be compatible. Otherwise the selected runtime account applies. No prompt is sent by moving.',
+                      { name: target.label },
+                    ),
+                  ]
+                    .filter(Boolean)
+                    .join(' ')
+                : warning
 
               if (!notice && !check.projectDestination) return void move(runtimeId)
               setPendingMove({
@@ -242,9 +264,10 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
         },
       }),
       selectDisabled: tab?.streaming || moving,
-      quotas: runtimeQuotas,
+      quotas: quotas ?? runtimeQuotas,
       unavailable:
-        !runtimeInstancesLoading && !runtimeInstancesError && current?.status !== 'active',
+        keyState === 'unavailable' ||
+        (!runtimeInstancesLoading && !runtimeInstancesError && current?.status !== 'active'),
       loading: runtimeInstancesLoading,
       error: runtimeInstancesError,
       onSettings: onOpenAgentSettings,
@@ -258,7 +281,9 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
                 notice: pendingMove.notice,
                 onMove: async (request: ProjectMoveRequest) => {
                   const moved = await move(pendingMove.target.id, pendingMove.grant, request)
+
                   if (moved) setPendingMove(null)
+
                   return moved
                 },
                 onCancel: () => setPendingMove(null),
@@ -280,6 +305,9 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
         : {}),
     }
   }, [
+    checkingConnection,
+    connectionId,
+    connections,
     pendingMove,
     c.currentUser?.id,
     move,

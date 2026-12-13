@@ -27,9 +27,13 @@ export type AgentStartArgs = {
   /** Model settings picked before this conversation existed. */
   initialSessionConfig?: SessionConfigPick
   /** The project folder a new task works in. */
+  resumeQueueRevision?: number
+  codeBot?: { id: string; revision: string }
+  launchIntent?: 'flow' | 'code'
   workspace?: {
     kind: 'folder'
     path: string
+    projectRevision?: number
     projectId?: string
     scratch?: boolean
     selection?: import('../lib/projectRegistry').WorkspaceSelection
@@ -60,6 +64,7 @@ export type AgentDecisionApi = {
 
 /** A person's answer to a question: picked options, typed text, or one per question. */
 export type DecisionAnswer = {
+  expected?: { category: string; version: string; originId?: string }
   choices?: string[]
   text?: string
   questions?: { choices?: string[]; text?: string }[]

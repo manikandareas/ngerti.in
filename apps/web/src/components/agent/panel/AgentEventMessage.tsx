@@ -113,9 +113,19 @@ export function AgentEventMessage({
   }
 
   // An answered question is written for the agent: people get who answered what.
-  const answered = metadata.sender.id === DECISION_NOTICE ? parseDecisionNotice(text) : null
+  const answered =
+    metadata.decision ?? (metadata.sender.id === DECISION_NOTICE ? parseDecisionNotice(text) : null)
 
   if (answered) return <AnsweredNotice notice={answered} sentAt={metadata.sentAt} />
+
+  if (metadata.sender.id === 'ngertiin:work-review')
+    return <Rule>{t('Review requested for a new revision.')}</Rule>
+  if (metadata.sender.id.startsWith('ngertiin:decision'))
+    return (
+      <Rule>
+        {text === 'Question dismissed.' ? t('Question dismissed.') : t('Question answered.')}
+      </Rule>
+    )
 
   let icon = <Avatar name={displayName} size={14} className="shrink-0 rounded-full" />
 

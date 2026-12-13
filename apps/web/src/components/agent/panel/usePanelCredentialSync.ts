@@ -1,3 +1,4 @@
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useCallback, useEffect, useState } from 'react'
 
 import { api } from '../../../api'
@@ -125,8 +126,14 @@ export function usePanelCredentialSync(acc: Acc) {
 
   useCredentialOptionsFreshness({ activeTab, credentialOptions, refreshCredentialOptions, setTabs })
 
+  const code = useCodeHost()
   const updateCredentialSelection = useCallback(
     (next: AgentCredentialSelection) => {
+      if (code?.draft) {
+        if (!code.draft.bot) code.chooseDraft({ ...code.draft, credentialAccess: next })
+
+        return
+      }
       if (!activeTab) {
         setDraftCredentialTouched(true)
         setDraftCredentialAccess(next)
@@ -205,7 +212,7 @@ export function usePanelCredentialSync(acc: Acc) {
       credentialSyncTimersRef.current.set(sessionId, timer)
       refreshCredentialSaving()
     },
-    [activeTab, refreshCredentialSaving, teamId],
+    [activeTab, code, refreshCredentialSaving, teamId],
   )
 
   return { refreshCredentialOptions, updateCredentialSelection }

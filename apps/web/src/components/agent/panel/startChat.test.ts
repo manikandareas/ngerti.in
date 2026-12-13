@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { before, mock, test } from 'node:test'
 
+import { emptyCredentialAccess } from './credentialAccess.ts'
 import { AGENT_PROVIDERS } from '../../../types/runtime.ts'
 import { nextTaskProject, startNextTaskIn } from '../../../lib/taskProjects.ts'
 
@@ -25,9 +26,6 @@ before(async () => {
   })
   mock.module('../../ui/toast.ts', {
     namedExports: { toast: { apiError: () => {}, error: () => {} } },
-  })
-  mock.module('./credentialAccess.ts', {
-    namedExports: { credentialSelectionSignature: JSON.stringify },
   })
   mock.module('./stall.ts', { namedExports: { uid: randomUUID, newAgentStreamId: randomUUID } })
   mock.module('./textUtils.ts', { namedExports: { getAgentLocale: () => 'en-US' } })
@@ -66,7 +64,7 @@ function context(runtime: AgentProvider) {
       createdAt: '',
     },
     newConversationSessionConfig: {},
-    newConversationCredentialAccess: {} as StartChatCtx['newConversationCredentialAccess'],
+    newConversationCredentialAccess: emptyCredentialAccess(),
     defaultPermissionMode: 'auto',
     credentialAccessRef: { current: new Map() },
     lastCredentialSyncedRef: { current: new Map() },

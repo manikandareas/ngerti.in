@@ -1,32 +1,36 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, CircleAlert, File, Folder, Loader2, RefreshCw, Search } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { FileDialog } from './WorkspaceFileDialog'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowUp, CircleAlert, Folder, Loader2, RefreshCw, Search } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { rememberWorkspaceSearch, workspaceSearchState } from './workspaceSearchState'
 import { t } from '../../../i18n'
 import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
 import {
-  saveWorkspaceFile,
-  workspaceFile,
   workspaceFiles,
-  workspaceQueryKey,
   workspaceBindingQueryKey,
   workspaceSearch,
 } from '../../../lib/projectWorkspace'
-import { Modal } from '../../Modal'
 import { Button } from '../../ui/button'
-import { toast } from '../../ui/toast'
-import { AppAlertDialog } from '../../ui/alert-dialog'
 import { Empty } from '../../secondary-sidebar/rows'
-
-import { SummaryRow } from './ChatSummaryRows'
-import type { WorkspaceFile, WorkspaceBinding } from '../../../lib/projectWorkspace'
+import { WorkspaceFileRows } from './WorkspaceFileRows'
+import type { WorkspaceFileEntry } from './WorkspaceFileRows'
+import type { WorkspaceBinding } from '../../../lib/projectWorkspace'
 
 const inputClass = 'min-w-0 rounded-md border border-line-control bg-surface px-2 py-1.5 text-xs'
+
 type Props = {
   teamId: string
   sessionId: string
   binding: WorkspaceBinding
   onReference?: (path: string) => void
   fullPane?: boolean
+  contentSearch?: boolean
+  active?: boolean
+  onOpenFile?: (path: string, line?: number, column?: number, keep?: boolean) => void
+  searchScope?: string
+  initialSearch?: string
+  initialFolder?: string
+  onFolder?: (folder: string) => void
 }
 
 export function WorkspaceFiles({
@@ -35,40 +39,81 @@ export function WorkspaceFiles({
   binding,
   onReference,
   fullPane = false,
+  contentSearch = false,
+  active: visible = true,
+  onOpenFile,
+  searchScope,
+  initialSearch,
+  initialFolder,
+  onFolder,
 }: Props) {
-  const [folder, setFolder] = useState('')
-  const [searchDraft, setSearchDraft] = useState('')
-  const [search, setSearch] = useState('')
+  const [folder, changeFolder] = useState(initialFolder ?? '')
+  const setFolder = (path: string) => {
+    changeFolder(path)
+    onFolder?.(path)
+  }
+  const [initial] = useState(() => workspaceSearchState(searchScope, initialSearch))
+  const [searchDraft, setSearchDraft] = useState(initial.draft)
+  const [search, setSearch] = useState(initial.query)
+  const listRef = useRef<HTMLDivElement>(null)
+  const position = useRef(initial.scroll)
+  const previous = useRef({ search, folder })
   const [selected, setSelected] = useState<{ path: string; create: boolean } | null>(null)
   const [newName, setNewName] = useState<string | null>(null)
   const base = workspaceBindingQueryKey(teamId, sessionId, binding)
   const list = useQuery({
     queryKey: [...base, 'files', folder],
     queryFn: () => workspaceFiles(teamId, sessionId, folder, binding),
-    enabled: !search,
+    enabled: visible && !search && !contentSearch,
     refetchInterval: 8_000,
     retry: false,
   })
   const matches = useQuery({
-    queryKey: [...base, 'search', search],
-    queryFn: () => workspaceSearch(teamId, sessionId, search, binding),
-    enabled: Boolean(search),
+    queryKey: [...base, 'search', contentSearch, search],
+    queryFn: ({ signal }) =>
+      workspaceSearch(teamId, sessionId, search, binding, contentSearch, signal),
+    enabled: visible && Boolean(search),
     retry: false,
   })
   const active = search ? matches : list
-  const entries = search
+  const inputRef = useRef<HTMLInputElement>(null)
+  const entries: WorkspaceFileEntry[] | undefined = search
     ? matches.data?.entries.map((entry) => ({ ...entry, name: entry.path }))
     : list.data?.entries.map((entry) => ({
         ...entry,
         path: folder ? folder + '/' + entry.name : entry.name,
       }))
-  const choose = (path: string, kind: 'file' | 'directory') => {
+  const populated = Boolean(entries?.length)
+
+  useLayoutEffect(() => {
+    if (!searchScope) return
+    if (previous.current.search !== search || previous.current.folder !== folder) {
+      position.current = 0
+      previous.current = { search, folder }
+    }
+    if (visible && populated && listRef.current) listRef.current.scrollTop = position.current
+    rememberWorkspaceSearch(searchScope, {
+      query: search,
+      draft: searchDraft,
+      scroll: position.current,
+    })
+  }, [visible, populated, searchScope, search, searchDraft, folder])
+
+  const choose = (
+    path: string,
+    kind: 'file' | 'directory',
+    line?: number,
+    column?: number,
+    keep?: boolean,
+  ) => {
     if (kind === 'directory') {
       setFolder(path)
       setSearch('')
       setSearchDraft('')
-    } else setSelected({ path, create: false })
+    } else if (onOpenFile) onOpenFile(path, line, column, keep)
+    else setSelected({ path, create: false })
   }
+
   return (
     <div
       className={
@@ -85,7 +130,20 @@ export function WorkspaceFiles({
         }}
       >
         <input
-          aria-label={t('Find workspace files')}
+          ref={inputRef}
+          onKeyDown={(event) => {
+            if (!onOpenFile || event.nativeEvent.isComposing || searchDraft.trim() !== search)
+              return
+            const first = listRef.current?.querySelector('button')
+
+            if (first && event.key === 'ArrowDown') {
+              event.preventDefault()
+              first.focus()
+            }
+          }}
+          data-code-search={onOpenFile ? '' : undefined}
+          aria-label={contentSearch ? t('Search project content') : t('Find workspace files')}
+          maxLength={200}
           className={
             fullPane
               ? 'h-9 min-w-0 flex-1 rounded-xl bg-state-selected px-3 text-[13px] text-main outline-none focus-visible:ring-2 focus-visible:ring-line-focus'
@@ -93,7 +151,7 @@ export function WorkspaceFiles({
           }
           value={searchDraft}
           onChange={(event) => setSearchDraft(event.target.value)}
-          placeholder={t('Find files')}
+          placeholder={contentSearch ? t('Search project content') : t('Find files')}
         />
         <Button size="sm" type="submit">
           {t('Search')}
@@ -110,7 +168,7 @@ export function WorkspaceFiles({
           >
             {t('Clear search')}
           </Button>
-        ) : (
+        ) : contentSearch ? null : (
           <>
             <button
               type="button"
@@ -167,27 +225,30 @@ export function WorkspaceFiles({
           </Button>
         </form>
       )}
-      {entries?.length ? (
+      {contentSearch && !search ? (
+        <p className="text-sm text-tertiary">{t('Search the text of files in this checkout.')}</p>
+      ) : entries?.length ? (
         <div
+          ref={listRef}
+          onScroll={(event) => {
+            if (!visible || !searchScope) return
+            position.current = event.currentTarget.scrollTop
+            rememberWorkspaceSearch(searchScope, {
+              query: search,
+              draft: searchDraft,
+              scroll: position.current,
+            })
+          }}
           className={
             fullPane ? 'ssr-group min-h-0 flex-1 overflow-y-auto' : 'max-h-64 overflow-y-auto'
           }
         >
-          {entries.map((entry) => (
-            <SummaryRow
-              key={entry.path}
-              icon={
-                entry.kind === 'directory' ? (
-                  <Folder className="size-3.5" />
-                ) : (
-                  <File className="size-3.5" />
-                )
-              }
-              label={entry.name}
-              title={entry.path}
-              onClick={() => choose(entry.path, entry.kind)}
-            />
-          ))}
+          <WorkspaceFileRows
+            entries={entries}
+            inPanel={!!onOpenFile}
+            choose={choose}
+            focusSearch={() => inputRef.current?.focus()}
+          />
         </div>
       ) : active.isPending ? (
         <Empty
@@ -227,221 +288,5 @@ export function WorkspaceFiles({
         />
       )}
     </div>
-  )
-}
-
-function FileDialog({
-  binding,
-  teamId,
-  sessionId,
-  path,
-  create,
-  onClose,
-  onReference,
-}: Props & { path: string; create: boolean; onClose: () => void }) {
-  const query = useQuery({
-    queryKey: [...workspaceBindingQueryKey(teamId, sessionId, binding), 'file', path],
-    queryFn: () => workspaceFile(teamId, sessionId, path, binding),
-    enabled: !create,
-    refetchOnMount: 'always',
-    retry: false,
-  })
-  const [initial, setInitial] = useState<WorkspaceFile>()
-  useEffect(() => {
-    if (!initial && query.isFetchedAfterMount && query.isSuccess && !query.isFetching)
-      setInitial(query.data)
-  }, [initial, query.data, query.isFetchedAfterMount, query.isSuccess, query.isFetching])
-  if (create || initial)
-    return (
-      <FileEditor
-        binding={binding}
-        teamId={teamId}
-        sessionId={sessionId}
-        path={path}
-        file={create ? undefined : initial}
-        onClose={onClose}
-        onReference={onReference}
-        reload={async () => (await query.refetch()).data}
-      />
-    )
-  return (
-    <Modal open onClose={onClose} title={path} width={760}>
-      <div className="p-5 text-sm text-secondary">
-        {query.isError ? atlasErrorInfo(query.error).message : t('Loading file…')}
-      </div>
-    </Modal>
-  )
-}
-
-function FileEditor({
-  binding,
-  teamId,
-  sessionId,
-  path,
-  file,
-  reload,
-  onClose,
-  onReference,
-}: Props & {
-  path: string
-  file?: WorkspaceFile
-  reload: () => Promise<WorkspaceFile | undefined>
-  onClose: () => void
-}) {
-  const client = useQueryClient()
-  const [revision, setRevision] = useState(file?.revision ?? null)
-  const [savedText, setSavedText] = useState(file?.text ?? '')
-  const [text, setText] = useState(file?.text ?? '')
-  const [pending, setPending] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [discard, setDiscard] = useState(false)
-  const dirty = text !== savedText || revision === null
-  const close = () => {
-    if (busy) return
-    if (dirty && !pending) setDiscard(true)
-    else onClose()
-  }
-  const save = async () => {
-    const operationId = pending ?? crypto.randomUUID()
-    setPending(operationId)
-    setBusy(true)
-    setError('')
-    try {
-      const result = await saveWorkspaceFile(teamId, sessionId, {
-        operationId,
-        path,
-        text,
-        expectedRevision: revision,
-        expectedWorkspace: binding,
-      })
-      setRevision(result.revision)
-      setSavedText(text)
-      setPending(null)
-      toast.success(t('File saved'))
-    } catch (error) {
-      const info = atlasErrorInfo(error)
-      setError(info.message)
-      if (
-        [
-          'project_file_changed',
-          'project_workspace_changed',
-          'project_file_forbidden',
-          'project_file_type',
-          'project_file_too_large',
-          'project_file_missing',
-          'project_checkout_busy',
-          'task_busy',
-          'validation_error',
-          'project_operation_failed',
-        ].includes(info.code ?? '')
-      )
-        setPending(null)
-    } finally {
-      setBusy(false)
-      void client.invalidateQueries({ queryKey: workspaceQueryKey(teamId, sessionId) })
-    }
-  }
-  return (
-    <>
-      <Modal
-        open
-        onClose={close}
-        closeOnBackdrop={false}
-        title={path}
-        width={830}
-        footer={
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                onClick={() =>
-                  void navigator.clipboard.writeText(path).then(
-                    () => toast.success(t('Path copied')),
-                    () => toast.error(t('Could not copy path')),
-                  )
-                }
-              >
-                {t('Copy path')}
-              </Button>
-              {onReference && (
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    onReference(path)
-                    close()
-                  }}
-                >
-                  {t('Reference in chat')}
-                </Button>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                disabled={busy || Boolean(pending)}
-                onClick={() =>
-                  void reload().then((result) => {
-                    if (!result || result.binary) return
-                    setRevision(result.revision)
-                    setText(result.text ?? '')
-                    setSavedText(result.text ?? '')
-                    setError('')
-                  })
-                }
-              >
-                {t('Reload file')}
-              </Button>
-              {(!file || file.editable) && (
-                <Button
-                  size="sm"
-                  disabled={busy || (!dirty && !pending)}
-                  onClick={() => void save()}
-                >
-                  {busy ? t('Saving…') : pending ? t('Check save') : t('Save file')}
-                </Button>
-              )}
-            </div>
-          </div>
-        }
-      >
-        <div className="grid gap-2 p-4">
-          {error && (
-            <p role="alert" className="text-sm text-secondary">
-              {error}
-            </p>
-          )}
-          {pending && !busy && (
-            <p className="text-xs text-secondary">
-              {t('Check the same save before editing again.')}
-            </p>
-          )}
-          {file?.binary ? (
-            <p className="text-sm text-secondary">
-              {t('Binary file')} · {file.size.toLocaleString()} B
-            </p>
-          ) : (
-            <textarea
-              aria-label={t('Workspace file content')}
-              value={text}
-              spellCheck={false}
-              readOnly={Boolean(file && !file.editable) || Boolean(pending) || busy}
-              onChange={(event) => setText(event.target.value)}
-              className="h-[55vh] w-full resize-y rounded-lg border border-line-control bg-surface p-3 font-mono text-xs leading-5 text-main"
-            />
-          )}
-        </div>
-      </Modal>
-      {discard && (
-        <AppAlertDialog
-          open
-          title={t('Discard unsaved changes?')}
-          description={t('The file on the computer will not be changed.')}
-          confirmLabel={t('Discard')}
-          onConfirm={onClose}
-          onClose={() => setDiscard(false)}
-        />
-      )}
-    </>
   )
 }

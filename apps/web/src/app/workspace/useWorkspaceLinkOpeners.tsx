@@ -23,6 +23,7 @@ import { settingsLinkTarget, settingsSectionForPage } from '../../views/settings
 import { navigationForLink } from './linkNavigation'
 import { connectorsDialogOf } from './store/connectorsDialog'
 import { selectActiveTab, selectCurrentBucket, selectScope } from './store/workspaceState'
+import { useProjectLink } from './useProjectLink'
 import { useWorkspacePane } from './WorkspacePaneContext'
 
 import type { WorkspaceAccountsResult } from './useWorkspaceAccounts'
@@ -75,6 +76,7 @@ export function useWorkspaceLinkOpeners(a: Args) {
     setSettingsOpen,
     teams,
   } = a
+  const openProjectLink = useProjectLink(a)
   const pane = useWorkspacePane()
   const openSessionBeside = pane?.openSessionBeside
   const paneId = pane?.paneId
@@ -104,6 +106,7 @@ export function useWorkspaceLinkOpeners(a: Args) {
       if (!isRelativeNgertiinLink && !isCanonicalNgertiinLink) return false
       if (!url.pathname.startsWith('/teams/')) return false
 
+      if (openProjectLink(url)) return true
       const navigation = navigationForLink(url)
 
       if (!navigation) return false
@@ -192,6 +195,7 @@ export function useWorkspaceLinkOpeners(a: Args) {
       return true
     },
     [
+      openProjectLink,
       accountsByTeam,
       openConversationInNewTab,
       openSessionBeside,

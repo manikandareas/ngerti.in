@@ -169,6 +169,7 @@ export async function runOpenConversation(
       agentRuntime: detail.agentRuntime,
       workspace: detail.workspace,
       runtimeId: detail.runtimeId,
+      providerConnectionId: detail.providerConnectionId,
       runtimeLabel: detail.runtimeLabel,
       signInRequest: detail.signInRequest,
       timelineEvents: detail.timelineEvents,

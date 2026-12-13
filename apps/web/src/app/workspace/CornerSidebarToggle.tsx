@@ -13,17 +13,20 @@ import { CornerHistoryContext, useWorkspacePane } from './WorkspacePaneContext'
 export const CORNER_TITLEBAR_CLASS = 'workspace-corner-titlebar'
 
 /** The sidebar's own toggle plus Back/Forward, shown at the start of whichever header took over its corner. */
-export function CornerSidebarToggle() {
+export function CornerSidebarToggle({ compact = false }: { compact?: boolean }) {
   const pane = useWorkspacePane()
   const ws = useContext(CornerHistoryContext)
 
   if (!pane?.cornerPane) return null
 
   return (
-    <div className="titlebar-no-drag mr-1 flex flex-shrink-0 items-center gap-1">
+    <div
+      data-workspace-corner=""
+      className="titlebar-no-drag mr-1 flex flex-shrink-0 items-center gap-1"
+    >
       <SidebarToggleButton collapsed onClick={pane.toggleSidebarCollapsed} />
-      {ws && <SidebarSearchButton onSearch={() => ws.setSessionSearchOpen(true)} />}
-      {ws && (
+      {ws && !compact && <SidebarSearchButton onSearch={() => ws.setSessionSearchOpen(true)} />}
+      {ws && !compact && (
         <SidebarHistoryButtons
           canGoBack={ws.canGoBack}
           canGoForward={ws.canGoForward}

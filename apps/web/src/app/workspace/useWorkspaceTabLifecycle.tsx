@@ -151,6 +151,13 @@ export function useWorkspaceTabLifecycle(a: Args) {
   useEffect(() => {
     if (!paneActive || typeof window.api.onAppShortcut !== 'function') return
     const off = window.api.onAppShortcut((action) => {
+      if (
+        ['close-tab', 'next-tab', 'previous-tab'].includes(action) &&
+        !window.dispatchEvent(
+          new CustomEvent('ngertiin:code-shortcut', { detail: action, cancelable: true }),
+        )
+      )
+        return
       if (action === 'close-tab') {
         const state = workspaceStore.getState()
         // With no tab in its dock, the management page is what closes.

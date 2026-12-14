@@ -4,109 +4,11 @@ import type { AgentChannelPost, AgentMessageMention, AgentMessageReply } from '.
 import type { SessionResource } from './session-resource-types'
 import type { AgentProvider } from '../types/runtime.ts'
 
+import type { ChannelFace, AgentConversationPerson } from './conversation-people.ts'
+import type { AgentTokenUsageSummary } from './conversation-usage.ts'
+
 export type { AgentMessageMention, AgentMessageReply, ChannelMention } from './mention-types.ts'
 export type { AgentInputRequest }
-
-/** Someone on a conversation: its owner, or a teammate who joined it. */
-export type AgentConversationPerson = {
-  id: string
-  name: string
-  email: string
-  avatarURL?: string
-  /** Former team member (removed, or account deleted) — render dimmed with a "Deactivated" tag. */
-  deactivated?: boolean
-}
-
-/** Owner first, then whoever spoke here or was invited from Share. */
-/** Who in the team may open a session without an invite; only a chat offers 'reply'. */
-export type GeneralAccess = 'none' | 'view' | 'reply'
-/** Who would lose reply if the session moved to a runtime: they cannot use its computer. */
-export type WorkspaceSelection =
-  | { mode: 'root' }
-  | { mode: 'worktree'; baseRef?: string; baseRefs?: Record<string, string> }
-  | { mode: 'existing'; path: string }
-
-export type ProjectMoveRequest = {
-  sourceWorkspaceId?: string
-  projectRevision?: number
-  operationId: string
-  projectId: string
-  selection: WorkspaceSelection
-}
-export type ProjectMoveDestination = {
-  required: true
-  sourceWorkspaceId?: string
-  sameComputer?: boolean
-  projects: { id: string; name: string; rootPath: string; revision?: number }[]
-  pending?: ProjectMoveRequest
-}
-
-export type ConversationMoveCheck = {
-  computer: { deviceId: string; label: string } | null
-  losing: { id: string; name: string }[]
-  /** The mover owns or manages that computer, so confirming gives them use of it. */
-  canGrant: boolean
-  projectDestination?: ProjectMoveDestination
-}
-
-/** A participant replies while they may use the computer the session runs on; else they read. */
-export type ConversationAccess = 'owner' | 'reply' | 'view'
-
-/** Whether an agent can reply now, as the server works it out (#3308). */
-export type BotPresence =
-  | { state: 'online' }
-  | { state: 'busy' }
-  | {
-      state: 'offline'
-      reason:
-        | 'owner_removed'
-        | 'runtime_deleted'
-        | 'runtime_disabled'
-        | 'computer_offline'
-        | 'sign_in_required'
-        | 'usage_limit'
-      resetsAt?: string
-    }
-
-/** What makes a person an agent: the face it shows, whether this viewer may take it out, and
- *  whether it can reply now. */
-export type AgentFace = {
-  isChiefOfStaff?: boolean
-  avatar?: string
-  /** The tint a Bot's face sits on, e.g. `sky`. Absent: none. */
-  avatarBackground?: string
-  provider?: AgentProvider
-  removable?: boolean
-  presence?: BotPresence
-}
-
-export type AgentConversationParticipant = AgentConversationPerson & {
-  isOwner: boolean
-  role: ConversationAccess | null
-  /** Set on a channel's agent, which the Share card lists among its people. */
-  agent?: AgentFace
-}
-
-export type ConversationAccessState = {
-  generalAccess: GeneralAccess
-  participants: AgentConversationParticipant[]
-}
-
-/** An agent in a channel: its session, which is the agent. */
-export type ChannelAgent = AgentFace & { sessionId: string; title: string; ownerId: string }
-
-/** A member a chat's icon shows (up to two, whoever spoke last first): a person, or an agent by its session. */
-export type ChannelFace = {
-  id: string
-  name: string
-  avatarURL?: string
-  agent?: {
-    avatar?: string
-    avatarBackground?: string
-    provider?: AgentProvider
-    isChiefOfStaff?: boolean
-  }
-}
 
 export type AgentConversation = {
   taskMode?: 'flow' | 'code'
@@ -237,37 +139,6 @@ export type AgentConversationTriggerRun = {
   kind?: AgentTriggerRunKind
 }
 
-export type AgentTokenUsageSummary = {
-  inputTokens?: number
-  outputTokens?: number
-  reasoningTokens?: number
-  totalTokens?: number
-  cachedInputTokens?: number
-  /** Cache-WRITE tokens: a subset of inputTokens billed at a premium
-   *  (1.25x input). Absent on conversations recorded before cache-write
-   *  accounting shipped. */
-  cacheWriteTokens?: number
-  recordCount: number
-  modelCallCount: number
-  toolCallCount: number
-  providers: AgentTokenUsageProviderTotal[]
-  costUsd?: number
-  lastRecordedAt?: string
-}
-
-export type AgentTokenUsageProviderTotal = {
-  provider: string
-  modelId: string
-  inputTokens?: number
-  outputTokens?: number
-  reasoningTokens?: number
-  totalTokens?: number
-  cachedInputTokens?: number
-  cacheWriteTokens?: number
-  recordCount: number
-  costUsd?: number
-}
-
 export type AgentSlackThread = {
   workspaceId: string
   channelId: string
@@ -375,3 +246,22 @@ export type AgentConversationsPage = {
   nextCursor: string | null
   hasMore: boolean
 }
+
+export type {
+  AgentConversationPerson,
+  GeneralAccess,
+  ConversationAccess,
+  BotPresence,
+  AgentFace,
+  AgentConversationParticipant,
+  ConversationAccessState,
+  ChannelAgent,
+  ChannelFace,
+} from './conversation-people.ts'
+export type {
+  WorkspaceSelection,
+  ProjectMoveRequest,
+  ProjectMoveDestination,
+  ConversationMoveCheck,
+} from './project-moves.ts'
+export type { AgentTokenUsageSummary, AgentTokenUsageProviderTotal } from './conversation-usage.ts'

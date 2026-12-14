@@ -1,17 +1,7 @@
-import type { CodeHost } from '../../../app/workspace/code/CodeContext'
 import { getActiveDiagramId } from '../../../architecture/activeDiagram.ts'
 import { t } from '../../../i18n/index.ts'
-import { agentTier } from '../../../lib/agentName.ts'
 import { track, trackError } from '../../../lib/analytics.ts'
-import {
-  nextRegisteredProject,
-  nextScratchEnabled,
-  projectMatchesRuntime,
-  nextTaskProject,
-  takeNextTaskWorkspace,
-} from '../../../lib/taskProjects.ts'
 import { toast } from '../../ui/toast.ts'
-
 import { credentialSelectionSignature, emptyCredentialAccess } from './credentialAccess.ts'
 import { newConversationCredentialAccessForRequest } from './credentialRequest.ts'
 import { optimisticSenderMetadata } from './optimisticSender.ts'
@@ -20,50 +10,26 @@ import { retainOpenedTabs } from './sessionContinuity.ts'
 import { newAgentStreamId, uid } from './stall.ts'
 import { getAgentLocale } from './textUtils.ts'
 import { toUiMessages } from './toUiMessages.ts'
-
-import type { PanelCtx } from './ctx'
 import type { Message, Tab } from './model'
 import type { TransferUploadPart } from './parts'
-import type { ThisComputer } from '../../../lib/agentName.ts'
 
-export type StartChatCtx = Pick<
-  PanelCtx,
-  | 'currentUser'
-  | 'credentialAccessRef'
-  | 'defaultPermissionMode'
-  | 'kubeContextRef'
-  | 'lastCredentialSyncedRef'
-  | 'newConversationRuntime'
-  | 'newConversationSessionConfig'
-  | 'newConversationProviderConnectionId'
-  | 'newConversationCredentialAccess'
-  | 'setActiveId'
-  | 'setBypassBySession'
-  | 'setTabs'
-  | 'syncTranscriptNow'
-  | 'teamId'
-  | 'uploadingTabsRef'
-  | 'urlRef'
-  | 'onOpenAgentSettings'
-> & { projectComputer: ThisComputer; codeHost?: CodeHost | null }
+import { prepareChatLaunch } from './prepareChatLaunch.ts'
+import type { StartChatCtx } from './prepareChatLaunch.ts'
 
 export function runStartChatWith(
   ctx: StartChatCtx,
   prompt: string,
   initialMessage?: Message,
-  // When the first message carries attachments, hold the agent
-  // until the upload finalizes: the chat opens immediately with a loading
-  // card, then `run` resolves the upload part and the stream starts.
   deferredUpload?: {
     messageId: string
     run: () => Promise<TransferUploadPart>
   },
 ): boolean {
+  const launchState = prepareChatLaunch(ctx)
+  if (!launchState) return false
   const {
     currentUser,
-    projectComputer,
     credentialAccessRef,
-    defaultPermissionMode: directPermissionMode,
     kubeContextRef,
     lastCredentialSyncedRef,
     newConversationRuntime,
@@ -77,86 +43,13 @@ export function runStartChatWith(
     teamId,
     uploadingTabsRef,
     urlRef,
-    onOpenAgentSettings,
-  } = ctx
-
-  const code = ctx.codeHost
-  const defaultPermissionMode = code?.bot?.permissionMode ?? directPermissionMode
-
-  if (
-    code?.draft?.bot &&
-    (!code.bot ||
-      code.bot.runtimeId !== newConversationRuntime?.id ||
-      code.bot.providerConnectionId !== newConversationProviderConnectionId)
-  ) {
-    toast.error(t('Choose a Bot with an available connection on this computer.'))
-
-    return false
-  }
-  if (newConversationRuntime?.status !== 'active') {
-    toast.error(
-      t('Choose an available runtime'),
-      t('Connect or enable a runtime in Settings → Computers.'),
-      onOpenAgentSettings
-        ? { action: { label: t('Runtime settings'), onClick: onOpenAgentSettings } }
-        : undefined,
-    )
-
-    // Refused: no conversation was opened, so the draft stays with the caller.
-    return false
-  }
-  const registered = code ? code.project : nextRegisteredProject(teamId)
-
-  if (
-    code &&
-    (!teamId ||
-      !code.draft ||
-      code.draft.inheritCheckout ||
-      code.draft.launching ||
-      !registered ||
-      registered.archivedAt ||
-      registered.unregisteredAt ||
-      registered.id !== code.draft.projectId)
-  ) {
-    toast.error(t('Choose a project'))
-
-    return false
-  }
-  const scratch = !code && nextScratchEnabled(teamId)
-
-  if (scratch && newConversationRuntime.kind !== 'local') {
-    toast.error(t('Choose a computer agent for the scratch folder.'))
-
-    return false
-  }
-  const onThisComputer =
-    newConversationRuntime.kind === 'local' &&
-    (registered
-      ? projectMatchesRuntime(registered, newConversationRuntime)
-      : agentTier(newConversationRuntime, projectComputer) === 'local')
-
-  if ((registered || nextTaskProject(teamId)) && !onThisComputer) {
-    toast.error(t('This project needs a runtime on this computer.'))
-
-    return false
-  }
-  const id = uid()
-  const sessionId = uid()
-  const reconcile = code?.launch(sessionId)
-  const workspace =
-    code?.draft && registered
-      ? {
-          kind: 'folder' as const,
-          path: registered.rootPath,
-          projectId: registered.id,
-          selection: code.draft.selection,
-          projectRevision: registered.revision,
-          scratch: undefined,
-        }
-      : takeNextTaskWorkspace(
-          teamId,
-          scratch ? newConversationRuntime.kind === 'local' : onThisComputer,
-        )
+    code,
+    defaultPermissionMode,
+    id,
+    sessionId,
+    reconcile,
+    workspace,
+  } = launchState
 
   // Preserve the selected mode immediately. Transcript sync can create the
   // conversation before /chat initializes its permissions, so the permissions
@@ -383,3 +276,5 @@ export function runStartChatWith(
   // The conversation opened and holds `userMsg`: the draft has been taken.
   return true
 }
+
+export type { StartChatCtx } from './prepareChatLaunch.ts'

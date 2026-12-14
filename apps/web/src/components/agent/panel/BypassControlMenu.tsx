@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { ChevronDown, Lock, Unlock } from 'lucide-react'
+
 import { t } from '../../../i18n'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../../ui/menu'
 import { SummaryMenuRow } from '../summary/ChatSummaryRows'
@@ -8,12 +9,14 @@ export function BypassControlMenu({
   bypassControl,
   hero,
   asRow,
+  toolbar,
 }: {
   /** active is undefined until the task's own mode is known. */
   bypassControl: { active: boolean | undefined; onSelect: (bypass: boolean) => void }
   hero: boolean
   /** A row of a details panel, opening the menu under it, instead of a composer chip. */
   asRow?: boolean
+  toolbar?: boolean
 }) {
   const { active } = bypassControl
   // Both labels always share one cell, the inactive one unseen, so the chip is
@@ -37,6 +40,21 @@ export function BypassControlMenu({
           label={active ? t('Full Access') : t('Auto Mode')}
           note={<ChevronDown className="size-3.5" strokeWidth={1.8} />}
         />
+      ) : toolbar ? (
+        <MenuTrigger
+          aria-label={t('Authorization mode')}
+          title={active ? t('Full Access') : t('Auto Mode')}
+          className={clsx(
+            'code-context-button code-access-control shrink-0',
+            active === undefined && 'invisible',
+          )}
+        >
+          {active ? <Unlock size={14} /> : <Lock size={14} />}
+          <span className="hidden @[465px]:inline">
+            {active ? t('Full Access') : t('Auto Mode')}
+          </span>
+          <ChevronDown size={13} />
+        </MenuTrigger>
       ) : (
         <MenuTrigger
           aria-label={t('Authorization mode')}

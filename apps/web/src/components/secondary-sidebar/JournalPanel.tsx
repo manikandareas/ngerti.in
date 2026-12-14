@@ -18,7 +18,8 @@ import { useAgentSessions } from '../../components/sidebar/agentSessions'
 import { Button } from '../../components/ui/button'
 
 import { DetailPanel, Fact, Facts, Notice, PanelAction, PanelHero, tag } from './DetailPanel'
-import { Empty, Section, fromNow } from './rows'
+import { Empty, Section } from './rows'
+import { fromNow } from './rowLabels'
 
 import type { AgentJournalResponse } from '../../api'
 import type { JournalChatTarget } from '../../lib/journalEvent'

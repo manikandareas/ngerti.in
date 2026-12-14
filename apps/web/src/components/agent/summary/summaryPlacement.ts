@@ -1,7 +1,7 @@
 import { clsx } from 'clsx'
 import { useEffect, useLayoutEffect, useState } from 'react'
 
-import type { CSSProperties, RefObject } from 'react'
+import type { CSSProperties, KeyboardEvent, RefObject } from 'react'
 
 /** The split pane a summary panel belongs to. */
 export const PANE = '[data-workspace-focus-surface="session"]'
@@ -167,4 +167,16 @@ export function slotClass(floating: boolean, closing: boolean, reply: boolean) {
       : 'flex w-[var(--summary-width)] flex-shrink-0 justify-end overflow-hidden',
     !floating && (closing ? 't-summary-slot-out' : 't-summary-slot-in'),
   )
+}
+
+/**
+ * Esc inside the panel closes it and hands focus back to the toggle that opened it. A dialog it
+ * opened sits in a portal: its Esc bubbles here through React, but closes only the dialog.
+ */
+export function closeOnEscape(event: KeyboardEvent, root: HTMLElement | null, close: () => void) {
+  if (event.key !== 'Escape' || event.defaultPrevented) return
+  if (!event.currentTarget.contains(event.target as Node)) return
+  event.preventDefault()
+  close()
+  root?.closest(PANE)?.querySelector<HTMLElement>(TOGGLE)?.focus()
 }

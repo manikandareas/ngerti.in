@@ -1,16 +1,23 @@
-import { unsavedCodeFiles } from './unsavedCodeFiles'
-import { CodeEditorMenu } from './CodeEditorMenu'
 import { useQuery } from '@tanstack/react-query'
 import { useLayoutEffect, useRef, useState } from 'react'
+
 import { atlasErrorInfo } from '../../../host/atlas/error'
-import { CheckoutMedia, CheckoutPreview } from './CheckoutPreview'
 import { t } from '../../i18n'
 import { workspaceFile, workspaceBindingQueryKey } from '../../lib/projectWorkspace'
-import { useWorkspaceFileEdit } from '../agent/summary/useWorkspaceFileEdit'
 import { ReloadFile } from '../agent/summary/ReloadFile'
+import { useWorkspaceFileEdit } from '../agent/summary/useWorkspaceFileEdit'
 import { Button } from '../ui/button'
-import type { WorkspaceBinding, WorkspaceFile } from '../../lib/projectWorkspace'
+import { IconButton } from '../ui/icon-button'
+import { Textarea } from '../ui/textarea'
+
+import { CheckoutMedia, CheckoutPreview } from './CheckoutPreview'
+import { CodeEditorMenu } from './CodeEditorMenu'
+import { CodeFileSearch } from './CodeFileSearch'
+import { Search, Link } from './icons'
+import { unsavedCodeFiles } from './unsavedCodeFiles'
+
 import type { CodeTab } from '../../app/workspace/code/codeTabs'
+import type { WorkspaceBinding, WorkspaceFile } from '../../lib/projectWorkspace'
 
 type Props = {
   teamId: string
@@ -109,7 +116,7 @@ function CheckoutEditor({
         busy,
       })
     else unsavedCodeFiles.delete(editKey)
-    onChange(dirty || !!pending)
+    onChange(dirty || Boolean(pending))
   }, [dirty, text, busy, revision, savedText, pending, editKey, initial, onChange])
   useLayoutEffect(() => {
     if (!active) return
@@ -138,21 +145,15 @@ function CheckoutEditor({
     const line = text.slice(0, start).split('\n').length
     const last = text.slice(0, end).split('\n').length
 
-    attach(
-      start === end
-        ? path
-        : path +
-            ':' +
-            String(line) +
-            (last !== line ? '-' + String(last) : '') +
-            '\n' +
-            text
-              .slice(start, end)
-              .split('\n')
-              .map((s) => '> ' + s)
-              .join('\n') +
-            '\n',
-    )
+    if (start === end) return attach(path)
+    const range = line === last ? String(line) : `${line}-${last}`
+    const snippet = text
+      .slice(start, end)
+      .split('\n')
+      .map((row) => `> ${row}`)
+      .join('\n')
+
+    attach(`${path}:${range}\n${snippet}\n`)
   }
   const match = (reverse: boolean) => {
     const field = ref.current
@@ -195,18 +196,19 @@ function CheckoutEditor({
         }
       }}
     >
-      <div className="flex flex-wrap items-center gap-1">
-        <span className="mr-auto min-w-0 truncate" title={path}>
+      <div className="flex min-w-0 items-center gap-1">
+        <span className="mr-auto min-w-0 truncate text-[13px] text-main" title={path}>
           {path.split('/').join(' › ')}
         </span>
         <CodeEditorMenu
           {...{ teamId, sessionId, binding, path }}
           compact
-          disabled={dirty || !!pending || busy}
+          disabled={dirty || Boolean(pending) || busy}
         />
         {canPreview && (
           <Button
             size="sm"
+            variant="ghost"
             aria-pressed={preview}
             onClick={() => {
               setFind(null)
@@ -216,10 +218,22 @@ function CheckoutEditor({
             {preview ? t('Source') : t('Preview')}
           </Button>
         )}
-        <Button size="sm" onClick={quote}>
-          {selection.start === selection.end ? t('Attach path') : t('Quote selection')}
-        </Button>
-        <ReloadFile edit={edit} reload={reload} label={t('Reload')} />
+        <IconButton
+          icon={<Search />}
+          label={t('Find in file')}
+          aria-expanded={find !== null}
+          onClick={() => {
+            setPreview(false)
+            setMissing(false)
+            setFind(find === null ? '' : null)
+          }}
+        />
+        <IconButton
+          icon={<Link />}
+          label={selection.start === selection.end ? t('Attach path') : t('Quote selection')}
+          onClick={quote}
+        />
+        <ReloadFile edit={edit} reload={reload} label={t('Reload')} compact />
         {initial.editable ? (
           <Button size="sm" disabled={busy || !dirty} onClick={() => void edit.save()}>
             {busy ? t('Saving…') : pending ? t('Check save') : t('Save')}
@@ -229,34 +243,16 @@ function CheckoutEditor({
         )}
       </div>
       {find !== null && (
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            match(false)
+        <CodeFileSearch
+          find={find}
+          match={match}
+          missing={missing}
+          onChange={(value) => {
+            setFind(value)
+            setMissing(false)
           }}
-        >
-          <input
-            autoFocus
-            className="min-w-0 flex-1 rounded-md border border-line-control bg-surface p-1.5"
-            value={find}
-            placeholder={t('Find in file')}
-            onChange={(e) => {
-              setFind(e.target.value)
-              setMissing(false)
-            }}
-          />
-          {missing && t('No matches')}
-          <Button size="sm" type="button" onClick={() => match(true)}>
-            {t('Previous')}
-          </Button>
-          <Button size="sm" type="submit">
-            {t('Next')}
-          </Button>
-          <Button size="sm" type="button" onClick={() => setFind(null)}>
-            {t('Done')}
-          </Button>
-        </form>
+          onClose={() => setFind(null)}
+        />
       )}
       {(error || changedOnDisk) && (
         <p role="alert">
@@ -264,12 +260,13 @@ function CheckoutEditor({
         </p>
       )}
       {preview && <CheckoutPreview path={path} text={text} />}
-      <textarea
+      <Textarea
+        variant="plain"
         hidden={preview}
         ref={ref}
         aria-label={t('Workspace file content')}
         value={text}
-        readOnly={!initial.editable || !!pending || busy}
+        readOnly={!initial.editable || Boolean(pending) || busy}
         spellCheck={false}
         className="min-h-0 flex-1 resize-none overflow-auto whitespace-pre rounded-md bg-surface px-2 py-2 font-mono text-[12px] leading-5 text-main outline-none focus-visible:ring-1 focus-visible:ring-line-focus"
         wrap="off"

@@ -1,14 +1,17 @@
-import { useWorkspaceGit } from './useWorkspaceGit'
-import type { GitPanelProps } from './useWorkspaceGit'
 import { GitBranch, GitCommitHorizontal } from 'lucide-react'
-import { t } from '../../../i18n'
-import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
-import { Button } from '../../ui/button'
-import { AppAlertDialog } from '../../ui/alert-dialog'
-import { SummaryRow } from './ChatSummaryRows'
 
-const inputClass =
-  'w-full min-w-0 rounded-md border border-line-control bg-surface px-2 py-1.5 text-xs'
+import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
+import { t } from '../../../i18n'
+import { AppAlertDialog } from '../../ui/alert-dialog'
+import { Badge } from '../../ui/badge'
+import { Button } from '../../ui/button'
+import { AppSelect } from '../../ui/select'
+import { Textarea } from '../../ui/textarea'
+
+import { SummaryRow } from './ChatSummaryRows'
+import { useWorkspaceGit } from './useWorkspaceGit'
+
+import type { GitPanelProps } from './useWorkspaceGit'
 
 export function WorkspaceGitPanel(props: GitPanelProps) {
   const { onReviewCommit } = props
@@ -49,7 +52,7 @@ export function WorkspaceGitPanel(props: GitPanelProps) {
   const publish = !git.branch.includes('...')
 
   return (
-    <div className="grid gap-2 text-xs">
+    <div className="grid min-w-0 grid-cols-1 gap-3 text-[13px]">
       <div className="flex items-center gap-2 text-secondary">
         <GitBranch className="size-3.5 shrink-0" />
         <span className="min-w-0 truncate" title={git.branch}>
@@ -67,6 +70,7 @@ export function WorkspaceGitPanel(props: GitPanelProps) {
         <div className="rounded border border-line-control p-2 text-secondary">
           {t('Check the previous Git operation before starting another.')}
           <Button
+            variant="secondary"
             size="sm"
             className="mt-1 w-full"
             disabled={busy}
@@ -82,21 +86,26 @@ export function WorkspaceGitPanel(props: GitPanelProps) {
 
           return (
             <div key={file.path} className="flex min-w-0 items-center gap-1 py-1">
-              <span
-                className="w-6 shrink-0 font-mono text-tertiary"
+              <Badge
+                variant={file.index === '?' ? 'success' : 'subtle'}
                 aria-label={t('Index and worktree status')}
+                className="w-6 justify-center font-mono"
               >
-                {file.index}
-                {file.worktree}
-              </span>
+                {file.index === '?' ? (
+                  <span title={t('Untracked')}>U</span>
+                ) : (
+                  (file.index + file.worktree).trim()
+                )}
+              </Badge>
               <span
                 className="flex-1 truncate text-main"
-                title={file.oldPath ? file.oldPath + ' → ' + file.path : file.path}
+                title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
               >
                 {file.path}
               </span>
               {(file.worktree !== ' ' || file.index === '?') && (
                 <Button
+                  variant="secondary"
                   size="sm"
                   disabled={disabled}
                   onClick={() => void run({ action: 'stage', paths: filePaths })}
@@ -106,6 +115,7 @@ export function WorkspaceGitPanel(props: GitPanelProps) {
               )}
               {file.index !== ' ' && file.index !== '?' && (
                 <Button
+                  variant="secondary"
                   size="sm"
                   disabled={disabled}
                   onClick={() => void run({ action: 'unstage', paths: filePaths })}
@@ -119,9 +129,9 @@ export function WorkspaceGitPanel(props: GitPanelProps) {
         {!git.files.length && <p className="py-1 text-tertiary">{t('Working tree is clean')}</p>}
         {git.truncated && <p className="text-tertiary">{t('Status list is truncated')}</p>}
       </div>
-      <textarea
+      <Textarea
         aria-label={t('Commit message')}
-        className={inputClass + ' min-h-12'}
+
         value={message}
         onChange={(event) => setMessage(event.target.value)}
         placeholder={t('Commit message')}
@@ -129,27 +139,30 @@ export function WorkspaceGitPanel(props: GitPanelProps) {
       <Button
         size="sm"
         disabled={
-          disabled || !!conflicts.length || !staged.length || !message.trim() || git.truncated
+          disabled ||
+          Boolean(conflicts.length) ||
+          !staged.length ||
+          !message.trim() ||
+          git.truncated
         }
         onClick={() => void run({ action: 'commit', message })}
       >
         {t('Commit staged files')}
       </Button>
-      <div className="grid gap-1 border-t border-line-control pt-2">
-        <select
-          aria-label={t('Switch branch')}
-          className={inputClass}
+      <div className="grid min-w-0 grid-cols-1 gap-2 border-t border-line-control pt-3">
+        <AppSelect
+          size="sm"
+          className="min-w-0"
+          ariaLabel={t('Switch branch')}
           value={branch}
-          onChange={(event) => setBranch(event.target.value)}
-        >
-          <option value="">{t('Choose branch')}</option>
-          {branches.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
+          onValueChange={(next) => setBranch(next)}
+          options={[
+            { value: '', label: t('Choose branch') },
+            ...branches.map((value) => ({ value, label: value })),
+          ]}
+        />
         <Button
+          variant="secondary"
           size="sm"
           disabled={disabled || !branch || Boolean(git.files.length)}
           onClick={() => setConfirm({ action: 'switch', branch })}
@@ -158,25 +171,22 @@ export function WorkspaceGitPanel(props: GitPanelProps) {
         </Button>
         {git.remotes.length > 0 && (
           <>
-            <select
-              aria-label={t('Git remote')}
-              className={inputClass}
+            <AppSelect
+              size="sm"
+              className="min-w-0"
+              ariaLabel={t('Git remote')}
               value={selectedRemote}
-              onChange={(event) => setRemote(event.target.value)}
-            >
-              {git.remotes.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
+              onValueChange={(next) => setRemote(next)}
+              options={git.remotes.map((value) => ({ value, label: value }))}
+            />
             <div className="flex items-center justify-between gap-2">
               <span className="min-w-0 truncate text-secondary" title={defaultBranch}>
                 {defaultBranch
                   ? t('Default · {branch}', { branch: defaultBranch })
                   : t('Default branch unknown')}
               </span>
-              <button
+              <Button
+                variant="plain"
                 type="button"
                 className="shrink-0 text-xs hover:underline disabled:opacity-60"
                 disabled={disabled || !selectedRemote}
@@ -186,10 +196,11 @@ export function WorkspaceGitPanel(props: GitPanelProps) {
                 onClick={() => void run({ action: 'refresh_default', remote: selectedRemote })}
               >
                 {t('Refresh default branch')}
-              </button>
+              </Button>
             </div>
             <div className="flex flex-wrap gap-1">
               <Button
+                variant="secondary"
                 size="sm"
                 disabled={disabled || !selectedRemote}
                 onClick={() => void run({ action: 'fetch', remote: selectedRemote })}
@@ -197,6 +208,7 @@ export function WorkspaceGitPanel(props: GitPanelProps) {
                 {t('Fetch')}
               </Button>
               <Button
+                variant="secondary"
                 size="sm"
                 className="flex-1"
                 disabled={disabled || !selectedRemote || Boolean(git.files.length)}
@@ -205,6 +217,7 @@ export function WorkspaceGitPanel(props: GitPanelProps) {
                 {t('Pull (fast-forward)')}
               </Button>
               <Button
+                variant="secondary"
                 size="sm"
                 className="flex-1"
                 disabled={disabled || !selectedRemote}
@@ -220,7 +233,7 @@ export function WorkspaceGitPanel(props: GitPanelProps) {
       </div>
       <div className="border-t border-line-control pt-2">
         <p className="mb-1 font-medium text-secondary">{t('Recent commits')}</p>
-        <div className="max-h-44 overflow-y-auto">
+        <div className="grid max-h-44 grid-cols-1 overflow-y-auto">
           {git.history.map((commit) => (
             <SummaryRow
               key={commit.commit}

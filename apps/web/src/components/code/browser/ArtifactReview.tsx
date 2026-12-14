@@ -1,10 +1,13 @@
-import { useBlobSource } from '../useBlobSource'
 import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { t } from '../../../i18n'
 import { Modal } from '../../Modal'
 import { Button } from '../../ui/button'
+import { Textarea } from '../../ui/textarea'
 import { toast } from '../../ui/toast'
+import { useBlobSource } from '../useBlobSource'
+
 import { saveArtifact } from './previewArtifacts'
+
 import type { PreviewArtifact } from './previewArtifacts'
 
 export function ArtifactReview({
@@ -27,7 +30,7 @@ export function ArtifactReview({
   const video = item.file.type.startsWith('video/')
   const text = [
     item.note.trim(),
-    (video ? t('Recording') : t('Screenshot')) + ' · ' + item.source + ' · ' + computer,
+    `${video ? t('Recording') : t('Screenshot')} · ${item.source} · ${computer}`,
     item.position,
   ]
     .filter(Boolean)
@@ -93,10 +96,10 @@ export function ArtifactReview({
           />
         )}
         <p className="break-words [overflow-wrap:anywhere]">
-          {item.source} · {computer} {item.position && ' · ' + item.position}
+          {item.source} · {computer} {item.position && ` · ${item.position}`}
         </p>
-        <textarea
-          className="min-h-16 w-full resize-y rounded-lg border border-line-control bg-surface px-3 py-2 text-sm text-main"
+        <Textarea
+          className="resize-y"
           aria-label={t('Preview comment')}
           maxLength={4000}
           placeholder={t('Describe the change…')}

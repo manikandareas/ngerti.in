@@ -1,34 +1,48 @@
 import { useState } from 'react'
+
+import { t } from '../../../i18n'
+import { RefreshCw } from '../../code/icons'
 import { AppAlertDialog } from '../../ui/alert-dialog'
 import { Button } from '../../ui/button'
-import { t } from '../../../i18n'
-import type { WorkspaceFile } from '../../../lib/projectWorkspace'
+import { IconButton } from '../../ui/icon-button'
+
 import type { useWorkspaceFileEdit } from './useWorkspaceFileEdit'
+import type { WorkspaceFile } from '../../../lib/projectWorkspace'
 
 export function ReloadFile({
   edit,
   reload,
   label,
+  compact,
 }: {
   edit: ReturnType<typeof useWorkspaceFileEdit>
   reload: () => Promise<WorkspaceFile | undefined>
   label: string
+  compact?: boolean
 }) {
   const [confirming, setConfirming] = useState(false)
   const refresh = () => edit.refresh(reload)
 
+  const disabled = edit.busy || Boolean(edit.pending)
+  const requestReload = () => {
+    if (edit.dirty) setConfirming(true)
+    else void refresh()
+  }
+
   return (
     <>
-      <Button
-        size="sm"
-        disabled={edit.busy || !!edit.pending}
-        onClick={() => {
-          if (edit.dirty) setConfirming(true)
-          else void refresh()
-        }}
-      >
-        {label}
-      </Button>
+      {compact ? (
+        <IconButton
+          icon={<RefreshCw />}
+          label={label}
+          disabled={disabled}
+          onClick={requestReload}
+        />
+      ) : (
+        <Button size="sm" variant="secondary" disabled={disabled} onClick={requestReload}>
+          {label}
+        </Button>
+      )}
       {confirming && (
         <AppAlertDialog
           open

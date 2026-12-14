@@ -3,6 +3,7 @@ import { Mic } from 'lucide-react'
 
 import { t } from '../../../i18n'
 import { comboParts, isMac } from '../../../lib/platform'
+import { Button } from '../../ui/button'
 
 import type { MouseEvent } from 'react'
 
@@ -14,7 +15,8 @@ const keepCaret = (event: MouseEvent) => event.preventDefault()
 /** The microphone that starts a voice take; the take itself is the recording bar. */
 export function ComposerVoiceButton({ hero, onStart }: { hero: boolean; onStart: () => void }) {
   return (
-    <button
+    <Button
+      variant="plain"
       type="button"
       onMouseDown={keepCaret}
       onClick={onStart}
@@ -26,6 +28,6 @@ export function ComposerVoiceButton({ hero, onStart }: { hero: boolean; onStart:
       aria-label={t('Voice input')}
     >
       <Mic className="w-4 h-4" />
-    </button>
+    </Button>
   )
 }

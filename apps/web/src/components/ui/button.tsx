@@ -4,7 +4,7 @@ import { Children, forwardRef } from 'react'
 
 import { capCenterClass } from './input-group'
 
-export type ButtonVariant = 'primary' | 'neutral' | 'secondary' | 'ghost' | 'destructive'
+export type ButtonVariant = 'primary' | 'neutral' | 'secondary' | 'ghost' | 'destructive' | 'plain'
 export type ButtonSize = 'icon-sm' | 'sm' | 'md' | 'lg'
 
 export type ButtonProps = Omit<BaseButton.Props, 'className'> & {
@@ -38,6 +38,7 @@ const FILLED_DISABLED =
 const primary = `bg-action-primary text-inverse shadow-[0_1px_2px_rgba(0,0,0,0.12)] enabled:hover:opacity-90 ${FILLED_DISABLED}`
 
 const variantClasses: Record<ButtonVariant, string> = {
+  plain: '',
   // The one primary action in a view: ink, not a brand color.
   primary,
   // Kept as a name for existing call sites; it is the same ink fill as primary.
@@ -60,17 +61,25 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   return (
     <BaseButton
       ref={ref}
-      className={clsx(baseClasses, sizeClasses[size], variantClasses[variant], className)}
+      data-slot="button"
+      className={clsx(
+        variant === 'plain'
+          ? 'cursor-pointer transition-colors duration-[var(--duration-quick)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus disabled:cursor-not-allowed disabled:opacity-50'
+          : [baseClasses, sizeClasses[size], variantClasses[variant]],
+        className,
+      )}
       {...props}
     >
       {/* A text label as its own block, so it can be trimmed to cap height and center like a field's. */}
-      {Children.map(children, (child) =>
-        typeof child === 'string' || typeof child === 'number' ? (
-          <span className={capCenterClass}>{child}</span>
-        ) : (
-          child
-        ),
-      )}
+      {variant === 'plain'
+        ? children
+        : Children.map(children, (child) =>
+            typeof child === 'string' || typeof child === 'number' ? (
+              <span className={capCenterClass}>{child}</span>
+            ) : (
+              child
+            ),
+          )}
     </BaseButton>
   )
 })

@@ -111,17 +111,27 @@ export function useComposerDraft(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftKey])
 
+  // Code can prepare the next draft before its pane becomes visible.
+  const focusCodeDraft = Boolean(autoFocus && draftKey && isCodeDraftKey(draftKey))
+
   useEffect(() => {
     if (!autoFocus) return
     const saved = selection.current
     const frame = window.requestAnimationFrame(() => {
-      if (ref.current) focusDraft(ref.current, saved)
+      const editor = ref.current
+
+      if (!editor) return
+      if (
+        focusCodeDraft &&
+        editor.closest('[data-task-composer]')?.contains(editor.ownerDocument.activeElement)
+      )
+        return
+      focusDraft(editor, saved)
     })
 
     return () => window.cancelAnimationFrame(frame)
-    // Re-focusing a split pane must leave the clicked control alone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftKey])
+  }, [draftKey, focusCodeDraft])
 
   useEffect(() => {
     if (restoredFiles.current) {

@@ -1,13 +1,13 @@
-import { HugeiconsIcon } from '@hugeicons/react'
-import type { HugeiconsIconProps, IconSvgElement } from '@hugeicons/react'
+import Add01Icon from '@hugeicons/core-free-icons/Add01Icon'
 import AlarmClockIcon from '@hugeicons/core-free-icons/AlarmClockIcon'
+import AlertCircleIcon from '@hugeicons/core-free-icons/AlertCircleIcon'
+import ArrowExpand01Icon from '@hugeicons/core-free-icons/ArrowExpand01Icon'
 import ArrowLeft02Icon from '@hugeicons/core-free-icons/ArrowLeft02Icon'
-import ArrowRight02Icon from '@hugeicons/core-free-icons/ArrowRight02Icon'
 import ArrowLeftRightIcon from '@hugeicons/core-free-icons/ArrowLeftRightIcon'
+import ArrowRight02Icon from '@hugeicons/core-free-icons/ArrowRight02Icon'
 import ArrowUpRight01Icon from '@hugeicons/core-free-icons/ArrowUpRight01Icon'
 import CalendarClockIcon from '@hugeicons/core-free-icons/CalendarClockIcon'
 import Camera01Icon from '@hugeicons/core-free-icons/Camera01Icon'
-import ChartNoAxesColumnIcon from '@hugeicons/core-free-icons/ChartNoAxesColumnIcon'
 import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon'
 import ChevronDownIcon from '@hugeicons/core-free-icons/ChevronDownIcon'
 import ChevronRightIcon from '@hugeicons/core-free-icons/ChevronRightIcon'
@@ -43,7 +43,6 @@ import PauseIcon from '@hugeicons/core-free-icons/PauseIcon'
 import PictureInPicture01Icon from '@hugeicons/core-free-icons/PictureInPicture01Icon'
 import PinIcon from '@hugeicons/core-free-icons/PinIcon'
 import PlayIcon from '@hugeicons/core-free-icons/PlayIcon'
-import Add01Icon from '@hugeicons/core-free-icons/Add01Icon'
 import RefreshCwIcon from '@hugeicons/core-free-icons/RefreshCwIcon'
 import RotateCcwIcon from '@hugeicons/core-free-icons/RotateCcwIcon'
 import RotateCwIcon from '@hugeicons/core-free-icons/RotateCwIcon'
@@ -56,8 +55,25 @@ import TerminalIcon from '@hugeicons/core-free-icons/TerminalIcon'
 import Undo02Icon from '@hugeicons/core-free-icons/Undo02Icon'
 import UserRoundCheckIcon from '@hugeicons/core-free-icons/UserRoundCheckIcon'
 import CameraVideoIcon from '@hugeicons/core-free-icons/CameraVideoIcon'
+import VisualStudioCodeIcon from '@hugeicons/core-free-icons/VisualStudioCodeIcon'
 import Wrench01Icon from '@hugeicons/core-free-icons/Wrench01Icon'
 import Cancel01Icon from '@hugeicons/core-free-icons/Cancel01Icon'
+import ChartNoAxesColumnIcon from '@hugeicons/core-free-icons/ChartNoAxesColumnIcon'
+
+import CheckmarkCircle02Icon from '@hugeicons/core-free-icons/CheckmarkCircle02Icon'
+import CircleDashedIcon from '@hugeicons/core-free-icons/CircleDashedIcon'
+import Delete02Icon from '@hugeicons/core-free-icons/Delete02Icon'
+import PanelBottomIcon from '@hugeicons/core-free-icons/PanelBottomIcon'
+import GitCompareIcon from '@hugeicons/core-free-icons/GitCompareIcon'
+import GitCommitIcon from '@hugeicons/core-free-icons/GitCommitIcon'
+import GitForkIcon from '@hugeicons/core-free-icons/GitForkIcon'
+import GithubIcon from '@hugeicons/core-free-icons/GithubIcon'
+import LayoutTwoRowIcon from '@hugeicons/core-free-icons/LayoutTwoRowIcon'
+import MenuSquareIcon from '@hugeicons/core-free-icons/MenuSquareIcon'
+import SquarePenIcon from '@hugeicons/core-free-icons/SquarePenIcon'
+import { HugeiconsIcon } from '@hugeicons/react'
+
+import type { HugeiconsIconProps, IconSvgElement } from '@hugeicons/react'
 
 // Individual entry points keep the full catalog out of the development shell.
 function icon(data: IconSvgElement) {
@@ -131,3 +147,19 @@ export const UserRoundCheck = icon(UserRoundCheckIcon)
 export const Video = icon(CameraVideoIcon)
 export const Wrench = icon(Wrench01Icon)
 export const X = icon(Cancel01Icon)
+
+export const Edit = icon(SquarePenIcon)
+export const CircleCheck = icon(CheckmarkCircle02Icon)
+export const AlertCircle = icon(AlertCircleIcon)
+export const CircleDashed = icon(CircleDashedIcon)
+export const GitFork = icon(GitForkIcon)
+export const Github = icon(GithubIcon)
+export const PanelBottom = icon(PanelBottomIcon)
+export const VSCode = icon(VisualStudioCodeIcon)
+export const GitCompare = icon(GitCompareIcon)
+export const GitCommit = icon(GitCommitIcon)
+
+export const DetailPanel = icon(MenuSquareIcon)
+export const Rows2 = icon(LayoutTwoRowIcon)
+export const Trash = icon(Delete02Icon)
+export const Expand = icon(ArrowExpand01Icon)

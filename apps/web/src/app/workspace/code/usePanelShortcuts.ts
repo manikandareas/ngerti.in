@@ -1,8 +1,11 @@
-import { Info, PanelRight } from '../../../components/code/icons'
 import { useEffect, useLayoutEffect } from 'react'
+
 import { resourceIcons } from '../../../components/code/codeResourceLabels'
-import { codeCombo, codeCommands, publishCodeCommands } from './codeBindings'
+import { Info, PanelRight } from '../../../components/code/icons'
 import { nextRegion } from '../../../lib/regionShortcut'
+
+import { codeCombo, codeCommands, publishCodeCommands } from './codeBindings'
+
 import type { CodePanelController } from './usePanelNavigation'
 
 export function usePanelShortcuts(controller: CodePanelController) {
@@ -50,15 +53,15 @@ export function usePanelShortcuts(controller: CodePanelController) {
 
   useLayoutEffect(() => {
     if (!active || !ready) return
-    const kinds = capabilities.split(',')
+    const kinds = new Set(capabilities.split(','))
 
     return publishCodeCommands(
       codeCommands.flatMap(([id, label]) => {
-        if (id !== 'launcher' && id !== 'details' && !kinds.includes(id)) return []
+        if (id !== 'launcher' && id !== 'details' && !kinds.has(id)) return []
 
         return [
           {
-            id: 'code.' + id,
+            id: `code.${id}`,
             label,
             group: 'Actions' as const,
             combo: bindings[id] || undefined,
@@ -91,7 +94,9 @@ export function usePanelShortcuts(controller: CodePanelController) {
       [drawer, drawer?.querySelector<HTMLElement>('.xterm-helper-textarea')],
     ].filter(
       (pair): pair is [HTMLElement, HTMLElement] =>
-        !!pair[0] && !!pair[1]?.checkVisibility() && !pair[1]?.closest('[inert],[hidden]'),
+        Boolean(pair[0]) &&
+        Boolean(pair[1]?.checkVisibility()) &&
+        !pair[1]?.closest('[inert],[hidden]'),
     )
     const index = controls.findIndex(([el]) => el.contains(document.activeElement))
     const next = controls[nextRegion(index, controls.length, step)]?.[1]
@@ -99,7 +104,7 @@ export function usePanelShortcuts(controller: CodePanelController) {
     if (next && next === box) focusComposer()
     else next?.focus()
 
-    return !!next
+    return Boolean(next)
   }
 
   useEffect(() => {
@@ -134,7 +139,12 @@ export function usePanelShortcuts(controller: CodePanelController) {
       }
       if (target?.closest('.xterm,[data-code-terminal],[data-code-side],[data-code-device]')) return
       if (target?.closest('[data-code-browser]') && !(cmd && (key === 'w' || key === 't'))) return
-      if (launcher) {
+      if (
+        launcher &&
+        !target?.closest(
+          'input,textarea,select,[contenteditable="true"],[role="textbox"],[role="combobox"],[role="dialog"],[role="listbox"]',
+        )
+      ) {
         if (event.key === 'Escape') {
           stop()
           dismissLauncher()
@@ -182,7 +192,12 @@ export function usePanelShortcuts(controller: CodePanelController) {
         root.current?.querySelector<HTMLElement>('[data-code-active] [data-code-search]')
       ) {
         stop()
-        root.current.querySelector<HTMLElement>('[data-code-active] [data-code-search]')?.focus()
+        const search = root.current.querySelector<HTMLElement>(
+          '[data-code-active] [data-code-search]',
+        )
+
+        if (search instanceof HTMLButtonElement) search.click()
+        else search?.focus()
 
         return
       }
@@ -213,8 +228,7 @@ export function usePanelShortcuts(controller: CodePanelController) {
 
       if (typeof action !== 'string') {
         if (
-          !action ||
-          action.teamId !== controller.input.teamId ||
+          action?.teamId !== controller.input.teamId ||
           action.sessionId !== controller.input.sessionId ||
           action.paneId !== controller.view.paneId ||
           !action.id?.startsWith('code.')

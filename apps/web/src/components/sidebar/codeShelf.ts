@@ -1,6 +1,7 @@
 import { watchStamp } from '../../app/workspace/code/codeNotices'
-import type { AgentConversation } from '../../api'
+
 import type { Item } from './types'
+import type { AgentConversation } from '../../api'
 
 export function codeShelf(item: Item, now: number, task?: AgentConversation, childWorking = false) {
   const org = item.projectOrganization
@@ -13,6 +14,7 @@ export function codeShelf(item: Item, now: number, task?: AgentConversation, chi
         task.projectRecoveryId ||
         task.workspace?.state === 'failed' ||
         task.runtimeState?.state === 'interrupted' ||
+        ['failed', 'resume_failed'].includes(task.runtimeState?.phase ?? '') ||
         task.runtimeState?.automation?.error))
   )
     return 'Active'

@@ -1,61 +1,39 @@
-import { useStableCallback } from '../../hooks/useStableCallback'
-import { useCodeHost } from './code/CodeContext'
-import { agentSessionUrl } from '../../components/agent/sessionUrl'
 import { clsx } from 'clsx'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 import { AgentAvatar } from '../../components/agent/AgentAvatar'
-import { LinkedTasks } from '../../components/channels/LinkedWork'
-import { useLinkedWork } from '../../components/channels/useLinkedWork'
 import { AgentPanel } from '../../components/agent/AgentPanel'
 import { EditableConversationTitle } from '../../components/agent/panel/ConversationTitleEditor'
 import { SessionHeaderMenu } from '../../components/agent/SessionHeaderMenu'
 import { SessionParticipants } from '../../components/agent/SessionParticipants'
 import { SessionTitlebarResources } from '../../components/agent/SessionTitlebarResources'
+import { agentSessionUrl } from '../../components/agent/sessionUrl'
 import { ChatSummaryPanel } from '../../components/agent/summary/ChatSummaryPanel'
 import { ChatSummaryToggle } from '../../components/agent/summary/ChatSummaryToggle'
-import { useOpenQuestions } from '../../components/agent/summary/useOpenQuestions'
-import { useSessionInputRequests } from '../../components/agent/summary/useSessionInputRequests'
+import { LinkedTasks } from '../../components/channels/LinkedWork'
+import { ProjectMark } from '../../components/sidebar/ProjectMark'
 import { HeaderEdge } from '../../components/ui/header-edge'
 import { t } from '../../i18n'
 
-import { useConversationSidebar } from './ConversationSidebarContext'
 import { CORNER_TITLEBAR_CLASS, CornerSidebarToggle } from './CornerSidebarToggle'
 import { PaneCloseButton } from './PaneCloseButton'
 import { PaneGrip } from './PaneGrip'
 import { PaneMenu } from './PaneMenu'
 import { SessionFindBar } from './SessionFindBar'
-import { useTitlebarFit } from './titlebarFit'
-import { usePaneSummary } from './usePaneSummary'
-import { useSessionHeading } from './useSessionHeading'
-import { usePaneId, useWorkspacePane } from './WorkspacePaneContext'
+import { useAgentPane } from './useAgentPane.ts'
 
-import type { WorkspaceController } from './useWorkspaceController'
-import type { JournalChatTarget } from '../../lib/journalEvent'
-import type { UserInfo } from '../../types'
-
-export function WorkspaceAgentPane({
-  ws,
-  teamId,
-  user,
-  workspaceExpanded = false,
-  foreground = true,
-}: {
-  ws: WorkspaceController
-  teamId: string
-  user: UserInfo
-  workspaceExpanded?: boolean
-  foreground?: boolean
-}) {
-  const codeHost = useCodeHost()
-  const pane = useWorkspacePane()
-  const paneId = usePaneId()
-  const sidebar = useConversationSidebar()
-  const paneActive = pane?.active ?? true
-  const paneInFront = foreground && paneActive && !ws.mainPageOpen
+export function WorkspaceAgentPane(props: Parameters<typeof useAgentPane>[0]) {
+  const paneState = useAgentPane(props)
   const {
-    activeKubeContext,
-    activePageUrl,
+    ws,
+    teamId,
+    user,
+    workspaceExpanded,
+    foreground,
+    codeHost,
+    pane,
+    paneId,
+    sidebar,
+    paneInFront,
     dockOpen,
     agentSidebarPendingFork,
     agentSidebarPendingImport,
@@ -64,66 +42,36 @@ export function WorkspaceAgentPane({
     consumeChatPrompt,
     enqueueChatPrompt,
     currentTeam,
-    firstRunDevForced: unbound,
-    openSettingsSection,
+    unbound,
     pendingChatPrompt,
-    setAgentSidebarPendingImport,
-    setAuditChatLocate,
     selectedSessionId,
     selectedSessionReadOnly,
     setAgentSidebarPendingFork,
-    workspaceActions,
     stableOpenNgertiinLinkFromChat,
     stableOpenSessionResource,
-  } = ws
-  const { currentHeading, handleTitleChange } = useSessionHeading(selectedSessionId)
-  const { open: summaryOpen } = usePaneSummary()
-
-  const savedSessionId = currentHeading.saved ? selectedSessionId : null
-  // The titlebar menu's Rename opens the same inline editor as clicking the title.
-  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null)
-  const linked = useLinkedWork(teamId, savedSessionId, paneInFront, (sessionId) =>
-    workspaceActions.selectSession(sessionId, { teamId }),
-  )
-  const inputQueue = useSessionInputRequests(savedSessionId, teamId, undefined, linked.answerable)
-  const openQuestions = useOpenQuestions(savedSessionId, inputQueue)
-  // Read current context at dispatch without re-rendering the transcript when a tab changes.
-  const runtimeUrlRef = useRef<string | undefined>(activePageUrl)
-  const runtimeKubeContextRef = useRef<string | null | undefined>(activeKubeContext)
-
-  useLayoutEffect(() => {
-    runtimeUrlRef.current = activePageUrl
-    runtimeKubeContextRef.current = activeKubeContext
-  }, [activeKubeContext, activePageUrl])
-  const handleSessionChange = useCallback(
-    (sessionId: string | null, unshown?: string) => {
-      if (!foreground) return
-      if (!unshown) return workspaceActions.selectSession(sessionId, { keepMainPage: true })
-      workspaceActions.forgetSession(unshown)
-    },
-    [workspaceActions, foreground],
-  )
-  const openDockTab = useCallback(
-    (tabId: string) => {
-      workspaceActions.activateTab(tabId)
-      workspaceActions.setDockOpen(true)
-    },
-    [workspaceActions],
-  )
-  const handleOpenAgentSettings = useStableCallback(() => openSettingsSection('workspace.agent'))
-  const handleImportConsumed = useStableCallback(() => setAgentSidebarPendingImport(null))
-  const handleLocateConsumed = useStableCallback(() => setAuditChatLocate(null))
-  const handleOpenRequest = useCallback(
-    (sessionId: string, target?: JournalChatTarget) => {
-      workspaceActions.selectSession(sessionId, { keepMainPage: true })
-      setAuditChatLocate(target ? { sessionId, target } : null)
-    },
-    [setAuditChatLocate, workspaceActions],
-  )
-  const transcriptRef = useRef<HTMLDivElement>(null)
-  const [titlebarRef, { compact, tight }] = useTitlebarFit()
-
-  const mayRename = currentHeading.canRename === true
+    currentHeading,
+    handleTitleChange,
+    summaryOpen,
+    savedSessionId,
+    renamingSessionId,
+    setRenamingSessionId,
+    linked,
+    inputQueue,
+    openQuestions,
+    runtimeUrlRef,
+    runtimeKubeContextRef,
+    handleSessionChange,
+    openDockTab,
+    handleOpenAgentSettings,
+    handleImportConsumed,
+    handleLocateConsumed,
+    handleOpenRequest,
+    transcriptRef,
+    titlebarRef,
+    compact,
+    tight,
+    mayRename,
+  } = paneState
 
   return (
     <main
@@ -151,14 +99,24 @@ export function WorkspaceAgentPane({
             key={`heading-${selectedSessionId ?? 'home'}`}
             className="titlebar-drag flex min-w-0 flex-1 self-stretch items-center gap-2 overflow-hidden text-[13px] font-medium text-secondary"
           >
-            {selectedSessionId && (
-              // A Task is its runtime here, even a Bot's: the face belongs to its chat.
-              <AgentAvatar
-                agentId={selectedSessionId}
-                provider={currentHeading.runtime}
-                face={false}
-                animated
-              />
+            {codeHost?.project ? (
+              <span
+                className="hidden max-w-[40%] shrink-0 items-center gap-2 text-tertiary @[460px]:inline-flex"
+                title={codeHost.project.rootPath}
+              >
+                <ProjectMark project={codeHost.project} />
+                <span className="truncate">{codeHost.project.name}</span>
+                <span className="font-normal opacity-60">/</span>
+              </span>
+            ) : (
+              selectedSessionId && (
+                <AgentAvatar
+                  agentId={selectedSessionId}
+                  provider={currentHeading.runtime}
+                  face={false}
+                  animated
+                />
+              )
             )}
             <EditableConversationTitle
               key={`title-${selectedSessionId ?? 'home'}`}
@@ -252,7 +210,7 @@ export function WorkspaceAgentPane({
               // A pane in the background that opens a chat must not take the keyboard.
               focusComposerOnOpen={paneInFront}
               newChatRequest={ws.newChatRequest}
-              newChatDraftId={codeHost?.draft ? 'code:' + codeHost.draft.id : paneId}
+              newChatDraftId={codeHost?.draft ? `code:${codeHost.draft.id}` : paneId}
               sessionId={selectedSessionId}
               sessionReadOnly={selectedSessionReadOnly}
               openQuestions={openQuestions}
@@ -285,7 +243,7 @@ export function WorkspaceAgentPane({
               }}
               onReferenceWorkspaceFile={(path) =>
                 enqueueChatPrompt({
-                  text: ' ' + JSON.stringify(path) + ' ',
+                  text: ` ${JSON.stringify(path)} `,
                   nonce: Date.now(),
                   mode: 'text',
                 })

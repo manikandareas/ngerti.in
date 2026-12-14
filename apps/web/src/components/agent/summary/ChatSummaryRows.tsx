@@ -1,3 +1,5 @@
+import { Button } from '../../ui/button'
+
 import '../../secondary-sidebar/secondary-sidebar.css'
 import { clsx } from 'clsx'
 import { ArrowUpRight, ExternalLink, Link2, MoreVertical } from 'lucide-react'
@@ -117,14 +119,15 @@ export function SummaryRow({
   const { label, labelEnd } = body
 
   return onClick ? (
-    <button
+    <Button
+      variant="plain"
       type="button"
       title={title ?? `${label}${labelEnd ?? ''}`}
       onClick={onClick}
       className={rowButtonClass}
     >
       <SummaryRowBody {...body} />
-    </button>
+    </Button>
   ) : (
     <div className={rowClass} title={title ?? label}>
       <SummaryRowBody {...body} />
@@ -169,7 +172,8 @@ export function ChangeRow({
       >
         {icon}
       </span>
-      <button
+      <Button
+        variant="plain"
         type="button"
         title={`${title} · ${resourceStatus(resource)}`}
         onClick={(event) => onOpen(resource.url, event.metaKey)}
@@ -186,7 +190,7 @@ export function ChangeRow({
           </span>
           <ResourceMark resource={resource} />
         </span>
-      </button>
+      </Button>
       <Menu>
         <MenuTrigger
           aria-label={t('More actions for {title}', { title })}

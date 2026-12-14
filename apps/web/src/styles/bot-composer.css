@@ -128,13 +128,29 @@
 
 .bc-shell {
   --bc-ease: cubic-bezier(0.23, 1, 0.32, 1);
-  --bc-well: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 4.2%);
+  --bc-well: color-mix(
+    in oklab,
+    rgb(var(--color-surface-sheet)),
+    rgb(var(--color-text-primary)) 4.2%
+  );
   --bc-well-hover: color-mix(in oklab, var(--bc-well), rgb(var(--color-text-primary)) 1.4%);
-  --bc-well-focus: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 5.6%);
-  --bc-shelf: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 1.6%);
+  --bc-well-focus: color-mix(
+    in oklab,
+    rgb(var(--color-surface-sheet)),
+    rgb(var(--color-text-primary)) 5.6%
+  );
+  --bc-shelf: color-mix(
+    in oklab,
+    rgb(var(--color-surface-sheet)),
+    rgb(var(--color-text-primary)) 1.6%
+  );
   --bc-divider: rgba(255, 255, 255, 0.055);
   --bc-edge-focus: rgba(255, 255, 255, 0.11);
-  --bc-send-bg: color-mix(in oklab, rgb(var(--color-text-primary)) 86%, rgb(var(--color-surface-sheet)));
+  --bc-send-bg: color-mix(
+    in oklab,
+    rgb(var(--color-text-primary)) 86%,
+    rgb(var(--color-surface-sheet))
+  );
   --bc-send-fg: rgb(var(--color-surface-sheet));
   --bc-send-disabled-bg: rgba(245, 245, 245, 0.07);
   --bc-send-disabled-fg: rgba(245, 245, 245, 0.3);
@@ -153,13 +169,29 @@
 }
 
 html.light .bc-shell {
-  --bc-well: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 4.4%);
+  --bc-well: color-mix(
+    in oklab,
+    rgb(var(--color-surface-sheet)),
+    rgb(var(--color-text-primary)) 4.4%
+  );
   --bc-well-hover: color-mix(in oklab, var(--bc-well), rgb(var(--color-text-primary)) 1.4%);
-  --bc-well-focus: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 3.2%);
-  --bc-shelf: color-mix(in oklab, rgb(var(--color-surface-sheet)), rgb(var(--color-text-primary)) 6.2%);
+  --bc-well-focus: color-mix(
+    in oklab,
+    rgb(var(--color-surface-sheet)),
+    rgb(var(--color-text-primary)) 3.2%
+  );
+  --bc-shelf: color-mix(
+    in oklab,
+    rgb(var(--color-surface-sheet)),
+    rgb(var(--color-text-primary)) 6.2%
+  );
   --bc-divider: rgba(28, 28, 28, 0.065);
   --bc-edge-focus: rgba(28, 28, 28, 0.13);
-  --bc-send-bg: color-mix(in oklab, rgb(var(--color-text-primary)) 84%, rgb(var(--color-surface-sheet)));
+  --bc-send-bg: color-mix(
+    in oklab,
+    rgb(var(--color-text-primary)) 84%,
+    rgb(var(--color-surface-sheet))
+  );
   --bc-send-fg: #ffffff;
   --bc-send-disabled-bg: rgba(28, 28, 28, 0.065);
   --bc-send-disabled-fg: rgba(28, 28, 28, 0.34);
@@ -270,7 +302,53 @@ html.light .bc-shell {
   font-size: 13px;
   color: rgb(var(--color-text-secondary));
 }
-.chat-setup-action:hover, .chat-setup-action:focus-visible {
+.chat-setup-action:hover,
+.chat-setup-action:focus-visible {
   background: var(--color-state-hover);
   color: rgb(var(--color-text-primary));
+}
+
+/* The Code context follows the width of the shared input, including split panes. */
+.code-context-button {
+  display: inline-flex;
+  min-width: 0;
+  height: 1.75rem;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.375rem;
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  color: rgb(var(--color-text-secondary));
+  white-space: nowrap;
+}
+.code-context-button svg {
+  flex-shrink: 0;
+  color: rgb(var(--color-text-tertiary));
+}
+.code-context-button:is(:hover, [aria-expanded='true']) {
+  background: rgb(var(--color-state-hover));
+  color: rgb(var(--color-text-primary));
+}
+/* A branch can take the remaining space without squeezing both adjacent labels. */
+[data-code-context] :is(.code-device-control, .code-workspace-control) {
+  flex-shrink: 0;
+}
+[data-code-context] .code-device-control {
+  max-width: min(26cqw, 12rem);
+}
+@container (width < 560px) {
+  [data-code-context] .code-device-control > :not(:first-child) {
+    display: none;
+  }
+}
+@container (width < 465px) {
+  [data-code-context] .code-access-control > :not(:first-child) {
+    display: none;
+  }
+}
+@container (width < 380px) {
+  [data-code-context] .code-context-button > :not(:first-child),
+  [data-code-context] [role='combobox'] > :not(:first-child) {
+    display: none;
+  }
 }

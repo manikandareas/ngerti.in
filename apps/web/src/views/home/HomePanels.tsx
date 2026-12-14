@@ -5,7 +5,8 @@ import { api } from '../../api'
 import { t } from '../../i18n'
 import { request, withQuery } from '../../workspace-request'
 
-import { Ghost, Loading, PIXEL_ART, POLL_MS, Quiet, Tray, TrayRow } from './parts'
+import { Ghost, Loading, POLL_MS, Quiet, Tray, TrayRow } from './parts'
+import { PIXEL_ART } from './pixelArt'
 
 import type { HomeProps } from './parts'
 import type { AgentTrigger } from '../../api/agent-trigger-types'

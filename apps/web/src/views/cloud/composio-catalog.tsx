@@ -1,22 +1,12 @@
 import { useEffect, useState } from 'react'
-
-import { api } from '../../api'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { parseAtlasError } from '../../api/errors'
-import { request, withQuery } from '../../workspace-request'
+import { request } from '../../workspace-request'
 
-type Category = { id: string; name: string }
-type Toolkit = {
-  slug: string
-  name: string
-  description: string
-  logo: string
-  categories: Category[]
-  toolsCount: number
-  managed: boolean
-  noAuth: boolean
-  authSchemes?: string[]
-}
-type Connection = {
+import { button, Logo } from './ConnectorLogo'
+import { CatalogPicker } from './CatalogPicker'
+
+export type Connection = {
   id: string
   toolkit: string
   label: string
@@ -26,41 +16,12 @@ type Connection = {
   canManage?: boolean
   direct?: boolean
 }
-type Catalog = {
-  enabled: boolean
-  items: Toolkit[]
-  categories: Category[]
-  total: number
-  canManageTeam?: boolean
-  canConnect?: boolean
-}
-const button =
-  'rounded-lg border border-line-control px-2.5 py-1.5 text-xs text-main hover:bg-state-hover disabled:opacity-50'
 
-function Logo({ src, name }: { src: string; name: string }) {
-  return (
-    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-line-control bg-surface">
-      {src ? (
-        <img src={src} alt="" loading="lazy" className="size-6 object-contain" />
-      ) : (
-        name.slice(0, 1)
-      )}
-    </span>
-  )
-}
-
-export function ComposioCatalog({
-  teamId,
-  filter,
-}: {
-  teamId: string
-  filter: string
-}) {
+export function ComposioCatalog({ teamId, filter }: { teamId: string; filter: string }) {
   const path = '/teams/' + teamId + '/composio-connectors'
-  const [catalog, setCatalog] = useState<Catalog>()
   const [connections, setConnections] = useState<Connection[]>([])
   const [category, setCategory] = useState('')
-  const [page, setPage] = useState(0)
+  const [disconnect, setDisconnect] = useState<Connection | null>(null)
   const [scope, setScope] = useState<Connection['scope']>('personal')
   const [custom, setCustom] = useState(false)
   const [name, setName] = useState('')
@@ -71,7 +32,6 @@ export function ComposioCatalog({
   const [canManageTeam, setCanManageTeam] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [loading, setLoading] = useState(true)
 
   async function reload() {
     setConnections((await request<{ connections: Connection[] }>(path)).connections)
@@ -82,7 +42,11 @@ export function ComposioCatalog({
 
     request<{ connections: Connection[]; canConnect: boolean; canManageTeam: boolean }>(path)
       .then((r) => {
-        if (active) { setConnections(r.connections); setCanConnect(r.canConnect); setCanManageTeam(r.canManageTeam) }
+        if (active) {
+          setConnections(r.connections)
+          setCanConnect(r.canConnect)
+          setCanManageTeam(r.canManageTeam)
+        }
       })
       .catch((e) => {
         if (active) setError(parseAtlasError(e).message)
@@ -104,40 +68,6 @@ export function ComposioCatalog({
 
     return () => window.removeEventListener('focus', onFocus)
   }, [awaiting, path])
-
-  useEffect(() => {
-    setPage(0)
-  }, [filter, category, path])
-  useEffect(() => {
-    let active = true
-
-    setLoading(true)
-    const timer = setTimeout(() => {
-      request<Catalog>(
-        withQuery(path + '/catalog', { q: filter, category: category || undefined, page }),
-        'GET',
-        undefined,
-        90_000,
-      )
-        .then((r) => {
-          if (active) {
-            setCatalog(r)
-            setError('')
-          }
-        })
-        .catch((e) => {
-          if (active) setError(parseAtlasError(e).message)
-        })
-        .finally(() => {
-          if (active) setLoading(false)
-        })
-    }, 200)
-
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [path, filter, category, page])
 
   async function perform(action: () => Promise<unknown>) {
     setBusy(true)
@@ -192,7 +122,8 @@ export function ComposioCatalog({
               <div className="truncate text-sm text-main">{row.label}</div>
               <div className="text-xs text-secondary">
                 {row.scope === 'personal' ? 'Personal' : 'Team'} ·{' '}
-                {row.status === 'active' ? 'Connected' : 'Awaiting authorization'}{row.direct ? ' · Custom MCP' : ''}
+                {row.status === 'active' ? 'Connected' : 'Awaiting authorization'}
+                {row.direct ? ' · Custom MCP' : ''}
               </div>
             </div>
             {row.canManage !== false && (
@@ -207,14 +138,7 @@ export function ComposioCatalog({
               </button>
             )}
             {row.canManage !== false && (
-              <button
-                className={button}
-                disabled={busy}
-                onClick={() => {
-                  if (window.confirm('Disconnect ' + row.label + '?'))
-                    void perform(() => request(path + '/' + row.id, 'DELETE'))
-                }}
-              >
+              <button className={button} disabled={busy} onClick={() => setDisconnect(row)}>
                 Disconnect
               </button>
             )}
@@ -222,7 +146,13 @@ export function ComposioCatalog({
         ))}
       {canConnect && (
         <div>
-          <button className={button} onClick={() => { setCustom((value) => !value); setApiKey('') }}>
+          <button
+            className={button}
+            onClick={() => {
+              setCustom((value) => !value)
+              setApiKey('')
+            }}
+          >
             {custom ? 'Cancel' : 'Add MCP server'}
           </button>
           {custom && (
@@ -243,7 +173,8 @@ export function ComposioCatalog({
               }}
             >
               <div className="text-xs text-secondary">
-                Remote HTTPS MCP connects directly through Ngertiin and uses the selected scope. No Composio subscription required.
+                Remote HTTPS MCP connects directly through Ngertiin and uses the selected scope. No
+                Composio subscription required.
               </div>
               <input
                 required
@@ -290,88 +221,26 @@ export function ComposioCatalog({
           )}
         </div>
       )}
-      {catalog?.enabled === false ? (
-        <p className="text-xs text-secondary">Composio is not configured.</p>
-      ) : (
-        <>
-          <div className="flex items-center justify-between gap-2">
-            <select
-              aria-label="Connector category"
-              className={button + ' max-w-[65%]'}
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value="">All categories</option>
-              {catalog?.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-tertiary">
-              {loading ? 'Loading…' : (catalog?.total ?? 0).toLocaleString() + ' apps'}
-            </span>
-          </div>
-          {!loading && catalog?.total === 0 && (
-            <p className="py-4 text-center text-xs text-tertiary">
-              No apps match the selected filters.
-            </p>
-          )}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {catalog?.items.map((item) => (
-              <div
-                key={item.slug}
-                className="flex min-w-0 items-center gap-3 rounded-lg p-2 hover:bg-state-hover"
-              >
-                <Logo src={item.logo} name={item.name} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13.5px] font-medium text-main">{item.name}</div>
-                  <div className="truncate text-xs text-secondary" title={item.description}>
-                    {item.description || item.categories.map((c) => c.name).join(', ')}
-                  </div>
-                  <div className="truncate text-[11px] text-tertiary">
-                    {item.categories[0]?.name ?? 'Other'} · {item.toolsCount} tools
-                  </div>
-                </div>
-                <button
-                  className={button}
-                  disabled={busy || catalog?.canConnect === false}
-                  onClick={() =>
-                    void perform(async () => {
-                      const result = await request<{ authorizeUrl?: string }>(path, 'POST', {
-                        toolkit: item.slug,
-                        scope,
-                      })
-
-                      if (result.authorizeUrl) await api.appOpenExternal(result.authorizeUrl)
-                    })
-                  }
-                >
-                  Add
-                </button>
-              </div>
-            ))}
-          </div>
-          {(catalog?.total ?? 0) > 48 && (
-            <div className="flex justify-end gap-2">
-              <button
-                className={button}
-                disabled={page === 0 || loading}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                Previous
-              </button>
-              <span className="self-center text-xs text-tertiary">Page {page + 1}</span>
-              <button
-                className={button}
-                disabled={loading || (page + 1) * 48 >= (catalog?.total ?? 0)}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </button>
-            </div>
-          )}
-        </>
+      <CatalogPicker
+        key={filter}
+        path={path}
+        filter={filter}
+        category={category}
+        setCategory={setCategory}
+        busy={busy}
+        scope={scope}
+        perform={perform}
+      />
+      {disconnect && (
+        <ConfirmDialog
+          open
+          destructive
+          title={`Disconnect ${disconnect.label}?`}
+          description="This connection will no longer be available to the agents that use it."
+          confirmLabel="Disconnect"
+          onClose={() => setDisconnect(null)}
+          onConfirm={() => perform(() => request(path + '/' + disconnect.id, 'DELETE'))}
+        />
       )}
     </section>
   )

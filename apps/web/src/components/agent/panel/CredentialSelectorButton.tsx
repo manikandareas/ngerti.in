@@ -3,6 +3,7 @@ import { ChevronRight, Laptop, Loader2, Shield, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { t } from '../../../i18n'
+import { Button } from '../../ui/button'
 import { Menu, MenuCheckboxItem, MenuContent, MenuTrigger } from '../../ui/menu'
 import { SummaryMenuRow } from '../summary/ChatSummaryRows'
 
@@ -125,9 +126,7 @@ function SelectionButton({
           aria-label={title}
         >
           <Icon className={iconSize} strokeWidth={devices ? 1.75 : 2} />
-          {/* A plain count, not a badge: nothing here waits on the person.
-              Nothing to pick yet: a "0" reads as a warning, not a count. */}
-          {totalCount > 0 && (
+          {selectedCount > 0 && (
             <span className="text-[11.5px] leading-none tabular-nums">{selectedCount}</span>
           )}
           {hasNew && (
@@ -158,14 +157,15 @@ function SelectionButton({
               aria-label={t('Updating selection')}
             />
           )}
-          <button
+          <Button
+            variant="plain"
             type="button"
             onClick={() => setMenuOpen(false)}
             className="h-6 w-6 rounded-md text-tertiary hover:text-main hover:bg-state-hover flex items-center justify-center"
             title={t('Close')}
           >
             <X className="h-3.5 w-3.5" strokeWidth={1.8} />
-          </button>
+          </Button>
         </div>
         {totalCount === 0 && (
           <div className="px-2 py-3 text-[12px] text-tertiary">
@@ -176,23 +176,25 @@ function SelectionButton({
         )}
         {totalCount > 0 && (
           <div className="px-2 pb-1.5 mb-1 flex items-center gap-2 border-b border-line-control/60">
-            <button
+            <Button
+              variant="plain"
               type="button"
               onClick={() => changeAll(true)}
               disabled={selectedCount === totalCount}
               className="text-[11.5px] text-link hover:underline disabled:text-tertiary disabled:no-underline disabled:cursor-default"
             >
               {t('Select all')}
-            </button>
+            </Button>
             <span className="text-tertiary text-[11px]">·</span>
-            <button
+            <Button
+              variant="plain"
               type="button"
               onClick={() => changeAll(false)}
               disabled={selectedCount === 0}
               className="text-[11.5px] text-secondary hover:text-main hover:underline disabled:text-tertiary disabled:no-underline disabled:cursor-default"
             >
               {t('Clear all')}
-            </button>
+            </Button>
           </div>
         )}
         {devices ? (

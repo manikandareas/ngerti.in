@@ -1,9 +1,11 @@
-import { plainLogMessage } from '../../lib/logView'
 import { useEffect, useRef, useState } from 'react'
+
 import { t } from '../../i18n'
+import { plainLogMessage } from '../../lib/logView'
 import { request, withQuery } from '../../workspace-request'
 import { workspaceRuntimeStreams as streams, detachTerminal } from '../../workspace-runtime-streams'
 import { toast } from '../ui/toast'
+
 import type { WorkspaceBinding } from '../../lib/projectWorkspace'
 
 type Term = {
@@ -33,6 +35,7 @@ export function useCodeTerminals(
   const [selected, setSelected] = useState<string | undefined>(terms.at(-1)?.id)
   const [open, show] = useState(false)
   const [split, setSplit] = useState<string>()
+  const [stacked, setStacked] = useState(false)
   const update = (next: Term[]) => {
     sessions.delete(scope)
     if (next.length) sessions.set(scope, next)
@@ -115,7 +118,7 @@ export function useCodeTerminals(
     const term = {
       id: crypto.randomUUID(),
       shell: action ? 'sh' : shell,
-      title: action?.name ?? t('Terminal') + ' ' + String(terms.length + 1),
+      title: action?.name ?? `${t('Terminal')} ${String(terms.length + 1)}`,
       actionId,
       repository,
       projectRevision: action?.revision,
@@ -157,8 +160,10 @@ export function useCodeTerminals(
     const keep = (sessions.get(scope) ?? terms).filter((term) => !ids.includes(term.id))
 
     update(keep)
-    if (selected && ids.includes(selected)) setSelected(keep.at(-1)?.id)
-    if (split && ids.includes(split)) setSplit(undefined)
+    if (selected && ids.includes(selected)) {
+      setSelected(keep.find((row) => row.id === split)?.id ?? keep.at(-1)?.id)
+      setSplit(undefined)
+    } else if (split && ids.includes(split)) setSplit(undefined)
     if (!keep.length) show(false)
   }
   const toggle = async () => {
@@ -174,7 +179,7 @@ export function useCodeTerminals(
         { id: string; shell?: string; repository?: string; actionId?: string }[]
       >(
         withQuery(
-          '/agent/conversations/' + encodeURIComponent(sessionId) + '/project-workspace/terminals',
+          `/agent/conversations/${encodeURIComponent(sessionId)}/project-workspace/terminals`,
           { teamId },
         ),
         'GET',
@@ -189,7 +194,7 @@ export function useCodeTerminals(
           repository: row.repository,
           reconnect: true,
           state: 'detached' as const,
-          title: t('Terminal') + ' ' + String(i + 1),
+          title: `${t('Terminal')} ${String(i + 1)}`,
         }))
 
         update(restored)
@@ -219,6 +224,8 @@ export function useCodeTerminals(
     show,
     split,
     setSplit,
+    stacked,
+    setStacked,
     add,
     close,
     toggle,

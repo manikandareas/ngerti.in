@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, Plus, RotateCw } from './icons'
 import { useState } from 'react'
+
 import { api } from '../../api'
 import { t } from '../../i18n'
 import { queryKeys } from '../../lib/query/keys'
@@ -9,8 +9,12 @@ import { AppAlertDialog } from '../ui/alert-dialog'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { toast } from '../ui/toast'
-import type { AgentConversation, AgentTrigger } from '../../api'
+
+import { CalendarClock, Plus, RotateCw } from './icons'
 import { JobForm } from './JobForm'
+import { JobUsage } from './JobUsage'
+
+import type { AgentConversation, AgentTrigger } from '../../api'
 
 export type CodeJobsProps = {
   teamId: string
@@ -75,7 +79,7 @@ export function CodeJobs(props: CodeJobsProps) {
       const requestId = retry.get(job.id) ?? crypto.randomUUID()
 
       setRetry((previous) => new Map(previous).set(job.id, requestId))
-      await request(withQuery('/agent/triggers/' + job.id + '/test-fire', { teamId }), 'POST', {
+      await request(withQuery(`/agent/triggers/${job.id}/test-fire`, { teamId }), 'POST', {
         requestId,
       })
       setRetry((previous) => {
@@ -128,9 +132,13 @@ export function CodeJobs(props: CodeJobsProps) {
         />
       )}
       {watches && (
-        <button className="justify-self-start text-secondary hover:underline" onClick={watches}>
+        <Button
+          variant="plain"
+          className="justify-self-start text-secondary hover:underline"
+          onClick={watches}
+        >
           {t('Manage PR and issue watches')} ↗
-        </button>
+        </Button>
       )}
       {list.isError ? (
         <p role="alert">{t('Jobs are unavailable. Check your connection and retry.')}</p>
@@ -142,12 +150,14 @@ export function CodeJobs(props: CodeJobsProps) {
       {list.data?.map((job) => {
         const delivery = job.projectDelivery
         const expandedJob = expanded === job.id
-        const ended = !!job.onceAt && !job.enabled && Date.parse(job.onceAt) <= list.dataUpdatedAt
+        const ended =
+          job.onceAt != null && !job.enabled && Date.parse(job.onceAt) <= list.dataUpdatedAt
         const blocked = delivery?.state === 'blocked' || delivery?.state === 'failed'
 
         return (
           <section key={job.id} className="grid gap-2 border-t border-line-control pt-3">
-            <button
+            <Button
+              variant="plain"
               type="button"
               className="flex items-start justify-between gap-2 text-left"
               aria-expanded={expandedJob}
@@ -157,10 +167,10 @@ export function CodeJobs(props: CodeJobsProps) {
               <span className={blocked ? 'shrink-0 text-status-warning' : 'shrink-0 text-tertiary'}>
                 {!job.onceAt && !job.enabled ? t('Paused') : deliveryLabel(job)}
               </span>
-            </button>
+            </Button>
             <div className="text-tertiary">
               {job.onceAt ? local(job.onceAt) : (job.scheduleDescription ?? job.triggerType)}
-              {job.projectPolicy?.target === 'new-worktree' && ' · ' + t('New worktree')}
+              {job.projectPolicy?.target === 'new-worktree' && ` · ${t('New worktree')}`}
             </div>
             {job.enabled && (delivery?.resetAt || (!job.onceAt && job.nextRunAt)) && (
               <p>
@@ -173,12 +183,13 @@ export function CodeJobs(props: CodeJobsProps) {
               </p>
             )}
             {delivery?.sessionId && delivery.sessionId !== sessionId && (
-              <button
+              <Button
+                variant="plain"
                 className="justify-self-start hover:underline"
                 onClick={() => open(delivery.sessionId!)}
               >
                 {t('Open result')} ↗
-              </button>
+              </Button>
             )}
             {expandedJob && (
               <>
@@ -200,7 +211,7 @@ export function CodeJobs(props: CodeJobsProps) {
                       <Button
                         size="sm"
                         variant="secondary"
-                        disabled={!!pending}
+                        disabled={Boolean(pending)}
                         onClick={() => void copy(job.id, 'webhookUrl')}
                       >
                         {t('Copy URL')}
@@ -208,7 +219,7 @@ export function CodeJobs(props: CodeJobsProps) {
                       <Button
                         size="sm"
                         variant="secondary"
-                        disabled={!!pending}
+                        disabled={Boolean(pending)}
                         onClick={() => void copy(job.id, 'webhookSecret')}
                       >
                         {t('Copy secret')}
@@ -223,7 +234,9 @@ export function CodeJobs(props: CodeJobsProps) {
                         size="sm"
                         variant="secondary"
                         disabled={
-                          !!pending || delivery?.state === 'started' || delivery?.state === 'queued'
+                          Boolean(pending) ||
+                          delivery?.state === 'started' ||
+                          delivery?.state === 'queued'
                         }
                         onClick={() => void run(job)}
                       >
@@ -234,7 +247,7 @@ export function CodeJobs(props: CodeJobsProps) {
                       <Button
                         variant="secondary"
                         size="sm"
-                        disabled={!!pending}
+                        disabled={Boolean(pending)}
                         onClick={() =>
                           void change(job.id, () =>
                             api.agentUpdateTrigger(job.id, { enabled: !job.enabled }, teamId),
@@ -247,7 +260,7 @@ export function CodeJobs(props: CodeJobsProps) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      disabled={!!pending}
+                      disabled={Boolean(pending)}
                       onClick={() => setDeleting(job)}
                     >
                       {t('Delete')}
@@ -272,29 +285,5 @@ export function CodeJobs(props: CodeJobsProps) {
         />
       )}
     </div>
-  )
-}
-
-function JobUsage({ teamId, id }: { teamId: string; id: string }) {
-  const totals = useQuery({
-    queryKey: [...queryKeys.team(teamId), 'job-usage', id],
-    retry: false,
-    queryFn: () =>
-      request<{ totals: { turns: number; totalTokens: number; costUsd?: number } }>(
-        withQuery('/agent/triggers/' + id + '/usage', { teamId }),
-      ),
-  }).data?.totals
-
-  return (
-    <p className="text-tertiary">
-      {t('Last 7 days')} ·{' '}
-      {totals?.turns
-        ? totals.totalTokens.toLocaleString() + ' ' + t('tokens reported')
-        : t('Usage unknown')}
-      {' · '}
-      {totals?.costUsd !== undefined
-        ? t('Estimated cost') + ' $' + totals.costUsd.toFixed(4)
-        : t('Cost unknown')}
-    </p>
   )
 }

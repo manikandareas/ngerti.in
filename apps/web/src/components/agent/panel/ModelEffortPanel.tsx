@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { t } from '../../../i18n'
 import { effortLabel } from '../../../lib/configLabels'
 import { effortStops, resolvedEffort, stopFraction } from '../../../lib/effortStops'
+import { Button } from '../../ui/button'
 import { Tooltip } from '../../ui/tooltip'
 
 import { effortCommit } from './effortCommit'
@@ -38,7 +39,8 @@ function IconButton({
   children: React.ReactNode
 }) {
   return (
-    <button
+    <Button
+      variant="plain"
       type="button"
       aria-label={label}
       aria-pressed={pressed}
@@ -52,7 +54,7 @@ function IconButton({
       )}
     >
       {children}
-    </button>
+    </Button>
   )
 }
 

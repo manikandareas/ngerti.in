@@ -1,9 +1,13 @@
-import { ChevronRight, Wrench } from './icons'
 import { useState } from 'react'
 
 import { t } from '../../i18n'
 import { codeReferenceText } from '../agent/panel/codeReferences'
 import { useCodeReferences, useWorkspaceTools } from '../agent/panel/useCodeReferences'
+import { Button } from '../ui/button'
+import { Input } from '../ui/input'
+
+import { ChevronRight, Wrench } from './icons'
+
 import type { AgentConversation } from '../../api'
 import type { CodeReference } from '../agent/panel/codeReferences'
 
@@ -14,7 +18,8 @@ export function CodeToolbox(props: Props) {
 
   return (
     <div>
-      <button
+      <Button
+        variant="plain"
         className="flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-state-hover"
         type="button"
         aria-expanded={open}
@@ -23,7 +28,7 @@ export function CodeToolbox(props: Props) {
         <Wrench className="size-3.5 text-tertiary" />
         <span className="mr-auto">{t('Skills and connections')}</span>
         <ChevronRight size={13} className={open ? 'rotate-90' : ''} />
-      </button>
+      </Button>
       {open && <ToolList {...props} />}
     </div>
   )
@@ -33,7 +38,7 @@ function ToolList({ teamId, task, attach }: Props) {
   const [query, setQuery] = useState('')
   const listing = useWorkspaceTools(teamId, task, true)
   const matches = (value: string) => value.toLowerCase().includes(query.trim().toLowerCase())
-  const skills = useCodeReferences(teamId, task, '$' + query.trim(), {
+  const skills = useCodeReferences(teamId, task, `$${query.trim()}`, {
     commands: task.runtimeState?.commands,
   })
   const tools: CodeReference[] = listing.isSuccess
@@ -53,7 +58,7 @@ function ToolList({ teamId, task, attach }: Props) {
 
   return (
     <div className="grid gap-2 py-1">
-      <input
+      <Input
         type="search"
         aria-label={t('Search skills and tools')}
         placeholder={t('Search skills and tools')}
@@ -66,13 +71,14 @@ function ToolList({ teamId, task, attach }: Props) {
       </span>
       {listing.isPending && <span role="status">{t('Checking tools…')}</span>}
       {listing.isError && (
-        <button
+        <Button
+          variant="plain"
           type="button"
           className="text-left hover:underline"
           onClick={() => void listing.refetch()}
         >
           {t('Could not load tools. Retry')}
-        </button>
+        </Button>
       )}
       {listing.isSuccess && !listing.data.connectors.length && !query && (
         <span className="text-tertiary">{t('No app connections selected')}</span>
@@ -80,7 +86,8 @@ function ToolList({ teamId, task, attach }: Props) {
       {listing.isSuccess && !references.length && <span role="status">{t('No matches')}</span>}
       <div className="grid max-h-56 overflow-y-auto scrollbar-thin">
         {references.map((row, index) => (
-          <button
+          <Button
+            variant="plain"
             key={row.kind + row.value + String(index)}
             type="button"
             title={row.label}
@@ -89,7 +96,7 @@ function ToolList({ teamId, task, attach }: Props) {
           >
             <span className="truncate text-main">{row.label}</span>
             <span className="truncate text-[11px] text-tertiary">{row.detail}</span>
-          </button>
+          </Button>
         ))}
       </div>
     </div>

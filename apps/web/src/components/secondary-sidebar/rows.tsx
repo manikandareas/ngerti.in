@@ -2,22 +2,9 @@ import './secondary-sidebar.css'
 import { clsx } from 'clsx'
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { BotPresence } from '../../api'
 
 export const chip =
   'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] text-main shadow-[inset_0_0_0_1px_rgb(var(--color-line-control))] transition-colors hover:bg-state-hover'
-
-/** "in 30 min", "5 min ago": a time near now, either way. */
-export function fromNow(at: string | null | undefined): string {
-  if (!at) return ''
-  const minutes = Math.round((Date.parse(at) - Date.now()) / 60_000)
-  const format = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'short' })
-
-  if (Math.abs(minutes) < 60) return format.format(minutes, 'minute')
-  if (Math.abs(minutes) < 1440) return format.format(Math.round(minutes / 60), 'hour')
-
-  return format.format(Math.round(minutes / 1440), 'day')
-}
 
 /** A block: its label, then its group of rows. redesign.css draws the group per layout. */
 export function Section({
@@ -179,15 +166,6 @@ export function Chevron({ open }: { open: boolean }) {
       className={clsx('size-4 shrink-0 text-tertiary transition-transform', open && 'rotate-90')}
     />
   )
-}
-
-export function presenceLabel(presence: BotPresence) {
-  if (presence.state === 'online') return 'Online'
-  if (presence.state === 'busy') return 'Busy'
-  if (presence.reason === 'sign_in_required') return 'Needs sign-in'
-  if (presence.reason === 'usage_limit') return 'Out of usage'
-
-  return presence.reason === 'computer_offline' ? 'Offline' : 'Unavailable'
 }
 
 export function LiveDot({ live }: { live: boolean }) {

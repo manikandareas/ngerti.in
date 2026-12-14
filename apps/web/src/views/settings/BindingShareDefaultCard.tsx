@@ -5,7 +5,8 @@ import { Switch } from '../../components/ui/Switch'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
 
-import { SettingsGroup, SettingsRow, adminOnlyText } from './shared'
+import { SettingsGroup, SettingsRow } from './shared'
+import { adminOnlyText } from './adminOnlyText'
 import { useAdminName } from './useAdminName'
 
 import type { TeamShareDefault } from '../../lib/bindingShare'

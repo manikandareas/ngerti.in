@@ -1,17 +1,24 @@
-import { codeShelf } from './codeShelf'
-import { useSidebarRowDrag } from './useSidebarRowDrag'
-import { taskMentionTargets } from '../../app/workspace/code/taskDrop'
-import { useCodePreferences } from '../../app/workspace/code/codePreferences'
-import { useComputerLabel } from '../code/useComputerLabel'
-import { useCodeTaskDetails } from './useCodeTaskDetails'
 import { useLayoutEffect, useEffect, useRef, useState } from 'react'
+
+import { useCodePreferences } from '../../app/workspace/code/codePreferences'
+import { taskMentionTargets } from '../../app/workspace/code/taskDrop'
 import { setWorkMode, useWorkMode, finishOpening } from '../../app/workspace/code/workMode'
 import { t } from '../../i18n'
-import { organizeProjectTask, useProjectRegistry } from '../../lib/projectRegistry'
+import { useProjectRegistry } from '../../lib/projectRegistry'
+import { sidebarDrafts, subscribeComposerDrafts } from '../agent/panel/composerDrafts'
+import { useComputerLabel } from '../code/useComputerLabel'
+
+import { codeShelf } from './codeShelf'
 import { triage } from './codeTriage'
 import { useChatNavKeys } from './use-chat-nav-keys'
-import type { AgentConversation } from '../../api'
+import { useCodeTaskDetails } from './useCodeTaskDetails'
+import { useSidebarRowDrag } from './useSidebarRowDrag'
+import { useTaskClock } from './useTaskClock'
+import { useTaskReflow } from './useTaskReflow'
+
 import type { Item, ItemMenuRequest } from './types'
+import type { AgentConversation } from '../../api'
+import type { organizeProjectTask } from '../../lib/projectRegistry'
 
 export type CodeSidebarProps = {
   teamId: string
@@ -21,6 +28,7 @@ export type CodeSidebarProps = {
   select: (key: string) => void
   menu: (request: ItemMenuRequest) => void
   search?: () => void
+  create: () => void
   live: boolean
   sessionId: string | null
 }
@@ -29,8 +37,13 @@ export function useCodeTaskGroups(input: CodeSidebarProps) {
   const preferences = useCodePreferences()
   const details = useCodeTaskDetails(teamId)
   const listRef = useRef<HTMLElement>(null)
+  const [query, setQuery] = useState('')
+  const [drafts, setDrafts] = useState(() => sidebarDrafts(teamId))
+
+  useEffect(() => subscribeComposerDrafts(() => setDrafts(sidebarDrafts(teamId))), [teamId])
+  const term = query.trim().toLocaleLowerCase()
   const lastReveal = useRef<string | null>(null)
-  const [now, tick] = useState(Date.now)
+  const now = useTaskClock(items, live)
   const computerLabel = useComputerLabel(teamId)
   const state = useWorkMode(teamId, paneId)
   const { data: projects = [], isError } = useProjectRegistry(teamId)
@@ -39,7 +52,7 @@ export function useCodeTaskGroups(input: CodeSidebarProps) {
   const [busy, setBusy] = useState(false)
   const patch = (value: Parameters<typeof setWorkMode>[2]) => setWorkMode(teamId, paneId, value)
   const byId = new Map(projects.map((project) => [project.id, project]))
-  const byKey = new Map(sessions.map((row) => ['agent-session:' + row.sessionId, row]))
+  const byKey = new Map(sessions.map((row) => [`agent-session:${row.sessionId}`, row]))
   const filter = (state.filter && byId.get(state.filter)) || undefined
   const parents = new Set(
     items
@@ -48,21 +61,25 @@ export function useCodeTaskGroups(input: CodeSidebarProps) {
   )
   const shelfFor = (item: Item) =>
     codeShelf(item, now, byKey.get(item.key), parents.has(item.key.slice('agent-session:'.length)))
-  const namesInUse = new Set<string>()
-  const duplicateNames = new Set<string>()
-
-  for (const project of projects) {
-    if (namesInUse.has(project.name)) duplicateNames.add(project.name)
-    namesInUse.add(project.name)
-  }
   const counts = new Map<string, number>()
 
   for (const item of items)
     if (item.projectId && shelfFor(item) !== 'Settled')
       counts.set(item.projectId, (counts.get(item.projectId) ?? 0) + 1)
-  const rows = items.filter((item) => !filter || item.projectId === filter.id)
+  const rows = items.filter((item) => {
+    if (filter && item.projectId !== filter.id) return false
+    if (!term) return true
+    const task = byKey.get(item.key)
+
+    return [
+      item.label,
+      item.preview,
+      item.projectId && byId.get(item.projectId)?.name,
+      details(task)?.branch,
+    ].some((value) => value?.toLocaleLowerCase().includes(term))
+  })
   const sections = new Map<string, Item[]>()
-  const folded = state.folded ?? ['Settled']
+  const folded = term ? [] : (state.folded ?? ['Settled'])
   const labels: Record<string, string> = {
     Pinned: t('Pinned'),
     Active: t('Active'),
@@ -80,7 +97,10 @@ export function useCodeTaskGroups(input: CodeSidebarProps) {
     }
   for (const row of rows) {
     const status = shelfFor(row)
-    const shelf = preferences.working === 'active' && status === 'Working' ? 'Active' : status
+    const shelf =
+      (state.grouped || preferences.working === 'active') && status === 'Working'
+        ? 'Active'
+        : status
     const group = state.grouped && shelf === 'Active' ? (row.projectId ?? 'private') : shelf
 
     if (!sections.has(group)) sections.set(group, [])
@@ -137,10 +157,12 @@ export function useCodeTaskGroups(input: CodeSidebarProps) {
       setBusy(false)
     }
   }
+
+  useTaskReflow(listRef)
   const reveal = sessionId ?? state.draftId
 
   useLayoutEffect(() => {
-    if (!live || !reveal || lastReveal.current === reveal) return
+    if (!live || term || !reveal || lastReveal.current === reveal) return
     const hidden = names.find(
       (name) => folded.includes(name) && sections.get(name)?.some((item) => item.active),
     )
@@ -157,25 +179,10 @@ export function useCodeTaskGroups(input: CodeSidebarProps) {
     active.scrollIntoView?.({ block: 'nearest' })
   })
   useEffect(() => {
-    const next = Math.min(
-      ...items
-        .map((row) => Date.parse(row.projectOrganization?.snoozedUntil ?? ''))
-        .filter((time) => time > now),
-    )
-
-    if (!Number.isFinite(next)) return
-    const id = window.setTimeout(
-      () => tick(Date.now()),
-      Math.min(2147483647, Math.max(0, next - Date.now() + 1)),
-    )
-
-    return () => window.clearTimeout(id)
-  }, [items, now])
-  useEffect(() => {
     for (const draft of state.drafts) {
       const id = draft.launching
 
-      if (id && byKey.get('agent-session:' + id)?.workspace?.projectId)
+      if (id && byKey.get(`agent-session:${id}`)?.workspace?.projectId)
         finishOpening(teamId, paneId, id, true)
     }
   }, [teamId, paneId, state.drafts, sessions])
@@ -242,6 +249,10 @@ export function useCodeTaskGroups(input: CodeSidebarProps) {
 
   return {
     input,
+    query,
+    term,
+    setQuery,
+    drafts,
     preferences,
     details,
     listRef,
@@ -260,7 +271,6 @@ export function useCodeTaskGroups(input: CodeSidebarProps) {
     filter,
     now,
     shelfFor,
-    duplicateNames,
     counts,
     rows,
     sections,

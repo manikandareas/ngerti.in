@@ -1,5 +1,6 @@
 import { Check, CircleAlert, Loader2, Target } from 'lucide-react'
-import { Row, Chevron, Empty, fromNow } from '../../secondary-sidebar/rows'
+import { Row, Chevron, Empty } from '../../secondary-sidebar/rows'
+import { fromNow } from '../../secondary-sidebar/rowLabels'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 

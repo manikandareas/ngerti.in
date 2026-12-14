@@ -1,12 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
-import { request, withQuery } from '../../../workspace-request'
+import { useMemo, createContext, useContext, useCallback, useRef } from 'react'
+
 import { queryKeys } from '../../../lib/query/keys'
+import { request, withQuery } from '../../../workspace-request'
+
+import type { CodeDraft } from './workMode'
+import type { AgentConversation } from '../../../api'
 import type { SessionConfigPick } from '../../../api/session-config-types'
+import type { Project } from '../../../lib/projectRegistry'
 import type { AgentProvider } from '../../../types/runtime'
 import type { ReactNode, RefObject } from 'react'
-import { createContext, useContext, useCallback, useRef } from 'react'
-import type { CodeDraft } from './workMode'
-import type { Project } from '../../../lib/projectRegistry'
 
 type ProjectBot = {
   id: string
@@ -24,9 +27,9 @@ export function useProjectBots(teamId: string, projectId?: string, choice?: Code
     queryKey: [...queryKeys.team(teamId), 'project-bots', projectId],
     queryFn: () =>
       request<ProjectBot[]>(
-        withQuery('/agent/projects/' + encodeURIComponent(projectId ?? '') + '/bots', { teamId }),
+        withQuery(`/agent/projects/${encodeURIComponent(projectId ?? '')}/bots`, { teamId }),
       ),
-    enabled: !!projectId && !!teamId,
+    enabled: Boolean(projectId) && Boolean(teamId),
     staleTime: 5000,
     retry: false,
   })
@@ -66,6 +69,7 @@ export type CodeHost = {
   project?: Project
   chooseDraft: (draft: CodeDraft) => void
   toolbar?: ReactNode
+  registerContextBar?: (element: HTMLDivElement | null) => void
   openFile: (path: string, line?: number, column?: number, keep?: boolean) => void
   openLink?: (href: string) => boolean
   editor?: RefObject<CodeEditor | null>
@@ -88,4 +92,27 @@ export function useCodeEditor() {
   }, [])
 
   return { editor, registerEditor }
+}
+
+export function useWorkspaceBinding(workspace: AgentConversation['workspace']) {
+  return useMemo(
+    () =>
+      workspace?.computer && workspace.projectId
+        ? {
+            path: workspace.path,
+            workspaceId: workspace.workspaceId,
+            computer: {
+              ownerId: workspace.computer.ownerId,
+              deviceId: workspace.computer.deviceId,
+            },
+          }
+        : undefined,
+    [
+      workspace?.path,
+      workspace?.workspaceId,
+      workspace?.computer?.ownerId,
+      workspace?.computer?.deviceId,
+      workspace?.projectId,
+    ],
+  )
 }

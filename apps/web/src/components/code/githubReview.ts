@@ -1,10 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+
 import { atlasErrorInfo } from '../../../host/atlas/error'
 import { readAccountStorage, writeAccountStorage } from '../../app/accountStorage'
 import { t } from '../../i18n'
 import { githubAction } from '../../lib/projectGithub'
 import { workspaceQueryKey } from '../../lib/projectWorkspace'
+
 import type { GithubAction, GithubWrite, LinkTarget, PrDetails } from '../../lib/projectGithub'
 
 export type ReviewProps = LinkTarget & {
@@ -14,8 +16,6 @@ export type ReviewProps = LinkTarget & {
   attach: (text: string) => void
   onBack: () => void
 }
-export const area =
-  'w-full resize-y rounded-md border border-line-control bg-surface p-2 text-xs text-main'
 export const summary = 'cursor-pointer py-1.5 font-medium text-main'
 export const copy = 'whitespace-pre-wrap break-words'
 export const external = 'break-words text-left text-primary hover:underline'
@@ -40,24 +40,28 @@ export function usePullAction({
   updating,
 }: ReviewProps & { pr: PrDetails; updating: boolean }) {
   const client = useQueryClient()
-  const key =
-    'ngertiin.githubReview.' +
-    JSON.stringify([teamId, sessionId, resourceId, pr.head, pr.baseCommit])
+  const key = `ngertiin.githubReview.${JSON.stringify([
+    teamId,
+    sessionId,
+    resourceId,
+    pr.head,
+    pr.baseCommit,
+  ])}`
   const [reply, setReply] = useState<string>()
   const [text, setText] = useState(() => readAccountStorage(key) ?? '')
   const [confirm, setConfirm] = useState<GithubWrite>()
   const [message, setMessage] = useState('')
-  const [uncertain, setUncertain] = useState(() => !!readAccountStorage(key + '.pending'))
+  const [uncertain, setUncertain] = useState(() => Boolean(readAccountStorage(`${key}.pending`)))
   const change = (value: string) => {
     setText(value)
     writeAccountStorage(key, value)
   }
   const caps = pr.capabilities
-  const enabled = pr.state === 'open' && !!pr.baseCommit && !uncertain && !updating
+  const enabled = pr.state === 'open' && Boolean(pr.baseCommit) && !uncertain && !updating
   const review = enabled && caps.review
   const prepare = (action: GithubAction) => {
-    if (!enabled || !pr.baseCommit || readAccountStorage(key + '.pending')) {
-      setUncertain(!!readAccountStorage(key + '.pending'))
+    if (!enabled || !pr.baseCommit || readAccountStorage(`${key}.pending`)) {
+      setUncertain(Boolean(readAccountStorage(`${key}.pending`)))
 
       return
     }
@@ -72,7 +76,7 @@ export function usePullAction({
     })
   }
   const submit = async (body: GithubWrite) => {
-    const pending = key + '.pending'
+    const pending = `${key}.pending`
 
     if (readAccountStorage(pending))
       throw new Error(t('Check the previous action on GitHub before continuing.'))

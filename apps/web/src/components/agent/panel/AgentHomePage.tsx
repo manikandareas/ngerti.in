@@ -4,6 +4,7 @@ import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useCodePreferences } from '../../../app/workspace/code/codePreferences'
 import { t } from '../../../i18n'
 import { projectName } from '../../../lib/taskProjects'
+import { Button } from '../../ui/button'
 
 import { Composer } from './Composer'
 import { AgentHomeAnimation, DelayedPanelReveal } from './homeAnimation'
@@ -39,6 +40,7 @@ export function AgentHomePage({
   project,
   projectTitle,
   projectControl,
+  codeTools,
   onImportSession,
   isTeamAdmin = false,
 }: {
@@ -69,6 +71,7 @@ export function AgentHomePage({
   project?: string | null
   projectTitle?: string
   projectControl?: ReactNode
+  codeTools?: ReactNode
   /** Continue a local Claude Code / Codex session on the selected agent. */
   onImportSession?: (session: LocalAgentSessionInfo) => void
   /** Administrators can make their home layout the team default. */
@@ -100,17 +103,11 @@ export function AgentHomePage({
         <div
           className={
             codeHost
-              ? 'mx-auto flex min-h-[60cqh] w-full max-w-[820px] flex-col justify-end pt-16'
+              ? 'mx-auto flex min-h-[60cqh] w-full max-w-[820px] flex-col justify-end pt-8'
               : 'mx-auto flex min-h-[50cqh] w-full max-w-[820px] flex-col justify-end'
           }
         >
-          {codeHost ? (
-            <h1 className="mb-5 break-words text-center text-[22px] font-semibold leading-snug text-main">
-              {project
-                ? t('New task in {name}', { name: projectTitle ?? projectName(project) })
-                : t('What would you like to build?')}
-            </h1>
-          ) : (
+          {!codeHost && (
             <AgentHomeAnimation
               key={`${entranceKey}:${project ?? ''}`}
               title={
@@ -125,6 +122,7 @@ export function AgentHomePage({
               {projectControl}
               <Composer
                 variant="hero"
+                codeTools={codeTools}
                 newChat
                 onSend={onSend}
                 onStop={onStop}
@@ -155,14 +153,15 @@ export function AgentHomePage({
                   t('Explain this repo'),
                   t('Write a migration'),
                 ].map((text) => (
-                  <button
+                  <Button
+                    variant="plain"
                     key={text}
                     type="button"
                     onClick={() => setStarter({ text, nonce: Date.now() + ++starterNonce.current })}
                     className="tt-chip rounded-full px-3 py-1 text-[12.5px] text-secondary hover:bg-state-hover hover:text-main"
                   >
                     {text}
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}

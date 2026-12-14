@@ -1,8 +1,6 @@
 import clsx from 'clsx'
 import { Loader2 } from 'lucide-react'
-
 import { PixelIcon } from '../../components/ui/PixelIcon'
-
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -28,7 +26,15 @@ export function SectionHead({ title, hint }: { title: string; hint?: ReactNode }
   )
 }
 
-export function Pill({ children, primary, onClick }: { children: ReactNode; primary?: boolean; onClick: () => void }) {
+export function Pill({
+  children,
+  primary,
+  onClick,
+}: {
+  children: ReactNode
+  primary?: boolean
+  onClick: () => void
+}) {
   return (
     <button
       type="button"
@@ -46,7 +52,15 @@ export function Pill({ children, primary, onClick }: { children: ReactNode; prim
 }
 
 /** Grey outer tray, raised inner card. */
-export function Tray({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: ReactNode }) {
+export function Tray({
+  title,
+  icon: Icon,
+  children,
+}: {
+  title: string
+  icon: LucideIcon
+  children: ReactNode
+}) {
   return (
     <section className="rounded-[20px] bg-surface-sunken p-1.5">
       <h3 className="flex items-center gap-1.5 px-3.5 pb-2 pt-2 text-[13.5px] font-medium text-primary">
@@ -110,58 +124,6 @@ export function Ghost({
       </div>
     </div>
   )
-}
-
-/** Sprites for the empty sections: `#` is one pixel. */
-export const PIXEL_ART = {
-  // A sleeping cat: nothing needs you.
-  inbox: [
-    '#.........#',
-    '##.......##',
-    '###########',
-    '###########',
-    '#..#####..#',
-    '###########',
-    '#####.#####',
-    '####.#.####',
-    '.#########.',
-    '..#######..',
-  ],
-  board: [
-    '###.###.###',
-    '###.###.###',
-    '...........',
-    '###.###....',
-    '###.###....',
-    '...........',
-    '###........',
-    '###........',
-  ],
-  goals: [
-    '##.......',
-    '########.',
-    '#########',
-    '########.',
-    '##.......',
-    '#........',
-    '#........',
-    '#........',
-    '#........',
-    '###......',
-  ],
-  routines: [
-    '...#####...',
-    '.##.....##.',
-    '.#...#...#.',
-    '#....#....#',
-    '#....#....#',
-    '#....###..#',
-    '#.........#',
-    '#.........#',
-    '.#.......#.',
-    '.##.....##.',
-    '...#####...',
-  ],
 }
 
 export function Loading() {

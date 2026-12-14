@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { t } from '../../i18n'
+
 import { readAccountStorage, writeAccountStorage } from '../../app/accountStorage'
+import { t } from '../../i18n'
 
 const groups = ['computer', 'repository', 'tools', 'workspace'] as const
 
@@ -24,18 +25,24 @@ function readPreference(key: string): Preference {
   return { order: [...groups], hidden: [] }
 }
 export function useDetailPreferences(teamId: string) {
-  const key = 'ngertiin.codeDetails.v1.' + teamId
+  const key = `ngertiin.codeDetails.v1.${teamId}`
   const [customize, setCustomize] = useState(false)
   const [pref, setPref] = useState(() => readPreference(key))
+  // The card and its menu have independent orders. Keep existing preferences within each.
+  const card = pref.order.filter((name) => name === 'computer' || name === 'repository')
+  const menu = pref.order.filter((name) => name === 'tools' || name === 'workspace')
   const change = (next: Preference) => {
     setPref(next)
     writeAccountStorage(key, JSON.stringify(next))
   }
-  const move = (index: number, delta: number) => {
-    const order = [...pref.order]
-    const [row] = order.splice(index, 1)
+  const move = (name: Group, delta: -1 | 1) => {
+    const order: Group[] = [...card, ...menu]
+    const index = order.indexOf(name)
+    const next = index + delta
 
-    order.splice(index + delta, 0, row)
+    if (next < 0 || next >= order.length || next < card.length !== index < card.length) return
+    order.splice(index, 1)
+    order.splice(next, 0, name)
     change({ ...pref, order })
   }
   const labels = {
@@ -45,5 +52,5 @@ export function useDetailPreferences(teamId: string) {
     workspace: t('Workspace'),
   }
 
-  return { customize, setCustomize, pref, move, change, labels }
+  return { customize, setCustomize, pref, card, menu, move, change, labels }
 }

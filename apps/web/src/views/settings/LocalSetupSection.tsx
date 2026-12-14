@@ -1,6 +1,5 @@
 import { Loader2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-
 import { api } from '../../api'
 import { Button } from '../../components/ui/button'
 import { Switch } from '../../components/ui/Switch'
@@ -8,117 +7,15 @@ import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
 import { usesWorkspaceClient } from '../../workspace-client'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
-
 import { LocalSetupFolders } from './LocalSetupFolders'
 import { LocalSetupLinkedSkills } from './LocalSetupLinkedSkills'
-import { homeOf, shortPath } from './localSetupPaths'
+import { homeOf } from './localSetupPaths'
 import { LoadFailed, SectionHeader, SettingsGroup, SettingsRow } from './shared'
-
-import type { LocalSetupResult, LocalSetupStatus } from '../../api'
+import type { LocalSetupStatus } from '../../api'
 import type { AtlasTeam } from '../../types'
 
-type Skipped = LocalSetupResult['skipped'][number]
-
-const SKIP_REASON: Record<Exclude<Skipped['reason'], 'name_clash'>, string> = {
-  too_large: t('larger than 4 MB'),
-  too_many_files: t('too many files or links to read in full'),
-  name_taken: t('a personal skill with this name already exists'),
-  over_budget: t('over the runtime’s skill budget'),
-  unreadable: t('some of its files could not be read'),
-  needs_review: t('it links outside its folder and waits for your review'),
-}
-
-/** Why a skill stayed here; a name in two folders says which copy is in Ngertiin. */
-function skipReason(skill: Skipped, home: string): string {
-  if (skill.reason !== 'name_clash') return SKIP_REASON[skill.reason]
-
-  return t('the copy in {folder} is not synced: {first} comes first and has one too', {
-    folder: shortPath(skill.folder ?? '', home),
-    first: shortPath(skill.syncedFrom ?? '', home),
-  })
-}
-
-function skillCount(count: number): string {
-  return count === 1 ? t('1 skill') : t('{n} skills', { n: count.toLocaleString() })
-}
-
-function fileCount(count: number): string {
-  return count === 1 ? t('1 file') : t('{n} files', { n: count.toLocaleString() })
-}
-
-function instructionCount(count: number): string {
-  return count === 1
-    ? t('1 personal instruction')
-    : t('{n} personal instructions', { n: count.toLocaleString() })
-}
-
-function instructionLine(last: LocalSetupResult, chars: number | null): string {
-  switch (last.instruction) {
-    case 'synced':
-      return t('CLAUDE.md synced as {count}.', { count: instructionCount(last.instructionParts) })
-    case 'too_long':
-      return t(
-        'CLAUDE.md ({n} characters) does not fit in your personal instructions’ limit, so it was not synced.',
-        { n: (chars ?? 0).toLocaleString() },
-      )
-    case 'removed':
-      return t('CLAUDE.md is gone from this computer, so its personal instructions were removed.')
-    case 'none':
-      return t('No CLAUDE.md on this computer.')
-  }
-}
-
-function LastSync({
-  last,
-  claudeMdChars,
-  home,
-}: {
-  last: LocalSetupResult
-  claudeMdChars: number | null
-  home: string
-}) {
-  return (
-    <div className="space-y-2 text-[13px] text-secondary" role="status">
-      <p>
-        {last.removedSkills > 0
-          ? t('Last synced {date}: {skills} in Ngertiin, {files} uploaded, {removed} removed.', {
-              date: new Date(last.at).toLocaleString(),
-              skills: skillCount(last.syncedSkills),
-              files: fileCount(last.uploadedFiles),
-              removed: skillCount(last.removedSkills),
-            })
-          : t('Last synced {date}: {skills} in Ngertiin, {files} uploaded.', {
-              date: new Date(last.at).toLocaleString(),
-              skills: skillCount(last.syncedSkills),
-              files: fileCount(last.uploadedFiles),
-            })}
-      </p>
-      <p>{instructionLine(last, claudeMdChars)}</p>
-      {last.failed.length > 0 && (
-        <p>
-          {t('Ngertiin refused {skills}; they stay on this computer.', {
-            skills: last.failed.join(', '),
-          })}
-        </p>
-      )}
-      {last.skipped.length > 0 && (
-        <details>
-          <summary className="cursor-pointer text-tertiary">
-            {t('{skills} left on this computer', { skills: skillCount(last.skipped.length) })}
-          </summary>
-          <ul className="mt-2 max-h-60 space-y-0.5 overflow-auto text-[12px] text-tertiary">
-            {last.skipped.map((skill) => (
-              <li key={`${skill.name}\0${skill.folder ?? ''}`}>
-                <span className="font-mono text-secondary">{skill.name}</span> —{' '}
-                {skipReason(skill, home)}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </div>
-  )
-}
+import { skillCount, fileCount } from './localSetupReport.ts'
+import { LastSync } from './LastSync'
 
 /** Settings → My preferences → Sync my setup. */
 export function LocalSetupSection({ team }: { team: AtlasTeam | undefined }) {
@@ -130,7 +27,9 @@ export function LocalSetupSection({ team }: { team: AtlasTeam | undefined }) {
           <SettingsRow
             disabled
             label={t('Available in Ngertiin Desktop')}
-            description={t('Open Ngertiin Desktop to sync this computer’s setup. You can import skills from a folder in the Skills library.')}
+            description={t(
+              'Open Ngertiin Desktop to sync this computer’s setup. You can import skills from a folder in the Skills library.',
+            )}
           />
         </SettingsGroup>
       </div>
@@ -227,7 +126,10 @@ function LocalSetupController({ team }: { team: AtlasTeam | undefined }) {
             onRetry={() => void refresh()}
           />
         ) : (
-          <div aria-busy="true" className="h-[116px] animate-pulse rounded-[10px] bg-state-selected" />
+          <div
+            aria-busy="true"
+            className="h-[116px] animate-pulse rounded-[10px] bg-state-selected"
+          />
         ))}
       {status && (
         <>
@@ -240,7 +142,12 @@ function LocalSetupController({ team }: { team: AtlasTeam | undefined }) {
                   : t('Not synced from this computer yet.')
               }
             >
-              <Button size="sm" variant="secondary" disabled={busy || !teamId} onClick={() => void syncNow()}>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy || !teamId}
+                onClick={() => void syncNow()}
+              >
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 {busy ? t('Syncing…') : t('Sync now')}
               </Button>
@@ -294,10 +201,7 @@ function LocalSetupController({ team }: { team: AtlasTeam | undefined }) {
 
           {last && (
             <SettingsGroup title={t('Last sync')}>
-              <SettingsRow
-                stacked
-                label={new Date(last.at).toLocaleString()}
-              >
+              <SettingsRow stacked label={new Date(last.at).toLocaleString()}>
                 <LastSync
                   last={last}
                   claudeMdChars={status.claudeMdChars}

@@ -1,20 +1,33 @@
-import { FileDiff, Info, PanelRight, Terminal } from '../../../components/code/icons'
 import { createPortal } from 'react-dom'
-import { t } from '../../../i18n'
+
+import { DetailPanel, PanelRight, PanelBottom } from '../../../components/code/icons'
 import { AppAlertDialog } from '../../../components/ui/alert-dialog'
+import { Button } from '../../../components/ui/button'
 import { IconButton } from '../../../components/ui/icon-button'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from '../../../components/ui/popover'
+import { t } from '../../../i18n'
+
 import { bindingHint } from './codeBindings'
 import { CodeFollow } from './CodeFollow'
 import { openResource } from './codeTabs'
+
 import type { CodePanelController } from './usePanelNavigation'
+import type { ReactNode } from 'react'
 
 export function CodePanelBar({
   controller,
   details,
+  card,
   draw,
 }: {
   controller: CodePanelController
   details: boolean
+  card: ReactNode
   draw: boolean
 }) {
   const { ws, task, toolbar } = controller.input
@@ -31,21 +44,21 @@ export function CodePanelBar({
     panel,
     setPanel,
     popover,
+    setPopover,
+    wide,
     narrow,
     canUseTerminal,
     retained,
     ready,
     layout,
     repository,
-    repo,
     shared,
     update,
     remember,
-    hide,
     requestToolFocus,
     showLauncher,
   } = controller.view
-  const { diff, close, toggleTerminal, toggleDetails } = controller.navigation
+  const { close, toggleTerminal, toggleDetails } = controller.navigation
 
   return (
     <>
@@ -115,35 +128,65 @@ export function CodePanelBar({
       {toolbar &&
         createPortal(
           <>
-            <IconButton
-              label={t('Task details')}
-              icon={<Info />}
-              aria-expanded={details || popover}
-              onClick={toggleDetails}
-            />
-            {!retained && ready && (canUseTerminal || !!terminal.terms.length) && (
+            {wide && !panel.visible ? (
               <IconButton
-                label={t('Terminal')}
-                icon={<Terminal />}
-                shortcut={bindings.terminal ? bindingHint(bindings.terminal) : undefined}
-                aria-expanded={draw}
-                onClick={toggleTerminal}
+                label={t('Task details')}
+                icon={<DetailPanel />}
+                aria-expanded={details}
+                onClick={toggleDetails}
+                className={details ? 'bg-state-selected text-primary' : undefined}
+              />
+            ) : (
+              <Popover open={popover} onOpenChange={setPopover}>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      variant="plain"
+                      className="inline-flex size-7 items-center justify-center rounded-lg text-tertiary hover:bg-state-hover aria-expanded:bg-state-selected"
+                    />
+                  }
+                  aria-label={t('Task details')}
+                  title={t('Task details')}
+                >
+                  <DetailPanel />
+                </PopoverTrigger>
+                <PopoverContent
+                  align="end"
+                  className="w-[17.5rem] overflow-y-auto"
+                  data-code-details
+                >
+                  <PopoverTitle className="sr-only">{t('Task details')}</PopoverTitle>
+                  {card}
+                </PopoverContent>
+              </Popover>
+            )}
+            {!panel.visible &&
+              !retained &&
+              ready &&
+              (canUseTerminal || Boolean(terminal.terms.length)) && (
+                <IconButton
+                  label={t('Terminal')}
+                  icon={<PanelBottom />}
+                  className={draw ? 'bg-state-selected text-primary' : undefined}
+                  shortcut={bindings.terminal ? bindingHint(bindings.terminal) : undefined}
+                  aria-expanded={draw}
+                  onClick={toggleTerminal}
+                />
+              )}
+            {!panel.visible && (
+              <IconButton
+                label={t('Open workspace')}
+                icon={<PanelRight />}
+                aria-expanded={false}
+                onClick={() => {
+                  if (panel.tabs.length) {
+                    remember()
+                    update({ visible: true })
+                    requestToolFocus()
+                  } else showLauncher()
+                }}
               />
             )}
-            {repo && <IconButton label={t('Changes')} icon={<FileDiff />} onClick={() => diff()} />}
-            <IconButton
-              label={panel.visible ? t('Hide workspace') : t('Open workspace')}
-              icon={<PanelRight />}
-              aria-expanded={panel.visible}
-              onClick={() => {
-                if (panel.visible) hide()
-                else if (panel.tabs.length) {
-                  remember()
-                  update({ visible: true })
-                  requestToolFocus()
-                } else showLauncher()
-              }}
-            />
           </>,
           toolbar,
         )}

@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+
 import { api } from '../../api'
 import { taskMode } from '../../app/workspace/code/workMode'
 import { t } from '../../i18n'
+import { ProjectForkDialog } from '../agent/summary/ProjectForkDialog'
 import { useAgentSessions } from '../sidebar/agentSessions'
 import { Button } from '../ui/button'
-import { ProjectForkDialog } from '../agent/summary/ProjectForkDialog'
+import { Input } from '../ui/input'
+
 import type { AgentConversation } from '../../api'
 
 type Props = {
@@ -77,19 +80,19 @@ export function CodeChats({ teamId, task, open, promote, tree }: Props & { tree:
         )}
       </div>
       {previous && (
-        <button
+        <Button
+          variant="plain"
           type="button"
           className="truncate text-left hover:underline"
           onClick={() => promote(previous.sessionId)}
         >
           ← {previous.avatar ? t('Managing bot') : t('Parent')} · {previous.title}
-        </button>
+        </Button>
       )}
       {tree ? (
         <NativeChildren teamId={teamId} task={task} />
       ) : (
-        <input
-          className="rounded-md border border-line-control bg-surface px-2 py-1.5"
+        <Input
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder={t('Find another task')}
@@ -133,16 +136,17 @@ export function CodeChats({ teamId, task, open, promote, tree }: Props & { tree:
           >
             <span className="text-tertiary">
               {kind} · {status(row)}
-              {row.readOnly ? ' · ' + t('Read only') : ''}
+              {row.readOnly ? ` · ${t('Read only')}` : ''}
             </span>
-            <button
+            <Button
+              variant="plain"
               className="break-words text-left text-sm font-medium text-main hover:underline"
               onClick={() =>
                 taskMode(row) === 'code' ? open(row.sessionId) : promote(row.sessionId)
               }
             >
               {row.title || t('Untitled task')}
-            </button>
+            </Button>
             {row.workspace && (
               <span className="truncate" title={row.workspace.path}>
                 {row.runtimeLabel ?? t('Checkout')} ·{' '}

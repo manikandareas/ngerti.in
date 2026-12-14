@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+
 import { atlasErrorInfo } from '../../../host/atlas/error'
 import { t } from '../../i18n'
 import { listAttempts, comparisonKey } from '../../lib/projectAttempts'
 import { Button } from '../ui/button'
+import { AppSelect } from '../ui/select'
+
 import { Results } from './AttemptResults'
 
 export type AttemptsProps = {
@@ -31,7 +34,7 @@ export function CodeAttempts(props: AttemptsProps) {
   const detail = useQuery({
     queryKey: [...key, 'group', id],
     queryFn: () => listAttempts(teamId, projectId, id),
-    enabled: !!id,
+    enabled: Boolean(id),
     retry: false,
     refetchInterval: (query) =>
       query.state.data?.[0]?.children.some(
@@ -67,18 +70,17 @@ export function CodeAttempts(props: AttemptsProps) {
         </Button>
       </div>
       {list.length > 1 && !groupId && (
-        <select
-          className="min-w-0 rounded-md border border-line-control bg-surface px-2 py-1.5"
-          aria-label={t('Comparison')}
+        <AppSelect
+          size="sm"
+          className="min-w-0"
+          ariaLabel={t('Comparison')}
           value={id}
-          onChange={(e) => setSelected(e.target.value)}
-        >
-          {list.map((row) => (
-            <option value={row.id} key={row.id}>
-              {new Date(row.createdAt).toLocaleString()} · {row.prompt.slice(0, 70)}
-            </option>
-          ))}
-        </select>
+          onValueChange={(next) => setSelected(next)}
+          options={list.map((row) => ({
+            value: row.id,
+            label: `${new Date(row.createdAt).toLocaleString()} · ${row.prompt.slice(0, 70)}`,
+          }))}
+        />
       )}
       {group ? (
         <Results {...props} group={group} key={group.id} />
@@ -91,6 +93,26 @@ export function CodeAttempts(props: AttemptsProps) {
           )}
         </p>
       )}
+    </div>
+  )
+}
+
+export function CodeDraftAttempts({
+  name,
+  next,
+  ...props
+}: AttemptsProps & { name: string; next: () => void }) {
+  return (
+    <div className="min-w-0 flex-1 overflow-y-auto p-4">
+      <div className="mx-auto grid max-w-4xl gap-3 pt-8">
+        <div className="flex items-center justify-between gap-1">
+          <strong>{name}</strong>
+          <Button size="sm" variant="secondary" onClick={next}>
+            {t('Next draft')}
+          </Button>
+        </div>
+        <CodeAttempts {...props} />
+      </div>
     </div>
   )
 }

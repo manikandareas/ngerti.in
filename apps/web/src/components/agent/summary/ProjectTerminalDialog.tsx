@@ -1,11 +1,20 @@
 import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+
 import { t } from '../../../i18n'
 import { detachTerminal } from '../../../workspace-runtime-streams'
+import { Search, SlidersHorizontal } from '../../code/icons'
 import { Modal } from '../../Modal'
+import { Button } from '../../ui/button'
+import { InputGroupInput } from '../../ui/input-group'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../ui/popover'
+
 import { useProjectTerminal } from './useProjectTerminal'
+
 import type { TerminalProps, ProjectTerminalProps } from './useProjectTerminal'
 
 import '@xterm/xterm/css/xterm.css'
+
 export function ProjectTerminalDialog({
   onClose,
   ...props
@@ -25,7 +34,7 @@ export function ProjectTerminalDialog({
 }
 export function ProjectTerminal(props: ProjectTerminalProps) {
   const { path, servers = [], attach, openBrowser } = props
-  const { host, terminalRef, id, inline, status, connected, selected, reconnect } =
+  const { host, terminalRef, id, inline, background, status, connected, selected, reconnect } =
     useProjectTerminal(props)
   const [find, setFind] = useState('')
   const lastMatch = useRef(-1)
@@ -54,75 +63,160 @@ export function ProjectTerminal(props: ProjectTerminalProps) {
     }
   }
 
+  const findInput = useRef<HTMLInputElement>(null)
+  const tools = (
+    <div
+      className={
+        props.tools
+          ? 'flex h-7 min-w-0 flex-1 items-center gap-1 text-xs text-secondary'
+          : 'flex h-6 min-w-0 shrink-0 items-center gap-1 text-xs text-secondary'
+      }
+    >
+      <span
+        role="status"
+        className="mr-auto inline-flex min-w-0 items-center gap-1.5 truncate"
+        title={`${status} · ${path}`}
+      >
+        <span
+          className={
+            connected === 'attached'
+              ? 'size-1.5 shrink-0 rounded-full bg-status-success'
+              : 'size-1.5 shrink-0 rounded-full bg-status-warning'
+          }
+        />
+        <span className="truncate text-tertiary">
+          {connected === 'attached' ? path.split('/').at(-1) : status}
+        </span>
+      </span>
+      {(connected === 'detached' || connected === 'busy' || connected === 'failed') && (
+        <Button
+          variant="plain"
+          className="rounded px-1.5 py-1 hover:bg-state-hover"
+          onClick={reconnect}
+        >
+          {t('Reconnect')}
+        </Button>
+      )}
+      {selected && attach && (
+        <Button
+          variant="plain"
+          className="truncate rounded px-1.5 py-1 hover:bg-state-hover"
+          onClick={() => attach(selected)}
+        >
+          {t('Attach selection')}
+        </Button>
+      )}
+      <Popover>
+        <PopoverTrigger
+          aria-label={t('Find output')}
+          title={t('Find output')}
+          render={
+            <Button
+              variant="plain"
+              className="flex size-6 shrink-0 items-center justify-center rounded text-tertiary hover:bg-state-hover hover:text-primary"
+            />
+          }
+        >
+          <Search size={14} />
+        </PopoverTrigger>
+        <PopoverContent align="end" side="top" className="w-64" initialFocus={findInput}>
+          <PopoverTitle className="sr-only">{t('Find output')}</PopoverTitle>
+          <div className="flex items-center gap-2 px-1">
+            <InputGroupInput
+              ref={findInput}
+              aria-label={t('Find output')}
+              placeholder={t('Find output')}
+              className="h-8 px-1"
+              value={find}
+              onChange={(e) => {
+                setFind(e.target.value)
+                lastMatch.current = -1
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) search()
+              }}
+            />
+            <Button size="sm" variant="ghost" onClick={search} disabled={!find}>
+              {t('Find')}
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+      <Popover>
+        <PopoverTrigger
+          aria-label={t('Terminal actions')}
+          title={t('Terminal actions')}
+          render={
+            <Button
+              variant="plain"
+              className="flex size-6 shrink-0 items-center justify-center rounded text-tertiary hover:bg-state-hover hover:text-primary"
+            />
+          }
+        >
+          <SlidersHorizontal size={14} />
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-60">
+          <PopoverTitle className="break-all px-2 py-1.5 text-xs text-tertiary">
+            {path}
+          </PopoverTitle>
+          {selected && (
+            <Button
+              variant="plain"
+              className="code-detail-row"
+              onClick={() => void navigator.clipboard.writeText(selected)}
+            >
+              {t('Copy selection')}
+            </Button>
+          )}
+          <Button
+            variant="plain"
+            className="code-detail-row"
+            onClick={() => terminalRef.current?.clear()}
+          >
+            {t('Clear')}
+          </Button>
+          {connected === 'attached' && (
+            <Button variant="plain" className="code-detail-row" onClick={() => detachTerminal(id)}>
+              {t('Detach')}
+            </Button>
+          )}
+        </PopoverContent>
+      </Popover>
+    </div>
+  )
+
   return (
     <div
-      className={inline ? 'flex min-h-0 min-w-0 flex-1 flex-col gap-1 px-2 pb-2' : 'grid gap-2 p-4'}
+      className={inline ? 'flex min-h-0 min-w-0 flex-1 flex-col gap-1 p-2' : 'grid gap-2 p-4'}
+      style={inline ? { backgroundColor: background } : undefined}
+      onFocusCapture={(event) => {
+        if (host.current?.contains(event.target)) props.onActivate?.()
+      }}
     >
-      {inline && (
-        <div className="flex min-w-0 items-center gap-2 text-xs text-secondary">
-          <span role="status" className="mr-auto truncate" title={path}>
-            {status}
-            {connected === 'attached' ? ' · ' + path : ''}
-          </span>
-          {(connected === 'detached' || connected === 'busy' || connected === 'failed') && (
-            <button type="button" onClick={reconnect}>
-              {t('Reconnect')}
-            </button>
-          )}
-          {connected === 'attached' && (
-            <button type="button" onClick={() => detachTerminal(id)}>
-              {t('Detach')}
-            </button>
-          )}
-          {selected && (
-            <button type="button" onClick={() => void navigator.clipboard.writeText(selected)}>
-              {t('Copy')}
-            </button>
-          )}
-          <input
-            aria-label={t('Find output')}
-            placeholder={t('Find')}
-            className="min-w-0 max-w-24 rounded bg-state-selected px-1.5 py-1"
-            value={find}
-            onChange={(e) => {
-              setFind(e.target.value)
-              lastMatch.current = -1
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') search()
-            }}
-          />
-          <button type="button" onClick={() => terminalRef.current?.clear()}>
-            {t('Clear')}
-          </button>
-          {selected && attach && (
-            <button type="button" onClick={() => attach(selected)}>
-              {t('Attach selection')}
-            </button>
-          )}
-        </div>
-      )}
+      {inline && (props.tools ? createPortal(tools, props.tools) : tools)}
       {inline && servers.length > 0 && connected === 'attached' && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
           {servers.map((url) => (
             <div key={url} className="flex items-center gap-1">
               {openBrowser ? (
-                <button
+                <Button
+                  variant="plain"
                   className="hover:underline"
                   title={t('Open in Browser')}
                   onClick={() => openBrowser(url)}
                 >
                   {url}
-                </button>
+                </Button>
               ) : (
                 <span>{url}</span>
               )}
-              <button
+              <Button
+                variant="plain"
                 className="text-tertiary"
                 onClick={() => void navigator.clipboard.writeText(url)}
               >
                 {t('Copy address')}
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -141,7 +235,7 @@ export function ProjectTerminal(props: ProjectTerminalProps) {
         ref={host}
         className={
           inline
-            ? 'min-h-0 flex-1 overflow-hidden rounded-md bg-surface p-1'
+            ? 'min-h-0 flex-1 overflow-hidden p-1'
             : 'h-[60vh] overflow-hidden rounded-lg border border-line-control bg-surface p-2'
         }
       />

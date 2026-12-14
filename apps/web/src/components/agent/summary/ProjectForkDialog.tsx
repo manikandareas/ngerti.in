@@ -1,17 +1,18 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { t } from '../../../i18n'
+
 import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
+import { t } from '../../../i18n'
 import { projectCheckoutOptions } from '../../../lib/projectRegistry'
 import { createWorkspaceFork } from '../../../lib/projectWorkspace'
 import { queryKeys } from '../../../lib/query/keys'
 import { applyChange } from '../../channels/agentChanges'
 import { Modal } from '../../Modal'
 import { Button } from '../../ui/button'
+import { AppSelect } from '../../ui/select'
 import { RepositoryBaseRefs } from '../panel/ProjectCheckoutControl'
-import type { ProjectForkSelection } from '../../../lib/projectWorkspace'
 
-const selectClass = 'w-full rounded-md border border-line-control bg-surface px-2 py-1.5 text-sm'
+import type { ProjectForkSelection } from '../../../lib/projectWorkspace'
 
 export function ProjectForkDialog({
   teamId,
@@ -100,25 +101,23 @@ export function ProjectForkDialog({
         )}
         <label className="grid gap-1">
           {t('Workspace')}
-          <select
-            className={selectClass}
-            aria-label={t('Fork workspace')}
+          <AppSelect
+            size="sm"
+            className="min-w-0"
+            ariaLabel={t('Fork workspace')}
             disabled={attempted || query.isPending}
             value={selected.mode}
-            onChange={(event) => {
-              const mode = event.target.value as 'same' | 'worktree' | 'existing'
+            onValueChange={(next) => {
+              const mode = next as 'same' | 'worktree' | 'existing'
 
-              setSelection(mode === 'existing' ? { mode, path: existing[0]!.path } : { mode })
+              setSelection(mode === 'existing' ? { mode, path: existing[0].path } : { mode })
             }}
-          >
-            <option value="same">{t('Same checkout')}</option>
-            <option value="worktree" disabled={!query.data?.canWorktree}>
-              {t('New worktree')}
-            </option>
-            <option value="existing" disabled={!existing.length}>
-              {t('Existing checkout')}
-            </option>
-          </select>
+            options={[
+              { value: 'same', label: t('Same checkout') },
+              { value: 'worktree', label: t('New worktree'), disabled: !query.data?.canWorktree },
+              { value: 'existing', label: t('Existing checkout'), disabled: !existing.length },
+            ]}
+          />
         </label>
         {selected.mode === 'worktree' && query.data?.repositories?.length ? (
           <RepositoryBaseRefs
@@ -132,22 +131,23 @@ export function ProjectForkDialog({
           selected.mode === 'worktree' && (
             <label className="grid gap-1">
               {t('Base reference')}
-              <select
-                aria-label={t('Fork base reference')}
-                className={selectClass}
+              <AppSelect
+                size="sm"
+                className="min-w-0"
+                ariaLabel={t('Fork base reference')}
                 disabled={attempted}
                 value={selected.baseRef ?? ''}
-                onChange={(event) =>
-                  setSelection({ mode: 'worktree', baseRef: event.target.value || undefined })
+                onValueChange={(next) =>
+                  setSelection({ mode: 'worktree', baseRef: next || undefined })
                 }
-              >
-                <option value="">{t('Source checkout commit')}</option>
-                {query.data?.refs.map((ref) => (
-                  <option key={ref} value={ref}>
-                    {ref.replace(/^refs\/(heads|remotes|tags)\//, '')}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: t('Source checkout commit') },
+                  ...(query.data?.refs ?? []).map((ref) => ({
+                    value: ref,
+                    label: ref.replace(/^refs\/(heads|remotes|tags)\//, ''),
+                  })),
+                ]}
+              />
               <span className="text-xs text-tertiary">
                 {t('Uncommitted files are not copied to a new worktree.')}
               </span>
@@ -155,19 +155,18 @@ export function ProjectForkDialog({
           )
         )}
         {selected.mode === 'existing' && (
-          <select
-            aria-label={t('Fork existing checkout')}
-            className={selectClass}
+          <AppSelect
+            size="sm"
+            className="min-w-0"
+            ariaLabel={t('Fork existing checkout')}
             disabled={attempted}
             value={selected.path}
-            onChange={(event) => setSelection({ mode: 'existing', path: event.target.value })}
-          >
-            {existing.map((row) => (
-              <option key={row.path} value={row.path}>
-                {row.branch?.replace(/^refs\/heads\//, '') || row.path}
-              </option>
-            ))}
-          </select>
+            onValueChange={(next) => setSelection({ mode: 'existing', path: next })}
+            options={existing.map((row) => ({
+              value: row.path,
+              label: row.branch?.replace(/^refs\/heads\//, '') || row.path,
+            }))}
+          />
         )}
         {selected.mode !== 'worktree' && (
           <p className="text-xs text-secondary">

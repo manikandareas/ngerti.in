@@ -1,3 +1,8 @@
+import { t } from '../../../i18n'
+import { Button } from '../../ui/button'
+import { IconButton } from '../../ui/icon-button'
+import { Input } from '../../ui/input'
+import { AppSelect } from '../../ui/select'
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,14 +16,9 @@ import {
   SlidersHorizontal,
   X,
 } from '../icons'
-import { t } from '../../../i18n'
-import { IconButton } from '../../ui/icon-button'
-import { Button } from '../../ui/button'
-import type { BrowserTarget } from './useProjectBrowser'
-import type { useBrowserControls } from './useBrowserControls'
 
-const selectClass =
-  'max-w-full rounded-md border border-line-control bg-surface px-1.5 py-1 text-xs'
+import type { useBrowserControls } from './useBrowserControls'
+import type { BrowserTarget } from './useProjectBrowser'
 
 export function BrowserToolbar({
   controls,
@@ -91,7 +91,7 @@ export function BrowserToolbar({
           label={t('Reload page')}
           onClick={() => send({ type: 'reload' })}
         />
-        <input
+        <Input
           ref={addressRef}
           aria-label={t('Preview address')}
           value={address}
@@ -100,7 +100,7 @@ export function BrowserToolbar({
           maxLength={4096}
           onFocus={(event) => event.currentTarget.select()}
           onChange={(event) => setAddress(event.target.value)}
-          className="mx-1 min-w-0 flex-1 rounded-md bg-surface-sunken px-2.5 py-1.5 text-main"
+          className="mx-1 flex-1"
         />
         <IconButton
           size="sm"
@@ -133,10 +133,10 @@ export function BrowserToolbar({
             findText()
           }}
         >
-          <input
+          <Input
             autoFocus
             data-find
-            className="min-w-0 flex-1 px-2"
+            className="flex-1"
             aria-label={t('Find on page')}
             placeholder={t('Find on page')}
             maxLength={240}
@@ -162,27 +162,19 @@ export function BrowserToolbar({
       )}
       {more === 'settings' && (
         <div className="flex flex-wrap items-center gap-2 border-b border-line-control p-2">
-          <select
-            className={selectClass}
-            aria-label={t('Viewport')}
+          <AppSelect
+            size="sm"
+            className="min-w-0"
+            ariaLabel={t('Viewport')}
             value={view}
             disabled={recording || agent}
-            onChange={(e) => viewport(e.target.value as typeof view)}
-          >
-            {Object.entries(viewports).map(([key, [w, h]]) => (
-              <option key={key} value={key}>
-                {
-                  {
-                    desktop: t('Desktop'),
-                    phone: t('Phone'),
-                    tablet: t('Tablet'),
-                    laptop: t('Laptop'),
-                  }[key]
-                }{' '}
-                · {w} × {h}
-              </option>
-            ))}
-          </select>
+            onValueChange={(next) => viewport(next as typeof view)}
+            variant="toolbar"
+            options={Object.entries(viewports).map(([key, [w, h]]) => ({
+              value: key,
+              label: `${{ desktop: t('Desktop'), phone: t('Phone'), tablet: t('Tablet'), laptop: t('Laptop') }[key] ?? key} · ${w} × ${h}`,
+            }))}
+          />
           <IconButton
             size="sm"
             icon={<RotateCw />}
@@ -190,39 +182,47 @@ export function BrowserToolbar({
             disabled={recording || agent}
             onClick={() => turn(!rotate)}
           />
-          <select
-            className={selectClass}
-            aria-label={t('Preview zoom')}
-            value={zoom}
-            onChange={(e) => scale(Number(e.target.value))}
-          >
-            <option value="0">{t('Fit')}</option>
-            {[0.5, 0.75, 1, 1.25, 1.5, 2].map((zoom) => (
-              <option key={zoom} value={zoom}>
-                {zoom * 100}%
-              </option>
-            ))}
-          </select>
-          <select
-            className={selectClass}
-            aria-label={t('Page appearance')}
+          <AppSelect
+            size="sm"
+            className="min-w-0"
+            ariaLabel={t('Preview zoom')}
+            value={String(zoom)}
+            onValueChange={(next) => scale(Number(next))}
+            variant="toolbar"
+            options={[
+              { value: '0', label: t('Fit') },
+              ...[0.5, 0.75, 1, 1.25, 1.5, 2].map((n) => ({
+                value: String(n),
+                label: `${n * 100}%`,
+              })),
+            ]}
+          />
+          <AppSelect
+            size="sm"
+            className="min-w-0"
+            ariaLabel={t('Page appearance')}
             disabled={agent}
             value={dark ? 'dark' : 'light'}
-            onChange={(e) => theme(e.target.value === 'dark')}
-          >
-            <option value="light">{t('Light')}</option>
-            <option value="dark">{t('Dark')}</option>
-          </select>
-          <select
-            className={selectClass}
-            aria-label={t('Browser profile')}
-            disabled={agent || recording || !!artifact}
+            onValueChange={(next) => theme(next === 'dark')}
+            variant="toolbar"
+            options={[
+              { value: 'light', label: t('Light') },
+              { value: 'dark', label: t('Dark') },
+            ]}
+          />
+          <AppSelect
+            size="sm"
+            className="min-w-0"
+            ariaLabel={t('Browser profile')}
+            disabled={agent || recording || Boolean(artifact)}
             value={profile}
-            onChange={() => ask('profile')}
-          >
-            <option value="private">{t('Private tab')}</option>
-            <option value="task">{t('Task profile')}</option>
-          </select>
+            onValueChange={() => ask('profile')}
+            variant="toolbar"
+            options={[
+              { value: 'private', label: t('Private tab') },
+              { value: 'task', label: t('Task profile') },
+            ]}
+          />
           <IconButton
             size="sm"
             icon={<History />}
@@ -257,7 +257,8 @@ export function BrowserToolbar({
             .slice()
             .reverse()
             .map((item) => (
-              <button
+              <Button
+                variant="plain"
                 key={item.id}
                 className="truncate rounded-md p-2 text-left hover:bg-state-hover"
                 onClick={() => {
@@ -266,7 +267,7 @@ export function BrowserToolbar({
                 }}
               >
                 {item.url}
-              </button>
+              </Button>
             ))}
         </div>
       )}

@@ -9,6 +9,10 @@ const inTeam = (path: string, teamId?: string) => withQuery(path, { teamId })
 const triggerPath = (id: string) => `/agent/triggers/${encodeURIComponent(id)}`
 
 export const workspaceAgent = {
+  agentGetAutoModeBypass: (sessionId) =>
+    request(withQuery('/agent/auto-mode/bypass', { sessionId })),
+  agentSetAutoModeBypass: (sessionId, bypass) =>
+    request('/agent/auto-mode/bypass', 'PUT', { sessionId, bypass }),
   agentCreateChannel: (teamId, group) =>
     request(inTeam('/agent/channels', teamId), 'POST', group ? { group } : {}),
   agentCreateBot: (teamId, bot = {}) => request(inTeam('/agent/bots', teamId), 'POST', bot),

@@ -1,18 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+
 import { t } from '../../i18n'
 import { queryKeys } from '../../lib/query/keys'
 import { viewerTimeZone } from '../../views/triggers/cronTime'
 import { request } from '../../workspace-request'
 import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
+import { Input } from '../ui/input'
 import { AppSelect } from '../ui/select'
+import { Textarea } from '../ui/textarea'
 import { toast } from '../ui/toast'
-import type { FormEvent } from 'react'
+
 import type { CodeJobsProps } from './CodeJobs'
+import type { FormEvent } from 'react'
 
 type Schedule = 'once' | 'daily' | 'weekly' | 'custom' | 'webhook'
-const field =
-  'min-w-0 w-full rounded-md border border-line-control bg-surface px-2 py-1.5 text-xs text-main'
 
 export function JobForm({
   teamId,
@@ -64,7 +67,7 @@ export function JobForm({
         targetSessionId: task.sessionId,
         name: read('name'),
         messageTemplate: read('instructions'),
-        dedupeKey: 'code-' + id,
+        dedupeKey: `code-${id}`,
         triggerType: scheduled ? 'cron' : 'webhook',
         ...(scheduled
           ? schedule === 'once'
@@ -98,18 +101,11 @@ export function JobForm({
       <fieldset disabled={saving} className="grid min-w-0 grid-cols-1 gap-3">
         <label className="grid gap-1">
           {t('Name')}
-          <input
-            className={field}
-            name="name"
-            maxLength={100}
-            required
-            placeholder={t('Weekly project check')}
-          />
+          <Input name="name" maxLength={100} required placeholder={t('Weekly project check')} />
         </label>
         <label className="grid gap-1">
           {t('Instructions')}
-          <textarea
-            className={field}
+          <Textarea
             name="instructions"
             rows={3}
             required
@@ -137,13 +133,7 @@ export function JobForm({
           />
         </div>
         {schedule === 'once' && (
-          <input
-            aria-label={t('Run at')}
-            name="at"
-            className={field}
-            type="datetime-local"
-            required
-          />
+          <Input aria-label={t('Run at')} name="at" type="datetime-local" required />
         )}
         {schedule === 'weekly' && (
           <AppSelect
@@ -166,28 +156,15 @@ export function JobForm({
           />
         )}
         {(schedule === 'daily' || schedule === 'weekly') && (
-          <input
-            aria-label={t('Time')}
-            className={field}
-            name="time"
-            type="time"
-            defaultValue="09:00"
-            required
-          />
+          <Input aria-label={t('Time')} name="time" type="time" defaultValue="09:00" required />
         )}
         {schedule === 'custom' && (
-          <input
-            className={field}
-            aria-label={t('Cron expression')}
-            name="cron"
-            placeholder="0 9 * * 1-5"
-            required
-          />
+          <Input aria-label={t('Cron expression')} name="cron" placeholder="0 9 * * 1-5" required />
         )}
         {scheduled ? (
           <p className="text-tertiary">
             {zone}
-            {!ready && !available.isLoading && ' · ' + t('Scheduler unavailable')}
+            {!ready && !available.isLoading && ` · ${t('Scheduler unavailable')}`}
           </p>
         ) : (
           <p>{t('The webhook URL and secret are available after you save.')}</p>
@@ -217,7 +194,7 @@ export function JobForm({
         </p>
         {scheduled && (
           <label className="flex items-start gap-2">
-            <input name="retry" type="checkbox" />
+            <Checkbox name="retry" />
             <span>
               {t(
                 'If usage runs out, wait for a known reset on this connection. Stop cancels the wait.',

@@ -1,7 +1,11 @@
 import { useState } from 'react'
+
 import { t } from '../../i18n'
 import { githubPicker, linkGithubItem } from '../../lib/projectGithub'
 import { Button } from '../ui/button'
+import { Input } from '../ui/input'
+import { AppSelect } from '../ui/select'
+
 import type { CodeResource } from '../../app/workspace/code/codeTabs'
 import type { LinkChoice, LinkList } from '../../lib/projectGithub'
 
@@ -21,7 +25,6 @@ export function GitHubPicker({
   open,
   onLink,
   data,
-  field,
   busy,
   setError,
   refresh,
@@ -29,7 +32,6 @@ export function GitHubPicker({
   prepare,
 }: Omit<Props, 'projectName' | 'start'> & {
   data: LinkList
-  field: string
   busy: boolean
   setError: (message: string) => void
   refresh: () => void
@@ -51,7 +53,7 @@ export function GitHubPicker({
     : data.installations.length === 1
       ? data.installations[0].id
       : 0
-  const ready = !!remote && !!installationId
+  const ready = Boolean(remote) && Boolean(installationId)
   const choice = { repository, remote, installationId, kind }
   const link = async (number: number, type: LinkChoice['kind']) => {
     const linked = await linkGithubItem(teamId, sessionId, { ...choice, number, kind: type })
@@ -66,7 +68,7 @@ export function GitHubPicker({
         url.trim(),
       )
 
-    if (!parsed || parsed[1].toLowerCase() !== remote.toLowerCase()) {
+    if (parsed?.[1].toLowerCase() !== remote.toLowerCase()) {
       setError(t('Paste a GitHub issue or pull request URL for the selected repository.'))
 
       return
@@ -83,38 +85,39 @@ export function GitHubPicker({
         <p>{t('This checkout has no GitHub remote.')}</p>
       ) : (
         <div className="grid min-w-0 grid-cols-1 gap-2">
-          <select
-            className={field}
+          <AppSelect
+            size="sm"
+            className="min-w-0"
             disabled={busy}
-            aria-label={t('GitHub account')}
-            value={installationId}
-            onChange={(e) => {
-              setInstallation(Number(e.target.value))
+            ariaLabel={t('GitHub account')}
+            value={String(installationId)}
+            onValueChange={(next) => {
+              setInstallation(Number(next))
               setBrowse(undefined)
             }}
-          >
-            <option value={0}>{t('Select installation')}</option>
-            {data.installations.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label} · {item.id}
-              </option>
-            ))}
-          </select>
-          <select
-            className={field}
+            options={[
+              { value: '0', label: t('Select installation') },
+              ...data.installations.map((item) => ({
+                value: String(item.id),
+                label: `${item.label} · ${item.id}`,
+              })),
+            ]}
+          />
+          <AppSelect
+            size="sm"
+            className="min-w-0"
             disabled={busy}
-            aria-label={t('GitHub repository')}
+            ariaLabel={t('GitHub repository')}
             value={remote}
-            onChange={(e) => {
-              setChosen(e.target.value)
+            onValueChange={(next) => {
+              setChosen(next)
               setBrowse(undefined)
             }}
-          >
-            <option value="">{t('Select repository')}</option>
-            {data.remotes.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: t('Select repository') },
+              ...data.remotes.map((value) => ({ value, label: value })),
+            ]}
+          />
           <form
             className="flex gap-1"
             onSubmit={(e) => {
@@ -122,8 +125,8 @@ export function GitHubPicker({
               parse()
             }}
           >
-            <input
-              className={field + ' flex-1'}
+            <Input
+              className="flex-1"
               placeholder={t('GitHub pull request or issue URL')}
               value={url}
               onChange={(e) => setUrl(e.target.value)}
@@ -144,7 +147,7 @@ export function GitHubPicker({
                 size="sm"
                 disabled={busy || !ready}
                 variant="secondary"
-                aria-pressed={!!browse && kind === type}
+                aria-pressed={Boolean(browse) && kind === type}
                 onClick={() =>
                   void run(async () => {
                     setBrowse(undefined)
@@ -174,12 +177,13 @@ export function GitHubPicker({
               <div className="max-h-56 overflow-auto">
                 {browse.items.map((item) => (
                   <div key={item.number} className="flex items-center gap-1 py-1">
-                    <button
+                    <Button
+                      variant="plain"
                       className="min-w-0 flex-1 truncate text-left hover:underline"
                       onClick={() => onLink(item.url)}
                     >
                       #{item.number} {item.title}
-                    </button>
+                    </Button>
                     <Button
                       variant="secondary"
                       size="sm"

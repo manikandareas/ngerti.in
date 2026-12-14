@@ -1,11 +1,15 @@
 import { useState } from 'react'
-import { ArrowRightLeft, ChevronRight } from './icons'
+
 import { useCodeHost } from '../../app/workspace/code/CodeContext'
 import { t } from '../../i18n'
 import { Modal } from '../Modal'
+import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
-import type { RuntimeControl } from '../agent/panel/RuntimeSelector'
+
+import { ArrowRightLeft, ChevronRight } from './icons'
+
 import type { RuntimeExecution } from '../../lib/runtimeExecution'
+import type { RuntimeControl } from '../agent/panel/RuntimeSelector'
 
 type Action = { label: string; detail: string; run?(): void }
 
@@ -103,7 +107,8 @@ export function CodeSessionActions({
           )}
           <div className="grid gap-1 p-3">
             {actions.map((item) => (
-              <button
+              <Button
+                variant="plain"
                 key={item.label}
                 type="button"
                 disabled={!item.run}
@@ -118,7 +123,7 @@ export function CodeSessionActions({
                   <span className="text-xs text-secondary">{item.detail}</span>
                 </span>
                 {item.run && <ChevronRight className="size-4 shrink-0 text-tertiary" />}
-              </button>
+              </Button>
             ))}
           </div>
         </Modal>

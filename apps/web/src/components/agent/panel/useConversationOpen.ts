@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react'
-
 import { api } from '../../../api.ts'
 import { t } from '../../../i18n/index.ts'
 import { toast } from '../../ui/toast.ts'
 import { createWorkspaceFork } from '../../../lib/projectWorkspace.ts'
-
 import { finalizeIncompleteTools } from './clientTools.ts'
 import { EMPTY_CREDENTIAL_ACCESS } from './constants.ts'
 import {
@@ -15,139 +13,34 @@ import {
 } from './credentialAccess.ts'
 import { forkImport } from './dispatchTurn.ts'
 import { afterForkStored } from './forkStored.ts'
-import { runLoadEarlierMessages } from './loadEarlierMessages.ts'
-import { runOpenConversation } from './openConversation.ts'
 import { fromPersistedMessages } from './persistence.ts'
 import { INTERRUPTED_TOOL_MESSAGE, uid } from './stall.ts'
 import { announceTimelineChange } from './timelineEvents.ts'
 import { toPersistedMessages } from './toUiMessages.ts'
-
-import type { PanelCtx } from './ctx'
 import type { Tab } from './model'
 
-type Acc = Pick<
-  PanelCtx,
-  | 'credentialAccessRef'
-  | 'credentialOptions'
-  | 'dispatchTurn'
-  | 'history'
-  | 'kubeContextRef'
-  | 'lastCredentialSyncedRef'
-  | 'lastSyncedRef'
-  | 'onForkConsumed'
-  | 'pendingForkSessionId'
-  | 'pendingOpenRef'
-  | 'setActiveId'
-  | 'setOpeningConversation'
-  | 'setTabs'
-  | 'tabs'
-  | 'tabsRef'
-  | 'teamId'
-  | 'urlRef'
-  | 'uploadingTabsRef'
->
+import { useConversationLoader } from './useConversationLoader.ts'
+import type { Acc } from './useConversationLoader.ts'
 
 export function useConversationOpen(acc: Acc) {
   const {
     credentialAccessRef,
     credentialOptions,
     dispatchTurn,
-    history,
-    kubeContextRef,
     lastCredentialSyncedRef,
-    lastSyncedRef,
     onForkConsumed,
     pendingForkSessionId,
-    pendingOpenRef,
     setActiveId,
     setOpeningConversation,
     setTabs,
     tabs,
-    tabsRef,
     teamId,
-    urlRef,
-    uploadingTabsRef,
-  } = acc
-
-  // A newer open or fork invalidates slower responses.
-  const openGenerationRef = useRef(0)
-
-  /** Release the in-flight marker, unless a newer open already claimed it. */
-  const clearPendingOpen = useCallback((sessionId: string) => {
-    if (pendingOpenRef.current === sessionId) pendingOpenRef.current = null
-  }, [])
-
-  // Only an audit-forced read-only state may be restored to writable.
-  const setTabAuditReadOnly = useCallback((sessionId: string, next: boolean) => {
-    const target = tabsRef.current.find((t) => t.sessionId === sessionId)
-
-    if (!target) return
-    if (next && !target.readOnly) {
-      // The in-place flip is itself an "open": a slower in-flight open must
-      // not land a writable tab over it.
-      openGenerationRef.current += 1
-      setTabs((prev) =>
-        prev.map((t) =>
-          t.id === target.id ? { ...t, readOnly: true, auditForcedReadOnly: true } : t,
-        ),
-      )
-    } else if (!next && target.auditForcedReadOnly) {
-      setTabs((prev) =>
-        prev.map((t) =>
-          t.id === target.id ? { ...t, readOnly: false, auditForcedReadOnly: undefined } : t,
-        ),
-      )
-    }
-  }, [])
-  const openConversation = useCallback(
-    (sessionId: string, titleHint?: string, opts?: { forceReadOnly?: boolean }) =>
-      runOpenConversation(
-        {
-          tabsRef,
-          openGenerationRef,
-          clearPendingOpen,
-          setOpeningConversation,
-          setTabAuditReadOnly,
-          setActiveId,
-          pendingOpenRef,
-          history,
-          teamId,
-          credentialOptions,
-          lastSyncedRef,
-          credentialAccessRef,
-          lastCredentialSyncedRef,
-          setTabs,
-          urlRef,
-          kubeContextRef,
-          uploadingTabsRef,
-        },
-        sessionId,
-        titleHint,
-        opts,
-      ),
-    [
-      tabsRef,
-      clearPendingOpen,
-      setOpeningConversation,
-      setTabAuditReadOnly,
-      setActiveId,
-      pendingOpenRef,
-      history,
-      teamId,
-      credentialOptions,
-      lastSyncedRef,
-      credentialAccessRef,
-      lastCredentialSyncedRef,
-      setTabs,
-      urlRef,
-      kubeContextRef,
-    ],
-  )
-
-  const loadEarlierMessages = useCallback(
-    (tabId: string) => runLoadEarlierMessages({ setTabs, tabsRef, teamId }, tabId),
-    [teamId],
-  )
+    openGenerationRef,
+    clearPendingOpen,
+    setTabAuditReadOnly,
+    openConversation,
+    loadEarlierMessages,
+  } = useConversationLoader(acc)
 
   // An edited message waits here until its fork is committed: dispatchTurn
   // reads the tab back from tabsRef, which only updates after the render.

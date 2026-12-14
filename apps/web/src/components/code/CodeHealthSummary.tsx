@@ -1,6 +1,9 @@
-import { ChartNoAxesColumn, ChevronRight } from './icons'
 import { t } from '../../i18n'
+import { Button } from '../ui/button'
+
+import { ChartNoAxesColumn, ChevronRight } from './icons'
 import { numeric, health } from './useCodeStatus'
+
 import type { CodeStatusQuery } from './useCodeStatus'
 
 export function CodeHealthSummary({ query, open }: { query: CodeStatusQuery; open: () => void }) {
@@ -8,7 +11,8 @@ export function CodeHealthSummary({ query, open }: { query: CodeStatusQuery; ope
   const context = data?.contextWindow
 
   return (
-    <button
+    <Button
+      variant="plain"
       className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-state-hover"
       type="button"
       onClick={open}
@@ -19,16 +23,15 @@ export function CodeHealthSummary({ query, open }: { query: CodeStatusQuery; ope
         <span className="truncate text-tertiary">
           {data ? health(data.host) : query.isError ? t('Check connection') : t('Checking…')}
           {context
-            ? ' · ' +
-              t('{percent}% context', {
+            ? ` · ${t('{percent}% context', {
                 percent: String(Math.round((context.used / context.size) * 100)),
-              })
+              })}`
             : data?.usage?.totalTokens !== undefined
-              ? ' · ' + numeric(data.usage.totalTokens) + ' ' + t('tokens')
+              ? ` · ${numeric(data.usage.totalTokens)} ${t('tokens')}`
               : ''}
         </span>
       </span>
       <ChevronRight size={13} />
-    </button>
+    </Button>
   )
 }

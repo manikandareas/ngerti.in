@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { t } from '../../../i18n'
 import { comboParts, isMac } from '../../../lib/platform'
+import { Button } from '../../ui/button'
 
 import { formatElapsed, isVoiceShortcut, waveformBars } from './voiceDictation'
 
@@ -120,7 +121,8 @@ export function DictationBar({
         }
       }}
     >
-      <button
+      <Button
+        variant="plain"
         type="button"
         ref={discard}
         onClick={onCancel}
@@ -129,7 +131,7 @@ export function DictationBar({
         aria-label={t('Discard recording')}
       >
         {t('Cancel')} <kbd className="text-tertiary">Esc</kbd>
-      </button>
+      </Button>
       {recording ? (
         <>
           <Waveform levels={levels} />
@@ -146,7 +148,8 @@ export function DictationBar({
           {t('Transcribing…')}
         </span>
       )}
-      <button
+      <Button
+        variant="plain"
         ref={stop}
         type="button"
         onClick={onStop}
@@ -156,8 +159,9 @@ export function DictationBar({
         aria-label={t('Stop and insert text')}
       >
         {t('Done')} <kbd className="text-tertiary">{SHORTCUT}</kbd>
-      </button>
-      <button
+      </Button>
+      <Button
+        variant="plain"
         type="button"
         onClick={onSend}
         disabled={!recording}
@@ -166,7 +170,7 @@ export function DictationBar({
         aria-label={t('Stop and send')}
       >
         <ArrowUp className="size-4" strokeWidth={2.5} />
-      </button>
+      </Button>
     </div>
   )
 }

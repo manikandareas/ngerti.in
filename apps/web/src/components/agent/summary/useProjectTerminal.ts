@@ -1,6 +1,8 @@
-import { Terminal as XtermTerminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { Terminal as XtermTerminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
+
+import { useStableCallback } from '../../../hooks/useStableCallback'
 import { useTheme } from '../../../hooks/useTheme'
 import { t } from '../../../i18n'
 import {
@@ -8,9 +10,9 @@ import {
   claimTerminalView,
   releaseTerminalView,
 } from '../../../workspace-runtime-streams'
-import type { WorkspaceBinding } from '../../../lib/projectWorkspace'
 import { xtermThemeFor } from '../../terminalTheme'
-import { useStableCallback } from '../../../hooks/useStableCallback'
+
+import type { WorkspaceBinding } from '../../../lib/projectWorkspace'
 
 /** Project-only PTY over the existing authenticated runtime stream. No local shell fallback. */
 export type TerminalProps = {
@@ -30,6 +32,8 @@ export type ProjectTerminalProps = TerminalProps & {
   shell?: string
   attach?: (text: string) => void
   active?: boolean
+  tools?: HTMLElement | null
+  onActivate?: () => void
   onExit?: (code: number) => void
 }
 
@@ -58,10 +62,10 @@ export function useProjectTerminal({
   }, [reconnect])
   const [selected, setSelected] = useState('')
   const reportExit = useStableCallback((code: number) => onExit?.(code))
-  const inline = !!terminalId
+  const inline = Boolean(terminalId)
   const host = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<XtermTerminal | null>(null)
-  const [id] = useState(() => terminalId ?? 'project-terminal-' + crypto.randomUUID())
+  const [id] = useState(() => terminalId ?? `project-terminal-${crypto.randomUUID()}`)
   const [status, setStatus] = useState(t('Connecting to workspace terminal…'))
   const { resolved } = useTheme()
   const initialTheme = useRef(resolved)
@@ -122,9 +126,9 @@ export function useProjectTerminal({
         setStatus(
           event.code === -1
             ? t('Terminal disconnected')
-            : t('Terminal exited') + ' · ' + String(event.code),
+            : `${t('Terminal exited')} · ${String(event.code)}`,
         )
-        terminal.writeln('\r\n' + t('Terminal exited'))
+        terminal.writeln(`\r\n${t('Terminal exited')}`)
       }
     })
     const selection = terminal.onSelectionChange(() => setSelected(terminal.getSelection()))
@@ -227,6 +231,7 @@ export function useProjectTerminal({
   return {
     host,
     terminalRef,
+    background: xtermThemeFor(resolved).background,
     id,
     inline,
     status,

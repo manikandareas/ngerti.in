@@ -34,6 +34,7 @@ export const teamZipExport = new RegExp(`^${team}/migration/export$`)
 export const auditExport = '/agent-journal/export'
 export const routes: Record<string, RegExp[]> = {
   GET: [
+    /^\/agent\/auto-mode\/bypass$/,
     /^\/agent\/proactive$/,
     briefing,
     new RegExp(`^${providers}(?:/[A-Za-z0-9_-]{1,128}(?:/audit)?)?$`),
@@ -126,6 +127,7 @@ export const routes: Record<string, RegExp[]> = {
     new RegExp(`^${fileTransfers}(?:/[a-f0-9]{24}/finalize)?$`),
   ],
   PUT: [
+    /^\/agent\/auto-mode\/bypass$/,
     new RegExp(`^${providerConnection}/access$`),
     /^\/auth\/me\/avatar$/,
     new RegExp(

@@ -15,7 +15,7 @@ type DraftStore = { owner: string | null; drafts: Record<string, StoredDraft> }
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 const STORAGE_KEY = 'ngertiin.agent.composerDrafts.v1'
-const MAX_DRAFTS = 50
+const MAX_RECENT_DRAFTS = 50
 const MAX_TEXT_LENGTH = 100_000
 
 // A draft too long for storage stays here until the app reloads. Cut short,
@@ -60,6 +60,7 @@ function read(storage: Storage | undefined, key = accountScoped(STORAGE_KEY)): D
                 .filter(
                   (row: DraftMention) =>
                     row &&
+                    typeof row === 'object' &&
                     Number.isSafeInteger(row.start) &&
                     ('url' in row
                       ? typeof row.url === 'string'
@@ -98,6 +99,10 @@ export function composerDraftKey(teamId: string | undefined, sessionId: string):
 export function newChatDraftKey(teamId: string | undefined, surface: string): string {
   // 'primary' is PRIMARY_PANE_ID, the window's first pane.
   return composerDraftKey(teamId, surface === 'primary' ? 'new' : `new:${surface}`)
+}
+
+export function isCodeDraftKey(key: string): boolean {
+  return key.includes(':new:code:')
 }
 
 /** Only migrate a legacy draft store if the signed-in user owns it. */
@@ -159,21 +164,23 @@ export function saveComposerDraft(
   const store = read(storage)
 
   if (!store.owner) return
-  const drafts = { ...store.drafts }
+  const drafts = new Map(Object.entries(store.drafts))
   const empty = !draft.text.trim() && draft.filePaths.length === 0
   const tooLong = draft.text.length > MAX_TEXT_LENGTH
 
   unsaved.delete(accountScoped(key))
   if (tooLong && !empty) unsaved.set(accountScoped(key), draft)
   if (empty || tooLong) {
-    if (!(key in drafts)) return
-    delete drafts[key]
+    if (!drafts.delete(key)) return
   } else {
-    drafts[key] = { ...draft, updatedAt: now }
+    drafts.set(key, { ...draft, updatedAt: now })
   }
-  const kept = Object.entries(drafts)
+  // Code drafts and their stashes have explicit send/discard lifetimes in the sidebar.
+  const overflow = [...drafts]
+    .filter(([id]) => !isCodeDraftKey(id))
     .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
-    .slice(0, MAX_DRAFTS)
+    .slice(MAX_RECENT_DRAFTS)
 
-  write(storage, { owner: store.owner, drafts: Object.fromEntries(kept) })
+  for (const [id] of overflow) drafts.delete(id)
+  write(storage, { owner: store.owner, drafts: Object.fromEntries(drafts) })
 }

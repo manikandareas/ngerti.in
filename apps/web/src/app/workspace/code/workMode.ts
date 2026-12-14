@@ -11,7 +11,7 @@ import {
 import { api } from '../../../api'
 import { useAgentSessions } from '../../../components/sidebar/agentSessions'
 import { accountScoped, readAccountStorage, writeAccountStorage } from '../../accountStorage'
-import { validCodeDraft } from './codeDraft'
+import { restoreCodeDrafts } from './codeDraft'
 import type { CodeDraft } from './codeDraft'
 import type { AgentConversation } from '../../../api/agent-types'
 
@@ -49,28 +49,16 @@ export function workMode(teamId: string, paneId: string): ModeState {
   let state: ModeState = { mode: 'flow', flow: null, code: null, drafts: [] }
 
   try {
-    const value = JSON.parse(readAccountStorage(key) ?? 'null')
+    const value = JSON.parse(readAccountStorage(key) ?? 'null') as
+      (Omit<ModeState, 'drafts'> & { drafts: unknown[] }) | null
 
     if (
       value &&
       ['flow', 'code'].includes(value.mode) &&
       Array.isArray(value.drafts) &&
-      [value.flow, value.code].every((id) => id === null || typeof id === 'string') &&
-      value.drafts.every(validCodeDraft)
+      [value.flow, value.code].every((id) => id === null || typeof id === 'string')
     ) {
-      const drafts: CodeDraft[] = value.drafts.map((draft: CodeDraft, index: number) => ({
-        ...draft,
-        number: draft.number ?? value.drafts.length - index,
-      }))
-
-      state = {
-        ...value,
-        drafts,
-        draftNumber: drafts.reduce(
-          (max, draft) => Math.max(max, draft.number),
-          Number.isSafeInteger(value.draftNumber) ? value.draftNumber : 0,
-        ),
-      }
+      state = { ...value, ...restoreCodeDrafts(value) }
     }
   } catch {
     /* Invalid presentation data must not block navigation. */

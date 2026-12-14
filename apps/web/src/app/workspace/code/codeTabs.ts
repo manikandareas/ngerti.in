@@ -48,7 +48,7 @@ export function restorePanel(key: string): PanelState {
 
     if (!saved || !Array.isArray(saved.tabs)) return init
     const seen = new Set<string>()
-    const tabs = saved.tabs.slice(0, 100).filter((tab) => {
+    const tabs = saved.tabs.filter((tab) => {
       if (!validTab(tab) || seen.has(tab.id)) return false
       seen.add(tab.id)
 
@@ -171,5 +171,20 @@ export function closeResources(state: PanelState, ids: Set<string>): PanelState 
     visible: !!next && state.visible,
     maximized: !!next && state.maximized,
     preview: state.preview && ids.has(state.preview) ? undefined : state.preview,
+  }
+}
+
+/** Restore the last view, without treating its original link as a new reveal request. */
+export function reopenResource(state: PanelState, tab: CodeTab): PanelState {
+  if (tab.resource.kind === 'terminal' || tab.resource.kind === 'browser') return state
+  const existing = state.tabs.some((row) => row.id === tab.id)
+  const opener = state.tabs.some((row) => row.id === tab.opener) ? tab.opener : state.active
+
+  return {
+    ...state,
+    tabs: existing ? state.tabs : [...state.tabs, { ...tab, opener }],
+    active: tab.id,
+    preview: state.preview === tab.id ? undefined : state.preview,
+    visible: true,
   }
 }

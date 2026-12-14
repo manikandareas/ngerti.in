@@ -1,4 +1,7 @@
-import { forgetWorkspaceSearch } from '../../../components/agent/summary/workspaceSearchState'
+import {
+  forgetWorkspaceSearch,
+  rememberWorkspaceSearch,
+} from '../../../components/agent/summary/workspaceSearchState'
 import { restoreCodeReference } from '../../../components/agent/panel/codeReferences'
 import { useImperativeHandle, useLayoutEffect } from 'react'
 import { t } from '../../../i18n'
@@ -11,8 +14,8 @@ import { resourceLabel } from '../../../components/code/codeResourceLabels'
 import { toast } from '../../../components/ui/toast'
 import { focusAtEnd } from '../../../components/agent/panel/composerSerialize'
 import { takeCodeDiff } from './workMode'
-import { checkoutPath, openResource, closeResources, resourceId } from './codeTabs'
-import type { CodeResource } from './codeTabs'
+import { checkoutPath, openResource, closeResources, reopenResource, resourceId } from './codeTabs'
+import type { CodeResource, PanelState } from './codeTabs'
 import type { CodePanelProps, PanelView } from './usePanelView'
 
 export function usePanelNavigation(input: CodePanelProps, view: PanelView) {
@@ -55,6 +58,14 @@ export function usePanelNavigation(input: CodePanelProps, view: PanelView) {
         ),
       }))
   }
+  const showTab = (resource: CodeResource, next: (state: PanelState) => PanelState) => {
+    remember()
+    setLauncher(false)
+    setPopover(false)
+    setPanel(next)
+    if (resource.kind !== 'side' && resource.kind !== 'terminal')
+      requestToolFocus(resource.kind === 'file', resourceId(resource))
+  }
   const choose = (
     resource: CodeResource,
     preview = false,
@@ -65,10 +76,7 @@ export function usePanelNavigation(input: CodePanelProps, view: PanelView) {
 
       return
     }
-    remember()
-    setLauncher(false)
-    setPopover(false)
-    setPanel((prev) =>
+    showTab(resource, (prev) =>
       openResource(
         prev.preview && unsavedCodeFiles.has(scope + prev.preview)
           ? { ...prev, preview: undefined }
@@ -78,8 +86,6 @@ export function usePanelNavigation(input: CodePanelProps, view: PanelView) {
         location,
       ),
     )
-    if (resource.kind !== 'side' && resource.kind !== 'terminal')
-      requestToolFocus(resource.kind === 'file', resourceId(resource))
   }
   const side = (id: string) => {
     if (id === sessionId) hide()
@@ -142,13 +148,21 @@ export function usePanelNavigation(input: CodePanelProps, view: PanelView) {
     if (!confirmed && !preserveTerminal && terms.length) void terminal.close(terms)
     for (const tab of browsers) endPreview(scope + tab.id)
     for (const tab of edits) unsavedCodeFiles.delete(scope + tab.id)
-    for (const tab of targets)
-      if (tab.resource.kind === 'search' || tab.resource.kind === 'files')
-        forgetWorkspaceSearch(scope + tab.id)
+    const history = targets
+      .filter((tab) => tab.resource.kind !== 'terminal')
+      .map((tab) => {
+        if (tab.resource.kind === 'browser') return { tab: { id: tab.id, resource: tab.resource } }
+        if (tab.resource.kind === 'search' || tab.resource.kind === 'files')
+          return {
+            tab: { ...tab, searchText: undefined },
+            search: forgetWorkspaceSearch(scope + tab.id),
+          }
+
+        return { tab }
+      })
+
     setDirty((prev) => new Set([...prev].filter((id) => !ids.includes(id))))
-    setClosed((prev) =>
-      [...targets.filter((tab) => tab.resource.kind !== 'terminal'), ...prev].slice(0, 20),
-    )
+    setClosed((prev) => [...history, ...prev].slice(0, 20))
     const next = closeResources(panel, new Set(ids))
 
     setPanel(next)
@@ -160,12 +174,16 @@ export function usePanelNavigation(input: CodePanelProps, view: PanelView) {
   const reopen = () => {
     if (!closed.length) return
     setClosed(closed.slice(1))
-    const [tab] = closed
+    const [{ tab, search }] = closed
 
     // A hidden page may still be in its host's short reconnect window.
     // Reopening a closed tab starts a new page without replaying its URL.
     if (tab.resource.kind === 'browser') choose({ ...tab.resource, tab: crypto.randomUUID() })
-    else choose(tab.resource, false, { line: tab.line, column: tab.column })
+    else {
+      if (search && !panel.tabs.some((row) => row.id === tab.id))
+        rememberWorkspaceSearch(scope + tab.id, search)
+      showTab(tab.resource, (state) => reopenResource(state, tab))
+    }
   }
   const attach = (text: string) => {
     if (!active || ws.selectedSessionId !== sessionId) return

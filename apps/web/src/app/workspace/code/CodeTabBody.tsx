@@ -1,4 +1,5 @@
 import { clsx } from 'clsx'
+import { useState } from 'react'
 import { t } from '../../../i18n'
 import { CodeBrowser } from '../../../components/code/browser/CodeBrowser'
 import { endPreview } from '../../../components/code/browser/previewArtifacts'
@@ -42,6 +43,7 @@ export function CodeTabBody({
   const { choose, side, file, attach, mark } = controller.navigation
   const resource = tab.resource
   const visible = tab.id === panel.active && panel.visible && !launcher
+  const [visited, setVisited] = useState(visible)
   const changeTab = (next: Partial<CodeTab>) =>
     setPanel((prev) => ({
       ...prev,
@@ -60,7 +62,9 @@ export function CodeTabBody({
     resource.kind === 'side'
   const isExplorer = resource.kind === 'files' || resource.kind === 'search'
 
-  if (!visible && !isFile && !isExplorer && resource.kind !== 'diff') return null
+  // Restoring a large layout should not start a query or mount an editor for every saved tab.
+  if (visible && !visited) setVisited(true)
+  if (!visible && (!visited || (!isFile && !isExplorer && resource.kind !== 'diff'))) return null
   if (retained && resource.kind !== 'diff' && resource.kind !== 'usage')
     return visible ? (
       <div key={tab.id} className="p-4 text-xs text-secondary">

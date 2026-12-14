@@ -21,5 +21,9 @@ export function rememberWorkspaceSearch(scope: string, state: WorkspaceSearchSta
 }
 
 export function forgetWorkspaceSearch(scope: string) {
+  const saved = recent.get(scope)
+
   recent.delete(scope)
+
+  return saved
 }

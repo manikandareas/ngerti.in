@@ -2,7 +2,15 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 
 import { accountScoped, setStorageAccount } from '../../accountStorage.ts'
-import { closeResources, openResource, panelSpace, resourceId, restorePanel, savePanel } from './codeTabs.ts'
+import {
+  closeResources,
+  openResource,
+  panelSpace,
+  reopenResource,
+  resourceId,
+  restorePanel,
+  savePanel,
+} from './codeTabs.ts'
 
 test('use a sheet until the chat header and resizable tool both fit', () => {
   assert.deepEqual(panelSpace(760), { narrow: true, maxWidth: 320 })
@@ -101,6 +109,75 @@ test('layout restore drops malformed entries individually, including duplicate a
     next.tabs.map((row) => row.id),
   )
   assert.equal(restored.active, next.active)
+})
+
+test('a large saved layout keeps every tab in order, including the active preview past 100', () => {
+  let panel = restorePanel(key)
+
+  for (let i = 1; i <= 101; i++) {
+    panel = openResource(panel, { kind: 'file', path: `${String(i)}.ts` }, i === 101)
+  }
+  savePanel(key, panel)
+  const restored = restorePanel(key)
+
+  assert.deepEqual(
+    restored.tabs.map((tab) => tab.id),
+    panel.tabs.map((tab) => tab.id),
+  )
+  assert.equal(restored.active, panel.active)
+  assert.equal(restored.preview, panel.preview)
+  assert.equal(restored.tabs.at(-1)?.opener, panel.tabs[99].id)
+})
+
+test('reopening preserves the view the user left, including a changed diff selection', () => {
+  let panel = openResource(restorePanel(key), { kind: 'files' })
+
+  panel = openResource(panel, { kind: 'file', path: 'src/main.ts' })
+  panel = openResource(panel, { kind: 'diff', selection: { mode: 'working' } })
+  const [files, file, diff] = panel.tabs
+
+  files.folder = 'src/lib'
+  Object.assign(file, { scroll: 390, line: 11, column: 2 })
+  Object.assign(diff, {
+    diff: { mode: 'run', runId: 'selected', path: 'src/main.ts' },
+    runAt: 250,
+    hunk: 6,
+  })
+  const closed = closeResources(panel, new Set(panel.tabs.map((tab) => tab.id)))
+  const restored = panel.tabs.reduce(reopenResource, closed)
+
+  assert.deepEqual(restored.tabs, panel.tabs)
+  assert.equal(restored.active, diff.id)
+  assert.equal(restored.visible, true)
+  assert.equal(closeResources(restored, new Set([diff.id])).active, file.id)
+})
+
+test('reopen keeps a newer view of the same file and never revives a shell or browser session', () => {
+  const initial = openResource(restorePanel(key), { kind: 'file', path: 'test.ts' })
+  const original = { ...initial.tabs[0], scroll: 48, line: 12 }
+  const current = openResource(initial, original.resource, false, { line: 30 })
+  const other = openResource(current, { kind: 'files' })
+  const restored = reopenResource(other, original)
+
+  assert.equal(restored.active, original.id)
+  assert.equal(restored.tabs.length, 2)
+  assert.equal(restored.tabs[0].line, 30)
+  assert.equal(restored.tabs[0].scroll, undefined)
+  assert.equal(
+    reopenResource(restored, {
+      id: 'terminal:old',
+      resource: { kind: 'terminal', terminalId: 'old' },
+    }),
+    restored,
+  )
+  assert.equal(
+    reopenResource(restored, {
+      id: 'browser:old',
+      resource: { kind: 'browser', profile: 'private', tab: 'old' },
+      browserAddress: 'http://127.0.0.1/?private',
+    }),
+    restored,
+  )
 })
 
 test('a cold launch cannot reopen a shell or persist its address across accounts', () => {

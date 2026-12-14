@@ -10,7 +10,6 @@ import {
   workspaceRetention,
 } from '../../../lib/projectWorkspace'
 import { useComputerLabel } from '../../../components/code/useComputerLabel'
-import type { CodeStatusQuery } from '../../../components/code/useCodeStatus'
 import { unsavedCodeFiles } from '../../../components/code/unsavedCodeFiles'
 import { useCodeTerminals } from '../../../components/code/useCodeTerminals'
 import { useCodeBindings } from './codeBindings'
@@ -18,10 +17,13 @@ import { usePanelFocus } from './usePanelFocus'
 import { useCodePreferences } from './codePreferences'
 import { useCodeHost } from './CodeContext'
 import { panelSpace, restorePanel, savePanel } from './codeTabs'
-import type { CodeResource, CodeTab, PanelState } from './codeTabs'
+
+import type { AgentConversation } from '../../../api'
+import type { WorkspaceSearchState } from '../../../components/agent/summary/workspaceSearchState'
+import type { CodeStatusQuery } from '../../../components/code/useCodeStatus'
 import type { WorkspaceBinding } from '../../../lib/projectWorkspace'
 import type { WorkspaceController } from '../useWorkspaceController'
-import type { AgentConversation } from '../../../api'
+import type { CodeResource, CodeTab, PanelState } from './codeTabs'
 import type { RefObject } from 'react'
 
 export type CodePanelActions = {
@@ -75,7 +77,7 @@ export function usePanelView(input: CodePanelProps) {
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [launcher, setLauncher] = useState(false)
   const [popover, setPopover] = useState(false)
-  const [closed, setClosed] = useState<CodeTab[]>([])
+  const [closed, setClosed] = useState<{ tab: CodeTab; search?: WorkspaceSearchState }[]>([])
   const [dirty, setDirty] = useState(
     () => new Set(panel.tabs.filter((t) => unsavedCodeFiles.has(scope + t.id)).map((t) => t.id)),
   )

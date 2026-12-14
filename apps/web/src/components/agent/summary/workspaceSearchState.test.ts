@@ -23,8 +23,13 @@ test('a warm switch restores the submitted search and an unsent edit only in its
     draft: 'new',
     scroll: 0,
   })
-  forgetWorkspaceSearch('me:task:checkout:search')
+  const closed = forgetWorkspaceSearch('me:task:checkout:search')
+
+  assert.deepEqual(closed, state)
   assert.equal(workspaceSearchState('me:task:checkout:search').query, '')
+  assert.equal(forgetWorkspaceSearch('me:task:checkout:search'), undefined)
+  rememberWorkspaceSearch('me:task:checkout:search', closed)
+  assert.deepEqual(workspaceSearchState('me:task:checkout:search'), state)
 })
 
 test('search history stays bounded in a long-lived window', () => {

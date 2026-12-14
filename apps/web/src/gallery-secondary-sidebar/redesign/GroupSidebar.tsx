@@ -11,15 +11,9 @@ import { GROUP, TEAM, USER } from '../fixtures'
 import { ComputerPane } from './ComputerPane'
 import { FilesPane } from './FilesPane'
 import { BrowserPane } from './panes'
-import {
-  GoalsSection,
-  LiveDot,
-  RoutineSection,
-  Row,
-  Section,
-  chip,
-  presenceLabel,
-} from './sections'
+import { GoalsSection, LiveDot, RoutineSection, Row, Section } from './sections'
+import { presenceLabel } from '../../components/secondary-sidebar/rowLabels'
+import { chip } from '../../components/secondary-sidebar/rows'
 import { SharePopover } from './SharePopover'
 import { Sidebar } from './Sidebar'
 import { TerminalPane } from './TerminalPane'

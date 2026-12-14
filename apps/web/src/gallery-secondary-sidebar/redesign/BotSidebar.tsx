@@ -23,7 +23,8 @@ import { ComputerPane } from './ComputerPane'
 import { FilesPane } from './FilesPane'
 import { BrowserPane } from './panes'
 import { AccessToggle, GoalsSection, InputSection, RoutineSection, ToolsSection } from './sections'
-import { Sidebar, iconButton } from './Sidebar'
+import { Sidebar } from './Sidebar'
+import { iconButton } from '../../components/secondary-sidebar/rows'
 import { TerminalPane } from './TerminalPane'
 
 const TABS = ['Agent', 'Files', 'Computer', 'Browser', 'Terminal'] as const

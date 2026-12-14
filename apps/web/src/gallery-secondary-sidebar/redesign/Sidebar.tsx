@@ -13,7 +13,6 @@ import { isMac } from '../../lib/platform'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent, ReactNode } from 'react'
 
 import { iconButton } from '../../components/secondary-sidebar/rows'
-export { iconButton }
 
 /* The sidebar's own state, shared by every page: the production panels (hidden here) close
    themselves on any press outside them, and sharing their state would close this sidebar with them. */

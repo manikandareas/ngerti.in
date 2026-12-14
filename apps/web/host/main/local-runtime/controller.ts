@@ -1,20 +1,17 @@
 import { executable } from './agent-cli-apps.ts'
 import { cliPath, LOCAL_AGENT_PROVIDERS } from './agent-cli.ts'
-import { discoverModels, refreshRunningModels } from './agent-models.ts'
+import { refreshRunningModels } from './agent-models.ts'
+import { startAgentProcess } from './controller-process.ts'
 import {
   freshAgent,
-  HEALTHY_AFTER_MS,
   prepareHomeFor,
-  scheduleAgentRestart,
   stopAgentProcess,
   runtimeStateOf,
   saveCli,
   tunnelStatusOf,
   updateAgentCli,
-  userDir,
 } from './controller-types.ts'
 import { InstanceControllers } from './instance-controllers.ts'
-import { startOpenab } from './openab-start.ts'
 import { AGENT_HOME_UNAVAILABLE, INSTALL_HINT } from './providers.ts'
 import { createUsageSampler } from './usage-sampler.ts'
 
@@ -220,7 +217,12 @@ export class LocalRuntimeController {
     return tunnelStatusOf(this.agents, this.deps.backendUrl)
   }
   instanceRequest(request: unknown): Promise<unknown> {
-    if (request && typeof request === 'object' && 'method' in request && request.method === 'models') {
+    if (
+      request &&
+      typeof request === 'object' &&
+      'method' in request &&
+      request.method === 'models'
+    ) {
       if (!this.userId) return Promise.reject(new Error('Sign in to Ngertiin first'))
 
       return refreshRunningModels().then((changed) => ({ changed }))
@@ -270,47 +272,12 @@ export class LocalRuntimeController {
 
     await this.startProcess({ provider, userId, cliPath: cli.path, env, current, agentHome })
   }
-  private async startProcess(run: LocalAgentRun): Promise<void> {
-    const agent = this.agents[run.provider]
-    const bundle = this.deps.bundle()
-    const adapter = bundle?.adapters[run.provider]
-
-    if (!bundle || !adapter) return
-    const process = this.deps.createProcess()
-    const workspace = userDir(this.deps.dataDir(), run.userId, 'workspace')
-
-    agent.process = process
-    agent.runtime = await startOpenab(this.deps, process, run, { bundle, adapter, workspace })
-    const startedAt = Date.now()
-
-    if (!run.current()) {
-      await process.stop()
-
-      return
-    }
-    if (!agent.runtime) {
-      scheduleAgentRestart(agent, run, () => this.startProcess(run))
-
-      return
-    }
-    agent.error = undefined
-    this.tunnel?.sendStatus()
-    this.changed()
-    void this.usage.sample(run.provider)
-    agent.stopModelDiscovery?.()
-    agent.stopModelDiscovery = discoverModels(this.deps, run, agent, workspace, () =>
-      this.tunnel?.sendStatus(),
-    )
-    process.onExit((code) => {
-      if (!run.current() || agent.process !== process) return
-      this.deps.log?.('local agent: openab exited', { provider: run.provider, code })
-      agent.stopModelDiscovery?.()
-      agent.stopModelDiscovery = undefined
-      agent.runtime = null
-      this.tunnel?.sendStatus()
-      this.changed()
-      if (Date.now() - startedAt > HEALTHY_AFTER_MS) agent.restartAttempt = 0
-      scheduleAgentRestart(agent, run, () => this.startProcess(run))
+  private startProcess(run: LocalAgentRun): Promise<void> {
+    return startAgentProcess(this.deps, this.agents[run.provider], run, {
+      sendStatus: () => this.tunnel?.sendStatus(),
+      change: () => this.changed(),
+      sample: () => void this.usage.sample(run.provider),
+      restart: () => this.startProcess(run),
     })
   }
 }

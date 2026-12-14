@@ -1,0 +1,180 @@
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+
+import { callJson, setTokenSource } from '../../agent/http.ts'
+import { apiUrl } from '../../api-endpoint.ts'
+import { dialBackend } from '../../backend-socket.ts'
+import { CLIENT_VERSION_HEADER, CLIENT_VERSION_VALUE } from '../../client-version.ts'
+import {
+  defaultDeviceLabel,
+  parseDeviceIdentity,
+  readMachineKey,
+  stableDeviceId,
+} from '../device-identity-core.ts'
+
+import { cliSessionToken, hostOwner, readCliConfig } from './cli-host-session.ts'
+import { readBundle } from './config.ts'
+import { enableDesktopPool } from './desktop-pool.ts'
+import { deviceCredentialFor, tunnelUrlFor } from './device-credential.ts'
+
+import type { DeviceIdentity } from '../device-identity-core.ts'
+
+export async function openHostContext() {
+  const bundleRoot = process.env.NGERTIIN_LOCAL_RUNTIME_DIR ?? path.dirname(process.argv[1] ?? '.')
+  const dataDir = process.env.NGERTIIN_AGENT_HOME ?? ''
+
+  if (!dataDir) {
+    console.error('NGERTIIN_AGENT_HOME is not set; run this through `ngertiin agent`.')
+    process.exit(1)
+  }
+
+  // Tauri supplies a device join token through a private pipe. A packaged host
+  // never picks up a login from the user's separate Ngertiin CLI.
+  const isDesktop = process.env.NGERTIIN_DESKTOP_RUNTIME === '1'
+  const desktop = isDesktop
+    ? (JSON.parse(readFileSync(0, 'utf8')) as {
+        userId: string
+        joinToken: string | null
+        parentPid: number
+        mode?: 'bridge' | 'full_runtime'
+        bridgeLocalFiles?: boolean
+        controlUrl?: string
+        controlToken?: string
+      } | null)
+    : null
+
+  if (
+    isDesktop &&
+    (!desktop ||
+      typeof desktop.userId !== 'string' ||
+      !/^[\w-]{1,128}$/u.test(desktop.userId) ||
+      process.ppid !== desktop.parentPid)
+  )
+    process.exit(1)
+  const bridgeMode =
+    desktop?.mode === 'bridge' || process.env.NGERTIIN_DESKTOP_MODE === 'device_bridge'
+  const bridgeLocalFiles =
+    desktop?.bridgeLocalFiles === true || process.env.NGERTIIN_BRIDGE_LOCAL_FILES === '1'
+  let desktopClosed: () => void = () => process.exit(1)
+
+  if (desktop)
+    setInterval(() => {
+      if (process.ppid !== desktop.parentPid) desktopClosed()
+    }, 1_000)
+
+  function deviceIdentity(): DeviceIdentity {
+    const file = path.join(dataDir, 'device-identity.json')
+
+    try {
+      const saved = parseDeviceIdentity(readFileSync(file, 'utf8'))
+
+      if (saved) return saved
+    } catch {
+      // None yet.
+    }
+    const key = readMachineKey()
+    const identity = {
+      deviceId: key ? stableDeviceId(key, 'cli') : randomUUID(),
+      label: defaultDeviceLabel(),
+      createdAt: new Date().toISOString(),
+    }
+
+    mkdirSync(dataDir, { recursive: true })
+    writeFileSync(file, JSON.stringify(identity), { mode: 0o600 })
+
+    return identity
+  }
+
+  const device = deviceIdentity()
+  const bundle = () => readBundle(bundleRoot)
+  // From `ngertiin agent` (the keychain trusts the CLI, not node); kept from the agents.
+  const launchToken = process.env.NGERTIIN_SESSION_TOKEN || null
+
+  delete process.env.NGERTIIN_SESSION_TOKEN
+
+  const launch = {
+    token: launchToken,
+    keychainAccount: desktop ? undefined : readCliConfig()?.keychainAccount,
+  }
+  const currentToken = () => (desktop ? null : cliSessionToken(readCliConfig(), launch))
+
+  // API calls go out with the session, read as above.
+  setTokenSource(() => Promise.resolve(currentToken()))
+
+  // e2e stands a fake Mac screen host in here (scripts/e2e/fake-mac-screen-host.mjs), on any computer.
+  const e2eMacScreenHost = process.env.NGERTIIN_E2E_MAC_SCREEN_HOST
+  // A Linux Box with Xvnc gives every session its own desktop (see desktop-session.mjs).
+  const desktopPool = e2eMacScreenHost ? null : enableDesktopPool(bundleRoot, dataDir)
+  const desktopWrapper = path.join(bundleRoot, 'desktop-session.mjs')
+
+  if (desktopPool) console.log('Each session gets its own desktop on this computer.')
+  if (!bridgeMode && !bundle()) {
+    console.error(`No local runtime bundle at ${bundleRoot}.`)
+    process.exit(1)
+  }
+  const deviceCredential = await deviceCredentialFor({
+    dataDir,
+    apiUrl: apiUrl(),
+    label: device.label,
+    joinToken: desktop
+      ? (desktop.joinToken ?? undefined)
+      : process.env.NGERTIIN_JOIN_TOKEN?.trim() || undefined,
+    expectedUserId: desktop?.userId,
+    headers: { [CLIENT_VERSION_HEADER]: CLIENT_VERSION_VALUE },
+  })
+
+  if (desktop && !deviceCredential) {
+    console.error('The local runtime needs a device credential.')
+    process.exit(1)
+  }
+  const deviceId = deviceCredential?.deviceId ?? device.deviceId
+  // Signed out or signed in again since (the token changed): the agents stop.
+  const signedIn = deviceCredential ? null : currentToken()
+  const resolved = deviceCredential
+    ? { userId: deviceCredential.userId }
+    : hostOwner(
+        signedIn ? await callJson<{ id?: string }>('GET', '/auth/me').catch(() => null) : null,
+      )
+
+  if ('error' in resolved) {
+    console.error(resolved.error)
+    process.exit(1)
+  }
+  const owner = resolved.userId
+
+  function connectBackend(reclaim: boolean) {
+    const fresh = deviceCredential?.credential ?? currentToken()
+
+    if (!fresh || (!deviceCredential && fresh !== signedIn)) throw new Error('Signed out')
+
+    const headers = {
+      authorization: `Bearer ${fresh}`,
+      [CLIENT_VERSION_HEADER]: CLIENT_VERSION_VALUE,
+    }
+
+    return dialBackend(tunnelUrlFor(apiUrl(), deviceId, reclaim), headers)
+  }
+
+  return {
+    bundleRoot,
+    dataDir,
+    desktop,
+    bridgeMode,
+    bridgeLocalFiles,
+    device,
+    bundle,
+    currentToken,
+    e2eMacScreenHost,
+    desktopPool,
+    desktopWrapper,
+    deviceCredential,
+    deviceId,
+    signedIn,
+    owner,
+    connectBackend,
+    onDesktopClosed: (handler: () => void) => {
+      desktopClosed = handler
+    },
+  }
+}

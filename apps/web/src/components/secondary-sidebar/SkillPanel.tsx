@@ -17,7 +17,8 @@ import { formatBytes } from '../../grafana/format'
 import { SkillOriginRow, SkillSyncedFromRow } from '../../views/skills/SkillDetailSections'
 
 import { DetailPanel, Fact, Facts, Notice, PanelAction, PanelHero, tag } from './DetailPanel'
-import { Empty, Row, Section, fromNow, iconButton } from './rows'
+import { Empty, Row, Section, iconButton } from './rows'
+import { fromNow } from './rowLabels'
 
 import type { TeamSkillHistory } from '../../api'
 import type { SkillDetailPaneProps } from '../../views/skills/SkillDetailPane'

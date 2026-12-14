@@ -1,13 +1,16 @@
 import clsx from 'clsx'
 import { ArrowUp, ChevronDown, ListOrdered, Square } from 'lucide-react'
+
 import { t } from '../../../i18n'
 import { Button } from '../../ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../../ui/menu'
+
 import { isRichImageDrop } from './attachmentDrag'
 import { ComposerVoice } from './ComposerVoice'
 import { AGENT_QUEUE_PLACEHOLDER } from './constants'
 import { OpenSlackThreadButton } from './ReadOnlyNotice'
 import { usePastedTextChips } from './usePastedTextChips'
+
 import type { ComposerVoiceScope } from './ComposerVoice'
 import type { AgentSlackThread } from '../../../api'
 import type { ClipboardEvent, KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
@@ -142,7 +145,8 @@ function SendControls({
     return (
       <div className="flex items-center gap-1.5">
         {!sendDisabled && hasQueueablePayload && (
-          <button
+          <Button
+            variant="plain"
             onClick={queueFirst && onQueue ? onQueue : onSubmit}
             className={clsx(
               hero ? 'w-8 h-8 rounded-full' : 'w-7 h-7 rounded-md',
@@ -157,7 +161,7 @@ function SendControls({
             }
           >
             <ArrowUp className="w-4 h-4" strokeWidth={2.4} />
-          </button>
+          </Button>
         )}
         {canSteer && !sendDisabled && hasQueueablePayload && onQueue && (
           <Menu>
@@ -178,7 +182,8 @@ function SendControls({
             </MenuContent>
           </Menu>
         )}
-        <button
+        <Button
+          variant="plain"
           onClick={onStop}
           className={clsx(
             hero ? 'w-8 h-8 rounded-full' : 'w-7 h-7 rounded-md',
@@ -187,7 +192,7 @@ function SendControls({
           title={t('Stop')}
         >
           <Square className="w-3 h-3 fill-current" strokeWidth={2.2} />
-        </button>
+        </Button>
       </div>
     )
   }
@@ -203,7 +208,8 @@ function SendControls({
   return (
     // A disabled button gets no hover, so the reason sits on its wrapper.
     <span className="inline-flex" title={sendBlockedReason ?? undefined}>
-      <button
+      <Button
+        variant="plain"
         onClick={onSubmit}
         disabled={sendDisabled}
         aria-label={
@@ -215,7 +221,7 @@ function SendControls({
         title={sendBlockedReason ? undefined : t('Send')}
       >
         <ArrowUp className="w-4 h-4" strokeWidth={2.4} />
-      </button>
+      </Button>
     </span>
   )
 }

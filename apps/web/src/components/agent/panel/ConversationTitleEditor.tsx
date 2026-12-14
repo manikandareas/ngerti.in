@@ -2,16 +2,17 @@ import { Loader2, Pencil } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { api } from '../../../api'
+import { EditBotDialog } from '../../../components/secondary-sidebar/EditBotDialog'
 import { t } from '../../../i18n'
 import { useAgentAvatarPick } from '../../../lib/agentAvatarChoices'
 import { announceChatTitle } from '../../../lib/chatTitleEvents'
 import { sessionShortcutCombo } from '../../../lib/sessionShortcuts'
 import { Modal } from '../../Modal'
 import { Button } from '../../ui/button'
+import { Input } from '../../ui/input'
 import { ShortcutLabel } from '../../ui/shortcut-hint'
 import { toast } from '../../ui/toast'
 import { Tooltip } from '../../ui/tooltip'
-import { EditBotDialog } from '../../../components/secondary-sidebar/EditBotDialog'
 
 export function EditableConversationTitle({
   sessionId,
@@ -56,7 +57,8 @@ export function EditableConversationTitle({
           />
         }
       >
-        <button
+        <Button
+          variant="plain"
           type="button"
           aria-label={
             bot ? t('Edit Bot: {title}', { title }) : t('Rename task: {title}', { title })
@@ -66,7 +68,7 @@ export function EditableConversationTitle({
         >
           <span className="truncate">{title}</span>
           <Pencil className="h-3 w-3 shrink-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
-        </button>
+        </Button>
       </Tooltip>
     </>
   )
@@ -121,7 +123,7 @@ function RenameTaskDialog({
         }}
       >
         <div className="flex flex-col items-center px-5 pt-1 pb-5">
-          <input
+          <Input
             aria-label={t('Task name')}
             autoFocus
             maxLength={120}
@@ -137,7 +139,6 @@ function RenameTaskDialog({
                 onClose()
               }
             }}
-            className="w-full rounded-md border border-main bg-main px-3 py-2 text-[13px] text-main outline-none focus:border-line-active"
           />
         </div>
         <div className="flex justify-end gap-3 px-5 pb-5">

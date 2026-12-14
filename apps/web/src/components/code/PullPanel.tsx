@@ -2,10 +2,12 @@ import { writeAccountStorage } from '../../app/accountStorage'
 import { t } from '../../i18n'
 import { AppAlertDialog } from '../ui/alert-dialog'
 import { Button } from '../ui/button'
-import type { PrDetails } from '../../lib/projectGithub'
-import { area, summary, copy, external, names } from './githubReview'
+import { Textarea } from '../ui/textarea'
+
+import { summary, copy, external, names, usePullAction } from './githubReview'
+
 import type { ReviewProps as Props } from './githubReview'
-import { usePullAction } from './githubReview'
+import type { PrDetails } from '../../lib/projectGithub'
 
 export function PullPanel(props: Props & { pr: PrDetails; updating: boolean }) {
   const { pr, onLink } = props
@@ -37,7 +39,7 @@ export function PullPanel(props: Props & { pr: PrDetails; updating: boolean }) {
           <code>{pr.baseCommit?.slice(0, 10)}</code>
         </p>
         <span>
-          CI · {pr.ci} {pr.health && ' · ' + pr.health.replaceAll('_', ' ')}
+          CI · {pr.ci} {pr.health && ` · ${pr.health.replaceAll('_', ' ')}`}
         </span>
         {pr.reviews?.map((row, i) => (
           <span key={i}>
@@ -61,22 +63,22 @@ export function PullPanel(props: Props & { pr: PrDetails; updating: boolean }) {
           </details>
         )) ?? t('Files unavailable')}
       </details>
-      <details open={!!pr.health}>
+      <details open={Boolean(pr.health)}>
         <summary className={summary}>{t('Checks and logs')}</summary>
         {pr.checks?.map((row) => (
           <div key={`${row.url}/${row.id}`} className="grid gap-1 py-1">
-            <button className={external} onClick={() => onLink(row.url)}>
+            <Button variant="plain" className={external} onClick={() => onLink(row.url)}>
               {row.name} · {row.status} ↗
-            </button>
+            </Button>
             {row.summary && <p className={copy}>{row.summary}</p>}
           </div>
         )) ?? <p>{t('Checks unavailable')}</p>}
         {pr.checksPartial && <p>{t('Some check results are unavailable.')}</p>}
         {pr.runs?.map((row) => (
           <div key={row.id} className="flex flex-wrap items-center justify-between gap-1 py-1">
-            <button className={external} onClick={() => onLink(row.url)}>
+            <Button variant="plain" className={external} onClick={() => onLink(row.url)}>
               {row.name} · {row.status} · {t('Logs')} ↗
-            </button>
+            </Button>
             {caps.retry && row.status === 'failure' && (
               <Button
                 variant="secondary"
@@ -90,7 +92,7 @@ export function PullPanel(props: Props & { pr: PrDetails; updating: boolean }) {
           </div>
         )) ?? <p>{t('Workflow runs unavailable')}</p>}
       </details>
-      <details open={!!waiting?.length}>
+      <details open={Boolean(waiting?.length)}>
         <summary className={summary}>
           {t('Unresolved threads')} · {waiting?.length ?? '–'}
         </summary>
@@ -98,7 +100,7 @@ export function PullPanel(props: Props & { pr: PrDetails; updating: boolean }) {
           <div key={i} className="grid min-w-0 gap-1 border-t border-line-control py-2">
             <strong className="break-all">
               {row.path}
-              {row.line ? ':' + String(row.line) : ''}{' '}
+              {row.line ? `:${String(row.line)}` : ''}{' '}
               {row.isResolved ? t('Resolved') : row.isOutdated ? t('Outdated') : ''}
             </strong>
             {row.comments.map((c) => (
@@ -137,7 +139,7 @@ export function PullPanel(props: Props & { pr: PrDetails; updating: boolean }) {
             variant="secondary"
             size="sm"
             onClick={() => {
-              writeAccountStorage(key + '.pending', '')
+              writeAccountStorage(`${key}.pending`, '')
               setUncertain(false)
             }}
           >
@@ -156,10 +158,10 @@ export function PullPanel(props: Props & { pr: PrDetails; updating: boolean }) {
                     {t('Replying to')} {target.path} · {target.line}
                   </span>
                 )}
-                <textarea
+                <Textarea
                   rows={3}
                   maxLength={12000}
-                  className={area}
+                  className="resize-y"
                   value={text}
                   onChange={(e) => change(e.target.value)}
                 />
@@ -232,7 +234,7 @@ export function PullPanel(props: Props & { pr: PrDetails; updating: boolean }) {
       {confirm && (
         <AppAlertDialog
           open
-          title={names[confirm.action.kind] + ' · GitHub'}
+          title={`${names[confirm.action.kind]} · GitHub`}
           confirmLabel={t('Confirm on GitHub')}
           destructive={['merge', 'close'].includes(confirm.action.kind)}
           onClose={() => setConfirm(undefined)}

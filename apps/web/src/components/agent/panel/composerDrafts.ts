@@ -18,6 +18,48 @@ const STORAGE_KEY = 'ngertiin.agent.composerDrafts.v1'
 const MAX_RECENT_DRAFTS = 50
 const MAX_TEXT_LENGTH = 100_000
 
+const changeEvent = 'ngertiin:composer-drafts'
+
+export function subscribeComposerDrafts(listener: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === accountScoped(STORAGE_KEY)) listener()
+  }
+
+  window.addEventListener(changeEvent, listener)
+  window.addEventListener('storage', onStorage)
+
+  return () => {
+    window.removeEventListener(changeEvent, listener)
+    window.removeEventListener('storage', onStorage)
+  }
+}
+
+// Read once for the whole sidebar. Only new task drafts may show a text preview.
+export function sidebarDrafts(teamId: string) {
+  const { owner, drafts } = read(defaultStorage())
+  const previews = new Map<string, string>()
+
+  if (!owner) return previews
+  const prefix = `${teamId}:`
+  const collect = (key: string, draft: ComposerDraft) => {
+    if (!key.startsWith(prefix) || (!draft.text.trim() && !draft.filePaths.length)) return
+    const id = key.slice(prefix.length)
+
+    previews.set(
+      id,
+      id.startsWith('new:code:') ? draft.text.trim().split('\n', 1)[0].slice(0, 160) : '',
+    )
+  }
+
+  for (const [key, draft] of Object.entries(drafts)) collect(key, draft)
+  const suffix = accountScoped('')
+
+  for (const [key, draft] of unsaved)
+    if (key.endsWith(suffix)) collect(key.slice(0, key.length - suffix.length), draft)
+
+  return previews
+}
+
 // A draft too long for storage stays here until the app reloads. Cut short,
 // it would come back with half a pasted-text block in it.
 const unsaved = new Map<string, ComposerDraft>()
@@ -168,10 +210,11 @@ export function saveComposerDraft(
   const empty = !draft.text.trim() && draft.filePaths.length === 0
   const tooLong = draft.text.length > MAX_TEXT_LENGTH
 
-  unsaved.delete(accountScoped(key))
+  const wasUnsaved = unsaved.delete(accountScoped(key))
+
   if (tooLong && !empty) unsaved.set(accountScoped(key), draft)
   if (empty || tooLong) {
-    if (!drafts.delete(key)) return
+    if (!drafts.delete(key) && !wasUnsaved && !tooLong) return
   } else {
     drafts.set(key, { ...draft, updatedAt: now })
   }
@@ -183,4 +226,5 @@ export function saveComposerDraft(
 
   for (const [id] of overflow) drafts.delete(id)
   write(storage, { owner: store.owner, drafts: Object.fromEntries(drafts) })
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(changeEvent))
 }

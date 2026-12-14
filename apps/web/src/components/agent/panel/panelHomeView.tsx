@@ -1,13 +1,6 @@
-import { codeDraftIssue } from './codeDraftIssue'
-import { useTaskProject } from './useTaskProject'
-import { useCodeHost } from '../../../app/workspace/code/CodeContext'
-import { CodeProjectPicker } from '../../code/CodeProjectPicker'
 import { useState } from 'react'
-import { ComparePicker } from '../../code/CodeModelCompare'
-import { ConfirmAttempts } from '../../code/ConfirmAttempts'
-import { CodeAttempts } from '../../code/CodeAttempts'
-import { Button } from '../../ui/button'
-import { toast } from '../../ui/toast'
+
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useThisComputer } from '../../../hooks/useThisComputer.ts'
 import { t } from '../../../i18n'
 import { agentName, agentTier } from '../../../lib/agentName'
@@ -18,8 +11,14 @@ import {
   useNextRegisteredProject,
 } from '../../../lib/taskProjects'
 import { openAgentSetup } from '../../../views/onboarding/setup/agentSetupStore'
+import { CodeDraftAttempts } from '../../code/CodeAttempts'
+import { CodeProjectPicker, CodeDraftTools } from '../../code/CodeProjectPicker'
+import { ConfirmAttempts } from '../../code/ConfirmAttempts'
+import { toast } from '../../ui/toast'
+
 import { AgentHomePage } from './AgentHomePage'
 import { ChatColumn } from './ChatColumn'
+import { codeDraftIssue } from './codeDraftIssue'
 import { Composer } from './Composer'
 import { newChatDraftKey } from './composerDrafts'
 import { Welcome } from './homeAnimation'
@@ -29,6 +28,8 @@ import { ProjectCheckoutControl } from './ProjectCheckoutControl'
 import { noAgentToRun, runtimeControlSendBlock } from './runtimeControlSignOut'
 import { useAddAgent } from './useAddAgent'
 import { useRuntimeModelConfig } from './useRuntimeModelConfig'
+import { useTaskProject } from './useTaskProject'
+
 import type { PanelViewCtx } from './ctx'
 
 export function PanelHomePage({ c }: { c: PanelViewCtx }) {
@@ -71,7 +72,7 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
       )
     : newConversationOptions
   const compare = host?.draft?.models?.length
-  const assigned = !!host?.draft?.bot
+  const assigned = Boolean(host?.draft?.bot)
   const lockedComputer = registered
     ? {
         label: projectRuntimes[0]?.local?.deviceLabel ?? registered.computer.deviceId,
@@ -145,34 +146,34 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     modelControl,
     newConversationSessionConfig,
   )
+  const codeTools =
+    teamId && host?.draft && registered ? (
+      <CodeDraftTools
+        teamId={teamId}
+        project={registered}
+        draft={host.draft}
+        host={host}
+        current={newConversationAgent?.id}
+        options={projectRuntimes}
+        runtimeLabel={
+          newConversationAgent ? agentName(newConversationAgent, projectComputer) : undefined
+        }
+      />
+    ) : undefined
+
   const projectControl =
     teamId && (host?.draft || registered) ? (
       <>
-        {host?.draft && (
+        {host?.draft ? (
           <CodeProjectPicker
             teamId={teamId}
             host={host}
             issue={issue.refreshing ? undefined : issue.reason}
             resetModel={issue.reset ? () => pickNewConversationSessionConfig({}) : undefined}
-            runtimeLabel={
-              newConversationAgent ? agentName(newConversationAgent, projectComputer) : undefined
-            }
           />
-        )}
-        <div className="mb-2 flex flex-wrap items-start gap-x-2 gap-y-1">
-          {registered && <ProjectCheckoutControl teamId={teamId} project={registered} />}
-          {!assigned && registered && host?.draft && (
-            <ComparePicker
-              teamId={teamId}
-              key={host.draft.id + registered.id}
-              project={registered}
-              draft={host.draft}
-              host={host}
-              current={newConversationAgent?.id}
-              options={projectRuntimes}
-            />
-          )}
-        </div>
+        ) : registered && !host ? (
+          <ProjectCheckoutControl teamId={teamId} project={registered} />
+        ) : null}
         {!assigned &&
           registered &&
           host?.draft &&
@@ -198,22 +199,14 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
 
   if (teamId && host?.draft?.comparisonId && registered && c.homeShown)
     return (
-      <div className="min-w-0 flex-1 overflow-y-auto p-4">
-        <div className="mx-auto grid max-w-4xl gap-3 pt-8">
-          <div className="flex items-center justify-between gap-1">
-            <strong>{registered.name}</strong>
-            <Button size="sm" variant="secondary" onClick={host.advance}>
-              {t('Next draft')}
-            </Button>
-          </div>
-          <CodeAttempts
-            teamId={teamId}
-            projectId={registered.id}
-            groupId={host.draft.comparisonId}
-            open={(id) => host.selectTask?.(id)}
-          />
-        </div>
-      </div>
+      <CodeDraftAttempts
+        teamId={teamId}
+        projectId={registered.id}
+        groupId={host.draft.comparisonId}
+        name={registered.name}
+        next={host.advance}
+        open={(id) => host.selectTask?.(id)}
+      />
     )
 
   return variant === 'page' ? (
@@ -248,10 +241,11 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
         }}
         onStop={stopActive}
         launchBlock={issue.reason}
+        codeTools={codeTools}
         credentialSelector={assigned ? undefined : visibleHomeCredentialSelector}
         runtimeControl={assigned || compare ? undefined : runtimeControl}
         draftModels={draftModels}
-        newConversationModelControl={compare ? null : newConversationModelControl}
+        newConversationModelControl={compare || assigned ? null : newConversationModelControl}
         bypassControl={assigned ? undefined : bypassControl}
         // The page keeps both views mounted; only the one on screen takes a seed, or it is sent twice.
         pendingSeed={c.homeShown ? pendingPromptReady : null}
@@ -280,6 +274,7 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
           }
           onStop={stopActive}
           launchBlock={issue.reason}
+          codeTools={codeTools}
           credentialSelector={assigned ? undefined : visibleHomeCredentialSelector}
           runtimeControl={assigned ? undefined : runtimeControl}
           draftModels={draftModels}

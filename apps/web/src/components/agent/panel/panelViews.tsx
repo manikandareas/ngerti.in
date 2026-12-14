@@ -1,82 +1,39 @@
 import clsx from 'clsx'
-import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
-
-import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { api } from '../../../api'
-import { useCurrentUser } from '../../../hooks/useCurrentUser'
-import { useStableCallback } from '../../../hooks/useStableCallback'
-import { t } from '../../../i18n'
-import { track } from '../../../lib/analytics'
-import {
-  cancelWorkspacePreparation,
-  retryWorkspacePreparation,
-  workspacePreparation,
-  workspaceRetention,
-  workspaceBindingQueryKey,
-  workspaceQueryKey,
-} from '../../../lib/projectWorkspace'
-import { runtimeIsExecuting, runtimeAllows } from '../../../lib/runtimeExecution'
 import { cardAsides } from '../../../views/inbox/dismissQuestion'
 import { cardAnswers } from '../../../views/inbox/useInbox'
-import { toast } from '../../ui/toast'
 import { PermissionResumeContext } from '../permissionResumeContext'
-
-import { WorkspaceRetention } from '../summary/WorkspaceRetention'
-import { ChatColumn } from './ChatColumn'
-import { Composer } from './Composer'
-import { composerDraftKey } from './composerDrafts'
-import { hidingRetracted, sentHistory } from './composerRecall'
 import { ConnectCardContext } from './connectCardContext'
 import { Conversation } from './Conversation'
 import { ConversationPlaceholder } from './ConversationPlaceholder'
-import { useConversationRuntimeControl } from './conversationRuntimeControl'
-import { DelayedPanelReveal } from './homeAnimation'
-import { canEditMessage } from './messageEdit'
 import { AuthorizationActionContext } from './parts'
-import { ownsPermissionMode } from './permissionModeMenu'
-import { canStopTurn, waitingMessages } from './queuedAutoSend'
-import { useQueuedShareApproval } from './queuedShareApproval'
-import { FailedUploads } from './FailedUploads'
-import { QueuedStrip } from './QueuedStrip'
 import { cardReplyId } from './replyTarget'
-import { serverHasConversation } from './sessionActions'
 import { TurnSwitchAgentContext } from './turnFailureActions'
-import { TurnRetryContext, useFailedTurnRetry } from './turnRetryContext'
-import { useTurnFailureActions } from './useTurnFailureActions'
-import { useViewOnlyNotice } from './useViewOnlyNotice'
+import { TurnRetryContext } from './turnRetryContext'
 
-import type { PanelViewCtx } from './ctx'
-import type { Message } from './model'
+import { usePanelConversation } from './usePanelConversation.ts'
+import { ConversationPreparation } from './ConversationPreparation'
+import { ConversationReply } from './ConversationReply'
 
 // The home page lives next door; re-exported so call sites keep one import.
 export { PanelHomePage } from './panelHomeView'
 
-export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
+export function PanelConversationPage(props: Parameters<typeof usePanelConversation>[0]) {
+  const conversation = usePanelConversation(props)
   const {
+    c,
     activePlanCanAct,
     activeTab,
     authorizationContextValue,
-    bypassBySession,
-    conversationDropRef,
     dockCurrentSession,
-    focusComposerOnOpen,
-    forkConversation,
     onDockToSidebar,
     handleMessageFeedback,
-    handleRejectPlan,
     isSidebarMode,
     isTeamAdmin,
     loadEarlierMessages,
     onOpenNgertiinLink,
     onOpenAgentSettings,
-    onPromptConsumed,
-    pendingPromptReady,
-    removeQueued,
-    retractLatest,
-    steerQueued,
     resumePermissionTurn,
-    selectBypassMode,
     sendInActive,
     stopActive,
     switchingConversation,
@@ -84,152 +41,17 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
     url,
     variant,
     visibleConversationCredentialSelector,
-  } = c
-  const { runtimeControl: conversationControl } = useConversationRuntimeControl(c)
-  const { runtimeControl, queuedApproval } = useQueuedShareApproval(conversationControl, activeTab)
-  const readOnlyNotice = useViewOnlyNotice(c)
-  const questions = c.openQuestions
-  const [composer, setComposer] = useState<HTMLDivElement | null>(null)
-  const [retryingWorkspace, setRetryingWorkspace] = useState(false)
-  const [stoppingWorkspace, setStoppingWorkspace] = useState(false)
-  const preparation = useQuery({
-    queryKey: [...workspaceQueryKey(teamId ?? '', activeTab?.sessionId ?? ''), 'preparation'],
-    queryFn: () => workspacePreparation(teamId!, activeTab!.sessionId),
-    enabled: Boolean(
-      c.visible &&
-      teamId &&
-      (activeTab?.workspace?.projectId || activeTab?.workspace?.scratchId) &&
-      activeTab.workspace.state &&
-      activeTab.workspace.state !== 'ready',
-    ),
-    refetchInterval: 2_000,
-    retry: false,
-  })
-  const workspace = useCodeHost()?.workspace
-  const binding =
-    workspace && workspace.sessionId === activeTab?.sessionId ? workspace.binding : undefined
-  const workspaceKey =
-    binding && teamId && activeTab
-      ? workspaceBindingQueryKey(teamId, activeTab.sessionId, binding)
-      : workspaceQueryKey(teamId ?? '', activeTab?.sessionId ?? '')
-  const retention = useQuery({
-    queryKey: [...workspaceKey, 'retention'],
-    queryFn: () => workspaceRetention(teamId!, activeTab!.sessionId),
-    enabled: Boolean(c.visible && teamId && activeTab?.workspace?.projectId && !activeTab.foreign),
-    refetchInterval: binding ? false : 4_000,
-    retry: false,
-  })
-  const workspaceRetained = Boolean(retention.data && retention.data.state !== 'ready')
-  const preparing = preparation.data?.setupProgress
-  const setupOperation = preparation.data?.setupOperation
-  const preparationState =
-    activeTab?.workspace?.state === 'ready'
-      ? 'ready'
-      : (preparation.data?.state ?? activeTab?.workspace?.state)
-  const stopUnconfirmed =
-    setupOperation?.status === 'unknown' && Boolean(setupOperation.cancelRequestedAt)
-  const stopPreparation = async () => {
-    if (!teamId || !activeTab) return
-    setStoppingWorkspace(true)
-    try {
-      if (activeTab.streaming) stopActive()
-      else await cancelWorkspacePreparation(teamId, activeTab.sessionId)
-      await preparation.refetch()
-    } catch (error) {
-      toast.apiError(t('Could not stop preparation'), error)
-    } finally {
-      setStoppingWorkspace(false)
-    }
-  }
-  const retryPreparation = async () => {
-    if (!teamId || !activeTab?.messages[0]) return
-    setRetryingWorkspace(true)
-    try {
-      await retryWorkspacePreparation(teamId, activeTab.sessionId)
-      await c.dispatchTurn(
-        activeTab.id,
-        '',
-        [],
-        undefined,
-        undefined,
-        undefined,
-        activeTab.messages[0].id,
-      )
-    } catch (error) {
-      toast.apiError(t('Could not retry preparation'), error)
-    } finally {
-      setRetryingWorkspace(false)
-    }
-  }
-  const { agentMenu, turnSwitch } = useTurnFailureActions(c, runtimeControl)
-  // A card answers while its conversation has an open question, whatever the composer replies to.
-  const canReply = activeTab !== null && !activeTab.readOnly && Boolean(questions?.length)
-  // The fork needs the chat stored on the server; each message is then gated on its author.
-  const editableSessionId =
-    activeTab && !activeTab.readOnly && !activeTab.unsaved ? activeTab.sessionId : undefined
-  const foreignChat = Boolean(activeTab?.foreign)
-  const currentUserId = useCurrentUser()?.id
-  const activeMessages = activeTab?.messages
-  const history = useMemo(
-    () => sentHistory(activeMessages ?? [], currentUserId, foreignChat),
-    [activeMessages, currentUserId, foreignChat],
-  )
-  const shownTab = useMemo(() => activeTab && hidingRetracted(activeTab), [activeTab])
-  const turnRetry = useFailedTurnRetry(activeTab, currentUserId, foreignChat, sendInActive)
-  // Every message in the transcript receives these handlers. Stable identities
-  // keep the messages memoized when this page renders again — opening the dock,
-  // a background refresh — instead of rendering the whole transcript each time.
-  const fork = useStableCallback(forkConversation)
-  // The backend wakes the agent once the approval completes the plan's gate.
-  const approvePlan = useStableCallback((planId: string) => {
-    if (activeTab?.readOnly) return
-    track('agent_plan_approved', { plan_id: planId, surface: 'inline_card' })
-    void api.agentUpdatePlan(planId, { status: 'approved' }, teamId).catch((err: unknown) => {
-      console.warn('[plan] failed to mark approved', err)
-      toast.apiError(t('Could not approve plan'), err, {
-        fallback: t('The plan was not approved. Please try again.'),
-      })
-    })
-  })
-  const rejectPlan = useStableCallback(
-    (planId: string, reason: string, mode: 'revise' | 'delete') => {
-      void handleRejectPlan(planId, reason, mode, 'the plan')
-    },
-  )
-  const editMessage = useMemo(
-    () =>
-      editableSessionId
-        ? {
-            allowed: (message: Message) => canEditMessage(message, currentUserId, foreignChat),
-            edit: (messageId: string, text: string) =>
-              void fork(editableSessionId, { messageId, text }),
-          }
-        : undefined,
-    [currentUserId, editableSessionId, foreignChat, fork],
-  )
-  const modelSession =
-    activeTab?.sessionId && !activeTab.foreign && teamId && serverHasConversation(activeTab)
-      ? {
-          sessionId: activeTab.sessionId,
-          teamId,
-          runtimeId: activeTab.runtimeId,
-        }
-      : undefined
-  // Only the owner decides who has access, so only they are offered an invite
-  // for the teammates they mention.
-  const inviteSessionId = activeTab?.foreign ? undefined : activeTab?.sessionId
-  // Undefined until the task's own mode is known, never a default before it.
-  const bypassControl =
-    activeTab && ownsPermissionMode(activeTab)
-      ? { active: bypassBySession[activeTab.sessionId], onSelect: selectBypassMode }
-      : undefined
-
-  const showWorkspaceStatusBar = Boolean(
-    (activeTab?.workspace?.projectId || activeTab?.workspace?.scratchId) &&
-    (workspaceRetained ||
-      stopUnconfirmed ||
-      ['preparing', 'failed', 'cancelled'].includes(preparationState ?? '')),
-  )
+    questions,
+    composer,
+    turnSwitch,
+    canReply,
+    shownTab,
+    turnRetry,
+    approvePlan,
+    rejectPlan,
+    editMessage,
+    showWorkspaceStatusBar,
+  } = conversation
 
   return activeTab && !switchingConversation ? (
     // Keyed: nothing one chat's views hold carries into the next.
@@ -244,73 +66,13 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
           >
             {/* Keep the transcript above the composer as its height changes. */}
             <div
+              data-chat-transcript
               className={clsx(
                 'col-start-1 row-start-1 flex min-h-0 flex-col overflow-hidden',
                 c.hideTranscript && 'hidden',
               )}
             >
-              {showWorkspaceStatusBar && activeTab.workspace && (
-                <div style={{ paddingTop: 'var(--chat-titlebar-inset, 0px)' }}>
-                  <ChatColumn sidebar={isSidebarMode}>
-                    <div
-                      className="py-2 flex items-center gap-2 text-xs text-secondary"
-                      title={activeTab.workspace.path}
-                    >
-                      <span className="min-w-0 truncate" role="status">
-                        {workspaceRetained
-                          ? t('Workspace retained')
-                          : stopUnconfirmed
-                            ? t('Stop requested · waiting for Computer')
-                            : preparationState === 'preparing'
-                              ? preparing?.current
-                                ? t('Preparing: {name} ({current}/{total})', {
-                                    name: preparing.current,
-                                    current: preparing.completed + 1,
-                                    total: preparing.total,
-                                  })
-                                : t('Preparing workspace…')
-                              : preparationState === 'failed'
-                                ? t('Workspace preparation failed')
-                                : t('Workspace preparation stopped')}
-                        {preparationState === 'preparing' &&
-                          setupOperation?.progress &&
-                          !stopUnconfirmed &&
-                          ` · ${Math.floor(setupOperation.progress.elapsedMs / 1000)}s`}
-                      </span>
-                      {preparationState === 'preparing' &&
-                        !activeTab.readOnly &&
-                        !activeTab.foreign && (
-                          <button
-                            type="button"
-                            className="shrink-0 rounded border border-line-control px-2 py-1 text-main"
-                            disabled={stoppingWorkspace || stopUnconfirmed}
-                            onClick={() => void stopPreparation()}
-                          >
-                            {t('Stop preparation')}
-                          </button>
-                        )}
-                      {['preparing', 'failed', 'cancelled'].includes(preparationState ?? '') &&
-                        !stopUnconfirmed &&
-                        !activeTab.streaming &&
-                        !activeTab.readOnly &&
-                        !activeTab.foreign &&
-                        activeTab.messages.length === 1 &&
-                        activeTab.messages[0]?.role === 'user' && (
-                          <button
-                            type="button"
-                            className="shrink-0 rounded border border-line-control px-2 py-1 text-main"
-                            disabled={retryingWorkspace}
-                            onClick={() => void retryPreparation()}
-                          >
-                            {preparationState === 'preparing'
-                              ? t('Resume preparation')
-                              : t('Retry preparation')}
-                          </button>
-                        )}
-                    </div>
-                  </ChatColumn>
-                </div>
-              )}
+              <ConversationPreparation conversation={conversation} />
               <ConnectCardContext.Provider
                 value={{
                   credentials: activeTab.readOnly
@@ -369,96 +131,7 @@ export function PanelConversationPage({ c }: { c: PanelViewCtx }) {
                 </TurnSwitchAgentContext.Provider>
               </ConnectCardContext.Provider>
             </div>
-            <div data-chat-composer ref={setComposer} className="col-start-1 row-start-2 z-10">
-              <ChatColumn sidebar={isSidebarMode}>
-                {activeTab.workspace?.projectId && !workspaceRetained && (
-                  <FailedUploads tab={activeTab} teamId={teamId} sendInActive={sendInActive} />
-                )}
-                {(waitingMessages(activeTab).length > 0 || activeTab.queueControl?.held) && (
-                  <QueuedStrip
-                    control={activeTab.queueControl}
-                    sessionId={activeTab.sessionId}
-                    teamId={teamId}
-                    items={waitingMessages(activeTab)}
-                    approval={queuedApproval}
-                    canSteer={runtimeAllows(activeTab.runtimeState, 'steer')}
-                    onRemove={(queuedId) => void removeQueued(activeTab.id, queuedId)}
-                    onSteer={(queuedId) => void steerQueued(activeTab.id, queuedId)}
-                  />
-                )}
-                {workspaceRetained && retention.data && teamId ? (
-                  <div className="pb-3">
-                    <WorkspaceRetention
-                      compact
-                      teamId={teamId}
-                      sessionId={activeTab.sessionId}
-                      retention={retention.data}
-                    />
-                  </div>
-                ) : activeTab.messages.length === 0 ? (
-                  <DelayedPanelReveal>
-                    <Composer
-                      onSend={(text, filePaths, mentions, { mode } = {}) =>
-                        sendInActive(text, filePaths, undefined, undefined, mentions, mode)
-                      }
-                      onStop={stopActive}
-                      autoFocus={focusComposerOnOpen}
-                      runtimeState={activeTab.runtimeState}
-                      executing={runtimeIsExecuting(activeTab.runtimeState)}
-                      readOnly={activeTab.readOnly}
-                      readOnlyNotice={readOnlyNotice}
-                      activitySource={activeTab.activitySource}
-                      slackThread={activeTab.slackThread}
-                      credentialSelector={visibleConversationCredentialSelector}
-                      runtimeControl={runtimeControl}
-                      agentMenu={agentMenu}
-                      modelSession={modelSession}
-                      bypassControl={bypassControl}
-                      pendingSeed={pendingPromptReady}
-                      onSeedConsumed={onPromptConsumed}
-                      sidebar={isSidebarMode}
-                      dropRegisterRef={conversationDropRef}
-                      draftKey={composerDraftKey(teamId, c.composerDraftId ?? activeTab.sessionId)}
-                      recall={{ retract: retractLatest, history: [] }}
-                      mentionScope={teamId ? { teamId, sessionId: inviteSessionId } : undefined}
-                    />
-                  </DelayedPanelReveal>
-                ) : (
-                  <>
-                    <Composer
-                      onSend={(text, filePaths, mentions, { mode } = {}) =>
-                        sendInActive(text, filePaths, undefined, undefined, mentions, mode)
-                      }
-                      onStop={stopActive}
-                      promptSuggestion={
-                        activeTab.streaming || runtimeIsExecuting(activeTab.runtimeState)
-                          ? null
-                          : activeTab.promptSuggestion
-                      }
-                      autoFocus={focusComposerOnOpen}
-                      runtimeState={activeTab.runtimeState}
-                      canStop={canStopTurn(activeTab)}
-                      readOnly={activeTab.readOnly}
-                      readOnlyNotice={readOnlyNotice}
-                      activitySource={activeTab.activitySource}
-                      slackThread={activeTab.slackThread}
-                      credentialSelector={visibleConversationCredentialSelector}
-                      runtimeControl={runtimeControl}
-                      agentMenu={agentMenu}
-                      modelSession={modelSession}
-                      bypassControl={bypassControl}
-                      pendingSeed={pendingPromptReady}
-                      onSeedConsumed={onPromptConsumed}
-                      sidebar={isSidebarMode}
-                      dropRegisterRef={conversationDropRef}
-                      draftKey={composerDraftKey(teamId, c.composerDraftId ?? activeTab.sessionId)}
-                      recall={{ retract: retractLatest, history }}
-                      mentionScope={teamId ? { teamId, sessionId: inviteSessionId } : undefined}
-                    />
-                  </>
-                )}
-              </ChatColumn>
-            </div>
+            <ConversationReply conversation={conversation} />
           </div>
         </AuthorizationActionContext.Provider>
       </PermissionResumeContext.Provider>

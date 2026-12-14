@@ -1,9 +1,26 @@
+import { useState } from 'react'
+
 import { t } from '../../i18n'
 import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
+import { IconButton } from '../ui/icon-button'
+import { Input } from '../ui/input'
+import { Popover, PopoverTrigger, PopoverTitle, PopoverContent } from '../ui/popover'
+import { AppSelect } from '../ui/select'
+
+import {
+  ChevronUp,
+  ChevronDown,
+  Columns2,
+  Rows2,
+  Search,
+  SlidersHorizontal,
+  File,
+  X,
+} from './icons'
+
+import type { PatchProps, useCodePatch } from './useCodePatch'
 import type { PatchOptions } from '../../lib/projectWorkspace'
-import { patchControl as control } from './useCodePatch'
-import type { PatchProps } from './useCodePatch'
-import type { useCodePatch } from './useCodePatch'
 
 export function PatchToolbar({
   panel,
@@ -21,6 +38,8 @@ export function PatchToolbar({
     setSplit,
     wrap,
     setWrap,
+    headers,
+    setHeaders,
     search,
     setSearch,
     quote,
@@ -33,16 +52,97 @@ export function PatchToolbar({
     navigate,
   } = panel
 
+  const [finding, setFinding] = useState(false)
+  const showSearch = finding || Boolean(search)
+  const closeSearch = () => {
+    setSearch('')
+    setFinding(false)
+  }
+
   return (
     <>
-      {' '}
-      <div className="flex flex-wrap items-center gap-1">
-        <strong className="mr-auto truncate font-medium text-main" title={path}>
+      <div className="flex min-w-0 items-center gap-0.5">
+        <strong className="mr-auto min-w-0 truncate text-[13px] font-medium text-main" title={path}>
           {selection.path}
         </strong>
+        <IconButton
+          icon={<ChevronUp />}
+          label={t('Previous hunk')}
+          disabled={!hunks.length}
+          onClick={() => navigate(hunks, -1)}
+        />
+        <IconButton
+          icon={<ChevronDown />}
+          label={t('Next hunk')}
+          disabled={!hunks.length}
+          onClick={() => navigate(hunks, 1)}
+        />
+        <IconButton
+          icon={split ? <Rows2 /> : <Columns2 />}
+          label={split ? t('Unified') : t('Split')}
+          onClick={() => {
+            setSplit(!split)
+            setPage(0)
+          }}
+        />
+        <IconButton
+          data-code-search={showSearch ? undefined : ''}
+          aria-expanded={showSearch}
+          icon={<Search />}
+          label={t('Find in patch')}
+          onClick={showSearch ? closeSearch : () => setFinding(true)}
+        />
+        <Popover>
+          <PopoverTrigger
+            render={<IconButton icon={<SlidersHorizontal />} label={t('Diff options')} />}
+          />
+          <PopoverContent align="end" className="w-56">
+            <PopoverTitle className="sr-only">{t('Diff options')}</PopoverTitle>
+            <div className="grid gap-2.5 p-2">
+              <label className="flex items-center gap-2">
+                <Checkbox checked={wrap} onCheckedChange={setWrap} />
+                {t('Wrap')}
+              </label>
+              <label className="flex items-center gap-2">
+                <Checkbox
+                  disabled={checking}
+                  checked={Boolean(options.whitespace)}
+                  onCheckedChange={(value) => {
+                    setOptions({ ...options, whitespace: value ? 'ignore' : undefined })
+                    setPage(0)
+                  }}
+                />
+                {t('Ignore whitespace')}
+              </label>
+              <label className="flex items-center gap-2">
+                <Checkbox checked={headers} onCheckedChange={setHeaders} />
+                {t('Show Git headers')}
+              </label>
+              <label className="grid gap-1 text-xs text-secondary">
+                {t('Context lines')}{' '}
+                <AppSelect
+                  size="sm"
+                  className="min-w-0"
+                  ariaLabel={t('Context lines')}
+                  value={options.context ?? '3'}
+                  disabled={checking}
+                  onValueChange={(next) => {
+                    setOptions({ ...options, context: next as PatchOptions['context'] })
+                    setPage(0)
+                  }}
+                  options={['3', '12', '40', '100'].map((value) => ({
+                    value,
+                    label: `${value} ${t('lines')}`,
+                  }))}
+                />
+              </label>
+            </div>
+          </PopoverContent>
+        </Popover>
         {onOpenFile && (
-          <Button
-            size="sm"
+          <IconButton
+            label={t('Open file')}
+            icon={<File />}
             onClick={() =>
               onOpenFile(
                 path,
@@ -53,106 +153,68 @@ export function PatchToolbar({
                     : undefined,
               )
             }
-          >
-            {t('Open file')}
-          </Button>
+          />
         )}
-        {onQuote && quote && (
-          <Button
-            size="sm"
-            onClick={() =>
-              onQuote(
-                path +
-                  '\n' +
-                  quote
-                    .split('\n')
-                    .map((line) => '> ' + line)
-                    .join('\n'),
-              )
-            }
-          >
-            {t('Quote selection')}
-          </Button>
-        )}
-        <Button size="sm" onClick={onClose}>
-          {t('Fold file')}
+        <IconButton icon={<X />} label={t('Fold file')} onClick={onClose} />
+      </div>
+      {onQuote && quote && (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() =>
+            onQuote(
+              `${path}\n${quote
+                .split('\n')
+                .map((line) => `> ${line}`)
+                .join('\n')}`,
+            )
+          }
+        >
+          {t('Quote selection')}
         </Button>
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <button
-          className={control}
-          aria-pressed={split}
-          onClick={() => {
-            setSplit(!split)
-            setPage(0)
-          }}
-        >
-          {split ? t('Unified') : t('Split')}
-        </button>
-        <button className={control} aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
-          {t('Wrap')}
-        </button>
-        <button
-          className={control}
-          aria-pressed={!!options.whitespace}
-          disabled={checking}
-          onClick={() => {
-            setOptions({ ...options, whitespace: options.whitespace ? undefined : 'ignore' })
-            setPage(0)
-          }}
-        >
-          {t('Ignore whitespace')}
-        </button>
-        <select
-          className="min-w-0 rounded-md border border-line-control bg-surface p-1"
-          aria-label={t('Context lines')}
-          value={options.context}
-          disabled={checking}
-          onChange={(e) => {
-            setOptions({ ...options, context: e.target.value as PatchOptions['context'] })
-            setPage(0)
-          }}
-        >
-          {['3', '12', '40', '100'].map((n) => (
-            <option key={n} value={n}>
-              {n} {t('lines')}
-            </option>
-          ))}
-        </select>
-        <button className={control} disabled={!hunks.length} onClick={() => navigate(hunks, -1)}>
-          {t('Previous hunk')}
-        </button>
-        <button className={control} disabled={!hunks.length} onClick={() => navigate(hunks, 1)}>
-          {t('Next hunk')}
-        </button>
-      </div>
-      <div className="flex flex-wrap items-center gap-1">
-        <input
-          data-code-search
-          value={search}
-          className="min-w-24 flex-1 rounded-md border border-line-control bg-surface px-2 py-1"
-          aria-label={t('Find in patch')}
-          placeholder={t('Find in patch')}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              navigate(matches, e.shiftKey ? -1 : 1)
-            }
-          }}
-        />
-        {!!search && (
-          <>
-            <span>{matches.length}</span>
-            <button className={control} onClick={() => navigate(matches, -1)}>
-              {t('Previous')}
-            </button>
-            <button className={control} onClick={() => navigate(matches, 1)}>
-              {t('Next')}
-            </button>
-          </>
-        )}
-      </div>
+      )}
+
+      {showSearch && (
+        <div className="flex items-center gap-1">
+          <Input
+            data-code-search
+            autoFocus={finding}
+            value={search}
+            className="flex-1"
+            aria-label={t('Find in patch')}
+            placeholder={t('Find in patch')}
+            onChange={(e) => {
+              setFinding(true)
+              setSearch(e.target.value)
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                navigate(matches, e.shiftKey ? -1 : 1)
+              }
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                closeSearch()
+              }
+            }}
+          />
+          <span className="px-1 text-xs tabular-nums text-tertiary">{matches.length}</span>
+          <IconButton
+            icon={<ChevronUp />}
+            label={t('Previous match')}
+            disabled={!matches.length}
+            onClick={() => navigate(matches, -1)}
+          />
+          <IconButton
+            icon={<ChevronDown />}
+            label={t('Next match')}
+            disabled={!matches.length}
+            onClick={() => navigate(matches, 1)}
+          />
+          <IconButton icon={<X />} label={t('Close find')} onClick={closeSearch} />
+        </div>
+      )}
     </>
   )
 }

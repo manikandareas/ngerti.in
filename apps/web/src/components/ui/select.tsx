@@ -25,6 +25,9 @@ type AppSelectProps = {
   id?: string
   ariaLabel?: string
   className?: string
+  variant?: 'field' | 'toolbar'
+  icon?: ReactNode
+  valueLabel?: ReactNode
   triggerClassName?: string
   positionerClassName?: string
   contentClassName?: string
@@ -60,6 +63,9 @@ export function AppSelect({
   itemClassName,
   onOpenChange,
   size = 'md',
+  variant = 'field',
+  icon,
+  valueLabel,
 }: AppSelectProps) {
   const selected = options.find((option) => option.value === value)
 
@@ -78,18 +84,20 @@ export function AppSelect({
           className={clsx(
             // A text input shows focus with its border only; drop the inset ring buttons get.
             'inline-flex min-w-0 items-center justify-between gap-2 text-left transition-colors focus-visible:shadow-none disabled:cursor-not-allowed disabled:opacity-50',
-            fieldClass,
-            size === 'sm' ? 'h-8' : 'h-9',
+            variant === 'toolbar'
+              ? 'h-7 max-w-full rounded-md px-1.5 text-[13px] text-secondary hover:bg-state-hover hover:text-primary data-[popup-open]:bg-state-selected focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus'
+              : [fieldClass, size === 'sm' ? 'h-8' : 'h-9'],
             triggerClassName,
           )}
         >
+          {icon && <span className="flex shrink-0 items-center text-tertiary">{icon}</span>}
           <SelectPrimitive.Value
             placeholder={placeholder}
-            className={clsx('min-w-0 flex-1', capCenterClass)}
+            className={clsx('min-w-0 flex-1 truncate', variant === 'field' && capCenterClass)}
           >
             {() => (
               <span className={clsx('min-w-0 flex-1 truncate', !selected && 'text-tertiary')}>
-                {selected?.label ?? placeholder}
+                {valueLabel ?? selected?.label ?? placeholder}
               </span>
             )}
           </SelectPrimitive.Value>
@@ -108,7 +116,7 @@ export function AppSelect({
             <SelectPrimitive.Popup
               className={(state) =>
                 clsx(
-                  't-dropdown max-h-72 min-w-[var(--anchor-width)] overflow-auto scrollbar-thin rounded-lg border border-line-control/60 bg-main p-0 shadow-[0_4px_6px_-5px_rgba(0,0,0,0.2)]',
+                  't-dropdown max-h-[min(18rem,var(--available-height))] min-w-[var(--anchor-width)] max-w-[min(26rem,var(--available-width))] overflow-auto scrollbar-thin rounded-lg border border-line-control/60 bg-main p-0 shadow-[0_4px_6px_-5px_rgba(0,0,0,0.2)]',
                   state.open && 'is-open',
                   state.transitionStatus === 'ending' && 'is-closing',
                   contentClassName,

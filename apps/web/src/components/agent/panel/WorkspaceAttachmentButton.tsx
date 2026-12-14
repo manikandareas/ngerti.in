@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+
 import { atlasErrorInfo } from '../../../../host/atlas/error'
 import { t } from '../../../i18n'
 import {
@@ -9,9 +10,12 @@ import {
 } from '../../../lib/projectWorkspace'
 import { Modal } from '../../Modal'
 import { Button } from '../../ui/button'
+import { Input } from '../../ui/input'
+import { AppSelect } from '../../ui/select'
 import { toast } from '../../ui/toast'
-import type { AttachmentWorkspace } from '../../../lib/projectWorkspace'
+
 import type { TransferUploadPart } from './parts'
+import type { AttachmentWorkspace } from '../../../lib/projectWorkspace'
 
 type Props = {
   teamId: string
@@ -73,17 +77,15 @@ function ImportDialog({
   const [expectedWorkspace] = useState(workspace)
   const [fileId, setFileId] = useState('')
   const [draftPath, setDraftPath] = useState<string | null>(null)
-  const storageKey =
-    'ngertiin:workspace-attachment:' +
-    JSON.stringify([
-      teamId,
-      sessionId,
-      messageId,
-      part.groupId,
-      expectedWorkspace.computer.ownerId,
-      expectedWorkspace.computer.deviceId,
-      expectedWorkspace.workspaceId,
-    ])
+  const storageKey = `ngertiin:workspace-attachment:${JSON.stringify([
+    teamId,
+    sessionId,
+    messageId,
+    part.groupId,
+    expectedWorkspace.computer.ownerId,
+    expectedWorkspace.computer.deviceId,
+    expectedWorkspace.workspaceId,
+  ])}`
 
   type Attempt = { operationId: string; fileId: string; path: string }
   const [attempt, setAttempt] = useState<Attempt | null>(() => {
@@ -169,8 +171,6 @@ function ImportDialog({
     if (pending) void transfer.refetch()
     else if (file) remember({ operationId: crypto.randomUUID(), fileId: file.id, path })
   }
-  const inputClass =
-    'w-full min-w-0 rounded-md border border-line-control bg-surface px-2.5 py-2 text-sm'
 
   return (
     <Modal
@@ -206,29 +206,23 @@ function ImportDialog({
           <>
             <label className="block space-y-1 text-xs text-secondary">
               {t('Attachment')}
-              <select
-                aria-label={t('Attachment')}
-                className={inputClass}
-                value={file?.id}
+              <AppSelect
+                size="sm"
+                ariaLabel={t('Attachment')}
+                value={file?.id ?? ''}
                 disabled={Boolean(pending)}
-                onChange={(event) => {
-                  setFileId(event.target.value)
+                onValueChange={(next) => {
+                  setFileId(next)
                   setDraftPath(null)
                   setAttempt(null)
                 }}
-              >
-                {files.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.fileName}
-                  </option>
-                ))}
-              </select>
+                options={files.map((item) => ({ value: item.id, label: item.fileName }))}
+              />
             </label>
             <label className="block space-y-1 text-xs text-secondary">
               {t('Workspace file path')}
-              <input
+              <Input
                 aria-label={t('Workspace file path')}
-                className={inputClass}
                 value={path}
                 disabled={Boolean(pending)}
                 onChange={(event) => {

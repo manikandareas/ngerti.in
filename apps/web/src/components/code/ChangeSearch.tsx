@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
+
 import { atlasErrorInfo } from '../../../host/atlas/error'
 import { t } from '../../i18n'
 import { workspacePatch } from '../../lib/projectWorkspace'
+import { Button } from '../ui/button'
+import { Input } from '../ui/input'
+
 import { patchLines } from './patchLines'
-import type { DiffSelection } from '../../lib/projectWorkspace'
 import { patchControl as control } from './useCodePatch'
+
+import type { DiffSelection } from '../../lib/projectWorkspace'
 
 type Match = { path: string; index: number; text: string }
 export function ChangeSearch({
@@ -86,8 +91,8 @@ export function ChangeSearch({
           void run()
         }}
       >
-        <input
-          className="min-w-24 flex-1 rounded-md border border-line-control bg-surface px-2 py-1.5"
+        <Input
+          className="flex-1"
           value={value}
           placeholder={t('Find across changes')}
           aria-label={t('Find across changes')}
@@ -101,30 +106,37 @@ export function ChangeSearch({
           }}
         />
         {busy ? (
-          <button type="button" className={control} onClick={() => request.current?.abort()}>
+          <Button
+            variant="plain"
+            type="button"
+            className={control}
+            onClick={() => request.current?.abort()}
+          >
             {t('Stop search')}
-          </button>
+          </Button>
         ) : (
-          <button className={control} type="submit" disabled={!value.trim()}>
+          <Button variant="plain" className={control} type="submit" disabled={!value.trim()}>
             {t('Find')}
-          </button>
+          </Button>
         )}
-        {!!found.length && (
+        {Boolean(found.length) && (
           <>
-            <button
+            <Button
+              variant="plain"
               type="button"
               className={control}
               onClick={() => choose(current <= 0 ? found.length - 1 : current - 1)}
             >
               {t('Previous')}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="plain"
               type="button"
               className={control}
               onClick={() => choose((current + 1) % found.length)}
             >
               {t('Next')}
-            </button>
+            </Button>
           </>
         )}
       </form>
@@ -132,14 +144,15 @@ export function ChangeSearch({
       {found.length > 0 && (
         <div className="max-h-32 overflow-auto">
           {found.map((match, i) => (
-            <button
+            <Button
+              variant="plain"
               key={i}
               className="block w-full truncate rounded px-2 py-1 text-left hover:bg-state-hover aria-current:bg-state-selected"
               aria-current={i === current}
               onClick={() => choose(i)}
             >
               {match.path} · {match.text}
-            </button>
+            </Button>
           ))}
         </div>
       )}

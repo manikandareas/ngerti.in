@@ -1,14 +1,17 @@
-import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { t } from '../../../i18n'
+import { useState } from 'react'
+
 import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
+import { t } from '../../../i18n'
 import { changeRetention, previewRetention, workspaceQueryKey } from '../../../lib/projectWorkspace'
+import { Button } from '../../ui/button'
+import { Checkbox } from '../../ui/checkbox'
+import { toast } from '../../ui/toast'
+
 import type {
   RetentionPreview,
   WorkspaceRetention as Retention,
 } from '../../../lib/projectWorkspace'
-import { Button } from '../../ui/button'
-import { toast } from '../../ui/toast'
 
 export function WorkspaceRetention({
   teamId,
@@ -77,7 +80,8 @@ export function WorkspaceRetention({
       </div>
     )
   const { workspaceId, cleanupRevision, cleanupDays, cleanupExcluded } = retention
-  const allowExclusion = !compact && !!workspaceId && cleanupRevision !== undefined
+  const allowExclusion =
+    !compact && workspaceId !== undefined && workspaceId !== '' && cleanupRevision !== undefined
 
   if (!retention.canPreview && !allowExclusion) return null
 
@@ -93,17 +97,16 @@ export function WorkspaceRetention({
                 : t('Automatic cleanup is off for this Project.')}
           </p>
           <label className="flex items-start gap-2 py-1 text-main">
-            <input
-              type="checkbox"
+            <Checkbox
               className="mt-0.5"
-              checked={!!cleanupExcluded}
+              checked={Boolean(cleanupExcluded)}
               disabled={busy}
-              onChange={(e) =>
+              onCheckedChange={(checked) =>
                 void change({
                   action: 'exclude',
                   workspaceId,
                   expectedRevision: cleanupRevision,
-                  excluded: e.target.checked,
+                  excluded: checked,
                 })
               }
             />

@@ -1,22 +1,26 @@
-import { FileDialog } from './WorkspaceFileDialog'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUp, CircleAlert, Folder, Loader2, RefreshCw, Search } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { rememberWorkspaceSearch, workspaceSearchState } from './workspaceSearchState'
-import { t } from '../../../i18n'
+
 import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
+import { t } from '../../../i18n'
 import {
   workspaceFiles,
   workspaceBindingQueryKey,
   workspaceSearch,
 } from '../../../lib/projectWorkspace'
-import { Button } from '../../ui/button'
+import { Plus } from '../../code/icons'
 import { Empty } from '../../secondary-sidebar/rows'
+import { Button } from '../../ui/button'
+import { IconButton } from '../../ui/icon-button'
+import { Input } from '../../ui/input'
+
+import { FileDialog } from './WorkspaceFileDialog'
 import { WorkspaceFileRows } from './WorkspaceFileRows'
+import { rememberWorkspaceSearch, workspaceSearchState } from './workspaceSearchState'
+
 import type { WorkspaceFileEntry } from './WorkspaceFileRows'
 import type { WorkspaceBinding } from '../../../lib/projectWorkspace'
-
-const inputClass = 'min-w-0 rounded-md border border-line-control bg-surface px-2 py-1.5 text-xs'
 
 type Props = {
   teamId: string
@@ -81,7 +85,7 @@ export function WorkspaceFiles({
     ? matches.data?.entries.map((entry) => ({ ...entry, name: entry.path }))
     : list.data?.entries.map((entry) => ({
         ...entry,
-        path: folder ? folder + '/' + entry.name : entry.name,
+        path: folder ? `${folder}/${entry.name}` : entry.name,
       }))
   const populated = Boolean(entries?.length)
 
@@ -129,7 +133,7 @@ export function WorkspaceFiles({
           setSearch(searchDraft.trim())
         }}
       >
-        <input
+        <Input
           ref={inputRef}
           onKeyDown={(event) => {
             if (!onOpenFile || event.nativeEvent.isComposing || searchDraft.trim() !== search)
@@ -144,22 +148,17 @@ export function WorkspaceFiles({
           data-code-search={onOpenFile ? '' : undefined}
           aria-label={contentSearch ? t('Search project content') : t('Find workspace files')}
           maxLength={200}
-          className={
-            fullPane
-              ? 'h-9 min-w-0 flex-1 rounded-xl bg-state-selected px-3 text-[13px] text-main outline-none focus-visible:ring-2 focus-visible:ring-line-focus'
-              : inputClass + ' flex-1'
-          }
+          className="flex-1"
           value={searchDraft}
           onChange={(event) => setSearchDraft(event.target.value)}
           placeholder={contentSearch ? t('Search project content') : t('Find files')}
         />
-        <Button size="sm" type="submit">
-          {t('Search')}
-        </Button>
+        <IconButton label={t('Search')} icon={<Search />} type="submit" size="lg" />
       </form>
       <div className="flex items-center gap-1 py-1 text-xs text-secondary">
         {search ? (
           <Button
+            variant="ghost"
             size="sm"
             onClick={() => {
               setSearch('')
@@ -170,31 +169,23 @@ export function WorkspaceFiles({
           </Button>
         ) : contentSearch ? null : (
           <>
-            <button
-              type="button"
-              aria-label={t('Parent folder')}
+            <IconButton
+              label={t('Parent folder')}
               disabled={!folder}
-              className="rounded p-1 hover:bg-state-hover disabled:opacity-40"
+              icon={<ArrowUp />}
               onClick={() => setFolder(folder.split('/').slice(0, -1).join('/'))}
-            >
-              <ArrowUp className="size-3.5" />
-            </button>
+            />
             <span className="flex-1 truncate" title={folder || binding.path}>
-              {folder || (fullPane ? binding.path.split('/').filter(Boolean).at(-1) : '/')}
+              {folder || (fullPane ? binding.path.split('/').findLast(Boolean) : '/')}
             </span>
             {fullPane && (
-              <button
-                type="button"
-                aria-label={t('Refresh')}
+              <IconButton
+                label={t('Refresh')}
                 onClick={() => void active.refetch()}
-                className="rounded-md p-1.5 hover:bg-state-hover"
-              >
-                <RefreshCw className="size-3.5" />
-              </button>
+                icon={<RefreshCw />}
+              />
             )}
-            <Button size="sm" onClick={() => setNewName('')}>
-              {t('New file')}
-            </Button>
+            <IconButton label={t('New file')} icon={<Plus />} onClick={() => setNewName('')} />
           </>
         )}
       </div>
@@ -205,13 +196,14 @@ export function WorkspaceFiles({
             event.preventDefault()
             if (!newName.trim() || newName.includes('/') || newName === '.' || newName === '..')
               return
-            setSelected({ path: folder ? folder + '/' + newName : newName, create: true })
+            setSelected({ path: folder ? `${folder}/${newName}` : newName, create: true })
             setNewName(null)
           }}
         >
-          <input
+          <Input
+            autoFocus
             aria-label={t('New file name')}
-            className={inputClass + ' flex-1'}
+            className="flex-1"
             value={newName}
             onChange={(event) => setNewName(event.target.value)}
             placeholder="file.ts"
@@ -220,7 +212,7 @@ export function WorkspaceFiles({
           <Button size="sm" type="submit">
             {t('Create')}
           </Button>
-          <Button size="sm" onClick={() => setNewName(null)}>
+          <Button size="sm" variant="ghost" type="button" onClick={() => setNewName(null)}>
             {t('Cancel')}
           </Button>
         </form>
@@ -245,7 +237,7 @@ export function WorkspaceFiles({
         >
           <WorkspaceFileRows
             entries={entries}
-            inPanel={!!onOpenFile}
+            inPanel={Boolean(onOpenFile)}
             choose={choose}
             focusSearch={() => inputRef.current?.focus()}
           />

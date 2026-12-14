@@ -1,14 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+
 import { atlasErrorInfo } from '../../../host/atlas/error'
 import { readAccountStorage, writeAccountStorage } from '../../app/accountStorage'
 import { t } from '../../i18n'
 import { githubDetails } from '../../lib/projectGithub'
 import { workspaceQueryKey } from '../../lib/projectWorkspace'
 import { Button } from '../ui/button'
-import { area, summary, copy, external } from './githubReview'
-import type { ReviewProps as Props } from './githubReview'
+import { Textarea } from '../ui/textarea'
+
+import { summary, copy, external } from './githubReview'
 import { PullPanel } from './PullPanel'
+
+import type { ReviewProps as Props } from './githubReview'
 
 export function CodeGithubReview(props: Props) {
   const { teamId, sessionId, resourceId, repository, onLink, onBack } = props
@@ -42,9 +46,9 @@ export function CodeGithubReview(props: Props) {
         item && (
           <>
             <div className="grid min-w-0 gap-1">
-              <button className={external} onClick={() => onLink(item.url)}>
+              <Button variant="plain" className={external} onClick={() => onLink(item.url)}>
                 {item.remote} #{item.number} ↗
-              </button>
+              </Button>
               <strong className="break-words text-base text-main">{item.title}</strong>
               <span>
                 {item.kind === 'issue'
@@ -100,15 +104,15 @@ function PrivateNote({
   head,
   attach,
 }: Props & { url: string; head?: string }) {
-  const key = 'ngertiin.privateNote.' + JSON.stringify([teamId, sessionId, resourceId, head])
+  const key = `ngertiin.privateNote.${JSON.stringify([teamId, sessionId, resourceId, head])}`
   const [note, setNote] = useState(() => readAccountStorage(key) ?? '')
 
   return (
     <div className="grid gap-1 rounded-lg bg-state-selected p-2">
       <label className="grid gap-1">
         {t('Private note for this task')}
-        <textarea
-          className={area}
+        <Textarea
+          className="resize-y"
           rows={2}
           value={note}
           onChange={(e) => {
@@ -122,7 +126,7 @@ function PrivateNote({
         className="justify-self-end"
         size="sm"
         onClick={() =>
-          attach([url, head ? '@ ' + head : '', note.trim()].filter(Boolean).join('\n'))
+          attach([url, head ? `@ ${head}` : '', note.trim()].filter(Boolean).join('\n'))
         }
       >
         {t('Add to prompt')}

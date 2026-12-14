@@ -1,15 +1,19 @@
-import { useWorkspaceFileEdit } from './useWorkspaceFileEdit'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { t } from '../../../i18n'
+
 import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
+import { t } from '../../../i18n'
 import { workspaceFile, workspaceBindingQueryKey } from '../../../lib/projectWorkspace'
 import { Modal } from '../../Modal'
-import { Button } from '../../ui/button'
-import { toast } from '../../ui/toast'
 import { AppAlertDialog } from '../../ui/alert-dialog'
-import type { WorkspaceFile, WorkspaceBinding } from '../../../lib/projectWorkspace'
+import { Button } from '../../ui/button'
+import { Textarea } from '../../ui/textarea'
+import { toast } from '../../ui/toast'
+
 import { ReloadFile } from './ReloadFile'
+import { useWorkspaceFileEdit } from './useWorkspaceFileEdit'
+
+import type { WorkspaceFile, WorkspaceBinding } from '../../../lib/projectWorkspace'
 
 type Props = {
   teamId: string
@@ -150,7 +154,8 @@ function FileEditor({
               {t('Binary file')} · {file.size.toLocaleString()} B
             </p>
           ) : (
-            <textarea
+            <Textarea
+              variant="plain"
               aria-label={t('Workspace file content')}
               value={text}
               spellCheck={false}

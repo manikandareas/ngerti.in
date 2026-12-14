@@ -1,17 +1,21 @@
-import { memo } from 'react'
-import { useStableCallback } from '../../hooks/useStableCallback'
-import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import { ChevronRight, Plus, X } from '../code/icons'
+import { memo } from 'react'
+import { createPortal } from 'react-dom'
+
 import { newCodeDraft } from '../../app/workspace/code/workMode'
+import { useStableCallback } from '../../hooks/useStableCallback'
 import { t } from '../../i18n'
+import { ChevronRight, Plus, X } from '../code/icons'
+import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
-import { ProjectSettingsButton } from './project-actions'
-import type { CodeSidebarProps } from './useCodeTaskGroups'
-import { useCodeTaskGroups } from './useCodeTaskGroups'
-import { CodeTaskRow } from './CodeTaskRow'
-import { CodeProjectFilter } from './CodeProjectFilter'
+
 import { CodeDraftList } from './CodeDraftList'
+import { CodeProjectFilter } from './CodeProjectFilter'
+import { CodeTaskRow } from './CodeTaskRow'
+import { ProjectSettingsButton } from './project-actions'
+import { useCodeTaskGroups } from './useCodeTaskGroups'
+
+import type { CodeSidebarProps } from './useCodeTaskGroups'
 
 export const CodeSidebar = memo(function CodeSidebar(input: CodeSidebarProps) {
   const { teamId, paneId, select } = input
@@ -46,39 +50,50 @@ export const CodeSidebar = memo(function CodeSidebar(input: CodeSidebarProps) {
 
     if (!list.length && !project && (!dragging || name === 'Working')) return null
     const closed = folded.includes(name)
+    const showHeading =
+      name !== 'Active' || closed || dragging || (sections.get('Pinned')?.length ?? 0) > 0
 
     return (
-      <section key={name} data-code-section={name} className="mb-1">
-        <div className="flex items-center gap-1 px-2">
-          <button
-            className="flex h-7 min-w-0 flex-1 items-center gap-1 text-xs font-medium text-tertiary hover:text-primary"
-            type="button"
-            aria-expanded={!closed}
-            onClick={() =>
-              patch({ folded: closed ? folded.filter((key) => key !== name) : [...folded, name] })
-            }
-          >
-            <ChevronRight className={clsx('size-3', !closed && 'rotate-90')} />
-            <span className="truncate">{project?.name ?? labels[name]}</span>
-            <span className="tabular-nums">{list.length}</span>
-          </button>
-          {project && (
-            <>
-              <ProjectSettingsButton teamId={teamId} project={project} />
-              {!project.archivedAt && (
-                <IconButton
-                  size="sm"
-                  label={t('New task in {name}', { name: project.name })}
-                  icon={<Plus />}
-                  onClick={() => {
-                    newCodeDraft(teamId, paneId, project.id)
-                    select('team.agent')
-                  }}
-                />
-              )}
-            </>
-          )}
-        </div>
+      <section key={name} data-code-section={name} className="shrink-0 space-y-1">
+        {showHeading && (
+          <div className="flex h-7 items-center gap-1 px-1">
+            <Button
+              variant="plain"
+              className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-xs font-medium text-tertiary hover:bg-state-hover hover:text-primary"
+              type="button"
+              aria-expanded={!closed}
+              disabled={Boolean(groups.term)}
+              onClick={() =>
+                patch({ folded: closed ? folded.filter((key) => key !== name) : [...folded, name] })
+              }
+            >
+              <span className="truncate">{project?.name ?? labels[name]}</span>
+              <span className="ml-auto font-normal tabular-nums">{list.length}</span>
+              <ChevronRight
+                className={clsx(
+                  'size-3 transition-transform duration-[var(--duration-quick)] motion-reduce:transition-none',
+                  !closed && 'rotate-90',
+                )}
+              />
+            </Button>
+            {project && (
+              <>
+                <ProjectSettingsButton teamId={teamId} project={project} />
+                {!project.archivedAt && (
+                  <IconButton
+                    size="sm"
+                    label={t('New task in {name}', { name: project.name })}
+                    icon={<Plus />}
+                    onClick={() => {
+                      newCodeDraft(teamId, paneId, project.id)
+                      select('team.agent')
+                    }}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        )}
         {!closed &&
           list.map((item) => {
             const task = byKey.get(item.key)
@@ -88,6 +103,7 @@ export const CodeSidebar = memo(function CodeSidebar(input: CodeSidebarProps) {
               <CodeTaskRow
                 key={item.key}
                 item={item}
+                hasDraft={task !== undefined && !item.active && groups.drafts.has(task.sessionId)}
                 task={task}
                 project={project}
                 computer={project && groups.computerLabel(project.computer)}
@@ -120,7 +136,8 @@ export const CodeSidebar = memo(function CodeSidebar(input: CodeSidebarProps) {
           {selected.length} {t('selected')}
           {owned && (
             <>
-              <button
+              <Button
+                variant="plain"
                 disabled={busy}
                 onClick={() =>
                   void change(selected, {
@@ -129,8 +146,9 @@ export const CodeSidebar = memo(function CodeSidebar(input: CodeSidebarProps) {
                 }
               >
                 {selected.every((item) => item.projectOrganization?.pinned) ? t('Unpin') : t('Pin')}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="plain"
                 disabled={busy}
                 onClick={() =>
                   void change(selected, {
@@ -139,10 +157,14 @@ export const CodeSidebar = memo(function CodeSidebar(input: CodeSidebarProps) {
                 }
               >
                 {t('Snooze 1h')}
-              </button>
-              <button disabled={busy} onClick={() => void change(selected, { snoozedUntil: null })}>
+              </Button>
+              <Button
+                variant="plain"
+                disabled={busy}
+                onClick={() => void change(selected, { snoozedUntil: null })}
+              >
                 {t('Wake')}
-              </button>
+              </Button>
             </>
           )}
           <IconButton
@@ -168,12 +190,18 @@ export const CodeSidebar = memo(function CodeSidebar(input: CodeSidebarProps) {
         onPointerDownCapture={onPointerDownCapture}
         onDragStartCapture={onDragStartCapture}
         onClickCapture={onClickCapture}
-        className="workspace-flat-sidebar flex select-none min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-2 pb-2 scrollbar-thin scrollbar-overlay"
+        aria-label={t('Code tasks')}
+        className="workspace-flat-sidebar flex gap-1 select-none min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-2 pb-2 scrollbar-thin scrollbar-overlay"
       >
         <CodeDraftList groups={groups} />
+        {groups.term && !rows.length && (
+          <p role="status" className="p-3 text-center text-xs text-tertiary">
+            {t('No matching tasks')}
+          </p>
+        )}
         {isError && <p className="p-2 text-xs text-secondary">{t('Could not load projects')}</p>}
         {names.slice(0, -3).map(group)}
-        <div className="mt-auto">{names.slice(-3).map(group)}</div>
+        <div className="mt-auto shrink-0 space-y-2 pt-2">{names.slice(-3).map(group)}</div>
       </nav>
     </div>
   )

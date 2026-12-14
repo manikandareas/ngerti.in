@@ -49,7 +49,7 @@ export function IntegrationCatalog({
             </div>
           </section>
         )}
-        <ComposioCatalog teamId={teamId} filter={filter} />
+        <ComposioCatalog key={teamId} teamId={teamId} filter={filter} />
       </div>
     </div>
   )

@@ -3,8 +3,7 @@ import { t } from '../../../i18n/index.ts'
 import { track, trackError } from '../../../lib/analytics.ts'
 import { answeringInbox } from '../../../views/inbox/useInbox.ts'
 import { toast } from '../../ui/toast.ts'
-
-import { keepFailedUpload, uploadScope } from './codeUploadRetries.ts'
+import { uploadScope } from './codeUploadRetries.ts'
 import { makeAttachmentTurn } from './attachments.ts'
 import { supersedePendingApprovals, finalizeIncompleteTools } from './clientTools.ts'
 import {
@@ -16,33 +15,13 @@ import {
 import { INTERRUPTED_TOOL_MESSAGE, newAgentStreamId } from './stall.ts'
 import { getAgentLocale } from './textUtils.ts'
 import { toPersistedMessages, toUiMessages } from './toUiMessages.ts'
-
-import type { PanelCtx } from './ctx'
 import type { Message } from './model'
 import type { TransferUploadPart } from './parts'
 import type { AgentMessageMention } from '../../../api/agent-types'
 
-// Each tab's latest fork history import, which a message sent meanwhile waits for.
-const forkImports = new Map<string, Promise<void>>()
-
-/** The tab's latest fork history import, if it has one. */
-export const forkImport = (tabId: string) => forkImports.get(tabId)
-
-/** `decisionReplyTo`: the question a card's answer names. */
-export type DispatchTurnCtx = { decisionReplyTo?: string } & Pick<
-  PanelCtx,
-  | 'currentUser'
-  | 'credentialAccessRef'
-  | 'kubeContextRef'
-  | 'sendableCredentialAccess'
-  | 'setTabs'
-  | 'stoppedRunIdsRef'
-  | 'syncTranscriptNow'
-  | 'tabsRef'
-  | 'teamId'
-  | 'uploadingTabsRef'
-  | 'urlRef'
->
+import { forkImports } from './turnDispatchContext.ts'
+import type { DispatchTurnCtx } from './turnDispatchContext.ts'
+import { recordTurnUploadFailure } from './turnUploadFailure.ts'
 
 export async function runDispatchTurn(
   ctx: DispatchTurnCtx,
@@ -121,53 +100,13 @@ export async function runDispatchTurn(
     try {
       uploadPart = await runUpload()
     } catch (err) {
-      uploadingTabsRef.current.delete(tabId)
-      if (retryKey) {
-        // Nothing was sent. Exclude even the text from future turns and offer a local retry.
-        setTabs((prev) =>
-          prev.map((item) =>
-            item.id === tabId
-              ? { ...item, messages: item.messages.filter((m) => m.id !== messageId) }
-              : item,
-          ),
-        )
-        keepFailedUpload(retryKey, {
-          id: messageId,
-          toastId: toast.apiError(t('Upload failed'), err),
-          text,
-          filePaths,
-          turnKind,
-          mentions,
-          questionId: ctx.decisionReplyTo,
-          mode: 'queue',
-        })
-
-        return
-      }
-      // Patch the card to error against the latest tab state, then persist so
-      // a reopened conversation doesn't show a stale uploading card.
-      const current = tabsRef.current.find((t) => t.id === tabId)
-      const patchedMessages = (current?.messages ?? []).map((m) =>
-        m.id === messageId
-          ? {
-              ...m,
-              parts: m.parts.map((p) =>
-                p.type === 'transfer-upload'
-                  ? {
-                      ...p,
-                      status: 'error' as const,
-                      files: p.files.map((f) => ({ ...f, status: 'failed' })),
-                    }
-                  : p,
-              ),
-            }
-          : m,
-      )
-
-      setTabs((prev) => prev.map((t) => (t.id === tabId ? { ...t, messages: patchedMessages } : t)))
-      if (current) syncTranscriptNow({ ...current, messages: patchedMessages })
-      toast.apiError(t('Upload failed'), err)
-
+      recordTurnUploadFailure(ctx, err, retryKey, tabId, {
+        messageId,
+        text,
+        filePaths,
+        turnKind,
+        mentions,
+      })
       return
     }
     uploadingTabsRef.current.delete(tabId)
@@ -342,3 +281,6 @@ export async function runDispatchTurn(
       )
     })
 }
+
+export { forkImport } from './turnDispatchContext.ts'
+export type { DispatchTurnCtx } from './turnDispatchContext.ts'

@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { accountScoped } from '../../accountStorage'
-import { usePaneId, useWorkspacePane } from '../WorkspacePaneContext'
+
+import { unsavedCodeFiles } from '../../../components/code/unsavedCodeFiles'
+import { useCodeTerminals } from '../../../components/code/useCodeTerminals'
+import { useComputerLabel } from '../../../components/code/useComputerLabel'
 import {
   workspaceBindingKey,
   workspaceBindingQueryKey,
@@ -9,21 +11,21 @@ import {
   workspaceRepositories,
   workspaceRetention,
 } from '../../../lib/projectWorkspace'
-import { useComputerLabel } from '../../../components/code/useComputerLabel'
-import { unsavedCodeFiles } from '../../../components/code/unsavedCodeFiles'
-import { useCodeTerminals } from '../../../components/code/useCodeTerminals'
-import { useCodeBindings } from './codeBindings'
-import { usePanelFocus } from './usePanelFocus'
-import { useCodePreferences } from './codePreferences'
-import { useCodeHost } from './CodeContext'
-import { panelSpace, restorePanel, savePanel } from './codeTabs'
+import { accountScoped } from '../../accountStorage'
+import { usePaneId, useWorkspacePane } from '../WorkspacePaneContext'
 
+import { useCodeBindings } from './codeBindings'
+import { useCodeHost } from './CodeContext'
+import { useCodePreferences } from './codePreferences'
+import { panelSpace, restorePanel, savePanel } from './codeTabs'
+import { usePanelFocus } from './usePanelFocus'
+
+import type { CodeResource, CodeTab, PanelState } from './codeTabs'
 import type { AgentConversation } from '../../../api'
 import type { WorkspaceSearchState } from '../../../components/agent/summary/workspaceSearchState'
 import type { CodeStatusQuery } from '../../../components/code/useCodeStatus'
 import type { WorkspaceBinding } from '../../../lib/projectWorkspace'
 import type { WorkspaceController } from '../useWorkspaceController'
-import type { CodeResource, CodeTab, PanelState } from './codeTabs'
 import type { RefObject } from 'react'
 
 export type CodePanelActions = {
@@ -45,6 +47,7 @@ export type CodePanelProps = {
   projectId: string
   actions: RefObject<CodePanelActions | null>
   toolbar: HTMLElement | null
+  contextBar: HTMLElement | null
   drawer: HTMLElement | null
   onCover: (value: boolean) => void
 }
@@ -57,9 +60,13 @@ export function usePanelView(input: CodePanelProps) {
   const paneId = usePaneId()
   const pane = useWorkspacePane()
   const active = pane?.active ?? true
-  const key =
-    'ngertiin.codePanel.v1.' +
-    JSON.stringify([teamId, sessionId, projectId, workspaceBindingKey(binding), paneId])
+  const key = `ngertiin.codePanel.v1.${JSON.stringify([
+    teamId,
+    sessionId,
+    projectId,
+    workspaceBindingKey(binding),
+    paneId,
+  ])}`
   const scope = accountScoped(key)
   const terminal = useCodeTerminals(scope, teamId, sessionId, binding)
   const [closing, setClosing] = useState<{
@@ -71,7 +78,8 @@ export function usePanelView(input: CodePanelProps) {
   const [floating, float] = useState<string>()
   const label = useComputerLabel(teamId)(binding.computer)
   const deviceAvailable =
-    !!task.runtimeState?.canOpenDesktop || task.runtimeState?.tools?.some((row) => row.desktop)
+    Boolean(task.runtimeState?.canOpenDesktop) ||
+    task.runtimeState?.tools?.some((row) => row.desktop)
   const [panel, setPanel] = useState(() => restorePanel(key))
   const root = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -84,12 +92,12 @@ export function usePanelView(input: CodePanelProps) {
   const { narrow, maxWidth } = panelSpace(size.width)
   const wide = size.width >= 885
   const overlay =
-    !!floating && floating === panel.active && !launcher && !narrow && !panel.maximized
+    Boolean(floating) && floating === panel.active && !launcher && !narrow && !panel.maximized
   const cover = panel.visible && (narrow || panel.maximized)
   const base = workspaceBindingQueryKey(teamId, sessionId, binding)
   const host = status.isSuccess && status.data.revision === 1 ? status.data.host : undefined
-  const canUseTerminal = !!host && host.terminal !== false
-  const canBrowse = !!host?.browser
+  const canUseTerminal = host !== undefined && host.terminal !== false
+  const canBrowse = Boolean(host?.browser)
   const retention = useQuery({
     queryKey: [...base, 'retention'],
     queryFn: () => workspaceRetention(teamId, sessionId),
@@ -98,7 +106,7 @@ export function usePanelView(input: CodePanelProps) {
     retry: false,
     refetchInterval: active ? 12000 : false,
   })
-  const retained = !!retention.data && retention.data.state !== 'ready'
+  const retained = retention.data !== undefined && retention.data.state !== 'ready'
   const ready = retention.isFetchedAfterMount && retention.isSuccess
   const layout = useQuery({
     queryKey: [...base, 'repositories'],
@@ -226,7 +234,7 @@ export function usePanelView(input: CodePanelProps) {
     setDirty,
     narrow,
     maxWidth,
-    corner: cover && !!pane?.cornerPane,
+    corner: cover && Boolean(pane?.cornerPane),
     wide,
     overlay,
     cover,

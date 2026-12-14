@@ -1,20 +1,5 @@
 import type { SessionConfigPick, SessionConfigState } from './session-config-types.ts'
 import type {
-  LarkAvailableChat,
-  LarkBindInput,
-  LarkChatMapping,
-  LarkConnectionStatus,
-  LarkInstallation,
-  LarkPairCode,
-  LarkUserMapping,
-  SlackChannelMapping,
-  SlackChannelOption,
-  SlackConnectionStatus,
-  SlackInstallation,
-  SlackUserMapping,
-  DiscordConnection,
-} from '../types/messaging.ts'
-import type {
   CreateProviderConnectionInput,
   ProviderConnection,
   UpdateProviderConnectionAccessInput,
@@ -56,7 +41,9 @@ import type {
 } from '../types/team.ts'
 import type { TeamUsageAnswer, TeamUsageQuery } from '../types/usage.ts'
 
-export type WindowTeamApi = {
+import type { TeamMessagingApi } from './window-team-messaging.ts'
+
+export type WindowTeamApi = TeamMessagingApi & {
   atlasExportTeam(teamId: string): Promise<boolean>
   atlasPreviewTeamImport(): Promise<TeamImportPreview | null>
   atlasConfirmTeamImport(token: string, sourceMember?: string): Promise<AtlasTeam>
@@ -226,69 +213,6 @@ export type WindowTeamApi = {
   ): Promise<{ invitation: TeamInvitation; emailSent: boolean }>
   atlasAcceptInvitation(invitationId: string): Promise<TeamInvitation>
   atlasRejectInvitation(invitationId: string): Promise<TeamInvitation>
-  atlasListSlackChannelMappings(teamId: string): Promise<SlackChannelMapping[]>
-  atlasGetSlackConnectionStatus(teamId: string): Promise<SlackConnectionStatus>
-  atlasGetSlackInstallation(
-    teamId: string,
-  ): Promise<{ installation: SlackInstallation | null; oauthAvailable: boolean }>
-  atlasStartSlackInstall(teamId: string): Promise<void>
-  atlasGetDiscordConnection(teamId: string): Promise<DiscordConnection>
-  atlasDisconnectDiscord(teamId: string): Promise<void>
-  atlasStartDiscordInstall(teamId: string): Promise<void>
-  atlasStartDiscordLink(teamId: string): Promise<void>
-  atlasCancelSlackOAuth(teamId: string): Promise<void>
-  atlasDisconnectSlack(teamId: string): Promise<void>
-  atlasListSlackChannels(
-    teamId: string,
-  ): Promise<{ slackWorkspaceId: string | null; channels: SlackChannelOption[] }>
-  atlasGetMySlackUserMapping(teamId: string): Promise<SlackUserMapping | null>
-  atlasLinkMySlackUser(
-    teamId: string,
-    input: { slackWorkspaceId: string; slackUserId: string },
-  ): Promise<SlackUserMapping>
-  atlasUpsertSlackChannelMapping(
-    teamId: string,
-    input: { slackWorkspaceId: string; slackChannelId: string; enabled?: boolean },
-  ): Promise<SlackChannelMapping>
-  atlasDeleteSlackChannelMapping(
-    teamId: string,
-    slackWorkspaceId: string,
-    slackChannelId: string,
-  ): Promise<void>
-  atlasListSlackUserMappings(teamId: string): Promise<SlackUserMapping[]>
-  atlasUpsertSlackUserMapping(
-    teamId: string,
-    input: {
-      slackWorkspaceId: string
-      slackUserId: string
-      ngertiinUserId: string
-      enabled?: boolean
-    },
-  ): Promise<SlackUserMapping>
-  atlasDeleteSlackUserMapping(
-    teamId: string,
-    slackWorkspaceId: string,
-    slackUserId: string,
-  ): Promise<void>
-  atlasGetLarkInstallation(
-    teamId: string,
-  ): Promise<{ installation: LarkInstallation | null; webhookUrl: string | null }>
-  atlasGetLarkConnectionStatus(teamId: string): Promise<LarkConnectionStatus>
-  atlasBindLark(
-    teamId: string,
-    input: LarkBindInput,
-  ): Promise<{ installation: LarkInstallation; webhookUrl: string }>
-  atlasDisconnectLark(teamId: string): Promise<void>
-  atlasListLarkChatMappings(teamId: string): Promise<LarkChatMapping[]>
-  atlasListLarkAvailableChats(teamId: string): Promise<LarkAvailableChat[]>
-  atlasUpsertLarkChatMapping(
-    teamId: string,
-    input: { chatId: string; enabled?: boolean; name?: string },
-  ): Promise<LarkChatMapping>
-  atlasDeleteLarkChatMapping(teamId: string, chatId: string): Promise<void>
-  atlasListLarkUserMappings(teamId: string): Promise<LarkUserMapping[]>
-  atlasDeleteLarkUserMapping(teamId: string, openId: string): Promise<void>
-  atlasCreateLarkPairCode(teamId: string): Promise<LarkPairCode>
   atlasGetApiUrl(): Promise<string>
   atlasListClusters(teamId: string): Promise<AtlasClustersResponse>
   atlasUseCluster(

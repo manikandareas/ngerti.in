@@ -1,11 +1,10 @@
 import clsx from 'clsx'
-
 import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
-
 import { useAdminName } from './useAdminName'
-
 import type { ReactNode } from 'react'
+
+import { adminOnlyText } from './adminOnlyText.ts'
 
 /** A settings page's title: what the page is, one line on its scope, and its page-wide actions. */
 export function SectionHeader({
@@ -151,7 +150,13 @@ export function SettingsRow({
 }
 
 /** A card with nothing in it yet: what is missing, and the action that adds one. */
-export function SettingsEmptyRow({ children, action }: { children: ReactNode; action?: ReactNode }) {
+export function SettingsEmptyRow({
+  children,
+  action,
+}: {
+  children: ReactNode
+  action?: ReactNode
+}) {
   return (
     <div className="flex min-h-[52px] items-center justify-between gap-4 px-4 py-3 text-[13px] text-tertiary">
       <span className="min-w-0">{children}</span>
@@ -197,13 +202,6 @@ export function LoadFailed({ message, onRetry }: { message: string; onRetry: () 
       </Button>
     </p>
   )
-}
-
-/** Who can change a setting a member cannot; said in the row, not hidden in a tooltip. */
-export function adminOnlyText(admin: string | null | undefined): string {
-  return admin
-    ? t('Only {name} can change this.', { name: admin })
-    : t('Only workspace administrators can change this')
 }
 
 /** Said under a control a member cannot change, naming who can; not hidden in a tooltip. */

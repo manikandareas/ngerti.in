@@ -5,7 +5,8 @@ import { AlertTriangle, Loader2 } from 'lucide-react'
 import { t } from '../../i18n'
 import { request, withQuery } from '../../workspace-request'
 
-import { Ghost, Loading, PIXEL_ART, POLL_MS, Pill, Quiet, SectionHead } from './parts'
+import { Ghost, Loading, POLL_MS, Pill, Quiet, SectionHead } from './parts'
+import { PIXEL_ART } from './pixelArt'
 
 import type { OpenPage } from './parts'
 

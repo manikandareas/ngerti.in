@@ -5,14 +5,17 @@ import { isBotTreeFold } from './chat-sections.ts'
 export const MIN_SIDEBAR_WIDTH = 220
 export const MAX_SIDEBAR_WIDTH = 380
 export const DEFAULT_SIDEBAR_WIDTH = 248
+export const CODE_SIDEBAR_WIDTH_KEY = 'ngertiin.codeSidebarWidth'
 export const SIDEBAR_WIDTH_KEY = 'ngertiin.sidebarWidth'
 
 /** The width the person last dragged the sidebar to, within bounds. */
-export function storedSidebarWidth(): number {
-  if (typeof window === 'undefined') return DEFAULT_SIDEBAR_WIDTH
-  const v = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY))
+export function storedSidebarWidth(code = false): number {
+  const fallback = code ? 288 : DEFAULT_SIDEBAR_WIDTH
 
-  if (!v || Number.isNaN(v)) return DEFAULT_SIDEBAR_WIDTH
+  if (typeof window === 'undefined') return fallback
+  const v = Number(localStorage.getItem(code ? CODE_SIDEBAR_WIDTH_KEY : SIDEBAR_WIDTH_KEY))
+
+  if (!v || Number.isNaN(v)) return fallback
 
   return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, v))
 }

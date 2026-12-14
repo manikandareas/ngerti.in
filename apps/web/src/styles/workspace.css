@@ -295,7 +295,9 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
   -webkit-backdrop-filter: blur(4px);
   mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
-  transition: height 180ms ease-out, opacity 180ms ease-out;
+  transition:
+    height 180ms ease-out,
+    opacity 180ms ease-out;
 }
 .decision-edge::after,
 .chat-titlebar-overlay::after {
@@ -313,20 +315,24 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
     rgba(var(--color-surface-sheet), 0.45) 55%,
     rgba(var(--color-surface-sheet), 0) 100%
   );
-  transition: height 180ms ease-out, opacity 180ms ease-out;
+  transition:
+    height 180ms ease-out,
+    opacity 180ms ease-out;
 }
 @container chat-pane (max-width: 1140px) {
   .header-edge--overlay[data-scrolled] {
     --header-edge-fade: 56px;
   }
-  .chat-titlebar-overlay-host:has(.header-edge--overlay[data-scrolled]) .chat-titlebar-overlay::before {
+  .chat-titlebar-overlay-host:has(.header-edge--overlay[data-scrolled])
+    .chat-titlebar-overlay::before {
     height: 58px;
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
     -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
   }
-  .chat-titlebar-overlay-host:has(.header-edge--overlay[data-scrolled]) .chat-titlebar-overlay::after {
+  .chat-titlebar-overlay-host:has(.header-edge--overlay[data-scrolled])
+    .chat-titlebar-overlay::after {
     height: 58px;
     background: linear-gradient(
       to bottom,
@@ -416,4 +422,108 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
 .workspace-content-surface .agent-page-layout,
 .workspace-content-surface .workspace-page-toolbar {
   background-color: transparent;
+}
+
+/* Keep a single continuous sheet behind the conversation, details and terminal. */
+[data-code-shell] {
+  margin: var(--sheet-inset);
+  border-radius: var(--sheet-radius);
+  background-color: rgb(var(--color-surface-sheet));
+  box-shadow: var(--sheet-shadow);
+}
+[data-code-chat] > .workspace-content-surface {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* Reserve the pinned card's width inside the sheet. Keep the transcript and
+   composer aligned, including the jump button and the turn rail. */
+[data-code-shell]:has(> [data-code-details])
+  > [data-code-chat]
+  .workspace-session-body
+  > .header-edge {
+  --code-details-space: 19rem;
+  margin-inline-start: clamp(
+    0px,
+    100cqw - 784px - var(--code-details-space),
+    var(--code-details-space)
+  );
+}
+[data-code-chat] :is([data-chat-transcript], [data-chat-composer]) {
+  padding-inline-end: var(--code-details-space, 0px);
+}
+/* Extend only the native scrollport to the edge. Its content stays clear of the card. */
+[data-code-chat] [data-chat-scroll] {
+  margin-inline-end: calc(-1 * var(--code-details-space, 0px));
+  padding-inline-end: var(--code-details-space, 0px);
+}
+[data-code-shell] > [data-code-details] {
+  max-height: calc(100% - 4rem);
+}
+.code-detail-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+.code-detail-card > div {
+  padding-inline: 0.625rem;
+}
+.code-detail-row,
+.code-detail-icon {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2rem;
+  padding-inline: 0.5rem;
+  border-radius: 0.5rem;
+  text-align: left;
+  white-space: nowrap;
+  outline: none;
+  transition:
+    background-color var(--duration-quick),
+    color var(--duration-quick);
+}
+.code-detail-icon {
+  flex: none;
+  justify-content: center;
+  width: 2rem;
+}
+.code-detail-row svg,
+.code-detail-icon svg {
+  flex-shrink: 0;
+}
+.code-detail-row svg:not([class*='text-']),
+.code-detail-icon svg {
+  color: rgb(var(--color-text-tertiary));
+}
+:is(.code-detail-row, .code-detail-icon):is(:hover, :focus-visible, [aria-expanded='true']) {
+  background-color: rgb(var(--color-state-hover));
+  color: rgb(var(--color-text-primary));
+}
+
+[data-code-terminal] {
+  container: terminal / inline-size;
+}
+.code-terminal-commands [aria-pressed='true'] {
+  background: rgb(var(--color-state-selected));
+}
+@container terminal (width >= 580px) {
+  [data-code-terminal][data-multiple] .code-terminal-bar {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 10rem;
+    align-items: stretch;
+    flex-direction: column-reverse;
+    border-left: 1px solid rgb(var(--color-line-control));
+    padding: 0.25rem;
+  }
+  [data-code-terminal][data-multiple] .code-terminal-sessions {
+    align-items: stretch;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  [data-code-terminal][data-multiple] .code-terminal-bar + div {
+    margin-right: 10rem;
+  }
 }

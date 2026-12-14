@@ -1,13 +1,17 @@
-import { GitHubPicker } from './GitHubPicker'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+
 import { atlasErrorInfo } from '../../../host/atlas/error'
 import { t } from '../../i18n'
 import { configureGithubItem, workspaceLinks } from '../../lib/projectGithub'
 import { workspaceQueryKey } from '../../lib/projectWorkspace'
 import { applyChange } from '../channels/agentChanges'
-import { Button } from '../ui/button'
 import { AppAlertDialog } from '../ui/alert-dialog'
+import { Button } from '../ui/button'
+import { AppSelect } from '../ui/select'
+
+import { GitHubPicker } from './GitHubPicker'
+
 import type { CodeResource } from '../../app/workspace/code/codeTabs'
 import type { GithubLink, LinkList, WatchMode } from '../../lib/projectGithub'
 
@@ -20,8 +24,6 @@ type Props = {
   start: (url: string) => void
   projectName: string
 }
-const field =
-  'min-w-0 max-w-full rounded-md border border-line-control bg-surface px-2 py-1.5 text-xs'
 
 export function CodeGithubLinks(props: Props) {
   const { teamId, sessionId, repository } = props
@@ -104,7 +106,6 @@ function LinkListPanel({
           open,
           onLink,
           data,
-          field,
           busy,
           setError,
           refresh,
@@ -130,7 +131,8 @@ function LinkListPanel({
 
         return (
           <div key={item.id} className="grid grid-cols-1 gap-1.5 border-t border-line-control pt-3">
-            <button
+            <Button
+              variant="plain"
               className="break-words text-left font-medium text-main hover:underline"
               onClick={() => {
                 if (item.provider !== 'github' || !item.number) {
@@ -150,7 +152,7 @@ function LinkListPanel({
             >
               {unread ? '● ' : ''}
               {item.repository} #{item.number} · {item.title}
-            </button>
+            </Button>
             <span>
               {item.kind === 'issue' ? t('Issue') : t('Pull request')} · {item.state}{' '}
               {item.headCommit?.slice(0, 8)} {item.health?.replaceAll('_', ' ')}
@@ -160,36 +162,43 @@ function LinkListPanel({
                 {item.state === 'open' && (
                   <label className="flex items-center justify-between gap-2">
                     {t('Watch')}
-                    <select
-                      className={field}
+                    <AppSelect
+                      size="sm"
+                      className="min-w-0"
                       disabled={busy}
                       value={item.watch?.mode ?? 'wake'}
-                      onChange={(e) => void configure(item, e.target.value as WatchMode)}
-                    >
-                      <option value="off">{t('Off')}</option>
-                      <option value="notify">{t('Notify me')}</option>
-                      <option value="wake">{t('Wake task')}</option>
-                    </select>
+                      onValueChange={(next) => void configure(item, next as WatchMode)}
+                      ariaLabel={t('Watch')}
+                      options={[
+                        { value: 'off', label: t('Off') },
+                        { value: 'notify', label: t('Notify me') },
+                        { value: 'wake', label: t('Wake task') },
+                      ]}
+                    />
                   </label>
                 )}
                 {parents.length > 0 && (
                   <label className="grid grid-cols-1 gap-1">
                     {item.kind === 'issue' ? t('Related pull request') : t('Stacked on')}
-                    <select
-                      className={field}
+                    <AppSelect
+                      size="sm"
+                      className="min-w-0"
                       disabled={busy}
                       value={item.relatedTo ?? ''}
-                      onChange={(e) =>
-                        void configure(item, item.watch?.mode ?? 'notify', e.target.value || null)
+                      onValueChange={(next) =>
+                        void configure(item, item.watch?.mode ?? 'notify', next || null)
                       }
-                    >
-                      <option value="">{t('None')}</option>
-                      {parents.map((parent) => (
-                        <option value={parent.id} key={parent.id}>
-                          #{parent.number} {parent.title}
-                        </option>
-                      ))}
-                    </select>
+                      ariaLabel={
+                        item.kind === 'issue' ? t('Related pull request') : t('Stacked on')
+                      }
+                      options={[
+                        { value: '', label: t('None') },
+                        ...parents.map((parent) => ({
+                          value: parent.id,
+                          label: `#${parent.number} ${parent.title}`,
+                        })),
+                      ]}
+                    />
                   </label>
                 )}
               </>

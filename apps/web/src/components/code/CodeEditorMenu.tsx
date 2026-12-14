@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, ExternalLink, FolderOpen } from './icons'
 import { useState } from 'react'
+
 import { atlasErrorInfo } from '../../../host/atlas/error'
 import { readAccountStorage, writeAccountStorage } from '../../app/accountStorage'
 import { t } from '../../i18n'
 import { workspaceBindingQueryKey, workspaceEditor } from '../../lib/projectWorkspace'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { toast } from '../ui/toast'
+
+import { Check, ExternalLink, FolderOpen, ChevronDown, VSCode } from './icons'
 import { useProjectComputers } from './useComputerLabel'
+
 import type { WorkspaceBinding } from '../../lib/projectWorkspace'
 
 export function CodeEditorMenu({
@@ -16,6 +19,7 @@ export function CodeEditorMenu({
   binding,
   path,
   compact,
+  card,
   disabled,
 }: {
   teamId: string
@@ -23,6 +27,7 @@ export function CodeEditorMenu({
   binding: WorkspaceBinding
   path?: string
   compact?: boolean
+  card?: boolean
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
@@ -32,18 +37,24 @@ export function CodeEditorMenu({
     (row) => row.deviceId === deviceId && (!row.ownerUserId || row.ownerUserId === ownerId),
   )
   const supported =
-    !!host && host.platform === 'darwin' && host.access !== 'use' && host.allowLocalExec !== false
-  const key = 'ngertiin.code.editor.v1.' + JSON.stringify([teamId, ownerId, deviceId])
-  const choice = readAccountStorage(key)
+    host?.platform === 'darwin' && host.access !== 'use' && host.allowLocalExec !== false
+  const key = `ngertiin.code.editor.v1.${JSON.stringify([teamId, ownerId, deviceId])}`
+  const preferred = readAccountStorage(key)
   const editors = useQuery({
     queryKey: [...workspaceBindingQueryKey(teamId, sessionId, binding), 'applications'],
     queryFn: () => workspaceEditor(teamId, sessionId, binding),
-    enabled: open && supported,
+    enabled: (open || Boolean(card)) && supported && Boolean(host?.online),
     staleTime: 30_000,
     retry: false,
   })
 
   if (!supported) return null
+  const available = editors.data?.available
+  const choice =
+    (preferred && (!available || available.includes(preferred)) ? preferred : undefined) ??
+    available?.find((item) => item === 'Visual Studio Code') ??
+    available?.find((item) => item !== 'Finder')
+  const vscode = choice === 'Visual Studio Code'
   const label = t('Open on {computer}', { computer: host.label })
   const launch = async (application: string) => {
     if (pending) return
@@ -64,14 +75,25 @@ export function CodeEditorMenu({
         disabled={pending || disabled || !host.online}
         title={disabled ? t('Save changes before opening this file in another editor.') : label}
         aria-label={label}
-        className="flex min-w-0 shrink-0 items-center gap-1.5 rounded-md py-1 pr-1.5 text-xs text-secondary hover:bg-state-hover disabled:opacity-50"
+        className={
+          card
+            ? 'code-detail-row w-full disabled:opacity-50'
+            : 'flex min-w-0 shrink-0 items-center gap-1.5 rounded-md py-1 pr-1.5 text-xs text-secondary hover:bg-state-hover disabled:opacity-50'
+        }
       >
-        <ExternalLink size={14} className="shrink-0" />
+        {vscode ? (
+          <VSCode size={16} className="shrink-0 text-[#007acc]" />
+        ) : (
+          <ExternalLink size={card ? 16 : 14} className="shrink-0" />
+        )}
         {!compact && (
           <span className="truncate">
-            {choice ? t('Open in {editor}', { editor: choice }) : t('Open in editor or Finder')}
+            {choice
+              ? t('Open in {editor}', { editor: vscode ? 'VS Code' : choice })
+              : t('Open in editor or Finder')}
           </span>
         )}
+        {card && <ChevronDown className="ml-auto shrink-0" size={14} />}
       </MenuTrigger>
       <MenuContent className="w-64" align="start">
         <div className="truncate px-2 py-1.5 text-xs text-tertiary">{label}</div>

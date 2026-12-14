@@ -1,12 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+
 import { atlasErrorInfo } from '../../../host/atlas/error'
 import { readAccountStorage, writeAccountStorage } from '../../app/accountStorage'
 import { t } from '../../i18n'
 import { workspaceBindingQueryKey, workspacePatch } from '../../lib/projectWorkspace'
+
 import { pairLines, patchLines } from './patchLines'
-import type { DiffSelection, PatchOptions, WorkspaceBinding } from '../../lib/projectWorkspace'
+
 import type { PatchRow } from './patchLines'
+import type { DiffSelection, PatchOptions, WorkspaceBinding } from '../../lib/projectWorkspace'
 
 export const patchControl =
   'rounded-md px-2 py-1 text-xs hover:bg-state-hover aria-pressed:bg-state-selected disabled:opacity-50'
@@ -65,21 +68,20 @@ export function useCodePatch({
   focus,
 }: PatchProps) {
   const base = workspaceBindingQueryKey(teamId, sessionId, binding)
-  const storage =
-    'ngertiin.codeReview.v1.' +
-    JSON.stringify([
-      ...base,
-      selection.repository,
-      selection.mode,
-      selection.commit,
-      selection.runId,
-      selection.baseRef,
-      selection.path,
-    ])
+  const storage = `ngertiin.codeReview.v1.${JSON.stringify([
+    ...base,
+    selection.repository,
+    selection.mode,
+    selection.commit,
+    selection.runId,
+    selection.baseRef,
+    selection.path,
+  ])}`
   const [draft, setDraft] = useState(() => draftAt(storage))
   const [options, setOptions] = useState<PatchOptions>(() => draft?.options ?? { context: '3' })
   const [split, setSplit] = useState(false)
   const [wrap, setWrap] = useState(false)
+  const [headers, setHeaders] = useState(false)
   const [search, setSearch] = useState(focus?.query ?? '')
   const [quote, setQuote] = useState('')
   const [error, setError] = useState('')
@@ -110,10 +112,18 @@ export function useCodePatch({
     refetchInterval: ['run', 'commit'].includes(selection.mode) ? false : 12_000,
   })
   const { lines, hunks } = useMemo(() => patchLines(query.data?.patch ?? ''), [query.data?.patch])
-  const rows = useMemo<PatchRow[]>(
-    () => (split ? pairLines(lines) : lines.map((both) => ({ both }))),
-    [split, lines],
-  )
+  const rows = useMemo<PatchRow[]>(() => {
+    // Keep the original line indices for navigation, quoting, and cross-file search.
+    const visible =
+      headers || !hunks.length || search
+        ? lines
+        : lines.filter(
+            (line) =>
+              line.index >= hunks[0] || !/^(diff --git |index |--- |\+\+\+ )/.test(line.text),
+          )
+
+    return split ? pairLines(visible) : visible.map((both) => ({ both }))
+  }, [split, lines, hunks, headers, search])
   const matches = useMemo(
     () =>
       search
@@ -139,7 +149,7 @@ export function useCodePatch({
       if (hunk) onHunk?.(hunk)
       requestAnimationFrame(() =>
         viewer.current
-          ?.querySelector('[data-patch-line="' + String(index) + '"]')
+          ?.querySelector(`[data-patch-line="${String(index)}"]`)
           ?.scrollIntoView({ block: 'center' }),
       )
     },
@@ -189,7 +199,7 @@ export function useCodePatch({
     })
   }
   const attach = async () => {
-    if (!onQuote || !draft || !draft.text.trim() || checking || outdated) return
+    if (!onQuote || !draft?.text.trim() || checking || outdated) return
     setChecking(true)
     setError('')
     try {
@@ -203,28 +213,19 @@ export function useCodePatch({
         return
       }
       const source = selection.runId
-        ? 'turn ' + selection.runId
+        ? `turn ${selection.runId}`
         : selection.commit
-          ? 'commit ' + selection.commit
+          ? `commit ${selection.commit}`
           : selection.baseRef
-            ? 'base ' + selection.baseRef
+            ? `base ${selection.baseRef}`
             : selection.mode
       const side = draft.side === 'old' ? 'before' : 'after'
-      const range = [Math.min(draft.from, draft.to), Math.max(draft.from, draft.to)]
+      const first = Math.min(draft.from, draft.to)
+      const last = Math.max(draft.from, draft.to)
+      const range = first === last ? String(first) : `${String(first)}-${String(last)}`
 
       onQuote(
-        path +
-          ':' +
-          String(range[0]) +
-          (range[0] !== range[1] ? '-' + String(range[1]) : '') +
-          ' (' +
-          side +
-          ', ' +
-          source +
-          ', patch ' +
-          draft.revision.slice(0, 12) +
-          ')\n' +
-          draft.text.trim(),
+        `${path}:${range} (${side}, ${source}, patch ${draft.revision.slice(0, 12)})\n${draft.text.trim()}`,
       )
       update()
     } catch (reason) {
@@ -245,6 +246,8 @@ export function useCodePatch({
     setWrap,
     search,
     setSearch,
+    headers,
+    setHeaders,
     quote,
     setQuote,
     error,

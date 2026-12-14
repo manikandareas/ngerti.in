@@ -1,11 +1,13 @@
 import { atlasErrorInfo } from '../../../host/atlas/error'
 import { t } from '../../i18n'
 import { Button } from '../ui/button'
-import type { PatchLine } from './patchLines'
-import { patchControl as control } from './useCodePatch'
-import type { PatchProps, Side } from './useCodePatch'
-import { useCodePatch } from './useCodePatch'
+import { Textarea } from '../ui/textarea'
+
 import { PatchToolbar } from './PatchToolbar'
+import { useCodePatch, patchControl as control } from './useCodePatch'
+
+import type { PatchLine } from './patchLines'
+import type { PatchProps, Side } from './useCodePatch'
 
 export function CodePatch(props: PatchProps) {
   const { onQuote, onOpenFile } = props
@@ -37,25 +39,25 @@ export function CodePatch(props: PatchProps) {
 
     if (!value) return <span className="inline-block w-10 shrink-0" />
     const marked =
-      draft &&
-      draft.side === side &&
+      draft?.side === side &&
       value >= Math.min(draft.from, draft.to) &&
       value <= Math.max(draft.from, draft.to) &&
       !outdated
-    const label = (side === 'old' ? t('Before') : t('After')) + ' ' + String(value)
+    const label = `${side === 'old' ? t('Before') : t('After')} ${String(value)}`
 
     return (
-      <button
+      <Button
+        variant="plain"
         type="button"
         className="w-10 shrink-0 select-none px-1 text-right text-tertiary hover:bg-state-hover aria-pressed:bg-state-selected"
         aria-label={t('Comment on {line}', { line: label })}
-        aria-pressed={!!marked}
-        title={label + ' · ' + t('Click to comment, Shift-click to extend')}
+        aria-pressed={marked}
+        title={`${label} · ${t('Click to comment, Shift-click to extend')}`}
         onClick={(e) => select(side, value, e.shiftKey)}
         disabled={checking}
       >
         {value}
-      </button>
+      </Button>
     )
   }
   const draw = (line?: PatchLine, side?: Side) => {
@@ -73,20 +75,16 @@ export function CodePatch(props: PatchProps) {
     return (
       <div
         data-patch-line={line.index}
-        className={
-          'flex items-start ' +
-          color +
-          (point === line.index ? ' ring-1 ring-inset ring-line-focus' : '')
-        }
+        className={`flex items-start ${
+          color
+        }${point === line.index ? ' ring-1 ring-inset ring-line-focus' : ''}`}
       >
         {(line.old || line.next) && side !== 'next' ? gutter(line, 'old') : null}
         {(line.old || line.next) && side !== 'old' ? gutter(line, 'next') : null}
         <span
-          className={
-            'min-w-0 flex-1 px-1 ' +
-            (wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'whitespace-pre') +
-            (hit ? ' bg-status-warning/20' : '')
-          }
+          className={`min-w-0 flex-1 px-1 ${
+            wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'whitespace-pre'
+          }${hit ? ' bg-status-warning/20' : ''}`}
           onDoubleClick={() => {
             if (line.next && side !== 'old') onOpenFile?.(path, line.next)
           }}
@@ -142,21 +140,23 @@ export function CodePatch(props: PatchProps) {
       )}
       {rows.length > limit && (
         <div className="flex items-center gap-2">
-          <button
+          <Button
+            variant="plain"
             className={control}
             disabled={!visiblePage}
             onClick={() => setPage(visiblePage - 1)}
           >
             {t('Previous page')}
-          </button>
+          </Button>
           {visiblePage + 1} / {Math.ceil(rows.length / limit)}
-          <button
+          <Button
+            variant="plain"
             className={control}
             disabled={(visiblePage + 1) * limit >= rows.length}
             onClick={() => setPage(visiblePage + 1)}
           >
             {t('Next page')}
-          </button>
+          </Button>
         </div>
       )}
       {query.data?.truncated && <p>{t('Patch is limited to 256 KiB.')}</p>}
@@ -165,29 +165,29 @@ export function CodePatch(props: PatchProps) {
           <div>
             {t('Private comment')} · {draft.side === 'old' ? t('Before') : t('After')}{' '}
             {Math.min(draft.from, draft.to)}
-            {draft.from !== draft.to ? '–' + String(Math.max(draft.from, draft.to)) : ''}
+            {draft.from !== draft.to ? `–${String(Math.max(draft.from, draft.to))}` : ''}
           </div>
           {outdated && (
             <p role="alert">{t('Outdated comment. Select the lines again in the current diff.')}</p>
           )}
-          <textarea
+          <Textarea
             disabled={checking}
             value={draft.text}
             aria-label={t('Private comment')}
             placeholder={t('Add a review note')}
             rows={3}
             maxLength={5000}
-            className="min-w-0 rounded-lg border border-line-control bg-surface p-2 text-main"
+
             onChange={(e) => update({ ...draft, text: e.target.value })}
           />
           {error && <p role="alert">{error}</p>}
           <div className="flex justify-end gap-1">
-            <Button size="sm" disabled={checking} onClick={() => update()}>
+            <Button variant="ghost" size="sm" disabled={checking} onClick={() => update()}>
               {t('Discard')}
             </Button>
             <Button
               size="sm"
-              disabled={!query.isSuccess || !!outdated || !draft.text.trim() || checking}
+              disabled={!query.isSuccess || Boolean(outdated) || !draft.text.trim() || checking}
               onClick={() => void attach()}
             >
               {checking ? t('Checking…') : t('Attach comment')}

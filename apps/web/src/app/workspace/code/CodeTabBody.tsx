@@ -1,19 +1,23 @@
 import { clsx } from 'clsx'
 import { useState } from 'react'
-import { t } from '../../../i18n'
+
+import { WorkspaceChanges } from '../../../components/agent/summary/WorkspaceChanges'
+import { WorkspaceFiles } from '../../../components/agent/summary/WorkspaceFiles'
 import { CodeBrowser } from '../../../components/code/browser/CodeBrowser'
 import { endPreview } from '../../../components/code/browser/previewArtifacts'
-import { WorkspaceTabContext } from '../../../hooks/useWorkspaceTab'
-import { ConversationDesktop } from '../../../views/DesktopView'
+import { CodeFile } from '../../../components/code/CodeFile'
 import { SideBoundary } from '../../../components/code/CodeSideChat'
 import { addToSideDraft } from '../../../components/code/sideDraft'
-import { CodeFile } from '../../../components/code/CodeFile'
-import { WorkspaceFiles } from '../../../components/agent/summary/WorkspaceFiles'
-import { WorkspaceChanges } from '../../../components/agent/summary/WorkspaceChanges'
+import { Button } from '../../../components/ui/button'
+import { WorkspaceTabContext } from '../../../hooks/useWorkspaceTab'
+import { t } from '../../../i18n'
+import { ConversationDesktop } from '../../../views/DesktopView'
+
 import { checkoutPath } from './codeTabs'
+import { CodeTabTools } from './CodeTabTools'
+
 import type { CodeTab } from './codeTabs'
 import type { CodePanelController } from './usePanelNavigation'
-import { CodeTabTools } from './CodeTabTools'
 
 export function CodeTabBody({
   controller,
@@ -88,12 +92,13 @@ export function CodeTabBody({
     return (
       <>
         {source && (
-          <button
+          <Button
+            variant="plain"
             onClick={() => side(source.sessionId)}
             className="shrink-0 truncate px-3 py-2 text-left text-xs text-secondary hover:underline"
           >
             ← {t('Side chat')} · {current.binding.path}
-          </button>
+          </Button>
         )}
         {resource.kind === 'file' && (
           <CodeFile

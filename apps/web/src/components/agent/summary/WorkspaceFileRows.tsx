@@ -1,4 +1,6 @@
-import { File, Folder } from 'lucide-react'
+import { File, Folder } from '../../code/icons'
+import { Button } from '../../ui/button'
+
 import { SummaryRow } from './ChatSummaryRows'
 
 export type WorkspaceFileEntry = {
@@ -26,11 +28,12 @@ type Props = {
 export function WorkspaceFileRows({ entries, inPanel, choose, focusSearch }: Props) {
   return entries.map((entry) =>
     inPanel ? (
-      <button
+      <Button
+        variant="plain"
         key={JSON.stringify([entry.path, entry.line])}
         type="button"
         title={entry.path}
-        className="flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-secondary hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus"
+        className="flex w-full min-w-0 items-start gap-2 rounded-lg px-2 py-2 text-left text-[13px] text-secondary hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus"
         onClick={(event) =>
           choose(
             entry.path,
@@ -50,6 +53,7 @@ export function WorkspaceFileRows({ entries, inPanel, choose, focusSearch }: Pro
 
             if (next instanceof HTMLButtonElement) next.focus()
             else if (up) focusSearch()
+
             return
           }
           if (event.key === 'Enter' && entry.kind === 'file') {
@@ -66,13 +70,13 @@ export function WorkspaceFileRows({ entries, inPanel, choose, focusSearch }: Pro
         <span className="min-w-0">
           <span className="block truncate">
             {entry.name}
-            {entry.line ? ':' + String(entry.line) : ''}
+            {entry.line ? `:${String(entry.line)}` : ''}
           </span>
           {entry.snippet && (
             <code className="block truncate text-xs text-tertiary">{entry.snippet}</code>
           )}
         </span>
-      </button>
+      </Button>
     ) : (
       <SummaryRow
         key={entry.path}

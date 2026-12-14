@@ -1,11 +1,15 @@
-import { taskFileTargets, dropOnTask } from '../../app/workspace/code/taskDrop'
+import clsx from 'clsx'
+import { memo } from 'react'
+
+import { taskFileTargets } from '../../app/workspace/code/taskDrop'
+import { t } from '../../i18n'
 import { dataTransferHasFiles } from '../agent/panel/attachmentDrag'
 import { dropAttachmentPaths } from '../agent/panel/composerTransfer'
-import clsx from 'clsx'
-import { watchStamp } from '../../app/workspace/code/codeNotices'
+import { AgentProviderIcon } from '../agent/panel/icons'
 import {
   AlarmClock,
   Check,
+  Edit,
   Folder,
   GitBranch,
   GitPullRequest,
@@ -14,99 +18,56 @@ import {
   Pin,
   Undo2,
 } from '../code/icons'
-import { t } from '../../i18n'
-import { AgentProviderIcon } from '../agent/panel/icons'
-import { memo } from 'react'
-import type { AgentConversation } from '../../api'
-import type { Project } from '../../lib/projectRegistry'
-import { StatusDot } from '../ui/status-dot'
-import type { Item } from './types'
+import { Button } from '../ui/button'
+import { IconButton } from '../ui/icon-button'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
+
+import { CodeTaskStatus } from './CodeTaskStatus'
 import { ProjectMark } from './ProjectMark'
-import type { TaskGroups } from './useCodeTaskGroups'
+import { useCodeTaskRow } from './useCodeTaskRow.ts'
 
-const actionClass =
-  'inline-flex size-6 shrink-0 items-center justify-center rounded-md text-tertiary hover:bg-state-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-line-focus [&_svg]:size-3.5'
+export const CodeTaskRow = memo(function CodeTaskRow(props: Parameters<typeof useCodeTaskRow>[0]) {
+  const taskRow = useCodeTaskRow(props)
+  const {
+    currentGroups,
+    item,
+    task,
+    project,
+    computer,
+    facts,
+    shelf,
+    pressed,
+    org,
+    chosen,
+    pull,
+    description,
+    showMenu,
+    canManage,
+    settleLabel,
+    canAttach,
+    attach,
+  } = taskRow
 
-export const CodeTaskRow = memo(function CodeTaskRow({
-  currentGroups,
-  item,
-  task,
-  project,
-  computer,
-  facts,
-  shelf,
-  now,
-  pressed,
-}: {
-  currentGroups: () => TaskGroups
-  item: Item
-  task?: AgentConversation
-  project?: Project
-  computer?: string
-  facts: ReturnType<TaskGroups['details']>
-  shelf: ReturnType<TaskGroups['shelfFor']>
-  now: number
-  pressed?: boolean
-}) {
-  const org = item.projectOrganization
-  const chosen = pressed === true
-  const pull = task?.linkedResources?.find(
-    (resource) => resource.provider === 'github' && resource.kind !== 'issue' && resource.number,
-  )
-  const usage = task?.tokenUsage
-  const description = [
-    task?.isOwner ? task?.workspace?.path : undefined,
-    facts?.branch,
-    facts?.model ?? (usage?.providers?.length === 1 ? usage.providers[0]?.modelId : undefined),
-    usage?.totalTokens !== undefined
-      ? t('{count} tokens', { count: usage.totalTokens.toLocaleString() })
-      : undefined,
-    pull
-      ? '#' + String(pull.number) + ' · ' + (pull.health?.replaceAll('_', ' ') ?? pull.state)
-      : undefined,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const snooze = org?.snoozedUntil ? new Date(org.snoozedUntil) : undefined
-  const snoozeLabel =
-    snooze && snooze.getFullYear() >= 9999
-      ? t('Until woken')
-      : snooze?.toLocaleString(
-          undefined,
-          snooze.toDateString() === new Date(now).toDateString()
-            ? { hour: '2-digit', minute: '2-digit' }
-            : { month: 'short', day: 'numeric' },
-        )
-  const showMenu = (x: number, y: number) =>
-    currentGroups().input.menu({ x, y, item: { ...item, task: true } })
-  const canManage = Boolean(task?.isOwner && project)
-  const settleLabel = org?.settledAt ? t('Reopen task') : t('Settle task')
-  const canAttach = !!task && !task.readOnly && !task.archivedAt && !item.readOnlyChat
-  const attach = (files: Promise<string[]>) => {
-    if (!canAttach) return
-    const { teamId, paneId } = currentGroups().input
-
-    void dropOnTask(teamId, paneId, task.sessionId, files).then((saved) => {
-      const {
-        listRef,
-        setSelection,
-        input: { sessionId, select },
-      } = currentGroups()
-
-      if (!saved || !listRef.current?.isConnected) return
-      setSelection([])
-      if (task.sessionId !== sessionId) select(item.key)
+  const { hasDraft } = props
+  const muted = !item.active && !item.unread && item.taskState === 'idle'
+  const changeSnooze = (duration?: number) =>
+    void currentGroups().change([item], {
+      snoozedUntil: duration ? new Date(Date.now() + duration).toISOString() : null,
     })
-  }
 
   return (
     <div
       key={item.key}
+      data-task-reflow-key={item.key}
       className={clsx(
-        'group/thread relative rounded-lg hover:bg-[var(--sidebar-overlay-hover)]',
-        (item.active || chosen) && 'bg-[var(--sidebar-overlay-active)]',
+        'group/thread relative rounded-md transition-colors duration-[var(--duration-quick)]',
+        item.active || chosen
+          ? 'bg-state-selected'
+          : hasDraft
+            ? 'bg-status-warning/[0.055] hover:bg-state-hover'
+            : 'hover:bg-state-hover',
       )}
-      data-code-file-drop={canAttach ? task.sessionId : undefined}
+      data-code-file-drop={canAttach ? task?.sessionId : undefined}
       ref={(element) => {
         if (!element) return
         if (canAttach) taskFileTargets.set(element, attach)
@@ -132,13 +93,14 @@ export const CodeTaskRow = memo(function CodeTaskRow({
         if (canAttach) attach(dropAttachmentPaths(e.dataTransfer))
       }}
     >
-      <button
+      <Button
+        variant="plain"
         type="button"
         data-code-task-key={item.key}
         aria-current={item.active ? 'page' : undefined}
         aria-pressed={pressed}
         title={description || undefined}
-        className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left focus-visible:outline-line-active"
+        className="flex h-[4.875rem] w-full min-w-0 flex-col justify-center gap-0.5 rounded-md px-2.5 text-left"
         onKeyDown={(e) => {
           if (
             canManage &&
@@ -179,7 +141,7 @@ export const CodeTaskRow = memo(function CodeTaskRow({
             input: { select, sessionId },
           } = currentGroups()
           const start = order.findIndex(
-            (r) => r.key === (anchor ?? (sessionId ? 'agent-session:' + sessionId : undefined)),
+            (r) => r.key === (anchor ?? (sessionId ? `agent-session:${sessionId}` : undefined)),
           )
           const end = order.findIndex((r) => r.key === item.key)
 
@@ -199,56 +161,36 @@ export const CodeTaskRow = memo(function CodeTaskRow({
           }
         }}
       >
-        <span className="flex w-full min-w-0 items-center gap-1.5 text-[11px] text-tertiary">
-          {project ? <ProjectMark project={project} /> : <Folder className="size-3.5 shrink-0" />}
-          <span className="min-w-0 truncate">{project?.name ?? t('Project task')}</span>
+        <span className="flex h-5 w-full min-w-0 items-center gap-1.5 text-xs text-tertiary">
+          {hasDraft && (
+            <Edit
+              aria-label={t('Unsent draft')}
+              className="size-3.5 shrink-0 text-status-warning"
+            />
+          )}
+          {project ? <ProjectMark project={project} /> : <Folder className="size-4 shrink-0" />}
           {org?.pinned && <Pin aria-label={t('Pinned')} className="size-3 shrink-0 -rotate-45" />}
-          <span className="ml-auto flex shrink-0 items-center gap-1 group-hover/thread:invisible group-focus-within/thread:invisible">
-            {item.dot !== 'unread' && item.trailing}
-            {shelf === 'Snoozed' ? (
-              <>
-                <AlarmClock className="size-3" />
-                {snoozeLabel}
-              </>
-            ) : task?.projectRecoveryId ? (
-              t('Check recovery')
-            ) : task?.workspace?.state === 'preparing' ? (
-              t('Preparing')
-            ) : task?.workspace?.state === 'failed' ||
-              task?.runtimeState?.state === 'interrupted' ? (
-              t('Interrupted')
-            ) : item.dot === 'waiting' ? (
-              t('Needs input')
-            ) : task && watchStamp(task) ? (
-              t('Updated')
-            ) : item.taskState === 'working' ? (
-              t('Working')
-            ) : shelf === 'Working' ? (
-              t('Watching')
-            ) : (
-              item.time
-            )}
+          <span className="min-w-0 flex-1 truncate">{project?.name ?? t('Project task')}</span>
+          <span className="ml-auto flex min-w-[4.5rem] shrink-0 items-center justify-end gap-1 transition-opacity duration-[var(--duration-quick)] group-hover/thread:opacity-0 group-has-[[data-row-controls]:focus-within]/thread:opacity-0 group-has-[[data-popup-open]]/thread:opacity-0">
+            <CodeTaskStatus row={taskRow} now={props.now} />
           </span>
         </span>
-        <span className="flex w-full items-center gap-1.5">
-          <span
-            className={clsx(
-              'flex-1 truncate text-[13px] text-primary',
-              item.unread && 'font-semibold',
-            )}
-          >
-            {item.label}
-          </span>
-          {item.unread && <StatusDot tone="unread" label={t('Unread')} />}
+        <span
+          className={clsx(
+            'w-full truncate text-sm',
+            muted ? 'font-normal text-secondary' : 'font-medium text-primary',
+          )}
+        >
+          {item.label}
         </span>
-        <span className="flex w-full min-w-0 items-center gap-1.5 text-[11px] text-tertiary">
-          <Laptop className="size-3 shrink-0" />
+        <span className="flex h-4 w-full min-w-0 items-center gap-1.5 text-xs text-tertiary">
+          <Laptop className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1 truncate" title={description || undefined}>
             {project ? computer : (task?.runtimeLabel ?? t('Shared task'))}
           </span>
           {pull && (
             <span
-              title={pull.title + ' · ' + (pull.health?.replaceAll('_', ' ') ?? pull.state)}
+              title={`${pull.title} · ${pull.health?.replaceAll('_', ' ') ?? pull.state}`}
               className={clsx(
                 'inline-flex shrink-0 items-center gap-0.5 tabular-nums',
                 pull.health && 'text-danger',
@@ -258,10 +200,10 @@ export const CodeTaskRow = memo(function CodeTaskRow({
               {pull.number}
             </span>
           )}
-          {facts?.branch && (
+          {facts && Boolean(facts.count) && facts.branch && (
             <span
               title={facts.branch}
-              className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[var(--sidebar-overlay-hover)] px-1 font-mono text-[10.5px] tabular-nums"
+              className="inline-flex shrink-0 items-center gap-0.5 tabular-nums"
             >
               <GitBranch className="size-3" />
               {facts.count}
@@ -269,36 +211,64 @@ export const CodeTaskRow = memo(function CodeTaskRow({
             </span>
           )}
           {task?.agentRuntime && (
-            <AgentProviderIcon provider={task.agentRuntime} style={{ width: 13, height: 13 }} />
+            <AgentProviderIcon provider={task.agentRuntime} style={{ width: 15, height: 15 }} />
           )}
         </span>
-      </button>
-      <div className="absolute right-1 top-1 flex opacity-0 group-hover/thread:opacity-100 group-focus-within/thread:opacity-100">
-        {canManage && item.taskState === 'idle' && (
-          <button
-            type="button"
-            className={actionClass}
-            aria-label={settleLabel}
-            title={settleLabel}
-            onClick={() => void currentGroups().change([item], { settled: !org?.settledAt })}
-          >
-            {org?.settledAt ? <Undo2 /> : <Check />}
-          </button>
-        )}
-        <button
-          type="button"
-          className={actionClass}
-          aria-label={t('More actions for {title}', { title: item.label })}
+      </Button>
+      <div
+        data-row-controls
+        className="pointer-events-none absolute right-1.5 top-1.5 flex items-center opacity-0 transition-opacity duration-[var(--duration-quick)] group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-popup-open]]:pointer-events-auto has-[[data-popup-open]]:opacity-100"
+      >
+        {canManage &&
+          (shelf === 'Snoozed' ? (
+            <IconButton
+              size="sm"
+              icon={<AlarmClock />}
+              label={t('Wake')}
+              onClick={() => changeSnooze()}
+            />
+          ) : (
+            shelf !== 'Settled' &&
+            item.dot !== 'waiting' && (
+              <Menu>
+                <MenuTrigger
+                  aria-label={t('Snooze task')}
+                  title={t('Snooze task')}
+                  render={<Button variant="plain" />}
+                  className="inline-flex size-6 items-center justify-center rounded-md text-tertiary hover:bg-state-selected hover:text-primary"
+                >
+                  <AlarmClock size={14} />
+                </MenuTrigger>
+                <MenuContent align="end" className="w-40">
+                  <MenuItem onClick={() => changeSnooze(3600000)}>{t('For 1 hour')}</MenuItem>
+                  <MenuItem onClick={() => changeSnooze(86400000)}>{t('For 1 day')}</MenuItem>
+                  <MenuItem onClick={() => changeSnooze(604800000)}>{t('For 1 week')}</MenuItem>
+                </MenuContent>
+              </Menu>
+            )
+          ))}
+        {canManage &&
+          item.taskState !== 'working' &&
+          item.dot !== 'waiting' &&
+          shelf !== 'Working' && (
+            <IconButton
+              size="sm"
+              label={settleLabel}
+              icon={org?.settledAt ? <Undo2 /> : <Check />}
+              onClick={() => void currentGroups().change([item], { settled: !org?.settledAt })}
+            />
+          )}
+        <IconButton
+          size="sm"
+          icon={<MoreHorizontal />}
+          label={t('More actions for {title}', { title: item.label })}
           aria-haspopup="menu"
-          title={t('More actions')}
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect()
 
             showMenu(rect.left, rect.bottom)
           }}
-        >
-          <MoreHorizontal />
-        </button>
+        />
       </div>
     </div>
   )

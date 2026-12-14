@@ -4,7 +4,8 @@ import { Brain, Dna, RotateCcw, Trash2 } from 'lucide-react'
 import { GeneDetail } from '../../views/memories/GeneDetail'
 
 import { DetailPanel, Fact, Facts, PanelAction, PanelHero, tag } from './DetailPanel'
-import { Section, fromNow } from './rows'
+import { Section } from './rows'
+import { fromNow } from './rowLabels'
 
 import type { AgentMemoryScore } from '../../api'
 import type { MemoryDetailPaneProps } from '../../views/memories/MemoryDetailPane'

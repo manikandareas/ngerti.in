@@ -1,14 +1,21 @@
 import { useState } from 'react'
-import { t } from '../../i18n'
+
 import { useCodePreferences } from '../../app/workspace/code/codePreferences'
+import { t } from '../../i18n'
 import { useRuntimeModelConfig } from '../agent/panel/useRuntimeModelConfig'
 import { Modal } from '../Modal'
 import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
+import { InputGroupInput } from '../ui/input-group'
+import { AppSelect } from '../ui/select'
+
+import { GitCompare } from './icons'
+import { account, matches } from './modelChoices'
+
+import type { ComparisonProps } from './modelChoices'
 import type { CodeHost } from '../../app/workspace/code/CodeContext'
 import type { Choice } from '../../lib/projectAttempts'
 import type { RuntimeInstance } from '../../types/runtime'
-import { account, matches } from './modelChoices'
-import type { ComparisonProps } from './modelChoices'
 
 function ModelChoices({
   teamId,
@@ -22,7 +29,13 @@ function ModelChoices({
   setChoices: (choices: Choice[]) => void
 }) {
   const runtimeId = runtime.apiKeyOf?.runtimeId ?? runtime.id
-  const control = useRuntimeModelConfig(teamId, runtimeId, {}, () => {}, runtime.apiKeyOf?.connectionId)
+  const control = useRuntimeModelConfig(
+    teamId,
+    runtimeId,
+    {},
+    () => {},
+    runtime.apiKeyOf?.connectionId,
+  )
   const { favoriteModels } = useCodePreferences()
   const models =
     control.data?.options
@@ -40,7 +53,7 @@ function ModelChoices({
   return (
     <div className="grid min-w-0 grid-cols-1 gap-1">
       {models.length > 10 && (
-        <input
+        <InputGroupInput
           value={text}
           onChange={(e) => setText(e.target.value)}
           className="rounded-lg border border-line-control bg-surface px-2 py-1"
@@ -50,7 +63,7 @@ function ModelChoices({
       <div className="max-h-64 overflow-auto">
         {models
           .filter((model) =>
-            (model.name + ' ' + model.value).toLowerCase().includes(text.toLowerCase()),
+            `${model.name} ${model.value}`.toLowerCase().includes(text.toLowerCase()),
           )
           .map((model) => {
             const selected = choices.find(
@@ -63,13 +76,12 @@ function ModelChoices({
                 key={model.value}
                 className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 hover:bg-state-hover"
               >
-                <input
-                  type="checkbox"
-                  checked={!!selected}
+                <Checkbox
+                  checked={Boolean(selected)}
                   disabled={!selected && choices.length >= 6}
-                  onChange={(e) =>
+                  onCheckedChange={(checked) =>
                     setChoices(
-                      e.target.checked
+                      checked
                         ? [
                             ...choices,
                             {
@@ -118,28 +130,29 @@ export function ComparePicker({
 
   return (
     <>
-      <button
+      <Button
+        variant="plain"
         type="button"
-        className="rounded-md px-2 py-1 text-xs font-medium text-secondary hover:bg-state-hover hover:text-main"
+        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs font-medium text-secondary hover:bg-state-hover hover:text-main"
+        aria-label={t('Compare models')}
+        title={
+          selected.length
+            ? selected.map((s) => s.initialSessionConfig.model).join(' · ')
+            : t('Compare models')
+        }
         onClick={() => {
           setOpen(true)
           setChoices(selected)
           setAgentId(eligible.find((item) => item.id === current)?.id ?? eligible[0]?.id ?? '')
         }}
       >
-        {selected.length
-          ? t('Compare models') + ' · ' + String(selected.length)
-          : t('Compare models')}
-      </button>
-      {selected.length > 0 && (
-        <div className="flex flex-wrap gap-1 text-xs text-secondary">
-          {selected.map((item, i) => (
-            <span className="max-w-56 truncate rounded-md bg-state-selected px-2 py-1" key={i}>
-              {item.initialSessionConfig.model}
-            </span>
-          ))}
-        </div>
-      )}
+        <GitCompare size={16} />
+        {Boolean(selected.length) && (
+          <span>
+            {t('Compare models')} · {selected.length}
+          </span>
+        )}
+      </Button>
       {open && (
         <Modal open title={t('Compare models')} onClose={() => setOpen(false)} width={480}>
           <div className="grid min-w-0 grid-cols-1 gap-3 p-4 text-sm text-secondary">
@@ -150,17 +163,12 @@ export function ComparePicker({
             </p>
             <label className="grid gap-1">
               {t('Connection')}
-              <select
-                className="min-w-0 rounded-lg border border-line-control bg-surface px-2 py-1.5"
+              <AppSelect
+                ariaLabel={t('Connection')}
                 value={agentId}
-                onChange={(e) => setAgentId(e.target.value)}
-              >
-                {eligible.map((item) => (
-                  <option value={item.id} key={item.id}>
-                    {account(item)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setAgentId}
+                options={eligible.map((item) => ({ value: item.id, label: account(item) }))}
+              />
             </label>
             {runtime ? (
               <ModelChoices
@@ -177,7 +185,8 @@ export function ComparePicker({
               const choice = eligible.find((item) => matches(row, item))
 
               return (
-                <button
+                <Button
+                  variant="plain"
                   key={i}
                   className="flex justify-between gap-2 text-left text-xs"
                   onClick={() => setChoices(choices.filter((other) => other !== row))}
@@ -186,11 +195,11 @@ export function ComparePicker({
                     {row.initialSessionConfig.model} · {choice ? account(choice) : t('Unavailable')}
                   </span>
                   {t('Remove')}
-                </button>
+                </Button>
               )
             })}
             <div className="flex flex-wrap justify-end gap-2">
-              {!!selected.length && (
+              {Boolean(selected.length) && (
                 <Button
                   size="sm"
                   variant="ghost"

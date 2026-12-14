@@ -169,6 +169,7 @@ export function Conversation({
       )}
       <div
         ref={ref}
+        data-chat-scroll
         onScroll={handleScroll}
         onWheel={handleWheel}
         onPointerDown={handleUserScrollIntent}

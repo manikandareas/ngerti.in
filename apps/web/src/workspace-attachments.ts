@@ -1,16 +1,13 @@
-import { workspaceErrorReason } from './workspace-error-reason.ts'
 import {
   PREVIEW_TEXT_MAX_BYTES,
   PreviewTooLargeError,
   readCappedText,
 } from '../host/fileTransfer/read-capped.ts'
 import { readBoundedResponse } from '../host/fileTransfer/read.ts'
-
 import { clearFailedUploads } from './components/agent/panel/codeUploadRetries.ts'
 import { PDF_PREVIEW_BYTES_MAX } from './components/agent/panel/transferDownloads.ts'
-import { MAX_ARCHIVE_ENTRIES, zipWorkspaceAttachments } from './workspace-attachment-archive.ts'
+import { zipWorkspaceAttachments } from './workspace-attachment-archive.ts'
 import {
-  discardWorkspaceAttachment,
   pathForFile,
   pathForFolder,
   stagedWorkspaceAttachments as attachments,
@@ -18,9 +15,20 @@ import {
 import { workspaceImagePreview } from './workspace-image-preview.ts'
 import { request, workspaceDocumentSignal } from './workspace-request.ts'
 import { workspaceAttachmentTransfers } from './workspace-transfer-queue.ts'
-
 import type { FileTransferGroup } from './types/app-misc'
 import type { AttachmentEntry } from './workspace-attachment-archive'
+
+import { selectFiles } from './workspace-file-selection.ts'
+import {
+  transferPath,
+  storageUrl,
+  resolveFiles,
+  fetchFile,
+  localWorkspaceFileGroup,
+  download,
+  localWorkspaceFileUrl,
+  workspaceFileUrl,
+} from './workspace-file-download.ts'
 
 export { pathForFile }
 
@@ -29,13 +37,6 @@ const MAX_FILES_PER_TRANSFER = 20
 const MAX_FILE_BYTES = 100 * 1024 * 1024
 // Matches the transfer store's total size limit for a batch of files.
 const MAX_TRANSFER_BYTES = 500 * 1024 * 1024
-const loopbackHosts = ['127.0.0.1', 'localhost']
-const folderMetadata = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini', '.localized', '__MACOSX'])
-const transferPath = (teamId: string) => `/teams/${encodeURIComponent(teamId)}/file-transfers`
-
-export const localWorkspaceFileGroup = 'desktop-local'
-export const localWorkspaceFileUrl = (fileId: string, download = false) =>
-  `/_workspace/desktop-file-bytes/${encodeURIComponent(fileId)}${download ? '?download=1' : ''}`
 
 // Each draft owns its removal independently, while the File itself is immutable.
 export function copyWorkspaceAttachment(path: string) {
@@ -58,238 +59,6 @@ export function stageWorkspaceFile(id: string, name: string, read: () => Promise
   pendingFiles.set(path, read)
 
   return path
-}
-
-function selectedPaths(files: File[], directory: boolean) {
-  if (files.length > MAX_ARCHIVE_ENTRIES) throw new Error('Too many files to put in one ZIP.')
-  if (!directory) return files.map(pathForFile)
-  const folders = new Map<string, AttachmentEntry[]>()
-
-  for (const file of files) {
-    const relativePath = file.webkitRelativePath
-    const parts = relativePath?.split('/') ?? []
-    const root = parts[0]
-
-    if (!root || parts.length < 2 || parts.slice(1).some((part) => folderMetadata.has(part)))
-      continue
-    const entries = folders.get(root) ?? []
-
-    entries.push({ file, relativePath })
-    folders.set(root, entries)
-  }
-
-  return Array.from(folders, ([name, entries]) => pathForFolder(name, entries))
-}
-
-function selectFiles(directory = false): Promise<string[]> {
-  const picker = document.createElement('input')
-
-  picker.type = 'file'
-  picker.multiple = true
-  if (directory) picker.setAttribute('webkitdirectory', '')
-  picker.hidden = true
-
-  return new Promise((resolve, reject) => {
-    const signal = workspaceDocumentSignal()
-    const cleanup = () => {
-      picker.remove()
-      signal.removeEventListener('abort', abort)
-    }
-    const abort = () => {
-      cleanup()
-      reject(workspaceErrorReason(signal.reason, true))
-    }
-
-    picker.addEventListener(
-      'change',
-      () => {
-        try {
-          signal.throwIfAborted()
-          resolve(selectedPaths(Array.from(picker.files ?? []), directory))
-        } catch (error) {
-          reject(workspaceErrorReason(error))
-        } finally {
-          cleanup()
-        }
-      },
-      { once: true },
-    )
-    picker.addEventListener(
-      'cancel',
-      () => {
-        cleanup()
-        resolve([])
-      },
-      { once: true },
-    )
-    try {
-      signal.throwIfAborted()
-      signal.addEventListener('abort', abort, { once: true })
-      // Keep the native picker connected until WebKit delivers its selection.
-      document.body.append(picker)
-      picker.click()
-    } catch (error) {
-      cleanup()
-      reject(workspaceErrorReason(error))
-    }
-  })
-}
-
-async function droppedFolderFiles(
-  directory: FileSystemDirectoryEntry,
-  limit: number,
-  signal: AbortSignal,
-) {
-  const entries: AttachmentEntry[] = []
-
-  async function visit(folder: FileSystemDirectoryEntry, prefix: string) {
-    const reader = folder.createReader()
-
-    for (;;) {
-      signal.throwIfAborted()
-      const page = await new Promise<FileSystemEntry[]>((resolve, reject) =>
-        reader.readEntries(resolve, reject),
-      )
-
-      if (!page.length) break
-      for (const entry of page) {
-        signal.throwIfAborted()
-        if (folderMetadata.has(entry.name)) continue
-        const relativePath = `${prefix}/${entry.name}`
-
-        if (entry.isDirectory) await visit(entry as FileSystemDirectoryEntry, relativePath)
-        else if (entry.isFile) {
-          if (entries.length >= limit) throw new Error('Too many files to put in one ZIP.')
-          const file = await new Promise<File>((resolve, reject) =>
-            (entry as FileSystemFileEntry).file(resolve, reject),
-          )
-
-          signal.throwIfAborted()
-          entries.push({ file, relativePath })
-        }
-      }
-    }
-  }
-  await visit(directory, directory.name)
-
-  return entries
-}
-
-export function captureWorkspaceFolderDrop(data: DataTransfer) {
-  const items = Array.from(data.items, (item) => ({
-    entry: item.webkitGetAsEntry?.(),
-    file: item.getAsFile(),
-  }))
-
-  if (!items.some(({ entry }) => entry?.isDirectory)) return null
-
-  return (async () => {
-    const signal = workspaceDocumentSignal()
-    const paths: string[] = []
-    let remaining = MAX_ARCHIVE_ENTRIES
-
-    try {
-      for (const { entry, file } of items) {
-        signal.throwIfAborted()
-        if (entry?.isDirectory) {
-          const entries = await droppedFolderFiles(
-            entry as FileSystemDirectoryEntry,
-            remaining,
-            signal,
-          )
-
-          remaining -= entries.length
-          if (entries.length) paths.push(pathForFolder(entry.name, entries))
-        } else if (file) {
-          if (!remaining) throw new Error('Too many files to put in one ZIP.')
-          remaining--
-          paths.push(pathForFile(file))
-        }
-      }
-
-      return paths
-    } catch (error) {
-      for (const path of paths) discardWorkspaceAttachment(path)
-      throw error
-    }
-  })()
-}
-
-function storageUrl(value: string) {
-  const url = new URL(value)
-  const loopback =
-    url.protocol === 'http:' &&
-    loopbackHosts.includes(url.hostname) &&
-    loopbackHosts.includes(location.hostname)
-
-  if ((url.protocol !== 'https:' && !loopback) || url.username || url.password)
-    throw new Error('Invalid file storage URL.')
-
-  return url
-}
-
-type FileGroupScope = {
-  teamId: string
-  groupId: string
-  sessionId?: string
-  channelId?: string
-}
-
-function fileGroupPath({ teamId, groupId, sessionId, channelId }: FileGroupScope) {
-  const id = encodeURIComponent(groupId)
-  const session = sessionId ? `/agent-sessions/${encodeURIComponent(sessionId)}` : ''
-
-  return channelId
-    ? `/agent/conversations/${encodeURIComponent(channelId)}/attachments/${id}?teamId=${encodeURIComponent(teamId)}`
-    : `${session}${transferPath(teamId)}/${id}/download`
-}
-
-export function workspaceFileUrl(
-  args: FileGroupScope & { fileId?: string },
-  mode?: 'preview' | 'zip' | 'html',
-) {
-  const [path, query] = fileGroupPath(args).split('?')
-  const search = new URLSearchParams(query)
-
-  if (args.fileId) search.set('fileId', args.fileId)
-  if (mode) search.set('mode', mode)
-
-  return `/_workspace/file-bytes${path}?${search}`
-}
-
-async function resolveFiles(args: FileGroupScope) {
-  const group = await request<FileTransferGroup>(fileGroupPath(args))
-
-  return {
-    ...group,
-    files: group.files.map((file) =>
-      file.status === 'ready'
-        ? { ...file, downloadUrl: workspaceFileUrl({ ...args, fileId: file.id }, 'preview') }
-        : file,
-    ),
-  }
-}
-
-function fetchFile(args: FileGroupScope & { fileId: string }) {
-  const url =
-    args.groupId === localWorkspaceFileGroup
-      ? localWorkspaceFileUrl(args.fileId)
-      : workspaceFileUrl(args)
-
-  return fetch(url, {
-    credentials: 'same-origin',
-    redirect: 'error',
-    signal: AbortSignal.any([workspaceDocumentSignal(), AbortSignal.timeout(30_000)]),
-  })
-}
-
-function download(url: string, fileName: string) {
-  const link = document.createElement('a')
-
-  link.href = url
-  link.download = fileName
-  link.referrerPolicy = 'no-referrer'
-  link.click()
 }
 
 export const workspaceAttachments = {
@@ -465,3 +234,10 @@ export const workspaceAttachments = {
     return { saved: true }
   },
 } satisfies Partial<Window['api']>
+
+export {
+  localWorkspaceFileGroup,
+  localWorkspaceFileUrl,
+  workspaceFileUrl,
+} from './workspace-file-download.ts'
+export { captureWorkspaceFolderDrop } from './workspace-file-selection.ts'

@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { t } from '../../i18n'
+
 import { atlasErrorInfo } from '../../../host/atlas/error.ts'
+import { t } from '../../i18n'
 import { discoverProjectRepositories } from '../../lib/projectRegistry'
 import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
+import { Textarea } from '../ui/textarea'
 
 export function ProjectRepositoriesEditor({
   teamId,
@@ -40,9 +43,9 @@ export function ProjectRepositoriesEditor({
     <div className="grid gap-1 border-t border-line-control pt-2 text-xs text-secondary">
       <label>
         {t('Repository folders')}
-        <textarea
+        <Textarea
           aria-label={t('Repository folders')}
-          className="mt-1 min-h-14 w-full rounded border border-line-control bg-surface p-2 font-mono"
+          className="mt-1 font-mono"
           placeholder="apps/web\nservices/api"
           value={value}
           onChange={(event) => onChange(event.target.value)}
@@ -66,15 +69,13 @@ export function ProjectRepositoriesEditor({
         <div className="max-h-36 overflow-auto rounded border border-line-control p-2">
           {discovered.folders.map((path) => (
             <label key={path} className="flex items-center gap-2 py-1">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={selected.includes(path)}
-                onChange={(event) =>
+                onCheckedChange={(checked) =>
                   onChange(
-                    (event.target.checked
-                      ? [...selected, path]
-                      : selected.filter((item) => item !== path)
-                    ).join('\n'),
+                    (checked ? [...selected, path] : selected.filter((item) => item !== path)).join(
+                      '\n',
+                    ),
                   )
                 }
               />

@@ -1,9 +1,12 @@
 import clsx from 'clsx'
+
+import { t } from '../../i18n'
 import { comboText } from '../../lib/platform'
 import { Plus } from '../code/icons'
-import { t } from '../../i18n'
+import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { StatusDot } from '../ui/status-dot'
+
 import type { WorkMode } from '../../app/workspace/code/workMode'
 
 export function ModeTitle({
@@ -20,7 +23,8 @@ export function ModeTitle({
   return (
     <div className="titlebar-no-drag flex items-end gap-3 px-4 pb-2.5 pt-0.5">
       {(['flow', 'code'] as const).map((m) => (
-        <button
+        <Button
+          variant="plain"
           key={m}
           type="button"
           aria-pressed={mode === m}
@@ -38,16 +42,18 @@ export function ModeTitle({
               className="absolute -right-2 top-1"
             />
           )}
-        </button>
+        </Button>
       ))}
-      <span className="ml-auto pb-0.5">
-        <IconButton
-          label={mode === 'code' ? t('New Task') : t('New chat')}
-          shortcut={comboText('mod+n')}
-          icon={<Plus />}
-          onClick={create}
-        />
-      </span>
+      {mode === 'flow' && (
+        <span className="ml-auto pb-0.5">
+          <IconButton
+            label={t('New chat')}
+            shortcut={comboText('mod+n')}
+            icon={<Plus />}
+            onClick={create}
+          />
+        </span>
+      )}
     </div>
   )
 }

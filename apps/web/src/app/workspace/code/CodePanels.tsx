@@ -1,19 +1,24 @@
 import { clsx } from 'clsx'
-import { X, RotateCcw } from '../../../components/code/icons'
 import { createPortal } from 'react-dom'
-import { t } from '../../../i18n'
-import { CodeTabStrip } from '../../../components/code/CodeTabStrip'
-import { resourceIcons, resourceLabel } from '../../../components/code/codeResourceLabels'
-import { CodeTerminal } from '../../../components/code/CodeTerminal'
+
 import { CodeDetails } from '../../../components/code/CodeDetails'
+import { CodeTabStrip } from '../../../components/code/CodeTabStrip'
+import { CodeTerminal } from '../../../components/code/CodeTerminal'
+import { PanelBottom, Laptop, GitBranch, Folder, GitFork } from '../../../components/code/icons'
+import { Button } from '../../../components/ui/button'
 import { IconButton } from '../../../components/ui/icon-button'
-import { CodeTabBody } from './CodeTabBody'
+import { t } from '../../../i18n'
+
+import { bindingHint } from './codeBindings'
+import { CodeLauncher } from './CodeLauncher'
 import { CodePanelBar } from './CodePanelBar'
-import { usePanelView } from './usePanelView'
-import type { CodePanelProps } from './usePanelView'
+import { CodeTabBody } from './CodeTabBody'
+import { MIN_TOOL_WIDTH } from './codeTabs'
 import { usePanelNavigation } from './usePanelNavigation'
 import { usePanelShortcuts } from './usePanelShortcuts'
-import { MIN_TOOL_WIDTH } from './codeTabs'
+import { usePanelView } from './usePanelView'
+
+import type { CodePanelProps } from './usePanelView'
 
 export type { CodePanelActions } from './usePanelView'
 
@@ -30,8 +35,6 @@ export function CodePanels(input: CodePanelProps) {
     root,
     size,
     launcher,
-    popover,
-    setPopover,
     closed,
     dirty,
     narrow,
@@ -50,23 +53,11 @@ export function CodePanels(input: CodePanelProps) {
     repo,
     shared,
     update,
-    focusChat,
     hide,
     showLauncher,
-    dismissLauncher,
-    tools,
   } = controller.view
-  const {
-    browser,
-    choose,
-    close,
-    reopen,
-    attach,
-    attachReference,
-    openTerminal,
-    closeTerminal,
-    launch,
-  } = controller.navigation
+  const { browser, choose, close, reopen, attach, attachReference, openTerminal, closeTerminal } =
+    controller.navigation
   const maxHeight = Math.max(120, size.height - 176)
   const width = Math.min(panel.width, maxWidth)
   const height = Math.min(panel.height, maxHeight)
@@ -116,7 +107,37 @@ export function CodePanels(input: CodePanelProps) {
       />
     )
   }
+  const worktree =
+    retention.data?.managed || (view.project && view.project.rootPath !== input.binding.path)
   const details = panel.details && wide && !panel.visible
+  const card = (
+    <CodeDetails
+      {...shared}
+      retention={retention.data}
+      attach={attachReference}
+      status={status}
+      terminals={terminal.terms}
+      openBrowser={browser}
+      tools={view.tools}
+      git={repo}
+      projectId={projectId}
+      task={task}
+      retained={retained}
+      ready={ready}
+      repositories={repositories}
+      repository={repository}
+      onRepository={(repository) => update({ repository })}
+      open={choose}
+      onLink={(url) => ws.stableOpenSessionResource(url, true)}
+      onSession={(id) => ws.workspaceActions.selectSession(id, { teamId })}
+      canFork={!ws.selectedSessionReadOnly}
+      onRetry={() => {
+        void retention.refetch()
+        void layout.refetch()
+      }}
+      error={retention.isError || layout.isError}
+    />
+  )
   const draw =
     terminal.open &&
     !retained &&
@@ -127,7 +148,48 @@ export function CodePanels(input: CodePanelProps) {
 
   return (
     <>
-      <CodePanelBar controller={controller} details={details} draw={draw} />
+      <CodePanelBar controller={controller} details={details} draw={draw} card={card} />
+      {input.contextBar &&
+        ready &&
+        createPortal(
+          <>
+            <Button
+              variant="plain"
+              className="code-context-button code-device-control"
+              title={view.label}
+              aria-label={t('Device details')}
+              onClick={() => choose({ kind: 'usage' })}
+            >
+              <Laptop />
+              <span className="truncate">{view.label}</span>
+            </Button>
+            {!retained && (
+              <Button
+                variant="plain"
+                className="code-context-button code-workspace-control"
+                title={input.binding.path}
+                aria-label={t('Open workspace files')}
+                onClick={() => choose({ kind: 'files' })}
+              >
+                {worktree ? <GitFork /> : <Folder />}
+                <span className="truncate">{worktree ? t('Worktree') : t('Local')}</span>
+              </Button>
+            )}
+            {repo && !retained && (
+              <Button
+                variant="plain"
+                className="code-context-button max-w-60"
+                title={repo.branch || t('Detached HEAD')}
+                aria-label={t('Open Git')}
+                onClick={() => choose({ kind: 'git', repository })}
+              >
+                <GitBranch />
+                <span className="truncate">{repo.branch || t('Detached HEAD')}</span>
+              </Button>
+            )}
+          </>,
+          input.contextBar,
+        )}
       {draw &&
         drawer &&
         createPortal(
@@ -147,54 +209,14 @@ export function CodePanels(input: CodePanelProps) {
           </div>,
           drawer,
         )}
-      {(details || popover) && (
+      {details && (
         <aside
           data-code-details
-          className={clsx(
-            'min-h-0 overflow-y-auto border-line-control bg-surface text-secondary',
-            popover
-              ? 'absolute right-2 top-11 z-40 max-h-[80%] w-80 max-w-[96%] rounded-xl border shadow-lg'
-              : 'w-72 shrink-0 border-l',
-          )}
+          style={draw ? { maxHeight: `calc(100% - ${height + 64}px)` } : undefined}
+          aria-label={t('Task details')}
+          className="absolute right-3 top-[3.25rem] z-10 w-[17.5rem] overflow-y-auto rounded-2xl border border-line-control/60 bg-surface-raised text-secondary scrollbar-thin"
         >
-          <div className="flex h-11 items-center justify-between gap-2 px-3 text-[13px] font-medium text-main">
-            {t('Task details')}
-            <IconButton
-              size="sm"
-              icon={<X />}
-              label={t('Hide details')}
-              onClick={() => {
-                if (popover) setPopover(false)
-                else update({ details: false })
-                focusChat()
-              }}
-            />
-          </div>
-          <CodeDetails
-            {...shared}
-            retention={retention.data}
-            attach={attachReference}
-            status={status}
-            terminals={terminal.terms}
-            openBrowser={browser}
-            git={repo}
-            projectId={projectId}
-            task={task}
-            retained={retained}
-            ready={ready}
-            repositories={repositories}
-            repository={repository}
-            onRepository={(repository) => update({ repository })}
-            open={choose}
-            onLink={(url) => ws.stableOpenSessionResource(url, true)}
-            onSession={(id) => ws.workspaceActions.selectSession(id, { teamId })}
-            canFork={!ws.selectedSessionReadOnly}
-            onRetry={() => {
-              void retention.refetch()
-              void layout.refetch()
-            }}
-            error={retention.isError || layout.isError}
-          />
+          {card}
         </aside>
       )}
       <div
@@ -206,17 +228,32 @@ export function CodePanels(input: CodePanelProps) {
             ? 'absolute inset-0 z-30'
             : overlay
               ? 'absolute bottom-4 right-4 z-30 h-[70%] rounded-xl border border-line-control shadow-xl'
-              : 'relative border-l border-line-control',
+              : 'relative border-l border-line-control/60',
         )}
         style={cover ? undefined : { width }}
       >
         {!cover && resize(true)}
         <CodeTabStrip
           panel={panel}
+          terminal={
+            !cover &&
+            ready &&
+            !retained &&
+            (view.canUseTerminal || Boolean(terminal.terms.length)) && (
+              <IconButton
+                label={t('Terminal')}
+                icon={<PanelBottom />}
+                shortcut={view.bindings.terminal ? bindingHint(view.bindings.terminal) : undefined}
+                aria-expanded={draw}
+                className={draw ? 'bg-state-selected text-primary' : undefined}
+                onClick={navigation.toggleTerminal}
+              />
+            )
+          }
           narrow={narrow}
           corner={corner}
           dirty={dirty}
-          canReopen={!!closed.length}
+          canReopen={Boolean(closed.length)}
           update={update}
           launch={showLauncher}
           hide={hide}
@@ -227,57 +264,16 @@ export function CodePanels(input: CodePanelProps) {
         !panel.tabs.some((tab) => tab.id === panel.active && tab.resource.kind === 'usage') ? (
           <div className="p-4 text-sm text-secondary">
             {retention.isError ? (
-              <button type="button" onClick={() => void retention.refetch()}>
+              <Button variant="plain" type="button" onClick={() => void retention.refetch()}>
                 {t('Checkout unavailable. Retry')}
-              </button>
+              </Button>
             ) : (
               t('Checking workspace…')
             )}
           </div>
         ) : (
           <>
-            {launcher && (
-              <div data-code-launcher className="mx-auto w-full max-w-sm overflow-y-auto px-4 py-5">
-                <div className="mb-3 flex items-center justify-between gap-1 text-[13px] font-medium text-main">
-                  {t('Open in workspace')}
-                  {panel.tabs.length > 0 && (
-                    <IconButton
-                      label={t('Back to tabs')}
-                      size="sm"
-                      icon={<X />}
-                      onClick={dismissLauncher}
-                    />
-                  )}
-                </div>
-                {tools.map(([shortcut, resource], i) => {
-                  const Icon = resourceIcons[resource.kind]
-
-                  return (
-                    <button
-                      autoFocus={!i}
-                      key={resource.kind}
-                      type="button"
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-secondary hover:bg-state-hover focus-visible:bg-state-selected"
-                      onClick={() => launch(resource)}
-                    >
-                      <Icon className="size-4" />
-                      <span className="mr-auto">{resourceLabel(resource)}</span>
-                      <kbd className="text-xs text-tertiary">{shortcut}</kbd>
-                    </button>
-                  )
-                })}
-                {closed.length > 0 && (
-                  <button
-                    type="button"
-                    className="mt-3 flex items-center gap-2 px-2 py-2 text-xs text-secondary"
-                    onClick={reopen}
-                  >
-                    <RotateCcw size={14} />
-                    {t('Reopen closed tab')}
-                  </button>
-                )}
-              </div>
-            )}
+            {launcher && <CodeLauncher view={view} navigation={navigation} />}
             {panel.tabs.map((tab) => (
               <CodeTabBody key={tab.id} controller={controller} tab={tab} />
             ))}

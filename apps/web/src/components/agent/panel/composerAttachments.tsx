@@ -3,13 +3,14 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import clsx from 'clsx'
 import { X } from 'lucide-react'
 import { useState } from 'react'
-
 import { createPortal } from 'react-dom'
-import { copyWorkspaceAttachment } from '../../../workspace-attachments'
+
 import { taskFileTargets } from '../../../app/workspace/code/taskDrop'
+import { t } from '../../../i18n'
+import { copyWorkspaceAttachment } from '../../../workspace-attachments'
 import { workspaceDesktopBridge } from '../../../workspace-oauth'
 import { useSidebarRowDrag } from '../../sidebar/useSidebarRowDrag'
-import { t } from '../../../i18n'
+import { Button } from '../../ui/button'
 
 import { setAttachmentDragData } from './attachmentDrag'
 import { isImageAttachmentPath } from './attachments'
@@ -27,7 +28,7 @@ export function AttachmentChips({
   imageThumbs: Record<string, string>
   onRemove: (filePath: string) => void
 }) {
-  const nativeWindow = !!workspaceDesktopBridge()
+  const nativeWindow = Boolean(workspaceDesktopBridge())
   const { dragged, ghost, onPointerDownCapture, onClickCapture, onDragStartCapture } =
     useSidebarRowDrag(
       filePaths.map((key) => ({ key })),
@@ -137,7 +138,8 @@ export function AttachmentChips({
                 {typeLabel}
               </span>
             </div>
-            <button
+            <Button
+              variant="plain"
               type="button"
               onClick={removeAttachment}
               className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-main bg-elevated text-secondary shadow-sm hover:text-main"
@@ -147,7 +149,7 @@ export function AttachmentChips({
               }
             >
               <X className="h-2.5 w-2.5" strokeWidth={2.5} />
-            </button>
+            </Button>
           </div>
         )
       })}

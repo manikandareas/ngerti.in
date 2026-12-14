@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
 import { isImageAttachmentPath } from './attachments.ts'
-import { loadComposerDraft, saveComposerDraft } from './composerDrafts.ts'
+import { isCodeDraftKey, loadComposerDraft, saveComposerDraft } from './composerDrafts.ts'
 import { draftSelection, focusDraft } from './composerSelection.ts'
 import { draftMentions, restoreEditorText } from './composerSerialize.ts'
 
@@ -134,7 +134,7 @@ export function useComposerDraft(
 
   const preserveCodeDraft = () => {
     // A project turn may still fail its admission checks after the tab opens.
-    if (!activeKey.current?.includes(':new:code:')) return
+    if (!activeKey.current || !isCodeDraftKey(activeKey.current)) return
     record()
     flush()
     activeKey.current = undefined

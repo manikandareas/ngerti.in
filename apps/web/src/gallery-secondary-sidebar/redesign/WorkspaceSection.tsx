@@ -16,8 +16,9 @@ import {
 } from '../../lib/projectWorkspace'
 import { TEAM } from '../fixtures'
 
-import { Chevron, Row, Section, fromNow } from './sections'
-import { iconButton } from './Sidebar'
+import { Chevron, Row, Section } from './sections'
+import { fromNow } from '../../components/secondary-sidebar/rowLabels'
+import { iconButton } from '../../components/secondary-sidebar/rows'
 
 import type { AgentConversation } from '../../api'
 import type { DiffSelection } from '../../lib/projectWorkspace'

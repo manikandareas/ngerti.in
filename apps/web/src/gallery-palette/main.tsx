@@ -143,7 +143,7 @@ function Gallery() {
                     {value === 'light' ? 'Light' : 'Dark'}
                   </Button>
                 ))}
-                <Button size="sm" onClick={copy}>
+                <Button size="sm" onClick={() => void copy()}>
                   {copied === palette.name ? <Check size={14} /> : <Copy size={14} />}
                   {copied === palette.name ? 'Copied' : 'Copy tokens'}
                 </Button>

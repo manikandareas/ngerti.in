@@ -1,0 +1,223 @@
+import type { BotActor, TeamMember, ProjectRef, Board, BoardColumn, BoardCard } from './types.ts'
+import { sprintCards } from './sprintCards.ts'
+
+export const BOTS: BotActor[] = [
+  {
+    id: 'bot-chief',
+    name: 'Chief of Staff',
+    role: 'chief',
+    initials: 'CS',
+    avatarTone: 'lilac',
+    runtimeLabel: 'Claude Opus · Chief',
+  },
+  {
+    id: 'bot-dev',
+    name: 'DevBot',
+    role: 'worker',
+    initials: 'DB',
+    avatarTone: 'sky',
+    runtimeLabel: 'Codex · Mac Studio',
+  },
+  {
+    id: 'bot-review',
+    name: 'ReviewBot',
+    role: 'reviewer',
+    initials: 'RB',
+    avatarTone: 'mint',
+    runtimeLabel: 'Claude Sonnet · QA',
+  },
+  {
+    id: 'bot-ops',
+    name: 'OpsBot',
+    role: 'worker',
+    initials: 'OB',
+    avatarTone: 'sand',
+    runtimeLabel: 'OpenCode · Linux',
+  },
+]
+
+export const MEMBERS: TeamMember[] = [
+  { id: 'u-vito', name: 'Vito Manik', initials: 'VM', avatarTone: 'sky' },
+  { id: 'u-jonas', name: 'Jonas Weber', initials: 'JW', avatarTone: 'slate' },
+  { id: 'u-lea', name: 'Lea Braun', initials: 'LB', avatarTone: 'peach' },
+  { id: 'u-tom', name: 'Tom Fischer', initials: 'TF', avatarTone: 'sage' },
+]
+
+export const PROJECTS: ProjectRef[] = [
+  { id: 'proj-checkout', name: 'Checkout revamp', repo: 'ngertiin/checkout-web' },
+  { id: 'proj-core', name: 'Ngertiin Core', repo: 'ngertiin/server' },
+  { id: 'proj-mobile', name: 'Mobile App', repo: 'ngertiin/mobile' },
+  { id: 'proj-marketing', name: 'Marketing Site', repo: 'ngertiin/www' },
+]
+
+export const INITIAL_BOARDS: Board[] = [
+  {
+    id: 'board-sprint',
+    name: 'Sprint 12',
+    keyPrefix: 'NW',
+    visibility: 'team',
+    defaultProjectId: 'proj-checkout',
+    starred: true,
+    nextNumber: 235,
+  },
+  {
+    id: 'board-ops',
+    name: 'Platform & Infra',
+    keyPrefix: 'OPS',
+    visibility: 'team',
+    defaultProjectId: 'proj-core',
+    starred: false,
+    nextNumber: 42,
+  },
+  {
+    id: 'board-private',
+    name: 'My Scratchpad',
+    keyPrefix: 'ME',
+    visibility: 'private',
+    defaultProjectId: null,
+    starred: false,
+    nextNumber: 12,
+  },
+]
+
+export const INITIAL_COLUMNS: BoardColumn[] = [
+  {
+    id: 'col-todo',
+    boardId: 'board-sprint',
+    name: 'Todo',
+    category: 'unstarted',
+    order: 1000,
+    autoStart: false,
+  },
+  {
+    id: 'col-progress',
+    boardId: 'board-sprint',
+    name: 'In Progress',
+    category: 'started',
+    order: 2000,
+    autoStart: true,
+  },
+  {
+    id: 'col-review',
+    boardId: 'board-sprint',
+    name: 'In Review',
+    category: 'review',
+    order: 3000,
+    autoStart: false,
+  },
+  {
+    id: 'col-done',
+    boardId: 'board-sprint',
+    name: 'Done',
+    category: 'done',
+    order: 4000,
+    autoStart: false,
+  },
+
+  {
+    id: 'col-ops-triage',
+    boardId: 'board-ops',
+    name: 'Triage',
+    category: 'backlog',
+    order: 1000,
+    autoStart: false,
+  },
+  {
+    id: 'col-ops-active',
+    boardId: 'board-ops',
+    name: 'Executing',
+    category: 'started',
+    order: 2000,
+    autoStart: true,
+  },
+  {
+    id: 'col-ops-done',
+    boardId: 'board-ops',
+    name: 'Shipped',
+    category: 'done',
+    order: 3000,
+    autoStart: false,
+  },
+
+  {
+    id: 'col-priv-ideas',
+    boardId: 'board-private',
+    name: 'Ideas',
+    category: 'backlog',
+    order: 1000,
+    autoStart: false,
+  },
+  {
+    id: 'col-priv-focus',
+    boardId: 'board-private',
+    name: 'Focus',
+    category: 'started',
+    order: 2000,
+    autoStart: true,
+  },
+  {
+    id: 'col-priv-done',
+    boardId: 'board-private',
+    name: 'Done',
+    category: 'done',
+    order: 3000,
+    autoStart: false,
+  },
+]
+
+const otherCards: BoardCard[] = [
+  {
+    id: 'card-ops-41',
+    boardId: 'board-ops',
+    columnId: 'col-ops-triage',
+    order: 1000,
+    key: 'OPS-41',
+    title: 'Rotate MongoDB staging credentials',
+    instruction: 'Verify zero-downtime secret rotation across server replicas.',
+    priority: 'high',
+    projectId: 'proj-core',
+    assigneeBotId: 'bot-ops',
+    reviewerBotId: null,
+    dependencyIds: [],
+    requiredArtifactName: null,
+    executionState: 'idle',
+    stage: 'work',
+    workSessionId: null,
+    reviewSessionId: null,
+    blocker: null,
+    reviewFeedback: null,
+    summary: null,
+    artifacts: [],
+    createdAt: 'Today',
+    createdBy: 'Vito Manik',
+    comments: [],
+  },
+  {
+    id: 'card-priv-11',
+    boardId: 'board-private',
+    columnId: 'col-priv-ideas',
+    order: 1000,
+    key: 'ME-11',
+    title: 'Draft personal Q3 architecture notes',
+    instruction: 'Private board ticket — only visible to me, with my own custom columns.',
+    priority: 'low',
+    projectId: null,
+    assigneeBotId: null,
+    reviewerBotId: null,
+    dependencyIds: [],
+    requiredArtifactName: null,
+    executionState: 'idle',
+    stage: 'work',
+    workSessionId: null,
+    reviewSessionId: null,
+    blocker: null,
+    reviewFeedback: null,
+    summary: null,
+    artifacts: [],
+    createdAt: 'Today',
+    createdBy: 'Vito Manik',
+    comments: [],
+  },
+]
+
+export const INITIAL_CARDS = [...sprintCards, ...otherCards]

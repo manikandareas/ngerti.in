@@ -1,15 +1,11 @@
 import { InstanceStreams } from './instance-streams.ts'
 import { reportMetrics } from './metrics-report.ts'
 import { parseFrame } from './tunnel-protocol.ts'
+import { tunnelStatus } from './tunnel-status.ts'
 import { connectLocalStream } from './tunnel-streams.ts'
 
 import type { LocalAgentProvider } from './agent-cli.ts'
-import type {
-  BackendFrame,
-  StreamPurpose,
-  TunnelCapability,
-  TunnelDrop,
-} from './tunnel-protocol.ts'
+import type { BackendFrame, StreamPurpose, TunnelDrop } from './tunnel-protocol.ts'
 import type { SocketLike, TunnelClientDeps } from './tunnel-streams.ts'
 
 export type { SocketEvent, SocketLike } from './tunnel-streams.ts'
@@ -72,49 +68,7 @@ export class RuntimeTunnelClient {
 
   /** Re-announces the runtime's state, e.g. after the claude login changed. */
   sendStatus(): void {
-    const base = this.deps.status()
-    const mode = this.deps.mode ?? base.mode ?? 'full_runtime'
-    const harnessHost = mode === 'bridge' ? false : (base.harnessHost ?? true)
-    const capabilities: TunnelCapability[] = [
-      ...(base.capabilities ?? []),
-      ...(this.deps.connectCua ? (['cua'] as const) : []),
-      ...(this.deps.connectBrowser ||
-      this.deps.connectBrowserView ||
-      this.deps.connectProjectBrowser
-        ? (['browser'] as const)
-        : []),
-      ...(this.deps.connectUpload ||
-      this.deps.connectDownload ||
-      this.deps.connectFile ||
-      this.deps.connectAttachments
-        ? (['files'] as const)
-        : []),
-      ...(this.deps.connectExec || this.deps.connectTerminal ? (['exec'] as const) : []),
-      ...(harnessHost ? (['harness'] as const) : []),
-    ]
-    const uniqueCapabilities = [...new Set(capabilities)]
-
-    this.send({
-      t: 'status',
-      status: {
-        ...base,
-        mode,
-        harnessHost,
-        capabilities: uniqueCapabilities,
-        agentInstances: mode === 'bridge' ? false : Boolean(this.deps.instances),
-        localMetrics: Boolean(this.deps.sampleMetrics),
-        localExec: Boolean(this.deps.connectExec),
-        localUpload: Boolean(this.deps.connectUpload),
-        localDownload: Boolean(this.deps.connectDownload),
-        localTerminal: Boolean(this.deps.connectTerminal),
-        localCua: Boolean(this.deps.connectCua),
-        localBrowser: Boolean(this.deps.connectBrowser),
-        localBrowserView: Boolean(this.deps.connectBrowserView),
-        localProjectBrowser: Boolean(this.deps.connectProjectBrowser),
-        localAttachments: Boolean(this.deps.connectAttachments),
-        fileImport: Boolean(this.deps.connectFile),
-      },
-    })
+    this.send({ t: 'status', status: tunnelStatus(this.deps) })
   }
 
   /**

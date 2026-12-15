@@ -270,6 +270,9 @@ export function runShim({
   // session/prompt ids in flight, by session, and the sessions running a turn the
   // agent started on its own.
   const prompts = new Map()
+  const promptCounts = new Map()
+  const refusalTimers = new Map()
+  const releaseTimers = new Set()
   const autonomous = new Set()
   // Sessions being loaded or resumed: the history the agent replays is not a turn.
   const opening = new Set()
@@ -288,6 +291,7 @@ export function runShim({
   const heard = new Map()
   let initialize
   let agent
+  let reader
   let agentEnvironment
   // The session home the agent was last started in; null until a session binds it.
   let boundHome = null
@@ -300,7 +304,21 @@ export function runShim({
   let nextForeignId = 2 ** 40
 
   const start = (env) => {
-    agent?.kill('SIGTERM')
+    if (agent) {
+      const previous = agent
+      agent = undefined
+      boundHome = null
+      reader.close()
+      previous.stdin.end()
+      previous.kill('SIGTERM')
+      for (const timer of refusalTimers.values()) clearInterval(timer)
+      for (const timer of releaseTimers) clearTimeout(timer)
+      // Detach old callbacks without sending failures or replies to a different session.
+      for (const state of [
+        refusalTimers, releaseTimers, heard, internal, transforms, foreignIds, tasks, held,
+        prompts, promptCounts, autonomous, opening, queued, refused, pendingInstructions,
+      ]) state.clear()
+    }
     // A computer running the agent locally names its own CLI, which may be off PATH.
     const [command, ...args] = typeof spec.command === 'function' ? spec.command(env) : spec.command
     // An adapter runs the CLI itself, named to it in its home's environment.
@@ -312,7 +330,8 @@ export function runShim({
     child.on('exit', (code) => {
       if (agent === child) onExit(code ?? 1)
     })
-    createInterface({ input: child.stdout }).on('line', (line) => {
+    reader = createInterface({ input: child.stdout })
+    reader.on('line', (line) => {
       if (agent !== child) return
       let message
       try {
@@ -320,10 +339,10 @@ export function runShim({
       } catch {
         return output.write(`${line}\n`)
       }
-      fromAgent(message)
+      fromAgent(message, line)
     })
   }
-  const forward = (message) => {
+  const forward = (message, rawLine) => {
     const isResponse = message.id !== undefined && message.method === undefined
     if (isResponse && internal.has(message.id)) {
       const settle = internal.get(message.id)
@@ -333,30 +352,49 @@ export function runShim({
     if (isResponse && transforms.has(message.id)) {
       const transform = transforms.get(message.id)
       transforms.delete(message.id)
-      return void transform(message).then(write, (error) =>
-        write({
+      const child = agent
+      const deliver = (reply) => {
+        if (agent === child) write(reply)
+      }
+      return void transform(message).then(deliver, (error) =>
+        deliver({
           jsonrpc: '2.0',
           id: message.id,
           error: { code: -32603, message: error.message },
         }),
       )
     }
-    write(message)
+    if (rawLine !== undefined) output.write(`${rawLine}\n`)
+    else write(message)
   }
-  const prompting = (sessionId) => [...prompts.values()].includes(sessionId)
-  const fromAgent = (message) => {
+  const prompting = (sessionId) => promptCounts.has(sessionId)
+  const backgrounded = (id) => {
+    for (const tool of tasks.values()) if (tool === id) return true
+    return false
+  }
+  const fromAgent = (message, rawLine) => {
+    // Drop the original bytes at every transformation, including id translation.
     if (message.method && typeof message.id === 'string') {
       const alias = nextForeignId++
       foreignIds.set(alias, message.id)
       message = { ...message, id: alias }
+      rawLine = undefined
     }
     const sessionId = message.params?.sessionId
-    if (sessionId) heard.set(sessionId, Date.now())
+    if (heard.has(sessionId)) heard.set(sessionId, Date.now())
     const kind = message.params?.update?.sessionUpdate
     if (message.method && held.has(sessionId)) return void held.get(sessionId).push(message)
     if (message.method === undefined && prompts.has(message.id)) {
       const promptSession = prompts.get(message.id)
       prompts.delete(message.id)
+      clearInterval(refusalTimers.get(message.id))
+      refusalTimers.delete(message.id)
+      const remaining = promptCounts.get(promptSession) - 1
+      if (remaining) promptCounts.set(promptSession, remaining)
+      else {
+        promptCounts.delete(promptSession)
+        heard.delete(promptSession)
+      }
       // Cancelled by this process for its provider's refusal, or a refusal the agent ended as
       // if it had replied.
       const failure =
@@ -375,17 +413,21 @@ export function runShim({
               },
             }
           : message,
+        failure ? undefined : rawLine,
       )
       const next = queued.get(promptSession)?.shift()
       if (next) sendPrompt(next)
       else queued.delete(promptSession)
       if (!prompting(promptSession)) write(sessionState(promptSession, 'idle'))
       const later = held.get(promptSession)
-      if (later)
-        setTimeout(() => {
+      if (later) {
+        const timer = setTimeout(() => {
+          releaseTimers.delete(timer)
           held.delete(promptSession)
           for (const update of later) fromAgent(update)
         }, settleMs)
+        releaseTimers.add(timer)
+      }
       return
     }
     if (kind === 'task_backgrounded') {
@@ -400,7 +442,7 @@ export function runShim({
     if (kind === 'task_completed') {
       const task = message.params.update.task_snapshot ?? {}
       const toolCallId = tasks.get(task.task_id)
-      if (!toolCallId) return forward(message)
+      if (!toolCallId) return forward(message, rawLine)
       tasks.delete(task.task_id)
       return write(
         toolUpdate(sessionId, toolCallId, task.exit_code === 0 ? 'completed' : 'failed', {
@@ -415,14 +457,16 @@ export function runShim({
     if (
       kind === 'tool_call_update' &&
       message.params.update.status === 'completed' &&
-      [...tasks.values()].includes(toolCallId)
-    )
+      backgrounded(toolCallId)
+    ) {
+      rawLine = undefined
       message = {
         ...message,
         params: { ...message.params, update: { ...message.params.update, status: 'in_progress' } },
       }
+    }
     if (kind === 'turn_completed' && autonomous.delete(sessionId)) {
-      write(message)
+      forward(message, rawLine)
       return write(sessionState(sessionId, 'idle'))
     }
     if (kind === 'turn_completed' && prompting(sessionId)) held.set(sessionId, [])
@@ -438,7 +482,7 @@ export function runShim({
       autonomous.add(sessionId)
       write(sessionState(sessionId, 'active'))
     }
-    forward(message)
+    forward(message, rawLine)
   }
   const send = (message) => agent.stdin.write(`${JSON.stringify(message)}\n`)
   const watchRefusal = (id, sessionId) => {
@@ -460,6 +504,7 @@ export function runShim({
       refused.set(id, why)
       send({ jsonrpc: '2.0', method: 'session/cancel', params: { sessionId } })
     }, refusalPollMs)
+    refusalTimers.set(id, timer)
     timer.unref?.()
   }
   const request = (method, params) =>
@@ -480,8 +525,8 @@ export function runShim({
       // The agent runs under the runtime's own env, or the previous actor's when
       // a teammate now acts in the conversation; restart it under this one's
       // before it opens the session. The client already holds the initialize answer.
-      boundHome = binding
       start(env)
+      boundHome = binding
       if (initialize) await request('initialize', initialize.params)
     }
     await ngertiinSyncRuntimeSkills(message.params)
@@ -501,8 +546,12 @@ export function runShim({
       // A loaded or resumed session gets the current instructions too.
       const sessionId = reply.result?.sessionId ?? params.sessionId
       if (text && !spec.instruct) pendingInstructions.set(sessionId, text)
+      const child = agent
       const agentApi = {
-        setSessionConfigOption: (options) => request('session/set_config_option', options),
+        setSessionConfigOption: (options) => {
+          if (agent !== child) throw new Error('Agent session ended')
+          return request('session/set_config_option', options)
+        },
       }
       return {
         ...reply,
@@ -569,6 +618,7 @@ export function runShim({
   const sendPrompt = (message) => {
     const sessionId = message.params.sessionId
     prompts.set(message.id, sessionId)
+    promptCounts.set(sessionId, (promptCounts.get(sessionId) ?? 0) + 1)
     if (spec.refusal) watchRefusal(message.id, sessionId)
     write(sessionState(sessionId, 'active'))
     const text = pendingInstructions.get(sessionId)

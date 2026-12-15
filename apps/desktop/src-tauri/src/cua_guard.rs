@@ -79,10 +79,9 @@ pub fn trigger_panic_stop(app: &AppHandle) {
         "desktop.cua.panic_stop",
         json!({ "was_active": is_active(app) }),
     );
-    let runtime = host.gateway.local_runtime.clone();
+    host.gateway.cua.panic_stop();
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        runtime.lock().await.panic_stop_cua();
         set_lease(&handle, false, None, None);
     });
 }

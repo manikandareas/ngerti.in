@@ -319,6 +319,10 @@ fn shutdown(app: &tauri::AppHandle, restart: bool) {
         #[cfg(target_os = "macos")]
         crate::notifications::clear(&app);
         host.gateway.shutdown.cancel();
+        let finished = host.gateway.local_runtime.lock().await.begin_stop();
+        if let Some(done) = finished {
+            done.cancelled().await;
+        }
         host.gateway.local_runtime.lock().await.stop().await;
         host.gateway.local_setup.lock().await.stop().await;
         host.session.stop().await;
@@ -552,10 +556,9 @@ pub fn unique_destination(directory: &Path, suggested: &str) -> PathBuf {
 async fn download(app: &tauri::AppHandle, url: &url::Url) -> Result<()> {
     use tokio::io::AsyncWriteExt;
     let host = app.state::<Host>();
-    let response = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()?
+    let response = host
+        .gateway
+        .downloads
         .get(url.clone())
         .send()
         .await?

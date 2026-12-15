@@ -1,6 +1,7 @@
 use crate::desktop_session::DesktopSession;
 use crate::local_runtime::{
-    DesktopMode, LocalRuntime, ModePreference, Session as RuntimeSession, detect_cli_conflict,
+    CuaControl, DesktopMode, LocalRuntime, ModePreference, Session as RuntimeSession,
+    detect_cli_conflict,
 };
 use crate::local_sessions::{
     LocalSessions, Output as LocalSessionOutput, Query as LocalSessionQuery,
@@ -39,6 +40,8 @@ pub struct Gateway {
     pub workspace_server_token: String,
     pub local_sessions_available: bool,
     pub local_runtime: Arc<Mutex<LocalRuntime>>,
+    pub cua: Arc<CuaControl>,
+    pub downloads: reqwest::Client,
     pub local_setup: Arc<Mutex<LocalSetup>>,
     pub local_setup_available: bool,
 }
@@ -58,6 +61,10 @@ struct GatewayState {
     project_folders: ProjectFolders,
     ssh_joins: SshJoins,
     local_runtime: Arc<Mutex<LocalRuntime>>,
+    cua: Arc<CuaControl>,
+    transition: Mutex<()>,
+    assets: Option<PathBuf>,
+    csp: HeaderValue,
     local_setup: Arc<Mutex<LocalSetup>>,
     local_sessions: Option<LocalSessions>,
     workspace_streams: Mutex<CancellationToken>,
@@ -135,8 +142,27 @@ pub async fn start(
     );
     let local_setup_available = setup.available();
     let local_setup = Arc::new(Mutex::new(setup));
-    let local_runtime = Arc::new(Mutex::new(LocalRuntime::new(runtime_bundle)));
+    let runtime = LocalRuntime::new(runtime_bundle);
+    let cua = runtime.cua.clone();
+    let local_runtime = Arc::new(Mutex::new(runtime));
+    let downloads = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?;
+    let assets = tokio::fs::canonicalize(&session.paths.assets).await.ok();
+    let storage = if session.paths.packaged || !cfg!(debug_assertions) {
+        " https:"
+    } else {
+        ""
+    };
+    let csp = format!(
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://logos.composio.dev; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:*{storage}; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+    );
     let state = Arc::new(GatewayState {
+        assets,
+        csp: HeaderValue::from_str(&csp)?,
+        transition: Mutex::new(()),
+        cua: cua.clone(),
         session,
         profile_home: profile_home.to_path_buf(),
         host,
@@ -166,6 +192,8 @@ pub async fn start(
             .await;
     });
     Ok(Gateway {
+        cua,
+        downloads,
         origin,
         workspace_web_base_url,
         shutdown,
@@ -236,11 +264,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         let Ok(payload) = serde_json::from_slice::<LeasePayload>(&body) else {
             return StatusCode::BAD_REQUEST.into_response();
         };
-        state
-            .local_runtime
-            .lock()
-            .await
-            .set_cua_lease_active(payload.active);
+        state.cua.set_active(payload.active);
         if let Some(app) = &state.app {
             crate::cua_guard::set_lease(app, payload.active, payload.session_id, payload.title);
         }
@@ -253,7 +277,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         if let Some(app) = &state.app {
             crate::cua_guard::trigger_panic_stop(app);
         } else {
-            state.local_runtime.lock().await.panic_stop_cua();
+            state.cua.panic_stop();
         }
         return StatusCode::NO_CONTENT.into_response();
     }
@@ -720,7 +744,16 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                 }
                 *streams = CancellationToken::new();
                 if let Some(cookie) = previous_cookie {
-                    state.local_runtime.lock().await.sign_out(&cookie).await;
+                    let mut runtime = state.local_runtime.lock().await;
+                    runtime.generation = runtime.generation.wrapping_add(1);
+                    if runtime.active(&cookie)
+                        && let Some(done) = runtime.begin_stop()
+                    {
+                        drop(runtime);
+                        done.cancelled().await;
+                        runtime = state.local_runtime.lock().await;
+                    }
+                    runtime.sign_out(&cookie).await;
                 }
                 state.local_setup.lock().await.stop().await;
             }
@@ -823,16 +856,20 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     } else {
         return StatusCode::BAD_REQUEST.into_response();
     };
+    if command.action == "panic_stop" {
+        state.cua.panic_stop();
+        if let Some(app) = &state.app {
+            crate::cua_guard::set_lease(app, false, None, None);
+        }
+    }
     let mut runtime = state.local_runtime.lock().await;
     let status = runtime.status(&cookie).await;
+    // Invalidate an in-flight start even if this stop still needs to restore the owner.
+    if command.action == "stop" {
+        runtime.generation = runtime.generation.wrapping_add(1);
+    }
     match command.action.as_str() {
-        "panic_stop" => {
-            runtime.panic_stop_cua();
-            if let Some(app) = &state.app {
-                crate::cua_guard::set_lease(app, false, None, None);
-            }
-            return axum::Json(runtime.status(&cookie).await).into_response();
-        }
+        "panic_stop" => return axum::Json(status).into_response(),
         "status" if !runtime.needs_restore(&cookie) => {
             if let Some(app) = &state.app {
                 crate::tray_menu::set_mode(app, status.mode);
@@ -840,6 +877,17 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
             return axum::Json(status).into_response();
         }
         "stop" if !runtime.needs_restore(&cookie) => {
+            let generation = runtime.generation;
+            if runtime.active(&cookie)
+                && let Some(done) = runtime.begin_stop()
+            {
+                drop(runtime);
+                done.cancelled().await;
+                runtime = state.local_runtime.lock().await;
+                if runtime.generation != generation {
+                    return StatusCode::CONFLICT.into_response();
+                }
+            }
             if runtime.stop_by_request(&cookie).await.is_err() {
                 return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
             }
@@ -869,6 +917,35 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
         }
         _ => return StatusCode::BAD_REQUEST.into_response(),
     }
+    let generation = runtime.generation;
+    drop(runtime);
+    // Only startup/restore operations queue here. Status, sign-out and stop can proceed.
+    let _transition = state.transition.lock().await;
+    let current = || async {
+        let runtime = state.local_runtime.lock().await;
+        if runtime.generation != generation || state.shutdown.is_cancelled() {
+            Err(StatusCode::CONFLICT.into_response())
+        } else {
+            Ok(runtime)
+        }
+    };
+    {
+        let mut runtime = match current().await {
+            Ok(runtime) => runtime,
+            Err(response) => return response,
+        };
+        if command.action == "status" && !runtime.needs_restore(&cookie) {
+            return axum::Json(runtime.status(&cookie).await).into_response();
+        }
+        if command.action == "start"
+            && command.bridge_local_files.is_none()
+            && runtime
+                .active_mode(&cookie)
+                .is_some_and(|mode| command.mode.is_none_or(|target| target == mode))
+        {
+            return axum::Json(runtime.status(&cookie).await).into_response();
+        }
+    }
     let user_id = match workspace_account_id(state, cookie.clone()).await {
         Ok(user_id) => user_id,
         Err(StatusCode::BAD_GATEWAY) => return unavailable(StatusCode::BAD_GATEWAY),
@@ -880,6 +957,10 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
         client: remote.client.clone(),
         origin: remote.origin.clone(),
         cookie: cookie.clone(),
+    };
+    let mut runtime = match current().await {
+        Ok(runtime) => runtime,
+        Err(response) => return response,
     };
     if command.action == "status" || command.action == "stop" {
         let Ok(resume) = runtime.restore(&state.profile_home, session.clone()) else {
@@ -918,8 +999,30 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     let bridge_local_files = command
         .bridge_local_files
         .unwrap_or(current_pref.bridge_local_files);
+    // Check for an active standalone CLI agent/tunnel collision before spawning unless the user
+    // explicitly chose to take over.
+    let conflict = if target_mode != DesktopMode::ClientOnly && !command.force_takeover {
+        drop(runtime);
+        let cli_id = state.project_folders.cli_device_id().await;
+        let conflict = detect_cli_conflict(&home, &session, cli_id).await;
+        runtime = match current().await {
+            Ok(runtime) => runtime,
+            Err(response) => return response,
+        };
+        conflict.detected.then_some(conflict)
+    } else {
+        None
+    };
+    if let Some(done) = runtime.begin_stop() {
+        drop(runtime);
+        done.cancelled().await;
+        runtime = match current().await {
+            Ok(runtime) => runtime,
+            Err(response) => return response,
+        };
+    }
+    runtime.stop().await;
     if target_mode == DesktopMode::ClientOnly {
-        runtime.stop().await;
         if runtime
             .save_preference(
                 &home,
@@ -940,33 +1043,30 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
         }
         return axum::Json(updated).into_response();
     }
-    // Check for an active standalone CLI agent/tunnel collision before spawning unless the user
-    // explicitly chose to take over.
-    if !command.force_takeover {
-        let cli_id = state.project_folders.cli_device_id().await;
-        let conflict = detect_cli_conflict(&home, &session, cli_id).await;
-        if conflict.detected {
-            runtime.stop().await;
-            let _ = runtime.save_preference(
-                &home,
-                ModePreference {
-                    mode: target_mode,
-                    bridge_local_files,
-                },
-            );
-            runtime.set_cli_conflict(Some(conflict));
-            let updated = runtime.status(&cookie).await;
-            if let Some(app) = &state.app {
-                crate::tray_menu::set_mode(app, updated.mode);
-            }
-            return axum::Json(updated).into_response();
+    if let Some(conflict) = conflict {
+        let _ = runtime.save_preference(
+            &home,
+            ModePreference {
+                mode: target_mode,
+                bridge_local_files,
+            },
+        );
+        runtime.set_cli_conflict(Some(conflict));
+        let updated = runtime.status(&cookie).await;
+        if let Some(app) = &state.app {
+            crate::tray_menu::set_mode(app, updated.mode);
         }
+        return axum::Json(updated).into_response();
     }
-    runtime.stop().await;
     let token = match runtime.needs_join(&home, &session, command.action == "start") {
         Ok(true) => {
+            drop(runtime);
             let Some(join) = issue_device_join_token(state, cookie.clone()).await else {
                 return unavailable(StatusCode::BAD_GATEWAY);
+            };
+            runtime = match current().await {
+                Ok(runtime) => runtime,
+                Err(response) => return response,
             };
             Some(join.token)
         }
@@ -1370,9 +1470,7 @@ pub(crate) async fn open_external(
 }
 
 fn is_api(path: &str) -> bool {
-    ["/v1", "/health"]
-        .iter()
-        .any(|prefix| path == *prefix || path.starts_with(&format!("{prefix}/")))
+    matches!(path, "/v1" | "/health") || path.starts_with("/v1/") || path.starts_with("/health/")
 }
 
 pub(crate) fn valid_path(path: &str) -> bool {
@@ -1426,11 +1524,15 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
         && !matches!(request.method(), &Method::GET | &Method::HEAD);
     let (parts, body) = request.into_parts();
     let mut headers = parts.headers;
-    let organization = headers
-        .get("x-ngertiin-organization")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("")
-        .to_owned();
+    let organization = if track_view {
+        headers
+            .get("x-ngertiin-organization")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_owned()
+    } else {
+        String::new()
+    };
     clean_headers(&mut headers);
     if workspace {
         let account_cookies =
@@ -1691,7 +1793,9 @@ async fn static_asset(state: &GatewayState, request: Request<Body>) -> Response 
     {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let root = &state.session.paths.assets;
+    let Some(root) = &state.assets else {
+        return unavailable(StatusCode::SERVICE_UNAVAILABLE);
+    };
     let mut file = root.join(&relative);
     if !tokio::fs::metadata(&file).await.is_ok_and(|m| m.is_file()) {
         if relative.extension().is_some() {
@@ -1702,10 +1806,7 @@ async fn static_asset(state: &GatewayState, request: Request<Body>) -> Response 
     let Ok(canonical) = tokio::fs::canonicalize(&file).await else {
         return unavailable(StatusCode::SERVICE_UNAVAILABLE);
     };
-    let Ok(root) = tokio::fs::canonicalize(root).await else {
-        return unavailable(StatusCode::SERVICE_UNAVAILABLE);
-    };
-    if !canonical.starts_with(&root) {
+    if !canonical.starts_with(root) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let Ok(stream) = tokio::fs::File::open(&canonical).await else {
@@ -1724,10 +1825,7 @@ async fn static_asset(state: &GatewayState, request: Request<Body>) -> Response 
         )
         .unwrap(),
     );
-    headers.insert(
-        header::CONTENT_LENGTH,
-        HeaderValue::from_str(&metadata.len().to_string()).unwrap(),
-    );
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(metadata.len()));
     let cache_control = if relative.starts_with("assets") && canonical != root.join("index.html") {
         // Vite content-hashed assets are safe to cache immutably across desktop reloads.
         "public, max-age=31536000, immutable"
@@ -1746,18 +1844,7 @@ async fn static_asset(state: &GatewayState, request: Request<Body>) -> Response 
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
     );
-    let storage = if state.session.paths.packaged || !cfg!(debug_assertions) {
-        " https:"
-    } else {
-        ""
-    };
-    let csp = format!(
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://logos.composio.dev; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:*{storage}; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
-    );
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_str(&csp).unwrap(),
-    );
+    headers.insert(header::CONTENT_SECURITY_POLICY, state.csp.clone());
     let body = if request.method() == Method::HEAD {
         Body::empty()
     } else {

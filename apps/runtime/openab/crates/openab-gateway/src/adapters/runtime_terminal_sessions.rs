@@ -1,6 +1,6 @@
 //! Reconnectable Project terminals. Only the operator protocol can provide
 //! the private binding. Each socket still owns its own input lease.
-use super::{unix, FRAME_METHOD};
+use super::{unix, Output, PtyCommand, PtyFrame, FRAME_METHOD};
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::{
@@ -14,7 +14,8 @@ const MAX_FRAMES: usize = 256;
 const MAX_BYTES: usize = 512 * 1024;
 const WINDOW: u64 = 8;
 type Shared = Arc<Mutex<Session>>;
-static SESSIONS: LazyLock<Mutex<HashMap<String, Shared>>> = LazyLock::new(Default::default);
+// None reserves an id and one capacity slot during synchronous PTY setup.
+static SESSIONS: LazyLock<Mutex<HashMap<String, Option<Shared>>>> = LazyLock::new(Default::default);
 
 #[derive(Default)]
 pub(super) struct Leases {
@@ -31,7 +32,7 @@ struct Session {
     binding: String,
     session: String,
     cwd: String,
-    input: Option<mpsc::Sender<Value>>,
+    input: Option<mpsc::Sender<PtyCommand>>,
     reader: Option<Reader>,
     replay: VecDeque<(u64, String)>,
     bytes: usize,
@@ -116,7 +117,9 @@ impl Leases {
                     let expired = registry
                         .iter()
                         .find(|(_, v)| {
-                            let s = v.lock();
+                            let Some(s) = v.as_ref().and_then(|shared| shared.try_lock()) else {
+                                return false;
+                            };
                             s.exit.is_some() && s.reader.is_none()
                         })
                         .map(|(k, _)| k.to_string());
@@ -126,8 +129,13 @@ impl Leases {
                         return Err("Too many terminals".into());
                     }
                 }
+                registry.insert(id.into(), None);
+                drop(registry);
                 let (tx, mut rx) = mpsc::unbounded_channel();
-                let input = unix::start(id, params, tx).map_err(|_| "Could not start terminal")?;
+                let input = unix::start(id, params, Output::Replay(tx)).map_err(|_| {
+                    SESSIONS.lock().remove(id);
+                    "Could not start terminal"
+                })?;
                 let shared = Arc::new(Mutex::new(Session {
                     id: id.into(),
                     binding: binding.into(),
@@ -140,32 +148,28 @@ impl Leases {
                     sequence: 0,
                     exit: None,
                 }));
-                registry.insert(id.into(), shared.clone());
+
                 let owner = shared.clone();
                 let key = id.to_string();
                 tokio::spawn(async move {
-                    while let Some(message) = rx.recv().await {
-                        let Ok(value) = serde_json::from_str::<Value>(&message) else {
-                            continue;
-                        };
-                        let frame = &value["params"]["frame"];
-                        if frame["type"] == "exit" {
-                            let mut state = owner.lock();
-                            state.exit = Some(message);
-                            state.input = None;
-                            state.flush();
-                            break;
-                        }
-                        if let Some(sequence) = frame["sequence"].as_u64() {
-                            let input = {
+                    while let Some(frame) = rx.recv().await {
+                        match frame {
+                            PtyFrame::Exit(json) => {
                                 let mut state = owner.lock();
-                                state.push(sequence, message);
-                                state.input.clone()
-                            };
-                            if let Some(input) = input {
-                                let _ = input
-                                    .send(json!({"method":"/ack","params":{"sequence":sequence}}))
-                                    .await;
+                                state.exit = Some(json);
+                                state.input = None;
+                                state.flush();
+                                break;
+                            }
+                            PtyFrame::Data { sequence, json } => {
+                                let input = {
+                                    let mut state = owner.lock();
+                                    state.push(sequence, json);
+                                    state.input.clone()
+                                };
+                                if let Some(input) = input {
+                                    let _ = input.send(PtyCommand::Ack(sequence)).await;
+                                }
                             }
                         }
                     }
@@ -173,16 +177,22 @@ impl Leases {
                     // finished between the disconnect and the next attach.
                     tokio::time::sleep(Duration::from_secs(120)).await;
                     let mut registry = SESSIONS.lock();
-                    if registry.get(&key).is_some_and(|s| Arc::ptr_eq(s, &owner)) {
+                    if registry
+                        .get(&key)
+                        .and_then(Option::as_ref)
+                        .is_some_and(|s| Arc::ptr_eq(s, &owner))
+                    {
                         registry.remove(&key);
                     }
                 });
                 shared
             } else {
-                let Some(existing) = registry.get(id) else {
+                let Some(Some(existing)) = registry.get(id) else {
                     return Ok(json!({"expired":true}));
                 };
-                existing.clone()
+                let existing = existing.clone();
+                drop(registry);
+                existing
             };
             let mut state = shared.lock();
             if state.binding != binding || state.session != session || state.cwd != cwd {
@@ -196,6 +206,9 @@ impl Leases {
                 return Ok(json!({"busy":true}));
             }
             let after = params["after"].as_u64().unwrap_or(0);
+            if method.ends_with("/start") {
+                SESSIONS.lock().insert(id.into(), Some(shared.clone()));
+            }
             if after > state.sequence {
                 return Err("Invalid terminal position".into());
             }
@@ -238,15 +251,12 @@ impl Leases {
             }
             state.flush();
         } else if method.ends_with("/resize") || method.ends_with("/input") {
-            if method.ends_with("/input") && params["data"].as_str().is_none_or(|s| s.len() > 16384)
-            {
-                return Err("Invalid terminal input".into());
-            }
+            let command = PtyCommand::parse(method, params)?;
             state
                 .input
                 .as_ref()
                 .ok_or("Terminal has exited")?
-                .try_send(json!({"method":method,"params":params}))
+                .try_send(command)
                 .map_err(|_| "Terminal input queue is full")?;
         } else {
             return Err("Invalid terminal operation".into());

@@ -7,11 +7,15 @@ use reqwest::header::HeaderValue;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     io::ErrorKind,
     path::{Path, PathBuf},
     process::Stdio,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 use tokio::{
@@ -110,11 +114,107 @@ pub struct Session {
     pub user_id: String,
 }
 
+#[derive(Default)]
+pub struct CuaControl {
+    active: AtomicBool,
+    // Only held while publishing or signalling the current child, never across await.
+    target: std::sync::Mutex<Option<(i32, u64)>>,
+}
+
+#[cfg(target_os = "macos")]
+fn process_identity(pid: i32) -> Option<u64> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::uninit();
+    let len = size_of::<libc::proc_bsdinfo>() as i32;
+    // SAFETY: only read the structure after a full PROC_PIDTBSDINFO response.
+    if unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            info.as_mut_ptr().cast(),
+            len,
+        )
+    } != len
+    {
+        return None;
+    }
+    let info = unsafe { info.assume_init() };
+    Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn process_identity(pid: i32) -> Option<u64> {
+    Some(pid as u64)
+}
+
+impl CuaControl {
+    pub fn set_active(&self, active: bool) {
+        self.active.store(active, Ordering::Release);
+    }
+
+    fn bind(&self, pid: Option<i32>) {
+        let mut target = self.target.lock().unwrap_or_else(|e| e.into_inner());
+        *target = pid.and_then(|pid| process_identity(pid).map(|start| (pid, start)));
+        self.set_active(false);
+    }
+
+    pub fn panic_stop(&self) -> bool {
+        self.set_active(false);
+        let target = self.target.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((pid, start)) = *target else {
+            return false;
+        };
+        pid > 1
+            && process_identity(pid) == Some(start)
+            && unsafe { libc::kill(pid, libc::SIGUSR1) == 0 }
+    }
+}
+
+#[derive(PartialEq)]
+struct CredentialStamp {
+    path: PathBuf,
+    modified: std::time::SystemTime,
+    len: u64,
+    #[cfg(unix)]
+    identity: (u64, u64, i64, i64),
+}
+
+#[derive(Default)]
+struct DeviceCache(Option<(CredentialStamp, String)>);
+
+impl DeviceCache {
+    fn get(&mut self, home: &Path, session: &Session) -> Option<String> {
+        let path = home.join("device-credential.json");
+        let meta = fs::symlink_metadata(&path).ok()?;
+        if !meta.is_file() {
+            return None;
+        }
+        let stamp = CredentialStamp {
+            path,
+            modified: meta.modified().ok()?,
+            len: meta.len(),
+            #[cfg(unix)]
+            identity: {
+                use std::os::unix::fs::MetadataExt;
+                (meta.dev(), meta.ino(), meta.ctime(), meta.ctime_nsec())
+            },
+        };
+        if let Some((key, id)) = &self.0
+            && key == &stamp
+        {
+            return Some(id.clone());
+        }
+        let id = device_id(home, session)?;
+        self.0 = Some((stamp, id.clone()));
+        Some(id)
+    }
+}
+
 struct Run {
-    pid: i32,
     mode: DesktopMode,
     stop: CancellationToken,
     task: JoinHandle<Phase>,
+    finished: CancellationToken,
 }
 
 #[derive(Default)]
@@ -125,7 +225,9 @@ pub struct LocalRuntime {
     phase: Option<Phase>,
     preference: ModePreference,
     cli_conflict: Option<CliConflict>,
-    cua_lease_active: bool,
+    pub cua: Arc<CuaControl>,
+    pub generation: u64,
+    device_cache: DeviceCache,
 }
 
 impl LocalRuntime {
@@ -222,23 +324,6 @@ impl LocalRuntime {
         self.cli_conflict = conflict;
     }
 
-    pub fn set_cua_lease_active(&mut self, active: bool) {
-        self.cua_lease_active = active;
-    }
-
-    /// Sends SIGUSR1 to the running host process to immediately kill active CUA streams
-    /// and emit an explicit `user_local_stop` frame back to the control plane / VPS run.
-    pub fn panic_stop_cua(&mut self) -> bool {
-        self.cua_lease_active = false;
-        let Some(run) = self.run.as_ref() else {
-            return false;
-        };
-        unsafe {
-            libc::kill(run.pid, libc::SIGUSR1);
-        }
-        true
-    }
-
     pub fn active_mode(&self, cookie: &HeaderValue) -> Option<DesktopMode> {
         self.active(cookie)
             .then(|| self.run.as_ref().map(|run| run.mode))
@@ -268,7 +353,9 @@ impl LocalRuntime {
     }
 
     pub fn active(&self, cookie: &HeaderValue) -> bool {
-        self.run.is_some()
+        self.run
+            .as_ref()
+            .is_some_and(|run| !run.stop.is_cancelled())
             && self
                 .owner
                 .as_ref()
@@ -280,15 +367,13 @@ impl LocalRuntime {
             && let Some(run) = self.run.take()
         {
             self.phase = Some(run.task.await.unwrap_or(Phase::Failed));
-            self.cua_lease_active = false;
+            self.cua.bind(None);
         }
         let owner = self
             .owner
             .as_ref()
             .filter(|(owner, _)| owner.cookie == cookie);
-        let preference = owner
-            .map(|(_, home)| read_mode_preference(home))
-            .unwrap_or_default();
+        let preference = owner.map(|_| self.preference.clone()).unwrap_or_default();
         if self.bundle.is_none() && preference.mode != DesktopMode::ClientOnly {
             return Status {
                 phase: Phase::Unavailable,
@@ -303,14 +388,22 @@ impl LocalRuntime {
             phase: owner.and(self.phase).unwrap_or(Phase::Stopped),
             mode: preference.mode,
             bridge_local_files: preference.bridge_local_files,
-            device_id: owner.and_then(|(session, home)| device_id(home, session)),
+            device_id: owner.and_then(|(session, home)| self.device_cache.get(home, session)),
             cli_conflict: owner.and_then(|_| self.cli_conflict.clone()),
-            cua_lease_active: owner.is_some() && self.cua_lease_active,
+            cua_lease_active: owner.is_some() && self.cua.active.load(Ordering::Acquire),
         }
     }
 
+    // The caller can release the lifecycle lock while the child drains its own sessions.
+    pub fn begin_stop(&self) -> Option<CancellationToken> {
+        let run = self.run.as_ref()?;
+        self.cua.set_active(false);
+        run.stop.cancel();
+        Some(run.finished.clone())
+    }
+
     pub async fn stop(&mut self) {
-        self.cua_lease_active = false;
+        self.cua.set_active(false);
         if let Some(run) = self.run.take() {
             run.stop.cancel();
             self.phase = Some(run.task.await.unwrap_or(Phase::Failed));
@@ -347,6 +440,7 @@ impl LocalRuntime {
         {
             self.stop().await;
             self.owner = None;
+            self.device_cache = DeviceCache::default();
             self.phase = None;
             self.preference = ModePreference::default();
             self.cli_conflict = None;
@@ -476,10 +570,20 @@ impl LocalRuntime {
         }
         drop(stdin);
         let stop = CancellationToken::new();
+        let cua = self.cua.clone();
+        cua.bind(Some(pid));
+        let task = supervise(child, pid, session, stop.clone(), log.clone());
+        let finished = CancellationToken::new();
+        let done = finished.clone().drop_guard();
         self.run = Some(Run {
-            pid,
             mode,
-            task: tokio::spawn(supervise(child, pid, session, stop.clone(), log.clone())),
+            finished,
+            task: tokio::spawn(async move {
+                let _done = done;
+                let phase = task.await;
+                cua.bind(None);
+                phase
+            }),
             stop,
         });
         self.phase = Some(Phase::Running);
@@ -610,7 +714,11 @@ fn log_memory_stop(log: &Log, reason: &str, memory: Option<&Memory>, rss_kib: Op
 
 async fn system_output(path: &str, args: &[&str]) -> Option<String> {
     let mut command = Command::new(path);
-    command.kill_on_drop(true).args(args);
+    command
+        .kill_on_drop(true)
+        .env("LC_ALL", "C")
+        .env("TZ", "UTC")
+        .args(args);
     let output = tokio::time::timeout(Duration::from_millis(1500), command.output())
         .await
         .ok()?
@@ -621,7 +729,45 @@ async fn system_output(path: &str, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+#[cfg(target_os = "macos")]
+fn native_memory() -> Option<Memory> {
+    fn read(name: &std::ffi::CStr, bytes: &mut [u8]) -> Option<()> {
+        let mut len = bytes.len();
+        // SAFETY: sysctl writes at most len bytes to the supplied output buffer.
+        let result = unsafe {
+            libc::sysctlbyname(
+                name.as_ptr(),
+                bytes.as_mut_ptr().cast(),
+                &mut len,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        (result == 0 && len == bytes.len()).then_some(())
+    }
+    static RAM: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    if RAM.get().is_none() {
+        let mut bytes = [0; 8];
+        read(c"hw.memsize", &mut bytes)?;
+        let _ = RAM.set(u64::from_ne_bytes(bytes) / 1024);
+    }
+    let mut pressure = [0; 4];
+    read(c"kern.memorystatus_vm_pressure_level", &mut pressure)?;
+    Some(Memory {
+        pressure: u32::from_ne_bytes(pressure).try_into().ok()?,
+        ram_kib: *RAM.get()?,
+    })
+}
+
 async fn sample_memory() -> Option<Memory> {
+    #[cfg(target_os = "macos")]
+    if let Some(sample) = native_memory() {
+        return Some(sample);
+    }
+    command_memory().await
+}
+
+async fn command_memory() -> Option<Memory> {
     let output = system_output(
         "/usr/sbin/sysctl",
         &["-n", "kern.memorystatus_vm_pressure_level", "hw.memsize"],
@@ -644,35 +790,39 @@ async fn memory() -> Option<Memory> {
     }
 }
 
-#[derive(Clone)]
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
 struct Process {
     pid: i32,
     parent: i32,
     group: i32,
     rss: u64,
-    started: String,
+    started: u64,
 }
 
 fn process_tree(processes: &[Process], root: Option<i32>, known: &[Process]) -> Vec<Process> {
-    let mut owned: HashSet<i32> = root.into_iter().collect();
-    for process in processes {
-        if root == Some(process.group)
-            || known
-                .iter()
-                .any(|prior| prior.pid == process.pid && prior.started == process.started)
+    let prior: HashMap<_, _> = known.iter().map(|p| (p.pid, p.started)).collect();
+    let mut owned = HashSet::new();
+    let mut pending: Vec<i32> = root.into_iter().collect();
+    let mut children: HashMap<i32, Vec<i32>> = HashMap::new();
+    for p in processes {
+        children.entry(p.parent).or_default().push(p.pid);
+        if root == Some(p.group)
+            || prior.get(&p.pid).is_some_and(|&start| {
+                // ps provides second resolution when the native snapshot was unavailable.
+                start == p.started
+                    || ((start % 1_000_000 == 0 || p.started % 1_000_000 == 0)
+                        && start / 1_000_000 == p.started / 1_000_000)
+            })
         {
-            owned.insert(process.pid);
+            pending.push(p.pid);
         }
     }
-    loop {
-        let count = owned.len();
-        for process in processes {
-            if owned.contains(&process.parent) {
-                owned.insert(process.pid);
-            }
-        }
-        if count == owned.len() {
-            break;
+    while let Some(pid) = pending.pop() {
+        if owned.insert(pid)
+            && let Some(descendants) = children.get(&pid)
+        {
+            pending.extend(descendants);
         }
     }
     processes
@@ -680,6 +830,59 @@ fn process_tree(processes: &[Process], root: Option<i32>, known: &[Process]) -> 
         .filter(|p| owned.contains(&p.pid))
         .cloned()
         .collect()
+}
+
+#[cfg(target_os = "macos")]
+fn native_tree(root: Option<i32>, known: &[Process]) -> Option<Vec<Process>> {
+    unsafe extern "C" {
+        fn ngertiin_processes(rows: *mut Process, capacity: usize) -> usize;
+    }
+    let mut table = Vec::<Process>::with_capacity(1024);
+    loop {
+        // SAFETY: process_table.c writes at most capacity initialized repr(C) rows.
+        let count = unsafe { ngertiin_processes(table.as_mut_ptr(), table.capacity()) };
+        if count == 0 {
+            return None;
+        }
+        if count <= table.capacity() {
+            unsafe { table.set_len(count) };
+            break;
+        }
+        table.try_reserve(count).ok()?;
+    }
+    let mut owned = process_tree(&table, root, known);
+    for row in &mut owned {
+        let mut info = std::mem::MaybeUninit::<libc::proc_taskallinfo>::uninit();
+        let len = size_of::<libc::proc_taskallinfo>() as i32;
+        // SAFETY: PROC_PIDTASKALLINFO fills this exact SDK type. Reject partial reads.
+        if unsafe {
+            libc::proc_pidinfo(
+                row.pid,
+                libc::PROC_PIDTASKALLINFO,
+                0,
+                info.as_mut_ptr().cast(),
+                len,
+            )
+        } != len
+        {
+            return None;
+        }
+        let info = unsafe { info.assume_init() };
+        if info.pbsd.pbi_start_tvsec * 1_000_000 + info.pbsd.pbi_start_tvusec != row.started {
+            return None;
+        }
+        row.rss = info.ptinfo.pti_resident_size / 1024;
+    }
+    Some(owned)
+}
+
+async fn owned_processes(root: Option<i32>, known: &[Process]) -> Option<Vec<Process>> {
+    #[cfg(target_os = "macos")]
+    if let Some(tree) = native_tree(root, known) {
+        return Some(tree);
+    }
+    let table = processes().await;
+    (!table.is_empty()).then(|| process_tree(&table, root, known))
 }
 
 async fn processes() -> Vec<Process> {
@@ -696,9 +899,17 @@ async fn processes() -> Vec<Process> {
                 parent: fields.next()?.parse().ok()?,
                 group: fields.next()?.parse().ok()?,
                 rss: fields.next()?.parse().ok()?,
-                started: fields.collect::<Vec<_>>().join(" "),
+                started: chrono::NaiveDateTime::parse_from_str(
+                    &fields.collect::<Vec<_>>().join(" "),
+                    "%a %b %e %T %Y",
+                )
+                .ok()?
+                .and_utc()
+                .timestamp_micros()
+                .try_into()
+                .ok()?,
             };
-            (process.pid > 1 && !process.started.is_empty()).then_some(process)
+            (process.pid > 1).then_some(process)
         })
         .collect()
 }
@@ -733,9 +944,9 @@ pub fn supervise_desktop_memory(app: tauri::AppHandle, log: Log) {
                 unavailable = true;
                 continue;
             };
-            let table = processes().await;
-            let rss = if table.iter().any(|process| process.pid == root) {
-                known = process_tree(&table, Some(root), &known);
+            let tree = owned_processes(Some(root), &known).await;
+            let rss = if let Some(tree) = tree.filter(|tree| tree.iter().any(|p| p.pid == root)) {
+                known = tree;
                 unavailable = false;
                 Some(
                     known
@@ -815,15 +1026,13 @@ async fn supervise(
                     log_memory_stop(&log, reason, Some(&memory), last_rss);
                     break Phase::MemoryPressure;
                 }
-                let mut table = processes().await;
-                if table.is_empty() {
-                    table = processes().await;
-                    if table.is_empty() {
-                        log_memory_stop(&log, "process_measurement_unavailable", Some(&memory), last_rss);
-                        break Phase::MemoryMeasurementUnavailable;
-                    }
-                }
-                known = process_tree(&table, Some(pid), &known);
+                let mut tree = owned_processes(Some(pid), &known).await;
+                if tree.is_none() { tree = owned_processes(Some(pid), &known).await; }
+                let Some(tree) = tree else {
+                    log_memory_stop(&log, "process_measurement_unavailable", Some(&memory), last_rss);
+                    break Phase::MemoryMeasurementUnavailable;
+                };
+                known = tree;
                 let rss_kib = known.iter().map(|process| process.rss).sum();
                 if let Some(reason) = memory.stop_reason(rss_kib) {
                     log_memory_stop(&log, reason, Some(&memory), Some(rss_kib));
@@ -841,7 +1050,9 @@ async fn supervise(
     ) {
         known
     } else {
-        process_tree(&processes().await, child.id().map(|_| pid), &known)
+        owned_processes(child.id().map(|_| pid), &known)
+            .await
+            .unwrap_or_default()
     };
     if child.id().is_some() {
         // Give upstream's controller a chance to drain OpenAB and its sessions.
@@ -850,7 +1061,10 @@ async fn supervise(
         }
         let _ = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
     }
-    for process in process_tree(&processes().await, child.id().map(|_| pid), &snapshot) {
+    for process in owned_processes(child.id().map(|_| pid), &snapshot)
+        .await
+        .unwrap_or_default()
+    {
         // Entries come from this host group or a verified descendant snapshot.
         unsafe {
             libc::kill(process.pid, libc::SIGKILL);
@@ -871,6 +1085,52 @@ mod tests {
             cookie: HeaderValue::from_static("ngertiin_session=fixture"),
             user_id: account.into(),
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn native_monitor_matches_system_tools() {
+        let pid = std::process::id() as i32;
+        let native = native_tree(Some(pid), &[]).unwrap();
+        let fallback = processes().await;
+        let a = native.iter().find(|p| p.pid == pid).unwrap();
+        let b = fallback.iter().find(|p| p.pid == pid).unwrap();
+        assert_eq!(
+            (a.parent, a.group, a.started / 1_000_000),
+            (b.parent, b.group, b.started / 1_000_000)
+        );
+        assert!(a.rss > 0 && b.rss > 0);
+        assert_eq!(
+            native_memory().unwrap().ram_kib,
+            command_memory().await.unwrap().ram_kib
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn panic_stop_signals_the_bound_child_while_lifecycle_is_locked() {
+        let runtime = tokio::sync::Mutex::new(LocalRuntime::default());
+        let control = runtime.lock().await.cua.clone();
+        let mut child = Command::new("/bin/sleep")
+            .arg("15")
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let pid = child.id().unwrap() as i32;
+        let _busy = runtime.lock().await;
+        control.bind(Some(pid));
+        control.set_active(true);
+        let start = std::time::Instant::now();
+        assert!(control.panic_stop());
+        assert!(!control.active.load(Ordering::Acquire));
+        let exit = tokio::time::timeout(Duration::from_secs(1), child.wait())
+            .await
+            .unwrap()
+            .unwrap();
+        eprintln!("panic stop with lifecycle lock held: {:?}", start.elapsed());
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(exit.signal(), Some(libc::SIGUSR1));
+        assert!(!control.panic_stop());
     }
 
     #[test]
@@ -898,19 +1158,19 @@ mod tests {
 
     #[test]
     fn detached_children_are_kept_but_reused_pids_and_unrelated_processes_are_ignored() {
-        let process = |pid, parent, group, started: &str| Process {
+        let process = |pid, parent, group, started| Process {
             pid,
             parent,
             group,
             rss: 1,
-            started: started.to_owned(),
+            started,
         };
         let table = [
-            process(10, 4, 10, "launch"),
-            process(11, 10, 10, "openab"),
-            process(12, 11, 12, "job"),
-            process(14, 11, 14, "terminal"),
-            process(20, 1, 20, "foreign"),
+            process(10, 4, 10, 1_000_001),
+            process(11, 10, 10, 2_000_002),
+            process(12, 11, 12, 3_000_003),
+            process(14, 11, 14, 4_000_004),
+            process(20, 1, 20, 5_000_005),
         ];
         let first = process_tree(&table, Some(10), &[]);
         assert_eq!(
@@ -918,10 +1178,10 @@ mod tests {
             [10, 11, 12, 14]
         );
         let after_parent_exit = [
-            process(10, 1, 10, "reused"),
-            process(12, 1, 12, "job"),
-            process(14, 1, 14, "reused"),
-            process(21, 12, 21, "job child"),
+            process(10, 1, 10, 4_000_099),
+            process(12, 1, 12, 3_000_000), // Second-resolution ps fallback.
+            process(14, 1, 14, 4_000_099),
+            process(21, 12, 21, 6_000_006),
         ];
         assert_eq!(
             process_tree(&after_parent_exit, None, &first)
@@ -967,6 +1227,17 @@ mod tests {
             Some("device-id")
         );
         assert!(reopened.status(&other.cookie).await.device_id.is_none());
+        write_private(
+            &home.join("device-credential.json"),
+            &serde_json::json!({
+                "apiUrl": owner.origin, "userId": owner.user_id, "deviceId": "device-02",
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            reopened.status(&owner.cookie).await.device_id.as_deref(),
+            Some("device-02")
+        );
         write_private(&home.join(RESUME_PREFERENCE), &true).unwrap();
         assert!(!reopened.restore(&profile, other.clone()).unwrap());
         assert!(reopened.status(&other.cookie).await.device_id.is_none());

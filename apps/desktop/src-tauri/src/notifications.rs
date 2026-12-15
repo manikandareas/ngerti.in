@@ -78,7 +78,7 @@ define_class!(
                     if !app.state::<Live>().take(id) {
                         return;
                     }
-                    remove(id);
+                    remove([id]);
                     if let Some(window) = app.get_webview_window("main") {
                         if open {
                             crate::host::show(&app);
@@ -123,9 +123,15 @@ pub fn install(app: &tauri::AppHandle) {
     });
 }
 
-fn remove(id: Uuid) {
-    let identifier = NSString::from_str(&id.to_string());
-    let ids = NSArray::from_slice(&[&*identifier]);
+fn remove(ids: impl IntoIterator<Item = Uuid>) {
+    let identifiers: Vec<_> = ids
+        .into_iter()
+        .map(|id| NSString::from_str(&id.to_string()))
+        .collect();
+    if identifiers.is_empty() {
+        return;
+    }
+    let ids = NSArray::from_retained_slice(&identifiers);
     let center = Center::currentNotificationCenter();
     center.removePendingNotificationRequestsWithIdentifiers(&ids);
     center.removeDeliveredNotificationsWithIdentifiers(&ids);
@@ -134,9 +140,7 @@ fn remove(id: Uuid) {
 pub fn clear(app: &tauri::AppHandle) {
     if let Some(live) = app.try_state::<Live>() {
         let ids = std::mem::take(&mut *live.0.lock().unwrap_or_else(|e| e.into_inner()));
-        for id in ids {
-            remove(id);
-        }
+        remove(ids);
     }
 }
 
@@ -225,7 +229,7 @@ pub async fn handle(app: &tauri::AppHandle, bytes: &[u8], session: CancellationT
                 return StatusCode::BAD_REQUEST.into_response();
             };
             if live.take(id) {
-                remove(id);
+                remove([id]);
             }
             Json("closed").into_response()
         }
@@ -239,7 +243,7 @@ pub async fn handle(app: &tauri::AppHandle, bytes: &[u8], session: CancellationT
             if permission(false).await != "granted" {
                 return Json("unavailable").into_response();
             }
-            let mut result = {
+            {
                 let mut ids = live.0.lock().unwrap_or_else(|e| e.into_inner());
                 if session.is_cancelled() {
                     return StatusCode::UNAUTHORIZED.into_response();
@@ -251,12 +255,19 @@ pub async fn handle(app: &tauri::AppHandle, bytes: &[u8], session: CancellationT
                     return StatusCode::TOO_MANY_REQUESTS.into_response();
                 }
                 ids.push_back(id);
-                submit(id, &title, &body)
-            };
+            }
+            let mut result = submit(id, &title, &body);
             let delivered = tokio::time::timeout(Duration::from_secs(5), result.recv()).await;
-            if !matches!(delivered, Ok(Some(true))) || session.is_cancelled() {
+            if !matches!(delivered, Ok(Some(true)))
+                || session.is_cancelled()
+                || !live
+                    .0
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .contains(&id)
+            {
                 live.take(id);
-                remove(id);
+                remove([id]);
                 return Json("unavailable").into_response();
             }
             Json("accepted").into_response()

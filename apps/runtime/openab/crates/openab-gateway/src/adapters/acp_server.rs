@@ -2017,9 +2017,68 @@ fn spawn_acp_tunnels(
     }
 }
 
+type TerminalRequest = (Value, String, Option<Value>);
+
+// Serialize each socket's terminal operations without blocking its MCP and permission replies.
+fn terminal_requests(
+    out: mpsc::UnboundedSender<String>,
+) -> (mpsc::Sender<TerminalRequest>, tokio::task::JoinHandle<()>) {
+    let (tx, mut rx) = mpsc::channel::<TerminalRequest>(64);
+    let task = tokio::spawn(async move {
+        let mut terminals = runtime_terminal::Terminals::new();
+        while let Some((id, method, params)) = rx.recv().await {
+            let params = params.unwrap_or(Value::Null);
+            let result = if method.ends_with("/start") {
+                let socket = out.clone();
+                let Ok((next, result)) = tokio::task::spawn_blocking(move || {
+                    let result = terminals.request(&method, &params, socket);
+                    (terminals, result)
+                })
+                .await
+                else {
+                    break;
+                };
+                terminals = next;
+                result
+            } else {
+                terminals.request(&method, &params, out.clone())
+            };
+            let response = match result {
+                Ok(value) => JsonRpcResponse::success(id, value),
+                Err(message) => JsonRpcResponse::error(id, -32006, &message),
+            };
+            if out.send(serde_json::to_string(&response).unwrap()).is_err() {
+                break;
+            }
+        }
+    });
+    (tx, task)
+}
+
 async fn read_runtime_snapshot(state: &crate::AppState, channel: &str) -> Option<Value> {
     let read = state.acp_session_snapshot.as_ref()?;
-    let mut provider = read(channel.to_string()).await;
+    let provider = read(channel.to_string()).await;
+    let turn_pending = state.acp_reply_registry.as_ref().is_some_and(|registry| {
+        registry
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(channel)
+            .is_some_and(|sink| sink.turn_id.is_some())
+    });
+    Some(project_runtime_snapshot(
+        state,
+        channel,
+        provider,
+        turn_pending,
+    ))
+}
+
+fn project_runtime_snapshot(
+    state: &crate::AppState,
+    channel: &str,
+    mut provider: Value,
+    turn_pending: bool,
+) -> Value {
     state
         .acp_session_automation
         .observe_provider_epoch(channel, provider["epoch"].as_str());
@@ -2037,15 +2096,8 @@ async fn read_runtime_snapshot(state: &crate::AppState, channel: &str) -> Option
     }
     provider["automation"] = state.acp_session_automation.snapshot(channel);
     provider["requests"] = json!(state.acp_session_requests.pending(channel));
-    let pending = state.acp_session_operations.pending(channel)
-        || state.acp_reply_registry.as_ref().is_some_and(|registry| {
-            registry
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .get(channel)
-                .is_some_and(|sink| sink.turn_id.is_some())
-        });
-    Some(state.acp_session_states.project(channel, provider, pending))
+    let pending = state.acp_session_operations.pending(channel) || turn_pending;
+    state.acp_session_states.project(channel, provider, pending)
 }
 
 /// Publish lifecycle before native content: even a sub-tick autonomous turn must
@@ -2151,7 +2203,7 @@ async fn handle_acp_connection(
     // Monotonic id source for server-initiated requests (mcp/connect, mcp/message).
     let next_req_id = Arc::new(AtomicU64::new(1));
     let mut initialized = false;
-    let mut terminals = runtime_terminal::Terminals::new();
+    let mut terminal_worker = None;
 
     // Track spawned prompt tasks so we can abort on disconnect
     let mut prompt_tasks: Vec<tokio::task::JoinHandle<()>> = Vec::new();
@@ -2164,43 +2216,76 @@ async fn handle_acp_connection(
 
     // Runtime-owned snapshots are pushed independently of text/tool output.
     // This also reports permission waits when the model has emitted no new tokens.
-    let snapshots_enabled = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let snapshot_task = {
-        let enabled = snapshots_enabled.clone();
+    let mut snapshot_task: Option<tokio::task::JoinHandle<()>> = None;
+    let start_snapshots = || {
         let state = state.clone();
         let sessions = sessions.clone();
         let out_tx = out_tx.clone();
         let connection_id = connection_id.clone();
         tokio::spawn(async move {
             let mut sent: HashMap<String, Value> = HashMap::new();
+            let Some(read) = state.acp_session_snapshot.as_ref() else {
+                return;
+            };
+            let mut channels: Vec<(String, String)> = Vec::new();
+            let mut providers = Vec::new();
             let mut tick = tokio::time::interval(std::time::Duration::from_millis(250));
             loop {
                 tick.tick().await;
-                if !enabled.load(Ordering::Acquire) {
-                    continue;
-                }
-                let channels: Vec<_> = sessions
-                    .lock()
-                    .await
-                    .iter()
-                    .map(|(id, session)| (id.clone(), session.channel_id.clone()))
-                    .collect();
-                for (id, channel) in channels {
-                    // A session another connection has since resumed or prompted reports there.
-                    // Pushing it here as well repeated every snapshot once per connection that
-                    // had ever held the session.
-                    let foreign = state.acp_reply_registry.as_ref().is_some_and(|registry| {
-                        registry
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .get(&channel)
-                            .is_some_and(|sink| sink.owner != connection_id)
-                    });
-                    if foreign {
+                {
+                    let sessions = sessions.lock().await;
+                    if sessions.is_empty() {
+                        sent.clear();
                         continue;
                     }
-                    if let Some(snapshot) = read_runtime_snapshot(&state, &channel).await {
-                        if sent.get(&id) == Some(&snapshot) {
+                    // Take a single ownership snapshot. Never hold either lock across provider I/O.
+                    let registry = state
+                        .acp_reply_registry
+                        .as_ref()
+                        .map(|r| r.lock().unwrap_or_else(|e| e.into_inner()));
+                    let mut count = 0;
+                    for (id, session) in sessions.iter() {
+                        let channel = &session.channel_id;
+                        if registry
+                            .as_ref()
+                            .and_then(|r| r.get(channel))
+                            .is_some_and(|sink| sink.owner != connection_id)
+                        {
+                            continue;
+                        }
+                        if let Some((old_id, old_channel)) = channels.get_mut(count) {
+                            old_id.clone_from(id);
+                            old_channel.clone_from(channel);
+                        } else {
+                            channels.push((id.clone(), channel.clone()));
+                        }
+                        count += 1;
+                    }
+                    channels.truncate(count);
+                }
+                if channels.is_empty() {
+                    continue;
+                }
+                for (_, channel) in &channels {
+                    providers.push((Some(read(channel.clone()).await), false));
+                }
+                // Refresh pending turns in one batch. A resume may have changed owners during I/O.
+                if let Some(registry) = &state.acp_reply_registry {
+                    let registry = registry.lock().unwrap_or_else(|e| e.into_inner());
+                    for ((_, channel), (provider, pending)) in channels.iter().zip(&mut providers) {
+                        if let Some(sink) = registry.get(channel) {
+                            if sink.owner != connection_id {
+                                *provider = None;
+                            }
+                            *pending = sink.turn_id.is_some();
+                        }
+                    }
+                }
+                for ((id, channel), (provider, pending)) in channels.iter().zip(providers.drain(..))
+                {
+                    if let Some(provider) = provider {
+                        let snapshot = project_runtime_snapshot(&state, channel, provider, pending);
+                        if sent.get(id) == Some(&snapshot) {
                             continue;
                         }
                         sent.insert(id.clone(), snapshot.clone());
@@ -2455,16 +2540,21 @@ async fn handle_acp_connection(
                 let _ = out_tx.send(serde_json::to_string(&resp).unwrap());
                 if negotiated_ok {
                     initialized = true;
-                    snapshots_enabled.store(
-                        req.params
-                            .as_ref()
-                            .and_then(|p| {
-                                p.pointer("/clientCapabilities/_meta/dev.openab~1sessionSnapshots")
-                            })
-                            .and_then(Value::as_bool)
-                            == Some(true),
-                        Ordering::Release,
-                    );
+                    let enabled = req
+                        .params
+                        .as_ref()
+                        .and_then(|p| {
+                            p.pointer("/clientCapabilities/_meta/dev.openab~1sessionSnapshots")
+                        })
+                        .and_then(Value::as_bool)
+                        == Some(true);
+                    if !enabled {
+                        if let Some(task) = snapshot_task.take() {
+                            task.abort();
+                        }
+                    } else if snapshot_task.is_none() {
+                        snapshot_task = Some(start_snapshots());
+                    }
                 }
             }
             "session/new" => {
@@ -2822,13 +2912,14 @@ async fn handle_acp_connection(
                 } else if !initialized {
                     JsonRpcResponse::error(id, -32002, "Not initialized")
                 } else {
-                    match terminals.request(
-                        &req.method,
-                        req.params.as_ref().unwrap_or(&Value::Null),
-                        out_tx.clone(),
-                    ) {
-                        Ok(value) => JsonRpcResponse::success(id, value),
-                        Err(message) => JsonRpcResponse::error(id, -32006, &message),
+                    let (sender, _) =
+                        terminal_worker.get_or_insert_with(|| terminal_requests(out_tx.clone()));
+                    // Backpressure bursts without dropping a detach, close or acknowledgement.
+                    match sender.send((id, req.method, req.params)).await {
+                        Ok(()) => continue,
+                        Err(mpsc::error::SendError((id, _, _))) => {
+                            JsonRpcResponse::error(id, -32006, "Terminal worker stopped")
+                        }
                     }
                 };
                 let _ = out_tx.send(serde_json::to_string(&response).unwrap());
@@ -3159,7 +3250,7 @@ async fn handle_acp_connection(
                     let _ = out_tx.send(serde_json::to_string(&response).unwrap());
                     continue;
                 }
-                if snapshots_enabled.load(Ordering::Acquire)
+                if snapshot_task.is_some()
                     && !runtime_control
                     && !sessions
                         .lock()
@@ -3182,7 +3273,7 @@ async fn handle_acp_connection(
                     (None, _) => JsonRpcResponse::error(id, -32602, "Invalid sessionId"),
                     (_, None) => JsonRpcResponse::error(id, -32601, "Runtime state unavailable"),
                     (Some(channel), Some(read)) => {
-                        let snapshot = if snapshots_enabled.load(Ordering::Acquire) {
+                        let snapshot = if snapshot_task.is_some() {
                             read_runtime_snapshot(&state, &channel).await.unwrap()
                         } else {
                             read(channel).await
@@ -3478,7 +3569,9 @@ async fn handle_acp_connection(
 
     // A device sign-in this connection started has nobody left to answer its prompt.
     // The Kubernetes exec channel it replaces died with its request; match that.
-    drop(terminals);
+    if let Some((_, worker)) = terminal_worker {
+        worker.abort();
+    }
     runtime_login::cancel_for_connection(&connection_id);
     runtime_job::cancel_for_connection(&connection_id);
 
@@ -3486,7 +3579,9 @@ async fn handle_acp_connection(
     // Announce the close BEFORE anything is torn down. An establish that is past its last await
     // point cannot be aborted, so the flag — not `abort()` — is what stops it installing a handle
     // for a connection that no longer exists.
-    snapshot_task.abort();
+    if let Some(task) = snapshot_task {
+        task.abort();
+    }
     connection_closed.store(true, std::sync::atomic::Ordering::Release);
     // Abort any in-flight tasks to prevent registry leaks. Establishes are aborted too: a task
     // still waiting on `mcp/connect` would otherwise insert a handle into the registry AFTER the
@@ -8732,6 +8827,14 @@ mod acp_ws_integration {
             "B now holds the session: {on_b:?}"
         );
         assert!(!on_a.iter().any(is_state), "A no longer holds it: {on_a:?}");
+        send(
+            &mut b,
+            json!({"jsonrpc":"2.0","id":3,"method":"initialize","params":{"protocolVersion":1}}),
+        )
+        .await;
+        assert_eq!(recv(&mut b).await["id"], 3);
+        busy.store(false, Ordering::SeqCst);
+        assert!(!drain(&mut b, 550).await.iter().any(is_state));
     }
 
     #[tokio::test]
@@ -11400,13 +11503,7 @@ mod acp_ws_integration {
         // The connection must go away rather than answer. Bounded so a regression that keeps it
         // open fails here instead of hanging.
         let closed = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-            loop {
-                match ws.next().await {
-                    None => return true,
-                    Some(Err(_)) => return true,
-                    Some(Ok(_)) => return false,
-                }
-            }
+            !matches!(ws.next().await, Some(Ok(_)))
         })
         .await;
         assert_eq!(

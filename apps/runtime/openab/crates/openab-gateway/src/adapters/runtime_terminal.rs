@@ -12,10 +12,109 @@ pub fn enabled() -> bool {
             .is_ok_and(|v| std::path::Path::new(&v).is_absolute())
 }
 
+enum PtyCommand {
+    Ack(u64),
+    Resize { rows: u16, cols: u16 },
+    Input(String),
+}
+
+impl PtyCommand {
+    fn parse(method: &str, params: &Value) -> Result<Self, String> {
+        if method.ends_with("/ack") {
+            return Ok(Self::Ack(params["sequence"].as_u64().unwrap_or(0)));
+        }
+        if method.ends_with("/resize") {
+            return Ok(Self::Resize {
+                rows: size(&params["rows"], 24),
+                cols: size(&params["cols"], 80),
+            });
+        }
+        if method.ends_with("/input") {
+            let data = params["data"]
+                .as_str()
+                .filter(|s| s.len() <= 16384)
+                .ok_or("Invalid terminal input")?;
+            return Ok(Self::Input(data.to_owned()));
+        }
+        Err("Invalid terminal operation".into())
+    }
+}
+
+fn size(value: &Value, fallback: u16) -> u16 {
+    value
+        .as_u64()
+        .map(|n| n.clamp(2, 500) as u16)
+        .unwrap_or(fallback)
+}
+
+#[cfg(unix)]
+enum PtyFrame {
+    Data { sequence: u64, json: String },
+    Exit(String),
+}
+
+#[cfg(unix)]
+enum Output {
+    Socket(UnboundedSender<String>),
+    Replay(UnboundedSender<PtyFrame>),
+}
+
+#[cfg(unix)]
+impl Output {
+    fn send(&self, frame: PtyFrame) -> bool {
+        match self {
+            Self::Replay(tx) => tx.send(frame).is_ok(),
+            Self::Socket(tx) => tx
+                .send(match frame {
+                    PtyFrame::Data { json, .. } | PtyFrame::Exit(json) => json,
+                })
+                .is_ok(),
+        }
+    }
+}
+
+// Keep the original JSON map key order for both the socket and the replay buffer.
+#[cfg(unix)]
+fn data_frame(id: &str, sequence: u64, data: &str) -> String {
+    #[derive(serde::Serialize)]
+    struct Data<'a> {
+        data: &'a str,
+        sequence: u64,
+        r#type: &'static str,
+    }
+    #[derive(serde::Serialize)]
+    struct Params<'a> {
+        frame: Data<'a>,
+        #[serde(rename = "terminalId")]
+        terminal_id: &'a str,
+    }
+    #[derive(serde::Serialize)]
+    struct Frame<'a> {
+        jsonrpc: &'static str,
+        method: &'static str,
+        params: Params<'a>,
+    }
+    let frame = Frame {
+        jsonrpc: "2.0",
+        method: FRAME_METHOD,
+        params: Params {
+            frame: Data {
+                data,
+                sequence,
+                r#type: "data",
+            },
+            terminal_id: id,
+        },
+    };
+    let mut bytes = Vec::with_capacity(data.len() + id.len() + 160);
+    serde_json::to_writer(&mut bytes, &frame).expect("serializable terminal frame");
+    String::from_utf8(bytes).expect("JSON is UTF-8")
+}
+
 pub struct Terminals {
     #[cfg(unix)]
     sessions: sessions::Leases,
-    running: std::collections::HashMap<String, mpsc::Sender<Value>>,
+    running: std::collections::HashMap<String, mpsc::Sender<PtyCommand>>,
 }
 impl Terminals {
     pub fn new() -> Self {
@@ -52,7 +151,8 @@ impl Terminals {
             }
             #[cfg(unix)]
             {
-                let tx = unix::start(id, params, output).map_err(|_| "Could not start terminal")?;
+                let tx = unix::start(id, params, Output::Socket(output))
+                    .map_err(|_| "Could not start terminal")?;
                 self.running.insert(id.into(), tx);
                 return Ok(json!({"started":true}));
             }
@@ -67,10 +167,7 @@ impl Terminals {
             return Ok(json!({"closed":true}));
         }
         let tx = self.running.get(id).ok_or("Terminal no longer exists")?;
-        if method.ends_with("/input") && params["data"].as_str().is_none_or(|s| s.len() > 16384) {
-            return Err("Invalid terminal input".into());
-        }
-        tx.try_send(json!({"method":method,"params":params}))
+        tx.try_send(PtyCommand::parse(method, params)?)
             .map_err(|_| "Terminal input queue is full")?;
         Ok(json!({}))
     }
@@ -90,16 +187,10 @@ mod unix {
     // Shared across every ACP connection and backend replica connected to this process.
     static CAPACITY: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(16);
 
-    fn size(value: &Value, fallback: u16) -> u16 {
-        value
-            .as_u64()
-            .map(|n| n.clamp(2, 500) as u16)
-            .unwrap_or(fallback)
-    }
-    fn resize(fd: i32, params: &Value) -> io::Result<()> {
+    fn resize(fd: i32, rows: u16, cols: u16) -> io::Result<()> {
         let size = libc::winsize {
-            ws_row: size(&params["rows"], 24),
-            ws_col: size(&params["cols"], 80),
+            ws_row: rows,
+            ws_col: cols,
             ws_xpixel: 0,
             ws_ypixel: 0,
         };
@@ -114,28 +205,34 @@ mod unix {
     // HOME root is an agent home, which has none.
     #[cfg(target_os = "macos")]
     fn link_keychains(home: &std::path::Path) -> io::Result<()> {
-        use std::os::unix::ffi::OsStrExt;
-        let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
-        let mut found = std::ptr::null_mut();
-        let mut buffer = vec![0 as libc::c_char; 4096];
-        let status = unsafe {
-            libc::getpwuid_r(
-                libc::getuid(),
-                &mut entry,
-                buffer.as_mut_ptr(),
-                buffer.len(),
-                &mut found,
-            )
+        static HOME: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        let account = if let Some(account) = HOME.get() {
+            account
+        } else {
+            use std::os::unix::ffi::OsStrExt;
+            let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+            let mut found = std::ptr::null_mut();
+            let mut buffer = vec![0 as libc::c_char; 4096];
+            let status = unsafe {
+                libc::getpwuid_r(
+                    libc::getuid(),
+                    &mut entry,
+                    buffer.as_mut_ptr(),
+                    buffer.len(),
+                    &mut found,
+                )
+            };
+            if status != 0 || found.is_null() || entry.pw_dir.is_null() {
+                return Ok(()); // No account home, so no login Keychain to share.
+            }
+            let account = std::ffi::OsStr::from_bytes(
+                unsafe { std::ffi::CStr::from_ptr(entry.pw_dir) }.to_bytes(),
+            );
+            HOME.get_or_init(|| std::path::PathBuf::from(account))
         };
-        if status != 0 || found.is_null() || entry.pw_dir.is_null() {
-            return Ok(()); // No account home, so no login Keychain to share.
-        }
-        let account = std::ffi::OsStr::from_bytes(
-            unsafe { std::ffi::CStr::from_ptr(entry.pw_dir) }.to_bytes(),
-        );
         std::fs::create_dir_all(home.join("Library"))?;
         match std::os::unix::fs::symlink(
-            std::path::Path::new(account).join("Library/Keychains"),
+            account.join("Library/Keychains"),
             home.join("Library/Keychains"),
         ) {
             Err(error) if error.kind() != io::ErrorKind::AlreadyExists => Err(error),
@@ -222,11 +319,7 @@ mod unix {
         }
         Ok(())
     }
-    pub fn start(
-        id: &str,
-        params: &Value,
-        output: UnboundedSender<String>,
-    ) -> io::Result<mpsc::Sender<Value>> {
+    pub fn start(id: &str, params: &Value, output: Output) -> io::Result<mpsc::Sender<PtyCommand>> {
         let permit = CAPACITY
             .try_acquire()
             .map_err(|_| io::Error::other("Too many terminals"))?;
@@ -271,7 +364,11 @@ mod unix {
                 return Err(io::Error::last_os_error());
             }
         }
-        resize(master.as_raw_fd(), params)?;
+        resize(
+            master.as_raw_fd(),
+            size(&params["rows"], 24),
+            size(&params["cols"], 80),
+        )?;
         let shell = match params["shell"].as_str() {
             None | Some("sh") => "/bin/sh",
             Some("bash") => "/bin/bash",
@@ -302,13 +399,11 @@ mod unix {
             return Err(io::Error::last_os_error());
         }
         let master = AsyncFd::new(master)?;
-        let (tx, mut rx) = mpsc::channel::<Value>(32);
+        let (tx, mut rx) = mpsc::channel::<PtyCommand>(32);
         let id = id.to_string();
         tokio::spawn(async move {
             let _permit = permit;
-            let frame = |value: Value| {
-                output.send(json!({"jsonrpc":"2.0","method":FRAME_METHOD,"params":{"terminalId":id,"frame":value}}).to_string())
-            };
+            let mut encoded = String::with_capacity(5464);
             let mut buffer = [0u8; 4096];
             let mut sent = 0u64;
             let mut acknowledged = 0u64;
@@ -317,14 +412,16 @@ mod unix {
 
                     input = rx.recv() => {
                         let Some(input) = input else { break; };
-                        if input["method"].as_str().is_some_and(|s|s.ends_with("/ack")) {
-                            if let Some(sequence) = input["params"]["sequence"].as_u64() {
+                        match input {
+                            PtyCommand::Ack(sequence) => {
                                 if sequence > acknowledged && sequence <= sent { acknowledged = sequence; }
                             }
-                        } else if input["method"].as_str().is_some_and(|s|s.ends_with("/resize")) {
-                            if resize(master.get_ref().as_raw_fd(),&input["params"]).is_err() { break; }
-                        } else if let Some(data) = input["params"]["data"].as_str() {
-                            if !matches!(tokio::time::timeout(std::time::Duration::from_secs(1), write_input(&master, data.as_bytes())).await, Ok(Ok(()))) { break; }
+                            PtyCommand::Resize { rows, cols } => {
+                                if resize(master.get_ref().as_raw_fd(),rows,cols).is_err() { break; }
+                            }
+                            PtyCommand::Input(data) => {
+                                if !matches!(tokio::time::timeout(std::time::Duration::from_secs(1), write_input(&master, data.as_bytes())).await, Ok(Ok(()))) { break; }
+                            }
                         }
                     }
                     ready = master.readable(), if sent - acknowledged < 8 => {
@@ -337,7 +434,10 @@ mod unix {
                             Ok(Ok(n)) if n > 0 => {
                                 use base64::Engine;
                                 sent += 1;
-                                if frame(json!({"type":"data","sequence":sent,"data":base64::engine::general_purpose::STANDARD.encode(&buffer[..n])})).is_err() { break; }
+                                encoded.clear();
+                                base64::engine::general_purpose::STANDARD.encode_string(&buffer[..n], &mut encoded);
+                                let json = data_frame(&id, sent, &encoded);
+                                if !output.send(PtyFrame::Data { sequence: sent, json }) { break; }
                             }
                             Ok(_) => break,
                             Err(_) => {}
@@ -357,7 +457,7 @@ mod unix {
                 .ok()
                 .and_then(|status| status.code())
                 .unwrap_or(-1);
-            let _ = frame(json!({"type":"exit","code":exit_code}));
+            output.send(PtyFrame::Exit(json!({"jsonrpc":"2.0","method":FRAME_METHOD,"params":{"terminalId":id,"frame":{"type":"exit","code":exit_code}}}).to_string()));
         });
         Ok(tx)
     }
@@ -368,6 +468,46 @@ mod tests {
     use super::*;
     use base64::Engine;
     use std::time::Duration;
+
+    #[test]
+    fn data_frames_match_the_original_wire_format() {
+        let id = "terminal";
+        for sequence in [1, u64::MAX] {
+            let data = base64::engine::general_purpose::STANDARD.encode([255; 4096]);
+            let expected = json!({"jsonrpc":"2.0","method":FRAME_METHOD,"params":{"terminalId":id,"frame":{"type":"data","sequence":sequence,"data":data}}}).to_string();
+            assert_eq!(data_frame(id, sequence, &data), expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn bound_terminal_retries_failed_start_and_replays_on_attach() {
+        let _guard = super::super::runtime_login::TEST_GUARD.lock().await;
+        let root = std::env::temp_dir().join(format!("runtime-pty-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::env::set_var("OPENAB_RUNTIME_TERMINAL_CWD", &root);
+        std::env::set_var("OPENAB_RUNTIME_TERMINAL_HOME", &root);
+        let (out, mut frames) = mpsc::unbounded_channel();
+        let mut socket = Terminals::new();
+        let mut params = json!({"terminalId":"retry-pty","sessionId":"conversation",
+            "binding":"x".repeat(32),"cwd":root.join("missing"),"data":"echo replay\n"});
+        assert!(socket.request("/start", &params, out.clone()).is_err());
+        params["cwd"] = json!(root.canonicalize().unwrap());
+        socket.request("/start", &params, out.clone()).unwrap();
+        socket.request("/input", &params, out.clone()).unwrap();
+        let first = tokio::time::timeout(Duration::from_secs(5), frames.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        socket.request("/detach", &params, out).unwrap();
+        let (next, mut replay) = mpsc::unbounded_channel();
+        let mut other = Terminals::new();
+        other.request("/attach", &params, next.clone()).unwrap();
+        assert_eq!(replay.try_recv().unwrap(), first);
+        other.request("/close", &params, next).unwrap();
+        std::env::remove_var("OPENAB_RUNTIME_TERMINAL_CWD");
+        std::env::remove_var("OPENAB_RUNTIME_TERMINAL_HOME");
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[tokio::test]
     async fn pty_capacity_is_shared_across_connections_and_released_on_exit() {
@@ -420,7 +560,12 @@ mod tests {
         std::env::set_var("OPENAB_RUNTIME_TERMINAL_CWD", &root);
         std::env::set_var("OPENAB_RUNTIME_TERMINAL_HOME", &root);
         let (out, mut frames) = mpsc::unbounded_channel();
-        let tx = unix::start("flow", &json!({"sessionId":"conversation"}), out).unwrap();
+        let tx = unix::start(
+            "flow",
+            &json!({"sessionId":"conversation"}),
+            Output::Socket(out),
+        )
+        .unwrap();
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(
             std::fs::metadata(root.join(".ngertiin/session-homes"))
@@ -442,7 +587,7 @@ mod tests {
             // The account's Keychains, not those of the HOME root (an agent home on Desktop).
             assert!(link.ends_with("Library/Keychains") && !link.starts_with(&root));
         }
-        tx.send(json!({"method":"/input","params":{"data":"yes output\n"}}))
+        tx.send(PtyCommand::Input("yes output\n".into()))
             .await
             .unwrap();
         for expected in 1..=8 {
@@ -458,9 +603,7 @@ mod tests {
                 .await
                 .is_err()
         );
-        tx.send(json!({"method":"/ack","params":{"sequence":1}}))
-            .await
-            .unwrap();
+        tx.send(PtyCommand::Ack(1)).await.unwrap();
         let raw = tokio::time::timeout(Duration::from_secs(5), frames.recv())
             .await
             .unwrap()
@@ -468,9 +611,7 @@ mod tests {
         let value: Value = serde_json::from_str(&raw).unwrap();
         assert_eq!(value["params"]["frame"]["sequence"], 9);
         for sequence in [1, 1, 0, 1000] {
-            tx.send(json!({"method":"/ack","params":{"sequence":sequence}}))
-                .await
-                .unwrap();
+            tx.send(PtyCommand::Ack(sequence)).await.unwrap();
         }
         assert!(
             tokio::time::timeout(Duration::from_millis(100), frames.recv())
@@ -502,14 +643,19 @@ mod tests {
         let tx = unix::start(
             "test",
             &json!({"sessionId":"conversation","rows":24,"cols":80,"cwd":checkout}),
-            out,
+            Output::Socket(out),
         )
         .unwrap();
-        tx.send(json!({"method":"/input","params":{"data":"PS1='PTY_PROMPT>'; stty -echo; test -t 0 && printf '\\nPTY_READY\\n'; stty size\n"}})).await.unwrap();
+        tx.send(PtyCommand::Input(
+            "PS1='PTY_PROMPT>'; stty -echo; test -t 0 && printf '\\nPTY_READY\\n'; stty size\n"
+                .into(),
+        ))
+        .await
+        .unwrap();
         let mut text = String::new();
         async fn until(
             frames: &mut mpsc::UnboundedReceiver<String>,
-            tx: &mpsc::Sender<Value>,
+            tx: &mpsc::Sender<PtyCommand>,
             text: &mut String,
             needle: &str,
         ) {
@@ -517,7 +663,11 @@ mod tests {
                 while !text.contains(needle) {
                     let value: Value = serde_json::from_str(&frames.recv().await.unwrap()).unwrap();
                     if let Some(data) = value["params"]["frame"]["data"].as_str() {
-                        tx.send(json!({"method":"/ack","params":{"sequence":value["params"]["frame"]["sequence"]}})).await.unwrap();
+                        tx.send(PtyCommand::Ack(
+                            value["params"]["frame"]["sequence"].as_u64().unwrap(),
+                        ))
+                        .await
+                        .unwrap();
                         text.push_str(&String::from_utf8_lossy(
                             &base64::engine::general_purpose::STANDARD
                                 .decode(data)
@@ -532,9 +682,7 @@ mod tests {
         // Wait for the shell to finish its initial command before resizing.
         until(&mut frames, &tx, &mut text, "\r\n24 80\r\nPTY_PROMPT>").await;
         assert!(text.contains("\r\nPTY_READY\r\n"));
-        tx.send(json!({"method":"/input","params":{"data":"pwd -P\n"}}))
-            .await
-            .unwrap();
+        tx.send(PtyCommand::Input("pwd -P\n".into())).await.unwrap();
         until(
             &mut frames,
             &tx,
@@ -542,20 +690,25 @@ mod tests {
             &format!("{}\r\n", checkout.display()),
         )
         .await;
-        tx.send(json!({"method":"/resize","params":{"rows":35,"cols":120}}))
-            .await
-            .unwrap();
-        tx.send(json!({"method":"/input","params":{"data":"stty size\n"}}))
+        tx.send(PtyCommand::Resize {
+            rows: 35,
+            cols: 120,
+        })
+        .await
+        .unwrap();
+        tx.send(PtyCommand::Input("stty size\n".into()))
             .await
             .unwrap();
         until(&mut frames, &tx, &mut text, "35 120\r\n").await;
-        tx.send(json!({"method":"/input","params":{"data":"sleep 30\n"}}))
+        tx.send(PtyCommand::Input("sleep 30\n".into()))
             .await
             .unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
-        tx.send(json!({"method":"/input","params":{"data":"\u{3}printf '\\nINTERRUPTED\\n'\n"}}))
-            .await
-            .unwrap();
+        tx.send(PtyCommand::Input(
+            "\u{3}printf '\\nINTERRUPTED\\n'\n".into(),
+        ))
+        .await
+        .unwrap();
         until(&mut frames, &tx, &mut text, "\r\nINTERRUPTED\r\n").await;
         drop(tx);
         tokio::time::timeout(Duration::from_secs(5), async {

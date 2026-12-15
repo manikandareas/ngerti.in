@@ -69,7 +69,7 @@ async function withShim(provider, run, agentScript = FAKE_AGENT) {
       input.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
     })
   try {
-    await run({ call, children, home, notifications, outputs, exits, input })
+    await run({ call, children, home, notifications, outputs, exits, input, output })
   } finally {
     for (const { child } of children) child.kill()
     await rm(home, { recursive: true, force: true })
@@ -85,6 +85,23 @@ const session = (systemPrompt) => ({
       env: { NGERTIIN_SESSION_ID: 'conversation-1', NGERTIIN_TOKEN: 'token', EXTRA: 'dropped' },
     },
   },
+})
+
+test('passthrough preserves the original JSON line while foreign request IDs are translated', async () => {
+  const raw = '{ "jsonrpc": "2.0", "method": "progress", "params": { "value": 1.00 } }'
+  await withShim('grok', async ({ call, output }) => {
+    let received = ''
+    output.on('data', (chunk) => { received += chunk })
+    await call('initialize', { protocolVersion: 1 })
+    assert.equal(received.split('\n')[0], raw)
+    assert.equal(typeof JSON.parse(received.split('\n')[1]).id, 'number')
+  }, `
+    process.stdin.once('data', () => {
+      console.log('${raw}')
+      console.log('{"jsonrpc":"2.0","method":"request","id":"foreign"}')
+      console.log('{"jsonrpc":"2.0","id":1,"result":{}}')
+    })
+  `)
 })
 
 test('grok opens the session under its own env and takes the instructions as rules', async () => {
@@ -104,6 +121,7 @@ test('grok opens the session under its own env and takes the instructions as rul
 
     // Respawned once, and the replayed initialize never reached the client.
     assert.equal(children.length, 2)
+    assert.equal(children[0].child.stdin.writableEnded, true)
     assert.deepEqual(children[1].command, ['grok', 'agent', '--no-leader', 'stdio'])
     assert.notEqual(seen.pid, init.result.seen.pid)
     assert.equal(seen.env.NGERTIIN_TOKEN, 'token')

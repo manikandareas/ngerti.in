@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 
 import { useCodeHost } from '../../../app/workspace/code/CodeContext'
-import { useCodePreferences } from '../../../app/workspace/code/codePreferences'
 import { t } from '../../../i18n'
 import { projectName } from '../../../lib/taskProjects'
 import { Button } from '../../ui/button'
@@ -81,7 +80,6 @@ export function AgentHomePage({
   onOpenConversation?: (sessionId: string, title: string) => void
 }) {
   const codeHost = useCodeHost()
-  const preferences = useCodePreferences()
   const scrollRef = useRef<HTMLDivElement>(null)
   const [starter, setStarter] = useState<AgentPromptSeed | null>(null)
   const starterNonce = useRef(0)
@@ -91,7 +89,8 @@ export function AgentHomePage({
   }, [shown, newChatRequest])
 
   const entranceKey = useEntranceCount(shown)
-  const onConnectAgent = runtimeControl?.onConnectAgent
+  const showGithub =
+    teamId && isTeamAdmin && !runtimeControl?.onConnectAgent && !runtimeControl?.loading
 
   return (
     // A size container, so the block above can measure half of what is visible.
@@ -143,33 +142,35 @@ export function AgentHomePage({
             </div>
           </DelayedPanelReveal>
         </div>
-        <div className="mx-auto w-full max-w-[820px] pb-3">
-          <DelayedPanelReveal replayKey={entranceKey} delayMs={codeHost ? 0 : undefined}>
-            {(!codeHost || preferences.suggestions === 'on') && (
-              <div className="flex flex-wrap justify-center gap-1.5 py-3">
-                {[
-                  t('Fix a failing test'),
-                  t('Review my last PR'),
-                  t('Explain this repo'),
-                  t('Write a migration'),
-                ].map((text) => (
-                  <Button
-                    variant="plain"
-                    key={text}
-                    type="button"
-                    onClick={() => setStarter({ text, nonce: Date.now() + ++starterNonce.current })}
-                    className="tt-chip rounded-full px-3 py-1 text-[12.5px] text-secondary hover:bg-state-hover hover:text-main"
-                  >
-                    {text}
-                  </Button>
-                ))}
-              </div>
-            )}
-            {teamId && isTeamAdmin && !onConnectAgent && !runtimeControl?.loading && (
-              <HomeGithubButton teamId={teamId} />
-            )}
-          </DelayedPanelReveal>
-        </div>
+        {(!codeHost || showGithub) && (
+          <div className="mx-auto w-full max-w-[820px] pb-3">
+            <DelayedPanelReveal replayKey={entranceKey} delayMs={codeHost ? 0 : undefined}>
+              {!codeHost && (
+                <div className="flex flex-wrap justify-center gap-1.5 py-3">
+                  {[
+                    t('Fix a failing test'),
+                    t('Review my last PR'),
+                    t('Explain this repo'),
+                    t('Write a migration'),
+                  ].map((text) => (
+                    <Button
+                      variant="plain"
+                      key={text}
+                      type="button"
+                      onClick={() =>
+                        setStarter({ text, nonce: Date.now() + ++starterNonce.current })
+                      }
+                      className="tt-chip rounded-full px-3 py-1 text-[12.5px] text-secondary hover:bg-state-hover hover:text-main"
+                    >
+                      {text}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              {showGithub && <HomeGithubButton teamId={teamId} />}
+            </DelayedPanelReveal>
+          </div>
+        )}
       </div>
     </div>
   )

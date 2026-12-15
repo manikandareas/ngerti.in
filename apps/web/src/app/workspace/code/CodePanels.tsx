@@ -10,7 +10,7 @@ import { IconButton } from '../../../components/ui/icon-button'
 import { t } from '../../../i18n'
 
 import { bindingHint } from './codeBindings'
-import { CodeLauncher } from './CodeLauncher'
+import { CodeLauncher, CodePanelMenu } from './CodeLauncher'
 import { CodePanelBar } from './CodePanelBar'
 import { CodeTabBody } from './CodeTabBody'
 import { MIN_TOOL_WIDTH } from './codeTabs'
@@ -54,7 +54,6 @@ export function CodePanels(input: CodePanelProps) {
     shared,
     update,
     hide,
-    showLauncher,
   } = controller.view
   const { browser, choose, close, reopen, attach, attachReference, openTerminal, closeTerminal } =
     controller.navigation
@@ -221,6 +220,7 @@ export function CodePanels(input: CodePanelProps) {
       )}
       <div
         ref={root}
+        data-code-panel
         className={clsx(
           'min-h-0 min-w-0 shrink-0 flex-col bg-surface',
           panel.visible ? 'flex' : 'hidden',
@@ -255,7 +255,7 @@ export function CodePanels(input: CodePanelProps) {
           dirty={dirty}
           canReopen={Boolean(closed.length)}
           update={update}
-          launch={showLauncher}
+          addMenu={<CodePanelMenu view={view} navigation={navigation} />}
           hide={hide}
           close={close}
           reopen={reopen}

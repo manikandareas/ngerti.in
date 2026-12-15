@@ -36,36 +36,3 @@ export function patchLines(patch: string) {
 
   return { lines, hunks }
 }
-
-export type PatchRow = { both?: PatchLine; left?: PatchLine; right?: PatchLine }
-export function pairLines(lines: PatchLine[]): PatchRow[] {
-  const rows: PatchRow[] = []
-
-  for (let i = 0; i < lines.length;) {
-    const line = lines[i]
-
-    if (!line.old && !line.next) {
-      rows.push({ both: line })
-      i++
-      continue
-    }
-    if (line.old && line.next) {
-      rows.push({ left: line, right: line })
-      i++
-      continue
-    }
-    const removed = i
-
-    while (lines[i]?.old && !lines[i]?.next) i++
-    const added = i
-
-    while (lines[i]?.next && !lines[i]?.old) i++
-    for (let j = 0; j < Math.max(added - removed, i - added); j++)
-      rows.push({
-        left: removed + j < added ? lines[removed + j] : undefined,
-        right: added + j < i ? lines[added + j] : undefined,
-      })
-  }
-
-  return rows
-}

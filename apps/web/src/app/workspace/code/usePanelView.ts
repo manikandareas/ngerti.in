@@ -23,6 +23,7 @@ import { usePanelFocus } from './usePanelFocus'
 import type { CodeResource, CodeTab, PanelState } from './codeTabs'
 import type { AgentConversation } from '../../../api'
 import type { WorkspaceSearchState } from '../../../components/agent/summary/workspaceSearchState'
+import type { ExplorerState } from '../../../components/code/CodeExplorer'
 import type { CodeStatusQuery } from '../../../components/code/useCodeStatus'
 import type { WorkspaceBinding } from '../../../lib/projectWorkspace'
 import type { WorkspaceController } from '../useWorkspaceController'
@@ -68,6 +69,7 @@ export function usePanelView(input: CodePanelProps) {
     paneId,
   ])}`
   const scope = accountScoped(key)
+  const [explorer, setExplorer] = useState<ExplorerState>({})
   const terminal = useCodeTerminals(scope, teamId, sessionId, binding)
   const [closing, setClosing] = useState<{
     ids: string[]
@@ -215,6 +217,8 @@ export function usePanelView(input: CodePanelProps) {
     key,
     scope,
     terminal,
+    explorer,
+    setExplorer,
     closing,
     setClosing,
     float,

@@ -8,17 +8,20 @@ import { IconButton } from '../../ui/icon-button'
 
 import type { useWorkspaceFileEdit } from './useWorkspaceFileEdit'
 import type { WorkspaceFile } from '../../../lib/projectWorkspace'
+import type { ReactNode } from 'react'
 
 export function ReloadFile({
   edit,
   reload,
   label,
   compact,
+  render,
 }: {
   edit: ReturnType<typeof useWorkspaceFileEdit>
   reload: () => Promise<WorkspaceFile | undefined>
   label: string
   compact?: boolean
+  render?: (request: () => void, disabled: boolean) => ReactNode
 }) {
   const [confirming, setConfirming] = useState(false)
   const refresh = () => edit.refresh(reload)
@@ -31,7 +34,9 @@ export function ReloadFile({
 
   return (
     <>
-      {compact ? (
+      {render ? (
+        render(requestReload, disabled)
+      ) : compact ? (
         <IconButton
           icon={<RefreshCw />}
           label={label}

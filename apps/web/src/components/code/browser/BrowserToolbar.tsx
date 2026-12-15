@@ -2,6 +2,7 @@ import { t } from '../../../i18n'
 import { Button } from '../../ui/button'
 import { IconButton } from '../../ui/icon-button'
 import { Input } from '../../ui/input'
+import { InputGroup, InputGroupInput } from '../../ui/input-group'
 import { AppSelect } from '../../ui/select'
 import {
   ArrowLeft,
@@ -61,7 +62,7 @@ export function BrowserToolbar({
   return (
     <>
       <form
-        className="flex items-center gap-0.5 border-b border-line-control px-1.5 py-1.5"
+        className="code-panel-toolbar"
         onSubmit={(event) => {
           event.preventDefault()
           navigate()
@@ -91,24 +92,27 @@ export function BrowserToolbar({
           label={t('Reload page')}
           onClick={() => send({ type: 'reload' })}
         />
-        <Input
-          ref={addressRef}
-          aria-label={t('Preview address')}
-          value={address}
-          disabled={agent}
-          placeholder={t('Enter address or localhost port')}
-          maxLength={4096}
-          onFocus={(event) => event.currentTarget.select()}
-          onChange={(event) => setAddress(event.target.value)}
-          className="mx-1 flex-1"
-        />
-        <IconButton
-          size="sm"
-          type="submit"
-          icon={<ArrowRight />}
-          disabled={!human || !address}
-          label={t('Open address')}
-        />
+        <InputGroup className="group/address mx-0.5 flex h-7 min-w-0 flex-1 items-center rounded-md pr-0.5 pl-2 hover:bg-state-hover focus-within:bg-state-hover">
+          <InputGroupInput
+            ref={addressRef}
+            aria-label={t('Preview address')}
+            value={address}
+            disabled={agent}
+            placeholder={t('Enter address or localhost port')}
+            maxLength={4096}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => setAddress(event.target.value)}
+            className="truncate text-[12.5px] text-main placeholder:text-tertiary"
+          />
+          <IconButton
+            size="sm"
+            type="submit"
+            icon={<ArrowRight />}
+            disabled={!human || !address}
+            label={t('Open address')}
+            className="opacity-0 group-hover/address:opacity-100 group-focus-within/address:opacity-100 [@media(hover:none)]:opacity-100"
+          />
+        </InputGroup>
         <IconButton
           size="sm"
           type="button"
@@ -127,7 +131,7 @@ export function BrowserToolbar({
       </form>
       {more === 'find' && (
         <form
-          className="flex items-center gap-1 border-b border-line-control p-1.5"
+          className="code-panel-toolbar"
           onSubmit={(event) => {
             event.preventDefault()
             findText()
@@ -136,7 +140,7 @@ export function BrowserToolbar({
           <Input
             autoFocus
             data-find
-            className="flex-1"
+            className="code-search-field flex-1"
             aria-label={t('Find on page')}
             placeholder={t('Find on page')}
             maxLength={240}

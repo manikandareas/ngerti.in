@@ -26,7 +26,6 @@ export function useWorkspaceChanges({
   retained = false,
   workspaceId,
   workspacePath,
-  inline = false,
   onOpenFile,
   onQuote,
   onSelection,
@@ -42,7 +41,6 @@ export function useWorkspaceChanges({
   retained?: boolean
   workspaceId?: string
   workspacePath?: string
-  inline?: boolean
   initialHunk?: number
   onHunk?: (hunk: number) => void
   active?: boolean
@@ -63,14 +61,13 @@ export function useWorkspaceChanges({
   const [selected, setSelected] = useState<DiffSelection | null>(initial?.path ? initial : null)
   const [focus, setFocus] = useState<{ line: number; query: string; nonce: number }>()
 
-  function choose(
-    next: DiffSelection | null,
-    match?: { line: number; query: string; nonce: number },
-  ) {
-    setSelected(next)
-    setFocus(match)
-    onHunk?.(0)
-  }
+  const choose = useStableCallback(
+    (next: DiffSelection | null, match?: { line: number; query: string; nonce: number }) => {
+      setSelected(next)
+      setFocus(match)
+      onHunk?.(0)
+    },
+  )
   const [restore, setRestore] = useState<RestoreSource | null>(null)
   const previousRepository = useRef(repository)
 
@@ -81,7 +78,7 @@ export function useWorkspaceChanges({
       setCommit('')
     }
     previousRepository.current = repository
-  }, [repository])
+  }, [choose, repository])
 
   const restores = useQuery({
     queryKey: [...base, 'restores'],
@@ -175,7 +172,6 @@ export function useWorkspaceChanges({
     retained,
     workspaceId,
     workspacePath,
-    inline,
     onOpenFile,
     onQuote,
     active,

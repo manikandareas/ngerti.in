@@ -4,8 +4,6 @@ import { FileDiff } from 'lucide-react'
 import { atlasErrorInfo } from '../../../../host/atlas/error.ts'
 import { t } from '../../../i18n'
 import { workspacePatch, workspaceBindingQueryKey } from '../../../lib/projectWorkspace'
-import { ChangeSearch } from '../../code/ChangeSearch'
-import { CodePatch } from '../../code/CodePatch'
 import { Modal } from '../../Modal'
 import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
@@ -20,22 +18,13 @@ export function ChangeResults({ changes }: { changes: WorkspaceChangesModel }) {
     teamId,
     sessionId,
     binding,
-    retained,
-    inline,
-    onOpenFile,
-    onQuote,
-    active,
-    initialHunk,
-    onHunk,
     mode,
     selected,
     setSelected,
-    focus,
     choose,
     restore,
     setRestore,
     git,
-    historical,
     repo,
     selection,
     enabled,
@@ -51,36 +40,14 @@ export function ChangeResults({ changes }: { changes: WorkspaceChangesModel }) {
           <p className="text-secondary">{atlasErrorInfo(diff.error).message}</p>
         ) : (
           <>
-            {inline && active && diff.data.files.length > 0 && (
-              <ChangeSearch
-                key={JSON.stringify(selection)}
-                teamId={teamId}
-                sessionId={sessionId}
-                selection={selection}
-                paths={diff.data.files.filter((file) => !file.binary).map((file) => file.path)}
-                open={(hit, query) =>
-                  choose(
-                    { ...selection, path: hit.path },
-                    { line: hit.index, query, nonce: Date.now() },
-                  )
-                }
-              />
-            )}
             <div className="max-h-64 overflow-y-auto">
               {diff.data?.files.map((file) => (
                 <Button
                   variant="plain"
                   key={file.path}
-                  aria-expanded={inline ? file.path === selected?.path : undefined}
-                  className="flex h-9 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-state-hover aria-expanded:bg-state-selected"
+                  className="flex h-9 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-state-hover"
                   title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
-                  onClick={() =>
-                    choose(
-                      inline && file.path === selected?.path
-                        ? null
-                        : { ...selection, path: file.path },
-                    )
-                  }
+                  onClick={() => choose({ ...selection, path: file.path })}
                 >
                   <FileDiff className="size-4 shrink-0 text-tertiary" />
                   <span className="min-w-0 flex-1 truncate text-main">{file.path}</span>
@@ -127,23 +94,7 @@ export function ChangeResults({ changes }: { changes: WorkspaceChangesModel }) {
           onClose={() => setRestore(null)}
         />
       )}
-      {selected && inline && enabled && (
-        <CodePatch
-          key={JSON.stringify({ ...selection, path: selected.path })}
-          active={active}
-          binding={binding}
-          teamId={teamId}
-          sessionId={sessionId}
-          selection={{ ...selection, path: selected.path }}
-          focus={focus}
-          initialHunk={initialHunk}
-          onHunk={onHunk}
-          onOpenFile={historical || retained ? undefined : onOpenFile}
-          onQuote={onQuote}
-          onClose={() => choose(null)}
-        />
-      )}
-      {selected && !inline && (
+      {selected && (
         <PatchDialog
           binding={binding}
           teamId={teamId}

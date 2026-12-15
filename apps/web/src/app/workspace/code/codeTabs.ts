@@ -1,5 +1,7 @@
 import { readAccountStorage, writeAccountStorage } from '../../accountStorage.ts'
+
 import { resourceId, repositoryPath, validTab } from './codeResources.ts'
+
 import type { CodeResource, CodeTab } from './codeResources'
 
 export type { SideTarget, CodeResource, CodeTab } from './codeResources'
@@ -62,8 +64,8 @@ export function restorePanel(key: string): PanelState {
       active: active?.id,
       preview: tabs.find((tab) => tab.id === saved.preview && tab.resource.kind === 'file')?.id,
       details: saved.details !== false,
-      visible: saved.visible === true && !!active,
-      maximized: saved.maximized === true && !!active,
+      visible: saved.visible === true && Boolean(active),
+      maximized: saved.maximized === true && Boolean(active),
       width: Number.isFinite(saved.width)
         ? Math.min(1800, Math.max(MIN_TOOL_WIDTH, saved.width))
         : init.width,
@@ -98,7 +100,7 @@ export function savePanel(key: string, layout: PanelState) {
   for (const tab of tabs) if (tab.opener && !stored.has(tab.opener)) tab.opener = undefined
   writeAccountStorage(
     key,
-    JSON.stringify({ ...layout, tabs, active, visible: !!active && layout.visible }),
+    JSON.stringify({ ...layout, tabs, active, visible: Boolean(active) && layout.visible }),
   )
 }
 export function openResource(
@@ -109,12 +111,23 @@ export function openResource(
 ): PanelState {
   const id = resourceId(resource)
   const existing = state.tabs.find((t) => t.id === id)
-  const index = preview && !existing ? state.tabs.findIndex((t) => t.id === state.preview) : -1
+  // A single click turns the full-width explorer into a preview with its own tree.
+  const explorer =
+    resource.kind === 'file' && !resource.target && !state.preview
+      ? state.tabs.find((row) => row.id === state.active && row.resource.kind === 'files')
+      : undefined
+  const replace = state.preview ?? explorer?.id
+  const index = preview && !existing ? state.tabs.findIndex((t) => t.id === replace) : -1
   const opener = index >= 0 ? state.tabs[index].opener : state.active
   const tab: CodeTab = {
     ...(existing ?? { id, resource, opener }),
     ...(location?.line
-      ? { line: location.line, column: location.column, reveal: (existing?.reveal ?? 0) + 1 }
+      ? {
+          line: location.line,
+          column: location.column,
+          scroll: undefined,
+          reveal: (existing?.reveal ?? 0) + 1,
+        }
       : {}),
     ...(resource.kind === 'search' && location?.searchText
       ? { searchText: location.searchText, reveal: (existing?.reveal ?? 0) + 1 }
@@ -168,8 +181,8 @@ export function closeResources(state: PanelState, ids: Set<string>): PanelState 
     ...state,
     tabs,
     active: next?.id,
-    visible: !!next && state.visible,
-    maximized: !!next && state.maximized,
+    visible: Boolean(next) && state.visible,
+    maximized: Boolean(next) && state.maximized,
     preview: state.preview && ids.has(state.preview) ? undefined : state.preview,
   }
 }

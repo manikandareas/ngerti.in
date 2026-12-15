@@ -8,14 +8,19 @@ import { ReloadFile } from '../agent/summary/ReloadFile'
 import { useWorkspaceFileEdit } from '../agent/summary/useWorkspaceFileEdit'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
-import { Textarea } from '../ui/textarea'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 
 import { CheckoutMedia, CheckoutPreview } from './CheckoutPreview'
-import { CodeEditorMenu } from './CodeEditorMenu'
+import { CodeCopy } from './CodeCopy'
+import { CodeFileFrame } from './CodeFileFrame'
 import { CodeFileSearch } from './CodeFileSearch'
-import { Search, Link } from './icons'
+import { CodeSource } from './CodeSource'
+import { Search, Link, RefreshCw, MoreHorizontal, View, Code, WrapText } from './icons'
 import { unsavedCodeFiles } from './unsavedCodeFiles'
+import { useSourceQuote } from './useSourceQuote'
 
+import type { ExplorerProps } from './CodeExplorer'
+import type { SourceEditor, SourceRange } from './CodeSource'
 import type { CodeTab } from '../../app/workspace/code/codeTabs'
 import type { WorkspaceBinding, WorkspaceFile } from '../../lib/projectWorkspace'
 
@@ -24,6 +29,7 @@ type Props = {
   sessionId: string
   binding: WorkspaceBinding
   path: string
+  explorer: ExplorerProps
   tab: CodeTab
   active: boolean
   editKey: string
@@ -47,17 +53,25 @@ export function CodeFile(props: Props) {
   if (!initial && query.isFetchedAfterMount && query.isSuccess && !query.isFetching)
     setInitial(query.data)
 
-  if (!initial && query.isError)
+  if (!initial || initial.binary)
     return (
-      <div role="alert" className="grid gap-3 p-4 text-sm text-secondary">
-        <span>{atlasErrorInfo(query.error).message}</span>
-        <Button size="sm" onClick={() => void query.refetch()}>
-          {t('Retry')}
-        </Button>
-      </div>
+      <CodeFileFrame explorer={props.explorer} active={active}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto p-3 text-xs text-secondary">
+          {initial ? (
+            <CheckoutMedia path={path} file={initial} />
+          ) : query.isError ? (
+            <div role="alert">
+              <p>{atlasErrorInfo(query.error).message}</p>
+              <Button size="sm" variant="ghost" onClick={() => void query.refetch()}>
+                {t('Retry')}
+              </Button>
+            </div>
+          ) : (
+            t('Loading file…')
+          )}
+        </div>
+      </CodeFileFrame>
     )
-  if (!initial) return <div className="p-4 text-sm text-tertiary">{t('Loading file…')}</div>
-  if (initial.binary) return <CheckoutMedia path={path} file={initial} />
 
   return (
     <CheckoutEditor
@@ -77,6 +91,7 @@ function CheckoutEditor({
   active,
   editKey,
   initial,
+  explorer,
   attach,
   onChange,
   onScroll,
@@ -85,11 +100,14 @@ function CheckoutEditor({
   initial: WorkspaceFile
   reload: () => Promise<WorkspaceFile | undefined>
 }) {
-  const ref = useRef<HTMLTextAreaElement>(null)
+  const editor = useRef<SourceEditor | null>(null)
+  const [wrap, setWrap] = useState(true)
   const canPreview = /\.(md|markdown|html?)$/i.test(path)
-  const [preview, setPreview] = useState(false)
+  const [previewAt, setPreviewAt] = useState<number>()
+  const preview = previewAt === (tab.reveal ?? 0)
   const [prior] = useState(() => unsavedCodeFiles.get(editKey))
-  const [selection, setSelection] = useState({ start: 0, end: 0 })
+  const [range, setRange] = useState<SourceRange>()
+  const cursor = useRef(0)
   const [find, setFind] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
   const edit = useWorkspaceFileEdit({
@@ -102,10 +120,10 @@ function CheckoutEditor({
     initialPending: prior?.pending,
   })
   const { text, dirty, revision, savedText, pending, busy, error } = edit
-  const lastReveal = useRef<number | undefined>(undefined)
-  const first = useRef(true)
   const changedOnDisk =
-    prior && revision === prior.file.revision && prior.file.revision !== initial.revision
+    prior !== undefined &&
+    prior.file.revision !== initial.revision &&
+    prior.file.revision === revision
 
   useLayoutEffect(() => {
     if (dirty || pending)
@@ -118,180 +136,159 @@ function CheckoutEditor({
     else unsavedCodeFiles.delete(editKey)
     onChange(dirty || Boolean(pending))
   }, [dirty, text, busy, revision, savedText, pending, editKey, initial, onChange])
-  useLayoutEffect(() => {
-    if (!active) return
-    if (preview && tab.reveal !== lastReveal.current) {
-      setPreview(false)
 
-      return
-    }
-    if (!ref.current || preview) return
-    const field = ref.current
-
-    if (first.current && tab.scroll !== undefined) field.scrollTop = tab.scroll
-    else if ((first.current || lastReveal.current !== tab.reveal) && tab.line) {
-      const offset = offsetForLine(field.value, tab.line) + (tab.column ?? 1) - 1
-
-      field.focus({ preventScroll: true })
-      field.setSelectionRange(offset, offset)
-      setSelection({ start: offset, end: offset })
-      field.scrollTop = Math.max(0, (tab.line - 4) * 20)
-    }
-    lastReveal.current = tab.reveal
-    first.current = false
-  }, [active, tab.line, tab.column, tab.reveal, tab.scroll, preview])
-  const quote = () => {
-    const { start, end } = selection
-    const line = text.slice(0, start).split('\n').length
-    const last = text.slice(0, end).split('\n').length
-
-    if (start === end) return attach(path)
-    const range = line === last ? String(line) : `${line}-${last}`
-    const snippet = text
-      .slice(start, end)
-      .split('\n')
-      .map((row) => `> ${row}`)
-      .join('\n')
-
-    attach(`${path}:${range}\n${snippet}\n`)
+  const { capture, quote, contentRef } = useSourceQuote({ path, text, preview, editor, attach })
+  const startFind = () => {
+    setPreviewAt(undefined)
+    setMissing(false)
+    setFind('')
+    cursor.current = 0
+  }
+  const closeFind = () => {
+    setFind(null)
+    setRange(undefined)
+    editor.current?.focus()
   }
   const match = (reverse: boolean) => {
-    const field = ref.current
-
-    if (!find || !field) return
+    if (!find) return
     const term = find.toLowerCase(),
       source = text.toLowerCase()
     let index = reverse
-      ? source.lastIndexOf(term, field.selectionStart - 1)
-      : source.indexOf(term, field.selectionEnd)
+      ? source.lastIndexOf(term, cursor.current - term.length - 1)
+      : source.indexOf(term, cursor.current)
 
     if (index < 0) index = reverse ? source.lastIndexOf(term) : source.indexOf(term)
     setMissing(index < 0)
     if (index < 0) return
-    field.focus()
-    field.setSelectionRange(index, index + term.length)
-    setSelection({ start: index, end: index + term.length })
-    field.scrollTop = Math.max(0, (source.slice(0, index).split('\n').length - 4) * 20)
+    cursor.current = index + term.length
+    const start = index - text.lastIndexOf('\n', index - 1) - 1
+
+    setRange({ line: text.slice(0, index).split('\n').length, start, end: start + term.length })
   }
+
+  const actions = (
+    <>
+      {canPreview && (
+        <IconButton
+          label={preview ? t('Source') : t('Preview')}
+          icon={preview ? <Code /> : <View />}
+          aria-pressed={preview}
+          onClick={() => {
+            setFind(null)
+            setPreviewAt(preview ? undefined : (tab.reveal ?? 0))
+          }}
+        />
+      )}
+      {!preview && (
+        <IconButton
+          label={wrap ? t('Disable word wrap') : t('Enable word wrap')}
+          icon={<WrapText />}
+          aria-pressed={wrap}
+          onClick={() => setWrap(!wrap)}
+        />
+      )}
+      <CodeCopy label={t('Copy contents')} value={text} />
+      <ReloadFile
+        edit={edit}
+        reload={reload}
+        label={t('Reload')}
+        render={(requestReload, blocked) => (
+          <Menu>
+            <MenuTrigger
+              className="code-menu-button"
+              aria-label={t('File actions')}
+              onPointerDown={capture}
+              onKeyDown={capture}
+            >
+              <MoreHorizontal />
+            </MenuTrigger>
+            <MenuContent align="end" finalFocus={false}>
+              <MenuItem icon={<Search />} onClick={startFind} hint="⌘F">
+                {t('Find in file')}
+              </MenuItem>
+              <MenuItem icon={<Link />} onClick={quote}>
+                {t('Quote selection or attach path')}
+              </MenuItem>
+              <MenuItem icon={<RefreshCw />} disabled={blocked} onClick={requestReload}>
+                {t('Reload')}
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        )}
+      />
+      {initial.editable && (dirty || pending || busy) && (
+        <Button className="shrink-0" size="sm" disabled={busy} onClick={() => void edit.save()}>
+          {busy ? t('Saving…') : pending ? t('Check save') : t('Save')}
+        </Button>
+      )}
+    </>
+  )
 
   return (
-    <div
-      className="flex min-h-0 flex-1 flex-col gap-2 px-3 pb-3 pt-2 text-xs text-secondary"
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-          e.preventDefault()
-          if (initial.editable && dirty && !busy) void edit.save()
-        }
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
-          e.stopPropagation()
-          e.preventDefault()
-          setPreview(false)
-          setFind('')
-        }
-        if (e.key === 'Escape' && find !== null) {
-          e.stopPropagation()
-          setFind(null)
-          ref.current?.focus()
-        }
-      }}
+    <CodeFileFrame
+      explorer={explorer}
+      active={active}
+      actions={actions}
+      disabled={dirty || Boolean(pending) || busy}
     >
-      <div className="flex min-w-0 items-center gap-1">
-        <span className="mr-auto min-w-0 truncate text-[13px] text-main" title={path}>
-          {path.split('/').join(' › ')}
-        </span>
-        <CodeEditorMenu
-          {...{ teamId, sessionId, binding, path }}
-          compact
-          disabled={dirty || Boolean(pending) || busy}
-        />
-        {canPreview && (
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-pressed={preview}
-            onClick={() => {
-              setFind(null)
-              setPreview(!preview)
-            }}
-          >
-            {preview ? t('Source') : t('Preview')}
-          </Button>
+      <div
+        ref={contentRef}
+        className="flex min-h-0 min-w-0 flex-1 flex-col text-xs text-secondary"
+        onKeyDownCapture={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+            e.preventDefault()
+            e.stopPropagation()
+            if (initial.editable && (dirty || pending) && !busy) void edit.save()
+          }
+          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+            e.stopPropagation()
+            e.preventDefault()
+            startFind()
+          }
+          if (e.key === 'Escape' && find !== null) {
+            e.stopPropagation()
+            closeFind()
+          }
+        }}
+      >
+        {find !== null && (
+          <div className="px-2 pb-1">
+            <CodeFileSearch
+              find={find}
+              match={match}
+              missing={missing}
+              onChange={(value) => {
+                setFind(value)
+                setMissing(false)
+                cursor.current = 0
+              }}
+              onClose={closeFind}
+            />
+          </div>
         )}
-        <IconButton
-          icon={<Search />}
-          label={t('Find in file')}
-          aria-expanded={find !== null}
-          onClick={() => {
-            setPreview(false)
-            setMissing(false)
-            setFind(find === null ? '' : null)
-          }}
-        />
-        <IconButton
-          icon={<Link />}
-          label={selection.start === selection.end ? t('Attach path') : t('Quote selection')}
-          onClick={quote}
-        />
-        <ReloadFile edit={edit} reload={reload} label={t('Reload')} compact />
-        {initial.editable ? (
-          <Button size="sm" disabled={busy || !dirty} onClick={() => void edit.save()}>
-            {busy ? t('Saving…') : pending ? t('Check save') : t('Save')}
-          </Button>
-        ) : (
-          <span>{t('Read only')}</span>
+        {!initial.editable && <span className="px-3 pb-2 text-tertiary">{t('Read only')}</span>}
+        {(error || changedOnDisk) && (
+          <p role="alert" className="px-3 pb-2 text-status-warning">
+            {error || t('The file changed on disk. Copy your edits or reload before saving.')}
+          </p>
         )}
+        {preview && <CheckoutPreview path={path} text={text} />}
+        <div className={preview ? 'hidden' : 'flex min-h-0 min-w-0 flex-1'}>
+          <CodeSource
+            editorRef={editor}
+            path={path}
+            text={text}
+            onChange={edit.setText}
+            readOnly={!initial.editable || Boolean(pending) || busy}
+            active={active && !preview}
+            tab={tab}
+            wrap={wrap}
+            match={range}
+            onScroll={onScroll}
+          />
+        </div>
       </div>
-      {find !== null && (
-        <CodeFileSearch
-          find={find}
-          match={match}
-          missing={missing}
-          onChange={(value) => {
-            setFind(value)
-            setMissing(false)
-          }}
-          onClose={() => setFind(null)}
-        />
-      )}
-      {(error || changedOnDisk) && (
-        <p role="alert">
-          {error || t('The file changed on disk. Copy your edits or reload before saving.')}
-        </p>
-      )}
-      {preview && <CheckoutPreview path={path} text={text} />}
-      <Textarea
-        variant="plain"
-        hidden={preview}
-        ref={ref}
-        aria-label={t('Workspace file content')}
-        value={text}
-        readOnly={!initial.editable || Boolean(pending) || busy}
-        spellCheck={false}
-        className="min-h-0 flex-1 resize-none overflow-auto whitespace-pre rounded-md bg-surface px-2 py-2 font-mono text-[12px] leading-5 text-main outline-none focus-visible:ring-1 focus-visible:ring-line-focus"
-        wrap="off"
-        onChange={(e) => edit.setText(e.target.value)}
-        onScroll={(e) => onScroll(e.currentTarget.scrollTop)}
-        onSelect={(e) =>
-          setSelection({ start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd })
-        }
-      />
-      <span>
-        {t('Line')} {text.slice(0, selection.start).split('\n').length} ·{' '}
-        {new TextEncoder().encode(text).byteLength.toLocaleString()} B
-      </span>
-    </div>
+    </CodeFileFrame>
   )
-}
-function offsetForLine(text: string, line: number) {
-  let offset = 0
-
-  for (let i = 1; i < line; i++) {
-    const next = text.indexOf('\n', offset)
-
-    if (next === -1) return text.length
-    offset = next + 1
-  }
-
-  return offset
 }

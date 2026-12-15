@@ -1,18 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { atlasErrorInfo } from '../../../host/atlas/error'
 import { readAccountStorage, writeAccountStorage } from '../../app/accountStorage'
+import { useStableCallback } from '../../hooks/useStableCallback'
 import { t } from '../../i18n'
 import { workspaceBindingQueryKey, workspacePatch } from '../../lib/projectWorkspace'
 
-import { pairLines, patchLines } from './patchLines'
+import { patchLines } from './patchLines'
 
-import type { PatchRow } from './patchLines'
+import type { DiffView } from './CodeDiffToolbar'
+import type { PatchHeader } from './PatchToolbar'
 import type { DiffSelection, PatchOptions, WorkspaceBinding } from '../../lib/projectWorkspace'
-
-export const patchControl =
-  'rounded-md px-2 py-1 text-xs hover:bg-state-hover aria-pressed:bg-state-selected disabled:opacity-50'
 
 export type Side = 'old' | 'next'
 type Draft = {
@@ -33,7 +32,8 @@ export type PatchProps = {
   onHunk?: (value: number) => void
   onOpenFile?: (path: string, line?: number) => void
   onQuote?: (text: string) => void
-  onClose: () => void
+  header: PatchHeader
+  view: DiffView
   focus?: { line: number; query: string; nonce: number }
 }
 function draftAt(key: string): Draft | undefined {
@@ -61,6 +61,7 @@ export function useCodePatch({
   teamId,
   sessionId,
   selection,
+  view: { options },
   initialHunk,
   onHunk,
   active,
@@ -78,17 +79,13 @@ export function useCodePatch({
     selection.path,
   ])}`
   const [draft, setDraft] = useState(() => draftAt(storage))
-  const [options, setOptions] = useState<PatchOptions>(() => draft?.options ?? { context: '3' })
-  const [split, setSplit] = useState(false)
-  const [wrap, setWrap] = useState(false)
+  const [near, setNear] = useState(false)
   const [headers, setHeaders] = useState(false)
-  const [search, setSearch] = useState(focus?.query ?? '')
+  const [search, setSearch] = useState('')
   const [quote, setQuote] = useState('')
   const [error, setError] = useState('')
   const [checking, setChecking] = useState(false)
   const [point, setPoint] = useState<number>()
-  const [page, setPage] = useState(0)
-  const viewer = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const stale = useRef(false)
   const selectionId = JSON.stringify(selection)
@@ -103,58 +100,49 @@ export function useCodePatch({
   const path = [selection.repository === '.' ? undefined : selection.repository, selection.path]
     .filter(Boolean)
     .join('/')
+
+  useLayoutEffect(() => {
+    const node = root.current
+
+    if (!node || !active) return
+    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), {
+      rootMargin: '480px 0px',
+    })
+
+    observer.observe(node)
+
+    return () => observer.disconnect()
+  }, [active])
   const query = useQuery({
     queryKey: [...base, 'patch', selection, options],
     queryFn: ({ signal }) =>
       workspacePatch(teamId, sessionId, { ...selection, ...options }, signal),
     retry: false,
-    enabled: active,
+    enabled: active && near,
     refetchInterval: ['run', 'commit'].includes(selection.mode) ? false : 12_000,
   })
   const { lines, hunks } = useMemo(() => patchLines(query.data?.patch ?? ''), [query.data?.patch])
-  const rows = useMemo<PatchRow[]>(() => {
-    // Keep the original line indices for navigation, quoting, and cross-file search.
-    const visible =
-      headers || !hunks.length || search
-        ? lines
-        : lines.filter(
-            (line) =>
-              line.index >= hunks[0] || !/^(diff --git |index |--- |\+\+\+ )/.test(line.text),
-          )
-
-    return split ? pairLines(visible) : visible.map((both) => ({ both }))
-  }, [split, lines, hunks, headers, search])
   const matches = useMemo(
     () =>
       search
         ? lines
-            .filter((line) => line.text.toLowerCase().includes(search.toLowerCase()))
+            .filter(
+              (line) =>
+                (line.old || line.next) && line.text.toLowerCase().includes(search.toLowerCase()),
+            )
             .map((line) => line.index)
         : [],
     [lines, search],
   )
-  const limit = 600
-  const reveal = useCallback(
-    (index: number) => {
-      const position = rows.findIndex(
-        (row) =>
-          row.both?.index === index || row.left?.index === index || row.right?.index === index,
-      )
+  const reveal = useStableCallback((index: number) => {
+    const line = lines[index]
 
-      if (position < 0) return
-      setPoint(index)
-      setPage(Math.floor(position / limit))
-      const hunk = hunks.filter((value) => value <= index).length
+    if (!line) return
+    setPoint(line.hunk ? index + 1 : index)
+    const hunk = hunks.filter((value) => value <= index).length
 
-      if (hunk) onHunk?.(hunk)
-      requestAnimationFrame(() =>
-        viewer.current
-          ?.querySelector(`[data-patch-line="${String(index)}"]`)
-          ?.scrollIntoView({ block: 'center' }),
-      )
-    },
-    [rows, hunks, onHunk, setPoint, setPage],
-  )
+    if (hunk) onHunk?.(hunk)
+  })
   const opened = useRef<number | undefined>(undefined)
 
   useLayoutEffect(() => {
@@ -162,20 +150,20 @@ export function useCodePatch({
     const frame = requestAnimationFrame(() => {
       opened.current = focus?.nonce ?? 0
       if (focus) {
-        setSearch(focus.query)
         reveal(focus.line)
       } else if (initialHunk && hunks[initialHunk - 1] !== undefined) reveal(hunks[initialHunk - 1])
-      else root.current?.scrollIntoView({ block: 'nearest' })
     })
 
     return () => cancelAnimationFrame(frame)
   }, [active, focus, query.data, initialHunk, hunks, reveal])
   const navigate = (targets: number[], direction: number) => {
     if (!targets.length) return
+    const current =
+      point === undefined || targets !== hunks ? point : hunks.findLast((n) => n <= point)
     const index =
       direction > 0
-        ? targets.find((n) => point === undefined || n > point)
-        : targets.findLast((n) => point === undefined || n < point)
+        ? targets.find((n) => current === undefined || n > current)
+        : targets.findLast((n) => current === undefined || n < current)
 
     reveal(index ?? (direction > 0 ? targets[0] : targets[targets.length - 1]))
   }
@@ -238,12 +226,6 @@ export function useCodePatch({
   return {
     path,
     draft,
-    options,
-    setOptions,
-    split,
-    setSplit,
-    wrap,
-    setWrap,
     search,
     setSearch,
     headers,
@@ -253,16 +235,11 @@ export function useCodePatch({
     error,
     checking,
     point,
-    page,
-    setPage,
-    viewer,
     root,
     query,
     lines,
     hunks,
-    rows,
     matches,
-    limit,
     navigate,
     update,
     outdated,

@@ -155,6 +155,7 @@ export function CodeTabTools({
       )}
       {resource.kind === 'pulls' && (
         <WorkspacePullRequests
+          codePanel
           {...shared}
           repository={toolRepo}
           onOpenLink={(url) => ws.stableOpenSessionResource(url, true)}

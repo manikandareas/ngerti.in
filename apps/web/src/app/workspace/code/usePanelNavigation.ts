@@ -72,7 +72,7 @@ export function usePanelNavigation(input: CodePanelProps, view: PanelView) {
     location?: { line?: number; column?: number; searchText?: string },
   ) => {
     if (resource.kind === 'browser' && !resource.tab) {
-      browser()
+      choose({ ...resource, tab: crypto.randomUUID() })
 
       return
     }

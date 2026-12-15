@@ -13,6 +13,7 @@ import {
 import { xtermThemeFor } from '../../terminalTheme'
 
 import type { WorkspaceBinding } from '../../../lib/projectWorkspace'
+import type { RefObject } from 'react'
 
 /** Project-only PTY over the existing authenticated runtime stream. No local shell fallback. */
 export type TerminalProps = {
@@ -32,6 +33,7 @@ export type ProjectTerminalProps = TerminalProps & {
   shell?: string
   attach?: (text: string) => void
   active?: boolean
+  drawerToolbar?: RefObject<HTMLDivElement | null>
   tools?: HTMLElement | null
   onActivate?: () => void
   onExit?: (code: number) => void
@@ -48,6 +50,7 @@ export function useProjectTerminal({
   reconnect,
   shell,
   active = true,
+  drawerToolbar,
   onExit,
 }: ProjectTerminalProps) {
   const [view] = useState(() => crypto.randomUUID())
@@ -142,6 +145,9 @@ export function useProjectTerminal({
     })
 
     observer.observe(host.current)
+    // Measure the toolbar after fitting the new rows and columns.
+    const corner =
+      drawerToolbar?.current && watchTerminalCorner(terminal, host.current, drawerToolbar.current)
     const start = window.setTimeout(() => {
       connection('connecting')
       setStatus(reattach.current ? t('Reconnecting…') : t('Connecting to workspace terminal…'))
@@ -200,6 +206,7 @@ export function useProjectTerminal({
       disposed = true
       window.clearTimeout(start)
       observer.disconnect()
+      corner?.()
       selection.dispose()
       input.dispose()
       off()
@@ -216,6 +223,7 @@ export function useProjectTerminal({
     repository,
     binding,
     inline,
+    drawerToolbar,
     view,
     attempt,
     shell,
@@ -241,5 +249,49 @@ export function useProjectTerminal({
       reattach.current = true
       retry((value) => value + 1)
     },
+  }
+}
+
+// Ignore panes outside the floating toolbar. Measure on resize, not on each keystroke.
+function watchTerminalCorner(terminal: XtermTerminal, host: HTMLElement, toolbar: HTMLElement) {
+  let column = 0
+  let rows = 0
+  const check = ({ start }: { start: number }) => {
+    if (start >= rows) return
+    const buffer = terminal.buffer.active
+    const cursor = buffer.baseY + buffer.cursorY - buffer.viewportY
+    let occupied = cursor >= 0 && cursor < rows && buffer.cursorX >= column
+
+    for (let row = 0; row < rows && !occupied; row++) {
+      occupied = Boolean(buffer.getLine(buffer.viewportY + row)?.translateToString(true, column))
+    }
+    host.toggleAttribute('data-terminal-output', occupied)
+  }
+  const observer = new ResizeObserver(() => {
+    const pane = host.getBoundingClientRect()
+    const bar = toolbar.getBoundingClientRect()
+
+    if (!pane.width || !pane.height || bar.left >= pane.right || bar.bottom <= pane.top) {
+      rows = 0
+      host.removeAttribute('data-terminal-output')
+
+      return
+    }
+    column = Math.max(0, Math.floor(((bar.left - pane.left) * terminal.cols) / pane.width))
+    rows = Math.min(
+      terminal.rows,
+      Math.ceil(((bar.bottom - pane.top) * terminal.rows) / pane.height),
+    )
+    check({ start: 0 })
+  })
+
+  observer.observe(host)
+  observer.observe(toolbar)
+  const render = terminal.onRender(check)
+
+  return () => {
+    render.dispose()
+    observer.disconnect()
+    host.removeAttribute('data-terminal-output')
   }
 }

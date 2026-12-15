@@ -1,220 +1,122 @@
-import { useState } from 'react'
-
 import { t } from '../../i18n'
 import { Button } from '../ui/button'
-import { Checkbox } from '../ui/checkbox'
 import { IconButton } from '../ui/icon-button'
-import { Input } from '../ui/input'
-import { Popover, PopoverTrigger, PopoverTitle, PopoverContent } from '../ui/popover'
-import { AppSelect } from '../ui/select'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 
+import { CodeCopy } from './CodeCopy'
+import { DiffStats } from './CodeDiffToolbar'
+import { treeStatus } from './codeTreePaths'
 import {
-  ChevronUp,
+  ChevronRight,
   ChevronDown,
-  Columns2,
-  Rows2,
-  Search,
-  SlidersHorizontal,
+  ChevronUp,
+  Code,
   File,
-  X,
+  MoreHorizontal,
+  Search,
+  SquarePlus,
+  SquareMinus,
 } from './icons'
 
-import type { PatchProps, useCodePatch } from './useCodePatch'
-import type { PatchOptions } from '../../lib/projectWorkspace'
+import type { useCodePatch } from './useCodePatch'
+import type { GitChange } from '../../lib/projectWorkspace'
 
-export function PatchToolbar({
-  panel,
-  selection,
-  onOpenFile,
-  onQuote,
-  onClose,
-}: PatchProps & { panel: ReturnType<typeof useCodePatch> }) {
-  const {
-    path,
-    draft,
-    options,
-    setOptions,
-    split,
-    setSplit,
-    wrap,
-    setWrap,
-    headers,
-    setHeaders,
-    search,
-    setSearch,
-    quote,
-    checking,
-    point,
-    setPage,
-    lines,
-    hunks,
-    matches,
-    navigate,
-  } = panel
+export type PatchHeader = { file: GitChange; open: boolean; toggle: () => void }
 
-  const [finding, setFinding] = useState(false)
-  const showSearch = finding || Boolean(search)
-  const closeSearch = () => {
-    setSearch('')
-    setFinding(false)
-  }
+function ChangeMark({ status }: { status: string }) {
+  const kind = treeStatus(status)
+
+  if (kind === 'added' || kind === 'untracked')
+    return <SquarePlus className="shrink-0 text-status-success" size={14} />
+  if (kind === 'deleted') return <SquareMinus className="shrink-0 text-status-danger" size={14} />
 
   return (
-    <>
-      <div className="flex min-w-0 items-center gap-0.5">
-        <strong className="mr-auto min-w-0 truncate text-[13px] font-medium text-main" title={path}>
-          {selection.path}
-        </strong>
-        <IconButton
-          icon={<ChevronUp />}
-          label={t('Previous hunk')}
-          disabled={!hunks.length}
-          onClick={() => navigate(hunks, -1)}
-        />
-        <IconButton
-          icon={<ChevronDown />}
-          label={t('Next hunk')}
-          disabled={!hunks.length}
-          onClick={() => navigate(hunks, 1)}
-        />
-        <IconButton
-          icon={split ? <Rows2 /> : <Columns2 />}
-          label={split ? t('Unified') : t('Split')}
-          onClick={() => {
-            setSplit(!split)
-            setPage(0)
-          }}
-        />
-        <IconButton
-          data-code-search={showSearch ? undefined : ''}
-          aria-expanded={showSearch}
-          icon={<Search />}
-          label={t('Find in patch')}
-          onClick={showSearch ? closeSearch : () => setFinding(true)}
-        />
-        <Popover>
-          <PopoverTrigger
-            render={<IconButton icon={<SlidersHorizontal />} label={t('Diff options')} />}
-          />
-          <PopoverContent align="end" className="w-56">
-            <PopoverTitle className="sr-only">{t('Diff options')}</PopoverTitle>
-            <div className="grid gap-2.5 p-2">
-              <label className="flex items-center gap-2">
-                <Checkbox checked={wrap} onCheckedChange={setWrap} />
-                {t('Wrap')}
-              </label>
-              <label className="flex items-center gap-2">
-                <Checkbox
-                  disabled={checking}
-                  checked={Boolean(options.whitespace)}
-                  onCheckedChange={(value) => {
-                    setOptions({ ...options, whitespace: value ? 'ignore' : undefined })
-                    setPage(0)
-                  }}
-                />
-                {t('Ignore whitespace')}
-              </label>
-              <label className="flex items-center gap-2">
-                <Checkbox checked={headers} onCheckedChange={setHeaders} />
-                {t('Show Git headers')}
-              </label>
-              <label className="grid gap-1 text-xs text-secondary">
-                {t('Context lines')}{' '}
-                <AppSelect
-                  size="sm"
-                  className="min-w-0"
-                  ariaLabel={t('Context lines')}
-                  value={options.context ?? '3'}
-                  disabled={checking}
-                  onValueChange={(next) => {
-                    setOptions({ ...options, context: next as PatchOptions['context'] })
-                    setPage(0)
-                  }}
-                  options={['3', '12', '40', '100'].map((value) => ({
-                    value,
-                    label: `${value} ${t('lines')}`,
-                  }))}
-                />
-              </label>
-            </div>
-          </PopoverContent>
-        </Popover>
-        {onOpenFile && (
-          <IconButton
-            label={t('Open file')}
-            icon={<File />}
-            onClick={() =>
-              onOpenFile(
-                path,
-                draft?.side === 'next'
-                  ? draft.from
-                  : point !== undefined
-                    ? lines[point]?.next
-                    : undefined,
-              )
-            }
-          />
-        )}
-        <IconButton icon={<X />} label={t('Fold file')} onClick={onClose} />
-      </div>
-      {onQuote && quote && (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() =>
-            onQuote(
-              `${path}\n${quote
-                .split('\n')
-                .map((line) => `> ${line}`)
-                .join('\n')}`,
-            )
-          }
-        >
-          {t('Quote selection')}
-        </Button>
-      )}
+    <span className="grid size-3.5 shrink-0 place-items-center rounded border border-current text-status-warning">
+      <span className="size-1 rounded-full bg-current" />
+    </span>
+  )
+}
 
-      {showSearch && (
-        <div className="flex items-center gap-1">
-          <Input
-            data-code-search
-            autoFocus={finding}
-            value={search}
-            className="flex-1"
-            aria-label={t('Find in patch')}
-            placeholder={t('Find in patch')}
-            onChange={(e) => {
-              setFinding(true)
-              setSearch(e.target.value)
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                navigate(matches, e.shiftKey ? -1 : 1)
-              }
-              if (e.key === 'Escape') {
-                e.stopPropagation()
-                closeSearch()
-              }
-            }}
-          />
-          <span className="px-1 text-xs tabular-nums text-tertiary">{matches.length}</span>
-          <IconButton
-            icon={<ChevronUp />}
-            label={t('Previous match')}
-            disabled={!matches.length}
-            onClick={() => navigate(matches, -1)}
-          />
-          <IconButton
-            icon={<ChevronDown />}
-            label={t('Next match')}
-            disabled={!matches.length}
-            onClick={() => navigate(matches, 1)}
-          />
-          <IconButton icon={<X />} label={t('Close find')} onClick={closeSearch} />
+export function PatchToolbar({
+  file,
+  open,
+  toggle,
+  panel,
+  find,
+  openFile,
+}: PatchHeader & {
+  panel?: ReturnType<typeof useCodePatch>
+  find?: () => void
+  openFile?: () => void
+}) {
+  const path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path
+
+  return (
+    <div className="code-patch-header group/patch sticky top-0 z-[1] flex h-8 min-w-0 items-center gap-1 bg-surface px-2 text-xs hover:bg-surface-sunken focus-within:bg-surface-sunken">
+      <Button
+        variant="plain"
+        aria-label={
+          open ? t('Collapse {path}', { path: file.path }) : t('Expand {path}', { path: file.path })
+        }
+        aria-expanded={open}
+        onClick={toggle}
+        title={path}
+        className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left"
+      >
+        {open ? (
+          <ChevronDown size={14} className="shrink-0" />
+        ) : (
+          <ChevronRight size={14} className="shrink-0" />
+        )}
+        <ChangeMark status={file.status} />
+        <span className="min-w-0 truncate text-main [direction:rtl]">
+          <bdi dir="ltr">{path}</bdi>
+        </span>
+      </Button>
+      {panel && (
+        <div className="code-patch-actions flex shrink-0 items-center">
+          <CodeCopy label={t('Copy file path')} small value={panel.path} />
+          {openFile && (
+            <IconButton size="sm" icon={<File />} label={t('Open file')} onClick={openFile} />
+          )}
+          <Menu>
+            <MenuTrigger className="code-menu-button" aria-label={t('Patch actions')}>
+              <MoreHorizontal />
+            </MenuTrigger>
+            <MenuContent align="end" finalFocus={false}>
+              <MenuItem icon={<Search size={14} />} disabled={!panel.hunks.length} onClick={find}>
+                {t('Find in patch')}
+              </MenuItem>
+              <MenuItem
+                icon={<ChevronUp size={14} />}
+                disabled={!panel.hunks.length}
+                onClick={() => panel.navigate(panel.hunks, -1)}
+              >
+                {t('Previous hunk')}
+              </MenuItem>
+              <MenuItem
+                icon={<ChevronDown size={14} />}
+                disabled={!panel.hunks.length}
+                onClick={() => panel.navigate(panel.hunks, 1)}
+              >
+                {t('Next hunk')}
+              </MenuItem>
+              <MenuItem icon={<Code size={14} />} onClick={() => panel.setHeaders(!panel.headers)}>
+                {panel.headers ? t('Show formatted diff') : t('Show raw patch')}
+              </MenuItem>
+            </MenuContent>
+          </Menu>
         </div>
       )}
-    </>
+      <span className="code-patch-stats flex shrink-0 pr-1 text-tertiary">
+        {file.binary ? (
+          t('Binary')
+        ) : file.status.startsWith('?') && file.added == null ? (
+          t('Untracked')
+        ) : (
+          <DiffStats {...file} />
+        )}
+      </span>
+    </div>
   )
 }

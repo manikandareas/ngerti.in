@@ -62,6 +62,7 @@ type MenuContentProps = {
   anchor?: AnchorProp
   className?: string
   positionerClassName?: string
+  onKeyDownCapture?: React.KeyboardEventHandler<HTMLDivElement>
   /** Forwarded to the popup for things like `finalFocus`. */
   finalFocus?: MenuPrimitive.Popup.Props['finalFocus']
 }
@@ -80,6 +81,7 @@ export const MenuContent = React.forwardRef<HTMLDivElement, MenuContentProps>(fu
     anchor,
     className,
     positionerClassName,
+    onKeyDownCapture,
     finalFocus,
   },
   ref,
@@ -97,6 +99,7 @@ export const MenuContent = React.forwardRef<HTMLDivElement, MenuContentProps>(fu
       >
         <MenuPrimitive.Popup
           ref={ref}
+          onKeyDownCapture={onKeyDownCapture}
           finalFocus={finalFocus}
           className={(state) =>
             clsx(

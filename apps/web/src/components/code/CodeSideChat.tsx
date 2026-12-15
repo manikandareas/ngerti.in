@@ -1,23 +1,28 @@
-import { SelectedMessage } from './SelectedMessage'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useRef, useState } from 'react'
+
 import { CodeContext, useCodeHost } from '../../app/workspace/code/CodeContext'
-import { readTask, taskMode } from '../../app/workspace/code/workMode'
 import { checkoutPath } from '../../app/workspace/code/codeTabs'
+import { readTask, taskMode } from '../../app/workspace/code/workMode'
 import { WorkspacePaneContext, useWorkspacePane } from '../../app/workspace/WorkspacePaneContext'
 import { t } from '../../i18n'
-import { workspaceBindingKey } from '../../lib/projectWorkspace'
 import { useProjectRegistry } from '../../lib/projectRegistry'
+import { workspaceBindingKey } from '../../lib/projectWorkspace'
 import { runtimeFilePathFromHref } from '../../lib/runtimeFileLink'
 import { AgentPanel } from '../agent/AgentPanel'
 import { ProjectForkDialog } from '../agent/summary/ProjectForkDialog'
 import { useOpenQuestions } from '../agent/summary/useOpenQuestions'
 import { useSessionInputRequests } from '../agent/summary/useSessionInputRequests'
 import { Button } from '../ui/button'
+import { IconButton } from '../ui/icon-button'
 import { toast } from '../ui/toast'
+
+import { ArrowLeft, ArrowUpRight, FileDiff, GitFork } from './icons'
+import { SelectedMessage } from './SelectedMessage'
+
 import type { AgentConversation } from '../../api'
-import type { WorkspaceController } from '../../app/workspace/useWorkspaceController'
 import type { CodeResource, SideTarget } from '../../app/workspace/code/codeTabs'
+import type { WorkspaceController } from '../../app/workspace/useWorkspaceController'
 import type { WorkspaceBinding } from '../../lib/projectWorkspace'
 import type { ReactNode } from 'react'
 
@@ -118,7 +123,7 @@ function SideConversation({
   const pane = useWorkspacePane()
   const context = useMemo(
     () =>
-      pane ? { ...pane, paneId: pane.paneId + ':side:' + sessionId, cornerPane: false } : null,
+      pane ? { ...pane, paneId: `${pane.paneId}:side:${sessionId}`, cornerPane: false } : null,
     [pane, sessionId],
   )
   const host = useCodeHost()!
@@ -130,7 +135,7 @@ function SideConversation({
   const inputQueue = useSessionInputRequests(sessionId, teamId)
   const openQuestions = useOpenQuestions(sessionId, inputQueue)
   const target: SideTarget = { sessionId, binding: workspaceBindingKey(binding) }
-  const owned = !!task.isOwner && !task.readOnly
+  const owned = Boolean(task.isOwner) && !task.readOnly
   const file = (path: string, line?: number, column?: number, keep = false) => {
     if (!owned || !checkoutPath(path)) {
       toast.error(t('This file is unavailable in the selected task.'))
@@ -145,7 +150,7 @@ function SideConversation({
     const resolved = runtimeFilePathFromHref(href)
 
     if (!resolved) return false
-    const path = resolved.startsWith(binding.path + '/')
+    const path = resolved.startsWith(`${binding.path}/`)
       ? resolved.slice(binding.path.length + 1)
       : !href.startsWith('/') && resolved.startsWith('/workspace/')
         ? resolved.slice('/workspace/'.length)
@@ -177,33 +182,40 @@ function SideConversation({
         }}
       >
         <div ref={root} data-code-side className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <header className="grid min-w-0 shrink-0 grid-cols-1 gap-1 border-b border-line-control px-3 py-2 text-xs">
-            <b className="truncate text-main" title={title}>
-              {title}
-            </b>
-            <span className="truncate" title={binding.path}>
-              {task.runtimeLabel ?? project?.name ?? t('Checkout')} · {binding.path}
-            </span>
-            <div className="flex flex-wrap items-center gap-1">
-              <Button variant="ghost" size="sm" onClick={hide}>
-                {t('Back to parent')}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => promote(sessionId)}>
-                {t('Open as main')}
-              </Button>
-              {owned && (
-                <>
-                  <Button variant="ghost" size="sm" onClick={() => diff()}>
-                    {t('Changes')}
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setFork(true)}>
-                    {t('Fork')}
-                  </Button>
-                </>
-              )}
+          <header className="code-panel-toolbar text-xs text-secondary">
+            <IconButton size="sm" icon={<ArrowLeft />} onClick={hide} label={t('Back to parent')} />
+            <div className="min-w-0 flex-1 px-1">
+              <h3 className="truncate font-medium text-main" title={title}>
+                {title}
+              </h3>
+              <p className="truncate text-[11px] text-tertiary" title={binding.path}>
+                {task.runtimeLabel ?? project?.name ?? t('Checkout')} · {binding.path}
+              </p>
             </div>
+            {owned && (
+              <>
+                <IconButton
+                  size="sm"
+                  icon={<FileDiff />}
+                  onClick={() => diff()}
+                  label={t('Changes')}
+                />
+                <IconButton
+                  size="sm"
+                  icon={<GitFork />}
+                  onClick={() => setFork(true)}
+                  label={t('Fork')}
+                />
+              </>
+            )}
+            <IconButton
+              size="sm"
+              icon={<ArrowUpRight />}
+              onClick={() => promote(sessionId)}
+              label={t('Open as main')}
+            />
           </header>
-          <SelectedMessage root={root} quote={(value) => share(title + '\n' + value)} />
+          <SelectedMessage root={root} quote={(value) => share(`${title}\n${value}`)} />
           <div className="flex min-h-0 min-w-0 flex-1">
             <AgentPanel
               variant="page"

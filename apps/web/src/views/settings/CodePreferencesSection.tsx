@@ -205,11 +205,7 @@ export function CodePreferencesSection({ teamId }: { teamId?: string }) {
       <SettingsGroup title={t('Composer and confirmations')} description={t('On this device')}>
         {(
           [
-            [
-              'suggestions',
-              t('Text suggestions'),
-              t('Show sample prompts and next-message suggestions.'),
-            ],
+            ['suggestions', t('Text suggestions'), t('Show suggestions for your next message.')],
             [
               'links',
               t('Prompt link previews'),

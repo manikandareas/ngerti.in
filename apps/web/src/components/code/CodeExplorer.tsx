@@ -17,6 +17,7 @@ import { CodeExplorerToolbar } from './CodeExplorerToolbar'
 import { CodeTree } from './CodeTree'
 import { gitEntries, parentsOf } from './codeTreePaths'
 
+import type { UseQueryResult } from '@tanstack/react-query'
 import type { WorkspaceBinding, WorkspaceGit } from '../../lib/projectWorkspace'
 import type { Dispatch, SetStateAction } from 'react'
 
@@ -40,6 +41,16 @@ export type ExplorerProps = {
   onFolder?: (path: string) => void
   selected?: string
   folder?: string
+}
+
+// Keep the directory data stable when only fetching flags or unrelated panel state change.
+function combineFolders(rows: UseQueryResult<Awaited<ReturnType<typeof workspaceFiles>>>[]) {
+  return {
+    pages: rows.map((row) => row.data),
+    loading: rows.some((row) => row.isFetching),
+    error: rows.find((row) => row.isError)?.error,
+    refresh: rows.map((row) => row.refetch),
+  }
 }
 
 export function CodeExplorer(props: ExplorerProps) {
@@ -73,7 +84,8 @@ export function CodeExplorer(props: ExplorerProps) {
         .map((path) => path.slice(0, -1)),
     ]
   }, [expanded])
-  const queries = useQueries({
+  const listing = useQueries({
+    combine: combineFolders,
     queries: folders.map((path) => ({
       queryKey: [...base, 'files', path],
       queryFn: () => workspaceFiles(teamId, sessionId, path, binding),
@@ -88,31 +100,40 @@ export function CodeExplorer(props: ExplorerProps) {
     enabled: Boolean(search),
     retry: false,
   })
-  const live = search ? [matches] : queries
-  const loading = live.some((query) => query.isFetching)
-  const error = live.find((query) => query.isError)?.error
-  const truncated = live.some((query) => query.data?.truncated)
-  const entries = search
-    ? (matches.data?.entries ?? [])
-    : queries.flatMap(
-        (query, i) =>
-          query.data?.entries.map((row) => ({
-            path: folders[i] ? `${folders[i]}/${row.name}` : row.name,
-            kind: row.kind,
-          })) ?? [],
-      )
-  const paths = entries
-    .filter((entry) => checkoutPath(entry.path))
-    .map((entry) => entry.path + (entry.kind === 'directory' ? '/' : ''))
-  const status = useMemo(() => gitEntries(git?.files ?? [], repository), [git, repository])
+  const loading = search ? matches.isFetching : listing.loading
+  const error = search ? matches.error : listing.error
+  const truncated = search ? matches.data?.truncated : listing.pages.some((page) => page?.truncated)
+  const results = search ? matches.data : undefined
+  const searching = Boolean(search)
+  const { paths, parents } = useMemo(() => {
+    const paths: string[] = []
+    const add = (path: string, directory: boolean) => {
+      if (checkoutPath(path)) paths.push(directory ? path + '/' : path)
+    }
+
+    if (searching) {
+      for (const row of results?.entries ?? []) add(row.path, row.kind === 'directory')
+      const parents = [...new Set(paths.flatMap(parentsOf))]
+
+      return { paths: [...new Set([...parents, ...paths])], parents }
+    }
+    for (const [i, page] of listing.pages.entries()) {
+      const prefix = folders[i] ? folders[i] + '/' : ''
+
+      for (const row of page?.entries ?? []) add(prefix + row.name, row.kind === 'directory')
+    }
+
+    return { paths, parents: [] }
+  }, [searching, results, listing.pages, folders])
+  const status = useMemo(() => gitEntries(git?.files ?? [], repository), [git?.files, repository])
   const [searchFolders, setSearchFolders] = useState<string[]>()
-  const parents = search ? [...new Set(paths.flatMap(parentsOf))] : []
   const chooseFolder = (path: string) => {
     setMemory((prev) => ({ ...prev, folder: path }))
     props.onFolder?.(path)
   }
   const refresh = () => {
-    for (const row of live) void row.refetch()
+    if (search) void matches.refetch()
+    else for (const refetch of listing.refresh) void refetch()
   }
 
   const openFile = (path: string, keep: boolean) => {
@@ -176,7 +197,7 @@ export function CodeExplorer(props: ExplorerProps) {
         <CodeTree
           key={search ? 'results' : 'files'}
           label={t('Workspace files')}
-          paths={search ? [...new Set([...parents, ...paths])] : paths}
+          paths={paths}
           status={status}
           selected={selected}
           expanded={search ? (searchFolders ?? parents) : expanded}

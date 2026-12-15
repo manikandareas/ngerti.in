@@ -121,23 +121,21 @@ export function useCodePatch({
       workspacePatch(teamId, sessionId, { ...selection, ...options }, signal),
     retry: false,
     enabled: active && near,
-    staleTime: immutable ? Infinity : 0,
+    staleTime: immutable ? Infinity : 1_000,
     refetchOnWindowFocus: !immutable,
     refetchInterval: immutable ? false : () => (pushed(teamId) ? 30_000 : 12_000),
   })
   const { lines, hunks } = useMemo(() => patchLines(query.data?.patch ?? ''), [query.data?.patch])
-  const matches = useMemo(
-    () =>
-      search
-        ? lines
-            .filter(
-              (line) =>
-                (line.old || line.next) && line.text.toLowerCase().includes(search.toLowerCase()),
-            )
-            .map((line) => line.index)
-        : [],
-    [lines, search],
-  )
+  const matches = useMemo(() => {
+    const term = search.toLowerCase()
+    const found: number[] = []
+
+    if (term)
+      for (const line of lines)
+        if ((line.old || line.next) && line.text.toLowerCase().includes(term)) found.push(line.index)
+
+    return found
+  }, [lines, search])
   const reveal = useStableCallback((index: number) => {
     const line = lines[index]
 

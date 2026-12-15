@@ -140,8 +140,11 @@ export function useProjectTerminal({
     })
     const observer = new ResizeObserver(() => {
       if (!host.current?.clientWidth || !host.current.clientHeight) return
+      const { cols, rows } = terminal
+
       fit.fit()
-      if (ready) void streams.localTerminalResize(id, terminal.cols, terminal.rows).catch(() => {})
+      if (ready && (terminal.cols !== cols || terminal.rows !== rows))
+        void streams.localTerminalResize(id, terminal.cols, terminal.rows).catch(() => {})
     })
 
     observer.observe(host.current)

@@ -6,6 +6,7 @@ import { openSocket, send } from './workspace-stream-socket.ts'
 const terminalEvents = new Set<(event: LocalTerminalEvent) => void>()
 
 type Terminal = {
+  discard?: boolean
   persistent: boolean
   sequence: number
   live: boolean
@@ -13,7 +14,7 @@ type Terminal = {
   target: string
   socket: WebSocket
   ready: Promise<{ id: string; shell: string }>
-  output: { data: string; size: number }[]
+  output: string[]
   bytes: number
   replayed: boolean
   resize?: ReturnType<typeof setTimeout>
@@ -86,6 +87,14 @@ export const terminalStreams = {
     const emit = (event: LocalTerminalEvent) => {
       for (const listener of terminalEvents) listener(event)
     }
+    const append = (data: string) => {
+      session.output.push(data)
+      session.bytes += data.length
+      while (session.bytes > 256 * 1024 || session.output.length > 2048) {
+        session.bytes -= session.output.shift()!.length
+      }
+      if (session.live) emit({ id, type: 'data', data })
+    }
     const started = new Promise<{ id: string; shell: string }>((resolve, reject) => {
       let ready = false
       let exitCode: number | undefined
@@ -102,7 +111,7 @@ export const terminalStreams = {
         if (terminals.get(id) !== session) return
         terminals.delete(id)
         if (persistent && exitCode === undefined) {
-          if (terminalState !== 'expired' && (ready || previous)) {
+          if (!session.discard && terminalState !== 'expired' && (ready || previous)) {
             detached.set(id, {
               sequence: session.sequence,
               output: session.output,
@@ -120,14 +129,7 @@ export const terminalStreams = {
               id,
               type: 'exit',
               code: exitCode ?? -1,
-              ...(persistent
-                ? {
-                    output: session.output
-                      .map((frame) => frame.data)
-                      .join('')
-                      .slice(-32768),
-                  }
-                : {}),
+              ...(persistent ? { output: session.output.join('').slice(-32768) } : {}),
             })
           session.stop?.()
         }
@@ -163,9 +165,7 @@ export const terminalStreams = {
           } else if (frame.type === 'gap') {
             const warning = '\r\n[Earlier output is no longer available]\r\n'
 
-            session.output.push({ data: warning, size: warning.length })
-            session.bytes += warning.length
-            if (session.live) emit({ id, type: 'data', data: warning })
+            append(warning)
           } else if (
             frame.type === 'data' &&
             typeof frame.data === 'string' &&
@@ -177,19 +177,13 @@ export const terminalStreams = {
               return
             }
             session.sequence = frame.sequence
-            const bytes = Uint8Array.from(atob(frame.data), (character) => character.charCodeAt(0))
+            const binary = atob(frame.data)
+            const bytes = new Uint8Array(binary.length)
+
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
             const output = decoder.decode(bytes, { stream: true })
 
-            if (output) {
-              session.output.push({ data: output, size: output.length })
-              session.bytes += output.length
-              while (session.bytes > 256 * 1024 || session.output.length > 2048) {
-                const first = session.output.shift()
-
-                if (first) session.bytes -= first.size
-              }
-              if (session.live) emit({ id, type: 'data', data: output })
-            }
+            if (output) append(output)
             send(socket, JSON.stringify({ type: 'ack', sequence: frame.sequence }))
           } else if (frame.type === 'error') {
             reject(
@@ -249,8 +243,10 @@ export const terminalStreams = {
 
     session.replayed = true
     session.live = true
+    const output = session.output.join('')
+
     for (const listener of terminalEvents) {
-      for (const frame of session.output) listener({ id, type: 'data', data: frame.data })
+      if (output) listener({ id, type: 'data', data: output })
       listener({ id, type: 'replayed', resumed })
     }
   },
@@ -292,6 +288,8 @@ export const terminalStreams = {
 
 export function closeTerminalStreams() {
   for (const [id, session] of terminals) {
+    // Browser close events arrive asynchronously, after the detached cache is cleared.
+    session.discard = true
     if (session.persistent) detachTerminal(id)
     else void terminalStreams.localTerminalClose(id)
   }

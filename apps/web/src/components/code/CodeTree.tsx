@@ -1,5 +1,5 @@
 import { FileTree, useFileTree } from '@pierre/trees/react'
-import { useImperativeHandle, useLayoutEffect, useRef } from 'react'
+import { useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react'
 
 import { useStableCallback } from '../../hooks/useStableCallback'
 import { useTheme } from '../../hooks/useTheme'
@@ -52,8 +52,9 @@ export function CodeTree({
     search: false,
     onSelectionChange: select,
   })
-  const pathsKey = paths.join('\0')
-  const openKey = expanded.join('\0')
+  const pathsKey = useMemo(() => paths.join('\0'), [paths])
+  const openKey = useMemo(() => expanded.join('\0'), [expanded])
+  const folders = useMemo(() => paths.filter((path) => path.endsWith('/')), [paths])
   const lastPaths = useRef('')
   const syncTree = useStableCallback(() => {
     syncing.current = true
@@ -64,8 +65,7 @@ export function CodeTree({
       } else {
         const open = new Set(expanded)
 
-        for (const path of paths) {
-          if (!path.endsWith('/')) continue
+        for (const path of folders) {
           const item = model.getItem(path)
 
           if (item && 'expand' in item && item.isExpanded() !== open.has(path)) item.toggle()
@@ -88,8 +88,7 @@ export function CodeTree({
     const open = new Set(expanded)
     let dirty = false
 
-    for (const path of paths) {
-      if (!path.endsWith('/')) continue
+    for (const path of folders) {
       const item = model.getItem(path)
 
       if (!item || !('isExpanded' in item) || item.isExpanded() === open.has(path)) continue

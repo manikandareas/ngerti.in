@@ -8,6 +8,7 @@ import {
   installThreadCacheBudget,
   WARM_THREAD_BYTES,
   WARM_THREAD_LIMIT,
+  WARM_WORKSPACE_LIMIT,
 } from './threadCache.ts'
 
 const key = (id: string) => ['team', 'fixture', 'channel', id]
@@ -51,5 +52,25 @@ test('Task and Bot windows share the inactive budget; active history has a row a
   assert.equal(historyWindowTooLarge(Array(1000).fill('message')), false)
   assert.equal(historyWindowTooLarge(Array(1001).fill('message')), true)
   assert.equal(historyWindowTooLarge([{ text: 'x'.repeat(4 * 1024 * 1024) }]), true)
+  client.clear()
+})
+
+test('inactive project-workspace file and patch queries have their own bounded LRU budget', async () => {
+  const client = new QueryClient()
+
+  installThreadCacheBudget(client)
+  for (let i = 0; i < WARM_WORKSPACE_LIMIT + 10; i++)
+    client.setQueryData(['project-workspace', 't', 's', 'b', 'file', `f${String(i)}.ts`, 'preview'], {
+      text: `file-${String(i)}`,
+    })
+  client.setQueryData(['project-workspace', 't', 's', 'b', 'git', '.'], { available: true })
+  await settle()
+  const files = client
+    .getQueryCache()
+    .getAll()
+    .filter((q) => q.queryKey.includes('file'))
+
+  assert.equal(files.length, WARM_WORKSPACE_LIMIT)
+  assert.ok(client.getQueryData(['project-workspace', 't', 's', 'b', 'git', '.']))
   client.clear()
 })

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { atlasErrorInfo } from '../../../host/atlas/error'
 import { t } from '../../i18n'
@@ -9,9 +9,9 @@ import { IconButton } from '../ui/icon-button'
 import { Input } from '../ui/input'
 
 import { X, ChevronDown, ChevronUp } from './icons'
-import { patchLines } from './patchLines'
+import { searchPatch } from './patchLines'
 
-import type { DiffSelection, PatchOptions, WorkspaceBinding } from '../../lib/projectWorkspace'
+import type { DiffSelection, GitChange, PatchOptions, WorkspaceBinding } from '../../lib/projectWorkspace'
 
 type Match = { path: string; index: number; text: string }
 export function ChangeSearch({
@@ -19,7 +19,7 @@ export function ChangeSearch({
   sessionId,
   binding,
   selection,
-  paths,
+  files,
   options,
   close,
   open,
@@ -28,11 +28,12 @@ export function ChangeSearch({
   sessionId: string
   binding: WorkspaceBinding
   selection: DiffSelection
-  paths: string[]
+  files: GitChange[]
   options: PatchOptions
   close: () => void
   open: (match: Match, query: string) => void
 }) {
+  const paths = useMemo(() => files.filter((file) => !file.binary).map((file) => file.path), [files])
   const client = useQueryClient()
   const [value, setValue] = useState('')
   const [found, setFound] = useState<Match[]>([])
@@ -99,12 +100,14 @@ export function ChangeSearch({
         const result = response.result
 
         partial ||= result.truncated
-        for (const line of patchLines(result.patch).lines) {
-          if ((line.old || line.next) && line.text.toLowerCase().includes(term))
-            matches.push({ path, index: line.index, text: line.text.slice(0, 160) })
-          if (matches.length >= 100) break
-        }
-        setFound([...matches])
+        const previous = matches.length
+
+        searchPatch(result.patch, term, (index, text) => {
+          matches.push({ path, index, text: text.slice(0, 160) })
+
+          return matches.length < 100
+        })
+        if (matches.length !== previous) setFound([...matches])
         if (matches.length >= 100) {
           partial = true
           break

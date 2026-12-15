@@ -124,6 +124,35 @@ test('runtime panels scope their sockets and close them without carrying the ses
     closeWorkspaceRuntimeStreams()
     expect(terminal.readyState).toBe(3)
     expect(FixtureSocket.sockets).toHaveLength(2)
+
+    const persistent = { ...target, persistent: true }
+    const attached = streams.localTerminalStart('bound', 80, 25, persistent)
+    const bound = FixtureSocket.sockets.at(-1)!
+
+    bound.open()
+    bound.receive(JSON.stringify({ type: 'ready' }))
+    await attached
+    for (const sequence of [1, 2, 2, 3])
+      bound.receive(JSON.stringify({ type: 'data', data: btoa(String(sequence)), sequence }))
+    terminalEvents.length = 0
+    await streams.localTerminalReplay('bound')
+    expect(terminalEvents).toEqual([
+      { id: 'bound', type: 'data', data: '123' },
+      { id: 'bound', type: 'replayed', resumed: false },
+    ])
+
+    // Real sockets report close asynchronously, after the account's cache has been cleared.
+    bound.close = () => { bound.readyState = 2 }
+    closeWorkspaceRuntimeStreams()
+    bound.dispatchEvent(new Event('close'))
+    const fresh = streams.localTerminalStart('bound', 80, 25, persistent)
+    const next = FixtureSocket.sockets.at(-1)!
+
+    next.open()
+    next.receive(JSON.stringify({ type: 'ready' }))
+    await fresh
+    expect(next.url.searchParams.get('attach')).toBe('0')
+    expect(next.url.searchParams.get('after')).toBe('0')
   } finally {
     closeWorkspaceRuntimeStreams()
     offDesktop()

@@ -90,6 +90,8 @@ export function useWorkspaceChanges({
   const git = useQuery({
     queryKey: [...base, 'git', repository],
     queryFn: () => workspaceGit(teamId, sessionId, repository),
+    // Reuse the panel's just-completed read on rapid tab switches. Push and Refresh still invalidate.
+    staleTime: 1_000,
     retry: false,
     enabled: active && !retained,
     refetchInterval: () =>
@@ -177,7 +179,7 @@ export function useWorkspaceChanges({
     queryFn: () => workspaceDiff(teamId, sessionId, selection),
     enabled: active && enabled,
     retry: false,
-    staleTime: immutableDiff ? Infinity : 0,
+    staleTime: immutableDiff ? Infinity : 1_000,
     refetchOnWindowFocus: !immutableDiff,
     refetchInterval:
       mode === 'working' || mode === 'staged' || mode === 'unstaged'

@@ -139,14 +139,24 @@ export function usePanelView(input: CodePanelProps) {
   const repo = git.data?.available ? git.data : undefined
   const shared = { teamId, sessionId, binding }
   const update = useCallback(
-    (change: Partial<PanelState>) => setPanel((prev) => ({ ...prev, ...change })),
+    (change: Partial<PanelState>) =>
+      setPanel((prev) =>
+        (Object.keys(change) as (keyof PanelState)[]).every((key) => Object.is(prev[key], change[key]))
+          ? prev
+          : { ...prev, ...change },
+      ),
     [],
   )
 
   useLayoutEffect(() => {
     if (!root.current?.parentElement) return
     const element = root.current.parentElement
-    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight })
+    const measure = () => {
+      const width = element.clientWidth
+      const height = element.clientHeight
+
+      setSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }))
+    }
 
     measure()
     const observer = new ResizeObserver(measure)

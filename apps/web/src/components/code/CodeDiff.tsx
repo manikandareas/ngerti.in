@@ -195,7 +195,7 @@ function DiffList({
           sessionId={sessionId}
           selection={selection}
           options={view.options}
-          paths={files.filter((file) => !file.binary).map((file) => file.path)}
+          files={files}
           close={() => setFinding(false)}
           open={(hit, query) => jump(hit.path, { line: hit.index, query, nonce: Date.now() })}
         />

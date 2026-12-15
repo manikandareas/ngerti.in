@@ -68,7 +68,12 @@ export function useConversationCatchUp(acc: Acc): void {
     })
 
     void poll()
-    const timer = window.setInterval(() => void poll(), WAKEUP_POLL_MS)
+    const wake = () => {
+      if (!document.hidden) void poll()
+    }
+    const timer = window.setInterval(wake, WAKEUP_POLL_MS)
+
+    window.addEventListener('visibilitychange', wake)
     const pollIfThisSession = (event: Event) => {
       if ((event as CustomEvent<string>).detail === sessionId) void poll()
     }
@@ -78,6 +83,7 @@ export function useConversationCatchUp(acc: Acc): void {
     return () => {
       state.stopped = true
       window.clearInterval(timer)
+      window.removeEventListener('visibilitychange', wake)
       window.removeEventListener(TIMELINE_CHANGED_EVENT, pollIfThisSession)
     }
   }, [

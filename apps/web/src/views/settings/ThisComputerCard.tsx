@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { AlertTriangle, ChevronDown, ShieldAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -7,14 +7,15 @@ import { Button } from '../../components/ui/button'
 import { Switch } from '../../components/ui/Switch'
 import { toast } from '../../components/ui/toast'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
-import { desktopRuntimeKey, useDesktopRuntimeStatus } from '../../hooks/useThisComputer'
+import { useTeamComputers } from '../../hooks/useTeamComputers'
+import { useDesktopRuntimeStatus } from '../../hooks/useThisComputer'
 import { t } from '../../i18n'
-import { refreshRuntimeLists } from '../../lib/query/runtime'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
 import { LocalExecSection } from './LocalExecSection'
 import { LocalRuntimeSection } from './LocalRuntimeSection'
 import { SettingsGroup, SettingsRow } from './shared'
+import { useDesktopRuntimeAction } from './useDesktopRuntimeAction'
 
 import type { DesktopMode } from '../../workspace-oauth'
 
@@ -41,11 +42,6 @@ const MODES: { id: DesktopMode; title: string; badge?: string; description: stri
   },
 ]
 
-/**
- * Unified "This computer" card embedded inside Settings → Computers when running
- * in the Desktop App. Exposes the Desktop execution mode selector, CLI collision
- * guard, and remote CUA panic-stop controls; low-level diagnostics sit behind Advanced.
- */
 export function ThisComputerCard({
   teamId,
   onOpenConversation,
@@ -59,8 +55,6 @@ export function ThisComputerCard({
   const [advanced, setAdvanced] = useState(defaultExpanded)
   const bridge = workspaceDesktopBridge()
   const localRuntime = bridge?.localRuntime
-  const client = useQueryClient()
-  const hostKey = desktopRuntimeKey(userId)
   const host = useDesktopRuntimeStatus(userId, 'running')
   const [liveCuaActive, setLiveCuaActive] = useState(false)
 
@@ -76,28 +70,7 @@ export function ThisComputerCard({
     return () => window.removeEventListener('ngertiin:cua-lease', onLease)
   }, [])
 
-  const modeMutation = useMutation({
-    mutationFn: (payload: {
-      mode: DesktopMode
-      bridgeLocalFiles?: boolean
-      forceTakeover?: boolean
-    }) =>
-      localRuntime?.({
-        action: 'set_mode',
-        mode: payload.mode,
-        ...(payload.bridgeLocalFiles !== undefined
-          ? { bridgeLocalFiles: payload.bridgeLocalFiles }
-          : {}),
-        ...(payload.forceTakeover ? { forceTakeover: true } : {}),
-      }) ?? Promise.resolve(null),
-    onMutate: () => client.cancelQueries({ queryKey: hostKey }),
-    onSuccess: (next) => {
-      if (next) client.setQueryData(hostKey, next)
-      void refreshRuntimeLists(client)
-    },
-    onError: (error) => toast.apiError(t('Could not update this computer’s mode.'), error),
-  })
-
+  const modeMutation = useDesktopRuntimeAction(userId, teamId)
   const panicMutation = useMutation({
     mutationFn: async () => {
       if (bridge?.panicStopCua) await bridge.panicStopCua()
@@ -118,7 +91,12 @@ export function ThisComputerCard({
   const cliConflict = status?.phase === 'cli-conflict' && status.cliConflict?.detected
 
   const selectedMode = MODES.find((option) => option.id === activeMode) ?? MODES[0]
-  const connected = status?.phase === 'running' && activeMode !== 'client_only'
+  const running = status?.phase === 'running' && activeMode !== 'client_only'
+  const devices = useTeamComputers(running ? teamId : undefined)
+  const connected = devices?.some(
+    ({ online, box, ownerUserId, deviceId }) =>
+      online && !box && ownerUserId === userId && deviceId === status?.deviceId,
+  )
 
   return (
     <SettingsGroup
@@ -148,10 +126,15 @@ export function ThisComputerCard({
       )}
 
       {cliConflict && (
-        <div role="alert" className="flex items-start gap-2 bg-status-warning/10 px-4 py-3 text-[12.5px]">
+        <div
+          role="alert"
+          className="flex items-start gap-2 bg-status-warning/10 px-4 py-3 text-[12.5px]"
+        >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-warning" />
           <div className="min-w-0 flex-1">
-            <p className="font-medium text-main">{t('Ngertiin CLI is already active on this Mac')}</p>
+            <p className="font-medium text-main">
+              {t('Ngertiin CLI is already active on this Mac')}
+            </p>
             <p className="mt-0.5 text-[12px] text-tertiary">
               {t(
                 'Desktop paused starting its tunnel so it does not silently disconnect your CLI session. Choose whether to take over with Desktop or keep using CLI.',
@@ -163,6 +146,7 @@ export function ThisComputerCard({
                 disabled={modeMutation.isPending}
                 onClick={() =>
                   modeMutation.mutate({
+                    action: 'set_mode',
                     mode: activeMode === 'client_only' ? 'device_bridge' : activeMode,
                     bridgeLocalFiles,
                     forceTakeover: true,
@@ -175,7 +159,7 @@ export function ThisComputerCard({
                 variant="secondary"
                 size="sm"
                 disabled={modeMutation.isPending}
-                onClick={() => modeMutation.mutate({ mode: 'client_only' })}
+                onClick={() => modeMutation.mutate({ action: 'set_mode', mode: 'client_only' })}
               >
                 {t('Keep CLI active (Thin Client)')}
               </Button>
@@ -190,10 +174,16 @@ export function ThisComputerCard({
           label={
             <span className="flex items-center gap-2">
               {t('Execution mode')}
-              {connected && (
-                <span className="flex items-center gap-1 text-[11.5px] font-normal text-status-success">
-                  <span className="size-1.5 rounded-full bg-status-success" />
-                  {t('Connected')}
+              {running && teamId && (
+                <span
+                  role="status"
+                  className={clsx(
+                    'flex items-center gap-1 text-[11.5px] font-normal',
+                    connected ? 'text-status-success' : 'text-secondary',
+                  )}
+                >
+                  <span className="size-1.5 rounded-full bg-current" />
+                  {connected ? t('Connected') : t('Connecting…')}
                 </span>
               )}
             </span>
@@ -209,7 +199,8 @@ export function ThisComputerCard({
               const selected = activeMode === option.id
 
               return (
-                <button
+                <Button
+                  variant="plain"
                   key={option.id}
                   type="button"
                   role="radio"
@@ -218,6 +209,7 @@ export function ThisComputerCard({
                   onClick={() =>
                     !selected &&
                     modeMutation.mutate({
+                      action: 'set_mode',
                       mode: option.id,
                       ...(option.id === 'device_bridge' ? { bridgeLocalFiles } : {}),
                     })
@@ -231,12 +223,30 @@ export function ThisComputerCard({
                 >
                   {t(option.title)}
                   {option.badge && (
-                    <span className="text-[10.5px] font-normal text-tertiary">{t(option.badge)}</span>
+                    <span className="text-[10.5px] font-normal text-tertiary">
+                      {t(option.badge)}
+                    </span>
                   )}
-                </button>
+                </Button>
               )
             })}
           </div>
+        </SettingsRow>
+      )}
+
+      {localRuntime && status?.phase === 'disconnected' && !advanced && (
+        <SettingsRow
+          label={t('This Mac is disconnected')}
+          description={t('Reconnect to register this Mac with your workspace again.')}
+        >
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={modeMutation.isPending}
+            onClick={() => modeMutation.mutate('start')}
+          >
+            {t('Reconnect this Mac')}
+          </Button>
         </SettingsRow>
       )}
 
@@ -250,14 +260,19 @@ export function ThisComputerCard({
             disabled={modeMutation.isPending}
             label={t('Allow local file upload/download over Device Bridge')}
             onChange={(next) =>
-              modeMutation.mutate({ mode: 'device_bridge', bridgeLocalFiles: next })
+              modeMutation.mutate({
+                action: 'set_mode',
+                mode: 'device_bridge',
+                bridgeLocalFiles: next,
+              })
             }
           />
         </SettingsRow>
       )}
 
       <div>
-        <button
+        <Button
+          variant="plain"
           type="button"
           aria-expanded={advanced}
           onClick={() => setAdvanced((open) => !open)}
@@ -267,7 +282,7 @@ export function ThisComputerCard({
           <ChevronDown
             className={clsx('h-3.5 w-3.5 transition-transform', advanced && 'rotate-180')}
           />
-        </button>
+        </Button>
         {advanced && (
           <div className="space-y-8 border-t border-line-control/50 px-4 py-5">
             <LocalRuntimeSection currentTeamId={teamId} onOpenConversation={onOpenConversation} />

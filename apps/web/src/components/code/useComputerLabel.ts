@@ -1,22 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
-import { api } from '../../api'
-import { queryKeys } from '../../lib/query/keys'
+import { useTeamComputers } from '../../hooks/useTeamComputers'
 import { t } from '../../i18n'
 
-export function useProjectComputers(teamId: string) {
-  const devices = useQuery({
-    queryKey: [...queryKeys.team(teamId), 'project-computers'],
-    queryFn: () => api.boxListDevices({ teamId, metrics: false }),
-    staleTime: 30_000,
-    refetchInterval: 30_000,
-    enabled: !!teamId,
-    retry: false,
-  })
-
-  return devices.data?.devices
-}
 export function useComputerLabel(teamId: string) {
-  const devices = useProjectComputers(teamId)
+  const devices = useTeamComputers(teamId)
 
   return ({ ownerId, deviceId }: { ownerId: string; deviceId: string }) => {
     const match = devices?.find(

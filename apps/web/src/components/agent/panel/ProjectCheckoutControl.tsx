@@ -26,6 +26,7 @@ export function ProjectCheckoutControl({ teamId, project }: { teamId: string; pr
   const options = useQuery({
     queryKey: ['project-checkouts', teamId, project.id],
     queryFn: () => projectCheckoutOptions(teamId, project.id),
+    enabled: host?.projectOnline !== false,
     staleTime: 5_000,
     retry: false,
   })

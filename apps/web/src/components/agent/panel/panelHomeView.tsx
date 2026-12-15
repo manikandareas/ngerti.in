@@ -25,7 +25,7 @@ import { Welcome } from './homeAnimation'
 import { useLocalSessionImport } from './importLocalSession'
 import { ModelSelector } from './ModelSelector'
 import { ProjectCheckoutControl } from './ProjectCheckoutControl'
-import { noAgentToRun, runtimeControlSendBlock } from './runtimeControlSignOut'
+import { draftRuntimeSetup, runtimeControlSendBlock } from './runtimeControlSignOut'
 import { useAddAgent } from './useAddAgent'
 import { useRuntimeModelConfig } from './useRuntimeModelConfig'
 import { useTaskProject } from './useTaskProject'
@@ -86,14 +86,16 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
   })
 
   // The draft stays in the composer while setup runs over it.
-  const onConnectAgent = noAgentToRun(
+  const setup = draftRuntimeSetup(
     projectRuntimes,
     runtimeInstancesLoading,
     runtimeInstancesError,
+    host?.draft && registered && !assigned && !compare
+      ? { computer: registered.computer, here: projectComputer, catalog: newConversationOptions }
+      : undefined,
   )
-    ? () => openAgentSetup(teamId)
-    : undefined
 
+  const onConnectAgent = setup === 'runtime' ? () => openAgentSetup(teamId) : undefined
   const runtimeControl = {
     teamId,
     canUpdateTeamAgents: isTeamAdmin,
@@ -132,11 +134,11 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     newConversationSessionConfig,
     pickNewConversationSessionConfig,
     newConversationAgent?.apiKeyOf?.connectionId,
+    host?.projectOnline,
   )
   const newConversationModelControl = modelRuntimeId && newConversationRuntime && (
     <ModelSelector control={modelControl} disabled={false} hero={variant === 'page'} />
   )
-
   const draftModels = modelControl.data?.options.find((option) => option.kind === 'model')?.options
   const issue = codeDraftIssue(
     host,
@@ -145,6 +147,7 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
       : t('Choose a Bot with an available connection on this computer.'),
     modelControl,
     newConversationSessionConfig,
+    setup === 'project',
   )
   const codeTools =
     teamId && host?.draft && registered ? (
@@ -168,6 +171,7 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
           <CodeProjectPicker
             teamId={teamId}
             host={host}
+            localAlternative={setup === 'project' ? projectComputer : null}
             issue={issue.refreshing ? undefined : issue.reason}
             resetModel={issue.reset ? () => pickNewConversationSessionConfig({}) : undefined}
           />
@@ -259,7 +263,9 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
   ) : (
     <>
       {addAgent.dialog}
-      <Welcome onPick={(prompt) => (onConnectAgent ? onConnectAgent() : startChatWith(prompt))} />
+      {setup !== 'project' && (
+        <Welcome onPick={(prompt) => (onConnectAgent ? onConnectAgent() : startChatWith(prompt))} />
+      )}
       <ChatColumn sidebar={isSidebarMode}>
         {project && (
           <p className="mb-2 text-xs text-secondary">

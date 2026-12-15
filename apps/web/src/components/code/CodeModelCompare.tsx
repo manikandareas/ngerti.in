@@ -35,6 +35,7 @@ function ModelChoices({
     {},
     () => {},
     runtime.apiKeyOf?.connectionId,
+    runtime.local?.online,
   )
   const { favoriteModels } = useCodePreferences()
   const models =

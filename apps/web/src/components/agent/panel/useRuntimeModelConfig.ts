@@ -21,13 +21,15 @@ export function useRuntimeModelConfig(
   pick: SessionConfigPick,
   onPick: (pick: SessionConfigPick) => void,
   providerConnectionId?: string,
+  online = true,
 ): ModelControl {
   const [open, setOpen] = useState(false)
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState<Result>()
   const { model, effort, fast } = pick
   const scope = JSON.stringify([teamId, runtimeId, providerConnectionId])
-  const key = JSON.stringify([scope, model, effort, fast, revision])
+  // A reconnect can refresh model availability without changing the runtime or the saved pick.
+  const key = JSON.stringify([scope, model, effort, fast, revision, online])
 
   useEffect(() => {
     if (!teamId || !runtimeId) return

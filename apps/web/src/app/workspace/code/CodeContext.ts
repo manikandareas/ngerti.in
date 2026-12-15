@@ -67,6 +67,7 @@ export type CodeHost = {
   attachToDraft?: (text: string) => boolean
   launch: (id: string) => () => Promise<void>
   project?: Project
+  projectOnline?: boolean
   chooseDraft: (draft: CodeDraft) => void
   toolbar?: ReactNode
   registerContextBar?: (element: HTMLDivElement | null) => void

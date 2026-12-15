@@ -33,6 +33,7 @@ export function WorkspaceChanges(props: Parameters<typeof useWorkspaceChanges>[0
         size="sm"
         className="min-w-0"
         ariaLabel={t('Diff source')}
+        onOpenChange={changes.refreshSources}
         value={mode === 'run' && !runId ? 'latest' : mode}
         onValueChange={(value) => {
           choose(null)
@@ -89,6 +90,7 @@ export function WorkspaceChanges(props: Parameters<typeof useWorkspaceChanges>[0
           size="sm"
           className="min-w-0"
           ariaLabel={t('Choose commit')}
+          onOpenChange={changes.refreshSources}
           value={selectedCommit}
           onValueChange={(next) => {
             choose(null)

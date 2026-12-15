@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { AppError } from '@/lib/errors'
 import { runCheckoutMutation } from './checkout-mutation'
 import { assertNoProjectTerminals } from './terminal-store'
-import { gitRef, requireGitCheckout } from './git-read'
+import { gitRef, invalidateGitStatus, requireGitCheckout } from './git-checkout'
 import { relativeProjectPath, repositoryPath, expectedWorkspaceInput } from './contracts'
 const repository = repositoryPath.optional()
 const expectedWorkspace = expectedWorkspaceInput.optional()
@@ -281,5 +281,7 @@ export async function mutateProjectGit(scope: ProjectScope, sessionId: string, i
         'Commit or preserve your uncommitted changes before switching or pulling.',
       )
     throw error
+  } finally {
+    invalidateGitStatus(scope, checkout)
   }
 }

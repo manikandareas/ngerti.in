@@ -9,6 +9,7 @@ import {
   workspaceRuns,
   workspaceRestores,
 } from '../../../lib/projectWorkspace'
+import { pushed } from '../../channels/agentChanges'
 
 import type {
   DiffSelection,
@@ -97,9 +98,21 @@ export function useWorkspaceChanges({
     queryKey: [...base, 'runs'],
     queryFn: () => workspaceRuns(teamId, sessionId),
     enabled: active,
-    refetchInterval: 4_000,
+    refetchInterval: (query) => {
+      const capturing = query.state.data?.some(
+        (row) => row.state === 'pending' || row.state === 'awaiting_end' || row.state === 'capturing',
+      )
+      const idle = pushed(teamId) ? 20_000 : 8_000
+
+      return !retained && (capturing || mode === 'run') && (capturing ? 4_000 : idle)
+    },
     retry: false,
   })
+  const refreshSources = (open: boolean) => {
+    if (!open || !active || retained) return
+    void runs.refetch({ cancelRefetch: false })
+    void git.refetch({ cancelRefetch: false })
+  }
   // Links in Flow and saved tabs may point outside the recent page. Fetch
   // that one checkpoint without silently selecting a more recent turn.
   const recent = runId ? runs.data?.find((row) => row.id === runId) : runs.data?.[0]
@@ -193,6 +206,7 @@ export function useWorkspaceChanges({
     restores,
     git,
     runs,
+    refreshSources,
     older,
     currentRun,
     options,

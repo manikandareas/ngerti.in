@@ -1,8 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
 import { atlasErrorInfo } from '../../../host/atlas/error'
 import { t } from '../../i18n'
-import { workspacePatch } from '../../lib/projectWorkspace'
+import { workspaceBindingQueryKey, workspacePatch } from '../../lib/projectWorkspace'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { Input } from '../ui/input'
@@ -10,12 +11,13 @@ import { Input } from '../ui/input'
 import { X, ChevronDown, ChevronUp } from './icons'
 import { patchLines } from './patchLines'
 
-import type { DiffSelection, PatchOptions } from '../../lib/projectWorkspace'
+import type { DiffSelection, PatchOptions, WorkspaceBinding } from '../../lib/projectWorkspace'
 
 type Match = { path: string; index: number; text: string }
 export function ChangeSearch({
   teamId,
   sessionId,
+  binding,
   selection,
   paths,
   options,
@@ -24,12 +26,14 @@ export function ChangeSearch({
 }: {
   teamId: string
   sessionId: string
+  binding: WorkspaceBinding
   selection: DiffSelection
   paths: string[]
   options: PatchOptions
   close: () => void
   open: (match: Match, query: string) => void
 }) {
+  const client = useQueryClient()
   const [value, setValue] = useState('')
   const [found, setFound] = useState<Match[]>([])
   const [status, setStatus] = useState('')
@@ -52,16 +56,48 @@ export function ChangeSearch({
     const matches: Match[] = []
     let partial = paths.length > 30
 
-    try {
-      for (const path of paths.slice(0, 30)) {
-        const result = await workspacePatch(
-          teamId,
-          sessionId,
-          { ...selection, ...options, path },
-          abort.signal,
-        )
+    const base = workspaceBindingQueryKey(teamId, sessionId, binding)
+    const read = async (path: string) => {
+      const source = { ...selection, path }
 
-        if (abort.signal.aborted) return
+      if (selection.mode === 'commit' || selection.mode === 'run') {
+        const cached = client.getQueryState<Awaited<ReturnType<typeof workspacePatch>>>([
+          ...base,
+          'patch',
+          source,
+          options,
+        ])
+
+        if (
+          cached?.status === 'success' &&
+          cached.data &&
+          !cached.isInvalidated &&
+          cached.fetchStatus === 'idle'
+        )
+          return cached.data
+      }
+
+      return workspacePatch(teamId, sessionId, { ...source, ...options }, abort.signal)
+    }
+
+    try {
+      // Read ahead by two files, but publish matches and failures in file order.
+      const files = paths.slice(0, 30)
+      const load = (path: string) =>
+        read(path).then(
+          (result) => ({ result }),
+          (error: unknown) => ({ error }),
+        )
+      const concurrency = 3
+      const pending = files.slice(0, concurrency).map(load)
+
+      for (const [index, path] of files.entries()) {
+        const response = await pending.shift()
+
+        if (!response || abort.signal.aborted) return
+        if ('error' in response) throw response.error
+        const result = response.result
+
         partial ||= result.truncated
         for (const line of patchLines(result.patch).lines) {
           if ((line.old || line.next) && line.text.toLowerCase().includes(term))
@@ -73,6 +109,7 @@ export function ChangeSearch({
           partial = true
           break
         }
+        if (index + concurrency < files.length) pending.push(load(files[index + concurrency]))
       }
       setStatus(
         partial
@@ -84,6 +121,7 @@ export function ChangeSearch({
     } catch (reason) {
       if (!abort.signal.aborted) setStatus(atlasErrorInfo(reason).message)
     } finally {
+      abort.abort()
       if (request.current === abort) setBusy(false)
     }
   }
@@ -130,7 +168,11 @@ export function ChangeSearch({
             variant="plain"
             type="button"
             className="px-2 py-1 rounded-md hover:bg-state-hover"
-            onClick={() => request.current?.abort()}
+            onClick={(event) => {
+              // Aborting can turn this same button back into a submit button before activation ends.
+              event.preventDefault()
+              request.current?.abort()
+            }}
           >
             {t('Stop search')}
           </Button>

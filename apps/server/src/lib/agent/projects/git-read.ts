@@ -177,6 +177,7 @@ export async function projectGitDiff(scope: ProjectScope, sessionId: string, inp
       '--porcelain=v1',
       '-z',
       '--untracked-files=all',
+      ...(input.path ? ['--', input.path] : []),
     ])
 
     if (!status.exitCode)
@@ -216,9 +217,15 @@ export async function projectGitDiff(scope: ProjectScope, sessionId: string, inp
     throw new AppError(409, 'project_diff_unavailable', 'The changes could not be read.')
   const result = parseGitChanges(names.stdout, numbers.stdout)
 
-  for (const file of untracked)
-    if (!result.files.some((change) => change.path === file.path))
+  if (untracked.length) {
+    const paths = new Set(result.files.map((file) => file.path))
+
+    for (const file of untracked) {
+      if (paths.has(file.path)) continue
+      paths.add(file.path)
       result.files.push({ path: file.path, status: file.index === '?' ? '?' : file.worktree })
+    }
+  }
 
   return result
 }

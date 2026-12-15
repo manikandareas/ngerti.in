@@ -190,6 +190,7 @@ function DiffList({
       {finding && (
         <ChangeSearch
           key={JSON.stringify(view.options)}
+          binding={binding}
           teamId={teamId}
           sessionId={sessionId}
           selection={selection}

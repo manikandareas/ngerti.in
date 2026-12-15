@@ -62,6 +62,26 @@ export async function requireGitCheckout(
   return { checkout, task, workspace }
 }
 
+// Only the read endpoint can join an in-flight snapshot. Mutations always run guardGitState.
+const statusReads = new Map<string, ReturnType<typeof readGitStatus>>()
+const statusKey = (scope: ProjectScope, checkout: TaskCheckout) =>
+  JSON.stringify([
+    scope.teamId,
+    scope.ownerId,
+    checkout.sessionId,
+    checkout.runtimeId,
+    checkout.computer.ownerId,
+    checkout.computer.deviceId,
+    checkout.projectId,
+    checkout.workspaceId,
+    checkout.selectedRepository,
+    checkout.path,
+  ])
+
+export function invalidateGitStatus(scope: ProjectScope, checkout: TaskCheckout) {
+  statusReads.delete(statusKey(scope, checkout))
+}
+
 export async function projectGitStatus(
   scope: ProjectScope,
   sessionId: string,
@@ -74,6 +94,21 @@ export async function projectGitStatus(
   const checkout = selectCheckoutRepository(workspace, repository)
 
   if (checkout.repositoryRoot !== checkout.path) return { available: false as const }
+  const key = statusKey(scope, checkout)
+  const pending = statusReads.get(key)
+
+  if (pending) return pending
+  const read = readGitStatus(scope, checkout)
+
+  statusReads.set(key, read)
+  try {
+    return await read
+  } finally {
+    if (statusReads.get(key) === read) statusReads.delete(key)
+  }
+}
+
+async function readGitStatus(scope: ProjectScope, checkout: TaskCheckout) {
   const [status, log, remotes, refs] = await Promise.all([
     runProjectCommand(
       scope,

@@ -25,15 +25,22 @@ export function useQueueSync({
   useEffect(() => {
     if (!tabId || !sessionId || (streaming && !code)) return
     let current = true
-    let sequence = 0
+    let pending = false
+    let refreshRequested = false
     const update = () => {
-      if (document.hidden) return
-      const request = ++sequence
+      if (!current || document.hidden) return
+      if (pending) {
+        refreshRequested = true
+
+        return
+      }
+      pending = true
+      refreshRequested = false
 
       void api
         .agentListQueue(sessionId, teamId)
         .then(({ messages, control }) => {
-          if (!current || request !== sequence) return
+          if (!current || refreshRequested) return
           setTabs((tabs) =>
             tabs.map((tab) => {
               if (tab.id !== tabId || tab.sessionId !== sessionId) return tab
@@ -49,11 +56,19 @@ export function useQueueSync({
             }),
           )
         })
-        .catch(() => {})
+        .catch(() => undefined)
+        .finally(() => {
+          pending = false
+          if (refreshRequested) update()
+        })
     }
 
     update()
-    const timer = code ? window.setInterval(update, 4000) : undefined
+    // A slow poll may finish normally. Explicit changes require a fresh read after it.
+    const poll = () => {
+      if (!pending) update()
+    }
+    const timer = code ? window.setInterval(poll, 4000) : undefined
     const refresh = (event: Event) => {
       if ((event as CustomEvent).detail === sessionId) update()
     }

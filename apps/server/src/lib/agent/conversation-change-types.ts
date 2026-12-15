@@ -46,11 +46,11 @@ export function seesChange(conversation: ChangedConversation, teamId: string, vi
 
 // Mongo's updateDescription has literal dotted field names. Match both root
 // and nested keys, including unset fields, instead of treating them as paths.
-export const workspaceFields = /^(workspace|projectOrganization|archivedAt|runtimeId|title)(\.|$)/
+export const workspaceFields = /^(workspace|projectOrganization|archivedAt|runtimeId)(\.|$)/
 // The unread counter is committed separately from the transcript. Prompt and watch updates
 // may have no transcript change at all. Emit an invalidation, never their content.
 export const listingFields =
-  /^(activitySeq|inputRequests|linkedResources|readSeq|memberReadSeq|providerConnectionId|messageCount)(\.|$)/
+  /^(title|activitySeq|inputRequests|linkedResources|readSeq|memberReadSeq|providerConnectionId|messageCount)(\.|$)/
 export const watchedFields =
   /^(transcriptUpdatedAt|messageCount|title|agentSessionIds|faces|timelineEvents|workspace|projectOrganization|archivedAt|runtimeId)(\.|$)/
 

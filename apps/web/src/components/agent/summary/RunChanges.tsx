@@ -48,6 +48,9 @@ export function RunChanges({ changes }: { changes: WorkspaceChangesModel }) {
             size="sm"
             className="min-w-0"
             ariaLabel={t('Choose run')}
+            onOpenChange={(open) => {
+              if (open && !retained) void runs.refetch({ cancelRefetch: false })
+            }}
             value={currentRun?.id ?? ''}
             onValueChange={(next) => {
               choose(null)

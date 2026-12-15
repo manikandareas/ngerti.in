@@ -45,7 +45,7 @@ export function CodeDiffSource({ changes }: { changes: WorkspaceChangesModel }) 
   }
 
   return (
-    <Menu>
+    <Menu onOpenChange={changes.refreshSources}>
       <MenuTrigger
         className="flex h-7 min-w-0 max-w-52 items-center gap-1 rounded-md px-1.5 text-main hover:bg-state-hover aria-expanded:bg-state-hover"
         aria-label={t('Diff source')}

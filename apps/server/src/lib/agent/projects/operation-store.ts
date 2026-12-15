@@ -26,8 +26,14 @@ export const digest = (value: string) => createHash('sha256').update(value).dige
 
 /** The host retains a receipt even if the HTTP connection or backend disappears.
  * A claim directory without a receipt is deliberately not replayed. */
-export function receiptCommand(id: string, command: string, canCreate: boolean) {
+export function receiptCommand(
+  id: string,
+  command: string,
+  canCreate: boolean,
+  outputLimit = 900_000,
+) {
   if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Invalid operation receipt')
+  const emit = outputLimit > 0 ? `\nhead -c ${String(Math.floor(outputLimit))} "$receipt/output"` : ''
 
   return `umask 077
 receipt="$HOME/.ngertiin/project-receipts/${id}"
@@ -38,8 +44,7 @@ if ${canCreate ? 'mkdir -- "$receipt" 2>/dev/null' : 'false'}; then
   printf '%s\\n' "$code" >"$receipt/status.tmp" && mv -- "$receipt/status.tmp" "$receipt/status" || exit 76
 fi
 [ -f "$receipt/status" ] || exit 75
-printf 'NGERTIIN_RECEIPT:%s\\n' "$(cat "$receipt/status")"
-cat "$receipt/output"`
+printf 'NGERTIIN_RECEIPT:%s\\n' "$(cat "$receipt/status")"${emit}`
 }
 
 export async function claimProjectOperation(

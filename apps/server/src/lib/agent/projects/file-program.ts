@@ -30,22 +30,27 @@ try {
     if (stat && (stat.isSymbolicLink() || (i !== parts.length - 1 && !stat.isDirectory()) ||
         await fs.realpath(target) !== target)) fail('forbidden_path');
   }
-  const read = async file => {
+  const read = async (file, needHash = true) => {
     const fd = await fs.open(file, c.O_RDONLY | (c.O_NOFOLLOW || 0) | (c.O_NONBLOCK || 0));
     try {
       const stat = await fd.stat();
       if (!stat.isFile()) fail('not_a_file');
       if (stat.size > readLimit) fail('file_too_large');
-      const buffer = Buffer.alloc(readLimit + 1);
+      let buffer = Buffer.allocUnsafe(Math.min(stat.size + 1, readLimit + 1));
       let size = 0;
       while (size <= readLimit) {
+        if (size === buffer.length) {
+          const grown = Buffer.allocUnsafe(readLimit + 1);
+          buffer.copy(grown, 0, 0, size);
+          buffer = grown;
+        }
         const { bytesRead } = await fd.read(buffer, size, buffer.length - size, size);
         if (!bytesRead) break;
         size += bytesRead;
       }
       if (size > readLimit) fail('file_too_large');
       const bytes = buffer.subarray(0, size);
-      return { stat, bytes, revision: hash(bytes) };
+      return { stat, bytes, revision: needHash ? hash(bytes) : '' };
     } finally { await fd.close(); }
   };
   const textOf = bytes => {
@@ -112,11 +117,11 @@ try {
           if (!entry.isFile()) continue;
           const filename = path.join(root,candidate);
           if (await fs.realpath(filename).catch(() => '') !== filename) continue;
-          const file = await read(filename).catch(() => null);
+          const file = await read(filename, false).catch(() => null);
           if (!file) continue;
           scanned += file.bytes.length;
           const text = textOf(file.bytes);
-          if (!text) continue;
+          if (!text || !text.toLowerCase().includes(query)) continue;
           let line = 0;
           for (const source of text.split('\n')) {
             line++;

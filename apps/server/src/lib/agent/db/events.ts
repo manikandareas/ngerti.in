@@ -96,6 +96,7 @@ export async function setupAgentIndexes(): Promise<void> {
     await c.createIndex({ lastActiveAt: 1 }, { background: true })
     await dropLegacyConversationTtlIndex()
     await m.createIndex({ userId: 1, sessionId: 1, index: 1 }, { unique: true, background: true })
+    await m.createIndex({ userId: 1, sessionId: 1, createdAt: 1 }, { background: true })
     await m.createIndex(
       { userId: 1, sessionId: 1, messageId: 1 },
       { unique: true, background: true },

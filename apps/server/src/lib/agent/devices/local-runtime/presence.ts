@@ -55,16 +55,22 @@ if raw and cjson.decode(raw).conn == ARGV[1] then return redis.call('DEL', KEYS[
 return 0`
 
 export function createRedisPresenceStore(): LocalRuntimePresenceStore {
-  // Reads issued in the same tick share one MGET, so a list of N computers costs one
-  // round trip and one timeout rather than N.
-  let batch: { keys: string[]; values: Promise<(string | null)[] | null> } | null = null
+  // Reads issued in the same tick share one MGET, deduplicated by key so N tasks
+  // on the same computer transfer and parse its presence payload only once.
+  let batch: {
+    keys: string[]
+    indexByKey: Map<string, number>
+    values: Promise<(string | null)[] | null>
+  } | null = null
 
   function read(key: string): Promise<string | null> {
     if (!batch) {
       const keys: string[] = []
+      const indexByKey = new Map<string, number>()
 
       batch = {
         keys,
+        indexByKey,
         values: Promise.resolve().then(() => {
           batch = null
 
@@ -72,7 +78,12 @@ export function createRedisPresenceStore(): LocalRuntimePresenceStore {
         }),
       }
     }
-    const index = batch.keys.push(key) - 1
+    let index = batch.indexByKey.get(key)
+
+    if (index === undefined) {
+      index = batch.keys.push(key) - 1
+      batch.indexByKey.set(key, index)
+    }
 
     return batch.values.then((values) => values?.[index] ?? null)
   }

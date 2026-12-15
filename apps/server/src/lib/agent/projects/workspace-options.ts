@@ -54,17 +54,36 @@ export async function validateRoot(project: Project) {
   return root
 }
 
-async function gitOptions(project: Project, repositoryRoot: string) {
+async function gitWorktrees(project: Project, repositoryRoot: string) {
   const git = 'git -C ' + quote(repositoryRoot)
-  const [list, refs] = await Promise.all([
-    command(project, git + ' worktree list --porcelain -z'),
-    command(project, git + ' for-each-ref --format="%(refname)" refs/heads refs/remotes refs/tags'),
-  ])
+  const list = await command(project, git + ' worktree list --porcelain -z')
 
-  if (list.exitCode || refs.exitCode)
+  if (list.exitCode)
     throw new AppError(409, 'project_git_unavailable', 'Git metadata is unavailable.')
 
-  return { worktrees: parseWorktrees(list.stdout), refs: refs.stdout.split('\n').filter(Boolean) }
+  return parseWorktrees(list.stdout)
+}
+
+async function gitRefs(project: Project, repositoryRoot: string) {
+  const git = 'git -C ' + quote(repositoryRoot)
+  const refs = await command(
+    project,
+    git + ' for-each-ref --format="%(refname)" refs/heads refs/remotes refs/tags',
+  )
+
+  if (refs.exitCode)
+    throw new AppError(409, 'project_git_unavailable', 'Git metadata is unavailable.')
+
+  return refs.stdout.split('\n').filter(Boolean)
+}
+
+async function gitOptions(project: Project, repositoryRoot: string) {
+  const [worktrees, refs] = await Promise.all([
+    gitWorktrees(project, repositoryRoot),
+    gitRefs(project, repositoryRoot),
+  ])
+
+  return { worktrees, refs }
 }
 
 export async function projectCheckoutOptions(scope: ProjectScope, id: string) {
@@ -76,7 +95,7 @@ export async function projectCheckoutOptions(scope: ProjectScope, id: string) {
     const repositories = await Promise.all(
       sources.map(async (repo) => ({
         relativePath: repo.relativePath,
-        refs: (await gitOptions(project, repo.sourcePath)).refs,
+        refs: await gitRefs(project, repo.sourcePath),
       })),
     )
     const ready = await projectWorkspaces()
@@ -131,7 +150,7 @@ export async function inspectWorktree(project: Project, repositoryRoot: string, 
     path,
     project.computer.ownerId,
   )
-  const { worktrees } = await gitOptions(project, repositoryRoot)
+  const worktrees = await gitWorktrees(project, repositoryRoot)
 
   if (
     root.rootPath !== path ||

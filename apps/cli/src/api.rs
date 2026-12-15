@@ -61,6 +61,20 @@ impl ApiError {
     }
 }
 
+fn into_array(value: Value) -> Vec<Value> {
+    match value {
+        Value::Array(items) => items,
+        _ => Vec::new(),
+    }
+}
+
+fn take_array(value: &mut Value, key: &str) -> Vec<Value> {
+    match value.get_mut(key).map(Value::take) {
+        Some(Value::Array(items)) => items,
+        _ => Vec::new(),
+    }
+}
+
 #[derive(Clone)]
 pub struct Api {
     base: String,
@@ -121,8 +135,8 @@ impl Api {
 
     /// The signed-in user's device sign-ins and agent tokens.
     pub async fn cli_tokens(&self) -> Result<Vec<Value>, ApiError> {
-        let v = self.call(Method::GET, "/auth/cli-tokens", &[], None).await?;
-        Ok(v["tokens"].as_array().cloned().unwrap_or_default())
+        let mut v = self.call(Method::GET, "/auth/cli-tokens", &[], None).await?;
+        Ok(take_array(&mut v, "tokens"))
     }
 
     pub async fn revoke_cli_token(&self, id: &str) -> Result<Value, ApiError> {
@@ -145,13 +159,13 @@ impl Api {
     }
 
     pub async fn teams(&self) -> Result<Vec<Value>, ApiError> {
-        let v = self.call(Method::GET, "/teams", &[], None).await?;
-        Ok(v["teams"].as_array().cloned().unwrap_or_default())
+        let mut v = self.call(Method::GET, "/teams", &[], None).await?;
+        Ok(take_array(&mut v, "teams"))
     }
 
     pub async fn create_team(&self, name: &str) -> Result<Value, ApiError> {
-        let v = self.call(Method::POST, "/teams", &[], Some(&json!({ "name": name }))).await?;
-        Ok(v["team"].clone())
+        let mut v = self.call(Method::POST, "/teams", &[], Some(&json!({ "name": name }))).await?;
+        Ok(v.get_mut("team").map(Value::take).unwrap_or(Value::Null))
     }
 
     /// `scope` is `mine`, or `shared`: others' conversations I take part in.
@@ -160,13 +174,17 @@ impl Api {
         let mut query =
             vec![("teamId", team), ("limit", "30"), ("scope", scope), ("sort", "activity"), ("archived", "exclude")];
         query.extend(search.map(|s| ("search", s)));
-        let v = self.call(Method::GET, "/agent/conversations", &query, None).await?;
-        Ok(v["conversations"].as_array().cloned().unwrap_or_default())
+        let mut v = self.call(Method::GET, "/agent/conversations", &query, None).await?;
+        Ok(take_array(&mut v, "conversations"))
     }
 
     pub async fn projects(&self, team: &str) -> Result<Vec<Value>, ApiError> {
         let data = self.call(Method::GET, "/agent/projects", &[("teamId", team)], None).await?;
-        Ok(data.as_array().cloned().unwrap_or_default())
+        Ok(into_array(data))
+    }
+
+    pub async fn project(&self, team: &str, project_id: &str) -> Result<Value, ApiError> {
+        self.call(Method::GET, &format!("/agent/projects/{project_id}"), &[("teamId", team)], None).await
     }
 
     pub async fn code_tasks(
@@ -179,7 +197,7 @@ impl Api {
         query.extend(project.map(|id| ("projectId", id)));
         query.extend(session.map(|id| ("sessionId", id)));
         let data = self.call(Method::GET, "/agent/projects/tasks", &query, None).await?;
-        Ok(data.as_array().cloned().unwrap_or_default())
+        Ok(into_array(data))
     }
 
     pub async fn code_send(&self, team: &str, body: &Value) -> Result<Value, ApiError> {
@@ -219,8 +237,8 @@ impl Api {
                 ("bots", "true"),
             ];
             query.extend(cursor.as_deref().map(|c| ("cursor", c)));
-            let v = self.call(Method::GET, "/agent/conversations", &query, None).await?;
-            bots.extend(v["conversations"].as_array().cloned().unwrap_or_default());
+            let mut v = self.call(Method::GET, "/agent/conversations", &query, None).await?;
+            bots.extend(take_array(&mut v, "conversations"));
             match v["nextCursor"].as_str().filter(|_| v["hasMore"] == true) {
                 Some(next) => cursor = Some(next.to_string()),
                 None => return Ok((bots, false)),
@@ -263,8 +281,8 @@ impl Api {
     }
 
     pub async fn runtimes(&self, team: &str) -> Result<Vec<Value>, ApiError> {
-        let v = self.call(Method::GET, &format!("/teams/{team}/agent-runtimes"), &[], None).await?;
-        Ok(v["runtimes"].as_array().cloned().unwrap_or_default())
+        let mut v = self.call(Method::GET, &format!("/teams/{team}/agent-runtimes"), &[], None).await?;
+        Ok(take_array(&mut v, "runtimes"))
     }
 
     /// A Task's Triggers, or with no Task the caller's own (the backend
@@ -275,7 +293,7 @@ impl Api {
             query.push(("targetSessionId", session));
         }
         let v = self.call(Method::GET, "/agent/triggers", &query, None).await?;
-        Ok(v.as_array().cloned().unwrap_or_default())
+        Ok(into_array(v))
     }
 
     pub async fn trigger(&self, team: &str, id: &str) -> Result<Value, ApiError> {
@@ -429,9 +447,10 @@ impl Api {
                 Ok(Some(Ok(chunk))) => chunk,
             };
             buffer.extend_from_slice(&chunk);
-            while let Some(newline) = buffer.iter().position(|&b| b == b'\n') {
-                let raw: Vec<u8> = buffer.drain(..=newline).collect();
-                let line = String::from_utf8_lossy(&raw[..raw.len() - 1]);
+            let mut start = 0usize;
+            while let Some(rel) = buffer[start..].iter().position(|&b| b == b'\n') {
+                let end = start + rel;
+                let line = String::from_utf8_lossy(&buffer[start..end]);
                 let line = line.strip_suffix('\r').unwrap_or(&line);
                 if line.is_empty() {
                     // A blank line ends the event.
@@ -451,6 +470,15 @@ impl Api {
                     data.push_str(value.strip_prefix(' ').unwrap_or(value));
                 }
                 // `: heartbeat` comments and other fields are ignored.
+                start = end + 1;
+            }
+            if start == buffer.len() {
+                buffer.clear();
+                if buffer.capacity() > 64 * 1024 {
+                    buffer.shrink_to(64 * 1024);
+                }
+            } else if start > 0 {
+                buffer.drain(..start);
             }
         }
         Ok(())

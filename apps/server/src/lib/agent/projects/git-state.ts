@@ -36,7 +36,14 @@ for entry in fields:
         elif stat.S_ISREG(st.st_mode) and st.st_size<=budget:
             with os.fdopen(os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),"rb") as file:
                 if not stat.S_ISREG(os.fstat(file.fileno()).st_mode): raise SystemExit(1)
-                include(hashlib.sha256(file.read(st.st_size+1)).digest())
+                file_hash=hashlib.sha256()
+                remaining=st.st_size+1
+                while remaining>0:
+                    chunk=file.read(min(65536,remaining))
+                    if not chunk: break
+                    file_hash.update(chunk)
+                    remaining-=len(chunk)
+                include(file_hash.digest())
             budget-=st.st_size
     except FileNotFoundError: include(b"missing")
 revision=digest.hexdigest()

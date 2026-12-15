@@ -207,13 +207,17 @@ pub async fn run(ctx: &Ctx, command: CodeCommand) -> Result<()> {
                 (json!({"target":"task","sessionId":task,"workspaceId":workspace}), task)
             } else {
                 let project = project.context("Select a registered project with --project.")?;
-                let record = ctx
-                    .api
-                    .projects(&team)
-                    .await?
-                    .into_iter()
-                    .find(|p| p["id"] == project && p["archivedAt"].is_null())
-                    .context("Choose an active project ID from ngertiin code projects.")?;
+                if Uuid::parse_str(&project).is_err() {
+                    bail!("Choose an active project ID from ngertiin code projects.");
+                }
+                let record = match ctx.api.project(&team, &project).await {
+                    Ok(record) if record["archivedAt"].is_null() && record["unregisteredAt"].is_null() => record,
+                    Ok(_) => bail!("Choose an active project ID from ngertiin code projects."),
+                    Err(err) if err.status == 404 => {
+                        bail!("Choose an active project ID from ngertiin code projects.")
+                    }
+                    Err(err) => return Err(err.into()),
+                };
                 let selection = if let Some(path) = checkout {
                     json!({"mode":"existing","path":path})
                 } else if worktree {

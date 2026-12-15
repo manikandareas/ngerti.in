@@ -266,12 +266,13 @@ export async function codeQueueSweep() {
   return collection()
     .find(
       {
-        'items.0': { $exists: true },
+        'items.0.id': { $type: 'string' },
         hold: { $exists: false },
         'delivering.0': { $exists: false },
       },
       { projection: { sessionId: 1, userId: 1 } },
     )
+    .limit(500)
     .toArray()
 }
 

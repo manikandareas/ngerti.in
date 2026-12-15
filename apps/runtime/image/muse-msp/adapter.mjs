@@ -258,6 +258,18 @@ async function change(params) {
   return { configOptions: controls() }
 }
 
+const ITEM_METHODS = new Set(['item/started', 'item/updated', 'item/completed'])
+const TOOL_KINDS = new Set(['toolCall', 'webSearch', 'userShell'])
+
+function matchesPrefix(text, state) {
+  let offset = 0
+  for (const chunk of state.chunks) {
+    if (!text.startsWith(chunk, offset)) return false
+    offset += chunk.length
+  }
+  return true
+}
+
 // Only user-visible messages and safe tool activity cross the adapter boundary.
 // MSP deltas follow item/started. An item snapshot may repeat already emitted text.
 function observe({ method, params }) {
@@ -269,18 +281,21 @@ function observe({ method, params }) {
       append(params.itemId, params.delta)
     return
   }
-  if (
-    !item ||
-    item.turnId !== active.turnId ||
-    !['item/started', 'item/updated', 'item/completed'].includes(method)
-  )
-    return
+  if (!item || item.turnId !== active.turnId || !ITEM_METHODS.has(method)) return
   if (item.kind === 'agentMessage' && item.messagePhase !== 'commentary') {
-    const sent = active.messages.get(item.itemId) ?? ''
-    active.messages.set(item.itemId, sent)
-    if (item.text?.startsWith(sent)) append(item.itemId, item.text.slice(sent.length))
+    let state = active.messages.get(item.itemId)
+    if (!state) {
+      state = { chunks: [], len: 0 }
+      active.messages.set(item.itemId, state)
+    }
+    if (
+      typeof item.text === 'string' &&
+      item.text.length > state.len &&
+      matchesPrefix(item.text, state)
+    )
+      append(item.itemId, item.text.slice(state.len))
     if (method === 'item/completed') active.messages.delete(item.itemId)
-  } else if (['toolCall', 'webSearch', 'userShell'].includes(item.kind)) {
+  } else if (TOOL_KINDS.has(item.kind)) {
     const started = active.tools.has(item.itemId)
     active.tools.add(item.itemId)
     update({
@@ -299,7 +314,11 @@ function observe({ method, params }) {
 
 function append(id, text) {
   if (!text) return
-  active.messages.set(id, active.messages.get(id) + text)
+  const state = active.messages.get(id)
+  if (state) {
+    state.chunks.push(text)
+    state.len += text.length
+  }
   update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
 }
 

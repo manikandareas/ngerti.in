@@ -148,7 +148,7 @@ export async function readWorkspaceFile(
       binary: true,
       editable: false,
       text: null,
-      preview: mime ? { mime, data: bytes.toString('base64') } : undefined,
+      preview: mime ? { mime, data: file.data ?? '' } : undefined,
     }
 
   return {

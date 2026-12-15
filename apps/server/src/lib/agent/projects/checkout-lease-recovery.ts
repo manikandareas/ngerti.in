@@ -121,6 +121,7 @@ async function reconcileRun(lease: CheckoutLease) {
       {
         ownerId: lease.ownerId,
         teamId: lease.teamId,
+        sessionId: lease.checkout.sessionId,
         streamId: lease.operationId,
         state: { $in: ['capturing', 'awaiting_end', 'pending'] },
       },

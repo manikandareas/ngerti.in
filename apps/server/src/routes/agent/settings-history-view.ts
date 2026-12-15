@@ -7,6 +7,31 @@ import type { SettingsLookup as Lookup } from './settings-lines'
 import type { SettingsChange } from '@/lib/agent/db/settings-history'
 import type { AgentConversation } from '@/lib/agent/db/shared'
 
+function settingsMergeBounds(changes: readonly SettingsChange[] = []) {
+  let minFrom: Date | undefined
+  let maxTo: Date | undefined
+  const firstByActor = new Map<string, Date>()
+
+  for (const change of changes) {
+    if (change.via === 'placement' || change.via === 'new_chat') continue
+    if (change.via === 'runtime_move' || change.via === 'runtime_fallback') {
+      firstByActor.clear()
+      continue
+    }
+    const actor = `${change.actorId}\0${change.agentSessionId ?? ''}`
+    const first = firstByActor.get(actor)
+
+    if (first) {
+      if (!minFrom || first < minFrom) minFrom = first
+      if (!maxTo || change.at > maxTo) maxTo = change.at
+    } else {
+      firstByActor.set(actor, change.at)
+    }
+  }
+
+  return minFrom && maxTo ? { minFrom, maxTo } : null
+}
+
 /**
  * When each message stored after the first settings change was, so lines know
  * which changes came between which messages, whatever page of them a client loaded.
@@ -14,17 +39,17 @@ import type { AgentConversation } from '@/lib/agent/db/shared'
 export async function settingsMessageTimes(
   conversation: Pick<AgentConversation, 'sessionId' | 'userId' | 'settingsHistory'>,
 ) {
-  const first = conversation.settingsHistory?.find((change) => change.via !== 'placement')
+  const bounds = settingsMergeBounds(conversation.settingsHistory)
 
-  if (!first) return []
+  if (!bounds) return []
   const docs = await agentMessages()
     .find(
       {
         sessionId: conversation.sessionId,
         userId: conversation.userId,
-        createdAt: { $gt: first.at },
+        createdAt: { $gt: bounds.minFrom, $lte: bounds.maxTo },
       },
-      { projection: { createdAt: 1 } },
+      { projection: { _id: 0, createdAt: 1 } },
     )
     .toArray()
 
@@ -122,9 +147,10 @@ export async function conversationSettingsLines(
   conversation: Pick<AgentConversation, 'sessionId' | 'userId' | 'settingsHistory'>,
   owners: Map<string, ConversationOwner>,
 ) {
-  return settingsTimelineLines(
-    conversation.settingsHistory,
-    { owners, agents: await settingsAgents(conversation.settingsHistory) },
-    await settingsMessageTimes(conversation),
-  )
+  const [agents, messageTimes] = await Promise.all([
+    settingsAgents(conversation.settingsHistory),
+    settingsMessageTimes(conversation),
+  ])
+
+  return settingsTimelineLines(conversation.settingsHistory, { owners, agents }, messageTimes)
 }

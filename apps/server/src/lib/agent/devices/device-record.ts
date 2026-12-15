@@ -89,4 +89,11 @@ export async function setupAgentDeviceIndexes(): Promise<void> {
       name: 'agent_device_credential_unique',
     },
   )
+  await collection.createIndex(
+    { 'box.teamId': 1, deviceId: 1 },
+    {
+      partialFilterExpression: { 'box.teamId': { $exists: true } },
+      name: 'agent_device_box_team',
+    },
+  )
 }

@@ -89,6 +89,30 @@ async function prepareManagedWorktree(
   return await inspectWorktree(project, repositoryRoot, path)
 }
 
+function sameRepositories(
+  existing: WorkspaceRepository[] | undefined,
+  next: WorkspaceRepository[] | undefined,
+) {
+  if (!next) return true
+  if (!existing || existing.length !== next.length) return false
+  for (let i = 0; i < next.length; i++) {
+    const a = existing[i]!
+    const b = next[i]!
+
+    if (
+      a.relativePath !== b.relativePath ||
+      a.path !== b.path ||
+      a.sourcePath !== b.sourcePath ||
+      a.commonDir !== b.commonDir ||
+      a.branch !== b.branch ||
+      a.baseCommit !== b.baseCommit
+    )
+      return false
+  }
+
+  return true
+}
+
 export async function prepareProjectWorkspace(
   scope: ProjectScope,
   projectId: string,
@@ -96,8 +120,10 @@ export async function prepareProjectWorkspace(
   assertContinue?: () => Promise<void>,
   yieldIfPending = false,
 ) {
-  const project = await requireProject(scope, projectId)
-  const workspace = await requireProjectWorkspace(scope, projectId, workspaceId)
+  const [project, workspace] = await Promise.all([
+    requireProject(scope, projectId),
+    requireProjectWorkspace(scope, projectId, workspaceId),
+  ])
 
   if (workspace.retention)
     throw new AppError(
@@ -169,6 +195,23 @@ export async function prepareProjectWorkspace(
       )
     }
     await assertContinue?.()
+    if (
+      workspace.state === 'ready' &&
+      workspace.path === checkout.rootPath &&
+      (workspace.repositoryRoot ?? null) === checkout.repositoryRoot &&
+      sameRepositories(workspace.repositories, repositories)
+    ) {
+      const stillActive = await projectWorkspaces().findOne(filter, { projection: { _id: 1 } })
+
+      if (!stillActive)
+        throw new AppError(
+          409,
+          'project_workspace_changed',
+          'The workspace changed while validating it.',
+        )
+
+      return workspace
+    }
     const result = await projectWorkspaces().findOneAndUpdate(
       filter,
       {

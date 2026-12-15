@@ -42,6 +42,18 @@ describe('redis presence store', () => {
     expect(calls).toHaveLength(2)
   })
 
+  test('duplicate same-tick keys are deduplicated in MGET', async () => {
+    stalled = false
+    calls.length = 0
+    stored.set(key('d1'), JSON.stringify({ conn: 'c1', seenAt: 1 }))
+    const store = createRedisPresenceStore()
+
+    const read = await Promise.all(['d1', 'd1', 'd2', 'd1'].map((d) => store.get('u1', d)))
+
+    expect(read.map((p) => p?.conn ?? null)).toEqual(['c1', 'c1', null, 'c1'])
+    expect(calls).toEqual([[key('d1'), key('d2')]])
+  })
+
   test('a timed-out batch reads as absent for every caller', async () => {
     stalled = true
     const store = createRedisPresenceStore()

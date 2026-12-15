@@ -5,7 +5,7 @@ use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, VecDeque},
-    sync::{Arc, LazyLock},
+    sync::{Arc, LazyLock, Weak},
     time::Duration,
 };
 use tokio::sync::mpsc::{self, UnboundedSender};
@@ -19,7 +19,7 @@ static SESSIONS: LazyLock<Mutex<HashMap<String, Option<Shared>>>> = LazyLock::ne
 
 #[derive(Default)]
 pub(super) struct Leases {
-    active: HashMap<String, (Shared, UnboundedSender<String>)>,
+    active: HashMap<String, (Weak<Mutex<Session>>, UnboundedSender<String>)>,
 }
 
 struct Reader {
@@ -57,7 +57,24 @@ impl Session {
                 reader.acknowledged = first - 1;
             }
         }
-        for (seq, frame) in &self.replay {
+        let start = if self
+            .replay
+            .back()
+            .is_none_or(|(last, _)| *last <= reader.sent)
+        {
+            self.replay.len()
+        } else if let Some((first, _)) = self.replay.front() {
+            let next = reader.sent.saturating_add(1);
+            let idx = next.saturating_sub(*first) as usize;
+            if self.replay.get(idx).is_some_and(|(seq, _)| *seq == next) {
+                idx
+            } else {
+                self.replay.partition_point(|(seq, _)| *seq <= reader.sent)
+            }
+        } else {
+            0
+        };
+        for (seq, frame) in self.replay.range(start..) {
             if *seq <= reader.sent {
                 continue;
             }
@@ -91,7 +108,9 @@ impl Session {
 
 impl Leases {
     pub fn owns(&self, id: &str) -> bool {
-        self.active.contains_key(id)
+        self.active
+            .get(id)
+            .is_some_and(|(weak, _)| weak.strong_count() > 0)
     }
 
     pub fn request(
@@ -101,6 +120,7 @@ impl Leases {
         params: &Value,
         socket: UnboundedSender<String>,
     ) -> Result<Value, String> {
+        self.active.retain(|_, (weak, _)| weak.strong_count() > 0);
         if method.ends_with("/start") || method.ends_with("/attach") {
             let binding = params["binding"]
                 .as_str()
@@ -217,7 +237,8 @@ impl Leases {
                 sent: after,
                 acknowledged: after,
             });
-            self.active.insert(id.into(), (shared.clone(), socket));
+            self.active
+                .insert(id.into(), (Arc::downgrade(&shared), socket));
             state.flush();
             return Ok(
                 json!({"started":true,"sequence":state.sequence,"exited":state.exit.is_some()}),
@@ -226,9 +247,8 @@ impl Leases {
         let shared = self
             .active
             .get(id)
-            .ok_or("Terminal is not attached")?
-            .0
-            .clone();
+            .and_then(|(weak, _)| weak.upgrade())
+            .ok_or("Terminal is not attached")?;
         let mut state = shared.lock();
         if !state
             .reader
@@ -267,7 +287,10 @@ impl Leases {
 
 impl Drop for Leases {
     fn drop(&mut self) {
-        for (shared, socket) in self.active.values() {
+        for (weak, socket) in self.active.values() {
+            let Some(shared) = weak.upgrade() else {
+                continue;
+            };
             let mut state = shared.lock();
             if state
                 .reader

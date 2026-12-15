@@ -56,6 +56,7 @@ export async function setupWorkLinks() {
   await workLinks().createIndex({ userId: 1, teamId: 1, originId: 1, createdAt: -1, _id: -1 })
   await workLinks().createIndex({ userId: 1, teamId: 1, targetId: 1, createdAt: -1 })
   await workLinks().createIndex({ 'review.state': 1, 'review.nextCheck': 1 }, { sparse: true })
+  await workLinks().createIndex({ 'review.wakeId': 1 }, { sparse: true })
 }
 export const digest = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex')

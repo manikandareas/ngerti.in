@@ -25,8 +25,10 @@ export async function runProjectOperation(
   )
   let result: Awaited<ReturnType<typeof runProjectCommand>>
 
+  const outputLimit = kind === 'project_action' ? 65_536 : 900_000
+
   try {
-    result = await dispatch(scope, computer, receiptCommand(id, command, claimed))
+    result = await dispatch(scope, computer, receiptCommand(id, command, claimed, outputLimit))
   } catch (error) {
     await operations().updateOne(
       { ...filter, status: { $in: ['pending', 'unknown'] } },
@@ -255,7 +257,7 @@ export async function reconcileProjectOperation(scope: ProjectScope, operationId
   if (!row) throw new AppError(404, 'project_operation_missing', 'Operation not found.')
   if (row.status === 'unknown' && row.background) await observeBackground(scope, row)
   else if (row.status === 'unknown') {
-    const result = await runProjectCommand(scope, row.computer, receiptCommand(row._id, '', false))
+    const result = await runProjectCommand(scope, row.computer, receiptCommand(row._id, '', false, 0))
     const receipt = /^NGERTIIN_RECEIPT:(\d+)\n/.exec(result.stdout)
 
     if (result.exitCode === 0 && receipt) {

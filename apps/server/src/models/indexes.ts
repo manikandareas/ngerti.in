@@ -1,5 +1,6 @@
 import { MongoServerError } from 'mongodb'
 
+import { db } from '@/lib/db'
 import { setupAutoModeIndexes } from '@/lib/agent/auto-mode/store'
 import { setupProjectIndexes } from '@/lib/agent/projects/store'
 import { backfillConversationWatchers, setupAgentIndexes } from '@/lib/agent/db'
@@ -101,6 +102,7 @@ export async function setupIndexes(): Promise<void> {
     ['mfa-challenges', setupMfaChallengeIndexes],
     ['device-login', setupDeviceLoginIndexes],
     ['runtime-login', setupRuntimeLoginIndexes],
+    ['claude-code-runtimes', setupClaudeCodeRuntimeIndexes],
     ['runtime-metrics', setupRuntimeMetricIndexes],
     ['runtime-quota-history', setupRuntimeQuotaHistoryIndexes],
     ['box-usage-history', setupBoxUsageHistoryIndexes],
@@ -170,6 +172,15 @@ export async function setupIndexes(): Promise<void> {
       logEvent('info', 'backend.mongodb.index_group_ready', { label, ms: Date.now() - t })
     }),
   )
+}
+
+async function setupClaudeCodeRuntimeIndexes(): Promise<void> {
+  await db()
+    .collection('claude_code_runtimes')
+    .createIndex(
+      { teamId: 1, createdAt: 1, _id: 1 },
+      { name: 'claude_code_runtimes_team_order' },
+    )
 }
 
 async function setupSidebarFavoritesIndexes(): Promise<void> {

@@ -8,7 +8,7 @@ import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 
 import { resourceIcons, tabLabel } from './codeResourceLabels'
-import { ArrowLeft, Expand, Minimize2, MoreHorizontal, PanelRight, Plus, X } from './icons'
+import { ArrowLeft, Expand, Minimize2, PanelRight, X } from './icons'
 
 import type { CodeTab, PanelState } from '../../app/workspace/code/codeTabs'
 import type { ReactNode } from 'react'
@@ -23,11 +23,11 @@ type Props = {
   update: (state: Partial<PanelState>) => void
   close: (ids: string[]) => void
   hide: () => void
-  launch: () => void
+  addMenu: ReactNode
   reopen: () => void
 }
 export function CodeTabStrip(props: Props) {
-  const { panel, dirty, narrow, canReopen, update, close, hide, launch, reopen } = props
+  const { panel, dirty, narrow, canReopen, update, close, hide, addMenu, reopen } = props
   const strip = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [menu, setMenu] = useState<{ id: string; x: number; y: number }>()
@@ -94,9 +94,9 @@ export function CodeTabStrip(props: Props) {
             <div
               key={id}
               className={clsx(
-                'group flex min-w-20 max-w-48 shrink-0 items-center gap-1 rounded-lg pl-2 pr-1 text-[13px]',
+                'code-tab relative flex h-6 min-w-0 max-w-40 shrink-0 items-center rounded-md text-xs',
                 id === active || selected.includes(id)
-                  ? 'bg-state-selected text-main'
+                  ? 'bg-state-hover text-main'
                   : 'hover:bg-state-hover',
               )}
               draggable
@@ -139,8 +139,8 @@ export function CodeTabStrip(props: Props) {
                 aria-selected={id === active}
                 title={resource.kind === 'file' ? resource.path : name}
                 className={clsx(
-                  'flex min-w-0 flex-1 items-center gap-1.5 py-1.5',
-                  id === panel.preview && 'italic',
+                  'flex h-full min-w-0 flex-1 items-center gap-1 rounded-md pl-1.5 pr-2',
+                  id === panel.preview && 'text-secondary',
                 )}
                 onDoubleClick={() => {
                   if (panel.preview === id) update({ preview: undefined })
@@ -191,46 +191,33 @@ export function CodeTabStrip(props: Props) {
                   else focus(tab)
                 }}
               >
-                <Icon className="size-3.5 shrink-0" />
+                <span className="code-tab-icon grid size-4 shrink-0 place-items-center">
+                  {isDirty ? (
+                    <span
+                      className="size-1.5 rounded-full bg-current"
+                      title={t('Unsaved changes')}
+                    />
+                  ) : (
+                    <Icon size={13} />
+                  )}
+                </span>
                 <span className="truncate">{name}</span>
               </Button>
               <Button
                 variant="plain"
                 type="button"
                 aria-label={t('Close {name}', { name })}
-                className="flex size-5 shrink-0 items-center justify-center rounded hover:bg-state-hover"
+                className="code-tab-close absolute left-1 grid size-5 place-items-center rounded hover:bg-state-selected"
                 onClick={() => close([id])}
               >
-                {isDirty && (
-                  <span
-                    className="size-1.5 rounded-full bg-current group-hover:hidden"
-                    title={t('Unsaved changes')}
-                  />
-                )}
-                <X
-                  size={12}
-                  className={clsx(
-                    isDirty
-                      ? 'hidden group-hover:block'
-                      : id !== active &&
-                          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
-                  )}
-                />
+                <X size={13} />
               </Button>
             </div>
           )
         })}
       </div>
-      <IconButton label={t('Open a tool')} icon={<Plus />} onClick={launch} />
+      {addMenu}
       <div className="flex-1" />
-      {active && (
-        <IconButton
-          size="sm"
-          label={t('Tab options')}
-          icon={<MoreHorizontal />}
-          onClick={(e) => openAt(active, e.currentTarget)}
-        />
-      )}
       {!narrow && (
         <IconButton
           label={panel.maximized ? t('Restore') : t('Maximize')}
@@ -242,7 +229,7 @@ export function CodeTabStrip(props: Props) {
       <IconButton
         label={t('Hide workspace')}
         aria-expanded
-        className="bg-state-selected text-primary"
+        className="bg-state-hover text-primary"
         icon={<PanelRight />}
         onClick={hide}
       />

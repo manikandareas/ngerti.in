@@ -115,10 +115,13 @@ export function useCodeTerminals(
 
       return
     }
+    let number = 1
+
+    while (terms.some((row) => row.title === `${t('Terminal')} ${String(number)}`)) number++
     const term = {
       id: crypto.randomUUID(),
       shell: action ? 'sh' : shell,
-      title: action?.name ?? `${t('Terminal')} ${String(terms.length + 1)}`,
+      title: action?.name ?? `${t('Terminal')} ${String(number)}`,
       actionId,
       repository,
       projectRevision: action?.revision,

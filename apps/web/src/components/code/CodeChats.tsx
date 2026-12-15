@@ -5,9 +5,23 @@ import { api } from '../../api'
 import { taskMode } from '../../app/workspace/code/workMode'
 import { t } from '../../i18n'
 import { ProjectForkDialog } from '../agent/summary/ProjectForkDialog'
+import { Empty } from '../secondary-sidebar/rows'
 import { useAgentSessions } from '../sidebar/agentSessions'
+import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
+import { IconButton } from '../ui/icon-button'
 import { Input } from '../ui/input'
+
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  CircleDashed,
+  MessageSquare,
+  Plus,
+  Search,
+  X,
+  ListTree,
+} from './icons'
 
 import type { AgentConversation } from '../../api'
 
@@ -70,95 +84,153 @@ export function CodeChats({ teamId, task, open, promote, tree }: Props & { tree:
   )
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-2 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <strong className="text-sm text-main">{tree ? t('Subagents') : t('Side chats')}</strong>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col text-xs text-secondary">
+      <div className="code-panel-toolbar">
+        <Search size={15} className="ml-1 shrink-0 text-tertiary" />
+        <Input
+          className="code-search-field flex-1"
+          data-code-search
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && filter) {
+              event.stopPropagation()
+              setFilter('')
+            }
+          }}
+          aria-label={tree ? t('Find subagents') : t('Find another task')}
+          placeholder={tree ? t('Find subagents') : t('Find another task')}
+        />
+        {filter && (
+          <IconButton
+            label={t('Clear search')}
+            size="sm"
+            icon={<X />}
+            onClick={() => setFilter('')}
+          />
+        )}
         {task.isOwner && task.workspace?.projectId && (
-          <Button size="sm" onClick={() => setNewSide(true)}>
-            {t('New side chat')}
-          </Button>
+          <IconButton
+            size="sm"
+            label={t('New side chat')}
+            icon={<Plus />}
+            onClick={() => setNewSide(true)}
+          />
         )}
       </div>
       {previous && (
         <Button
           variant="plain"
           type="button"
-          className="truncate text-left hover:underline"
+          className="mx-2 flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-tertiary hover:bg-state-hover hover:text-main"
           onClick={() => promote(previous.sessionId)}
         >
-          ← {previous.avatar ? t('Managing bot') : t('Parent')} · {previous.title}
+          <ArrowLeft size={14} className="shrink-0" />
+          <span className="truncate">
+            {previous.avatar ? t('Managing bot') : t('Parent')} · {previous.title}
+          </span>
         </Button>
       )}
-      {tree ? (
-        <NativeChildren teamId={teamId} task={task} />
-      ) : (
-        <Input
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder={t('Find another task')}
-        />
-      )}
+      {tree && <NativeChildren teamId={teamId} task={task} />}
       {sessions.isError ? (
-        <p role="alert">{t('Could not load related tasks.')}</p>
-      ) : (
-        !filtered.length && (
-          <p>
-            {sessions.isPending
+        <Empty icon={<MessageSquare />} title={t('Could not load related tasks.')}>
+          <Button size="sm" variant="secondary" onClick={() => void sessions.refetch()}>
+            {t('Retry')}
+          </Button>
+        </Empty>
+      ) : !filtered.length ? (
+        <Empty
+          icon={tree ? <ListTree /> : <MessageSquare />}
+          title={
+            sessions.isPending
               ? t('Loading tasks…')
-              : tree
-                ? t('No delegated tasks or side chats.')
-                : t('No matching tasks.')}
-          </p>
-        )
-      )}
-      {filtered.map(({ row, level }) => {
-        const shared =
-          row.workspace?.path &&
-          row.workspace.path === task.workspace?.path &&
-          row.workspace.computer?.deviceId === task.workspace.computer?.deviceId &&
-          row.workspace.computer?.ownerId === task.workspace.computer?.ownerId
-        const kind =
-          row.projectFork?.kind === 'side-chat'
-            ? t('Side chat')
-            : row.projectFork
-              ? t('Fork')
-              : row.avatar
-                ? t('Bot')
-                : row.parentSessionId
-                  ? t('Delegated task')
-                  : t('Task')
+              : filter
+                ? t('No matching tasks')
+                : tree
+                  ? t('No delegated tasks or side chats')
+                  : t('No other tasks')
+          }
+        />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto px-1.5 pb-2 scrollbar-thin">
+          {filtered.map(({ row, level }) => {
+            const shared =
+              row.workspace?.path &&
+              row.workspace.path === task.workspace?.path &&
+              row.workspace.computer?.deviceId === task.workspace.computer?.deviceId &&
+              row.workspace.computer?.ownerId === task.workspace.computer?.ownerId
+            const kind =
+              row.projectFork?.kind === 'side-chat'
+                ? t('Side chat')
+                : row.projectFork
+                  ? t('Fork')
+                  : row.avatar
+                    ? t('Bot')
+                    : row.parentSessionId
+                      ? t('Delegated task')
+                      : t('Task')
 
-        return (
-          <div
-            className="grid min-w-0 grid-cols-1 gap-1 border-t border-line-control py-2"
-            style={{ marginLeft: Math.min(level, 5) * 12 }}
-            key={row.sessionId}
-          >
-            <span className="text-tertiary">
-              {kind} · {status(row)}
-              {row.readOnly ? ` · ${t('Read only')}` : ''}
-            </span>
-            <Button
-              variant="plain"
-              className="break-words text-left text-sm font-medium text-main hover:underline"
-              onClick={() =>
-                taskMode(row) === 'code' ? open(row.sessionId) : promote(row.sessionId)
-              }
-            >
-              {row.title || t('Untitled task')}
-            </Button>
-            {row.workspace && (
-              <span className="truncate" title={row.workspace.path}>
-                {row.runtimeLabel ?? t('Checkout')} ·{' '}
-                {shared ? t('Shared checkout') : row.workspace.path}
-              </span>
-            )}
-            {tree && row.lastMessage?.text && (
-              <p className="line-clamp-3 break-words">{row.lastMessage.text}</p>
-            )}
-          </div>
-        )
-      })}
+            const running = Boolean(row.activeRun || row.workspace?.state === 'preparing')
+            const info = [
+              kind,
+              row.runtimeLabel,
+              shared ? t('Shared checkout') : row.workspace?.path,
+              row.readOnly && t('Read only'),
+            ]
+              .filter(Boolean)
+              .join(' · ')
+
+            return (
+              <div
+                className="group flex min-w-0 items-center rounded-lg px-1 hover:bg-state-hover focus-within:bg-state-hover"
+                style={{ marginLeft: Math.min(level, 5) * 12 }}
+                key={row.sessionId}
+              >
+                <Button
+                  variant="plain"
+                  className="flex min-w-0 flex-1 items-start gap-2 rounded-md px-1.5 py-2 text-left"
+                  title={info}
+                  onClick={() =>
+                    taskMode(row) === 'code' ? open(row.sessionId) : promote(row.sessionId)
+                  }
+                >
+                  <MessageSquare size={15} className="mt-0.5 shrink-0 text-tertiary" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium text-main">
+                      {row.title || t('Untitled task')}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[11px] text-tertiary">{info}</span>
+                    {tree && row.lastMessage?.text && (
+                      <span className="mt-1 line-clamp-2 break-words">{row.lastMessage.text}</span>
+                    )}
+                  </span>
+                  <Badge
+                    variant={
+                      running
+                        ? 'attention'
+                        : row.workspace?.state === 'failed'
+                          ? 'destructive'
+                          : 'subtle'
+                    }
+                  >
+                    {running && <CircleDashed size={13} className="motion-safe:animate-spin" />}
+                    {status(row)}
+                  </Badge>
+                </Button>
+                {taskMode(row) === 'code' && (
+                  <IconButton
+                    size="sm"
+                    label={t('Open as main')}
+                    className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+                    icon={<ArrowUpRight />}
+                    onClick={() => promote(row.sessionId)}
+                  />
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
       {newSide && task.workspace?.projectId && (
         <ProjectForkDialog
           teamId={teamId}
@@ -211,8 +283,8 @@ function NativeChildren({ task, teamId }: Pick<Props, 'task' | 'teamId'>) {
   if (!data?.length) return null
 
   return (
-    <section>
-      <strong>
+    <section className="mx-3 max-h-36 shrink-0 overflow-auto border-b border-line-control/60 py-2 text-tertiary">
+      <strong className="font-medium text-secondary">
         {t('Recent provider activity')} · {t('Read only')}
       </strong>
       {data.map((state, i) => (

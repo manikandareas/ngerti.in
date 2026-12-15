@@ -4,11 +4,11 @@ import { lazy, Suspense, useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
-import { InputGroupInput } from '../ui/input-group'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../ui/popover'
 import { AppSelect } from '../ui/select'
 
 import { CodeEditorMenu } from './CodeEditorMenu'
+import { CodeTerminalSessions } from './CodeTerminalSessions'
 import {
   Columns2,
   PanelRightOpen,
@@ -51,9 +51,9 @@ export function CodeTerminal({
   move: (id: string) => void
   close: (id: string) => void
 }) {
-  const { terms, selected, setSelected, split, setSplit, add, rename, show } = terminal
-  const [renaming, setRenaming] = useState<string>()
-  const returnFocus = useRef<string | undefined>(undefined)
+  const { terms, selected, setSelected, split, setSplit, add, show } = terminal
+  const toolbar = useRef<HTMLDivElement>(null)
+  const [optionsOpen, setOptionsOpen] = useState(false)
   const [tools, setTools] = useState<HTMLDivElement | null>(null)
   const active = tabId ?? selected
   const rows = terms.filter((term) => term.id === active || (!tabId && term.id === split))
@@ -67,175 +67,157 @@ export function CodeTerminal({
     } else if (add()) setSplit(active)
     terminal.setStacked(stacked)
   }
-  const commands = (
-    <div className="code-terminal-commands flex shrink-0 items-center rounded-lg border border-line-control/60 bg-surface-sheet p-0.5 text-secondary">
-      {!tabId && (
-        <>
-          <IconButton
-            size="sm"
-            label={split && !terminal.stacked ? t('Unsplit terminal') : t('Split terminal')}
-            icon={<Columns2 />}
-            aria-pressed={Boolean(split) && !terminal.stacked}
-            onClick={() => splitPane(false)}
+  const sessions = (
+    <CodeTerminalSessions
+      terminal={terminal}
+      active={active}
+      tabId={tabId}
+      onSelect={() => setOptionsOpen(false)}
+    />
+  )
+  const options = (
+    <Popover open={optionsOpen} onOpenChange={setOptionsOpen}>
+      <PopoverTrigger
+        aria-label={t('Terminal options')}
+        title={t('Terminal options')}
+        render={
+          <Button
+            variant="plain"
+            className={clsx(
+              'flex h-6 min-w-6 items-center justify-center rounded-md text-secondary hover:bg-state-hover hover:text-primary aria-expanded:bg-state-selected',
+              !tabId && 'border border-line-control/60 bg-surface',
+              !tabId && !multiple && 'code-terminal-more',
+            )}
           />
-          <IconButton
-            size="sm"
-            label={split && terminal.stacked ? t('Unsplit terminal') : t('Split vertically')}
-            icon={<Rows2 />}
-            aria-pressed={Boolean(split) && terminal.stacked}
-            onClick={() => splitPane(true)}
-          />
-          <IconButton
-            size="sm"
-            label={t('New terminal')}
-            icon={<Plus />}
-            onClick={() => {
-              setSplit(undefined)
-              add()
-            }}
-          />
-        </>
-      )}
-      <Popover>
-        <PopoverTrigger
-          aria-label={t('Terminal options')}
-          title={t('Terminal options')}
-          render={
-            <Button
-              variant="plain"
-              className="flex size-6 items-center justify-center rounded-md text-tertiary hover:bg-state-hover hover:text-primary aria-expanded:bg-state-selected"
-            />
-          }
-        >
+        }
+      >
+        {multiple ? (
+          <span className="flex min-w-0 items-center gap-1 px-1.5 text-xs">
+            <Terminal size={13} />
+            <span className="max-w-28 truncate">
+              {terms.find((term) => term.id === active)?.title}
+            </span>
+            <ChevronDown size={12} />
+          </span>
+        ) : (
           <MoreHorizontal size={15} />
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-60">
-          <PopoverTitle className="truncate px-2 py-1.5 text-xs font-medium text-tertiary">
-            {t('Terminal options')}
-          </PopoverTitle>
-          {!tabId && (
-            <div className="grid gap-1.5 border-b border-line-control px-2 pb-2 text-xs">
-              {t('Shell for new terminals')}
-              <AppSelect
-                ariaLabel={t('Shell for new terminals')}
-                value={terminal.shell}
-                size="sm"
-                onValueChange={terminal.setShell}
-                options={['sh', 'bash', 'zsh'].map((value) => ({ label: value, value }))}
-              />
-            </div>
-          )}
-          <Button variant="plain" className="code-detail-row" onClick={() => move(active)}>
-            {tabId ? <PanelBottomOpen /> : <PanelRightOpen />}
-            {tabId ? t('Move to drawer') : t('Move to workspace')}
+        )}
+      </PopoverTrigger>
+      <PopoverContent align="end" side={tabId ? 'bottom' : 'top'} className="w-64 overflow-y-auto">
+        <PopoverTitle className="truncate px-2 py-1.5 text-xs font-medium text-tertiary">
+          {t('Terminal options')}
+        </PopoverTitle>
+        {!tabId && (
+          <>
+            {sessions}
+            <div
+              ref={setTools}
+              className="flex min-w-0 items-center border-y border-line-control/60 px-2 empty:hidden"
+            />
+          </>
+        )}
+        {!tabId && (
+          <div className="grid gap-1.5 border-b border-line-control px-2 py-2 text-xs">
+            {t('Shell for new terminals')}
+            <AppSelect
+              ariaLabel={t('Shell for new terminals')}
+              value={terminal.shell}
+              size="sm"
+              onValueChange={terminal.setShell}
+              options={['sh', 'bash', 'zsh'].map((value) => ({ label: value, value }))}
+            />
+          </div>
+        )}
+        <Button variant="plain" className="code-detail-row" onClick={() => move(active)}>
+          {tabId ? <PanelBottomOpen /> : <PanelRightOpen />}
+          {tabId ? t('Move to drawer') : t('Move to workspace')}
+        </Button>
+        <CodeEditorMenu {...{ teamId, sessionId, binding }} card />
+        {!tabId && (
+          <Button variant="plain" className="code-detail-row" onClick={() => show(false)}>
+            <ChevronDown />
+            {t('Hide terminal')}
           </Button>
-          <CodeEditorMenu {...{ teamId, sessionId, binding }} card />
-        </PopoverContent>
-      </Popover>
-      <IconButton
-        size="sm"
-        label={t('Close terminal')}
-        icon={<Trash />}
-        onClick={() => close(active)}
-      />
-      {!tabId && (
-        <IconButton
-          size="sm"
-          label={t('Hide terminal')}
-          icon={<ChevronDown />}
-          onClick={() => show(false)}
-        />
-      )}
-    </div>
+        )}
+      </PopoverContent>
+    </Popover>
   )
 
   return (
     <div
       className="relative flex min-h-0 min-w-0 flex-1 flex-col"
       data-code-terminal
-      data-multiple={multiple || undefined}
+      data-drawer={!tabId || undefined}
+      onKeyDownCapture={(event) => {
+        if (tabId || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')))
+          return
+        event.preventDefault()
+        event.stopPropagation()
+        setOptionsOpen(true)
+      }}
     >
-      <div className="code-terminal-bar flex min-w-0 shrink-0 items-center gap-1 px-2 py-1.5">
-        <div
-          className={clsx(
-            'code-terminal-sessions flex min-w-0 items-center gap-1 overflow-x-auto scrollbar-none',
-            multiple && 'flex-1',
-          )}
-        >
-          {terms
-            .filter((term) => !tabId || term.id === tabId)
-            .map((term) =>
-              renaming === term.id ? (
-                <InputGroupInput
-                  key={term.id}
-                  autoFocus
-                  aria-label={t('Terminal name')}
-                  defaultValue={term.title}
-                  maxLength={80}
-                  className="w-28 rounded border border-line-focus bg-surface px-2 py-1 text-xs text-main"
-                  onFocus={(event) => event.currentTarget.select()}
-                  onBlur={(event) => {
-                    rename(term.id, event.currentTarget.value)
-                    setRenaming(undefined)
-                  }}
-                  onKeyDown={(event) => {
-                    event.stopPropagation()
-                    if (event.nativeEvent.isComposing) return
-                    if (event.key !== 'Enter' && event.key !== 'Escape') return
-                    event.preventDefault()
-                    returnFocus.current = term.id
-                    if (event.key === 'Escape') event.currentTarget.value = term.title
-                    event.currentTarget.blur()
-                  }}
-                />
-              ) : (
-                <Button
-                  variant="plain"
-                  type="button"
-                  key={term.id}
-                  className={clsx(
-                    'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-secondary hover:bg-state-hover',
-                    term.id === active && multiple && 'bg-state-selected text-primary',
-                  )}
-                  ref={(button) => {
-                    if (!button || returnFocus.current !== term.id) return
-                    returnFocus.current = undefined
-                    button.focus({ preventScroll: true })
-                  }}
-                  aria-pressed={term.id === active}
-                  title={t('Double-click or press F2 to rename')}
-                  onKeyDown={(e) => {
-                    if (e.key === 'F2') {
-                      e.preventDefault()
-                      setRenaming(term.id)
-                    }
-                  }}
-                  onDoubleClick={() => setRenaming(term.id)}
-                  onClick={(event) => {
-                    event.currentTarget.focus({ preventScroll: true })
-                    if (split === term.id) setSplit(selected)
-                    setSelected(term.id)
-                  }}
-                >
-                  <Terminal size={14} className="shrink-0" />
-                  <span className="truncate">
-                    {term.title}
-                    {term.exit !== undefined
-                      ? ` · ${t('Exited')}`
-                      : term.state === 'detached'
-                        ? ` · ${t('Detached')}`
-                        : term.state === 'expired'
-                          ? ` · ${t('Expired')}`
-                          : ''}
-                  </span>
-                </Button>
-              ),
-            )}
-        </div>
-        {!multiple && (
-          <div ref={setTools} className="flex min-w-0 flex-1 items-center justify-end" />
+      <div
+        ref={toolbar}
+        className={clsx(
+          'code-terminal-bar flex min-w-0 items-center gap-1',
+          tabId ? 'shrink-0 px-2 py-1.5' : 'absolute right-2 top-2 z-10 max-w-[calc(100%-1rem)]',
         )}
-        {commands}
+        onContextMenu={(event) => {
+          if (tabId || !event.currentTarget.contains(event.target as Node)) return
+          event.preventDefault()
+          setOptionsOpen(true)
+        }}
+      >
+        {tabId && (
+          <>
+            {sessions}
+            <div ref={setTools} className="flex min-w-0 flex-1 items-center justify-end" />
+          </>
+        )}
+        {!tabId && options}
+        <div
+          role="group"
+          aria-label={t('Terminal actions')}
+          className="code-terminal-commands flex shrink-0 items-center overflow-hidden rounded-md border border-line-control/60 bg-surface text-secondary"
+        >
+          {tabId && options}
+          {!tabId && (
+            <>
+              <IconButton
+                size="sm"
+                label={
+                  split && !terminal.stacked ? t('Unsplit terminal') : t('Split left and right')
+                }
+                icon={<Columns2 />}
+                aria-pressed={Boolean(split) && !terminal.stacked}
+                onClick={() => splitPane(false)}
+              />
+              <IconButton
+                size="sm"
+                label={
+                  split && terminal.stacked ? t('Unsplit terminal') : t('Split top and bottom')
+                }
+                icon={<Rows2 />}
+                aria-pressed={Boolean(split) && terminal.stacked}
+                onClick={() => splitPane(true)}
+              />
+              <IconButton
+                size="sm"
+                label={t('New terminal')}
+                icon={<Plus />}
+                onClick={() => {
+                  if (add()) setSplit(undefined)
+                }}
+              />
+            </>
+          )}
+          <IconButton
+            size="sm"
+            label={t('Close terminal')}
+            icon={<Trash />}
+            onClick={() => close(active)}
+          />
+        </div>
       </div>
       <div
         className={clsx(
@@ -263,7 +245,8 @@ export function CodeTerminal({
               fallback={<p className="p-2 text-xs text-secondary">{t('Connecting…')}</p>}
             >
               <ProjectTerminal
-                tools={multiple ? undefined : tools}
+                drawerToolbar={tabId ? undefined : toolbar}
+                tools={term.id === active ? tools : undefined}
                 teamId={teamId}
                 sessionId={sessionId}
                 binding={binding}

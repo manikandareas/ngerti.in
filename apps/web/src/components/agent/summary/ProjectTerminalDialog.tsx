@@ -33,7 +33,8 @@ export function ProjectTerminalDialog({
   )
 }
 export function ProjectTerminal(props: ProjectTerminalProps) {
-  const { path, servers = [], attach, openBrowser } = props
+  const { path, servers = [], attach, openBrowser, drawerToolbar } = props
+  const drawer = Boolean(drawerToolbar)
   const { host, terminalRef, id, inline, background, status, connected, selected, reconnect } =
     useProjectTerminal(props)
   const [find, setFind] = useState('')
@@ -64,14 +65,8 @@ export function ProjectTerminal(props: ProjectTerminalProps) {
   }
 
   const findInput = useRef<HTMLInputElement>(null)
-  const tools = (
-    <div
-      className={
-        props.tools
-          ? 'flex h-7 min-w-0 flex-1 items-center gap-1 text-xs text-secondary'
-          : 'flex h-6 min-w-0 shrink-0 items-center gap-1 text-xs text-secondary'
-      }
-    >
+  const connection = (
+    <>
       <span
         role="status"
         className="mr-auto inline-flex min-w-0 items-center gap-1.5 truncate"
@@ -97,15 +92,27 @@ export function ProjectTerminal(props: ProjectTerminalProps) {
           {t('Reconnect')}
         </Button>
       )}
-      {selected && attach && (
-        <Button
-          variant="plain"
-          className="truncate rounded px-1.5 py-1 hover:bg-state-hover"
-          onClick={() => attach(selected)}
-        >
-          {t('Attach selection')}
-        </Button>
-      )}
+    </>
+  )
+  const selection = selected && attach && (
+    <Button
+      variant="plain"
+      className="truncate rounded px-1.5 py-1 hover:bg-state-hover"
+      onClick={() => attach(selected)}
+    >
+      {t('Attach selection')}
+    </Button>
+  )
+  const tools = (
+    <div
+      className={
+        props.tools
+          ? 'flex h-7 min-w-0 flex-1 items-center gap-1 text-xs text-secondary'
+          : 'flex h-6 min-w-0 shrink-0 items-center gap-1 text-xs text-secondary'
+      }
+    >
+      {connection}
+      {!drawer && selection}
       <Popover>
         <PopoverTrigger
           aria-label={t('Find output')}
@@ -185,15 +192,30 @@ export function ProjectTerminal(props: ProjectTerminalProps) {
     </div>
   )
 
+  const inlineClass = drawer
+    ? 'relative flex min-h-0 min-w-0 flex-1 flex-col gap-1 p-1.5'
+    : 'flex min-h-0 min-w-0 flex-1 flex-col gap-1 p-2'
+  const hostClass = drawer ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-hidden p-1'
+
   return (
     <div
-      className={inline ? 'flex min-h-0 min-w-0 flex-1 flex-col gap-1 p-2' : 'grid gap-2 p-4'}
+      className={inline ? inlineClass : 'grid gap-2 p-4'}
       style={inline ? { backgroundColor: background } : undefined}
       onFocusCapture={(event) => {
         if (host.current?.contains(event.target)) props.onActivate?.()
       }}
     >
-      {inline && (props.tools ? createPortal(tools, props.tools) : tools)}
+      {inline && (props.tools ? createPortal(tools, props.tools) : !drawer && tools)}
+      {drawer && connected !== 'attached' && (
+        <div className="flex h-6 min-w-0 shrink-0 items-center gap-1 pr-28 text-xs text-secondary">
+          {connection}
+        </div>
+      )}
+      {drawer && selection && (
+        <div className="absolute bottom-2 right-2 z-10 rounded-md border border-line-control bg-surface-raised text-xs text-secondary">
+          {selection}
+        </div>
+      )}
       {inline && servers.length > 0 && connected === 'attached' && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
           {servers.map((url) => (
@@ -235,7 +257,7 @@ export function ProjectTerminal(props: ProjectTerminalProps) {
         ref={host}
         className={
           inline
-            ? 'min-h-0 flex-1 overflow-hidden p-1'
+            ? hostClass
             : 'h-[60vh] overflow-hidden rounded-lg border border-line-control bg-surface p-2'
         }
       />

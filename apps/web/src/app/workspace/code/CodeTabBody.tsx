@@ -1,11 +1,9 @@
 import { clsx } from 'clsx'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 
-import { WorkspaceChanges } from '../../../components/agent/summary/WorkspaceChanges'
 import { WorkspaceFiles } from '../../../components/agent/summary/WorkspaceFiles'
 import { CodeBrowser } from '../../../components/code/browser/CodeBrowser'
 import { endPreview } from '../../../components/code/browser/previewArtifacts'
-import { CodeFile } from '../../../components/code/CodeFile'
 import { SideBoundary } from '../../../components/code/CodeSideChat'
 import { addToSideDraft } from '../../../components/code/sideDraft'
 import { Button } from '../../../components/ui/button'
@@ -18,6 +16,19 @@ import { CodeTabTools } from './CodeTabTools'
 
 import type { CodeTab } from './codeTabs'
 import type { CodePanelController } from './usePanelNavigation'
+import type { ExplorerState } from '../../../components/code/CodeExplorer'
+
+const CodeDiff = lazy(() =>
+  import('../../../components/code/CodeDiff').then((module) => ({ default: module.CodeDiff })),
+)
+const CodeFile = lazy(() =>
+  import('../../../components/code/CodeFile').then((module) => ({ default: module.CodeFile })),
+)
+const CodeFileFrame = lazy(() =>
+  import('../../../components/code/CodeFileFrame').then((module) => ({
+    default: module.CodeFileFrame,
+  })),
+)
 
 export function CodeTabBody({
   controller,
@@ -47,6 +58,7 @@ export function CodeTabBody({
   const { choose, side, file, attach, mark } = controller.navigation
   const resource = tab.resource
   const visible = tab.id === panel.active && panel.visible && !launcher
+  const [sideExplorer, setSideExplorer] = useState<ExplorerState>({})
   const [visited, setVisited] = useState(visible)
   const changeTab = (next: Partial<CodeTab>) =>
     setPanel((prev) => ({
@@ -60,6 +72,13 @@ export function CodeTabBody({
   const isFile = resource.kind === 'file'
   const bare =
     isFile ||
+    resource.kind === 'diff' ||
+    resource.kind === 'files' ||
+    resource.kind === 'search' ||
+    resource.kind === 'links' ||
+    resource.kind === 'pulls' ||
+    resource.kind === 'chats' ||
+    resource.kind === 'subagents' ||
     resource.kind === 'browser' ||
     resource.kind === 'device' ||
     resource.kind === 'terminal' ||
@@ -75,6 +94,16 @@ export function CodeTabBody({
         {t('This checkout is no longer available. Open a recorded diff to review the task.')}
       </div>
     ) : null
+  const explorer = {
+    ...shared,
+    repository: controller.view.repository,
+    git: controller.view.repo,
+    memory: controller.view.explorer,
+    setMemory: controller.view.setExplorer,
+    attach,
+    onOpenFile: file,
+    onSearch: (searchText: string) => choose({ kind: 'search' }, false, { searchText }),
+  }
   const renderCheckout = (current: typeof shared, source?: import('./codeTabs').SideTarget) => {
     const quote = source
       ? (text: string) => {
@@ -101,34 +130,49 @@ export function CodeTabBody({
           </Button>
         )}
         {resource.kind === 'file' && (
-          <CodeFile
-            {...current}
-            active={visible}
-            tab={tab}
-            path={resource.path}
-            editKey={scope + tab.id}
-            attach={quote}
-            onChange={(value) => mark(tab.id, value)}
-            onScroll={scroll}
-          />
+          <Suspense fallback={<p className="p-3 text-xs text-tertiary">{t('Opening file…')}</p>}>
+            <CodeFile
+              {...current}
+              explorer={
+                source
+                  ? {
+                      ...current,
+                      memory: sideExplorer,
+                      setMemory: setSideExplorer,
+                      attach: quote,
+                      selected: resource.path,
+                      onOpenFile: reveal,
+                    }
+                  : { ...explorer, selected: resource.path }
+              }
+              active={visible}
+              tab={tab}
+              path={resource.path}
+              editKey={scope + tab.id}
+              attach={quote}
+              onChange={(value) => mark(tab.id, value)}
+              onScroll={scroll}
+            />
+          </Suspense>
         )}
         {resource.kind === 'diff' && (
-          <WorkspaceChanges
-            key={tab.reveal ?? 0}
-            {...current}
-            retained={!source && retained}
-            workspaceId={current.binding.workspaceId}
-            workspacePath={current.binding.path}
-            initialHunk={tab.hunk}
-            onHunk={(hunk) => changeTab({ hunk })}
-            active={visible}
-            initial={tab.diff ?? resource.selection}
-            onSelection={(diff, runAt) => changeTab({ diff, runAt })}
-            repository={resource.selection.repository}
-            inline
-            onOpenFile={reveal}
-            onQuote={quote}
-          />
+          <Suspense fallback={<p className="p-3 text-xs text-tertiary">{t('Reading changes…')}</p>}>
+            <CodeDiff
+              key={tab.reveal ?? 0}
+              {...current}
+              retained={!source && retained}
+              workspaceId={current.binding.workspaceId}
+              workspacePath={current.binding.path}
+              initialHunk={tab.hunk}
+              onHunk={(hunk) => changeTab({ hunk })}
+              active={visible}
+              initial={tab.diff ?? resource.selection}
+              onSelection={(diff, runAt) => changeTab({ diff, runAt })}
+              repository={resource.selection.repository}
+              onOpenFile={reveal}
+              onQuote={quote}
+            />
+          </Suspense>
         )}
       </>
     )
@@ -138,6 +182,7 @@ export function CodeTabBody({
     <div
       key={tab.id}
       role="tabpanel"
+      data-code-tool={resource.kind}
       data-code-active={visible ? '' : undefined}
       inert={!visible}
       className={clsx(
@@ -208,7 +253,19 @@ export function CodeTabBody({
           )}
         </div>
       )}
-      {isExplorer && (
+      {resource.kind === 'files' && visible && (
+        <Suspense fallback={<p className="p-3 text-xs text-tertiary">{t('Loading files…')}</p>}>
+          <CodeFileFrame
+            active={visible}
+            explorer={{
+              ...explorer,
+              folder: tab.folder,
+              onFolder: (folder) => changeTab({ folder }),
+            }}
+          />
+        </Suspense>
+      )}
+      {resource.kind === 'search' && (
         <WorkspaceFiles
           key={tab.reveal ?? 0}
           {...shared}
@@ -218,7 +275,7 @@ export function CodeTabBody({
           active={visible}
           initialFolder={tab.folder}
           onFolder={(folder) => changeTab({ folder })}
-          contentSearch={resource.kind === 'search'}
+          contentSearch
           onOpenFile={file}
           onReference={attach}
         />

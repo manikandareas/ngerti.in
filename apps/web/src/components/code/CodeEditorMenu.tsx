@@ -3,13 +3,14 @@ import { useState } from 'react'
 
 import { atlasErrorInfo } from '../../../host/atlas/error'
 import { readAccountStorage, writeAccountStorage } from '../../app/accountStorage'
+import { useTeamComputer } from '../../hooks/useTeamComputers'
 import { t } from '../../i18n'
 import { workspaceBindingQueryKey, workspaceEditor } from '../../lib/projectWorkspace'
+import { IconButton } from '../ui/icon-button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { toast } from '../ui/toast'
 
 import { Check, ExternalLink, FolderOpen, ChevronDown, VSCode } from './icons'
-import { useProjectComputers } from './useComputerLabel'
 
 import type { WorkspaceBinding } from '../../lib/projectWorkspace'
 
@@ -33,9 +34,7 @@ export function CodeEditorMenu({
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const { deviceId, ownerId } = binding.computer
-  const host = useProjectComputers(teamId)?.find(
-    (row) => row.deviceId === deviceId && (!row.ownerUserId || row.ownerUserId === ownerId),
-  )
+  const host = useTeamComputer(teamId, binding.computer)
   const supported =
     host?.platform === 'darwin' && host.access !== 'use' && host.allowLocalExec !== false
   const key = `ngertiin.code.editor.v1.${JSON.stringify([teamId, ownerId, deviceId])}`
@@ -43,7 +42,7 @@ export function CodeEditorMenu({
   const editors = useQuery({
     queryKey: [...workspaceBindingQueryKey(teamId, sessionId, binding), 'applications'],
     queryFn: () => workspaceEditor(teamId, sessionId, binding),
-    enabled: (open || Boolean(card)) && supported && Boolean(host?.online),
+    enabled: (open || Boolean(card || compact)) && supported && Boolean(host?.online),
     staleTime: 30_000,
     retry: false,
   })
@@ -71,17 +70,33 @@ export function CodeEditorMenu({
 
   return (
     <Menu open={open} onOpenChange={setOpen}>
+      {compact && choice && (
+        <IconButton
+          label={
+            disabled
+              ? t('Save changes before opening this file in another editor.')
+              : t('Open in {editor}', { editor: vscode ? 'VS Code' : choice })
+          }
+          icon={vscode ? <VSCode className="text-[#007acc]" /> : <ExternalLink />}
+          disabled={pending || disabled || !host.online}
+          onClick={() => void launch(choice)}
+        />
+      )}
       <MenuTrigger
         disabled={pending || disabled || !host.online}
         title={disabled ? t('Save changes before opening this file in another editor.') : label}
         aria-label={label}
         className={
-          card
-            ? 'code-detail-row w-full disabled:opacity-50'
-            : 'flex min-w-0 shrink-0 items-center gap-1.5 rounded-md py-1 pr-1.5 text-xs text-secondary hover:bg-state-hover disabled:opacity-50'
+          compact
+            ? 'flex h-7 shrink-0 items-center rounded-md px-0.5 text-tertiary hover:bg-state-hover disabled:opacity-50'
+            : card
+              ? 'code-detail-row w-full disabled:opacity-50'
+              : 'flex min-w-0 shrink-0 items-center gap-1.5 rounded-md py-1 pr-1.5 text-xs text-secondary hover:bg-state-hover disabled:opacity-50'
         }
       >
-        {vscode ? (
+        {compact && choice ? (
+          <ChevronDown size={12} />
+        ) : vscode ? (
           <VSCode size={16} className="shrink-0 text-[#007acc]" />
         ) : (
           <ExternalLink size={card ? 16 : 14} className="shrink-0" />

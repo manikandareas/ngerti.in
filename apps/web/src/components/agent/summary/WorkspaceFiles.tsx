@@ -9,14 +9,14 @@ import {
   workspaceBindingQueryKey,
   workspaceSearch,
 } from '../../../lib/projectWorkspace'
-import { Plus } from '../../code/icons'
+import { Plus, Search as Find } from '../../code/icons'
 import { Empty } from '../../secondary-sidebar/rows'
 import { Button } from '../../ui/button'
 import { IconButton } from '../../ui/icon-button'
 import { Input } from '../../ui/input'
 
 import { FileDialog } from './WorkspaceFileDialog'
-import { WorkspaceFileRows } from './WorkspaceFileRows'
+import { WorkspaceFileRows, WorkspaceFileSearch } from './WorkspaceFileRows'
 import { rememberWorkspaceSearch, workspaceSearchState } from './workspaceSearchState'
 
 import type { WorkspaceFileEntry } from './WorkspaceFileRows'
@@ -121,74 +121,61 @@ export function WorkspaceFiles({
   return (
     <div
       className={
-        fullPane
-          ? 'ssr-stack flex min-h-0 flex-1 flex-col gap-2 pt-3 pb-4'
-          : 'flex min-w-0 flex-col gap-1'
+        contentSearch
+          ? 'flex min-h-0 min-w-0 flex-1 flex-col text-xs text-secondary'
+          : fullPane
+            ? 'ssr-stack flex min-h-0 flex-1 flex-col gap-2 pt-3 pb-4'
+            : 'flex min-w-0 flex-col gap-1'
       }
     >
-      <form
-        className="flex gap-1"
-        onSubmit={(event) => {
-          event.preventDefault()
-          setSearch(searchDraft.trim())
-        }}
-      >
-        <Input
-          ref={inputRef}
-          onKeyDown={(event) => {
-            if (!onOpenFile || event.nativeEvent.isComposing || searchDraft.trim() !== search)
-              return
-            const first = listRef.current?.querySelector('button')
-
-            if (first && event.key === 'ArrowDown') {
-              event.preventDefault()
-              first.focus()
-            }
-          }}
-          data-code-search={onOpenFile ? '' : undefined}
-          aria-label={contentSearch ? t('Search project content') : t('Find workspace files')}
-          maxLength={200}
-          className="flex-1"
-          value={searchDraft}
-          onChange={(event) => setSearchDraft(event.target.value)}
-          placeholder={contentSearch ? t('Search project content') : t('Find files')}
-        />
-        <IconButton label={t('Search')} icon={<Search />} type="submit" size="lg" />
-      </form>
-      <div className="flex items-center gap-1 py-1 text-xs text-secondary">
-        {search ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setSearch('')
-              setSearchDraft('')
-            }}
-          >
-            {t('Clear search')}
-          </Button>
-        ) : contentSearch ? null : (
-          <>
-            <IconButton
-              label={t('Parent folder')}
-              disabled={!folder}
-              icon={<ArrowUp />}
-              onClick={() => setFolder(folder.split('/').slice(0, -1).join('/'))}
-            />
-            <span className="flex-1 truncate" title={folder || binding.path}>
-              {folder || (fullPane ? binding.path.split('/').findLast(Boolean) : '/')}
-            </span>
-            {fullPane && (
+      <WorkspaceFileSearch
+        inputRef={inputRef}
+        listRef={listRef}
+        contentSearch={contentSearch}
+        keyboardNavigation={Boolean(onOpenFile)}
+        search={search}
+        searchDraft={searchDraft}
+        setSearch={setSearch}
+        setSearchDraft={setSearchDraft}
+        busy={matches.isFetching}
+        refetch={() => void matches.refetch()}
+      />
+      {!contentSearch && (
+        <div className="flex items-center gap-1 py-1 text-xs text-secondary">
+          {search ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSearch('')
+                setSearchDraft('')
+              }}
+            >
+              {t('Clear search')}
+            </Button>
+          ) : (
+            <>
               <IconButton
-                label={t('Refresh')}
-                onClick={() => void active.refetch()}
-                icon={<RefreshCw />}
+                label={t('Parent folder')}
+                disabled={!folder}
+                icon={<ArrowUp />}
+                onClick={() => setFolder(folder.split('/').slice(0, -1).join('/'))}
               />
-            )}
-            <IconButton label={t('New file')} icon={<Plus />} onClick={() => setNewName('')} />
-          </>
-        )}
-      </div>
+              <span className="flex-1 truncate" title={folder || binding.path}>
+                {folder || (fullPane ? binding.path.split('/').findLast(Boolean) : '/')}
+              </span>
+              {fullPane && (
+                <IconButton
+                  label={t('Refresh')}
+                  onClick={() => void active.refetch()}
+                  icon={<RefreshCw />}
+                />
+              )}
+              <IconButton label={t('New file')} icon={<Plus />} onClick={() => setNewName('')} />
+            </>
+          )}
+        </div>
+      )}
       {newName !== null && (
         <form
           className="flex gap-1"
@@ -218,7 +205,11 @@ export function WorkspaceFiles({
         </form>
       )}
       {contentSearch && !search ? (
-        <p className="text-sm text-tertiary">{t('Search the text of files in this checkout.')}</p>
+        <Empty
+          icon={<Find />}
+          title={t('Search project content')}
+          note={t('Enter text and press Return to find it in this checkout.')}
+        />
       ) : entries?.length ? (
         <div
           ref={listRef}
@@ -232,12 +223,16 @@ export function WorkspaceFiles({
             })
           }}
           className={
-            fullPane ? 'ssr-group min-h-0 flex-1 overflow-y-auto' : 'max-h-64 overflow-y-auto'
+            contentSearch
+              ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-3 scrollbar-thin'
+              : fullPane
+                ? 'ssr-group min-h-0 flex-1 overflow-y-auto'
+                : 'max-h-64 overflow-y-auto'
           }
         >
           <WorkspaceFileRows
             entries={entries}
-            inPanel={Boolean(onOpenFile)}
+            query={contentSearch ? search : undefined}
             choose={choose}
             focusSearch={() => inputRef.current?.focus()}
           />
@@ -263,7 +258,7 @@ export function WorkspaceFiles({
         />
       )}
       {active.data?.truncated && (
-        <p className="text-xs text-tertiary">
+        <p className={contentSearch ? 'px-3 py-2 text-xs text-tertiary' : 'text-xs text-tertiary'}>
           {t('Showing a limited result. Narrow the folder or search.')}
         </p>
       )}

@@ -1,4 +1,5 @@
 import Add01Icon from '@hugeicons/core-free-icons/Add01Icon'
+import AddSquareIcon from '@hugeicons/core-free-icons/AddSquareIcon'
 import AlarmClockIcon from '@hugeicons/core-free-icons/AlarmClockIcon'
 import AlertCircleIcon from '@hugeicons/core-free-icons/AlertCircleIcon'
 import ArrowExpand01Icon from '@hugeicons/core-free-icons/ArrowExpand01Icon'
@@ -8,39 +9,57 @@ import ArrowRight02Icon from '@hugeicons/core-free-icons/ArrowRight02Icon'
 import ArrowUpRight01Icon from '@hugeicons/core-free-icons/ArrowUpRight01Icon'
 import CalendarClockIcon from '@hugeicons/core-free-icons/CalendarClockIcon'
 import Camera01Icon from '@hugeicons/core-free-icons/Camera01Icon'
-import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon'
+import CameraVideoIcon from '@hugeicons/core-free-icons/CameraVideoIcon'
+import Cancel01Icon from '@hugeicons/core-free-icons/Cancel01Icon'
+import ChartNoAxesColumnIcon from '@hugeicons/core-free-icons/ChartNoAxesColumnIcon'
+import CheckmarkCircle02Icon from '@hugeicons/core-free-icons/CheckmarkCircle02Icon'
 import ChevronDownIcon from '@hugeicons/core-free-icons/ChevronDownIcon'
 import ChevronRightIcon from '@hugeicons/core-free-icons/ChevronRightIcon'
 import ChevronUpIcon from '@hugeicons/core-free-icons/ChevronUpIcon'
+import CircleDashedIcon from '@hugeicons/core-free-icons/CircleDashedIcon'
 import CircleDotIcon from '@hugeicons/core-free-icons/CircleDotIcon'
-import LayoutTwoColumnIcon from '@hugeicons/core-free-icons/LayoutTwoColumnIcon'
+import Copy01Icon from '@hugeicons/core-free-icons/Copy01Icon'
+import Delete02Icon from '@hugeicons/core-free-icons/Delete02Icon'
 import ExternalLinkIcon from '@hugeicons/core-free-icons/ExternalLinkIcon'
 import File01Icon from '@hugeicons/core-free-icons/File01Icon'
 import FileDiffIcon from '@hugeicons/core-free-icons/FileDiffIcon'
+import FileSearchIcon from '@hugeicons/core-free-icons/FileSearchIcon'
 import FileStackIcon from '@hugeicons/core-free-icons/FileStackIcon'
+import FlaskConicalOffIcon from '@hugeicons/core-free-icons/FlaskConicalOffIcon'
 import Folder01Icon from '@hugeicons/core-free-icons/Folder01Icon'
 import FolderOpenIcon from '@hugeicons/core-free-icons/FolderOpenIcon'
+import FolderTreeIcon from '@hugeicons/core-free-icons/FolderTreeIcon'
+import FoldVerticalIcon from '@hugeicons/core-free-icons/FoldVerticalIcon'
 import GitBranchIcon from '@hugeicons/core-free-icons/GitBranchIcon'
+import GitCommitIcon from '@hugeicons/core-free-icons/GitCommitIcon'
+import GitCompareIcon from '@hugeicons/core-free-icons/GitCompareIcon'
+import GitForkIcon from '@hugeicons/core-free-icons/GitForkIcon'
+import GithubIcon from '@hugeicons/core-free-icons/GithubIcon'
 import GitPullRequestIcon from '@hugeicons/core-free-icons/GitPullRequestIcon'
 import GlobeIcon from '@hugeicons/core-free-icons/GlobeIcon'
 import HistoryIcon from '@hugeicons/core-free-icons/HistoryIcon'
 import InfoIcon from '@hugeicons/core-free-icons/InfoIcon'
 import LaptopIcon from '@hugeicons/core-free-icons/LaptopIcon'
 import Layers01Icon from '@hugeicons/core-free-icons/Layers01Icon'
+import Layout2ColumnIcon from '@hugeicons/core-free-icons/Layout2ColumnIcon'
+import Layout2RowIcon from '@hugeicons/core-free-icons/Layout2RowIcon'
 import LinkIcon from '@hugeicons/core-free-icons/LinkIcon'
 import ListTreeIcon from '@hugeicons/core-free-icons/ListTreeIcon'
 import Maximize02Icon from '@hugeicons/core-free-icons/Maximize02Icon'
+import MenuSquareIcon from '@hugeicons/core-free-icons/MenuSquareIcon'
 import MessageSquareIcon from '@hugeicons/core-free-icons/MessageSquareIcon'
 import Minimize02Icon from '@hugeicons/core-free-icons/Minimize02Icon'
 import MonitorIcon from '@hugeicons/core-free-icons/MonitorIcon'
 import MoreHorizontalIcon from '@hugeicons/core-free-icons/MoreHorizontalIcon'
 import MousePointerIcon from '@hugeicons/core-free-icons/MousePointerIcon'
+import PanelBottomIcon from '@hugeicons/core-free-icons/PanelBottomIcon'
 import PanelBottomOpenIcon from '@hugeicons/core-free-icons/PanelBottomOpenIcon'
-import PanelRightIcon from '@hugeicons/core-free-icons/PanelRightIcon'
 import PanelRightCloseIcon from '@hugeicons/core-free-icons/PanelRightCloseIcon'
+import PanelRightIcon from '@hugeicons/core-free-icons/PanelRightIcon'
 import PanelRightOpenIcon from '@hugeicons/core-free-icons/PanelRightOpenIcon'
 import PauseIcon from '@hugeicons/core-free-icons/PauseIcon'
 import PictureInPicture01Icon from '@hugeicons/core-free-icons/PictureInPicture01Icon'
+import PilcrowIcon from '@hugeicons/core-free-icons/PilcrowIcon'
 import PinIcon from '@hugeicons/core-free-icons/PinIcon'
 import PlayIcon from '@hugeicons/core-free-icons/PlayIcon'
 import RefreshCwIcon from '@hugeicons/core-free-icons/RefreshCwIcon'
@@ -49,28 +68,20 @@ import RotateCwIcon from '@hugeicons/core-free-icons/RotateCwIcon'
 import ScanIcon from '@hugeicons/core-free-icons/ScanIcon'
 import Search01Icon from '@hugeicons/core-free-icons/Search01Icon'
 import SlidersHorizontalIcon from '@hugeicons/core-free-icons/SlidersHorizontalIcon'
-import StopIcon from '@hugeicons/core-free-icons/StopIcon'
+import SourceCodeIcon from '@hugeicons/core-free-icons/SourceCodeIcon'
+import SquareMinusIcon from '@hugeicons/core-free-icons/SquareMinusIcon'
+import SquarePenIcon from '@hugeicons/core-free-icons/SquarePenIcon'
 import StarOffIcon from '@hugeicons/core-free-icons/StarOffIcon'
+import StopIcon from '@hugeicons/core-free-icons/StopIcon'
 import TerminalIcon from '@hugeicons/core-free-icons/TerminalIcon'
+import TextWrapIcon from '@hugeicons/core-free-icons/TextWrapIcon'
+import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon'
 import Undo02Icon from '@hugeicons/core-free-icons/Undo02Icon'
+import UnfoldVerticalIcon from '@hugeicons/core-free-icons/UnfoldVerticalIcon'
 import UserRoundCheckIcon from '@hugeicons/core-free-icons/UserRoundCheckIcon'
-import CameraVideoIcon from '@hugeicons/core-free-icons/CameraVideoIcon'
+import ViewIcon from '@hugeicons/core-free-icons/ViewIcon'
 import VisualStudioCodeIcon from '@hugeicons/core-free-icons/VisualStudioCodeIcon'
 import Wrench01Icon from '@hugeicons/core-free-icons/Wrench01Icon'
-import Cancel01Icon from '@hugeicons/core-free-icons/Cancel01Icon'
-import ChartNoAxesColumnIcon from '@hugeicons/core-free-icons/ChartNoAxesColumnIcon'
-
-import CheckmarkCircle02Icon from '@hugeicons/core-free-icons/CheckmarkCircle02Icon'
-import CircleDashedIcon from '@hugeicons/core-free-icons/CircleDashedIcon'
-import Delete02Icon from '@hugeicons/core-free-icons/Delete02Icon'
-import PanelBottomIcon from '@hugeicons/core-free-icons/PanelBottomIcon'
-import GitCompareIcon from '@hugeicons/core-free-icons/GitCompareIcon'
-import GitCommitIcon from '@hugeicons/core-free-icons/GitCommitIcon'
-import GitForkIcon from '@hugeicons/core-free-icons/GitForkIcon'
-import GithubIcon from '@hugeicons/core-free-icons/GithubIcon'
-import LayoutTwoRowIcon from '@hugeicons/core-free-icons/LayoutTwoRowIcon'
-import MenuSquareIcon from '@hugeicons/core-free-icons/MenuSquareIcon'
-import SquarePenIcon from '@hugeicons/core-free-icons/SquarePenIcon'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import type { HugeiconsIconProps, IconSvgElement } from '@hugeicons/react'
@@ -102,7 +113,7 @@ export const ChevronDown = icon(ChevronDownIcon)
 export const ChevronRight = icon(ChevronRightIcon)
 export const ChevronUp = icon(ChevronUpIcon)
 export const CircleDot = icon(CircleDotIcon)
-export const Columns2 = icon(LayoutTwoColumnIcon)
+export const Columns2 = icon(Layout2ColumnIcon)
 export const ExternalLink = icon(ExternalLinkIcon)
 export const File = icon(File01Icon)
 export const FileDiff = icon(FileDiffIcon)
@@ -160,6 +171,18 @@ export const GitCompare = icon(GitCompareIcon)
 export const GitCommit = icon(GitCommitIcon)
 
 export const DetailPanel = icon(MenuSquareIcon)
-export const Rows2 = icon(LayoutTwoRowIcon)
+export const Rows2 = icon(Layout2RowIcon)
 export const Trash = icon(Delete02Icon)
 export const Expand = icon(ArrowExpand01Icon)
+export const Copy = icon(Copy01Icon)
+export const WrapText = icon(TextWrapIcon)
+export const Code = icon(SourceCodeIcon)
+export const View = icon(ViewIcon)
+export const FolderTree = icon(FolderTreeIcon)
+export const Pilcrow = icon(PilcrowIcon)
+export const HideTests = icon(FlaskConicalOffIcon)
+export const CollapseAll = icon(FoldVerticalIcon)
+export const ExpandAll = icon(UnfoldVerticalIcon)
+export const FileSearch = icon(FileSearchIcon)
+export const SquarePlus = icon(AddSquareIcon)
+export const SquareMinus = icon(SquareMinusIcon)

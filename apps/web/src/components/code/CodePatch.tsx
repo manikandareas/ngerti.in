@@ -1,204 +1,281 @@
+import { parsePatchFiles, VirtualizedFileDiff } from '@pierre/diffs'
+import { FileDiff, useVirtualizer } from '@pierre/diffs/react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+
 import { atlasErrorInfo } from '../../../host/atlas/error'
+import { useTheme } from '../../hooks/useTheme'
 import { t } from '../../i18n'
 import { Button } from '../ui/button'
 import { Textarea } from '../ui/textarea'
 
+import { CodeFileSearch } from './CodeFileSearch'
 import { PatchToolbar } from './PatchToolbar'
-import { useCodePatch, patchControl as control } from './useCodePatch'
+import { useCodePatch } from './useCodePatch'
 
-import type { PatchLine } from './patchLines'
-import type { PatchProps, Side } from './useCodePatch'
+import type { PatchProps } from './useCodePatch'
+import type { SelectedLineRange } from '@pierre/diffs'
+
+function readPatch(patch?: string) {
+  if (!patch) return
+  try {
+    const files = parsePatchFiles(patch).flatMap((part) => part.files)
+
+    if (files.length === 1 && files[0].hunks.length) return files[0]
+  } catch {
+    // Git can emit metadata-only or incomplete diffs. Keep the original patch readable.
+  }
+}
 
 export function CodePatch(props: PatchProps) {
-  const { onQuote, onOpenFile } = props
+  const { onQuote, onOpenFile, header, view } = props
   const panel = useCodePatch(props)
   const {
     draft,
     path,
-    hunks,
-    wrap,
     search,
+    setSearch,
     setQuote,
+    quote,
     error,
     checking,
     point,
-    page,
-    setPage,
-    viewer,
     root,
     query,
-    rows,
-    limit,
     update,
     outdated,
     select,
     attach,
+    headers,
+    lines,
   } = panel
-  const gutter = (line: PatchLine, side: Side) => {
-    const value = line[side]
-
-    if (!value) return <span className="inline-block w-10 shrink-0" />
-    const marked =
-      draft?.side === side &&
-      value >= Math.min(draft.from, draft.to) &&
-      value <= Math.max(draft.from, draft.to) &&
-      !outdated
-    const label = `${side === 'old' ? t('Before') : t('After')} ${String(value)}`
-
-    return (
-      <Button
-        variant="plain"
-        type="button"
-        className="w-10 shrink-0 select-none px-1 text-right text-tertiary hover:bg-state-hover aria-pressed:bg-state-selected"
-        aria-label={t('Comment on {line}', { line: label })}
-        aria-pressed={marked}
-        title={`${label} · ${t('Click to comment, Shift-click to extend')}`}
-        onClick={(e) => select(side, value, e.shiftKey)}
-        disabled={checking}
-      >
-        {value}
-      </Button>
-    )
+  const { resolved } = useTheme()
+  const [finding, setFinding] = useState(false)
+  const viewport = useVirtualizer()
+  const display = useRef<{
+    node: HTMLElement
+    instance: Pick<VirtualizedFileDiff, 'getLinePosition'>
+  } | null>(null)
+  const viewer = useRef<HTMLDivElement>(null)
+  const patch = query.data?.patch
+  const diff = useMemo(
+    () => (query.data?.truncated ? undefined : readPatch(patch)),
+    [patch, query.data?.truncated],
+  )
+  const line = point === undefined ? undefined : lines[point]
+  const number = line?.next ?? line?.old
+  const side = line?.next ? 'additions' : 'deletions'
+  const range: SelectedLineRange | null =
+    draft && !outdated
+      ? {
+          side: draft.side === 'next' ? 'additions' : 'deletions',
+          start: Math.min(draft.from, draft.to),
+          end: Math.max(draft.from, draft.to),
+        }
+      : number
+        ? { side, start: number, end: number }
+        : null
+  const closeFind = () => {
+    setFinding(false)
+    setSearch('')
   }
-  const draw = (line?: PatchLine, side?: Side) => {
-    if (!line) return <div />
-    const color =
-      line.old && !line.next
-        ? 'bg-status-danger/10 text-status-danger'
-        : !line.old && line.next
-          ? 'bg-status-success/10 text-status-success'
-          : line.hunk
-            ? 'bg-state-hover text-secondary'
-            : 'text-main'
-    const hit = search && line.text.toLowerCase().includes(search.toLowerCase())
+  const currentLine = draft?.side === 'next' && !outdated ? draft.to : line?.next
 
-    return (
-      <div
-        data-patch-line={line.index}
-        className={`flex items-start ${
-          color
-        }${point === line.index ? ' ring-1 ring-inset ring-line-focus' : ''}`}
-      >
-        {(line.old || line.next) && side !== 'next' ? gutter(line, 'old') : null}
-        {(line.old || line.next) && side !== 'old' ? gutter(line, 'next') : null}
-        <span
-          className={`min-w-0 flex-1 px-1 ${
-            wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'whitespace-pre'
-          }${hit ? ' bg-status-warning/20' : ''}`}
-          onDoubleClick={() => {
-            if (line.next && side !== 'old') onOpenFile?.(path, line.next)
-          }}
-        >
-          {line.text}
-        </span>
+  useLayoutEffect(() => {
+    if (!number || !viewport || headers || !diff) return
+    const frame = requestAnimationFrame(() => {
+      viewport.scrollSpanIntoView({
+        align: 'center',
+        resolveSpan: () => {
+          const current = display.current
+          const position = current?.instance.getLinePosition(number, side)
+
+          if (!current || !position) return
+
+          return {
+            top: viewport.getOffsetInScrollContainer(current.node) + position.top,
+            height: position.height,
+          }
+        },
+        onDone: () => {},
+      })
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [number, side, viewport, headers, diff, props.focus?.nonce])
+
+  const comment =
+    onQuote && draft ? (
+      <div className="grid min-w-0 grid-cols-1 gap-2 bg-surface-sunken p-2 font-sans text-xs text-secondary">
+        <div>
+          {t('Private comment')} · {draft.side === 'old' ? t('Before') : t('After')}{' '}
+          {Math.min(draft.from, draft.to)}
+          {draft.from !== draft.to ? `–${String(Math.max(draft.from, draft.to))}` : ''}
+        </div>
+        {outdated && (
+          <p role="alert">{t('Outdated comment. Select the lines again in the current diff.')}</p>
+        )}
+        <Textarea
+          disabled={checking}
+          value={draft.text}
+          aria-label={t('Private comment')}
+          placeholder={t('Add a review note')}
+          rows={2}
+          maxLength={5000}
+          onChange={(e) => update({ ...draft, text: e.target.value })}
+        />
+        {error && <p role="alert">{error}</p>}
+        <div className="flex flex-wrap justify-end gap-1">
+          <Button variant="ghost" size="sm" disabled={checking} onClick={() => update()}>
+            {t('Discard')}
+          </Button>
+          <Button
+            size="sm"
+            disabled={!query.isSuccess || Boolean(outdated) || !draft.text.trim() || checking}
+            onClick={() => void attach()}
+          >
+            {checking ? t('Checking…') : t('Attach comment')}
+          </Button>
+        </div>
       </div>
-    )
-  }
-  const visiblePage = Math.min(page, Math.max(0, Math.ceil(rows.length / limit) - 1))
+    ) : null
+  const showInline = Boolean(comment && range && !outdated && diff && !headers)
 
   return (
-    <div ref={root} className="grid min-w-0 gap-2 pt-1">
-      <PatchToolbar {...props} panel={panel} />
+    <div ref={root} className="min-w-0">
+      <PatchToolbar
+        {...header}
+        panel={panel}
+        find={() => {
+          panel.setHeaders(false)
+          setFinding(true)
+        }}
+        openFile={
+          onOpenFile && !header.file.status.startsWith('D')
+            ? () => onOpenFile(path, currentLine)
+            : undefined
+        }
+      />
+      {finding && (
+        <div
+          className="sticky top-8 z-[1] bg-surface px-2 py-1"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.stopPropagation()
+              closeFind()
+            }
+          }}
+        >
+          <CodeFileSearch
+            find={search}
+            missing={Boolean(search) && !panel.matches.length}
+            onClose={closeFind}
+            onChange={setSearch}
+            match={(previous) => panel.navigate(panel.matches, previous ? -1 : 1)}
+          />
+        </div>
+      )}
       {query.isError ? (
-        <p role="alert">{atlasErrorInfo(query.error).message}</p>
+        <Button
+          variant="plain"
+          className="w-full px-3 py-2 text-left text-status-danger"
+          onClick={() => void query.refetch()}
+        >
+          {atlasErrorInfo(query.error).message} {t('Retry')}
+        </Button>
       ) : query.isPending ? (
-        <p>{t('Reading patch…')}</p>
-      ) : !query.data.patch ? (
-        <p>{t('No changes')}</p>
+        <div className="h-28 px-3 py-2 text-tertiary">{t('Reading patch…')}</div>
+      ) : !patch ? (
+        <p className="px-3 py-2 text-tertiary">
+          {header.file.binary ? t('Binary file') : t('No changes')}
+        </p>
       ) : (
         <div
+          className="code-diff-body min-w-0"
           ref={viewer}
-          className="max-h-[55vh] overflow-auto rounded-lg border border-line-control bg-surface font-mono leading-5"
           onMouseUp={() => {
-            const range = window.getSelection()
+            const selection = window.getSelection()
+            const own = (node: Node | null) => {
+              const tree = node?.getRootNode()
+
+              return viewer.current?.contains(tree instanceof ShadowRoot ? tree.host : node)
+            }
 
             setQuote(
-              range &&
-                viewer.current?.contains(range.anchorNode) &&
-                viewer.current?.contains(range.focusNode)
-                ? range.toString().slice(0, 12000)
+              selection && own(selection.anchorNode) && own(selection.focusNode)
+                ? selection.toString().slice(0, 12000)
                 : '',
             )
           }}
         >
-          <div className={wrap ? 'w-full' : 'w-max min-w-full'}>
-            {rows.slice(visiblePage * limit, visiblePage * limit + limit).map((row) =>
-              row.both ? (
-                <div key={row.both.index}>{draw(row.both)}</div>
-              ) : (
-                <div
-                  key={row.left?.index ?? row.right?.index}
-                  className="grid grid-cols-2 divide-x divide-line-control"
-                >
-                  {draw(row.left, 'old')}
-                  {draw(row.right, 'next')}
-                </div>
-              ),
-            )}
-          </div>
-        </div>
-      )}
-      {rows.length > limit && (
-        <div className="flex items-center gap-2">
-          <Button
-            variant="plain"
-            className={control}
-            disabled={!visiblePage}
-            onClick={() => setPage(visiblePage - 1)}
-          >
-            {t('Previous page')}
-          </Button>
-          {visiblePage + 1} / {Math.ceil(rows.length / limit)}
-          <Button
-            variant="plain"
-            className={control}
-            disabled={(visiblePage + 1) * limit >= rows.length}
-            onClick={() => setPage(visiblePage + 1)}
-          >
-            {t('Next page')}
-          </Button>
-        </div>
-      )}
-      {query.data?.truncated && <p>{t('Patch is limited to 256 KiB.')}</p>}
-      {onQuote && draft ? (
-        <div className="grid gap-2">
-          <div>
-            {t('Private comment')} · {draft.side === 'old' ? t('Before') : t('After')}{' '}
-            {Math.min(draft.from, draft.to)}
-            {draft.from !== draft.to ? `–${String(Math.max(draft.from, draft.to))}` : ''}
-          </div>
-          {outdated && (
-            <p role="alert">{t('Outdated comment. Select the lines again in the current diff.')}</p>
-          )}
-          <Textarea
-            disabled={checking}
-            value={draft.text}
-            aria-label={t('Private comment')}
-            placeholder={t('Add a review note')}
-            rows={3}
-            maxLength={5000}
-
-            onChange={(e) => update({ ...draft, text: e.target.value })}
-          />
-          {error && <p role="alert">{error}</p>}
-          <div className="flex justify-end gap-1">
-            <Button variant="ghost" size="sm" disabled={checking} onClick={() => update()}>
-              {t('Discard')}
-            </Button>
-            <Button
-              size="sm"
-              disabled={!query.isSuccess || Boolean(outdated) || !draft.text.trim() || checking}
-              onClick={() => void attach()}
+          {diff && !headers ? (
+            <FileDiff
+              fileDiff={diff}
+              selectedLines={range}
+              lineAnnotations={
+                showInline && range?.side ? [{ side: range.side, lineNumber: range.end }] : []
+              }
+              renderAnnotation={() => comment}
+              options={{
+                theme: resolved === 'dark' ? 'pierre-dark' : 'github-light',
+                themeType: resolved,
+                preferredHighlighter: 'highlights',
+                disableFileHeader: true,
+                diffStyle: view.split ? 'split' : 'unified',
+                diffIndicators: 'bars',
+                overflow: view.wrap ? 'wrap' : 'scroll',
+                hunkSeparators: 'line-info',
+                onLineNumberClick: onQuote
+                  ? ({ annotationSide, lineNumber, event }) =>
+                      select(
+                        annotationSide === 'deletions' ? 'old' : 'next',
+                        lineNumber,
+                        event.shiftKey,
+                      )
+                  : undefined,
+                onLineClick: ({ annotationSide, lineNumber, event }) => {
+                  if (
+                    event.detail === 2 &&
+                    annotationSide === 'additions' &&
+                    !header.file.status.startsWith('D')
+                  )
+                    onOpenFile?.(path, lineNumber)
+                },
+                onPostRender(node, instance, phase) {
+                  if (phase !== 'unmount' && instance instanceof VirtualizedFileDiff)
+                    display.current = { node, instance }
+                },
+              }}
+            />
+          ) : (
+            <pre
+              className={`overflow-x-auto bg-surface-sunken px-3 py-2 font-mono text-xs leading-5 text-main ${view.wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : ''}`}
             >
-              {checking ? t('Checking…') : t('Attach comment')}
-            </Button>
-          </div>
+              {patch}
+            </pre>
+          )}
         </div>
-      ) : onQuote && hunks.length > 0 ? (
-        <p className="text-tertiary">
-          {t('Select a line number to comment. Shift-click another to extend the range.')}
-        </p>
-      ) : null}
+      )}
+      {query.data?.truncated && (
+        <p className="px-3 py-2 text-tertiary">{t('Patch is limited to 256 KiB.')}</p>
+      )}
+      {!showInline && comment}
+      {onQuote && quote && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            const quoted = quote
+              .split('\n')
+              .map((row) => `> ${row}`)
+              .join('\n')
+
+            onQuote(`${path}\n${quoted}`)
+            setQuote('')
+          }}
+        >
+          {t('Quote selection')}
+        </Button>
+      )}
     </div>
   )
 }

@@ -4,12 +4,13 @@ import { atlasErrorInfo } from '../../../host/atlas/error'
 import { t } from '../../i18n'
 import { workspacePatch } from '../../lib/projectWorkspace'
 import { Button } from '../ui/button'
+import { IconButton } from '../ui/icon-button'
 import { Input } from '../ui/input'
 
+import { X, ChevronDown, ChevronUp } from './icons'
 import { patchLines } from './patchLines'
-import { patchControl as control } from './useCodePatch'
 
-import type { DiffSelection } from '../../lib/projectWorkspace'
+import type { DiffSelection, PatchOptions } from '../../lib/projectWorkspace'
 
 type Match = { path: string; index: number; text: string }
 export function ChangeSearch({
@@ -17,12 +18,16 @@ export function ChangeSearch({
   sessionId,
   selection,
   paths,
+  options,
+  close,
   open,
 }: {
   teamId: string
   sessionId: string
   selection: DiffSelection
   paths: string[]
+  options: PatchOptions
+  close: () => void
   open: (match: Match, query: string) => void
 }) {
   const [value, setValue] = useState('')
@@ -49,7 +54,12 @@ export function ChangeSearch({
 
     try {
       for (const path of paths.slice(0, 30)) {
-        const result = await workspacePatch(teamId, sessionId, { ...selection, path }, abort.signal)
+        const result = await workspacePatch(
+          teamId,
+          sessionId,
+          { ...selection, ...options, path },
+          abort.signal,
+        )
 
         if (abort.signal.aborted) return
         partial ||= result.truncated
@@ -83,7 +93,15 @@ export function ChangeSearch({
   }
 
   return (
-    <div className="grid min-w-0 gap-1">
+    <div
+      className="grid min-w-0 shrink-0 gap-1 px-2 pb-1"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation()
+          close()
+        }
+      }}
+    >
       <form
         className="flex flex-wrap items-center gap-1"
         onSubmit={(e) => {
@@ -92,6 +110,8 @@ export function ChangeSearch({
         }}
       >
         <Input
+          autoFocus
+          data-code-search
           className="flex-1"
           value={value}
           placeholder={t('Find across changes')}
@@ -109,36 +129,40 @@ export function ChangeSearch({
           <Button
             variant="plain"
             type="button"
-            className={control}
+            className="px-2 py-1 rounded-md hover:bg-state-hover"
             onClick={() => request.current?.abort()}
           >
             {t('Stop search')}
           </Button>
         ) : (
-          <Button variant="plain" className={control} type="submit" disabled={!value.trim()}>
+          <Button
+            variant="plain"
+            className="px-2 py-1 rounded-md hover:bg-state-hover"
+            type="submit"
+            disabled={!value.trim()}
+          >
             {t('Find')}
           </Button>
         )}
         {Boolean(found.length) && (
           <>
-            <Button
-              variant="plain"
-              type="button"
-              className={control}
+            <IconButton
+              size="sm"
+              icon={<ChevronUp />}
+              label={t('Previous match')}
               onClick={() => choose(current <= 0 ? found.length - 1 : current - 1)}
-            >
-              {t('Previous')}
-            </Button>
-            <Button
-              variant="plain"
               type="button"
-              className={control}
+            />
+            <IconButton
+              size="sm"
+              icon={<ChevronDown />}
+              label={t('Next match')}
               onClick={() => choose((current + 1) % found.length)}
-            >
-              {t('Next')}
-            </Button>
+              type="button"
+            />
           </>
         )}
+        <IconButton size="sm" icon={<X />} label={t('Close find')} type="button" onClick={close} />
       </form>
       {status && <p role="status">{status}</p>}
       {found.length > 0 && (

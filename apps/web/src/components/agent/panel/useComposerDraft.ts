@@ -31,18 +31,41 @@ export function useComposerDraft(
   const restoredFiles = useRef<string[] | null>(null)
   const activeKey = useRef<string | undefined>(undefined)
   const selection = useRef<ComposerDraft['selection']>(undefined)
+  const selectionDirty = useRef(false)
   const loadedOnce = useRef(false)
 
   function flush() {
     window.clearTimeout(timer.current)
-    if (pending.current) saveComposerDraft(pending.current.key, pending.current.draft)
-    pending.current = null
+    if (pending.current) {
+      saveComposerDraft(pending.current.key, pending.current.draft)
+      pending.current = null
+      selectionDirty.current = false
+    } else if (selectionDirty.current) {
+      selectionDirty.current = false
+      const key = activeKey.current
+
+      if (key && ref.current) {
+        const text = readText()
+        const files = restoredFiles.current ?? filePaths
+
+        if (text.trim() || files.length) {
+          saveComposerDraft(key, {
+            ...(selection.current ? { selection: selection.current } : {}),
+            text,
+            mentions: draftMentions(ref.current),
+            filePaths: files,
+            folderPaths: [...folderPaths],
+          })
+        }
+      }
+    }
   }
 
   function record() {
     const key = activeKey.current
 
     if (!key || !ref.current) return
+    selectionDirty.current = false
     pending.current = {
       key,
       draft: {
@@ -94,18 +117,21 @@ export function useComposerDraft(
         return
       selection.current = current
       if (pending.current) pending.current.draft.selection = current
-      else editListenerRef.current?.()
+      else selectionDirty.current = true
     }
 
     el.ownerDocument?.addEventListener('selectionchange', rememberSelection)
+    el.addEventListener?.('blur', flush)
     // A reload or a closed window never unmounts the composer, so it saves here too.
     window.addEventListener('pagehide', flush)
 
     return () => {
       el.ownerDocument?.removeEventListener('selectionchange', rememberSelection)
-      selection.current = undefined
+      el.removeEventListener?.('blur', flush)
       window.removeEventListener('pagehide', flush)
       flush()
+      selection.current = undefined
+      selectionDirty.current = false
       activeKey.current = undefined
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

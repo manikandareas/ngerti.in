@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { useWorkspacePane } from '../../app/workspace/WorkspacePaneContext'
 import { t } from '../../i18n'
 import { workspaceBindingQueryKey, workspaceDiff } from '../../lib/projectWorkspace'
+import { pushed } from '../channels/agentChanges'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { AppSelect } from '../ui/select'
@@ -41,6 +43,7 @@ export function CodeRepositoryDetails({
   git?: Extract<WorkspaceGit, { available: true }>
   open: (resource: CodeResource) => void
 }) {
+  const paneActive = useWorkspacePane()?.active ?? true
   const remote = Boolean(git?.remotes.length)
   const selection = { mode: 'working', repository } as const
   const summary = useQuery({
@@ -49,7 +52,7 @@ export function CodeRepositoryDetails({
     enabled: Boolean(git?.files.length),
     retry: false,
     staleTime: 5000,
-    refetchInterval: 12000,
+    refetchInterval: paneActive ? () => (pushed(teamId) ? 30_000 : 12_000) : false,
   })
   const changes = git?.files.length ? summary.data : undefined
   const branch = git?.branch ?? t('Detached HEAD')

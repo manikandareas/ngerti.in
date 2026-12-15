@@ -40,17 +40,19 @@ export function useConversationCatchUp(acc: Acc): void {
     visible,
   } = acc
 
+  const sessionId = activeTab?.sessionId
+  // Until a runtime is attached, the backend has nothing to report: a turn this
+  // tab is starting creates the session itself, and its first runtime frame
+  // attaches the tab. Probing earlier reads "disconnected" ("Connection lost").
+  const canPoll = Boolean(
+    visible &&
+      sessionId &&
+      (activeTab.claudeCodeRuntimeAttached ||
+        (activeTab.messages.length > 0 && !activeTab.streaming)),
+  )
+
   useEffect(() => {
-    if (!visible || !activeTab?.sessionId) return
-    // Until a runtime is attached, the backend has nothing to report: a turn this
-    // tab is starting creates the session itself, and its first runtime frame
-    // attaches the tab. Probing earlier reads "disconnected" ("Connection lost").
-    if (
-      !activeTab.claudeCodeRuntimeAttached &&
-      (activeTab.messages.length === 0 || activeTab.streaming)
-    )
-      return
-    const sessionId = activeTab.sessionId
+    if (!canPoll || !sessionId) return
     const state = { stopped: false }
 
     const poll = createConversationPoll(sessionId, state, {
@@ -79,10 +81,8 @@ export function useConversationCatchUp(acc: Acc): void {
       window.removeEventListener(TIMELINE_CHANGED_EVENT, pollIfThisSession)
     }
   }, [
-    activeTab?.sessionId,
-    activeTab?.claudeCodeRuntimeAttached,
-    activeTab?.messages.length,
-    activeTab?.streaming,
+    canPoll,
+    sessionId,
     kubeContextRef,
     lastSyncedRef,
     setTabs,
@@ -92,6 +92,5 @@ export function useConversationCatchUp(acc: Acc): void {
     teamId,
     urlRef,
     uploadingTabsRef,
-    visible,
   ])
 }

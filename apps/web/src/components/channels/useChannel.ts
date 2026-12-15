@@ -127,7 +127,7 @@ export function channelRetryMs(state: QueryState<Channel>): number {
  * A channel's messages and agents, read again when the backend says it changed (or polled
  * from a backend that predates that). A failing channel backs off, longer the longer it has failed.
  */
-export function useChannel(teamId: string, channelId: string) {
+export function useChannel(teamId: string, channelId: string, visible = true) {
   const client = useQueryClient()
 
   useAgentChanges(teamId)
@@ -136,7 +136,7 @@ export function useChannel(teamId: string, channelId: string) {
   const { data, error } = useQuery({
     queryKey: queryKeys.channel(teamId, channelId),
     queryFn: () => loadChannel(client, teamId, channelId),
-    enabled: tab ? tab.isActive : true,
+    enabled: visible && (tab ? tab.isActive : true),
     retry: false,
     // No poll where the backend pushes changes; a failing read still retries.
     refetchInterval: (query) =>

@@ -1,6 +1,6 @@
 import { Editor } from '@pierre/diffs/edit'
 import { EditProvider, File, Virtualizer } from '@pierre/diffs/react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { useStableCallback } from '../../hooks/useStableCallback'
 import { useTheme } from '../../hooks/useTheme'
@@ -63,13 +63,31 @@ export function CodeSource({
     const viewport = holder.current?.firstElementChild
 
     if (!viewport) return
+    let pending: number | null = null
+    let timer: number | undefined
+    const flush = () => {
+      window.clearTimeout(timer)
+      timer = undefined
+      if (pending !== null) {
+        publish(pending)
+        pending = null
+      }
+    }
     const scroll = () => {
-      if (viewport.clientHeight) publish(viewport.scrollTop)
+      if (!viewport.clientHeight) return
+      pending = viewport.scrollTop
+      window.clearTimeout(timer)
+      timer = window.setTimeout(flush, 200)
     }
 
-    viewport.addEventListener('scroll', scroll)
+    viewport.addEventListener('scroll', scroll, { passive: true })
+    window.addEventListener('pagehide', flush)
 
-    return () => viewport.removeEventListener('scroll', scroll)
+    return () => {
+      viewport.removeEventListener('scroll', scroll)
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
   }, [publish])
 
   const reveal = useStableCallback(() => {
@@ -116,6 +134,46 @@ export function CodeSource({
     return () => cancelAnimationFrame(frame)
   }, [active, match, ready, reveal, tab.reveal])
 
+  const handleAttach = useStableCallback((instance: SourceEditor) => {
+    editorRef.current = instance
+    setReady(true)
+  })
+  const handleComplete = useStableCallback(() => {
+    editorRef.current = null
+  })
+  const handleEditChange = useStableCallback(({ file: next }: { file: { contents: string } }) =>
+    changed(next.contents),
+  )
+  const handlePostRender = useStableCallback(
+    (node: HTMLElement, _instance: unknown, phase: string) => {
+      if (phase === 'unmount') return
+      content.current = node
+      if (readOnly) setReady(true)
+    },
+  )
+  const editorOptions = useMemo(
+    () => ({
+      onAttach: handleAttach,
+      onComplete: handleComplete,
+    }),
+    [handleAttach, handleComplete],
+  )
+  const fileOptions = useMemo(
+    () => ({
+      theme: resolved === 'dark' ? 'pierre-dark' : 'github-light',
+      themeType: resolved,
+      preferredHighlighter: 'highlights' as const,
+      disableFileHeader: true,
+      overflow: wrap ? ('wrap' as const) : ('scroll' as const),
+      onPostRender: handlePostRender,
+    }),
+    [resolved, wrap, handlePostRender],
+  )
+  const selectedLines = useMemo(
+    () => (readOnly && match ? { start: match.line, end: match.line } : null),
+    [readOnly, match],
+  )
+
   return (
     <EditProvider createEditor={createEditor}>
       <div
@@ -127,29 +185,10 @@ export function CodeSource({
           <File
             file={file}
             edit={!readOnly}
-            editorOptions={{
-              onAttach(instance) {
-                editorRef.current = instance
-                setReady(true)
-              },
-              onComplete() {
-                editorRef.current = null
-              },
-            }}
-            onEditChange={({ file: next }) => changed(next.contents)}
-            options={{
-              theme: resolved === 'dark' ? 'pierre-dark' : 'github-light',
-              themeType: resolved,
-              preferredHighlighter: 'highlights',
-              disableFileHeader: true,
-              overflow: wrap ? 'wrap' : 'scroll',
-              onPostRender: (node, _instance, phase) => {
-                if (phase === 'unmount') return
-                content.current = node
-                if (readOnly) setReady(true)
-              },
-            }}
-            selectedLines={readOnly && match ? { start: match.line, end: match.line } : null}
+            editorOptions={editorOptions}
+            onEditChange={handleEditChange}
+            options={fileOptions}
+            selectedLines={selectedLines}
           />
         </Virtualizer>
       </div>

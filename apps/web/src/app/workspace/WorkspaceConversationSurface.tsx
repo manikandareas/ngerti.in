@@ -1,10 +1,9 @@
 import { useAgentSessions } from '../../components/sidebar/agentSessions'
-import { CodeWorkspace } from './code/CodeWorkspace'
 import { readTask, taskMode, useWorkTarget, setWorkMode, workMode } from './code/workMode'
 import { t } from '../../i18n'
 import { toast } from '../../components/ui/toast'
 import { clsx } from 'clsx'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { usePaneId } from './WorkspacePaneContext'
 import { useRegisterPaneSession } from '../../lib/chatSummaryPanel'
 import { ConversationSidebarContext } from './ConversationSidebarContext'
@@ -17,6 +16,10 @@ import { WorkspaceSessionPane } from './WorkspaceSessionPane'
 
 import type { WorkspaceController } from './useWorkspaceController'
 import type { UserInfo } from '../../types'
+
+const CodeWorkspace = lazy(() =>
+  import('./code/CodeWorkspace').then((module) => ({ default: module.CodeWorkspace })),
+)
 
 /**
  * The conversation column, or the management page in its place, with the dock
@@ -56,7 +59,11 @@ export function WorkspaceConversationSurface({
       </div>
     )
   if (target.mode === 'code')
-    return <CodeWorkspace ws={ws} user={user} teamId={teamId} task={target.task} />
+    return (
+      <Suspense fallback={<div className="m-auto text-sm text-secondary">{t('Loading…')}</div>}>
+        <CodeWorkspace ws={ws} user={user} teamId={teamId} task={target.task} />
+      </Suspense>
+    )
 
   return <FlowWorkspace ws={ws} user={user} teamId={teamId} />
 }

@@ -40,15 +40,15 @@ type Props = {
 
 export function CodeFile(props: Props) {
   const { teamId, sessionId, binding, path, active } = props
+  const [initial, setInitial] = useState<WorkspaceFile>()
   const query = useQuery({
     queryKey: [...workspaceBindingQueryKey(teamId, sessionId, binding), 'file', path, 'preview'],
     queryFn: () => workspaceFile(teamId, sessionId, path, binding, true),
-    enabled: active,
+    enabled: active && !initial,
     refetchOnMount: 'always',
     retry: false,
     refetchOnWindowFocus: false,
   })
-  const [initial, setInitial] = useState<WorkspaceFile>()
 
   if (!initial && query.isFetchedAfterMount && query.isSuccess && !query.isFetching)
     setInitial(query.data)
@@ -58,7 +58,9 @@ export function CodeFile(props: Props) {
       <CodeFileFrame explorer={props.explorer} active={active}>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto p-3 text-xs text-secondary">
           {initial ? (
-            <CheckoutMedia path={path} file={initial} />
+            active ? (
+              <CheckoutMedia path={path} file={initial} />
+            ) : null
           ) : query.isError ? (
             <div role="alert">
               <p>{atlasErrorInfo(query.error).message}</p>

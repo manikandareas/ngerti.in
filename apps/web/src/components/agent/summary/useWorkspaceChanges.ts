@@ -92,7 +92,8 @@ export function useWorkspaceChanges({
     queryFn: () => workspaceGit(teamId, sessionId, repository),
     retry: false,
     enabled: active && !retained,
-    refetchInterval: 8_000,
+    refetchInterval: () =>
+      mode === 'commit' || mode === 'run' ? false : pushed(teamId) ? 20_000 : 8_000,
   })
   const runs = useQuery({
     queryKey: [...base, 'runs'],
@@ -170,12 +171,18 @@ export function useWorkspaceChanges({
   useEffect(() => {
     if (enabled && active) publishChoice(JSON.parse(choice) as DiffSelection, runAt)
   }, [enabled, active, choice, publishChoice, runAt])
+  const immutableDiff = mode === 'commit' || mode === 'run'
   const diff = useQuery({
     queryKey: [...base, 'diff', selection],
     queryFn: () => workspaceDiff(teamId, sessionId, selection),
     enabled: active && enabled,
     retry: false,
-    refetchInterval: mode === 'working' || mode === 'staged' || mode === 'unstaged' ? 7_000 : false,
+    staleTime: immutableDiff ? Infinity : 0,
+    refetchOnWindowFocus: !immutableDiff,
+    refetchInterval:
+      mode === 'working' || mode === 'staged' || mode === 'unstaged'
+        ? () => (pushed(teamId) ? 20_000 : 7_000)
+        : false,
   })
 
   return {

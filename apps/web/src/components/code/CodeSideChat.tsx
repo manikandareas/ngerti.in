@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useRef, useState } from 'react'
 
-import { CodeContext, useCodeHost } from '../../app/workspace/code/CodeContext'
+import { CodeContext, useCodeHost, useWorkspaceBinding } from '../../app/workspace/code/CodeContext'
 import { checkoutPath } from '../../app/workspace/code/codeTabs'
 import { readTask, taskMode } from '../../app/workspace/code/workMode'
 import { WorkspacePaneContext, useWorkspacePane } from '../../app/workspace/WorkspacePaneContext'
+import { useStableCallback } from '../../hooks/useStableCallback'
 import { t } from '../../i18n'
 import { useProjectRegistry } from '../../lib/projectRegistry'
 import { workspaceBindingKey } from '../../lib/projectWorkspace'
@@ -45,6 +46,7 @@ export function SideBoundary({
     gcTime: 0,
   })
   const task = detail.data
+  const binding = useWorkspaceBinding(task?.workspace)
 
   if (detail.isPending)
     return (
@@ -61,10 +63,11 @@ export function SideBoundary({
     task.teamId !== teamId ||
     taskMode(task) !== 'code' ||
     !task.workspace?.computer ||
+    !binding ||
     (expected &&
       (!task.isOwner ||
         task.readOnly ||
-        workspaceBindingKey({ ...task.workspace, computer: task.workspace.computer }) !== expected))
+        workspaceBindingKey(binding) !== expected))
   )
     return (
       <div className="p-3 text-xs" role="alert">
@@ -75,15 +78,7 @@ export function SideBoundary({
       </div>
     )
 
-  return (
-    <>
-      {children(task, {
-        path: task.workspace.path,
-        workspaceId: task.workspace.workspaceId,
-        computer: task.workspace.computer,
-      })}
-    </>
-  )
+  return <>{children(task, binding)}</>
 }
 
 type Props = {
@@ -136,17 +131,18 @@ function SideConversation({
   const openQuestions = useOpenQuestions(sessionId, inputQueue)
   const target: SideTarget = { sessionId, binding: workspaceBindingKey(binding) }
   const owned = Boolean(task.isOwner) && !task.readOnly
-  const file = (path: string, line?: number, column?: number, keep = false) => {
+  const file = useStableCallback((path: string, line?: number, column?: number, keep = false) => {
     if (!owned || !checkoutPath(path)) {
       toast.error(t('This file is unavailable in the selected task.'))
 
       return
     }
     open({ kind: 'file', path, target }, !keep, { line, column })
-  }
-  const diff = (runId?: string) =>
-    open({ kind: 'diff', target, selection: runId ? { mode: 'run', runId } : { mode: 'working' } })
-  const openLink = (href: string) => {
+  })
+  const diff = useStableCallback((runId?: string) =>
+    open({ kind: 'diff', target, selection: runId ? { mode: 'run', runId } : { mode: 'working' } }),
+  )
+  const openLink = useStableCallback((href: string) => {
     const resolved = runtimeFilePathFromHref(href)
 
     if (!resolved) return false
@@ -164,23 +160,26 @@ function SideConversation({
     )
 
     return true
-  }
+  })
+  const stableHide = useStableCallback(hide)
+  const sideContextValue = useMemo(
+    () => ({
+      activity: host.activity,
+      project,
+      advance: stableHide,
+      openFile: file,
+      openDiff: diff,
+      openLink,
+      launch: host.launch,
+      chooseDraft: host.chooseDraft,
+    }),
+    [host.activity, project, stableHide, file, diff, openLink, host.launch, host.chooseDraft],
+  )
   const promote = (id: string) => ws.workspaceActions.selectSession(id, { teamId })
 
   return (
     <WorkspacePaneContext value={context}>
-      <CodeContext.Provider
-        value={{
-          activity: host.activity,
-          project,
-          advance: hide,
-          openFile: file,
-          openDiff: diff,
-          openLink,
-          launch: host.launch,
-          chooseDraft: host.chooseDraft,
-        }}
-      >
+      <CodeContext.Provider value={sideContextValue}>
         <div ref={root} data-code-side className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="code-panel-toolbar text-xs text-secondary">
             <IconButton size="sm" icon={<ArrowLeft />} onClick={hide} label={t('Back to parent')} />

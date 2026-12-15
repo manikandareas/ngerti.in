@@ -1,4 +1,5 @@
 import { clsx } from 'clsx'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { CodeDetails } from '../../../components/code/CodeDetails'
@@ -57,18 +58,16 @@ export function CodePanels(input: CodePanelProps) {
   } = controller.view
   const { browser, choose, close, reopen, attach, attachReference, openTerminal, closeTerminal } =
     controller.navigation
+  const [dragSize, setDragSize] = useState<{ vertical: boolean; value: number } | null>(null)
   const maxHeight = Math.max(120, size.height - 176)
-  const width = Math.min(panel.width, maxWidth)
-  const height = Math.min(panel.height, maxHeight)
+  const width = Math.min(dragSize?.vertical === true ? dragSize.value : panel.width, maxWidth)
+  const height = Math.min(dragSize?.vertical === false ? dragSize.value : panel.height, maxHeight)
   const resize = (vertical: boolean) => {
     const value = vertical ? width : height
     const min = vertical ? MIN_TOOL_WIDTH : 120
     const max = vertical ? maxWidth : maxHeight
-    const adjust = (amount: number) => {
-      const next = Math.min(max, Math.max(min, amount))
-
-      update(vertical ? { width: next } : { height: next })
-    }
+    const clamp = (amount: number) => Math.min(max, Math.max(min, amount))
+    const adjust = (amount: number) => update(vertical ? { width: clamp(amount) } : { height: clamp(amount) })
 
     return (
       <div
@@ -95,12 +94,24 @@ export function CodePanels(input: CodePanelProps) {
         onPointerDown={(event) => {
           const handle = event.currentTarget
           const origin = vertical ? event.clientX : event.clientY
+          let latest = value
+          let frame: number | undefined
 
           handle.setPointerCapture(event.pointerId)
-          handle.onpointermove = (e) => adjust(value + origin - (vertical ? e.clientX : e.clientY))
+          handle.onpointermove = (e) => {
+            latest = clamp(value + origin - (vertical ? e.clientX : e.clientY))
+            if (frame !== undefined) return
+            frame = window.requestAnimationFrame(() => {
+              frame = undefined
+              setDragSize({ vertical, value: latest })
+            })
+          }
           handle.onlostpointercapture = () => {
+            if (frame !== undefined) window.cancelAnimationFrame(frame)
             handle.onpointermove = null
             handle.onlostpointercapture = null
+            setDragSize(null)
+            adjust(latest)
           }
         }}
       />

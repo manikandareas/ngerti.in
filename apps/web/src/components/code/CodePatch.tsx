@@ -1,8 +1,9 @@
 import { parsePatchFiles, VirtualizedFileDiff } from '@pierre/diffs'
 import { FileDiff, useVirtualizer } from '@pierre/diffs/react'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { atlasErrorInfo } from '../../../host/atlas/error'
+import { useStableCallback } from '../../hooks/useStableCallback'
 import { useTheme } from '../../hooks/useTheme'
 import { t } from '../../i18n'
 import { Button } from '../ui/button'
@@ -13,7 +14,10 @@ import { PatchToolbar } from './PatchToolbar'
 import { useCodePatch } from './useCodePatch'
 
 import type { PatchProps } from './useCodePatch'
-import type { SelectedLineRange } from '@pierre/diffs'
+import type { DiffLineAnnotation, SelectedLineRange } from '@pierre/diffs'
+
+type LineClick = { annotationSide: 'additions' | 'deletions'; lineNumber: number; event: MouseEvent }
+const EMPTY_ANNOTATIONS: DiffLineAnnotation[] = []
 
 function readPatch(patch?: string) {
   if (!patch) return
@@ -26,7 +30,7 @@ function readPatch(patch?: string) {
   }
 }
 
-export function CodePatch(props: PatchProps) {
+export const CodePatch = memo(function CodePatch(props: PatchProps) {
   const { onQuote, onOpenFile, header, view } = props
   const panel = useCodePatch(props)
   const {
@@ -64,16 +68,47 @@ export function CodePatch(props: PatchProps) {
   const line = point === undefined ? undefined : lines[point]
   const number = line?.next ?? line?.old
   const side = line?.next ? 'additions' : 'deletions'
-  const range: SelectedLineRange | null =
-    draft && !outdated
-      ? {
-          side: draft.side === 'next' ? 'additions' : 'deletions',
-          start: Math.min(draft.from, draft.to),
-          end: Math.max(draft.from, draft.to),
-        }
-      : number
-        ? { side, start: number, end: number }
-        : null
+  const range = useMemo<SelectedLineRange | null>(
+    () =>
+      draft && !outdated
+        ? {
+            side: draft.side === 'next' ? 'additions' : 'deletions',
+            start: Math.min(draft.from, draft.to),
+            end: Math.max(draft.from, draft.to),
+          }
+        : number
+          ? { side, start: number, end: number }
+          : null,
+    [draft, outdated, number, side],
+  )
+  const canQuote = Boolean(onQuote)
+  const handleLineNumberClick = useStableCallback(({ annotationSide, lineNumber, event }: LineClick) =>
+    select(annotationSide === 'deletions' ? 'old' : 'next', lineNumber, event.shiftKey),
+  )
+  const handleLineClick = useStableCallback(({ annotationSide, lineNumber, event }: LineClick) => {
+    if (event.detail === 2 && annotationSide === 'additions' && !header.file.status.startsWith('D'))
+      onOpenFile?.(path, lineNumber)
+  })
+  const handlePostRender = useStableCallback((node: HTMLElement, instance: unknown, phase: string) => {
+    if (phase !== 'unmount' && instance instanceof VirtualizedFileDiff)
+      display.current = { node, instance }
+  })
+  const fileDiffOptions = useMemo(
+    () => ({
+      theme: resolved === 'dark' ? 'pierre-dark' : 'github-light',
+      themeType: resolved,
+      preferredHighlighter: 'highlights' as const,
+      disableFileHeader: true,
+      diffStyle: view.split ? ('split' as const) : ('unified' as const),
+      diffIndicators: 'bars' as const,
+      overflow: view.wrap ? ('wrap' as const) : ('scroll' as const),
+      hunkSeparators: 'line-info' as const,
+      onLineNumberClick: canQuote ? handleLineNumberClick : undefined,
+      onLineClick: handleLineClick,
+      onPostRender: handlePostRender,
+    }),
+    [resolved, view.split, view.wrap, canQuote, handleLineNumberClick, handleLineClick, handlePostRender],
+  )
   const closeFind = () => {
     setFinding(false)
     setSearch('')
@@ -139,6 +174,15 @@ export function CodePatch(props: PatchProps) {
       </div>
     ) : null
   const showInline = Boolean(comment && range && !outdated && diff && !headers)
+  const annotationSide = showInline ? range?.side : undefined
+  const annotationLine = showInline ? range?.end : undefined
+  const lineAnnotations = useMemo<DiffLineAnnotation[]>(
+    () =>
+      annotationSide && annotationLine !== undefined
+        ? [{ side: annotationSide, lineNumber: annotationLine }]
+        : EMPTY_ANNOTATIONS,
+    [annotationSide, annotationLine],
+  )
 
   return (
     <div ref={root} className="min-w-0">
@@ -211,40 +255,9 @@ export function CodePatch(props: PatchProps) {
             <FileDiff
               fileDiff={diff}
               selectedLines={range}
-              lineAnnotations={
-                showInline && range?.side ? [{ side: range.side, lineNumber: range.end }] : []
-              }
+              lineAnnotations={lineAnnotations}
               renderAnnotation={() => comment}
-              options={{
-                theme: resolved === 'dark' ? 'pierre-dark' : 'github-light',
-                themeType: resolved,
-                preferredHighlighter: 'highlights',
-                disableFileHeader: true,
-                diffStyle: view.split ? 'split' : 'unified',
-                diffIndicators: 'bars',
-                overflow: view.wrap ? 'wrap' : 'scroll',
-                hunkSeparators: 'line-info',
-                onLineNumberClick: onQuote
-                  ? ({ annotationSide, lineNumber, event }) =>
-                      select(
-                        annotationSide === 'deletions' ? 'old' : 'next',
-                        lineNumber,
-                        event.shiftKey,
-                      )
-                  : undefined,
-                onLineClick: ({ annotationSide, lineNumber, event }) => {
-                  if (
-                    event.detail === 2 &&
-                    annotationSide === 'additions' &&
-                    !header.file.status.startsWith('D')
-                  )
-                    onOpenFile?.(path, lineNumber)
-                },
-                onPostRender(node, instance, phase) {
-                  if (phase !== 'unmount' && instance instanceof VirtualizedFileDiff)
-                    display.current = { node, instance }
-                },
-              }}
+              options={fileDiffOptions}
             />
           ) : (
             <pre
@@ -278,4 +291,4 @@ export function CodePatch(props: PatchProps) {
       )}
     </div>
   )
-}
+})

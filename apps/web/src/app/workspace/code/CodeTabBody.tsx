@@ -1,15 +1,12 @@
 import { clsx } from 'clsx'
 import { lazy, Suspense, useState } from 'react'
 
-import { WorkspaceFiles } from '../../../components/agent/summary/WorkspaceFiles'
-import { CodeBrowser } from '../../../components/code/browser/CodeBrowser'
 import { endPreview } from '../../../components/code/browser/previewArtifacts'
 import { SideBoundary } from '../../../components/code/CodeSideChat'
 import { addToSideDraft } from '../../../components/code/sideDraft'
 import { Button } from '../../../components/ui/button'
 import { WorkspaceTabContext } from '../../../hooks/useWorkspaceTab'
 import { t } from '../../../i18n'
-import { ConversationDesktop } from '../../../views/DesktopView'
 
 import { checkoutPath } from './codeTabs'
 import { CodeTabTools } from './CodeTabTools'
@@ -18,17 +15,12 @@ import type { CodeTab } from './codeTabs'
 import type { CodePanelController } from './usePanelNavigation'
 import type { ExplorerState } from '../../../components/code/CodeExplorer'
 
-const CodeDiff = lazy(() =>
-  import('../../../components/code/CodeDiff').then((module) => ({ default: module.CodeDiff })),
-)
-const CodeFile = lazy(() =>
-  import('../../../components/code/CodeFile').then((module) => ({ default: module.CodeFile })),
-)
-const CodeFileFrame = lazy(() =>
-  import('../../../components/code/CodeFileFrame').then((module) => ({
-    default: module.CodeFileFrame,
-  })),
-)
+const CodeDiff = lazy(() => import('../../../components/code/CodeDiff').then((m) => ({ default: m.CodeDiff })))
+const CodeFile = lazy(() => import('../../../components/code/CodeFile').then((m) => ({ default: m.CodeFile })))
+const CodeFileFrame = lazy(() => import('../../../components/code/CodeFileFrame').then((m) => ({ default: m.CodeFileFrame })))
+const CodeBrowser = lazy(() => import('../../../components/code/browser/CodeBrowser').then((m) => ({ default: m.CodeBrowser })))
+const WorkspaceFiles = lazy(() => import('../../../components/agent/summary/WorkspaceFiles').then((m) => ({ default: m.WorkspaceFiles })))
+const ConversationDesktop = lazy(() => import('../../../views/DesktopView').then((m) => ({ default: m.ConversationDesktop })))
 
 export function CodeTabBody({
   controller,
@@ -85,9 +77,12 @@ export function CodeTabBody({
     resource.kind === 'side'
   const isExplorer = resource.kind === 'files' || resource.kind === 'search'
 
-  // Restoring a large layout should not start a query or mount an editor for every saved tab.
+  // Restoring a large layout should not start a query or mount an editor for every saved tab,
+  // and keeping an LRU cap prevents unbounded shadow-DOM/editor memory growth across many files.
   if (visible && !visited) setVisited(true)
-  if (!visible && (!visited || (!isFile && !isExplorer && resource.kind !== 'diff'))) return null
+  const stayMounted = isFile || isExplorer || resource.kind === 'diff'
+
+  if (!visible && (!visited || !stayMounted || !controller.view.keepMounted(tab.id))) return null
   if (retained && resource.kind !== 'diff' && resource.kind !== 'usage')
     return visible ? (
       <div key={tab.id} className="p-4 text-xs text-secondary">
@@ -165,7 +160,7 @@ export function CodeTabBody({
               workspacePath={current.binding.path}
               initialHunk={tab.hunk}
               onHunk={(hunk) => changeTab({ hunk })}
-              active={visible}
+              active={active && visible}
               initial={tab.diff ?? resource.selection}
               onSelection={(diff, runAt) => changeTab({ diff, runAt })}
               repository={resource.selection.repository}
@@ -204,52 +199,48 @@ export function CodeTabBody({
       }}
     >
       {resource.kind === 'browser' && (
-        <CodeBrowser
-          {...shared}
-          active={active && visible}
-          tab={resource.tab}
-          scope={scope + tab.id}
-          profile={resource.profile}
-          initial={tab.browserAddress}
-          floating={overlay}
-          float={() => {
-            update({ maximized: false })
-            float(overlay ? undefined : tab.id)
-          }}
-          changeProfile={(profile) => {
-            endPreview(scope + tab.id)
-            changeTab({ resource: { ...resource, profile }, browserAddress: undefined })
-          }}
-          attached={() => {
-            if (cover) hide()
-            focusChat()
-          }}
-        />
+        <Suspense fallback={<p className="p-3 text-xs text-tertiary">{t('Loading…')}</p>}>
+          <CodeBrowser
+            {...shared}
+            active={active && visible}
+            tab={resource.tab}
+            scope={scope + tab.id}
+            profile={resource.profile}
+            initial={tab.browserAddress}
+            floating={overlay}
+            float={() => {
+              update({ maximized: false })
+              float(overlay ? undefined : tab.id)
+            }}
+            changeProfile={(profile) => {
+              endPreview(scope + tab.id)
+              changeTab({ resource: { ...resource, profile }, browserAddress: undefined })
+            }}
+            attached={() => {
+              if (cover) hide()
+              focusChat()
+            }}
+          />
+        </Suspense>
       )}
       {resource.kind === 'device' && (
         <div data-code-device className="flex min-h-0 flex-1 flex-col overflow-auto">
           {deviceAvailable && active ? (
             <WorkspaceTabContext.Provider
-              value={{
-                tabId: scope + tab.id,
-                conversationId: sessionId,
-                isActive: active,
-                refreshKey: 0,
-                pollTick: 0,
-              }}
+              value={{ tabId: scope + tab.id, conversationId: sessionId, isActive: active, refreshKey: 0, pollTick: 0 }}
             >
-              <ConversationDesktop
-                key={sessionId}
-                teamId={teamId}
-                sessionId={sessionId}
-                computerName={label}
-                onDisconnect={() => controller.navigation.close([tab.id])}
-              />
+              <Suspense fallback={<p className="p-3 text-xs text-tertiary">{t('Loading…')}</p>}>
+                <ConversationDesktop
+                  key={sessionId}
+                  teamId={teamId}
+                  sessionId={sessionId}
+                  computerName={label}
+                  onDisconnect={() => controller.navigation.close([tab.id])}
+                />
+              </Suspense>
             </WorkspaceTabContext.Provider>
           ) : (
-            <p className="p-3 text-xs text-tertiary">
-              {t('Desktop control is unavailable on this Computer.')}
-            </p>
+            <p className="p-3 text-xs text-tertiary">{t('Desktop control is unavailable on this Computer.')}</p>
           )}
         </div>
       )}
@@ -257,28 +248,26 @@ export function CodeTabBody({
         <Suspense fallback={<p className="p-3 text-xs text-tertiary">{t('Loading files…')}</p>}>
           <CodeFileFrame
             active={visible}
-            explorer={{
-              ...explorer,
-              folder: tab.folder,
-              onFolder: (folder) => changeTab({ folder }),
-            }}
+            explorer={{ ...explorer, folder: tab.folder, onFolder: (folder) => changeTab({ folder }) }}
           />
         </Suspense>
       )}
       {resource.kind === 'search' && (
-        <WorkspaceFiles
-          key={tab.reveal ?? 0}
-          {...shared}
-          searchScope={scope + tab.id}
-          initialSearch={tab.searchText}
-          fullPane
-          active={visible}
-          initialFolder={tab.folder}
-          onFolder={(folder) => changeTab({ folder })}
-          contentSearch
-          onOpenFile={file}
-          onReference={attach}
-        />
+        <Suspense fallback={<p className="p-3 text-xs text-tertiary">{t('Loading files…')}</p>}>
+          <WorkspaceFiles
+            key={tab.reveal ?? 0}
+            {...shared}
+            searchScope={scope + tab.id}
+            initialSearch={tab.searchText}
+            fullPane
+            active={visible}
+            initialFolder={tab.folder}
+            onFolder={(folder) => changeTab({ folder })}
+            contentSearch
+            onOpenFile={file}
+            onReference={attach}
+          />
+        </Suspense>
       )}
       {(resource.kind === 'file' || resource.kind === 'diff') &&
         (resource.target ? (

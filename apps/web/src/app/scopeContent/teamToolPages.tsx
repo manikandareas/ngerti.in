@@ -7,13 +7,13 @@ import { ArtifactView } from '../../views/ArtifactView'
 import { AuditLogView } from '../../views/AuditLogView'
 import { LazyBoardView } from '../../views/board/LazyBoardView'
 import { BrowserView } from '../../views/BrowserView'
-import { DesktopView } from '../../views/DesktopView'
 import { HomeView } from '../../views/home/HomeView'
 import { InboxView } from '../../views/InboxView'
 import { RuntimeFilesView } from '../../views/RuntimeFilesView'
-import { RuntimeTerminalView } from '../../views/RuntimeTerminalView'
 import { AgentSection } from '../../views/settings/AgentSection'
 import { TeamMembersView } from '../../views/TeamMembersView'
+
+import { DesktopView, RuntimeTerminalView } from './LazyRuntimeViews'
 
 import type { ScopeRenderContext } from './context'
 
@@ -80,11 +80,17 @@ export function renderTeamToolPages(ctx: ScopeRenderContext): React.ReactNode | 
 
   if (active === 'team.terminal')
     return (
-      <RuntimeTerminalView key={filter} teamId={scope.teamId} sessionId={filter || undefined} />
+      <Suspense fallback={<div className="m-auto text-sm text-tertiary">{t('Loading…')}</div>}>
+        <RuntimeTerminalView key={filter} teamId={scope.teamId} sessionId={filter || undefined} />
+      </Suspense>
     )
 
   if (active === 'team.desktop')
-    return <DesktopView teamId={scope.teamId} filter={filter} onFilterChange={onFilterChange} />
+    return (
+      <Suspense fallback={<div className="m-auto text-sm text-tertiary">{t('Loading…')}</div>}>
+        <DesktopView teamId={scope.teamId} filter={filter} onFilterChange={onFilterChange} />
+      </Suspense>
+    )
 
   if (active === 'team.browser') {
     return (

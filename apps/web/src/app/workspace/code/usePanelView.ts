@@ -91,6 +91,14 @@ export function usePanelView(input: CodePanelProps) {
   const [dirty, setDirty] = useState(
     () => new Set(panel.tabs.filter((t) => unsavedCodeFiles.has(scope + t.id)).map((t) => t.id)),
   )
+  const [recentTabs, setRecentTabs] = useState<string[]>(() => (panel.active ? [panel.active] : []))
+
+  if (panel.active && recentTabs[0] !== panel.active) {
+    const next = [panel.active, ...recentTabs.filter((id) => id !== panel.active)].slice(0, 6)
+
+    setRecentTabs(next)
+  }
+  const keepMounted = (id: string) => dirty.has(id) || recentTabs.includes(id)
   const { narrow, maxWidth } = panelSpace(size.width)
   const wide = size.width >= 885
   const overlay =
@@ -152,7 +160,22 @@ export function usePanelView(input: CodePanelProps) {
 
     return () => onCover(false)
   }, [cover, onCover])
+  const initialPanelRef = useRef(panel)
+  const persistedPanelRef = useRef(false)
+
   useLayoutEffect(() => {
+    if (
+      !persistedPanelRef.current &&
+      panel === initialPanelRef.current &&
+      !panel.tabs.length &&
+      !panel.visible &&
+      panel.details &&
+      panel.width === 480 &&
+      panel.height === 255 &&
+      !panel.repository
+    )
+      return
+    persistedPanelRef.current = true
     savePanel(key, panel)
   }, [key, panel])
   const focus = usePanelFocus({ root, sessionId, active, launcher, panel })
@@ -236,6 +259,7 @@ export function usePanelView(input: CodePanelProps) {
     setClosed,
     dirty,
     setDirty,
+    keepMounted,
     narrow,
     maxWidth,
     corner: cover && Boolean(pane?.cornerPane),

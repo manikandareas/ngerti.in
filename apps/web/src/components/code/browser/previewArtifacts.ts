@@ -45,13 +45,17 @@ export function endPreview(key: string) {
   recording.delete(key)
   saveArtifact(key)
 }
-if (typeof window !== 'undefined')
-  window.addEventListener('beforeunload', (event) => {
-    if (review.size || recording.size) {
-      event.preventDefault()
-      event.returnValue = true
-    }
-  })
+const onBeforeUnload = (event: BeforeUnloadEvent) => {
+  if (review.size || recording.size) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', onBeforeUnload)
+  import.meta.hot?.dispose(() => window.removeEventListener('beforeunload', onBeforeUnload))
+}
 export function screenshot(
   key: string,
   canvas: HTMLCanvasElement,
@@ -124,9 +128,21 @@ function recordingFormat() {
   )
 }
 
-const format = recordingFormat()
+let cachedFormat: string | undefined
+let formatChecked = false
 
-export const recordingAvailable = Boolean(format)
+function getRecordingFormat() {
+  if (!formatChecked) {
+    formatChecked = true
+    cachedFormat = recordingFormat()
+  }
+
+  return cachedFormat
+}
+
+export function isRecordingAvailable() {
+  return Boolean(getRecordingFormat())
+}
 
 export function recordPreview(
   key: string,
@@ -134,6 +150,8 @@ export function recordPreview(
   source: string,
   onStop: () => void,
 ) {
+  const format = getRecordingFormat()
+
   if (!format || recording.has(key) || review.has(key) || !source) return
   let stream: MediaStream | undefined
   let ticker: ReturnType<typeof setInterval> | undefined

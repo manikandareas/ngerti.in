@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { atlasErrorInfo } from '../../../host/atlas/error'
+import { useWorkspacePane } from '../../app/workspace/WorkspacePaneContext'
 import { t } from '../../i18n'
 import { configureGithubItem, workspaceLinks } from '../../lib/projectGithub'
 import { workspaceQueryKey } from '../../lib/projectWorkspace'
@@ -23,6 +24,7 @@ type Props = {
   teamId: string
   sessionId: string
   repository?: string
+  active?: boolean
   open: (resource: CodeResource) => void
   onLink: (url: string) => void
   start: (url: string) => void
@@ -31,11 +33,13 @@ type Props = {
 
 export function CodeGithubLinks(props: Props) {
   const { teamId, sessionId, repository } = props
+  const pane = useWorkspacePane()
+  const active = props.active ?? pane?.active ?? true
   const links = useQuery({
     queryKey: [...workspaceQueryKey(teamId, sessionId), 'links', repository],
     queryFn: () => workspaceLinks(teamId, sessionId, repository),
     retry: false,
-    refetchInterval: 30_000,
+    refetchInterval: active ? 30_000 : false,
   })
 
   if (links.isError)
@@ -92,7 +96,13 @@ function LinkListPanel({
   }
   const refresh = () => {
     applyChange(client, { teamId, sessionId })
-    void client.invalidateQueries({ queryKey: workspaceQueryKey(teamId, sessionId) })
+    void client.invalidateQueries({
+      queryKey: workspaceQueryKey(teamId, sessionId),
+      predicate: ({ queryKey }) =>
+        queryKey[3] === 'links' ||
+        queryKey[3] === 'github' ||
+        (queryKey[3] === 'binding' && queryKey[5] === 'pulls'),
+    })
   }
   const configure = (
     resource: GithubLink,

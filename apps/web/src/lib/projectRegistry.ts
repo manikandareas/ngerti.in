@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { request, withQuery } from '../workspace-request.ts'
 import { queryKeys } from './query/keys.ts'
-import { useAgentChanges } from '../components/channels/agentChanges.ts'
+import { pushed, useAgentChanges } from '../components/channels/agentChanges.ts'
 import type { AgentConversation } from '../api/agent-types.ts'
 export type { WorkspaceSelection } from '../api/agent-types.ts'
 
@@ -213,7 +213,7 @@ export function useProjectRegistry(teamId: string) {
     queryKey: queryKeys.projects(teamId),
     queryFn: () => request<Project[]>(projectPath(teamId)),
     enabled: Boolean(teamId),
-    refetchInterval: 10_000,
-    staleTime: 3_000,
+    refetchInterval: () => (pushed(teamId) ? 60_000 : 10_000),
+    staleTime: 15_000,
   })
 }

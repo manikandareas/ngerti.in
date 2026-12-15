@@ -1,18 +1,22 @@
-import { CodeAttempts } from '../../../components/code/CodeAttempts'
-import { CodeUsage } from '../../../components/code/CodeUsage'
-import { CodeJobs } from '../../../components/code/CodeJobs'
-import { CodeChats } from '../../../components/code/CodeChats'
-import { CodeSideChat } from '../../../components/code/CodeSideChat'
-import { CodeHistory } from '../../../components/code/CodeHistory'
-import { CodeTerminal } from '../../../components/code/CodeTerminal'
-import { WorkspaceActions } from '../../../components/agent/summary/WorkspaceActions'
-import { WorkspaceGitPanel } from '../../../components/agent/summary/WorkspaceGit'
-import { WorkspacePullRequests } from '../../../components/agent/summary/WorkspacePullRequests'
-import { CodeGithubLinks } from '../../../components/code/CodeGithubLinks'
-import { CodeGithubReview } from '../../../components/code/CodeGithubReview'
+import { lazy, Suspense } from 'react'
+
+import { t } from '../../../i18n'
 import { newCodeDraft, draftSurface } from './workMode'
 import type { CodeTab } from './codeTabs'
 import type { CodePanelController } from './usePanelNavigation'
+
+const CodeAttempts = lazy(() => import('../../../components/code/CodeAttempts').then((m) => ({ default: m.CodeAttempts })))
+const CodeUsage = lazy(() => import('../../../components/code/CodeUsage').then((m) => ({ default: m.CodeUsage })))
+const CodeJobs = lazy(() => import('../../../components/code/CodeJobs').then((m) => ({ default: m.CodeJobs })))
+const CodeChats = lazy(() => import('../../../components/code/CodeChats').then((m) => ({ default: m.CodeChats })))
+const CodeSideChat = lazy(() => import('../../../components/code/CodeSideChat').then((m) => ({ default: m.CodeSideChat })))
+const CodeHistory = lazy(() => import('../../../components/code/CodeHistory').then((m) => ({ default: m.CodeHistory })))
+const CodeTerminal = lazy(() => import('../../../components/code/CodeTerminal').then((m) => ({ default: m.CodeTerminal })))
+const WorkspaceActions = lazy(() => import('../../../components/agent/summary/WorkspaceActions').then((m) => ({ default: m.WorkspaceActions })))
+const WorkspaceGitPanel = lazy(() => import('../../../components/agent/summary/WorkspaceGit').then((m) => ({ default: m.WorkspaceGitPanel })))
+const WorkspacePullRequests = lazy(() => import('../../../components/agent/summary/WorkspacePullRequests').then((m) => ({ default: m.WorkspacePullRequests })))
+const CodeGithubLinks = lazy(() => import('../../../components/code/CodeGithubLinks').then((m) => ({ default: m.CodeGithubLinks })))
+const CodeGithubReview = lazy(() => import('../../../components/code/CodeGithubReview').then((m) => ({ default: m.CodeGithubReview })))
 
 export function CodeTabTools({
   controller,
@@ -47,7 +51,7 @@ export function CodeTabTools({
   const toolRepo = 'repository' in resource ? resource.repository : undefined
 
   return (
-    <>
+    <Suspense fallback={<p className="p-3 text-xs text-tertiary">{t('Loading…')}</p>}>
       {resource.kind === 'attempts' && (
         <CodeAttempts
           teamId={teamId}
@@ -188,6 +192,6 @@ export function CodeTabTools({
           close={closeTerminal}
         />
       )}
-    </>
+    </Suspense>
   )
 }

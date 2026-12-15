@@ -5,7 +5,7 @@ import { taskMentionTargets } from '../../app/workspace/code/taskDrop'
 import { setWorkMode, useWorkMode, finishOpening } from '../../app/workspace/code/workMode'
 import { t } from '../../i18n'
 import { useProjectRegistry } from '../../lib/projectRegistry'
-import { sidebarDrafts, subscribeComposerDrafts } from '../agent/panel/composerDrafts'
+import { sameSidebarDrafts, sidebarDrafts, subscribeComposerDrafts } from '../agent/panel/composerDrafts'
 import { useComputerLabel } from '../code/useComputerLabel'
 
 import { codeShelf } from './codeShelf'
@@ -40,7 +40,15 @@ export function useCodeTaskGroups(input: CodeSidebarProps) {
   const [query, setQuery] = useState('')
   const [drafts, setDrafts] = useState(() => sidebarDrafts(teamId))
 
-  useEffect(() => subscribeComposerDrafts(() => setDrafts(sidebarDrafts(teamId))), [teamId])
+  useEffect(() => {
+    const sync = () => {
+      const next = sidebarDrafts(teamId)
+
+      setDrafts((prev) => (sameSidebarDrafts(prev, next) ? prev : next))
+    }
+
+    return subscribeComposerDrafts(sync)
+  }, [teamId])
   const term = query.trim().toLocaleLowerCase()
   const lastReveal = useRef<string | null>(null)
   const now = useTaskClock(items, live)
@@ -158,7 +166,7 @@ export function useCodeTaskGroups(input: CodeSidebarProps) {
     }
   }
 
-  useTaskReflow(listRef)
+  useTaskReflow(listRef, `${order.map((i) => i.key).join()}|${state.drafts.map((d) => d.id).join()}|${folded.join()}|${Number(selected.length > 0)}|${Number(Boolean(state.grouped))}`)
   const reveal = sessionId ?? state.draftId
 
   useLayoutEffect(() => {

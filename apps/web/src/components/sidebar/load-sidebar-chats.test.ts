@@ -32,10 +32,10 @@ test('sidebar loads all pages, preserves order and deduplicates overlapping page
   assert.deepEqual(cursors, [undefined, 'next'])
 })
 test('team switches discard the old result before requesting more pages', async () => {
-  let calls = 0
+  const cursors: (string | undefined)[] = []
   const rows = await loadSidebarChats(
-    async () => {
-      calls++
+    async (options) => {
+      cursors.push(options.cursor)
 
       return { conversations: [chat(1)], nextCursor: 'next', hasMore: true }
     },
@@ -43,7 +43,7 @@ test('team switches discard the old result before requesting more pages', async 
   )
 
   assert.equal(rows, null)
-  assert.equal(calls, 1)
+  assert.ok(cursors.every((cursor) => cursor === undefined))
 })
 test('a repeated cursor fails instead of looping forever or silently truncating the list', async () => {
   await assert.rejects(
@@ -115,14 +115,17 @@ test('channels come from their own listing, every page of it', async () => {
     rows?.map((row) => row.sessionId),
     ['1', 'c1', 'c2'],
   )
-  assert.deepEqual(asked, [
-    'mine::',
-    'shared::',
-    'mine:channel:',
-    'mine:channel:more',
-    'shared:channel:',
-    'shared:channel:more',
-  ])
+  assert.deepEqual(
+    [...asked].sort(),
+    [
+      'mine::',
+      'shared::',
+      'mine:channel:',
+      'mine:channel:more',
+      'shared:channel:',
+      'shared:channel:more',
+    ].sort(),
+  )
 })
 
 const at = (id: string, lastActiveAt: string, extra: Partial<AgentConversation> = {}) =>

@@ -53,7 +53,7 @@ export function applyChange(
   }
   if (sessionId === null && !projectRegistry && up !== false)
     void client.invalidateQueries({ queryKey: ['provider-connections', teamId] })
-  if (projectRegistry || sessionId === null) {
+  if (projectRegistry || (sessionId === null && up !== false)) {
     void client.invalidateQueries({ queryKey: queryKeys.projects(teamId) })
     void client.invalidateQueries({ queryKey: ['project-action-settings', teamId] })
   }
@@ -61,7 +61,7 @@ export function applyChange(
   if (listingChanged || workspaceChanged || sessionId === null) {
     void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
   }
-  if (workspaceChanged || sessionId === null) {
+  if (workspaceChanged || (sessionId === null && up !== false)) {
     void client.invalidateQueries({
       queryKey:
         sessionId === null

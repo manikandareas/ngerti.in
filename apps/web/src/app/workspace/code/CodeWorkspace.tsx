@@ -1,22 +1,28 @@
-import { useLayoutEffect, useState, useRef, useCallback } from 'react'
+import { useLayoutEffect, useMemo, useState, useRef } from 'react'
 
 import { ProjectForkDialog } from '../../../components/agent/summary/ProjectForkDialog'
 import { SelectedMessage } from '../../../components/code/SelectedMessage'
 import { addToSideDraft } from '../../../components/code/sideDraft'
 import { useCodeStatus } from '../../../components/code/useCodeStatus'
 import { toast } from '../../../components/ui/toast'
+import { useStableCallback } from '../../../hooks/useStableCallback'
 import { useTeamComputer } from '../../../hooks/useTeamComputers'
 import { t } from '../../../i18n'
 import { useProjectRegistry } from '../../../lib/projectRegistry'
 import { workspaceBindingKey } from '../../../lib/projectWorkspace'
-import { runtimeFilePathFromHref } from '../../../lib/runtimeFileLink'
 import { WorkspaceAgentPane } from '../WorkspaceAgentPane'
 import { usePaneId, useWorkspacePane } from '../WorkspacePaneContext'
 
-import { CodeContext, useCodeEditor, useProjectBots, useWorkspaceBinding } from './CodeContext'
+import {
+  CodeContext,
+  useCodeActionForwarders,
+  useCodeEditor,
+  useMemoCodeHost,
+  useProjectBots,
+  useWorkspaceBinding,
+} from './CodeContext'
 import { CodePanels } from './CodePanels'
 import { useCodePreferences } from './codePreferences'
-import { checkoutPath } from './codeTabs'
 import { taskDropKey } from './taskDrop'
 import {
   finishOpening,
@@ -71,42 +77,7 @@ export function CodeWorkspace({
   const [drawer, setDrawer] = useState<HTMLDivElement | null>(null)
   const [covered, setCovered] = useState(false)
   const binding = useWorkspaceBinding(workspace)
-  const openLink = useCallback(
-    (href: string) => {
-      if (
-        /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/i.test(href) &&
-        actions.current
-      ) {
-        actions.current.browser(href)
-
-        return true
-      }
-      const resolved = runtimeFilePathFromHref(href)
-
-      if (!resolved || !binding || !actions.current) return false
-      const path = resolved.startsWith(`${binding.path}/`)
-        ? resolved.slice(binding.path.length + 1)
-        : !href.startsWith('/') && resolved.startsWith('/workspace/')
-          ? resolved.slice('/workspace/'.length)
-          : undefined
-
-      if (!path || !checkoutPath(path)) {
-        toast.error(t('This file is outside the current checkout.'))
-
-        return true
-      }
-      const match = /(?::|#L)(\d+)(?::(\d+))?$/.exec(href)
-
-      actions.current.file(
-        path,
-        match ? Number(match[1]) : undefined,
-        match?.[2] ? Number(match[2]) : undefined,
-      )
-
-      return true
-    },
-    [binding],
-  )
+  const { openHistory, openFile, openDiff, openLink } = useCodeActionForwarders(actions, binding)
 
   useLayoutEffect(() => {
     if (!sessionId && !draft && !state.code) newCodeDraft(teamId, paneId, state.filter)
@@ -123,7 +94,7 @@ export function CodeWorkspace({
       selection: { mode: project.settings.workspaceMode ?? 'root' },
     })
   }, [draft, project, teamId, paneId])
-  const advance = () => {
+  const advance = useStableCallback(() => {
     if (
       sessionId &&
       !window.dispatchEvent(
@@ -139,8 +110,8 @@ export function CodeWorkspace({
       teamId,
       draftSurface: draftSurface(teamId, paneId),
     })
-  }
-  const launch = (id: string) => {
+  })
+  const launch = useStableCallback((id: string) => {
     const onFailure = async () => {
       if (!draft || (await checkOpening(teamId, paneId, id)) !== 'rejected') return
       const current = workMode(teamId, paneId)
@@ -158,7 +129,7 @@ export function CodeWorkspace({
     if (draft) openingCodeTask(teamId, paneId, id, draft)
 
     return onFailure
-  }
+  })
   const latestSession = useRef(sessionId)
 
   useLayoutEffect(() => {
@@ -178,52 +149,56 @@ export function CodeWorkspace({
   )
   const supported =
     status.isSuccess && status.data.revision === 1 ? status.data.host.attachments : undefined
+  const selectTask = useStableCallback((id: string) =>
+    ws.workspaceActions.selectSession(id, { teamId }),
+  )
+  const attachToDraft = useStableCallback((text: string) => {
+    if (latestSession.current !== sessionId) return false
+    ws.enqueueChatPrompt({ text: `${text}\n`, nonce: Date.now(), mode: 'text' })
+
+    return true
+  })
+  const chooseDraft = useStableCallback((next: Parameters<typeof updateCodeDraft>[2]) =>
+    updateCodeDraft(teamId, paneId, next),
+  )
+  const forkTask = useStableCallback(() => {
+    if (sessionId) setFork(sessionId)
+  })
+  const toolbarElement = useMemo(
+    () =>
+      allowed ? (
+        <div
+          data-code-toolbar
+          className="titlebar-no-drag flex shrink-0 items-center gap-0.5"
+          ref={setToolbar}
+        />
+      ) : undefined,
+    [allowed],
+  )
+  const isOwner = Boolean(task?.isOwner)
+  const taskSessionId = task?.sessionId
+  const readOnly = ws.selectedSessionReadOnly
+  const hostWorkspace = useMemo(
+    () => (allowed && isOwner && !readOnly ? { sessionId, binding } : undefined),
+    [allowed, isOwner, readOnly, sessionId, binding],
+  )
+  const hostFileDrop = useMemo(
+    () =>
+      allowed && sessionId && taskSessionId === sessionId
+        ? { sessionId, supported, key: taskDropKey(teamId, paneId, sessionId) }
+        : undefined,
+    [allowed, sessionId, taskSessionId, supported, teamId, paneId],
+  )
+  const codeContextValue = useMemoCodeHost({
+    ...bots, activity, editor, registerEditor, registerContextBar: setContextBar,
+    workspace: hostWorkspace, fileDrop: hostFileDrop, launch, advance, draft, project,
+    projectOnline: device?.online, selectTask, attachToDraft: allowed ? attachToDraft : undefined,
+    chooseDraft, toolbar: toolbarElement, openHistory: allowed ? openHistory : undefined,
+    forkTask: allowed && !readOnly ? forkTask : undefined, openFile, openDiff, openLink,
+  })
 
   return (
-    <CodeContext.Provider
-      value={{
-        ...bots,
-        activity,
-        editor,
-        registerEditor,
-        registerContextBar: setContextBar,
-        workspace:
-          allowed && task.isOwner && !ws.selectedSessionReadOnly
-            ? { sessionId, binding }
-            : undefined,
-        fileDrop:
-          allowed && sessionId && task?.sessionId === sessionId
-            ? { sessionId, supported, key: taskDropKey(teamId, paneId, sessionId) }
-            : undefined,
-        launch,
-        advance,
-        draft,
-        project,
-        projectOnline: device?.online,
-        selectTask: (id) => ws.workspaceActions.selectSession(id, { teamId }),
-        attachToDraft: allowed
-          ? (text) => {
-              if (latestSession.current !== sessionId) return false
-              ws.enqueueChatPrompt({ text: `${text}\n`, nonce: Date.now(), mode: 'text' })
-
-              return true
-            }
-          : undefined,
-        chooseDraft: (next) => updateCodeDraft(teamId, paneId, next),
-        toolbar: allowed ? (
-          <div
-            data-code-toolbar
-            className="titlebar-no-drag flex shrink-0 items-center gap-0.5"
-            ref={setToolbar}
-          />
-        ) : undefined,
-        openHistory: allowed ? () => actions.current?.history() : undefined,
-        forkTask: allowed && !ws.selectedSessionReadOnly ? () => setFork(sessionId) : undefined,
-        openFile: (...args) => actions.current?.file(...args),
-        openDiff: (runId) => actions.current?.diff(runId),
-        openLink,
-      }}
-    >
+    <CodeContext.Provider value={codeContextValue}>
       <div
         data-code-shell
         className="workspace-conversation-surface relative flex min-h-0 min-w-0 flex-1 overflow-hidden"

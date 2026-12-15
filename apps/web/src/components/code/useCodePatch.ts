@@ -6,6 +6,7 @@ import { readAccountStorage, writeAccountStorage } from '../../app/accountStorag
 import { useStableCallback } from '../../hooks/useStableCallback'
 import { t } from '../../i18n'
 import { workspaceBindingQueryKey, workspacePatch } from '../../lib/projectWorkspace'
+import { pushed } from '../channels/agentChanges'
 
 import { patchLines } from './patchLines'
 
@@ -113,13 +114,16 @@ export function useCodePatch({
 
     return () => observer.disconnect()
   }, [active])
+  const immutable = selection.mode === 'run' || selection.mode === 'commit'
   const query = useQuery({
     queryKey: [...base, 'patch', selection, options],
     queryFn: ({ signal }) =>
       workspacePatch(teamId, sessionId, { ...selection, ...options }, signal),
     retry: false,
     enabled: active && near,
-    refetchInterval: ['run', 'commit'].includes(selection.mode) ? false : 12_000,
+    staleTime: immutable ? Infinity : 0,
+    refetchOnWindowFocus: !immutable,
+    refetchInterval: immutable ? false : () => (pushed(teamId) ? 30_000 : 12_000),
   })
   const { lines, hunks } = useMemo(() => patchLines(query.data?.patch ?? ''), [query.data?.patch])
   const matches = useMemo(

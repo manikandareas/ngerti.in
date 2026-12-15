@@ -16,39 +16,51 @@ type ReadPage = (options: {
  * channels are their own listing. Anything shared with the whole team but
  * never joined stays out.
  */
+const LISTINGS = [
+  { scope: 'mine' },
+  { scope: 'shared' },
+  { scope: 'mine', kind: 'channel' },
+  { scope: 'shared', kind: 'channel' },
+] as const
+
 export async function loadSidebarChats(
   readPage: ReadPage,
   isCurrent: () => boolean,
 ): Promise<AgentConversation[] | null> {
+  const lists = await Promise.all(
+    LISTINGS.map(async (listing) => {
+      const items: AgentConversation[] = []
+      const cursors = new Set<string>()
+      let cursor: string | undefined
+
+      do {
+        const page = await readPage({
+          limit: 100,
+          ...listing,
+          archived: 'exclude',
+          sort: 'activity',
+          ...(cursor ? { cursor } : {}),
+        })
+
+        if (!isCurrent()) return null
+        items.push(...page.conversations)
+        cursor = page.nextCursor ?? undefined
+        if (cursor && cursors.has(cursor)) throw new Error('Repeated conversation cursor')
+        if (cursor) cursors.add(cursor)
+      } while (cursor)
+
+      return items
+    }),
+  )
+
+  if (!isCurrent() || lists.some((list) => list === null)) return null
   const conversations = new Map<string, AgentConversation>()
 
-  for (const listing of [
-    { scope: 'mine' },
-    { scope: 'shared' },
-    { scope: 'mine', kind: 'channel' },
-    { scope: 'shared', kind: 'channel' },
-  ] as const) {
-    const cursors = new Set<string>()
-    let cursor: string | undefined
-
-    do {
-      const page = await readPage({
-        limit: 100,
-        ...listing,
-        archived: 'exclude',
-        sort: 'activity',
-        ...(cursor ? { cursor } : {}),
-      })
-
-      if (!isCurrent()) return null
-      for (const conversation of page.conversations) {
-        if (!conversations.has(conversation.sessionId))
-          conversations.set(conversation.sessionId, conversation)
-      }
-      cursor = page.nextCursor ?? undefined
-      if (cursor && cursors.has(cursor)) throw new Error('Repeated conversation cursor')
-      if (cursor) cursors.add(cursor)
-    } while (cursor)
+  for (const list of lists) {
+    for (const conversation of list!) {
+      if (!conversations.has(conversation.sessionId))
+        conversations.set(conversation.sessionId, conversation)
+    }
   }
 
   // Agents and group chats share one list (Chats), newest activity first.

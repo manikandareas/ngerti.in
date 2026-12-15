@@ -56,7 +56,7 @@ export function useChannelPane({
   /** What the workspace lends to repair an agent that could not reply. */
   fixes?: ChannelFixes
 }) {
-  const { detail, chat, agents, refresh } = useChannel(teamId, channelId)
+  const { detail, chat, agents, refresh } = useChannel(teamId, channelId, visible)
   const summaryOpen = useChatSummaryOpen(usePaneId())
   const pane = useWorkspacePane()
   const sidebar = useConversationSidebar()

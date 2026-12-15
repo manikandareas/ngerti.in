@@ -24,6 +24,28 @@ import type { Acc } from './useConversationCatchUp.ts'
 // of piling a second one onto a stalled connection.
 const polling = new Set<string>()
 
+function sameJsonValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) if (!sameJsonValue(a[i], b[i])) return false
+
+    return true
+  }
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  const leftKeys = Object.keys(left)
+  const rightKeys = Object.keys(right)
+
+  if (leftKeys.length !== rightKeys.length) return false
+  for (const key of leftKeys) {
+    if (!Object.hasOwn(right, key) || !sameJsonValue(left[key], right[key])) return false
+  }
+
+  return true
+}
+
 export function createConversationPoll(
   sessionId: string,
   state: { stopped: boolean },
@@ -60,26 +82,45 @@ export function createConversationPoll(
 
       if (!current) return
       if (probe.runtimeState) publishRuntimeStates([[sessionId, probe.runtimeState]])
-      setTabs((tabs) =>
-        tabs.map((tab) =>
-          tab.sessionId === sessionId
-            ? {
-                ...tab,
-                timelineEvents: probe.timelineEvents,
-                promptSuggestion: probe.promptSuggestion,
-                waitingAnswers: probe.waitingAnswers,
-                workspace: probe.workspace,
-                // The backend can move the conversation to another agent (fallback, #1149).
-                ...(probe.runtimeId && {
-                  agentRuntime: probe.agentRuntime,
-                  runtimeId: probe.runtimeId,
-                  providerConnectionId: probe.providerConnectionId,
-                  runtimeLabel: probe.runtimeLabel,
-                }),
-              }
-            : tab,
-        ),
-      )
+      setTabs((tabs) => {
+        let changed = false
+        const nextTabs = tabs.map((tab) => {
+          if (tab.sessionId !== sessionId) return tab
+          const runtimeChanged = Boolean(
+            probe.runtimeId &&
+              (tab.agentRuntime !== probe.agentRuntime ||
+                tab.runtimeId !== probe.runtimeId ||
+                tab.providerConnectionId !== probe.providerConnectionId ||
+                tab.runtimeLabel !== probe.runtimeLabel),
+          )
+          const metaChanged =
+            runtimeChanged ||
+            !sameJsonValue(tab.timelineEvents, probe.timelineEvents) ||
+            !sameJsonValue(tab.promptSuggestion, probe.promptSuggestion) ||
+            !sameJsonValue(tab.waitingAnswers, probe.waitingAnswers) ||
+            !sameJsonValue(tab.workspace, probe.workspace)
+
+          if (!metaChanged) return tab
+          changed = true
+
+          return {
+            ...tab,
+            timelineEvents: probe.timelineEvents,
+            promptSuggestion: probe.promptSuggestion,
+            waitingAnswers: probe.waitingAnswers,
+            workspace: probe.workspace,
+            // The backend can move the conversation to another agent (fallback, #1149).
+            ...(probe.runtimeId && {
+              agentRuntime: probe.agentRuntime,
+              runtimeId: probe.runtimeId,
+              providerConnectionId: probe.providerConnectionId,
+              runtimeLabel: probe.runtimeLabel,
+            }),
+          }
+        })
+
+        return changed ? nextTabs : tabs
+      })
       // An open response is only a transport. It cannot override runtime state.
       // A fresh retry briefly has no backend activeRun and the runtime is idle.
       // Keep rendering its live transport; a stored failed-attempt transcript

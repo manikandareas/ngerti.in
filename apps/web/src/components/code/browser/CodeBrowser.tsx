@@ -8,7 +8,7 @@ import { AppAlertDialog } from '../../ui/alert-dialog'
 import { useComputerLabel } from '../useComputerLabel'
 import { PreviewCanvas } from './PreviewCanvas'
 import { ArtifactReview } from './ArtifactReview'
-import { recordingAvailable, screenshot } from './previewArtifacts'
+import { isRecordingAvailable, screenshot } from './previewArtifacts'
 import type { BrowserTarget } from './useProjectBrowser'
 import { useBrowserControls } from './useBrowserControls'
 import { BrowserToolbar } from './BrowserToolbar'
@@ -171,9 +171,9 @@ export function CodeBrowser({
               />
               <IconButton
                 size="sm"
-                label={recordingAvailable ? t('Record preview') : t('Recording unavailable')}
+                label={isRecordingAvailable() ? t('Record preview') : t('Recording unavailable')}
                 icon={<Video />}
-                disabled={!canCapture || !recordingAvailable}
+                disabled={!canCapture || !isRecordingAvailable()}
                 onClick={start}
               />
             </>

@@ -16,10 +16,11 @@ export function CodeTreePane({ diff, children }: { diff?: boolean; children: Rea
   const key = diff ? 'ngertiin.code.diffTreeWidth' : 'ngertiin.code.explorerWidth'
   const [available, setAvailable] = useState(0)
   const [preferred, setPreferred] = useState(() => Number(readAccountStorage(key)) || 0)
+  const [draggingWidth, setDraggingWidth] = useState<number | null>(null)
   const min = 160
   const max = Math.max(min, Math.min(560, available - 256))
   const normal = diff ? Math.min(256, available * 0.4) : 256
-  const width = Math.round(Math.min(max, Math.max(min, preferred || normal)))
+  const width = Math.round(Math.min(max, Math.max(min, draggingWidth ?? (preferred || normal))))
   const resize = (next: number) => setPreferred(Math.min(max, Math.max(min, next)))
 
   useLayoutEffect(() => {
@@ -62,12 +63,24 @@ export function CodeTreePane({ diff, children }: { diff?: boolean; children: Rea
         onPointerDown={(event) => {
           const handle = event.currentTarget
           const origin = event.clientX
+          let latest = width
+          let frame: number | undefined
 
           handle.setPointerCapture(event.pointerId)
-          handle.onpointermove = (e) => resize(width + origin - e.clientX)
+          handle.onpointermove = (e) => {
+            latest = Math.min(max, Math.max(min, width + origin - e.clientX))
+            if (frame !== undefined) return
+            frame = window.requestAnimationFrame(() => {
+              frame = undefined
+              setDraggingWidth(latest)
+            })
+          }
           handle.onlostpointercapture = () => {
+            if (frame !== undefined) window.cancelAnimationFrame(frame)
             handle.onpointermove = null
             handle.onlostpointercapture = null
+            setDraggingWidth(null)
+            resize(latest)
           }
         }}
         onKeyDown={(event) => {

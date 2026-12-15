@@ -1,8 +1,10 @@
 import { t } from '../../../i18n/index.ts'
-import { usable } from '../../../lib/agentName.ts'
+import { agentTier, isThisComputer, usable } from '../../../lib/agentName.ts'
 import { agentDisplayName } from '../../../views/settings/agentPresentation.ts'
 
 import type { RuntimeControl } from './RuntimeSelector'
+import type { ThisComputer } from '../../../lib/agentName.ts'
+import type { Project } from '../../../lib/projectRegistry'
 import type { RuntimeInstance } from '../../../types/runtime.ts'
 
 /** Whether the picked agent can take a message now: its Box first, then its sign-in. */
@@ -121,4 +123,32 @@ export function noAgentToRun(
   error: string | null,
 ): boolean {
   return !loading && !error && !instances.some((i) => usable(i) && !i.deletion)
+}
+
+/** Local setup cannot fix a project bound to a different computer. */
+export function draftRuntimeSetup(
+  eligible: readonly RuntimeInstance[],
+  loading: boolean,
+  error: string | null,
+  project?: {
+    computer: Project['computer']
+    here: ThisComputer
+    catalog: readonly RuntimeInstance[]
+  },
+) {
+  if (!noAgentToRun(eligible, loading, error)) return
+  if (project?.here) {
+    const { computer, here, catalog } = project
+    const local = catalog.filter(
+      (agent) => agent.kind === 'local' && agentTier(agent, here) === 'local',
+    )
+
+    if (
+      !isThisComputer(here, { userId: computer.ownerId, deviceId: computer.deviceId }) &&
+      !noAgentToRun(local, false, null)
+    )
+      return 'project'
+  }
+
+  return 'runtime'
 }

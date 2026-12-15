@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { useEffect, useRef } from 'react'
 
@@ -5,10 +6,12 @@ import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { RUNTIME_INSTANCES_CHANGED } from '../../hooks/useRuntimeInstances'
+import { useTeamComputers } from '../../hooks/useTeamComputers'
 import { useDesktopRuntimeStatus, useThisComputer } from '../../hooks/useThisComputer'
 import { useWorkspaceTab } from '../../hooks/useWorkspaceTab'
 import { t } from '../../i18n'
 import { isThisComputer } from '../../lib/agentName'
+import { queryKeys } from '../../lib/query/keys'
 
 import { DeskShelf } from './BoxDeskShelf'
 import {
@@ -54,7 +57,9 @@ export function BoxSection({
   onSelect: (runtimeId: string) => void
 }) {
   const thisComputer = useThisComputer()
-  const registeredDeviceId = useDesktopRuntimeStatus(useCurrentUser()?.id, 'registration').data?.deviceId
+  const client = useQueryClient()
+  const desktop = useDesktopRuntimeStatus(useCurrentUser()?.id, 'registration').data
+  const running = desktop?.phase === 'running'
   const previous = useRef<AgentDevice[]>([])
   const { isActive } = useWorkspaceTab()
   const {
@@ -63,9 +68,10 @@ export function BoxSection({
     reload,
   } = useAgentDevices(
     // A restarting host comes back without the user acting.
-    (next) => (boxRestarts.current().size ? BOX_METRICS_POLL_MS : boxPollMs(next.devices, false)),
+    (next) =>
+      boxRestarts.current().size ? BOX_METRICS_POLL_MS : boxPollMs(next.devices, false, running),
     // Refresh an initially empty list when this desktop finishes registering.
-    `${teamId}:${registeredDeviceId ?? ''}`,
+    JSON.stringify([teamId, desktop?.deviceId, running]),
     {
       metrics: true,
       enabled: isActive,
@@ -75,11 +81,11 @@ export function BoxSection({
 
   useEffect(() => {
     if (!list) return
+    const devices = list.devices.map(deviceConfiguration)
+
+    client.setQueryData(queryKeys.teamComputers(teamId), { ...list, devices })
     // The agents under each Box come from the runtime catalog: refresh it when the list changes.
-    if (
-      JSON.stringify(previous.current.map(deviceConfiguration)) !==
-      JSON.stringify(list.devices.map(deviceConfiguration))
-    )
+    if (JSON.stringify(previous.current.map(deviceConfiguration)) !== JSON.stringify(devices))
       window.dispatchEvent(new Event(RUNTIME_INSTANCES_CHANGED))
     for (const device of vanishedBoxes(previous.current, list.devices)) {
       const { title, description } = boxSetupFailed(device.label)
@@ -93,10 +99,12 @@ export function BoxSection({
       else if (notice) toast.success(notice.title, notice.description)
     }
     previous.current = list.devices
-  }, [list, teamId])
+  }, [client, list, teamId])
 
-  // Everything ever registered stays listed; only its status follows presence.
-  const owned = list?.devices ?? []
+  // A background window pauses metrics. Keep the same server presence as the
+  // desktop card until the visible shelf has a live reading for this team.
+  const presence = useTeamComputers(isActive && running && !list && !loadError ? teamId : undefined)
+  const owned = list?.devices ?? presence
   // Members cannot create a Box: say who can, where the button would be. With cloud
   // computers on this deployment each member makes their own, so there is no one to ask.
   const askAdmin =
@@ -118,8 +126,8 @@ export function BoxSection({
         }
       />
       <div
-        className={clsx('box-loading t-skel', list && 'is-revealed')}
-        aria-busy={!list && !loadError}
+        className={clsx('box-loading t-skel', owned && 'is-revealed')}
+        aria-busy={!owned && !loadError}
       >
         {!list && loadError ? (
           <div
@@ -142,7 +150,7 @@ export function BoxSection({
           </div>
         )}
         <div className="t-skel-content">
-          {owned.length > 0 && (
+          {owned && owned.length > 0 && (
             <DeskShelf>
               {owned.map((device) => (
                 <BoxRow
@@ -151,7 +159,7 @@ export function BoxSection({
                     deviceId: device.deviceId,
                   })}
                   // One machine signed in with two accounts is listed once for each.
-                  key={`${device.ownerUserId}:${device.deviceId}`}
+                  key={`${device.ownerUserId ?? ''}:${device.deviceId}`}
                   teamId={teamId}
                   device={device}
                   agents={boxAgents(device.deviceId, instances)}

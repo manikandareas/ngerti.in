@@ -32,6 +32,7 @@ export const queryKeys = {
     [...queryKeys.team(teamId), 'channel', channelId] as const,
   /** The computers in a team the viewer manages: they sign those computers' agents in. */
   managedComputers: (teamId: string) => [...queryKeys.team(teamId), 'managed-computers'] as const,
+  teamComputers: (teamId: string) => [...queryKeys.team(teamId), 'project-computers'] as const,
   runtimeInstances: (teamId: string) => [...queryKeys.team(teamId), 'runtime-instances'] as const,
   runtimeQuotas: (teamId: string) => [...queryKeys.team(teamId), 'runtime-quotas'] as const,
   runtimeQuotaHistory: (teamId: string, range: string) =>

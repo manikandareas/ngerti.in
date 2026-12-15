@@ -5,6 +5,7 @@ import { SelectedMessage } from '../../../components/code/SelectedMessage'
 import { addToSideDraft } from '../../../components/code/sideDraft'
 import { useCodeStatus } from '../../../components/code/useCodeStatus'
 import { toast } from '../../../components/ui/toast'
+import { useTeamComputer } from '../../../hooks/useTeamComputers'
 import { t } from '../../../i18n'
 import { useProjectRegistry } from '../../../lib/projectRegistry'
 import { workspaceBindingKey } from '../../../lib/projectWorkspace'
@@ -59,6 +60,7 @@ export function CodeWorkspace({
       (!row.archivedAt || Boolean(sessionId)),
   )
   const bots = useProjectBots(teamId, draft && project?.id, draft?.bot)
+  const device = useTeamComputer(teamId, draft && project?.computer)
   const { editor, registerEditor } = useCodeEditor()
   const chat = useRef<HTMLDivElement>(null)
   const [fork, setFork] = useState<string>()
@@ -197,6 +199,7 @@ export function CodeWorkspace({
         advance,
         draft,
         project,
+        projectOnline: device?.online,
         selectTask: (id) => ws.workspaceActions.selectSession(id, { teamId }),
         attachToDraft: allowed
           ? (text) => {

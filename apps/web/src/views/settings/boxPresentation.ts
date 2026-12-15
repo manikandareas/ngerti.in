@@ -89,16 +89,18 @@ export function boxState(device: AgentDevice, now = Date.now()): MachineState {
  * seconds while a connected machine shows live metrics; rarely while a host is away; otherwise
  * not at all (actions and a returning window reload the list).
  */
-export function boxPollMs(devices: AgentDevice[], signingIn: boolean): number {
+export function boxPollMs(devices: AgentDevice[], signingIn: boolean, desktopRunning = false): number {
   const states = new Set(devices.map((device) => boxState(device)))
 
   if ([...states].some((state) => setupStates.has(state))) return BOX_CREATING_POLL_MS
   if (signingIn) return 1_500
-  // A host restarting for an update comes back without the user acting.
-  if (devices.some((device) => device.online || device.box?.updateStartedAt))
+  // The local host starts before the server can report its registration and tunnel.
+  if (desktopRunning || devices.some((device) => device.online || device.box?.updateStartedAt))
     return BOX_METRICS_POLL_MS
 
-  return states.has('hostOffline') ? BOX_OFFLINE_POLL_MS : 0
+  return states.has('hostOffline') || devices.some((device) => !device.box && !device.online)
+    ? BOX_OFFLINE_POLL_MS
+    : 0
 }
 
 const OS_LABEL: Record<string, string> = { darwin: 'macOS', linux: 'Linux', win32: 'Windows' }

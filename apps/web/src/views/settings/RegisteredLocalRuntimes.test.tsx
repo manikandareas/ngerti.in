@@ -27,6 +27,8 @@ const { LocalAgentsStep } = await import('../onboarding/setup/LocalAgentsStep')
 const { agentSetup } = await import('../onboarding/setup/agentSetupStore')
 const { LocalExecSection } = await import('./LocalExecSection')
 const { LocalRuntimeSection } = await import('./LocalRuntimeSection')
+const { ThisComputerCard } = await import('./ThisComputerCard')
+const { queryKeys } = await import('../../lib/query/keys')
 
 const runtime = (
   label: string,
@@ -55,7 +57,7 @@ function DeviceProbe() {
 }
 
 function render(
-  section: 'settings' | 'onboarding' | 'local-exec' | 'probe',
+  section: 'settings' | 'onboarding' | 'local-exec' | 'probe' | 'computer',
   desktop: boolean,
   localRuntime?: (action: 'status' | 'start' | 'stop') => Promise<DesktopRuntimeStatus>,
 ) {
@@ -66,6 +68,7 @@ function render(
   const changes: unknown[] = []
   const execAuditRequests: string[] = []
   let catalog: RuntimeInstance[] | undefined
+  let online = false
   const fetch = globalThis.fetch
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
 
@@ -82,6 +85,14 @@ function render(
       return Response.json({ ok: true })
     }
     assert.equal(init?.method, 'GET')
+    if (path === '/_workspace/agent/devices?teamId=team-1')
+      return Response.json({
+        devices: [
+          { ownerUserId: 'teammate', deviceId: 'mac', online: true },
+          { ownerUserId: 'viewer', deviceId: 'old-mac', online: true },
+          { ownerUserId: 'viewer', deviceId: 'mac', online },
+        ],
+      })
     if (path === '/_workspace/agent/devices')
       return Response.json({
         devices: [
@@ -145,12 +156,18 @@ function render(
     continued: () => continued,
     opened: () => opened,
     refreshHost: () => act(async () => { await client.refetchQueries({ queryKey: desktopRuntimeKey(user.id) }) }),
+    setOnline: (next: boolean) =>
+      act(async () => {
+        online = next
+        await client.refetchQueries({ queryKey: queryKeys.teamComputers('team-1') })
+      }),
     show: () =>
       act(() =>
         root.render(
           <QueryClientProvider client={client}>
             <CurrentUserContext value={user}>
               <DeviceProbe />
+              {section === 'computer' && <ThisComputerCard teamId="team-1" />}
               {section === 'settings' ? (
                 <LocalRuntimeSection
                   currentTeamId="team-1"
@@ -258,6 +275,61 @@ test('Web onboarding can continue or add a Team computer', async () => {
     assert.deepEqual(agentSetup.current(), { kind: 'runtime', teamId: 'team-1' })
     assert.equal(ui.checks(), 0)
     assert.deepEqual(ui.activityRequests, [])
+  } finally {
+    await ui.close()
+  }
+})
+
+test('the Mac card waits for server presence for the current owner and replacement device', async () => {
+  let state: DesktopRuntimeStatus = {
+    phase: 'disconnected',
+    mode: 'full_local_runtime',
+    deviceId: 'old-mac',
+  }
+  const ui = render('computer', true, async (action) => {
+    if (action === 'start') state = { ...state, phase: 'running', deviceId: 'mac' }
+
+    return state
+  })
+
+  try {
+    await ui.show()
+    await until(() => assert.match(ui.text(), /Reconnect this Mac/))
+    await ui.click('Reconnect this Mac')
+    await until(() => assert.match(ui.text(), /Connecting…/))
+    await ui.setOnline(false)
+    assert.doesNotMatch(ui.text(), /Connected/)
+    await ui.setOnline(true)
+    await until(() => assert.match(ui.text(), /Connected/))
+    await ui.setOnline(false)
+    await until(() => assert.doesNotMatch(ui.text(), /Connected/))
+  } finally {
+    await ui.close()
+  }
+})
+
+test('a disconnected Mac only rejoins on request and follows the replacement device', async () => {
+  let state: DesktopRuntimeStatus = { phase: 'disconnected', deviceId: 'old-mac' }
+  const actions: string[] = []
+  const ui = render('settings', true, async (action) => {
+    if (action !== 'status') actions.push(action)
+    if (action === 'start') state = { phase: 'running', deviceId: 'mac' }
+
+    return state
+  })
+
+  try {
+    ui.setCatalog([runtime('Local Codex')])
+    await ui.show()
+    await until(() => assert.match(ui.text(), /Reconnect this Mac/))
+    await ui.click('Check again')
+    assert.deepEqual(actions, [])
+    assert.deepEqual(ui.rows(), [])
+    await ui.click('Reconnect this Mac')
+    await until(() => assert.deepEqual(ui.rows(), ['Local CodexCodexReady']))
+    assert.equal(ui.device(), 'mac')
+    assert.deepEqual(actions, ['start'])
+    assert.doesNotMatch(ui.text(), /Reconnect this Mac/)
   } finally {
     await ui.close()
   }

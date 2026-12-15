@@ -1,13 +1,11 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { Button } from '../../components/ui/button'
-import { toast } from '../../components/ui/toast'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
-import { desktopRuntimeKey, useDesktopDevice, useDesktopRuntimeStatus } from '../../hooks/useThisComputer'
+import { useDesktopDevice, useDesktopRuntimeStatus } from '../../hooks/useThisComputer'
 import { t } from '../../i18n'
 import { isThisComputer, unavailable } from '../../lib/agentName'
-import { refreshRuntimeLists, useRuntimeInstancesQuery } from '../../lib/query/runtime'
+import { useRuntimeInstancesQuery } from '../../lib/query/runtime'
 import { AGENT_PROVIDER } from '../../types/runtime'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 import { openAddRuntime } from '../onboarding/setup/agentSetupStore'
@@ -15,6 +13,7 @@ import { openAddRuntime } from '../onboarding/setup/agentSetupStore'
 import { localRuntimeLoginControl } from './agentPresentation'
 import { LocalRuntimeActivity } from './LocalRuntimeActivity'
 import { RuntimeLoginDialog } from './RuntimeLoginDialog'
+import { useDesktopRuntimeAction } from './useDesktopRuntimeAction'
 
 import type { RuntimeInstance } from '../../types/runtime'
 import type { DesktopRuntimeStatus } from '../../workspace-oauth'
@@ -58,20 +57,11 @@ export function RegisteredLocalRuntimes({
   const desktop = Boolean(bridge?.projectDeviceId)
   const localRuntime = bridge?.localRuntime
   const [loginRuntimeId, setLoginRuntimeId] = useState<string>()
-  const client = useQueryClient()
-  const hostKey = desktopRuntimeKey(userId)
   const host = useDesktopRuntimeStatus(userId, 'running')
   const phase = host.data?.phase
+  const startLabel = phase === 'disconnected' ? t('Reconnect this Mac') : t('Start local runtime')
   const runtimeDeviceId = host.data?.deviceId
-  const changeHost = useMutation({
-    mutationFn: (action: 'start' | 'stop') => localRuntime?.(action) ?? Promise.resolve(null),
-    onMutate: () => client.cancelQueries({ queryKey: hostKey }),
-    onSuccess: (state) => {
-      client.setQueryData(hostKey, state)
-      void refreshRuntimeLists(client)
-    },
-    onError: (error) => toast.apiError(t('The local runtime action could not finish.'), error),
-  })
+  const changeHost = useDesktopRuntimeAction(userId, teamId)
   const device = useDesktopDevice(Boolean(teamId && userId))
   const deviceId = runtimeDeviceId ?? device.data
   const computer = userId && deviceId ? { userId, deviceId } : null
@@ -149,14 +139,14 @@ export function RegisteredLocalRuntimes({
               {t('Check again')}
             </Button>
           )}
-          {phase && phase !== 'unavailable' && phase !== 'disconnected' && (
+          {phase && phase !== 'unavailable' && (
             <Button
               variant="secondary"
               size="sm"
               disabled={changeHost.isPending}
               onClick={() => changeHost.mutate(phase === 'running' ? 'stop' : 'start')}
             >
-              {phase === 'running' ? t('Stop local runtime') : t('Start local runtime')}
+              {phase === 'running' ? t('Stop local runtime') : startLabel}
             </Button>
           )}
           {showAddComputer && (

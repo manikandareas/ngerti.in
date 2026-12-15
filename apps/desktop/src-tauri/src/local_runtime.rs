@@ -208,6 +208,9 @@ impl LocalRuntime {
 
     pub fn save_preference(&mut self, home: &Path, pref: ModePreference) -> Result<()> {
         write_private(&home.join(MODE_PREFERENCE), &pref)?;
+        if pref.mode == DesktopMode::ClientOnly {
+            self.phase = Some(Phase::Stopped);
+        }
         self.preference = pref;
         Ok(())
     }
@@ -242,7 +245,7 @@ impl LocalRuntime {
             .flatten()
     }
 
-    pub fn needs_join(home: &Path, session: &Session) -> Result<bool> {
+    pub fn needs_join(&self, home: &Path, session: &Session, explicit_start: bool) -> Result<bool> {
         let path = home.join("device-credential.json");
         match std::fs::symlink_metadata(&path) {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(true),
@@ -252,7 +255,14 @@ impl LocalRuntime {
                     device_id(home, session).is_some(),
                     "The saved device credential does not match this account."
                 );
-                Ok(false)
+                // Only a user-initiated retry of this session may replace a rejected
+                // registration. The host rechecks the credential before using the token.
+                Ok(explicit_start
+                    && self.phase == Some(Phase::Disconnected)
+                    && self
+                        .owner
+                        .as_ref()
+                        .is_some_and(|(owner, dir)| owner.cookie == session.cookie && dir == home))
             }
         }
     }
@@ -321,6 +331,7 @@ impl LocalRuntime {
         let _ = write_private(&home.join(MODE_PREFERENCE), &self.preference);
         self.cli_conflict = None;
         self.stop().await;
+        self.phase = Some(Phase::Stopped);
         match removed {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
@@ -934,7 +945,11 @@ mod tests {
         other.user_id = owner.user_id.clone();
         other.origin = "https://another.test".into();
         assert_ne!(home, LocalRuntime::home(&profile, &other).unwrap());
-        assert!(LocalRuntime::needs_join(&home, &owner).unwrap());
+        let mut reopened = LocalRuntime {
+            bundle: Some(profile.clone()),
+            ..LocalRuntime::default()
+        };
+        assert!(reopened.needs_join(&home, &owner, true).unwrap());
         crate::profile::write_private(
             &home.join("device-credential.json"),
             &serde_json::json!({
@@ -942,12 +957,8 @@ mod tests {
             }),
         )
         .unwrap();
-        assert!(!LocalRuntime::needs_join(&home, &owner).unwrap());
-        assert!(LocalRuntime::needs_join(&home, &other).is_err());
-        let mut reopened = LocalRuntime {
-            bundle: Some(profile.clone()),
-            ..LocalRuntime::default()
-        };
+        assert!(!reopened.needs_join(&home, &owner, true).unwrap());
+        assert!(reopened.needs_join(&home, &other, true).is_err());
         assert!(reopened.needs_restore(&owner.cookie));
         assert!(!reopened.restore(&profile, owner.clone()).unwrap());
         assert!(!reopened.needs_restore(&owner.cookie));
@@ -965,7 +976,50 @@ mod tests {
         assert!(reopened.restore(&profile, owner.clone()).unwrap());
         reopened.stop_by_request(&owner.cookie).await.unwrap();
         assert!(!reopened.restore(&profile, owner.clone()).unwrap());
-        assert!(!LocalRuntime::needs_join(&home, &owner).unwrap());
+        assert!(!reopened.needs_join(&home, &owner, true).unwrap());
+        std::fs::remove_dir_all(profile).unwrap();
+    }
+
+    #[tokio::test]
+    async fn only_an_explicit_retry_can_rejoin_a_disconnected_desktop() {
+        let profile =
+            std::env::temp_dir().join(format!("ngertiin-rejoin-{}", uuid::Uuid::new_v4()));
+        prepare_home(&profile).unwrap();
+        let owner = session("owner");
+        let home = LocalRuntime::home(&profile, &owner).unwrap();
+        write_private(
+            &home.join("device-credential.json"),
+            &serde_json::json!({
+                "apiUrl": owner.origin, "userId": owner.user_id, "deviceId": "old-mac",
+            }),
+        )
+        .unwrap();
+        let mut runtime = LocalRuntime {
+            bundle: Some(profile.clone()),
+            ..LocalRuntime::default()
+        };
+        runtime
+            .save_preference(
+                &home,
+                ModePreference {
+                    mode: DesktopMode::FullLocalRuntime,
+                    bridge_local_files: false,
+                },
+            )
+            .unwrap();
+        assert!(runtime.restore(&profile, owner.clone()).unwrap());
+        assert!(!runtime.needs_join(&home, &owner, false).unwrap());
+        runtime.phase = Some(Phase::Disconnected);
+        assert!(!runtime.needs_join(&home, &owner, false).unwrap());
+        assert!(runtime.needs_join(&home, &owner, true).unwrap());
+        let mut other = owner.clone();
+        other.cookie = HeaderValue::from_static("ngertiin_session=other");
+        assert!(!runtime.needs_join(&home, &other, true).unwrap());
+        other.user_id = "other".into();
+        assert!(runtime.needs_join(&home, &other, true).is_err());
+        runtime.stop_by_request(&owner.cookie).await.unwrap();
+        assert_eq!(runtime.status(&owner.cookie).await.phase, Phase::Stopped);
+        assert!(!runtime.needs_join(&home, &owner, true).unwrap());
         std::fs::remove_dir_all(profile).unwrap();
     }
 

@@ -963,7 +963,7 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
         }
     }
     runtime.stop().await;
-    let token = match LocalRuntime::needs_join(&home, &session) {
+    let token = match runtime.needs_join(&home, &session, command.action == "start") {
         Ok(true) => {
             let Some(join) = issue_device_join_token(state, cookie.clone()).await else {
                 return unavailable(StatusCode::BAD_GATEWAY);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  draftRuntimeSetup,
   noAgentToRun,
   runtimeControlSendBlock,
   runtimeGone,
@@ -152,6 +153,39 @@ test('sending sets up an agent only when the team surely has none to run', () =>
   // Not known yet, or not knowable: the composer stays as it is.
   assert.equal(noAgentToRun([], true, null), false)
   assert.equal(noAgentToRun([], false, 'offline'), false)
+})
+
+test('a ready Mac on another registration needs a project choice, not another runtime', () => {
+  const ready = agent({
+    kind: 'local',
+    local: { ownerUserId: 'u', deviceId: 'mac', deviceLabel: 'Mac', online: true, signedIn: true },
+  })
+  const project = {
+    computer: { ownerId: 'u', deviceId: 'old-mac' },
+    here: { userId: 'u', deviceId: 'mac' },
+    catalog: [ready],
+  }
+
+  assert.equal(draftRuntimeSetup([], false, null, project), 'project')
+  assert.equal(draftRuntimeSetup([ready], false, null, project), undefined)
+  assert.equal(draftRuntimeSetup([], true, null, project), undefined)
+  assert.equal(draftRuntimeSetup([], false, 'offline', project), undefined)
+  assert.equal(draftRuntimeSetup([], false, null, { ...project, catalog: [] }), 'runtime')
+  assert.equal(draftRuntimeSetup([], false, null, { ...project, here: null }), 'runtime')
+  assert.equal(
+    draftRuntimeSetup([], false, null, {
+      ...project,
+      computer: { ownerId: 'u', deviceId: 'mac' },
+    }),
+    'runtime',
+  )
+  assert.equal(
+    draftRuntimeSetup([], false, null, {
+      ...project,
+      here: { userId: 'someone-else', deviceId: 'mac' },
+    }),
+    'runtime',
+  )
 })
 
 test('an agent gone from someone’s computer says the computer may no longer be shared', () => {

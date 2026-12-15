@@ -83,6 +83,11 @@ test('polls fast only while a Box is made, for metrics while connected, rarely w
   assert.equal(boxPollMs([box('a', 'running', false)], false), 30_000)
   assert.equal(boxPollMs([box('a', 'paused')], false), 0)
   assert.equal(boxPollMs([], false), 0, 'nothing to watch: no poll at all')
+  const mac = { deviceId: 'mac', label: 'My Mac', platform: 'darwin', online: false }
+
+  assert.equal(boxPollMs([mac], false), 30_000)
+  assert.equal(boxPollMs([mac], false, true), 5_000)
+  assert.equal(boxPollMs([], false, true), 5_000, 'desktop is still registering')
 })
 
 const agent = (id: string, kind: RuntimeInstance['kind'], deviceId?: string) =>

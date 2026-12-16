@@ -3,7 +3,6 @@ import { t } from '../../../i18n'
 import { Button } from '../../ui/button'
 import { SummarySection } from './ChatSummaryRows'
 import { WorkspaceFiles } from './WorkspaceFiles'
-import { WorkspaceGitPanel } from './WorkspaceGit'
 import { WorkspaceChanges } from './WorkspaceChanges'
 import { WorkspaceActions } from './WorkspaceActions'
 import { WorkspacePullRequests } from './WorkspacePullRequests'
@@ -30,9 +29,7 @@ export function ProjectWorkspaceSection(props: Parameters<typeof useProjectWorks
     onOpenLink,
     fork,
     setFork,
-    setTab,
     selection,
-    setSelection,
     checking,
     terminal,
     setTerminal,
@@ -121,19 +118,6 @@ export function ProjectWorkspaceSection(props: Parameters<typeof useProjectWorks
           sessionId={sessionId}
           repository={currentRepository}
           onOpenLink={onOpenLink}
-        />
-      )}
-      {activeTab === 'git' && (
-        <WorkspaceGitPanel
-          binding={binding}
-          key={currentRepository ?? 'root'}
-          repository={currentRepository}
-          teamId={teamId}
-          sessionId={sessionId}
-          onReviewCommit={(commit) => {
-            setSelection({ mode: 'commit', commit })
-            setTab('changes')
-          }}
         />
       )}
       {activeTab === 'changes' && (

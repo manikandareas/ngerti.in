@@ -1,12 +1,11 @@
 // Redesign: a Task's project workspace on its sidebar's Task tab. Each row opens one of the
 // production workspace tools in the tab's place, as a file opens in the Files tab.
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, FileDiff, FolderGit2, GitBranch, GitPullRequest, Play } from 'lucide-react'
+import { ArrowLeft, FileDiff, FolderGit2, GitPullRequest, Play } from 'lucide-react'
 import { useMemo } from 'react'
 
 import { WorkspaceActions } from '../../components/agent/summary/WorkspaceActions'
 import { WorkspaceChanges } from '../../components/agent/summary/WorkspaceChanges'
-import { WorkspaceGitPanel } from '../../components/agent/summary/WorkspaceGit'
 import { WorkspacePullRequests } from '../../components/agent/summary/WorkspacePullRequests'
 import { Tooltip } from '../../components/ui/tooltip'
 import {
@@ -17,7 +16,6 @@ import {
 import { TEAM } from '../fixtures'
 
 import { Chevron, Row, Section } from './sections'
-import { fromNow } from '../../components/secondary-sidebar/rowLabels'
 import { iconButton } from '../../components/secondary-sidebar/rows'
 
 import type { AgentConversation } from '../../api'
@@ -26,10 +24,9 @@ import type { DiffSelection } from '../../lib/projectWorkspace'
 export type Workspace = NonNullable<AgentConversation['workspace']> & {
   computer: { ownerId: string; deviceId: string }
 }
-export type WorkspaceView = 'git' | 'changes' | 'pulls' | 'actions'
+export type WorkspaceView = 'changes' | 'pulls' | 'actions'
 
 const VIEWS = {
-  git: { Icon: GitBranch, title: 'Git' },
   changes: { Icon: FileDiff, title: 'Changes' },
   pulls: { Icon: GitPullRequest, title: 'Pull requests' },
   actions: { Icon: Play, title: 'Actions' },
@@ -81,7 +78,6 @@ export function WorkspaceSection({
   onBrowse: () => void
 }) {
   const { git } = useWorkspace(sessionId, workspace)
-  const last = git?.history[0]
   const changed = git?.files.length ?? 0
   const files = changed === 1 ? 'file' : 'files'
 
@@ -93,13 +89,6 @@ export function WorkspaceSection({
           title={folderName(workspace.path)}
           note={workspace.path}
           onClick={onBrowse}
-          end={<Chevron open={false} />}
-        />
-        <Row
-          icon={<GitBranch />}
-          title={git?.branch ?? 'Git'}
-          note={last ? `${last.title} · ${fromNow(last.time)}` : 'Branches and history'}
-          onClick={() => onOpen('git')}
           end={<Chevron open={false} />}
         />
         <Row
@@ -137,7 +126,6 @@ export function WorkspaceDetail({
   view,
   selection,
   onBack,
-  onReviewCommit,
   onTerminal,
   onOpenLink,
 }: {
@@ -147,7 +135,6 @@ export function WorkspaceDetail({
   /** The commit Git asked to review, for Changes. */
   selection?: DiffSelection
   onBack: () => void
-  onReviewCommit: (commit: string) => void
   onTerminal: () => void
   onOpenLink: (url: string) => void
 }) {
@@ -175,7 +162,6 @@ export function WorkspaceDetail({
       </div>
       {/* The production tools as they are: only their place is new. */}
       <div className="mx-3 mb-3 min-h-0 flex-1 overflow-y-auto rounded-2xl bg-[rgba(var(--color-text-base),0.04)] p-3">
-        {view === 'git' && <WorkspaceGitPanel {...tool} onReviewCommit={onReviewCommit} />}
         {view === 'changes' && (
           <WorkspaceChanges
             key={selection?.commit ?? 'working'}

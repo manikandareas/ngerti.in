@@ -58,7 +58,7 @@ export type GitChange = {
 }
 export type GitAction =
   | { action: 'stage' | 'unstage'; paths: string[] }
-  | { action: 'commit'; message: string }
+  | { action: 'commit'; message: string; paths?: string[]; all?: true; newBranch?: string }
   | { action: 'switch'; branch: string }
   | { action: 'push' | 'pull' | 'fetch' | 'publish' | 'refresh_default'; remote: string }
 export const workspaceRepositories = (teamId: string, sessionId: string) =>

@@ -12,9 +12,7 @@ const input = 'mt-1 w-full rounded border border-line-control bg-surface p-2 tex
 export function ProjectActionsEditor({
   actions,
   onChange,
-  inline,
 }: {
-  inline?: boolean
   actions: Actions
   onChange: (actions: Actions) => void
 }) {
@@ -83,8 +81,6 @@ export function ProjectActionsEditor({
       </Button>
     </div>
   )
-
-  if (inline) return fields
 
   return (
     <details className="rounded-md border border-line-control p-2">

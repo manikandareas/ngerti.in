@@ -5,18 +5,45 @@ import { newCodeDraft, draftSurface } from './workMode'
 import type { CodeTab } from './codeTabs'
 import type { CodePanelController } from './usePanelNavigation'
 
-const CodeAttempts = lazy(() => import('../../../components/code/CodeAttempts').then((m) => ({ default: m.CodeAttempts })))
-const CodeUsage = lazy(() => import('../../../components/code/CodeUsage').then((m) => ({ default: m.CodeUsage })))
-const CodeJobs = lazy(() => import('../../../components/code/CodeJobs').then((m) => ({ default: m.CodeJobs })))
-const CodeChats = lazy(() => import('../../../components/code/CodeChats').then((m) => ({ default: m.CodeChats })))
-const CodeSideChat = lazy(() => import('../../../components/code/CodeSideChat').then((m) => ({ default: m.CodeSideChat })))
-const CodeHistory = lazy(() => import('../../../components/code/CodeHistory').then((m) => ({ default: m.CodeHistory })))
-const CodeTerminal = lazy(() => import('../../../components/code/CodeTerminal').then((m) => ({ default: m.CodeTerminal })))
-const WorkspaceActions = lazy(() => import('../../../components/agent/summary/WorkspaceActions').then((m) => ({ default: m.WorkspaceActions })))
-const WorkspaceGitPanel = lazy(() => import('../../../components/agent/summary/WorkspaceGit').then((m) => ({ default: m.WorkspaceGitPanel })))
-const WorkspacePullRequests = lazy(() => import('../../../components/agent/summary/WorkspacePullRequests').then((m) => ({ default: m.WorkspacePullRequests })))
-const CodeGithubLinks = lazy(() => import('../../../components/code/CodeGithubLinks').then((m) => ({ default: m.CodeGithubLinks })))
-const CodeGithubReview = lazy(() => import('../../../components/code/CodeGithubReview').then((m) => ({ default: m.CodeGithubReview })))
+const CodeAttempts = lazy(() =>
+  import('../../../components/code/CodeAttempts').then((m) => ({ default: m.CodeAttempts })),
+)
+const CodeUsage = lazy(() =>
+  import('../../../components/code/CodeUsage').then((m) => ({ default: m.CodeUsage })),
+)
+const CodeJobs = lazy(() =>
+  import('../../../components/code/CodeJobs').then((m) => ({ default: m.CodeJobs })),
+)
+const CodeChats = lazy(() =>
+  import('../../../components/code/CodeChats').then((m) => ({ default: m.CodeChats })),
+)
+const CodeSideChat = lazy(() =>
+  import('../../../components/code/CodeSideChat').then((m) => ({ default: m.CodeSideChat })),
+)
+const CodeHistory = lazy(() =>
+  import('../../../components/code/CodeHistory').then((m) => ({ default: m.CodeHistory })),
+)
+const CodeTerminal = lazy(() =>
+  import('../../../components/code/CodeTerminal').then((m) => ({ default: m.CodeTerminal })),
+)
+const WorkspaceActions = lazy(() =>
+  import('../../../components/agent/summary/WorkspaceActions').then((m) => ({
+    default: m.WorkspaceActions,
+  })),
+)
+const WorkspacePullRequests = lazy(() =>
+  import('../../../components/agent/summary/WorkspacePullRequests').then((m) => ({
+    default: m.WorkspacePullRequests,
+  })),
+)
+const CodeGithubLinks = lazy(() =>
+  import('../../../components/code/CodeGithubLinks').then((m) => ({ default: m.CodeGithubLinks })),
+)
+const CodeGithubReview = lazy(() =>
+  import('../../../components/code/CodeGithubReview').then((m) => ({
+    default: m.CodeGithubReview,
+  })),
+)
 
 export function CodeTabTools({
   controller,
@@ -117,15 +144,6 @@ export function CodeTabTools({
         />
       )}
       {resource.kind === 'history' && <CodeHistory {...shared} />}
-      {resource.kind === 'git' && (
-        <WorkspaceGitPanel
-          {...shared}
-          repository={toolRepo}
-          onReviewCommit={(commit) =>
-            choose({ kind: 'diff', selection: { mode: 'commit', commit, repository: toolRepo } })
-          }
-        />
-      )}
       {resource.kind === 'links' && (
         <CodeGithubLinks
           {...shared}

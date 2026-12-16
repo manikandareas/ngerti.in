@@ -15,6 +15,7 @@ import { runtimeControlSendBlock, shouldSwitchAgent } from './runtimeControlSign
 import { useComposerActions } from './useComposerActions'
 import { useComposerDraft } from './useComposerDraft'
 import { useComposerMentions } from './useComposerMentions'
+import { useCodeSessionCommands } from '../../code/codeSessionCommands'
 import { useComposerSlashCommands } from './useComposerSlashCommands'
 import { useComposerState } from './useComposerState'
 import { useSessionConfig } from './useSessionConfig'
@@ -111,6 +112,7 @@ export function useComposer({
         }
       : undefined,
   )
+  const sessionCommands = useCodeSessionCommands(runtimeControl, runtimeState, executing, readOnly)
   const slash = useComposerSlashCommands(
     state.ref,
     state.composingRef,
@@ -119,6 +121,7 @@ export function useComposer({
       ? () => modelControl.setOpen(true)
       : undefined,
     { commands: runtimeState?.commands, runtimeId: runtimeControl?.value?.id },
+    sessionCommands,
   )
   const send: ComposerSend = (text, paths, people, options) => {
     const sent = onSend(text, paths, people, { ...options, imageThumbs: state.imageThumbs })
@@ -163,6 +166,7 @@ export function useComposer({
 
         return true
       },
+      send: (text: string) => onSend(text, [], [], executing ? { mode: 'queue' } : {}),
     }
 
     return register(current)

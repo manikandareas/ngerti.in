@@ -50,7 +50,7 @@ export function useProjectWorkspace({
   detailsOnly?: { retained: boolean }
 }) {
   const [fork, setFork] = useState<'fork' | 'side-chat' | null>(null)
-  const [tab, setTab] = useState<'files' | 'git' | 'changes' | 'actions' | 'pulls' | null>(null)
+  const [tab, setTab] = useState<'files' | 'changes' | 'actions' | 'pulls' | null>(null)
   const [selection, setSelection] = useState<DiffSelection>()
   const [checking, setChecking] = useState(false)
   const [promoting, setPromoting] = useState(false)

@@ -34,7 +34,7 @@ beforeEach(() => {
 })
 
 test('preview replacement keeps its opener and line reveals reuse the right checkout', () => {
-  const root = openResource(restorePanel(key), { kind: 'git', repository: '.' })
+  const root = openResource(restorePanel(key), { kind: 'pulls', repository: '.' })
   const first = openResource(root, { kind: 'file', path: 'a.ts' }, true, { line: 4 })
   const file = { kind: 'file' as const, path: 'b.ts' }
   const second = openResource(first, file, true, { line: 6 })

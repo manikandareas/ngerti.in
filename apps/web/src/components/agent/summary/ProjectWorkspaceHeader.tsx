@@ -1,4 +1,4 @@
-import { FolderGit2, GitBranch, FileDiff, GitPullRequest, Play, Terminal } from 'lucide-react'
+import { FolderGit2, FileDiff, GitPullRequest, Play, Terminal } from 'lucide-react'
 
 import { t } from '../../../i18n'
 import { Row, Chevron } from '../../secondary-sidebar/rows'
@@ -123,12 +123,6 @@ export function ProjectWorkspaceHeader({ workspace }: { workspace: ProjectWorksp
                 title: path.split('/').findLast(Boolean) ?? t('Workspace'),
                 note: path,
                 icon: <FolderGit2 />,
-              },
-              {
-                id: 'git',
-                title: t('Git'),
-                note: t('Branches and history'),
-                icon: <GitBranch />,
               },
               {
                 id: 'changes',

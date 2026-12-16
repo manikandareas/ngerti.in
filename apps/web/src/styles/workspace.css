@@ -499,6 +499,26 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
   background-color: var(--color-state-hover);
   color: rgb(var(--color-text-primary));
 }
+/* Commit & push: one filled control, its menu a separate segment on the right. */
+.code-detail-split {
+  display: flex;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: var(--color-state-hover);
+}
+.code-detail-split > .code-detail-icon {
+  box-shadow: inset 1px 0 rgba(var(--color-line-control), 0.6);
+}
+.code-detail-split > :is(.code-detail-row, .code-detail-icon) {
+  border-radius: 0;
+}
+.code-detail-split
+  > :is(.code-detail-row, .code-detail-icon):is(:hover, :focus-visible, [aria-expanded='true']) {
+  background-color: var(--color-state-selected);
+}
+.code-detail-split > .code-detail-row:disabled {
+  color: rgb(var(--color-text-tertiary));
+}
 
 [data-code-panel] {
   container: code-panel / inline-size;
@@ -693,4 +713,207 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
   .code-px-working {
     animation: none;
   }
+}
+
+/* ---------- Code sheets: the Commit and Project scripts dialogs ---------- */
+
+/* The title's pixel mark: a stepped tile, as pixel art rounds a square. */
+.code-sheet-mark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-right: 0.375rem;
+  color: rgb(var(--color-text-primary));
+}
+.code-sheet-context {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  color: rgb(var(--color-text-tertiary));
+}
+.code-sheet-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: rgb(var(--color-text-secondary));
+}
+.code-sheet-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1.125rem 1.25rem 1.25rem;
+}
+.code-sheet-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem 0.75rem 1.25rem;
+}
+/* Off: an unlit pixel, its outline only (beats .cb-led, which loads later). */
+.cb-led.code-led-off {
+  --led: transparent;
+  box-shadow: inset 0 0 0 1.5px rgba(var(--color-text-tertiary), 0.7);
+}
+
+/* The message leads: a large borderless field, its hint underneath. */
+.code-sheet-field {
+  display: grid;
+  gap: 0.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid rgba(var(--color-line-control), 0.6);
+}
+.code-sheet-message {
+  width: 100%;
+  resize: none;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1.5;
+  color: rgb(var(--color-text-primary));
+  outline: none;
+}
+.code-sheet-message::placeholder {
+  color: rgb(var(--color-text-tertiary));
+}
+.code-sheet-hint {
+  font-size: 12px;
+  color: rgb(var(--color-text-tertiary));
+}
+.code-sheet-branch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.5rem;
+  padding-inline: 0.75rem 0.375rem;
+  border-radius: 0.625rem;
+  background: var(--color-state-hover);
+  font-size: 13px;
+}
+
+/* Files: a ledger of rows, not cards. */
+.code-ledger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 15rem;
+  overflow-y: auto;
+}
+.code-ledger-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2rem;
+  padding-inline: 0.25rem 0.5rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-quick),
+    opacity var(--duration-quick);
+}
+.code-ledger-row:hover {
+  background: var(--color-state-hover);
+}
+.code-ledger-row[data-off] {
+  opacity: 0.45;
+}
+/* Square and quiet, like the other pixels in Code: the file names lead, not 40 white boxes. */
+.code-ledger .code-ledger-check {
+  border-radius: 2px;
+  border-color: rgba(var(--color-text-tertiary), 0.6);
+  background: transparent;
+  color: rgb(var(--color-text-primary));
+}
+.code-ledger .code-ledger-check[data-checked] {
+  border-color: rgba(var(--color-text-tertiary), 0.6);
+  background: transparent;
+}
+.code-diff-blocks {
+  display: inline-flex;
+  gap: 1px;
+}
+.code-diff-blocks > i {
+  width: 6px;
+  height: 6px;
+  background: rgba(var(--color-text-tertiary), 0.3);
+}
+.code-diff-blocks > i[data-tone='add'] {
+  background: rgb(var(--color-success));
+}
+.code-diff-blocks > i[data-tone='remove'] {
+  background: rgb(var(--color-error));
+}
+
+/* Scripts: a name, a prompt well, and when it also runs. */
+.code-script {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.75rem 0.75rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--color-state-hover);
+}
+.code-script-command {
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.5rem;
+  background: rgb(var(--color-surface-sheet));
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.code-script-command:focus-within {
+  box-shadow: 0 0 0 1px rgb(var(--color-line-control));
+}
+.code-script-command textarea {
+  min-width: 0;
+  flex: 1;
+  resize: none;
+  background: transparent;
+  color: rgb(var(--color-text-primary));
+  outline: none;
+}
+.code-script-command textarea::placeholder {
+  color: rgb(var(--color-text-tertiary));
+}
+.code-script-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  height: 1.625rem;
+  padding-inline: 0.5625rem 0.625rem;
+  border-radius: 999px;
+  font-size: 12px;
+  color: rgb(var(--color-text-secondary));
+  box-shadow: inset 0 0 0 1px rgba(var(--color-line-control), 0.8);
+  transition:
+    background-color var(--duration-quick),
+    color var(--duration-quick);
+}
+.code-script-chip:hover {
+  color: rgb(var(--color-text-primary));
+}
+.code-script-chip[data-on] {
+  background: rgba(var(--color-success), 0.12);
+  color: rgb(var(--color-text-primary));
+  box-shadow: inset 0 0 0 1px rgba(var(--color-success), 0.35);
+}
+.code-sheet-add {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.625rem;
+  font-size: 13px;
+  color: rgb(var(--color-text-secondary));
+  transition:
+    background-color var(--duration-quick),
+    color var(--duration-quick);
+}
+.code-sheet-add:hover:not(:disabled) {
+  background: var(--color-state-hover);
+  color: rgb(var(--color-text-primary));
 }

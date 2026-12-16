@@ -6,7 +6,6 @@ export type CodeResource =
       kind:
         | 'files'
         | 'search'
-        | 'git'
         | 'pulls'
         | 'actions'
         | 'history'
@@ -71,7 +70,6 @@ export const resourceId = (r: CodeResource) => {
       return r.kind + ':' + r.sessionId
     case 'files':
     case 'search':
-    case 'git':
     case 'pulls':
     case 'actions':
     case 'history':
@@ -168,7 +166,6 @@ export function validTab(tab: CodeTab) {
     [
       'files',
       'search',
-      'git',
       'pulls',
       'actions',
       'history',

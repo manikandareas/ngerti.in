@@ -226,9 +226,6 @@ function TaskTab({
         view={detail.view}
         selection={detail.selection}
         onBack={() => setDetail(undefined)}
-        onReviewCommit={(commit) =>
-          setDetail({ view: 'changes', selection: { mode: 'commit', commit } })
-        }
         onTerminal={() => onTab('Terminal')}
         onOpenLink={onOpenLink}
       />

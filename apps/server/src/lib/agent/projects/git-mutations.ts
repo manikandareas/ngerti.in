@@ -55,6 +55,11 @@ export const gitMutationInput = z.discriminatedUnion('action', [
       expectedWorkspace,
       expectedRevision,
       message: z.string().trim().min(1).max(5000),
+      // Stage and commit these changes (all changes with `all`) instead of the staged ones.
+      paths: paths.optional(),
+      all: z.literal(true).optional(),
+      // Create and switch to this branch first; uncommitted changes carry over.
+      newBranch: branch.optional(),
     })
     .strict(),
   z
@@ -123,7 +128,7 @@ type Mutation = z.infer<typeof gitMutationInput>
 const clean =
   'status=$(git status --porcelain=v1 --untracked-files=all) || exit 1; [ -z "$status" ] || exit 17'
 
-function mutationCommand(checkout: TaskCheckout, input: Mutation) {
+export function mutationCommand(checkout: Pick<TaskCheckout, 'path'>, input: Mutation) {
   const prefix =
     'cd -- ' +
     quote(checkout.path) +
@@ -147,8 +152,22 @@ function mutationCommand(checkout: TaskCheckout, input: Mutation) {
         input.paths.map(quote).join(' ') +
         '; fi'
       )
-    case 'commit':
-      return prefix + git + 'commit -m ' + quote(input.message)
+    case 'commit': {
+      const create = input.newBranch
+        ? 'git check-ref-format --branch ' +
+          quote(input.newBranch) +
+          ' >/dev/null && ' +
+          git +
+          'switch --no-guess -c ' +
+          quote(input.newBranch) +
+          ' && '
+        : ''
+      const pathspec = input.paths ? ' -- ' + input.paths.map(quote).join(' ') : ''
+      const stage =
+        input.paths || input.all ? git + 'add -A' + (pathspec || ' -- .') + ' && ' : ''
+
+      return prefix + create + stage + git + 'commit -m ' + quote(input.message) + pathspec
+    }
     case 'switch':
       return (
         prefix +

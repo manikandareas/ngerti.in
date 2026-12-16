@@ -17,6 +17,7 @@ import ChevronDownIcon from '@hugeicons/core-free-icons/ChevronDownIcon'
 import ChevronRightIcon from '@hugeicons/core-free-icons/ChevronRightIcon'
 import ChevronUpIcon from '@hugeicons/core-free-icons/ChevronUpIcon'
 import CircleDashedIcon from '@hugeicons/core-free-icons/CircleDashedIcon'
+import CloudUploadIcon from '@hugeicons/core-free-icons/CloudUploadIcon'
 import CircleDotIcon from '@hugeicons/core-free-icons/CircleDotIcon'
 import Copy01Icon from '@hugeicons/core-free-icons/Copy01Icon'
 import Delete02Icon from '@hugeicons/core-free-icons/Delete02Icon'
@@ -169,6 +170,7 @@ export const PanelBottom = icon(PanelBottomIcon)
 export const VSCode = icon(VisualStudioCodeIcon)
 export const GitCompare = icon(GitCompareIcon)
 export const GitCommit = icon(GitCommitIcon)
+export const CloudUpload = icon(CloudUploadIcon)
 
 export const DetailPanel = icon(MenuSquareIcon)
 export const Rows2 = icon(Layout2RowIcon)

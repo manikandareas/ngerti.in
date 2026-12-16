@@ -141,7 +141,9 @@ export function usePanelView(input: CodePanelProps) {
   const update = useCallback(
     (change: Partial<PanelState>) =>
       setPanel((prev) =>
-        (Object.keys(change) as (keyof PanelState)[]).every((key) => Object.is(prev[key], change[key]))
+        (Object.keys(change) as (keyof PanelState)[]).every((key) =>
+          Object.is(prev[key], change[key]),
+        )
           ? prev
           : { ...prev, ...change },
       ),
@@ -232,7 +234,7 @@ export function usePanelView(input: CodePanelProps) {
     )
     if (canUseTerminal) tools.push(['T', { kind: 'terminal', terminalId: '' }])
     if (repo) {
-      tools.push(['G', { kind: 'git', repository }], ['C', { kind: 'attempts' }])
+      tools.push(['C', { kind: 'attempts' }])
       if (repo.remotes.length)
         tools.push(['P', { kind: 'pulls', repository }], ['L', { kind: 'links', repository }])
     }

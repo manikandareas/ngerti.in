@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { CodeDetails } from '../../../components/code/CodeDetails'
 import { CodeTabStrip } from '../../../components/code/CodeTabStrip'
 import { CodeTerminal } from '../../../components/code/CodeTerminal'
-import { PanelBottom, Laptop, GitBranch, Folder, GitFork } from '../../../components/code/icons'
+import { PanelBottom, GitFork } from '../../../components/code/icons'
 import { Button } from '../../../components/ui/button'
 import { IconButton } from '../../../components/ui/icon-button'
 import { t } from '../../../i18n'
@@ -29,7 +29,7 @@ export function CodePanels(input: CodePanelProps) {
   const controller = { input, view, navigation }
 
   usePanelShortcuts(controller)
-  const { status, ws, teamId, task, projectId, drawer } = controller.input
+  const { status, ws, task, drawer } = controller.input
   const {
     terminal,
     panel,
@@ -56,7 +56,7 @@ export function CodePanels(input: CodePanelProps) {
     update,
     hide,
   } = controller.view
-  const { browser, choose, close, reopen, attach, attachReference, openTerminal, closeTerminal } =
+  const { browser, choose, close, reopen, attach, openTerminal, closeTerminal } =
     controller.navigation
   const [dragSize, setDragSize] = useState<{ vertical: boolean; value: number } | null>(null)
   const maxHeight = Math.max(120, size.height - 176)
@@ -67,7 +67,8 @@ export function CodePanels(input: CodePanelProps) {
     const min = vertical ? MIN_TOOL_WIDTH : 120
     const max = vertical ? maxWidth : maxHeight
     const clamp = (amount: number) => Math.min(max, Math.max(min, amount))
-    const adjust = (amount: number) => update(vertical ? { width: clamp(amount) } : { height: clamp(amount) })
+    const adjust = (amount: number) =>
+      update(vertical ? { width: clamp(amount) } : { height: clamp(amount) })
 
     return (
       <div
@@ -124,13 +125,10 @@ export function CodePanels(input: CodePanelProps) {
     <CodeDetails
       {...shared}
       retention={retention.data}
-      attach={attachReference}
       status={status}
       terminals={terminal.terms}
       openBrowser={browser}
-      tools={view.tools}
       git={repo}
-      projectId={projectId}
       task={task}
       retained={retained}
       ready={ready}
@@ -139,8 +137,6 @@ export function CodePanels(input: CodePanelProps) {
       onRepository={(repository) => update({ repository })}
       open={choose}
       onLink={(url) => ws.stableOpenSessionResource(url, true)}
-      onSession={(id) => ws.workspaceActions.selectSession(id, { teamId })}
-      canFork={!ws.selectedSessionReadOnly}
       onRetry={() => {
         void retention.refetch()
         void layout.refetch()
@@ -163,17 +159,8 @@ export function CodePanels(input: CodePanelProps) {
         ready &&
         createPortal(
           <>
-            <Button
-              variant="plain"
-              className="code-context-button code-device-control"
-              title={view.label}
-              aria-label={t('Device details')}
-              onClick={() => choose({ kind: 'usage' })}
-            >
-              <Laptop />
-              <span className="truncate">{view.label}</span>
-            </Button>
-            {!retained && (
+            {/* Computer and a plain checkout show in the details card; only a worktree is worth a chip. */}
+            {worktree && !retained && (
               <Button
                 variant="plain"
                 className="code-context-button code-workspace-control"
@@ -181,20 +168,8 @@ export function CodePanels(input: CodePanelProps) {
                 aria-label={t('Open workspace files')}
                 onClick={() => choose({ kind: 'files' })}
               >
-                {worktree ? <GitFork /> : <Folder />}
-                <span className="truncate">{worktree ? t('Worktree') : t('Local')}</span>
-              </Button>
-            )}
-            {repo && !retained && (
-              <Button
-                variant="plain"
-                className="code-context-button max-w-60"
-                title={repo.branch || t('Detached HEAD')}
-                aria-label={t('Open Git')}
-                onClick={() => choose({ kind: 'git', repository })}
-              >
-                <GitBranch />
-                <span className="truncate">{repo.branch || t('Detached HEAD')}</span>
+                <GitFork />
+                <span className="truncate">{t('Worktree')}</span>
               </Button>
             )}
           </>,

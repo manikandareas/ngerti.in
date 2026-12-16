@@ -13,7 +13,6 @@ export const codeCommands = [
   ['terminal', t('Toggle terminal'), isMac ? 'ctrl+`' : 'mod+`'],
   ['details', t('Toggle task details'), ''],
   ['diff', t('Review changes'), ''],
-  ['git', t('Git'), ''],
   ['actions', t('Project actions'), ''],
   ['history', t('History'), ''],
   ['links', t('Linked PRs and issues'), ''],

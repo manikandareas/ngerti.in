@@ -4,7 +4,6 @@ import { taskMentionTargets } from '../../../app/workspace/code/taskDrop'
 import { t } from '../../../i18n'
 import { runtimeAllows } from '../../../lib/runtimeExecution'
 import { DraftProjectMenu } from '../../code/CodeProjectPicker'
-import { CodeSessionActions } from '../../code/CodeSessionActions'
 import { toast } from '../../ui/toast'
 
 import { clearAgentMenuRequest } from './agentMenuRequest'
@@ -74,21 +73,6 @@ export function Composer(props: ComposerProps) {
             if (!open) clearAgentMenuRequest()
           }}
           hero={hero}
-        />
-      )}
-      {code?.openHistory && runtimeControl && !readOnly && (
-        <CodeSessionActions
-          key={runtimeControl.sessionId}
-          runtime={runtimeControl}
-          execution={runtimeState}
-          busy={executing}
-          edit={() => state.ref.current?.focus()}
-          choose={() => setAgentMenuOpen(true)}
-          models={
-            modelSession && !modelSession.lockedHint && modelControl.data?.status !== 'unsupported'
-              ? () => modelControl.setOpen(true)
-              : undefined
-          }
         />
       )}
     </>

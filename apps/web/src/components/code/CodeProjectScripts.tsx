@@ -5,14 +5,176 @@ import { atlasErrorInfo } from '../../../host/atlas/error'
 import { t } from '../../i18n'
 import { patchProject } from '../../lib/projectRegistry'
 import { queryKeys } from '../../lib/query/keys'
-import { ProjectActionsEditor } from '../sidebar/ProjectActionsEditor'
 import { Button } from '../ui/button'
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../ui/popover'
 import { toast } from '../ui/toast'
 
-import { ChevronDown, Play, Plus } from './icons'
+import { CodeSheet, SheetLed } from './CodeSheet'
+import { ChevronDown, Play, Plus, Trash } from './icons'
+import { PixelGlyph } from './PixelGlyph'
 
 import type { Project } from '../../lib/projectRegistry'
+
+type Script = NonNullable<Project['settings']['actions']>[number]
+
+const blank = (): Script => ({ id: crypto.randomUUID(), name: '', command: '' })
+
+/** One script: its name, the command in a prompt well, and when it runs on its own. */
+function ScriptBlock({
+  script,
+  onChange,
+  onRemove,
+}: {
+  script: Script
+  onChange: (patch: Partial<Script>) => void
+  onRemove: () => void
+}) {
+  const triggers = [
+    ['runOnSetup', t('On new worktree')],
+    ['runOnSettle', t('On settle')],
+  ] as const
+
+  return (
+    <li className="code-script">
+      <div className="flex items-center gap-2">
+        <input
+          value={script.name}
+          maxLength={200}
+          onChange={(event) => onChange({ name: event.target.value })}
+          placeholder={t('Script name')}
+          aria-label={t('Script name')}
+          className="min-w-0 flex-1 bg-transparent text-[13.5px] font-medium text-main outline-none placeholder:text-tertiary"
+        />
+        <Button
+          variant="plain"
+          className="code-detail-icon size-7"
+          aria-label={t('Remove script')}
+          onClick={onRemove}
+        >
+          <Trash size={15} />
+        </Button>
+      </div>
+      <label className="code-script-command">
+        <span aria-hidden className="select-none text-tertiary">
+          $
+        </span>
+        <textarea
+          rows={Math.min(6, Math.max(1, script.command.split('\n').length))}
+          value={script.command}
+          maxLength={8192}
+          spellCheck={false}
+          onChange={(event) => onChange({ command: event.target.value })}
+          placeholder="bun install"
+          aria-label={t('Command')}
+        />
+      </label>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-xs text-tertiary">{t('Also run')}</span>
+        {triggers.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={Boolean(script[key])}
+            className="code-script-chip"
+            data-on={script[key] ? '' : undefined}
+            onClick={() => onChange({ [key]: !script[key] })}
+          >
+            <SheetLed tone={script[key] ? 'on' : 'off'} />
+            {label}
+          </button>
+        ))}
+      </div>
+    </li>
+  )
+}
+
+function ScriptsDialog({
+  teamId,
+  project,
+  onClose,
+}: {
+  teamId: string
+  project: Project
+  onClose: () => void
+}) {
+  const client = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [scripts, setScripts] = useState<Script[]>(
+    project.settings.actions?.length ? project.settings.actions : [blank()],
+  )
+  const incomplete = scripts.some((row) => !row.name.trim() || !row.command.trim())
+  const save = async () => {
+    setBusy(true)
+    try {
+      await patchProject(teamId, project, { settings: { ...project.settings, actions: scripts } })
+      await client.invalidateQueries({ queryKey: queryKeys.projects(teamId) })
+      onClose()
+    } catch (error) {
+      toast.error(atlasErrorInfo(error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <CodeSheet
+      glyph="script"
+      title={t('Project scripts')}
+      onClose={() => !busy && onClose()}
+      context={
+        <>
+          <span className="text-main">{project.name}</span>
+          <span aria-hidden>/</span>
+          {t('Runs in the task checkout on the project computer')}
+        </>
+      }
+      summary={
+        <span className="code-sheet-note">
+          <SheetLed tone="wait" />
+          {t('Save only commands you trust.')}
+        </span>
+      }
+      actions={
+        <>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button size="sm" disabled={busy || incomplete} onClick={() => void save()}>
+            {t('Save scripts')}
+          </Button>
+        </>
+      }
+    >
+      {scripts.length ? (
+        <ul className="grid gap-2">
+          {scripts.map((script, index) => (
+            <ScriptBlock
+              key={script.id}
+              script={script}
+              onChange={(patch) =>
+                setScripts(scripts.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+              }
+              onRemove={() => setScripts(scripts.filter((row) => row.id !== script.id))}
+            />
+          ))}
+        </ul>
+      ) : (
+        <div className="grid justify-items-center gap-2 py-6 text-xs text-tertiary">
+          <PixelGlyph name="script" />
+          {t('No scripts. Saving removes them all from this project.')}
+        </div>
+      )}
+      <Button
+        variant="plain"
+        className="code-sheet-add"
+        disabled={scripts.length >= 32}
+        onClick={() => setScripts([...scripts, blank()])}
+      >
+        <Plus size={15} />
+        {t('Add script')}
+      </Button>
+    </CodeSheet>
+  )
+}
 
 export function CodeProjectScripts({
   teamId,
@@ -23,24 +185,8 @@ export function CodeProjectScripts({
   project: Project
   openActions: () => void
 }) {
-  const [editing, setEditing] = useState<Project>()
-  const [busy, setBusy] = useState(false)
-  const [actions, setActions] = useState<NonNullable<Project['settings']['actions']>>([])
-  const client = useQueryClient()
+  const [editing, setEditing] = useState(false)
   const hasScripts = Boolean(project.settings.actions?.length)
-  const save = async () => {
-    if (!editing || busy) return
-    setBusy(true)
-    try {
-      await patchProject(teamId, editing, { settings: { ...editing.settings, actions } })
-      await client.invalidateQueries({ queryKey: queryKeys.projects(teamId) })
-      setEditing(undefined)
-    } catch (error) {
-      toast.error(atlasErrorInfo(error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return (
     <div className="flex items-center">
@@ -50,56 +196,24 @@ export function CodeProjectScripts({
           <span className="truncate">{t('Project scripts')}</span>
         </Button>
       )}
-      <Popover
-        open={Boolean(editing)}
-        onOpenChange={(open) => {
-          if (busy) return
-          if (open)
-            setActions(
-              project.settings.actions?.length
-                ? project.settings.actions
-                : [{ id: crypto.randomUUID(), name: '', command: '' }],
-            )
-          setEditing(open ? project : undefined)
-        }}
+      <Button
+        variant="plain"
+        aria-label={hasScripts ? t('Edit project scripts') : t('Add project script')}
+        className={hasScripts ? 'code-detail-icon' : 'code-detail-row w-full'}
+        onClick={() => setEditing(true)}
       >
-        <PopoverTrigger
-          aria-label={hasScripts ? t('Edit project scripts') : t('Add project script')}
-          render={
-            <Button
-              variant="plain"
-              className={hasScripts ? 'code-detail-icon' : 'code-detail-row w-full'}
-            />
-          }
-        >
-          {hasScripts ? (
-            <ChevronDown />
-          ) : (
-            <>
-              <Plus />
-              {t('Add project script')}
-            </>
-          )}
-        </PopoverTrigger>
-        <PopoverContent className="w-[22rem]" align="end">
-          <PopoverTitle className="px-3 pt-2 font-semibold">{t('Project scripts')}</PopoverTitle>
-          <div className="min-h-0 overflow-y-auto px-3 pb-3">
-            <ProjectActionsEditor inline actions={actions} onChange={setActions} />
-          </div>
-          <div className="flex justify-end gap-2 border-t border-line-control p-2">
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(undefined)}>
-              {t('Cancel')}
-            </Button>
-            <Button
-              size="sm"
-              disabled={busy || actions.some((a) => !a.name.trim() || !a.command.trim())}
-              onClick={() => void save()}
-            >
-              {t('Save')}
-            </Button>
-          </div>
-        </PopoverContent>
-      </Popover>
+        {hasScripts ? (
+          <ChevronDown />
+        ) : (
+          <>
+            <Plus />
+            {t('Add project script')}
+          </>
+        )}
+      </Button>
+      {editing && (
+        <ScriptsDialog teamId={teamId} project={project} onClose={() => setEditing(false)} />
+      )}
     </div>
   )
 }

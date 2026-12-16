@@ -70,6 +70,8 @@ export type CodeEditor = {
   element: HTMLDivElement
   restoreFocus: () => void
   attach: (file: File, text: string) => boolean
+  /** Send `text` to this session as a new turn (queued while one runs), leaving the draft alone. */
+  send: (text: string) => boolean
 }
 export type CodeHost = {
   workspace?: {

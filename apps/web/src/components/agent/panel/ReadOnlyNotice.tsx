@@ -17,7 +17,6 @@ import { ConversationActivityBadges } from './historyRows'
 import { runtimeGone, selectedAgentReachability } from './runtimeControlSignOut'
 import { useAskedName } from './signInAsks'
 import { slackThreadFallbackUrl } from './slackThreadUrl'
-import { useClearCachesFix } from './useClearCachesFix'
 import { useComputerNotice } from './useComputerNotice'
 import { useOutdatedFix } from './useOutdatedFix'
 import { usePickerFixes } from './usePickerFixes'
@@ -138,7 +137,10 @@ export function AgentStatusBanner({
     (control.offlineAgent ? 'offline' : null) ??
     (shareApproval === 'pending' ? 'waiting' : shareApproval === 'denied' ? 'declined' : null)
   // An agent that can take the message, on a computer about to fail it: said, without blocking.
-  const { notice, device, reload } = useComputerNotice(control)
+  const computer = useComputerNotice(control)
+  // An almost-full disk is said on the runtime picker's dot instead (RuntimeSelector).
+  const notice = computer.notice?.kind === 'disk' ? null : computer.notice
+  const { device, reload } = computer
   const [noticed, setNoticed] = useState(notice)
   const active: BannerKind | null = blocked ?? notice?.kind ?? null
   // The words stay while the banner leaves, so it closes on what it said.
@@ -154,7 +156,6 @@ export function AgentStatusBanner({
   })
   const askedName = useAskedName(control.sessionId, selected?.id)
   const outdatedFix = useOutdatedFix(control.teamId ?? '', device, selected?.id, reload)
-  const clearFix = useClearCachesFix(control.teamId ?? '', device)
   const fix =
     unreachable && selected ? agentProblem(selected, undefined, fixes.viewer)?.fix : undefined
 
@@ -163,8 +164,8 @@ export function AgentStatusBanner({
   const variant = shown ? BANNER[shown] : null
   let copy: BannerCopy = { text: '', action: null }
 
-  if (shown === 'disk' || shown === 'outdated' || shown === 'paused')
-    copy = noticeCopy(noticed, { ...outdatedFix, clear: clearFix.clear })
+  if (shown === 'outdated' || shown === 'paused')
+    copy = noticeCopy(noticed, outdatedFix)
   else if (shown)
     copy = bannerCopy(
       shown,
@@ -223,7 +224,6 @@ export function AgentStatusBanner({
       </div>
       {dialogs}
       {outdatedFix.dialog}
-      {clearFix.dialog}
     </>
   )
 }

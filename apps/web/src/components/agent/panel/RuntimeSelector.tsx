@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { ChevronDown, KeyRound, Lock, Plus, Settings2 } from 'lucide-react'
+import { ChevronDown, HardDrive, KeyRound, Lock, Plus, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { useAgentUpdates } from '../../../hooks/useAgentUpdates'
@@ -13,11 +13,14 @@ import { ConfirmDialog } from '../../ConfirmDialog'
 import { SharedComputerLearnMore } from '../../SharedComputerLearnMore'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../../ui/menu'
 
+import { diskFullCopy } from './agentBannerCopy'
 import { AgentProviderIcon } from './icons'
 import { ProjectMoveDialog } from './ProjectMoveDialog'
 import { selectedAgentReachability } from './runtimeControlSignOut'
 import { selectorBoxes } from './selectorBoxes'
 import { SelectorBoxMenu } from './SelectorBoxMenu'
+import { useClearCachesFix } from './useClearCachesFix'
+import { useComputerNotice } from './useComputerNotice'
 import { usePickerFixes } from './usePickerFixes'
 
 import type { RuntimeControl } from './runtimeControl'
@@ -97,7 +100,16 @@ export function RuntimeSelector({
     sessionId,
   })
   const reachability = selectedAgentReachability({ value, options })
-  const dot = reachability ? AGENT_DOT[reachability] : null
+  // An almost-full disk still runs the turn, so it is said here rather than above the composer.
+  const computer = useComputerNotice({ teamId, value, options })
+  const disk = computer.notice?.kind === 'disk' ? diskFullCopy(computer.notice).text : null
+  const clearFix = useClearCachesFix(teamId ?? '', computer.device)
+  const dot =
+    disk && reachability === 'ready'
+      ? { color: 'bg-warning', label: disk }
+      : reachability
+        ? AGENT_DOT[reachability]
+        : null
   const content = (
     <>
       {apiKey ? (
@@ -140,6 +152,7 @@ export function RuntimeSelector({
   return (
     <>
       {dialogs}
+      {clearFix.dialog}
       {projectMove && <ProjectMoveDialog key={projectMove.targetLabel} {...projectMove} />}
       {confirm && (
         <ConfirmDialog
@@ -179,6 +192,23 @@ export function RuntimeSelector({
           <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
         </MenuTrigger>
         <MenuContent side="top" align="end" className="w-72">
+          {disk && (
+            <div className="flex items-start gap-1.5 border-b border-line-control/70 px-2.5 py-2 text-[11px] text-secondary">
+              <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" />
+              <span className="min-w-0">{disk}</span>
+            </div>
+          )}
+          {disk && clearFix.clear && (
+            <MenuItem
+              icon={<HardDrive className="h-3.5 w-3.5" />}
+              onClick={() => {
+                setOpen(false)
+                clearFix.clear?.()
+              }}
+            >
+              {t('Free space')}
+            </MenuItem>
+          )}
           {lockedComputer && (
             <div className="flex items-center gap-1.5 border-b border-line-control/70 px-2.5 py-2 text-[11px] text-secondary">
               <Lock className="h-3 w-3 shrink-0 text-tertiary" />

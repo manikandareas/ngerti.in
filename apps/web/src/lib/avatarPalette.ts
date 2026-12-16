@@ -23,7 +23,7 @@ export type AvatarGradient = (typeof AVATAR_GRADIENTS)[number]
 
 /** FNV-1a — cheap, and position-sensitive so "Acme Cloud" and "Cloud Acme"
  *  don't land on the same swatch the way a digit sum would. */
-export function avatarGradient(name: string): AvatarGradient {
+export function nameHash(name: string): number {
   let hash = 0x811c9dc5
 
   for (const ch of name.trim()) {
@@ -31,5 +31,9 @@ export function avatarGradient(name: string): AvatarGradient {
     hash = Math.imul(hash, 0x01000193)
   }
 
-  return AVATAR_GRADIENTS[(hash >>> 0) % AVATAR_GRADIENTS.length]!
+  return hash >>> 0
+}
+
+export function avatarGradient(name: string): AvatarGradient {
+  return AVATAR_GRADIENTS[nameHash(name) % AVATAR_GRADIENTS.length]!
 }

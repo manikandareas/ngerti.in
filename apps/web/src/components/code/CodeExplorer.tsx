@@ -15,6 +15,7 @@ import { Button } from '../ui/button'
 
 import { CodeExplorerToolbar } from './CodeExplorerToolbar'
 import { CodeTree } from './CodeTree'
+import { PixelGlyph } from './PixelGlyph'
 import { gitEntries, parentsOf } from './codeTreePaths'
 
 import type { UseQueryResult } from '@tanstack/react-query'
@@ -184,7 +185,8 @@ export function CodeExplorer(props: ExplorerProps) {
         </p>
       )}
       {!paths.length ? (
-        <p role="status" className="px-3 py-3 text-tertiary">
+        <p role="status" className="flex flex-col items-center gap-2 px-3 py-6 text-tertiary">
+          {!error && <PixelGlyph name="folder" busy={loading} />}
           {loading
             ? t('Loading files…')
             : error

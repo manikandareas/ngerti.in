@@ -12,16 +12,7 @@ import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { Input } from '../ui/input'
 
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  CircleDashed,
-  MessageSquare,
-  Plus,
-  Search,
-  X,
-  ListTree,
-} from './icons'
+import { ArrowLeft, ArrowUpRight, MessageSquare, Plus, Search, X, ListTree } from './icons'
 
 import type { AgentConversation } from '../../api'
 
@@ -213,7 +204,7 @@ export function CodeChats({ teamId, task, open, promote, tree }: Props & { tree:
                           : 'subtle'
                     }
                   >
-                    {running && <CircleDashed size={13} className="motion-safe:animate-spin" />}
+                    {running && <span className="code-px-working" aria-hidden="true" />}
                     {status(row)}
                   </Badge>
                 </Button>

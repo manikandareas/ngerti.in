@@ -654,3 +654,43 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
     opacity: 0;
   }
 }
+
+/* Working task: three pixels, lit one at a time — steps, not a spin.
+   The centre pixel is the background: an outer shadow never paints under its own box. */
+.code-px-working {
+  --px-dim: color-mix(in oklab, currentColor 30%, transparent);
+  width: 3px;
+  height: 3px;
+  margin: 0 6px;
+  flex-shrink: 0;
+  background: currentColor;
+  box-shadow:
+    -5px 0 0 var(--px-dim),
+    5px 0 0 var(--px-dim);
+  animation: code-px-walk 0.9s steps(1, end) infinite;
+}
+@keyframes code-px-walk {
+  0% {
+    background: var(--px-dim);
+    box-shadow:
+      -5px 0 0 currentColor,
+      5px 0 0 var(--px-dim);
+  }
+  33% {
+    background: currentColor;
+    box-shadow:
+      -5px 0 0 var(--px-dim),
+      5px 0 0 var(--px-dim);
+  }
+  66% {
+    background: var(--px-dim);
+    box-shadow:
+      -5px 0 0 var(--px-dim),
+      5px 0 0 currentColor;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .code-px-working {
+    animation: none;
+  }
+}

@@ -41,7 +41,7 @@ function activeStatus({ task, item }: TaskRow, now: number) {
 
   return (
     <Badge variant="attention">
-      <CircleDashed size={15} className="motion-safe:animate-spin" />
+      <span className="code-px-working" aria-hidden="true" />
       {preparing ? t('Preparing') : t('Working')}
       {start && now - Date.parse(start) >= 60000 && <span>{elapsed(start, now)}</span>}
     </Badge>

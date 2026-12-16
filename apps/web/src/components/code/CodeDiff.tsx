@@ -15,7 +15,7 @@ import { ChangeSearch } from './ChangeSearch'
 import { CodeDiffToolbar } from './CodeDiffToolbar'
 import { CodePatch } from './CodePatch'
 import { ChangedFiles } from './CodeTreePane'
-import { FileDiff } from './icons'
+import { PixelGlyph } from './PixelGlyph'
 import { PatchToolbar } from './PatchToolbar'
 
 import type { DiffView } from './CodeDiffToolbar'
@@ -141,20 +141,20 @@ function DiffList({
     }
   }
   const error = mode !== 'run' && git.isError ? git.error : changes.enabled && diff.error
-  const message =
-    (mode !== 'run' && git.isPending) || (changes.enabled && diff.isPending)
-      ? t('Reading changes…')
-      : mode !== 'run' && !changes.repo
-        ? t('Git diff is unavailable for this workspace.')
-        : mode === 'commit' && !changes.selectedCommit
-          ? t('No commits')
-          : mode === 'branch' && !changes.selectedBase
-            ? t('Choose base reference')
-            : mode === 'run' && !changes.enabled
-              ? undefined
-              : original.length
-                ? t('All changes are hidden')
-                : t('No changes')
+  const reading = (mode !== 'run' && git.isPending) || (changes.enabled && diff.isPending)
+  const message = reading
+    ? t('Reading changes…')
+    : mode !== 'run' && !changes.repo
+      ? t('Git diff is unavailable for this workspace.')
+      : mode === 'commit' && !changes.selectedCommit
+        ? t('No commits')
+        : mode === 'branch' && !changes.selectedBase
+          ? t('Choose base reference')
+          : mode === 'run' && !changes.enabled
+            ? undefined
+            : original.length
+              ? t('All changes are hidden')
+              : t('No changes')
 
   return (
     <div
@@ -222,7 +222,7 @@ function DiffList({
           <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 text-tertiary">
             {message && !error && (
               <>
-                <FileDiff size={20} />
+                <PixelGlyph name="diff" busy={reading} />
                 <span role="status">{message}</span>
               </>
             )}

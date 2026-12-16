@@ -107,6 +107,19 @@ export const workspaceSearch = (
     45_000,
     signal,
   )
+export const workspaceIndex = (
+  teamId: string,
+  sessionId: string,
+  binding: WorkspaceBinding,
+  signal?: AbortSignal,
+) =>
+  request<{ paths: string[]; truncated: boolean }>(
+    pathFor(teamId, sessionId, 'index', { expectedWorkspace: JSON.stringify(binding) }),
+    'GET',
+    undefined,
+    45_000,
+    signal,
+  )
 export const workspaceFile = (
   teamId: string,
   sessionId: string,

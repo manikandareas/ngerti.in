@@ -1,100 +1,57 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { api } from '../../../api'
 import { t } from '../../../i18n'
 import { checkoutPath } from '../../../app/workspace/code/codeTabs'
-import {
-  workspaceBindingQueryKey,
-  workspaceFiles,
-  workspaceSearch,
-  workspaceTools,
-} from '../../../lib/projectWorkspace'
+import { rankPaths } from '../../../lib/fuzzyPath'
+import { projectFileIndex } from '../../../lib/projectRegistry'
+import { workspaceBindingQueryKey, workspaceIndex } from '../../../lib/projectWorkspace'
 import type { AgentConversation } from '../../../api'
-import type { SessionConfigOption } from '../../../api/session-config-types'
 import type { CodeReference } from './codeReferences'
 import type { CredentialSelectorControl } from './credentialSections'
 import type { AgentCommand } from '../../../lib/runtimeExecution'
 
 export type ComposerContext = {
-  models?: SessionConfigOption['options']
   commands?: readonly AgentCommand[]
 }
-export function useWorkspaceTools(
-  teamId: string,
-  task: AgentConversation | undefined,
-  enabled: boolean,
-) {
-  const workspace = task?.workspace
-  const sessionId = task?.sessionId
-  const binding =
-    workspace?.computer && workspace.projectId && task?.isOwner && !task.archivedAt
-      ? { path: workspace.path, workspaceId: workspace.workspaceId, computer: workspace.computer }
-      : undefined
-
-  return useQuery({
-    queryKey:
-      binding && sessionId
-        ? [...workspaceBindingQueryKey(teamId, sessionId, binding), 'tools']
-        : ['no-code-tools'],
-    enabled: !!binding && !!sessionId && enabled,
-    queryFn: () => workspaceTools(teamId, sessionId!, binding!),
-    retry: false,
-    staleTime: 10_000,
-    gcTime: 30_000,
-  })
-}
-
 export function useCodeReferences(
   teamId: string,
   task: AgentConversation | undefined,
   token: string | null,
   context: ComposerContext | undefined,
   credentials?: Pick<CredentialSelectorControl, 'options' | 'value'>,
+  /** A new task's project: without a checkout yet, files come from the project root. */
+  draftProjectId?: string,
 ) {
   const enabled = !!context && !!teamId && token !== null
   const query = token?.slice(1).toLowerCase() ?? ''
   const search = enabled && token?.startsWith('@')
   const skills = enabled && token?.startsWith('$')
-  const [debounced, setStable] = useState('')
-  const stable = search && query ? debounced : ''
-
-  useEffect(() => {
-    if (!search || !query) return
-    const delay = window.setTimeout(() => setStable(query), 200)
-
-    return () => window.clearTimeout(delay)
-  }, [query, search])
   const workspace = task?.workspace
   const binding =
     workspace?.projectId && workspace.computer && (!workspace.state || workspace.state === 'ready')
       ? { path: workspace.path, workspaceId: workspace.workspaceId, computer: workspace.computer }
       : undefined
   const sessionId = task?.sessionId
+  // One path list per checkout; every keystroke then ranks locally.
+  const project = !task && draftProjectId
   const files = useQuery({
     queryKey:
       binding && sessionId
-        ? [...workspaceBindingQueryKey(teamId, sessionId, binding), 'mention', stable]
-        : ['no-code-checkout'],
-    enabled: search && !!binding && !!sessionId && stable === query,
-    queryFn: async ({ signal }) => {
-      if (!binding || !sessionId) return []
-      const entries = stable
-        ? (await workspaceSearch(teamId, sessionId, stable, binding, false, signal)).entries
-        : (await workspaceFiles(teamId, sessionId, '', binding)).entries.map((row) => ({
-            ...row,
-            path: row.name,
-          }))
-
-      return entries
-        .filter((item) => item.kind === 'file' && checkoutPath(item.path))
-        .slice(0, 6)
-        .map((item) => item.path)
-    },
-    staleTime: 8_000,
-    gcTime: 30_000,
+        ? [...workspaceBindingQueryKey(teamId, sessionId, binding), 'mention-index']
+        : project
+          ? ['project-file-index', teamId, project]
+          : ['no-code-checkout'],
+    enabled: search && ((!!binding && !!sessionId) || !!project),
+    queryFn: async ({ signal }) =>
+      (binding && sessionId
+        ? await workspaceIndex(teamId, sessionId, binding, signal)
+        : await projectFileIndex(teamId, project as string, signal)
+      ).paths.filter(checkoutPath),
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
     retry: false,
   })
-  const tools = useWorkspaceTools(teamId, task, search && stable === query && query.length >= 2)
   const team = useQuery({
     queryKey: ['code-skills', teamId, 'team'],
     enabled: skills,
@@ -109,23 +66,22 @@ export function useCodeReferences(
     staleTime: 30_000,
     retry: false,
   })
+  const ranked = useMemo(
+    () => (search ? rankPaths(query, files.data ?? [], 8) : []),
+    [search, query, files.data],
+  )
   const matches = (...values: (string | undefined | null)[]) =>
     values.some((value) => value?.toLowerCase().includes(query))
   const options: CodeReference[] = []
 
   if (!enabled) return options
   if (search) {
-    if (stable === query && !files.isError)
-      for (const path of files.data ?? [])
-        options.push({ kind: 'file', value: path, label: path, detail: t('Current checkout') })
-    for (const model of (context.models ?? [])
-      .filter((item) => matches(item.value, item.name))
-      .slice(0, 5))
+    for (const match of ranked)
       options.push({
-        kind: 'model',
-        value: model.value,
-        label: model.name,
-        detail: t('Reference only'),
+        kind: 'file',
+        value: match.path,
+        label: match.path,
+        positions: match.positions,
       })
     for (const app of credentials?.options.composioConnections ?? []) {
       if (!credentials?.value.composioConnectionIds?.includes(app.id) || !matches(app.label))
@@ -137,19 +93,6 @@ export function useCodeReferences(
         detail: app.scope === 'team' ? t('Team connection') : t('Personal connection'),
       })
     }
-  }
-  if (search && tools.isSuccess && query.length >= 2) {
-    const needle = query.replace(/^tool[:/]?/, '')
-
-    for (const name of tools.data.tools
-      .filter((name) => name.toLowerCase().includes(needle))
-      .slice(0, 6))
-      options.push({
-        kind: 'tool',
-        value: name,
-        label: name,
-        detail: t('MCP tool · Reference only'),
-      })
   }
   if (token?.startsWith('#')) {
     for (const item of task?.linkedResources ?? []) {

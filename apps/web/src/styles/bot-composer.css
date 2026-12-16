@@ -47,6 +47,13 @@
     flex-shrink: 0;
     opacity: 0.95;
   }
+  /* Code references: files carry their language color; the rest a kind tint. */
+  .atlas-mention[data-reference-kind='skill'] .atlas-mention-icon {
+    color: rgb(var(--color-accent-primary));
+  }
+  .atlas-mention[data-reference-kind='pull'] .atlas-mention-icon {
+    color: rgb(var(--color-success));
+  }
   .atlas-mention-avatar {
     width: 16px;
     height: 16px;

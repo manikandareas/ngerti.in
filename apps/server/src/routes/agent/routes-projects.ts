@@ -31,6 +31,7 @@ import {
   organizeProjectTaskInput,
 } from '@/lib/agent/projects/task-organization'
 import { discoverRepositoryFolders } from '@/lib/agent/projects/repositories'
+import { indexProject } from '@/lib/agent/projects/files'
 import { requireProjectWorkspace } from '@/lib/agent/projects/workspaces'
 import { agentConversations } from '@/lib/agent/db/shared'
 import { requireTaskCheckout } from '@/lib/agent/projects/task-binding'
@@ -104,6 +105,11 @@ agent.get('/projects/:projectId/bots', zv('param', params), async (c) => {
 
   return c.json(await projectBots(await projectScope(c), c.req.valid('param').projectId))
 })
+agent.get('/projects/:projectId/files', zv('param', params), async (c) =>
+  c.json(
+    await indexProject(await requireProject(await projectScope(c), c.req.valid('param').projectId)),
+  ),
+)
 agent.get('/projects/:projectId/repositories', zv('param', params), async (c) =>
   c.json(
     await discoverRepositoryFolders(

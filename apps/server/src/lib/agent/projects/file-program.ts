@@ -139,6 +139,46 @@ try {
       }
     }
     process.stdout.write(JSON.stringify({ entries, truncated: truncated || queue.length > 0 }));
+  } else if (input.action === 'index') {
+    // The browser ranks file mentions itself, so it receives the checkout's path list once.
+    let names = null, partial = false;
+    try {
+      const { execFileSync } = await import('node:child_process');
+      names = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+        cwd: root, stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000, maxBuffer: 64 * 1024 * 1024,
+      }).toString('utf8').split('\0').filter(Boolean);
+    } catch {}
+    if (!names) {
+      names = [];
+      const skip = ['node_modules','.cache','.next','target','dist','build','vendor','.venv'];
+      const queue = [''];
+      const deadline = Date.now() + 8000;
+      let visited = 0;
+      while (queue.length && visited < 50000 && Date.now() < deadline) {
+        const relative = queue.shift();
+        const folder = path.join(root, relative);
+        if (await fs.realpath(folder).catch(() => '') !== folder) continue;
+        const dir = await fs.opendir(folder).catch(() => null);
+        if (!dir) continue;
+        for await (const entry of dir) {
+          if (++visited > 50000) break;
+          if (!validPart(entry.name) || entry.isSymbolicLink()) continue;
+          const candidate = relative ? relative + '/' + entry.name : entry.name;
+          if (entry.isDirectory()) { if (!skip.includes(entry.name)) queue.push(candidate); }
+          else if (entry.isFile()) names.push(candidate);
+        }
+      }
+      partial = queue.length > 0;
+    }
+    const paths = [];
+    let bytes = 0;
+    for (const name of new Set(names)) {
+      if (name.length > 4096 || !name.split('/').every(validPart)) continue;
+      bytes += name.length + 3;
+      if (paths.length >= 20000 || bytes > 640 * 1024) { partial = true; break; }
+      paths.push(name);
+    }
+    process.stdout.write(JSON.stringify({ paths, truncated: partial }));
   } else if (input.action === 'read') {
     if (!parts.length) fail('not_a_file');
     const file = await read(target);

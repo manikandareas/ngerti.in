@@ -39,10 +39,10 @@ export const routes: Record<string, RegExp[]> = {
     briefing,
     new RegExp(`^${providers}(?:/[A-Za-z0-9_-]{1,128}(?:/audit)?)?$`),
     new RegExp(
-      `^/agent/projects(?:/${id}(?:/(?:checkouts|config|repositories|attempts|bots))?|/operations/${id})?$`,
+      `^/agent/projects(?:/${id}(?:/(?:checkouts|config|repositories|files|attempts|bots))?|/operations/${id})?$`,
     ),
     new RegExp(
-      `^${conversation}/project-workspace/(?:links|history|terminals|git|diff|runs|files|file|attachment|search|operation|preparation|restores|repositories|pulls|retention|retention-preview)$`,
+      `^${conversation}/project-workspace/(?:links|history|terminals|git|diff|runs|files|file|attachment|search|index|operation|preparation|restores|repositories|pulls|retention|retention-preview)$`,
     ),
     /^\/agent\/plans\/\d+$/,
     new RegExp(`^${team}/composio-connectors(?:/catalog)?$`),

@@ -6,11 +6,13 @@ import { runProjectCommand } from './host'
 import { requireTaskCheckout, assertExpectedWorkspace } from './task-binding'
 import { runCheckoutMutation } from './checkout-mutation'
 import type { ProjectScope } from './host'
+import type { Project } from './store'
 import type { ExpectedWorkspace } from './contracts'
 
 import { projectFileCommand, fileError, decode } from './file-command'
 import {
   listing,
+  pathIndex,
   results,
   fileResult,
   writeLimit,
@@ -78,6 +80,30 @@ export async function browseWorkspace(
   expected?: ExpectedWorkspace,
 ) {
   return decode(await fileOperation(scope, sessionId, { action: 'list', path }, expected), listing)
+}
+
+export async function indexWorkspace(
+  scope: ProjectScope,
+  sessionId: string,
+  expected?: ExpectedWorkspace,
+) {
+  return decode(
+    await fileOperation(scope, sessionId, { action: 'index', path: '' }, expected),
+    pathIndex,
+  )
+}
+
+/** A draft has no checkout yet, so it indexes the registered project root. */
+export async function indexProject(project: Project) {
+  const result = await runProjectCommand(
+    { ownerId: project.ownerId, teamId: project.teamId },
+    project.computer,
+    projectFileCommand(project.rootPath, { action: 'index', path: '' }),
+  )
+
+  if (result.exitCode !== 0) fileError(result.exitCode)
+
+  return decode(result.stdout, pathIndex)
 }
 
 export async function searchWorkspace(
@@ -207,6 +233,7 @@ export {
   browseWorkspaceInput,
   readWorkspaceFileInput,
   searchWorkspaceInput,
+  indexWorkspaceInput,
   writeWorkspaceFileInput,
   workspaceAttachmentInput,
   importWorkspaceAttachmentInput,

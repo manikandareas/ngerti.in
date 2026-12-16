@@ -83,6 +83,15 @@ export function discoverProjectRepositories(teamId: string, projectId: string) {
     45_000,
   )
 }
+export function projectFileIndex(teamId: string, projectId: string, signal?: AbortSignal) {
+  return request<{ paths: string[]; truncated: boolean }>(
+    withQuery(`/agent/projects/${encodeURIComponent(projectId)}/files`, { teamId }),
+    'GET',
+    undefined,
+    45_000,
+    signal,
+  )
+}
 export function projectCheckoutOptions(teamId: string, projectId: string) {
   return request<{
     canWorktree: boolean

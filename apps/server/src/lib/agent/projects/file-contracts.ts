@@ -27,6 +27,9 @@ export const readWorkspaceFileInput = z
     expectedWorkspace: expectedWorkspaceQueryInput,
   })
   .strict()
+export const indexWorkspaceInput = z
+  .object({ teamId, expectedWorkspace: expectedWorkspaceQueryInput })
+  .strict()
 export const searchWorkspaceInput = z
   .object({
     query: z.string().trim().min(1).max(200),
@@ -68,6 +71,10 @@ export const importWorkspaceAttachmentInput = z
   .strict()
 export const listing = z.object({
   entries: z.array(z.object({ name: z.string(), kind: z.enum(['file', 'directory']) })).max(500),
+  truncated: z.boolean(),
+})
+export const pathIndex = z.object({
+  paths: z.array(relativeProjectPath).max(20_000),
   truncated: z.boolean(),
 })
 export const results = z.object({

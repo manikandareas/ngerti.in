@@ -37,7 +37,7 @@ export function useMentionOptions(
   const computerLabel = useComputerLabel(query === null ? '' : teamId)
   const task = chats.data?.find((row) => row.sessionId === scope?.sessionId)
   const projectId = useCodeHost()?.project?.id ?? task?.workspace?.projectId
-  const references = useCodeReferences(teamId, task, token, context, credentials)
+  const references = useCodeReferences(teamId, task, token, context, credentials, projectId)
   const here = channelId ? new Set(access.data?.participants.map((person) => person.id)) : null
   const members = (team.data ?? []).filter(
     (m) => !here || (here.has(m.id) && m.id !== only?.selfId),
@@ -76,36 +76,44 @@ export function useMentionOptions(
           return { kind, session, detail }
         })
 
-    matches.push(
-      ...matchMembers(members, query).map((member): MentionOption => ({ kind: 'member', member })),
-      ...targets('bot'),
-      ...choices
-        .filter((row) => row.name.toLowerCase().includes(query.toLowerCase()))
-        .sort(
-          (a, b) =>
-            Number(b.id === projectId) - Number(a.id === projectId) ||
-            b.updatedAt.localeCompare(a.updatedAt),
-        )
-        .slice(0, 5)
-        .map((project): MentionOption => ({
-          kind: 'project',
-          project,
-          detail:
-            computerLabel(project.computer) +
-            (choices.some((other) => other !== project && other.name === project.name)
-              ? ' · ' + project.id.slice(-6)
-              : ''),
+    // Code mentions are working context only: files, apps, pull requests and other Code tasks.
+    if (context) matches.push(...targets('code'))
+    else
+      matches.push(
+        ...matchMembers(members, query).map((member): MentionOption => ({
+          kind: 'member',
+          member,
         })),
-      ...targets('code'),
-      ...targets('flow'),
-      ...matchDevices(credentials?.options.devices ?? [], query).map((device): MentionOption => ({
-        kind: 'device',
-        device,
-      })),
-    )
+        ...targets('bot'),
+        ...choices
+          .filter((row) => row.name.toLowerCase().includes(query.toLowerCase()))
+          .sort(
+            (a, b) =>
+              Number(b.id === projectId) - Number(a.id === projectId) ||
+              b.updatedAt.localeCompare(a.updatedAt),
+          )
+          .slice(0, 5)
+          .map((project): MentionOption => ({
+            kind: 'project',
+            project,
+            detail:
+              computerLabel(project.computer) +
+              (choices.some((other) => other !== project && other.name === project.name)
+                ? ' · ' + project.id.slice(-6)
+                : ''),
+          })),
+        ...targets('code'),
+        ...targets('flow'),
+        ...matchDevices(credentials?.options.devices ?? [], query).map((device): MentionOption => ({
+          kind: 'device',
+          device,
+        })),
+      )
   }
 
-  matches.push(...references)
+  // In Code, files lead the list.
+  if (context) matches.unshift(...references)
+  else matches.push(...references)
 
   return { teamId, chats, members, matches }
 }

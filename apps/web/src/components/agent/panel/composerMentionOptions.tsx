@@ -13,6 +13,7 @@ import { useId } from 'react'
 
 import { t } from '../../../i18n'
 import { Avatar } from '../../Avatar'
+import { FileTypeIcon } from '../../code/FileTypeIcon'
 import { AgentAvatar } from '../AgentAvatar'
 
 import { deviceDetail } from './composerMention'
@@ -29,6 +30,40 @@ function Row({ icon, label, detail }: { icon: ReactNode; label: string; detail?:
       {icon}
       <span className="truncate text-main">{label}</span>
       {detail && <span className="ml-auto truncate text-[11.5px] text-tertiary">{detail}</span>}
+    </>
+  )
+}
+
+function Highlight({ text, from, marks }: { text: string; from: number; marks: Set<number> }) {
+  // Positions are UTF-16 indexes, like the matcher's.
+  return Array.from({ length: text.length }, (_, index) =>
+    marks.has(from + index) ? (
+      <mark key={index} className="bg-transparent font-semibold text-main">
+        {text[index]}
+      </mark>
+    ) : (
+      text[index]
+    ),
+  )
+}
+
+function FileRow({ path, positions = [] }: { path: string; positions?: number[] }) {
+  const split = path.lastIndexOf('/') + 1
+  const marks = new Set(positions)
+
+  return (
+    <>
+      <FileTypeIcon path={path} />
+      <span className="truncate text-main">
+        <Highlight text={path.slice(split)} from={split} marks={marks} />
+      </span>
+      {split > 0 && (
+        <span className="ml-auto min-w-0 truncate text-[11.5px] text-tertiary" dir="rtl">
+          <bdi>
+            <Highlight text={path.slice(0, split - 1)} from={0} marks={marks} />
+          </bdi>
+        </span>
+      )}
     </>
   )
 }
@@ -57,6 +92,7 @@ function MentionOptionRow({
 }) {
   switch (option.kind) {
     case 'file':
+      return <FileRow path={option.value} positions={option.positions} />
     case 'model':
     case 'pull':
     case 'skill':

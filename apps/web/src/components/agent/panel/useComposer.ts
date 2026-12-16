@@ -41,7 +41,6 @@ export function useComposer({
   runtimeControl,
   modelSession,
   newConversationModelControl,
-  draftModels,
   bypassControl,
   pendingSeed,
   onSeedConsumed,
@@ -105,11 +104,7 @@ export function useComposer({
     mentionScope,
     credentialSelector,
     code
-      ? {
-          models:
-            modelControl.data?.options.find((row) => row.kind === 'model')?.options ?? draftModels,
-          commands: runtimeState?.commands,
-        }
+      ? { commands: runtimeState?.commands }
       : undefined,
   )
   const sessionCommands = useCodeSessionCommands(runtimeControl, runtimeState, executing, readOnly)

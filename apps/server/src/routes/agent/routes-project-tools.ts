@@ -16,7 +16,9 @@ import {
   projectEditorInput,
   readWorkspaceFileInput,
   searchWorkspace,
+  indexWorkspace,
   searchWorkspaceInput,
+  indexWorkspaceInput,
   writeWorkspaceFile,
   writeWorkspaceFileInput,
   workspaceAttachment,
@@ -173,6 +175,19 @@ agent.get(
         c.req.valid('query').path,
         c.req.valid('query').expectedWorkspace,
         c.req.valid('query').preview === '1',
+      ),
+    ),
+)
+agent.get(
+  '/conversations/:sessionId/project-workspace/index',
+  zv('param', taskParams),
+  zv('query', indexWorkspaceInput),
+  async (c) =>
+    c.json(
+      await indexWorkspace(
+        await projectScope(c),
+        c.req.valid('param').sessionId,
+        c.req.valid('query').expectedWorkspace,
       ),
     ),
 )

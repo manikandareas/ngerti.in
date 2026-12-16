@@ -27,12 +27,10 @@ export type ComposerProps = {
   slackThread?: AgentSlackThread | null
   credentialSelector?: CredentialSelectorControl
   setupAction?: ReactNode
-  codeTools?: ReactNode
   runtimeControl?: RuntimeControl
   modelSession?: ModelSession
   /** Model settings for a conversation that does not exist yet. */
   newConversationModelControl?: ReactNode
-  draftModels?: import('../../../api/session-config-types').SessionConfigOption['options']
   /** Authorization-mode picker for this conversation (Auto Mode ↔ Bypass
    *  Permissions) — absent when the conversation has no session yet. */
   bypassControl?: { active: boolean | undefined; onSelect: (bypass: boolean) => void }

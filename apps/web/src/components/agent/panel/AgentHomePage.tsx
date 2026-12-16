@@ -25,7 +25,6 @@ export function AgentHomePage({
   launchBlock,
   runtimeControl,
   newConversationModelControl,
-  draftModels,
   bypassControl,
   pendingSeed,
   onSeedConsumed,
@@ -39,7 +38,6 @@ export function AgentHomePage({
   project,
   projectTitle,
   projectControl,
-  codeTools,
   onImportSession,
   isTeamAdmin = false,
 }: {
@@ -51,7 +49,6 @@ export function AgentHomePage({
   /** Default-model picker for the runtime this conversation will start on —
    *  there is no session yet to read a live model list from. */
   newConversationModelControl?: ReactNode
-  draftModels?: import('../../../api/session-config-types').SessionConfigOption['options']
   bypassControl?: { active: boolean; onSelect: (bypass: boolean) => void }
   pendingSeed?: AgentPromptSeed | null
   onSeedConsumed?: () => void
@@ -70,7 +67,6 @@ export function AgentHomePage({
   project?: string | null
   projectTitle?: string
   projectControl?: ReactNode
-  codeTools?: ReactNode
   /** Continue a local Claude Code / Codex session on the selected agent. */
   onImportSession?: (session: LocalAgentSessionInfo) => void
   /** Administrators can make their home layout the team default. */
@@ -121,7 +117,6 @@ export function AgentHomePage({
               {projectControl}
               <Composer
                 variant="hero"
-                codeTools={codeTools}
                 newChat
                 onSend={onSend}
                 onStop={onStop}
@@ -129,7 +124,6 @@ export function AgentHomePage({
                 launchBlock={launchBlock}
                 runtimeControl={runtimeControl}
                 newConversationModelControl={newConversationModelControl}
-                draftModels={draftModels}
                 bypassControl={bypassControl}
                 pendingSeed={pendingSeed ?? starter}
                 onSeedConsumed={pendingSeed ? onSeedConsumed : () => setStarter(null)}

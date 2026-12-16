@@ -187,7 +187,6 @@ export function Composer(props: ComposerProps) {
                     onSelectFolderAttachment={actions.selectFolderAttachment}
                   />
                   {code && runtimePicker}
-                  {props.codeTools}
                   {!code && bypassControl && (
                     <BypassControlMenu bypassControl={bypassControl} hero={hero} />
                   )}

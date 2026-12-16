@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useThisComputer } from '../../../hooks/useThisComputer.ts'
 import { t } from '../../../i18n'
-import { agentName, agentTier } from '../../../lib/agentName'
+import { agentTier } from '../../../lib/agentName'
 import {
   pickNextTaskAgent,
   projectMatchesRuntime,
@@ -12,7 +12,7 @@ import {
 } from '../../../lib/taskProjects'
 import { openAgentSetup } from '../../../views/onboarding/setup/agentSetupStore'
 import { CodeDraftAttempts } from '../../code/CodeAttempts'
-import { CodeProjectPicker, CodeDraftTools } from '../../code/CodeProjectPicker'
+import { CodeProjectPicker } from '../../code/CodeProjectPicker'
 import { ConfirmAttempts } from '../../code/ConfirmAttempts'
 import { toast } from '../../ui/toast'
 
@@ -139,7 +139,6 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
   const newConversationModelControl = modelRuntimeId && newConversationRuntime && (
     <ModelSelector control={modelControl} disabled={false} hero={variant === 'page'} />
   )
-  const draftModels = modelControl.data?.options.find((option) => option.kind === 'model')?.options
   const issue = codeDraftIssue(
     host,
     modelRuntimeId
@@ -149,21 +148,6 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     newConversationSessionConfig,
     setup === 'project',
   )
-  const codeTools =
-    teamId && host?.draft && registered ? (
-      <CodeDraftTools
-        teamId={teamId}
-        project={registered}
-        draft={host.draft}
-        host={host}
-        current={newConversationAgent?.id}
-        options={projectRuntimes}
-        runtimeLabel={
-          newConversationAgent ? agentName(newConversationAgent, projectComputer) : undefined
-        }
-      />
-    ) : undefined
-
   const projectControl =
     teamId && (host?.draft || registered) ? (
       <>
@@ -245,10 +229,8 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
         }}
         onStop={stopActive}
         launchBlock={issue.reason}
-        codeTools={codeTools}
         credentialSelector={assigned ? undefined : visibleHomeCredentialSelector}
         runtimeControl={assigned || compare ? undefined : runtimeControl}
-        draftModels={draftModels}
         newConversationModelControl={compare || assigned ? null : newConversationModelControl}
         bypassControl={assigned ? undefined : bypassControl}
         // The page keeps both views mounted; only the one on screen takes a seed, or it is sent twice.
@@ -280,10 +262,8 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
           }
           onStop={stopActive}
           launchBlock={issue.reason}
-          codeTools={codeTools}
-          credentialSelector={assigned ? undefined : visibleHomeCredentialSelector}
+            credentialSelector={assigned ? undefined : visibleHomeCredentialSelector}
           runtimeControl={assigned ? undefined : runtimeControl}
-          draftModels={draftModels}
           newConversationModelControl={newConversationModelControl}
           bypassControl={assigned ? undefined : bypassControl}
           pendingSeed={pendingPromptReady}

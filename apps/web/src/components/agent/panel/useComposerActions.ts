@@ -16,6 +16,7 @@ import { useComposerRecall, textAroundCaret } from './useComposerRecall'
 import { useComposerSeed } from './useComposerSeed'
 import type { ComposerSend } from './composerMentionChips'
 import type { ComposerRecall } from './composerRecall'
+import { deleteChipOnKey } from './composerChipDelete'
 import type { AgentPromptSeed } from './model'
 import type { ComposerState } from './useComposerState'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
@@ -178,6 +179,7 @@ export function useComposerActions(
       }
     }
     if (recalls.onKeyDown(e)) return
+    if (!state.composingRef.current && deleteChipOnKey(e)) return
 
     // Tab drops the whole suggestion in. It is an example prompt rather than a
     // prefix of what you were typing, so there is nothing to complete word by

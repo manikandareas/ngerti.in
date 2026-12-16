@@ -3,10 +3,8 @@ import { useProjectRegistry } from '../../lib/projectRegistry'
 import { CodeProjectMenu } from '../sidebar/CodeProjectMenu'
 import { ProjectMark } from '../sidebar/ProjectMark'
 import { Button } from '../ui/button'
-import { AppSelect } from '../ui/select'
 
-import { ComparePicker } from './CodeModelCompare'
-import { ChevronDown, Folder, Laptop, UserRoundCheck } from './icons'
+import { ChevronDown, Folder, Laptop } from './icons'
 import { useComputerLabel } from './useComputerLabel'
 
 import type { CodeHost } from '../../app/workspace/code/CodeContext'
@@ -148,106 +146,5 @@ export function DraftProjectMenu({
       }
       onChoose={(target) => chooseProject(host, target)}
     />
-  )
-}
-
-export function CodeTaskRunner({ host, runtimeLabel }: { host: CodeHost; runtimeLabel?: string }) {
-  const { draft, bot, bots = [], checkingBots, retryBots } = host
-
-  if (
-    !draft ||
-    draft.models?.length ||
-    draft.comparisonId ||
-    (!bots.length && !draft.bot && !retryBots)
-  )
-    return null
-  const permission = (mode: 'auto' | 'bypass') =>
-    mode === 'bypass' ? t('Full Access') : t('Auto Mode')
-  const unavailable = draft.bot && !bot
-
-  return (
-    <>
-      <AppSelect
-        ariaLabel={t('Run with')}
-        variant="toolbar"
-        icon={<UserRoundCheck size={15} />}
-        valueLabel={!draft.bot ? t('Direct') : undefined}
-        className="min-w-0 max-w-36"
-        size="sm"
-        value={unavailable ? 'unavailable' : (bot?.id ?? '')}
-        options={[
-          {
-            value: '',
-            label: t('Direct harness'),
-            description: t('Choose a runtime and a connection for this Task.'),
-          },
-          ...(unavailable
-            ? [
-                {
-                  value: 'unavailable',
-                  label: checkingBots ? t('Checking Bot…') : t('Choose the Bot again'),
-                  disabled: true,
-                },
-              ]
-            : []),
-          ...bots.map((row) => ({
-            value: row.id,
-            label: row.name,
-            description: [
-              row.agentRuntime,
-              row.pick.model,
-              row.providerConnectionId && t('API Key'),
-              permission(row.permissionMode),
-              bots.some((other) => other.id !== row.id && other.name === row.name) &&
-                row.id.slice(-6),
-            ]
-              .filter(Boolean)
-              .join(' · '),
-          })),
-        ]}
-        onValueChange={(value) => {
-          const selected = bots.find((row) => row.id === value)
-
-          if (value && !selected) return
-          host.chooseDraft({
-            ...draft,
-            bot: selected ? { id: selected.id, revision: selected.revision } : undefined,
-          })
-        }}
-      />
-      {bot && (
-        <span
-          className="sr-only"
-          title={t('Connection and permissions come from the selected Bot.')}
-        >
-          {[
-            runtimeLabel ?? bot.agentRuntime,
-            bot.providerConnectionId && t('API Key'),
-            permission(bot.permissionMode),
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
-      )}
-      {retryBots && (
-        <Button variant="ghost" size="sm" onClick={retryBots}>
-          {t('Retry loading Bots')}
-        </Button>
-      )}
-    </>
-  )
-}
-
-export function CodeDraftTools({
-  runtimeLabel,
-  ...props
-}: Parameters<typeof ComparePicker>[0] & { runtimeLabel?: string }) {
-  const { host, draft, project } = props
-
-  return (
-    <>
-      <CodeTaskRunner host={host} runtimeLabel={runtimeLabel} />
-      {!draft.bot && <ComparePicker key={draft.id + project.id} {...props} />}
-    </>
   )
 }

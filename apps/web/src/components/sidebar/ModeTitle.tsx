@@ -9,6 +9,11 @@ import { StatusDot } from '../ui/status-dot'
 
 import type { WorkMode } from '../../app/workspace/code/workMode'
 
+function preloadCodeWorkspace() {
+  // A failed speculative load is handled by the normal lazy import on navigation.
+  void import('../../app/workspace/code/CodeWorkspace').catch(() => undefined)
+}
+
 export function ModeTitle({
   mode,
   attention,
@@ -28,6 +33,8 @@ export function ModeTitle({
           key={m}
           type="button"
           aria-pressed={mode === m}
+          onPointerEnter={m === 'code' && mode === 'flow' ? preloadCodeWorkspace : undefined}
+          onFocus={m === 'code' && mode === 'flow' ? preloadCodeWorkspace : undefined}
           onClick={() => change(m)}
           className={clsx(
             'relative text-[19px] font-semibold tracking-tight transition-colors rounded-sm focus-visible:outline-line-active',

@@ -1,5 +1,5 @@
 import { SidebarFooter } from './SidebarFooter'
-import { storedSidebarWidth } from './state'
+import { WORKSPACE_SIDEBAR_WIDTH } from './state'
 
 import type { SidebarProps } from './types'
 
@@ -21,7 +21,7 @@ type Props = Pick<
 export function NoTeamSidebar({ loading, onCreateTeam, ...footer }: Props) {
   return (
     <aside
-      style={{ width: storedSidebarWidth() }}
+      style={{ width: WORKSPACE_SIDEBAR_WIDTH }}
       className="sidebar-surface flex flex-shrink-0 flex-col"
     >
       <div className="titlebar-drag desk-titlebar-row flex-shrink-0" />

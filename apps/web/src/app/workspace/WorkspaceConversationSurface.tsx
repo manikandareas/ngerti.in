@@ -10,6 +10,7 @@ import { ConversationSidebarContext } from './ConversationSidebarContext'
 import type { SidebarDetails } from './ConversationSidebarContext'
 
 import { BotTaskMode } from './BotTaskMode'
+import { ModeSlide } from './ModeSlide'
 import { WorkspaceDockPanels } from './WorkspaceDockPanels'
 import { WorkspaceMainPage } from './WorkspaceMainPage'
 import { WorkspaceSessionPane } from './WorkspaceSessionPane'
@@ -52,20 +53,26 @@ export function WorkspaceConversationSurface({
   }, [destination, teamId, paneId, ws.selectedSessionId, ws.mainPageOpen])
   useRegisterPaneSession(paneId, ws.selectedSessionId)
   if (!teamId) return null
-  if (!target.mode)
-    return (
+
+  let content
+
+  if (!target.mode) {
+    content = (
       <div className="m-auto text-sm text-secondary">
         {target.error ? t('This task is unavailable') : t('Loading…')}
       </div>
     )
-  if (target.mode === 'code')
-    return (
+  } else if (target.mode === 'code') {
+    content = (
       <Suspense fallback={<div className="m-auto text-sm text-secondary">{t('Loading…')}</div>}>
         <CodeWorkspace ws={ws} user={user} teamId={teamId} task={target.task} />
       </Suspense>
     )
+  } else {
+    content = <FlowWorkspace ws={ws} user={user} teamId={teamId} />
+  }
 
-  return <FlowWorkspace ws={ws} user={user} teamId={teamId} />
+  return <ModeSlide mode={target.mode}>{content}</ModeSlide>
 }
 
 function FlowWorkspace({

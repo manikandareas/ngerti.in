@@ -55,7 +55,8 @@ function TeamSessionPane({
   const views = retainSessionViews(retained, {
     teamId,
     sessionId,
-    channel,
+    // Returning from Code to a Flow page should not mount a hidden conversation.
+    channel: ws.mainPageTab && !retained.agent && !retained.channelId ? undefined : channel,
     readOnly: ws.selectedSessionReadOnly,
   })
 

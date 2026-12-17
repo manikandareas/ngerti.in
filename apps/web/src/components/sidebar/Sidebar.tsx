@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { memo } from 'react'
 
 import { getsCodeUpdates, watchStamp } from '../../app/workspace/code/codeNotices'
+import { ModeSlide } from '../../app/workspace/ModeSlide'
 import { t } from '../../i18n'
 import { SIDEBAR_PANEL_PADDING_CLASS } from '../SidebarNavItem'
 import { Button } from '../ui/button'
@@ -14,6 +15,7 @@ import { SidebarIdentitySelector } from './parts'
 import { SidebarSectionList } from './sections-list'
 import { SidebarDialogs } from './SidebarDialogs'
 import { SidebarFooter } from './SidebarFooter'
+import { WORKSPACE_SIDEBAR_WIDTH } from './state'
 import { useSidebarNavigation } from './useSidebarModes'
 
 export const Sidebar = memo(function Sidebar(props: Parameters<typeof useSidebarNavigation>[0]) {
@@ -48,9 +50,6 @@ export const Sidebar = memo(function Sidebar(props: Parameters<typeof useSidebar
     chatNavKeysLive,
     teamId,
     chrome,
-    width: flowWidth,
-    dragging,
-    setDragging,
     peek,
     setPeek,
     agentSessions,
@@ -71,14 +70,13 @@ export const Sidebar = memo(function Sidebar(props: Parameters<typeof useSidebar
     showSidebar,
     closeDrawer,
   } = navigation
-  const width = teamView && mode === 'code' ? chrome.codeWidth : flowWidth
 
   return (
     <>
       <div
         aria-hidden
-        className={clsx('workspace-sidebar-spacer flex-shrink-0', !dragging && 't-resize')}
-        style={{ width: collapsed ? 0 : width }}
+        className="workspace-sidebar-spacer flex-shrink-0 t-resize"
+        style={{ width: collapsed ? 0 : WORKSPACE_SIDEBAR_WIDTH }}
       />
       {collapsed && (
         <div
@@ -99,13 +97,16 @@ export const Sidebar = memo(function Sidebar(props: Parameters<typeof useSidebar
       )}
       <aside
         inert={!showSidebar}
-        style={{ width, transform: showSidebar ? 'translateX(0)' : 'translateX(-100%)' }}
+        style={{
+          width: WORKSPACE_SIDEBAR_WIDTH,
+          transform: showSidebar ? 'translateX(0)' : 'translateX(-100%)',
+        }}
         data-sidebar-collapsed={collapsed ? 'true' : 'false'}
         data-focus-region={showSidebar ? 'sidebar' : undefined}
         // Closing under a stationary pointer also fires a leave event.
         // Only a fresh movement at the window edge can reopen the sidebar.
         onMouseLeave={(event) => {
-          if (collapsed && event.clientX >= width) setPeek(false)
+          if (collapsed && event.clientX >= WORKSPACE_SIDEBAR_WIDTH) setPeek(false)
         }}
         onKeyDown={(event) => {
           if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing)
@@ -123,22 +124,12 @@ export const Sidebar = memo(function Sidebar(props: Parameters<typeof useSidebar
         className={clsx(
           'sidebar-surface absolute left-0 top-0 bottom-0 z-40 flex flex-col overflow-hidden',
           'transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
-          !dragging && 't-resize',
           showSidebar ? 'pointer-events-auto' : 'pointer-events-none',
           // Lift the panel off the content while it floats; docked it sits flush.
           collapsed && peek && 'is-floating shadow-2xl rounded-r-xl',
         )}
       >
         <>
-          {!collapsed && (
-            <div
-              onMouseDown={() => setDragging(teamView ? mode : 'flow')}
-              className={clsx(
-                'workspace-sidebar-resize absolute right-0 top-[55px] bottom-3 w-0.5 cursor-col-resize z-10',
-                dragging ? 'bg-action-primary/30' : 'hover:bg-state-hover',
-              )}
-            />
-          )}
           <SidebarHeaderBar
             collapsed={collapsed}
             onToggleCollapse={onToggleCollapse}
@@ -161,27 +152,31 @@ export const Sidebar = memo(function Sidebar(props: Parameters<typeof useSidebar
               create={createTask}
             />
           )}
-          {teamView && mode === 'code' ? (
-            <CodeSidebar
-              key={teamId + paneId}
-              teamId={teamId}
-              paneId={paneId}
-              items={codeItems}
-              sessions={agentSessions}
-              select={selectFlat}
-              menu={setItemMenu}
-              create={createTask}
-              search={onSearch ? searchCode : undefined}
-              live={chatNavKeysLive}
-              sessionId={agentSessionId}
-            />
-          ) : teamView ? (
-            <nav
-              onScroll={chrome.handleNavScroll}
-              className="workspace-flat-sidebar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 scrollbar-thin scrollbar-overlay"
-            >
-              <SidebarSectionList {...listProps} compactRows sections={flatSections} />
-            </nav>
+          {teamView ? (
+            <ModeSlide mode={mode}>
+              {mode === 'code' ? (
+                <CodeSidebar
+                  key={teamId + paneId}
+                  teamId={teamId}
+                  paneId={paneId}
+                  items={codeItems}
+                  sessions={agentSessions}
+                  select={selectFlat}
+                  menu={setItemMenu}
+                  create={createTask}
+                  search={onSearch ? searchCode : undefined}
+                  live={chatNavKeysLive}
+                  sessionId={agentSessionId}
+                />
+              ) : (
+                <nav
+                  onScroll={chrome.handleNavScroll}
+                  className="workspace-flat-sidebar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 scrollbar-thin scrollbar-overlay"
+                >
+                  <SidebarSectionList {...listProps} compactRows sections={flatSections} />
+                </nav>
+              )}
+            </ModeSlide>
           ) : (
             <nav
               onScroll={chrome.handleNavScroll}

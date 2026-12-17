@@ -2,23 +2,9 @@ import { CONNECTOR_CATEGORIES } from '../../lib/connectorCategories.ts'
 
 import { isBotTreeFold } from './chat-sections.ts'
 
-export const MIN_SIDEBAR_WIDTH = 220
-export const MAX_SIDEBAR_WIDTH = 380
 export const DEFAULT_SIDEBAR_WIDTH = 248
-export const CODE_SIDEBAR_WIDTH_KEY = 'ngertiin.codeSidebarWidth'
-export const SIDEBAR_WIDTH_KEY = 'ngertiin.sidebarWidth'
+export const WORKSPACE_SIDEBAR_WIDTH = 288
 
-/** The width the person last dragged the sidebar to, within bounds. */
-export function storedSidebarWidth(code = false): number {
-  const fallback = code ? 288 : DEFAULT_SIDEBAR_WIDTH
-
-  if (typeof window === 'undefined') return fallback
-  const v = Number(localStorage.getItem(code ? CODE_SIDEBAR_WIDTH_KEY : SIDEBAR_WIDTH_KEY))
-
-  if (!v || Number.isNaN(v)) return fallback
-
-  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, v))
-}
 // Storage: { [teamId]: { [title]: 'open' | 'closed' } } explicit user
 // overrides, PER TEAM — but only for groups outside DEFAULT_COLLAPSED_GROUPS;
 // the integration groups below are ALWAYS folded at rest and their expansion

@@ -2,14 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import {
   DEFAULT_COLLAPSED_GROUPS,
-  MAX_SIDEBAR_WIDTH,
-  MIN_SIDEBAR_WIDTH,
-  SIDEBAR_WIDTH_KEY,
-  CODE_SIDEBAR_WIDTH_KEY,
   loadGroupState,
   readGroupStateRaw,
   storedFoldCollapsed,
-  storedSidebarWidth,
   subscribeGroupState,
   writeGroupFold,
 } from './state'
@@ -21,10 +16,6 @@ import type { UIEvent } from 'react'
 const foldedAtRest = (title: string) => DEFAULT_COLLAPSED_GROUPS.has(title)
 
 export function useSidebarChrome({ teamId, collapsed }: { teamId: string; collapsed: boolean }) {
-  const [width, setWidth] = useState(storedSidebarWidth)
-  const [codeWidth, setCodeWidth] = useState(() => storedSidebarWidth(true))
-  const [resizing, setResizing] = useState<'code' | 'flow'>()
-  const dragging = Boolean(resizing)
   // When collapsed, hovering the window's left edge slides the sidebar out as a
   // floating overlay. `peek` tracks that hover; reset whenever collapse toggles
   // so a fresh collapsed state always starts hidden.
@@ -63,32 +54,6 @@ export function useSidebarChrome({ teamId, collapsed }: { teamId: string; collap
     },
     [groupState, openedAtRest],
   )
-
-  useEffect(() => {
-    if (!resizing) return
-    const update = resizing === 'code' ? setCodeWidth : setWidth
-
-    function move(e: MouseEvent) {
-      update(Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, e.clientX)))
-    }
-    function up() {
-      setResizing(undefined)
-    }
-    document.addEventListener('mousemove', move)
-    document.addEventListener('mouseup', up)
-
-    return () => {
-      document.removeEventListener('mousemove', move)
-      document.removeEventListener('mouseup', up)
-    }
-  }, [resizing])
-
-  useEffect(() => {
-    localStorage.setItem(SIDEBAR_WIDTH_KEY, String(width))
-  }, [width])
-  useEffect(() => {
-    localStorage.setItem(CODE_SIDEBAR_WIDTH_KEY, String(codeWidth))
-  }, [codeWidth])
 
   const toggleGroup = useCallback(
     (section: Pick<Section, 'title' | 'defaultCollapsed'>) => {
@@ -140,10 +105,6 @@ export function useSidebarChrome({ teamId, collapsed }: { teamId: string; collap
   )
 
   return {
-    width,
-    dragging,
-    codeWidth,
-    setDragging: setResizing,
     peek,
     setPeek,
     isGroupCollapsed,

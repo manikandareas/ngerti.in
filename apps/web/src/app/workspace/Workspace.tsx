@@ -233,11 +233,9 @@ function WorkspacePane({ user, onLogout, onUserUpdated }: WorkspaceProps) {
       >
         <div className="relative flex min-h-0 flex-1">
           {pane?.active ? <ActivePaneSidebar pane={pane} ws={ws} user={user} /> : null}
-          <div className="flex-1 flex flex-col min-w-0">
-            <CornerHistoryContext.Provider value={ws}>
-              <WorkspaceConversationSurface ws={ws} user={user} />
-            </CornerHistoryContext.Provider>
-          </div>
+          <CornerHistoryContext.Provider value={ws}>
+            <WorkspaceConversationSurface ws={ws} user={user} />
+          </CornerHistoryContext.Provider>
         </div>
         <PortForwardBottomBar />
         <WorkspaceBindDialogs ws={ws} />

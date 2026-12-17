@@ -105,9 +105,6 @@
     html.web-shell .workspace-sidebar-backdrop {
       display: block;
     }
-    html.web-shell .workspace-sidebar-resize {
-      display: none;
-    }
   }
 }
 
@@ -346,6 +343,32 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
   .chat-titlebar-overlay::before,
   .chat-titlebar-overlay::after {
     transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-mode[data-enter-mode] {
+    --mode-offset: var(--page-slide-distance);
+    animation: workspace-enter-code var(--duration-quick) var(--ease-smooth-out);
+  }
+  .sidebar-surface .workspace-mode[data-enter-mode] {
+    --mode-offset: 24px;
+    animation-duration: var(--duration-fast);
+  }
+  .workspace-mode[data-enter-mode='flow'] {
+    animation-name: workspace-enter-flow;
+  }
+}
+@keyframes workspace-enter-code {
+  from {
+    opacity: 0.4;
+    transform: translateX(var(--mode-offset));
+  }
+}
+@keyframes workspace-enter-flow {
+  from {
+    opacity: 0.4;
+    transform: translateX(calc(-1 * var(--mode-offset)));
   }
 }
 

@@ -64,7 +64,7 @@ export function useSidebarItems({
   const [sidebarPage] = useSidebarMode(teamId, agentSessionId)
   const inboxCount = useInboxBadge(teamId)
   const chrome = useSidebarChrome({ teamId, collapsed })
-  const { width, dragging, setDragging, peek, setPeek } = chrome
+  const { peek, setPeek } = chrome
   const { agentSessions, chatItems, newChatActive, archiveChat, unlinkChat, archivingIds } =
     useSidebarChats({
       teamId,
@@ -155,9 +155,6 @@ export function useSidebarItems({
     chief,
     inboxCount,
     chrome,
-    width,
-    dragging,
-    setDragging,
     peek,
     setPeek,
     agentSessions,

@@ -1,4 +1,4 @@
-import { Archive, Columns3, House, Inbox, Plus, Store } from 'lucide-react'
+import { Columns3, House, Inbox, Plus, Store } from 'lucide-react'
 import { useLayoutEffect, useMemo } from 'react'
 import { useStableCallback } from '../../hooks/useStableCallback'
 import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
@@ -194,7 +194,6 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
         { key: 'team.home', label: t('Home'), icon: House, enabled: true },
         { key: 'team.inbox', label: t('Inbox'), icon: Inbox, enabled: true, badge: inboxCount },
         { key: 'team.board', label: t('Board'), icon: Columns3, enabled: true },
-        { key: 'team.archived-chats', label: t('Archive'), icon: Archive, enabled: true },
         {
           key: 'team.integrations',
           label: t('Marketplace'),

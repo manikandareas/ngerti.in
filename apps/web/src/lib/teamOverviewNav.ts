@@ -48,7 +48,7 @@ export const TEAM_SETTINGS_PAGE_NAV_ITEMS: TeamOverviewNavItem[] = [
   { key: 'team.agent-memories', label: t('Memories'), icon: Brain },
 ]
 
-/** Opened from the foot of the sidebar's Chats list, not from the nav rows. */
+/** Keep Archive available in the command palette and through direct links. */
 export const ARCHIVED_CHATS_NAV_ITEM: TeamOverviewNavItem = {
   key: 'team.archived-chats',
   label: t('Archive'),

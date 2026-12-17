@@ -18,14 +18,14 @@ export function ReplyQuote({ reply, mine }: { reply: AgentMessageReply; mine: bo
       disabled={!id}
       onClick={() => id && jumpTo(id)}
       className={clsx(
-        'chat-reply-quote cb-quote my-0.5 flex w-full max-w-[18rem] items-baseline gap-1.5 py-0.5 pr-1 pl-2 text-left text-[12.5px] leading-[17px]',
+        'chat-reply-quote cb-quote my-0.5 flex w-full min-w-0 items-baseline gap-1.5 py-0.5 pr-1 pl-2 text-left text-[12.5px] leading-[17px]',
         mine ? 'text-inherit' : 'text-secondary',
       )}
     >
       <span className="cb-quote-name shrink-0 max-w-[45%] truncate font-semibold opacity-90">
         {reply.authorName}
       </span>
-      <span className="min-w-0 line-clamp-2 opacity-75">{reply.text}</span>
+      <span className="min-w-0 flex-1 line-clamp-2 [overflow-wrap:anywhere] opacity-75">{reply.text}</span>
     </button>
   )
 }

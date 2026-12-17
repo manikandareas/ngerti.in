@@ -4,9 +4,14 @@ import { useState } from 'react'
 import { t } from '../../i18n'
 import { queryKeys } from '../../lib/query/keys'
 import { request, withQuery } from '../../workspace-request'
+import { Button } from '../ui/button'
+import { PX_ASK, PX_CHECK, PX_CLOCK, PX_ERROR, PX_STOP } from '../ui/chatGlyphs'
+import { PixelIcon } from '../ui/PixelIcon'
 import { toast } from '../ui/toast'
 
 import { showBotQuestion } from './showBotQuestion'
+
+const PX_OPEN = ['..#####', '.....##', '....#.#', '...#..#', '..#...#', '.#.....', '#......']
 
 type Item = {
   index: number
@@ -83,39 +88,77 @@ export function BriefingActions({
 
   if (!data || !actions?.length) return null
   const button =
-    'rounded-md border border-line-subtle bg-surface px-2 py-1 text-xs text-secondary hover:bg-state-hover hover:text-main disabled:opacity-60'
+    'cb-key inline-flex min-h-7 max-w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-xs font-medium text-secondary enabled:hover:text-main'
 
   return (
-    <div className="mt-1 flex flex-col gap-1.5">
+    <div className="flex max-w-full flex-col gap-1.5">
       {actions.map((item) => (
         <div key={item.index} className="flex flex-wrap items-center gap-1.5">
           {data.items.length > 1 && (
             <span className="text-xs tabular-nums text-tertiary">{item.index + 1}.</span>
           )}
           {(item.discuss || item.questionId) && (
-            <button className={button} disabled={busy} onClick={() => void act(item, 'open')}>
-              {item.questionId ? t('Open question') : t('Discuss with {name}', { name: item.name })}
-            </button>
+            <Button
+              variant="plain"
+              className={button}
+              disabled={busy}
+              onClick={() => void act(item, 'open')}
+            >
+              <PixelIcon
+                rows={item.questionId ? PX_ASK : PX_OPEN}
+                size={1.6}
+                className="shrink-0 text-link"
+              />
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {item.questionId
+                  ? t('Open question')
+                  : t('Discuss with {name}', { name: item.name })}
+              </span>
+            </Button>
           )}
           {item.goalRevision && (
-            <button className={button} disabled={busy} onClick={() => void act(item, 'stop')}>
+            <Button
+              variant="plain"
+              className={button}
+              disabled={busy}
+              onClick={() => void act(item, 'stop')}
+            >
+              <PixelIcon rows={PX_STOP} size={1.6} className="shrink-0" />
               {t('Stop Goal')}
-            </button>
+            </Button>
           )}
           {item.confirm && (
-            <button className={button} disabled={busy} onClick={() => void act(item, 'confirm')}>
+            <Button
+              variant="plain"
+              className={button}
+              disabled={busy}
+              onClick={() => void act(item, 'confirm')}
+            >
+              <PixelIcon rows={PX_CHECK} size={1.6} className="shrink-0" />
               {t('Confirm Watch')}
-            </button>
+            </Button>
           )}
           {item.watch && (
-            <button className={button} disabled={busy} onClick={() => void act(item, 'remove')}>
+            <Button
+              variant="plain"
+              className={button}
+              disabled={busy}
+              onClick={() => void act(item, 'remove')}
+            >
+              <PixelIcon rows={PX_ERROR} size={1.6} className="shrink-0" />
               {t('Remove Watch')}
-            </button>
+            </Button>
           )}
           {item.feedback && (
-            <button className={button} disabled={busy} onClick={() => void act(item, 'not_urgent')}>
+            <Button
+              variant="plain"
+              className={button}
+              disabled={busy}
+              onClick={() => void act(item, 'not_urgent')}
+            >
+              <PixelIcon rows={PX_CLOCK} size={1.6} className="shrink-0" />
               {t('Not urgent')}
-            </button>
+            </Button>
           )}
         </div>
       ))}

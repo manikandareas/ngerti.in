@@ -38,7 +38,7 @@ function BoxScreens({
       value={desktopFilter(deviceId, screen)}
       onValueChange={onFilterChange}
       options={options}
-      className="w-48 shrink-0"
+      className="w-48 min-w-0 max-w-full"
       triggerClassName="h-6 text-xs"
     />
   )
@@ -137,7 +137,7 @@ export function ConversationDesktop({
 
   return (
     <PageMeta pageKey="team.desktop" title={t('Computer')} icon={<Monitor className="size-3.5" />}>
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col [overflow-wrap:anywhere]">
         {display === undefined && computerName && (
           <div className="border-b border-line-control px-3 py-2 text-xs text-secondary">
             {computerName}
@@ -153,7 +153,7 @@ export function ConversationDesktop({
             onDisconnect={onDisconnect}
           />
         ) : (
-          <div className="mx-3 mt-3 flex aspect-[16/10] shrink-0 flex-col rounded-2xl bg-[rgba(var(--color-text-base),0.04)]">
+          <div className="desktop-placeholder mx-3 mt-3 flex min-w-0 shrink-0 flex-col rounded-2xl bg-[rgba(var(--color-text-base),0.04)]">
             <Empty
               icon={state.isPending ? <Loader2 className="animate-spin" /> : <Monitor />}
               title={state.isPending ? t('Loading…') : t('No desktop is open')}
@@ -167,9 +167,11 @@ export function ConversationDesktop({
                 ) : undefined
               }
             >
-              <Button size="sm" disabled={opening || !screens?.canOpen} onClick={() => void open()}>
-                {opening ? t('Opening…') : t('Open desktop')}
-              </Button>
+              {screens?.canOpen && (
+                <Button size="sm" disabled={opening} onClick={() => void open()}>
+                  {opening ? t('Opening…') : t('Open desktop')}
+                </Button>
+              )}
             </Empty>
           </div>
         )}

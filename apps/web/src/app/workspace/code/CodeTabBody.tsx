@@ -25,9 +25,11 @@ const ConversationDesktop = lazy(() => import('../../../views/DesktopView').then
 export function CodeTabBody({
   controller,
   tab,
+  shown,
 }: {
   controller: CodePanelController
   tab: CodeTab
+  shown: boolean
 }) {
   const { teamId, sessionId } = controller.input
   const {
@@ -49,7 +51,7 @@ export function CodeTabBody({
   } = controller.view
   const { choose, side, file, attach, mark } = controller.navigation
   const resource = tab.resource
-  const visible = tab.id === panel.active && panel.visible && !launcher
+  const visible = tab.id === panel.active && shown && !launcher
   const [sideExplorer, setSideExplorer] = useState<ExplorerState>({})
   const [visited, setVisited] = useState(visible)
   const changeTab = (next: Partial<CodeTab>) =>

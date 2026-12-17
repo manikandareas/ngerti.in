@@ -33,8 +33,8 @@ export function DesktopFrame({
 
   return (
     <PageMeta pageKey="team.desktop" title={title} icon={<Monitor className="h-3.5 w-3.5" />}>
-      <div className="flex h-full min-h-0 flex-col gap-2 p-3">
-        <div className="order-last flex shrink-0 flex-wrap items-center gap-2 rounded-2xl bg-state-selected p-2.5 text-xs text-tertiary">
+      <div className="flex h-full min-h-0 w-full min-w-0 flex-col gap-2 p-3 [overflow-wrap:anywhere]">
+        <div className="order-last flex min-w-0 shrink-0 flex-wrap items-center gap-2 rounded-2xl bg-state-selected p-2.5 text-xs text-tertiary">
           <span className="max-w-[40%] shrink-0 truncate font-medium text-main" title={title}>
             {title}
           </span>
@@ -45,7 +45,7 @@ export function DesktopFrame({
           {phase.kind === 'connected' && action}
         </div>
         <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-state-selected ring-1 ring-line-control">
-          <div ref={host} className="absolute inset-0 flex" />
+          <div ref={host} className="absolute inset-0 flex min-w-0 overflow-hidden" />
           {(overlay || phase.kind === 'stopped') && (
             <div
               role="status"

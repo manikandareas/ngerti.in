@@ -10,6 +10,7 @@ import { Button } from '../../../components/ui/button'
 import { IconButton } from '../../../components/ui/icon-button'
 import { t } from '../../../i18n'
 
+import { usePanelExit } from '../usePanelExit'
 import { bindingHint } from './codeBindings'
 import { CodeLauncher, CodePanelMenu } from './CodeLauncher'
 import { CodePanelBar } from './CodePanelBar'
@@ -20,6 +21,7 @@ import { usePanelShortcuts } from './usePanelShortcuts'
 import { usePanelView } from './usePanelView'
 
 import type { CodePanelProps } from './usePanelView'
+import type { CSSProperties } from 'react'
 
 export type { CodePanelActions } from './usePanelView'
 
@@ -59,6 +61,10 @@ export function CodePanels(input: CodePanelProps) {
   const { browser, choose, close, reopen, attach, openTerminal, closeTerminal } =
     controller.navigation
   const [dragSize, setDragSize] = useState<{ vertical: boolean; value: number } | null>(null)
+  const display = usePanelExit(
+    root,
+    panel.visible ? (cover ? 'cover' : overlay ? 'overlay' : 'docked') : null,
+  )
   const maxHeight = Math.max(120, size.height - 176)
   const width = Math.min(dragSize?.vertical === true ? dragSize.value : panel.width, maxWidth)
   const height = Math.min(dragSize?.vertical === false ? dragSize.value : panel.height, maxHeight)
@@ -207,16 +213,24 @@ export function CodePanels(input: CodePanelProps) {
       <div
         ref={root}
         data-code-panel
+        data-panel-visible={panel.visible}
+        inert={!panel.visible}
         className={clsx(
-          'min-h-0 min-w-0 shrink-0 flex-col bg-surface',
-          panel.visible ? 'flex' : 'hidden',
-          cover
+          'workspace-sliding-panel min-h-0 min-w-0 shrink-0 flex-col bg-surface',
+          display ? 'flex' : 'hidden',
+          display === 'cover'
             ? 'absolute inset-0 z-30'
-            : overlay
+            : display === 'overlay'
               ? 'absolute bottom-4 right-4 z-30 h-[70%] rounded-xl border border-line-control shadow-xl'
-              : 'relative border-l border-line-control/60',
+              : 'relative workspace-panel-divider workspace-docked-panel',
         )}
-        style={cover ? undefined : { width }}
+        style={
+          display === 'cover'
+            ? undefined
+            : display === 'overlay'
+              ? { width }
+              : ({ '--dock-width': `${width}px` } as CSSProperties)
+        }
       >
         {!cover && resize(true)}
         <CodeTabStrip
@@ -261,7 +275,12 @@ export function CodePanels(input: CodePanelProps) {
           <>
             {launcher && <CodeLauncher view={view} navigation={navigation} />}
             {panel.tabs.map((tab) => (
-              <CodeTabBody key={tab.id} controller={controller} tab={tab} />
+              <CodeTabBody
+                key={tab.id}
+                controller={controller}
+                tab={tab}
+                shown={Boolean(display)}
+              />
             ))}
           </>
         )}

@@ -1,3 +1,4 @@
+import { scheduleSummary } from '../../../views/triggers/cron'
 import { t } from '../../../i18n'
 import type { AgentTrigger } from '../../../api/agent-trigger-types'
 
@@ -59,4 +60,19 @@ export function nextRunLabel(trigger: AgentTrigger): string {
   if (trigger.triggerType === 'webhook') return t('Waiting for webhook')
 
   return t('No upcoming runs')
+}
+
+export function routineLabel(trigger: AgentTrigger) {
+  if (!trigger.enabled || trigger.loopProgress?.reason) return nextRunLabel(trigger)
+  if (trigger.heartbeatOutcome === 'failed') return t('Last check failed')
+  if (trigger.triggerType === 'heartbeat') {
+    const minutes = (trigger.heartbeatIntervalSeconds ?? 60) / 60
+
+    if (minutes === 60) return t('Every hour')
+    if (minutes % 60 === 0) return t('Every {hours} hours', { hours: minutes / 60 })
+
+    return t('Every {minutes} min', { minutes })
+  }
+
+  return trigger.scheduleDescription ?? scheduleSummary(trigger)
 }

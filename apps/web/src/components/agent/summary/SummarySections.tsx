@@ -161,15 +161,14 @@ export function BotInstructionsSection({
         type="button"
         onClick={() => setDraft(text)}
         aria-label={t('Edit instructions')}
-        className={`group relative rounded-2xl px-4 py-2.5 text-center text-[13px] leading-5 hover:bg-state-hover ${text ? 'text-secondary' : 'text-tertiary'}`}
+        className={`group relative rounded-xl bg-[rgba(var(--color-text-base),0.04)] px-4 py-3 text-left text-[13px] leading-5 hover:bg-state-hover ${text ? 'text-secondary' : 'text-tertiary'}`}
       >
-        <span className="line-clamp-3 whitespace-pre-wrap break-words">
-          {text || t('Add instructions…')}
-        </span>
-        <Pencil className="absolute right-2 top-2 size-3 text-tertiary opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+        <span className="mb-1.5 block font-medium text-main">{t('Instructions')}</span>
+        <span className="line-clamp-3 break-words">{text || t('Add instructions…')}</span>
+        <Pencil className="absolute right-4 top-4 size-3 text-tertiary" />
       </button>
     ) : text ? (
-      <p className="whitespace-pre-wrap break-words px-4 text-center text-[13px] text-secondary">
+      <p className="whitespace-pre-wrap break-words px-4 text-left text-[13px] text-secondary">
         {text}
       </p>
     ) : null

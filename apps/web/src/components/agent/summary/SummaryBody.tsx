@@ -1,27 +1,29 @@
 import { ListTodo } from 'lucide-react'
 import { useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { AgentAvatar } from '../AgentAvatar'
-import { AgentProviderIcon } from '../panel/icons'
-import { threadRuntimeName } from '../panel/threadBadges'
-import { useAgentSessions } from '../../sidebar/agentSessions'
-import { runtimeTurnActive } from '../../../lib/runtimeExecution'
-import { Empty, chip } from '../../secondary-sidebar/rows'
+
 import { usePaneId } from '../../../app/workspace/WorkspacePaneContext'
 import { t } from '../../../i18n'
 import { useAgentRuntimeStates } from '../../../lib/agentRuntimeStates'
-import { workspaceBindingKey } from '../../../lib/projectWorkspace'
 import { useChatSummaryDocked } from '../../../lib/chatSummaryPanel'
+import { workspaceBindingKey } from '../../../lib/projectWorkspace'
+import { runtimeTurnActive } from '../../../lib/runtimeExecution'
+import { Empty } from '../../secondary-sidebar/rows'
+import { useAgentSessions } from '../../sidebar/agentSessions'
 import { shellsFromRuntimeState } from '../panel/shells'
+
+import { BotOverview } from './BotOverview'
+import { BotSection } from './BotSection'
 import { BackgroundTasksSection } from './ChatSummaryBackgroundTasks'
 import { ChangesSection } from './ChatSummaryChanges'
 import { ChatSummaryGoals } from './ChatSummaryGoals'
 import { changesOf, subAgentsOf } from './chatSummaryModel'
 import { SubAgentsSection } from './ChatSummarySubAgents'
 import { ChatSummaryTaskActions } from './ChatSummaryTaskActions'
-import { ProjectWorkspaceSection } from './ProjectWorkspaceSection'
 import { summaryTriggerHome } from './chatSummaryTriggerHome'
 import { ChatSummaryTriggers } from './ChatSummaryTriggers'
+import { GroupHero } from './GroupHero'
+import { ProjectWorkspaceSection } from './ProjectWorkspaceSection'
 import { SessionInputQueue } from './SessionInputQueue'
 import {
   closeOnEscape,
@@ -30,12 +32,12 @@ import {
   useDismissOutside,
   useSummaryPlacement,
 } from './summaryPlacement'
+import { BotInstructionsSection, Skeleton, OutputsSection } from './SummarySections'
+import { TaskHero } from './TaskHero'
 import { useChatSummary } from './useChatSummary'
-import type { SessionInputRequest } from './sessionInputRequests'
 
 import type { Props } from './ChatSummaryPanel'
-import { GroupHero } from './GroupHero'
-import { BotInstructionsSection, Skeleton, OutputsSection } from './SummarySections'
+import type { SessionInputRequest } from './sessionInputRequests'
 
 /** What this chat did and what it runs on. A block appears only when it has something. */
 export function SummaryBody({
@@ -51,6 +53,8 @@ export function SummaryBody({
   requestsLoaded,
   requestsFailed,
   lead,
+  botIdentity,
+  routineAction,
   access,
   label,
   groupAgents,
@@ -84,6 +88,69 @@ export function SummaryBody({
 
   useDismissOutside(rootRef, dismiss, !inline && floating && !closing)
 
+  const workspace = conversation?.isOwner === true &&
+    conversation.workspace?.computer &&
+    (!conversation.workspace.state || conversation.workspace.state === 'ready') && (
+      <ProjectWorkspaceSection
+        key={workspaceBindingKey({
+          ...conversation.workspace,
+          computer: conversation.workspace.computer,
+        })}
+        teamId={teamId}
+        sessionId={sessionId}
+        path={conversation.workspace.path}
+        projectId={conversation.workspace.projectId}
+        workspaceId={conversation.workspace.workspaceId}
+        computer={conversation.workspace.computer}
+        scratch={Boolean(conversation.workspace.scratchId)}
+        onReference={onReferenceWorkspaceFile}
+        projectFork={conversation.projectFork}
+        parentSessionId={conversation.parentSessionId}
+        canFork={!conversation.avatar && conversation.kind !== 'channel'}
+        onOpenSession={onOpenSession}
+        onOpenSideSession={onOpenSideSession}
+        onOpenLink={(url) => onOpenLink(url, false)}
+      />
+    )
+  const questions = (
+    <SessionInputQueue
+      compact={Boolean(botIdentity)}
+      teamId={teamId}
+      requests={requests}
+      loaded={requestsLoaded}
+      failed={requestsFailed}
+      onSelect={select}
+    />
+  )
+  const responsibilities = (
+    <>
+      <ChatSummaryGoals bot={Boolean(botIdentity)} teamId={teamId} sessionId={sessionId} />
+      <ChatSummaryTriggers
+        routineAction={routineAction}
+        bot={Boolean(botIdentity)}
+        currentChatId={sidebarOwner ?? sessionId}
+        onOpenSession={onOpenSession}
+        key={`${teamId}:${triggerHome}`}
+        teamId={teamId}
+        sessionId={triggerHome}
+        canCreateHeartbeat={conversation?.kind !== 'channel' && conversation?.isOwner === true}
+        isPersonalLocalComputer={Boolean(
+          conversation?.runtimeId?.startsWith('local_') &&
+          !conversation.runtimeLabel?.toLowerCase().includes('vps') &&
+          !conversation.runtimeLabel?.toLowerCase().includes('box'),
+        )}
+      />
+    </>
+  )
+  const tasks = subAgents.length > 0 && (
+    <SubAgentsSection subAgents={subAgents} onOpen={onOpenSession} />
+  )
+  const files = outputs.length > 0 && (
+    <OutputsSection files={outputs} teamId={teamId} sessionId={sessionId} />
+  )
+  const working = runtimeTurnActive(runtimeStates.get(sessionId))
+  const active = working || background.length > 0 || subAgents.some((task) => task.state !== 'done')
+
   const content = (
     <>
       {groupAgents ? (
@@ -106,104 +173,67 @@ export function SummaryBody({
             groupRoutineBots={groupRoutineBots}
           />
         </>
+      ) : botIdentity ? (
+        <BotOverview
+          key={sessionId}
+          identity={botIdentity}
+          settings={
+            <>
+              {lead}
+              <BotInstructionsSection conversation={conversation} teamId={teamId} inline />
+              {access}
+              {inline && workspace && (
+                <details>
+                  <summary className="cursor-pointer px-2 text-[13px] text-secondary">
+                    {t('Workspace settings')}
+                  </summary>
+                  {workspace}
+                </details>
+              )}
+            </>
+          }
+        >
+          {(requests.length > 0 || requestsFailed) && questions}
+          {(active || tasks) && (
+            <BotSection title={t('Activity')} disclosure={{ icon: 'Activity', expanded: active }}>
+              {working && (
+                <p role="status" className="px-2 text-xs text-secondary">
+                  {t('Working')}
+                </p>
+              )}
+              {background.length > 0 && <BackgroundTasksSection shells={background} />}
+              {tasks}
+            </BotSection>
+          )}
+          {responsibilities}
+          {!inline && (
+            <BotSection title={t('Files')} disclosure={{ icon: 'Files', count: outputs.length }}>
+              {files}
+              {workspace}
+              {!files && !workspace && (
+                <p className="px-2 text-xs text-tertiary">
+                  {loaded ? t('No files yet') : t('Loading…')}
+                </p>
+              )}
+            </BotSection>
+          )}
+        </BotOverview>
       ) : (
         <>
-          {lead}
-          {inline && lead && (
-            <BotInstructionsSection
-              key={sessionId}
-              conversation={conversation}
+          {inline && (
+            <TaskHero
               teamId={teamId}
-              inline={inline}
+              conversation={conversation}
+              origin={origin}
+              working={working}
+              onOpenSession={onOpenSession}
             />
           )}
-          {inline && !lead && (
-            <header className="relative flex shrink-0 flex-col items-center px-4 pt-5 pb-2 text-center">
-              {conversation && (
-                <div className="absolute top-0 right-0">
-                  <ChatSummaryTaskActions conversation={conversation} teamId={teamId} compact />
-                </div>
-              )}
-              <span className="relative flex size-[72px] items-center justify-center rounded-[22px] bg-[rgba(var(--color-text-base),0.05)]">
-                {conversation ? (
-                  <AgentProviderIcon provider={conversation.agentRuntime} className="size-9" />
-                ) : (
-                  <ListTodo className="size-8 text-tertiary" />
-                )}
-                {conversation && (
-                  <span
-                    className={`absolute -right-0.5 -bottom-0.5 size-3.5 rounded-full ring-[3px] ring-[rgb(var(--color-surface-sheet))] ${runtimeTurnActive(runtimeStates.get(sessionId)) ? 'bg-success' : 'bg-line-control'}`}
-                  />
-                )}
-              </span>
-              <h2 className="mt-3 line-clamp-2 w-full text-[17px] font-semibold text-main">
-                {conversation?.title || t('Task')}
-              </h2>
-              <p className="text-[12px] text-tertiary">
-                {[
-                  threadRuntimeName(conversation?.agentRuntime, conversation?.runtimeLabel),
-                  conversation &&
-                    (runtimeTurnActive(runtimeStates.get(sessionId)) ? t('Working') : t('Idle')),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-              {origin && (
-                <button
-                  type="button"
-                  onClick={() => onOpenSession(origin.sessionId)}
-                  className={`${chip} mt-3 max-w-full pl-1`}
-                >
-                  <AgentAvatar
-                    agentId={origin.sessionId}
-                    avatar={origin.avatar}
-                    avatarBackground={origin.avatarBackground}
-                    provider={origin.agentRuntime}
-                    size={20}
-                    showBadge={false}
-                  />
-                  <span className="truncate">
-                    {conversation?.projectFork ? t('Forked from') : t('From')} {origin.title}
-                  </span>
-                </button>
-              )}
-            </header>
-          )}
-          <SessionInputQueue
-            teamId={teamId}
-            requests={requests}
-            loaded={requestsLoaded}
-            failed={requestsFailed}
-            onSelect={select}
-          />
+          {questions}
           {!inline && conversation && (
             <ChatSummaryTaskActions conversation={conversation} teamId={teamId} />
           )}
-          {conversation?.isOwner === true &&
-            conversation.workspace?.computer &&
-            (!conversation.workspace.state || conversation.workspace.state === 'ready') && (
-              <ProjectWorkspaceSection
-                key={workspaceBindingKey({
-                  path: conversation.workspace.path,
-                  workspaceId: conversation.workspace.workspaceId,
-                  computer: conversation.workspace.computer,
-                })}
-                teamId={teamId}
-                sessionId={sessionId}
-                path={conversation.workspace.path}
-                projectId={conversation.workspace.projectId}
-                workspaceId={conversation.workspace.workspaceId}
-                computer={conversation.workspace.computer}
-                scratch={Boolean(conversation.workspace.scratchId)}
-                onReference={onReferenceWorkspaceFile}
-                projectFork={conversation.projectFork}
-                parentSessionId={conversation.parentSessionId}
-                canFork={!conversation.avatar && conversation.kind !== 'channel'}
-                onOpenSession={onOpenSession}
-                onOpenSideSession={onOpenSideSession}
-                onOpenLink={(url) => onOpenLink(url, false)}
-              />
-            )}
+          {workspace}
           {!inline && (
             <BotInstructionsSection
               key={sessionId}
@@ -212,36 +242,15 @@ export function SummaryBody({
               inline={inline}
             />
           )}
-          {!inline && access}
           {background.length > 0 && <BackgroundTasksSection shells={background} />}
-          <ChatSummaryGoals teamId={teamId} sessionId={sessionId} />
-          <ChatSummaryTriggers
-            currentChatId={sidebarOwner ?? sessionId}
-            onOpenSession={onOpenSession}
-            key={`${teamId}:${triggerHome}`}
-            teamId={teamId}
-            sessionId={triggerHome}
-            canCreateHeartbeat={conversation?.kind !== 'channel' && conversation?.isOwner === true}
-            isPersonalLocalComputer={Boolean(
-              conversation?.runtimeId?.startsWith('local_') &&
-              !conversation.runtimeLabel?.toLowerCase().includes('vps') &&
-              !conversation.runtimeLabel?.toLowerCase().includes('box'),
-            )}
-          />
-          {inline && access}
+          {responsibilities}
           {!loaded && <Skeleton />}
-          {/* A Bot's details leave out a Task's pull requests and issues. */}
-          {changes.length > 0 && !lead && (
+          {changes.length > 0 && (
             <ChangesSection sessionId={sessionId} changes={changes} onOpen={onOpenLink} />
           )}
-          {subAgents.length > 0 && (
-            <SubAgentsSection subAgents={subAgents} onOpen={onOpenSession} />
-          )}
-          {outputs.length > 0 && (
-            <OutputsSection files={outputs} teamId={teamId} sessionId={sessionId} />
-          )}
-          {/* A Task's first reply fills it; a Bot's card already stands in. */}
-          {loaded && !conversation && !lead && (
+          {tasks}
+          {files}
+          {loaded && !conversation && (
             <Empty
               icon={<ListTodo />}
               title={t('Nothing here yet')}

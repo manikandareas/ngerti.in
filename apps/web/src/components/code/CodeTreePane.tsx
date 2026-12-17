@@ -43,7 +43,7 @@ export function CodeTreePane({ diff, children }: { diff?: boolean; children: Rea
   return (
     <aside
       ref={pane}
-      className="code-tree-pane relative flex min-h-0 min-w-0 shrink-0 flex-col border-l border-line-control/60 bg-surface"
+      className="code-tree-pane relative flex min-h-0 min-w-0 shrink-0 flex-col workspace-panel-divider bg-surface"
       style={{ width: available && available < 416 ? 'min(80%, 16rem)' : width }}
       aria-label={diff ? t('Changed files') : t('File explorer')}
     >

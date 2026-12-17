@@ -1,11 +1,14 @@
 import { clsx } from 'clsx'
 import { useEffect, useRef, useState } from 'react'
 
+import { OutputsSection } from '../../components/agent/summary/SummarySections'
+import { useChatSummary } from '../../components/agent/summary/useChatSummary'
 import { t } from '../../i18n'
 
 import { useConversationSidebar } from './ConversationSidebarContext'
 import { ConversationSidebarTabs } from './ConversationSidebarTabs'
 import { cycleFocusRegion, moveFocusWithDock } from './dockFocus'
+import { usePanelExit } from './usePanelExit'
 import { usePageWindow } from './pageWindow'
 import { WorkspaceMainPane } from './WorkspaceMainPane'
 import { useWorkspacePane } from './WorkspacePaneContext'
@@ -13,7 +16,7 @@ import { useWorkspacePane } from './WorkspacePaneContext'
 import type { SidebarDetails } from './ConversationSidebarContext'
 import type { WorkspaceController } from './useWorkspaceController'
 import type { UserInfo } from '../../types'
-import type { PointerEvent } from 'react'
+import type { CSSProperties, PointerEvent } from 'react'
 
 /** The unified secondary sidebar beside a conversation (details + workspace tools). */
 export function WorkspaceDockPanels({
@@ -39,6 +42,8 @@ export function WorkspaceDockPanels({
     stableOpenNgertiinLinkFromChat,
   } = ws
   const dockRef = useRef<HTMLElement | null>(null)
+  const display = usePanelExit(dockRef, visible ? (dockOpen ? 'tool' : 'details') : null)
+  const showTool = display === 'tool'
   const [widthVw, setWidthVw] = useState(() => {
     const stored = Number(localStorage.getItem('ngertiin.workspaceDockWidthVw'))
 
@@ -164,8 +169,6 @@ export function WorkspaceDockPanels({
     visible,
   ])
 
-  // Reserve the final space once. The sidebar fades independently of the chat's
-  // layout, so the transcript is not resized on every frame.
   const dockWidth =
     workspaceDockExpanded && dockOpen
       ? '100%'
@@ -174,77 +177,100 @@ export function WorkspaceDockPanels({
   if (!scope?.teamId) return null
 
   return (
-    <>
-      <div aria-hidden className="shrink-0" style={{ width: visible ? dockWidth : 0 }} />
-      <aside
-        data-workspace-focus-surface="tab"
-        data-dock-open={visible}
-        ref={dockRef}
-        inert={!visible}
-        style={{ width: dockWidth }}
-        className={clsx(
-          'absolute inset-y-0 right-0 z-10 flex min-h-0 flex-col overflow-hidden',
-          'transition-opacity duration-150 ease-out motion-reduce:transition-none',
-          !visible && 'pointer-events-none opacity-0',
-        )}
-      >
-        {visible && !workspaceDockExpanded && (
-          <div
-            role="separator"
-            aria-label={t('Resize sidebar')}
-            aria-orientation="vertical"
-            aria-valuenow={Math.round(widthVw)}
-            aria-valuemin={24}
-            aria-valuemax={40}
-            tabIndex={0}
-            onKeyDown={(event) => {
-              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-              event.preventDefault()
-              setWidthVw((width) =>
-                Math.min(40, Math.max(24, width + (event.key === 'ArrowLeft' ? 2 : -2))),
-              )
-            }}
-            onPointerDown={startResize}
-            onPointerMove={moveResize}
-            onPointerUp={finishResize}
-            onPointerCancel={finishResize}
-            onLostPointerCapture={finishResize}
-            className="group absolute bottom-0 left-0 top-0 z-20 w-2 cursor-col-resize touch-none select-none"
-          >
-            <div
-              className={clsx(
-                'h-full w-1 transition-colors',
-                dragging ? 'bg-action-primary/30' : 'group-hover:bg-state-hover',
-              )}
-            />
-          </div>
-        )}
-        {unified && details && (
+    <aside
+      data-workspace-focus-surface="tab"
+      data-dock-open={visible}
+      data-panel-visible={visible}
+      ref={dockRef}
+      inert={!visible}
+      style={{ '--dock-width': dockWidth } as CSSProperties}
+      className={clsx(
+        'workspace-sliding-panel workspace-docked-panel relative z-10 min-h-0 shrink-0 flex-col overflow-hidden',
+        display && unified ? 'flex' : 'hidden',
+      )}
+    >
+      {visible && !workspaceDockExpanded && (
+        <div
+          role="separator"
+          aria-label={t('Resize sidebar')}
+          aria-orientation="vertical"
+          aria-valuenow={Math.round(widthVw)}
+          aria-valuemin={24}
+          aria-valuemax={40}
+          tabIndex={0}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+            event.preventDefault()
+            setWidthVw((width) =>
+              Math.min(40, Math.max(24, width + (event.key === 'ArrowLeft' ? 2 : -2))),
+            )
+          }}
+          onPointerDown={startResize}
+          onPointerMove={moveResize}
+          onPointerUp={finishResize}
+          onPointerCancel={finishResize}
+          onLostPointerCapture={finishResize}
+          className="group absolute bottom-0 left-0 top-0 z-20 w-2 cursor-col-resize touch-none select-none"
+        >
           <div
             className={clsx(
-              'workspace-content-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-              !workspaceDockExpanded && 'workspace-content-surface--trailing',
+              'h-full w-1 transition-colors',
+              dragging ? 'bg-action-primary/30' : 'group-hover:bg-state-hover',
             )}
+          />
+        </div>
+      )}
+      {unified && details && (
+        <div
+          className={clsx(
+            details.kind === 'Agent' && 'bot-dock',
+            'workspace-content-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+            !workspaceDockExpanded && 'workspace-content-surface--trailing',
+          )}
+        >
+          <ConversationSidebarTabs
+            key={details.owner}
+            ws={ws}
+            details={details}
+            showTool={showTool}
+          />
+          <div
+            ref={summaryTarget}
+            className={clsx('flex min-h-0 flex-1 flex-col overflow-hidden', showTool && 'hidden')}
+          />
+          <div
+            className={clsx('flex min-h-0 flex-1 flex-col overflow-hidden', !showTool && 'hidden')}
           >
-            <ConversationSidebarTabs key={details.owner} ws={ws} details={details} />
-            <div
-              ref={summaryTarget}
-              className={clsx(
-                'flex min-h-0 flex-1 flex-col overflow-hidden',
-                dockOpen && 'hidden',
+            {showTool &&
+              details.kind === 'Agent' &&
+              ws.activeTab?.active === 'team.files' &&
+              ws.activeTab.fileSource?.sessionId === details.sessionId &&
+              !ws.activeTab.fileSource.messageId && (
+                <BotOutputs
+                  key={details.sessionId}
+                  sessionId={details.sessionId}
+                  teamId={scope.teamId}
+                />
               )}
-            />
-            <div
-              className={clsx(
-                'flex min-h-0 flex-1 flex-col overflow-hidden',
-                !dockOpen && 'hidden',
-              )}
-            >
-              <WorkspaceMainPane ws={ws} user={user} />
-            </div>
+            <WorkspaceMainPane ws={ws} user={user} />
           </div>
-        )}
-      </aside>
-    </>
+        </div>
+      )}
+    </aside>
+  )
+}
+
+function BotOutputs({ sessionId, teamId }: { sessionId: string; teamId: string }) {
+  const { outputs } = useChatSummary(sessionId, teamId)
+
+  if (!outputs.length) return null
+
+  return (
+    <details className="mx-4 max-h-[35%] shrink-0 overflow-y-auto border-b border-line-control py-2">
+      <summary className="cursor-pointer text-[13px] font-medium text-main">
+        {t('Shared in chat')} · {outputs.length}
+      </summary>
+      <OutputsSection teamId={teamId} sessionId={sessionId} files={outputs} />
+    </details>
   )
 }

@@ -1,17 +1,17 @@
-import { Check, CircleAlert, Loader2, Target } from 'lucide-react'
-import { Row, Chevron, Empty } from '../../secondary-sidebar/rows'
-import { fromNow } from '../../secondary-sidebar/rowLabels'
 import { useQuery } from '@tanstack/react-query'
+import { Check, CircleAlert, Loader2, Target } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { t } from '../../../i18n'
 import { usesWorkspaceClient } from '../../../workspace-client'
 import { request, withQuery } from '../../../workspace-request'
 import { usePushed } from '../../channels/agentChanges'
+import { fromNow } from '../../secondary-sidebar/rowLabels'
+import { Row, Chevron, Empty } from '../../secondary-sidebar/rows'
 import { Button } from '../../ui/button'
 import { toast } from '../../ui/toast'
 
-import { SummarySection } from './ChatSummaryRows'
+import { BotSection } from './BotSection'
 
 type GoalState = 'active' | 'paused' | 'stopped' | 'completed'
 type Goal = {
@@ -44,9 +44,11 @@ export function ChatSummaryGoals({
   teamId,
   sessionId,
   groupAgents,
+  bot,
 }: {
   teamId: string
   sessionId: string
+  bot?: boolean
   groupAgents?: Coordinator[]
 }) {
   const path = `/agent/conversations/${encodeURIComponent(sessionId)}/goals`
@@ -98,11 +100,19 @@ export function ChatSummaryGoals({
     }
   }
 
+  const disclosure = bot
+    ? {
+        icon: 'Goals' as const,
+        count: data?.goals.length,
+        expanded: isError || Boolean(data?.goals.length),
+      }
+    : undefined
+
   if (isError || !data?.goals.length) {
-    if (!groupAgents) return null
+    if (!groupAgents && !bot) return null
 
     return (
-      <SummarySection title={t('Goals')}>
+      <BotSection title={t('Goals')} disclosure={disclosure}>
         {isError ? (
           <Empty compact icon={<CircleAlert />} title={t('Could not load Goals')}>
             <Button size="sm" variant="ghost" onClick={() => void refetch()}>
@@ -119,12 +129,12 @@ export function ChatSummaryGoals({
         ) : (
           <Empty compact icon={<Loader2 className="animate-spin" />} title={t('Loading…')} />
         )}
-      </SummarySection>
+      </BotSection>
     )
   }
 
   return (
-    <SummarySection title={t('Goals')}>
+    <BotSection title={t('Goals')} disclosure={disclosure}>
       <ul>
         {data.goals.map((goal) => {
           const open = expanded === goal.id
@@ -251,6 +261,6 @@ export function ChatSummaryGoals({
           )
         })}
       </ul>
-    </SummarySection>
+    </BotSection>
   )
 }

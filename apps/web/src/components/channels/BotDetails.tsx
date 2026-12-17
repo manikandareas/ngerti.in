@@ -1,21 +1,25 @@
+import { ListTodo } from 'lucide-react'
 import { useRef } from 'react'
 
 import { useConversationSidebar } from '../../app/workspace/ConversationSidebarContext'
 import { useWorkspacePane } from '../../app/workspace/WorkspacePaneContext'
 import { t } from '../../i18n'
 import { dismissBotDetails, setBotDetailsOpen, useBotDetailsOpen } from '../../lib/botDetailsPanel'
+import { AgentAvatar } from '../agent/AgentAvatar'
 import { useBypassControl } from '../agent/panel/sessionBypass'
 import { sessionDesktopsOf } from '../agent/panel/shells'
+import { PresenceTag } from '../agent/PresenceTag'
 import { ChatSummaryPanel } from '../agent/summary/ChatSummaryPanel'
 import { useChatSummaryShortcut } from '../agent/summary/useChatSummaryShortcut'
 import { useSessionInputRequests } from '../agent/summary/useSessionInputRequests'
+import { iconButton } from '../secondary-sidebar/rows'
 import { useAgentSessions } from '../sidebar/agentSessions'
 
 import { BotAccessSection } from './BotAccessSection'
 import { botOfChannel } from './botChats'
-import { ChiefCommunication } from './ChiefCommunication'
 import { BotDetailsCard } from './BotDetailsCard'
 import { ChatHeaderIcon } from './channelParts'
+import { ChiefCommunication } from './ChiefCommunication'
 
 import type { ChannelAgent, ChannelFace } from '../../api'
 import type { RuntimeExecution } from '../../lib/runtimeExecution'
@@ -91,6 +95,7 @@ export function BotDetailsPanel({
   teamId,
   bot,
   sidebarOwner,
+  routineAction,
   title,
   agents,
   needsRuntime,
@@ -107,6 +112,7 @@ export function BotDetailsPanel({
   teamId: string
   bot: string
   sidebarOwner?: string
+  routineAction?: React.ReactNode
   title: string
   agents: ChannelAgent[]
   needsRuntime: boolean
@@ -126,6 +132,7 @@ export function BotDetailsPanel({
   // The sidebar's row of the Bot stands in until the chat loads.
   const listed = useAgentSessions(teamId).data?.find((row) => row.sessionId === bot)
   const agent = agents.find((face) => face.sessionId === bot) ?? {
+    presence: undefined,
     avatar: listed?.avatar,
     avatarBackground: listed?.avatarBackground,
     isChiefOfStaff: listed?.isChiefOfStaff,
@@ -135,6 +142,7 @@ export function BotDetailsPanel({
   return (
     <ChatSummaryPanel
       sidebarOwner={sidebarOwner}
+      routineAction={routineAction}
       onOpen={() => setBotDetailsOpen(true)}
       open={useBotDetailsOpen(bot)}
       label={t('Bot details')}
@@ -150,6 +158,40 @@ export function BotDetailsPanel({
       requests={inputQueue.requests}
       requestsLoaded={inputQueue.loaded}
       requestsFailed={inputQueue.failed}
+      botIdentity={
+        <>
+          <div className="relative -mt-8 shrink-0 rounded-full bg-[rgb(var(--color-surface-sheet))] p-1">
+            <AgentAvatar
+              agentId={bot}
+              avatar={agent.avatar}
+              avatarBackground={agent.avatarBackground}
+              provider={agent.provider}
+              size={64}
+              showBadge={false}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[18px] tracking-tight font-semibold text-main">{title}</h2>
+            <div className="flex items-center gap-2 text-xs text-tertiary [&>span]:px-0">
+              {needsRuntime
+                ? t('Setup required')
+                : agent.presence && <PresenceTag presence={agent.presence} />}
+              {agent.isChiefOfStaff && <span>{t('Chief of Staff')}</span>}
+            </div>
+          </div>
+          {onOpenTask && (
+            <button
+              type="button"
+              className={iconButton}
+              aria-label={t('Open Task')}
+              title={t('Open Task')}
+              onClick={() => onOpenTask(bot)}
+            >
+              <ListTodo className="size-4" />
+            </button>
+          )}
+        </>
+      }
       access={
         <BotAccessSection credentials={credentials} bypassControl={bypassControl} owned={owned} />
       }
@@ -164,10 +206,10 @@ export function BotDetailsPanel({
             needsRuntime={needsRuntime}
             loading={loading && !listed}
             owned={owned}
-            onOpenTask={onOpenTask && (() => onOpenTask(bot))}
             canOpenDesktop={
+              !sidebarOwner &&
               sessionDesktopsOf(teamId, { runtimeState: botState, foreign: !owned }).canOpen ===
-              true
+                true
             }
             onEdited={onEdited}
           />

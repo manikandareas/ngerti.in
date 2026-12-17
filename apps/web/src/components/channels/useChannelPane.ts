@@ -119,6 +119,19 @@ export function useChannelPane({
     linked.answerable,
     channelId,
   )
+
+  function draftRoutine() {
+    const text = t('Help me set up a routine. Ask me what to do and when to run it.')
+    const editor = composer?.querySelector<HTMLElement>('[contenteditable="true"]')
+
+    if (editor?.textContent?.includes(text)) {
+      editor.focus()
+
+      return
+    }
+    setRestore({ text, nonce: Date.now(), mode: 'text' })
+  }
+
   const send: ComposerSend = (text, filePaths, mentions, options) => {
     void postDraft(text, filePaths, mentions, options)
 
@@ -215,6 +228,8 @@ export function useChannelPane({
     questions,
     send,
     focusComposer,
+    draftRoutine:
+      bot && botOwned && detail && !detail.readOnly && !needsRuntime ? draftRoutine : undefined,
   }
 }
 

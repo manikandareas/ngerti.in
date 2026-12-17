@@ -7,10 +7,7 @@ import { t } from '../../i18n'
 import { AgentAvatar } from '../agent/AgentAvatar'
 import { AgentProviderIcon } from '../agent/panel/icons'
 import { threadRuntimeName } from '../agent/panel/threadBadges'
-import { PresenceTag } from '../agent/PresenceTag'
-import { iconButton } from '../secondary-sidebar/rows'
 import { EditBotDialog } from '../secondary-sidebar/EditBotDialog'
-import { Tooltip } from '../ui/tooltip'
 import { toast } from '../ui/toast'
 
 import type { AgentFace } from '../../api/agent-types'
@@ -45,93 +42,79 @@ export function BotDetailsCard({
   const runsOn = threadRuntimeName(agent?.provider, runtimeLabel)
 
   if (loading)
-    return (
-      <section aria-busy="true" className="flex flex-col items-center gap-3 pt-5">
-        <span className="size-[72px] rounded-full bg-state-hover" />
-        <span className="h-4 w-24 rounded bg-state-hover" />
-      </section>
-    )
+    return <div aria-busy="true" className="h-16 animate-pulse rounded-xl bg-state-hover" />
 
   return (
-    <section
-      aria-label={title}
-      className="relative flex shrink-0 flex-col items-center px-4 pt-8 pb-2 text-center"
-    >
-      <div className="absolute top-0 right-0 flex items-center gap-0.5">
-        {onOpenTask && (
-          <Tooltip side="bottom" content={t('Open Task')}>
+    <section aria-label={title} className="min-w-0">
+      <div className="flex min-w-0 items-center gap-3 px-1">
+        <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-state-hover">
+          <AgentAvatar
+            agentId={bot}
+            avatar={agent?.avatar}
+            avatarBackground={agent?.avatarBackground}
+            provider={agent?.provider}
+            size={84}
+            showBadge={false}
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-base font-semibold text-main">{title}</h2>
+          <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-tertiary">
+            {needsRuntime ? (
+              t('Setup required')
+            ) : (
+              <>
+                <AgentProviderIcon provider={agent?.provider} className="size-3.5 shrink-0" />
+                <span className="truncate" title={runsOn ?? undefined}>
+                  {runsOn}
+                </span>
+              </>
+            )}
+            {agent?.isChiefOfStaff && <span className="truncate">{t('Chief of Staff')}</span>}
+          </p>
+        </div>
+        {owned && (
+          <button
+            type="button"
+            aria-label={t('Edit Bot')}
+            onClick={() => setEditing(true)}
+            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-state-selected px-3 py-2 text-xs font-medium text-main hover:bg-state-hover"
+          >
+            <Pencil className="size-3.5" />
+            {t('Edit')}
+          </button>
+        )}
+      </div>
+      {(onOpenTask || (!needsRuntime && canOpenDesktop)) && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 px-1 text-xs text-secondary">
+          {onOpenTask && (
             <button
               type="button"
               aria-label={t('Open Task')}
               onClick={onOpenTask}
-              className={iconButton}
+              className="flex items-center gap-2 py-1 hover:text-main"
             >
-              <ListTodo className="size-4" />
+              <ListTodo className="size-3.5" />
+              {t('Open Task')}
             </button>
-          </Tooltip>
-        )}
-        {!needsRuntime && canOpenDesktop && (
-          <Tooltip side="bottom" content={t('Desktop')}>
+          )}
+          {!needsRuntime && canOpenDesktop && (
             <button
               type="button"
               aria-label={t('Desktop')}
-              className={iconButton}
+              className="flex items-center gap-2 py-1 hover:text-main"
               onClick={() =>
                 void openSessionDesktop(teamId, bot, api.openSessionDesktop).catch(
                   (error: unknown) => toast.apiError(t('Could not open the desktop'), error),
                 )
               }
             >
-              <Monitor className="size-4" />
+              <Monitor className="size-3.5" />
+              {t('Desktop')}
             </button>
-          </Tooltip>
-        )}
-        {owned && (
-          <Tooltip side="bottom" content={t('Edit Bot')}>
-            <button
-              type="button"
-              aria-label={t('Edit Bot')}
-              onClick={() => setEditing(true)}
-              className={iconButton}
-            >
-              <Pencil className="size-3.5" />
-            </button>
-          </Tooltip>
-        )}
-      </div>
-      <span
-        className="relative flex rounded-full p-2"
-        style={{
-          background: `rgba(var(--color-avatar-${agent?.avatarBackground && agent.avatarBackground !== 'none' ? agent.avatarBackground : 'slate'}),0.3)`,
-        }}
-      >
-        <AgentAvatar
-          agentId={bot}
-          avatar={agent?.avatar}
-          avatarBackground={agent?.avatarBackground}
-          provider={agent?.provider}
-          size={84}
-          showBadge={false}
-        />
-        {!needsRuntime && agent?.presence && (
-          <span
-            className={`absolute bottom-[12%] right-[12%] size-3.5 rounded-full ring-[3px] ring-[rgb(var(--color-surface-sheet))] ${agent.presence.state === 'offline' ? 'bg-line-control' : 'bg-success'}`}
-          />
-        )}
-      </span>
-      <h2 className="mt-2 w-full truncate text-[17px] font-semibold text-main">{title}</h2>
-      <p className="flex items-center justify-center gap-1.5 text-[12px] text-tertiary">
-        {needsRuntime ? (
-          t('Setup required')
-        ) : (
-          <>
-            <AgentProviderIcon provider={agent?.provider} className="size-3.5" />
-            {runsOn}
-          </>
-        )}
-        {agent?.isChiefOfStaff && <span>· {t('Chief of Staff')}</span>}
-      </p>
-      {!needsRuntime && agent?.presence && <PresenceTag presence={agent.presence} />}
+          )}
+        </div>
+      )}
       {editing && (
         <EditBotDialog
           sessionId={bot}

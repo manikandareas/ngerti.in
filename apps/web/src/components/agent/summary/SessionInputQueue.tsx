@@ -13,12 +13,14 @@ import { inputRequestKey } from './sessionInputRequests'
 import type { SessionInputRequest } from './sessionInputRequests'
 
 export function SessionInputQueue({
+  compact,
   teamId,
   requests,
   failed,
   loaded,
   onSelect,
 }: {
+  compact?: boolean
   teamId: string
   requests: SessionInputRequest[]
   failed: boolean
@@ -31,6 +33,29 @@ export function SessionInputQueue({
     : t('Needs your input')
 
   if (loaded && !failed && requests.length === 0) return null
+
+  if (compact && requests.length && !failed)
+    return (
+      <section className="bot-attention">
+        <h3 className="flex items-center gap-2 text-xs font-medium text-secondary">
+          <MessageCircleQuestion className="size-4 text-warning" />
+          {t('Needs your input')}
+        </h3>
+        {requests.map((request) => (
+          <button
+            key={inputRequestKey(request)}
+            type="button"
+            className="mt-2 flex w-full items-center gap-3 text-left text-sm font-medium leading-5 text-main hover:underline"
+            onClick={() => onSelect(request)}
+          >
+            <span className="line-clamp-2 min-w-0 flex-1 break-words">
+              {request.inputRequest.question}
+            </span>
+            <Chevron open={false} />
+          </button>
+        ))}
+      </section>
+    )
 
   return (
     <SummarySection title={title}>

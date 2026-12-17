@@ -1,18 +1,27 @@
 import { Clock, Loader2, Repeat } from 'lucide-react'
+import { useState } from 'react'
+
 import { t } from '../../../i18n'
 import { scheduleSummary } from '../../../views/triggers/cron'
 import { usesWorkspaceClient } from '../../../workspace-client'
-import { Switch } from '../../ui/Switch'
-import { Button } from '../../ui/button'
 import { Empty } from '../../secondary-sidebar/rows'
-import { SummarySection } from './ChatSummaryRows'
+import { Button } from '../../ui/button'
+import { Switch } from '../../ui/Switch'
+
+import { BotRoutine } from './BotRoutine'
+import { BotSection } from './BotSection'
 import { ProactiveWatches } from './ProactiveWatches'
-
-import { useSummaryRoutines } from './useSummaryRoutines'
-import { nextRunLabel, checkStatus, urgentTopics } from './triggerLabels.ts'
 import { RoutineForm } from './RoutineForm'
+import { nextRunLabel, checkStatus, urgentTopics } from './triggerLabels.ts'
+import { useSummaryRoutines } from './useSummaryRoutines'
 
-export function ChatSummaryTriggers(props: Parameters<typeof useSummaryRoutines>[0]) {
+export function ChatSummaryTriggers(
+  props: Parameters<typeof useSummaryRoutines>[0] & {
+    bot?: boolean
+    routineAction?: React.ReactNode
+  },
+) {
+  const [expanded, setExpanded] = useState<string>()
   const routines = useSummaryRoutines(props)
   const {
     teamId,
@@ -32,7 +41,19 @@ export function ChatSummaryTriggers(props: Parameters<typeof useSummaryRoutines>
   } = routines
 
   return (
-    <SummarySection title={t('Routines')}>
+    <BotSection
+      title={t('Routines')}
+      action={props.routineAction}
+      disclosure={
+        props.bot
+          ? {
+              icon: 'Routines',
+              count: triggers.length,
+              expanded: Boolean(error || triggers.length),
+            }
+          : undefined
+      }
+    >
       {error && (
         <p role="alert" className="px-2.5 py-2 text-[12px] text-status-danger">
           {t('Could not load or update this Routine. Try again.')}
@@ -41,7 +62,7 @@ export function ChatSummaryTriggers(props: Parameters<typeof useSummaryRoutines>
       {!loaded && !error && (
         <Empty compact icon={<Loader2 className="animate-spin" />} title={t('Loading…')} />
       )}
-      {loaded && triggers.length === 0 && (
+      {!props.bot && loaded && triggers.length === 0 && (
         <Empty
           compact
           icon={<Repeat />}
@@ -53,21 +74,45 @@ export function ChatSummaryTriggers(props: Parameters<typeof useSummaryRoutines>
           }
         />
       )}
-      {triggers.map((trigger) => (
-        <div key={trigger.id} className="flex items-start gap-3 rounded-xl px-2.5 py-2">
+      {props.bot && loaded && !triggers.length && (
+        <p className="px-2 py-1 text-xs text-tertiary">{t('No routines yet')}</p>
+      )}
+      {triggers.map((trigger) => {
+        const open = !props.bot || expanded === trigger.id
+        const icon = (
           <span className="ssr-icon flex size-8 shrink-0 items-center justify-center rounded-[10px] text-main">
             {trigger.loopSchedule ? <Repeat className="size-4" /> : <Clock className="size-4" />}
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="break-words text-[13px] font-medium leading-[18px] text-main">
+        )
+        const title = (
+          <>
+            <span className="block break-words text-[13px] font-medium leading-[18px] text-main">
               {trigger.name}
-            </p>
-            <p className="text-[11.5px] leading-4 text-tertiary">
+            </span>
+            <span className="block text-[11.5px] leading-4 text-tertiary">
               {trigger.triggerType === 'heartbeat' || trigger.triggerType === 'loop'
                 ? scheduleSummary(trigger)
                 : (trigger.scheduleDescription ?? scheduleSummary(trigger))}
-            </p>
-            {!trigger.proactive?.checkState && (
+            </span>
+          </>
+        )
+        const action = usesWorkspaceClient &&
+          (trigger.triggerType === 'heartbeat' || trigger.triggerType === 'loop') &&
+          trigger.canManage &&
+          trigger.enabled && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className={props.bot ? 'ml-auto h-7 px-2 text-xs' : undefined}
+              disabled={pending.has(trigger.id) || Boolean(trigger.proactive?.checkState)}
+              onClick={() => void checkNow(trigger)}
+            >
+              {canRetry(trigger.id) ? t('Retry check') : t('Check now')}
+            </Button>
+          )
+        const details = (
+          <>
+            {!props.bot && !trigger.proactive?.checkState && (
               <p className="text-[11.5px] leading-4 text-tertiary">{nextRunLabel(trigger)}</p>
             )}
             {trigger.groupRoutineExecutor && groupRoutineBots && (
@@ -96,7 +141,11 @@ export function ChatSummaryTriggers(props: Parameters<typeof useSummaryRoutines>
               </label>
             )}
             {trigger.proactive && (
-              <div className="my-1 grid gap-1 text-xs">
+              <div
+                className={
+                  props.bot ? 'grid min-w-0 gap-3 empty:hidden' : 'my-1 grid gap-1 text-xs'
+                }
+              >
                 <div role="status" className="empty:hidden">
                   {checkStatus(trigger)}
                 </div>
@@ -107,7 +156,8 @@ export function ChatSummaryTriggers(props: Parameters<typeof useSummaryRoutines>
                     )}
                   </p>
                 )}
-                {trigger.canManage &&
+                {!props.bot &&
+                  trigger.canManage &&
                   owner?.chiefName &&
                   currentChatId !== owner.dmChannelId &&
                   (owner.dmChannelId &&
@@ -130,6 +180,7 @@ export function ChatSummaryTriggers(props: Parameters<typeof useSummaryRoutines>
                     </p>
                   ))}
                 <ProactiveWatches
+                  compact={props.bot}
                   teamId={teamId}
                   triggerId={trigger.id}
                   canManage={trigger.canManage}
@@ -176,41 +227,62 @@ export function ChatSummaryTriggers(props: Parameters<typeof useSummaryRoutines>
                   ` · ${t('Current interval {seconds}s', { seconds: trigger.loopDelaySeconds })}`}
               </p>
             )}
-            {!trigger.proactive?.checkState &&
+            {!props.bot &&
+              !trigger.proactive?.checkState &&
               trigger.heartbeatOutcome === 'quiet' &&
               trigger.lastRunAt && (
                 <p className="text-xs text-tertiary">
                   {t('No change at {time}', { time: new Date(trigger.lastRunAt).toLocaleString() })}
                 </p>
               )}
-            {!trigger.proactive?.checkState && trigger.heartbeatOutcome === 'failed' && (
-              <p className="text-xs text-tertiary">{t('Last check failed')}</p>
-            )}
-            {usesWorkspaceClient &&
-              (trigger.triggerType === 'heartbeat' || trigger.triggerType === 'loop') &&
-              trigger.canManage &&
-              trigger.enabled && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={pending.has(trigger.id) || Boolean(trigger.proactive?.checkState)}
-                  onClick={() => void checkNow(trigger)}
-                >
-                  {canRetry(trigger.id) ? t('Retry check') : t('Check now')}
-                </Button>
+            {!props.bot &&
+              !trigger.proactive?.checkState &&
+              trigger.heartbeatOutcome === 'failed' && (
+                <p className="text-xs text-tertiary">{t('Last check failed')}</p>
               )}
-          </div>
-          {!['condition_met', 'run_limit'].includes(trigger.loopProgress?.reason ?? '') && (
-            <Switch
-              checked={trigger.enabled}
-              label={t('Enable {name}', { name: trigger.name })}
-              disabled={!trigger.canManage || pending.has(trigger.id)}
-              onChange={(enabled) => void update(trigger, { enabled })}
-            />
-          )}
-        </div>
-      ))}
-      <RoutineForm routines={routines} />
-    </SummarySection>
+          </>
+        )
+        const toggle = (
+          <>
+            {!['condition_met', 'run_limit'].includes(trigger.loopProgress?.reason ?? '') && (
+              <Switch
+                checked={trigger.enabled}
+                label={t('Enable {name}', { name: trigger.name })}
+                disabled={!trigger.canManage || pending.has(trigger.id)}
+                onChange={(enabled) => void update(trigger, { enabled })}
+              />
+            )}
+          </>
+        )
+
+        if (!props.bot)
+          return (
+            <div key={trigger.id} className="flex items-start gap-3 rounded-xl px-2.5 py-2">
+              {icon}
+              <div className="min-w-0 flex-1">
+                {title}
+                {details}
+                {action}
+              </div>
+              {toggle}
+            </div>
+          )
+
+        return (
+          <BotRoutine
+            key={trigger.id}
+            trigger={trigger}
+            routines={routines}
+            open={open}
+            onExpand={() => setExpanded(open ? undefined : trigger.id)}
+            toggle={toggle}
+            action={action}
+          >
+            {details}
+          </BotRoutine>
+        )
+      })}
+      {!props.bot && <RoutineForm routines={routines} />}
+    </BotSection>
   )
 }

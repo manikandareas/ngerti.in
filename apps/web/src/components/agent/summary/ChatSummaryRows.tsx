@@ -102,7 +102,10 @@ export function SummaryMenuRow({
       aria-label={ariaLabel}
       className={clsx(rowButtonClass, 'data-[popup-open]:bg-state-selected', className)}
     >
-      <SummaryRowBody {...body} />
+      <SummaryRowBody {...body} note={undefined} />
+      {body.note != null && (
+        <span className="ml-auto shrink-0 text-xs text-tertiary">{body.note}</span>
+      )}
     </MenuTrigger>
   )
 }

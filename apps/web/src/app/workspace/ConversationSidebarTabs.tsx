@@ -1,8 +1,9 @@
 import { clsx } from 'clsx'
 import { Maximize2, Minimize2, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 
 import { AgentAvatar } from '../../components/agent/AgentAvatar'
+import { PixelIcon } from '../../components/secondary-sidebar/PixelIcon'
 import { iconButton, chip } from '../../components/secondary-sidebar/rows'
 import { Tooltip } from '../../components/ui/tooltip'
 import { t } from '../../i18n'
@@ -11,6 +12,7 @@ import { desktopTabSession } from '../../lib/sessionDesktops'
 import { createWorkspaceTabFromNavigation } from '../workspaceTabFactory'
 
 import { useConversationSidebar } from './ConversationSidebarContext'
+
 import type { SidebarDetails } from './ConversationSidebarContext'
 import type { WorkspaceController } from './useWorkspaceController'
 
@@ -35,12 +37,14 @@ function isResource(tab: { active?: string }) {
 export function ConversationSidebarTabs({
   ws,
   details,
+  showTool,
 }: {
   ws: WorkspaceController
   details: SidebarDetails
+  showTool: boolean
 }) {
   const sidebar = useConversationSidebar()
-  const active = ws.dockOpen ? category(ws.activeTab?.active) : details.kind
+  const active = showTool ? category(ws.activeTab?.active) : details.kind
   const [selection, setSelection] = useState<string>()
   const teamId = ws.scope?.teamId
   const agents = details.agents
@@ -48,6 +52,12 @@ export function ConversationSidebarTabs({
     agents?.find((entry) => entry.sessionId === selection)?.sessionId ?? agents?.[0]?.sessionId
   const target = details.kind === 'Group' ? bot : details.sessionId
   const { workspaceActions, activeTab } = ws
+
+  // A restored tool tab may predate the three-tab Bot panel. Keep its session intact.
+  useLayoutEffect(() => {
+    if (details.kind === 'Agent' && (active === 'Terminal' || active === 'Browser'))
+      sidebar?.selectDetails()
+  }, [active, details.kind, sidebar])
 
   // No strip of dock tabs here, so a page opened from the chat replaces the one before it.
   useEffect(() => {
@@ -95,21 +105,34 @@ export function ConversationSidebarTabs({
     })
   }
 
-  const tabs = [
-    details.kind,
-    ...TOOLS,
-    ...(ws.tabs.some(isResource) || (ws.dockOpen && active === 'Resources')
-      ? ['Resources' as const]
-      : []),
-  ]
+  const botPanel = details.kind === 'Agent'
+  const tabs = botPanel
+    ? (['Agent', 'Files', 'Computer'] as const)
+    : [
+        details.kind,
+        ...TOOLS,
+        ...(ws.tabs.some(isResource) || (showTool && active === 'Resources')
+          ? ['Resources' as const]
+          : []),
+      ]
 
   return (
     <>
-      <nav className="flex h-[42px] shrink-0 items-stretch gap-1 border-b border-line-control px-3">
+      <nav
+        className={
+          botPanel
+            ? 'bot-nav flex shrink-0 items-center gap-1 px-3 py-2'
+            : 'flex h-[42px] shrink-0 items-stretch gap-1 border-b border-line-control px-3'
+        }
+      >
         <div
           role="tablist"
           aria-label={t('Sidebar')}
-          className="flex min-w-0 flex-1 gap-3 overflow-x-auto [scrollbar-width:none]"
+          className={
+            botPanel
+              ? 'flex min-w-0 flex-1 gap-1'
+              : 'flex min-w-0 flex-1 gap-3 overflow-x-auto [scrollbar-width:none]'
+          }
         >
           {tabs.map((name) => (
             <button
@@ -134,16 +157,25 @@ export function ConversationSidebarTabs({
                   workspaceActions.setDockOpen(true)
                 } else selectTool(name as Tool)
               }}
-              className={clsx(
-                '-mb-px shrink-0 border-b-2 border-transparent text-[13px] whitespace-nowrap transition-colors aria-selected:border-current disabled:opacity-40',
-                active === name ? 'font-medium text-main' : 'text-tertiary hover:text-secondary',
-              )}
+              className={
+                botPanel
+                  ? 'bot-tab flex h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-secondary hover:bg-state-hover aria-selected:bg-state-selected aria-selected:text-main'
+                  : clsx(
+                      '-mb-px shrink-0 border-b-2 border-transparent text-[13px] whitespace-nowrap transition-colors aria-selected:border-current disabled:opacity-40',
+                      active === name
+                        ? 'font-medium text-main'
+                        : 'text-tertiary hover:text-secondary',
+                    )
+              }
             >
+              {botPanel && (name === 'Agent' || name === 'Files' || name === 'Computer') && (
+                <PixelIcon name={name} />
+              )}
               {t(name)}
             </button>
           ))}
         </div>
-        {ws.dockOpen && (
+        {showTool && (
           <Tooltip
             side="bottom"
             content={
@@ -183,7 +215,7 @@ export function ConversationSidebarTabs({
         </button>
       </nav>
       {agents &&
-        ws.dockOpen &&
+        showTool &&
         (active === 'Files' || active === 'Computer' || active === 'Terminal') && (
           <div
             role="radiogroup"

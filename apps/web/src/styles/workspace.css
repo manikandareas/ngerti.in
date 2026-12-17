@@ -383,8 +383,9 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
   --sheet-radius: 0px;
   --sheet-shadow: none;
 }
-.workspace-flush [data-dock-open='true'] > .workspace-content-surface--trailing {
-  border-left: 1px solid rgba(var(--color-line-control), 0.6);
+[data-dock-open] > .workspace-content-surface--trailing,
+.workspace-panel-divider {
+  border-left: 0.5px solid rgba(var(--color-line-control), 0.35);
 }
 /*
  * The 44px title-bar row starts one sheet inset below the window edge, so the
@@ -425,12 +426,16 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
 }
 
 /* Keep a single continuous sheet behind the conversation, details and terminal. */
+[data-flow-docked='true'],
 [data-code-shell] {
   margin: var(--sheet-inset);
   border-radius: var(--sheet-radius);
   background-color: rgb(var(--color-surface-sheet));
   box-shadow: var(--sheet-shadow);
 }
+[data-dock-open] > .workspace-content-surface,
+[data-flow-docked='true']
+  :is([data-workspace-focus-surface='session'], .t-bot-task-mode).workspace-content-surface,
 [data-code-chat] > .workspace-content-surface {
   margin: 0;
   border-radius: 0;
@@ -518,6 +523,34 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
 }
 .code-detail-split > .code-detail-row:disabled {
   color: rgb(var(--color-text-tertiary));
+}
+
+/* Slide a fixed-width panel out of the flex row. The transcript and composer
+   share the remaining width throughout, including when a toggle reverses. */
+.workspace-docked-panel {
+  width: var(--dock-width);
+}
+.workspace-sliding-panel[data-panel-visible='false'] {
+  pointer-events: none;
+  opacity: 0;
+}
+.workspace-docked-panel[data-panel-visible='false'] {
+  margin-right: calc(-1 * var(--dock-width));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-sliding-panel {
+    transition:
+      margin-right var(--resize-dur) var(--panel-ease),
+      opacity var(--duration-fast) var(--ease-in-out);
+  }
+  @starting-style {
+    .workspace-sliding-panel[data-panel-visible='true'] {
+      opacity: 0;
+    }
+    .workspace-docked-panel[data-panel-visible='true'] {
+      margin-right: calc(-1 * var(--dock-width));
+    }
+  }
 }
 
 [data-code-panel] {

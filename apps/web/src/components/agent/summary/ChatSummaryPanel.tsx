@@ -1,14 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+
 import { useConversationSidebar } from '../../../app/workspace/ConversationSidebarContext'
 import { usePaneId } from '../../../app/workspace/WorkspacePaneContext'
 import { setChatSummaryOpen } from '../../../lib/chatSummaryPanel'
+
+import { SummaryBody } from './SummaryBody'
+
 import type { SessionInputRequest } from './sessionInputRequests'
 import type { ChannelAgent } from '../../../api/agent-types'
 import type { JournalChatTarget } from '../../../lib/journalEvent'
 import type { ReactNode } from 'react'
-
-import { SummaryBody } from './SummaryBody'
 
 export type Props = {
   sessionId: string
@@ -24,6 +26,8 @@ export type Props = {
   requestsFailed: boolean
   /** Drawn first, above everything the chat did: a Bot chat's card of the Bot. With it, no Changes. */
   lead?: ReactNode
+  botIdentity?: ReactNode
+  routineAction?: ReactNode
   /** Drawn after a Bot's instructions: what the Bot may use. */
   access?: ReactNode
   /** The panel's accessible name; by default "Task summary". */
@@ -94,7 +98,11 @@ export function ChatSummaryPanel({
   const close = onClose ?? (() => setChatSummaryOpen(paneId, false))
 
   if (unified)
-    return active && open && sidebar?.detailsVisible && sidebar.target
+    return active &&
+      mounted &&
+      sidebar &&
+      (sidebar.detailsVisible || !sidebar.visible) &&
+      sidebar.target
       ? createPortal(
           <SummaryBody
             {...props}

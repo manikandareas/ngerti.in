@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react'
 import { api } from '../../api'
 import { t } from '../../i18n'
 import { ChatSummaryPanel } from '../agent/summary/ChatSummaryPanel'
@@ -34,6 +35,19 @@ export function ChannelDetails({ channelPane }: { channelPane: ChannelPaneModel 
     <>
       {bot && (
         <BotDetailsPanel
+          routineAction={
+            channelPane.draftRoutine && (
+              <button
+                type="button"
+                title={t('Draft a routine request in chat')}
+                onClick={channelPane.draftRoutine}
+                className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-state-selected px-2.5 text-xs font-medium text-main hover:bg-state-hover"
+              >
+                <Plus className="size-3.5" />
+                {t('Add routine')}
+              </button>
+            )
+          }
           sidebarOwner={channelId}
           teamId={teamId}
           bot={bot}

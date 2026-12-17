@@ -80,7 +80,7 @@ export function useBotDetailsOpen(bot: string): boolean {
 export function useBotAccessAsks(): number {
   return useSyncExternalStore(
     subscribe,
-    () => accessAsks,
+    () => (accessAsked ? accessAsks : 0),
     () => 0,
   )
 }

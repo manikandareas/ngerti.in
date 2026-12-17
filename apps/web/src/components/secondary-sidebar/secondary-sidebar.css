@@ -40,3 +40,123 @@
   text-transform: none;
   color: rgb(var(--color-text-secondary));
 }
+
+/* Illustration palette, separate from text and interactive surfaces. */
+.bot-landscape {
+  height: clamp(80px, 27cqw, 132px);
+  border-radius: 14px;
+  --sky: #1c2d49;
+  --haze: #354469;
+  --horizon: #995f67;
+  --sun: #ffcc92;
+  --cloud: #49577a;
+  --far: #5d536f;
+  --ridge: #353b5b;
+  --lake: #545376;
+  --forest: #151e34;
+}
+html.light .bot-landscape {
+  --sky: #b8dce0;
+  --haze: #dbe6db;
+  --horizon: #ffe0b7;
+  --sun: #ff936d;
+  --cloud: #fff4d9;
+  --far: #a1bcc1;
+  --ridge: #608c97;
+  --lake: #95c6c7;
+  --forest: #294d55;
+}
+.bot-overview {
+  container-type: inline-size;
+}
+.bot-overview .ssr-group,
+.bot-overview .ssr-icon {
+  background: transparent;
+  box-shadow: none;
+}
+.bot-overview .ssr-icon {
+  color: rgb(var(--color-text-secondary));
+  width: 20px;
+}
+.bot-overview .ssr-group {
+  padding: 0;
+}
+.bot-overview .ssr-label {
+  color: rgb(var(--color-text-primary));
+  font-size: 13px;
+}
+
+.bot-nav {
+  container-type: inline-size;
+}
+.bot-tab[aria-selected='true'] svg {
+  color: color-mix(in srgb, rgb(var(--color-accent-primary)) 76%, currentColor);
+}
+@container (max-width: 338px) {
+  .bot-tab {
+    padding-inline: 6px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .bot-tab:not([aria-selected='true']) svg {
+    display: none;
+  }
+}
+@container (max-width: 268px) {
+  .bot-tab svg {
+    display: none;
+  }
+}
+.bot-dock .secondary-summary {
+  padding-top: 4px;
+}
+.bot-sections {
+  padding: 0 6px 16px;
+}
+.bot-sections > section + section {
+  margin-top: 6px;
+}
+.bot-attention {
+  margin: 4px 0 18px;
+  border-radius: 14px;
+  padding: 15px 16px;
+  background: rgba(var(--color-status-warning), 0.08);
+}
+.bot-routine {
+  background: rgba(var(--color-text-base), 0.045);
+  border-radius: 13px;
+}
+.bot-routine[data-expanded='false']:hover {
+  background: var(--color-state-hover);
+}
+.bot-routine + .bot-routine {
+  margin-top: 6px;
+}
+.bot-settings .ssr-group {
+  border-radius: 14px;
+  background: rgba(var(--color-text-base), 0.04);
+  padding: 4px;
+}
+.bot-settings .ssr-group button[aria-haspopup] {
+  min-height: 44px;
+  width: 100%;
+}
+.bot-dock .desktop-placeholder {
+  display: flex;
+  justify-content: center;
+  min-height: 240px;
+  background-image: radial-gradient(rgba(var(--color-text-base), 0.08) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+.bot-dock .desktop-placeholder .ssr-icon {
+  color: rgb(var(--color-text-primary));
+  border-radius: 12px;
+}
+.bot-dock main .ssr-group {
+  background: transparent;
+  padding: 0;
+}
+.bot-dock main .ssr-row .ssr-icon {
+  box-shadow: none;
+  background: rgba(var(--color-text-base), 0.045);
+}

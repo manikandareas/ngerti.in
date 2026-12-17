@@ -156,7 +156,10 @@ function FlowWorkspace({
     <ConversationSidebarContext.Provider
       value={{ owner, target, visible, detailsVisible, register, toggle, selectDetails }}
     >
-      <div className="workspace-conversation-surface relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
+      <div
+        data-flow-docked={Boolean(details)}
+        className="workspace-conversation-surface relative flex flex-1 min-h-0 min-w-0 overflow-hidden"
+      >
         <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
           <div
             className={clsx('min-h-0 min-w-0 flex-1', ws.mainPageTab ? 'hidden' : 'flex')}

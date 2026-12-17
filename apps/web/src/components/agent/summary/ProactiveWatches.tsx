@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
 import { queryKeys } from '../../../lib/query/keys'
 import { request, withQuery } from '../../../workspace-request'
+import { Switch } from '../../ui/Switch'
 import { Button } from '../../ui/button'
 import { toast } from '../../ui/toast'
 
@@ -66,6 +67,7 @@ function nightAlertLabel(watch: Watch) {
 
 /** What a proactive Bot watches; the owner confirms proposed night alerts or removes a watch. */
 export function ProactiveWatches({
+  compact,
   teamId,
   triggerId,
   canManage,
@@ -75,6 +77,7 @@ export function ProactiveWatches({
   saving,
   onMailChange,
 }: {
+  compact?: boolean
   teamId: string
   triggerId: string
   canManage?: boolean
@@ -126,7 +129,22 @@ export function ProactiveWatches({
   }
 
   if (!canManage) return null
-  const preference = (
+  const preference = compact ? (
+    <div className="flex items-center justify-between gap-3">
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-tertiary">
+        {t('Watch new email')}
+        {enabled && mail && data?.monitoring?.gmail === 'not_selected' && (
+          <span className="text-[11px] text-warning">{t('Gmail access required')}</span>
+        )}
+      </span>
+      <Switch
+        label={t('Watch new email')}
+        checked={mail}
+        disabled={saving}
+        onChange={onMailChange}
+      />
+    </div>
+  ) : (
     <label className="flex items-center gap-1.5">
       <input
         type="checkbox"
@@ -161,9 +179,11 @@ export function ProactiveWatches({
   if (!watches.length && !gmail && !calendar) return preference
 
   return (
-    <div className="mt-1 grid gap-1">
+    <div className={compact ? 'grid gap-1.5' : 'mt-1 grid gap-1'}>
       {preference}
-      {gmail && <p className="text-tertiary">{gmail}</p>}
+      {gmail && (!compact || monitoring?.gmail !== 'not_selected') && (
+        <p className="text-tertiary">{gmail}</p>
+      )}
       {calendar && <p className="text-tertiary">{calendar}</p>}
       {watches.length > 0 && (
         <p className="font-medium">

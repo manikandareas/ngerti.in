@@ -145,7 +145,10 @@ export const WorkspaceTabPane = memo(
               <div className="flex-1 min-h-0 flex">
                 <div
                   className={clsx(
-                    'flex-1 min-w-0 min-h-0 overflow-auto scrollbar-thin',
+                    'flex-1 min-w-0 min-h-0 scrollbar-thin',
+                    tab.active === 'team.desktop'
+                      ? 'overflow-x-hidden overflow-y-auto'
+                      : 'overflow-auto',
                     tab.active === 'team.agent' && 'hidden',
                   )}
                 >

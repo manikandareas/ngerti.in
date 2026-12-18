@@ -54,7 +54,11 @@ export const CodeSidebar = memo(function CodeSidebar(input: CodeSidebarProps) {
       name !== 'Active' || closed || dragging || (sections.get('Pinned')?.length ?? 0) > 0
 
     return (
-      <section key={name} data-code-section={name} className="shrink-0 space-y-1">
+      <section
+        key={name}
+        data-code-section={name}
+        className={clsx('shrink-0', name !== 'Settled' && 'space-y-1')}
+      >
         {showHeading && (
           <div className="flex h-7 items-center gap-1 px-1">
             <Button

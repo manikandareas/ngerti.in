@@ -34,10 +34,12 @@ export function useCodeTaskRow({
     (resource) => resource.provider === 'github' && resource.kind !== 'issue' && resource.number,
   )
   const usage = task?.tokenUsage
+  const model =
+    facts?.model ?? (usage?.providers?.length === 1 ? usage.providers[0]?.modelId : undefined)
   const description = [
     task?.isOwner ? task?.workspace?.path : undefined,
     facts?.branch,
-    facts?.model ?? (usage?.providers?.length === 1 ? usage.providers[0]?.modelId : undefined),
+    model,
     usage?.totalTokens !== undefined
       ? t('{count} tokens', { count: usage.totalTokens.toLocaleString() })
       : undefined,
@@ -92,6 +94,7 @@ export function useCodeTaskRow({
     chosen,
     pull,
     description,
+    model,
     snoozeLabel,
     showMenu,
     canManage,

@@ -216,6 +216,7 @@ export function useLiveBrowser({
       update((old) =>
         old &&
         old.url === info.url &&
+        old.recording === info.recording &&
         old.sensitive === info.sensitive &&
         old.back === info.back &&
         old.forward === info.forward

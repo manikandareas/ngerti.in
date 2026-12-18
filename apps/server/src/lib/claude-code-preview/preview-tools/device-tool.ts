@@ -1,7 +1,4 @@
-// A device tool sends one call frame down the owner's device tunnel and waits
-// for its result frame, answering any approval prompt the device raises on the
-// way. `local_cua` and `local_browser` are the two; each only names its stream
-// and frame.
+// Dispatch local browser and computer tools through the owner's device tunnel.
 import { randomUUID } from 'node:crypto'
 
 import { TUNNEL_STREAM_USER_LOCAL_STOP } from '@/lib/agent/devices/local-runtime/protocol'
@@ -11,6 +8,7 @@ import { logError } from '@/lib/observability'
 import { assertConversationSendable } from '@/routes/agent/team-scope'
 
 import { defaultDeviceToolDeps } from './device-tool-deps'
+import { deliverReplay } from './replay-transfer'
 import { clearDevicePreview, observeDevice } from './live-preview'
 
 import type { PreviewToolContext } from '../preview-tool-context'
@@ -25,7 +23,7 @@ function framesOutput(result: ToolResult): unknown {
   )
 }
 
-function dispatch(
+export function dispatch(
   ctx: PreviewToolContext,
   socket: ReturnType<DeviceToolDeps['connect']>,
   call: Record<string, unknown>,
@@ -133,6 +131,37 @@ export async function resolveDevice(
   return deviceId
 }
 
+// Older hosts route unknown browser actions to their screen-only fallback.
+const LEGACY_NO_SCREEN =
+  'This computer runs Ngertiin without a screen, so its tabs cannot be shown; take a screenshot instead.'
+const REPLAY_UPDATE = 'Update and relaunch Ngertiin Desktop before retrying Browser Replay.'
+
+function checkReplay(
+  args: Record<string, unknown>,
+  result: ToolResult,
+  replayStarted: unknown,
+): ToolResult {
+  const replayOpen = args.action === 'open' && args.replay === true
+  const start = args.action === 'replay_start'
+
+  if (!replayOpen && !start && args.action !== 'replay_stop') return result
+  if (result.isError) {
+    if (result.content.some((part) => part.type === 'text' && part.text === LEGACY_NO_SCREEN))
+      return toolError(`This host does not support Browser Replay. ${REPLAY_UPDATE}`)
+
+    return result
+  }
+  if (replayStarted === true) return result
+  if (start) return toolError(`Browser Replay recording was not confirmed. ${REPLAY_UPDATE}`)
+  if (replayOpen)
+    result.content.push({
+      type: 'text',
+      text: `Warning: The tab opened, but Browser Replay recording was not confirmed. ${REPLAY_UPDATE}`,
+    })
+
+  return result
+}
+
 export function createDeviceToolHandler(
   ctx: PreviewToolContext,
   tool: DeviceTool,
@@ -156,6 +185,19 @@ export function createDeviceToolHandler(
 
     if (!ownerUserId) return toolError('This device is not available to you.')
 
+    const browser = tool.name === 'local_browser'
+    const ownRun =
+      ownerUserId === ctx.userId &&
+      !ctx.sharedChannel &&
+      ctx.streamId &&
+      (ctx.conversationOwnerUserId ?? ctx.userId) === ctx.userId
+
+    if (
+      browser &&
+      (args.replay || args.action === 'replay_start' || args.action === 'replay_stop') &&
+      !ownRun
+    )
+      return toolError('Recording requires a private run on your own computer.')
     if (tool.name === 'local_browser' && args.action === 'fill') clearDevicePreview(ctx)
 
     const toolCallId = `ngertiin-${randomUUID()}`
@@ -187,7 +229,10 @@ export function createDeviceToolHandler(
     const { status, result, userLocalStop } = await dispatch(
       ctx,
       socket,
-      await tool.frame(args, ctx),
+      {
+        ...(await tool.frame(args, ctx)),
+        ...(browser && ctx.streamId ? { replayRun: ctx.streamId } : {}),
+      },
       deps,
     )
 
@@ -203,11 +248,17 @@ export function createDeviceToolHandler(
           : {}),
     })
     // Host routing information must never appear in the transcript or the model result.
-    const envelope = result as (ToolResult & { browserViews?: unknown }) | undefined
-    const browserViews = envelope?.browserViews
+    const envelope = result as
+      | (ToolResult & { browserViews?: unknown; replayFile?: unknown; replayStarted?: unknown })
+      | undefined
+    const { browserViews, replayFile, replayStarted } = envelope ?? {}
 
-    if (envelope) delete envelope.browserViews
-    const final =
+    if (envelope) {
+      delete envelope.browserViews
+      delete envelope.replayFile
+      delete envelope.replayStarted
+    }
+    let final =
       result ??
       toolError(
         userLocalStop
@@ -216,6 +267,8 @@ export function createDeviceToolHandler(
             ? `Timed out waiting for ${tool.label} on the device.`
             : tool.unsupported,
       )
+
+    if (browser && result) final = checkReplay(args, result, replayStarted)
 
     if (
       ownerUserId === ctx.userId &&
@@ -246,6 +299,15 @@ export function createDeviceToolHandler(
       )
     }
 
+    if (
+      browser &&
+      ownRun &&
+      replayFile &&
+      !final.isError &&
+      ['replay_stop', 'close'].includes(String(args.action))
+    ) {
+      final = await deliverReplay(ctx, replayFile, deviceId, deps, dispatch)
+    }
     await deps
       .publish(
         ctx,

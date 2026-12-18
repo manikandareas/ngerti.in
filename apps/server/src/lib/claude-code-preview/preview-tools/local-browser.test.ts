@@ -80,6 +80,85 @@ function deps(overrides: Partial<DeviceToolDeps>): DeviceToolDeps {
   }
 }
 
+describe('Browser Replay compatibility', () => {
+  const open = { action: 'open', url: 'https://example.com', replay: true }
+  const tab = { type: 'text', text: '{"tab":7}' }
+  const legacy = {
+    isError: true,
+    content: [
+      {
+        type: 'text',
+        text: 'This computer runs Ngertiin without a screen, so its tabs cannot be shown; take a screenshot instead.',
+      },
+    ],
+  }
+
+  function browser(result: unknown) {
+    const fake = device(result)
+    const events: unknown[] = []
+    const run = createLocalBrowserHandler(
+      { ...ctx, streamId: 'run-1' },
+      deps({
+        owner: async () => ctx.userId,
+        connect: fake.connect,
+        publish: async (_, event) => {
+          events.push(event)
+        },
+      }),
+      async () => [],
+    )
+
+    return { run, events, opened: fake.opened }
+  }
+
+  test('warns on the open response and keeps the tab usable without a second call', async () => {
+    const { run, events, opened } = browser({ content: [tab] })
+    const result = await run(open)
+
+    expect(opened).toHaveLength(1)
+    expect(opened[0]?.sent[0]).toMatchObject({ replay: true, replayRun: 'run-1' })
+    expect(result.isError).toBeFalsy()
+    expect(result.content[0]).toEqual(tab)
+    expect(result.content[1]).toMatchObject({
+      text: expect.stringContaining('Update and relaunch Ngertiin Desktop'),
+    })
+    expect(events.at(-1)).toMatchObject({ type: 'tool-output-available', output: result.content })
+  })
+
+  test('consumes the host acknowledgement for open and start', async () => {
+    for (const args of [open, { action: 'replay_start', tab: 7 }]) {
+      const { run } = browser({ content: [tab], replayStarted: true, browserViews: [] })
+
+      expect(await run(args)).toEqual({ content: [tab] })
+    }
+    const nested = { type: 'text', text: '{"replayStarted":true}' }
+
+    expect(
+      (await browser({ content: [nested] }).run({ action: 'replay_start', tab: 7 })).isError,
+    ).toBe(true)
+  })
+
+  test('translates only legacy screen errors on replay requests', async () => {
+    for (const action of ['replay_start', 'replay_stop']) {
+      const { run, events } = browser(legacy)
+      const result = await run({ action, tab: 7 })
+
+      expect(result.isError).toBe(true)
+      expect(events.at(-1)).toMatchObject({
+        type: 'tool-output-error',
+        errorText: expect.stringContaining('Update and relaunch Ngertiin Desktop'),
+      })
+    }
+    const failure = { isError: true, content: [{ type: 'text', text: 'Tab closed' }] }
+
+    expect(await browser(failure).run(open)).toEqual(failure)
+    expect(await browser(legacy).run({ action: 'show', tab: 7 })).toEqual(legacy)
+    expect(await browser({ content: [tab] }).run({ ...open, replay: false })).toEqual({
+      content: [tab],
+    })
+  })
+})
+
 describe('local_browser', () => {
   test('sends the action to the browser stream with the team, and returns the result', async () => {
     const tabs = { content: [{ type: 'text' as const, text: '[{"tab":7}]' }] }

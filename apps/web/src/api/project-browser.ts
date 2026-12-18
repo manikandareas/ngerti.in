@@ -23,6 +23,7 @@ export type ProjectBrowserInit = {
 export type BrowserLocation = { id: number; url: string }
 export type BrowserFrame = {
   type: 'frame'
+  recording?: boolean
   url: string
   back: boolean
   forward: boolean

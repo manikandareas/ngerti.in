@@ -146,6 +146,21 @@ test('record_stop writes the tab traffic as HAR through the shared recorder', as
   )
 })
 
+test('replay requests fail before opening a tab on unsupported hosts or without a run', async () => {
+  const run = createCliBrowser(() => fakeChromium().browser, temp)
+
+  for (const replayRun of [undefined, 'run']) {
+    const result = await run(
+      call('s1', { action: 'open', url: 'https://example.com/', replay: true, replayRun }),
+    )
+
+    assert.equal(result.isError, true)
+    assert.match(textOf(result), /Browser Replay/)
+    assert.equal(result.replayStarted, undefined)
+  }
+  assert.deepEqual(JSON.parse(textOf(await run(call('s1', { action: 'tabs' })))), [])
+})
+
 test('show answers that the computer has no screen', async () => {
   const run = createCliBrowser(() => fakeChromium().browser, temp)
 

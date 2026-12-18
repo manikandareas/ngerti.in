@@ -4,6 +4,42 @@ import { PreviewTarget, publicAddress } from './preview-target.ts'
 import type { BrowserOutput } from '../../../src/api/project-browser.ts'
 export abstract class AgentPage extends PreviewTarget {
   protected writer?: (frame: BrowserOutput) => void
+  recording = false
+  private clickedAt = 0
+  private movedAt = 0
+  private pendingShot?: ReturnType<AgentPage['snap']>
+  protected sharedShot() {
+    if (!this.pendingShot)
+      this.pendingShot = this.snap(true).finally(() => {
+        this.pendingShot = undefined
+      })
+
+    return this.pendingShot
+  }
+  async replayFrame() {
+    if (this.expired || this.operator || this.protectedDocument) return
+    const revision = this.documentRevision
+    const generation = this.generation
+    const shot = await this.sharedShot()
+
+    if (
+      this.expired ||
+      this.operator ||
+      revision !== this.documentRevision ||
+      generation !== this.generation ||
+      shot.sensitive ||
+      !shot.image
+    )
+      return
+
+    return {
+      image: shot.image,
+      pointer:
+        Date.now() - this.movedAt < 1500
+          ? { ...this.pointer, click: Date.now() - this.clickedAt < 300 }
+          : undefined,
+    }
+  }
   protected generation = 0
   protected pointer = { x: 0, y: 0 }
   protected operator = false
@@ -88,6 +124,8 @@ export abstract class AgentPage extends PreviewTarget {
           (event) => this.send('Input.dispatchMouseEvent', event),
           (p) => {
             this.pointer = { x: p.x, y: p.y }
+            this.movedAt = Date.now()
+            if (p.click) this.clickedAt = this.movedAt
             this.writer?.({ type: 'pointer', ...p })
           },
           check,

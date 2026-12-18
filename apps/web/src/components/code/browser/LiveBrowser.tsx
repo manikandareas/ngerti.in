@@ -143,6 +143,16 @@ function BrowserTab(props: Parameters<typeof useLiveBrowser>[0] & { agent: boole
             }
           />
         </div>
+        {frame?.recording && agent && !frame.sensitive && (
+          <span
+            role="status"
+            aria-label={t('Recording')}
+            className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-md bg-black/65 px-1.5 py-1 text-[10px] font-medium text-white"
+          >
+            <span className="size-1.5 rounded-full bg-red-500" />
+            REC
+          </span>
+        )}
         {status && (
           <span
             role="status"

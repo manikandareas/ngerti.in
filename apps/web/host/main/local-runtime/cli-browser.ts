@@ -1,6 +1,7 @@
 // `local_browser` under `ngertiin agent`, with no Desktop: each tab is a page of a headless
 // Chromium on the computer, driven over its debugging pipe, so no debugging port is opened.
 
+import { startReplay } from './browser-replay.ts'
 import { ProjectPage } from './project-page.ts'
 import { join } from 'node:path'
 import { ProjectBrowserPool } from './project-browser.ts'
@@ -60,8 +61,51 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
     pool,
   )
 
-  return async function run(call: BrowserCall): Promise<CuaToolResult> {
+  const recordings = new Map<string, Awaited<ReturnType<typeof startReplay>>>()
+  const starting = new Set<string>()
+
+  return async function run(
+    call: BrowserCall,
+  ): Promise<CuaToolResult & { replayStarted?: true }> {
     if (!call.session) return failed('session is required.')
+    if ((call.replay || call.action === 'replay_start') && (!pool || !call.replayRun))
+      return failed('Browser Replay requires a preview-enabled runtime and an active run.')
+    const key = JSON.stringify([call.team, call.session])
+    const existing = recordings.get(key)
+
+    if (existing && existing.run !== call.replayRun && call.replayRun) {
+      existing.close()
+      recordings.delete(key)
+    }
+    const replay = recordings.get(key)
+    const begin = async (page: ProjectPage) => {
+      if (!call.replayRun || starting.has(key) || recordings.size + starting.size >= 3 || replay)
+        throw new Error('Cannot start another replay.')
+      starting.add(key)
+      try {
+        const recording = await startReplay(connect(), page, call.replayRun)
+
+        recordings.set(key, recording)
+        setTimeout(() => {
+          if (recordings.get(key) === recording) {
+            recording.close()
+            recordings.delete(key)
+          }
+        }, 15 * 60_000).unref()
+      } finally {
+        starting.delete(key)
+      }
+    }
+
+    if (call.action === 'replay_upload') {
+      if (!replay || replay.run !== call.replayRun || !call.url)
+        return failed('Replay unavailable.')
+      await replay.upload(call.url)
+      replay.close()
+      recordings.delete(key)
+
+      return text('Uploaded')
+    }
     const mine = [...tabs.values()].filter(
       (t) => t.conversation === call.session && (!t.page || t.page.init.team === call.team),
     )
@@ -97,9 +141,13 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
         await page.start()
         tab.page = page
         pool.registerAgent(page)
+        if (call.replay) await begin(page)
+        else if (replay?.run === call.replayRun) replay?.focus(page)
       }
 
-      return text(await describe(cdp, tab))
+      const opened = text(await describe(cdp, tab))
+
+      return call.replay ? { ...opened, replayStarted: true } : opened
     }
 
     const cdp = connect()
@@ -109,8 +157,37 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
       return failed(
         `Tab ${String(call.tab)} is not one this conversation opened; list its tabs with action "tabs".`,
       )
+    if (tab.page && call.action === 'show' && tab.page.userControlled)
+      return text(await describe(cdp, tab))
+    if (tab.page?.userControlled && call.action !== 'replay_stop')
+      return failed('User control is active. Wait for hand back.')
+    if (
+      call.action === 'replay_stop' ||
+      (call.action === 'close' && replay?.active === tab.page && replay)
+    ) {
+      if (!replay || replay.run !== call.replayRun) return failed('No recording for this run.')
+      const size = await replay.finish()
+
+      if (call.action === 'close') {
+        await cdp.send('Target.closeTarget', { targetId: tab.targetId })
+        forget(tab)
+      }
+      if (!size) return failed('No public frames to save.')
+
+      return {
+        ...text('Replay ready'),
+        replayFile: { size, mime: replay.mime, truncated: replay.truncated },
+      } as CuaToolResult
+    }
+    if (call.action === 'replay_start') {
+      if (!tab.page) return failed('Browser Replay is unavailable for this tab.')
+      await begin(tab.page)
+
+      return { ...text('Recording started. Finish with replay_stop.'), replayStarted: true }
+    }
+    if (tab.page && replay && replay.run === call.replayRun && call.action !== 'close')
+      replay.focus(tab.page)
     if (tab.page && call.action === 'show') return text(await describe(cdp, tab))
-    if (tab.page?.userControlled) return failed('User control is active. Wait for hand back.')
     if (call.action === 'eval' && call.privateFill) tab.page?.protectDocument()
     if (!['snapshot', 'wait', 'screenshot'].includes(call.action)) tab.page?.signalActivity()
     if (!TAB_ACTIONS.has(call.action)) {

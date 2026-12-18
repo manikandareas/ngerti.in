@@ -95,7 +95,7 @@ export class ProjectPage extends AgentPage {
     const { width, height } = this.dimensions
     const { sensitive, url, image } = this.protectedDocument
       ? { sensitive: true, url: '', image: undefined }
-      : await this.snap(this.agentTab)
+      : await (this.agentTab ? this.sharedShot() : this.snap())
 
     // Never seed a replacement viewer's image cache from an earlier capture.
     if (token !== this.token || (this.agentTab && revision !== this.documentRevision))
@@ -115,6 +115,7 @@ export class ProjectPage extends AgentPage {
 
     return {
       type: 'frame',
+      recording: this.recording,
       width,
       height,
       url: publicAddress(url),

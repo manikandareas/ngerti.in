@@ -36,12 +36,15 @@ const ACTIONS = [
   'screenshot',
   'show',
   'close',
+  'replay_start',
+  'replay_stop',
   'record_start',
   'record_stop',
 ] as const
 
 type Args = {
   action: (typeof ACTIONS)[number]
+  replay?: boolean
   tab?: number
   dx?: number
   dy?: number
@@ -72,6 +75,8 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
   invalid: (raw) => {
     const args = raw as Args
 
+    if (args.replay !== undefined && (args.action !== 'open' || typeof args.replay !== 'boolean'))
+      return 'Use replay only with open.'
     if (!ACTIONS.includes(args.action)) return `action must be one of: ${ACTIONS.join(', ')}.`
     if ((args.action === 'open' || args.action === 'navigate') && !args.url)
       return 'url is required.'
@@ -131,6 +136,7 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
 
     return {
       action: args.action,
+      ...(args.replay ? { replay: true } : {}),
       ...(asked.length === 1 ? { dock: asked[0] } : {}),
       team: ctx.teamId,
       ...(args.point ? { point: { x: args.point.x, y: args.point.y } } : {}),
@@ -179,6 +185,7 @@ const definition = {
     'eval runs `script` in the page as a user gesture and returns its JSON-serializable value (an awaited Promise for async code): use for inspection when snapshot is insufficient. ' +
     'A download in a tab is saved to Downloads/Ngertiin on the device with no save dialog, numbered instead of replacing a file there, up to 2 GB; the next tabs or eval result says "Downloaded: <path>" or how it failed. ' +
     "fill enters the user's own details, saved by a secure input card, into a page's inputs: pass `fields`, each with the CSS `selector` of an input and the `path` the card's answer gave for it. The values are read from those files and set on the page without passing through you or this conversation, and the result says only which selectors were filled. It enters them only on a page of the site the card named and refuses any other tab: navigate the tab to that site first. Use it for every such value instead of eval, never read the files, and do not read the filled inputs back from the page. " +
+    'Only when the owner asks for a browser video, set replay=true on the first open or use replay_start on an existing tab. The recording follows browser actions across tabs in this run. Always call replay_stop on the last tab before replying or closing it, including after errors. In a bot DM use channel_post with the returned groupId in files. In a task the video appears automatically. Do not expose internal ids. Never use record_start for video. ' +
     "record_start captures the tab's network traffic (requests, responses, headers including cookies, bodies) until record_stop, which writes it as a HAR file on the device and returns its path with one line per request; read details from that file on the device. " +
     'When the user hands over a Code preview, tabs lists it with sharedPreview. Use only screenshot, click with point or same-origin navigate on it. Respect takeover immediately. ' +
     'Use this for the in-app browser; use local_cua for other apps.',
@@ -186,6 +193,11 @@ const definition = {
     type: 'object',
     properties: {
       action: { type: 'string', enum: [...ACTIONS] },
+      replay: {
+        type: 'boolean',
+        description:
+          'Only on open, only when the owner explicitly requested a video. Start Browser Replay from the first page.',
+      },
       dx: { type: 'number' },
       dy: { type: 'number' },
       to: {

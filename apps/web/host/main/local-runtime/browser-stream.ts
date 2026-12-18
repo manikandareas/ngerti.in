@@ -33,8 +33,13 @@ export type BrowserCall = {
     | 'eval'
     | 'screenshot'
     | 'show'
+    | 'replay_start'
+    | 'replay_stop'
+    | 'replay_upload'
     | 'record_start'
     | 'record_stop'
+  replay?: boolean
+  replayRun?: string
   team: string
   /** The conversation calling; it sees and drives only the tabs it opened. */
   session: string

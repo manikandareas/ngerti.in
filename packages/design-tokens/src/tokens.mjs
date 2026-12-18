@@ -63,13 +63,13 @@ export const themes = {
     'avatar.slate': '#E1E4EA',
   },
   dark: {
-    'surface.canvas': '#0D0D0D',
-    'surface.sheet': '#191919',
-    'surface.raised': '#292929',
-    'surface.sunken': '#242424',
+    'surface.canvas': '#080808',
+    'surface.sheet': '#111111',
+    'surface.raised': '#1E1E1E',
+    'surface.sunken': '#1A1A1A',
 
-    'bubble.user': '#484848',
-    'bubble.assistant': '#2A2A2A',
+    'bubble.user': '#333333',
+    'bubble.assistant': '#1E1E1E',
     'text.assistant': '#FAFAFA',
 
     'state.hover': { color: '#F5F5F5', alpha: 0.06 },
@@ -82,7 +82,7 @@ export const themes = {
     'text.onattention': '#191919',
     'text.link': '#FFA496',
 
-    'line.control': '#414141',
+    'line.control': '#333333',
     'line.focus': '#FF826D',
     'line.active': '#626262',
 

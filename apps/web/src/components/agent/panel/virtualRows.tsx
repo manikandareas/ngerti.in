@@ -48,6 +48,13 @@ export function VirtualRows({
   })
 
   useLayoutEffect(() => {
+    // Older rows mount with an estimate while scrolling up. Preserve the visible
+    // row when those estimates resolve, but let a visible row grow in place.
+    virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
+      item.end <= (instance.scrollOffset ?? 0)
+  }, [virtualizer])
+
+  useLayoutEffect(() => {
     const list = listRef.current
     const scroller = scrollRef?.current
 
@@ -121,7 +128,12 @@ export function VirtualRows({
     <div
       ref={listRef}
       data-virtual-chat-rows=""
-      style={{ position: 'relative', height: virtualizer.getTotalSize(), width: '100%' }}
+      style={{
+        position: 'relative',
+        overflowAnchor: 'none',
+        height: virtualizer.getTotalSize(),
+        width: '100%',
+      }}
     >
       {items.map((item) => (
         <div

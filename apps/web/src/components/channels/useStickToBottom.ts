@@ -54,10 +54,9 @@ export function useStickToBottom(
     let lastTop = scroller.scrollTop
     const onScroll = () => {
       const top = scroller.scrollTop
-      const near =
-        scroller.scrollHeight - top - scroller.clientHeight <= AUTO_SCROLL_BOTTOM_THRESHOLD
+      const distance = scroller.scrollHeight - top - scroller.clientHeight
 
-      stuck.current = stillStuck(stuck.current, near, top, lastTop)
+      stuck.current = stillStuck(stuck.current, distance, top, lastTop, AUTO_SCROLL_BOTTOM_THRESHOLD)
       scroller.style.overflowAnchor = stuck.current ? 'none' : ''
       lastTop = top
     }

@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 
+import { canUseAllowList } from '@/lib/byos/access'
 import { parseObjectId } from '@/lib/objectid'
 import { logError } from '@/lib/observability'
 import { teamByosBindings } from '@/models'
@@ -31,7 +32,7 @@ teamConnectorsRoutes.get('/', async (c) => {
   const teamId = parseObjectId(c.get('teamId'), 'teamId')
   const doc = await teamByosBindings().findOne(
     { _id: teamId },
-    { projection: { instaboxAccounts: 1 } },
+    { projection: { instaboxAccounts: 1, githubInstallations: 1, linearWorkspaces: 1 } },
   )
 
   return c.json({
@@ -59,16 +60,49 @@ teamConnectorsRoutes.get('/', async (c) => {
     uptimeKuma: [],
     tailscale: [],
     zeabur: [],
-    github: [],
+    github: connectorViews(
+      'github',
+      doc?.githubInstallations?.filter((row) =>
+        canUseAllowList(row.access?.memberAllowList, c.get('userId')),
+      ),
+      ({ id, installationId, accountLogin, accountType, accountId, targetType }) => ({
+        id: id.toHexString(),
+        installationId,
+        accountLogin,
+        accountType,
+        accountId,
+        targetType,
+      }),
+    ),
+
     gitlab: [],
     grafana: [],
-    linear: [],
+    linear: connectorViews(
+      'linear',
+      doc?.linearWorkspaces?.filter((row) =>
+        canUseAllowList(row.access?.memberAllowList, c.get('userId')),
+      ),
+      ({ id, label, workspaceId, workspaceName, organizationUrlKey, accountName, scope }) => ({
+        id: id.toHexString(),
+        label,
+        workspaceId,
+        workspaceName,
+        organizationUrlKey,
+        accountName,
+        scope,
+      }),
+    ),
+
     jira: [],
     asana: [],
     sentry: [],
     instabox: connectorViews('instabox', doc?.instaboxAccounts, instaboxAccountView),
     discord: null,
-    slack: { installation: null, oauthAvailable: false, linkedChannels: { count: 0, grantWorkspaces: [] } },
+    slack: {
+      installation: null,
+      oauthAvailable: false,
+      linkedChannels: { count: 0, grantWorkspaces: [] },
+    },
     lark: { installation: null },
   })
 })

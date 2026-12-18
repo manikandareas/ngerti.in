@@ -1,166 +1,58 @@
-import { useEffect, useState } from 'react'
-import { api } from '../../api'
-import { parseAtlasError } from '../../api/errors'
-import { request, withQuery } from '../../workspace-request'
+import { CheckCircle2, ChevronRight } from 'lucide-react'
 
-import type { Connection } from './composio-catalog'
-import { button, Logo } from './ConnectorLogo'
+import { CloudLogo } from '../../components/CloudLogo'
+import { t } from '../../i18n'
 
-type Category = { id: string; name: string }
-type Toolkit = {
-  slug: string
-  name: string
-  description: string
-  logo: string
-  categories: Category[]
-  toolsCount: number
-  managed: boolean
-  noAuth: boolean
-  authSchemes?: string[]
-}
-type Catalog = {
-  enabled: boolean
-  items: Toolkit[]
-  categories: Category[]
-  total: number
-  canManageTeam?: boolean
-  canConnect?: boolean
+import { Logo } from './ConnectorLogo'
+
+import type { AppEntry } from './marketplace'
+
+export function AppLogo({ app }: { app: AppEntry }) {
+  if (!app.provider && app.slug !== 'instabox') return <Logo src={app.logo || ''} name={app.name} />
+
+  return (
+    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-line-control/55 bg-surface">
+      <CloudLogo provider={app.provider ?? 'instabox'} size={21} />
+    </span>
+  )
 }
 
 export function CatalogPicker({
-  path,
-  filter,
-  category,
-  setCategory,
-  busy,
-  scope,
-  perform,
+  apps,
+  connected,
+  onOpen,
 }: {
-  path: string
-  filter: string
-  category: string
-  setCategory: (category: string) => void
-  busy: boolean
-  scope: Connection['scope']
-  perform: (action: () => Promise<unknown>) => Promise<void>
+  apps: AppEntry[]
+  connected: Set<string>
+  onOpen: (app: AppEntry) => void
 }) {
-  const [page, setPage] = useState(0)
-  const url = withQuery(path + '/catalog', { q: filter, category: category || undefined, page })
-  const [result, setResult] = useState<{ url: string; catalog?: Catalog; error?: string }>()
-  const loading = result?.url !== url
-  const catalog = result?.catalog
-
-  useEffect(() => {
-    let active = true
-    const timer = setTimeout(() => {
-      request<Catalog>(url, 'GET', undefined, 90_000)
-        .then((catalog) => {
-          if (active) setResult({ url, catalog })
-        })
-        .catch((error) => {
-          if (active) setResult({ url, error: parseAtlasError(error).message })
-        })
-    }, 200)
-
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [url])
-
   return (
-    <>
-      {!loading && result?.error && (
-        <p role="alert" className="text-xs text-warning">
-          {result.error}
-        </p>
-      )}
-      {catalog?.enabled === false ? (
-        <p className="text-xs text-secondary">Composio is not configured.</p>
-      ) : (
-        <>
-          <div className="flex items-center justify-between gap-2">
-            <select
-              aria-label="Connector category"
-              className={button + ' max-w-[65%]'}
-              value={category}
-              onChange={(e) => {
-                setCategory(e.target.value)
-                setPage(0)
-              }}
-            >
-              <option value="">All categories</option>
-              {catalog?.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-tertiary">
-              {loading ? 'Loading…' : (catalog?.total ?? 0).toLocaleString() + ' apps'}
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-x-5 gap-y-1">
+      {apps.map((app) => (
+        <button
+          type="button"
+          key={app.slug}
+          onClick={() => onOpen(app)}
+          className="group flex min-w-0 items-center gap-3 rounded-lg p-3 text-left hover:bg-state-hover focus-visible:outline focus-visible:outline-line-active"
+        >
+          <AppLogo app={app} />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5 text-[13.5px] font-medium text-main">
+              <span className="truncate">{app.name}</span>
+              {connected.has(app.slug) && (
+                <CheckCircle2
+                  aria-label={t('Connected')}
+                  className="size-3.5 shrink-0 text-success"
+                />
+              )}
             </span>
-          </div>
-          {!loading && catalog?.total === 0 && (
-            <p className="py-4 text-center text-xs text-tertiary">
-              No apps match the selected filters.
-            </p>
-          )}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {catalog?.items.map((item) => (
-              <div
-                key={item.slug}
-                className="flex min-w-0 items-center gap-3 rounded-lg p-2 hover:bg-state-hover"
-              >
-                <Logo src={item.logo} name={item.name} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13.5px] font-medium text-main">{item.name}</div>
-                  <div className="truncate text-xs text-secondary" title={item.description}>
-                    {item.description || item.categories.map((c) => c.name).join(', ')}
-                  </div>
-                  <div className="truncate text-[11px] text-tertiary">
-                    {item.categories[0]?.name ?? 'Other'} · {item.toolsCount} tools
-                  </div>
-                </div>
-                <button
-                  className={button}
-                  disabled={busy || loading || catalog?.canConnect === false}
-                  onClick={() =>
-                    void perform(async () => {
-                      const result = await request<{ authorizeUrl?: string }>(path, 'POST', {
-                        toolkit: item.slug,
-                        scope,
-                      })
-
-                      if (result.authorizeUrl) await api.appOpenExternal(result.authorizeUrl)
-                    })
-                  }
-                >
-                  Add
-                </button>
-              </div>
-            ))}
-          </div>
-          {(catalog?.total ?? 0) > 48 && (
-            <div className="flex justify-end gap-2">
-              <button
-                className={button}
-                disabled={page === 0 || loading}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                Previous
-              </button>
-              <span className="self-center text-xs text-tertiary">Page {page + 1}</span>
-              <button
-                className={button}
-                disabled={loading || (page + 1) * 48 >= (catalog?.total ?? 0)}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </button>
-            </div>
-          )}
-        </>
-      )}
-    </>
+            <span className="mt-0.5 block truncate text-xs text-secondary" title={app.summary}>
+              {app.summary}
+            </span>
+          </span>
+          <ChevronRight className="size-3.5 shrink-0 text-tertiary group-hover:text-main" />
+        </button>
+      ))}
+    </div>
   )
 }

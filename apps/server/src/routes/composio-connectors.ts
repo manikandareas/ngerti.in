@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { zv } from '@/lib/validate'
+
 import {
   composioCatalog,
   composioEnabled,
@@ -11,16 +11,34 @@ import {
   removeComposioConnector,
   startCustomMcp,
 } from '@/lib/composio-connectors'
+import { zv } from '@/lib/validate'
+
 import type { TeamAuthVariables } from '@/middleware/auth'
 
 export const composioConnectorRoutes = new Hono<{ Variables: TeamAuthVariables }>()
 composioConnectorRoutes.get('/catalog', async (c) => {
-  if (!composioEnabled()) return c.json({ enabled: false, items: [], categories: [], total: 0, canManageTeam: c.get('teamRole') === 'ADMINISTRATOR', canConnect: c.get('teamRole') !== 'VIEWER' })
+  if (!composioEnabled())
+    return c.json({
+      enabled: false,
+      items: [],
+      categories: [],
+      total: 0,
+      canManageTeam: c.get('teamRole') === 'ADMINISTRATOR',
+      canConnect: c.get('teamRole') !== 'VIEWER',
+    })
   const items = await composioCatalog()
   const q = (c.req.query('q') ?? '').trim().toLowerCase().slice(0, 200)
   const category = c.req.query('category')
+  // Keep these toolkits on the same details page as personal OAuth, even across catalog pages.
+  const featured =
+    c.req.query('group') === 'apps'
+      ? items.filter((item) =>
+          ['github', 'linear', 'gmail', 'googledrive', 'googlecalendar'].includes(item.slug),
+        )
+      : []
   const matched = items.filter(
     (x) =>
+      !featured.includes(x) &&
       (!category || x.categories.some((y) => y.id === category)) &&
       (!q ||
         q
@@ -49,6 +67,7 @@ composioConnectorRoutes.get('/catalog', async (c) => {
     enabled: true,
     canManageTeam: c.get('teamRole') === 'ADMINISTRATOR',
     canConnect: c.get('teamRole') !== 'VIEWER',
+    featured,
     items: matched.slice(page * 48, (page + 1) * 48),
     categories,
     total: matched.length,
@@ -115,7 +134,7 @@ composioConnectorRoutes.post(
       })
       .strict()
       .refine(
-        (body) => body.auth === 'none' ? body.apiKey === undefined : Boolean(body.apiKey),
+        (body) => (body.auth === 'none' ? body.apiKey === undefined : Boolean(body.apiKey)),
         'A bearer API key is required for API key authentication',
       ),
   ),

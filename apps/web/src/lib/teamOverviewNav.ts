@@ -37,7 +37,7 @@ const NEW_CHAT_NAV_ITEM: TeamOverviewNavItem = {
  *  key still names it in the sidebar, ⌘K and old links. */
 export const CONNECTORS_NAV_ITEM: TeamOverviewNavItem = {
   key: 'team.integrations',
-  label: t('Connectors'),
+  label: t('Marketplace'),
   icon: Cloud,
 }
 
@@ -144,10 +144,7 @@ export function isTeamManagementKey(active: string): boolean {
 }
 
 export function isTeamWorkspaceKey(active: string): boolean {
-  return (
-    active === 'team.desktop' ||
-    Boolean(navItemIn(TEAM_WORKSPACE_NAV_ITEMS, active))
-  )
+  return active === 'team.desktop' || Boolean(navItemIn(TEAM_WORKSPACE_NAV_ITEMS, active))
 }
 
 export function isTeamOverviewKey(active: string): boolean {

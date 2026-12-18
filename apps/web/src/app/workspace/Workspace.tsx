@@ -13,6 +13,7 @@ import { CreateOrJoinTeamView } from '../../views/CreateOrJoinTeamView'
 import { OnboardingFlow } from '../../views/onboarding/OnboardingFlow'
 import { SettingsPage } from '../../views/SettingsPage'
 import { UnknownTeamGate } from '../../views/UnknownTeamGate'
+import { WebsiteAccessProvider } from '../../views/website/WebsiteAccessProvider'
 
 import { ConnectorsDialog } from './ConnectorsDialog'
 import { ActivePaneSidebar } from './SidebarSlotHost'
@@ -218,58 +219,66 @@ function WorkspacePane({ user, onLogout, onUserUpdated }: WorkspaceProps) {
   }
 
   return (
-    <ChatLinkMenuContext.Provider value={ws.chatLinkMenuActions}>
-      <div
-        className={clsx(
-          'flex h-full flex-col text-main overflow-hidden',
-          // While the settings overlay is open, take the whole app
-          // shell out of the layout tree — but keep it mounted, so a composer
-          // draft survives opening Settings. Electron's
-          // `-webkit-app-region: no-drag` regions (e.g. the tab bar) otherwise
-          // punch through the overlay regardless of z-index and break dragging
-          // on the overlay's titlebar strip.
-          settingsOpen && 'hidden',
-        )}
-      >
-        <div className="relative flex min-h-0 flex-1">
-          {pane?.active ? <ActivePaneSidebar pane={pane} ws={ws} user={user} /> : null}
-          <CornerHistoryContext.Provider value={ws}>
-            <WorkspaceConversationSurface ws={ws} user={user} />
-          </CornerHistoryContext.Provider>
+    <WebsiteAccessProvider userId={user.id} teamId={scope.teamId} active={pane?.active ?? true}>
+      <ChatLinkMenuContext.Provider value={ws.chatLinkMenuActions}>
+        <div
+          className={clsx(
+            'flex h-full flex-col text-main overflow-hidden',
+            // While the settings overlay is open, take the whole app
+            // shell out of the layout tree — but keep it mounted, so a composer
+            // draft survives opening Settings. Electron's
+            // `-webkit-app-region: no-drag` regions (e.g. the tab bar) otherwise
+            // punch through the overlay regardless of z-index and break dragging
+            // on the overlay's titlebar strip.
+            settingsOpen && 'hidden',
+          )}
+        >
+          <div className="relative flex min-h-0 flex-1">
+            {pane?.active ? <ActivePaneSidebar pane={pane} ws={ws} user={user} /> : null}
+            <CornerHistoryContext.Provider value={ws}>
+              <WorkspaceConversationSurface ws={ws} user={user} />
+            </CornerHistoryContext.Provider>
+          </div>
+          <PortForwardBottomBar />
+          <WorkspaceBindDialogs ws={ws} />
+          <ConnectorsDialog ws={ws} user={user} />
         </div>
-        <PortForwardBottomBar />
-        <WorkspaceBindDialogs ws={ws} />
-        <ConnectorsDialog ws={ws} user={user} />
-      </div>
-      {settingsOpen && (
-        <SettingsPage
-          key={ws.settingsRequest}
-          team={ws.currentTeam}
-          user={user}
-          initialSection={settingsInitialSection ?? undefined}
-          initialFilter={settingsInitialFilter}
-          onClose={() => setSettingsOpen(false)}
-          onTeamUpdated={handleTeamUpdated}
-          onTeamRemoved={handleTeamRemoved}
-          onSignOut={handleLogout}
-          onUserUpdated={onUserUpdated}
-          onOpenConversation={(sessionId) => {
-            setSettingsOpen(false)
-            openConversationInNewTab(sessionId)
-          }}
-          onOpenAgentChat={(prompt, options) => {
-            setSettingsOpen(false)
-            ws.stableOpenAgentChatWithPrompt(prompt, options)
-          }}
-          onOpenAuditConversation={openAuditConversation}
+        {settingsOpen && (
+          <SettingsPage
+            key={ws.settingsRequest}
+            team={ws.currentTeam}
+            user={user}
+            onOpenMarketplace={(app) => ws.openSettingsSection('marketplace', app)}
+            initialSection={settingsInitialSection ?? undefined}
+            initialFilter={settingsInitialFilter}
+            onClose={() => setSettingsOpen(false)}
+            onTeamUpdated={handleTeamUpdated}
+            onTeamRemoved={handleTeamRemoved}
+            onSignOut={handleLogout}
+            onUserUpdated={onUserUpdated}
+            onOpenConversation={(sessionId) => {
+              setSettingsOpen(false)
+              openConversationInNewTab(sessionId)
+            }}
+            onOpenAgentChat={(prompt, options) => {
+              setSettingsOpen(false)
+              ws.stableOpenAgentChatWithPrompt(prompt, options)
+            }}
+            onOpenAuditConversation={openAuditConversation}
+          />
+        )}
+        <WorkspaceSearch
+          ws={ws}
+          userId={user.id}
+          shown={searchShown}
+          onCommand={runPaletteCommand}
         />
-      )}
-      <WorkspaceSearch ws={ws} userId={user.id} shown={searchShown} onCommand={runPaletteCommand} />
-      <ShortcutsHelpModal open={shortcutsHelpOpen} onClose={() => setShortcutsHelpOpen(false)} />
-      {createOrJoinOverlay}
-      {invitationTakeover}
-      {/* Play a new-workspace celebration once. */}
-      {landingCelebration && <ConfettiBurst onDone={() => setLandingCelebration(false)} />}
-    </ChatLinkMenuContext.Provider>
+        <ShortcutsHelpModal open={shortcutsHelpOpen} onClose={() => setShortcutsHelpOpen(false)} />
+        {createOrJoinOverlay}
+        {invitationTakeover}
+        {/* Play a new-workspace celebration once. */}
+        {landingCelebration && <ConfettiBurst onDone={() => setLandingCelebration(false)} />}
+      </ChatLinkMenuContext.Provider>
+    </WebsiteAccessProvider>
   )
 }

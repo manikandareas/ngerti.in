@@ -119,10 +119,10 @@ const definition = {
   description:
     'The Ngertiin browser: use it whenever the user asks to open a browser, a page or a website, also on a computer with its own desktop. ' +
     'A site or app named by the user ("open up TikTok") means its official URL (https://www.tiktok.com); search the web if unsure, then open it in the same turn, never an empty tab. ' +
-    'When a task needs the user to sign in or sign up somewhere, open that login or sign-up page here yourself, sub-agents included, and say what to do on it; the user types their own password and passes human checks, never you. ' +
+    'Never use this observable browser for login fields, verification codes, session credentials, or saved website logins. Use website_sign_in only for its supported task when available. Otherwise the owner signs in privately on a separate, unobserved device. ' +
     "Operate this conversation's browser tabs inside the user's Ngertiin Desktop (the in-app browser, not Chrome or Safari): open a page in a new tab, list the tabs this conversation opened, navigate, run JavaScript in a page, or take a screenshot. " +
     'A tab runs in the background in a hidden desktop-sized window (1440x900), so pages get their desktop layout and screenshots work while the user does other things. ' +
-    'When the user should see or use the page (they asked to open a site, or must sign in or pass a check), call show: its window comes on screen, and closing it hides it again while you keep driving it. close ends a tab you no longer need. ' +
+    'When the user should see or use the page (they asked to open a site), call show: its window comes on screen, and closing it hides it again while you keep driving it. close ends a tab you no longer need. ' +
     'Pages keep the logins the user made in the in-app browser. Start with action "open" (or "tabs"), then pass the returned tab id. ' +
     'eval runs `script` in the page as a user gesture and returns its JSON-serializable value (an awaited Promise for async code): read the DOM, click, fill inputs (dispatch input events for frameworks). ' +
     'A download in a tab is saved to Downloads/Ngertiin on the device with no save dialog, numbered instead of replacing a file there, up to 2 GB; the next tabs or eval result says "Downloaded: <path>" or how it failed. ' +
@@ -150,7 +150,8 @@ const definition = {
       script: { type: 'string', description: 'JavaScript expression or IIFE for eval.' },
       fields: {
         type: 'array',
-        description: 'For fill: the inputs to set, each from a file a secure input card saved.',
+        description:
+          'For non-login forms only: the inputs to set, each from a file a secure input card saved.',
         minItems: 1,
         maxItems: 12,
         items: {

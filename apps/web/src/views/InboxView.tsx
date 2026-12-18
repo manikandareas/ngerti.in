@@ -2,23 +2,24 @@ import { Inbox } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { getsCodeUpdates, watchStamp } from '../app/workspace/code/codeNotices'
-import { useAgentSessions } from '../components/sidebar/agentSessions'
-import { useAgentUnreadSessions } from '../lib/agentUnreadSessions'
 import { EmptyState } from '../components/EmptyState'
+import { useAgentSessions } from '../components/sidebar/agentSessions'
 import { toast } from '../components/ui/toast'
 import { useWorkspaceTab } from '../hooks/useWorkspaceTab'
 import { t } from '../i18n'
+import { useAgentUnreadSessions } from '../lib/agentUnreadSessions'
 
 import { ChannelMentions } from './inbox/ChannelMentions'
 import { DecisionCard } from './inbox/DecisionCard'
+import { snoozeQuestion } from './inbox/dismissQuestion'
 import { openQuestion } from './inbox/inboxItems'
 import { selectInboxQuestion, useInboxSelection } from './inbox/inboxSelection'
 import { openListed } from './inbox/openListed'
-import { QuestionRail, SnoozedRail } from './inbox/QuestionRail'
+import { QuestionRail, QuestionSource, SnoozedRail } from './inbox/QuestionRail'
 import { useChannelMentions } from './inbox/useChannelMentions'
-import { snoozeQuestion } from './inbox/dismissQuestion'
 import { replyInInbox } from './inbox/useInbox'
 import { useInboxQuestions } from './inbox/useInboxQuestions'
+import { WebsiteCard } from './website/WebsiteCard'
 
 import type { InboxQuestion } from './inbox/inboxItems'
 import type { InboxReply } from './inbox/useInbox'
@@ -193,26 +194,43 @@ export function InboxView({
             )}
           />
         )}
-        {open && (
-          <DecisionCard
-            key={open.request.id}
-            teamId={teamId}
-            conversation={open.conversation}
-            bot={open.bot}
-            request={open.request}
-            keys={isActive}
-            previous={at > 0 ? () => move(rows?.[at - 1]) : undefined}
-            next={rows?.[at + 1] ? () => move(rows[at + 1]) : undefined}
-            onAnswer={(reply) => answer(open, reply)}
-            onSnooze={(until) => {
-              // The snoozed question leaves the list, and its neighbour opens, as after an answer.
-              move(rows?.at(at + 1) ?? rows?.at(at - 1))
-              void snoozeQuestion(teamId, open.conversation.sessionId, open.request.id, until)
-            }}
-            onDismiss={(reason) => answer(open, { dismissed: true, reason: reason || undefined })}
-            onOpenSource={(source) => openListed(teamId, source, onOpenConversation)}
-            onOpenLink={onOpenLink}
-          />
+        {open?.website ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <WebsiteCard
+              key={open.request.id}
+              row={open.website}
+              view="inbox"
+              source={
+                <QuestionSource
+                  conversation={open.bot ?? open.conversation}
+                  askedAt={open.request.askedAt}
+                  onOpen={() => onOpenConversation(open.conversation.sessionId)}
+                />
+              }
+            />
+          </div>
+        ) : (
+          open && (
+            <DecisionCard
+              key={open.request.id}
+              teamId={teamId}
+              conversation={open.conversation}
+              bot={open.bot}
+              request={open.request}
+              keys={isActive}
+              previous={at > 0 ? () => move(rows?.[at - 1]) : undefined}
+              next={rows?.[at + 1] ? () => move(rows[at + 1]) : undefined}
+              onAnswer={(reply) => answer(open, reply)}
+              onSnooze={(until) => {
+                // The snoozed question leaves the list, and its neighbour opens, as after an answer.
+                move(rows?.at(at + 1) ?? rows?.at(at - 1))
+                void snoozeQuestion(teamId, open.conversation.sessionId, open.request.id, until)
+              }}
+              onDismiss={(reason) => answer(open, { dismissed: true, reason: reason || undefined })}
+              onOpenSource={(source) => openListed(teamId, source, onOpenConversation)}
+              onOpenLink={onOpenLink}
+            />
+          )
         )}
         {updates.length > 0 && (
           <section aria-label={t('Code updates')} className="shrink-0 px-2 py-3 text-[12.5px]">

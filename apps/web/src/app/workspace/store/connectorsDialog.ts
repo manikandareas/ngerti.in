@@ -12,6 +12,7 @@ import type { WorkspaceTabState } from '../../workspaceTabState'
 /** The Connectors dialog over whatever the pane shows: the list, or one
  *  connector's detail. Runtime-only, like the dock's open state. */
 export type ConnectorsDialogState = {
+  app?: string
   detail: ConnectorDetailRef | null
   addIntegrationOpen: boolean
 }

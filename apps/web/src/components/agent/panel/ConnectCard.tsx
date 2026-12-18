@@ -1,9 +1,12 @@
-import { useContext, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 
 import { api } from '../../../api'
 import { useTeamRole } from '../../../hooks/useTeamRole'
+import { openMarketplace } from '../../../views/cloud/marketplace'
 import { TeamHomeBindFlow } from '../../../views/cloud/team-home-bind-flow'
+import { PERSONAL_CREDENTIALS_CHANGED } from '../../../views/settings/personalCredentials'
 
+import { boundAfterConnect } from './boundAfterConnect'
 import { ChoiceCard } from './ChoiceCard'
 import { ConnectCardContext } from './connectCardContext'
 import {
@@ -11,7 +14,6 @@ import {
   connectBlock,
   connectRowStatus,
   decisionRequestId,
-  newConnectIds,
   parseChoiceRequest,
   parseConnectRequest,
   parseSecretRequest,
@@ -32,36 +34,6 @@ import type { ToolPart } from './parts'
 import type { DecisionCardRef } from './replyTarget'
 import type { AgentCredentialOptions, AgentCredentialSelection } from '../../../api'
 import type { TeamHomeBindFlowHandle } from '../../../views/cloud/team-home-bind-flow'
-
-// Codex polls the link this way before treating a connect as failed: a bind can
-// land a beat before the credential list shows it.
-const CONFIRM_DELAYS_MS = [0, 500, 1000, 2000]
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-async function boundAfterConnect(
-  teamId: string,
-  provider: ConnectProvider,
-  before: AgentCredentialSelection,
-): Promise<{ options: AgentCredentialOptions; ids: string[] } | null> {
-  let last: AgentCredentialOptions | null = null
-
-  for (const delay of CONFIRM_DELAYS_MS) {
-    await wait(delay)
-    last = normalizeCredentialOptions(await api.agentGetCredentialOptions(teamId))
-    const ids = newConnectIds(provider, before, allCredentialAccess(last))
-
-    // Select only an unambiguous result; with several (a teammate bound one in
-    // the same window) the row asks the user to pick in the credential picker.
-    if (ids.length > 0) return { options: last, ids: ids.length === 1 ? ids : [] }
-  }
-  // Reconnecting an account the team already had adds no new id; select it if it is the only one.
-  const existing = last ? allCredentialAccess(last)[CONNECT_SELECTION_KEY[provider]] : []
-
-  return last && existing.length > 0
-    ? { options: last, ids: existing.length === 1 ? existing : [] }
-    : null
-}
 
 type Fresh = { forOptions: AgentCredentialOptions; options: AgentCredentialOptions }
 
@@ -119,13 +91,43 @@ export function ConnectCard({
       ? personalConnectStatus(
           provider,
           credentials.value,
-          credentials.options.personalCredentials ?? [],
+          (fresh?.forOptions === credentials.options ? fresh.options : credentials.options)
+            .personalCredentials ?? [],
         )
       : credentials && available
         ? connectRowStatus(provider, phases[provider] ?? 'idle', credentials.value, available)
         : 'idle'
 
+  useEffect(() => {
+    if (!interactive || !teamId || !credentials || !personal) return
+    let current = true
+    const refresh = () => {
+      void api
+        .agentGetCredentialOptions(teamId)
+        .then((result) => {
+          if (current)
+            setFresh({
+              forOptions: credentials.options,
+              options: normalizeCredentialOptions(result),
+            })
+        })
+        .catch(() => {})
+    }
+
+    window.addEventListener(PERSONAL_CREDENTIALS_CHANGED, refresh)
+
+    return () => {
+      current = false
+      window.removeEventListener(PERSONAL_CREDENTIALS_CHANGED, refresh)
+    }
+  }, [personal, interactive, teamId, credentials])
+
   function connect(provider: ConnectProvider) {
+    if (personal || provider !== 'instabox') {
+      openMarketplace(provider, teamId)
+
+      return
+    }
     if (!credentials || !available) return
     activeRef.current = { provider, before: available }
     boundRef.current = false
@@ -186,8 +188,7 @@ export function ConnectCard({
             key={provider}
             provider={provider}
             status={statusOf(provider)}
-            // Connecting your own credential lives in Settings, not a team bind.
-            interactive={interactive && !(personal && statusOf(provider) === 'idle')}
+            interactive={interactive}
             blocked={
               personal || canBindTeam === undefined
                 ? undefined

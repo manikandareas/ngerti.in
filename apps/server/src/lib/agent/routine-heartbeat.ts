@@ -1,7 +1,11 @@
 import { ObjectId } from 'mongodb'
+
 import { withTransaction } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 import { fileTransferGroups } from '@/models'
+
+import { heartbeatBinding } from './heartbeat-context'
+import { settleRoutine } from './heartbeat-settlement'
 import { isProactiveRoutine } from './proactive'
 import { recordFinding } from './proactive-reports'
 import { occurrenceId, proactiveReports } from './proactive-store'
@@ -10,13 +14,11 @@ import { requestAgentRunCancellation } from './run-store'
 import { agentTriggers, triggerConfigRevisionFilter } from './trigger-db'
 import { writeTrigger } from './trigger-history'
 import { verifiedTurn } from './verified-turn'
+
+import type { HeartbeatScope } from './heartbeat-context'
 import type { ProactiveReport } from './proactive'
 import type { AgentTrigger } from './trigger-db'
 import type { PreviewToolContext } from '@/lib/claude-code-preview/preview-tool-context'
-
-import { heartbeatBinding } from './heartbeat-context'
-import type { HeartbeatScope } from './heartbeat-context'
-import { settleRoutine } from './heartbeat-settlement'
 
 /** The verified run of the current turn in the caller's own conversation. */
 async function activeTurn(ctx: PreviewToolContext) {
@@ -100,6 +102,22 @@ export async function activeLoopFileStream(scope: HeartbeatScope, producerStream
 }
 
 export async function cancelRoutineRun(trigger: AgentTrigger) {
+  await Promise.all([cancelHeartbeat(trigger), cancelRoutineAccess(trigger)])
+}
+
+async function cancelRoutineAccess(trigger: AgentTrigger) {
+  if (trigger._id && trigger.teamId) {
+    const { stopWebsiteAccess } = await import('@/lib/website-credentials/cancel')
+
+    await stopWebsiteAccess({
+      userId: trigger.userId,
+      teamId: trigger.teamId,
+      'routine.id': trigger._id.toHexString(),
+    })
+  }
+}
+
+async function cancelHeartbeat(trigger: AgentTrigger) {
   const streamId = trigger.heartbeatRun?.streamId
 
   if (!(trigger.triggerType === 'loop' || trigger.groupRoutineExecutor) || !streamId) return

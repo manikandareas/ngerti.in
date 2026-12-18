@@ -14,7 +14,7 @@ use std::{
     process::Stdio,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -116,6 +116,7 @@ pub struct Session {
 
 #[derive(Default)]
 pub struct CuaControl {
+    input_epoch: AtomicU64,
     active: AtomicBool,
     // Only held while publishing or signalling the current child, never across await.
     target: std::sync::Mutex<Option<(i32, u64)>>,
@@ -150,6 +151,16 @@ fn process_identity(pid: i32) -> Option<u64> {
 impl CuaControl {
     pub fn set_active(&self, active: bool) {
         self.active.store(active, Ordering::Release);
+        if active {
+            self.input_epoch.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+
+    // Even a short Computer Use lease invalidates an open native input dialog.
+    #[cfg(target_os = "macos")]
+    pub fn input_epoch(&self) -> Option<u64> {
+        let epoch = self.input_epoch.load(Ordering::Acquire);
+        (!self.active.load(Ordering::Acquire)).then_some(epoch)
     }
 
     fn bind(&self, pid: Option<i32>) {
@@ -285,7 +296,13 @@ impl LocalRuntime {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
         }
-        let preference = read_mode_preference(&home);
+        // Never resume a bridge or enable local files on a provisioned input device.
+        // Preserve disk preferences so the owner can return to the regular profile.
+        let preference = if private_credential_device() {
+            ModePreference::default()
+        } else {
+            read_mode_preference(&home)
+        };
         let resume = match preference.mode {
             DesktopMode::ClientOnly => false,
             DesktopMode::DeviceBridge | DesktopMode::FullLocalRuntime => {
@@ -360,6 +377,17 @@ impl LocalRuntime {
                 .owner
                 .as_ref()
                 .is_some_and(|(owner, _)| owner.cookie == cookie)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub async fn website_input_isolated(&self) -> bool {
+        self.run.is_none()
+            && self.preference.mode == DesktopMode::ClientOnly
+            && !self.preference.bridge_local_files
+            && !self.cua.active.load(Ordering::Acquire)
+            && system_output("/bin/ps", &["-axo", "pid=,ppid=,args="])
+                .await
+                .is_some_and(|list| !website_observer_present(&list))
     }
 
     pub async fn status(&mut self, cookie: &HeaderValue) -> Status {
@@ -474,6 +502,10 @@ impl LocalRuntime {
             self.phase = Some(Phase::Stopped);
             return Ok(());
         };
+        ensure!(
+            !private_credential_device(),
+            "A private credential device must stay in client-only mode."
+        );
         ensure!(self.run.is_none(), "A local runtime is already running.");
         let bundle = self
             .bundle
@@ -591,6 +623,14 @@ impl LocalRuntime {
     }
 }
 
+pub fn private_credential_device() -> bool {
+    cfg!(all(
+        debug_assertions,
+        target_os = "macos",
+        target_arch = "aarch64"
+    )) && std::env::var("NGERTIIN_PRIVATE_CREDENTIAL_DEVICE").as_deref() == Ok("1")
+}
+
 pub fn read_mode_preference(home: &Path) -> ModePreference {
     if let Ok(pref) = private_json::<ModePreference>(&home.join(MODE_PREFERENCE)) {
         return pref;
@@ -640,6 +680,78 @@ pub async fn detect_cli_conflict(
         detected,
         cli_device_id: effective_cli_id,
         cli_running,
+    }
+}
+
+// This is an extra refusal on a dedicated, operator-provisioned host.
+// A process list alone cannot establish that a shared desktop is trustworthy.
+#[cfg(target_os = "macos")]
+fn website_observer_present(list: &str) -> bool {
+    if list.trim().is_empty() {
+        return true;
+    }
+    list.lines().any(|line| {
+        let mut fields = line.split_whitespace();
+        if !(0..2).all(|_| {
+            fields
+                .next()
+                .is_some_and(|value| value.parse::<u32>().is_ok())
+        }) {
+            return true;
+        }
+        let Some(program) = fields.next() else {
+            return true;
+        };
+        let command = program
+            .rsplit('/')
+            .next()
+            .unwrap_or(program)
+            .to_ascii_lowercase();
+        let line = line.to_ascii_lowercase();
+        matches!(
+            command.as_str(),
+            "codex" | "claude" | "claude-code" | "opencode" | "pi" | "agent-browser" | "muse"
+        ) || [
+            "ngertiin agent",
+            "cli-host.ts",
+            "/local-runtime/",
+            "ngertiin_desktop_runtime",
+            "/@openai/codex/",
+            "/@anthropic-ai/claude-code/",
+            "/codex.app/",
+            "/claude.app/",
+            "/opencode.app/",
+            "/t3 code.app/",
+            "/agent-browser/",
+            "/pi-coding-agent/",
+            "/muse code.app/",
+            "/cursor.app/",
+            "cua-repl",
+            "cua_repl",
+        ]
+        .iter()
+        .any(|part| line.contains(part))
+    })
+}
+
+#[cfg(all(target_os = "macos", test))]
+#[test]
+fn website_observer_list_is_fail_closed() {
+    assert!(!website_observer_present(
+        "  1 0 /sbin/launchd\n2 1 /bin/sh"
+    ));
+    for list in [
+        "",
+        "unexpected output",
+        "121 1 /opt/homebrew/bin/codex",
+        "162 1 /Applications/T3 Code.app/Contents/MacOS/T3 Code",
+        "162 1 /Applications/Codex.app/Contents/MacOS/Codex",
+        "345 1 /opt/bin/bun /a/local-runtime/cli-host.ts",
+        "345 1 node /a/node_modules/@anthropic-ai/claude-code/bin.js",
+        "345 1 /path/agent-browser run",
+        "345 1 /path/ngertiin agent",
+    ] {
+        assert!(website_observer_present(list));
     }
 }
 

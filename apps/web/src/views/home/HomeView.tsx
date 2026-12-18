@@ -10,8 +10,10 @@ import { openQuestion } from '../inbox/inboxItems'
 import { selectInboxQuestion, useInboxSelection } from '../inbox/inboxSelection'
 import { KeyHint } from '../inbox/KeyHint'
 import { openListed } from '../inbox/openListed'
+import { QuestionSource } from '../inbox/QuestionRail'
 import { replyInInbox } from '../inbox/useInbox'
 import { useInboxQuestions } from '../inbox/useInboxQuestions'
+import { WebsiteCard } from '../website/WebsiteCard'
 
 import { BoardSection } from './HomeBoard'
 import { EmptyHeader, Header } from './HomeHeader'
@@ -106,7 +108,7 @@ function InboxSection({
         title={t('Inbox · only you can decide')}
         hint={
           <>
-            <KeyHint keys={['1–9']} label={t('choose')} />
+            {!open?.website && <KeyHint keys={['1–9']} label={t('choose')} />}
             <button type="button" className="hover:text-primary" onClick={() => page('inbox')}>
               {t('Open Inbox')}
             </button>
@@ -115,6 +117,19 @@ function InboxSection({
       />
       {!rows ? (
         <Loading />
+      ) : open?.website ? (
+        <WebsiteCard
+          key={open.request.id}
+          row={open.website}
+          view="home"
+          source={
+            <QuestionSource
+              conversation={open.bot ?? open.conversation}
+              askedAt={open.request.askedAt}
+              onOpen={() => onOpenConversation(open.conversation.sessionId)}
+            />
+          }
+        />
       ) : open ? (
         <div className="relative">
           <DecisionCard

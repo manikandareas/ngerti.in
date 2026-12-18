@@ -37,13 +37,13 @@ async function claim({ provider, state, code, error }: Callback): Promise<Creden
   if (error || !code) return { provider, error: error || 'missing_code' }
 
   try {
-    const { login } = await request<PersonalCredential>(
+    const { login, teamId } = await request<PersonalCredential>(
       `/personal-credentials/${provider}/complete`,
       'POST',
       { state, code },
     )
 
-    return { provider, login }
+    return { provider, login, ...(teamId && { teamId }) }
   } catch (failure) {
     return { provider, error: parseAtlasError(failure).code ?? 'exchange_failed' }
   }

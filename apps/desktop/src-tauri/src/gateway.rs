@@ -33,7 +33,13 @@ use std::{
 use tokio::{io::AsyncReadExt, net::TcpListener, sync::Mutex};
 use tokio_util::{io::ReaderStream, sync::CancellationToken};
 
+#[cfg(target_os = "macos")]
+#[path = "website/mod.rs"]
+mod website;
+
 pub struct Gateway {
+    #[cfg(all(test, target_os = "macos"))]
+    state: Arc<GatewayState>,
     pub origin: String,
     pub workspace_web_base_url: String,
     pub shutdown: CancellationToken,
@@ -184,7 +190,7 @@ pub async fn start(
         workspace_html: Arc::new(HtmlPreviews::default()),
         local_files: LocalFiles::default(),
     });
-    let router = Router::new().fallback(handle).with_state(state);
+    let router = Router::new().fallback(handle).with_state(state.clone());
     let cancellation = shutdown.clone();
     tokio::spawn(async move {
         let _ = axum::serve(listener, router)
@@ -192,6 +198,8 @@ pub async fn start(
             .await;
     });
     Ok(Gateway {
+        #[cfg(all(test, target_os = "macos"))]
+        state,
         cua,
         downloads,
         origin,
@@ -344,6 +352,16 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             Ok(icon) => axum::Json(icon).into_response(),
             Err(_) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
         };
+    }
+    #[cfg(target_os = "macos")]
+    if path == "/_workspace/desktop-website-credentials" {
+        if request.method() != Method::POST
+            || origin != Some(&state.origin)
+            || !has_desktop_token(&state, headers)
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        return website::handle(&state, request).await;
     }
     #[cfg(target_os = "macos")]
     if path == "/_workspace/desktop-notifications" {
@@ -999,6 +1017,12 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     let bridge_local_files = command
         .bridge_local_files
         .unwrap_or(current_pref.bridge_local_files);
+    // Refuse before issuing a join token or changing saved preferences.
+    if crate::local_runtime::private_credential_device()
+        && (target_mode != DesktopMode::ClientOnly || bridge_local_files)
+    {
+        return unavailable(StatusCode::FORBIDDEN);
+    }
     // Check for an active standalone CLI agent/tunnel collision before spawning unless the user
     // explicitly chose to take over.
     let conflict = if target_mode != DesktopMode::ClientOnly && !command.force_takeover {

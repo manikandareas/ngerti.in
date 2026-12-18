@@ -34,6 +34,9 @@ export const teamZipExport = new RegExp(`^${team}/migration/export$`)
 export const auditExport = '/agent-journal/export'
 export const routes: Record<string, RegExp[]> = {
   GET: [
+    new RegExp(
+      `^${team}/(?:credential-access|website-credentials(?:/(?:${id}/activity|activity(?:/export)?))?)$`,
+    ),
     /^\/agent\/auto-mode\/bypass$/,
     /^\/agent\/proactive$/,
     briefing,
@@ -79,6 +82,10 @@ export const routes: Record<string, RegExp[]> = {
     new RegExp(`^/agent-sessions/${id}${fileTransfers}/(?:downloads|[a-f0-9]{24}/download)$`),
   ],
   POST: [
+    new RegExp(`^${team}/website-credentials/(?:sync|stage|commit|${id}/(?:disable|enable))$`),
+    new RegExp(
+      `^${team}/credential-access/${id}/(?:approve|deny|manual|cancel|claim|check|receipt)$`,
+    ),
     /^\/agent\/proactive\/introduction$/,
     briefing,
     new RegExp(`^${providers}$`),
@@ -155,6 +162,7 @@ export const routes: Record<string, RegExp[]> = {
     new RegExp(`^${instructions}/[a-f0-9]{24}$`),
   ],
   DELETE: [
+    new RegExp(`^${team}/website-credentials/${id}$`),
     new RegExp(`^${watches}/[a-f0-9]{24}$`),
     new RegExp(`^${providerConnection}$`),
     new RegExp(`^${team}/composio-connectors/[a-f0-9]{24}$`),

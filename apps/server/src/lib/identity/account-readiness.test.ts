@@ -4,6 +4,14 @@ import { beforeEach, expect, spyOn, test } from 'bun:test'
 import { Hono } from 'hono'
 import { ObjectId } from 'mongodb'
 
+import { errorHandler } from '@/lib/errors'
+import { sha256Hex } from '@/lib/journal/hashing'
+import { useDb } from '@/lib/test/doubles/db'
+import { useDownloadHandoffRateLimit } from '@/lib/test/doubles/download-handoff-rate-limit'
+import { useEmailOtp } from '@/lib/test/doubles/email-otp'
+import { real as realIdentity, useIdentity } from '@/lib/test/doubles/identity'
+import { requireAuth } from '@/middleware/auth/core'
+
 import {
   getDeletionRequest,
   requestAccountDeletion,
@@ -20,16 +28,8 @@ import {
 import { mapUser } from './shared'
 import { signNgertiinToken } from './token'
 
-import { errorHandler } from '@/lib/errors'
-import { sha256Hex } from '@/lib/journal/hashing'
-import { useDb } from '@/lib/test/doubles/db'
-import { useDownloadHandoffRateLimit } from '@/lib/test/doubles/download-handoff-rate-limit'
-import { useEmailOtp } from '@/lib/test/doubles/email-otp'
-import { real as realIdentity, useIdentity } from '@/lib/test/doubles/identity'
-import { requireAuth } from '@/middleware/auth/core'
-
-import type { QuotaWindow } from '@/lib/download-handoff-rate-limit'
 import type { NgertiinUserDoc } from './shared'
+import type { QuotaWindow } from '@/lib/download-handoff-rate-limit'
 
 type Doc = Record<string, any>
 const testPassword = randomBytes(24).toString('base64url')
@@ -56,6 +56,7 @@ function matches(doc: Doc, filter: Doc): boolean {
   })
 }
 useDb({
+  withTransaction: async (run) => run({} as never),
   db: () => ({
     collection: (name: string) => ({
       findOne: async (filter: Doc) => docs(name).find((doc) => matches(doc, filter)) ?? null,
@@ -97,6 +98,12 @@ useDb({
         Object.assign(doc, update.$set)
 
         return { matchedCount: 1 }
+      },
+      updateMany: async (filter: Doc, update: Doc) => {
+        for (const row of docs(name).filter((doc) => matches(doc, filter))) {
+          Object.assign(row, update.$set)
+          for (const field of Object.keys(update.$unset ?? {})) delete row[field]
+        }
       },
       deleteMany: async (filter: Doc) => {
         const kept = docs(name).filter((doc) => !matches(doc, filter))
@@ -282,7 +289,11 @@ test('password attempts are bounded and deleted identities cannot authenticate',
 useIdentity({
   authenticateToken: async (token: string) =>
     token === 'valid-session'
-      ? { user: mapUser(docs('users')[0] as NgertiinUserDoc), provider: 'ngertiin', cacheHit: false }
+      ? {
+          user: mapUser(docs('users')[0] as NgertiinUserDoc),
+          provider: 'ngertiin',
+          cacheHit: false,
+        }
       : null,
 })
 
@@ -411,9 +422,9 @@ test('sign-in JWTs issued before sessions work until they expire; longer ones ar
 
   expect(legacy?.user.id).toBe(String(USER))
   expect(legacy?.agentRun).toBeUndefined()
-  expect((await realIdentity.authenticateToken(signNgertiinToken(USER, 8 * 60 * 60)))?.agentRun).toBe(
-    true,
-  )
+  expect(
+    (await realIdentity.authenticateToken(signNgertiinToken(USER, 8 * 60 * 60)))?.agentRun,
+  ).toBe(true)
   expect(await realIdentity.authenticateToken(forge(31 * 24 * 60 * 60))).toBeNull()
   expect((await realIdentity.authenticateToken(forge(8 * 60 * 60)))?.user.id).toBe(String(USER))
   expect(() => signNgertiinToken(USER, 30 * 24 * 60 * 60)).toThrow()

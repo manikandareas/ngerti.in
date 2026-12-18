@@ -1,3 +1,6 @@
+import { t } from '../../i18n'
+
+import { SectionHeader } from './shared'
 import { SignedInDevicesSection } from './SignedInDevicesSection'
 import { TwoFactorSection } from './TwoFactorSection'
 
@@ -5,6 +8,7 @@ import { TwoFactorSection } from './TwoFactorSection'
 export function SecuritySection({ onSignOut }: { onSignOut: () => void }) {
   return (
     <div>
+      <SectionHeader title={t('Security')} />
       <SignedInDevicesSection onSignOut={onSignOut} />
       <TwoFactorSection onSignOut={onSignOut} />
     </div>

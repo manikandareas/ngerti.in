@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
+
 import { config } from '@/config'
 import { credentialSource, getConversationBySessionId } from '@/lib/agent/db'
 import { executeDraft } from '@/lib/agent/proactive-drafts'
@@ -19,6 +20,7 @@ import { NAMES } from '@/lib/personal-credentials/exchange'
 import { isGoogleProvider, teamGoogleClient } from '@/lib/personal-credentials/google'
 import { zv } from '@/lib/validate'
 import { personalCredentials } from '@/models'
+
 import type { GoogleProvider } from '@/lib/personal-credentials/google'
 import type { PersonalCredentialProvider } from '@/models'
 
@@ -85,7 +87,7 @@ const notConnected = (name: string) =>
   new AppError(
     404,
     'personal_credential_not_connected',
-    `This member has not connected ${name}. They can connect it in Settings → Personal Credentials.`,
+    `This member has not connected ${name}. They can connect it in Marketplace.`,
   )
 
 const handedOut = (personal: { token: string; expiresAt: Date | null; login: string }) => ({

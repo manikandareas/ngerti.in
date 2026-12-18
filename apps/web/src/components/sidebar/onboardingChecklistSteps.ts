@@ -58,8 +58,8 @@ export type StepDef = {
 export const STEPS: StepDef[] = [
   {
     id: 'integrate',
-    label: t('Connect your cloud assets'),
-    description: t('Link a cloud account so Ngertiin can manage it.'),
+    label: t('Connect an app'),
+    description: t('Find your apps and connect an account in Marketplace.'),
     navKey: 'team.integrations',
     completeOnOpen: false,
   },

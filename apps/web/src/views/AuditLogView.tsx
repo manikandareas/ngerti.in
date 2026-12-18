@@ -13,9 +13,9 @@ import { FileOutput as FileOutputIcon } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import { JournalPanel } from '../components/secondary-sidebar/JournalPanel'
 import { BulkActionBar } from '../components/BulkActionBar'
 import { PageHeader } from '../components/PageHeader'
+import { JournalPanel } from '../components/secondary-sidebar/JournalPanel'
 import { SearchBox } from '../components/Toolbar'
 import { useToolbarSlot } from '../hooks/useToolbarControls'
 import { useWorkspaceTab } from '../hooks/useWorkspaceTab'
@@ -29,6 +29,7 @@ import {
   AuditRangeSelect,
 } from './audit/AuditToolbarControls'
 import { useAuditLogData } from './audit/useAuditLogData'
+import { WebsiteActivityButton } from './website/WebsiteActivity'
 
 import type { Range, Scope, SelectedJournal, Tab } from './audit/shared'
 import type { JournalChatTarget } from '../lib/journalEvent'
@@ -135,7 +136,10 @@ export function AuditLogView({
   )
 
   const exportControl = (
-    <AuditExportButton exporting={exporting} onExport={() => void exportComplianceRecords()} />
+    <>
+      <WebsiteActivityButton teamId={teamId} />
+      <AuditExportButton exporting={exporting} onExport={() => void exportComplianceRecords()} />
+    </>
   )
 
   return (

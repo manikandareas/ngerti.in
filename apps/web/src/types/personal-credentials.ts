@@ -8,6 +8,7 @@ export const isGoogle = (provider: PersonalCredentialProvider) =>
   (GOOGLE_PROVIDERS as readonly string[]).includes(provider)
 
 export type PersonalCredential = {
+  method?: 'oauth' | 'composio'
   provider: PersonalCredentialProvider
   login: string
   workspaceName: string | null
@@ -20,5 +21,6 @@ export type PersonalCredential = {
 export type PersonalCredentialDeepLinkPayload = {
   provider: PersonalCredentialProvider
   login?: string
+  teamId?: string
   error?: string
 }

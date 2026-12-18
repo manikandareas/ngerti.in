@@ -2,6 +2,7 @@ import { openInputRequests } from '../../lib/agentInputRequests.ts'
 import { nearestBot } from '../../lib/nearestBot.ts'
 
 import type { AgentConversation, AgentInputRequest } from '../../api/agent-types'
+import type { WebsiteAccess } from '../website/access'
 
 /**
  * One row of the Inbox: an open question and the conversation that asked it,
@@ -11,6 +12,7 @@ export type InboxQuestion = {
   conversation: AgentConversation
   request: AgentInputRequest
   bot?: AgentConversation
+  website?: WebsiteAccess
 }
 
 /** The Bot a task works under, as the sidebar files it; a Bot itself works under none. */
@@ -47,9 +49,13 @@ export function inboxQuestions(
   conversations: readonly AgentConversation[],
   answered: ReadonlyMap<string, number>,
   botOf?: (conversation: AgentConversation) => AgentConversation | undefined,
-  { snoozed = false, now = Date.now() }: { snoozed?: boolean; now?: number } = {},
+  {
+    snoozed = false,
+    now = Date.now(),
+    privateQuestions = [],
+  }: { snoozed?: boolean; now?: number; privateQuestions?: InboxQuestion[] } = {},
 ): InboxQuestion[] {
-  const newest = conversations
+  const regular = conversations
     .filter((conversation) => conversation.isOwner)
     .flatMap((conversation) => {
       const bot = botOf?.(conversation)
@@ -57,7 +63,9 @@ export function inboxQuestions(
       return openInputRequests(conversation).map((request) => ({ conversation, request, bot }))
     })
     .filter(({ request }) => !answered.has(request.id) && isSnoozed(request, now) === snoozed)
-    .sort((a, b) => b.request.askedAt.localeCompare(a.request.askedAt))
+  const newest = [...regular, ...(snoozed ? [] : privateQuestions)].sort((a, b) =>
+    b.request.askedAt.localeCompare(a.request.askedAt),
+  )
   const order = [...new Set(newest.map((row) => inboxSource(row).sessionId))]
 
   return order.flatMap((id) => newest.filter((row) => inboxSource(row).sessionId === id))

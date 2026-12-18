@@ -1,12 +1,14 @@
+import { CredentialsSection } from '../website/CredentialsSection'
+
+import { KeyboardSettings } from './CodeKeyboardSettings'
+import { CodePreferencesSection } from './CodePreferencesSection'
 import { GeneralSection } from './GeneralSection'
 import { InstructionsSection } from './InstructionsSection'
 import { LocalSetupSection } from './LocalSetupSection'
-import { PersonalCredentialsSection } from './PersonalCredentialsSection'
-import { CodePreferencesSection } from './CodePreferencesSection'
 import { AppearanceSection } from './personalSections'
-import { KeyboardSettings } from './CodeKeyboardSettings'
 import { ProfileSection } from './ProfileSection'
 import { SecuritySection } from './SecuritySection'
+import { NoTeam } from './TeamPageSections'
 import { UpdatesSection } from './UpdatesSection'
 
 import type { AtlasTeam, UserInfo } from '../../types'
@@ -38,9 +40,12 @@ const SECTIONS: Partial<Record<string, (props: SectionProps) => ReactNode>> = {
   'account.profile': ({ user, onSignOut, onUserUpdated }) => (
     <ProfileSection user={user} onSignOut={onSignOut} onUserUpdated={onUserUpdated} />
   ),
-  'account.personalCredentials': ({ team, onOpenSection }) => (
-    <PersonalCredentialsSection team={team} onOpenSection={onOpenSection} />
-  ),
+  'account.credentials': ({ team, user }) =>
+    team ? (
+      <CredentialsSection key={`${user.id}:${team.id}`} teamId={team.id} userId={user.id} />
+    ) : (
+      <NoTeam />
+    ),
   'account.security': ({ onSignOut }) => <SecuritySection onSignOut={onSignOut} />,
   'preferences.code': () => <CodePreferencesSection />,
   'device.appearance': () => <AppearanceSection />,

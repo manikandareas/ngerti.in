@@ -4,6 +4,7 @@ import { api } from '../../api'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
+import { openMarketplace } from '../cloud/marketplace'
 
 import { LoadFailed, SettingsEmptyRow, SettingsGroup, SettingsRow } from './shared'
 import { rowInputClasses } from './styles'
@@ -82,12 +83,21 @@ export function GoogleOAuthClientCard({ team }: { team: AtlasTeam }) {
       description={
         optional
           ? t(
-              'Members can connect Gmail and Google Drive in Personal Credentials through Composio. Add your own Google Cloud OAuth client to connect through it instead.',
+              'Members can connect Gmail, Google Drive and Google Calendar in Marketplace through Composio. Add your own Google Cloud OAuth client to connect through it instead.',
             )
-          : t('Members connect Gmail and Google Drive through your own Google Cloud OAuth client.')
+          : t(
+              'Members connect Gmail, Google Drive and Google Calendar through your own Google Cloud OAuth client.',
+            )
       }
       bare={failed}
     >
+      <button
+        type="button"
+        className="mb-3 text-[13px] text-primary hover:underline"
+        onClick={() => openMarketplace('gmail', team.id)}
+      >
+        {t('Open Marketplace')}
+      </button>
       {failed ? (
         <div>
           <LoadFailed
@@ -157,9 +167,9 @@ export function GoogleOAuthClientCard({ team }: { team: AtlasTeam }) {
           {savedClientId === undefined
             ? '—'
             : savedClientId
-              ? t('Configured. Connect Gmail or Google Drive in Personal Credentials.')
+              ? t('Configured. Connect Gmail, Google Drive or Google Calendar in Marketplace.')
               : composio
-                ? t('Not required. Connect Gmail or Google Drive in Personal Credentials.')
+                ? t('Not required. Connect Gmail, Google Drive or Google Calendar in Marketplace.')
                 : admin
                   ? t('Not configured. Ask {name} to add one.', { name: admin })
                   : t('Not configured. Ask a workspace administrator to add one.')}

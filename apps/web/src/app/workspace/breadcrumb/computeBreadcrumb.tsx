@@ -88,7 +88,7 @@ export function computeBreadcrumb(
     // Connectors is a dialog, not a page with siblings to pick from: the crumb
     // opens it over this page, on the connector this resource hangs off.
     out.push({
-      label: t('Connectors'),
+      label: t('Marketplace'),
       icon: <Cloud className="w-3.5 h-3.5 text-tertiary" strokeWidth={1.8} />,
       onClick: () => openConnectors(connectorDetailForScope(scope)),
     })

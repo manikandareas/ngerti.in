@@ -2,7 +2,6 @@ import {
   Archive,
   Brain,
   ChartNoAxesCombined,
-  Info,
   CircleUserRound,
   FileText,
   KeyRound,
@@ -151,17 +150,17 @@ export function settingsNavGroups({
         key: 'account.security',
         label: t('Security'),
         icon: UserLock,
-        tabs: [
-          {
-            key: 'account.security',
-            label: t('Sign-in'),
-            rows: [t('Signed-in devices'), t('Two-factor authentication'), t('Passkeys')],
-          },
-          { key: 'account.personalCredentials', label: t('Personal credentials') },
-        ],
+        rows: [t('Sign-in'), t('Signed-in devices'), t('Two-factor authentication'), t('Passkeys')],
+      },
+      {
+        key: 'account.credentials',
+        label: t('Credentials'),
+        icon: KeyRound,
+        rows: [t('Website logins'), t('Add credential'), t('My credential activity')],
       },
     ],
   }
+
   if (!hasTeam) return [personal]
 
   const bots: SettingsNavGroup = {
@@ -199,6 +198,7 @@ export function settingsNavGroups({
       },
     ],
   }
+
   if (isAdmin)
     bots.items.push({
       key: 'workspace.providers',
@@ -236,6 +236,7 @@ export function settingsNavGroups({
       { key: 'workspace.archived', label: t('Archived'), icon: Archive },
     ],
   }
+
   return [personal, bots, workspace]
 }
 
@@ -250,43 +251,9 @@ export function settingsParent(key: string, groups: SettingsNavGroup[]) {
 
 export function isSettingsSectionVisible(groups: SettingsNavGroup[], section: string): boolean {
   const key = canonicalSection(section)
+
   if (key === 'device.updates') return true
   const parent = settingsParent(key, groups)
+
   return groups.some((group) => group.items.some((item) => item.key === parent))
-}
-
-export type SettingsSearchHit = SettingsNavItem & {
-  /** Rows on the page that match; empty when only the page name matched. */
-  matchedRows: string[]
-}
-
-/** Pages whose name or rows match the query, grouped like the nav; rows match on their own. */
-export function searchSettingsNavGroups(
-  groups: SettingsNavGroup[],
-  query: string,
-): { title: string; items: SettingsSearchHit[] }[] {
-  const needle = query.trim().toLowerCase()
-  const hits = (item: SettingsNavItem): SettingsSearchHit | null => {
-    const rows = item.tabs?.flatMap((tab) => [tab.label, ...(tab.rows ?? [])]) ?? item.rows ?? []
-    const matchedRows = needle ? rows.filter((row) => row.toLowerCase().includes(needle)) : []
-    const pageMatches = !needle || item.label.toLowerCase().includes(needle)
-
-    return pageMatches || matchedRows.length > 0 ? { ...item, matchedRows } : null
-  }
-
-  return groups
-    .map((group) => {
-      const items = group.items.flatMap((item) => hits(item) ?? [])
-      if (needle && group.items.some((item) => item.key === 'account.profile')) {
-        const about = hits({
-          key: 'device.updates',
-          label: t('Updates'),
-          icon: Info,
-          rows: [t('Version')],
-        })
-        if (about) items.push(about)
-      }
-      return { title: group.title, items }
-    })
-    .filter((group) => group.items.length > 0)
 }

@@ -1,14 +1,13 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 
+import { HeaderEdge } from '../components/ui/header-edge'
 import { t } from '../i18n'
 import { isMac } from '../lib/platform'
 import { workspaceDesktopBridge } from '../workspace-oauth'
-import { HeaderEdge } from '../components/ui/header-edge'
 
-import { UsageSection } from './settings/UsageSection'
+import { openMarketplace, personalApps } from './cloud/marketplace'
 import { ComputersSection } from './settings/ComputersSection'
 import { ProvidersSection } from './settings/ProvidersSection'
-import { SectionHeader, SettingsColumn } from './settings/shared'
 import {
   TEAM_SETTINGS_DEFAULT_SECTION,
   USER_SETTINGS_DEFAULT_SECTION,
@@ -20,6 +19,7 @@ import {
 } from './settings/settingsNav'
 import { SettingsNav } from './settings/SettingsNavPanel'
 import { SettingsSectionBody } from './settings/SettingsSectionBody'
+import { SectionHeader, SettingsColumn } from './settings/shared'
 import {
   ArchivedChatsSection,
   AuditSection,
@@ -27,12 +27,14 @@ import {
   MemoriesSection,
   SkillsSection,
 } from './settings/TeamPageSections'
+import { UsageSection } from './settings/UsageSection'
 
 import type { JournalChatTarget } from '../lib/journalEvent'
 import type { AtlasTeam, UserInfo } from '../types'
 import type { ReactNode } from 'react'
 
 type Props = {
+  onOpenMarketplace?: (app?: string) => void
   onClose: () => void
   team: AtlasTeam | undefined
   user: UserInfo
@@ -59,6 +61,7 @@ type Props = {
  */
 export function SettingsPage({
   onClose,
+  onOpenMarketplace,
   team,
   user,
   onTeamUpdated,
@@ -99,6 +102,7 @@ export function SettingsPage({
 
     if (!row) return
     const details = row.closest('details')
+
     if (details) details.open = true
     row.scrollIntoView({ block: 'center' })
     row.classList.remove('settings-row-flash')
@@ -108,10 +112,23 @@ export function SettingsPage({
   }, [targetRow, section])
 
   const select = (key: string, row?: string) => {
+    if (key === 'marketplace' || key === 'account.personalCredentials') {
+      onClose()
+      const provider =
+        row === t('Custom MCP')
+          ? 'custom-mcp'
+          : personalApps.find((app) => app.name === row)?.provider
+
+      if (onOpenMarketplace) onOpenMarketplace(provider)
+      else openMarketplace(provider, team?.id)
+
+      return
+    }
     const item = navGroups.flatMap((group) => group.items).find((entry) => entry.key === key)
     const tab = item?.tabs?.find(
       (entry) => entry.label === row || (row && entry.rows?.includes(row)),
     )
+
     if (key === 'workspace.general' && row === t('Audit log')) key = 'workspace.audit'
     if (key === 'workspace.computers' && row === t('Sync my setup')) key = 'preferences.localSetup'
     if (key === 'workspace.computers' && row === t('Plan & usage')) key = 'workspace.billing'
@@ -122,6 +139,7 @@ export function SettingsPage({
   useEffect(() => {
     // A menu can restore focus to its trigger and unmount the dialog before bubbling ends.
     let overlayEscape: KeyboardEvent | undefined
+
     function rememberOverlay(e: KeyboardEvent) {
       if (
         e.key === 'Escape' &&

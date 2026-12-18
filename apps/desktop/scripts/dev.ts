@@ -50,6 +50,8 @@ try {
     if (!closing && target) {
       const desktopEnv = {
         NGERTIIN_DESKTOP_HOME: desktopHome(),
+        NGERTIIN_PRIVATE_CREDENTIAL_DEVICE: process.env.NGERTIIN_PRIVATE_CREDENTIAL_DEVICE,
+        NGERTIIN_PROTECTED_REPORT_URL: process.env.NGERTIIN_PROTECTED_REPORT_URL,
         NGERTIIN_DESKTOP_VITE_URL: url,
         NGERTIIN_DESKTOP_SESSION_NODE: Bun.which("node") ?? undefined,
       };

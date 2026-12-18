@@ -12,7 +12,11 @@ import { requeuePendingAtHead } from '@/lib/agent/pending-queue'
 import { answerInputRequest } from '@/lib/agent/plan-decision'
 import { getActiveAgentRunForSession } from '@/lib/agent/run-store'
 import { sessionReleased } from '@/lib/agent/session-released'
-import { SECRET_NAME } from '@/lib/agent/tools-skilled/decision-secrets'
+import {
+  SECRET_NAME,
+  loginField,
+  secretFieldsProblem,
+} from '@/lib/agent/tools-skilled/decision-secrets'
 import {
   conversationExecutionState,
   putConversationSecret,
@@ -21,6 +25,7 @@ import {
 import { steeringMessageId, steeringReceipt } from '@/lib/claude-code-preview/steering-receipt'
 import { AppError } from '@/lib/errors'
 import { logEvent } from '@/lib/observability'
+import { stopWebsiteAccess } from '@/lib/website-credentials/cancel'
 
 import { agent } from './router'
 import { takeOwnQueued } from './routes-conversation-queue'
@@ -36,7 +41,14 @@ agent.post('/conversations/:sessionId/cancel-runtime', async (c) => {
   if (!conversation) throw new AppError(404, 'not_found', 'Conversation not found')
   if (!(await canReplyIn(conversation, userId)))
     throw new AppError(403, 'conversation_read_only', 'You can only view this conversation')
-  const status = await stopConversationTurn(conversation)
+  const runId = conversation.claudeCodePreviewContext?.activeTurnStreamId
+
+  const [status] = await Promise.all([
+    stopConversationTurn(conversation),
+    runId && userId === conversation.userId
+      ? stopWebsiteAccess({ userId, teamId, sessionId, runId })
+      : undefined,
+  ])
 
   logEvent('info', 'agent.runtime.cancel_requested', {
     trace_id: c.get('requestId'),
@@ -82,7 +94,7 @@ agent.post('/conversations/:sessionId/steer', async (c) => {
 
   if (!text && !groupId) throw new AppError(400, 'invalid_request', 'text or groupId is required')
   const runtime = await conversationExecutionState(conversation)
-  const refused = (reason: string, extra: Record<string, unknown> = {}) =>
+  const refused = (reason: string, extra: Record<string, unknown> = {}) => {
     logEvent('info', 'agent.steer.refused', {
       trace_id: c.get('requestId'),
       session_id: sessionId,
@@ -90,6 +102,7 @@ agent.post('/conversations/:sessionId/steer', async (c) => {
       reason,
       ...extra,
     })
+  }
 
   if (!runtime.actions?.steer) {
     // The runtime's own snapshot decides; these fields say which part of it refused.
@@ -132,7 +145,7 @@ agent.post('/conversations/:sessionId/steer', async (c) => {
   // A waiting message leaves the queue before it steers, so the queue cannot
   // also start it; a refused steer puts it back at the front.
   const owner = conversation.userId
-  const code = !!conversation.workspace?.projectId
+  const code = Boolean(conversation.workspace?.projectId)
 
   if (
     code &&
@@ -235,6 +248,16 @@ agent.post('/conversations/:sessionId/secrets', async (c) => {
 
   if (!SECRET_NAME.test(name) || !value || value.length > 16_384)
     throw new AppError(400, 'invalid_request', 'A valid name and a value up to 16 KB are required')
+  if (
+    loginField(name) ||
+    conversation.inputRequests?.some(
+      (row) =>
+        (row.secretName === name || row.fields?.some((field) => field.name === name)) &&
+        secretFieldsProblem(row) !== null,
+    )
+  ) {
+    throw new AppError(400, 'protected_login_required', 'Use protected sign-in for website logins.')
+  }
   const path = await putConversationSecret(conversation, { name, value, userId })
   // Asked for a website's form: `fill` will enter this file only on that site.
   const site = siteAskedFor(conversation, name)

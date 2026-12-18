@@ -1,4 +1,5 @@
 import { userAvatars } from '@/lib/identity/avatar-upload'
+import { setupWebsiteCredentialIndexes } from '@/lib/website-credentials/store'
 import {
   ngertiinDashboards,
   dashboardPanelAlerts,
@@ -36,6 +37,7 @@ import { personalCredentialPendingOAuth, personalCredentials } from '@/models/pe
 import { teamByosBindings } from '@/models/team'
 
 export async function setupCoreIndexes(): Promise<void> {
+  await setupWebsiteCredentialIndexes()
   // _id is auto-indexed; nothing to set up here.
   await connectorOAuthReady().createIndex(
     { expiresAt: 1 },

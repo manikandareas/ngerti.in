@@ -15,18 +15,20 @@ import { requireTeamMember } from '@/middleware/auth'
 import { SSE_HEARTBEAT_INTERVAL_MS } from '@/routes/agent/constants'
 import { createProviderRoutes } from '@/routes/agent/routes-providers'
 import { agentTriggersRoutes } from '@/routes/agent-triggers'
+import { composioConnectorRoutes } from '@/routes/composio-connectors'
 import { fileTransfersRoutes } from '@/routes/file-transfers'
 import { googleOAuthClientRoutes } from '@/routes/google-oauth-client'
 import { instaboxAccountsRoutes } from '@/routes/instabox-accounts'
 import { instructionsRoutes } from '@/routes/instructions'
 import { knowledgeRoutes } from '@/routes/knowledge'
-import { composioConnectorRoutes } from '@/routes/composio-connectors'
 import { composioRoutes, personalCredentialTokenRoutes } from '@/routes/personal-credentials'
 import { runtimeFallbackRoutes } from '@/routes/runtime-fallback'
 import { sidebarFavoritesRoutes } from '@/routes/sidebar-favorites'
 import { teamConnectorsRoutes } from '@/routes/team-connectors'
 import { teamSkillsRoutes } from '@/routes/team-skills'
 import { registerAgentRuntimeRoutes } from '@/routes/teams/agent-runtimes'
+import { registerBindingShareRoutes } from '@/routes/teams/binding-share'
+import { boxBillingRoutes } from '@/routes/teams/box-billing'
 import {
   registerClaudeCodeRuntimeRoutes,
   registerExternalRuntimeRoute,
@@ -36,13 +38,12 @@ import {
   requireUserOrConversationAuth,
 } from '@/routes/teams/conversation-auth'
 import { registerTeamInvitationRoutes } from '@/routes/teams/invitations'
-import { registerBindingShareRoutes } from '@/routes/teams/binding-share'
-import { boxBillingRoutes } from '@/routes/teams/box-billing'
 import { registerTeamManagementRoutes } from '@/routes/teams/management'
-import { registerTeamImportRoutes } from '@/routes/teams/migration-import'
 import { registerTeamMigrationRoutes } from '@/routes/teams/migration'
+import { registerTeamImportRoutes } from '@/routes/teams/migration-import'
 import { registerTeamsRootRoutes } from '@/routes/teams/root'
 import { voiceTranscriptionsRoutes } from '@/routes/voice-transcriptions'
+import { websiteCredentials, credentialAccess } from '@/routes/website-credentials'
 
 import { registerRuntimeLoginRoutes } from './teams/runtime-login'
 import { registerSignInRequestRoutes } from './teams/sign-in-requests'
@@ -176,6 +177,8 @@ teamScoped.route('/voice-transcriptions', voiceTranscriptionsRoutes)
 teamScoped.route('/agent-triggers', agentTriggersRoutes)
 teamScoped.route('/knowledge', knowledgeRoutes)
 teamScoped.route('/instabox-accounts', instaboxAccountsRoutes)
+teamScoped.route('/website-credentials', websiteCredentials)
+teamScoped.route('/credential-access', credentialAccess)
 teamScoped.route('/personal-credentials', personalCredentialTokenRoutes)
 teamScoped.route('/composio', composioRoutes)
 teamScoped.route('/composio-connectors', composioConnectorRoutes)

@@ -8,11 +8,11 @@ import {
   canonicalSection,
   libraryGroup,
   isSettingsSectionVisible,
-  searchSettingsNavGroups,
   settingsLinkTarget,
   settingsNavGroups,
   settingsSectionForPage,
 } from './settingsNav.ts'
+import { searchSettingsNavGroups } from './settingsSearch.ts'
 
 const admin = { hasTeam: true, isAdmin: true }
 const member = { hasTeam: true, isAdmin: false }
@@ -83,14 +83,15 @@ test('personal and team settings share one sidebar', () => {
   for (const key of [
     'account.profile',
     'account.security',
+    'account.credentials',
     'device.appearance',
     'workspace.general',
     'workspace.archived',
   ])
     assert.ok(keys.has(key), key)
-  assert.equal(keys.size, 10)
-  assert.equal(keysOf(member).size, 9)
-  assert.equal(keysOf({ hasTeam: false, isAdmin: false }).size, 3)
+  assert.equal(keys.size, 11)
+  assert.equal(keysOf(member).size, 10)
+  assert.equal(keysOf({ hasTeam: false, isAdmin: false }).size, 4)
   assert.ok(!keys.has('workspace.billing'))
 })
 
@@ -120,4 +121,17 @@ test('search finds individual settings rows, not only page names', () => {
 
   assert.deepEqual(security?.matchedRows, ['Two-factor authentication'])
   assert.equal(searchSettingsNavGroups(settingsNavGroups(admin), 'zzzz').length, 0)
+})
+
+test('Settings search distinguishes Marketplace connections from private website logins', () => {
+  for (const audience of [member, admin]) {
+    const groups = settingsNavGroups(audience)
+    const matches = (query: string) =>
+      searchSettingsNavGroups(groups, query).flatMap((group) => group.items.map((item) => item.key))
+
+    assert.deepEqual(matches('GitHub'), ['marketplace'])
+    assert.deepEqual(matches('Personal credentials'), ['marketplace'])
+    assert.deepEqual(matches('Website logins'), ['account.credentials'])
+    assert.ok(!keysOf(audience).has('account.personalCredentials'))
+  }
 })

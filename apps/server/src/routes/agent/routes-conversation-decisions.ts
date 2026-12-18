@@ -1,8 +1,5 @@
 import { z } from 'zod'
 
-import { agent } from './router'
-import { readTeamIdCandidate, resolveVerifiedTeamId } from './team-scope'
-
 import { getReadableConversation, resolveInputRequest } from '@/lib/agent/db'
 import { snoozeInputRequest } from '@/lib/agent/db/pending-decision'
 import { answerDecision, dismissDecision } from '@/lib/agent/decision-answer'
@@ -10,6 +7,9 @@ import { canReplyIn } from '@/lib/agent/devices/conversation-computer'
 import { createMessageMetadata } from '@/lib/agent/message-attribution'
 import { AppError } from '@/lib/errors'
 import { logEvent } from '@/lib/observability'
+
+import { agent } from './router'
+import { readTeamIdCandidate, resolveVerifiedTeamId } from './team-scope'
 
 import type { AgentConversation } from '@/lib/agent/db'
 
@@ -43,6 +43,15 @@ const SNOOZE_MAX_MS = 30 * 24 * 3_600_000
 const snoozeBody = z.object({ until: z.string().datetime({ offset: true }).nullable() })
 
 /** Marks a question answered, or dismisses it: closed, and the agent that asked is told. */
+// Website approvals use owner-session routes and are never ordinary input requests.
+agent.use('/conversations/:sessionId/decisions/:decisionId/*', async (c, next) => {
+  if (c.req.param('decisionId').startsWith('website-')) {
+    throw new AppError(404, 'not_found', 'Decision not found')
+  }
+
+  return next()
+})
+
 agent.post('/conversations/:sessionId/decisions/:toolCallId/resolve', async (c) => {
   const userId = c.get('userId')
   const sessionId = c.req.param('sessionId')

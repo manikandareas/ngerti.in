@@ -7,6 +7,7 @@ import type { CliTokenKind } from './cli-tokens'
  * and device join tokens (redeemed into an independent device credential).
  */
 const SESSION_ONLY: [RegExp, RegExp][] = [
+  [/./, /^\/teams\/[^/]+\/(?:website-credentials|credential-access)(?:\/|$)/],
   [/^POST$/, /^\/auth\/cli-tokens\/?$/],
   [/./, /^\/auth\/sessions(\/|$)/],
   [/./, /^\/auth\/mfa(\/|$)/],

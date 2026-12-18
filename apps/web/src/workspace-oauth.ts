@@ -37,7 +37,19 @@ export type DesktopRuntimeCommand =
       forceTakeover?: boolean
     }
 
+export type WebsiteEntry = { name: string; loginUrl: string; id?: string; revision?: number }
+export type WebsiteDevice = {
+  state: 'ready' | 'unsupported' | 'unavailable' | 'busy' | 'locked' | 'cancelled' | 'computer_use'
+  deviceId?: string
+  protectedUrl?: string | null
+  saved?: boolean
+}
+
 type WorkspaceDesktopBridge = {
+  websiteCredentials?(
+    options: { teamId: string; userId: string; indonesian: boolean; entry?: WebsiteEntry },
+    signal: AbortSignal,
+  ): Promise<WebsiteDevice>
   appVersion?: string
   appIcon?(this: void, icon?: string): Promise<string>
   trayScope?(teamId: string | null): Promise<void>

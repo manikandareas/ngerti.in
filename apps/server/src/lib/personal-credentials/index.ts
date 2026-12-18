@@ -30,6 +30,7 @@ const LINEAR_SCOPE = 'read,write'
 export const PERSONAL_CREDENTIAL_PROVIDERS = ['github', 'linear', ...GOOGLE_PROVIDERS] as const
 
 export type PersonalCredentialSummary = {
+  method: 'oauth' | 'composio'
   provider: PersonalCredentialProvider
   login: string
   workspaceName: string | null
@@ -44,12 +45,22 @@ export async function listPersonalCredentials(
   const docs = await personalCredentials()
     .find(
       { userId },
-      { projection: { provider: 1, login: 1, workspaceName: 1, teamId: 1, createdAt: 1 } },
+      {
+        projection: {
+          provider: 1,
+          login: 1,
+          composioAccountId: 1,
+          workspaceName: 1,
+          teamId: 1,
+          createdAt: 1,
+        },
+      },
     )
     .toArray()
 
   return docs.map((doc) => ({
     provider: doc.provider,
+    method: doc.composioAccountId ? 'composio' : 'oauth',
     login: doc.login,
     workspaceName: doc.workspaceName ?? null,
     teamId: doc.teamId ?? null,
@@ -244,6 +255,7 @@ export async function claimPersonalCredential(
 
   return {
     provider,
+    method: ready.staged.composioAccountId ? 'composio' : 'oauth',
     login: ready.staged.login,
     workspaceName: ready.staged.workspaceName ?? null,
     teamId: ready.staged.teamId ?? null,

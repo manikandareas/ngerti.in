@@ -13,7 +13,7 @@ import {
 } from '../../components/SidebarNavItem'
 import { t } from '../../i18n'
 
-import { searchSettingsNavGroups } from './settingsNav'
+import { searchSettingsNavGroups } from './settingsSearch'
 
 import type { SettingsNavGroup } from './settingsNav'
 

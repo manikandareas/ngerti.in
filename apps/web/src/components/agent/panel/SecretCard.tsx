@@ -95,6 +95,10 @@ export function SecretCard({
   // A runtime too old for an inline value refuses it by design: the card names
   // the update instead of a retry that would fail the same way.
   const outdated = phase === 'outdated'
+  // Older conversations may still hold file-backed login questions.
+  const login = [name, ...(fields ?? []).flatMap((field) => [field.name, field.label])].some(
+    loginField,
+  )
 
   return (
     <div
@@ -118,7 +122,13 @@ export function SecretCard({
             )}
           </div>
         )}
-        {!outdated && fields && (
+        <p className="mb-3 flex items-start gap-2 rounded-lg bg-surface-sunken px-3 py-2.5 text-xs leading-relaxed text-secondary">
+          <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          {t(
+            'Never enter website login details or verification codes here. Use Credentials in Settings.',
+          )}
+        </p>
+        {!outdated && !login && fields && (
           <form
             className="flex flex-col gap-2.5"
             onSubmit={(event) => {
@@ -161,7 +171,7 @@ export function SecretCard({
             </div>
           </form>
         )}
-        {!outdated && !fields && (
+        {!outdated && !login && !fields && (
           <form
             className="flex items-center gap-2"
             onSubmit={(event) => {
@@ -213,7 +223,7 @@ export function SecretCard({
             {t('Dismiss')}
           </Button>
         )}
-        {!outdated && (
+        {!outdated && !login && (
           <div className="mt-1.5 text-[11.5px] text-tertiary">
             {fields && site
               ? t(
@@ -265,4 +275,20 @@ function SecretBlocked({ state }: { state: CardAnswerState | 'notOwner' }) {
   }[state]
 
   return why && <div className="mt-1.5 text-[11.5px] text-tertiary">{why}</div>
+}
+
+// Keep the legacy card refusal in sync with decision-secrets on the server.
+function loginField(value: unknown) {
+  if (typeof value !== 'string') return false
+  const text = value
+    .replaceAll(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, ' ')
+    .trim()
+
+  return (
+    /\b(password|passwd|passcode|pwd|otp|mfa|totp|2fa|username|login|signin|email)\b/.test(text) ||
+    /\b(user name|pass word|log in|sign in|e mail|verification code)\b/.test(text) ||
+    /\b(one time (code|password)|nama pengguna|kata sandi|kode verifikasi)\b/.test(text)
+  )
 }

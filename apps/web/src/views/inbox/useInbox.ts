@@ -4,6 +4,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { api } from '../../api.ts'
 import { cardReplyId } from '../../components/agent/panel/replyTarget.ts'
 import { refreshInputRequests } from '../../lib/inputRequestRefresh.ts'
+import { usePrivateAccess } from '../website/access.ts'
 
 import { answeredIn, inboxCount } from './inboxItems.ts'
 import { inboxListingQuery } from './inboxListing.ts'
@@ -237,7 +238,9 @@ export function useInboxCount(teamId: string): number {
     if (listing) settleAnswers(listing)
   }, [listing, dataUpdatedAt])
 
-  return listing ? inboxCount(listing, onDevice) : 0
+  const access = usePrivateAccess(teamId)
+
+  return (listing ? inboxCount(listing, onDevice) : 0) + (access?.requests.length ?? 0)
 }
 
 /** The questions answered on this device that a listing may still show open. */

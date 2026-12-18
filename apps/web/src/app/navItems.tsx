@@ -101,7 +101,7 @@ export function activeNavItemsFor(scope: Scope, active: string): NavItemMeta[] {
       },
       {
         key: 'team.integrations',
-        label: t('Connectors'),
+        label: t('Marketplace'),
         group: t('Settings'),
         icon: <Cloud className="w-3.5 h-3.5 text-tertiary" strokeWidth={1.8} />,
       },

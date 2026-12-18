@@ -33,7 +33,7 @@ export const TeamHomeBindFlow = forwardRef<
     openIntegration(key) {
       if (key === 'instabox') setOpen(true)
       else {
-        toast.error(t('This connector has been retired. Use Connectors to connect an app.'))
+        toast.error(t('This connector has been retired. Open Marketplace to connect an app.'))
         onDialogsClosed?.()
       }
     },
@@ -45,7 +45,10 @@ export const TeamHomeBindFlow = forwardRef<
       open
       teamId={teamId}
       initialProvider="instabox"
-      onClose={() => { setOpen(false); onDialogsClosed?.() }}
+      onClose={() => {
+        setOpen(false)
+        onDialogsClosed?.()
+      }}
       onBound={onChanged}
     />
   )

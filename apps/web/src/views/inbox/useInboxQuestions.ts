@@ -1,5 +1,7 @@
 import { useAgentSessions } from '../../components/sidebar/agentSessions.ts'
+import { t } from '../../i18n'
 import { isBotRow, useAgentAvatarPicks } from '../../lib/agentAvatarChoices.ts'
+import { usePrivateAccess } from '../website/access'
 
 import { botAbove, inboxQuestions } from './inboxItems.ts'
 import { useAnsweredOnDevice, useInboxListing } from './useInbox.ts'
@@ -21,14 +23,38 @@ export function useInboxQuestions(
   const chats = useAgentSessions(teamId).data ?? []
   const picks = useAgentAvatarPicks()
 
-  if (!listing) return null
-  const byId = new Map([...chats, ...listing].map((row) => [row.sessionId, row]))
+  const access = usePrivateAccess(teamId)
+
+  if (!listing && !access?.requests.length) return null
+  const byId = new Map([...chats, ...(listing ?? [])].map((row) => [row.sessionId, row]))
+
+  const privateQuestions: InboxQuestion[] = (access?.requests ?? []).map((row) => ({
+    website: row,
+    conversation: byId.get(row.sessionId) ?? {
+      sessionId: row.sessionId,
+      teamId,
+      title: row.work || row.bot,
+      isOwner: true,
+      firstMessage: '',
+      messageCount: 0,
+      createdAt: row.createdAt,
+      lastActiveAt: row.createdAt,
+    },
+    request: {
+      id: row.id,
+      category: 'website_sign_in',
+      status: 'open',
+      askedAt: row.createdAt,
+      question: t('Website sign-in'),
+      body: row.bot,
+    },
+  }))
 
   return inboxQuestions(
-    listing,
+    listing ?? [],
     onDevice,
     (conversation) =>
       botAbove(conversation, byId, (row) => isBotRow(row, picks.get(row.sessionId))),
-    { snoozed },
+    { snoozed, privateQuestions },
   )
 }

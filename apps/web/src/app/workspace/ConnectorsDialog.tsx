@@ -20,10 +20,6 @@ import type { ConnectorDetailRef } from '../../lib/appRoutes'
 import type { UserInfo } from '../../types'
 import type { ConnectorInfoContext } from '../scopeContent/connectorInfoActions'
 
-const ignoreCount = () => {
-  // The dialog has no toolbar to show the list's row count on.
-}
-
 /**
  * Connectors, as a dialog over whatever the pane shows: the list, or one
  * connector's detail after Manage, with a back arrow to the list. Escape, the
@@ -32,7 +28,9 @@ const ignoreCount = () => {
 export function ConnectorsDialog({ ws, user }: { ws: WorkspaceController; user: UserInfo }) {
   const teamId = ws.scope?.teamId
 
-  return teamId ? <TeamConnectorsDialog ws={ws} user={user} teamId={teamId} /> : null
+  return teamId ? (
+    <TeamConnectorsDialog key={`${user.id}:${teamId}`} ws={ws} user={user} teamId={teamId} />
+  ) : null
 }
 
 function TeamConnectorsDialog({
@@ -50,14 +48,8 @@ function TeamConnectorsDialog({
   const [shown, setShown] = useState<ConnectorsDialogState>(
     () => connectorsDialog ?? connectorsDialogFor(),
   )
-  const [filter, setFilter] = useState('')
-  const [wasOpen, setWasOpen] = useState(open)
 
   if (connectorsDialog && connectorsDialog !== shown) setShown(connectorsDialog)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (open) setFilter('')
-  }
 
   const close = useCallback(() => workspaceActions.setConnectorsDialog(null), [workspaceActions])
   const updateDialog = useCallback(
@@ -84,6 +76,10 @@ function TeamConnectorsDialog({
     stableOpenAgentChatWithPrompt(prompt, options)
   }
   const detail = shown.detail?.provider === 'instabox' ? shown.detail : null
+  const team = ws.teams.find((item) => item.id === teamId)
+  const initialApp = shown.app ?? shown.detail?.provider
+
+  if (!team) return null
   const infoContext: ConnectorInfoContext = {
     ...info,
     connectorDetail: detail,
@@ -94,7 +90,7 @@ function TeamConnectorsDialog({
     <Modal
       open={open}
       onClose={close}
-      title={detail?.name ?? t('Connectors')}
+      title={detail?.name ?? t('Marketplace')}
       // The body's own heading names it on screen; the title stays for screen readers.
       titleHidden
       width={920}
@@ -126,17 +122,17 @@ function TeamConnectorsDialog({
           onOpenSettingsSection={onOpenSettingsSection}
         />
       ) : (
-        <ConnectorsList
-          ws={ws}
-          info={infoContext}
-          filter={filter}
-          onFilterChange={setFilter}
-          addIntegrationOpen={shown.addIntegrationOpen}
-          onAddIntegrationOpenChange={(addIntegrationOpen) => updateDialog({ addIntegrationOpen })}
-          slackBindRequested={open && ws.slackBindRequested}
-          onOpenAgentChat={onOpenAgentChat}
+        <TeamHomeView
+          key={`${team.id}:${initialApp ?? ''}:${open}`}
+          team={team}
+          teamId={teamId}
+          initialApp={initialApp}
+          instaboxAccounts={info.accounts?.instabox ?? []}
+          githubInstallations={info.githubInstallations}
+          linearWorkspaces={info.accounts?.linear ?? []}
           onOpenSettingsSection={onOpenSettingsSection}
           onOpenConnectorInfo={setDetail}
+          onChanged={refreshConnectors}
         />
       )}
     </Modal>
@@ -178,88 +174,6 @@ function ConnectorDetail({
       onNameResolved={(name) =>
         name === detail.name ? undefined : onDetailChange({ ...detail, name })
       }
-    />
-  )
-}
-
-function ConnectorsList({
-  ws,
-  info,
-  filter,
-  onFilterChange,
-  addIntegrationOpen,
-  onAddIntegrationOpenChange,
-  slackBindRequested,
-  onOpenAgentChat,
-  onOpenSettingsSection,
-  onOpenConnectorInfo,
-}: {
-  ws: WorkspaceController
-  info: ConnectorInfoContext
-  filter: string
-  onFilterChange: (filter: string) => void
-  addIntegrationOpen: boolean
-  onAddIntegrationOpenChange: (open: boolean) => void
-  slackBindRequested: boolean
-  onOpenAgentChat: (prompt: string, options?: { send?: boolean }) => void
-  onOpenSettingsSection: (section: string) => void
-  onOpenConnectorInfo: (detail: ConnectorDetailRef) => void
-}) {
-  const { accounts } = info
-
-  return (
-    <TeamHomeView
-      teamId={info.scope.teamId}
-      databaseConnections={info.databaseConnections ?? []}
-      awsAccounts={accounts?.aws ?? []}
-      gcpProjects={accounts?.gcp ?? []}
-      cloudflareAccounts={accounts?.cloudflare ?? []}
-      linodeAccounts={accounts?.linode ?? []}
-      hetznerAccounts={accounts?.hetzner ?? []}
-      vantaIntegrations={accounts?.vanta ?? []}
-      secureframeIntegrations={accounts?.secureframe ?? []}
-      sonarqubeIntegrations={accounts?.sonarqube ?? []}
-      notionIntegrations={accounts?.notion ?? []}
-      onpremClusters={accounts?.onprem ?? []}
-      upstashAccounts={accounts?.upstash ?? []}
-      resendIntegrations={accounts?.resend ?? []}
-      trelloIntegrations={accounts?.trello ?? []}
-      instaboxAccounts={accounts?.instabox ?? []}
-      tencentAccounts={accounts?.tencent ?? []}
-      aliyunAccounts={accounts?.aliyun ?? []}
-      volcengineAccounts={accounts?.volcengine ?? []}
-      huaweiAccounts={accounts?.huawei ?? []}
-      azureAccounts={accounts?.azure ?? []}
-      betterStackIntegrations={accounts?.betterstack ?? []}
-      uptimeKumaInstances={accounts?.uptimeKuma ?? []}
-      tailscaleClients={accounts?.tailscale ?? []}
-      zeaburProviders={accounts?.zeabur ?? []}
-      githubInstallations={info.githubInstallations}
-      gitlabBindings={info.gitlabBindings}
-      grafanaInstances={info.grafanaInstances}
-      linearWorkspaces={accounts?.linear ?? []}
-      jiraSites={accounts?.jira ?? []}
-      asanaAccounts={accounts?.asana ?? []}
-      sentryAccounts={accounts?.sentry ?? []}
-      posthogIntegrations={accounts?.posthog ?? []}
-      plaudAccounts={accounts?.plaud ?? []}
-      discordConnection={accounts?.discordConnection ?? null}
-      slackInstallation={accounts?.slackInstallation ?? null}
-      slackLinkedChannels={accounts?.slackLinkedChannels ?? null}
-      larkInstallation={accounts?.larkInstallation ?? null}
-      loading={!accounts}
-      filter={filter}
-      onFilterChange={onFilterChange}
-      refreshKey={ws.connectorsRefreshKey}
-      onCount={ignoreCount}
-      onOpenAgentChat={onOpenAgentChat}
-      addIntegrationOpen={addIntegrationOpen}
-      onAddIntegrationOpenChange={onAddIntegrationOpenChange}
-      slackBindRequested={slackBindRequested}
-      onSlackBindHandled={ws.handleSlackBindRequested}
-      onOpenSettingsSection={onOpenSettingsSection}
-      onOpenConnectorInfo={onOpenConnectorInfo}
-      onChanged={ws.refreshConnectors}
     />
   )
 }

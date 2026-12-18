@@ -32,6 +32,7 @@ import { installQueuedTurnStarter } from '@/lib/agent/session-released'
 import { initStuckTurnProbe, shutdownStuckTurnProbe } from '@/lib/agent/stuck-turn-probe'
 import { flushTraceWrites } from '@/lib/agent/trace-store/store'
 import { initTriggerScheduler } from '@/lib/agent/trigger-worker'
+import { startWebsiteRecovery } from '@/lib/website-credentials/recovery'
 import { startWorkspaceGoals } from '@/lib/agent/workspace-goal-scheduler'
 import { startWorkspaceBoard } from '@/lib/agent/workspace-board-scheduler'
 import { quiesceAgentWorkers, closeAgentWorkerQueues } from '@/lib/agent/worker-shutdown'
@@ -85,6 +86,7 @@ const stopWorkspaceGoals = startWorkspaceGoals()
 const stopWorkspaceBoard = startWorkspaceBoard()
 const stopRoutineHeartbeats = startRoutineHeartbeats()
 const stopProactiveDeliveries = startProactiveDeliveries()
+const stopWebsiteRecovery = startWebsiteRecovery()
 
 if (await initTriggerScheduler()) {
   logEvent('info', 'backend.trigger_scheduler.ready')
@@ -190,6 +192,7 @@ async function shutdown(sig: string) {
   stopWorkspaceGoals()
   stopWorkspaceBoard()
   stopRoutineHeartbeats()
+  await stopWebsiteRecovery()
   await stopProactiveDeliveries()
   stopUserSandboxRetirement()
   stopOrgRuntimeBinding()

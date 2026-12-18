@@ -1,6 +1,7 @@
 import { readLocalStorage, writeLocalStorage } from '../../app/localStorage'
 import {} from '../../components/agent/AgentPanel'
 import { emptyNavigation } from '../../lib/appRoutes'
+import { MARKETPLACE_OPEN } from '../../views/cloud/marketplace'
 
 import { connectorsDialogFor } from './store/connectorsDialog'
 import { selectScope } from './store/workspaceState'
@@ -101,6 +102,12 @@ export function useWorkspaceShellState() {
   const [settingsRequest, setSettingsRequest] = useState(0)
   const openSettingsSection = useCallback(
     (section: string, filter?: string) => {
+      if (section === 'account.personalCredentials' || section === 'marketplace') {
+        setSettingsOpen(false)
+        workspaceActions.setConnectorsDialog({ ...connectorsDialogFor(), app: filter })
+
+        return
+      }
       if (section === 'workspace.agent') {
         const teamId = selectScope(workspaceStore.getState())?.teamId
 
@@ -120,6 +127,19 @@ export function useWorkspaceShellState() {
     },
     [workspaceActions, workspaceStore],
   )
+
+  useEffect(() => {
+    const show = (event: Event) => {
+      const { app, teamId } = (event as CustomEvent<{ app?: string; teamId?: string }>).detail
+
+      if (teamId && selectScope(workspaceStore.getState())?.teamId !== teamId) return
+      openSettingsSection('marketplace', app)
+    }
+
+    window.addEventListener(MARKETPLACE_OPEN, show)
+
+    return () => window.removeEventListener(MARKETPLACE_OPEN, show)
+  }, [workspaceStore, openSettingsSection])
   // Connectors opens over whatever the pane shows, on one connector's detail
   // when given, and leaves the page behind it where it was.
   const openConnectors = useCallback(

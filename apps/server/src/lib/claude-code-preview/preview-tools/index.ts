@@ -2,6 +2,7 @@
 // conversation from the same factories the classic agent uses.
 import { randomUUID } from 'node:crypto'
 
+import { hasChiefRole } from '@/lib/agent/chief-store'
 import {
   getConversationBySessionId,
   getConversationMemoryProvider,
@@ -11,12 +12,11 @@ import { previewMemoryActivityFrame } from '@/lib/agent/memory-slots/preview-act
 import { recordPreviewMemoryActivity } from '@/lib/agent/memory-slots/preview-activity-store'
 import { createMemoryObserver, resolveTurnFromStamp } from '@/lib/agent/memory-slots/runtime'
 import { createTurnMemoryAccumulator } from '@/lib/agent/memory-slots/turn-accumulator'
-import { createSessionTools } from '@/lib/agent/tools-sessions'
-import { hasChiefRole } from '@/lib/agent/chief-store'
 import {
   createBotManagementTools,
   createAssignmentReportTool,
 } from '@/lib/agent/tools-bot-management'
+import { createSessionTools } from '@/lib/agent/tools-sessions'
 import { createArtifactTool } from '@/lib/agent/tools-skilled/artifact-tool'
 import { createChartTool } from '@/lib/agent/tools-skilled/chart-tool'
 import { createTeamSkillTools } from '@/lib/agent/tools-team-skills'
@@ -24,17 +24,18 @@ import { createTeamSkillTools } from '@/lib/agent/tools-team-skills'
 import { publishPreviewFrame } from '../run-frame-bridge'
 
 import { toolModuleFromAiSdkTools } from './ai-sdk-adapter'
+import { boardTools, chiefBoardTools } from './board'
 import { boxToolModule } from './boxes'
+import { channelToolModule } from './channels'
 import { composioTools } from './composio'
 import { decisionToolModule } from './decisions'
 import { goalTools } from './goals'
-import { boardTools, chiefBoardTools } from './board'
-import { channelToolModule } from './channels'
 import { localBrowserToolModule } from './local-browser'
 import { localCuaToolModule } from './local-cua'
 import { localExecToolModule } from './local-exec'
 import { threadToolModule } from './threads'
 import { watchTools } from './watches'
+import { websiteSignInModule } from './website-sign-in'
 
 import type { PreviewToolContext, PreviewToolModule } from '../preview-tool-context'
 import type { MemoryTool } from '@/lib/agent/memory-slots/types'
@@ -182,6 +183,7 @@ const EXTRA_MODULES: ModuleFactory[] = [
   () => Promise.resolve(channelToolModule()),
   (ctx) => Promise.resolve(boxToolModule(ctx)),
   () => Promise.resolve(decisionToolModule()),
+  websiteSignInModule,
   localExecToolModule,
   () => Promise.resolve(localCuaToolModule),
   () => Promise.resolve(localBrowserToolModule),

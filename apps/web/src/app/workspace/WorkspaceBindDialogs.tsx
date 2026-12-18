@@ -5,8 +5,12 @@ import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
 import { BindGithubDialog } from '../../views/BindGithubDialog'
 import { BindGitlabDialog } from '../../views/BindGitlabDialog'
+import { openMarketplace } from '../../views/cloud/marketplace'
 import { ConnectAgentDialog } from '../../views/settings/ConnectAgentDialog'
-import { announcePersonalCredential } from '../../views/settings/personalCredentials'
+import {
+  PERSONAL_CREDENTIALS_CHANGED,
+  announcePersonalCredential,
+} from '../../views/settings/personalCredentials'
 import { onWorkspaceTeamOAuth } from '../../workspace-team-oauth'
 
 import type { WorkspaceController } from './useWorkspaceController'
@@ -25,11 +29,23 @@ export function WorkspaceBindDialogs({ ws }: { ws: WorkspaceController }) {
     openSettingsSection,
     onSidebarSelect,
     refreshConnectors,
-    openConnectors,
   } = ws
   const [connectAgent, setConnectAgent] = useState<ConnectAgentLink | null>(null)
 
   useEffect(() => api.onConnectAgentDeepLink(setConnectAgent), [])
+  useEffect(() => {
+    const onReturn = (event: Event) => {
+      const { provider, teamId } =
+        (event as CustomEvent<{ provider?: string; teamId?: string }>).detail ?? {}
+
+      if (provider) openMarketplace(provider, teamId)
+      refreshConnectors()
+    }
+
+    window.addEventListener(PERSONAL_CREDENTIALS_CHANGED, onReturn)
+
+    return () => window.removeEventListener(PERSONAL_CREDENTIALS_CHANGED, onReturn)
+  }, [refreshConnectors])
   useEffect(() => api.onPersonalCredentialDeepLink(announcePersonalCredential), [])
   useEffect(
     () =>
@@ -39,11 +55,10 @@ export function WorkspaceBindDialogs({ ws }: { ws: WorkspaceController }) {
         } else {
           refreshConnectors()
           toast.success(t('Connected {name}', { name }))
-          if (provider === 'posthog' && bindingId && currentTeam?.id === teamId)
-            openConnectors({ provider: 'posthog', connectorId: bindingId, name })
+          if (bindingId && currentTeam?.id === teamId) openMarketplace(provider, teamId)
         }
       }),
-    [refreshConnectors, openConnectors, currentTeam?.id],
+    [refreshConnectors, currentTeam?.id],
   )
   useEffect(
     () =>

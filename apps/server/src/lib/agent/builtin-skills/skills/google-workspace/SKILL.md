@@ -38,7 +38,7 @@ env file in each call that uses it.
 
 A 404 `personal_credential_not_connected` means this member has not connected
 that provider through this team: ask them to connect Gmail, Google Drive or Google Calendar under
-Settings → Personal Credentials, then retry. A 409
+Marketplace, then retry. A 409
 `google_oauth_client_not_configured` means the team has no Google OAuth client
 yet: a team administrator adds one in Team settings (guide:
 http://127.0.0.1:8331/connectors/google-workspace). There is no team fallback.

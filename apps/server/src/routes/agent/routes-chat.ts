@@ -6,6 +6,7 @@ import { requestAgentRunCancellation } from '@/lib/agent/run-store'
 import { logSpanError, startTraceSpan } from '@/lib/agent/tracing'
 import { logError, logEvent } from '@/lib/observability'
 import { capture } from '@/lib/posthog'
+import { stopWebsiteAccess } from '@/lib/website-credentials/cancel'
 
 import { agent } from './router'
 import { signalAgentRunCancellation } from './run-cancel'
@@ -61,6 +62,7 @@ agent.post('/chat/:streamId/abort', async (c) => {
     })
     await holdCodeQueue(userId, run.sessionId, streamId)
     signalAgentRunCancellation(run)
+    await stopWebsiteAccess({ userId, runId: streamId })
     // Cancellation is a request, not a terminal state. Keep the run, its SSE
     // stream, and its distributed ownership alive until the OpenAB prompt
     // resolves. The runtime is the authority on when the turn actually stops;
@@ -70,9 +72,12 @@ agent.post('/chat/:streamId/abort', async (c) => {
 
     return c.json({ ok: true, status: 'local' })
   }
-  const forwarded =
-    (await requestAgentRunCancellation(userId, streamId)) ||
-    (await requestProjectPreparationCancellation(userId, streamId).catch(() => false))
+  const [forwarded] = await Promise.all([
+    requestAgentRunCancellation(userId, streamId).then(
+      (sent) => sent || requestProjectPreparationCancellation(userId, streamId).catch(() => false),
+    ),
+    stopWebsiteAccess({ userId, runId: streamId }),
+  ])
 
   traceAgentChatEvent('info', 'agent.chat.abort_request.forwarded', trace, {
     forwarded,

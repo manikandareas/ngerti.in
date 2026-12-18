@@ -7,6 +7,7 @@ import { deleteUserAvatars } from '@/lib/identity/avatar-upload'
 import { signInWithPassword } from '@/lib/identity/password'
 import { users } from '@/lib/identity/shared'
 import { deleteAllPersonalCredentials } from '@/lib/personal-credentials'
+import { removeOwnerCredentials } from '@/lib/website-credentials/credentials'
 
 import type { NgertiinUser } from '@/lib/identity'
 
@@ -49,7 +50,11 @@ export async function requestAccountDeletion(user: NgertiinUser, input: unknown)
   }
   const existing = await requests().findOne({ _id: user.id })
 
-  if (existing) return getDeletionRequest(user.id)
+  if (existing) {
+    await removeOwnerCredentials(user.id)
+
+    return getDeletionRequest(user.id)
+  }
   const verified =
     typeof body.password === 'string'
       ? await signInWithPassword({ email: user.email, password: body.password })
@@ -74,6 +79,7 @@ export async function requestAccountDeletion(user: NgertiinUser, input: unknown)
     { upsert: true },
   )
   // Stop acting as this member at GitHub / Linear right away.
+  await removeOwnerCredentials(user.id)
   await deleteAllPersonalCredentials(user.id)
   await deleteUserAvatars(user.id)
 

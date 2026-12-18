@@ -27,8 +27,6 @@ export function nameOf(provider: PersonalCredentialProvider): string {
   return NAMES[provider]
 }
 
-export const PERSONAL_CREDENTIALS_SECTION = 'account.personalCredentials'
-
 /** Starts signing in to the member's own account in the browser; a failure says why. */
 export async function connectPersonalCredential(
   provider: PersonalCredentialProvider,
@@ -43,7 +41,7 @@ export async function connectPersonalCredential(
     if (usesWorkspaceClient) {
       const result = await authorizeWorkspacePersonalCredential({ provider, state }, authorizeUrl)
 
-      if (result) announcePersonalCredential(result)
+      if (result) announcePersonalCredential({ ...result, teamId: result.teamId ?? teamId })
     } else {
       await api.appOpenExternal(authorizeUrl)
     }
@@ -70,7 +68,7 @@ export function credentialFor(
   )
 }
 
-/** The personal entries the Connectors page lists, with the words people search them by. */
+/** The personal entries Marketplace lists, with the words people search them by. */
 export type PersonalConnector = {
   provider: PersonalCredentialProvider
   summary: string
@@ -105,6 +103,7 @@ export const PERSONAL_CONNECTORS: PersonalConnector[] = [
 export function announcePersonalCredential({
   provider,
   login,
+  teamId,
   error,
 }: PersonalCredentialDeepLinkPayload) {
   const name = nameOf(provider)
@@ -119,14 +118,7 @@ export function announcePersonalCredential({
   } else {
     toast.error(t('Couldn’t connect {name}', { name }), t('Please try again.'))
   }
-  window.dispatchEvent(new Event(PERSONAL_CREDENTIALS_CHANGED))
-}
-
-/** The personal entries a search keeps; every term has to match, as in the team catalog. */
-export function matchingPersonalConnectors(terms: string[]) {
-  return PERSONAL_CONNECTORS.filter(({ provider, summary, keywords }) => {
-    const haystack = `${nameOf(provider)} ${summary} ${provider} personal ${keywords}`.toLowerCase()
-
-    return terms.every((term) => haystack.includes(term))
-  })
+  window.dispatchEvent(
+    new CustomEvent(PERSONAL_CREDENTIALS_CHANGED, { detail: { provider, teamId } }),
+  )
 }

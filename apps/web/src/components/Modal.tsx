@@ -99,12 +99,22 @@ export function Modal({
       // the second flips to `shown=true` so the browser actually sees a
       // start→end change to transition (a single rAF gets batched into the
       // same paint as the mount, killing the enter animation).
+      // WebKit can suspend frame callbacks in an occluded desktop window.
+      // Keep a live dialog from remaining transparent and intercepting clicks.
       let raf2 = 0
+      const fallback = window.setTimeout(
+        () => setShown(true),
+        cssDurationMs('--modal-open-dur', 180),
+      )
       const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => setShown(true))
+        raf2 = requestAnimationFrame(() => {
+          window.clearTimeout(fallback)
+          setShown(true)
+        })
       })
 
       return () => {
+        window.clearTimeout(fallback)
         cancelAnimationFrame(raf1)
         cancelAnimationFrame(raf2)
       }

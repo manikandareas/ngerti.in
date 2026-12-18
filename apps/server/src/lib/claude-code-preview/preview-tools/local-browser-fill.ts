@@ -2,7 +2,7 @@
 // without them passing through the agent or the conversation, and only on the
 // site the card named.
 import { getReadableConversation } from '@/lib/agent/db'
-import { siteOrigins } from '@/lib/agent/tools-skilled/decision-secrets'
+import { loginField, siteOrigins } from '@/lib/agent/tools-skilled/decision-secrets'
 
 import { readSavedSecret, SAVED_SECRET_PATH } from '../runtime-file'
 
@@ -28,6 +28,13 @@ export function fillProblem(fields: unknown): string | undefined {
   if (!Array.isArray(fields) || fields.length < 1 || fields.length > 12)
     return 'fields is required: one to twelve {selector, path} entries.'
   if (!fields.every(isFillField)) return 'Each field needs a selector and a path.'
+  if (
+    fields.some(
+      (field) => loginField(field.selector) || loginField(field.path.split(/[\\/]/).at(-1)),
+    )
+  ) {
+    return 'Website login fields require protected sign-in.'
+  }
   if (!fields.every((field) => SAVED_SECRET_PATH.test(field.path)))
     return 'path must be a file the secure input card saved: pass it exactly as the answer gave it.'
 
@@ -88,6 +95,10 @@ export function fillScript(
       const element = document.querySelector(selector);
       if (!element) return { selector, filled: false, reason: 'no element matches' };
       if (!('value' in element)) return { selector, filled: false, reason: 'not an input' };
+      if (element.type === 'password' || /username|password|one-time-code/i.test(element.autocomplete || '') ||
+        element.form?.querySelector?.('input[type=password]')) {
+        return { selector, filled: false, reason: 'login fields require protected sign-in' };
+      }
       const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value')?.set;
       element.focus?.();
       if (setter) setter.call(element, value); else element.value = value;

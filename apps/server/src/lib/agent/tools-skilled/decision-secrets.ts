@@ -2,6 +2,23 @@
 // details a website's form needs, asked together.
 import { z } from 'zod'
 
+// Legacy file-backed cards must never be a fallback for website sign-in.
+// Protected login values have no file reference or renderer input.
+export function loginField(value: unknown) {
+  if (typeof value !== 'string') return false
+  const text = value
+    .replaceAll(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, ' ')
+    .trim()
+
+  return (
+    /\b(password|passwd|passcode|pwd|otp|mfa|totp|2fa|username|login|signin|email)\b/.test(text) ||
+    /\b(user name|pass word|log in|sign in|e mail|verification code)\b/.test(text) ||
+    /\b(one time (code|password)|nama pengguna|kata sandi|kode verifikasi)\b/.test(text)
+  )
+}
+
 /** A secret's name: also the file name it is written to on the runtime. */
 export const SECRET_NAME = /^[A-Za-z]\w{0,63}$/
 
@@ -74,6 +91,15 @@ export function secretFieldsProblem(input: {
   fields?: unknown
   site?: unknown
 }): string | null {
+  if (
+    input.category === 'credential' &&
+    (loginField(input.secretName) ||
+      parseSecretFields(input.fields)?.some(
+        (field) => loginField(field.name) || loginField(field.label),
+      ))
+  ) {
+    return 'Website logins and verification codes require protected sign-in. Never request these through a runtime file.'
+  }
   if (input.fields === undefined && input.site === undefined) return null
   if (input.category !== 'credential') return '`fields` and `site` belong to category `credential`.'
   if (typeof input.secretName !== 'string')

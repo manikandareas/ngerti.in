@@ -1,16 +1,17 @@
-import { useAgentDb } from '@/lib/test/doubles/agent-db'
-import { useIdentity } from '@/lib/test/doubles/identity'
-import type { AgentConversation } from '@/lib/agent/db'
-import type { TeamMembership } from '@/lib/identity/types'
 import { describe, expect, test } from 'bun:test'
 
-import { createLocalBrowserHandler, localBrowserToolModule } from './local-browser'
-import { fillScript } from './local-browser-fill'
-import { createLocalCuaHandler } from './local-cua'
 import { TUNNEL_STREAM_USER_LOCAL_STOP } from '@/lib/agent/devices/local-runtime/protocol'
+import { useAgentDb } from '@/lib/test/doubles/agent-db'
+import { useIdentity } from '@/lib/test/doubles/identity'
+
+import { createLocalBrowserHandler, localBrowserToolModule } from './local-browser'
+import { fillProblem, fillScript } from './local-browser-fill'
+import { createLocalCuaHandler } from './local-cua'
 
 import type { DeviceToolDeps } from './device-tool'
 import type { PreviewToolContext } from '../preview-tool-context'
+import type { AgentConversation } from '@/lib/agent/db'
+import type { TeamMembership } from '@/lib/identity/types'
 
 const conversationAccess = useAgentDb({
   getConversationBySessionId: () =>
@@ -180,7 +181,7 @@ describe('local_browser', () => {
     expect(lookups).toBe(0)
   })
 
-  test('tells the agent to open a named site and sign-in pages itself', () => {
+  test('opens named sites and keeps website sign-in out of observable tabs', () => {
     const description = String(
       (localBrowserToolModule.definitions[0] as { description?: string }).description,
     )
@@ -189,9 +190,7 @@ describe('local_browser', () => {
       'A site or app named by the user ("open up TikTok") means its official URL (https://www.tiktok.com)',
     )
 
-    expect(description).toContain(
-      'open that login or sign-up page here yourself, sub-agents included',
-    )
+    expect(description).toContain('Never use this observable browser for login fields')
   })
 })
 
@@ -427,6 +426,14 @@ describe('local_browser fill', () => {
     return { input, events, report: run(page, { origin }) }
   }
 
+  test('rejects sign-in selectors and file names before reading a runtime file', () => {
+    for (const field of ['username', 'password', 'otp', 'user_name', 'verification-code']) {
+      expect(
+        fillProblem([{ selector: `input[name="${field}"]`, path: `ngertiin-secret-a/1/${field}` }]),
+      ).toContain('protected sign-in')
+    }
+  })
+
   test('the page script sets each input as typing does and reports no value', () => {
     const { input, events, report } = onPage('https://www.clinic.example')
 
@@ -478,8 +485,14 @@ describe('local_cua panic stop', () => {
   test('surfaces explicit user_local_stop error and records rejected audit on Panic Stop close', async () => {
     const audits: { outcome: string; reason?: string }[] = []
     const connect: DeviceToolDeps['connect'] = () => {
-      const listeners = new Map<string, ((event: { data?: unknown; code?: number; reason?: string }) => void)[]>()
-      const emit = (type: string, event: { data?: unknown; code?: number; reason?: string } = {}) => {
+      const listeners = new Map<
+        string,
+        ((event: { data?: unknown; code?: number; reason?: string }) => void)[]
+      >()
+      const emit = (
+        type: string,
+        event: { data?: unknown; code?: number; reason?: string } = {},
+      ) => {
         for (const listener of listeners.get(type) ?? []) listener(event)
       }
 

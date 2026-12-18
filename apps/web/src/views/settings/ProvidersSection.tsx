@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound } from 'lucide-react'
+import { SearchBox } from '../../components/Toolbar'
 import { useState } from 'react'
 
 import { api } from '../../api'
@@ -12,6 +12,7 @@ import { providerBadgeLabel } from '../../lib/providerPresentation'
 import { AddProviderDialog } from './AddProviderDialog'
 import { EditProviderDialog, ProviderShareDialog } from './ProviderDialogs'
 import { ProviderGroup } from './ProviderGroupList'
+import { UsageSwitch } from './UsageControls'
 import { LoadFailed } from './shared'
 import { NoTeam, SettingsPageFrame } from './TeamPageSections'
 
@@ -28,24 +29,33 @@ export function ProvidersSection({ team }: { team: AtlasTeam | undefined }) {
   return (
     <SettingsPageFrame
       title={t('AI Providers')}
-      subtitle={t('API keys every Bot in this team can use. Subscriptions are signed in on each computer.')}
+      inset={false}
+      searchable={false}
       filter={filter}
       onFilterChange={setFilter}
-      searchLabel={t('Search AI providers')}
-      searchPlaceholder={t('Providers')}
     >
-      <ProvidersSectionBody
-        teamId={team.id}
-        isAdmin={team.role === 'ADMINISTRATOR'}
-        filter={filter}
-        adding={adding}
-        onAdding={setAdding}
-      />
+      {(header) => (
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-2 pb-12 lg:px-8">
+          <div className="@container mx-auto w-full max-w-5xl">
+            {header}
+            <ProvidersSectionBody
+              teamId={team.id}
+              isAdmin={team.role === 'ADMINISTRATOR'}
+              filter={filter}
+              onFilterChange={setFilter}
+              adding={adding}
+              onAdding={setAdding}
+            />
+          </div>
+        </div>
+      )}
     </SettingsPageFrame>
   )
 }
 
-function nextToggleStatus(connection: ProviderConnection): 'ready' | 'sign_in_required' | 'disabled' {
+function nextToggleStatus(
+  connection: ProviderConnection,
+): 'ready' | 'sign_in_required' | 'disabled' {
   if (connection.status !== 'disabled') return 'disabled'
 
   return connection.hasSecret ? 'ready' : 'sign_in_required'
@@ -55,15 +65,18 @@ function ProvidersSectionBody({
   teamId,
   isAdmin,
   filter,
+  onFilterChange,
   adding,
   onAdding,
 }: {
   teamId: string
   isAdmin: boolean
   filter: string
+  onFilterChange: (value: string) => void
   adding: boolean
   onAdding: (adding: boolean) => void
 }) {
+  const [status, setStatus] = useState<'all' | 'ready' | 'other'>('all')
   const client = useQueryClient()
   const [sharing, setSharing] = useState<ProviderConnection | null>(null)
   const [editing, setEditing] = useState<ProviderConnection | null>(null)
@@ -83,9 +96,10 @@ function ProvidersSectionBody({
   const needle = filter.trim().toLowerCase()
   const orgProviders = (query.data ?? []).filter((connection) => {
     if (connection.scope !== 'org') return false
+    if (status !== 'all' && (connection.status === 'ready') !== (status === 'ready')) return false
     if (!needle) return true
     const haystack =
-      `${connection.label} ${providerBadgeLabel(connection)} ${connection.provider}`.toLowerCase()
+      `${connection.label} ${providerBadgeLabel(connection)} ${connection.provider} ${connection.limits?.allowedModels?.join(' ') ?? ''}`.toLowerCase()
 
     return haystack.includes(needle)
   })
@@ -123,30 +137,45 @@ function ProvidersSectionBody({
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto pb-10 pt-2">
-      <div className="w-full space-y-8">
-        {query.isError && (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-control/60 pb-4">
+        <div className="-ml-2 min-w-0">
+          <SearchBox
+            filter={filter}
+            onFilterChange={onFilterChange}
+            label={t('Search AI providers')}
+            placeholder={t('Search providers')}
+          />
+        </div>
+        <UsageSwitch
+          label={t('Provider status')}
+          value={status}
+          onChange={setStatus}
+          options={
+            [
+              { value: 'all', label: t('All') },
+              { value: 'ready', label: t('Ready') },
+              { value: 'other', label: t('Not ready') },
+            ] as const
+          }
+        />
+      </div>
+      <section aria-label={t('API keys')} className="pt-7">
+        <h2 className="text-[14px] font-medium text-main">{t('Team API keys')}</h2>
+        <p className="mt-1 mb-5 text-[13px] text-tertiary">
+          {t(
+            'Administrators control who can use each key. Sign in to subscriptions on each computer.',
+          )}
+        </p>
+        {query.isError ? (
           <LoadFailed
             message={t('Could not load AI providers.')}
             onRetry={() => void query.refetch()}
           />
-        )}
-
-        {query.isLoading ? (
-          <div aria-busy="true" className="space-y-3">
-            <div className="h-20 animate-pulse rounded-xl bg-state-selected" />
-            <div className="h-20 animate-pulse rounded-xl bg-state-selected" />
-          </div>
-        ) : (
+        ) : query.isLoading ? (
+          <div aria-busy="true" className="h-16 animate-pulse rounded-lg bg-state-selected" />
+        ) : orgProviders.length ? (
           <ProviderGroup
-            title={t('API keys')}
-            description={t('Administrators choose who can use each key.')}
-            empty={
-              isAdmin
-                ? t('No API keys yet. Members sign in to their AI subscriptions on their own computers.')
-                : t('No API keys have been shared with you.')
-            }
-            icon={<KeyRound className="h-4 w-4 text-tertiary" />}
             providers={orgProviders}
             busyId={busyId}
             onShare={setSharing}
@@ -154,15 +183,33 @@ function ProvidersSectionBody({
             onToggleDisabled={(conn) => void toggleDisabled(conn)}
             onRevoke={setRevoking}
           />
+        ) : (
+          <div className="border-y border-line-control/60 py-10 text-center text-[13px] text-tertiary">
+            {needle || status !== 'all' ? (
+              <>
+                {t('No providers match your filters.')}
+                <button
+                  type="button"
+                  className="ml-2 text-main hover:underline"
+                  onClick={() => {
+                    onFilterChange('')
+                    setStatus('all')
+                  }}
+                >
+                  {t('Clear filters')}
+                </button>
+              </>
+            ) : isAdmin ? (
+              t('Add an API key to connect your first provider.')
+            ) : (
+              t('No API keys have been shared with you.')
+            )}
+          </div>
         )}
-      </div>
+      </section>
 
       {adding && (
-        <AddProviderDialog
-          teamId={teamId}
-          onClose={() => onAdding(false)}
-          onSaved={reload}
-        />
+        <AddProviderDialog teamId={teamId} onClose={() => onAdding(false)} onSaved={reload} />
       )}
 
       {sharing && (
@@ -195,6 +242,6 @@ function ProvidersSectionBody({
           onClose={() => setRevoking(null)}
         />
       )}
-    </div>
+    </>
   )
 }

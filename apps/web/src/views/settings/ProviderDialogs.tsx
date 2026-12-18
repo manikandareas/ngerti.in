@@ -7,6 +7,7 @@ import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
 
 import { BoxAccessFields } from './BoxAccessFields'
+import { ModelRestrictions, ProviderMark } from './ProviderFields'
 import { Field } from './shared'
 import { inputClasses } from './styles'
 import { useBoxAccessChoice } from './useBoxAccessChoice'
@@ -49,8 +50,10 @@ export function ProviderShareDialog({
       open
       onClose={onClose}
       title={t('Share {name}', { name: connection.label })}
-      description={t('Choose which team members can run tasks and routines using this provider.')}
-      width={540}
+      description={t('Choose who can use this key for tasks and routines.')}
+      width={500}
+      headerLeading={<ProviderMark provider={connection.provider} />}
+      headerDivider={false}
       footer={
         <div className="flex justify-end gap-2 px-5 py-3">
           <Button size="sm" variant="secondary" disabled={saving} onClick={onClose}>
@@ -62,7 +65,7 @@ export function ProviderShareDialog({
         </div>
       }
     >
-      <div className="space-y-4 p-5">
+      <div className="space-y-4 px-5 pb-5">
         <BoxAccessFields teamId={teamId} ownerUserId={connection.ownerId} choice={choice} />
       </div>
     </Modal>
@@ -100,9 +103,7 @@ export function EditProviderDialog({
       await api.atlasUpdateProviderConnection(teamId, connection.connectionId, {
         label: label.trim(),
         limits: models.length ? { ...connection.limits, allowedModels: models } : null,
-        ...(connection.billingMode === 'api_key' && apiKey.trim()
-          ? { apiKey: apiKey.trim() }
-          : {}),
+        ...(connection.billingMode === 'api_key' && apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       })
       toast.success(t('Provider updated'))
       onSaved()
@@ -119,19 +120,21 @@ export function EditProviderDialog({
       open
       onClose={onClose}
       title={t('Edit {name}', { name: connection.label })}
-      width={480}
+      width={500}
+      headerLeading={<ProviderMark provider={connection.provider} />}
+      headerDivider={false}
       footer={
         <div className="flex justify-end gap-2 px-5 py-3">
           <Button size="sm" variant="secondary" disabled={saving} onClick={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" disabled={saving || !label.trim()} onClick={(e) => void save(e)}>
+          <Button size="sm" disabled={saving || !label.trim()} type="submit" form="edit-provider">
             {saving ? t('Saving…') : t('Save')}
           </Button>
         </div>
       }
     >
-      <form className="space-y-4 p-5" onSubmit={(e) => void save(e)}>
+      <form id="edit-provider" className="space-y-4 px-5 pb-5" onSubmit={(e) => void save(e)}>
         <Field label={t('Display name')}>
           <input
             type="text"
@@ -141,19 +144,10 @@ export function EditProviderDialog({
             className={inputClasses}
           />
         </Field>
-        <Field label={t('Allowed models (optional)')}>
-          <input
-            type="text"
-            value={allowedModels}
-            placeholder="gpt-5.4, claude-sonnet-4-6"
-            onChange={(e) => setAllowedModels(e.target.value)}
-            className={inputClasses}
-          />
-        </Field>
         {connection.billingMode === 'api_key' && (
           <Field
-            label={t('Rotate API key (optional)')}
-            hint={t('Leave blank to keep the existing encrypted API key.')}
+            label={t('Replace API key (optional)')}
+            hint={t('Leave blank to keep the current key.')}
           >
             <input
               type="password"
@@ -165,6 +159,12 @@ export function EditProviderDialog({
             />
           </Field>
         )}
+        <ModelRestrictions
+          provider={connection.provider}
+          value={allowedModels}
+          onChange={setAllowedModels}
+          expanded={!!connection.limits?.allowedModels?.length}
+        />
       </form>
     </Modal>
   )

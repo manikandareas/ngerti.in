@@ -1,135 +1,30 @@
 import clsx from 'clsx'
-import { Pause, Pencil, Play, Share2, Trash2 } from 'lucide-react'
+import { Ellipsis } from 'lucide-react'
 
-import { Button } from '../../components/ui/button'
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../../components/ui/menu'
 import { Tooltip } from '../../components/ui/tooltip'
 import { t } from '../../i18n'
 import {
+  PROVIDER_KIND_META,
   providerBadgeLabel,
   providerBilledToLabel,
   providerShareSummary,
   providerStatusMeta,
 } from '../../lib/providerPresentation'
 
+import { ProviderMark } from './ProviderFields'
+
 import type { ProviderConnection } from '../../types/provider-connections'
-import type { ReactNode } from 'react'
 
-const TONE_CLASS = {
-  online: 'bg-success/15 text-success',
-  pending: 'bg-warning/15 text-warning',
-  off: 'bg-surface-sunken text-tertiary',
-  error: 'bg-error/15 text-error',
-} as const
-
-function ProviderRow({
-  connection,
-  busy,
-  onShare,
-  onEdit,
-  onToggleDisabled,
-  onRevoke,
-}: {
-  connection: ProviderConnection
-  busy: boolean
-  onShare?: (connection: ProviderConnection) => void
-  onEdit: (connection: ProviderConnection) => void
-  onToggleDisabled: (connection: ProviderConnection) => void
-  onRevoke: (connection: ProviderConnection) => void
-}) {
-  const status = providerStatusMeta(connection.status)
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5">
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate text-[13.5px] font-medium text-main">{connection.label}</span>
-          <Tooltip content={providerBilledToLabel(connection.scope)}>
-            <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] font-medium text-secondary">
-              {providerBadgeLabel(connection)}
-            </span>
-          </Tooltip>
-          <span
-            className={clsx(
-              'rounded-full px-2 py-0.5 text-[11px] font-medium',
-              TONE_CLASS[status.tone],
-            )}
-          >
-            {status.label}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-tertiary">
-          <span>{providerShareSummary(connection)}</span>
-          {connection.limits?.allowedModels?.length ? (
-            <span>
-              {t('Models: {models}', { models: connection.limits.allowedModels.join(', ') })}
-            </span>
-          ) : null}
-          {connection.limits?.maxMonthlySpendUsd ? (
-            <span>
-              {t('Cap: ${amount}/mo', { amount: String(connection.limits.maxMonthlySpendUsd) })}
-            </span>
-          ) : null}
-          {connection.limits?.maxDailyRuns ? (
-            <span>{t('{count} runs/day', { count: String(connection.limits.maxDailyRuns) })}</span>
-          ) : null}
-        </div>
-      </div>
-
-      {connection.canManage && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {connection.scope === 'org' && onShare && (
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => onShare(connection)}>
-              <Share2 className="mr-1.5 h-3.5 w-3.5" />
-              {t('Share with…')}
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            aria-label={t('Edit {name}', { name: connection.label })}
-            onClick={() => onEdit(connection)}
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            aria-label={
-              connection.status === 'disabled'
-                ? t('Enable {name}', { name: connection.label })
-                : t('Disable {name}', { name: connection.label })
-            }
-            onClick={() => onToggleDisabled(connection)}
-          >
-            {connection.status === 'disabled' ? (
-              <Play className="h-3.5 w-3.5" />
-            ) : (
-              <Pause className="h-3.5 w-3.5" />
-            )}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            aria-label={t('Revoke {name}', { name: connection.label })}
-            onClick={() => onRevoke(connection)}
-          >
-            <Trash2 className="h-3.5 w-3.5 text-error" />
-          </Button>
-        </div>
-      )}
-    </div>
-  )
+const dots = {
+  online: 'bg-success',
+  pending: 'bg-warning',
+  off: 'bg-current text-tertiary',
+  error: 'bg-error',
 }
+const columns = 'grid items-center gap-x-4 gap-y-2 @[720px]:grid-cols-[1.3fr_0.8fr_1fr_1fr_9rem]'
 
 export function ProviderGroup({
-  title,
-  description,
-  empty,
-  icon,
-  action,
   providers,
   busyId,
   onShare,
@@ -137,50 +32,98 @@ export function ProviderGroup({
   onToggleDisabled,
   onRevoke,
 }: {
-  title: string
-  description: string
-  empty: string
-  icon: ReactNode
-  action?: ReactNode
   providers: ProviderConnection[]
   busyId: string | null
-  onShare?: (connection: ProviderConnection) => void
+  onShare: (connection: ProviderConnection) => void
   onEdit: (connection: ProviderConnection) => void
   onToggleDisabled: (connection: ProviderConnection) => void
   onRevoke: (connection: ProviderConnection) => void
 }) {
   return (
-    <section aria-label={title} className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            {icon}
-            <h2 className="text-[15px] font-medium text-main">{title}</h2>
-          </div>
-          <p className="mt-0.5 text-[12.5px] text-tertiary">{description}</p>
-        </div>
-        {action}
+    <div className="text-[13px] text-secondary">
+      <div
+        className={clsx(
+          columns,
+          'hidden border-b border-line-control/60 pb-2 text-xs text-tertiary @[720px]:grid',
+        )}
+      >
+        <span>{t('Provider')}</span>
+        <span>{t('Status')}</span>
+        <span>{t('Models')}</span>
+        <span>{t('Access')}</span>
       </div>
-
-      {providers.length === 0 ? (
-        <div className="rounded-[10px] border border-line-control/80 bg-surface-raised px-4 py-4 text-[13px] text-tertiary">
-          {empty}
-        </div>
-      ) : (
-        <div className="divide-y divide-line-control/50 overflow-hidden rounded-[10px] border border-line-control/80 bg-surface-raised">
-          {providers.map((connection) => (
-            <ProviderRow
-              key={connection.connectionId}
-              connection={connection}
-              busy={busyId === connection.connectionId}
-              onShare={onShare}
-              onEdit={onEdit}
-              onToggleDisabled={onToggleDisabled}
-              onRevoke={onRevoke}
-            />
-          ))}
-        </div>
-      )}
-    </section>
+      {providers.map((connection) => {
+        const status = providerStatusMeta(connection.status)
+        const limits = connection.limits
+        const busy = busyId === connection.connectionId
+        return (
+          <div
+            key={connection.connectionId}
+            className={clsx(columns, 'grid-cols-[1fr_auto] border-b border-line-control/60 py-4')}
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <ProviderMark provider={connection.provider} />
+              <div className="min-w-0">
+                <div className="truncate font-medium text-main" title={connection.label}>
+                  {connection.label}
+                </div>
+                <Tooltip content={providerBilledToLabel(connection.scope)}>
+                  <span className="text-xs text-tertiary">
+                    <span className="sr-only">{providerBadgeLabel(connection)}</span>
+                    <span aria-hidden>{PROVIDER_KIND_META[connection.provider].label}</span>
+                  </span>
+                </Tooltip>
+              </div>
+            </div>
+            <span className="flex items-center gap-1.5 text-xs">
+              <span className={clsx('size-1.5 shrink-0 rounded-full', dots[status.tone])} />
+              {status.label}
+            </span>
+            <div className="min-w-0 text-xs [overflow-wrap:anywhere]">
+              <span className="text-tertiary @[720px]:hidden">{t('Models')} · </span>
+              {limits?.allowedModels?.length ? limits.allowedModels.join(', ') : t('All models')}
+              {limits?.maxMonthlySpendUsd ? (
+                <div>{t('Cap: ${amount}/mo', { amount: String(limits.maxMonthlySpendUsd) })}</div>
+              ) : null}
+              {limits?.maxDailyRuns ? (
+                <div>{t('{count} runs/day', { count: String(limits.maxDailyRuns) })}</div>
+              ) : null}
+            </div>
+            <span className="text-xs">{providerShareSummary(connection)}</span>
+            {connection.canManage && (
+              <div className="col-span-full flex items-center justify-end gap-3 @[720px]:col-span-1">
+                <button
+                  type="button"
+                  className="py-1 text-xs text-secondary hover:text-main disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => onShare(connection)}
+                >
+                  {t('Share with…')}
+                </button>
+                <Menu>
+                  <MenuTrigger
+                    disabled={busy}
+                    aria-label={t('Manage {name}', { name: connection.label })}
+                    className="flex size-7 items-center justify-center rounded-md text-tertiary hover:bg-state-hover hover:text-main"
+                  >
+                    <Ellipsis className="size-4" />
+                  </MenuTrigger>
+                  <MenuContent align="end">
+                    <MenuItem onClick={() => onEdit(connection)}>{t('Edit')}</MenuItem>
+                    <MenuItem onClick={() => onToggleDisabled(connection)}>
+                      {connection.status === 'disabled' ? t('Enable') : t('Disable')}
+                    </MenuItem>
+                    <MenuSeparator />
+                    <MenuItem destructive onClick={() => onRevoke(connection)}>
+                      {t('Revoke')}
+                    </MenuItem>
+                  </MenuContent>
+                </Menu>
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
   )
 }

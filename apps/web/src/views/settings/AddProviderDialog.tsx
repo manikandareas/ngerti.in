@@ -7,6 +7,7 @@ import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
 import { ADDABLE_PROVIDER_KINDS, PROVIDER_KIND_META } from '../../lib/providerPresentation'
 
+import { ModelRestrictions, ProviderMark } from './ProviderFields'
 import { Field } from './shared'
 import { inputClasses } from './styles'
 
@@ -66,33 +67,43 @@ export function AddProviderDialog({
       open
       onClose={onClose}
       title={t('Add API key')}
-      width={520}
+      width={500}
+      headerDivider={false}
+      focusFirstControl={false}
       footer={
         <div className="flex justify-end gap-2 px-5 py-3">
           <Button size="sm" variant="secondary" disabled={saving} onClick={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" disabled={saving} onClick={(e) => void submit(e)}>
-            {saving ? t('Adding…') : t('Add provider')}
+          <Button size="sm" disabled={saving} type="submit" form="add-provider">
+            {saving ? t('Adding…') : t('Add API key')}
           </Button>
         </div>
       }
     >
-      <form className="space-y-4 p-5" onSubmit={(e) => void submit(e)}>
-        <Field label={t('Provider')}>
-          <select
-            value={provider}
-            onChange={(e) => setProvider(e.target.value as ProviderConnectionKind)}
-            className={inputClasses}
-          >
+      <form id="add-provider" className="space-y-4 px-5 pb-5" onSubmit={(e) => void submit(e)}>
+        <fieldset>
+          <legend className="mb-2 text-[12.5px] font-medium text-secondary">{t('Provider')}</legend>
+          <div className="grid grid-cols-2 gap-2">
             {ADDABLE_PROVIDER_KINDS.map((kind) => (
-              <option key={kind} value={kind}>
+              <label
+                key={kind}
+                className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-line-control px-3 py-3 text-[13px] text-secondary hover:bg-state-hover has-[:checked]:border-line-active has-[:checked]:bg-state-selected has-[:checked]:text-main has-[:focus-visible]:outline"
+              >
+                <ProviderMark provider={kind} />
                 {PROVIDER_KIND_META[kind].label}
-              </option>
+                <input
+                  type="radio"
+                  name="provider"
+                  className="ml-auto size-3.5 shrink-0 accent-current"
+                  value={kind}
+                  checked={provider === kind}
+                  onChange={() => setProvider(kind)}
+                />
+              </label>
             ))}
-          </select>
-        </Field>
-
+          </div>
+        </fieldset>
         <Field label={t('Display name')}>
           <input
             type="text"
@@ -100,20 +111,6 @@ export function AddProviderDialog({
             value={label}
             placeholder={meta.label}
             onChange={(e) => setLabel(e.target.value)}
-            className={inputClasses}
-          />
-        </Field>
-
-        <Field
-          label={t('API key')}
-          hint={t('Encrypted at rest in the control plane and never exposed to runtime shells.')}
-        >
-          <input
-            type="password"
-            autoComplete="off"
-            value={apiKey}
-            placeholder={t('sk-…')}
-            onChange={(e) => setApiKey(e.target.value)}
             className={inputClasses}
           />
         </Field>
@@ -131,17 +128,20 @@ export function AddProviderDialog({
         )}
 
         <Field
-          label={t('Allowed models (optional)')}
-          hint={t('Comma-separated model IDs to restrict this connection.')}
+          label={t('API key')}
+          hint={t('Stored encrypted. Bots can use this key without seeing it.')}
         >
           <input
-            type="text"
-            value={allowedModels}
-            placeholder={provider === 'muse-code' ? 'muse-spark' : 'gpt-5.4, claude-sonnet-4-6'}
-            onChange={(e) => setAllowedModels(e.target.value)}
+            type="password"
+            autoComplete="off"
+            value={apiKey}
+            placeholder={t('Paste your API key')}
+            onChange={(e) => setApiKey(e.target.value)}
             className={inputClasses}
           />
         </Field>
+
+        <ModelRestrictions provider={provider} value={allowedModels} onChange={setAllowedModels} />
       </form>
     </Modal>
   )

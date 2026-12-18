@@ -7,6 +7,8 @@ import { ContextMenu } from '../ContextMenu'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 
+import { siteLabel } from './browser/siteLabel'
+import { SiteIcon } from './browser/BrowserTabs'
 import { resourceIcons, tabLabel } from './codeResourceLabels'
 import { ArrowLeft, Expand, Minimize2, PanelRight, X } from './icons'
 
@@ -87,18 +89,23 @@ export function CodeTabStrip(props: Props) {
         {tabs.map((tab, i) => {
           const { id, resource } = tab
           const Icon = resourceIcons[resource.kind]
-          const name = tabLabel(tab)
+          const browser = resource.kind === 'browser'
+          const host = browser ? siteLabel(tab.browserAddress) : undefined
+          const name = host || tabLabel(tab)
           const isDirty = dirty.has(id)
 
           return (
             <div
               key={id}
               className={clsx(
-                'code-tab relative flex h-6 min-w-0 max-w-40 shrink-0 items-center rounded-md text-xs',
+                browser
+                  ? 'browser-tab-trigger relative flex items-center text-xs'
+                  : 'code-tab relative flex h-6 min-w-0 max-w-40 shrink-0 items-center rounded-md text-xs',
                 id === active || selected.includes(id)
                   ? 'bg-state-hover text-main'
                   : 'hover:bg-state-hover',
               )}
+              data-selected={(browser && (id === active || selected.includes(id))) || undefined}
               draggable
               onDragStart={(e) => {
                 setDrag(id)
@@ -139,7 +146,9 @@ export function CodeTabStrip(props: Props) {
                 aria-selected={id === active}
                 title={resource.kind === 'file' ? resource.path : name}
                 className={clsx(
-                  'flex h-full min-w-0 flex-1 items-center gap-1 rounded-md pl-1.5 pr-2',
+                  browser
+                    ? 'flex h-full min-w-0 flex-1 items-center justify-start gap-2 rounded-lg pl-2.5 pr-1'
+                    : 'flex h-full min-w-0 flex-1 items-center gap-1 rounded-md pl-1.5 pr-2',
                   id === panel.preview && 'text-secondary',
                 )}
                 onDoubleClick={() => {
@@ -197,6 +206,8 @@ export function CodeTabStrip(props: Props) {
                       className="size-1.5 rounded-full bg-current"
                       title={t('Unsaved changes')}
                     />
+                  ) : browser ? (
+                    <SiteIcon host={host} />
                   ) : (
                     <Icon size={13} />
                   )}
@@ -207,7 +218,11 @@ export function CodeTabStrip(props: Props) {
                 variant="plain"
                 type="button"
                 aria-label={t('Close {name}', { name })}
-                className="code-tab-close absolute left-1 grid size-5 place-items-center rounded hover:bg-state-selected"
+                className={
+                  browser
+                    ? 'mr-1 grid size-5 shrink-0 place-items-center rounded-md text-secondary hover:bg-state-selected hover:text-main'
+                    : 'code-tab-close absolute left-1 grid size-5 place-items-center rounded hover:bg-state-selected'
+                }
                 onClick={() => close([id])}
               >
                 <X size={13} />

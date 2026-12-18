@@ -16,6 +16,19 @@ import type { FillField, ReadSecret } from './local-browser-fill'
 const ACTIONS = [
   'tabs',
   'click',
+  'double_click',
+  'move',
+  'hover',
+  'scroll',
+  'drag',
+  'type',
+  'press',
+  'select',
+  'snapshot',
+  'wait',
+  'back',
+  'forward',
+  'reload',
   'open',
   'navigate',
   'eval',
@@ -30,6 +43,11 @@ const ACTIONS = [
 type Args = {
   action: (typeof ACTIONS)[number]
   tab?: number
+  dx?: number
+  dy?: number
+  to?: { x: number; y: number }
+  value?: string
+  selector?: string
   point?: { x: number; y: number }
   url?: string
   script?: string
@@ -57,14 +75,37 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
     if (!ACTIONS.includes(args.action)) return `action must be one of: ${ACTIONS.join(', ')}.`
     if ((args.action === 'open' || args.action === 'navigate') && !args.url)
       return 'url is required.'
+    const point = (p?: Args['point']) =>
+      p && [p.x, p.y].every((v) => Number.isFinite(v) && v >= 0 && v <= 2560)
+
     if (
-      args.action === 'click' &&
-      (!args.tab ||
-        args.tab < 1_000_000_000 ||
-        !args.point ||
-        ![args.point.x, args.point.y].every((v) => Number.isFinite(v) && v >= 0 && v <= 2560))
+      ['move', 'hover', 'click', 'double_click', 'scroll', 'drag'].includes(args.action) &&
+      !point(args.point)
     )
-      return 'A click requires coordinates on a preview the user handed over.'
+      return 'Provide viewport coordinates.'
+    if (args.action === 'drag' && !point(args.to)) return 'Provide a drag destination.'
+    if (
+      args.action === 'scroll' &&
+      ![args.dx ?? 0, args.dy ?? 0].every((n) => Number.isFinite(n) && Math.abs(n) <= 8192)
+    )
+      return 'Invalid scroll distance.'
+    if (
+      ['select', 'wait'].includes(args.action) &&
+      (typeof args.selector !== 'string' || !args.selector || args.selector.length > 512)
+    )
+      return 'Provide a short CSS selector.'
+    if (
+      ['type', 'press', 'select'].includes(args.action) &&
+      (typeof args.value !== 'string' || !args.value || args.value.length > 4096)
+    )
+      return 'Provide a value.'
+    if (
+      args.action === 'press' &&
+      !/^(Enter|Escape|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Arrow(Left|Right|Up|Down))$/.test(
+        args.value ?? '',
+      )
+    )
+      return 'Use a navigation or editing key.'
     if (args.action === 'eval' && !args.script?.trim()) return 'script is required.'
     if (args.action === 'fill' && fillProblem(args.fields)) return fillProblem(args.fields)
     const needsTab = args.action !== 'tabs' && args.action !== 'open'
@@ -80,13 +121,23 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
 
     // The values travel in this page script only, after the call was shown and audited by its paths.
     if (args.action === 'fill')
-      return { action: 'eval', team: ctx.teamId, tab: args.tab, script: fill ?? '' }
+      return {
+        action: 'eval',
+        privateFill: true,
+        team: ctx.teamId,
+        tab: args.tab,
+        script: fill ?? '',
+      }
 
     return {
       action: args.action,
       ...(asked.length === 1 ? { dock: asked[0] } : {}),
       team: ctx.teamId,
-      ...(args.action === 'click' ? { point: { x: args.point!.x, y: args.point!.y } } : {}),
+      ...(args.point ? { point: { x: args.point.x, y: args.point.y } } : {}),
+      ...(args.action === 'drag' ? { to: args.to } : {}),
+      ...(args.action === 'scroll' ? { dx: args.dx ?? 0, dy: args.dy ?? 0 } : {}),
+      ...(args.selector ? { selector: args.selector } : {}),
+      ...(args.value ? { value: args.value } : {}),
       ...(args.tab !== undefined ? { tab: args.tab } : {}),
       ...(args.url ? { url: args.url } : {}),
       ...(args.script ? { script: args.script } : {}),
@@ -117,14 +168,15 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
 const definition = {
   name: 'local_browser',
   description:
-    'The Ngertiin browser: use it whenever the user asks to open a browser, a page or a website, also on a computer with its own desktop. ' +
+    'Use this browser for interactive website testing on the selected runtime so the user can follow the live tab. Use it whenever the user asks to open a browser, a page or a website, also on a computer with its own desktop. ' +
+    'For interactive tests use snapshot to find visible controls and their viewport centers, then move, hover, click, double_click, drag (point to to), scroll (point and dx/dy), type (non-sensitive value), press (navigation key in value), select (CSS selector and option value), wait (visible CSS selector), back, forward or reload. Verify each change. Prefer real input over eval for interaction. Stop for user control and resume only after hand back. ' +
     'A site or app named by the user ("open up TikTok") means its official URL (https://www.tiktok.com); search the web if unsure, then open it in the same turn, never an empty tab. ' +
     'Never use this observable browser for login fields, verification codes, session credentials, or saved website logins. Use website_sign_in only for its supported task when available. Otherwise the owner signs in privately on a separate, unobserved device. ' +
     "Operate this conversation's browser tabs inside the user's Ngertiin Desktop (the in-app browser, not Chrome or Safari): open a page in a new tab, list the tabs this conversation opened, navigate, run JavaScript in a page, or take a screenshot. " +
     'A tab runs in the background in a hidden desktop-sized window (1440x900), so pages get their desktop layout and screenshots work while the user does other things. ' +
-    'When the user should see or use the page (they asked to open a site), call show: its window comes on screen, and closing it hides it again while you keep driving it. close ends a tab you no longer need. ' +
-    'Pages keep the logins the user made in the in-app browser. Start with action "open" (or "tabs"), then pass the returned tab id. ' +
-    'eval runs `script` in the page as a user gesture and returns its JSON-serializable value (an awaited Promise for async code): read the DOM, click, fill inputs (dispatch input events for frameworks). ' +
+    'Live preview follows the active tab automatically where available. Use show to select an existing tab for viewing. Closing the preview leaves the page running. Use close to end a tab you no longer need. ' +
+    'Start with action "open" (or "tabs"), then pass the returned tab id. ' +
+    'eval runs `script` in the page as a user gesture and returns its JSON-serializable value (an awaited Promise for async code): use for inspection when snapshot is insufficient. ' +
     'A download in a tab is saved to Downloads/Ngertiin on the device with no save dialog, numbered instead of replacing a file there, up to 2 GB; the next tabs or eval result says "Downloaded: <path>" or how it failed. ' +
     "fill enters the user's own details, saved by a secure input card, into a page's inputs: pass `fields`, each with the CSS `selector` of an input and the `path` the card's answer gave for it. The values are read from those files and set on the page without passing through you or this conversation, and the result says only which selectors were filled. It enters them only on a page of the site the card named and refuses any other tab: navigate the tab to that site first. Use it for every such value instead of eval, never read the files, and do not read the filled inputs back from the page. " +
     "record_start captures the tab's network traffic (requests, responses, headers including cookies, bodies) until record_stop, which writes it as a HAR file on the device and returns its path with one line per request; read details from that file on the device. " +
@@ -134,12 +186,22 @@ const definition = {
     type: 'object',
     properties: {
       action: { type: 'string', enum: [...ACTIONS] },
+      dx: { type: 'number' },
+      dy: { type: 'number' },
+      to: {
+        type: 'object',
+        properties: { x: { type: 'number' }, y: { type: 'number' } },
+        required: ['x', 'y'],
+        additionalProperties: false,
+      },
+      selector: { type: 'string', maxLength: 512 },
+      value: { type: 'string', maxLength: 4096 },
       point: {
         type: 'object',
         properties: { x: { type: 'number', minimum: 0 }, y: { type: 'number', minimum: 0 } },
         required: ['x', 'y'],
         additionalProperties: false,
-        description: 'Viewport pixel coordinates for click on a sharedPreview only.',
+        description: 'Viewport pixel coordinates from snapshot or screenshot.',
       },
       tab: {
         type: 'integer',

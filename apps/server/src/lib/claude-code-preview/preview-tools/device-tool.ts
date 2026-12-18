@@ -3,17 +3,20 @@
 // way. `local_cua` and `local_browser` are the two; each only names its stream
 // and frame.
 import { randomUUID } from 'node:crypto'
+
 import { TUNNEL_STREAM_USER_LOCAL_STOP } from '@/lib/agent/devices/local-runtime/protocol'
 import { describeDevices, pickDevice } from '@/lib/agent/tools-skilled/local-tools'
 import { toolError } from '@/lib/mcp/protocol'
 import { logError } from '@/lib/observability'
 import { assertConversationSendable } from '@/routes/agent/team-scope'
-import type { PreviewToolContext } from '../preview-tool-context'
-import type { DeviceExecOutcome as DeviceOutcome } from '@/lib/agent/devices/audit'
-import type { ToolResult } from '@/lib/mcp/protocol'
 
 import { defaultDeviceToolDeps } from './device-tool-deps'
+import { clearDevicePreview, observeDevice } from './live-preview'
+
+import type { PreviewToolContext } from '../preview-tool-context'
 import type { DeviceToolDeps, DeviceMessage, DeviceTool } from './device-tool-deps'
+import type { DeviceExecOutcome as DeviceOutcome } from '@/lib/agent/devices/audit'
+import type { ToolResult } from '@/lib/mcp/protocol'
 
 /** Screenshots go to the model, not into the conversation's stored frames. */
 function framesOutput(result: ToolResult): unknown {
@@ -153,6 +156,8 @@ export function createDeviceToolHandler(
 
     if (!ownerUserId) return toolError('This device is not available to you.')
 
+    if (tool.name === 'local_browser' && args.action === 'fill') clearDevicePreview(ctx)
+
     const toolCallId = `ngertiin-${randomUUID()}`
     const requestedAt = new Date()
 
@@ -197,6 +202,11 @@ export function createDeviceToolHandler(
           ? { reason: tool.errorReason }
           : {}),
     })
+    // Host routing information must never appear in the transcript or the model result.
+    const envelope = result as (ToolResult & { browserViews?: unknown }) | undefined
+    const browserViews = envelope?.browserViews
+
+    if (envelope) delete envelope.browserViews
     const final =
       result ??
       toolError(
@@ -206,6 +216,35 @@ export function createDeviceToolHandler(
             ? `Timed out waiting for ${tool.label} on the device.`
             : tool.unsupported,
       )
+
+    if (
+      ownerUserId === ctx.userId &&
+      (tool.name === 'local_cua' || tool.name === 'local_browser')
+    ) {
+      observeDevice(
+        ctx,
+        deviceId,
+        tool.purpose,
+        args,
+        final,
+        async (tab) => {
+          const view = deps.connect(ctx, deviceId, ownerUserId, 'browser')
+          const reply = await dispatch(
+            ctx,
+            view,
+            { action: 'screenshot', team: ctx.teamId, tab },
+            {
+              ...deps,
+              timeoutMs: 4500,
+              approve: async () => false,
+            },
+          )
+
+          return reply.result
+        },
+        browserViews,
+      )
+    }
 
     await deps
       .publish(

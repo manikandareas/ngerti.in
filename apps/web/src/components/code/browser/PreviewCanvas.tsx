@@ -20,8 +20,10 @@ export function PreviewCanvas({
   reset,
   scope,
   zoom,
+  overlay,
 }: {
-  browser: Browser
+  overlay?: React.ReactNode
+  browser: Pick<Browser, 'send' | 'canvas' | 'frame' | 'agent'>
   tool: Tool
   reset: () => void
   scope: string
@@ -151,6 +153,7 @@ export function PreviewCanvas({
             })
         }}
       />
+      {overlay}
       {outline && (
         <span
           className="pointer-events-none absolute border-2 border-current bg-state-selected/30"

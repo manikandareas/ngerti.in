@@ -34,6 +34,7 @@ export const teamZipExport = new RegExp(`^${team}/migration/export$`)
 export const auditExport = '/agent-journal/export'
 export const routes: Record<string, RegExp[]> = {
   GET: [
+    new RegExp(`^${team}/browser-tabs/${id}/preview$`),
     new RegExp(
       `^${team}/(?:credential-access|website-credentials(?:/(?:${id}/activity|activity(?:/export)?))?)$`,
     ),

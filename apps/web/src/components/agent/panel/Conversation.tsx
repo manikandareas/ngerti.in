@@ -2,14 +2,13 @@ import clsx from 'clsx'
 import { PanelRightOpen } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { t } from '../../../i18n'
 import { useChatSwitchShown } from '../../../lib/chatSwitchTiming'
 
-import { HistoryPages } from './HistoryPages'
+import { AgentPreview } from './AgentPreview'
 import { AssistantMessage } from './AssistantMessage'
-import { UserMessage } from './UserMessage'
-import { fromPersistedMessages } from './persistence'
 import { ChatColumn } from './ChatColumn'
 import { rememberedChatPosition, useChatScrollMemory } from './chatScrollMemory'
 import { useComposerOverlay } from './composerOverlay'
@@ -21,13 +20,16 @@ import {
   lastStreamTokenFor,
   localCommandToolTokenFor,
 } from './conversationStreamTokens'
+import { HistoryPages } from './HistoryPages'
 import { JumpToLatestButton } from './JumpToLatestButton'
+import { fromPersistedMessages } from './persistence'
 import { computeStatus } from './status'
 import { isShownMessage } from './turnBoundaries'
 import { TurnRail } from './TurnRail'
 import { useConversationRead } from './useConversationRead'
 import { useConversationScroll } from './useConversationScroll'
 import { useJumpToLatest } from './useJumpToLatest'
+import { UserMessage } from './UserMessage'
 import { useTranscriptPageKeys } from './useTranscriptPageKeys'
 
 import type { ConversationProps } from './conversationProps'
@@ -146,10 +148,26 @@ export function Conversation({
   }, [hasRunningTool])
 
   // Reserve space above the messages for the floating page-mode controls.
+  const floatingPreview = Boolean(useCodeHost())
+  const preview = visible && teamId && !tab.foreign && !tab.readOnly && (
+    <AgentPreview
+      key={JSON.stringify([
+        currentUserId,
+        teamId,
+        tab.sessionId,
+        tab.messages.findLast((m) => m.role === 'user')?.id,
+      ])}
+      tab={tab}
+      teamId={teamId}
+      floating={floatingPreview}
+      room={room}
+    />
+  )
   const hasHeaderOverlay = Boolean(onDockToSidebar)
 
   return (
     <div className="relative flex-1 min-h-0">
+      {floatingPreview && preview}
       {hasHeaderOverlay && (
         // Opaque raised island (composer recipe) — scrolling text disappears
         // behind it instead of colliding with ghost buttons.
@@ -212,6 +230,7 @@ export function Conversation({
             onMessageFeedback={onMessageFeedback}
             onRequestFeedbackComment={setFeedbackCommentFor}
           />
+          {!floatingPreview && preview}
         </ChatColumn>
       </div>
       {historyOpen && (tab.historyBaseIndex ?? 0) > 0 && (

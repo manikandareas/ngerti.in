@@ -4,7 +4,7 @@ import { ProjectPage } from './project-page.ts'
 import type { Browser } from './cli-chromium.ts'
 import type { BrowserCall } from './browser-stream.ts'
 import type { CuaToolResult } from './cua-host.ts'
-import type { SocketEvent, SocketLike } from './tunnel-streams.ts'
+import { ProjectBrowserStream } from './project-browser-stream.ts'
 import type {
   ProjectBrowserInit,
   BrowserOutput,
@@ -13,8 +13,8 @@ import type {
 
 type Profile = { key: string; cdp: Cdp; context: Promise<string>; users: number }
 type Entry = { profile: Profile; page?: ProjectPage; timer?: ReturnType<typeof setTimeout> }
-type Write = (output: BrowserOutput) => void
-type Viewer = { send: (input: BrowserInput) => void; close: (detach: boolean) => void }
+export type Write = (output: BrowserOutput) => void
+export type Viewer = { send: (input: BrowserInput) => void; close: (detach: boolean) => void }
 type Call = (call: BrowserCall) => Promise<CuaToolResult>
 
 /** A profile belongs to one server-authorized checkout and Task. Never use the operator's browser profile. */
@@ -24,6 +24,24 @@ export class ProjectBrowserPool {
   private profiles = new Map<string, Profile>()
   private pages = new Map<string, Entry>()
   private viewers = new Set<() => void>()
+  private agents = new Map<string, { page: ProjectPage; end?: () => void }>()
+  agentViews(team: string, session: string) {
+    return [...this.agents.values()].flatMap(({ page }) =>
+      page.init.team === team && page.init.session === session
+        ? [{ tab: page.id, view: page.init.scope }]
+        : [],
+    )
+  }
+  registerAgent(page: ProjectPage) {
+    this.agents.set(page.init.scope, { page })
+  }
+  forgetAgent(page: ProjectPage) {
+    const view = this.agents.get(page.init.scope)
+
+    this.agents.delete(page.init.scope)
+    view?.end?.()
+    page.destroy()
+  }
   private next = 1_000_000_000
   private stop?: ReturnType<typeof setTimeout>
   constructor(launch: () => Browser) {
@@ -92,6 +110,31 @@ export class ProjectBrowserPool {
     }
   }
   async attach(init: ProjectBrowserInit, write: Write, end: () => void): Promise<Viewer> {
+    if (init.scope.startsWith('agent:')) {
+      const entry = this.agents.get(init.scope)
+      const page = entry?.page
+
+      if (
+        !entry ||
+        !page ||
+        page.init.team !== init.team ||
+        page.init.session !== init.session ||
+        page.init.tab !== init.tab ||
+        page.active
+      )
+        throw new Error('Tab unavailable.')
+      const token = page.attach(write, true)
+
+      entry.end = end
+
+      return {
+        send: (input) => page.dispatch(input, token),
+        close: () => {
+          entry.end = undefined
+          page.detach()
+        },
+      }
+    }
     const key = JSON.stringify([init.scope, init.tab, init.profile])
     let entry = this.pages.get(key)
 
@@ -185,90 +228,5 @@ export class ProjectBrowserPool {
         'Preview action refused. Check control and use screenshots, clicks or same-origin navigation only.',
       )
     }
-  }
-}
-
-class ProjectBrowserStream implements SocketLike {
-  readyState = 0
-  private events = new Map<string, Set<(event: SocketEvent) => void>>()
-  private opening = false
-  private viewer?: Viewer
-  private pool: ProjectBrowserPool
-  private idle?: ReturnType<typeof setTimeout>
-  constructor(pool: ProjectBrowserPool) {
-    this.pool = pool
-    queueMicrotask(() => {
-      if (!this.readyState) {
-        this.readyState = 1
-        this.ping()
-        this.emit('open', {})
-      }
-    })
-  }
-  private ping() {
-    clearTimeout(this.idle)
-    this.idle = setTimeout(() => this.close(), 30000)
-    this.idle.unref?.()
-  }
-  private emit(type: string, event: SocketEvent) {
-    for (const fn of this.events.get(type) ?? []) fn(event)
-  }
-  addEventListener(type: string, fn: (event: SocketEvent) => void) {
-    const listeners = this.events.get(type) ?? new Set()
-
-    listeners.add(fn)
-    this.events.set(type, listeners)
-  }
-  send(raw: string) {
-    if (this.readyState !== 1) return
-    try {
-      const input = JSON.parse(raw) as ProjectBrowserInit | BrowserInput
-
-      this.ping()
-      if (input.type === 'open') {
-        if (this.opening || !input.session || !input.team || !input.scope || !input.tab)
-          throw new Error('Invalid preview scope.')
-        this.opening = true
-        const write: Write = (output) => {
-          if (this.readyState === 1) this.emit('message', { data: JSON.stringify(output) })
-        }
-
-        void this.pool
-          .attach(input, write, () => this.close())
-          .then(
-            (viewer) => {
-              if (this.readyState === 1) this.viewer = viewer
-              else viewer.close(false)
-            },
-            () => {
-              write({
-                type: 'error',
-                message: 'Cannot open this preview. Check Chromium or close the other viewer.',
-              })
-              this.close()
-            },
-          )
-
-        return
-      }
-      if (input.type === 'detach' || input.type === 'end') {
-        this.viewer?.close(input.type === 'detach')
-        this.viewer = undefined
-        this.close()
-
-        return
-      }
-      this.viewer?.send(input)
-    } catch {
-      this.close()
-    }
-  }
-  close() {
-    if (this.readyState === 3) return
-    this.readyState = 3
-    clearTimeout(this.idle)
-    this.viewer?.close(false)
-    this.emit('close', { code: 1000 })
-    this.events.clear()
   }
 }

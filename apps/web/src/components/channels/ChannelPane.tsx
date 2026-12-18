@@ -16,6 +16,7 @@ import { ChiefIntroduction } from './ChiefIntroduction'
 import { ChannelMessages } from './ChannelMessages'
 import { ReplyingBanner } from './channelParts'
 
+import { BotPreview } from '../agent/panel/AgentPreview'
 import { useChannelPane } from './useChannelPane.ts'
 import { ChannelDetails } from './ChannelDetails'
 
@@ -189,6 +190,9 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
                         }
                   }
                 />
+              )}
+              {visible && bot && botOwned && !detail?.readOnly && (
+                <BotPreview key={bot} teamId={teamId} botId={bot} channelId={channelId} />
               )}
             </ChatColumn>
           </HeaderEdge>

@@ -7,7 +7,6 @@ import { useWorkspaceTab } from '../hooks/useWorkspaceTab'
 import { t } from '../i18n'
 import { keepDesktopConnected } from '../lib/desktopConnection'
 import { IpcVncChannel } from '../lib/ipcVncChannel'
-import type { DesktopControl } from '../lib/ipcVncChannel'
 import {
   desktopTabSession,
   sessionDesktopTitle,
@@ -17,6 +16,7 @@ import {
 import { DesktopFrame } from './DesktopFrame'
 
 import type { DesktopAttach, DesktopPhase } from '../lib/desktopConnection'
+import type { DesktopControl } from '../lib/ipcVncChannel'
 
 /** How long a connected desktop has to show its first picture. */
 const FIRST_PICTURE_MS = 8_000
@@ -75,6 +75,7 @@ export function SessionDesktopView({
   sessionId,
   computerName,
   onDisconnect,
+  compact,
   switcher,
 }: {
   teamId: string
@@ -83,9 +84,12 @@ export function SessionDesktopView({
   sessionId?: string
   computerName?: string
   onDisconnect?: () => void
+  compact?: boolean
   switcher?: React.ReactNode
 }) {
-  const { tabId } = useWorkspaceTab()
+  const { tabId: dockId } = useWorkspaceTab()
+  const [previewId] = useState(() => crypto.randomUUID())
+  const tabId = compact ? previewId : dockId
   // From the tab, not the chat on screen: a dock keeps other sessions' desktop tabs mounted.
   const conversationId = sessionId ?? desktopTabSession(tabId)
   const host = useRef<HTMLDivElement>(null)
@@ -170,6 +174,34 @@ export function SessionDesktopView({
     setControl('pending')
     channel.control(control === 'human' ? 'agent' : 'human')
   }
+
+  if (compact)
+    return (
+      <div className="relative h-full w-full">
+        <div ref={host} className="absolute inset-0 flex min-w-0 overflow-hidden" />
+        {phase.kind !== 'connected' ? (
+          <div className="absolute inset-0 grid place-content-center gap-2 bg-surface-sunken p-4 text-center text-xs text-secondary">
+            {phase.kind === 'stopped' ? phase.message : t('Connecting to the desktop…')}
+            {phase.kind === 'stopped' && (
+              <button type="button" onClick={() => retryRef.current()}>
+                {t('Retry')}
+              </button>
+            )}
+          </div>
+        ) : (
+          control !== 'unsupported' && (
+            <button
+              type="button"
+              disabled={control === 'pending'}
+              onClick={toggle}
+              className="absolute bottom-2 right-2 rounded-lg border border-line-control bg-surface-raised px-2 py-1 text-xs text-main shadow-sm hover:bg-state-hover"
+            >
+              {control === 'human' ? t('Hand back') : t('Take over')}
+            </button>
+          )
+        )}
+      </div>
+    )
 
   return (
     <DesktopFrame

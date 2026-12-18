@@ -4,7 +4,9 @@ import {
   runtimeDesktopEvents,
   runtimeDesktopTarget,
 } from '@/lib/claude-code-preview/runtime-desktop'
-import { projectBrowserEvents } from '@/lib/agent/projects/browser'
+import { requireOwnConversation } from '@/lib/claude-code-preview/session-browser-tabs'
+import { previewSource } from '@/lib/claude-code-preview/preview-tools/live-preview'
+import { browserRelay, projectBrowserEvents } from '@/lib/agent/projects/browser'
 import { expectedWorkspaceQueryInput } from '@/lib/agent/projects/contracts'
 import { AppError } from '@/lib/errors'
 import {
@@ -42,6 +44,46 @@ export function registerRuntimeStreamRoutes(
   teamScoped.get('/runtime-desktop/:sessionId/:display', (c) =>
     streamDesktop(c, c.req.param('sessionId'), c.req.param('display')),
   )
+  teamScoped.get('/agent-browser/:sessionId', async (c) => {
+    checkUpgrade(c)
+    if (!c.get('sessionId'))
+      throw new AppError(401, 'unauthorized', 'Sign in to view this browser.')
+    const teamId = c.get('teamId'),
+      userId = c.get('userId'),
+      sessionId = c.req.param('sessionId')
+    const stream = c.req.query('stream') ?? '',
+      tab = Number(c.req.query('tab'))
+    const denied = () =>
+      new AppError(403, 'browser_access_changed', 'Browser is no longer available.')
+    const read = async () => {
+      await requireOwnConversation(teamId, userId, sessionId)
+
+      return previewSource(teamId, userId, sessionId, stream)
+    }
+    const source = await read()
+    const key = source?.views.get(tab)
+
+    if (!source || !key) throw denied()
+    const authorize = async () => {
+      const current = await read()
+
+      if (current?.deviceId !== source.deviceId || current.views.get(tab) !== key) throw denied()
+    }
+    const events = browserRelay({
+      teamId,
+      userId,
+      ownerId: userId,
+      sessionId,
+      deviceId: source.deviceId,
+      key,
+      tab: String(tab),
+      profile: 'task',
+      authorize,
+      mayShare: () => Promise.resolve(true),
+    })
+
+    return upgradeWebSocket(c as unknown as Context, scope(c, events))
+  })
   teamScoped.get('/project-browser/:sessionId', async (c) => {
     checkUpgrade(c)
     if (!c.get('sessionId'))

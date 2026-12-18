@@ -10,6 +10,19 @@ export type BrowserCall = {
   action:
     | 'tabs'
     | 'click'
+    | 'double_click'
+    | 'move'
+    | 'hover'
+    | 'scroll'
+    | 'drag'
+    | 'press'
+    | 'type'
+    | 'snapshot'
+    | 'wait'
+    | 'select'
+    | 'back'
+    | 'forward'
+    | 'reload'
     | 'open'
     | 'dock'
     | 'focus'
@@ -26,6 +39,11 @@ export type BrowserCall = {
   /** The conversation calling; it sees and drives only the tabs it opened. */
   session: string
   tab?: number
+  to?: { x: number; y: number }
+  dx?: number
+  dy?: number
+  value?: string
+  selector?: string
   point?: { x: number; y: number }
   /** A dock tab's workspace id, for `focus` and `close` from the iPhone's Dock panel. */
   dockTab?: string
@@ -37,6 +55,7 @@ export type BrowserCall = {
   headers?: Record<string, string>
   body?: string
   url?: string
+  privateFill?: boolean
   script?: string
 }
 

@@ -36,6 +36,8 @@ export type BrowserFrame = {
 }
 export type BrowserOutput =
   | BrowserFrame
+  | { type: 'retry' | 'activity' }
+  | ({ type: 'pointer'; click?: boolean } & BrowserPoint)
   | { type: 'error'; message: string }
   | { type: 'control'; agent: boolean }
   | { type: 'pick'; region: BrowserRegion; tag: string; url: string }

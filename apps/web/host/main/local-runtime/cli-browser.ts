@@ -1,28 +1,20 @@
 // `local_browser` under `ngertiin agent`, with no Desktop: each tab is a page of a headless
 // Chromium on the computer, driven over its debugging pipe, so no debugging port is opened.
 
+import { ProjectPage } from './project-page.ts'
 import { join } from 'node:path'
 import { ProjectBrowserPool } from './project-browser.ts'
 import { startRecording, stopRecording } from './browser-recording.ts'
 import { LocalBrowserStream } from './browser-stream.ts'
-import { Cdp, launchChromium, recorder } from './cli-chromium.ts'
+import { launchChromium } from './cli-chromium.ts'
 import { failed } from './cua-host.ts'
-import type { RecordedTab } from './browser-recording.ts'
+import { createBrowserTabs, LOAD_TIMEOUT_MS } from './cli-browser-tabs.ts'
 import type { BrowserCall } from './browser-stream.ts'
-import type { Browser, Listener } from './cli-chromium.ts'
+import type { Browser } from './cli-chromium.ts'
 import type { CuaToolResult } from './cua-host.ts'
 
-type Tab = RecordedTab & {
-  conversation: string
-  targetId: string
-  sessionId: string
-  loading: boolean
-  stopped: Set<() => void>
-}
-
-const LOAD_TIMEOUT_MS = 20_000
 const CALL_TIMEOUT_MS = 30_000
-const VIEWPORT = { width: 1440, height: 900 }
+
 /** Each tab is a whole page kept in memory, so a conversation keeps a bounded number open. */
 const MAX_TABS = 10
 /** The actions on one of the conversation's tabs; the rest need a Desktop's screen and dock. */
@@ -62,146 +54,17 @@ function within<T>(work: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
 }
 
 /** Runs `local_browser` calls on one browser, started on the first and again after it exits. */
-export function createCliBrowser(launch: () => Browser, harDir: string) {
-  let connection: Cdp | undefined
-  const tabs = new Map<number, Tab>()
-  // Each conversation's tabs share a browser context of their own, so a sign-in or cookie in
-  // one conversation never reaches another on a shared computer; it goes with its last tab.
-  const contexts = new Map<string, Promise<string>>()
-  /** Each conversation's opens still in flight, whose tabs are not in `tabs` yet. */
-  const opening = new Map<string, number>()
-  let lastTab = 0
-  const held = (conversation: string) =>
-    [...tabs.values()].filter((t) => t.conversation === conversation).length +
-    (opening.get(conversation) ?? 0)
-
-  const forget = (tab: Tab) => {
-    tabs.delete(tab.id)
-    if (held(tab.conversation) > 0) return
-    const context = contexts.get(tab.conversation)
-
-    contexts.delete(tab.conversation)
-    void context
-      ?.then((browserContextId) =>
-        connection?.send('Target.disposeBrowserContext', { browserContextId }),
-      )
-      .catch(() => {})
-  }
-
-  const onEvent: Listener = (method, params, sessionId) => {
-    const tab = [...tabs.values()].find((t) => t.sessionId === (params.sessionId ?? sessionId))
-
-    if (!tab) return
-    if (method === 'Target.detachedFromTarget') forget(tab)
-    if (params.frameId !== tab.targetId) return
-    if (method === 'Page.frameStartedLoading') tab.loading = true
-    if (method === 'Page.frameStoppedLoading') {
-      tab.loading = false
-      for (const resolve of tab.stopped) resolve()
-      tab.stopped.clear()
-    }
-  }
-  const connect = (): Cdp => {
-    if (connection) return connection
-    const browser = launch()
-    const cdp = new Cdp(browser)
-
-    cdp.listeners.add(onEvent)
-    void browser.exited.then(() => {
-      if (connection === cdp) connection = undefined
-      tabs.clear()
-      contexts.clear()
-      cdp.end()
-    })
-    connection = cdp
-
-    return cdp
-  }
-  /** Resolves once the page stops loading, or after the timeout either way. */
-  const loaded = (tab: Tab) =>
-    tab.loading
-      ? new Promise<void>((resolve) => {
-          tab.stopped.add(resolve)
-          setTimeout(resolve, LOAD_TIMEOUT_MS)
-        })
-      : Promise.resolve()
-  const go = async (cdp: Cdp, tab: Tab, url: string) => {
-    tab.loading = true
-    const { errorText } = await cdp.send<{ errorText?: string }>(
-      'Page.navigate',
-      { url },
-      tab.sessionId,
-    )
-
-    // A failed load leaves the tab on its error page, which `describe` reports.
-    if (errorText) tab.loading = false
-    await loaded(tab)
-  }
-  const describe = async (cdp: Cdp, tab: Tab) => {
-    const { targetInfo } = await cdp.send<{ targetInfo: { url: string; title: string } }>(
-      'Target.getTargetInfo',
-      { targetId: tab.targetId },
-    )
-
-    return { tab: tab.id, url: targetInfo.url, title: targetInfo.title, loading: tab.loading }
-  }
-  const open = async (cdp: Cdp, conversation: string, url: string) => {
-    opening.set(conversation, (opening.get(conversation) ?? 0) + 1)
-    try {
-      return await openTab(cdp, conversation, url)
-    } finally {
-      const left = (opening.get(conversation) ?? 1) - 1
-
-      if (left > 0) opening.set(conversation, left)
-      else opening.delete(conversation)
-    }
-  }
-  const openTab = async (cdp: Cdp, conversation: string, url: string) => {
-    const context =
-      contexts.get(conversation) ??
-      cdp
-        .send<{ browserContextId: string }>('Target.createBrowserContext')
-        .then(({ browserContextId }) => browserContextId)
-        .catch((error: unknown) => {
-          // The next open tries again instead of waiting on this failure.
-          contexts.delete(conversation)
-          throw error
-        })
-
-    contexts.set(conversation, context)
-    const { targetId } = await cdp.send<{ targetId: string }>('Target.createTarget', {
-      url: 'about:blank',
-      browserContextId: await context,
-    })
-    const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', {
-      targetId,
-      flatten: true,
-    })
-    const tab: Tab = {
-      id: ++lastTab,
-      conversation,
-      targetId,
-      sessionId,
-      loading: false,
-      stopped: new Set(),
-      debugger: recorder(cdp, sessionId),
-    }
-
-    tabs.set(tab.id, tab)
-    await cdp.send('Page.enable', {}, sessionId)
-    await cdp.send(
-      'Emulation.setDeviceMetricsOverride',
-      { ...VIEWPORT, deviceScaleFactor: 1, mobile: false },
-      sessionId,
-    )
-    await go(cdp, tab, url)
-
-    return tab
-  }
+export function createCliBrowser(launch: () => Browser, harDir: string, pool?: ProjectBrowserPool) {
+  const { tabs, connect, held, open, describe, loaded, go, forget } = createBrowserTabs(
+    launch,
+    pool,
+  )
 
   return async function run(call: BrowserCall): Promise<CuaToolResult> {
     if (!call.session) return failed('session is required.')
-    const mine = [...tabs.values()].filter((t) => t.conversation === call.session)
+    const mine = [...tabs.values()].filter(
+      (t) => t.conversation === call.session && (!t.page || t.page.init.team === call.team),
+    )
 
     if (call.action === 'tabs')
       return text(await Promise.all(mine.map((t) => describe(connect(), t))))
@@ -213,9 +76,32 @@ export function createCliBrowser(launch: () => Browser, harDir: string) {
         )
       const cdp = connect()
 
-      return text(await describe(cdp, await open(cdp, call.session, call.url)))
+      const tab = await open(cdp, call.session, call.url)
+
+      if (pool) {
+        const page = new ProjectPage(
+          {
+            type: 'open',
+            team: call.team,
+            session: call.session,
+            scope: 'agent:' + crypto.randomUUID(),
+            tab: String(tab.id),
+            profile: 'task',
+          },
+          tab.id,
+          cdp,
+          tab.targetId,
+          tab.sessionId,
+        )
+
+        await page.start()
+        tab.page = page
+        pool.registerAgent(page)
+      }
+
+      return text(await describe(cdp, tab))
     }
-    if (!TAB_ACTIONS.has(call.action)) return failed(NO_SCREEN)
+
     const cdp = connect()
     const tab = mine.find((t) => t.id === call.tab)
 
@@ -223,6 +109,34 @@ export function createCliBrowser(launch: () => Browser, harDir: string) {
       return failed(
         `Tab ${String(call.tab)} is not one this conversation opened; list its tabs with action "tabs".`,
       )
+    if (tab.page && call.action === 'show') return text(await describe(cdp, tab))
+    if (tab.page?.userControlled) return failed('User control is active. Wait for hand back.')
+    if (call.action === 'eval' && call.privateFill) tab.page?.protectDocument()
+    if (!['snapshot', 'wait', 'screenshot'].includes(call.action)) tab.page?.signalActivity()
+    if (!TAB_ACTIONS.has(call.action)) {
+      if (
+        tab.page &&
+        [
+          'move',
+          'hover',
+          'click',
+          'double_click',
+          'drag',
+          'scroll',
+          'press',
+          'type',
+          'select',
+          'wait',
+          'snapshot',
+          'back',
+          'forward',
+          'reload',
+        ].includes(call.action)
+      )
+        return text(await tab.page.drive(call))
+
+      return failed(NO_SCREEN)
+    }
     if (call.action === 'navigate') {
       if (!isHttp(call.url)) return failed('url must be an http(s) URL.')
       await within(go(cdp, tab, call.url), LOAD_TIMEOUT_MS).catch(() => {})
@@ -286,15 +200,21 @@ export function createCliBrowser(launch: () => Browser, harDir: string) {
 /** The CLI host's `local_browser`, offered only when the computer has a Chromium to run it on. */
 export function cliBrowser(dataDir: string, executable: string | undefined) {
   if (!executable) return {}
+  const profile = join(dataDir, 'project-browser')
+  const previews = new ProjectBrowserPool(() => launchChromium(executable, profile))
   const run = createCliBrowser(
     () => launchChromium(executable, join(dataDir, 'browser')),
     join(dataDir, 'har'),
+    previews,
   )
-  const profile = join(dataDir, 'project-browser')
-  const previews = new ProjectBrowserPool(() => launchChromium(executable, profile))
 
   return {
-    connectBrowser: () => new LocalBrowserStream((input) => previews.call(input, run)),
+    connectBrowser: () =>
+      new LocalBrowserStream(async (input) => {
+        const result = await previews.call(input, run)
+
+        return { ...result, browserViews: previews.agentViews(input.team, input.session) }
+      }),
     connectProjectBrowser: () => previews.connect(),
   }
 }

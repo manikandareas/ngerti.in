@@ -13,7 +13,7 @@ import type { Tab } from './model'
 type TurnView = Pick<Tab, 'sessionId' | 'messages' | 'streaming' | 'runtimeState' | 'foreign'>
 
 /** Providers may prefix MCP tools, as in `mcp__ngertiin-desktop__click`. */
-const DESKTOP_TOOL = /(^|__|\.|\/)ngertiin-desktop(__|\.|\/)/u
+export const DESKTOP_TOOL = /(^|__|\.|\/)ngertiin-desktop(__|\.|\/)/u
 
 /** Turns whose desktop was already brought forward, so a tab the user closes stays closed. */
 const surfaced = new Set<string>()
@@ -41,9 +41,9 @@ export function surfaceAgentDesktop(tab: TurnView): void {
   focusSessionDesktop(tab.sessionId, display)
 }
 
-/** The chat's desktops for the dock, and the one its agent starts using brought forward. */
+/** Keep the dock available without stealing focus from the live preview. */
 export function useSessionDesktops(tab: Tab, teamId: string | undefined): void {
-  const { sessionId, messages, streaming, runtimeState, foreign } = tab
+  const { sessionId, runtimeState, foreign } = tab
 
   // The workspace turns these into dock tabs; a chat that leaves the screen is forgotten, not closed.
   useEffect(() => {
@@ -51,7 +51,4 @@ export function useSessionDesktops(tab: Tab, teamId: string | undefined): void {
       publishSessionDesktops(sessionId, sessionDesktopsOf(teamId, { runtimeState, foreign }))
   }, [sessionId, teamId, runtimeState, foreign])
   useEffect(() => () => forgetSessionDesktops(sessionId), [sessionId])
-  useEffect(() => {
-    surfaceAgentDesktop({ sessionId, messages, streaming, runtimeState, foreign })
-  }, [sessionId, messages, streaming, runtimeState, foreign])
 }

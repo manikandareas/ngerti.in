@@ -1,8 +1,10 @@
 import { upgradeWebSocket } from 'hono/bun'
 
+import { livePicture } from '@/lib/claude-code-preview/preview-tools/live-preview'
 import { runtimeDesktopEvents } from '@/lib/claude-code-preview/runtime-desktop'
 import {
   browserTabsOf,
+  requireOwnConversation,
   closeSessionDockTab,
   focusSessionBrowserTab,
   openSessionDockTab,
@@ -29,6 +31,18 @@ function tabParam(c: Context): string {
 
 /** A conversation's dock browser tabs, listed and brought forward from another screen. */
 export function registerBrowserTabRoutes(teamScoped: Hono<{ Variables: TeamAuthVariables }>) {
+  teamScoped.get('/browser-tabs/:sessionId/preview', async (c) => {
+    const team = c.get('teamId')
+    const user = c.get('userId')
+    const session = c.req.param('sessionId')
+
+    c.header('Cache-Control', 'private, no-store')
+    if (!c.get('sessionId')) throw new AppError(403, 'forbidden', 'Sign in to view this preview.')
+    await requireOwnConversation(team, user, session)
+
+    return c.json({ frame: await livePicture(team, user, session, c.req.query('stream') ?? '') })
+  })
+
   // `dock` is the whole dock, as the phone mirrors it; `tabs` its browser tabs, for older iPhone builds.
   teamScoped.get('/browser-tabs/:sessionId', async (c) => {
     const dock = await sessionDock(c.get('teamId'), c.get('userId'), c.req.param('sessionId'))

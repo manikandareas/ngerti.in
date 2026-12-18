@@ -1,3 +1,4 @@
+import { AgentPage } from './agent-page.ts'
 import type {
   BrowserFrame,
   BrowserInput,
@@ -6,15 +7,20 @@ import type {
   ProjectBrowserInit,
 } from '../../../src/api/project-browser.ts'
 import type { Cdp } from './cli-chromium.ts'
-import { PreviewTarget, browserUrl, publicAddress } from './preview-target.ts'
+import { browserUrl, publicAddress } from './preview-target.ts'
 
 export { browserUrl } from './preview-target.ts'
-export class ProjectPage extends PreviewTarget {
+export class ProjectPage extends AgentPage {
   readonly init: ProjectBrowserInit
   readonly id: number
   private token = 0
+  get agentTab() {
+    return this.init.scope.startsWith('agent:')
+  }
+  private get controlled() {
+    return this.agentTab ? !this.operator : this.shared
+  }
   private delegation?: string
-  private writer?: (frame: BrowserOutput) => void
   private attached = false
   private chain = Promise.resolve()
   private queued = 0
@@ -30,8 +36,11 @@ export class ProjectPage extends PreviewTarget {
     super(connection, target, sessionId)
     this.init = init
     this.id = id
+    if (this.agentTab) this.dimensions = { width: 1440, height: 900, mobile: false, dark: false }
   }
   protected navigated(url: string) {
+    this.protectedDocument = false
+    this.documentRevision++
     if (this.delegation && !this.allowed(url)) this.reclaim()
   }
   private allowed(url: string) {
@@ -53,6 +62,7 @@ export class ProjectPage extends PreviewTarget {
   }
   attach(write: (output: BrowserOutput) => void, restored: boolean) {
     if (this.attached || this.expired) throw new Error('This preview already has a viewer.')
+    this.lastShot = 0
     this.attached = true
     this.writer = write
     this.lastImage = undefined
@@ -61,10 +71,12 @@ export class ProjectPage extends PreviewTarget {
     return ++this.token
   }
   private reclaim() {
+    this.generation++
     this.delegation = undefined
     this.writer?.({ type: 'control', agent: false })
   }
   detach() {
+    if (!this.agentTab) this.generation++
     this.attached = false
     this.writer = undefined
     this.delegation = undefined
@@ -77,20 +89,29 @@ export class ProjectPage extends PreviewTarget {
     this.detach()
     this.closeTarget()
   }
-  private async capture(): Promise<BrowserFrame> {
+  private async capture(token: number): Promise<BrowserFrame> {
+    const revision = this.documentRevision
     const { currentIndex, entries } = await this.navigation()
     const { width, height } = this.dimensions
-    const { sensitive, url, image } = await this.snap()
+    const { sensitive, url, image } = this.protectedDocument
+      ? { sensitive: true, url: '', image: undefined }
+      : await this.snap(this.agentTab)
+
+    // Never seed a replacement viewer's image cache from an earlier capture.
+    if (token !== this.token || (this.agentTab && revision !== this.documentRevision))
+      throw new Error('Preview changed during capture.')
 
     if (this.shared && (sensitive || !this.allowed(url))) this.reclaim()
     const previous = this.lastImage
 
     this.lastImage = image
-    const history = entries.slice(-32).flatMap((row) => {
-      const label = publicAddress(row.url)
+    const history = this.agentTab
+      ? []
+      : entries.slice(-32).flatMap((row) => {
+          const label = publicAddress(row.url)
 
-      return label ? [{ id: row.id, url: label }] : []
-    })
+          return label ? [{ id: row.id, url: label }] : []
+        })
 
     return {
       type: 'frame',
@@ -101,18 +122,27 @@ export class ProjectPage extends PreviewTarget {
       back: currentIndex > 1,
       forward: currentIndex < entries.length - 1,
       sensitive,
-      agent: this.shared,
+      agent: this.controlled,
       ...(image && previous !== image ? { image } : {}),
     }
   }
   private async operate(input: BrowserInput, token: number): Promise<BrowserOutput | undefined> {
-    if (input.type === 'capture') return this.capture()
+    if (input.type === 'capture') return this.capture(token)
     if (input.type === 'resize') {
+      if (this.agentTab) return
       await this.resize(input)
 
       return
     }
     if (input.type === 'handoff') {
+      if (this.agentTab) {
+        if (input.agent && (await this.check()).private) throw new Error('Private page.')
+        if (token !== this.token) return
+        this.operator = !input.agent
+        this.generation++
+
+        return { type: 'control', agent: input.agent }
+      }
       if (!input.agent) {
         this.reclaim()
 
@@ -126,7 +156,7 @@ export class ProjectPage extends PreviewTarget {
 
       return { type: 'control', agent: true }
     }
-    if (this.shared) throw new Error('Take back control first.')
+    if (this.controlled || this.acting) throw new Error('Take back control first.')
     if (input.type === 'navigate') {
       const url = browserUrl(input.url).href
       const result = await this.send<{ errorText?: string }>('Page.navigate', { url })
@@ -198,11 +228,15 @@ export class ProjectPage extends PreviewTarget {
   dispatch(input: BrowserInput, token: number) {
     if (token !== this.token || !this.attached) return
     if (input.type === 'capture') {
-      if (this.waitingForShot || Date.now() - this.lastShot < 70) return
+      if (this.waitingForShot || Date.now() - this.lastShot < (this.agentTab ? 32 : 70)) return
       this.waitingForShot = true
       this.lastShot = Date.now()
     }
-    if (input.type === 'handoff' && !input.agent && this.shared) this.delegation = undefined
+    if (input.type === 'handoff' && !input.agent) {
+      this.generation++
+      if (this.agentTab) this.operator = true
+      else this.delegation = undefined
+    }
     if (this.queued > 64) throw new Error('Too many inputs')
     this.queued++
     this.chain = this.chain
@@ -213,6 +247,8 @@ export class ProjectPage extends PreviewTarget {
         if (token === this.token && output) this.writer?.(output)
       })
       .catch(() => {
+        if (token === this.token && input.type === 'capture' && this.agentTab)
+          this.writer?.({ type: 'retry' })
         if (token === this.token && input.type !== 'capture')
           this.writer?.({
             type: 'error',

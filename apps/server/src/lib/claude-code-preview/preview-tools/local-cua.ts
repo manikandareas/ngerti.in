@@ -46,7 +46,7 @@ const definition = {
     "It runs JavaScript in the Codex App's `cua_repl` on that device; bindings persist between calls in this conversation until about a minute of idleness. " +
     'Start with exactly one entry call, e.g. `await cua.getState()` or `let app = await cua.getApp("Finder")`; its result documents the full API. ' +
     'The user approves each app the first time; a denied approval returns an error. ' +
-    'Prefer the headless browser inside the VPS runtime for standard web E2E testing and web automation, and prefer local_exec, a CLI, or an API when one can do the job. Use local_cua on the user’s Mac Device Bridge only when local GUI, native macOS apps, simulators, or local/VPN network access is required.',
+    'Use local_browser on the selected runtime for interactive website tests. After visible changes in an approved app, include its screenshot when safe so the owner can follow along. Prefer the runtime headless browser for automated suites, and prefer local_exec, a CLI, or an API when one can do the job. Use local_cua on the user’s Mac Device Bridge only when local GUI, native macOS apps, simulators, or local/VPN network access is required.',
   inputSchema: {
     type: 'object',
     properties: {

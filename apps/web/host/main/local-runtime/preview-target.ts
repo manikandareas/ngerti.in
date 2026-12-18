@@ -108,7 +108,7 @@ export abstract class PreviewTarget {
     this.dimensions = { width, height, mobile, dark }
     this.lastImage = undefined
   }
-  private async inspect<T>(expression: string): Promise<T> {
+  protected async inspect<T>(expression: string): Promise<T> {
     let context = this.context
 
     if (context === undefined) {
@@ -149,7 +149,7 @@ export abstract class PreviewTarget {
    return {private:blocked||!!el?.closest(sensitive)||el?.tagName==='IFRAME',url:location.href}
   })()`)
   }
-  protected async snap() {
+  protected async snap(retryNavigation = false) {
     const before = await this.check()
 
     if (before.private) return { sensitive: true, url: before.url }
@@ -160,6 +160,8 @@ export abstract class PreviewTarget {
     })
     const after = await this.check()
 
+    if (retryNavigation && !after.private && before.url !== after.url)
+      throw new Error('Page changed during capture.')
     if (after.private || before.url !== after.url) return { sensitive: true, url: after.url }
     if (data.length > 4 * 1024 * 1024) throw new Error('Preview too large.')
 

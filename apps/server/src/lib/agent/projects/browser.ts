@@ -77,7 +77,7 @@ export async function projectBrowserEvents(
     throw new AppError(404, 'project_missing', 'Open an active Project task.')
   assertExpectedWorkspace(checkout, expected)
   const { ownerId: userId, deviceId } = computer
-  const presence = runtimePresenceStore()
+
   const authorize = async () => {
     const [current, project, device] = await Promise.all([
       agentConversations().findOne(
@@ -120,11 +120,7 @@ export async function projectBrowserEvents(
 
     return devices.some((device) => device.deviceId === deviceId && device.ownerUserId === userId)
   }
-  let shared = false
-  const channel = new DeviceRuntimeSocket(
-    { userId, actorId: ownerId, teamId, deviceId, purpose: 'projectBrowser' },
-    { bus: tunnelBus(), presence },
-  )
+
   const key = createHash('sha256')
     .update(
       JSON.stringify([
@@ -140,6 +136,49 @@ export async function projectBrowserEvents(
       ]),
     )
     .digest('hex')
+
+  return browserRelay({
+    userId,
+    ownerId,
+    teamId,
+    deviceId,
+    key,
+    sessionId,
+    tab,
+    profile,
+    authorize,
+    mayShare,
+  })
+}
+
+export function browserRelay({
+  userId,
+  ownerId,
+  teamId,
+  deviceId,
+  key,
+  sessionId,
+  tab,
+  profile,
+  authorize,
+  mayShare,
+}: {
+  userId: string
+  ownerId: string
+  teamId: string
+  deviceId: string
+  key: string
+  sessionId: string
+  tab: string
+  profile: 'task' | 'private'
+  authorize: () => Promise<void>
+  mayShare: () => Promise<boolean>
+}): WSEvents {
+  let shared = false
+  const channel = new DeviceRuntimeSocket(
+    { userId, actorId: ownerId, teamId, deviceId, purpose: 'projectBrowser' },
+    { bus: tunnelBus(), presence: runtimePresenceStore() },
+  )
   let stopped = false
   let opened = false
   let timer: ReturnType<typeof setTimeout> | undefined

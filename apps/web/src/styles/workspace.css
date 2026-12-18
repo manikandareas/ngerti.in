@@ -466,7 +466,7 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
 }
 /* Reserve the pinned card's width inside the sheet. Keep the transcript and
    composer aligned, including the jump button and the turn rail. */
-[data-code-shell]:has(> [data-code-details])
+[data-code-shell]:has(> [data-code-details]):not(:has(> .agent-preview-host))
   > [data-code-chat]
   .workspace-session-body
   > .header-edge {
@@ -578,6 +578,23 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
 
 [data-code-panel] {
   container: code-panel / inline-size;
+}
+.browser-tab-trigger {
+  flex: 0 1 11rem;
+  min-width: clamp(6rem, calc(50% - 2px), 8.5rem);
+  height: 1.875rem;
+  border-radius: 0.5rem;
+  @apply text-secondary;
+}
+.browser-tab-trigger[draggable] {
+  flex: 0 0 10rem;
+}
+.browser-tab-trigger:is([aria-selected="true"], [data-selected]) {
+  @apply bg-state-selected font-medium text-main;
+  box-shadow: inset 0 0 0 1px rgb(var(--color-line-control) / 0.55);
+}
+.browser-tab-trigger:not([aria-selected="true"], [data-selected], :disabled):hover {
+  @apply bg-state-hover text-main;
 }
 @media (hover: hover) {
   .code-tab-close {
@@ -972,4 +989,14 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
 .code-sheet-add:hover:not(:disabled) {
   background: var(--color-state-hover);
   color: rgb(var(--color-text-primary));
+}
+
+/* Preserve the previous tool panel and its tabs while the live view occupies its slot. */
+.workspace-conversation-surface:has(> .agent-preview-host)
+  > :is([data-code-details], [data-code-panel], [data-dock-open]) {
+  display: none;
+}
+.workspace-conversation-surface:has(> .agent-preview-host > [data-preview-mode='full'])
+  > :not(.agent-preview-host) {
+  visibility: hidden;
 }

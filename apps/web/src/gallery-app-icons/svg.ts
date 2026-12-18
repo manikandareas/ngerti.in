@@ -7,7 +7,7 @@ import { MAC_INSET_RATIO, MAC_TILE_RATIO, MAC_RADIUS_RATIO, iconPixels } from '.
 /**
  * Generates a crisp vector SVG (perfect for favicon.svg or scalable brand asset).
  */
-export function renderIconSvg(config: IconConfig, size = 512): string {
+export function renderIconSvg(config: IconConfig & { offsetX?: number }, size = 512): string {
   const frame = config.frame
   const backdrop = getBackdropPreset(config.backdropId)
   const isTransparent = backdrop.bg === 'transparent' || frame === 'none'
@@ -48,7 +48,8 @@ export function renderIconSvg(config: IconConfig, size = 512): string {
 
   const spriteDrawSize = tileSize * config.scale
   const pixelStep = spriteDrawSize / GRID
-  const originX = tileX + tileSize / 2 - boxCenterX * pixelStep
+  const centerX = tileX + tileSize * (0.5 + (config.offsetX ?? 0) / 100)
+  const originX = centerX - boxCenterX * pixelStep
   const originY = tileY + tileSize / 2 - boxCenterY * pixelStep + (config.offsetY / 100) * tileSize
 
   const defs: string[] = []
@@ -90,7 +91,7 @@ export function renderIconSvg(config: IconConfig, size = 512): string {
     const shadowRy = Math.max(2, pixelStep * 1.1).toFixed(2)
 
     layers.push(
-      `<ellipse cx="${(tileX + tileSize / 2).toFixed(2)}" cy="${shadowY}" rx="${shadowRx}" ry="${shadowRy}" fill="${backdrop.dark ? 'rgba(0,0,0,0.42)' : 'rgba(40,32,24,0.14)'}" clip-path="url(#tile-clip)"/>`,
+      `<ellipse cx="${centerX.toFixed(2)}" cy="${shadowY}" rx="${shadowRx}" ry="${shadowRy}" fill="${backdrop.dark ? 'rgba(0,0,0,0.42)' : 'rgba(40,32,24,0.14)'}" clip-path="url(#tile-clip)"/>`,
     )
   }
 

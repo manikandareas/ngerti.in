@@ -1,211 +1,48 @@
-// Renders the selectable app icons for Desktop, iOS and Android from the shipped bot-avatar
-// SVGs. Nothing is drawn by hand: each icon is one avatar placed by one of three layouts
-// (the LogoFilm compositions in ngertiin/studio) and frozen at a pose of the product's own
-// idle loop. B2 is the bundled icon on every platform. Icon A, the original mark, is
-// a committed asset and is not rendered here.
-//
-//   node apps/web/scripts/render-app-icons.mjs
-//
-// Needs Chrome or Chromium (set CHROME to its path if it is not found) and the desktop
-// dependencies (sharp). Rerun after changing an avatar or a layout; commit the output.
-import { execFileSync } from 'node:child_process'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
+// Run after editing the Icon Studio presets. Keep persisted desktop IDs stable.
+import { writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 import sharp from 'sharp'
 
-const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const repo = path.resolve(desktop, '../..')
-const iosAssets = path.join(repo, 'apps/ios/ngertiin-ios/Assets.xcassets')
-const androidRes = path.join(repo, 'apps/android/app/src/main/res')
+import { CURATED_ICON_PRESETS } from '../src/gallery-app-icons/curated.ts'
+import { renderIconSvg } from '../src/gallery-app-icons/svg.ts'
 
-const CHARACTERS = {
-  B: '14-napoleon.svg',
-  C: '01-vermeer-girl.svg',
-  D: '10-van-gogh.svg',
-  E: '17-the-scream.svg',
-  F: '20-son-of-man.svg',
-}
-// a: avatar canvas size / icon size; the canvas point `at` (in the 256 viewBox) lands at
-// icon fraction `to`; k: seconds into the 6 s idle loop (1.5 = eyes left, 2.0 = right).
-const LAYOUTS = {
-  1: { a: 1.04, at: [109, 109], to: [0.5, 0.55], k: 0, field: ['#FFFDF8', '#F3EEE4'] },
-  2: { a: 1.65, at: [106, 120], to: [0.58, 0.6], k: 1.5, field: ['#D9E5F1', '#B9CDE4'] },
-  3: { a: 1.32, at: [109, 128], to: [0.5, 0.82], k: 2.0, field: ['#2A2A2A', '#101010'] },
-}
-const SIZE = 1024
-// Android draws a 108 dp adaptive layer and shows the middle 72 dp, so the field bleeds a
-// quarter of the icon size past it on every side.
-const BLEED = SIZE / 4
-
-// The macOS squircle (superellipse n = 5), in objectBoundingBox units.
-const SQUIRCLE =
-  'M' +
-  Array.from({ length: 96 }, (_, i) => {
-    const t = (i / 96) * Math.PI * 2
-    const f = (v) => (0.5 + 0.5 * Math.sign(v) * Math.abs(v) ** (2 / 5)).toFixed(4)
-
-    return `${f(Math.cos(t))} ${f(Math.sin(t))}`
-  }).join('L') +
-  'Z'
-
-const { withBotAvatarMotion } = await import(path.join(desktop, 'src/lib/botAvatarMotion.ts'))
-
-/** One icon on a canvas that adds `bleed` px of field around it. */
-function page(file, layout, bleed, squircle) {
-  const svg = fs.readFileSync(path.join(desktop, 'public/bot-avatars', file), 'utf8')
-  // The product's idle loop, paused `k` seconds in.
-  const posed = withBotAvatarMotion(svg, file, false)
-    .replace(/<\?xml[^>]*>/, '')
-    .replace(
-      '</svg>',
-      `<style>.bot-body,.bot-eye{animation-delay:-${String(layout.k)}s;animation-play-state:paused}</style></svg>`,
-    )
-    .replace('<svg ', '<svg width="100%" height="100%" ')
-  const full = SIZE + bleed * 2
-  const art = SIZE * layout.a
-  const left = bleed + SIZE * layout.to[0] - (layout.at[0] / 256) * art
-  const top = bleed + SIZE * layout.to[1] - (layout.at[1] / 256) * art
-  const stop = (bleed / full) * 100
-
-  return `<!doctype html><html><body style="margin:0;width:${full}px;height:${full}px;overflow:hidden;background:transparent">
-<svg width="0" height="0" style="position:absolute"><clipPath id="sq" clipPathUnits="objectBoundingBox"><path d="${SQUIRCLE}"/></clipPath></svg>
-<div style="position:relative;width:${full}px;height:${full}px;overflow:hidden;${squircle ? 'clip-path:url(#sq);' : ''}background:linear-gradient(180deg,${layout.field[0]} ${stop}%,${layout.field[1]} ${100 - stop}%)">
-<div style="position:absolute;left:${left}px;top:${top}px;width:${art}px;height:${art}px;line-height:0">${posed}</div></div></body></html>`
+// Each crop uses the avatar scale and center offsets expressed as percentages of the tile.
+const variants = {
+  B1: ['mochi-sprout', 1.24, 0, 13],
+  B2: ['boba-cat', 1.68, 14, 10],
+  B3: ['nori-crown', 1.24, -6, 19],
+  C1: ['lumi-ghost', 1.08, 0, 6],
+  C2: ['momo-bunny', 1.5, -12, 1],
+  C3: ['pip-bot', 1.36, 5, 19],
+  D1: ['toadstool-pop', 1.46, 11, -3],
+  D2: ['yuzu-bean', 1.15, -8, 14],
+  D3: ['starry-cat', 1.53, -15, 14],
+  E1: ['matcha-slime', 1.36, 0, 24],
+  E2: ['rose-slime', 1.06, 0, 6],
+  E3: ['aqua-bot', 1.64, 14, 1],
+  F1: ['honey-bunny', 1.35, 0, 10],
+  F2: ['lilac-love', 1.47, -12, 15],
+  F3: ['mint-onigiri', 1.38, 6, 13],
 }
 
-function chrome() {
-  const candidates = [
-    process.env.CHROME,
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/usr/bin/chromium',
-    '/usr/bin/google-chrome',
-  ]
-  const found = candidates.find((c) => c && fs.existsSync(c))
+const output = new URL('../public/app-icons/', import.meta.url)
+const icons = [{ id: 'A', name: 'Ngertiin' }]
+const original = new URL('../public/ngertiin.png', import.meta.url)
+await sharp(fileURLToPath(original))
+  .resize(206)
+  .extend({ top: 25, bottom: 25, left: 25, right: 25, background: '#0000' })
+  .toFile(fileURLToPath(new URL('A.png', output)))
 
-  if (!found) throw new Error('Chrome not found; set CHROME to its path')
-
-  return found
+for (const [id, [key, scale, offsetX, offsetY]] of Object.entries(variants)) {
+  const preset = CURATED_ICON_PRESETS.find((item) => item.id === key)
+  if (!preset) throw new Error(`Missing app icon preset: ${key}`)
+  const svg = renderIconSvg({ ...preset.config, scale, offsetX, offsetY }, 1024)
+  await sharp(Buffer.from(svg)).png().toFile(fileURLToPath(new URL(`${id}.png`, output)))
+  icons.push({ id, name: preset.title })
 }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'app-icons-'))
-
-function screenshot(html, size) {
-  const input = path.join(tmp, 'page.html')
-  const output = path.join(tmp, 'shot.png')
-
-  fs.writeFileSync(input, html)
-  execFileSync(
-    chrome(),
-    [
-      '--headless',
-      '--disable-gpu',
-      '--hide-scrollbars',
-      '--force-device-scale-factor=1',
-      '--default-background-color=00000000',
-      `--window-size=${String(size)},${String(size)}`,
-      `--screenshot=${output}`,
-      `file://${input}`,
-    ],
-    { stdio: 'ignore' },
-  )
-
-  return fs.readFileSync(output)
-}
-
-function write(file, data) {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, data)
-}
-
-// macOS icons keep the squircle at 824 of 1024 px with a transparent margin; full-bleed art
-// sits larger than every other icon in the Dock.
-const MAC_MARGIN = 100
-
-function macGrid(png) {
-  return sharp(png)
-    .resize(SIZE - MAC_MARGIN * 2)
-    .extend({
-      top: MAC_MARGIN,
-      bottom: MAC_MARGIN,
-      left: MAC_MARGIN,
-      right: MAC_MARGIN,
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-    })
-    .png()
-    .toBuffer()
-}
-
-const json = (value) => JSON.stringify(value, null, 2) + '\n'
-const xcode = { author: 'xcode', version: 1 }
-
-const BUNDLED = 'B2'
-// Android icons with a themed-icon layer, `drawable/app_icon_<id>_monochrome.xml`.
-const MONOCHROME = new Set(['B2'])
-
-async function writeIos(id, square) {
-  const png = await sharp(square).flatten().png().toBuffer()
-  const set = id === BUNDLED ? 'AppIcon' : `AppIcon-${id}`
-
-  write(path.join(iosAssets, `${set}.appiconset/icon-1024.png`), png)
-  write(
-    path.join(iosAssets, `${set}.appiconset/Contents.json`),
-    json({
-      images: [
-        { filename: 'icon-1024.png', idiom: 'universal', platform: 'ios', size: '1024x1024' },
-      ],
-      info: xcode,
-    }),
-  )
-  write(
-    path.join(iosAssets, `AppIconPreview/AppIconPreview-${id}.imageset/preview.png`),
-    await sharp(png).resize(180).png().toBuffer(),
-  )
-  write(
-    path.join(iosAssets, `AppIconPreview/AppIconPreview-${id}.imageset/Contents.json`),
-    json({ images: [{ filename: 'preview.png', idiom: 'universal', scale: '3x' }], info: xcode }),
-  )
-}
-
-write(path.join(iosAssets, 'AppIconPreview/Contents.json'), json({ info: xcode }))
-
-for (const [letter, file] of Object.entries(CHARACTERS)) {
-  for (const [number, layout] of Object.entries(LAYOUTS)) {
-    const id = letter + number
-
-    const desktopIcon = await macGrid(screenshot(page(file, layout, 0, true), SIZE))
-
-    write(path.join(desktop, `public/app-icons/${id}.png`), desktopIcon)
-    // electron-builder makes the .icns (and the Windows and Linux icons) from this file.
-    if (id === BUNDLED) write(path.join(desktop, 'build/icon.png'), desktopIcon)
-    await writeIos(id, screenshot(page(file, layout, 0, false), SIZE))
-    const bled = screenshot(page(file, layout, BLEED, false), SIZE + BLEED * 2)
-
-    const name = `app_icon_${id.toLowerCase()}`
-    // Only B2 has a single-color mark that matches its framing (localhost/brand); the
-    // checked-in drawable is a trace of it, not generated here.
-    const monochrome = MONOCHROME.has(id)
-      ? `\n    <monochrome android:drawable="@drawable/${name}_monochrome" />`
-      : ''
-
-    write(
-      path.join(androidRes, `drawable-nodpi/${name}.png`),
-      await sharp(bled).resize(432).png().toBuffer(),
-    )
-    write(
-      path.join(androidRes, `mipmap-anydpi/${name}.xml`),
-      `<?xml version="1.0" encoding="utf-8"?>
-<!-- Generated by apps/web/scripts/render-app-icons.mjs. -->
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
-    <foreground android:drawable="@drawable/${name}" />${monochrome}
-</adaptive-icon>
-`,
-    )
-    console.log(id)
-  }
-}
-
-fs.rmSync(tmp, { recursive: true })
+await writeFile(
+  new URL('../src/views/settings/appIcons.json', import.meta.url),
+  JSON.stringify(icons, null, 2) + '\n',
+)

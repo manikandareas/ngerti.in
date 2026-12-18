@@ -12,6 +12,7 @@ import { isMac } from '../../lib/platform'
 import { usesWorkspaceClient } from '../../workspace-client'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
+import APP_ICONS from './appIcons.json'
 import { SettingsGroup, SettingsRow } from './shared'
 
 import type { ThemePreference } from '../../hooks/useTheme'
@@ -21,25 +22,6 @@ const THEME_OPTIONS: { value: ThemePreference; label: string; icon: LucideIcon }
   { value: 'system', label: t('System'), icon: MonitorIcon },
   { value: 'light', label: t('Light'), icon: SunIcon },
   { value: 'dark', label: t('Dark'), icon: MoonIcon },
-]
-
-// Rendered by scripts/render-app-icons.mjs; B2 is the bundled icon, A the original mark.
-const APP_ICON_CHARACTERS = [
-  t('Napoleon'),
-  t('Pearl Earring'),
-  t('Van Gogh'),
-  t('The Scream'),
-  t('Son of Man'),
-]
-const APP_ICON_LAYOUTS = [t('Classic'), t('Bleed'), t('Peek')]
-const APP_ICONS = [
-  { id: 'A', name: 'Ngertiin' },
-  ...APP_ICON_CHARACTERS.flatMap((character, c) =>
-    APP_ICON_LAYOUTS.map((layout, l) => ({
-      id: `${'BCDEF'[c]}${String(l + 1)}`,
-      name: t('{character}, {layout}', { character, layout }),
-    })),
-  ),
 ]
 
 function AppIconPicker() {
@@ -84,8 +66,8 @@ function AppIconPicker() {
           <button
             key={id}
             type="button"
-            title={usesWorkspaceClient && id === 'A' ? 'Ngertiin' : name}
-            aria-label={usesWorkspaceClient && id === 'A' ? 'Ngertiin' : name}
+            title={name}
+            aria-label={name}
             aria-pressed={selected === id}
             disabled={saving || selected === undefined}
             onClick={() => void choose(id)}
@@ -97,7 +79,7 @@ function AppIconPicker() {
             )}
           >
             <img
-              src={usesWorkspaceClient && id === 'A' ? '/ngertiin.png' : `/app-icons/${id}.png`}
+              src={`/app-icons/${id}.png?v=ngertiin-3`}
               alt=""
               className="w-full h-full"
               draggable={false}

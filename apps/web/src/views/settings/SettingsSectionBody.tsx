@@ -4,7 +4,7 @@ import { LocalSetupSection } from './LocalSetupSection'
 import { PersonalCredentialsSection } from './PersonalCredentialsSection'
 import { CodePreferencesSection } from './CodePreferencesSection'
 import { AppearanceSection } from './personalSections'
-import { PrivacySection } from './PrivacySection'
+import { KeyboardSettings } from './CodeKeyboardSettings'
 import { ProfileSection } from './ProfileSection'
 import { SecuritySection } from './SecuritySection'
 import { UpdatesSection } from './UpdatesSection'
@@ -19,15 +19,15 @@ type SectionProps = {
   onTeamUpdated: (team: AtlasTeam) => void
   onTeamRemoved: (teamId: string) => void
   onSignOut: () => void
-  onOpenConversation?: (sessionId: string) => void
-  onOpenSection?: (section: string) => void
+  onOpenSection?: (section: string, row?: string) => void
 }
 
 const SECTIONS: Partial<Record<string, (props: SectionProps) => ReactNode>> = {
-  'workspace.general': ({ team, user, onTeamUpdated, onTeamRemoved }) => (
+  'workspace.general': ({ team, user, onTeamUpdated, onTeamRemoved, onOpenSection }) => (
     <GeneralSection
       team={team}
       userEmail={user.email}
+      onAudit={() => onOpenSection?.('workspace.audit')}
       onTeamUpdated={onTeamUpdated}
       onTeamRemoved={onTeamRemoved}
     />
@@ -42,10 +42,10 @@ const SECTIONS: Partial<Record<string, (props: SectionProps) => ReactNode>> = {
     <PersonalCredentialsSection team={team} onOpenSection={onOpenSection} />
   ),
   'account.security': ({ onSignOut }) => <SecuritySection onSignOut={onSignOut} />,
-  'preferences.code': ({ team }) => <CodePreferencesSection teamId={team?.id} />,
+  'preferences.code': () => <CodePreferencesSection />,
   'device.appearance': () => <AppearanceSection />,
   'device.updates': () => <UpdatesSection />,
-  'device.privacy': () => <PrivacySection />,
+  'preferences.keyboard': () => <KeyboardSettings />,
 }
 
 export function SettingsSectionBody({ section, ...props }: SectionProps & { section: string }) {

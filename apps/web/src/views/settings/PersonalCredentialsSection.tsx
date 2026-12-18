@@ -18,7 +18,7 @@ import {
   nameOf,
 } from './personalCredentials'
 import { TEAM_SETTINGS_DEFAULT_SECTION } from './settingsNav'
-import { SectionHeader, SettingsCard, SettingsRow } from './shared'
+import { SettingsCard, SettingsRow } from './shared'
 import { useAdminName } from './useAdminName'
 
 import type {
@@ -70,7 +70,7 @@ export function PersonalCredentialsSection({
 }: {
   team: AtlasTeam | undefined
   /** Switch Settings to another section, e.g. Team settings for the Google OAuth client. */
-  onOpenSection?: (section: string) => void
+  onOpenSection?: (section: string, row?: string) => void
 }) {
   const [credentials, setCredentials] = useState<PersonalCredential[] | null>(null)
   // Gmail / Google Drive go through the current team's own OAuth client, else Ngertiin's Composio.
@@ -136,12 +136,11 @@ export function PersonalCredentialsSection({
 
   return (
     <div>
-      <SectionHeader
-        title={t('Personal credentials')}
-        description={t(
+      <p className="mb-5 text-[13px] leading-relaxed text-secondary">
+        {t(
           'Connect your own accounts so your Bots and tasks act as you. Used when you send a message, and for automated runs in Bots and tasks you own.',
         )}
-      />
+      </p>
       {!credentials && loadFailed && (
         <SettingsCard>
           <SettingsRow label={t('Couldn’t load your Personal Credentials.')}>
@@ -154,9 +153,7 @@ export function PersonalCredentialsSection({
       {(credentials || !loadFailed) && (
         <SkeletonReveal
           ready={Boolean(credentials)}
-          skeleton={
-            <div aria-busy="true" className="h-[340px] rounded-[10px] bg-state-selected" />
-          }
+          skeleton={<div aria-busy="true" className="h-[340px] rounded-[10px] bg-state-selected" />}
         >
           <SettingsCard>
             {PROVIDERS.map(({ provider, name, description }) => {
@@ -182,13 +179,14 @@ export function PersonalCredentialsSection({
                       <p className="mt-1.5 text-[12px] text-secondary">
                         {admin
                           ? t(
-                              'Needs a Google OAuth client. Ask {name} to add one in Administration › General.',
+                              'Needs a Google OAuth client. Ask {name} to add one in Workspace › General.',
                               {
                                 name: admin,
                               },
                             )
-                          : t('Needs a Google OAuth client in Administration › General.')}{' '}
-
+                          : t(
+                              'Needs a Google OAuth client in Workspace › General.',
+                            )}{' '}
                         {/* Only admins can add the client; everyone else is told whom to ask. */}
                         {team?.role === 'ADMINISTRATOR' && onOpenSection && (
                           <>
@@ -196,7 +194,12 @@ export function PersonalCredentialsSection({
                             <button
                               type="button"
                               className={INLINE_LINK}
-                              onClick={() => onOpenSection(TEAM_SETTINGS_DEFAULT_SECTION)}
+                              onClick={() =>
+                                onOpenSection(
+                                  TEAM_SETTINGS_DEFAULT_SECTION,
+                                  t('Google OAuth client'),
+                                )
+                              }
                             >
                               {t('Open General')}
                             </button>

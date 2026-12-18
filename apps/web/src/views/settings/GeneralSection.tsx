@@ -1,9 +1,10 @@
 import clsx from 'clsx'
-import { Copy as CopyIcon, Check as CheckIcon } from 'lucide-react'
+import { Copy as CopyIcon, Check as CheckIcon, History } from 'lucide-react'
 import { useState } from 'react'
 
 import { api } from '../../api'
 import { Avatar } from '../../components/Avatar'
+import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { UiIcon } from '../../components/ui/ui-icon'
 import { t } from '../../i18n'
@@ -62,8 +63,10 @@ export function GeneralSection({
   userEmail,
   onTeamUpdated,
   onTeamRemoved,
+  onAudit,
 }: {
   team: AtlasTeam | undefined
+  onAudit: () => void
   userEmail: string
   onTeamUpdated: (team: AtlasTeam) => void
   onTeamRemoved: (teamId: string) => void
@@ -112,7 +115,14 @@ export function GeneralSection({
     <div>
       <SectionHeader
         title={t('General')}
-        description={t("Manage your workspace's name and icon.")}
+        actions={
+          team.role === 'ADMINISTRATOR' && (
+            <Button type="button" variant="secondary" size="sm" onClick={onAudit}>
+              <UiIcon icon={History} size={14} />
+              {t('Audit log')}
+            </Button>
+          )
+        }
       />
       <form onSubmit={(e) => void submit(e)}>
         <SettingsGroup>
@@ -170,8 +180,9 @@ export function GeneralSection({
 
       <AllowedEmailDomainCard team={team} userEmail={userEmail} onTeamUpdated={onTeamUpdated} />
       <BindingShareDefaultCard team={team} onTeamUpdated={onTeamUpdated} />
-      <GoogleOAuthClientCard team={team} />
-
+      <div data-settings-row={t('Google OAuth client')}>
+        <GoogleOAuthClientCard team={team} />
+      </div>
       <DataMigrationCard team={team} />
 
       <DangerZone team={team} onTeamRemoved={onTeamRemoved} />

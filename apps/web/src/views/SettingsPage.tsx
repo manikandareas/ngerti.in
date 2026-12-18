@@ -1,18 +1,22 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 
+import { t } from '../i18n'
+import { isMac } from '../lib/platform'
 import { workspaceDesktopBridge } from '../workspace-oauth'
 import { HeaderEdge } from '../components/ui/header-edge'
 
 import { UsageSection } from './settings/UsageSection'
 import { ComputersSection } from './settings/ComputersSection'
 import { ProvidersSection } from './settings/ProvidersSection'
-import { SettingsColumn } from './settings/shared'
+import { SectionHeader, SettingsColumn } from './settings/shared'
 import {
   TEAM_SETTINGS_DEFAULT_SECTION,
   USER_SETTINGS_DEFAULT_SECTION,
   canonicalSection,
   isSettingsSectionVisible,
   settingsNavGroups,
+  settingsParent,
+  libraryGroup,
 } from './settings/settingsNav'
 import { SettingsNav } from './settings/SettingsNavPanel'
 import { SettingsSectionBody } from './settings/SettingsSectionBody'
@@ -68,17 +72,26 @@ export function SettingsPage({
   initialFilter,
 }: Props) {
   const desktop = workspaceDesktopBridge()
-  const navGroups = settingsNavGroups({
-    hasTeam: Boolean(team),
-    isAdmin: team?.role === 'ADMINISTRATOR',
-  })
-  // A page this person cannot open (a member following an admin link, no team yet) lands on Profile.
-  const landing = canonicalSection(initialSection ?? TEAM_SETTINGS_DEFAULT_SECTION)
-  const [section, setSection] = useState<string>(
-    isSettingsSectionVisible(navGroups, landing) ? landing : USER_SETTINGS_DEFAULT_SECTION,
+  const library = Boolean(team && libraryGroup.items.some((item) => item.key === initialSection))
+  const navGroups = library
+    ? [libraryGroup]
+    : settingsNavGroups({
+        hasTeam: Boolean(team),
+        isAdmin: team?.role === 'ADMINISTRATOR',
+        canSync: Boolean(desktop?.localSetup),
+        canPickIcon: isMac && Boolean(desktop?.appIcon),
+      })
+  const [selected, setSelected] = useState(initialSection ?? TEAM_SETTINGS_DEFAULT_SECTION)
+  const current = canonicalSection(selected)
+  const section =
+    isSettingsSectionVisible(navGroups, current) || (team && current === 'workspace.archived')
+      ? current
+      : USER_SETTINGS_DEFAULT_SECTION
+  const parent = settingsParent(section, navGroups)
+  const page = navGroups.flatMap((group) => group.items).find((item) => item.key === parent)
+  const [targetRow, setTargetRow] = useState<{ row: string } | null>(
+    initialSection === 'device.privacy' ? { row: t('System notifications') } : null,
   )
-  // The setting a search hit named; the page scrolls to it once it has rendered.
-  const [targetRow, setTargetRow] = useState<{ row: string } | null>(null)
 
   useLayoutEffect(() => {
     if (!targetRow) return
@@ -86,6 +99,8 @@ export function SettingsPage({
     const row = [...rows].find((el) => el.dataset.settingsRow === targetRow.row)
 
     if (!row) return
+    const details = row.closest('details')
+    if (details) details.open = true
     row.scrollIntoView({ block: 'center' })
     row.classList.remove('settings-row-flash')
     // Force layout between toggles so a repeated visit restarts the highlight.
@@ -94,17 +109,38 @@ export function SettingsPage({
   }, [targetRow, section])
 
   const select = (key: string, row?: string) => {
-    setSection(canonicalSection(key))
+    const item = navGroups.flatMap((group) => group.items).find((entry) => entry.key === key)
+    const tab = item?.tabs?.find(
+      (entry) => entry.label === row || (row && entry.rows?.includes(row)),
+    )
+    if (key === 'workspace.general' && row === t('Audit log')) key = 'workspace.audit'
+    if (key === 'workspace.computers' && row === t('Sync my setup')) key = 'preferences.localSetup'
+    if (key === 'workspace.computers' && row === t('Plan & usage')) key = 'workspace.billing'
+    setSelected(tab?.key ?? key)
     setTargetRow(row ? { row } : null)
   }
 
   useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
+    // A menu can restore focus to its trigger and unmount the dialog before bubbling ends.
+    let overlayEscape: KeyboardEvent | undefined
+    function rememberOverlay(e: KeyboardEvent) {
+      if (
+        e.key === 'Escape' &&
+        document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"]')
+      ) {
+        overlayEscape = e
+      }
     }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && e !== overlayEscape && !e.defaultPrevented) onClose()
+    }
+    window.addEventListener('keydown', rememberOverlay, true)
     window.addEventListener('keydown', onKeyDown)
 
-    return () => window.removeEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', rememberOverlay, true)
+      window.removeEventListener('keydown', onKeyDown)
+    }
   }, [onClose])
 
   const openAuditConversation = onOpenAuditConversation
@@ -118,8 +154,9 @@ export function SettingsPage({
     'workspace.computers': (
       <ComputersSection
         team={team}
+        key={selected}
         onSync={desktop?.localSetup ? () => select('preferences.localSetup') : undefined}
-        initialView={initialSection === 'workspace.billing' ? 'plan' : 'computers'}
+        initialView={selected === 'workspace.billing' ? 'plan' : 'computers'}
       />
     ),
     'workspace.usage': team && (
@@ -137,7 +174,11 @@ export function SettingsPage({
     ),
     'workspace.memories': <MemoriesSection {...pageProps} />,
     'workspace.audit': (
-      <AuditSection teamId={team?.id} onOpenConversation={openAuditConversation} />
+      <AuditSection
+        teamId={team?.id}
+        onBack={() => select(TEAM_SETTINGS_DEFAULT_SECTION)}
+        onOpenConversation={openAuditConversation}
+      />
     ),
     'workspace.archived': (
       <ArchivedChatsSection
@@ -151,14 +192,47 @@ export function SettingsPage({
   return (
     <div className="fixed inset-0 z-50 flex flex-col content-canvas text-main">
       <div className="flex min-h-0 flex-1">
-        <SettingsNav groups={navGroups} section={section} onSelect={select} onBack={onClose} />
+        <SettingsNav
+          groups={navGroups}
+          section={parent}
+          library={library}
+          onSelect={select}
+          onBack={onClose}
+        />
 
         <main className="flex flex-1 min-h-0 min-w-0 flex-col">
           {/* One sheet from the top of the window, as in Linear; no empty title-bar row above it. */}
           <div className="workspace-content-surface flex flex-1 min-h-0 flex-col overflow-hidden">
             {fullHeightSection ?? (
-              <HeaderEdge className="flex-1 overflow-y-auto scrollbar-thin">
+              <HeaderEdge key={section} className="flex-1 overflow-y-auto scrollbar-thin">
                 <SettingsColumn>
+                  {page?.tabs && (
+                    <>
+                      <SectionHeader title={page.label} />
+                      <div className="-mt-5 mb-7 flex flex-wrap gap-x-5 border-b border-line-control">
+                        {page.tabs.map((tab) => (
+                          <button
+                            key={tab.key}
+                            type="button"
+                            aria-pressed={section === tab.key}
+                            onClick={() => select(tab.key)}
+                            className="border-b-2 border-transparent pb-2 text-[13px] font-medium text-tertiary hover:text-main aria-pressed:border-current aria-pressed:text-main"
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  {section === 'preferences.localSetup' && (
+                    <button
+                      type="button"
+                      className="mb-5 text-[13px] text-secondary hover:text-main"
+                      onClick={() => select('workspace.computers')}
+                    >
+                      ← {t('Computers')}
+                    </button>
+                  )}
                   <SettingsSectionBody
                     section={section}
                     team={team}
@@ -167,8 +241,7 @@ export function SettingsPage({
                     onTeamUpdated={onTeamUpdated}
                     onTeamRemoved={onTeamRemoved}
                     onSignOut={onSignOut}
-                    onOpenConversation={onOpenConversation}
-                    onOpenSection={(key) => select(key)}
+                    onOpenSection={select}
                   />
                 </SettingsColumn>
               </HeaderEdge>

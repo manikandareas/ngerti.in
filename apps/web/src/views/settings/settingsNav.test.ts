@@ -6,6 +6,7 @@ import { emptyNavigation } from '../../lib/appRoutes.ts'
 
 import {
   canonicalSection,
+  libraryGroup,
   isSettingsSectionVisible,
   searchSettingsNavGroups,
   settingsLinkTarget,
@@ -20,7 +21,7 @@ const keysOf = (audience: { hasTeam: boolean; isAdmin: boolean }) =>
 
 const team = { kind: 'team', teamId: 'aaaaaaaaaaaaaaaaaaaaaaaa' } as const
 
-test('Computers, Skills and Memories open their Team Settings sections', () => {
+test('Computers opens in Settings and Skills and Memories open in Library', () => {
   const keys = keysOf(admin)
 
   for (const [page, section] of [
@@ -29,7 +30,11 @@ test('Computers, Skills and Memories open their Team Settings sections', () => {
     ['team.agent-memories', 'workspace.memories'],
   ]) {
     assert.equal(settingsSectionForPage(page), section)
-    assert.ok(keys.has(section))
+    assert.equal(keys.has(section), page === 'team.agents')
+    assert.equal(
+      libraryGroup.items.some((item) => item.key === section),
+      page !== 'team.agents',
+    )
   }
   assert.equal(settingsSectionForPage('team.inbox'), undefined)
 })
@@ -58,9 +63,7 @@ test("a Settings link opens the link's team, not the one on screen", () => {
 test('Triggers are managed in conversations, not Team Settings', () => {
   assert.equal(settingsSectionForPage('team.triggers'), undefined)
   assert.equal(settingsSectionForPage('team.schedule'), undefined)
-  assert.ok(
-    !keysOf(admin).has('workspace.triggers'),
-  )
+  assert.ok(!keysOf(admin).has('workspace.triggers'))
 })
 
 test('Settings has unified Computers and AI Providers pages without fragmented Local exec / Local runtime tabs', () => {
@@ -77,8 +80,16 @@ test('Settings has unified Computers and AI Providers pages without fragmented L
 test('personal and team settings share one sidebar', () => {
   const keys = keysOf(admin)
 
-  for (const key of ['account.profile', 'account.security', 'device.appearance', 'workspace.general'])
+  for (const key of [
+    'account.profile',
+    'account.security',
+    'device.appearance',
+    'workspace.general',
+  ])
     assert.ok(keys.has(key), key)
+  assert.equal(keys.size, 9)
+  assert.equal(keysOf(member).size, 8)
+  assert.equal(keysOf({ hasTeam: false, isAdmin: false }).size, 3)
   assert.ok(!keys.has('workspace.billing'))
 })
 

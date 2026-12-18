@@ -31,8 +31,7 @@ export function SettingsPageFrame({
   count,
   searchLabel,
   searchPlaceholder,
-  centered = false,
-  inset = !centered,
+  inset = true,
   children,
 }: {
   title: string
@@ -47,8 +46,6 @@ export function SettingsPageFrame({
   /** What the search searches, when that is not plain from the page. */
   searchLabel?: string
   searchPlaceholder?: string
-  /** Line the header up with content that sits in a centred column (Computers). */
-  centered?: boolean
   /**
    * Indent the content to the title's edge. Off where the content brings its own
    * gutter: a selectable table's checkbox column already lines its text up.
@@ -64,13 +61,7 @@ export function SettingsPageFrame({
 
   const inline = typeof children === 'function'
   const header = (
-    <div
-      className={clsx(
-        'w-full shrink-0',
-        inline ? 'pt-6 pb-5' : 'pb-3 pt-10',
-        !inline && (centered ? 'mx-auto max-w-5xl px-5 lg:box-content lg:px-8' : 'px-6 lg:px-10'),
-      )}
-    >
+    <div className={clsx('w-full shrink-0', inline ? 'pt-6 pb-5' : 'px-6 pb-3 pt-10 lg:px-10')}>
       {onBack && (
         <Button
           type="button"

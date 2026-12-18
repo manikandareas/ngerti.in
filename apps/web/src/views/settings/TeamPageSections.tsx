@@ -99,10 +99,12 @@ export function MembersSection({ teamId, currentUserId }: Omit<PageProps, 'onOpe
 }
 
 export function AuditSection({
+  onBack,
   teamId,
   onOpenConversation,
 }: {
   teamId: string | undefined
+  onBack?: () => void
   onOpenConversation?: (sessionId: string, locate?: JournalChatTarget) => void
 }) {
   const [filter, setFilter] = useState('')
@@ -112,6 +114,7 @@ export function AuditSection({
 
   return (
     <SettingsPageFrame
+      onBack={onBack}
       title={t('Audit log')}
       inset={false}
       subtitle={t('Every conversation and change in this team, for review and compliance export.')}

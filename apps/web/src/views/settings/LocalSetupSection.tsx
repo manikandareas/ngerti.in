@@ -17,7 +17,7 @@ import type { AtlasTeam } from '../../types'
 import { skillCount, fileCount } from './localSetupReport.ts'
 import { LastSync } from './LastSync'
 
-/** Settings → My preferences → Sync my setup. */
+/** Settings → Computers → Sync my setup. */
 export function LocalSetupSection({ team }: { team: AtlasTeam | undefined }) {
   if (usesWorkspaceClient && !workspaceDesktopBridge()?.localSetup) {
     return (

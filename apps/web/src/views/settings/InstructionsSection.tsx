@@ -9,7 +9,7 @@ import { t } from '../../i18n'
 
 import { InstructionCard } from './InstructionCard'
 import { InstructionEditorDialog } from './InstructionEditorDialog'
-import { LoadFailed, SectionHeader, SettingsEmptyRow, SettingsGroup } from './shared'
+import { LoadFailed, SettingsEmptyRow, SettingsGroup } from './shared'
 import { useAdminName } from './useAdminName'
 
 import type { InstructionEditorTarget } from './InstructionEditorDialog'
@@ -18,11 +18,10 @@ import type { Instruction, InstructionScope } from '../../types/instructions'
 
 const GROUPS: Record<
   InstructionScope,
-  { title: string; header: string; headerDescription: string; description: string }
+  { title: string; headerDescription: string; description: string }
 > = {
   team: {
     title: t('Team'),
-    header: t('Instructions'),
     headerDescription: t(
       'Standing guidance every new Bot and task in this team follows, like CLAUDE.md or AGENTS.md. Applies to all of them, including Slack, Discord, and trigger runs.',
     ),
@@ -30,7 +29,6 @@ const GROUPS: Record<
   },
   personal: {
     title: t('Personal'),
-    header: t('Personal instructions'),
     headerDescription: t(
       'Your own standing guidance for your Bots and tasks in this team. Nobody else in the team sees or receives it.',
     ),
@@ -91,9 +89,14 @@ export function InstructionsSection({
 
   return (
     <div>
-      <SectionHeader title={GROUPS[scope].header} description={GROUPS[scope].headerDescription} />
+      <p className="mb-5 text-[13px] leading-relaxed text-secondary">
+        {GROUPS[scope].headerDescription}
+      </p>
       {loading && !listing && (
-        <div aria-busy="true" className="h-[116px] animate-pulse rounded-[10px] bg-state-selected" />
+        <div
+          aria-busy="true"
+          className="h-[116px] animate-pulse rounded-[10px] bg-state-selected"
+        />
       )}
       {failed && !listing && (
         <LoadFailed message={t('Couldn’t load instructions.')} onRetry={refresh} />

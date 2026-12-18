@@ -1,4 +1,4 @@
-import { KeyboardSettings } from './CodeKeyboardSettings'
+import { PrivacySection } from './PrivacySection'
 import { useQuery } from '@tanstack/react-query'
 import { request } from '../../workspace-request'
 import { toast } from '../../components/ui/toast'
@@ -9,17 +9,12 @@ import {
   defaultCodePreferences,
   setCodePreferences,
 } from '../../app/workspace/code/codePreferences'
-import { useComputerLabel } from '../../components/code/useComputerLabel'
-import { ProjectSettingsButton } from '../../components/sidebar/project-actions'
 import { Switch } from '../../components/ui/Switch'
 import { Button } from '../../components/ui/button'
 import { AppSelect } from '../../components/ui/select'
 import { t } from '../../i18n'
 import { isMac } from '../../lib/platform'
-import { useProjectRegistry } from '../../lib/projectRegistry'
-import { SectionHeader, SettingsGroup, SettingsRow } from './shared'
-import { StarOff } from '../../components/code/icons'
-import { IconButton } from '../../components/ui/icon-button'
+import { SettingsGroup, SettingsRow } from './shared'
 
 function AccountSettings() {
   const [saving, setSaving] = useState(false)
@@ -69,62 +64,7 @@ function AccountSettings() {
   )
 }
 
-function ProjectDefaults({ teamId }: { teamId: string }) {
-  const computerLabel = useComputerLabel(teamId)
-  const { data: projects, isError } = useProjectRegistry(teamId)
-  const [filter, setFilter] = useState('')
-
-  if (isError) return <p>{t('Reconnect to check Project settings.')}</p>
-  if (!projects?.length) return null
-  const visible = projects.filter((p) => !p.archivedAt && !p.unregisteredAt)
-  const project = visible.find((p) => p.id === filter) ?? visible[0]
-
-  if (!project) return null
-
-  return (
-    <SettingsGroup
-      title={t('Project defaults')}
-      description={t('An existing Task keeps its own checkout, runtime and connection.')}
-    >
-      <SettingsRow
-        label={t('Project')}
-        description={computerLabel(project.computer) + ' · ' + project.rootPath}
-      >
-        <div className="flex items-center gap-2">
-          <AppSelect
-            size="sm"
-            ariaLabel={t('Project')}
-            value={project.id}
-            triggerClassName="max-w-56"
-            onValueChange={setFilter}
-            options={visible.map((p) => ({
-              value: p.id,
-              label: p.name,
-              description: computerLabel(p.computer) + ' · ' + p.rootPath,
-            }))}
-          />
-          <ProjectSettingsButton teamId={teamId} project={project} />
-        </div>
-      </SettingsRow>
-      <SettingsRow
-        label={t('New checkout')}
-        description={project.settings.workspaceMode ? t('Project') : t('Default')}
-      >
-        <span className="text-sm">
-          {project.settings.workspaceMode === 'worktree' ? t('New worktree') : t('Project folder')}
-        </span>
-      </SettingsRow>
-      <SettingsRow
-        label={t('Model')}
-        description={project.settings.defaultModel ? t('Project') : t('Selected runtime')}
-      >
-        <span className="text-sm">{project.settings.defaultModel || t('Inherit')}</span>
-      </SettingsRow>
-    </SettingsGroup>
-  )
-}
-
-export function CodePreferencesSection({ teamId }: { teamId?: string }) {
+export function CodePreferencesSection() {
   const settings = useCodePreferences()
   const mod = isMac ? '⌘' : 'Ctrl + '
   const fields: [keyof typeof codeOptions, string, string[], string?][] = [
@@ -153,12 +93,6 @@ export function CodePreferencesSection({ teamId }: { teamId?: string }) {
       t('Select text in a task and choose Read aloud. Requires a local voice on this device.'),
     ],
     [
-      'notifications',
-      t('Notifications'),
-      [t('Private'), t('Show previews'), t('Off')],
-      t('Private hides task names and message text. Allow system notifications in Privacy.'),
-    ],
-    [
       'activity',
       t('Activity'),
       [t('Normal'), t('Compact'), t('Hide successful steps'), t('Zen')],
@@ -168,11 +102,28 @@ export function CodePreferencesSection({ teamId }: { teamId?: string }) {
 
   return (
     <div>
-      <SectionHeader
-        title="Code"
-        description={t('Device preferences apply to this account on this device.')}
-      />
-      <AccountSettings />
+      <SettingsGroup title={t('Notifications')}>
+        <PrivacySection />
+        <SettingsRow
+          label={t('Message previews')}
+          description={t('Private hides task names and message text.')}
+        >
+          <AppSelect
+            ariaLabel={t('Notifications')}
+            value={settings.notifications}
+            size="sm"
+            triggerClassName="w-[200px]"
+            options={codeOptions.notifications.map((value, i) => ({
+              value,
+              label: [t('Private'), t('Show previews'), t('Off')][i]!,
+            }))}
+            onValueChange={(value) => {
+              const notifications = codeOptions.notifications.find((option) => option === value)
+              if (notifications) setCodePreferences({ notifications })
+            }}
+          />
+        </SettingsRow>
+      </SettingsGroup>
       <SettingsGroup
         title={t('Tasks and messages')}
         actions={
@@ -228,55 +179,32 @@ export function CodePreferencesSection({ teamId }: { teamId?: string }) {
           </SettingsRow>
         ))}
       </SettingsGroup>
-      <SettingsGroup
-        title={t('Open automatically')}
-        description={t(
-          'Only for new activity while this Task is in focus and the workspace panel is closed. Your current tool keeps its place.',
-        )}
-      >
-        {(
-          [
-            ['autoDiff', t('Changes after a turn')],
-            ['autoPull', t('Newly linked pull requests')],
-            ['autoChild', t('New subagents')],
-          ] as const
-        ).map(([name, label]) => (
-          <SettingsRow key={name} label={label}>
-            <Switch
-              label={label}
-              checked={settings[name] === 'on'}
-              onChange={(value) => setCodePreferences({ [name]: value ? 'on' : 'off' })}
-            />
-          </SettingsRow>
-        ))}
-      </SettingsGroup>
-      <SettingsGroup
-        title={t('Favorite models')}
-        description={t(
-          'In the model menu, add the current model to favorites. Favorites appear first when available and never change the selected connection.',
-        )}
-      >
-        {settings.favoriteModels.length ? (
-          settings.favoriteModels.map((id) => (
-            <SettingsRow key={id} label={id}>
-              <IconButton
-                size="sm"
-                icon={<StarOff />}
-                label={t('Remove {model} from favorites', { model: id })}
-                onClick={() =>
-                  setCodePreferences({
-                    favoriteModels: settings.favoriteModels.filter((item) => item !== id),
-                  })
-                }
+      <AccountSettings />
+      <details className="mt-8 border-t border-line-control pt-5">
+        <summary className="cursor-pointer text-[14px] font-medium">{t('Advanced')}</summary>
+        <SettingsGroup
+          title={t('Open automatically')}
+          description={t(
+            'Only for new activity while this Task is in focus and the workspace panel is closed. Your current tool keeps its place.',
+          )}
+        >
+          {(
+            [
+              ['autoDiff', t('Changes after a turn')],
+              ['autoPull', t('Newly linked pull requests')],
+              ['autoChild', t('New subagents')],
+            ] as const
+          ).map(([name, label]) => (
+            <SettingsRow key={name} label={label}>
+              <Switch
+                label={label}
+                checked={settings[name] === 'on'}
+                onChange={(value) => setCodePreferences({ [name]: value ? 'on' : 'off' })}
               />
             </SettingsRow>
-          ))
-        ) : (
-          <p className="px-3 py-2 text-xs text-tertiary">{t('No favorite models yet.')}</p>
-        )}
-      </SettingsGroup>
-      <KeyboardSettings />
-      {teamId && <ProjectDefaults teamId={teamId} />}
+          ))}
+        </SettingsGroup>
+      </details>
     </div>
   )
 }

@@ -56,48 +56,31 @@ function WorkspacePrivacySection() {
   }, [check])
 
   return (
-    <div>
-      <SectionHeader
-        title={t('Privacy')}
-        description={t('Choose what this computer shares with Ngertiin.')}
-      />
-      <SettingsGroup>
-        <SettingsRow
-          label={t('System notifications')}
-          description={
-            <>
-              {permission === 'checking'
-                ? t('Checking…')
-                : permission === 'granted'
-                  ? t('Notification permission is allowed.')
-                  : permission === 'denied'
-                    ? t('Notification permission was denied.')
-                    : permission === 'unsupported'
-                      ? t('System notifications are not available in this client.')
-                      : t(
-                          'Allow notifications when an agent finishes or someone mentions you.',
-                        )}{' '}
-              {t(
-                'If system notifications cannot be delivered, conversation notices are shown when you return.',
-              )}
-            </>
-          }
-        >
-          {permission === 'default' && (
-            <Button variant="secondary" size="sm" onClick={() => void check(true)}>
-              {t('Allow')}
-            </Button>
+    <SettingsRow
+      label={t('System notifications')}
+      description={
+        <>
+          {permission === 'checking'
+            ? t('Checking…')
+            : permission === 'granted'
+              ? t('Notification permission is allowed.')
+              : permission === 'denied'
+                ? t('Notification permission was denied.')
+                : permission === 'unsupported'
+                  ? t('System notifications are not available in this client.')
+                  : t('Allow notifications when an agent finishes or someone mentions you.')}{' '}
+          {t(
+            'If system notifications cannot be delivered, conversation notices are shown when you return.',
           )}
-        </SettingsRow>
-        <SettingsRow
-          disabled
-          label={t('Send crash reports and usage data')}
-          description={t(
-            'Optional desktop crash and usage reports are not enabled in this workspace client.',
-          )}
-        />
-      </SettingsGroup>
-    </div>
+        </>
+      }
+    >
+      {permission === 'default' && (
+        <Button variant="secondary" size="sm" onClick={() => void check(true)}>
+          {t('Allow')}
+        </Button>
+      )}
+    </SettingsRow>
   )
 }
 

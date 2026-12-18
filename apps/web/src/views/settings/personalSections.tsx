@@ -12,7 +12,7 @@ import { isMac } from '../../lib/platform'
 import { usesWorkspaceClient } from '../../workspace-client'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
-import { SectionHeader, SettingsGroup, SettingsRow } from './shared'
+import { SettingsGroup, SettingsRow } from './shared'
 
 import type { ThemePreference } from '../../hooks/useTheme'
 import type { LucideIcon } from 'lucide-react'
@@ -114,10 +114,6 @@ export function AppearanceSection() {
 
   return (
     <div>
-      <SectionHeader
-        title={t('Appearance')}
-        description={t('Choose how the app looks on this device.')}
-      />
       <SettingsGroup>
         <SettingsRow label={t('Theme')} description={t('Follow the system, or keep one look.')}>
           <div

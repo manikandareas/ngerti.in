@@ -59,10 +59,12 @@ function ActivityRow({
 
 /** Conversations this computer served, for its owner only. */
 export function LocalRuntimeActivity({
+  title = t('Activity'),
   currentTeamId,
   onOpenConversation,
   deviceId,
 }: {
+  title?: string
   currentTeamId?: string
   onOpenConversation?: (sessionId: string) => void
   deviceId?: string
@@ -154,7 +156,7 @@ export function LocalRuntimeActivity({
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-[13px] font-semibold text-main">{t('Activity')}</span>
+        <span className="text-[13px] font-semibold text-main">{title}</span>
         <Button
           variant="ghost"
           size="icon-sm"

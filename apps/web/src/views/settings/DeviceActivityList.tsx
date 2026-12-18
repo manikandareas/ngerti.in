@@ -100,10 +100,12 @@ function ActivityRow({
 }
 
 export function DeviceActivityList({
+  title = t('Recent activity'),
   currentTeamId,
   onOpenConversation,
   deviceId,
 }: {
+  title?: string
   currentTeamId?: string
   onOpenConversation?: (sessionId: string) => void
   deviceId?: string
@@ -195,7 +197,7 @@ export function DeviceActivityList({
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-[13px] font-semibold text-main">{t('Recent activity')}</span>
+        <span className="text-[13px] font-semibold text-main">{title}</span>
         <Button
           variant="ghost"
           size="icon-sm"

@@ -50,3 +50,31 @@
   text-transform: none;
   letter-spacing: normal;
 }
+
+/* Keep the axes fixed and reveal all providers together at their actual values. */
+@keyframes usage-plot-in {
+  from {
+    clip-path: inset(-3px 100% -3px -3px);
+    opacity: 0.25;
+  }
+
+  to {
+    clip-path: inset(-3px);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .t-usage-plot,
+  .t-usage-share {
+    animation: usage-plot-in var(--duration-slow) var(--ease-smooth-out);
+  }
+
+  .t-usage-share {
+    animation-duration: var(--duration-fast);
+  }
+
+  [role='slider']:is(:hover, :focus-visible) .t-usage-plot {
+    animation-duration: 0s;
+  }
+}

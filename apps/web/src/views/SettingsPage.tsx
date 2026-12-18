@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 
 import { HeaderEdge } from '../components/ui/header-edge'
 
+import { UsageSection } from './settings/UsageSection'
 import { ComputersSection } from './settings/ComputersSection'
 import { ProvidersSection } from './settings/ProvidersSection'
 import { SettingsColumn } from './settings/shared'
@@ -117,6 +118,14 @@ export function SettingsPage({
         team={team}
         onOpenConversation={onOpenConversation}
         initialView={initialSection === 'workspace.billing' ? 'plan' : 'computers'}
+      />
+    ),
+    'workspace.usage': team && (
+      <UsageSection
+        isAdmin={team.role === 'ADMINISTRATOR'}
+        key={team.id}
+        teamId={team.id}
+        target={targetRow}
       />
     ),
     'workspace.providers': <ProvidersSection team={team} />,

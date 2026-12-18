@@ -2,9 +2,6 @@ import { t } from '../../i18n/index.ts'
 
 import type { TeamUsageNames, TeamUsageRow, UsageDimension } from '../../types/usage'
 
-/** The page always shows this many days. */
-const TOKEN_USAGE_DAYS = 30
-
 /** The dimensions the page offers to group by, in menu order. */
 export const TOKEN_USAGE_GROUPS: readonly { value: UsageDimension; label: string }[] = [
   { value: 'model', label: t('Model') },
@@ -74,9 +71,17 @@ export function usageCacheCutoff(): string {
 }
 
 /** The query window: whole local days ending tonight at midnight, so today is included. */
-export function tokenUsageWindow(now: Date): { from: string; to: string } {
+export function tokenUsageWindow(now: Date, days = 30): { from: string; to: string } {
+  if (days === 1) {
+    const end = new Date(now)
+
+    end.setMinutes(0, 0, 0)
+    const to = end.getTime() + 3_600_000
+
+    return { from: new Date(to - 86_400_000).toISOString(), to: new Date(to).toISOString() }
+  }
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - TOKEN_USAGE_DAYS)
+  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - days)
 
   return { from: start.toISOString(), to: end.toISOString() }
 }
@@ -88,6 +93,9 @@ export function previousTokenUsageWindow(window: { from: string; to: string }): 
 } {
   const start = new Date(window.from)
   const days = Math.round((Date.parse(window.to) - start.getTime()) / 86_400_000)
+
+  if (days === 1)
+    return { from: new Date(start.getTime() - 86_400_000).toISOString(), to: window.from }
   const before = new Date(start.getFullYear(), start.getMonth(), start.getDate() - days)
 
   return { from: before.toISOString(), to: window.from }
@@ -135,7 +143,9 @@ export function tokenUsageLines(
         outputTokens: row.outputTokens,
         totalTokens: row.totalTokens,
         previousTotalTokens: before.get(value ?? '') ?? 0,
-        ...(row.costUsd === undefined ? {} : { costUsd: row.costUsd }),
+        ...((row.priced?.total ?? row.costUsd) === undefined
+          ? {}
+          : { costUsd: row.priced?.total ?? row.costUsd }),
       }
     })
     .sort((a, b) => b.totalTokens - a.totalTokens || a.label.localeCompare(b.label))
@@ -159,6 +169,7 @@ export function usageLabel(
   const served = names.served?.[groupBy]?.[value]
 
   // A teammate's conversation the viewer may not name shows as plainly that, as team activity does.
+  if (groupBy === 'computer' && !served) return t('Unknown computer')
   if (served === null) return groupBy === 'bot' ? t('Bot') : usageGroupLabel(groupBy)
 
   return served ?? (groupBy === 'runtime' ? names.runtimes.get(value) : undefined) ?? value

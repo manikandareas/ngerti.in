@@ -1,6 +1,6 @@
 // The team's token usage over a time range, grouped by and filtered on any of
 // the dimensions a usage record carries, priced at list prices on read.
-import { providerCostUsd } from '@/lib/agent/model-pricing'
+import { providerCostParts } from '@/lib/agent/model-pricing'
 import { agentTokenUsage } from '@/lib/agent/token-usage'
 import { KIND_TOKEN_SUMS } from '@/lib/agent/usage-aggregation'
 import { AppError } from '@/lib/errors'
@@ -47,6 +47,7 @@ const MAX_GROUPS = 5000
 export type UsageQuery = {
   from: Date
   to: Date
+  detail?: 'cost'
   bucket?: (typeof USAGE_BUCKETS)[number]
   timeZone?: string
   groupBy: UsageDimension[]
@@ -66,9 +67,11 @@ export type UsageQueryRow = {
   totalTokens: number
   /** At list prices; absent when any of the group's models has no known price. */
   costUsd?: number
+  /** Priced models only. A missing costUsd still indicates incomplete coverage. */
+  priced?: ReturnType<typeof providerCostParts>
 }
 
-type GroupRow = Omit<UsageQueryRow, 'keys' | 'costUsd'> & {
+type GroupRow = Omit<UsageQueryRow, 'keys' | 'costUsd' | 'priced'> & {
   _id: Record<string, string | Date | null> & { provider: string; modelId: string }
 }
 
@@ -194,11 +197,11 @@ export async function queryTeamUsage(teamId: string, query: UsageQuery): Promise
       'This query has too many groups; narrow its range, bucket or dimensions',
     )
 
-  return foldModels(rows, query.groupBy)
+  return foldModels(rows, query.groupBy, query.detail)
 }
 
 // Price each model's tokens, then fold the models into the groups asked for.
-function foldModels(rows: GroupRow[], groupBy: UsageDimension[]): UsageQueryRow[] {
+function foldModels(rows: GroupRow[], groupBy: UsageDimension[], detail?: 'cost'): UsageQueryRow[] {
   const groups = new Map<string, UsageQueryRow>()
 
   for (const { _id, ...tokens } of rows) {
@@ -219,7 +222,19 @@ function foldModels(rows: GroupRow[], groupBy: UsageDimension[]): UsageQueryRow[
       reasoningTokens: 0,
       totalTokens: 0,
     }
-    const cost = providerCostUsd({ ..._id, ...tokens })
+    const parts = providerCostParts({ ..._id, ...tokens })
+    const cost = parts?.total
+    if (detail === 'cost' && parts) {
+      const priced = (group.priced ??= {
+        total: 0,
+        input: 0,
+        output: 0,
+        read: 0,
+        write: 0,
+        savings: 0,
+      })
+      for (const key of Object.keys(parts) as (keyof typeof parts)[]) priced[key] += parts[key]
+    }
     // A group with any unpriced model has no cost, rather than the priced part of it.
     const pricedSoFar = !groups.has(id) || group.costUsd !== undefined
 

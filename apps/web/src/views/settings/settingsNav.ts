@@ -1,6 +1,7 @@
 import {
   Archive,
   Brain,
+  ChartNoAxesCombined,
   CircleUserRound,
   Download,
   FileText,
@@ -168,6 +169,12 @@ function agentsGroup(): SettingsNavGroup {
         label: t('Computers'),
         icon: Monitor,
         rows: [t('Plan & usage'), t('Personal computers'), t('This computer')],
+      },
+      {
+        key: 'workspace.usage',
+        label: t('Usage'),
+        icon: ChartNoAxesCombined,
+        rows: [t('Cost'), t('Tokens'), t('Limits'), t('Token usage')],
       },
       { key: 'workspace.skills', label: t('Skills'), icon: Sparkles },
       { key: 'workspace.memories', label: t('Memories'), icon: Brain },

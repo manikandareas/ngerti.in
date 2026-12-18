@@ -81,7 +81,7 @@ type PriceableUsage = {
 // input rate. The clamp guards rollups where the sums come from different
 // record subsets (and legacy rows with no cacheWriteTokens, which simply fall
 // back to the pre-split behaviour of pricing writes as plain input).
-export function providerCostUsd(provider: PriceableUsage): number | undefined {
+export function providerCostParts(provider: PriceableUsage) {
   const price = priceForModel(provider.modelId)
 
   if (!price) return undefined
@@ -91,13 +91,22 @@ export function providerCostUsd(provider: PriceableUsage): number | undefined {
   const cacheWriteTokens = provider.cacheWriteTokens ?? 0
   const uncachedInputTokens = Math.max(0, inputTokens - cachedInputTokens - cacheWriteTokens)
 
-  return (
-    (uncachedInputTokens * price.input +
-      outputTokens * price.output +
-      cachedInputTokens * price.cacheRead +
-      cacheWriteTokens * price.cacheWrite) /
-    1_000_000
-  )
+  const input = uncachedInputTokens * price.input
+  const output = outputTokens * price.output
+  const read = cachedInputTokens * price.cacheRead
+  const write = cacheWriteTokens * price.cacheWrite
+  return {
+    total: (input + output + read + write) / 1_000_000,
+    input: input / 1_000_000,
+    output: output / 1_000_000,
+    read: read / 1_000_000,
+    write: write / 1_000_000,
+    savings: (cachedInputTokens * price.input - read) / 1_000_000,
+  }
+}
+
+export function providerCostUsd(provider: PriceableUsage): number | undefined {
+  return providerCostParts(provider)?.total
 }
 
 // Total cost across all priced models. Returns undefined only when no model in

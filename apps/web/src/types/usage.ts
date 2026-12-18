@@ -15,6 +15,7 @@ export type UsageDimension =
 export type TeamUsageQuery = {
   from: string
   to: string
+  detail?: 'cost'
   bucket?: 'hour' | 'day' | 'week'
   timeZone?: string
   groupBy?: UsageDimension
@@ -30,6 +31,14 @@ export type TeamUsageRow = {
   reasoningTokens: number
   totalTokens: number
   costUsd?: number
+  priced?: {
+    total: number
+    input: number
+    output: number
+    read: number
+    write: number
+    savings: number
+  }
 }
 
 /** A grouped value's display name, where the backend knows one (people, titles, Trigger names,

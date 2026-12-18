@@ -54,78 +54,86 @@ export function SettingsPageFrame({
    * gutter: a selectable table's checkbox column already lines its text up.
    */
   inset?: boolean
-  children: ReactNode
+  /** Lists with their own scroll area can place the header inside it. */
+  children: ReactNode | ((header: ReactNode) => ReactNode)
 }) {
   const [left, setLeft] = useState<HTMLElement | null>(null)
   const [right, setRight] = useState<HTMLElement | null>(null)
   const [primaryAction, setPrimaryAction] = useState<ToolbarPrimaryAction | null>(null)
   const slots = useMemo(() => ({ left, right, setOccupied: noop }), [left, right])
 
-  return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
-      {/* Linear's list pages: a large title with its actions on the right, then
-          the page's filters, all sharing the content's side padding. */}
-      <div
-        className={clsx(
-          'w-full flex-shrink-0 pb-3 pt-10',
-          centered ? 'mx-auto max-w-5xl px-5 lg:box-content lg:px-8' : 'px-6 lg:px-10',
-        )}
-      >
-        {onBack && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="-ml-2.5 mb-2 text-tertiary"
-            onClick={onBack}
-          >
-            <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.8} />
-            {t('Back')}
-          </Button>
-        )}
-        <div className="flex items-start justify-between gap-6">
-          <div className="min-w-0">
-            <h1 className="truncate text-[24px] font-medium leading-8 tracking-[-0.01em] text-main">
-              {title}
-            </h1>
-            {subtitle && (
-              <p className="mt-1 text-[13px] leading-relaxed text-tertiary">{subtitle}</p>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-2 pt-0.5">
-            <div ref={setRight} className="flex items-center gap-2 empty:hidden" />
-            {primaryAction && (
-              <Button
-                size="sm"
-                type="button"
-                disabled={primaryAction.disabled}
-                onClick={primaryAction.onClick}
-              >
-                <UiIcon size={16} icon={PlusIcon} className="h-4 w-4" />
-                {primaryAction.label}
-              </Button>
-            )}
-          </div>
+  const inline = typeof children === 'function'
+  const header = (
+    <div
+      className={clsx(
+        'w-full shrink-0',
+        inline ? 'pt-6 pb-5' : 'pb-3 pt-10',
+        !inline && (centered ? 'mx-auto max-w-5xl px-5 lg:box-content lg:px-8' : 'px-6 lg:px-10'),
+      )}
+    >
+      {onBack && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="-ml-2.5 mb-2 text-tertiary"
+          onClick={onBack}
+        >
+          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.8} />
+          {t('Back')}
+        </Button>
+      )}
+      <div className="flex items-start justify-between gap-6">
+        <div className="min-w-0">
+          <h1 className="truncate text-[24px] font-medium leading-8 tracking-[-0.01em] text-main">
+            {title}
+          </h1>
+          {subtitle && <p className="mt-1 text-[13px] leading-relaxed text-tertiary">{subtitle}</p>}
         </div>
-        {/* Shown only while something is in it: a page with no search and no filters has none. */}
-        <div className="mt-6 hidden min-h-8 items-center gap-2 has-[>:not(:empty)]:flex">
-          {searchable && (
-            <SearchBox
-              filter={filter}
-              onFilterChange={onFilterChange}
-              count={count}
-              label={searchLabel}
-              placeholder={searchPlaceholder}
-            />
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
+          <div ref={setRight} className="flex items-center gap-2 empty:hidden" />
+          {primaryAction && (
+            <Button
+              size="sm"
+              type="button"
+              disabled={primaryAction.disabled}
+              onClick={primaryAction.onClick}
+            >
+              <UiIcon size={16} icon={PlusIcon} className="h-4 w-4" />
+              {primaryAction.label}
+            </Button>
           )}
-          <div ref={setLeft} className="flex min-w-0 items-center gap-1 empty:hidden" />
         </div>
       </div>
+      {/* Shown only while something is in it: a page with no search and no filters has none. */}
+      <div
+        className={clsx(
+          'hidden min-h-8 items-center gap-2 has-[>:not(:empty)]:flex',
+          inline ? 'mt-4' : 'mt-6',
+        )}
+      >
+        {searchable && (
+          <SearchBox
+            filter={filter}
+            onFilterChange={onFilterChange}
+            count={count}
+            label={searchLabel}
+            placeholder={searchPlaceholder}
+          />
+        )}
+        <div ref={setLeft} className="flex min-w-0 items-center gap-1 empty:hidden" />
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="flex h-full min-h-0 flex-1 flex-col">
+      {!inline && header}
       <WorkspaceTabContext.Provider value={SETTINGS_TAB}>
         <ToolbarPrimaryActionContext.Provider value={setPrimaryAction}>
           <ToolbarSlotsContext.Provider value={slots}>
             <div className={clsx('flex min-h-0 flex-1 flex-col', inset && 'px-4 lg:px-8')}>
-              {children}
+              {inline ? children(header) : children}
             </div>
           </ToolbarSlotsContext.Provider>
         </ToolbarPrimaryActionContext.Provider>

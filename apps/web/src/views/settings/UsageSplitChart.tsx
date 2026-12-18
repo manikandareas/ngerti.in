@@ -1,90 +1,177 @@
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useState } from 'react'
 
-import { SERIES_COLORS } from '../../components/chartColors'
 import { t } from '../../i18n'
 
-import { formatTokens } from './tokenUsagePresentation'
+import { formatTokens, formatUsd } from './tokenUsagePresentation'
+import { providerColor, providerName } from './usageSeries'
 
-const color = (index: number) => SERIES_COLORS[index % SERIES_COLORS.length]
-const dayLabel = (at: number) =>
-  new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+import type { UsagePoint } from './usageSeries'
 
-/** One bar a day, stacked by the largest groups of the table's grouping, so a spike shows who or
- *  what drove it. */
 export function UsageSplitChart({
-  series,
   points,
-  total,
+  providers,
+  cost,
 }: {
-  series: { key: string; label: string }[]
-  points: Record<string, number>[]
-  total: number
+  points: UsagePoint[]
+  providers: string[]
+  cost: boolean
 }) {
+  const [hover, setHover] = useState<number | null>(null)
+  const format = cost ? formatUsd : formatTokens
+  const peak = Math.max(
+    0,
+    ...points.map((p) => Math.max(0, ...[...p.values.values()].map((n) => n ?? 0))),
+  )
+  const unit = 10 ** Math.floor(Math.log10(peak || 1))
+  const max = Math.ceil((peak || 1) / unit) * unit
+  const x = (i: number) => (i * 960) / (points.length - 1)
+  const y = (value: number) => 220 - (value * 220) / max
+  const index = hover !== null && hover >= 0 && hover < points.length ? hover : null
+  const ticks = [0, 1, 2, 3, 4]
+  const paths = providers.map((provider) => {
+    const values = points.map((p) => p.values.get(provider))
+    const line = values.map((v, i) => `${i ? 'L' : 'M'}${x(i)} ${y(v ?? 0)}`).join(' ')
+
+    return { provider, line, color: providerColor(provider) }
+  })
+
   return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-[11px]">
-        <span className="text-tertiary">{t('Tokens per day · last 30 days')}</span>
-        <span className="whitespace-nowrap font-mono text-main">
-          {t('{tokens} tokens', { tokens: formatTokens(total) })}
-        </span>
+    <div className="mt-5 flex gap-2 text-[11px] text-tertiary tabular-nums">
+      <div className="flex h-52 flex-col justify-between text-right">
+        {ticks.map((n) => (
+          <span key={n} className="relative h-0">
+            <span className="relative -top-2">
+              {format(cost ? (max * (4 - n)) / 4 : Math.round((max * (4 - n)) / 4))}
+            </span>
+          </span>
+        ))}
       </div>
-      <div className="mt-1 h-24 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={points}
-            margin={{ top: 4, right: 0, left: 0, bottom: 0 }}
-            barCategoryGap="20%"
+      <div className="min-w-0 flex-1">
+        <div
+          className="relative h-52 cursor-crosshair"
+          role="slider"
+          tabIndex={0}
+          aria-label={cost ? t('Cost by provider') : t('Tokens by provider')}
+          aria-valuemin={0}
+          aria-valuemax={points.length - 1}
+          aria-valuenow={index ?? 0}
+          aria-valuetext={[
+            points[index ?? 0].label,
+            ...providers.map((p) => {
+              const amount = points[index ?? 0].values.get(p)
+
+              return `${providerName(p)} ${amount === null ? t('No list price') : format(amount ?? 0)}`
+            }),
+          ].join(', ')}
+          onFocus={() => setHover((i) => i ?? 0)}
+          onBlur={() => setHover(null)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault()
+              setHover(
+                Math.max(
+                  0,
+                  Math.min(points.length - 1, (index ?? 0) + (e.key === 'ArrowRight' ? 1 : -1)),
+                ),
+              )
+            }
+          }}
+          onPointerMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect()
+
+            setHover(Math.round(((e.clientX - rect.left) / rect.width) * (points.length - 1)))
+          }}
+          onPointerLeave={() => setHover(null)}
+        >
+          <svg
+            viewBox="0 0 960 220"
+            preserveAspectRatio="none"
+            className="size-full overflow-visible"
+            aria-hidden
           >
-            <XAxis dataKey="at" hide />
-            <YAxis hide domain={[0, 'auto']} allowDecimals={false} />
-            <Tooltip
-              cursor={{ fill: 'rgba(var(--color-data-1), 0.08)' }}
-              content={({ active, payload }) => {
-                const point = payload?.[0]?.payload as Record<string, number> | undefined
-
-                if (!active || !point) return null
-
-                return (
-                  <div className="rounded-md border border-line-control bg-surface-raised px-2 py-1 text-[11px] shadow-lg">
-                    <div className="text-tertiary">{dayLabel(point.at)}</div>
-                    {series.map(({ key, label }) => (
-                      <div key={key} className="flex justify-between gap-3">
-                        <span className="text-secondary">{label}</span>
-                        <span className="font-mono text-main">{formatTokens(point[key] ?? 0)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )
-              }}
-            />
-            {series.map(({ key }, index) => (
-              <Bar
-                key={key}
-                dataKey={key}
-                stackId="usage"
-                fill={color(index)}
-                // A day far below the busiest still shows that it used something.
-                minPointSize={(value) => ((value ?? 0) > 0 ? 2 : 0)}
-                isAnimationActive={false}
+            {ticks.map((i) => (
+              <line
+                key={i}
+                x1="0"
+                x2="960"
+                y1={55 * i}
+                y2={55 * i}
+                stroke="currentColor"
+                className="text-line-control"
+                vectorEffect="non-scaling-stroke"
               />
             ))}
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-      {series.length > 1 && (
-        <ul aria-label={t('Chart legend')} className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-          {series.map(({ key, label }, index) => (
-            <li key={key} className="flex min-w-0 items-center gap-1.5 text-[11px] text-secondary">
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 shrink-0 rounded-sm"
-                style={{ backgroundColor: color(index) }}
+          </svg>
+          <svg
+            viewBox="0 0 960 220"
+            preserveAspectRatio="none"
+            className="t-usage-plot absolute inset-0 size-full overflow-visible"
+            aria-hidden
+          >
+            {paths.map(({ provider, line, color }) => (
+              <path key={provider} d={`${line} L960 220 L0 220 Z`} fill={color} fillOpacity=".12" />
+            ))}
+            {paths.map(({ provider, line, color }) => (
+              <path
+                key={provider}
+                d={line}
+                fill="none"
+                stroke={color}
+                strokeWidth="2"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
               />
-              <span className="max-w-40 truncate">{label}</span>
-            </li>
+            ))}
+          </svg>
+          {index !== null && (
+            <div
+              className="pointer-events-none absolute inset-y-0 z-10 border-l border-line-control"
+              style={{ left: `${(index / (points.length - 1)) * 100}%` }}
+            >
+              {paths.map(({ provider, color }) => (
+                <span
+                  key={provider}
+                  className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface-canvas"
+                  style={{
+                    background: color,
+                    top: `${y(points[index].values.get(provider) ?? 0) / 2.2}%`,
+                  }}
+                />
+              ))}
+              <div
+                className={`absolute top-3 w-max rounded-lg border border-line-control bg-surface-raised px-3 py-2 shadow-lg ${
+                  index >= points.length / 2 ? 'right-2' : 'left-2'
+                }`}
+              >
+                <div className="mb-1">{points[index].label}</div>
+                {providers.map((p) => {
+                  const value = points[index].values.get(p)
+
+                  return (
+                    <div key={p} className="flex items-center gap-2 py-0.5 text-main">
+                      <span
+                        className="size-2 rounded-full"
+                        style={{ background: providerColor(p) }}
+                      />
+                      {providerName(p)}
+                      <span className="ml-auto pl-3">
+                        {value === null ? '—' : format(value ?? 0)}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="mt-2 flex justify-between gap-1 whitespace-nowrap">
+          {ticks.map((i) => (
+            <span key={i} className="even:hidden @xl:even:block">
+              {points[Math.round((i * (points.length - 1)) / 4)].label}
+            </span>
           ))}
-        </ul>
-      )}
+        </div>
+      </div>
     </div>
   )
 }

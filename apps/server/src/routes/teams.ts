@@ -66,6 +66,7 @@ const usageQuerySchema = z
   .object({
     from: z.coerce.date(),
     to: z.coerce.date(),
+    detail: z.literal('cost').optional(),
     bucket: z.enum(USAGE_BUCKETS).optional(),
     timeZone: z.string().max(64).refine(isTimeZone, 'Unknown time zone').optional(),
     groupBy: csv.pipe(z.array(z.enum(USAGE_DIMENSIONS)).max(3)).default(''),
@@ -125,7 +126,7 @@ teamScoped.get('/agent-changes', (c) => {
 })
 // The team's token usage, grouped and filtered by any dimension; names follow the viewer's role.
 teamScoped.get('/usage/query', zv('query', usageQuerySchema), async (c) => {
-  const { from, to, bucket, timeZone, groupBy, ...rest } = c.req.valid('query')
+  const { from, to, detail, bucket, timeZone, groupBy, ...rest } = c.req.valid('query')
   // The schema spreads the dimension lists in, so their keys are lost to the type.
   const lists: Partial<Record<UsageDimension, string[]>> = rest
   const filters = Object.fromEntries(
@@ -137,7 +138,7 @@ teamScoped.get('/usage/query', zv('query', usageQuerySchema), async (c) => {
   )
 
   const viewer = { userId: c.get('userId'), teamRole: c.get('teamRole') }
-  const query = { from, to, bucket, timeZone, groupBy, filters, viewerId: viewer.userId }
+  const query = { from, to, detail, bucket, timeZone, groupBy, filters, viewerId: viewer.userId }
   const rows = await queryTeamUsage(c.get('teamId'), query)
 
   return c.json({ rows, names: await usageNames(c.get('teamId'), viewer, groupBy, rows) })

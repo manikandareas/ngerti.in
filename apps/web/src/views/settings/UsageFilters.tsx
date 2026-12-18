@@ -1,4 +1,4 @@
-import { ChevronRight, ListFilter, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, ListFilter, X } from 'lucide-react'
 
 import { Button } from '../../components/ui/button'
 import { Menu, MenuContent, MenuItem, MenuSubmenu, MenuTrigger } from '../../components/ui/menu'
@@ -23,18 +23,22 @@ import type { UsageDimension } from '../../types/usage'
 export function UsageFilterBar({
   teamId,
   span,
+  scope,
   names,
   filters,
   onChange,
 }: {
   teamId: string
+  scope: { provider?: string }
   span: { from: string; to: string }
   names: UsageNames
   filters: UsageFilters
   onChange: (filters: UsageFilters) => void
 }) {
   const active = Object.entries(filters).flatMap(([dimension, values]) =>
-    values.length ? [{ dimension: dimension as UsageDimension, values }] : [],
+    dimension !== 'computer' && values.length
+      ? [{ dimension: dimension as UsageDimension, values }]
+      : [],
   )
 
   return (
@@ -60,30 +64,32 @@ export function UsageFilterBar({
       <Menu>
         <MenuTrigger
           render={
-            <Button variant="secondary" size="sm">
+            <Button variant="ghost" size="sm" aria-label={t('Filter')} title={t('Filter')}>
               <ListFilter size={12} aria-hidden="true" />
-              {t('Filter')}
             </Button>
           }
         />
         <MenuContent align="start" className="w-[200px]">
-          {TOKEN_USAGE_GROUPS.map(({ value: dimension, label }) => (
-            <MenuSubmenu key={dimension}>
-              <MenuSubmenuTrigger chevron={<ChevronRight className="h-3 w-3" />}>
-                {label}
-              </MenuSubmenuTrigger>
-              <MenuContent align="start" className="max-h-80 w-[240px] overflow-y-auto">
-                <FilterChoices
-                  teamId={teamId}
-                  span={span}
-                  dimension={dimension}
-                  names={names}
-                  filters={filters}
-                  onChange={onChange}
-                />
-              </MenuContent>
-            </MenuSubmenu>
-          ))}
+          {TOKEN_USAGE_GROUPS.filter((group) => group.value !== 'computer').map(
+            ({ value: dimension, label }) => (
+              <MenuSubmenu key={dimension}>
+                <MenuSubmenuTrigger chevron={<ChevronRight className="h-3 w-3" />}>
+                  {label}
+                </MenuSubmenuTrigger>
+                <MenuContent align="start" className="max-h-80 w-[240px] overflow-y-auto">
+                  <FilterChoices
+                    teamId={teamId}
+                    span={span}
+                    scope={scope}
+                    dimension={dimension}
+                    names={names}
+                    filters={filters}
+                    onChange={onChange}
+                  />
+                </MenuContent>
+              </MenuSubmenu>
+            ),
+          )}
         </MenuContent>
       </Menu>
     </div>
@@ -94,12 +100,14 @@ export function UsageFilterBar({
 function FilterChoices({
   teamId,
   span,
+  scope,
   dimension,
   names,
   filters,
   onChange,
 }: {
   teamId: string
+  scope: { provider?: string }
   span: { from: string; to: string }
   dimension: UsageDimension
   names: UsageNames
@@ -108,6 +116,7 @@ function FilterChoices({
 }) {
   const { data } = useTeamUsageQuery(teamId, {
     ...span,
+    ...scope,
     ...filterQuery(filters, dimension),
     groupBy: dimension,
   })
@@ -135,5 +144,49 @@ function FilterChoices({
         </MenuCheckboxItem>
       ))}
     </>
+  )
+}
+
+type ComputerChoice = { value: string; label: string }
+
+export function ComputerFilter({
+  devices,
+  selected,
+  onToggle,
+}: {
+  devices: Map<string, string>
+  selected: ComputerChoice[]
+  onToggle: (choice?: ComputerChoice) => void
+}) {
+  const label = selected.length ? selected.map((item) => item.label).join(', ') : t('All computers')
+
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <button
+            type="button"
+            className="flex h-7 max-w-48 items-center gap-2 rounded-md px-1.5 text-[13px] text-secondary hover:bg-state-hover"
+          >
+            <span className="truncate">{label}</span>
+            <ChevronDown className="size-3.5 shrink-0" />
+          </button>
+        }
+      />
+      <MenuContent align="start" className="max-h-80 max-w-80 overflow-y-auto">
+        <MenuCheckboxItem checked={!selected.length} onCheckedChange={() => onToggle()}>
+          {t('All computers')}
+        </MenuCheckboxItem>
+        {[...devices].map(([value, name]) => (
+          <MenuCheckboxItem
+            key={value}
+            checked={selected.some((item) => item.value === value)}
+            onCheckedChange={() => onToggle({ value, label: name })}
+          >
+            <span className="truncate">{name}</span>
+          </MenuCheckboxItem>
+        ))}
+      </MenuContent>
+    </Menu>
   )
 }

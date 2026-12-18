@@ -67,6 +67,8 @@ test('Settings has unified Computers and AI Providers pages without fragmented L
   const keys = keysOf(admin)
 
   assert.ok(keys.has('workspace.computers'))
+  assert.ok(keys.has('workspace.usage'))
+  assert.ok(keysOf(member).has('workspace.usage'))
   assert.ok(keys.has('workspace.providers'))
   assert.ok(!keys.has('device.localExec'))
   assert.ok(!keys.has('device.localRuntime'))

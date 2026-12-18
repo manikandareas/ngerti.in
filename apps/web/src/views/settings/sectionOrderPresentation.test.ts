@@ -97,7 +97,7 @@ test('sectionOrderStorageKey separates people and teams', () => {
 
 test('moveAnnouncement and the default section list', () => {
   assert.equal(moveAnnouncement('Agents', 1, 3), 'Agents moved to position 1 of 3')
-  assert.deepEqual([...AGENT_SECTION_IDS], ['boxes', 'usage', 'agents'])
+  assert.deepEqual([...AGENT_SECTION_IDS], ['boxes', 'agents'])
 })
 
 function memoryStorage(): OrderStorage & { data: Map<string, string> } {

@@ -1,13 +1,12 @@
 import { t } from '../../i18n/index.ts'
 
 /** The Agents page's top-level sections, in their default order. */
-export const AGENT_SECTION_IDS = ['boxes', 'usage', 'agents'] as const
+export const AGENT_SECTION_IDS = ['boxes', 'agents'] as const
 
 export type AgentSectionId = (typeof AGENT_SECTION_IDS)[number]
 
 export const AGENT_SECTION_LABELS: Record<AgentSectionId, string> = {
   boxes: t('Computers'),
-  usage: t('Subscription usage'),
   agents: t('Runtimes'),
 }
 

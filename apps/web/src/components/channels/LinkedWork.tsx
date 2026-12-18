@@ -1,7 +1,17 @@
-import { ArrowUpRight, FileDiff, Pause, Play, Square, UserRoundCheck } from '../code/icons'
+import {
+  ArrowUpRight,
+  MoreHorizontal,
+  Code,
+  ListTree,
+  FileDiff,
+  Pause,
+  Play,
+  Square,
+  UserRoundCheck,
+} from '../code/icons'
 import { useState } from 'react'
 import { t } from '../../i18n'
-import { IconButton } from '../ui/icon-button'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 
 const names = {
   queued: t('Queued'),
@@ -14,6 +24,18 @@ const names = {
   done: t('Done'),
   idle: t('Idle'),
   waiting: t('Waiting'),
+}
+const statusTone: Record<keyof typeof names, string> = {
+  queued: 'text-tertiary',
+  preparing: 'text-link',
+  working: 'text-link',
+  needs_input: 'text-warning',
+  stopped: 'text-tertiary',
+  failed: 'text-status-danger',
+  ready: 'text-success',
+  done: 'text-success',
+  idle: 'text-tertiary',
+  waiting: 'text-warning',
 }
 const reviews = {
   watching: t('Waiting for changes'),
@@ -67,85 +89,76 @@ export function WorkCard({
   }
   const openLabel = work.mode === 'code' ? t('Open in Code') : t('Open task')
 
+  const title = work.title || t('Untitled task')
+  const Icon = work.mode === 'code' ? Code : ListTree
+  const canReview = review && !['cancelled', 'taken_over', 'done'].includes(review.state)
+  const canResume = review && ['paused', 'blocked'].includes(review.state)
+  const openTitle = `${openLabel} · ${title}`
+  const actionClass =
+    'grid size-7 shrink-0 place-items-center rounded text-secondary transition-colors hover:bg-state-hover hover:text-main focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-line-focus'
+
   return (
-    <article className="flex min-w-0 flex-col gap-1 rounded-xl border border-line-subtle bg-surface px-3 py-2 text-[13px]">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <button
-          type="button"
-          onClick={() => onOpen(false)}
-          className="flex min-w-0 flex-1 items-center gap-1 text-left font-medium text-main hover:underline"
-          title={openLabel}
-        >
-          <span className="truncate">{work.title || t('Untitled task')}</span>
-          <ArrowUpRight size={13} className="shrink-0 text-tertiary" />
-        </button>
-        <span className="text-xs text-secondary" role="status">
-          {names[work.status]}
-        </span>
-      </div>
-      {work.summary && (
-        <p className="line-clamp-3 whitespace-pre-wrap break-words text-secondary">
-          {work.summary}
-        </p>
-      )}
-      {review && (
-        <details className="text-xs text-secondary">
-          <summary className="cursor-pointer">{reviews[review.state]}</summary>
-          <ul className="list-disc space-y-1 py-2 pl-5">
-            {review.criteria.map((item, i) => (
-              <li key={i}>{item}</li>
-            ))}
-          </ul>
-          {(review.outcome || review.feedback) && (
-            <p className="pb-1">{review.outcome || review.feedback}</p>
-          )}
-          {!['cancelled', 'taken_over', 'done'].includes(review.state) && (
-            <div className="flex gap-1">
-              {['paused', 'blocked'].includes(review.state) ? (
-                <IconButton
-                  disabled={updating}
-                  label={t('Resume review')}
-                  icon={<Play />}
-                  onClick={() => void change('resume')}
-                />
-              ) : (
-                <IconButton
-                  disabled={updating}
-                  label={t('Pause review')}
-                  icon={<Pause />}
-                  onClick={() => void change('pause')}
-                />
-              )}
-              <IconButton
-                disabled={updating}
-                label={t('Take over review')}
-                icon={<UserRoundCheck />}
-                onClick={() => void change('take_over')}
-              />
-              <IconButton
-                disabled={updating}
-                label={t('Cancel review')}
-                icon={<Square />}
-                onClick={() => void change('cancel')}
-              />
-            </div>
-          )}
-        </details>
-      )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-xs font-medium text-primary">
-        {work.mode === 'code' && work.runId && (
+    <article className="min-w-0 text-[12px] text-secondary">
+      <div className="flex items-center gap-3">
+        <span className="h-px flex-1 bg-surface-sunken" />
+        <div className="cb-px-tile flex min-w-0 max-w-full items-center px-1 sm:max-w-[85%]">
           <button
             type="button"
-            className="flex items-center gap-1 hover:underline"
-            onClick={() => onOpen(true)}
+            onClick={() => onOpen(false)}
+            className="group/work flex min-w-0 items-center gap-1.5 rounded px-2 py-1.5 text-left transition-colors hover:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-line-focus"
+            title={openTitle}
+            aria-label={openTitle}
           >
-            <FileDiff size={13} />
-            {t('View changes')}
+            <Icon size={15} className="shrink-0 text-link" />
+            <span className="truncate font-medium text-main">{title}</span>
+            <ArrowUpRight size={12} className="shrink-0 text-tertiary group-hover/work:text-main" />
           </button>
-        )}
-        <button type="button" className="hover:underline" onClick={() => onOpen(false)}>
-          {openLabel}
-        </button>
+          <span role="status" className="flex shrink-0 items-center gap-1.5 px-1.5">
+            <span
+              aria-hidden
+              className={`size-1.5 rounded-full bg-current ${review?.state === 'blocked' ? 'text-warning' : statusTone[work.status]}`}
+            />
+            {review?.state === 'blocked' ? reviews.blocked : names[work.status]}
+          </span>
+          {work.mode === 'code' && work.runId && (
+            <button
+              type="button"
+              className={actionClass}
+              title={t('View changes')}
+              aria-label={t('View changes')}
+              onClick={() => onOpen(true)}
+            >
+              <FileDiff size={14} />
+            </button>
+          )}
+          {canReview && (
+            <Menu>
+              <MenuTrigger
+                className={actionClass}
+                disabled={updating}
+                aria-label={reviews[review.state]}
+                title={reviews[review.state]}
+              >
+                <MoreHorizontal size={15} />
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuItem
+                  icon={canResume ? <Play /> : <Pause />}
+                  onClick={() => void change(canResume ? 'resume' : 'pause')}
+                >
+                  {canResume ? t('Resume review') : t('Pause review')}
+                </MenuItem>
+                <MenuItem icon={<UserRoundCheck />} onClick={() => void change('take_over')}>
+                  {t('Take over review')}
+                </MenuItem>
+                <MenuItem destructive icon={<Square />} onClick={() => void change('cancel')}>
+                  {t('Cancel review')}
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+          )}
+        </div>
+        <span className="h-px flex-1 bg-surface-sunken" />
       </div>
     </article>
   )

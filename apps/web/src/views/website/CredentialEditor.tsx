@@ -173,12 +173,14 @@ export function CredentialEditor({
                 ? t('Enter your username and password in the secure dialog on your Mac.')
                 : deviceHelp(access?.device.state)}
             </p>
-            {ready && target && target.loginUrl !== access?.device.protectedUrl && (
+            {ready && target && (
               <p
                 className="mt-2 border-t border-line-control/60 pt-2 text-xs leading-relaxed text-secondary"
                 role="status"
               >
-                {t('This address only supports manual sign-in on a private device.')}
+                {target.loginUrl === access?.device.protectedUrl
+                  ? t('This Mac can sign in after you approve each request.')
+                  : t('Automatic sign-in is unavailable for this address on this Mac.')}
               </p>
             )}
           </div>

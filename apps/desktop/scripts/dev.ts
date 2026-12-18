@@ -49,6 +49,8 @@ try {
     const target = closing ? undefined : await developmentLaunchTarget();
     if (!closing && target) {
       const desktopEnv = {
+        NGERTIIN_SAME_DEVICE_CREDENTIALS: process.env.NGERTIIN_SAME_DEVICE_CREDENTIALS,
+        NGERTIIN_REPORT_CA: process.env.NGERTIIN_REPORT_CA,
         NGERTIIN_DESKTOP_HOME: desktopHome(),
         NGERTIIN_PRIVATE_CREDENTIAL_DEVICE: process.env.NGERTIIN_PRIVATE_CREDENTIAL_DEVICE,
         NGERTIIN_PROTECTED_REPORT_URL: process.env.NGERTIIN_PROTECTED_REPORT_URL,

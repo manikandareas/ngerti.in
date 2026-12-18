@@ -96,11 +96,14 @@ impl Portal {
             .retry(reqwest::retry::never())
             .referer(false)
             .timeout(Duration::from_secs(8));
-        // Only the test binary accepts an ephemeral trust root for its loopback fixture.
-        #[cfg(test)]
+        // A local development CA must never extend trust for remote portals.
+        #[cfg(any(debug_assertions, test))]
         let builder = if url.host_str() == Some("127.0.0.1")
-            && let Ok(path) = std::env::var("NGERTIIN_WEBSITE_FIXTURE_CA")
-        {
+            && let Ok(path) = std::env::var(if cfg!(test) {
+                "NGERTIIN_WEBSITE_FIXTURE_CA"
+            } else {
+                "NGERTIIN_REPORT_CA"
+            }) {
             let ca = reqwest::Certificate::from_pem(&std::fs::read(path).ok()?).ok()?;
             builder
                 .tls_built_in_root_certs(false)

@@ -28,6 +28,7 @@ export type ConversationTurn = {
   providerConnectionId?: string
   projectOccurrence?: string
   resourceWatch?: NonNullable<PendingUserMessage['resourceWatch']>
+  websiteReply?: PendingUserMessage['websiteReply']
   queueOnly?: boolean
   /** The question this message answers, when it carries a person's answer to one. */
   answers?: NonNullable<PendingUserMessage['answers']>
@@ -110,9 +111,34 @@ export async function deliverTurn(
       if (!unread.length) return
     }
 
+    if (unread.some((message) => message.websiteReply)) {
+      // A result may wait behind another turn. Recheck its owner and DM before dispatch.
+      const { currentWork } = await import('@/lib/website-credentials/work')
+      const { requests } = await import('@/lib/website-credentials/store')
+      const eligible = await Promise.all(
+        unread.map(async ({ websiteReply }) => {
+          if (!websiteReply) return true
+          const request = await requests().findOne({
+            _id: websiteReply.requestId,
+            userId: data.userId,
+            teamId: data.teamId,
+            sessionId: data.targetSessionId,
+            privateChatId: websiteReply.channelId,
+            stopRequestedAt: { $exists: false },
+          })
+
+          return request && (await currentWork(request))
+        }),
+      )
+
+      unread = unread.filter((_, i) => eligible[i])
+      taken = unread
+      if (!unread.length) return
+    }
+    const destination = (message: PendingUserMessage) =>
+      channelIdOf(message) ?? message.answers?.channelId ?? message.websiteReply?.channelId
+
     if ((target.avatar || target.chiefPrivate) && unread.length > 1) {
-      const destination = (message: PendingUserMessage) =>
-        channelIdOf(message) ?? message.answers?.channelId
       const first = destination(unread[0]!)
       const boundary = unread.findIndex((message) => destination(message) !== first)
 
@@ -161,11 +187,9 @@ export async function deliverTurn(
         // 'user' adds no Full Access default: a thread took its parent's mode at creation.
         origin: source === 'agent.resource' ? 'trigger' : 'user',
         // The channels this turn answers, where a question was answered too: they show it typing.
-        channelIds: [
-          ...new Set(fresh.flatMap((m) => channelIdOf(m) ?? m.answers?.channelId ?? [])),
-        ],
+        channelIds: [...new Set(fresh.flatMap((m) => destination(m) ?? []))],
         ...(fresh.every((message) => channelIdOf(message)) ? { channelWoken: true } : {}),
-        ...(channelIdOf(head) || head.answers?.channelId
+        ...(destination(head)
           ? {
               channelInput: {
                 count: fresh.length,

@@ -3,23 +3,27 @@ import { z } from 'zod'
 import { toolResult } from '@/lib/mcp/protocol'
 import { protectedTab, requestAccess } from '@/lib/website-credentials/access'
 import { devices, onlineSince, reportUrl } from '@/lib/website-credentials/store'
+import { privateWebsiteChat } from '@/lib/website-credentials/work'
 
 import type { PreviewToolContext, PreviewToolModule } from '../preview-tool-context'
 
 const label = z.string().min(1).max(160).optional()
-const parameters = z.discriminatedUnion('action', [
+// Accept the previous two-step contract from already-running clients only.
+const purpose = z
+  .string()
+  .trim()
+  .min(1)
+  .max(240)
+  .regex(/^[^\p{Cc}\p{Cf}]+$/u)
+const parameters = z.union([
+  z.object({ label, purpose }).strict(),
   z.object({ action: z.literal('open'), label }).strict(),
   z
     .object({
       action: z.literal('request'),
       label,
       tab: z.string().regex(/^[a-f0-9]{64}$/),
-      purpose: z
-        .string()
-        .trim()
-        .min(1)
-        .max(240)
-        .regex(/^[^\p{Cc}\p{Cf}]+$/u),
+      purpose,
     })
     .strict(),
 ])
@@ -34,7 +38,7 @@ export async function websiteSignInModule(ctx: PreviewToolContext): Promise<Prev
     ctx.slackThread ||
     ctx.sharedChannel ||
     ctx.groupRoutineChannelId ||
-    ctx.activeChannelId ||
+    (ctx.activeChannelId && !(await privateWebsiteChat(ctx, ctx.sessionId, ctx.activeChannelId))) ||
     (ctx.conversationOwnerUserId && ctx.conversationOwnerUserId !== ctx.userId) ||
     !(await devices().findOne(
       {
@@ -54,10 +58,10 @@ export async function websiteSignInModule(ctx: PreviewToolContext): Promise<Prev
       {
         name: 'website_sign_in',
         description:
-          'Use only to retrieve the configured attendance report. Open its protected context with action open. Then request one login with the returned tab reference and a short purpose. Never include an account, login value, code or URL. When waiting, end the dependent work now. The system resumes it once. Never poll or retry.',
+          'Use only to retrieve the configured attendance report. Request one private sign-in in a single call with only a short purpose. Never include an account, login value, code or URL. When waiting, end the dependent work now. The system resumes it once. Never poll or retry.',
         inputSchema: {
           type: 'object',
-          required: ['action'],
+          required: ['purpose'],
           additionalProperties: false,
           properties: {
             label: {
@@ -65,9 +69,7 @@ export async function websiteSignInModule(ctx: PreviewToolContext): Promise<Prev
               maxLength: 160,
               description: 'Describe this step without personal or login information.',
             },
-            action: { type: 'string', enum: ['open', 'request'] },
-            tab: { type: 'string' },
-            purpose: { type: 'string', maxLength: 240 },
+            purpose: { type: 'string', minLength: 1, maxLength: 240 },
           },
         },
       },
@@ -79,13 +81,15 @@ export async function websiteSignInModule(ctx: PreviewToolContext): Promise<Prev
         if (!data.success) return toolResult({ status: 'unavailable' })
         const input = data.data
 
-        if (input.action === 'open') {
+        if (!('purpose' in input)) {
           const target = await protectedTab(context)
 
           return toolResult(target ? { tab: target.contextId } : { status: 'unavailable' })
         }
 
-        return toolResult({ status: await requestAccess(context, input.tab, input.purpose) })
+        const tab = 'tab' in input ? input.tab : undefined
+
+        return toolResult({ status: await requestAccess(context, tab, input.purpose) })
       },
     }),
   }

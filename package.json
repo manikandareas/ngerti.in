@@ -9,6 +9,7 @@
     "dev": "env -u PORT -u NGERTIIN_PRODUCT_WEB_PORT -u NGERTIIN_DESKTOP_HOME bun scripts/guard-development.ts . bun --no-env-file scripts/development.ts",
     "typecheck:server": "bun scripts/guard-development.ts apps/server bun run typecheck",
     "lint:server": "bun scripts/guard-development.ts apps/server bun run lint",
+    "dev:acme": "NGERTIIN_PROTECTED_REPORT_URL=https://127.0.0.1:9443/login NGERTIIN_SAME_DEVICE_CREDENTIALS=1 NGERTIIN_REPORT_CA=\"$(mkcert -CAROOT)/rootCA.pem\" bun run dev",
     "dev:api": "cd apps/server && NODE_ENV=development NGERTIIN_BIND_HOST=127.0.0.1 PORT=${PORT:-8332} bun run dev",
     "build": "bun scripts/guard-development.ts . bun run build:web",
     "typecheck": "bun run typecheck:server && bun run typecheck:web && bun run typecheck:desktop",

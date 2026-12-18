@@ -80,9 +80,11 @@ export function WebsiteCard({
       <DecisionTitle as={view === 'inbox' ? 'h1' : 'h3'}>
         {t('{bot} wants to retrieve an attendance report', { bot: row.bot || t('Bot') })}
       </DecisionTitle>
-      <div className="text-xs text-tertiary">
-        {row.routine ? t('Routine') : t('Task')} · <bdi>{row.work}</bdi>
-      </div>
+      {(row.routine || row.work !== row.bot) && (
+        <div className="text-xs text-tertiary">
+          {row.routine ? t('Routine') : t('Task')} · <bdi>{row.work}</bdi>
+        </div>
+      )}
       <AgentQuote text={row.purpose} />
       <div className="my-2 space-y-2 rounded-[10px] border border-line-control/80 px-3 py-3">
         <div className="flex items-start gap-2.5">

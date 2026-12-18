@@ -215,6 +215,24 @@ fn access_path(id: &str, action: &str) -> Result<String, ()> {
     Ok(format!("credential-access/{id}/{action}"))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum LoginMode {
+    Dedicated,
+    SameDevice,
+}
+
+fn login_mode(dedicated: bool, same_device: bool, url: &Url) -> Option<LoginMode> {
+    if dedicated {
+        Some(LoginMode::Dedicated)
+    } else if same_device && url.host_str() == Some("127.0.0.1") {
+        // A shared OS account is not an isolation boundary. Only disposable
+        // loopback portals qualify for the development mode.
+        Some(LoginMode::SameDevice)
+    } else {
+        None
+    }
+}
+
 impl Desk<'_> {
     async fn post<T: DeserializeOwned>(&self, path: &str, mut body: Value) -> Result<T, ()> {
         body["proof"] = json!(self.vault.proof.as_str());
@@ -243,17 +261,22 @@ impl Desk<'_> {
     }
 
     async fn run(&self, entry: Option<Entry>) -> Result<Response, ()> {
-        // Saving uses the secure AppKit prompt only. Ordinary clients never
-        // inspect a portal, claim a grant or retrieve a saved login.
-        let portal = if self.isolated().await {
-            match std::env::var("NGERTIIN_PROTECTED_REPORT_URL")
-                .ok()
-                .as_deref()
-                .and_then(approved_url)
-            {
-                Some(url) => Portal::inspect(url).await,
-                None => None,
-            }
+        let configured = std::env::var("NGERTIIN_PROTECTED_REPORT_URL")
+            .ok()
+            .as_deref()
+            .and_then(approved_url);
+        let mode = configured.as_ref().and_then(|url| {
+            login_mode(
+                crate::local_runtime::private_credential_device(),
+                cfg!(all(debug_assertions, target_arch = "aarch64"))
+                    && std::env::var("NGERTIIN_SAME_DEVICE_CREDENTIALS").as_deref() == Ok("1"),
+                url,
+            )
+        });
+        let portal = if let (Some(mode), Some(url)) = (mode, configured)
+            && self.allowed(mode).await
+        {
+            Portal::inspect(url).await
         } else {
             None
         };
@@ -307,8 +330,9 @@ impl Desk<'_> {
             self.save(entry, login).await?;
             true
         } else {
-            if let (Some(grant), Some(site)) = (batch.grant, portal.as_ref()) {
-                self.execute(grant, site, || self.isolated()).await?;
+            if let (Some(grant), Some(site), Some(mode)) = (batch.grant, portal.as_ref(), mode) {
+                self.execute(grant, site, mode, || self.allowed(mode))
+                    .await?;
             }
             false
         };
@@ -319,10 +343,12 @@ impl Desk<'_> {
         .into_response())
     }
 
-    async fn isolated(&self) -> bool {
-        crate::local_runtime::private_credential_device()
-            && self.entry_allowed()
-            && self.runtime.website_input_isolated().await
+    async fn allowed(&self, mode: LoginMode) -> bool {
+        self.entry_allowed()
+            && match mode {
+                LoginMode::Dedicated => self.runtime.website_input_isolated().await,
+                LoginMode::SameDevice => true,
+            }
     }
 
     fn entry_allowed(&self) -> bool {
@@ -400,7 +426,8 @@ impl Desk<'_> {
         &self,
         grant: Grant,
         site: &Portal,
-        isolated: impl Fn() -> F + Copy + Send + Sync,
+        mode: LoginMode,
+        allowed: impl Fn() -> F + Copy + Send + Sync,
     ) -> Result<(), ()> {
         if grant.document != site.document {
             return Err(());
@@ -415,7 +442,7 @@ impl Desk<'_> {
         let check_path = access_path(&grant.id, "check")?;
         let deadline = chrono::DateTime::parse_from_rfc3339(&claim.expires_at).map_err(|_| ())?;
         let valid = || async {
-            if chrono::Utc::now() >= deadline || !isolated().await {
+            if chrono::Utc::now() >= deadline || !allowed().await {
                 return false;
             }
             let result = self
@@ -423,7 +450,7 @@ impl Desk<'_> {
                 .await;
             result.is_ok_and(|v| v["valid"] == true)
                 && chrono::Utc::now() < deadline
-                && isolated().await
+                && allowed().await
         };
         let Some(fresh) = Portal::inspect(site.url.clone())
             .await
@@ -432,12 +459,27 @@ impl Desk<'_> {
             return self.finish(&grant.id, operation, &Outcome::Failed).await;
         };
         let verify = || async {
+            // The local demo does not support secondary secrets.
+            if mode == LoginMode::SameDevice {
+                return None;
+            }
             let (_, code) = prompt::ask(site.url.as_str(), true, self.indonesian)
                 .await
                 .ok()??;
             (!code.is_empty() && code.len() <= 128).then_some(code)
         };
-        let run = fresh.submit(&self.vault, &claim.item, operation, valid, verify);
+        let run = async {
+            // The workspace decision alone is insufficient on a Mac running an agent.
+            // submit rechecks the live grant and input epoch before reading Keychain.
+            if mode == LoginMode::SameDevice
+                && (!valid().await || !prompt::confirm(site.url.as_str(), self.indonesian).await)
+            {
+                return Ok(Outcome::Failed);
+            }
+            fresh
+                .submit(&self.vault, &claim.item, operation, valid, verify)
+                .await
+        };
         tokio::pin!(run);
         let result = loop {
             tokio::select! {

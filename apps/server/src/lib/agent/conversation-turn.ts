@@ -60,6 +60,7 @@ export async function startConversationTurn(
     id: data.messageId,
     ...(data.projectOccurrence ? { projectOccurrence: data.projectOccurrence } : {}),
     ...(data.resourceWatch ? { resourceWatch: data.resourceWatch } : {}),
+    ...(data.websiteReply ? { websiteReply: data.websiteReply } : {}),
     ...(data.answers ? { answers: data.answers } : {}),
     ...(data.briefingAnswer ? { briefingAnswer: data.briefingAnswer } : {}),
   }

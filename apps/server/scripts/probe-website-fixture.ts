@@ -105,16 +105,40 @@ export async function createFixture(loginUrl: string) {
     title: 'Attendance',
     avatar: 'sample',
     runtimeId: 'remote',
+    runtimeMigration: { toRuntimeId: 'remote', movedAt: now, movedBy: user.id },
     firstMessage: 'Get my attendance report',
     messageCount: 1,
     createdAt: now,
     lastActiveAt: now,
     generalAccess: 'none',
   })
-  const ask = async (routine?: { id: string; fireId: string }) => {
+  const chatId = randomUUID()
+  await agentConversations().insertOne({
+    userId: user.id,
+    teamId,
+    sessionId: chatId,
+    kind: 'channel',
+    agentSessionIds: [sessionId],
+    generalAccess: 'none',
+    title: 'Private chat',
+    firstMessage: '',
+    messageCount: 0,
+    createdAt: now,
+    lastActiveAt: now,
+  })
+  const ask = async (routine?: { id: string; fireId: string }, dm = false) => {
     const streamId = randomUUID(),
       turnKey = randomUUID()
-    const ctx = { userId: user.id, teamId, sessionId, streamId, turnKey, locale: 'en-US' } as const
+    const audience = dm ? { activeChannelId: chatId } : {}
+    const ctx = {
+      userId: user.id,
+      teamId,
+      sessionId,
+      streamId,
+      turnKey,
+      locale: 'en-US',
+      ...audience,
+    } as const
 
     await agentConversations().updateOne(
       { sessionId },
@@ -127,7 +151,8 @@ export async function createFixture(loginUrl: string) {
             activeTurnKey: turnKey,
             activeTurnStreamId: streamId,
             activeTurnKind: 'ordinary',
-            ...(routine ? { activeTurnOrigin: 'trigger' } : {}),
+            ...audience,
+            ...(routine || dm ? { activeTurnOrigin: 'trigger' } : {}),
           },
         },
       },
@@ -173,7 +198,17 @@ export async function createFixture(loginUrl: string) {
       assert.deepEqual(await invoke({ ...input, tab: hash('wrong-context') }), {
         status: 'unavailable',
       })
-      const response = await invoke(input)
+      const direct = { purpose: input.purpose }
+
+      assert.deepEqual(await invoke({ ...direct, loginUrl }), { status: 'unavailable' })
+      assert.deepEqual(await invoke({ ...direct, tab: open.tab }), { status: 'unavailable' })
+      assert.equal(
+        (await websiteSignInModule({ ...ctx, activeChannelId: randomUUID() })).definitions.length,
+        0,
+      )
+      const response = await invoke(dm ? direct : input)
+
+      assert.deepEqual(await invoke(direct), response)
 
       assert.deepEqual(await invoke(input), response)
 
@@ -185,8 +220,8 @@ export async function createFixture(loginUrl: string) {
       agentRuns.delete(runKey)
     }
   }
-  const next = async () => {
-    const { response, row } = await ask()
+  const next = async (dm = false) => {
+    const { response, row } = await ask(undefined, dm)
 
     assert.deepEqual(response, { status: 'waiting' })
     assert.ok(row)
@@ -207,6 +242,7 @@ export async function createFixture(loginUrl: string) {
     stage,
     report,
     queue,
+    chatId,
     client,
     sync,
     ask,

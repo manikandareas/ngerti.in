@@ -46,6 +46,7 @@ export type Status =
 export type Access = Owner & {
   _id: string
   sessionId: string
+  privateChatId?: string
   botId: string
   runId: string
   workId: string

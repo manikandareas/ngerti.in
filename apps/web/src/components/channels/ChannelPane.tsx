@@ -1,6 +1,7 @@
 import { clsx } from 'clsx'
 import { t } from '../../i18n'
 import { showBotAccess } from '../../lib/botDetailsPanel'
+import { WebsiteChatCards } from '../../views/website/WebsiteCard'
 import { HistoryPages } from '../agent/panel/HistoryPages'
 import { ChatColumn } from '../agent/panel/ChatColumn'
 import { Composer } from '../agent/panel/Composer'
@@ -210,6 +211,9 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
                 visible && <ChiefIntroduction teamId={teamId} settings={chief} />
               ) : (
                 <>
+                  {visible && bot && botOwned && !detail?.readOnly && (
+                    <WebsiteChatCards teamId={teamId} sessionId={channelId} />
+                  )}
                   {replying && (
                     <ReplyingBanner reply={replying} onCancel={() => setReplying(null)} />
                   )}

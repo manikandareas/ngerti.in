@@ -276,7 +276,10 @@ try {
   ]) {
     assert.ok(!marker.test(JSON.stringify(await database.collection(table).find({}).toArray())))
   }
-  assert.equal((await requests().findOne({ status: 'completed' }))?.report?.presentDays, 18)
+  const report = (await requests().findOne({ status: 'completed' }))?.report
+
+  assert.deepEqual(report, { year: 2026, month: 12, presentDays: 18, absentDays: 2 })
+  if (process.argv.includes('--demo-report')) console.log('ACME_REPORT', JSON.stringify(report))
   console.log(
     'PASS native Keychain, loopback TLS, real account API, private approvals and no marker leakage',
   )

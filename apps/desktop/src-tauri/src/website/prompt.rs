@@ -8,6 +8,12 @@ use std::{
 use zeroize::Zeroizing;
 
 unsafe extern "C" {
+    fn ngertiin_confirm_login(
+        url: *const c_char,
+        indonesian: bool,
+        flag: *const c_void,
+        cancelled: extern "C" fn(*const c_void) -> bool,
+    ) -> c_int;
     fn ngertiin_login_prompt(
         url: *const c_char,
         code: bool,
@@ -62,6 +68,27 @@ fn field(buffer: &[u8]) -> Result<Zeroizing<String>, ()> {
     let end = buffer.iter().position(|b| *b == 0).ok_or(())?;
     let value = std::str::from_utf8(&buffer[..end]).map_err(|_| ())?;
     Ok(Zeroizing::new(value.to_owned()))
+}
+
+pub async fn confirm(url: &str, indonesian: bool) -> bool {
+    let Ok(dest) = CString::new(url) else {
+        return false;
+    };
+    let cancel = Cancel(Arc::new(AtomicBool::new(false)));
+    let flag = cancel.0.clone();
+    // SAFETY: The worker owns the URL and cancellation flag until the synchronous call returns.
+    let task = tokio::task::spawn_blocking(move || unsafe {
+        ngertiin_confirm_login(
+            dest.as_ptr(),
+            indonesian,
+            Arc::as_ptr(&flag).cast(),
+            cancelled,
+        ) == 1
+    });
+    matches!(
+        tokio::time::timeout(std::time::Duration::from_secs(45), task).await,
+        Ok(Ok(true))
+    )
 }
 
 pub async fn ask(

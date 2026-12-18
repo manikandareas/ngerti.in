@@ -110,7 +110,28 @@ try {
   })
 
   await commit(two)
-  const row = await next()
+  const row = await next(true)
+
+  assert.equal(row.privateChatId, fixture.chatId)
+  assert.equal((await client(access)).requests[0].sessionId, fixture.chatId)
+  const { agentConversations } = await import('@/lib/agent/db/shared')
+  const chat = { sessionId: fixture.chatId }
+
+  await agentConversations().updateOne(chat, { $set: { group: true } })
+  assert.equal((await client(access)).requests.length, 0)
+  await client(
+    action(row._id, 'approve'),
+    {
+      revision: 1,
+      credentialId: two.id,
+      version: 1,
+      credentialRevision: 1,
+    },
+    token,
+    'POST',
+    409,
+  )
+  await agentConversations().updateOne(chat, { $unset: { group: '' } })
 
   assert.equal((await client(access)).requests[0].accounts.length, 2)
   const selection = { revision: 1, credentialId: two.id, version: 1, credentialRevision: 1 }
@@ -144,6 +165,8 @@ try {
   await client(action(row._id, 'receipt'), receipt)
   assert.equal(queue().length, 2)
   assert.ok(queue()[1]?.renderedText.includes('18 days present'))
+  assert.deepEqual(queue()[1]?.websiteReply, { requestId: row._id, channelId: fixture.chatId })
+  console.log('PASS one-call DM request, private audience enforcement and bound reply')
   assert.ok(!JSON.stringify(queue()).includes(proof))
   assert.equal((await client(access)).requests.length, 0)
   console.log(

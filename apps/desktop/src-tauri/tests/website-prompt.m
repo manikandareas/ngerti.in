@@ -7,15 +7,33 @@
 
 @interface ProbeAlert : NSAlert
 @end
+@interface ProbeAuth : LAContext
+@end
+#define LAContext ProbeAuth
 #define NSAlert ProbeAlert
 #import "../src/website/prompt.m"
 #undef NSAlert
+#undef LAContext
 
 enum Scenario { Login, Verify, Deny, Revoked, Invalid };
 static enum Scenario scenario;
 static bool cancelled;
 static NSString *userValue, *secretValue;
 static NSMutableArray<NSSecureTextField *> *fields;
+
+@implementation ProbeAuth
+- (void)evaluatePolicy:(LAPolicy)policy localizedReason:(NSString *)reason
+                 reply:(void (^)(BOOL, NSError *))reply {
+    assert(policy == LAPolicyDeviceOwnerAuthentication);
+    assert(self.touchIDAuthenticationAllowableReuseDuration == 0);
+    assert([reason containsString:@"https://portal.invalid/login"]);
+    if (scenario == Revoked) {
+        cancelled = true;
+        return;
+    }
+    reply(scenario == Login, nil);
+}
+@end
 
 @implementation ProbeAlert
 - (NSModalResponse)runModal {
@@ -66,6 +84,10 @@ int main(void) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             @autoreleasepool {
                 for (scenario = Login; scenario <= Invalid; scenario++) {
+                    cancelled = false;
+                    int approved = ngertiin_confirm_login("https://portal.invalid/login",
+                        scenario == Verify, &cancelled, isCancelled);
+                    assert(approved == (scenario == Login));
                     userValue = NSUUID.UUID.UUIDString;
                     secretValue = NSUUID.UUID.UUIDString;
                     cancelled = false;

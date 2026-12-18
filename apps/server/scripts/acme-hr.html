@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="id">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>Acme HR · Kehadiran</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f5f6f2;
+      color: #192e28;
+      font: 15px/1.5 system-ui;
+    }
+    header,
+    main {
+      width: min(920px, 91%);
+      margin: auto;
+    }
+    header,
+    .row,
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 24px 0;
+      border-bottom: 1px solid #d8dfd9;
+    }
+    strong {
+      font-size: 21px;
+      letter-spacing: -1px;
+    }
+    i {
+      display: inline-grid;
+      place-items: center;
+      color: #e5f6ac;
+      background: #184d40;
+      border-radius: 10px;
+      width: 34px;
+      height: 34px;
+      font-style: normal;
+      margin-right: 8px;
+    }
+    small,
+    p {
+      color: #62736d;
+    }
+    small {
+      font-weight: 550;
+    }
+    article {
+      background: white;
+      border: 1px solid #e0e5df;
+      border-radius: 20px;
+      padding: 28px;
+    }
+    #gate {
+      max-width: 450px;
+      margin: 10vh auto;
+      text-align: center;
+      padding: 42px 32px;
+      box-shadow: 0 15px 50px #14332008;
+    }
+    h1 {
+      font-size: 32px;
+      letter-spacing: -1.4px;
+      line-height: 1.2;
+      margin: 15px 0;
+    }
+    h2 {
+      font-size: 20px;
+      letter-spacing: -0.5px;
+      margin: 0;
+    }
+    button {
+      font: 600 14px system-ui;
+      border: 0;
+      background: #144e40;
+      color: white;
+      border-radius: 10px;
+      padding: 14px 22px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #27705c;
+    }
+    button:disabled {
+      opacity: 0.75;
+      cursor: wait;
+    }
+    #start {
+      width: 100%;
+      margin: 16px 0;
+    }
+    #gate svg {
+      display: block;
+      margin: 0 auto 24px;
+      background: #eaf3d3;
+      border-radius: 20px;
+      padding: 16px;
+    }
+    #gate small {
+      font-size: 12px;
+    }
+    .row {
+      margin: 28px 0 16px;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .metrics article:first-child {
+      background: #164f41;
+      color: #ecf8c5;
+    }
+    .metrics b {
+      font-size: 36px;
+      display: block;
+      margin-top: 10px;
+      letter-spacing: -1px;
+    }
+    nav {
+      justify-content: start;
+      margin: 20px 0;
+    }
+    nav button {
+      padding: 9px 16px;
+      background: #f1f4f1;
+      color: #385149;
+    }
+    nav button:hover {
+      background: #dde8dd;
+    }
+    nav [aria-pressed='true'] {
+      background: #164f41;
+      color: white;
+    }
+    table {
+      width: 100%;
+      text-align: left;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    td,
+    th {
+      padding: 16px 4px;
+      border-top: 1px solid #edf0ed;
+    }
+    th {
+      color: #72807a;
+      font-size: 12px;
+    }
+    td:last-child {
+      text-align: right;
+    }
+    em {
+      font: 500 12px system-ui;
+      background: #ecf6ef;
+      color: #216847;
+      padding: 5px 9px;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+    .late {
+      background: #fff1df;
+      color: #934c11;
+    }
+    footer {
+      padding: 24px 0 50px;
+      color: #60746e;
+    }
+    @media (max-width: 600px) {
+      article {
+        padding: 14px;
+      }
+      .metrics {
+        gap: 5px;
+        font-size: 12px;
+      }
+      .metrics b {
+        font-size: 24px;
+      }
+      table {
+        font-size: 12px;
+      }
+      nav {
+        gap: 4px;
+      }
+      nav button {
+        padding: 9px;
+      }
+    }
+  </style>
+  <header>
+    <strong><i>∆</i>Acme HR</strong><small>Workspace demo &nbsp; / &nbsp; Desember 2026</small>
+  </header>
+  <main>
+    <article id="gate">
+      <svg
+        width="68"
+        height="68"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="#164f41"
+        stroke-width="1.6"
+      >
+        <rect x="5" y="10" width="14" height="11" rx="3" />
+        <path d="M8 10V7a4 4 0 018 0v3M12 14v3" />
+      </svg>
+      <h1 id="heading">Laporan kehadiran</h1>
+      <p id="note">Gunakan akun uji sekali pakai untuk mengambil laporan lewat Ngertiin Desktop.</p>
+      <button id="start">Jalankan login privat</button
+      ><small>Simulasi persetujuan pemilik · Data fiktif</small>
+    </article>
+    <section hidden id="report">
+      <div class="row">
+        <h1>Kehadiran bulan ini</h1>
+        <small>✓ Laporan uji diterima · Sesi privat ditutup</small>
+      </div>
+      <div class="metrics">
+        <article>Tingkat kehadiran<b id="rate"></b></article>
+        <article>Hari hadir<b id="yes"></b></article>
+        <article>Hari absen<b id="no"></b></article>
+      </div>
+      <article>
+        <h2>Jam masuk tim</h2>
+        <small
+          >Data simulasi terpisah dari laporan akun · 18 Desember 2026 · Batas masuk 09.00</small
+        >
+        <nav>
+          <button aria-pressed="true">Semua</button><button aria-pressed="false">Terlambat</button
+          ><button aria-pressed="false">Tepat waktu</button>
+        </nav>
+        <table>
+          <thead>
+            <tr>
+              <th>Karyawan</th>
+              <th>Tim</th>
+              <th>Masuk</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="people"></tbody>
+        </table>
+        <p id="total" aria-live="polite"></p>
+      </article>
+      <footer>Acme HR &nbsp; / &nbsp; Lingkungan uji lokal</footer>
+    </section>
+  </main>
+  <script>
+    const [gate, start, heading, note, report, yes, no, rate, people, total] = [
+      'gate',
+      'start',
+      'heading',
+      'note',
+      'report',
+      'yes',
+      'no',
+      'rate',
+      'people',
+      'total',
+    ].map((id) => document.getElementById(id))
+
+    const team = [
+      ['Maya Putri', 'Desain', '08:49'],
+      ['Arif Hadi', 'Produk', '09:12'],
+      ['Alia Lestari', 'Keuangan', '08:45'],
+      ['Dimas Jaya', 'Teknik', '08:54'],
+      ['Nina Sari', 'Desain', '09:07'],
+      ['Irfan Bima', 'Produk', '08:51'],
+      ['Andi Arta', 'Teknik', '08:53'],
+      ['Tari Dewi', 'Operasi', '09:21'],
+      ['Naya Utami', 'Produk', '08:37'],
+      ['Gita Intan', 'Operasi', '08:54'],
+    ]
+    function render(filter) {
+      const rows = team.filter(([, , time]) => !filter || (time > '09:00' ? 1 : 2) === filter)
+      people.innerHTML = rows
+        .map(
+          ([name, dept, time]) =>
+            '<tr><td>' +
+            name +
+            '</td><td>' +
+            dept +
+            '</td><td>' +
+            time +
+            '</td><td>' +
+            (time > '09:00'
+              ? '<em class="late">+' + Number(time.slice(3)) + ' menit</em>'
+              : '<em>Tepat waktu</em>') +
+            '</td></tr>',
+        )
+        .join('')
+      total.textContent = rows.length + ' dari ' + team.length + ' karyawan'
+      document
+        .querySelectorAll('nav button')
+        .forEach((b, i) => b.setAttribute('aria-pressed', i === filter))
+    }
+    document.querySelectorAll('nav button').forEach((b, i) => (b.onclick = () => render(i)))
+    const portal = location.pathname === '/dashboard'
+    async function loadReport() {
+      start.disabled = true
+      start.textContent = 'Mengambil laporan…'
+      heading.textContent = 'Login privat berlangsung'
+      if (!portal)
+        note.textContent = 'Kredensial diproses di luar browser. Rekaman hanya melihat halaman ini.'
+      try {
+        const res = portal
+          ? await fetch('/report')
+          : await fetch(location.pathname, {
+              method: 'POST',
+              headers: { 'x-acme-demo': 'run' },
+            })
+        if (!res.ok) throw Error()
+        const data = await res.json()
+        yes.textContent = data.presentDays
+        no.textContent = data.absentDays
+        rate.textContent =
+          Math.round((100 * data.presentDays) / (data.presentDays + data.absentDays)) + '%'
+        render(0)
+        gate.hidden = true
+        report.hidden = false
+      } catch {
+        heading.textContent = 'Uji gagal'
+        note.textContent = 'Laporan belum diterima. Periksa proses pengujian lokal.'
+        start.disabled = false
+        if (portal) start.onclick = () => location.replace('/')
+        start.textContent = 'Ulangi pengujian'
+      }
+    }
+    if (portal) {
+      gate.querySelector('small').textContent = 'Acme HR · Akun uji lokal'
+      note.textContent = 'Sesi akan ditutup setelah laporan diterima.'
+      loadReport()
+    } else start.onclick = loadReport
+  </script>
+</html>

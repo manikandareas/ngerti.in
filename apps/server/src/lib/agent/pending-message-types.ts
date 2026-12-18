@@ -42,6 +42,7 @@ export type PendingUserMessage = {
   /** When a turn first found its computer offline or failed to start; reported once that outlasts the grace. */
   offlineSince?: string
   /** The question this notice answers: open again when the notice never runs. */
+  websiteReply?: { requestId: string; channelId: string }
   answers?: InputRequest
   briefingAnswer?: import('./proactive-replies').BriefingRequest
 }

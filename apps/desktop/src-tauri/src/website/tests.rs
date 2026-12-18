@@ -10,6 +10,18 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 #[test]
+fn same_device_requires_opt_in_and_cannot_override_dedicated_mode() {
+    let local = approved_url("https://127.0.0.1:9443/login").unwrap();
+    let remote = approved_url("https://portal.example/login").unwrap();
+    assert_eq!(login_mode(false, true, &remote), None);
+    assert_eq!(login_mode(true, true, &remote), Some(LoginMode::Dedicated));
+    assert_eq!(login_mode(false, false, &local), None);
+    assert_eq!(login_mode(false, true, &local), Some(LoginMode::SameDevice));
+    assert_eq!(login_mode(true, true, &local), Some(LoginMode::Dedicated));
+    assert_eq!(login_mode(true, false, &local), Some(LoginMode::Dedicated));
+}
+
+#[test]
 fn metadata_only_bridge() {
     let input = json!({"action":"save","teamId":"a".repeat(24),"userId":"owner",
         "entry":{"loginUrl":"https://site.invalid/login","name":"Portal"}});
@@ -286,7 +298,7 @@ async fn desktop_to_application() {
         // The device proof, login and pending grant must come from storage.
         let grant = initial_batch.grant.unwrap();
         assert_eq!(desk.vault.present(&initial_batch.inspect[0]), Ok(true));
-        desk.execute(grant, &inspected, || async { true })
+        desk.execute(grant, &inspected, LoginMode::Dedicated, || async { true })
             .await
             .unwrap();
         assert!(batch().await.grant.is_none());

@@ -3,6 +3,35 @@
 #import <Security/Security.h>
 #import <LocalAuthentication/LocalAuthentication.h>
 
+// Called off the main thread. Only the semaphore and result escape into the reply.
+int ngertiin_confirm_login(const char *url, bool idLang,
+                           void *flag, bool (*cancelled)(void *)) {
+    @autoreleasepool {
+        if (cancelled(flag)) return 0;
+        LAContext *context = [LAContext new];
+        context.touchIDAuthenticationAllowableReuseDuration = 0;
+        NSString *reason = [NSString stringWithFormat:
+            (idLang ? @"Izinkan satu login untuk membaca laporan kehadiran di %@"
+                    : @"Allow one sign-in to read the attendance report at %@"),
+            [NSString stringWithUTF8String:url]];
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        __block BOOL approved = NO;
+        [context evaluatePolicy:LAPolicyDeviceOwnerAuthentication localizedReason:reason
+                          reply:^(BOOL success, NSError * __unused error) {
+            approved = success;
+            dispatch_semaphore_signal(done);
+        }];
+        while (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC))) {
+            if (cancelled(flag)) {
+                [context invalidate];
+                return 0;
+            }
+        }
+        [context invalidate];
+        return approved && !cancelled(flag);
+    }
+}
+
 // No WebView, accessibility value, clipboard shortcut, service or undo buffer
 // is involved in entering either half of the login.
 @interface NgertiinLoginField : NSSecureTextField

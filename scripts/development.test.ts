@@ -36,7 +36,7 @@ test("the product launcher waits for API and Web before Tauri and cleans up on f
     await writeFile(
       join(bin, "vite"),
       `#!${process.execPath}
-      if (process.env.MONGODB_URI || !process.argv.includes("vite.workspace.config.ts")) process.exit(12);
+      if (process.env.MONGODB_URI || process.env.NGERTIIN_REPORT_CA || process.env.NGERTIIN_SAME_DEVICE_CREDENTIALS || !process.argv.includes("vite.workspace.config.ts")) process.exit(12);
       const port = process.argv[process.argv.indexOf("--port") + 1];
       const response = await fetch(process.env.NGERTIIN_BACKEND_URL + "/health/ready");
       if (!response.ok || await response.text() !== "API") process.exit(13);
@@ -49,6 +49,9 @@ test("the product launcher waits for API and Web before Tauri and cleans up on f
       `
       const profile = await Bun.file(process.env.NGERTIIN_DESKTOP_HOME + "/profile.json").json();
       const response = await fetch(process.env.NGERTIIN_DESKTOP_VITE_URL);
+      if (process.env.NGERTIIN_SAME_DEVICE_CREDENTIALS !== "1" ||
+          process.env.NGERTIIN_REPORT_CA !== "/fixture/ca.pem" ||
+          process.env.NGERTIIN_PROTECTED_REPORT_URL !== "https://127.0.0.1:9443/login") process.exit(15);
       if (process.env.MONGODB_URI || profile.serverOrigin !== "http://127.0.0.1:${apiPort}" ||
           !response.ok || !(await response.text()).includes("ngertiin-workspace-renderer")) process.exit(14);
       process.exit(7);
@@ -59,6 +62,9 @@ test("the product launcher waits for API and Web before Tauri and cleans up on f
       developProduct(root, false, {
         PORT: apiPort,
         NGERTIIN_PRODUCT_WEB_PORT: webPort,
+        NGERTIIN_SAME_DEVICE_CREDENTIALS: "1",
+        NGERTIIN_REPORT_CA: "/fixture/ca.pem",
+        NGERTIIN_PROTECTED_REPORT_URL: "https://127.0.0.1:9443/login",
         MONGODB_URI: "backend-only",
       }),
     ).rejects.toThrow("Tauri exited (7)");

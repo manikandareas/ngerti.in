@@ -138,6 +138,10 @@ export async function developProduct(root: string, webOnly: boolean, env = proce
       : spawn([process.execPath, "--no-env-file", "apps/desktop/scripts/dev.ts"], root, {
           ...clientEnv,
           APP_ENV: "development",
+          NGERTIIN_SAME_DEVICE_CREDENTIALS: env.NGERTIIN_SAME_DEVICE_CREDENTIALS,
+          NGERTIIN_REPORT_CA: env.NGERTIIN_REPORT_CA,
+          NGERTIIN_PRIVATE_CREDENTIAL_DEVICE: env.NGERTIIN_PRIVATE_CREDENTIAL_DEVICE,
+          NGERTIIN_PROTECTED_REPORT_URL: env.NGERTIIN_PROTECTED_REPORT_URL,
           NGERTIIN_DESKTOP_HOME: desktopHome,
           NGERTIIN_DESKTOP_VITE_URL: webOrigin,
         });

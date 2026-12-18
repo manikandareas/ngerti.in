@@ -21,7 +21,7 @@ import {
   reportUrl,
   requests,
 } from './store'
-import { currentWork, executionBinding, ownerOf, runStopping } from './work'
+import { currentWork, executionBinding, ownerOf, privateWebsiteChat, runStopping } from './work'
 
 import type { Access, Owner } from './store'
 import type { PreviewToolContext } from '@/lib/claude-code-preview/preview-tool-context'
@@ -36,7 +36,7 @@ export async function protectedTab(ctx: PreviewToolContext) {
     !ctx.streamId ||
     !ctx.turnKey ||
     ctx.slackThread ||
-    ctx.activeChannelId ||
+    (ctx.activeChannelId && !(await privateWebsiteChat(ctx, ctx.sessionId, ctx.activeChannelId))) ||
     ctx.sharedChannel ||
     ctx.groupRoutineChannelId ||
     (ctx.conversationOwnerUserId && ctx.conversationOwnerUserId !== ctx.userId)
@@ -62,12 +62,13 @@ export async function protectedTab(ctx: PreviewToolContext) {
     context?.activeTurnKey !== ctx.turnKey ||
     context.activeTurnStreamId !== ctx.streamId ||
     conversation.kind ||
-    context.activeChannelId ||
+    context.activeChannelId !== ctx.activeChannelId ||
     context.sharedChannel ||
     context.groupRoutineChannelId ||
     conversation.archivedAt ||
     conversation.workspace?.state === 'cancelled' ||
     context.activeTurnMessageId?.startsWith('work-answer-') ||
+    context.activeWorkPromptId?.startsWith('work-answer-') ||
     /^(slack|discord|lark|mcp)/.test(conversation.metadata?.source ?? '')
   )
     return
@@ -85,11 +86,11 @@ export async function protectedTab(ctx: PreviewToolContext) {
   if (candidates.length !== 1 || !device?.portal) return
   let routine: Access['routine']
 
-  if (
-    context.activeTurnOrigin === 'trigger' ||
-    ctx.turnOrigin === 'trigger' ||
-    turn.kind === 'proactive'
-  ) {
+  // Private chat messages wake the Bot through the trigger queue without a Routine.
+  // Group routines are excluded above and proactive runs still require a live binding.
+  const triggered = context.activeTurnOrigin === 'trigger' || ctx.turnOrigin === 'trigger'
+
+  if ((triggered && !context.activeChannelId) || turn.kind === 'proactive') {
     // A heartbeat on an older scheduled conversation is still a new occurrence.
     // Prefer the active server stream to any creation stamp on that conversation.
     const stamp = normalizeConversationTriggerRun(conversation.metadata)
@@ -130,6 +131,7 @@ export async function protectedTab(ctx: PreviewToolContext) {
       device._id,
       device.sessionTag,
       device.portal.document,
+      ctx.activeChannelId,
       loginUrl,
       workId,
       ctx.turnKey,
@@ -139,6 +141,7 @@ export async function protectedTab(ctx: PreviewToolContext) {
   return {
     ...owner,
     sessionId,
+    ...(ctx.activeChannelId ? { privateChatId: ctx.activeChannelId } : {}),
     runId: ctx.streamId,
     workId,
     contextId,
@@ -153,10 +156,14 @@ export async function protectedTab(ctx: PreviewToolContext) {
   }
 }
 
-export async function requestAccess(ctx: PreviewToolContext, tab: string, purpose: string) {
+export async function requestAccess(
+  ctx: PreviewToolContext,
+  tab: string | undefined,
+  purpose: string,
+) {
   const target = await protectedTab(ctx)
 
-  if (!target || target.contextId !== tab) return 'unavailable'
+  if (!target || (tab !== undefined && target.contextId !== tab)) return 'unavailable'
   const now = new Date()
   const row: Access = {
     ...target,
@@ -236,7 +243,7 @@ export async function pendingAccess(owner: Owner) {
         return {
           id: row._id,
           revision: row.revision,
-          sessionId: row.sessionId,
+          sessionId: row.privateChatId ?? row.sessionId,
           origin: row.origin,
           loginUrl: reportUrl(),
           purpose: row.purpose,

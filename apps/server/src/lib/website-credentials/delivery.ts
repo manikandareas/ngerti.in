@@ -1,3 +1,4 @@
+import { CHANNEL_DECISION_SENDER } from '@/lib/agent/db/channel-notes'
 import { agentMessages } from '@/lib/agent/db/shared'
 import { systemSender } from '@/lib/agent/message-metadata'
 import { removePendingUserMessage } from '@/lib/agent/pending-messages'
@@ -223,12 +224,15 @@ export async function resumeWebsiteWork(id: string) {
     }))
   )
     return
+  // The Bot may be serving another chat when the receipt arrives. currentWork
+  // verified the bound DM, and the queue rechecks it before starting that turn.
   const privateTask =
-    !conversation.originChannelIds?.length &&
-    !conversation.claudeCodePreviewContext?.sharedChannel &&
-    !conversation.claudeCodePreviewContext?.activeChannelId &&
-    (conversation.chiefPrivate || conversation.generalAccess === 'none') &&
-    !conversation.participantIds?.length
+    Boolean(row.privateChatId) ||
+    (!conversation.originChannelIds?.length &&
+      !conversation.claudeCodePreviewContext?.sharedChannel &&
+      !conversation.claudeCodePreviewContext?.activeChannelId &&
+      (conversation.chiefPrivate || conversation.generalAccess === 'none') &&
+      !conversation.participantIds?.length)
   const { run } = await startConversationTurn(
     {
       ...ownerOf(row),
@@ -236,11 +240,17 @@ export async function resumeWebsiteWork(id: string) {
       messageId,
       locale: conversation.metadata?.locale ?? 'en-US',
       queueOnly: true,
+      ...(row.privateChatId
+        ? { websiteReply: { requestId: row._id, channelId: row.privateChatId } }
+        : {}),
     },
     conversation,
-    outcomeNotice(row, privateTask),
+    outcomeNotice(row, privateTask) +
+      (row.privateChatId && privateTask
+        ? ` Reply only in the original private chat ${row.privateChatId} using channel_post.`
+        : ''),
     'agent.resource',
-    systemSender('website-sign-in', 'Ngertiin'),
+    systemSender(row.privateChatId ? CHANNEL_DECISION_SENDER : 'website-sign-in', 'Ngertiin'),
   )
 
   await run

@@ -1,5 +1,6 @@
 import { ObjectId } from 'mongodb'
 
+import { isPrivateDestination } from '@/lib/agent/chief-store'
 import { getConversationBySessionId } from '@/lib/agent/db'
 import { agentRuns } from '@/lib/agent/run-activity'
 import { agentTriggers } from '@/lib/agent/trigger-db'
@@ -17,6 +18,9 @@ export const continuationId = (row: Access) => answerTurnId(row.sessionId, row._
 export function executionBinding(conversation: AgentConversation) {
   return hash(
     JSON.stringify([
+      // A completed move is retained as history. Bind it so a later move (even
+      // away and back) invalidates approvals issued before that move.
+      ...(conversation.runtimeMigration ? [conversation.runtimeMigration.movedAt] : []),
       conversation.agentRuntime,
       conversation.providerConnectionId,
       conversation.projectHistory?.operationId,
@@ -48,6 +52,12 @@ export function runStopping(row: Access) {
   return agentRuns.get(`${row.userId}:${row.runId}`)?.abortController.signal.aborted
 }
 
+export async function privateWebsiteChat(owner: Owner, botId: string, channelId: string) {
+  const chat = await getConversationBySessionId(channelId)
+
+  return isPrivateDestination(chat, { ownerId: owner.userId, teamId: owner.teamId }, botId)
+}
+
 export async function currentWork(row: Access) {
   if (runStopping(row)) return
   const [conversation, membership, live] = await Promise.all([
@@ -66,7 +76,7 @@ export async function currentWork(row: Access) {
     conversation.userId !== row.userId ||
     conversation.runtimeId !== row.runtimeId ||
     conversation.delegation?.cancelledAt ||
-    conversation.runtimeMigration ||
+    (conversation.runtimeOperation && conversation.runtimeOperation.expiresAt > new Date()) ||
     conversation.workspace?.state === 'cancelled' ||
     conversation.workspace?.state === 'failed' ||
     conversation.taskReport?.status === 'done' ||
@@ -76,6 +86,16 @@ export async function currentWork(row: Access) {
     (conversation.avatar
       ? conversation.sessionId
       : (conversation.parentSessionId ?? conversation.sessionId)) !== row.botId
+  )
+    return
+  if (
+    row.privateChatId &&
+    (row.botId !== row.sessionId ||
+      !conversation.avatar ||
+      conversation.generalAccess !== 'none' ||
+      conversation.participantIds?.length ||
+      conversation.originChannelIds?.length ||
+      !(await privateWebsiteChat(row, row.botId, row.privateChatId)))
   )
     return
   if (row.routine) {

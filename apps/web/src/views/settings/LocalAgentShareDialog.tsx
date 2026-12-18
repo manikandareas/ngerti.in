@@ -184,7 +184,7 @@ function ShareForm({
                     role !== 'none' && 'bg-state-selected',
                   )}
                 >
-                  <Avatar src={member.avatarURL} name={name} size={24} className="rounded-full" />
+                  <Avatar userId={member.id} src={member.avatarURL} name={name} size={24} className="rounded-full" />
                   <span className="min-w-0 flex-1 truncate text-[13px] text-main">{name}</span>
                   {options.includes(role) ? (
                     <AppSelect

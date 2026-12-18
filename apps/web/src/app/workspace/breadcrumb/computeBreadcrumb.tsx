@@ -46,6 +46,7 @@ export function computeBreadcrumb(
     isResource: true,
     icon: (
       <Avatar
+        teamId={currentTeam?.id}
         src={currentTeam?.avatarUrl}
         name={currentTeam?.name ?? '?'}
         size={20}
@@ -57,6 +58,7 @@ export function computeBreadcrumb(
       label: team.name,
       icon: (
         <Avatar
+          teamId={team.id}
           src={team.avatarUrl}
           name={team.name}
           size={20}

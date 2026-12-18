@@ -1,11 +1,12 @@
 import clsx from 'clsx'
-import { Archive, ArchiveRestore, Loader2 } from 'lucide-react'
-import { Fragment, useEffect } from 'react'
+import { Archive, ArchiveRestore, ChevronDown, ListChecks, Loader2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
 import { useSentinelAutoLoad } from '../components/agent/panel/historyPageHooks'
 import { HistoryConversationRow } from '../components/agent/panel/historyRows'
 import { EmptyState } from '../components/EmptyState'
-import { GroupLabel } from '../components/session-search/searchResultParts'
+import { AgentAvatar } from '../components/agent/AgentAvatar'
+import { ChatIcon } from '../components/channels/channelParts'
 import { onBotsPage } from '../components/sidebar/chat-item'
 import { Button } from '../components/ui/button'
 import { t } from '../i18n'
@@ -44,9 +45,10 @@ export function ArchivedChatsView({
     unarchive,
   } = useArchivedChats({ teamId, filter, refreshKey, onLoading })
   const { scrollRef, sentinelRef } = useSentinelAutoLoad(hasMore, loadMore)
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const groups = [
-    [t('Bots'), items.filter(onBotsPage)],
-    [t('Tasks'), items.filter((conversation) => !onBotsPage(conversation))],
+    ['bots', t('Bots'), items.filter(onBotsPage)],
+    ['tasks', t('Tasks'), items.filter((conversation) => !onBotsPage(conversation))],
   ] as const
 
   useEffect(() => {
@@ -75,12 +77,12 @@ export function ArchivedChatsView({
     <div className="flex-1 min-h-0 overflow-hidden selectable">
       <div
         ref={scrollRef}
-        className="h-full min-h-0 overflow-y-auto overflow-x-hidden scrollbar-thin px-6 pt-4"
+        className="h-full min-h-0 overflow-y-auto overflow-x-hidden scrollbar-thin pb-8"
       >
         <div
           className={clsx(
-            'mx-auto w-full max-w-[820px] sketch-line-h pt-px transition-all duration-150',
-            loading && items.length > 0 && 'opacity-50 blur-[1.5px] pointer-events-none',
+            'mx-auto w-full max-w-[880px] space-y-5 pt-1 transition-opacity',
+            loading && items.length > 0 && 'opacity-50 pointer-events-none',
           )}
         >
           {items.length === 0 && (
@@ -88,43 +90,94 @@ export function ArchivedChatsView({
               {loading ? t('Loading…') : t('No archived Bots or tasks match your search.')}
             </div>
           )}
-          {groups.map(([label, group]) =>
+          {groups.map(([key, label, group]) =>
             group.length > 0 ? (
-              <Fragment key={label}>
-                <GroupLabel text={label} />
-                {group.map((conversation) => (
-                  <HistoryConversationRow
-                    key={conversation.sessionId}
-                    conversation={conversation}
-                    opening={false}
-                    className="sketch-divider-bottom"
-                    titleClassName="text-[13px]"
-                    timeClassName="mt-1"
-                    avatarSize={28}
-                    onOpenConversation={onOpenConversation}
-                    trailing={
-                      <div className="mr-3 flex flex-shrink-0 items-center gap-3">
-                        <span className="text-[11.5px] text-tertiary">
-                          {archivedAtLabel(conversation.archivedAt)}
-                        </span>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={restoringIds.has(conversation.sessionId)}
-                          onClick={() => void unarchive(conversation)}
-                        >
-                          <ArchiveRestore className="h-3.5 w-3.5" strokeWidth={1.8} />
-                          {conversation.kind === 'channel'
-                            ? t('Unarchive')
-                            : conversation.avatar
-                              ? t('Unarchive Bot')
-                              : t('Unarchive Task')}
-                        </Button>
-                      </div>
-                    }
+              <section key={key} className="@container">
+                <button
+                  type="button"
+                  aria-expanded={!collapsed[key]}
+                  onClick={() => setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }))}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-[13px] font-medium text-main hover:bg-state-hover focus-visible:ring-1 focus-visible:ring-line-focus"
+                >
+                  <ChevronDown
+                    size={15}
+                    className={clsx(
+                      'text-tertiary transition-transform',
+                      collapsed[key] && '-rotate-90',
+                    )}
                   />
-                ))}
-              </Fragment>
+                  {label}
+                  <span className="font-normal tabular-nums text-tertiary">{group.length}</span>
+                </button>
+                {!collapsed[key] && (
+                  <div className="mt-1 divide-y divide-line-control/60 overflow-hidden rounded-xl border border-line-control">
+                    {group.map((conversation) => (
+                      <HistoryConversationRow
+                        key={conversation.sessionId}
+                        conversation={conversation}
+                        opening={false}
+                        leading={
+                          conversation.kind === 'channel' ? (
+                            <ChatIcon
+                              faces={conversation.faces}
+                              title={conversation.title}
+                              size={34}
+                            />
+                          ) : key === 'bots' ? (
+                            <AgentAvatar
+                              agentId={conversation.sessionId}
+                              avatar={conversation.avatar}
+                              avatarBackground={conversation.avatarBackground}
+                              size={34}
+                              showBadge={false}
+                            />
+                          ) : (
+                            <span className="flex size-[34px] items-center justify-center rounded-lg bg-surface-sunken text-secondary">
+                              <ListChecks size={18} strokeWidth={1.7} />
+                            </span>
+                          )
+                        }
+                        detail={
+                          <span className="@[540px]:hidden">
+                            {archivedAtLabel(conversation.archivedAt)} ·{' '}
+                          </span>
+                        }
+                        titleClassName="text-[14px] font-medium text-main"
+                        timeClassName="mt-1"
+                        avatarSize={34}
+                        onOpenConversation={onOpenConversation}
+                        trailing={
+                          <div className="mr-2 flex shrink-0 items-center gap-2 @[640px]:gap-5">
+                            <span className="hidden text-[12px] tabular-nums text-tertiary @[540px]:inline">
+                              {archivedAtLabel(conversation.archivedAt)}
+                            </span>
+                            <Button
+                              variant="ghost"
+                              aria-label={
+                                conversation.kind === 'channel'
+                                  ? t('Unarchive')
+                                  : conversation.avatar
+                                    ? t('Unarchive Bot')
+                                    : t('Unarchive Task')
+                              }
+                              size="sm"
+                              disabled={restoringIds.has(conversation.sessionId)}
+                              onClick={() => void unarchive(conversation)}
+                            >
+                              {restoringIds.has(conversation.sessionId) ? (
+                                <Loader2 size={16} className="animate-spin" />
+                              ) : (
+                                <ArchiveRestore size={16} strokeWidth={1.8} />
+                              )}
+                              <span className="hidden @[440px]:inline">{t('Unarchive')}</span>
+                            </Button>
+                          </div>
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
             ) : null,
           )}
           {hasMore && (

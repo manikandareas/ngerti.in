@@ -9,6 +9,7 @@ export function Person({ person }: { person: AgentTimelinePerson }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1 text-secondary">
       <Avatar
+        userId={person.id}
         src={person.avatarURL}
         name={person.name}
         size={14}

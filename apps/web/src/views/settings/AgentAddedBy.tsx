@@ -30,7 +30,7 @@ export function AgentAddedBy({
       title={new Date(addedBy.at).toLocaleString()}
     >
       {current && (
-        <Avatar src={current.avatarURL} name={name} size={16} className="shrink-0 rounded-full" />
+        <Avatar userId={current.id} src={current.avatarURL} name={name} size={16} className="shrink-0 rounded-full" />
       )}
       <span className="truncate">
         {t('Added by {name} · {time}', { name, time: relativeTimeFromNow(addedBy.at) })}

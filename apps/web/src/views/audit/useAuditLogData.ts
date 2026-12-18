@@ -78,15 +78,7 @@ export function useAuditLogData({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- derived from these alone
     [eventPages.data, eventPages.error],
   )
-  const count =
-    tab === 'conversations'
-      ? conversations.kind === 'ready' && conversations.rows.length
-      : events.kind === 'ready' && events.events.length
-
   useRefreshKey(active, refreshKey, onLoading, t('Refresh failed'))
-  useEffect(() => {
-    if (count !== false) onCount?.(count)
-  }, [count, onCount])
   useEffect(() => {
     if (active.error && !active.data) toast.apiError(t('Failed to load audit log'), active.error)
   }, [active.error, active.data])
@@ -138,6 +130,11 @@ export function useAuditLogData({
       )
     })
   }, [events, needle])
+
+  const count = tab === 'conversations' ? conversationRows.length : eventRows.length
+  useEffect(() => {
+    onCount?.(count)
+  }, [count, onCount])
 
   // Export the whole filtered scope, or just `sessionIds` when the bulk bar
   // asks for the current selection.

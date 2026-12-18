@@ -52,6 +52,7 @@ export function SlackAccountsCard({
             return (
               <div key={mapping.id} className="flex items-center gap-3 px-4 py-3">
                 <Avatar
+                  userId={member?.id}
                   src={member?.avatarURL}
                   name={member?.name || member?.email || '?'}
                   size={28}

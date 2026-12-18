@@ -33,7 +33,7 @@ export function AuditEventsStream({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-auto scrollbar-thin px-5 py-3 selectable">
+      <div className="min-h-0 flex-1 overflow-auto scrollbar-thin pb-5 selectable">
         {events.kind === 'loading' ? (
           <div className="py-10 text-center text-xs text-tertiary">
             {t('Loading audit events…')}
@@ -47,7 +47,7 @@ export function AuditEventsStream({
             <EmptyState mutationsOnly={mutationsOnly} />
           )
         ) : (
-          <ol className="mx-auto w-full max-w-[860px]">
+          <ol className="mx-auto w-full max-w-[880px] divide-y divide-line-control/60">
             {eventRows.map((event) => {
               if (isRuntimeImageAuditEvent(event)) {
                 return (
@@ -104,25 +104,25 @@ export function AuditEventsStream({
                     )
                   }
                   title={t('View in journal')}
-                  className="flex gap-3 rounded-md px-2 py-2 transition-colors hover:bg-state-hover"
+                  className="flex gap-3 px-2 py-3.5 cursor-pointer transition-colors hover:bg-state-hover"
                 >
                   <Icon
-                    className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-tertiary"
+                    className="size-8 shrink-0 rounded-lg bg-surface-sunken p-2 text-secondary"
                     strokeWidth={1.8}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
-                      <span className="text-[10px] text-tertiary">
+                      <span className="order-last ml-auto shrink-0 text-[12px] tabular-nums text-tertiary">
                         {new Date(event.ts).toLocaleDateString()} {formatJournalTs(event.ts)}
                       </span>
-                      <span className="truncate text-[11px] text-secondary">
+                      <span className="truncate text-[13px] font-medium text-main">
                         {userLabel(events.users, event.actor.userId)}
                       </span>
-                      <span className="truncate text-[11px] text-tertiary" title={conv?.title}>
+                      <span className="truncate text-[12px] text-tertiary" title={conv?.title}>
                         · {conv?.title ?? sessionId.slice(0, 8)}
                       </span>
                     </div>
-                    <div className="mt-0.5 space-y-1">
+                    <div className="mt-1 space-y-1">
                       <JournalEventBody event={event} />
                     </div>
                   </div>
@@ -151,15 +151,18 @@ function RuntimeImageAuditRow({
   actorLabel: string
 }) {
   return (
-    <li className="flex gap-3 rounded-md px-2 py-2">
-      <Container className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-tertiary" strokeWidth={1.8} />
+    <li className="flex gap-3 px-2 py-3.5">
+      <Container
+        className="size-8 shrink-0 rounded-lg bg-surface-sunken p-2 text-secondary"
+        strokeWidth={1.8}
+      />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className="text-[10px] text-tertiary">
+          <span className="order-last ml-auto shrink-0 text-[12px] tabular-nums text-tertiary">
             {new Date(event.ts).toLocaleDateString()} {formatJournalTs(event.ts)}
           </span>
-          <span className="truncate text-[11px] text-secondary">{actorLabel}</span>
-          <span className="truncate text-[11px] text-tertiary" title={event.resource.runtimeId}>
+          <span className="truncate text-[13px] font-medium text-main">{actorLabel}</span>
+          <span className="truncate text-[12px] text-tertiary" title={event.resource.runtimeId}>
             {t('· {provider} runtime · {label}', {
               provider: event.resource.provider,
               label: event.resource.label,
@@ -203,18 +206,21 @@ function SkillAuditRow({
       onClick={onOpen}
       title={onOpen ? t('View originating task') : undefined}
       className={clsx(
-        'flex gap-3 rounded-md px-2 py-2',
-        onOpen && 'transition-colors hover:bg-state-hover',
+        'flex gap-3 px-2 py-3.5',
+        onOpen && 'cursor-pointer transition-colors hover:bg-state-hover',
       )}
     >
-      <FileClock className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-tertiary" strokeWidth={1.8} />
+      <FileClock
+        className="size-8 shrink-0 rounded-lg bg-surface-sunken p-2 text-secondary"
+        strokeWidth={1.8}
+      />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className="text-[10px] text-tertiary">
+          <span className="order-last ml-auto shrink-0 text-[12px] tabular-nums text-tertiary">
             {new Date(event.ts).toLocaleDateString()} {formatJournalTs(event.ts)}
           </span>
-          <span className="truncate text-[11px] text-secondary">{actorLabel}</span>
-          <span className="truncate text-[11px] text-tertiary" title={event.resource.scope}>
+          <span className="truncate text-[13px] font-medium text-main">{actorLabel}</span>
+          <span className="truncate text-[12px] text-tertiary" title={event.resource.scope}>
             {t('· Team skill · {name}', { name: event.resource.name })}
           </span>
         </div>

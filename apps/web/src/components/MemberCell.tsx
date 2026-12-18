@@ -59,10 +59,11 @@ export function MemberCell({
         title={title}
       >
         <Avatar
+          userId={member.id}
           src={member.avatarURL}
           name={name}
           size={20}
-          className="rounded-[5px] !shadow-none flex-shrink-0"
+          className="rounded-full !shadow-none flex-shrink-0"
         />
         <span className="truncate text-[12.5px] text-secondary">{name}</span>
       </div>
@@ -75,10 +76,11 @@ export function MemberCell({
       title={title}
     >
       <Avatar
+        userId={member.id}
         src={member.avatarURL}
         name={name}
         size={24}
-        className="rounded-[5px] !shadow-none flex-shrink-0"
+        className="rounded-full !shadow-none flex-shrink-0"
       />
       <div className="min-w-0">
         <div className="text-secondary text-[12.5px] truncate">{name}</div>

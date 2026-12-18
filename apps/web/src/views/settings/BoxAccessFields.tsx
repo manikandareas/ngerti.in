@@ -34,6 +34,7 @@ function AvatarStack({ members }: { members: TeamMember[] }) {
       {members.slice(0, STACK).map((member) => (
         <Avatar
           key={member.id}
+          userId={member.id}
           src={member.avatarURL}
           name={memberDisplayName(member)}
           size={22}
@@ -68,7 +69,7 @@ function MemberRow({
           checked ? 'bg-state-selected' : 'hover:bg-state-hover',
         )}
       >
-        <Avatar src={member.avatarURL} name={name} size={26} className="rounded-full" />
+        <Avatar userId={member.id} src={member.avatarURL} name={name} size={26} className="rounded-full" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] text-main">{name}</span>
           {member.email && member.email !== name && (

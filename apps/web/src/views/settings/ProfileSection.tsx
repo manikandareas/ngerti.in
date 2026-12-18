@@ -71,6 +71,7 @@ export function ProfileSection({
             description={t('PNG, JPEG or WebP. Drop an image on the photo.')}
           >
             <AvatarPicker
+              userId={user.id}
               inline
               src={trustedAvatarURL(user.avatarURL)}
               name={name || username}

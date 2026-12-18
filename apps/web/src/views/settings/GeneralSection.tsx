@@ -132,6 +132,7 @@ export function GeneralSection({
           >
             {canEdit ? (
               <AvatarPicker
+                teamId={team.id}
                 inline
                 key={team.id}
                 src={team.avatarUrl}
@@ -144,6 +145,7 @@ export function GeneralSection({
               />
             ) : (
               <Avatar
+                teamId={team.id}
                 src={team.avatarUrl}
                 name={team.name || t('Workspace')}
                 size={32}

@@ -27,6 +27,8 @@ function validatePhoto(file: File): string | null {
  */
 export function AvatarPicker({
   src,
+  userId,
+  teamId,
   name,
   kind = 'photo',
   preview,
@@ -34,8 +36,10 @@ export function AvatarPicker({
   onRemove,
   inline = false,
 }: {
-  /** The current image, already checked by the caller; empty shows initials. */
+  /** The current image, already checked by the caller; empty shows the default avatar. */
   src: string | undefined
+  userId?: string
+  teamId?: string
   name: string
   /** A profile photo is round; a team icon is a rounded square. */
   kind?: 'photo' | 'icon'
@@ -110,6 +114,8 @@ export function AvatarPicker({
         >
           {preview ?? (
             <Avatar
+              userId={userId}
+              teamId={teamId}
               src={src}
               name={name}
               size={inline ? 32 : 64}

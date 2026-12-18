@@ -69,10 +69,13 @@ export function AuditConversationsTable({
           {
             key: 'title',
             header: t('Task'),
-            width: 320,
+            width: 250,
             sortAccessor: (r) => r.title,
             render: (r) => (
-              <span className="block truncate text-main" title={r.title}>
+              <span
+                className="block truncate py-3.5 text-[13px] font-medium text-main"
+                title={r.title}
+              >
                 {r.title}
               </span>
             ),
@@ -80,7 +83,7 @@ export function AuditConversationsTable({
           {
             key: 'actors',
             header: t('Users'),
-            width: 200,
+            width: 180,
             sortAccessor: (r) =>
               conversations.kind === 'ready'
                 ? r.userIds.map((id) => userLabel(conversations.users, id)).join(', ')
@@ -92,13 +95,14 @@ export function AuditConversationsTable({
                     const user = conversations.users[id]
 
                     return (
-                      <span key={id} className="inline-flex min-w-0 items-center gap-1">
+                      <span key={id} className="inline-flex min-w-0 items-center gap-2">
                         <Avatar
+                          userId={id}
                           src={user?.avatarURL}
                           name={userLabel(conversations.users, id)}
-                          size={16}
+                          size={26}
                         />
-                        <span className="truncate text-[12px] text-secondary">
+                        <span className="truncate text-[13px] text-secondary">
                           {userLabel(conversations.users, id)}
                         </span>
                       </span>
@@ -116,7 +120,7 @@ export function AuditConversationsTable({
             width: 80,
             sortAccessor: (r) => r.eventCount,
             render: (r) => (
-              <span className="font-mono text-[12px] text-tertiary">{r.eventCount}</span>
+              <span className="tabular-nums text-[13px] text-tertiary">{r.eventCount}</span>
             ),
           },
           {
@@ -127,7 +131,7 @@ export function AuditConversationsTable({
             render: (r) => (
               <span
                 className={clsx(
-                  'font-mono text-[12px]',
+                  'tabular-nums text-[13px]',
                   r.mutationCount > 0 ? 'text-status-warning' : 'text-tertiary',
                 )}
               >
@@ -138,17 +142,17 @@ export function AuditConversationsTable({
           {
             key: 'integrity',
             header: t('Integrity'),
-            width: 120,
+            width: 104,
             sortAccessor: (r) => r.integrityLevel,
             render: (r) => <JournalIntegrityBadge level={r.integrityLevel} compact />,
           },
           {
             key: 'last',
             header: t('Last activity'),
-            width: 110,
+            width: 118,
             sortAccessor: (r) => r.lastTs,
             render: (r) => (
-              <span className="font-mono text-[12px] text-tertiary">
+              <span className="tabular-nums text-[13px] text-tertiary">
                 <Age value={r.lastTs} />
               </span>
             ),

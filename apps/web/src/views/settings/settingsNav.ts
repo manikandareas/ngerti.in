@@ -1,4 +1,5 @@
 import {
+  Archive,
   Brain,
   ChartNoAxesCombined,
   Info,
@@ -232,6 +233,7 @@ export function settingsNavGroups({
         ],
       },
       { key: 'workspace.members', label: t('Members'), icon: Users },
+      { key: 'workspace.archived', label: t('Archived'), icon: Archive },
     ],
   }
   return [personal, bots, workspace]

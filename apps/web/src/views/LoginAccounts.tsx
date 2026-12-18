@@ -47,6 +47,7 @@ export function LoginAccounts({ accounts }: { accounts: AccountSummary[] }) {
                 className="titlebar-no-drag w-full flex items-center gap-2.5 px-3 py-2 rounded-md border border-line-control bg-surface text-left hover:bg-[var(--sidebar-overlay-hover)] disabled:opacity-60"
               >
                 <Avatar
+                  userId={account.userInfo?.id}
                   src={account.userInfo?.avatarURL}
                   name={name}
                   size={24}

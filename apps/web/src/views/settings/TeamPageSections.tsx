@@ -5,6 +5,7 @@ import { TeamMembersView } from '../TeamMembersView'
 import { t } from '../../i18n'
 import { AgentMemoriesView } from '../AgentMemoriesView'
 import { TeamSkillsView } from '../TeamSkillsView'
+import type { AtlasTeam } from '../../types'
 import type { JournalChatTarget } from '../../lib/journalEvent'
 
 import { NoTeam, SettingsPageFrame } from './SettingsPageFrame'
@@ -73,7 +74,8 @@ export function MemoriesSection({ teamId, onOpenAgentChat }: Omit<PageProps, 'cu
   )
 }
 
-export function MembersSection({ teamId, currentUserId }: Omit<PageProps, 'onOpenAgentChat'>) {
+export function MembersSection({ team, currentUserId }: { team?: AtlasTeam; currentUserId: string }) {
+  const teamId = team?.id
   const [filter, setFilter] = useState('')
   const [count, setCount] = useState(0)
 
@@ -82,12 +84,15 @@ export function MembersSection({ teamId, currentUserId }: Omit<PageProps, 'onOpe
   return (
     <SettingsPageFrame
       title={t('Members')}
+      directory
+      searchLabel={t('Search members')}
       subtitle={t('Invite teammates and review workspace access')}
       filter={filter}
       onFilterChange={setFilter}
       count={count}
     >
       <TeamMembersView
+        team={team}
         teamId={teamId}
         currentUserId={currentUserId}
         refreshKey={0}
@@ -116,8 +121,9 @@ export function AuditSection({
     <SettingsPageFrame
       onBack={onBack}
       title={t('Audit log')}
-      inset={false}
-      subtitle={t('Every conversation and change in this team, for review and compliance export.')}
+      directory
+      searchLabel={t('Search…')}
+      subtitle={t('Review activity and resource changes across Bots and tasks')}
       filter={filter}
       onFilterChange={setFilter}
       count={count}
@@ -148,6 +154,8 @@ export function ArchivedChatsSection({
   return (
     <SettingsPageFrame
       title={t('Archived')}
+      directory
+      searchLabel={t('Search Bots and tasks')}
       subtitle={t('Your Bots and tasks in this team that you archived or that sat idle for a week')}
       filter={filter}
       onFilterChange={setFilter}

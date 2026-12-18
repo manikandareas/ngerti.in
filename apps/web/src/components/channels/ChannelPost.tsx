@@ -196,6 +196,7 @@ export function ChannelMessage({
             )
           ) : (
             <Avatar
+              userId={sender.type === 'user' ? sender.id : undefined}
               src={trustedAvatarURL(sender.avatarURL)}
               name={sender.displayName}
               size={28}

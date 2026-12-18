@@ -250,6 +250,7 @@ export const UserMessage = memo(
           {message.metadata && (
             <div className="shrink-0" aria-hidden="true">
               <Avatar
+                userId={message.metadata.sender.type === 'user' ? message.metadata.sender.id : undefined}
                 src={trustedAvatarURL(message.metadata.sender.avatarURL)}
                 name={message.metadata.sender.displayName}
                 size={28}

@@ -119,6 +119,7 @@ export function InvitationList({
         return (
           <div key={invitation.id} className={cardClass}>
             <Avatar
+              teamId={invitation.team?.id}
               src={invitation.team?.avatarUrl}
               name={invitation.team?.name ?? t('Team invitation')}
               size={28}
@@ -182,6 +183,7 @@ export function InvitationList({
         return (
           <div key={team.id} className={cardClass}>
             <Avatar
+              teamId={team.id}
               src={team.avatarUrl}
               name={team.name}
               size={28}

@@ -71,6 +71,7 @@ export function AgentEventMessage({
               <AgentAvatar agentId={post.sender.id} provider={post.sender.agentRuntime} size={16} />
             ) : (
               <Avatar
+                userId={post.sender.type === 'user' ? post.sender.id : undefined}
                 src={post.sender.avatarURL}
                 name={post.sender.displayName}
                 size={16}

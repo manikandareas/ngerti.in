@@ -206,6 +206,7 @@ export function SearchResults({
               selected={index === selectedIndex}
               avatar={
                 <Avatar
+                  userId={person.id}
                   src={person.avatarURL}
                   name={person.name || person.email}
                   size={24}

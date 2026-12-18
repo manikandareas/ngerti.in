@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Mail, ShieldCheck } from 'lucide-react'
+import { Eye, Mail, Pencil, ShieldCheck } from 'lucide-react'
 
 import { Avatar } from '../../components/Avatar'
 import { t } from '../../i18n'
@@ -11,32 +11,47 @@ import type { Column } from '../../components/Table'
 
 // The trailing "⋯" column is appended by `Table` itself whenever the view
 // passes `onRowContextMenu` — which this one gates on `canManageMembers`.
-export function buildMemberColumns(): Column<MemberRow>[] {
+export function buildMemberColumns(currentUserId?: string): Column<MemberRow>[] {
   return [
     {
       key: 'name',
       header: t('Member'),
-      width: 280,
+      width: 238,
       sortAccessor: rowName,
       render: (row) => (
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-3 min-w-0 py-3">
           {row.kind === 'member' ? (
             <Avatar
+              userId={row.member.id}
               src={row.member.avatarURL}
               name={row.member.name || row.member.email}
-              size={28}
-              className="rounded-md !shadow-none"
+              size={36}
+              className="rounded-full !shadow-none"
             />
           ) : (
-            <div className="w-7 h-7 rounded-md border border-dashed border-line-control bg-surface-sunken flex items-center justify-center text-tertiary">
+            <div className="size-9 shrink-0 rounded-full border border-dashed border-line-control bg-surface-sunken flex items-center justify-center text-tertiary">
               <Mail className="w-3.5 h-3.5" strokeWidth={1.8} />
             </div>
           )}
           <div className="min-w-0">
-            <div className="text-main font-medium truncate">{rowName(row)}</div>
-            <div className="text-[12px] text-tertiary truncate">
-              {row.kind === 'member' ? `@${row.member.username}` : t('Invited')}
+            <div className="flex items-center gap-2">
+              <span className="truncate text-[14px] font-medium text-main">
+                {row.kind === 'member' && rowName(row) === row.member.email && row.member.username
+                  ? '@' + row.member.username
+                  : rowName(row)}
+              </span>
+              {row.kind === 'member' && row.member.id === currentUserId && (
+                <span className="text-[12px] text-tertiary">{t('You')}</span>
+              )}
             </div>
+            {row.kind === 'invitation' ? (
+              <span className="text-[12px] text-warning">{t('Invited')}</span>
+            ) : (
+              row.member.username &&
+              rowName(row) !== row.member.email && (
+                <div className="truncate text-[12px] text-tertiary">@{row.member.username}</div>
+              )
+            )}
           </div>
         </div>
       ),
@@ -44,16 +59,14 @@ export function buildMemberColumns(): Column<MemberRow>[] {
     {
       key: 'email',
       header: t('Email'),
-      width: 260,
+      width: 214,
       sortAccessor: rowEmail,
-      render: (row) => (
-        <span className="font-mono text-[12px] text-secondary">{rowEmail(row)}</span>
-      ),
+      render: (row) => <span className="text-[13px] text-secondary">{rowEmail(row)}</span>,
     },
     {
       key: 'role',
       header: t('Role'),
-      width: 150,
+      width: 124,
       sortAccessor: (row) => (row.kind === 'member' ? row.member.role : 'INVITED'),
       render: (row) =>
         row.kind === 'member' ? (
@@ -63,7 +76,13 @@ export function buildMemberColumns(): Column<MemberRow>[] {
               roleClass(row.member.role),
             )}
           >
-            <ShieldCheck className="w-3.5 h-3.5" strokeWidth={1.8} />
+            {row.member.role === 'ADMINISTRATOR' ? (
+              <ShieldCheck size={14} />
+            ) : row.member.role === 'EDITOR' ? (
+              <Pencil size={13} />
+            ) : (
+              <Eye size={14} />
+            )}
             {roleLabel(row.member.role)}
           </span>
         ) : (
@@ -78,9 +97,11 @@ export function buildMemberColumns(): Column<MemberRow>[] {
     {
       key: 'joinedAt',
       header: t('Joined|date'),
-      width: 160,
+      width: 134,
       sortAccessor: rowDate,
-      render: (row) => <span className="text-secondary">{formatDate(rowDate(row))}</span>,
+      render: (row) => (
+        <span className="tabular-nums text-tertiary">{formatDate(rowDate(row))}</span>
+      ),
     },
   ]
 }

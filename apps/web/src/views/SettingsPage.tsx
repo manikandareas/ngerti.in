@@ -83,10 +83,9 @@ export function SettingsPage({
       })
   const [selected, setSelected] = useState(initialSection ?? TEAM_SETTINGS_DEFAULT_SECTION)
   const current = canonicalSection(selected)
-  const section =
-    isSettingsSectionVisible(navGroups, current) || (team && current === 'workspace.archived')
-      ? current
-      : USER_SETTINGS_DEFAULT_SECTION
+  const section = isSettingsSectionVisible(navGroups, current)
+    ? current
+    : USER_SETTINGS_DEFAULT_SECTION
   const parent = settingsParent(section, navGroups)
   const page = navGroups.flatMap((group) => group.items).find((item) => item.key === parent)
   const [targetRow, setTargetRow] = useState<{ row: string } | null>(
@@ -168,7 +167,7 @@ export function SettingsPage({
       />
     ),
     'workspace.providers': <ProvidersSection team={team} />,
-    'workspace.members': <MembersSection teamId={team?.id} currentUserId={user.id} />,
+    'workspace.members': <MembersSection team={team} currentUserId={user.id} />,
     'workspace.skills': (
       <SkillsSection key={initialFilter} {...pageProps} initialFilter={initialFilter} />
     ),

@@ -124,6 +124,7 @@ export function CreateOrJoinTeamView({ user, onClose, onJoin, onCreate }: Props)
                     return (
                       <div key={team.id} className="flex items-center gap-3 px-3.5 py-3">
                         <Avatar
+                          teamId={team.id}
                           src={team.avatarUrl}
                           name={team.name}
                           size={32}
@@ -149,6 +150,7 @@ export function CreateOrJoinTeamView({ user, onClose, onJoin, onCreate }: Props)
                               )}
                             >
                               <Avatar
+                                userId={`preview:${team.id}:${member.name}`}
                                 src={member.avatarURL}
                                 name={member.name}
                                 size={22}

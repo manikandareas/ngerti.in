@@ -36,6 +36,8 @@ export function HistoryConversationRow({
   titleClassName,
   timeClassName,
   avatarSize,
+  leading,
+  detail,
   onOpenConversation,
   onContextMenu,
   trailing,
@@ -52,6 +54,8 @@ export function HistoryConversationRow({
   titleClassName: string
   timeClassName: string
   avatarSize: number
+  leading?: ReactNode
+  detail?: ReactNode
   onOpenConversation: (sessionId: string, titleHint?: string, newTab?: boolean) => void
   /** Right-click actions (e.g. the All-chats "Pick up in Slack" menu). */
   onContextMenu?: (event: React.MouseEvent) => void
@@ -119,15 +123,18 @@ export function HistoryConversationRow({
           <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin text-primary" />
         ) : (
           <div className="relative flex-shrink-0">
-            <Avatar
-              src={conversation.owner?.avatarURL}
-              name={conversationOwnerName(conversation)}
-              size={avatarSize}
-              className={clsx(
-                'rounded-full',
-                conversation.owner?.deactivated && 'grayscale opacity-60',
-              )}
-            />
+            {leading ?? (
+              <Avatar
+                userId={conversation.owner?.id}
+                src={conversation.owner?.avatarURL}
+                name={conversationOwnerName(conversation)}
+                size={avatarSize}
+                className={clsx(
+                  'rounded-full',
+                  conversation.owner?.deactivated && 'grayscale opacity-60',
+                )}
+              />
+            )}
             {channelBadge && (
               <ConversationChannelDot badge={channelBadge} avatarSize={avatarSize} />
             )}
@@ -152,6 +159,7 @@ export function HistoryConversationRow({
             )}
           </div>
           <div className={clsx('truncate text-[11.5px] text-tertiary', timeClassName)}>
+            {detail}
             {/* Waiting on a decision, the question is what the row is about. */}
             {waitingOn
               ? `${historyTime(waitingOn.askedAt)} · ${waitingOn.question}`

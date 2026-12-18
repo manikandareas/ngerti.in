@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { api, parseAtlasError } from '../api'
 import { ContextMenu } from '../components/ContextMenu'
@@ -7,21 +8,24 @@ import { PageHeader } from '../components/PageHeader'
 import { Table } from '../components/Table'
 import { SearchBox } from '../components/Toolbar'
 import { Button } from '../components/ui/button'
+import { Select, filterTriggerClass } from '../components/ui/decision-select'
 import { useReportLoading } from '../components/useReportLoading'
+import { useToolbarSlot } from '../hooks/useToolbarControls'
 import { useToolbarPrimaryAction } from '../hooks/useToolbarPrimaryAction'
 import { useWorkspaceTab } from '../hooks/useWorkspaceTab'
 import { t } from '../i18n'
 
 import { InviteMemberModal } from './members/InviteMemberModal'
 import { buildMemberColumns } from './members/memberColumns'
-import { applyFilter } from './members/memberRows'
+import { applyFilter, INVITE_ROLES, roleLabel } from './members/memberRows'
 import { useMemberActions } from './members/useMemberActions'
 import { useResetOnKey } from './useResetOnKey'
 
-import type { TeamInvitation, TeamMember, TeamRole } from '../types'
+import type { AtlasTeam, TeamInvitation, TeamMember, TeamRole } from '../types'
 import type { MemberRow } from './members/memberRows'
 
 type Props = {
+  team?: AtlasTeam
   teamId: string
   currentUserId: string
   /**
@@ -36,6 +40,7 @@ type Props = {
 }
 
 export function TeamMembersView({
+  team,
   teamId,
   currentUserId,
   filter,
@@ -101,7 +106,16 @@ export function TeamMembersView({
   }, [members, invitations])
 
   const effectiveFilter = filter ?? internalFilter
-  const filtered = useMemo(() => applyFilter(rows, effectiveFilter), [rows, effectiveFilter])
+  const [role, setRole] = useState('')
+  const filtered = useMemo(() => {
+    const matches = applyFilter(rows, effectiveFilter)
+    if (!role) return matches
+    return matches.filter((row) =>
+      role === 'pending'
+        ? row.kind === 'invitation'
+        : (row.kind === 'member' ? row.member.role : (row.invitation.role ?? 'EDITOR')) === role,
+    )
+  }, [rows, effectiveFilter, role])
   const currentMember = useMemo(
     () => members.find((member) => member.id === currentUserId),
     [currentUserId, members],
@@ -116,6 +130,7 @@ export function TeamMembersView({
   //     PageHeader with its own search box and inline Invite button.
   const inWorkspaceShell = filter !== undefined
   const { isActive } = useWorkspaceTab()
+  const controls = useToolbarSlot('left', isActive && inWorkspaceShell)
 
   useToolbarPrimaryAction(
     inWorkspaceShell && isActive && canManageMembers ? t('Invite') : null,
@@ -142,7 +157,25 @@ export function TeamMembersView({
   })
 
   return (
-    <div className="h-full flex flex-col bg-main">
+    <div className="flex h-full min-h-0 flex-col">
+      {controls &&
+        createPortal(
+          <Select
+            label={t('Role')}
+            value={role || 'all'}
+            onValueChange={(value) => setRole(value === 'all' ? '' : value)}
+            options={['all', ...INVITE_ROLES, 'pending']}
+            optionLabel={(value) =>
+              value === 'all'
+                ? t('Role') + ' · ' + t('All')
+                : value === 'pending'
+                  ? t('Pending')
+                  : roleLabel(value as TeamRole)
+            }
+            triggerClassName={filterTriggerClass}
+          />,
+          controls,
+        )}
       {!inWorkspaceShell && (
         // Settings overlay has no toolbar; mirror the workspace's two rows — a
         // titled header, then a controls row (search left, Invite right).
@@ -179,7 +212,7 @@ export function TeamMembersView({
             }
             storageKey="team.members"
             defaultSort={{ key: 'name', dir: 'asc' }}
-            empty={t('No members')}
+            empty={role || effectiveFilter ? t('No matches') : t('No members')}
             onRowContextMenu={
               canManageMembers
                 ? (row, e) => {
@@ -187,7 +220,7 @@ export function TeamMembersView({
                   }
                 : undefined
             }
-            columns={buildMemberColumns()}
+            columns={buildMemberColumns(currentUserId)}
           />
           {menuState && (
             <ContextMenu
@@ -201,6 +234,7 @@ export function TeamMembersView({
       )}
 
       <InviteMemberModal
+        team={team}
         open={inviteOpen}
         submitting={inviteSubmitting}
         email={inviteEmail}

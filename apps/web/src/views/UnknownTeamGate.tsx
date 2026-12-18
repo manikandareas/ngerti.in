@@ -59,6 +59,7 @@ export function UnknownTeamGate({
                   className="sketch-divider-bottom flex w-full items-center gap-2.5 px-3 py-2.5 text-left outline-none transition-colors hover:bg-state-hover focus-visible:bg-state-hover"
                 >
                   <Avatar
+                    teamId={team.id}
                     src={team.avatarUrl}
                     name={team.name}
                     size={22}

@@ -23,7 +23,11 @@ import { t } from '../i18n'
 
 import { AuditConversationsTable } from './audit/AuditConversationsTable'
 import { AuditEventsStream } from './audit/AuditEventsStream'
-import { AuditExportButton, AuditFilterControls } from './audit/AuditToolbarControls'
+import {
+  AuditExportButton,
+  AuditFilterControls,
+  AuditRangeSelect,
+} from './audit/AuditToolbarControls'
 import { useAuditLogData } from './audit/useAuditLogData'
 
 import type { Range, Scope, SelectedJournal, Tab } from './audit/shared'
@@ -77,7 +81,7 @@ export function AuditLogView({
   // effects; a row click must never fork or navigate into the chat.
   const [selected, setSelected] = useState<SelectedJournal | null>(null)
   const { isActive } = useWorkspaceTab()
-  // Filters (tab / scope / mutations / range) ride the toolbar's left slot and
+  // The time range rides the toolbar’s left slot and
   // the compliance Export sits in the right slot. Gate on
   // isActive so a keep-alive'd background tab never leaks its controls.
   const filtersSlot = useToolbarSlot('left', isActive)
@@ -116,9 +120,17 @@ export function AuditLogView({
       setScope={setScope}
       mutationsOnly={mutationsOnly}
       setMutationsOnly={setMutationsOnly}
-      range={range}
-      setRange={setRange}
       setSelectedSessionIds={setSelectedSessionIds}
+    />
+  )
+
+  const rangeControl = (
+    <AuditRangeSelect
+      range={range}
+      onChange={(next) => {
+        setRange(next)
+        setSelectedSessionIds(new Set())
+      }}
     />
   )
 
@@ -127,8 +139,8 @@ export function AuditLogView({
   )
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {filtersSlot ? createPortal(filterControls, filtersSlot) : null}
+    <div data-journal-open={selected ? true : undefined} className="flex h-full min-h-0 flex-col">
+      {filtersSlot ? createPortal(rangeControl, filtersSlot) : null}
       {exportSlot ? createPortal(exportControl, exportSlot) : null}
       {/* Selecting conversation rows raises the shared floating bar (same as
           Monitoring / the k8s lists); the toolbar Export stays "export the whole
@@ -163,13 +175,14 @@ export function AuditLogView({
               count={tab === 'conversations' ? conversationRows.length : eventRows.length}
             />
             <div className="mx-1 h-4 w-px bg-surface-sunken" />
-            {filterControls}
+            {rangeControl}
             <div className="flex-1" />
             {exportControl}
           </div>
         </>
       )}
 
+      {filterControls}
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {tab === 'conversations' ? (

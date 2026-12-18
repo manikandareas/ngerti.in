@@ -20,7 +20,7 @@ export function SharedByBadge({ owner }: { owner: AgentConversationPerson }) {
         data-testid="chat-shared-by"
         className="flex rounded-full bg-main p-px"
       >
-        <Avatar src={owner.avatarURL} name={name ?? '?'} size={size} className="rounded-full" />
+        <Avatar userId={owner.id} src={owner.avatarURL} name={name ?? '?'} size={size} className="rounded-full" />
       </span>
     </Tooltip>
   )

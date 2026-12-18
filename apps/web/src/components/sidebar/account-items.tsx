@@ -30,6 +30,7 @@ export function SidebarAccountItems({ waiting }: { waiting: AccountSummary[] }) 
             key={account.key}
             icon={
               <Avatar
+                userId={account.userInfo?.id}
                 src={account.userInfo?.avatarURL}
                 name={name}
                 size={16}

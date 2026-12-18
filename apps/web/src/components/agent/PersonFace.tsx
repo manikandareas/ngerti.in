@@ -26,7 +26,7 @@ export function PersonFace({
   showBadge?: boolean
 }) {
   if (!person.agent)
-    return <Avatar src={person.avatarURL} name={person.name} size={size} className={className} />
+    return <Avatar userId={person.id} src={person.avatarURL} name={person.name} size={size} className={className} />
 
   return (
     <span

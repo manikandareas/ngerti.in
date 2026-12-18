@@ -85,10 +85,11 @@ test('personal and team settings share one sidebar', () => {
     'account.security',
     'device.appearance',
     'workspace.general',
+    'workspace.archived',
   ])
     assert.ok(keys.has(key), key)
-  assert.equal(keys.size, 9)
-  assert.equal(keysOf(member).size, 8)
+  assert.equal(keys.size, 10)
+  assert.equal(keysOf(member).size, 9)
   assert.equal(keysOf({ hasTeam: false, isAdmin: false }).size, 3)
   assert.ok(!keys.has('workspace.billing'))
 })
@@ -97,6 +98,7 @@ test('members are not offered admin-only pages; without a team only personal pag
   const keys = keysOf(member)
 
   assert.ok(keys.has('workspace.members'))
+  assert.ok(keys.has('workspace.archived'))
   assert.ok(!keys.has('workspace.providers'))
   assert.ok(!keys.has('workspace.audit'))
   assert.ok(!keysOf({ hasTeam: false, isAdmin: false }).has('workspace.general'))

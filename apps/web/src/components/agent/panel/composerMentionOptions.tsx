@@ -120,6 +120,7 @@ function MentionOptionRow({
         <Row
           icon={
             <Avatar
+              userId={option.member.id}
               src={option.member.avatarURL}
               name={option.member.name}
               size={18}

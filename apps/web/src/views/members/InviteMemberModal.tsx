@@ -1,17 +1,22 @@
-import clsx from 'clsx'
-import { Mail, UserPlus } from 'lucide-react'
+import { Eye, Loader2, Mail, Pencil, Send, ShieldCheck, UserPlus } from 'lucide-react'
+import { useId } from 'react'
 
+import { Avatar } from '../../components/Avatar'
 import { Modal } from '../../components/Modal'
 import { Button } from '../../components/ui/button'
 import { InputGroup, InputGroupInput } from '../../components/ui/input-group'
+import { RadioGroup, RadioGroupItem } from '../../components/ui/radio-group'
 import { t } from '../../i18n'
 
 import { INVITE_ROLES, roleDetail, roleLabel } from './memberRows'
 
-import type { TeamRole } from '../../types'
+import type { AtlasTeam, TeamRole } from '../../types'
 import type { FormEvent } from 'react'
 
+const roleIcons = { EDITOR: Pencil, VIEWER: Eye, ADMINISTRATOR: ShieldCheck }
+
 export function InviteMemberModal({
+  team,
   open,
   submitting,
   email,
@@ -21,6 +26,7 @@ export function InviteMemberModal({
   onClose,
   onSubmit,
 }: {
+  team?: Pick<AtlasTeam, 'id' | 'name' | 'avatarUrl'>
   open: boolean
   submitting: boolean
   email: string
@@ -30,6 +36,8 @@ export function InviteMemberModal({
   onClose: () => void
   onSubmit: (e: FormEvent) => void
 }) {
+  const detailId = useId()
+
   return (
     <Modal
       open={open}
@@ -39,66 +47,93 @@ export function InviteMemberModal({
         if (!submitting) onClose()
       }}
       title={t('Invite member')}
-      description={t('Send a workspace invitation by email.')}
+      appearance="prompt"
+      width={448}
+      headerLeading={
+        <span
+          className="mr-1 mt-1 flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-secondary"
+          aria-hidden="true"
+        >
+          {team ? (
+            <Avatar
+              teamId={team.id}
+              src={team.avatarUrl}
+              name={team.name}
+              size={44}
+              className="rounded-xl"
+            />
+          ) : (
+            <UserPlus size={21} />
+          )}
+        </span>
+      }
+      description={
+        team ? (
+          <span className="block truncate" title={team.name}>
+            {team.name}
+          </span>
+        ) : (
+          t('Send a workspace invitation by email.')
+        )
+      }
     >
-      <form onSubmit={onSubmit} className="p-5 space-y-4">
+      <form onSubmit={onSubmit} className="space-y-5 px-5 pb-5 pt-2">
         <label className="block">
-          <span className="block text-[12px] text-tertiary mb-1.5">{t('Email')}</span>
-          <InputGroup className="flex items-center gap-2 rounded-md border border-line-control bg-surface px-3 h-10 transition-colors">
-            <Mail className="w-4 h-4 text-tertiary" strokeWidth={1.8} />
+          <span className="mb-2 block text-[13px] font-medium text-main">{t('Email')}</span>
+          <InputGroup className="flex h-10 items-center gap-2.5 rounded-[10px] border border-line-control bg-surface px-3 transition-colors">
+            <Mail className="size-4 shrink-0 text-tertiary" strokeWidth={1.8} />
             <InputGroupInput
               type="email"
               required
               autoFocus
+              readOnly={submitting}
               value={email}
               onChange={(e) => onEmailChange(e.target.value)}
               placeholder="teammate@example.com"
-              className="text-[13px] text-main placeholder:text-tertiary"
+              className="text-[14px] text-main placeholder:text-tertiary"
             />
           </InputGroup>
         </label>
-        <fieldset className="space-y-1.5">
-          <legend className="mb-1.5 block text-[12px] text-tertiary">{t('Joins as')}</legend>
-          {INVITE_ROLES.map((option) => (
-            <label
-              key={option}
-              className={clsx(
-                'flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2 transition-colors',
-                option === role
-                  ? 'border-action-primary/45 bg-state-selected'
-                  : 'border-line-control hover:bg-state-hover',
-              )}
-            >
-              <input
-                type="radio"
-                name="invite-role"
-                value={option}
-                checked={option === role}
-                disabled={submitting}
-                onChange={() => onRoleChange(option)}
-                className="mt-0.5"
-              />
-              <span className="min-w-0">
-                <span className="block text-[13px] font-medium text-main">{roleLabel(option)}</span>
-                <span className="block text-[12px] leading-snug text-tertiary">
-                  {roleDetail(option)}
-                </span>
-              </span>
-            </label>
-          ))}
-          <p className="text-[11.5px] text-tertiary">{t('You can change it after they join.')}</p>
-        </fieldset>
-        <div className="flex items-center justify-end gap-2 pt-1">
-          <button
-            type="button"
+        <div>
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+            <span className="text-[13px] font-medium text-main">{t('Joins as')}</span>
+            <span className="text-[12px] text-tertiary">
+              {t('You can change it after they join.')}
+            </span>
+          </div>
+          <RadioGroup
+            name="invite-role"
+            aria-label={t('Joins as')}
+            aria-describedby={detailId}
+            value={role}
             disabled={submitting}
-            onClick={onClose}
-            className="h-8 px-3 rounded-md border border-line-control text-secondary hover:text-main hover:bg-state-hover text-[12.5px] transition-colors disabled:cursor-default disabled:opacity-60"
+            onValueChange={onRoleChange}
+            className="grid grid-cols-3 gap-1 rounded-xl bg-surface-sunken p-1"
           >
+            {INVITE_ROLES.map((option) => {
+              const Icon = roleIcons[option]
+              return (
+                <RadioGroupItem key={option} value={option}>
+                  <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{roleLabel(option)}</span>
+                </RadioGroupItem>
+              )
+            })}
+          </RadioGroup>
+          <p
+            id={detailId}
+            aria-live="polite"
+            className="mt-2.5 min-h-10 text-[12.5px] leading-5 text-secondary"
+          >
+            {roleDetail(role)}
+          </p>
+        </div>
+        <div className="flex items-center justify-end gap-2">
+          <Button type="button" variant="ghost" disabled={submitting} onClick={onClose}>
             {t('Cancel')}
-          </button>
-          <Button size="sm" type="submit" disabled={!email.trim() || submitting}>
-            <UserPlus className="w-3.5 h-3.5" strokeWidth={2} />
+          </Button>
+          <Button type="submit" disabled={!email.trim() || submitting}>
+            {submitting ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
             {submitting ? t('Inviting…') : t('Invite')}
           </Button>
         </div>

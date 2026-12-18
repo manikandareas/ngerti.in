@@ -133,10 +133,11 @@ export function AllowListSelect({
                     className="w-full px-2.5 py-2 flex items-center gap-2 hover:bg-state-hover text-left"
                   >
                     <Avatar
+                      userId={member.id}
                       src={member.avatarURL}
                       name={memberDisplayName(member)}
                       size={24}
-                      className="rounded-[5px] !shadow-none"
+                      className="rounded-full !shadow-none"
                     />
                     <div className="min-w-0">
                       <div className="text-[12.5px] text-main truncate">
@@ -159,10 +160,11 @@ export function AllowListSelect({
             <div key={id} className="py-2.5 flex items-center gap-3">
               {member ? (
                 <Avatar
+                  userId={member.id}
                   src={member.avatarURL}
                   name={memberDisplayName(member)}
                   size={28}
-                  className="rounded-[6px] !shadow-none"
+                  className="rounded-full !shadow-none"
                 />
               ) : (
                 <div className="w-7 h-7 rounded-md bg-surface-sunken flex items-center justify-center text-[11px] text-tertiary">

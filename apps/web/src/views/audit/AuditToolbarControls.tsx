@@ -2,18 +2,32 @@ import clsx from 'clsx'
 import { Download, Loader2, Zap } from 'lucide-react'
 
 import { Button } from '../../components/ui/button'
-import { AppSelect } from '../../components/ui/select'
+import { Select, filterTriggerClass } from '../../components/ui/decision-select'
 import { t } from '../../i18n'
+import { UsageSwitch } from '../settings/UsageControls'
 
 import { RANGE_LABEL } from './shared'
 
 import type { Range, Scope, Tab } from './shared'
 
-const pill = (active: boolean) =>
-  clsx(
-    'rounded-full px-2.5 py-1 text-[12px] transition-colors',
-    active ? 'bg-surface-sunken text-main' : 'text-tertiary hover:text-secondary',
+export function AuditRangeSelect({
+  range,
+  onChange,
+}: {
+  range: Range
+  onChange: (value: Range) => void
+}) {
+  return (
+    <Select
+      label={t('Time range')}
+      value={range}
+      options={Object.keys(RANGE_LABEL)}
+      optionLabel={(value) => RANGE_LABEL[value as Range]}
+      onValueChange={(value) => onChange(value as Range)}
+      triggerClassName={filterTriggerClass}
+    />
   )
+}
 
 export function AuditFilterControls({
   tab,
@@ -22,8 +36,6 @@ export function AuditFilterControls({
   setScope,
   mutationsOnly,
   setMutationsOnly,
-  range,
-  setRange,
   setSelectedSessionIds,
 }: {
   tab: Tab
@@ -32,77 +44,57 @@ export function AuditFilterControls({
   setScope: (scope: Scope) => void
   mutationsOnly: boolean
   setMutationsOnly: (update: (v: boolean) => boolean) => void
-  range: Range
-  setRange: (range: Range) => void
   setSelectedSessionIds: (ids: Set<string>) => void
 }) {
   return (
-    <>
-      <div className="flex items-center gap-1">
-        {(['conversations', 'events'] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => {
-              setTab(id)
-              if (id !== 'conversations') setSelectedSessionIds(new Set())
-            }}
-            className={pill(tab === id)}
-          >
-            {id === 'conversations' ? t('Tasks') : t('All events')}
-          </button>
-        ))}
-      </div>
-      <div className="mx-1 h-4 w-px bg-surface-sunken" />
-      <div className="flex items-center gap-1">
-        {(['team', 'mine'] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => {
-              setScope(s)
-              setSelectedSessionIds(new Set())
-            }}
-            className={pill(scope === s)}
-          >
-            {s === 'team' ? t('Team') : t('Mine')}
-          </button>
-        ))}
-      </div>
-      <div className="mx-1 h-4 w-px bg-surface-sunken" />
-      <button
-        type="button"
-        onClick={() => {
-          setMutationsOnly((v) => !v)
-          setSelectedSessionIds(new Set())
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line-control/60 pb-3">
+      <UsageSwitch<Tab>
+        label={t('Activity')}
+        value={tab}
+        options={[
+          { value: 'conversations', label: t('Tasks') },
+          { value: 'events', label: t('All events') },
+        ]}
+        onChange={(next) => {
+          setTab(next)
+          if (next !== 'conversations') setSelectedSessionIds(new Set())
         }}
-        className={clsx(
-          'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] transition-colors',
-          mutationsOnly
-            ? 'bg-status-warning/15 text-status-warning'
-            : 'text-tertiary hover:text-secondary',
-        )}
-        title={t('Only mutations (skill changes, bash, outbound messages)')}
-      >
-        <Zap className="h-3 w-3" strokeWidth={2} />
-        {t('Mutations only')}
-      </button>
-      <div className="mx-1 h-4 w-px bg-surface-sunken" />
-      <AppSelect
-        value={range}
-        onValueChange={(value) => {
-          setRange(value as Range)
-          setSelectedSessionIds(new Set())
-        }}
-        options={(Object.keys(RANGE_LABEL) as Range[]).map((value) => ({
-          value,
-          label: RANGE_LABEL[value],
-        }))}
-        ariaLabel={t('Time range')}
-        className="w-32"
-        size="sm"
       />
-    </>
+      <div className="flex flex-wrap items-center gap-3">
+        <UsageSwitch<Scope>
+          label={t('Scope')}
+          value={scope}
+          options={[
+            { value: 'team', label: t('Team') },
+            { value: 'mine', label: t('Mine') },
+          ]}
+          onChange={(next) => {
+            setScope(next)
+            setSelectedSessionIds(new Set())
+          }}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-pressed={mutationsOnly}
+          onClick={() => {
+            setMutationsOnly((v) => !v)
+            setSelectedSessionIds(new Set())
+          }}
+          className={clsx(
+            'border',
+            mutationsOnly
+              ? 'border-status-warning/40 bg-status-warning/10 text-status-warning'
+              : 'border-line-control',
+          )}
+          title={t('Only mutations (skill changes, bash, outbound messages)')}
+        >
+          <Zap size={14} strokeWidth={1.8} />
+          {t('Mutations only')}
+        </Button>
+      </div>
+    </div>
   )
 }
 
@@ -119,7 +111,7 @@ export function AuditExportButton({
       size="sm"
       disabled={exporting}
       onClick={onExport}
-      className="h-7 flex-shrink-0 gap-1.5 px-2.5 text-[12px]"
+      className="shrink-0"
       title={t(
         'Export a verifiable compliance evidence package for everything matching the current filters',
       )}

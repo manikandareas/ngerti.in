@@ -87,7 +87,7 @@ export function SidebarFooter({
           className="titlebar-no-drag flex h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 text-left outline-none transition-colors hover:bg-[var(--sidebar-overlay-hover)] focus-visible:bg-[var(--sidebar-overlay-focus)] data-[popup-open]:bg-[var(--sidebar-overlay-active)]"
         >
           <span className="relative flex-shrink-0">
-            <Avatar src={user?.avatarURL} name={name || '?'} size={32} className="rounded-full !shadow-none" />
+            <Avatar userId={user?.id} src={user?.avatarURL} name={name || '?'} size={32} className="rounded-full !shadow-none" />
             {teamSegment?.icon && (
               <span
                 className={`absolute -bottom-1 -right-1.5 flex size-4 items-center justify-center overflow-hidden rounded-[5px] bg-surface-canvas ${RING} [&>*]:!size-4 [&_svg]:!size-4`}
@@ -126,7 +126,7 @@ export function SidebarFooter({
           {user && (
             <>
               <div className="flex items-center gap-2.5 px-2 pb-2.5 pt-1.5">
-                <Avatar src={user.avatarURL} name={name} size={28} className="rounded-full !shadow-none flex-shrink-0" />
+                <Avatar userId={user.id} src={user.avatarURL} name={name} size={28} className="rounded-full !shadow-none flex-shrink-0" />
                 <div className="min-w-0">
                   <div className="truncate text-[13.5px] font-medium text-main">{name}</div>
                   {user.email && <div className="truncate text-[12px] text-tertiary">{user.email}</div>}

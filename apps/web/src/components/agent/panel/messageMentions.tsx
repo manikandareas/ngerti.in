@@ -29,7 +29,7 @@ function MemberCard({ member, label }: { member: TeamMember | null | undefined; 
 
   return (
     <div className="flex min-w-0 items-center gap-2.5 p-3">
-      <Avatar src={member?.avatarURL} name={name} size={36} />
+      <Avatar userId={member?.id} src={member?.avatarURL} name={name} size={36} />
       <div className="min-w-0">
         <div className="truncate text-[13px] font-medium text-main">{name}</div>
         {member?.email && member.email !== name && (

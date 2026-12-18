@@ -31,6 +31,7 @@ export function SettingsPageFrame({
   count,
   searchLabel,
   searchPlaceholder,
+  directory = false,
   inset = true,
   children,
 }: {
@@ -51,6 +52,7 @@ export function SettingsPageFrame({
    * gutter: a selectable table's checkbox column already lines its text up.
    */
   inset?: boolean
+  directory?: boolean
   /** Lists with their own scroll area can place the header inside it. */
   children: ReactNode | ((header: ReactNode) => ReactNode)
 }) {
@@ -78,6 +80,11 @@ export function SettingsPageFrame({
         <div className="min-w-0">
           <h1 className="truncate text-[24px] font-medium leading-8 tracking-[-0.01em] text-main">
             {title}
+            {directory && count !== undefined && count > 0 && (
+              <span className="ml-2 align-middle text-[15px] font-normal tabular-nums text-tertiary">
+                {count}
+              </span>
+            )}
           </h1>
           {subtitle && <p className="mt-1 text-[13px] leading-relaxed text-tertiary">{subtitle}</p>}
         </div>
@@ -104,13 +111,22 @@ export function SettingsPageFrame({
         )}
       >
         {searchable && (
-          <SearchBox
-            filter={filter}
-            onFilterChange={onFilterChange}
-            count={count}
-            label={searchLabel}
-            placeholder={searchPlaceholder}
-          />
+          <div
+            className={
+              directory
+                ? 'min-w-0 flex-1 rounded-lg border border-line-control bg-surface p-1'
+                : 'contents'
+            }
+          >
+            <SearchBox
+              fill={directory}
+              filter={filter}
+              onFilterChange={onFilterChange}
+              count={count}
+              label={searchLabel}
+              placeholder={searchPlaceholder}
+            />
+          </div>
         )}
         <div ref={setLeft} className="flex min-w-0 items-center gap-1 empty:hidden" />
       </div>
@@ -118,12 +134,22 @@ export function SettingsPageFrame({
   )
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div
+      className={clsx(
+        'flex h-full min-h-0 flex-1 flex-col',
+        directory && 'mx-auto w-full max-w-[960px] min-w-0 has-[[data-journal-open]]:max-w-[1380px]',
+      )}
+    >
       {!inline && header}
       <WorkspaceTabContext.Provider value={SETTINGS_TAB}>
         <ToolbarPrimaryActionContext.Provider value={setPrimaryAction}>
           <ToolbarSlotsContext.Provider value={slots}>
-            <div className={clsx('flex min-h-0 flex-1 flex-col', inset && 'px-4 lg:px-8')}>
+            <div
+              className={clsx(
+                'flex min-h-0 flex-1 flex-col',
+                directory ? 'px-6 lg:px-10' : inset && 'px-4 lg:px-8',
+              )}
+            >
               {inline ? children(header) : children}
             </div>
           </ToolbarSlotsContext.Provider>

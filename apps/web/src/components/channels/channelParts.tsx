@@ -152,7 +152,7 @@ function Face({
       looping={looping}
     />
   ) : (
-    <Avatar src={face.avatarURL} name={face.name} size={size} className="rounded-full" />
+    <Avatar userId={face.id} src={face.avatarURL} name={face.name} size={size} className="rounded-full" />
   )
 }
 

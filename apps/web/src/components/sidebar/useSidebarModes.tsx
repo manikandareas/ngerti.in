@@ -1,4 +1,4 @@
-import { Archive, Library, Columns3, House, Inbox, Plus, Store } from 'lucide-react'
+import { Library, Columns3, House, Inbox, Plus, Store } from 'lucide-react'
 import { useLayoutEffect, useMemo } from 'react'
 import { useStableCallback } from '../../hooks/useStableCallback'
 import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
@@ -218,7 +218,6 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
       ),
       items: tasks?.items ?? [],
     },
-    { items: [{ key: 'team.archived-chats', label: t('Archived'), icon: Archive, enabled: true }] },
   ]
   const searchCode = useStableCallback(() => onSearch?.())
 

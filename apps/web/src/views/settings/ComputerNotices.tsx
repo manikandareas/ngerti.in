@@ -76,15 +76,17 @@ function DiskWarning({
 
   return (
     <div role="status" className="mt-2 text-[11.5px] leading-4">
-      <p className="flex items-center gap-1 text-warning">
-        <TriangleAlert aria-hidden className="h-3 w-3 shrink-0" />
-        {warning.text}
-      </p>
-      <p className="mt-0.5 text-tertiary">
-        {t(
-          'Package caches, Docker images and conversation workspaces fill a disk over time. Bots and tasks fail once it is full.',
-        )}
-      </p>
+      <details>
+        <summary className="flex w-fit cursor-pointer items-center gap-1 text-warning hover:underline">
+          <TriangleAlert aria-hidden className="h-3 w-3 shrink-0" />
+          {warning.text} <span aria-hidden>⌄</span>
+        </summary>
+        <p className="mt-0.5 text-tertiary">
+          {t(
+            'Package caches, Docker images and conversation workspaces fill a disk over time. Bots and tasks fail once it is full.',
+          )}
+        </p>
+      </details>
       {clearable && (
         <Button
           size="sm"

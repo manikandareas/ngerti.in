@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { AlertTriangle, ChevronDown, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, RefreshCw, ShieldAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '../../components/ui/button'
+import { UiIcon } from '../../components/ui/ui-icon'
 import { Switch } from '../../components/ui/Switch'
 import { toast } from '../../components/ui/toast'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
@@ -12,47 +13,50 @@ import { useDesktopRuntimeStatus } from '../../hooks/useThisComputer'
 import { t } from '../../i18n'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
-import { LocalExecSection } from './LocalExecSection'
-import { LocalRuntimeSection } from './LocalRuntimeSection'
+import { ExecutionModeArt } from './ExecutionModeArt'
+import { HOST_MESSAGES } from './RegisteredLocalRuntimes'
 import { SettingsGroup, SettingsRow } from './shared'
-import { useDesktopRuntimeAction } from './useDesktopRuntimeAction'
+import type { useDesktopRuntimeAction } from './useDesktopRuntimeAction'
 
 import type { DesktopMode } from '../../workspace-oauth'
 
-const MODES: { id: DesktopMode; title: string; badge?: string; description: string }[] = [
+export const MODES: {
+  id: DesktopMode
+  title: string
+  badge?: string
+  description: string
+}[] = [
   {
     id: 'client_only',
     title: 'Thin client',
     badge: 'Default',
-    description:
-      'Connects to always-on VPS runtimes. Runs zero local agent background processes on this Mac.',
+    description: 'Agents run on a VPS. This Mac only displays your workspace.',
   },
   {
     id: 'device_bridge',
     title: 'Device bridge',
     badge: 'Private',
-    description:
-      'Lets your VPS agents drive local Computer Use (local_cua) and local browser on this Mac. Strictly private to your sessions; no AI credentials stored locally.',
+    description: 'VPS agents can control this Mac and its browser. AI credentials stay on the VPS.',
   },
   {
     id: 'full_local_runtime',
     title: 'Full local',
-    description:
-      'Runs local AI harnesses (Codex, Claude Code, OpenCode, Pi) on this Mac for zero-trust local coding.',
+    description: 'Run agents directly on this Mac. Keep it awake while they work.',
   },
 ]
 
 export function ThisComputerCard({
   teamId,
-  onOpenConversation,
-  defaultExpanded = false,
+  alertsOnly = false,
+  modeMutation,
+  onSync,
 }: {
+  alertsOnly?: boolean
   teamId?: string
-  onOpenConversation?: (sessionId: string) => void
-  defaultExpanded?: boolean
+  modeMutation: ReturnType<typeof useDesktopRuntimeAction>
+  onSync?: () => void
 }) {
   const userId = useCurrentUser()?.id
-  const [advanced, setAdvanced] = useState(defaultExpanded)
   const bridge = workspaceDesktopBridge()
   const localRuntime = bridge?.localRuntime
   const host = useDesktopRuntimeStatus(userId, 'running')
@@ -70,7 +74,6 @@ export function ThisComputerCard({
     return () => window.removeEventListener('ngertiin:cua-lease', onLease)
   }, [])
 
-  const modeMutation = useDesktopRuntimeAction(userId, teamId)
   const panicMutation = useMutation({
     mutationFn: async () => {
       if (bridge?.panicStopCua) await bridge.panicStopCua()
@@ -90,7 +93,6 @@ export function ThisComputerCard({
   const cuaActive = liveCuaActive || status?.cuaLeaseActive === true
   const cliConflict = status?.phase === 'cli-conflict' && status.cliConflict?.detected
 
-  const selectedMode = MODES.find((option) => option.id === activeMode) ?? MODES[0]
   const running = status?.phase === 'running' && activeMode !== 'client_only'
   const devices = useTeamComputers(running ? teamId : undefined)
   const connected = devices?.some(
@@ -98,13 +100,9 @@ export function ThisComputerCard({
       online && !box && ownerUserId === userId && deviceId === status?.deviceId,
   )
 
-  return (
-    <SettingsGroup
-      title={t('This computer')}
-      description={t(
-        'Choose how Ngertiin Desktop runs on this Mac. Tasks and routines default to an always-on VPS computer when available.',
-      )}
-    >
+  const alerts = (
+    <>
+      {' '}
       {cuaActive && (
         <div
           role="alert"
@@ -124,7 +122,6 @@ export function ThisComputerCard({
           </Button>
         </div>
       )}
-
       {cliConflict && (
         <div
           role="alert"
@@ -167,88 +164,124 @@ export function ThisComputerCard({
           </div>
         </div>
       )}
+    </>
+  )
+  if (alertsOnly) return alerts
 
-      {localRuntime && (
-        <SettingsRow
-          stacked
-          label={
-            <span className="flex items-center gap-2">
-              {t('Execution mode')}
-              {running && teamId && (
-                <span
-                  role="status"
-                  className={clsx(
-                    'flex items-center gap-1 text-[11.5px] font-normal',
-                    connected ? 'text-status-success' : 'text-secondary',
-                  )}
-                >
-                  <span className="size-1.5 rounded-full bg-current" />
-                  {connected ? t('Connected') : t('Connecting…')}
-                </span>
+  return (
+    <SettingsGroup
+      bare
+      title={
+        <span className="flex flex-wrap items-center gap-3">
+          {t('Execution mode')}
+          {running && teamId && (
+            <span
+              role="status"
+              className={clsx(
+                'flex items-center gap-1.5 text-xs font-normal',
+                connected ? 'text-status-success' : 'text-secondary',
               )}
+            >
+              <span className="size-1.5 rounded-full bg-current" />
+              {connected ? t('Connected') : t('Connecting…')}
             </span>
-          }
-          description={t(selectedMode.description)}
-        >
-          <div
-            role="radiogroup"
-            aria-label={t('Desktop execution mode')}
-            className="grid w-full grid-cols-3 gap-0.5 rounded-lg bg-surface-sunken p-0.5"
+          )}
+        </span>
+      }
+      className="mt-0"
+      actions={
+        onSync && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onSync}
+            data-settings-row={t('Sync my setup')}
           >
-            {MODES.map((option) => {
-              const selected = activeMode === option.id
+            <UiIcon icon={RefreshCw} />
+            {t('Sync my setup')}
+          </Button>
+        )
+      }
+    >
+      {alerts}
+      {localRuntime && (
+        <div
+          data-settings-row={t('Execution mode')}
+          role="radiogroup"
+          aria-label={t('Desktop execution mode')}
+          className="grid gap-3 py-2 @2xl:grid-cols-3"
+        >
+          {MODES.map((option) => {
+            const selected = activeMode === option.id
 
-              return (
-                <Button
-                  variant="plain"
-                  key={option.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  disabled={modeMutation.isPending}
-                  onClick={() =>
-                    !selected &&
-                    modeMutation.mutate({
-                      action: 'set_mode',
-                      mode: option.id,
-                      ...(option.id === 'device_bridge' ? { bridgeLocalFiles } : {}),
-                    })
-                  }
-                  className={clsx(
-                    'flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-[12.5px] font-medium transition-colors disabled:cursor-wait',
-                    selected
-                      ? 'bg-surface-raised text-main shadow-[0_0_0_1px_rgb(var(--color-line-control))]'
-                      : 'text-tertiary hover:text-main',
-                  )}
-                >
-                  {t(option.title)}
-                  {option.badge && (
-                    <span className="text-[10.5px] font-normal text-tertiary">
-                      {t(option.badge)}
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={modeMutation.isPending}
+                onClick={() =>
+                  !selected &&
+                  modeMutation.mutate({
+                    action: 'set_mode',
+                    mode: option.id,
+                    ...(option.id === 'device_bridge' ? { bridgeLocalFiles } : {}),
+                  })
+                }
+                className="computer-mode group grid grid-cols-[30%_1fr] items-center gap-x-3 rounded-xl border border-transparent px-4 py-4 text-left transition-colors hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-line-focus disabled:cursor-wait @2xl:flex @2xl:flex-col @2xl:items-stretch @2xl:px-5 @2xl:pb-6"
+              >
+                <ExecutionModeArt mode={option.id} />
+                <span>
+                  <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-main">
+                    {t(option.title)}
+                    {option.badge && (
+                      <span className="text-xs font-normal text-tertiary">{t(option.badge)}</span>
+                    )}
+                    <span
+                      aria-hidden
+                      className="mode-radio ml-auto grid size-4 shrink-0 place-items-center rounded-full border border-line-control"
+                    >
+                      {selected && <span className="size-2 rounded-full bg-current" />}
                     </span>
-                  )}
-                </Button>
-              )
-            })}
-          </div>
-        </SettingsRow>
+                  </span>
+                  <span className="mt-1.5 block text-pretty text-[13px] leading-5 text-secondary">
+                    {t(option.description)}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
       )}
 
-      {localRuntime && status?.phase === 'disconnected' && !advanced && (
-        <SettingsRow
-          label={t('This Mac is disconnected')}
-          description={t('Reconnect to register this Mac with your workspace again.')}
-        >
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={modeMutation.isPending}
-            onClick={() => modeMutation.mutate('start')}
-          >
-            {t('Reconnect this Mac')}
+      {host.isError && (
+        <SettingsRow label={t('Could not check the local runtime.')}>
+          <Button size="sm" variant="secondary" onClick={() => void host.refetch()}>
+            {t('Retry')}
           </Button>
         </SettingsRow>
       )}
+      {status &&
+        status.phase !== 'running' &&
+        !cliConflict &&
+        (status.phase !== 'stopped' || activeMode !== 'client_only') && (
+          <SettingsRow label={HOST_MESSAGES[status.phase] ?? t('Local runtime stopped')}>
+            {status.phase !== 'unavailable' && (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={modeMutation.isPending}
+                onClick={() => modeMutation.mutate('start')}
+              >
+                {status.phase === 'disconnected'
+                  ? t('Reconnect this Mac')
+                  : t('Start local runtime')}
+              </Button>
+            )}
+          </SettingsRow>
+        )}
 
       {localRuntime && activeMode === 'device_bridge' && (
         <SettingsRow
@@ -269,29 +302,6 @@ export function ThisComputerCard({
           />
         </SettingsRow>
       )}
-
-      <div>
-        <Button
-          variant="plain"
-          type="button"
-          aria-expanded={advanced}
-          onClick={() => setAdvanced((open) => !open)}
-          className="flex h-11 w-full items-center justify-between px-4 text-left text-[13px] font-medium text-secondary transition-colors hover:text-main"
-        >
-          {t('Advanced')}
-          <ChevronDown
-            className={clsx('h-3.5 w-3.5 transition-transform', advanced && 'rotate-180')}
-          />
-        </Button>
-        {advanced && (
-          <div className="space-y-8 border-t border-line-control/50 px-4 py-5">
-            <LocalRuntimeSection currentTeamId={teamId} onOpenConversation={onOpenConversation} />
-            <div className="border-t border-line-control/50 pt-6">
-              <LocalExecSection currentTeamId={teamId} onOpenConversation={onOpenConversation} />
-            </div>
-          </div>
-        )}
-      </div>
     </SettingsGroup>
   )
 }

@@ -16,10 +16,7 @@ import { AddAgentDialog } from './AddAgentDialog'
 import { AgentList } from './AgentList'
 import { visibleAgent } from './agentPresentation'
 import { BoxSection } from './BoxSection'
-import { ReorderableSections } from './ReorderableSections'
 import { RuntimeInstanceCard } from './RuntimeInstanceCard'
-import { AGENT_SECTION_IDS, AGENT_SECTION_LABELS } from './sectionOrderPresentation'
-import { useSectionOrder } from './useSectionOrder'
 
 import type { RuntimeInstance, RuntimeQuota } from '../../types/runtime'
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
@@ -29,6 +26,7 @@ const PANEL_WIDTH = 'min(420px,50cqw)'
 const PANEL_CLOSE_MS = 300
 
 export function AgentSection({
+  localMenu,
   teamId,
   isAdmin,
   filter,
@@ -36,7 +34,14 @@ export function AgentSection({
   onCount,
   onLoading,
   header,
+  overview = true,
+  controls,
+  content,
+  onSettings,
+  onSync,
+  onFilterChange,
 }: {
+  localMenu?: ReactNode
   teamId: string
   isAdmin: boolean
   filter: string
@@ -45,6 +50,12 @@ export function AgentSection({
   onLoading: (loading: boolean) => void
   /** Settings shown above the computers, scrolling with them rather than pinned. */
   header?: ReactNode
+  overview?: boolean
+  controls?: ReactNode
+  content?: ReactNode
+  onSettings?: () => void
+  onSync?: () => void
+  onFilterChange?: (filter: string) => void
 }) {
   const [adding, setAdding] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -55,7 +66,6 @@ export function AgentSection({
   // A computer holding several accounts for one provider tells its agents apart by account.
   const visible = useAccountLabelledInstances(catalog.instances).filter(visibleAgent)
   const quotas = useRuntimeQuotas(teamId)
-  const sectionOrder = useSectionOrder(teamId, AGENT_SECTION_IDS)
   const instances = visible.filter((instance) =>
     instance.label.toLowerCase().includes(filter.trim().toLowerCase()),
   )
@@ -82,7 +92,7 @@ export function AgentSection({
   }
 
   const { isActive } = useWorkspaceTab()
-  const panelShown = isActive && aside !== null && selected !== undefined
+  const panelShown = overview && isActive && aside !== null && selected !== undefined
 
   // Any member may add their own computer; the dialog offers a Box only to administrators.
   useToolbarPrimaryAction(isActive ? t('Add computer') : null, () => setAdding(true))
@@ -113,42 +123,45 @@ export function AgentSection({
           onAdded={select}
         />
       )}
-      {catalog.error && (
-        <div className="m-4 flex items-center gap-3 rounded-lg border border-error/20 bg-error/5 px-4 py-3 text-sm text-error">
-          {catalog.error}
-          <button type="button" onClick={catalog.refresh} className="text-secondary underline">
-            {t('Retry')}
-          </button>
-        </div>
-      )}
       <div className="min-h-0 flex-1 overflow-y-auto p-5 pt-2 lg:p-8 lg:pt-2">
-        <div className="mx-auto w-full max-w-5xl">
+        <div className="@container mx-auto w-full max-w-5xl">
           {header}
-          <ReorderableSections
-            {...sectionOrder}
-            labels={AGENT_SECTION_LABELS}
-            sections={{
-              boxes: (
-                <BoxSection
-                  teamId={teamId}
-                  instances={catalog.instances}
-                  onSelect={select}
-                  canCreate={isAdmin}
-                />
-              ),
-              // The retry banner stands in for the list when the catalog failed to load.
-              agents: (instances.length > 0 || catalog.loading || !catalog.error) && (
+          {overview && catalog.error && (
+            <div className="m-4 flex items-center gap-3 rounded-lg border border-error/20 bg-error/5 px-4 py-3 text-sm text-error">
+              {catalog.error}
+              <button type="button" onClick={catalog.refresh} className="text-secondary underline">
+                {t('Retry')}
+              </button>
+            </div>
+          )}
+          <BoxSection
+            localMenu={localMenu}
+            teamId={teamId}
+            instances={catalog.instances}
+            onSelect={select}
+            canCreate={isAdmin}
+            overview={overview}
+            controls={controls}
+            content={content}
+            onSettings={onSettings}
+            onSync={onSync}
+          >
+            {(device) =>
+              (instances.length > 0 || catalog.loading || !catalog.error) && (
                 <AgentList
+                  teamId={teamId}
+                  device={device}
                   instances={instances}
                   quotas={quotas}
                   selectedId={panelShown && open ? selectedId : null}
                   onSelect={select}
                   loading={catalog.loading}
-                  filtered={filter.trim() !== ''}
+                  filter={filter}
+                  onFilterChange={onFilterChange}
                 />
-              ),
-            }}
-          />
+              )
+            }
+          </BoxSection>
         </div>
       </div>
       {panelShown &&

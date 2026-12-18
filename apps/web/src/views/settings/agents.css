@@ -78,3 +78,74 @@
     animation-duration: 0s;
   }
 }
+
+.workstation {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 48%);
+}
+
+.workstation-art {
+  width: 300px;
+  justify-self: center;
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.workstation .workstation-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.workstation .desk-agents button[data-highlighted] {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
+@container (min-width: 820px) {
+  .workstation-art {
+    zoom: 1.24;
+  }
+}
+
+@container (max-width: 640px) {
+  .workstation {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workstation-art {
+    grid-column: 1;
+    zoom: min(1, tan(atan2(100cqw, 300px)));
+  }
+}
+
+.computer-mode {
+  --machine-surface: rgb(var(--color-surface-canvas));
+}
+
+.computer-mode[aria-checked='true'] {
+  background: color-mix(in srgb, rgb(var(--color-data-1)) 6%, transparent);
+  border-color: color-mix(in srgb, rgb(var(--color-data-1)) 48%, transparent);
+}
+
+.computer-mode .mode-art {
+  width: 100%;
+  max-height: 136px;
+  margin: 0 auto 12px;
+  color: rgb(var(--color-text-secondary));
+}
+
+.computer-mode[aria-checked='true'] .mode-art {
+  color: rgb(var(--color-text-primary));
+}
+
+.computer-mode[aria-checked='true'] :is(.mode-signal, .mode-radio) {
+  color: rgb(var(--color-data-1));
+  border-color: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .computer-mode .mode-art {
+    transition: transform var(--duration-fast) var(--ease-smooth-out);
+  }
+  .computer-mode:hover .mode-art {
+    transform: translateY(-3px);
+  }
+}

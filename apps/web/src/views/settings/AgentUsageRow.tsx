@@ -1,3 +1,5 @@
+import { providerColor } from './usageSeries'
+import { useRuntimeHighlight } from './RuntimeHighlight'
 import clsx from 'clsx'
 import { ChevronRight } from 'lucide-react'
 
@@ -19,7 +21,7 @@ import type { RuntimeInstance, RuntimeQuota } from '../../types/runtime'
 
 /** Shared by the header and every row so the columns line up. */
 export const AGENT_USAGE_COLUMNS =
-  'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_16px] gap-5 @3xl:grid-cols-[minmax(0,1.4fr)_160px_minmax(0,1fr)_16px]'
+  'grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_16px] gap-2 @3xl:gap-5 @3xl:grid-cols-[minmax(0,1fr)_150px_minmax(0,1.8fr)_16px]'
 
 /** The used-up orange is a token the theme leaves alone. */
 export const LIMIT_FILL = 'rgba(var(--color-status-attention), 0.7)'
@@ -27,32 +29,51 @@ export const LIMIT_FILL = 'rgba(var(--color-status-attention), 0.7)'
 /** One agent: who it is, where it runs, and how much of each plan window is left now,
  *  read the same way as its details panel. */
 export function AgentUsageRow({
+  scoped,
   instance,
   quota,
   selected,
   onSelect,
 }: {
+  scoped?: boolean
   instance: RuntimeInstance
   quota: RuntimeQuota | undefined
   selected: boolean
   onSelect: (runtimeId: string) => void
 }) {
+  const highlight = useRuntimeHighlight(instance.id)
   const thisComputer = useThisComputer()
   const windows = quota?.available ? quota.windows : []
   const atLimit = windows.some((window) => window.usedPercent >= 100)
   const note = quotaNote(quota)
+  const status =
+    instance.status !== 'active'
+      ? t('Disabled')
+      : agentOffline(instance, quota)
+        ? t('Offline')
+        : instance.local?.signedIn === false
+          ? t('Sign in')
+          : instance.starting || instance.notReady
+            ? t('Starting…')
+            : instance.local?.online
+              ? t('Connected')
+              : t('Enabled')
 
   return (
     <button
       type="button"
+      {...highlight}
       onClick={() => onSelect(instance.id)}
       className={clsx(
-        `t-agents-row group grid w-full cursor-pointer ${AGENT_USAGE_COLUMNS} items-center border-b border-line-control/60 px-4 py-2.5 text-left outline-none last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus`,
+        `t-agents-row group data-[highlighted]:bg-state-hover grid w-full cursor-pointer ${AGENT_USAGE_COLUMNS} items-center border-b border-line-control/60 px-1 py-3.5 text-left outline-none last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus`,
         selected ? 'bg-action-primary/[0.07]' : 'hover:bg-state-hover',
       )}
     >
       <span className="flex min-w-0 items-center gap-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line-control/70 bg-main">
+        <span
+          className="flex size-5 shrink-0 items-center justify-center"
+          style={{ color: providerColor(instance.provider) }}
+        >
           <AgentProviderIcon provider={instance.provider} className="h-4 w-4" />
         </span>
         <span className="truncate text-[13px] font-medium text-main">
@@ -72,16 +93,20 @@ export function AgentUsageRow({
         <span
           className={clsx(
             'h-1.5 w-1.5 rounded-full',
-            instance.status === 'active' && !agentOffline(instance, quota)
+            instance.status === 'active' &&
+              !agentOffline(instance, quota) &&
+              instance.local?.signedIn !== false &&
+              !instance.starting &&
+              !instance.notReady
               ? STATUS_DOT.online
               : STATUS_DOT.off,
           )}
         />
-        {agentRunsOn(instance, thisComputer, quota)}
+        {scoped ? status : agentRunsOn(instance, thisComputer, quota)}
       </span>
       <span className="min-w-0 space-y-1">
         {windows.length === 0 ? (
-          <span className="block truncate text-[11px] text-tertiary">{note ?? '—'}</span>
+          <span className="block truncate text-xs text-tertiary">{note ?? '—'}</span>
         ) : (
           windows.map((window) => {
             const left = quotaLeftPercent(window)
@@ -91,9 +116,11 @@ export function AgentUsageRow({
               <span
                 key={window.id}
                 title={quotaWindowLine(window, new Date())}
-                className="flex items-center gap-2 text-[11px]"
+                className="flex items-center gap-2 text-xs"
               >
-                <span className="w-14 shrink-0 truncate text-tertiary">{window.label}</span>
+                <span className="w-10 @md:w-14 shrink-0 truncate text-tertiary">
+                  {window.label}
+                </span>
                 <span
                   role="progressbar"
                   aria-label={t('{name} remaining', { name: window.label })}
@@ -101,23 +128,26 @@ export function AgentUsageRow({
                   aria-valuemax={100}
                   aria-valuenow={left}
                   // A spent window has no fill left to colour, so its track carries the red.
-                  className={`h-1.5 min-w-0 flex-1 overflow-hidden rounded-full ${tone === 'exhausted' ? 'bg-error/30' : 'bg-surface-sunken'}`}
+                  className={`h-1.5 min-w-0 flex-1 overflow-hidden rounded-full ${tone === 'exhausted' ? 'bg-error/30' : 'bg-state-selected'}`}
                 >
                   <span
                     className={`block h-full rounded-full ${QUOTA_FILL_CLASS[tone]}`}
-                    style={{ width: `${String(left)}%` }}
+                    style={{
+                      width: `${String(left)}%`,
+                      backgroundColor: providerColor(instance.provider),
+                    }}
                   />
                 </span>
                 <span
                   className={clsx(
-                    'w-16 shrink-0 whitespace-nowrap text-right font-mono',
+                    'shrink-0 whitespace-nowrap text-right tabular-nums @md:w-16',
                     QUOTA_LABEL_CLASS[tone] || 'text-main',
                   )}
                 >
                   {t('{percent}% left', { percent: left })}
                 </span>
                 {/* Too narrow for the reset beside the details panel, which shows it. */}
-                <span className="hidden @3xl:contents">
+                <span className="hidden w-32 shrink-0 @3xl:block">
                   <ResetsIn resetsAt={window.resetsAt} />
                 </span>
               </span>

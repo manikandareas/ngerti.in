@@ -1,3 +1,4 @@
+import { useRuntimeHighlight } from './RuntimeHighlight'
 import clsx from 'clsx'
 import { Loader2, Play, Plus } from 'lucide-react'
 
@@ -20,6 +21,7 @@ import type { RuntimeInstance } from '../../types/runtime'
 
 /** Open the same agent details panel as the usage table. */
 export function AgentTile({ agent, onSelect }: { agent: RuntimeInstance; onSelect: () => void }) {
+  const highlight = useRuntimeHighlight(agent.id)
   const offline = agentOffline(agent)
   // Signed out after a sign-in, it stays on the card: its page is where it signs in again.
   const signedOut = agent.local?.signedIn === false
@@ -33,6 +35,7 @@ export function AgentTile({ agent, onSelect }: { agent: RuntimeInstance; onSelec
     <li className="shrink-0">
       <button
         type="button"
+        {...highlight}
         title={label}
         aria-label={t('Open {label} details', { label })}
         onClick={onSelect}

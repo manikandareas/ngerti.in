@@ -7,7 +7,6 @@ import { AppearanceSection } from './personalSections'
 import { PrivacySection } from './PrivacySection'
 import { ProfileSection } from './ProfileSection'
 import { SecuritySection } from './SecuritySection'
-import { ThisComputerCard } from './ThisComputerCard'
 import { UpdatesSection } from './UpdatesSection'
 
 import type { AtlasTeam, UserInfo } from '../../types'
@@ -47,12 +46,6 @@ const SECTIONS: Partial<Record<string, (props: SectionProps) => ReactNode>> = {
   'device.appearance': () => <AppearanceSection />,
   'device.updates': () => <UpdatesSection />,
   'device.privacy': () => <PrivacySection />,
-  'device.localRuntime': ({ team, onOpenConversation }) => (
-    <ThisComputerCard teamId={team?.id} onOpenConversation={onOpenConversation} defaultExpanded />
-  ),
-  'device.localExec': ({ team, onOpenConversation }) => (
-    <ThisComputerCard teamId={team?.id} onOpenConversation={onOpenConversation} defaultExpanded />
-  ),
 }
 
 export function SettingsSectionBody({ section, ...props }: SectionProps & { section: string }) {

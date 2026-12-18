@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 
+import { workspaceDesktopBridge } from '../workspace-oauth'
 import { HeaderEdge } from '../components/ui/header-edge'
 
 import { UsageSection } from './settings/UsageSection'
@@ -66,6 +67,7 @@ export function SettingsPage({
   initialSection,
   initialFilter,
 }: Props) {
+  const desktop = workspaceDesktopBridge()
   const navGroups = settingsNavGroups({
     hasTeam: Boolean(team),
     isAdmin: team?.role === 'ADMINISTRATOR',
@@ -116,7 +118,7 @@ export function SettingsPage({
     'workspace.computers': (
       <ComputersSection
         team={team}
-        onOpenConversation={onOpenConversation}
+        onSync={desktop?.localSetup ? () => select('preferences.localSetup') : undefined}
         initialView={initialSection === 'workspace.billing' ? 'plan' : 'computers'}
       />
     ),

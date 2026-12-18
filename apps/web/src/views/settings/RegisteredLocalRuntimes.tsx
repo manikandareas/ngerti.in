@@ -18,7 +18,7 @@ import { useDesktopRuntimeAction } from './useDesktopRuntimeAction'
 import type { RuntimeInstance } from '../../types/runtime'
 import type { DesktopRuntimeStatus } from '../../workspace-oauth'
 
-const HOST_MESSAGES: Partial<Record<DesktopRuntimeStatus['phase'], string>> = {
+export const HOST_MESSAGES: Partial<Record<DesktopRuntimeStatus['phase'], string>> = {
   'cli-conflict': t('Ngertiin CLI is already active on this Mac; resolve the conflict above.'),
   'memory-pressure': t('Local runtime is off because the Mac is low on memory.'),
   'memory-measurement-unavailable': t('Local runtime is off because memory usage could not be measured.'),
@@ -43,12 +43,14 @@ export function RegisteredLocalRuntimes({
   teamId,
   onConnect,
   showAddComputer = true,
+  providersOnly = false,
   showActivity,
   onOpenConversation,
 }: {
   teamId?: string
   onConnect?: () => void
   showAddComputer?: boolean
+  providersOnly?: boolean
   showActivity?: boolean
   onOpenConversation?: (sessionId: string) => void
 }) {
@@ -90,7 +92,7 @@ export function RegisteredLocalRuntimes({
 
   return (
     <div className="space-y-3">
-      {hostMessage && (
+      {!providersOnly && hostMessage && (
         <p role="status" className="text-[13px] text-secondary">
           {hostMessage}
         </p>
@@ -139,7 +141,7 @@ export function RegisteredLocalRuntimes({
               {t('Check again')}
             </Button>
           )}
-          {phase && phase !== 'unavailable' && (
+          {!providersOnly && phase && phase !== 'unavailable' && (
             <Button
               variant="secondary"
               size="sm"
@@ -149,7 +151,7 @@ export function RegisteredLocalRuntimes({
               {phase === 'running' ? t('Stop local runtime') : startLabel}
             </Button>
           )}
-          {showAddComputer && (
+          {!providersOnly && showAddComputer && (
             <Button
               size="sm"
               onClick={() => {

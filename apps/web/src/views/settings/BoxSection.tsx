@@ -1,6 +1,7 @@
+import type { ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
@@ -13,7 +14,9 @@ import { t } from '../../i18n'
 import { isThisComputer } from '../../lib/agentName'
 import { queryKeys } from '../../lib/query/keys'
 
-import { DeskShelf } from './BoxDeskShelf'
+import { ChevronDown, Monitor } from 'lucide-react'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../../components/ui/menu'
+import { RuntimeHighlight } from './RuntimeHighlight'
 import {
   BOX_METRICS_POLL_MS,
   boxAgents,
@@ -24,7 +27,7 @@ import {
 import { boxRestartEnded } from './boxRestartPresentation'
 import { boxRestarts } from './boxRestartStore'
 import { BoxRow } from './BoxRow'
-import { PanelHeading } from './RuntimePanel'
+
 import { useAdminName } from './useAdminName'
 import { useAgentDevices } from './useAgentDevices'
 
@@ -45,11 +48,25 @@ function deviceConfiguration({
 
 /** The signed-in user's own Boxes, above the team's agents. Hidden when the backend has no Box provider. */
 export function BoxSection({
+  overview,
+  controls,
+  content,
+  children,
+  onSettings,
+  onSync,
+  localMenu,
   teamId,
   instances,
   onSelect,
   canCreate,
 }: {
+  overview: boolean
+  controls: ReactNode
+  content: ReactNode
+  children: (device?: AgentDevice) => ReactNode
+  onSettings?: () => void
+  onSync?: () => void
+  localMenu?: ReactNode
   teamId: string
   /** Only the team's administrators add computers, from the page's Add computer; the backend enforces it. */
   canCreate: boolean
@@ -111,66 +128,110 @@ export function BoxSection({
     Boolean(list?.boxAvailable) && !list?.cloudComputers && !(canCreate || list?.canCreateBox)
   const admin = useAdminName(teamId, askAdmin)
 
+  const [choice, setChoice] = useState('')
+  const [highlight, setHighlight] = useState<string | null>(null)
+  const here = (device: AgentDevice) =>
+    isThisComputer(thisComputer, { userId: device.ownerUserId, deviceId: device.deviceId })
+  const keyOf = (device: AgentDevice) => JSON.stringify([device.ownerUserId, device.deviceId])
+  const active =
+    owned?.find((device) => keyOf(device) === choice) ?? owned?.find(here) ?? owned?.[0]
+  const name = active && here(active) ? t('This computer') : active?.label
   return (
     <section aria-label={t('Computers')} className="min-w-0">
-      <PanelHeading
-        title={t('Computers')}
-        right={
-          askAdmin && (
-            <span className="text-[11.5px] text-tertiary">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line-control/60 pb-4 text-[13px] text-secondary">
+        {overview && owned && owned.length > 1 ? (
+          <Menu>
+            <MenuTrigger className="flex min-w-0 max-w-full items-center gap-2 hover:text-main">
+              <Monitor className="size-4 shrink-0" />
+              <span className="truncate">{name}</span>
+              <ChevronDown className="size-3.5 shrink-0" />
+            </MenuTrigger>
+            <MenuContent align="start">
+              {owned.map((device) => (
+                <MenuItem key={keyOf(device)} onClick={() => setChoice(keyOf(device))}>
+                  {device.label}
+                  {here(device) && ' · ' + t('This computer')}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
+        ) : (
+          <span className="flex min-w-0 items-center gap-2">
+            <Monitor className="size-4 shrink-0" />
+            <span className="truncate">
+              {overview
+                ? (name ?? t('Computers'))
+                : thisComputer
+                  ? t('This computer')
+                  : t('Workspace')}
+            </span>
+          </span>
+        )}
+        {controls}
+      </div>
+      {content}
+      {overview && (
+        <RuntimeHighlight.Provider value={{ highlight, setHighlight }}>
+          {askAdmin && (
+            <p className="text-xs text-tertiary">
               {admin
                 ? t('Ask {name} to rent a computer from Ngertiin.', { name: admin })
                 : t('Administrators rent computers from Ngertiin.')}
-            </span>
-          )
-        }
-      />
-      <div
-        className={clsx('box-loading t-skel', owned && 'is-revealed')}
-        aria-busy={!owned && !loadError}
-      >
-        {!list && loadError ? (
+            </p>
+          )}
           <div
-            role="status"
-            className="flex h-[240px] items-center gap-3 text-[12px] text-tertiary"
+            className={clsx('box-loading t-skel', owned && 'is-revealed')}
+            aria-busy={!owned && !loadError}
           >
-            {t('Could not load computers.')}
-            <Button size="sm" variant="secondary" onClick={reload}>
-              {t('Retry')}
-            </Button>
-          </div>
-        ) : (
-          <div className="t-skel-skeleton is-pulsing" aria-hidden="true">
-            <div className="flex w-[300px] flex-col">
-              <div className="mx-[10px] mb-[42px] mt-[44px] h-[184px] rounded-xl bg-state-selected" />
-              <div className="h-px bg-state-selected" />
-              <div className="mt-3 h-4 w-40 rounded bg-state-selected" />
-              <div className="mt-2 h-3 w-52 rounded bg-state-selected" />
-            </div>
-          </div>
-        )}
-        <div className="t-skel-content">
-          {owned && owned.length > 0 && (
-            <DeskShelf>
-              {owned.map((device) => (
+            {!list && loadError ? (
+              <div
+                role="status"
+                className="flex h-[240px] items-center gap-3 text-[12px] text-tertiary"
+              >
+                {t('Could not load computers.')}
+                <Button size="sm" variant="secondary" onClick={reload}>
+                  {t('Retry')}
+                </Button>
+              </div>
+            ) : (
+              <div className="t-skel-skeleton is-pulsing" aria-hidden="true">
+                <div className="flex w-[300px] flex-col">
+                  <div className="mx-[10px] mb-[42px] mt-[44px] h-[184px] rounded-xl bg-state-selected" />
+                  <div className="h-px bg-state-selected" />
+                  <div className="mt-3 h-4 w-40 rounded bg-state-selected" />
+                  <div className="mt-2 h-3 w-52 rounded bg-state-selected" />
+                </div>
+              </div>
+            )}
+            <div className="t-skel-content">
+              {active ? (
                 <BoxRow
-                  thisComputer={isThisComputer(thisComputer, {
-                    userId: device.ownerUserId,
-                    deviceId: device.deviceId,
-                  })}
-                  // One machine signed in with two accounts is listed once for each.
-                  key={`${device.ownerUserId ?? ''}:${device.deviceId}`}
+                  key={keyOf(active)}
+                  localMenu={localMenu}
+                  thisComputer={here(active)}
                   teamId={teamId}
-                  device={device}
-                  agents={boxAgents(device.deviceId, instances)}
+                  device={active}
+                  agents={boxAgents(active.deviceId, instances).filter(
+                    (agent) =>
+                      !active.ownerUserId || agent.local?.ownerUserId === active.ownerUserId,
+                  )}
                   onSelect={onSelect}
                   onChanged={reload}
+                  onSettings={onSettings}
+                  onSync={onSync}
                 />
-              ))}
-            </DeskShelf>
-          )}
-        </div>
-      </div>
+              ) : (
+                owned && (
+                  <p className="py-12 text-center text-sm text-tertiary">
+                    {t('No computers connected.')}
+                  </p>
+                )
+              )}
+            </div>
+          </div>
+          {children(active)}
+        </RuntimeHighlight.Provider>
+      )}
     </section>
   )
 }

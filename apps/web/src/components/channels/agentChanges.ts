@@ -35,6 +35,24 @@ export const usePushed = (teamId: string) => useSyncExternalStore(watch, () => p
 
 type Cached = { agents?: { sessionId: string }[] } | undefined
 
+// A burst during a listing needs one fresh read after it, without cancelling
+// and restarting all four pages for every event. Scope it to this cache entry.
+const pending = new WeakSet<object>()
+function refreshListing(client: QueryClient, teamId: string) {
+  const filters = { queryKey: queryKeys.agentSessions(teamId), exact: true }
+  const query = client.getQueryCache().find(filters)
+  if (!query || pending.has(query)) return
+  if (query.state.fetchStatus !== 'fetching') {
+    void client.invalidateQueries(filters)
+    return
+  }
+  pending.add(query)
+  void client.invalidateQueries(filters, { cancelRefetch: false }).finally(() => {
+    pending.delete(query)
+    if (client.getQueryCache().find(filters) === query) void client.invalidateQueries(filters)
+  })
+}
+
 /**
  * One change: that chat reads again, and so does every chat that has it as a member, which shows
  * its name and face (renaming a Bot renames its chat). The stream coming up or going down reads
@@ -59,7 +77,7 @@ export function applyChange(
   }
   if (projectRegistry) return
   if (listingChanged || workspaceChanged || sessionId === null) {
-    void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
+    refreshListing(client, teamId)
   }
   if (workspaceChanged || (sessionId === null && up !== false)) {
     void client.invalidateQueries({

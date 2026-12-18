@@ -41,7 +41,9 @@ async function wait(ms: number) {
 }
 
 /** Shows a Bot chat's header for `during`, and returns its listings. */
-async function listingsWhile(during: () => Promise<void>) {
+async function listingsWhile(
+  during: (client: import('@tanstack/react-query').QueryClient) => Promise<void>,
+) {
   const dom = new Window()
   const values = {
     window: dom,
@@ -66,16 +68,16 @@ async function listingsWhile(during: () => Promise<void>) {
     return null
   }
 
+  const client = new QueryClient()
   listings = 0
   try {
     await act(() =>
-      root.render(
-        createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Probe)),
-      ),
+      root.render(createElement(QueryClientProvider, { client }, createElement(Probe))),
     )
-    await during()
+    await during(client)
   } finally {
     await act(() => root.unmount())
+    client.clear()
     await dom.happyDOM.close()
     for (const [key, descriptor] of original) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor)
@@ -107,3 +109,34 @@ test('a turn running for over two minutes is read every 4 s, as one never closed
     assert.equal(listings, 1, 'no fast listing for a turn past two minutes')
   })
 }, 15_000)
+
+test('push replaces one-second polling and a release refreshes the active Bot', async () => {
+  state = 'active'
+  startedAt = Date.now()
+  await listingsWhile(async (client) => {
+    const { applyChange } = await import('./agentChanges')
+    const change = { teamId: 'team', sessionId: null }
+    await act(async () => applyChange(client, { ...change, connected: true }))
+    try {
+      await wait(300)
+      const initial = listings
+      await wait(2200)
+      assert.equal(listings, initial)
+      state = 'idle'
+      await act(async () => {
+        for (let i = 0; i < 10; i++)
+          applyChange(client, { teamId: 'team', sessionId: 'bot', listingChanged: true })
+      })
+      await wait(300)
+      assert.equal(listings, initial + 2)
+      assert.equal(
+        client.getQueryData<{ activeRun: unknown }[]>(
+          (await import('../../lib/query/keys')).queryKeys.agentSessions('team'),
+        )?.[0]?.activeRun,
+        null,
+      )
+    } finally {
+      await act(async () => applyChange(client, { ...change, connected: false }))
+    }
+  })
+}, 10000)

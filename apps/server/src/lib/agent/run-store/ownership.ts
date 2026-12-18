@@ -1,4 +1,5 @@
 import { holdCodeQueue } from '@/lib/agent/code-queue'
+import { publishRunRelease } from '@/lib/agent/conversation-watch'
 import { sessionReleased } from '@/lib/agent/session-released'
 import { redisEnabled, replicaId, withRedis } from '@/lib/redis'
 import { trackGuardWrite } from './guards'
@@ -33,11 +34,12 @@ export function startAgentRunOwnership(
     deferredHeartbeat?: () => boolean
   } = {},
 ): () => void {
-  if (!redisEnabled()) {
-    return () => {
-      sessionReleased(userId, sessionId)
-    }
+  const released = () => {
+    sessionReleased(userId, sessionId)
+    if (!options.deferredHeartbeat?.())
+      void publishRunRelease(userId, sessionId).catch(() => undefined)
   }
+  if (!redisEnabled()) return released
   const key = streamKey(userId, streamId)
   const oKey = ownerKey(userId, streamId)
   const aKey = activeRunKey(userId, sessionId)
@@ -145,11 +147,7 @@ export function startAgentRunOwnership(
     // flight — tracking it is what lets shutdown wait for the DEL to land.
     trackGuardWrite(release)
     // Only once the active-run hash is gone can the next turn claim the session.
-    void release
-      .catch(() => undefined)
-      .then(() => {
-        sessionReleased(userId, sessionId)
-      })
+    void release.catch(() => undefined).then(released)
     void release.catch((err: unknown) => {
       traceRunStoreError(
         'agent.run.redis_owner_release_failed',

@@ -7,7 +7,7 @@ import { ObjectId } from 'mongodb'
 import { closeDb, connectDb } from '@/lib/db'
 
 import { agentConversations, agentMessages, appendConversationMessages } from './db'
-import { lastMessage } from './last-message'
+import { lastMessage, lastMessagesForList } from './last-message'
 
 const TEAM = new ObjectId().toHexString()
 const OWNER = new ObjectId().toHexString()
@@ -56,5 +56,13 @@ describe.skipIf(!process.env.TEST_MONGODB_URI)('lastMessage', () => {
     await post('New messages in a Ngertiin channel', { type: 'system', id: 'channel:x' })
 
     expect(await lastMessage(channel, 'bot')).toEqual({ text: 'Second post' })
+    const other = { ...channel, userId: 'other' }
+    const missing = { ...channel, sessionId: TEAM + '-missing' }
+
+    expect(await lastMessagesForList([missing, channel, other], 'bot')).toEqual([
+      null,
+      { text: 'Second post' },
+      null,
+    ])
   })
 })

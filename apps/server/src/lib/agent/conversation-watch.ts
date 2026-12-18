@@ -59,6 +59,28 @@ export function publishBoardChange(event: ChangedBoardResource) {
   dispatchResource(event)
 }
 
+// The final transcript write can precede the release of the active-run lease.
+// Read the current audience before notifying this replica's connected viewers.
+export async function publishRunRelease(userId: string, sessionId: string) {
+  if (!listeners.size) return
+  const conversation = await agentConversations().findOne(
+    { userId, sessionId },
+    {
+      projection: {
+        sessionId: 1,
+        teamId: 1,
+        userId: 1,
+        generalAccess: 1,
+        chiefPrivate: 1,
+        kind: 1,
+        participantIds: 1,
+        transcriptUpdatedAt: 1,
+      },
+    },
+  )
+  if (conversation) dispatchResource({ ...conversation, listingChanged: true })
+}
+
 function closeStreams() {
   const closing = stream
   const closingProjects = projectStream

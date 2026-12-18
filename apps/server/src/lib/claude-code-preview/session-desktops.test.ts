@@ -6,6 +6,7 @@ import { runtimePresenceStore } from '@/lib/agent/devices/local-runtime/presence
 import {
   boxDesktops,
   desktopTracker,
+  desktopsForList,
   sessionDesktops,
   withSessionDesktops,
 } from './session-desktops'
@@ -27,6 +28,30 @@ const status = {
 const label = async () => 'Box 1'
 
 describe('session desktops', () => {
+  test('a page shares device reads but never shares session tools or caches the next page', async () => {
+    let labels = 0,
+      reads = 0
+    for (const page of [1, 2]) {
+      const rows = await desktopsForList(
+        ['s1', 's2', 'other'].map((sessionId) => ({ sessionId, runtimeId })),
+        async () => {
+          labels++
+          return 'Box'
+        },
+        async () => {
+          reads++
+          return status
+        },
+      )
+      expect(rows.map((row) => row.tools.map((tool) => tool.id))).toEqual([
+        ['desktop:2'],
+        ['desktop:3'],
+        [],
+      ])
+      expect([reads, labels]).toEqual([page, page])
+    }
+  })
+
   test('a conversation sees only its own desktops on its Box, as running tools', async () => {
     const store = runtimePresenceStore()
 

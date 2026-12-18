@@ -20,11 +20,15 @@ const setup = `(() => {
    recorder.onstop=()=>{track.stop();window.video=new Blob(parts,{type:mimeType});resolve(video.size)}
    recorder.onerror=()=>reject(Error('Encoding failed'))
  })
+ let img
  window.draw=async (src,pointer)=>{
-   if(src){
-     const img=new Image()
+   if(src===null)img=undefined
+   else if(src!==false){
+     img=new Image()
      img.src='data:image/jpeg;base64,'+src
      await img.decode()
+   }
+   if(img){
      ctx.drawImage(img,0,0,1280,800)
      if(pointer){
        ctx.save()
@@ -84,7 +88,8 @@ export async function startReplay(cdp: Cdp, page: ProjectPage, run: string) {
     }
     const mime = await evaluate<string>(setup)
     let active = page
-    let timer: ReturnType<typeof setTimeout>
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let unchanged = 0
     let work = Promise.resolve()
     let finished: Promise<number> | undefined
     let lastAction = Date.now()
@@ -100,12 +105,18 @@ export async function startReplay(cdp: Cdp, page: ProjectPage, run: string) {
       if (ended || source !== active) return
       const pos = JSON.stringify(frame?.pointer ?? null)
 
-      if (!force && frame?.image === previous && pointer === pos) return
+      const same = frame?.image === previous
+      if (!force && same && pointer === pos) {
+        unchanged++
+        return
+      }
+      unchanged = 0
+      // A pointer-only update reuses the decoded image. A private frame always
+      // clears it. Commit only after the encoder acknowledges the draw.
+      const src = !frame?.image ? null : same ? false : frame.image
+      const bytes = await evaluate<number>('draw(' + JSON.stringify(src) + ',' + pos + ')')
       previous = frame?.image
       pointer = pos
-      const bytes = await evaluate<number>(
-        'draw(' + JSON.stringify(previous ?? null) + ',' + pos + ')',
-      )
 
       if (bytes >= 48 * 1024 * 1024) truncated = true
     }
@@ -127,6 +138,7 @@ export async function startReplay(cdp: Cdp, page: ProjectPage, run: string) {
       return finished
     }
     function loop() {
+      timer = undefined
       if (ended || finished) return
       if (truncated || Date.now() - start > 600000 || Date.now() - lastAction > 60000) {
         truncated = true
@@ -138,7 +150,10 @@ export async function startReplay(cdp: Cdp, page: ProjectPage, run: string) {
       void work.then(
         () => {
           if (!finished && !ended)
-            timer = setTimeout(loop, Date.now() - lastAction < 2000 ? 85 : 480)
+            timer = setTimeout(
+              loop,
+              Date.now() - lastAction >= 2000 ? 480 : unchanged >= 5 ? 240 : 85,
+            )
         },
         () => {
           truncated = true
@@ -165,6 +180,11 @@ export async function startReplay(cdp: Cdp, page: ProjectPage, run: string) {
         active = next
         active.recording = true
         lastAction = Date.now()
+        unchanged = 0
+        if (timer !== undefined) {
+          clearTimeout(timer)
+          timer = setTimeout(loop, 0)
+        }
       },
       async upload(url: string) {
         const bytes = await finish()

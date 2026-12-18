@@ -4,6 +4,7 @@ import { useAgentRuntimeStates } from '../../lib/agentRuntimeStates'
 import { runtimeTurnActive } from '../../lib/runtimeExecution'
 import { useAgentSessions } from '../sidebar/agentSessions'
 
+import { usePushed } from './agentChanges'
 import { botWorkOf, runStartedAt, workSince } from './botWork'
 
 import type { BotWork } from './botWork'
@@ -34,13 +35,14 @@ export function useBotWork(
   const kids = botId ? (sessions ?? []).filter((row) => row.parentSessionId === botId).map(run) : []
   const work = botWorkOf(bot, kids, channelId)
 
-  // Only the list says a turn ended: in a turn's first two minutes, read it every second, so
-  // the header and its row stop soon after the Bot does. Asked again after every listing.
+  // A release invalidates the list over push. Keep the normal repair poll for
+  // missed events and poll faster only while the stream is unavailable.
+  const connected = usePushed(teamId)
   const active = runtimeTurnActive(bot?.runtimeState)
   const started = runStartedAt(bot)
 
   useAgentSessions(teamId, () =>
-    active && started !== undefined && Date.now() - started < BOT_TURN_FAST_FOR_MS
+    !connected && active && started !== undefined && Date.now() - started < BOT_TURN_FAST_FOR_MS
       ? BOT_TURN_POLL_MS
       : false,
   )

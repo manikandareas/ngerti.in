@@ -8,7 +8,7 @@ import type { AgentConversation } from '../../api/agent-types.ts'
 type Page = { conversations: AgentConversation[]; nextCursor: string | null }
 // The next listing's rows; the four listings of one load all read them, channels excluded.
 let next: () => Promise<AgentConversation[]> = async () => []
-let respond = async (options: { kind?: string }): Promise<Page> => ({
+let respond = async (options: { kind?: string; cursor?: string }): Promise<Page> => ({
   conversations: options.kind ? [] : await next(),
   nextCursor: null,
 })
@@ -16,7 +16,8 @@ let respond = async (options: { kind?: string }): Promise<Page> => ({
 mock.module('../../api.ts', {
   namedExports: {
     api: {
-      agentListConversations: (_team: string, options: { kind?: string }) => respond(options),
+      agentListConversations: (_team: string, options: { kind?: string; cursor?: string }) =>
+        respond(options),
     },
   },
 })
@@ -76,12 +77,12 @@ test('Undo lists the chat again at once, in activity order, before any listing h
 test('a cancelled Chats listing stops paging', async () => {
   const list = await shown([chat('a', '1')])
   const firstPage = Promise.withResolvers<Page>()
-  let pages = 0
+  const cursors: (string | undefined)[] = []
 
-  respond = () => {
-    pages += 1
+  respond = ({ cursor }) => {
+    cursors.push(cursor)
 
-    return pages === 1
+    return cursors.length === 1
       ? firstPage.promise
       : Promise.resolve({ conversations: [], nextCursor: null })
   }
@@ -91,7 +92,8 @@ test('a cancelled Chats listing stops paging', async () => {
   await list.client.cancelQueries({ queryKey: queryKeys.agentSessions('t') })
   firstPage.resolve({ conversations: [], nextCursor: 'more' })
   await settle()
-  assert.equal(pages, 1)
+  // All four scopes start together. None may follow the cursor after cancellation.
+  assert.deepEqual(cursors, [undefined, undefined, undefined, undefined])
   list.stop()
   list.client.clear()
 })

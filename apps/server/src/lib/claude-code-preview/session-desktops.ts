@@ -30,17 +30,42 @@ export type SessionDesktops = {
 
 const NONE: SessionDesktops = { tools: [], canOpen: false }
 
+const readStatus = async (userId: string, deviceId: string) =>
+  (await runtimePresenceStore().get(userId, deviceId))?.status
+
+function oncePerDevice<T>(read: (userId: string, deviceId: string) => Promise<T>) {
+  const cache = new Map<string, Promise<T>>()
+  return (userId: string, deviceId: string) => {
+    const key = JSON.stringify([userId, deviceId])
+    const result = cache.get(key) ?? read(userId, deviceId)
+    cache.set(key, result)
+    return result
+  }
+}
+
+/** Share device reads within one page only. Each row still filters its own displays. */
+export function desktopsForList(
+  conversations: DesktopOwner[],
+  label = storedLabel,
+  status = readStatus,
+) {
+  const deviceLabel = oncePerDevice(label)
+  const deviceStatus = oncePerDevice(status)
+  return Promise.all(conversations.map((row) => sessionDesktops(row, deviceLabel, deviceStatus)))
+}
+
 /** Each entry's title names the machine and the display, e.g. "Box 1 · :3". */
 export async function sessionDesktops(
   conversation: DesktopOwner,
   deviceLabel = storedLabel,
+  deviceStatus = readStatus,
 ): Promise<SessionDesktops> {
   const ref = conversation.runtimeId ? parseLocalRuntimeId(conversation.runtimeId) : undefined
 
   if (!ref) return NONE
   // A host reports `desktops` only where it runs a desktop pool, and `desktopOpen`
   // only from the bundle that opens one on request; older Boxes show no entry.
-  const status = (await runtimePresenceStore().get(ref.userId, ref.deviceId))?.status
+  const status = await deviceStatus(ref.userId, ref.deviceId)
   const canOpen = status?.desktopOpen === true
   const desktops = (status?.desktops ?? []).filter(
     (desktop) => desktop.sessionId === conversation.sessionId,

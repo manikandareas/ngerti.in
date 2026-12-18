@@ -12,13 +12,13 @@ import type { SlackAgentThreadSummary } from '@/lib/slack/agent-bot'
 import { botPresence, botRuntimes } from '@/lib/agent/bot-presence'
 import { channelFacesField } from '@/lib/agent/channel-faces'
 import { liveAttachment } from '@/lib/agent/db/shared'
-import { lastMessage } from '@/lib/agent/last-message'
+import { lastMessagesForList } from '@/lib/agent/last-message'
 import { runChannels } from '@/lib/agent/run-admission'
 import { getActiveAgentRunsForSessions } from '@/lib/agent/run-store'
 import { sessionThreadResources } from '@/lib/agent/session-thread-resources'
 import { withRunChannels } from '@/lib/claude-code-preview/runtime-execution-snapshot'
 import { readRuntimeStates } from '@/lib/claude-code-preview/runtime-state-store'
-import { sessionDesktops, withDesktops } from '@/lib/claude-code-preview/session-desktops'
+import { desktopsForList, withDesktops } from '@/lib/claude-code-preview/session-desktops'
 import { READY_FOR_NEXT_MESSAGE } from '@/lib/claude-code-preview/session-execution-state'
 import { logError } from '@/lib/observability'
 import { getSlackAgentThreadsBySessionIds } from '@/lib/slack/agent-bot'
@@ -130,7 +130,11 @@ export async function serializeConversationList<T extends ListedConversation>(
     })
     const runs = await activeRunsFor(asked)
 
-    return conversations.map((conversation) => runs[asked.indexOf(conversation)] ?? null)
+    let next = 0
+
+    return conversations.map((conversation) =>
+      asked[next] === conversation ? (runs[next++] ?? null) : null,
+    )
   })
   const [ownerById, slackThreads, activeRuns, runtimeStates, threadResources, accesses] =
     await Promise.all([
@@ -160,7 +164,7 @@ export async function serializeConversationList<T extends ListedConversation>(
     (conversation) => conversation.avatar && conversation.kind !== 'channel',
   )
   const [desktops, faces, answering, lastMessages, runtimes] = await Promise.all([
-    Promise.all(conversations.map((conversation) => sessionDesktops(conversation))),
+    desktopsForList(conversations),
     Promise.all(
       conversations.map((conversation) =>
         channelFacesField(conversation as unknown as AgentConversation, viewer.id, ownerById),
@@ -172,9 +176,7 @@ export async function serializeConversationList<T extends ListedConversation>(
         answeringIds(conversation as unknown as AgentConversation),
       ),
     ),
-    Promise.all(
-      conversations.map((conversation) => lastMessage(conversation, viewer.id).catch(() => null)),
-    ),
+    lastMessagesForList(conversations, viewer.id),
     teamId && bots.length
       ? botRuntimes(teamId, bots as { userId: string; runtimeId?: string }[]).catch(
           (err: unknown) => {
@@ -186,6 +188,8 @@ export async function serializeConversationList<T extends ListedConversation>(
       : undefined,
   ])
 
+  let nextBot = 0
+
   return conversations.map((conversation, index) => {
     const run = activeRuns[index]
     const runtimeState = withRunChannels(
@@ -195,7 +199,7 @@ export async function serializeConversationList<T extends ListedConversation>(
       ),
       run,
     )
-    const bot = runtimes ? bots.indexOf(conversation) : -1
+    const bot = bots[nextBot] === conversation ? nextBot++ : -1
 
     return {
       ...listRow(

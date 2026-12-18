@@ -5,15 +5,16 @@ import { useEffect, useState } from 'react'
 import { api } from '../../../api'
 import { t } from '../../../i18n'
 
+import { InlineVideo } from './InlineVideo'
 import { MEDIA_BOX, MEDIA_FRAME, PDF_PREVIEW_BYTES_MAX } from './transferDownloads'
 
 import type { ViewerKind } from './transferDownloads'
 import type { FileTransferFile } from '../../../types'
 
 /**
- * A file the agent sent, shown in place as what it is: an image, a video or a
+ * A file the agent sent, shown in place as what it is: an image or a
  * PDF is a square at the chat's media size that the caller's lightbox opens
- * full size; audio plays in place with the browser's own controls. A file with
+ * full size; video and audio play in place with the browser's own controls. A file with
  * no viewer of its own keeps the image slot it had — offered rather than run.
  */
 export function MediaPreview({
@@ -38,7 +39,7 @@ export function MediaPreview({
   if (!url) return null
 
   if (kind === 'video')
-    return <VideoThumb url={url} name={name} onOpen={onOpen} onError={onError} />
+    return <InlineVideo key={url} url={url} name={name} expand={onOpen} onError={onError} />
   if (kind === 'audio')
     return (
       <audio
@@ -73,23 +74,7 @@ export function MediaPreview({
   )
 }
 
-/**
- * A video's square: the still frame with a play badge, opened full size by the
- * caller. Audio has no frame, so its square carries the file name instead.
- */
-export function VideoThumb({
-  url,
-  name,
-  audio,
-  onOpen,
-  onError,
-}: {
-  url: string
-  name: string
-  audio?: boolean
-  onOpen: () => void
-  onError?: () => void
-}) {
+export function AudioThumb({ name, onOpen }: { name: string; onOpen: () => void }) {
   return (
     <button
       type="button"
@@ -98,23 +83,12 @@ export function VideoThumb({
       aria-label={t('Play {name}', { name })}
       className={clsx(
         MEDIA_BOX,
-        'relative flex-shrink-0 cursor-zoom-in overflow-hidden rounded-lg border border-line-control',
-        audio ? 'bg-surface-sheet' : 'bg-black',
+        'relative flex-shrink-0 cursor-zoom-in overflow-hidden rounded-lg border border-line-control bg-surface-sheet',
       )}
     >
-      {audio ? (
-        <span className="absolute inset-x-1.5 bottom-1 truncate text-[10px] leading-4 text-secondary">
-          {name}
-        </span>
-      ) : (
-        <video
-          src={url}
-          preload="metadata"
-          muted
-          onError={onError}
-          className="h-full w-full object-cover"
-        />
-      )}
+      <span className="absolute inset-x-1.5 bottom-1 truncate text-[10px] leading-4 text-secondary">
+        {name}
+      </span>
       <span className="absolute inset-0 flex items-center justify-center">
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white">
           <Play className="ml-0.5 h-3.5 w-3.5 fill-current" strokeWidth={2} />

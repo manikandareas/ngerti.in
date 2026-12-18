@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api } from '../../../api'
 
-import { VideoThumb } from './MediaPreview'
+import { InlineVideo } from './InlineVideo'
+import { AudioThumb } from './MediaPreview'
 import { ImageAttachmentThumb, ImageLightbox } from './messageInline'
 import { previewKind } from './transferDownloads'
 
@@ -11,10 +12,8 @@ import type { FileTransferFile } from '../../../types'
 import type { ReactNode } from 'react'
 
 // Inline previews for the images, videos and audio in a transfer group (or several,
-// drawn as one row with one pager), whichever side sent it. Presigned URLs last minutes, so a preview that breaks after
-// its links have aged re-resolves them. Every one gets the same square, drawn
-// empty while the links resolve; the preview opens any of them full size (or
-// plays it) and steps through all of them. `children` receives the names of
+// drawn as one row with one pager). Refresh aged presigned URLs on failure.
+// `children` receives the names of
 // the files actually previewed (null while resolving), so a card can list
 // every other file as a row.
 export function TransferPreviews({
@@ -86,15 +85,17 @@ export function TransferPreviews({
       {media.length > 0 && (
         <div className={rowClass}>
           {media.map((f, i) =>
-            f.video || f.audio ? (
-              <VideoThumb
-                key={f.id}
-                url={f.url}
+            f.video ? (
+              <InlineVideo
+                key={f.url}
                 name={f.fileName}
-                audio={f.audio}
-                onOpen={() => setPreview(i)}
+                url={f.url}
+                download={onDownload && (() => onDownload(f))}
                 onError={retry}
+                expand={() => setPreview(i)}
               />
+            ) : f.audio ? (
+              <AudioThumb key={f.id} name={f.fileName} onOpen={() => setPreview(i)} />
             ) : (
               <ImageAttachmentThumb
                 key={f.id}

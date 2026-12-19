@@ -1,6 +1,7 @@
 use security_framework::passwords::{self, PasswordOptions};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::sync::Arc;
 use zeroize::{Zeroize, Zeroizing};
 
 #[cfg(not(test))]
@@ -12,9 +13,17 @@ pub(super) fn digest(bytes: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
+#[derive(Clone)]
 pub(super) struct Vault {
     namespace: String,
-    pub proof: Zeroizing<String>,
+    pub proof: Arc<Zeroizing<String>>,
+}
+
+// Security.framework may suspend a call until the owner responds to macOS.
+pub(super) async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, ()> + Send + 'static,
+) -> Result<T, ()> {
+    tokio::task::spawn_blocking(work).await.map_err(|_| ())?
 }
 
 #[derive(Serialize, Deserialize)]
@@ -102,7 +111,18 @@ impl Vault {
             value
         };
         let namespace = digest(format!("{scope}:{}", digest(proof.as_bytes())));
-        Ok(Self { namespace, proof })
+        Ok(Self {
+            namespace,
+            proof: Arc::new(proof),
+        })
+    }
+
+    pub async fn worker<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Self) -> Result<T, ()> + Send + 'static,
+    ) -> Result<T, ()> {
+        let vault = self.clone();
+        blocking(move || work(&vault)).await
     }
 
     pub fn key(&self, item: &Item) -> String {
@@ -153,13 +173,15 @@ impl Vault {
             .transpose()
     }
 
-    pub fn record(&self, operation: &str, outcome: &super::report::Outcome) -> Result<(), ()> {
-        passwords::set_generic_password(
-            SERVICE,
-            &self.receipt_key(operation),
-            &serde_json::to_vec(outcome).map_err(|_| ())?,
-        )
-        .map_err(|_| ())
+    pub async fn record(
+        &self,
+        operation: &str,
+        outcome: &super::report::Outcome,
+    ) -> Result<(), ()> {
+        let key = self.receipt_key(operation);
+        let bytes = Zeroizing::new(serde_json::to_vec(outcome).map_err(|_| ())?);
+        blocking(move || passwords::set_generic_password(SERVICE, &key, &bytes).map_err(|_| ()))
+            .await
     }
 
     #[cfg(test)]
@@ -168,24 +190,22 @@ impl Vault {
     }
 }
 
-// The probes use a separate Keychain service, disposable scopes and the
-// current-thread Tokio test runtime. Clean up even after a failed assertion.
+// The serialized native probes use disposable entries in a separate service.
+// Include keys created by blocking workers in the owning process's cleanup.
 #[cfg(test)]
 pub(super) mod probe {
-    use std::cell::RefCell;
-    thread_local! { static KEYS: RefCell<Vec<String>> = const {RefCell::new(Vec::new())}; }
+    use std::sync::Mutex;
+    static KEYS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
     pub struct Cleanup;
     pub fn remember(key: String) {
-        KEYS.with(|keys| keys.borrow_mut().push(key));
+        KEYS.lock().unwrap().push(key);
     }
     impl Drop for Cleanup {
         fn drop(&mut self) {
-            KEYS.with(|keys| {
-                for key in keys.take() {
-                    let _ = super::remove(&key);
-                }
-            });
+            for key in KEYS.lock().unwrap().drain(..) {
+                let _ = super::remove(&key);
+            }
         }
     }
 }

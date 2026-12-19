@@ -9,7 +9,7 @@ mod tests;
 use super::{
     GatewayState, TraySession, workspace_account_id, workspace_json, workspace_session_cookie,
 };
-use crate::{local_runtime::LocalRuntime, tray_menu};
+use crate::tray_menu;
 use axum::{
     Json,
     body::{Body, to_bytes},
@@ -26,6 +26,32 @@ use url::Url;
 
 static INPUT: Mutex<()> = Mutex::const_new(());
 
+// The gateway owns a single backend/profile. Never retain site logins or a
+// session cookie here. Dropping the last Vault clears the native device proof.
+#[derive(Default)]
+pub(super) struct DeviceCache(std::sync::Mutex<Option<(String, Vault)>>);
+
+impl DeviceCache {
+    fn key(cookie: &HeaderValue, user: &str, team: &str) -> String {
+        store::digest(format!(
+            "{}\0{user}\0{team}",
+            store::digest(cookie.as_bytes())
+        ))
+    }
+
+    pub(super) fn clear(&self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    fn get(&self, key: &str) -> Option<Vault> {
+        let cache = self.0.lock().ok()?;
+        cache
+            .as_ref()
+            .filter(|(scope, _)| scope == key)
+            .map(|(_, vault)| vault.clone())
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Command {
@@ -40,8 +66,20 @@ struct Command {
 #[derive(Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 enum Action {
-    Sync,
+    Check,
+    Connect,
+    Heartbeat,
     Save,
+}
+
+impl Action {
+    fn opens_device(&self) -> bool {
+        match self {
+            Self::Heartbeat => false,
+            Self::Connect => configured_portal().is_some(),
+            Self::Check | Self::Save => true,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -121,15 +159,16 @@ pub(super) async fn handle(state: &GatewayState, request: Request<Body>) -> Resp
     let Ok(_lease) = INPUT.try_lock() else {
         return reply("busy");
     };
-    // Hold the lifecycle lock from the capability check until the isolated session is dropped.
-    let Ok(runtime) = state.local_runtime.try_lock() else {
-        return reply("busy");
-    };
     let Some(input_epoch) = state.cua.input_epoch() else {
         return reply("computer_use");
     };
     if crate::cua_guard::is_active(app) {
         return reply("computer_use");
+    }
+    let key = DeviceCache::key(&cookie, &input.user_id, &input.team_id);
+    let cached = state.website_device.get(&key);
+    if cached.is_none() && !input.action.opens_device() {
+        return reply("idle");
     }
     let Ok(user) = workspace_account_id(state, cookie.clone()).await else {
         return StatusCode::UNAUTHORIZED.into_response();
@@ -141,18 +180,44 @@ pub(super) async fn handle(state: &GatewayState, request: Request<Body>) -> Resp
     {
         return reply("unavailable");
     }
-    let Some(profile) = state.profile_home.to_str() else {
-        return reply("unavailable");
-    };
-    let Ok(vault) = Vault::open(&state.session.remote.origin, &user, &input.team_id, profile)
-    else {
-        return reply("locked");
+    if state.cua.input_epoch() != Some(input_epoch) || crate::cua_guard::is_active(app) {
+        return reply("computer_use");
+    }
+    let vault = if let Some(vault) = cached {
+        vault
+    } else {
+        let profile = state.profile_home.clone();
+        let backend = state.session.remote.origin.clone();
+        let team_id = input.team_id.clone();
+        let opened = store::blocking(move || {
+            Vault::open(&backend, &user, &team_id, profile.to_str().ok_or(())?)
+        })
+        .await;
+        let Ok(vault) = opened else {
+            return reply("locked");
+        };
+        // A prompt may outlive the active session or a brief Computer Use lease.
+        let mut cache = state
+            .website_device
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if state.shutdown.is_cancelled()
+            || session.is_cancelled()
+            || team.has_changed().unwrap_or(true)
+        {
+            return reply("unavailable");
+        }
+        if state.cua.input_epoch() != Some(input_epoch) || crate::cua_guard::is_active(app) {
+            return reply("computer_use");
+        }
+        *cache = Some((key, vault.clone()));
+        vault
     };
     let desk = Desk {
         input_epoch,
         state,
         cookie,
-        runtime: &runtime,
         vault,
         team_id: input.team_id,
         indonesian: input.indonesian,
@@ -162,14 +227,13 @@ pub(super) async fn handle(state: &GatewayState, request: Request<Body>) -> Resp
         _ = state.shutdown.cancelled() => reply("unavailable"),
         _ = session.cancelled() => reply("unavailable"),
         _ = team.changed() => reply("unavailable"),
-        result = desk.run(input.entry) => result.unwrap_or_else(|_| reply("unavailable")),
+        result = desk.run(input.entry, input.action) => result.unwrap_or_else(|_| reply("unavailable")),
     }
 }
 
 struct Desk<'a> {
     input_epoch: u64,
     state: &'a GatewayState,
-    runtime: &'a LocalRuntime,
     cookie: HeaderValue,
     vault: Vault,
     team_id: String,
@@ -233,6 +297,17 @@ fn login_mode(dedicated: bool, same_device: bool, url: &Url) -> Option<LoginMode
     }
 }
 
+fn configured_portal() -> Option<(LoginMode, Url)> {
+    let url = approved_url(&std::env::var("NGERTIIN_PROTECTED_REPORT_URL").ok()?)?;
+    let mode = login_mode(
+        crate::local_runtime::private_credential_device(),
+        cfg!(all(debug_assertions, target_arch = "aarch64"))
+            && std::env::var("NGERTIIN_SAME_DEVICE_CREDENTIALS").as_deref() == Ok("1"),
+        &url,
+    )?;
+    Some((mode, url))
+}
+
 impl Desk<'_> {
     async fn post<T: DeserializeOwned>(&self, path: &str, mut body: Value) -> Result<T, ()> {
         body["proof"] = json!(self.vault.proof.as_str());
@@ -260,20 +335,10 @@ impl Desk<'_> {
             .ok_or(())
     }
 
-    async fn run(&self, entry: Option<Entry>) -> Result<Response, ()> {
-        let configured = std::env::var("NGERTIIN_PROTECTED_REPORT_URL")
-            .ok()
-            .as_deref()
-            .and_then(approved_url);
-        let mode = configured.as_ref().and_then(|url| {
-            login_mode(
-                crate::local_runtime::private_credential_device(),
-                cfg!(all(debug_assertions, target_arch = "aarch64"))
-                    && std::env::var("NGERTIIN_SAME_DEVICE_CREDENTIALS").as_deref() == Ok("1"),
-                url,
-            )
-        });
-        let portal = if let (Some(mode), Some(url)) = (mode, configured)
+    async fn run(&self, entry: Option<Entry>, action: Action) -> Result<Response, ()> {
+        let configured = configured_portal();
+        let mode = configured.as_ref().map(|(mode, _)| *mode);
+        let portal = if let Some((mode, url)) = configured
             && self.allowed(mode).await
         {
             Portal::inspect(url).await
@@ -289,32 +354,50 @@ impl Desk<'_> {
         if batch.device_id != store::digest(self.vault.proof.as_bytes()) {
             return Err(());
         }
-        let mut removed = Vec::new();
-        let mut inspected = Vec::new();
-        for key in &batch.cleanup {
-            if store::remove(&self.vault.key(key)).is_ok() {
-                removed.push(key);
-            }
-        }
-        for key in &batch.inspect {
-            let Ok(present) = self.vault.present(key) else {
+        // A heartbeat maintains server liveness from memory. Only inspect local
+        // items on a deliberate check or before consuming a specific grant.
+        if action != Action::Heartbeat || batch.grant.is_some() {
+            let result = self
+                .vault
+                .worker(move |vault| {
+                    let mut removed = Vec::new();
+                    let mut inspected = Vec::new();
+                    for key in batch.cleanup {
+                        if store::remove(&vault.key(&key)).is_ok() {
+                            removed.push(key);
+                        }
+                    }
+                    for key in batch.inspect {
+                        let present = vault.present(&key)?;
+                        let mut item = json!(key);
+                        item["present"] = json!(present);
+                        inspected.push(item);
+                    }
+                    Ok((removed, inspected))
+                })
+                .await;
+            let Ok((removed, inspected)) = result else {
                 self.post::<Batch>(path, json!({"state":"locked"})).await?;
                 return Ok(reply("locked"));
             };
-            let mut item = json!(key);
-            item["present"] = json!(present);
-            inspected.push(item);
-        }
-        if !removed.is_empty() || !inspected.is_empty() {
-            hello["removed"] = json!(removed);
-            hello["inspected"] = json!(inspected);
-            self.post::<Batch>(path, hello.clone()).await?;
+            if !removed.is_empty() || !inspected.is_empty() {
+                hello["removed"] = json!(removed);
+                hello["inspected"] = json!(inspected);
+                self.post::<Batch>(path, hello.clone()).await?;
+            }
         }
         for pending in &batch.outstanding {
-            let outcome = self
+            let operation = pending.operation_id.clone();
+            let Ok(receipt) = self
                 .vault
-                .receipt(&pending.operation_id)?
-                .unwrap_or(Outcome::Unknown);
+                .worker(move |vault| vault.receipt(&operation))
+                .await
+            else {
+                // Never retry a denied recovery read on the next heartbeat.
+                self.post::<Batch>(path, json!({"state":"locked"})).await?;
+                return Ok(reply("locked"));
+            };
+            let outcome = receipt.unwrap_or(Outcome::Unknown);
             self.finish(&pending.id, &pending.operation_id, &outcome)
                 .await?;
         }
@@ -346,7 +429,16 @@ impl Desk<'_> {
     async fn allowed(&self, mode: LoginMode) -> bool {
         self.entry_allowed()
             && match mode {
-                LoginMode::Dedicated => self.runtime.website_input_isolated().await,
+                // Dedicated mode forbids runtime startup. Sample isolation again
+                // at each authorization boundary, never across a native dialog.
+                LoginMode::Dedicated => {
+                    self.state
+                        .local_runtime
+                        .lock()
+                        .await
+                        .website_input_isolated()
+                        .await
+                }
                 LoginMode::SameDevice => true,
             }
     }
@@ -404,8 +496,13 @@ impl Desk<'_> {
         if self.state.cua.input_epoch() != Some(self.input_epoch) {
             return Err(());
         }
-        self.vault.stage(&slot, &login)?;
-        drop(login);
+        let item = slot.clone();
+        self.vault
+            .worker(move |vault| vault.stage(&item, &login))
+            .await?;
+        if self.state.cua.input_epoch() != Some(self.input_epoch) {
+            return Err(());
+        }
         // On a lost response the server either activated this slot or will schedule
         // its removal after the staging timeout. Never delete an acknowledged slot here.
         self.ack("website-credentials/commit", json!({"item":slot}))
@@ -419,7 +516,7 @@ impl Desk<'_> {
         )
         .await?;
         // Retain a spent marker, without retaining report data on the device.
-        self.vault.record(operation, &Outcome::Unknown)
+        self.vault.record(operation, &Outcome::Unknown).await
     }
 
     async fn execute<F: Future<Output = bool> + Send>(

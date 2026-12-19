@@ -62,6 +62,8 @@ struct GatewayState {
     shutdown: CancellationToken,
     app: Option<tauri::AppHandle>,
     personal_credentials: PersonalCredentials,
+    #[cfg(target_os = "macos")]
+    website_device: website::DeviceCache,
     workspace_server_token: String,
     server_changed: tokio::sync::Mutex<bool>,
     project_folders: ProjectFolders,
@@ -178,6 +180,8 @@ pub async fn start(
         shutdown: shutdown.clone(),
         app,
         personal_credentials: PersonalCredentials::default(),
+        #[cfg(target_os = "macos")]
+        website_device: website::DeviceCache::default(),
         workspace_server_token: workspace_server_token.clone(),
         server_changed: tokio::sync::Mutex::new(false),
         project_folders: ProjectFolders::default(),
@@ -419,6 +423,8 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             {
                 let Some(cookie) = cookie else {
                     crate::tray_menu::set_scope(app, None);
+                    #[cfg(target_os = "macos")]
+                    state.website_device.clear();
                     return StatusCode::UNAUTHORIZED.into_response();
                 };
                 Some(crate::tray_menu::Scope { team_id, cookie })
@@ -434,7 +440,14 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                 _ => return StatusCode::UNAUTHORIZED.into_response(),
             }
         }
+        #[cfg(target_os = "macos")]
+        let changed =
+            crate::tray_menu::observe_scope(app).is_none_or(|active| *active.borrow() != scope);
         crate::tray_menu::set_scope(app, scope);
+        #[cfg(target_os = "macos")]
+        if changed {
+            state.website_device.clear();
+        }
         return StatusCode::NO_CONTENT.into_response();
     }
     if path == "/_workspace/desktop-ssh-join" {
@@ -756,6 +769,8 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                     crate::tray_menu::set_scope(app, None);
                 }
                 streams.cancel();
+                #[cfg(target_os = "macos")]
+                state.website_device.clear();
                 #[cfg(target_os = "macos")]
                 if let Some(app) = &state.app {
                     crate::notifications::clear(app);

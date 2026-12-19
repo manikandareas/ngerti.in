@@ -52,13 +52,14 @@
     value: Object.freeze({
       platform: "darwin",
       appVersion: desktopAppVersion,
-      async websiteCredentials({ teamId, userId, indonesian, entry }, signal) {
+      websiteHeartbeat: true,
+      async websiteCredentials({ teamId, userId, indonesian, entry, action }, signal) {
         await trayScopeUpdate;
         const response = await fetch("/_workspace/desktop-website-credentials", {
           method: "POST", cache: "no-store", redirect: "error",
           headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
           body: JSON.stringify({
-            action: entry ? "save" : "sync", teamId, userId, indonesian,
+            action: entry ? "save" : (action ?? "heartbeat"), teamId, userId, indonesian,
             ...(entry && { entry: { id: entry.id, revision: entry.revision, name: entry.name, loginUrl: entry.loginUrl } }),
           }),
           signal: AbortSignal.any([signal, AbortSignal.timeout(entry ? 210000 : 90000)]),

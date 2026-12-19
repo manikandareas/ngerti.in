@@ -10,6 +10,13 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 #[test]
+fn heartbeat_cannot_unlock_a_device() {
+    assert!(!Action::Heartbeat.opens_device());
+    assert!(Action::Check.opens_device());
+    assert!(Action::Save.opens_device());
+}
+
+#[test]
 fn same_device_requires_opt_in_and_cannot_override_dedicated_mode() {
     let local = approved_url("https://127.0.0.1:9443/login").unwrap();
     let remote = approved_url("https://portal.example/login").unwrap();
@@ -239,11 +246,9 @@ async fn desktop_to_application() {
         workspace_account_id(state, cookie.clone()).await.unwrap(),
         owner
     );
-    let runtime = gateway.local_runtime.lock().await;
     let reopen = || Desk {
         input_epoch: state.cua.input_epoch().unwrap(),
         state,
-        runtime: &runtime,
         cookie: cookie.clone(),
         team_id: team.to_owned(),
         indonesian: false,
@@ -305,7 +310,20 @@ async fn desktop_to_application() {
         gateway.shutdown.cancel();
         return;
     }
-    let plain = desk.run(None).await.unwrap();
+    let key = DeviceCache::key(&cookie, owner, team);
+    *state.website_device.0.lock().unwrap() = Some((key.clone(), desk.vault.clone()));
+    let cached = state.website_device.get(&key).unwrap();
+    assert!(Arc::ptr_eq(&cached.proof, &desk.vault.proof));
+    for other in [
+        DeviceCache::key(&cookie, "other", team),
+        DeviceCache::key(&cookie, owner, "other"),
+        DeviceCache::key(&HeaderValue::from_static("other"), owner, team),
+    ] {
+        assert!(state.website_device.get(&other).is_none());
+    }
+    state.website_device.clear();
+    assert!(state.website_device.get(&key).is_none());
+    let plain = desk.run(None, Action::Check).await.unwrap();
     let status: Value =
         serde_json::from_slice(&to_bytes(plain.into_body(), 4096).await.unwrap()).unwrap();
     assert_eq!(status["state"], "ready");
@@ -376,7 +394,7 @@ async fn desktop_to_application() {
     .await
     .unwrap();
     assert_eq!(batch().await.cleanup.len(), 1);
-    reopen().run(None).await.unwrap();
+    reopen().run(None, Action::Check).await.unwrap();
     assert_eq!(desk.vault.present(item), Ok(false));
     assert_eq!(get("website-credentials").await["credentials"], json!([]));
     desk.vault.forget_receipt(operation).unwrap();

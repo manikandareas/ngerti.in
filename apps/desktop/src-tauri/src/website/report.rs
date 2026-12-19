@@ -141,21 +141,36 @@ impl Portal {
         verification: impl FnOnce() -> V + Send,
     ) -> Result<Outcome, ()> {
         // Reserve atomically before the read. A crash beyond this point must never replay.
-        if !vault.reserve(operation)? {
-            return vault.receipt(operation)?.ok_or(());
+        let id = operation.to_owned();
+        let previous = vault
+            .worker(move |store| {
+                if store.reserve(&id)? {
+                    Ok(None)
+                } else {
+                    store.receipt(&id)?.map(Some).ok_or(())
+                }
+            })
+            .await?;
+        if let Some(outcome) = previous {
+            return Ok(outcome);
         }
         if !allowed().await {
-            vault.record(operation, &Outcome::Failed)?;
+            vault.record(operation, &Outcome::Failed).await?;
             return Ok(Outcome::Failed);
         }
-        let result = match vault.for_submission(item, self.url.as_str()) {
+        let item = item.clone();
+        let url = self.url.to_string();
+        let result = match vault
+            .worker(move |store| store.for_submission(&item, &url))
+            .await
+        {
             Ok(login) => self
                 .fetch(login, allowed, verification)
                 .await
                 .unwrap_or(Outcome::Unknown),
             Err(()) => Outcome::Failed,
         };
-        vault.record(operation, &result)?;
+        vault.record(operation, &result).await?;
         Ok(result)
     }
 

@@ -5,6 +5,7 @@ import type { WebsiteDevice } from '../../workspace-oauth'
 
 export function deviceHelp(state?: WebsiteDevice['state']) {
   switch (state) {
+    case 'idle':
     case 'ready':
       return t('Login details stay on this Mac.')
     case 'computer_use':
@@ -15,7 +16,10 @@ export function deviceHelp(state?: WebsiteDevice['state']) {
       return workspaceDesktopBridge()
         ? t('Update and reopen Ngertiin Desktop to use Mac Keychain.')
         : t('Open Ngertiin Desktop on an Apple silicon Mac to save login details.')
-    default:
+    case undefined:
+    case 'busy':
+    case 'cancelled':
+    case 'unavailable':
       return t('Could not connect to Mac Keychain. Check this Mac again.')
   }
 }

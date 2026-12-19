@@ -39,15 +39,30 @@ export type DesktopRuntimeCommand =
 
 export type WebsiteEntry = { name: string; loginUrl: string; id?: string; revision?: number }
 export type WebsiteDevice = {
-  state: 'ready' | 'unsupported' | 'unavailable' | 'busy' | 'locked' | 'cancelled' | 'computer_use'
+  state:
+    | 'idle'
+    | 'ready'
+    | 'unsupported'
+    | 'unavailable'
+    | 'busy'
+    | 'locked'
+    | 'cancelled'
+    | 'computer_use'
   deviceId?: string
   protectedUrl?: string | null
   saved?: boolean
 }
 
 type WorkspaceDesktopBridge = {
+  websiteHeartbeat?: boolean
   websiteCredentials?(
-    options: { teamId: string; userId: string; indonesian: boolean; entry?: WebsiteEntry },
+    options: {
+      teamId: string
+      userId: string
+      indonesian: boolean
+      entry?: WebsiteEntry
+      action: 'check' | 'connect' | 'heartbeat'
+    },
     signal: AbortSignal,
   ): Promise<WebsiteDevice>
   appVersion?: string

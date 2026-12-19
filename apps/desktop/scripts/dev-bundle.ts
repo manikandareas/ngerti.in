@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { cp, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { bundleState } from "../../web/local-runtime/bundle-stamp.mjs";
@@ -8,6 +9,24 @@ import {
   verifyLocalRuntime,
 } from "./local-runtime";
 import { desktop, native, run } from "./toolchain";
+
+function developmentIdentity() {
+  const configured = process.env.NGERTIIN_DEV_SIGNING_IDENTITY?.trim();
+  if (configured) return configured;
+  const identities = execFileSync(
+    "/usr/bin/security",
+    ["find-identity", "-v", "-p", "codesigning"],
+    {
+      encoding: "utf8",
+    },
+  );
+  const matches = [...identities.matchAll(/^\s*\d+\)\s+([A-F\d]{40})\s+"Apple Development:/gim)];
+  if (matches.length === 1) return matches[0][1];
+  console.warn(
+    "Using ad hoc signing. Set NGERTIIN_DEV_SIGNING_IDENTITY to a development identity for stable Keychain access across rebuilds.",
+  );
+  return "-";
+}
 
 /** Give the debug client its own macOS application identity without bundling a server. */
 export async function developmentLaunchTarget() {
@@ -57,6 +76,6 @@ export async function developmentLaunchTarget() {
 <key>NSMicrophoneUsageDescription</key><string>Ngertiin uses the microphone when you dictate messages.</string>
 </dict></plist>`,
   );
-  await run(["/usr/bin/codesign", "--force", "--sign", "-", bundle]);
+  await run(["/usr/bin/codesign", "--force", "--sign", developmentIdentity(), bundle]);
   return bundle;
 }

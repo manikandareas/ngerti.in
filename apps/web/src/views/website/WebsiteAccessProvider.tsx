@@ -11,14 +11,75 @@ import type { WebsiteDevice, WebsiteEntry } from '../../workspace-oauth'
 import type { ReactNode } from 'react'
 
 type Owner = { userId: string; teamId: string; active: boolean }
+const idle: WebsiteDevice = { state: 'idle' }
+
 type Session = {
   owner: Owner
   abort: AbortController
   nativeBusy: boolean
+  connected: boolean
   sequence: number
-  enabled: boolean
+  enabled?: boolean
   unsupported: boolean
   pending: boolean
+}
+
+function useWebsiteDevice(owner: Owner) {
+  const sessionRef = useRef<Session | null>(null)
+  const { teamId, userId } = owner
+  const [host, setHost] = useState<{ owner: Owner; device: WebsiteDevice }>()
+  const initial = workspaceDesktopBridge()?.websiteCredentials ? idle : unsupported
+  const device = host?.owner === owner ? host.device : initial
+  const invoke = useCallback(
+    async (
+      action: 'check' | 'connect' | 'heartbeat',
+      entry?: WebsiteEntry,
+    ): Promise<WebsiteDevice> => {
+      const scope = sessionRef.current
+
+      if (scope?.owner !== owner) return unsupported
+      const bridge = workspaceDesktopBridge()
+
+      if (!bridge?.websiteCredentials) return unsupported
+      // Older hosts treat every invocation as permission to open Keychain.
+      if (action !== 'check' && !bridge.websiteHeartbeat) return unsupported
+      if (scope.nativeBusy) return { state: 'busy' } as const
+      scope.nativeBusy = true
+      try {
+        const result = await bridge.websiteCredentials(
+          { teamId, userId, indonesian: locale === 'id', action, entry },
+          AbortSignal.any([scope.abort.signal, workspaceDocumentSignal()]),
+        )
+
+        if (sessionRef.current === scope && !['cancelled', 'busy'].includes(result.state)) {
+          scope.unsupported = result.state === 'unsupported'
+          if (result.state === 'ready') scope.connected = true
+          if (['idle', 'locked', 'unsupported'].includes(result.state)) scope.connected = false
+          setHost((prev) =>
+            prev?.owner === owner &&
+            prev.device.state === result.state &&
+            prev.device.deviceId === result.deviceId &&
+            prev.device.protectedUrl === result.protectedUrl
+              ? prev
+              : { owner, device: result },
+          )
+        }
+
+        return result
+      } catch {
+        const unavailable: WebsiteDevice = { state: 'unavailable' }
+
+        if (sessionRef.current === scope) setHost({ owner, device: unavailable })
+
+        return unavailable
+      } finally {
+        scope.nativeBusy = false
+      }
+    },
+    [owner, teamId, userId],
+  )
+
+  return { device, invoke, sessionRef }
 }
 
 // A separate, in-memory owner projection. No personal requests are attached to
@@ -35,15 +96,13 @@ export function WebsiteAccessProvider({
   children: ReactNode
 }) {
   const owner = useMemo(() => ({ userId, teamId, active }), [userId, teamId, active])
-  const current = useRef<Session | null>(null)
   const [list, setList] = useState<{ owner: Owner; requests: WebsiteAccess[] }>()
-  const [host, setHost] = useState<{ owner: Owner; device: WebsiteDevice }>()
-  const device = host?.owner === owner ? host.device : unsupported
+  const { device, invoke, sessionRef } = useWebsiteDevice(owner)
   const requests = list?.owner === owner ? list.requests : empty
   const route = `/teams/${teamId}/credential-access`
 
   const refresh = useCallback(async () => {
-    const scope = current.current
+    const scope = sessionRef.current
 
     if (scope?.owner !== owner) return
     const ticket = ++scope.sequence
@@ -62,61 +121,15 @@ export function WebsiteAccessProvider({
     } catch {
       if (!scope.abort.signal.aborted && ticket === scope.sequence) setList(undefined)
     }
-  }, [owner, route])
-
-  const invoke = useCallback(
-    async (entry?: WebsiteEntry): Promise<WebsiteDevice> => {
-      const scope = current.current
-
-      if (scope?.owner !== owner) return unsupported
-      const bridge = workspaceDesktopBridge()
-
-      if (!bridge?.websiteCredentials || scope.abort.signal.aborted) return unsupported
-      if (scope.nativeBusy) return { state: 'busy' } as const
-      scope.nativeBusy = true
-      try {
-        const result = await bridge.websiteCredentials(
-          { teamId, userId, indonesian: locale === 'id', entry },
-          AbortSignal.any([scope.abort.signal, workspaceDocumentSignal()]),
-        )
-
-        if (
-          !scope.abort.signal.aborted &&
-          result.state !== 'cancelled' &&
-          result.state !== 'busy'
-        ) {
-          scope.unsupported = result.state === 'unsupported'
-          setHost((prev) =>
-            prev?.owner === owner &&
-            prev.device.state === result.state &&
-            prev.device.deviceId === result.deviceId &&
-            prev.device.protectedUrl === result.protectedUrl
-              ? prev
-              : { owner, device: result },
-          )
-        }
-
-        return result
-      } catch {
-        const unavailable: WebsiteDevice = { state: 'unavailable' }
-
-        if (!scope.abort.signal.aborted) setHost({ owner, device: unavailable })
-
-        return unavailable
-      } finally {
-        scope.nativeBusy = false
-      }
-    },
-    [owner, teamId, userId],
-  )
+  }, [owner, route, sessionRef])
 
   const sync = useCallback(async () => {
-    if (!current.current?.unsupported) await invoke()
+    if (!sessionRef.current?.unsupported) await invoke('check')
     await refresh()
-  }, [invoke, refresh])
+  }, [invoke, refresh, sessionRef])
   const save = useCallback(
     async (entry: WebsiteEntry) => {
-      const result = await invoke(entry)
+      const result = await invoke('check', entry)
 
       if (result.saved) await refresh()
 
@@ -126,7 +139,7 @@ export function WebsiteAccessProvider({
   )
   const answer = useCallback(
     async (row: WebsiteAccess, choice: Answer) => {
-      const scope = current.current
+      const scope = sessionRef.current
 
       if (scope?.owner !== owner) return
       const body =
@@ -147,12 +160,12 @@ export function WebsiteAccessProvider({
           15_000,
           scope.abort.signal,
         )
-        if (choice.action === 'approve') void sync()
+        if (choice.action === 'approve' && row.deviceId === device.deviceId) void sync()
       } finally {
         await refresh()
       }
     },
-    [route, owner, sync, refresh],
+    [route, owner, sync, refresh, device.deviceId, sessionRef],
   )
 
   useEffect(() => {
@@ -161,41 +174,45 @@ export function WebsiteAccessProvider({
       owner,
       abort: new AbortController(),
       nativeBusy: false,
+      connected: false,
       sequence: 0,
-      enabled: true,
       unsupported: !workspaceDesktopBridge()?.websiteCredentials,
       pending: false,
     }
 
-    current.current = scope
-    const focus = () => void sync()
+    sessionRef.current = scope
+    const focus = () => void refresh()
     const initial = window.setTimeout(() => {
-      void refresh()
-      if (!scope.unsupported)
-        void invoke().then(() => {
-          if (!scope.abort.signal.aborted && scope.enabled) void refresh()
-        })
+      void refresh().then(async () => {
+        // Only a provisioned report adapter needs a device on startup.
+        if (scope.abort.signal.aborted || !scope.enabled || scope.unsupported) return
+        if ((await invoke('connect')).state === 'ready') await refresh()
+      })
     }, 0)
     const timer = window.setInterval(() => {
-      if (scope.enabled && document.visibilityState === 'visible') void refresh()
+      if (scope.enabled !== false && document.visibilityState === 'visible') void refresh()
     }, 5000)
     const heartbeat = window.setInterval(() => {
-      if (!scope.unsupported) void sync()
-      else if (scope.enabled && scope.pending && document.visibilityState !== 'visible')
+      if (scope.connected) void invoke('heartbeat')
+      if (
+        scope.enabled &&
+        (scope.connected || scope.pending) &&
+        document.visibilityState !== 'visible'
+      )
         void refresh()
     }, 15_000)
 
     window.addEventListener('focus', focus)
 
     return () => {
-      current.current = null
+      sessionRef.current = null
       scope.abort.abort()
       window.clearTimeout(initial)
       window.clearInterval(timer)
       window.clearInterval(heartbeat)
       window.removeEventListener('focus', focus)
     }
-  }, [owner, refresh, sync, invoke])
+  }, [owner, refresh, invoke, sessionRef])
   const value = useMemo(
     () => ({ userId, teamId, device, requests, refresh, sync, save, answer }),
     [userId, teamId, device, requests, refresh, sync, save, answer],

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path.home() / ".local/share/ngertiin-server"
@@ -117,6 +118,18 @@ def write_env(target, original, replacements):
 
 def start():
     run(CURRENT, "docker", "compose", "up", "-d", "--wait", "--wait-timeout", "300")
+    # Traefik learns routes after container health transitions. Wait for the
+    # public API before running the full check, which may notify an operator.
+    host = read_values(CURRENT / ".env")["NGERTIIN_APP_HOST"]
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        probe = subprocess.run(
+            ["curl", "-fs", "--max-time", "5", f"https://{host}/health/ready"],
+            stdout=subprocess.PIPE, text=True,
+        )
+        if probe.returncode == 0 and '"status":"ok"' in probe.stdout:
+            break
+        time.sleep(3)
     run(CURRENT, "./healthcheck.sh")
 
 

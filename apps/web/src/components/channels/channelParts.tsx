@@ -189,22 +189,26 @@ export function ReplyingBanner({
   return (
     <div
       data-composer-overlay=""
-      className="absolute inset-x-[4.75rem] bottom-full flex items-start gap-2 rounded-xl border-l-2 border-line-control py-1.5 pl-3 pr-1 text-xs leading-4 [background:linear-gradient(var(--color-state-hover),var(--color-state-hover)),rgb(var(--color-surface-sheet))]"
+      className="cb-px-reply absolute inset-x-[4.75rem] bottom-full mb-0.5"
     >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1 font-medium text-secondary">
-          <CornerUpLeft className="h-3 w-3 shrink-0" strokeWidth={2.2} />
-          <span className="truncate">{t('Replying to {name}', { name: reply.authorName })}</span>
+      <div className="cb-px-balloon flex items-start gap-2 pb-4 pl-3 pr-1.5 pt-2 text-xs leading-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-tertiary">
+            <CornerUpLeft className="h-3 w-3 shrink-0" strokeWidth={2.4} />
+            <span className="truncate">
+              {t('Replying to {name}', { name: reply.authorName })}
+            </span>
+          </div>
+          <div className="mt-0.5 line-clamp-2 text-secondary">{reply.text}</div>
         </div>
-        <div className="line-clamp-2 text-tertiary">{reply.text}</div>
+        <IconButton
+          size="sm"
+          label={t('Cancel reply')}
+          shortcut="Esc"
+          icon={<X />}
+          onClick={onCancel}
+        />
       </div>
-      <IconButton
-        size="sm"
-        label={t('Cancel reply')}
-        shortcut="Esc"
-        icon={<X />}
-        onClick={onCancel}
-      />
     </div>
   )
 }

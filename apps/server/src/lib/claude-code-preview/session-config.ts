@@ -1,6 +1,6 @@
 import { keepFirstSessionPick } from '@/lib/agent/db/conversations-runtime'
 import { liveAttachment } from '@/lib/agent/db/shared'
-import { sameRuntimeUrl } from '@/lib/agent/devices/local-runtime/address'
+import { parseLocalRuntimeId, sameRuntimeUrl } from '@/lib/agent/devices/local-runtime/address'
 import { AppError } from '@/lib/errors'
 import { logError, logEvent } from '@/lib/observability'
 
@@ -204,10 +204,12 @@ const PREWARM_WINDOW_MS = 3 * 60 * 60 * 1000
 const prewarming = new Set<string>()
 
 export function shouldPrewarm(
-  conversation: Pick<AgentConversation, 'userId' | 'lastActiveAt'>,
+  conversation: Pick<AgentConversation, 'userId' | 'lastActiveAt'> & { runtimeId?: string | null },
   viewerUserId: string | undefined,
   now = Date.now(),
 ): boolean {
+  // Restore local sessions on demand so reading settings doesn't start a resident model process.
+  if (conversation.runtimeId && parseLocalRuntimeId(conversation.runtimeId)) return false
   const age = now - new Date(conversation.lastActiveAt).getTime()
 
   return viewerUserId === conversation.userId && age < PREWARM_WINDOW_MS

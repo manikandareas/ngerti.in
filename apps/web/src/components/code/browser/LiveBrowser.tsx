@@ -135,10 +135,10 @@ function BrowserTab(props: Parameters<typeof useLiveBrowser>[0] & { agent: boole
               <div
                 ref={cursor}
                 hidden={!agent}
-                className="pointer-events-none absolute opacity-0 transition-opacity motion-reduce:transition-none"
+                className="pointer-events-none absolute inset-0 opacity-0 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none"
               >
-                <span className="absolute -left-2 -top-2 size-4 rounded-full border-2 border-orange-500 opacity-0" />
-                <MousePointer2 className="size-4 fill-orange-500 text-white drop-shadow" />
+                <span className="absolute -left-2 -top-2 size-4 rounded-full border-2 border-accent opacity-0" />
+                <MousePointer2 className="size-4 fill-accent text-white drop-shadow" />
               </div>
             }
           />
@@ -149,7 +149,7 @@ function BrowserTab(props: Parameters<typeof useLiveBrowser>[0] & { agent: boole
             aria-label={t('Recording')}
             className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-md bg-black/65 px-1.5 py-1 text-[10px] font-medium text-white"
           >
-            <span className="size-1.5 rounded-full bg-red-500" />
+            <span className="size-1.5 rounded-full bg-danger" />
             REC
           </span>
         )}

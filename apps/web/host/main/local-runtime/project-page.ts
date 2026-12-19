@@ -39,8 +39,10 @@ export class ProjectPage extends AgentPage {
     if (this.agentTab) this.dimensions = { width: 1440, height: 900, mobile: false, dark: false }
   }
   protected navigated(url: string) {
+    this.stopCast()
     this.protectedDocument = false
     this.documentRevision++
+    if (this.agentTab) this.wakeConsumers()
     if (this.delegation && !this.allowed(url)) this.reclaim()
   }
   private allowed(url: string) {
@@ -79,6 +81,7 @@ export class ProjectPage extends AgentPage {
     if (!this.agentTab) this.generation++
     this.attached = false
     this.writer = undefined
+    this.releaseCast()
     this.delegation = undefined
     this.lastImage = undefined
     this.waitingForShot = false
@@ -87,6 +90,7 @@ export class ProjectPage extends AgentPage {
   destroy() {
     if (this.expired) return
     this.detach()
+    this.stopCast()
     this.closeTarget()
   }
   private async capture(token: number): Promise<BrowserFrame> {
@@ -229,14 +233,21 @@ export class ProjectPage extends AgentPage {
   dispatch(input: BrowserInput, token: number) {
     if (token !== this.token || !this.attached) return
     if (input.type === 'capture') {
-      if (this.waitingForShot || Date.now() - this.lastShot < (this.agentTab ? 32 : 70)) return
+      if (this.waitingForShot) return
+      if (Date.now() - this.lastShot < (this.agentTab ? 32 : 70)) {
+        if (this.agentTab) this.writer?.({ type: 'retry' })
+        return
+      }
       this.waitingForShot = true
       this.lastShot = Date.now()
     }
     if (input.type === 'handoff' && !input.agent) {
       this.generation++
-      if (this.agentTab) this.operator = true
-      else this.delegation = undefined
+      if (this.agentTab) {
+        this.operator = true
+        this.stopCast()
+        this.replay?.changed()
+      } else this.delegation = undefined
     }
     if (this.queued > 64) throw new Error('Too many inputs')
     this.queued++

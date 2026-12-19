@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { isMac } from '../../../lib/platform'
+import { workspaceDesktopBridge } from '../../../workspace-oauth'
+
 import type { RefObject } from 'react'
 
 export function useVideoViewport(video: RefObject<HTMLVideoElement | null>) {
@@ -86,7 +89,10 @@ export function useVideoViewport(video: RefObject<HTMLVideoElement | null>) {
       setFull(true)
     }
 
-    if (document.fullscreenEnabled && player.requestFullscreen)
+    // Keep the WKWebView and its video layer in the same window. Native
+    // fullscreen can allocate a second window-sized backing store on macOS.
+    if (isMac && workspaceDesktopBridge() && typeof player.showPopover === 'function') maximize()
+    else if (document.fullscreenEnabled && player.requestFullscreen)
       void player.requestFullscreen().catch(maximize)
     else maximize()
   }

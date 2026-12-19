@@ -129,7 +129,13 @@ export function useLiveBrowser({
       if (stopped || !ready || pending || document.hidden) return
       pending = true
       transmit(ws, '{"type":"capture"}')
-      timer = setTimeout(() => ws.close(4000), 6000)
+      // A lost response should not tear down a healthy authenticated stream.
+      // The host coalesces duplicate capture requests while a frame is pending.
+      timer = setTimeout(() => {
+        if (stopped || !pending || !ready) return
+        transmit(ws, '{"type":"capture"}')
+        timer = setTimeout(() => ws.close(4000), 4000)
+      }, 2000)
     }
     wake.current = () => {
       lastInteraction = performance.now()
@@ -166,8 +172,7 @@ export function useLiveBrowser({
         const node = cursor.current
 
         if (!node) return
-        node.style.left = String((data.x / 1440) * 100) + '%'
-        node.style.top = String((data.y / 900) * 100) + '%'
+        node.style.transform = `translate3d(${(data.x / 1440) * 100}%,${(data.y / 900) * 100}%,0)`
         node.style.opacity = '1'
         if (data.click && !matchMedia('(prefers-reduced-motion: reduce)').matches)
           node.firstElementChild?.animate(
@@ -179,8 +184,8 @@ export function useLiveBrowser({
           )
         clearTimeout(fade)
         fade = setTimeout(() => {
-          node.style.opacity = '0'
-        }, 950)
+          node.style.opacity = '0.35'
+        }, 700)
         wake.current()
 
         return
@@ -202,6 +207,10 @@ export function useLiveBrowser({
         return
       }
       if (data.type === 'control') {
+        if (!data.agent) {
+          clearTimeout(fade)
+          if (cursor.current) cursor.current.style.opacity = '0'
+        }
         control(data.agent)
         choose(data.agent ? undefined : tab)
         wake.current()
@@ -224,6 +233,7 @@ export function useLiveBrowser({
           : info,
       )
       if (data.sensitive) {
+        clearTimeout(fade)
         clear()
         report(t('Private page'))
         quiet = 6

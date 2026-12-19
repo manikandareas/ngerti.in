@@ -85,6 +85,7 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
 
     if (
       ['move', 'hover', 'click', 'double_click', 'scroll', 'drag'].includes(args.action) &&
+      (!args.selector || args.point !== undefined) &&
       !point(args.point)
     )
       return 'Provide viewport coordinates.'
@@ -95,7 +96,7 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
     )
       return 'Invalid scroll distance.'
     if (
-      ['select', 'wait'].includes(args.action) &&
+      (args.selector !== undefined || ['select', 'wait'].includes(args.action)) &&
       (typeof args.selector !== 'string' || !args.selector || args.selector.length > 512)
     )
       return 'Provide a short CSS selector.'
@@ -175,7 +176,7 @@ const definition = {
   name: 'local_browser',
   description:
     'Use this browser for interactive website testing on the selected runtime so the user can follow the live tab. Use it whenever the user asks to open a browser, a page or a website, also on a computer with its own desktop. ' +
-    'For interactive tests use snapshot to find visible controls and their viewport centers, then move, hover, click, double_click, drag (point to to), scroll (point and dx/dy), type (non-sensitive value), press (navigation key in value), select (CSS selector and option value), wait (visible CSS selector), back, forward or reload. Verify each change. Prefer real input over eval for interaction. Stop for user control and resume only after hand back. ' +
+    'For interactive tests use snapshot to find controls by accessible name. Pass the returned ref as selector for pointer actions (also accepts CSS, scrolls into view automatically). Use point for coordinates, then move, hover, click, double_click, drag (point to to), scroll (container selector or point and dx/dy), type (non-sensitive value), press (navigation key in value), select (CSS selector and option value), wait (visible CSS selector), back, forward or reload. Verify each change. Use real browser actions for interaction, including in recordings. Use eval only for inspection when snapshot is insufficient. Stop for user control and resume only after hand back. ' +
     'A site or app named by the user ("open up TikTok") means its official URL (https://www.tiktok.com); search the web if unsure, then open it in the same turn, never an empty tab. ' +
     'Never use this observable browser for login fields, verification codes, session credentials, or saved website logins. Use website_sign_in only for its supported task when available. Otherwise the owner signs in privately on a separate, unobserved device. ' +
     "Operate this conversation's browser tabs inside the user's Ngertiin Desktop (the in-app browser, not Chrome or Safari): open a page in a new tab, list the tabs this conversation opened, navigate, run JavaScript in a page, or take a screenshot. " +

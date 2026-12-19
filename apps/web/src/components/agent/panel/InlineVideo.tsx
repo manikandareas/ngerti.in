@@ -1,4 +1,13 @@
-import { Download, Maximize2, Minimize2, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react'
+import {
+  Download,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
 import { useContext, useEffect, useRef, useState } from 'react'
 
 import { t } from '../../../i18n'
@@ -17,7 +26,9 @@ const cancelIdle = (id: ReturnType<typeof setTimeout> | number | undefined) => {
   else clearTimeout(id)
 }
 const scheduleIdle = (fn: () => void) =>
-  typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 250 }) : setTimeout(fn, 80)
+  typeof requestIdleCallback === 'function'
+    ? requestIdleCallback(fn, { timeout: 250 })
+    : setTimeout(fn, 80)
 
 export function InlineVideo({
   url,
@@ -53,12 +64,14 @@ export function InlineVideo({
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [rate, setRate] = useState(1)
-  const loaded = visible || playing || full
-  const src = usePreviewUrl(url, { enabled: loaded })
   const poster = usePreviewUrl(`${url}#poster`, {
     enabled: phase === 'preview',
     poster: true,
   })
+  const [requested, setRequested] = useState(false)
+  // A cached thumbnail can stand alone until the first playback request.
+  const loaded = playing || full || (visible && (requested || !poster))
+  const src = usePreviewUrl(url, { enabled: loaded })
   const pendingPlay = useRef(false)
   const captureFrameTimer = useRef<ReturnType<typeof setTimeout> | number | undefined>(undefined)
   const [touch, showTouch] = useState(false)
@@ -92,6 +105,7 @@ export function InlineVideo({
     if (!el) return
     if (!src) {
       pendingPlay.current = true
+      setRequested(true)
       setVisible(true)
 
       return

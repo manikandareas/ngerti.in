@@ -15,7 +15,11 @@ type Tab = RecordedTab & {
 export const LOAD_TIMEOUT_MS = 20_000
 const VIEWPORT = { width: 1440, height: 900 }
 
-export function createBrowserTabs(launch: () => Browser, pool?: ProjectBrowserPool) {
+export function createBrowserTabs(
+  launch: () => Browser,
+  pool?: ProjectBrowserPool,
+  retained = () => false,
+) {
   let connection: Cdp | undefined
   const tabs = new Map<number, Tab>()
   // Each conversation's tabs share a browser context of their own, so a sign-in or cookie in
@@ -28,9 +32,26 @@ export function createBrowserTabs(launch: () => Browser, pool?: ProjectBrowserPo
     [...tabs.values()].filter((t) => t.conversation === conversation).length +
     (opening.get(conversation) ?? 0)
 
+  let idle: ReturnType<typeof setTimeout> | undefined
+  let exited: Promise<void> | undefined
+  let closing: Promise<void> | undefined
+  const releaseIdle = () => {
+    clearTimeout(idle)
+    if (!connection || tabs.size || opening.size || retained()) return
+    idle = setTimeout(() => {
+      if (!connection || tabs.size || opening.size || retained() || closing) return
+      const owner = connection
+      closing = exited
+      void owner.send('Browser.close').catch(() => {
+        if (connection === owner) closing = undefined
+      })
+    }, 1500)
+    idle.unref()
+  }
   const forget = (tab: Tab) => {
     tabs.delete(tab.id)
     if (tab.page) pool?.forgetAgent(tab.page)
+    releaseIdle()
     if (held(tab.conversation) > 0) return
     const context = contexts.get(tab.conversation)
 
@@ -43,6 +64,12 @@ export function createBrowserTabs(launch: () => Browser, pool?: ProjectBrowserPo
   }
 
   const onEvent: Listener = (method, params, sessionId) => {
+    if (
+      method !== 'Page.frameStartedLoading' &&
+      method !== 'Page.frameStoppedLoading' &&
+      method !== 'Target.detachedFromTarget'
+    )
+      return
     const tab = [...tabs.values()].find((t) => t.sessionId === (params.sessionId ?? sessionId))
 
     if (!tab) return
@@ -60,9 +87,13 @@ export function createBrowserTabs(launch: () => Browser, pool?: ProjectBrowserPo
     const browser = launch()
     const cdp = new Cdp(browser)
 
+    exited = browser.exited
     cdp.listeners.add(onEvent)
     void browser.exited.then(() => {
-      if (connection === cdp) connection = undefined
+      if (connection === cdp) {
+        connection = undefined
+        closing = undefined
+      }
       for (const tab of tabs.values()) if (tab.page) pool?.forgetAgent(tab.page)
       tabs.clear()
       contexts.clear()
@@ -100,18 +131,35 @@ export function createBrowserTabs(launch: () => Browser, pool?: ProjectBrowserPo
 
     return { tab: tab.id, url: targetInfo.url, title: targetInfo.title, loading: tab.loading }
   }
-  const open = async (cdp: Cdp, conversation: string, url: string) => {
+  const open = async (
+    cdp: Cdp,
+    conversation: string,
+    url: string,
+    prepare?: (tab: Tab) => Promise<void>,
+  ) => {
     opening.set(conversation, (opening.get(conversation) ?? 0) + 1)
+    let failed: Tab | undefined
     try {
-      return await openTab(cdp, conversation, url)
+      const tab = await openTab(cdp, conversation)
+      try {
+        await prepare?.(tab)
+        await go(cdp, tab, url)
+        return tab
+      } catch (error) {
+        await cdp.send('Target.closeTarget', { targetId: tab.targetId }).catch(() => {})
+        failed = tab
+        throw error
+      }
     } finally {
       const left = (opening.get(conversation) ?? 1) - 1
 
       if (left > 0) opening.set(conversation, left)
       else opening.delete(conversation)
+      if (failed) forget(failed)
+      releaseIdle()
     }
   }
-  const openTab = async (cdp: Cdp, conversation: string, url: string) => {
+  const openTab = async (cdp: Cdp, conversation: string) => {
     const context =
       contexts.get(conversation) ??
       cdp
@@ -149,10 +197,19 @@ export function createBrowserTabs(launch: () => Browser, pool?: ProjectBrowserPo
       { ...VIEWPORT, deviceScaleFactor: 1, mobile: false },
       sessionId,
     )
-    await go(cdp, tab, url)
-
     return tab
   }
 
-  return { tabs, connect, held, open, describe, loaded, go, forget }
+  return {
+    tabs,
+    connect,
+    held,
+    open,
+    describe,
+    loaded,
+    go,
+    forget,
+    releaseIdle,
+    closingBrowser: () => closing,
+  }
 }

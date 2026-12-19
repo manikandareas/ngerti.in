@@ -24,6 +24,7 @@ export const localRuntimeStage = join(staging, "local-runtime");
 export const localRuntimeResource = `${relative(native, localRuntimeStage)}/`;
 
 export async function buildLocalRuntimeHostScripts(directory: string) {
+  await cp(join(root, "NOTICE"), join(directory, "ngertiin-NOTICE"));
   await run(
     [
       process.execPath,
@@ -117,7 +118,6 @@ export async function prepareLocalRuntime() {
     await cp(join(temporary, nodeDistribution, "LICENSE"), join(prepared, "node-LICENSE"));
     await cp(join(root, "apps/runtime/openab/LICENSE"), join(prepared, "openab-LICENSE"));
     await cp(join(root, "LICENSE"), join(prepared, "ngertiin-LICENSE"));
-    await cp(join(root, "NOTICE"), join(prepared, "ngertiin-NOTICE"));
     await verifyLocalRuntime(prepared);
     await rm(localRuntimeStage, { recursive: true, force: true });
     await rename(prepared, localRuntimeStage);

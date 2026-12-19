@@ -64,6 +64,7 @@ export abstract class PreviewTarget {
     this.connection = connection
     this.sessionId = sessionId
   }
+  protected screencastFrame(_data: string) {}
   protected abstract navigated(url: string): void
   protected send<T = void>(method: string, params: object = {}) {
     if (this.expired) throw new Error('Preview closed.')
@@ -77,6 +78,11 @@ export abstract class PreviewTarget {
   }
   private onNavigation = (method: string, params: Record<string, unknown>, session?: string) => {
     if (this.expired || session !== this.sessionId) return
+    if (method === 'Page.screencastFrame') {
+      void this.send('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {})
+      if (typeof params.data === 'string') this.screencastFrame(params.data)
+      return
+    }
     if (method === 'Page.javascriptDialogOpening')
       void this.send('Page.handleJavaScriptDialog', { accept: false }).catch(() => {})
     if (method !== 'Page.frameNavigated') return

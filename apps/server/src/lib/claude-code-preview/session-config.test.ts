@@ -446,6 +446,7 @@ test('prewarms only the owner’s recently active conversations', () => {
   const old = { userId: 'owner', lastActiveAt: new Date(now - 2 * 24 * 60 * 60 * 1000) }
 
   expect(shouldPrewarm(recent, 'owner', now)).toBe(true)
+  expect(shouldPrewarm({ ...recent, runtimeId: 'local_owner_device' }, 'owner', now)).toBe(false)
   expect(shouldPrewarm(old, 'owner', now)).toBe(false)
   expect(shouldPrewarm(recent, 'viewer', now)).toBe(false)
   // A legacy doc without lastActiveAt fails closed instead of throwing.

@@ -198,6 +198,21 @@ test("each conversation's tabs get their own browser context, dropped with its l
   assert.deepEqual(disposed(), ['ctx-1'])
 })
 
+test('the browser exits only after the last conversation closes its tabs', async () => {
+  const chromium = fakeChromium()
+  const run = createCliBrowser(() => chromium.browser, temp)
+  const closes = () => chromium.commands.filter((c) => c.method === 'Browser.close').length
+  for (const session of ['s1', 's2']) {
+    await run(call(session, { action: 'open', url: 'https://example.com/' }))
+  }
+  await run(call('s1', { action: 'close', tab: 1 }))
+  await new Promise((resolve) => setTimeout(resolve, 1700))
+  assert.equal(closes(), 0)
+  await run(call('s2', { action: 'close', tab: 2 }))
+  await new Promise((resolve) => setTimeout(resolve, 1700))
+  assert.equal(closes(), 1)
+})
+
 test('a conversation may keep only so many tabs open', async () => {
   const run = createCliBrowser(() => fakeChromium().browser, temp)
 

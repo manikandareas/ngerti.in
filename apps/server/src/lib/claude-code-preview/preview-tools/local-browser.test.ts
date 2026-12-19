@@ -82,12 +82,12 @@ function deps(overrides: Partial<DeviceToolDeps>): DeviceToolDeps {
 
 describe('Browser Replay compatibility', () => {
   const open = { action: 'open', url: 'https://example.com', replay: true }
-  const tab = { type: 'text', text: '{"tab":7}' }
+  const tab = { type: 'text' as const, text: '{"tab":7}' }
   const legacy = {
     isError: true,
     content: [
       {
-        type: 'text',
+        type: 'text' as const,
         text: 'This computer runs Ngertiin without a screen, so its tabs cannot be shown; take a screenshot instead.',
       },
     ],
@@ -131,7 +131,7 @@ describe('Browser Replay compatibility', () => {
 
       expect(await run(args)).toEqual({ content: [tab] })
     }
-    const nested = { type: 'text', text: '{"replayStarted":true}' }
+    const nested = { type: 'text' as const, text: '{"replayStarted":true}' }
 
     expect(
       (await browser({ content: [nested] }).run({ action: 'replay_start', tab: 7 })).isError,
@@ -149,7 +149,7 @@ describe('Browser Replay compatibility', () => {
         errorText: expect.stringContaining('Update and relaunch Ngertiin Desktop'),
       })
     }
-    const failure = { isError: true, content: [{ type: 'text', text: 'Tab closed' }] }
+    const failure = { isError: true, content: [{ type: 'text' as const, text: 'Tab closed' }] }
 
     expect(await browser(failure).run(open)).toEqual(failure)
     expect(await browser(legacy).run({ action: 'show', tab: 7 })).toEqual(legacy)

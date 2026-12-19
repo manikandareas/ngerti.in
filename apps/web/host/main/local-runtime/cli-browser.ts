@@ -56,17 +56,20 @@ function within<T>(work: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
 
 /** Runs `local_browser` calls on one browser, started on the first and again after it exits. */
 export function createCliBrowser(launch: () => Browser, harDir: string, pool?: ProjectBrowserPool) {
-  const { tabs, connect, held, open, describe, loaded, go, forget } = createBrowserTabs(
-    launch,
-    pool,
-  )
-
   const recordings = new Map<string, Awaited<ReturnType<typeof startReplay>>>()
   const starting = new Set<string>()
+  const { tabs, connect, held, open, describe, loaded, go, forget, releaseIdle, closingBrowser } =
+    createBrowserTabs(launch, pool, () => recordings.size > 0 || starting.size > 0)
+  const expiry = new Map<string, ReturnType<typeof setTimeout>>()
+  function discard(key: string) {
+    clearTimeout(expiry.get(key))
+    expiry.delete(key)
+    recordings.get(key)?.close()
+    recordings.delete(key)
+    releaseIdle()
+  }
 
-  return async function run(
-    call: BrowserCall,
-  ): Promise<CuaToolResult & { replayStarted?: true }> {
+  return async function run(call: BrowserCall): Promise<CuaToolResult & { replayStarted?: true }> {
     if (!call.session) return failed('session is required.')
     if ((call.replay || call.action === 'replay_start') && (!pool || !call.replayRun))
       return failed('Browser Replay requires a preview-enabled runtime and an active run.')
@@ -74,8 +77,7 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
     const existing = recordings.get(key)
 
     if (existing && existing.run !== call.replayRun && call.replayRun) {
-      existing.close()
-      recordings.delete(key)
+      discard(key)
     }
     const replay = recordings.get(key)
     const begin = async (page: ProjectPage) => {
@@ -86,12 +88,7 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
         const recording = await startReplay(connect(), page, call.replayRun)
 
         recordings.set(key, recording)
-        setTimeout(() => {
-          if (recordings.get(key) === recording) {
-            recording.close()
-            recordings.delete(key)
-          }
-        }, 15 * 60_000).unref()
+        expiry.set(key, setTimeout(() => discard(key), 15 * 60_000).unref())
       } finally {
         starting.delete(key)
       }
@@ -101,8 +98,7 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
       if (!replay || replay.run !== call.replayRun || !call.url)
         return failed('Replay unavailable.')
       await replay.upload(call.url)
-      replay.close()
-      recordings.delete(key)
+      if (recordings.get(key) === replay) discard(key)
 
       return text('Uploaded')
     }
@@ -118,11 +114,13 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
         return failed(
           `This conversation already has ${String(MAX_TABS)} tabs open; close one with action "close" first.`,
         )
+      const closing = closingBrowser()
+      if (closing) await within(closing, 5000)
       const cdp = connect()
 
-      const tab = await open(cdp, call.session, call.url)
-
-      if (pool) {
+      let started: Awaited<ReturnType<typeof startReplay>> | undefined
+      const tab = await open(cdp, call.session, call.url, async (tab) => {
+        if (!pool) return
         const page = new ProjectPage(
           {
             type: 'open',
@@ -141,22 +139,29 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
         await page.start()
         tab.page = page
         pool.registerAgent(page)
-        if (call.replay) await begin(page)
-        else if (replay?.run === call.replayRun) replay?.focus(page)
-      }
+        if (call.replay) {
+          await begin(page)
+          started = recordings.get(key)
+        } else if (replay?.run === call.replayRun) replay?.focus(page)
+      }).catch((error: unknown) => {
+        if (started && recordings.get(key) === started) {
+          discard(key)
+        }
+        throw error
+      })
 
       const opened = text(await describe(cdp, tab))
 
       return call.replay ? { ...opened, replayStarted: true } : opened
     }
 
-    const cdp = connect()
     const tab = mine.find((t) => t.id === call.tab)
 
     if (!tab)
       return failed(
         `Tab ${String(call.tab)} is not one this conversation opened; list its tabs with action "tabs".`,
       )
+    const cdp = connect()
     if (tab.page && call.action === 'show' && tab.page.userControlled)
       return text(await describe(cdp, tab))
     if (tab.page?.userControlled && call.action !== 'replay_stop')

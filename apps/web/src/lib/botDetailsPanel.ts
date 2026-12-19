@@ -52,7 +52,9 @@ export function dismissBotDetails(bot: string): void {
 export function showBotAccess(): void {
   accessAsks++
   accessAsked = true
-  setBotDetailsOpen(true)
+  // A repeated press in the welcome chat still needs to scroll an open panel.
+  if (saved() && dismissedFor === null) notify()
+  else setBotDetailsOpen(true)
 }
 
 /** Whether the Access section was asked for since it last looked; asking again changes `useBotAccessAsks`. */

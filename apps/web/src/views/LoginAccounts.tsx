@@ -3,13 +3,20 @@ import { useState } from 'react'
 import { accountName, backendLabel } from '../app/accounts'
 import { chooseAccount } from '../app/chooseAccount'
 import { Avatar } from '../components/Avatar'
+import { Button } from '../components/ui/button'
 import { toast } from '../components/ui/toast'
 import { t } from '../i18n'
 
 import type { AccountSummary } from '../types'
 
 /** The accounts still signed in on this computer, to continue as one without signing in. */
-export function LoginAccounts({ accounts }: { accounts: AccountSummary[] }) {
+export function LoginAccounts({
+  accounts,
+  onChoose,
+}: {
+  accounts: AccountSummary[]
+  onChoose?: (account: AccountSummary) => void
+}) {
   const [busy, setBusy] = useState<string | null>(null)
   // Accounts signed out here because they have to sign in again.
   const [gone, setGone] = useState<string[]>([])
@@ -18,6 +25,7 @@ export function LoginAccounts({ accounts }: { accounts: AccountSummary[] }) {
   if (shown.length === 0) return null
 
   async function choose(account: AccountSummary) {
+    if (onChoose) return onChoose(account)
     setBusy(account.key)
     try {
       const outcome = await chooseAccount(account, 'signIn')
@@ -40,17 +48,17 @@ export function LoginAccounts({ accounts }: { accounts: AccountSummary[] }) {
 
           return (
             <li key={account.key}>
-              <button
-                type="button"
+              <Button
+                variant="plain"
                 disabled={busy !== null}
                 onClick={() => void choose(account)}
-                className="titlebar-no-drag w-full flex items-center gap-2.5 px-3 py-2 rounded-md border border-line-control bg-surface text-left hover:bg-[var(--sidebar-overlay-hover)] disabled:opacity-60"
+                className="titlebar-no-drag w-full flex items-center gap-3 p-3 rounded-xl border border-line-control bg-surface-sheet text-left hover:bg-state-hover disabled:opacity-60"
               >
                 <Avatar
                   userId={account.userInfo?.id}
                   src={account.userInfo?.avatarURL}
                   name={name}
-                  size={24}
+                  size={32}
                   className="rounded-full !shadow-none flex-shrink-0"
                 />
                 <span className="min-w-0 flex-1">
@@ -61,7 +69,7 @@ export function LoginAccounts({ accounts }: { accounts: AccountSummary[] }) {
                       : account.userInfo?.email}
                   </span>
                 </span>
-              </button>
+              </Button>
             </li>
           )
         })}

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../api'
 import { CodeInput, codeInputClasses } from '../components/CodeInput'
-import { NgertiinLogo } from '../components/NgertiinLogo'
 import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
 import { toast } from '../components/ui/toast'
 import { useErrorShake } from '../hooks/useErrorShake'
 import { useStableCallback } from '../hooks/useStableCallback'
@@ -11,13 +11,15 @@ import { useTextSwap } from '../hooks/useTextSwap'
 import { t } from '../i18n'
 import { CODE_LENGTH, completesCode, singleFlight } from '../lib/codeEntry'
 import { signInEmailError } from '../lib/emailDomain'
-import { mfaChallenge } from '../lib/stepUp'
 import { cssDurationMs, prefersReducedMotion } from '../lib/motion'
+import { mfaChallenge } from '../lib/stepUp'
 
 import { LoginAccounts } from './LoginAccounts'
-import { LoginApiEndpoint } from './LoginApiEndpoint'
+import { LoginHeader } from './LoginHeader'
 import { LoginMfaStep } from './LoginMfaStep'
+import { LoginServer, ServerButton } from './LoginServer'
 import { LoginSocialButtons } from './LoginSocialButtons'
+import { useLoginServer } from './useLoginServer'
 
 import type { AccountSummary, UserInfo } from '../types'
 
@@ -29,14 +31,22 @@ type Props = {
   notice?: string
   /** Signing in to one more account: back to the workspace without it. */
   onCancel?: () => void
+  /** Opens on a later step with its email (the onboarding gallery's jump). */
+  preview?: { step: 'code' | 'mfa'; email: string; mfaToken?: string }
+  onChooseAccount?: (account: AccountSummary) => void
 }
 
-const inputClasses = codeInputClasses
-
-export function LoginView({ onLogin, accounts = [], notice, onCancel }: Props) {
-  const [step, setStep] = useState<'start' | 'code' | 'mfa'>('start')
-  const [mfaToken, setMfaToken] = useState<string | null>(null)
-  const [email, setEmail] = useState('')
+export function LoginView({
+  onLogin,
+  accounts = [],
+  notice,
+  onCancel,
+  preview,
+  onChooseAccount,
+}: Props) {
+  const [step, setStep] = useState<'start' | 'code' | 'mfa'>(preview?.step ?? 'start')
+  const [mfaToken, setMfaToken] = useState<string | null>(preview?.mfaToken ?? null)
+  const [email, setEmail] = useState(preview?.email ?? '')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<'send' | 'verify' | null>(null)
   const { ref: emailRef, shake: shakeEmail } = useErrorShake<HTMLInputElement>()
@@ -57,13 +67,16 @@ export function LoginView({ onLogin, accounts = [], notice, onCancel }: Props) {
   const shownStep = useRef(step)
   // A different server may offer different providers.
   const [serverChanges, setServerChanges] = useState(0)
-  const [needsServer, setNeedsServer] = useState(false)
+  const server = useLoginServer(() => setServerChanges((n) => n + 1))
 
-  // Both steps stay mounted for the slide, so focus the step's field once the
+  const editingServer = step === 'start' && server.editing
+
+  // Both steps stay mounted, so focus the active field after the
   // slide has settled instead of relying on autoFocus at mount.
   useEffect(() => {
     if (shownStep.current === step) return
     shownStep.current = step
+    if (step === 'mfa') return
     const field = step === 'code' ? codeRef : emailRef
     const timer = window.setTimeout(
       () => field.current?.focus(),
@@ -138,70 +151,51 @@ export function LoginView({ onLogin, accounts = [], notice, onCancel }: Props) {
     if (completesCode(code, next)) void verifyCode(next)
   }
 
-  // Named for why the screen is shown: an account to sign in to again comes first.
-  let title = t('Welcome to Ngertiin')
-
-  if (notice) title = t('Sign in again')
-  else if (onCancel) title = t('Add an account')
-
-  let subtitle = t('The open source Grok Bot alternative')
-
-  if (notice) subtitle = notice
-  else if (needsServer) subtitle = t('Connect to your Ngertiin workspace server to sign in.')
-  else if (onCancel) subtitle = t('You stay signed in to the others, and can switch back any time.')
-
-  const [codeBefore, codeAfter] = t('Enter the 6-digit code sent to {email}').split('{email}')
-
   return (
-    <div className="titlebar-drag h-full flex flex-col login-surface">
-      <div className="h-[44px] flex-shrink-0" />
-      {/* Scrolls, so a long account list never pushes the form out of reach. */}
-      <div className="flex-1 min-h-0 overflow-y-auto flex items-start justify-center px-8 pt-[18vh] pb-8">
-        <div className="w-full max-w-[360px] flex flex-col items-start text-left">
-          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-sm">
-            <NgertiinLogo className="h-12 w-12" variant="white-bg" />
-          </div>
-          <h1 className="text-[20px] font-semibold text-main mb-1.5">{title}</h1>
-          <p className="text-[13.5px] text-secondary leading-relaxed mb-8">{subtitle}</p>
-          {step === 'start' && <LoginAccounts accounts={accounts} />}
-
-          <div
-            className="t-page-slide t-wizard-slide w-full"
-            data-page={{ start: 1, code: 2, mfa: 3 }[step]}
-          >
+    <div className="titlebar-drag sidebar-surface relative flex h-full overflow-y-auto px-5 pb-8 pt-12">
+      <div className="onb-login titlebar-no-drag m-auto w-full max-w-[384px]">
+        {editingServer && <LoginServer server={server} />}
+        <div hidden={editingServer}>
+          <LoginHeader
+            step={step}
+            accounts={accounts}
+            email={email.trim()}
+            notice={notice}
+            adding={Boolean(onCancel)}
+          />
+          {step === 'start' && <LoginAccounts accounts={accounts} onChoose={onChooseAccount} />}
+          <div className="t-page-slide w-full" data-page={{ start: 1, code: 2, mfa: 3 }[step]}>
             <section className="t-page" data-page-id="1" inert={step !== 'start'}>
-              {!needsServer && (
-                <LoginSocialButtons
-                  key={serverChanges}
-                  onLogin={onLogin}
-                  onMfaRequired={(e) => askForMfa(e)}
-                />
+              {server.current !== '' && (
+                <div className="onb-social">
+                  <LoginSocialButtons
+                    key={serverChanges}
+                    onLogin={onLogin}
+                    onMfaRequired={(e) => askForMfa(e)}
+                  />
+                </div>
               )}
 
               <form
-                hidden={needsServer}
                 className="w-full flex flex-col gap-2.5"
                 onSubmit={(e) => {
                   e.preventDefault()
                   void handleSendCode()
                 }}
               >
-                <input
+                <Input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  aria-label={t('Email address')}
                   placeholder="you@example.com"
                   autoComplete="email"
+                  readOnly={busy !== null}
                   ref={emailRef}
-                  className={inputClasses}
+                  className={`${codeInputClasses} text-sm`}
                 />
-                <p className="text-[12px] leading-relaxed text-tertiary">
-                  {t('Personal and work emails are welcome.')}
-                </p>
                 <Button
                   type="submit"
-                  variant="secondary"
-                  size="lg"
                   disabled={!email.trim() || busy !== null}
                   className="w-full titlebar-no-drag"
                 >
@@ -210,11 +204,7 @@ export function LoginView({ onLogin, accounts = [], notice, onCancel }: Props) {
                   </span>
                 </Button>
               </form>
-              <LoginApiEndpoint
-                inputClassName={inputClasses}
-                onChange={() => setServerChanges((n) => n + 1)}
-                onNeedsServer={setNeedsServer}
-              />
+              <ServerButton server={server} disabled={busy !== null} />
             </section>
             <section className="t-page" data-page-id="2" inert={step !== 'code'}>
               <form
@@ -224,15 +214,9 @@ export function LoginView({ onLogin, accounts = [], notice, onCancel }: Props) {
                   void verifyCode(code)
                 }}
               >
-                <p className="text-[13.5px] text-secondary leading-relaxed">
-                  {codeBefore}
-                  <span className="text-main font-medium">{email.trim()}</span>
-                  {codeAfter}
-                </p>
                 <CodeInput value={code} inputRef={codeRef} onChange={enterCode} />
                 <Button
                   type="submit"
-                  size="lg"
                   disabled={code.length !== CODE_LENGTH || busy !== null}
                   className="w-full titlebar-no-drag"
                 >
@@ -240,11 +224,12 @@ export function LoginView({ onLogin, accounts = [], notice, onCancel }: Props) {
                     {verifyLabelText}
                   </span>
                 </Button>
-                <div className="flex items-center justify-between mt-1">
+                <div className="flex flex-wrap items-center justify-between mt-1">
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
+                    disabled={busy !== null}
                     onClick={() => setStep('start')}
                     className="titlebar-no-drag"
                   >
@@ -270,23 +255,27 @@ export function LoginView({ onLogin, accounts = [], notice, onCancel }: Props) {
                 <LoginMfaStep
                   mfaToken={mfaToken}
                   onLogin={onLogin}
-                  onBack={() => setStep('start')}
+                  onBack={() => {
+                    setMfaToken(null)
+                    setCode('')
+                    setStep('start')
+                  }}
                 />
               )}
             </section>
           </div>
-          {onCancel && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onCancel}
-              className="mt-4 titlebar-no-drag"
-            >
-              {t('Cancel')}
-            </Button>
-          )}
         </div>
+        {onCancel && (!editingServer || !server.current) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onCancel}
+            className="titlebar-no-drag absolute right-4 top-3"
+          >
+            {t('Cancel')}
+          </Button>
+        )}
       </div>
     </div>
   )

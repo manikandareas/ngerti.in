@@ -1,6 +1,9 @@
 export const prefix = '/_workspace'
 export const signInRoutes = new Set(['/auth/email/verify-code', '/auth/mfa/verify'])
-export const publicRoutes = new Set(['POST /auth/email/request-code'])
+export const publicRoutes = new Set([
+  'POST /auth/email/request-code',
+  'POST /auth/mfa/verify/options',
+])
 const team = '/teams/[a-f0-9]{24}'
 const id = '[A-Za-z0-9_-]{1,200}'
 const conversation = `/agent/conversations/${id}`

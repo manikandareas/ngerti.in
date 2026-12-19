@@ -8,7 +8,10 @@ import { useLocalRuntimeState } from '../../../hooks/useLocalRuntimeState'
 import { t } from '../../../i18n'
 import { isMac } from '../../../lib/platform'
 import { usesWorkspaceClient } from '../../../workspace-client'
-import { CLOUD_COMPUTER_DESCRIPTION, RENTED_COMPUTER_DESCRIPTION } from '../../settings/boxCreatePresentation'
+import {
+  CLOUD_COMPUTER_DESCRIPTION,
+  RENTED_COMPUTER_DESCRIPTION,
+} from '../../settings/boxCreatePresentation'
 import { ClaudeSignInCode } from '../../settings/ClaudeSignInCode'
 import { InstallButton } from '../../settings/LocalAgentCard'
 import { RegisteredLocalRuntimes } from '../../settings/RegisteredLocalRuntimes'
@@ -22,6 +25,7 @@ import {
   readyLocalAgents,
 } from './agentSetup'
 import { openCloudComputer } from './agentSetupStore'
+import { ComputerStep } from './ComputerStep'
 import { SetupScreen, StatusPill } from './SetupChrome'
 
 import type { CliLoginProvider } from '../../../api'
@@ -166,16 +170,7 @@ type LocalAgentsStepProps = {
 }
 
 export function LocalAgentsStep(props: LocalAgentsStepProps) {
-  if (usesWorkspaceClient)
-    return (
-      <SetupScreen
-        step={2}
-        title={t('Connect a runtime')}
-        actions={<Button onClick={props.onContinue}>{t('Continue')}</Button>}
-      >
-        <RegisteredLocalRuntimes teamId={props.teamId} onConnect={props.onCloud} />
-      </SetupScreen>
-    )
+  if (usesWorkspaceClient) return <ComputerStep {...props} />
 
   return <LocalAgentControllerStep {...props} />
 }
@@ -193,7 +188,6 @@ function LocalAgentControllerStep({ teamId, onContinue, onCloud }: LocalAgentsSt
 
   return (
     <SetupScreen
-      step={2}
       title={isMac ? t('Connect runtimes on this Mac') : t('Connect runtimes on this computer')}
       subtitle={
         isMac
@@ -236,10 +230,7 @@ export function LocalAgentSetupCards(props: LocalAgentSetupProps) {
   return <LocalAgentControllerCards {...props} />
 }
 
-function LocalAgentControllerCards({
-  teamId,
-  onCloud,
-}: LocalAgentSetupProps) {
+function LocalAgentControllerCards({ teamId, onCloud }: LocalAgentSetupProps) {
   const state = useLocalRuntimeState()
   const devices = useAgentDevices(() => 0, teamId ?? '', {
     teamId,
@@ -263,8 +254,8 @@ function LocalAgentControllerCards({
       ))}
       {teamId && devices?.boxAvailable && devices.canCreateBox && (
         // Drawn as this list's rows, a little apart: not on this computer.
-        <button
-          type="button"
+        <Button
+          variant="plain"
           onClick={() => {
             onCloud?.()
             openCloudComputer(teamId)
@@ -282,7 +273,7 @@ function LocalAgentControllerCards({
               {devices.cloudComputers ? CLOUD_COMPUTER_DESCRIPTION : RENTED_COMPUTER_DESCRIPTION}
             </span>
           </span>
-        </button>
+        </Button>
       )}
     </div>
   )

@@ -7,28 +7,28 @@ import { clearWorkspaceAttachments, workspaceAttachments } from './workspace-att
 import { clearWorkspaceAuditDownloads, workspaceAudit } from './workspace-audit'
 import { workspaceBotImport } from './workspace-bot-import'
 import { workspaceConnectors } from './workspace-connectors'
-import { workspaceGithub } from './workspace-github'
-import { workspaceKnowledge } from './workspace-knowledge'
-import { workspaceLocalSessions } from './workspace-local-sessions'
-import { clearWorkspaceLocalSkills, workspaceLocalSkills } from './workspace-local-skills'
-import { resumeWorkspaceLocalSetup, workspaceLocalSetup } from './workspace-local-setup'
-import { workspaceMachines } from './workspace-machines'
-import { workspaceMessaging } from './workspace-messaging'
-import { workspaceMonitoring } from './workspace-monitoring'
-import { closeWorkspaceNotifications, workspaceNotifications } from './workspace-notifications'
-import { workspacePosthog } from './workspace-posthog'
-import { workspaceProviders } from './workspace-providers'
-import { workspaceDesktopBridge } from './workspace-oauth'
 import {
   followWorkspaceAgentChanges,
   onWorkspaceAgentChanges,
   stopWorkspaceAgentChanges,
 } from './workspace-events'
+import { workspaceGithub } from './workspace-github'
+import { workspaceKnowledge } from './workspace-knowledge'
+import { workspaceLocalSessions } from './workspace-local-sessions'
+import { resumeWorkspaceLocalSetup, workspaceLocalSetup } from './workspace-local-setup'
+import { clearWorkspaceLocalSkills, workspaceLocalSkills } from './workspace-local-skills'
+import { workspaceMachines } from './workspace-machines'
+import { workspaceMessaging } from './workspace-messaging'
+import { workspaceMonitoring } from './workspace-monitoring'
+import { closeWorkspaceNotifications, workspaceNotifications } from './workspace-notifications'
+import { workspaceDesktopBridge } from './workspace-oauth'
 import {
   onWorkspacePersonalCredential,
   openWorkspaceExternal,
   startWorkspacePersonalCredential,
 } from './workspace-personal-credential'
+import { workspacePosthog } from './workspace-posthog'
+import { workspaceProviders } from './workspace-providers'
 import { closeWorkspaceRequests, request, workspaceError, workspaceFetch } from './workspace-request'
 import { workspaceRuntimeFiles } from './workspace-runtime-files'
 import { closeWorkspaceRuntimeStreams, workspaceRuntimeStreams } from './workspace-runtime-streams'
@@ -36,7 +36,6 @@ import { workspaceDesktopShortcuts } from './workspace-shortcuts'
 import { workspaceTeam } from './workspace-team'
 import { clearWorkspaceTeamMigration, workspaceTeamMigration } from './workspace-team-migration'
 import { workspaceTeamTools } from './workspace-team-tools'
-import { voiceTranscribe } from './workspace-voice'
 import {
   abortWorkspaceTurn,
   onWorkspaceTurn,
@@ -44,6 +43,7 @@ import {
   startWorkspaceTurn,
   stopWorkspaceTurnReaders,
 } from './workspace-turn'
+import { voiceTranscribe } from './workspace-voice'
 
 import type { UserInfo } from './types/team'
 
@@ -73,6 +73,14 @@ export function reloadWorkspaceSession() {
 function workspaceSessionChanged() {
   writeLocalStorage(sessionChangedKey, crypto.randomUUID())
   reloadWorkspaceSession()
+}
+
+async function finishMfa(mfaToken: string, answer: { code: string } | { passkey: unknown }) {
+  const user = await request<UserInfo>('/auth/mfa/verify', 'POST', { mfaToken, ...answer })
+
+  workspaceSessionChanged()
+
+  return user
 }
 
 if (usesWorkspaceClient) {
@@ -203,12 +211,27 @@ if (usesWorkspaceClient) {
 
       return user
     },
-    authMfaVerify: async (mfaToken, code) => {
-      const user = await request<UserInfo>('/auth/mfa/verify', 'POST', { mfaToken, code })
+    authMfaVerify: (mfaToken, code) => finishMfa(mfaToken, { code }),
+    authMfaVerifyPasskey: async (mfaToken) => {
+      if (
+        typeof PublicKeyCredential === 'undefined' ||
+        typeof PublicKeyCredential.parseRequestOptionsFromJSON !== 'function' ||
+        typeof PublicKeyCredential.prototype.toJSON !== 'function'
+      )
+        throw new Error('Passkeys are unavailable here. Use an authenticator or recovery code.')
 
-      workspaceSessionChanged()
+      const options = await request<PublicKeyCredentialRequestOptionsJSON>(
+        '/auth/mfa/verify/options',
+        'POST',
+        { mfaToken },
+      )
+      const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(options)
+      const credential = await navigator.credentials.get({ publicKey })
 
-      return user
+      if (!(credential instanceof PublicKeyCredential))
+        throw new Error('Passkey sign-in was cancelled.')
+
+      return finishMfa(mfaToken, { passkey: credential.toJSON() })
     },
     authLogout: async () => {
       await request('/auth/sessions/current', 'DELETE')
@@ -227,7 +250,7 @@ if (usesWorkspaceClient) {
   window.api = new Proxy(client, {
     get(target, name, receiver) {
       if (Reflect.has(target, name)) return Reflect.get(target, name, receiver)
-      if (typeof name !== 'string') return undefined
+      if (typeof name !== 'string') return
       if (name.startsWith('on')) return () => unsubscribe
 
       return () => Promise.reject(new Error(`Workspace client does not support ${name} yet.`))

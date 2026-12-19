@@ -16,7 +16,7 @@ import type { AgentFace } from '../../api/agent-types'
 const heroAction =
   'bot-hero-action px-corners flex size-8 items-center justify-center text-main outline-none focus-visible:ring-2 focus-visible:ring-line-focus'
 
-/** The Bot at the top of its details: a pixel-framed avatar over the landscape, its name, presence and where it runs. */
+/** The Bot at the top of its details: a pixel-framed avatar over the office, its name, presence and where it runs. */
 export function BotIdentity({
   teamId,
   bot,

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 
 import { locale } from '../i18n'
 import { queryKeys } from '../lib/query/keys'
@@ -21,8 +21,8 @@ export type ProactiveSettings = {
   notificationWarning?: boolean
 }
 
-export function useProactiveSettings(teamId: string, poll = false) {
-  return useQuery({
+export function proactiveSettingsQuery(teamId: string) {
+  return queryOptions({
     queryKey: queryKeys.proactive(teamId),
     queryFn: ({ signal }) =>
       request<ProactiveSettings>(
@@ -36,10 +36,41 @@ export function useProactiveSettings(teamId: string, poll = false) {
         30_000,
         signal,
       ),
-    enabled: Boolean(teamId),
     staleTime: 10_000,
+  })
+}
+
+export function useProactiveSettings(teamId: string, poll = false) {
+  return useQuery({
+    ...proactiveSettingsQuery(teamId),
+    enabled: Boolean(teamId),
     refetchInterval: poll ? 30_000 : false,
   })
+}
+
+export type FirstBotSetup = {
+  name: string
+  avatar: string
+  initialSessionConfig?: import('./session-config-types').SessionConfigPick
+}
+
+export function startChiefIntroduction(
+  teamId: string,
+  expectedChiefRevision: number,
+  runtimeId: string | undefined,
+  providerConnectionId?: string,
+  firstBot?: FirstBotSetup,
+) {
+  return request<{ started: boolean }>(
+    withQuery('/agent/proactive/introduction', { teamId }),
+    'POST',
+    {
+      expectedChiefRevision,
+      runtimeId,
+      providerConnectionId,
+      firstBot,
+    },
+  )
 }
 
 export function saveCommunicationHours(

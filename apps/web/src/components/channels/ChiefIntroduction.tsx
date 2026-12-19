@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { startChiefIntroduction } from '../../api/proactive'
 import { t } from '../../i18n'
 import { usable } from '../../lib/agentName'
 import { queryKeys } from '../../lib/query/keys'
+import { FirstChatRuntimeSelect } from '../../views/onboarding/setup/FirstChatRuntimeSelect'
 import { LocalAgentSetupCards } from '../../views/onboarding/setup/LocalAgentsStep'
-import { request, withQuery } from '../../workspace-request'
 import { newChatChoiceKey, readNewChatChoice } from '../agent/panel/newChatChoice'
 import { useNewConversationRuntime } from '../agent/panel/useNewConversationRuntime'
 import { Modal } from '../Modal'
@@ -25,7 +26,7 @@ export function ChiefIntroduction({
   const client = useQueryClient()
   const [connecting, setConnecting] = useState(false)
   const { newConversationOptions, runtimeInstancesLoading } = useNewConversationRuntime(teamId)
-  const [selection, select] = useState('')
+  const [selection, select] = useState<string>()
   const [busy, setBusy] = useState(false)
   const attempted = useRef('')
   const options = newConversationOptions.filter(
@@ -37,7 +38,7 @@ export function ChiefIntroduction({
     bound
       ? (option.apiKeyOf?.runtimeId ?? option.id) === bound &&
         option.apiKeyOf?.connectionId === settings.setupConnectionId
-      : option.id === (selection || saved),
+      : option.id === (selection ?? saved),
   )
   const runtimeId = active?.apiKeyOf?.runtimeId ?? active?.id
   const providerConnectionId = active?.apiKeyOf?.connectionId
@@ -48,11 +49,12 @@ export function ChiefIntroduction({
       if (busy) return
       setBusy(true)
       try {
-        await request(withQuery('/agent/proactive/introduction', { teamId }), 'POST', {
-          expectedChiefRevision: settings.chiefRevision,
+        await startChiefIntroduction(
+          teamId,
+          settings.chiefRevision,
           runtimeId,
           providerConnectionId,
-        })
+        )
         await client.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })
         void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
       } catch (error) {
@@ -77,7 +79,9 @@ export function ChiefIntroduction({
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-state-hover px-3 py-2 text-xs text-secondary">
       <p className="min-w-44 flex-1">
-        {t('Connect a runtime to chat. Private updates can already arrive here.')}
+        {options.some(usable)
+          ? t('Choose a runtime to start this private chat.')
+          : t('Connect a runtime so your Bot can reply.')}
       </p>
       {connecting && (
         <Modal open title={t('Connect a runtime')} width={600} onClose={() => setConnecting(false)}>
@@ -93,20 +97,12 @@ export function ChiefIntroduction({
       )}
       {options.length > 0 && (
         <>
-          <select
-            aria-label={t('Choose a runtime')}
-            className="max-w-44 rounded-md border border-line-control bg-surface p-1"
+          <FirstChatRuntimeSelect
+            runtimes={options}
+            active={active}
+            onValueChange={select}
             disabled={busy || Boolean(bound)}
-            value={active?.id ?? ''}
-            onChange={(event) => select(event.target.value)}
-          >
-            <option value="">{t('Choose a runtime')}</option>
-            {options.map((option) => (
-              <option key={option.id} value={option.id} disabled={!usable(option)}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          />
           <Button
             size="sm"
             disabled={!ready || busy}

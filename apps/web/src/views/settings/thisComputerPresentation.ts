@@ -5,6 +5,44 @@ import { BOX_BADGE } from './boxPresentation.ts'
 import type { MachineState } from './boxPresentation'
 import type { RuntimeStatusView } from './runtimePresentation'
 import type { LocalRuntimeState } from '../../api/device-types'
+import type { DesktopMode, DesktopRuntimeStatus } from '../../workspace-oauth'
+
+export const MODES: {
+  id: DesktopMode
+  title: string
+  badge?: string
+  description: string
+}[] = [
+  {
+    id: 'client_only',
+    title: 'Thin client',
+    badge: 'Default',
+    description: 'Agents run on a VPS. This Mac only displays your workspace.',
+  },
+  {
+    id: 'device_bridge',
+    title: 'Device bridge',
+    badge: 'Private',
+    description: 'VPS agents can control this Mac and its browser. AI credentials stay on the VPS.',
+  },
+  {
+    id: 'full_local_runtime',
+    title: 'Full local',
+    description: 'Run agents directly on this Mac. Keep it awake while they work.',
+  },
+]
+
+export const HOST_MESSAGES: Partial<Record<DesktopRuntimeStatus['phase'], string>> = {
+  'cli-conflict': t('Ngertiin CLI is already active on this Mac; resolve the conflict above.'),
+  'memory-pressure': t('Local runtime is off because the Mac is low on memory.'),
+  'memory-measurement-unavailable': t(
+    'Local runtime is off because memory usage could not be measured.',
+  ),
+  disconnected: t('This computer was disconnected from the workspace.'),
+  failed: t('Local runtime could not start.'),
+  unavailable: t('Local runtime is unavailable in this build.'),
+  running: t('Local runtime host running'),
+}
 
 type Down = Exclude<NonNullable<LocalRuntimeState['connection']>, 'online'>
 

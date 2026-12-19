@@ -18,10 +18,13 @@ import { CurrentUserContext } from './hooks/useCurrentUser'
 import { useDesktopRuntimeStatus } from './hooks/useThisComputer'
 import { t } from './i18n'
 import { identifyUser, track } from './lib/analytics'
+import { prefersReducedMotion } from './lib/motion'
 import { LoginView } from './views/LoginView'
 import { AgentSetupHost } from './views/onboarding/setup/AgentSetupHost'
+import { Splash as DesktopIntro } from './views/onboarding/Splash'
 import { BoxPaywallHost } from './views/settings/BoxPaywall'
 import { reloadWorkspaceSession, usesWorkspaceClient } from './workspace-client'
+import { workspaceDesktopBridge } from './workspace-oauth'
 
 import type { AuthState } from './app/startupAuth'
 
@@ -47,6 +50,15 @@ export default function App() {
 
 function SignedInApp() {
   const [auth, setAuth] = useState<AuthState>(use(startupAuth()))
+  // A fresh desktop sign-in only. Restored sessions, account changes and reloads go straight in.
+  const [intro, setIntro] = useState(() => {
+    if (auth.status !== 'anonymous' || !workspaceDesktopBridge() || prefersReducedMotion())
+      return false
+    const navigation = performance.getEntriesByType('navigation').at(0) as
+      PerformanceNavigationTiming | undefined
+
+    return !navigation || navigation.type === 'navigate'
+  })
   // Signing in to one more account, over the workspace.
   const adding = useSyncExternalStore(subscribeAddAccount, addAccountRequest)
   const signedIn = auth.status === 'authenticated'
@@ -114,6 +126,7 @@ function SignedInApp() {
     />
   )
 
+  if (intro) return <DesktopIntro auto onContinue={() => setIntro(false)} />
   if (auth.status === 'anonymous') return signIn
 
   return (

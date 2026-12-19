@@ -3,7 +3,7 @@ import { useState } from 'react'
 
 import { t } from '../../../i18n'
 import { useBotAccessAsks } from '../../../lib/botDetailsPanel'
-import { PixelLandscape } from '../../secondary-sidebar/PixelLandscape'
+import { PixelOffice } from '../../secondary-sidebar/PixelOffice'
 
 import type { ReactNode } from 'react'
 
@@ -37,7 +37,7 @@ export function BotOverview({
     <div className="bot-overview flex flex-col gap-3">
       <div className="bot-hero relative flex flex-col items-center px-2 pb-2">
         <div className="bot-hero-banner px-corners w-full">
-          <PixelLandscape />
+          <PixelOffice layout="profile" />
         </div>
         {identity}
       </div>

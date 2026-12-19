@@ -1,40 +1,43 @@
 import clsx from 'clsx'
 
 import { t } from '../../../i18n'
+import { Heading } from '../Artwork'
 
 import type { LocalAgentStatus } from './agentSetup'
 import type { ReactNode } from 'react'
 
-/** The centered column every setup screen uses: heading, body, then its actions. */
 export function SetupScreen({
   title,
-  step,
   subtitle,
+  illustration,
   children,
-  hint,
   actions,
+  hint,
+  wide,
 }: {
   title: string
-  step?: 2 | 3
-  subtitle?: ReactNode
-  children: ReactNode
-  hint?: ReactNode
+  subtitle: ReactNode
+  illustration?: ReactNode
+  children?: ReactNode
   actions: ReactNode
+  hint?: ReactNode
+  wide?: boolean
 }) {
   return (
-    <section className="mx-auto w-full max-w-[600px] space-y-6">
-      <header className="space-y-2">
-        {step && (
-          <p className="pb-2 text-[12px] text-tertiary">
-            {t('Step {step} of 3', { step })} · {step === 2 ? t('Runtimes') : t('Ready')}
-          </p>
-        )}
-        <h1 className="text-[22px] font-semibold text-main">{title}</h1>
-        {subtitle && <p className="text-[13.5px] leading-6 text-secondary">{subtitle}</p>}
+    <section
+      className={`@container m-auto w-full shrink-0 ${wide ? 'max-w-[800px] space-y-5' : 'max-w-[520px] space-y-6'}`}
+    >
+      {!wide && illustration}
+      <header className="flex items-center gap-4">
+        {wide && illustration}
+        <div className="space-y-2">
+          <Heading title={title} />
+          <p className="text-pretty text-[14.5px] leading-relaxed text-secondary">{subtitle}</p>
+        </div>
       </header>
       {children}
-      <footer className="flex items-center gap-3 border-t border-line-control/70 pt-4">
-        <span className="min-w-0 flex-1 text-[12px] text-tertiary">{hint}</span>
+      <footer className="flex flex-wrap items-center justify-end gap-3">
+        {hint && <p className="mr-auto text-[13px] text-secondary">{hint}</p>}
         {actions}
       </footer>
     </section>

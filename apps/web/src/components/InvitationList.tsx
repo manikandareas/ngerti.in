@@ -67,15 +67,13 @@ function SelectToggle({
   onToggle: () => void
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      size="sm"
+      variant={selected ? 'secondary' : 'primary'}
+      aria-pressed={selected}
       disabled={disabled}
       onClick={onToggle}
-      className={
-        selected
-          ? 'titlebar-no-drag inline-flex h-8 items-center gap-1 rounded-md border border-action-primary/35 bg-state-selected px-2.5 text-[12.5px] font-medium text-secondary transition-colors hover:bg-state-selected disabled:cursor-default disabled:opacity-60'
-          : 'titlebar-no-drag inline-flex h-8 items-center gap-1 rounded-md bg-action-primary px-2.5 text-[12.5px] font-medium text-inverse transition-colors hover:bg-action-primary/90 disabled:cursor-default disabled:opacity-60'
-      }
+      className="titlebar-no-drag"
     >
       {pending ? (
         <Loader2 className="h-3 w-3 animate-spin" />
@@ -83,7 +81,7 @@ function SelectToggle({
         selected && <Check className="h-3 w-3" />
       )}
       {selected ? t('Selected') : t('Join')}
-    </button>
+    </Button>
   )
 }
 
@@ -144,15 +142,16 @@ export function InvitationList({
               />
             ) : (
               <>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={busy}
                   onClick={() => onRejectInvitation?.(invitation.id)}
-                  className="titlebar-no-drag inline-flex h-8 items-center gap-1 rounded-md border border-line-control px-2.5 text-[12.5px] font-medium text-secondary transition-colors hover:bg-state-hover hover:text-main disabled:cursor-default disabled:opacity-60"
+                  className="titlebar-no-drag"
                 >
                   <X className="h-3 w-3" />
                   {t('Reject')}
-                </button>
+                </Button>
                 <Button
                   size="sm"
                   className="titlebar-no-drag"

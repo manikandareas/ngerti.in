@@ -50,7 +50,6 @@ export function SetupComplete({
 
   return (
     <SetupScreen
-      step={3}
       title={workspaceCreated ? t('Your workspace is ready') : t('Continue to your workspace')}
       subtitle={
         empty

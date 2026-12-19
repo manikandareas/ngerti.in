@@ -28,7 +28,8 @@ export type ConversationTurn = {
   providerConnectionId?: string
   projectOccurrence?: string
   resourceWatch?: NonNullable<PendingUserMessage['resourceWatch']>
-  websiteReply?: PendingUserMessage['websiteReply']
+  introductionChannelId?: string
+  websiteReply?: NonNullable<PendingUserMessage['websiteReply']>
   queueOnly?: boolean
   /** The question this message answers, when it carries a person's answer to one. */
   answers?: NonNullable<PendingUserMessage['answers']>
@@ -136,7 +137,10 @@ export async function deliverTurn(
       if (!unread.length) return
     }
     const destination = (message: PendingUserMessage) =>
-      channelIdOf(message) ?? message.answers?.channelId ?? message.websiteReply?.channelId
+      channelIdOf(message) ??
+      message.answers?.channelId ??
+      message.websiteReply?.channelId ??
+      message.introductionChannelId
 
     if ((target.avatar || target.chiefPrivate) && unread.length > 1) {
       const first = destination(unread[0]!)
@@ -193,6 +197,9 @@ export async function deliverTurn(
           ? {
               channelInput: {
                 count: fresh.length,
+                ...(fresh.length === 1 && head.introductionChannelId
+                  ? { introductionChannelId: head.introductionChannelId }
+                  : {}),
                 ownerPostIds,
                 firstPostIndex,
                 answers: fresh.flatMap((entry) => entry.briefingAnswer ?? []),

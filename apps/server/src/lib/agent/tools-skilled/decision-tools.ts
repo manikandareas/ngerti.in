@@ -151,6 +151,35 @@ type UserDecisionDeps = {
   onExplicitUserDecision?: (decision: ExplicitUserDecision) => void
 }
 
+// Strict: a misnamed field, e.g. `choices` for `options`, is refused rather than dropped.
+export const userDecisionInput = z
+  .strictObject({
+    label: labelField,
+    category: z.enum(['preference', 'approval', 'credential', 'integration', 'risk_tradeoff']),
+    question: questionField,
+    body: bodyField.optional(),
+    options: optionsField.optional(),
+    multiSelect: multiSelectField.optional(),
+    questions: questionsField.optional(),
+    providers: z
+      .array(z.enum(PROVIDER_NAMES))
+      .min(1)
+      .max(6)
+      .optional()
+      .describe('With category `integration`: the integrations or cloud accounts to connect.'),
+    credentials: z
+      .array(PERSONAL_CREDENTIAL_REF)
+      .min(1)
+      .max(2)
+      .optional()
+      .describe(
+        "With category `integration`: the member's own credential, as the (provider, id) pair list_credentials shows, e.g. {provider: 'personal', id: 'github'}.",
+      ),
+    ...secretSchema,
+    about: aboutField.optional(),
+  })
+  .superRefine(bodyRequired)
+
 export function createUserDecisionTools(deps: UserDecisionDeps): Record<string, unknown> {
   const { agentOrigin, onExplicitUserDecision } = deps
   const userDecisionTools: Record<string, unknown> = {}
@@ -175,42 +204,7 @@ export function createUserDecisionTools(deps: UserDecisionDeps): Record<string, 
         'When it is about a PR or issue linked with bind_session_resource, or another of your conversations (a sub-agent thread, or the session that will act on the answer), name them in `about`: their changes then remind you of the question, to withdraw or update it, and the conversations named are told the answer too, so they need not ask again. ' +
         'The result carries a `requestId`; while the question is open, update_user_decision corrects it and withdraw_user_decision removes it once it no longer applies. ' +
         'After it returns, never make the choice yourself or do the work that depends on it. You may continue with work that does not depend on the answer, or end your turn: the answer arrives as a new message either way.',
-      // Strict: a misnamed field, e.g. `choices` for `options`, is refused rather than dropped.
-      inputSchema: z
-        .strictObject({
-          label: labelField,
-          category: z.enum([
-            'preference',
-            'approval',
-            'credential',
-            'integration',
-            'risk_tradeoff',
-          ]),
-          question: questionField,
-          body: bodyField.optional(),
-          options: optionsField.optional(),
-          multiSelect: multiSelectField.optional(),
-          questions: questionsField.optional(),
-          providers: z
-            .array(z.enum(PROVIDER_NAMES))
-            .min(1)
-            .max(6)
-            .optional()
-            .describe(
-              'With category `integration`: the integrations or cloud accounts to connect.',
-            ),
-          credentials: z
-            .array(PERSONAL_CREDENTIAL_REF)
-            .min(1)
-            .max(2)
-            .optional()
-            .describe(
-              "With category `integration`: the member's own credential, as the (provider, id) pair list_credentials shows, e.g. {provider: 'personal', id: 'github'}.",
-            ),
-          ...secretSchema,
-          about: aboutField.optional(),
-        })
-        .superRefine(bodyRequired),
+      inputSchema: userDecisionInput,
       execute: async (input) => {
         const problem = cardProblem(input)
 

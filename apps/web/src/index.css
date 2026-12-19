@@ -9,6 +9,8 @@
 @import './styles/navigation.css';
 @import './styles/workspace.css';
 @import './styles/session.css';
+@import './views/onboarding/onboarding.css';
+@import './views/onboarding/setup/first-bot.css';
 @import './styles/settings.css';
 @import './styles/bot-bubble.css';
 @import './styles/bot-composer.css';

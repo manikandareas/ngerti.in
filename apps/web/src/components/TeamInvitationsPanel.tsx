@@ -1,7 +1,7 @@
-import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 
 import { t } from '../i18n'
+import { Heading, Panorama } from '../views/onboarding/Artwork'
 
 import { InvitationList } from './InvitationList'
 import { Modal } from './Modal'
@@ -79,42 +79,46 @@ export function TeamInvitationsTakeover({
     invitations.length === 0 ||
     invitations.every((invitation) => joinedTeamIds.has(invitation.teamId))
 
+  const first = joinedTeams.at(0)
+  let message = t('Choose which teams to join. You can decide later.')
+
+  if (!invitations.length) message = t('No pending invitations.')
+  else if (allHandled) message = t('You’re all caught up. Open your workspace to get started.')
+
   return (
     <Modal
       open
       onClose={onClose}
       title={t('Team invitations')}
-      description={t("You've been invited to join a workspace.")}
+      titleHidden
+      headerCompact
+      headerDivider={false}
+      focusFirstControl={false}
+      width={516}
       footer={
         <div className="flex items-center justify-end gap-2 px-5 py-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-8 px-3 rounded-md border border-line-control text-secondary hover:text-main hover:bg-state-hover text-[12.5px] transition-colors"
-          >
+          <Button variant="ghost" onClick={onClose}>
             {t('Later')}
-          </button>
-          {joinedTeams.length > 0 && (
+          </Button>
+          {first && (
             <Button
-              size="sm"
-              className="titlebar-no-drag"
-              type="button"
+              className="min-w-0"
               disabled={actingId !== null}
-              onClick={() => onContinue(joinedTeams[0]!.id)}
+              onClick={() => onContinue(first.id)}
             >
-              {t('Open {name}', { name: joinedTeams[0]!.name })}
-              <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+              <span className="truncate">{t('Open {name}', { name: first.name })}</span>
             </Button>
           )}
         </div>
       }
     >
-      <div className="max-h-[50vh] space-y-2 overflow-y-auto scrollbar-thin p-5">
-        {invitations.length === 0 ? (
-          <div className="py-2 text-center text-[12.5px] text-tertiary">
-            {t('No pending invitations.')}
-          </div>
-        ) : (
+      <div className="px-5 pb-5 pt-5">
+        <Panorama scene="invite" />
+        <div className="my-5">
+          <Heading title={t('Team invitations')} />
+          <p className="mt-2 text-[14.5px] leading-relaxed text-secondary">{message}</p>
+        </div>
+        <div className="onb-invites space-y-2">
           <InvitationList
             invitations={invitations}
             joinedTeamIds={joinedTeamIds}
@@ -123,12 +127,7 @@ export function TeamInvitationsTakeover({
             onRejectInvitation={(id) => void reject(id)}
             variant="modal"
           />
-        )}
-        {allHandled && invitations.length > 0 && (
-          <div className="pt-1 text-center text-[12px] text-tertiary">
-            {t('All set — open a workspace below.')}
-          </div>
-        )}
+        </div>
       </div>
     </Modal>
   )

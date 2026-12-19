@@ -31,6 +31,8 @@ export type PendingUserMessage = {
   /** Revalidate an external wake when it reaches the front of a held queue. */
   projectOccurrence?: string
   resourceWatch?: { resourceId: string; digest: string }
+  /** The verified private chat for a Bot's first turn. There is no channel post to read yet. */
+  introductionChannelId?: string
   source: string
   receivedAt: string
   /** Set for an app send: the turn it starts is a chat turn, never folded into another. */

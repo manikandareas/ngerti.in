@@ -13,7 +13,6 @@ import { useDesktopRuntimeStatus, useThisComputerConnection } from '../../hooks/
 import { t } from '../../i18n'
 import { usesWorkspaceClient } from '../../workspace-client'
 
-import { MODES } from './ThisComputerCard'
 import { canManage, newAgentAction, visibleAgent } from './agentPresentation'
 import { BoxAccessDialog } from './BoxAccessDialog'
 import { useComputerSettings } from './useComputerSettings'
@@ -35,7 +34,7 @@ import { ComputerNotices } from './ComputerNotices'
 import { LocalAgentShareDialog } from './LocalAgentShareDialog'
 import { removal } from './removalPresentation'
 import { RuntimeLoginDialog } from './RuntimeLoginDialog'
-import { computerBadge } from './thisComputerPresentation'
+import { computerBadge, MODES } from './thisComputerPresentation'
 import { useComputerOwner } from './useComputerOwner'
 import { useComputerUpdate } from './useComputerUpdate'
 

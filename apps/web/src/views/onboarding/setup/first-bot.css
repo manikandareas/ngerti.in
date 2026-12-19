@@ -1,0 +1,88 @@
+.gb-scene {
+  aspect-ratio: 120/102;
+}
+.gb-scene button {
+  position: absolute;
+  top: 43%;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #fff9eced;
+  color: #463339;
+  box-shadow: 0 2px 0 #50282855;
+}
+.gb-scene button:hover {
+  background: white;
+}
+.gb-buddy {
+  position: absolute;
+  inset: 15% 22% auto;
+  aspect-ratio: 1;
+}
+.gb-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  height: 44px;
+  padding: 0 12px;
+  font-size: 14px;
+  border-radius: 12px;
+  background: rgb(var(--color-surface-sheet));
+  border: 1px solid rgb(var(--color-line-control));
+}
+.gb-field:focus-within {
+  outline: 2px solid currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gb-buddy {
+    animation: gb-in 0.32s cubic-bezier(0.18, 0.88, 0.4, 1.22) backwards;
+  }
+}
+@keyframes gb-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.92);
+  }
+}
+/* Anchor the menu to the entire field, including the icon and trailing space. */
+.gb-picker {
+  position: relative;
+  padding: 0;
+}
+.gb-picker > svg {
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
+}
+.gb-picker > span,
+.gb-picker [data-model-chip] {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+.gb-picker [data-model-chip] {
+  justify-content: space-between;
+  padding: 0 14px 0 42px;
+  border-radius: inherit;
+}
+.gb-picker > span {
+  border-radius: inherit;
+}
+
+@media (max-height: 650px) {
+  .onb-setup:has(.computer-mode) {
+    padding-top: 32px;
+    padding-bottom: 14px;
+  }
+  .onb-setup .computer-mode .mode-art {
+    max-height: 72px;
+    margin-bottom: 6px;
+  }
+  .onb-setup > section:has(.computer-mode) > :not(:last-child) {
+    margin-bottom: 12px;
+  }
+}

@@ -1,18 +1,19 @@
-import clsx from 'clsx'
 import { useEffect, useRef } from 'react'
 
-import { ChatTranscript } from './ChatTranscript'
+import { t } from '../../../i18n'
+import { Heading, Panorama } from '../Artwork'
+
+import { NameYourPlace } from './NameYourPlace'
 import { PanelComposer } from './PanelComposer'
+import { deriveFirstName } from './shared'
 
 import type { ChatStep } from './shared'
 import type { DiscoverableTeam, TeamInvitation, UserInfo } from '../../../types'
 
-// The frosted Agent panel onboarding runs in: the conversation on top and the
-// composer for the workspace name (or the list of teams to join) below it.
+// Choose existing teams or name the new workspace without leaving onboarding.
 export function AgentPanelStage({
   chatStep,
   user,
-  reduce,
   workspaceName,
   onWorkspaceNameChange,
   creating,
@@ -33,7 +34,6 @@ export function AgentPanelStage({
 }: {
   chatStep: ChatStep
   user: UserInfo
-  reduce: boolean
   workspaceName: string
   onWorkspaceNameChange: (v: string) => void
   creating: boolean
@@ -53,11 +53,8 @@ export function AgentPanelStage({
   joinedTeams: { id: string; name: string }[]
   onContinueJoined: () => void
 }) {
-  // The composer is the workspace name input, shown only while we're asking for
-  // the name; once sent it fades out.
   const composerActive = chatStep === 'workspace'
-  const canCreate = workspaceName.trim().length > 0 && !creating
-  const hasJoinOptions = invitations.length > 0 || discoverableTeams.length > 0
+  const canCreate = composerActive && workspaceName.trim().length > 0 && !creating
   const joinedTeamIds = new Set(joinedTeams.map((team) => team.id))
 
   // Focus the input whenever the create screen shows (the pick screen has no
@@ -65,76 +62,58 @@ export function AgentPanelStage({
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (composerActive && workspaceMode === 'create') inputRef.current?.focus()
+    if (composerActive && workspaceMode === 'create') inputRef.current?.select()
   }, [composerActive, workspaceMode])
 
   return (
     <aside className="relative flex h-full w-full flex-col overflow-hidden sidebar-surface">
-      {/* Header spacer — keeps the content clear of the macOS traffic lights.
-          It used to carry decorative sidebar icons (new chat / expand /
-          collapse); they did nothing here, so only the clearance remains. */}
-      <div className="h-[42px] flex-shrink-0" aria-hidden />
-
-      {/* AGENT CONTAINER — full panel width so the transcript's scrollbar sits
-          at the window's right edge; the message/composer COLUMN inside stays
-          capped at 600 and centered (mx-auto). */}
-      <div
-        className={clsx(
-          'relative flex min-h-0 w-full flex-1 flex-col',
-          // While asking for the workspace name, center the greeting + input as
-          // one group so the box sits right under the question instead of being
-          // pinned to the bottom of the full-height panel.
-          composerActive && 'justify-center',
-        )}
-      >
-        {/* Transcript. The scroll container spans the panel (scrollbar at the window edge)
-            and opts out of the window-drag region: an Electron drag region
-            swallows wheel events, which made the transcript unscrollable. */}
-        <div
-          className={clsx(
-            'titlebar-no-drag overflow-y-auto scrollbar-thin',
-            composerActive ? 'flex-shrink-0' : 'min-h-0 flex-1',
-          )}
-        >
-          {/* Once the conversation scrolls (composer gone), keep a third of
-              the panel blank below the newest content — the transcript reads
-              like an active chat, not text pinned to the bottom edge. */}
-          <div style={{ maxWidth: 600 }} className="mx-auto w-full px-4 pb-8 pt-4">
-            <ChatTranscript
-              user={user}
-              reduce={reduce}
-              chatStep={chatStep}
-              workspaceName={workspaceName}
-              hasJoinOptions={hasJoinOptions}
-              workspaceMode={workspaceMode}
+      {/* Clearance for the macOS traffic lights. */}
+      <div className="h-[76px] shrink-0" aria-hidden />
+      <div className="titlebar-no-drag flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5 sm:px-8 scrollbar-thin">
+        <div className="my-auto w-full max-w-[560px] shrink-0">
+          {workspaceMode === 'create' || !composerActive ? (
+            <NameYourPlace
+              firstName={deriveFirstName(user)}
+              inputRef={inputRef}
+              name={workspaceName}
+              onNameChange={onWorkspaceNameChange}
+              onCreate={onCreate}
+              canCreate={canCreate}
+              creating={!composerActive || creating}
             />
-          </div>
+          ) : (
+            <>
+              <Panorama scene="invite" />
+              <div className="my-5">
+                <Heading
+                  title={t('Hi {name}. Choose your teams.', {
+                    name: deriveFirstName(user) || t('there'),
+                  })}
+                />
+                <p className="mt-2 text-[14.5px] leading-relaxed text-secondary [overflow-wrap:anywhere]">
+                  {t('Select one or more workspaces to join with {email}.', { email: user.email })}
+                </p>
+              </div>
+              <PanelComposer
+                invitations={invitations}
+                discoverableTeams={discoverableTeams}
+                joinedTeamIds={joinedTeamIds}
+                actingInvitationId={actingInvitationId}
+                joiningTeamId={joiningTeamId}
+                selectedInvitationIds={selectedInvitationIds}
+                selectedTeamIds={selectedTeamIds}
+                committing={committing}
+                onToggleInvitation={onToggleInvitation}
+                onToggleTeam={onToggleTeam}
+                joinedTeams={joinedTeams}
+                onContinueJoined={onContinueJoined}
+                onShowCreateWorkspace={onShowCreateWorkspace}
+              />
+            </>
+          )}
         </div>
-
-        <PanelComposer
-          composerActive={composerActive}
-          workspaceMode={workspaceMode}
-          inputRef={inputRef}
-          workspaceName={workspaceName}
-          onWorkspaceNameChange={onWorkspaceNameChange}
-          onCreate={onCreate}
-          canCreate={canCreate}
-          creating={creating}
-          invitations={invitations}
-          discoverableTeams={discoverableTeams}
-          joinedTeamIds={joinedTeamIds}
-          actingInvitationId={actingInvitationId}
-          joiningTeamId={joiningTeamId}
-          selectedInvitationIds={selectedInvitationIds}
-          selectedTeamIds={selectedTeamIds}
-          committing={committing}
-          onToggleInvitation={onToggleInvitation}
-          onToggleTeam={onToggleTeam}
-          joinedTeams={joinedTeams}
-          onContinueJoined={onContinueJoined}
-          onShowCreateWorkspace={onShowCreateWorkspace}
-        />
       </div>
+      <div className="h-12 shrink-0" aria-hidden />
     </aside>
   )
 }

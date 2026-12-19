@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { createChatPermission } from '@/lib/agent/chat-permission'
 import { agentConversations } from '@/lib/agent/db/shared'
 import { recordLocalRuntimeTurn } from '@/lib/agent/devices/local-runtime/activity'
 import { previewRuntimeObservability } from '@/lib/claude-code-preview/agent-chat-runtime'
@@ -106,7 +107,47 @@ export async function preparePreviewDispatch(args: PreviewChatTurnArgs) {
       orderedParts.appendTool(update.toolCallId)
     }
   }
-  const permissionRequest: OpenAbPermissionHandler = (request) => {
+  const channelId = run.channelIds?.[0]
+  const chat = channelId
+    ? args.channelInput &&
+      run.channelIds?.length === 1 &&
+      (!args.channelInput.introductionChannelId ||
+        (args.origin === 'trigger' && args.channelInput.introductionChannelId === channelId))
+    : args.humanTurn && !args.channelTurn
+  const allowChat =
+    chat && !args.resume && !run.proactive && !args.groupRoutineChannelId && actorUserId === userId
+      ? createChatPermission({
+          teamId,
+          ownerId: userId,
+          sessionId,
+          requestId,
+          channelId,
+          introduction: Boolean(args.channelInput?.introductionChannelId),
+        })
+      : undefined
+  const permissionRequest: OpenAbPermissionHandler = async (request) => {
+    if (allowChat) {
+      const { toolCallId } = request.toolCall
+      const allowed = await allowChat(
+        request,
+        toolLog.states.get(toolCallId),
+        state.current().streamId,
+        state.signal,
+      )
+
+      if (allowed) {
+        state.emit({
+          type: 'authorization-decision',
+          toolCallId,
+          decision: 'allow',
+          layer: 'chat',
+          reason: 'This call only reads or replies in the active chat or presents a decision card.',
+        })
+
+        return { outcome: { outcome: 'selected', optionId: allowed.optionId } }
+      }
+    }
+
     return handleOpenAbPermissionRequest({
       userId: actorUserId,
       conversationOwnerUserId: userId,

@@ -28,6 +28,7 @@ const { agentSetup } = await import('../onboarding/setup/agentSetupStore')
 const { LocalExecSection } = await import('./LocalExecSection')
 const { LocalRuntimeSection } = await import('./LocalRuntimeSection')
 const { ThisComputerCard } = await import('./ThisComputerCard')
+const { useDesktopRuntimeAction } = await import('./useDesktopRuntimeAction')
 const { queryKeys } = await import('../../lib/query/keys')
 
 const runtime = (
@@ -49,6 +50,12 @@ const runtime = (
     ...local,
   },
 })
+
+function ComputerCardProbe() {
+  const action = useDesktopRuntimeAction('viewer', 'team-1')
+
+  return <ThisComputerCard teamId="team-1" modeMutation={action} />
+}
 
 function DeviceProbe() {
   const device = useThisComputer()
@@ -167,7 +174,7 @@ function render(
           <QueryClientProvider client={client}>
             <CurrentUserContext value={user}>
               <DeviceProbe />
-              {section === 'computer' && <ThisComputerCard teamId="team-1" />}
+              {section === 'computer' && <ComputerCardProbe />}
               {section === 'settings' ? (
                 <LocalRuntimeSection
                   currentTeamId="team-1"
@@ -267,14 +274,38 @@ test('Web onboarding can continue or add a Team computer', async () => {
   const ui = render('onboarding', false)
 
   try {
+    ui.setCatalog([])
     await ui.show()
-    assert.match(ui.text(), /Connect a computer to use its runtimes/)
-    await ui.click('Continue')
+    assert.match(ui.text(), /Give your Bots a computer/)
+    await ui.click('Set up later')
     assert.equal(ui.continued(), true)
     await ui.click('Add computer')
-    assert.deepEqual(agentSetup.current(), { kind: 'runtime', teamId: 'team-1' })
-    assert.equal(ui.checks(), 0)
+    assert.match(dom.document.querySelector('[role="dialog"]')?.textContent ?? '', /Add computer/)
+    assert.equal(ui.checks(), 1)
     assert.deepEqual(ui.activityRequests, [])
+  } finally {
+    await ui.close()
+  }
+})
+
+test('Full local discovers this Mac’s harnesses without host management controls', async () => {
+  const ui = render('onboarding', true, async () => ({
+    phase: 'running',
+    mode: 'full_local_runtime',
+    deviceId: 'mac',
+  }))
+
+  try {
+    ui.setCatalog([
+      runtime('Codex in my-mac.local'),
+      runtime('Another Mac', { deviceId: 'other-mac' }),
+      runtime('Another account', { ownerUserId: 'teammate' }),
+    ])
+    await ui.show()
+    await until(() => assert.deepEqual(ui.rows(), ['CodexReady', 'Claude CodeInstall', 'OpenCodeInstall', 'PiInstall']))
+    assert.doesNotMatch(ui.text(), /Stop local runtime|Check again|Local runtime host running/)
+    await ui.click('Continue')
+    assert.equal(ui.continued(), true)
   } finally {
     await ui.close()
   }

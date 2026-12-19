@@ -1,0 +1,113 @@
+.onb-splash {
+  container-type: size;
+  color: #fff4d9;
+}
+html.light .onb-splash {
+  color: #473348;
+}
+.onb-splash .pixel-office {
+  position: absolute;
+  bottom: 0;
+  height: min(44%, 28.85cqw);
+  border-radius: 0;
+}
+.onb-signature {
+  position: absolute;
+  top: max(30%, calc(50% - 14.42cqw));
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  font-size: min(17cqw, 16cqh, 112px);
+  --onb-ink: #ff9971;
+}
+html.light .onb-signature {
+  --onb-ink: #b84a2d;
+}
+.onb-signature .onb-sprout {
+  width: 0.76em;
+  height: auto;
+  margin-bottom: 0.12em;
+}
+.onb-lettering {
+  position: relative;
+  font-family: ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  font-size: inherit;
+  font-weight: 720;
+  letter-spacing: 0.012em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.onb-lettering .onb-caret {
+  width: 0.1em;
+  margin-right: -0.18em;
+  background: var(--onb-ink);
+}
+.onb-swash {
+  position: absolute;
+  width: 57%;
+  right: 0;
+  bottom: -0.13em;
+  fill: var(--onb-ink);
+}
+.onb-memos svg {
+  position: absolute;
+  width: min(6cqw, 7cqh, 54px);
+}
+.onb-memos svg:first-child {
+  left: 15%;
+  top: 23%;
+}
+.onb-memos svg:last-child {
+  right: 16%;
+  top: 37%;
+}
+@container (max-width: 840px) {
+  .onb-memos svg:first-child {
+    left: 6%;
+  }
+  .onb-memos svg:last-child {
+    right: 6%;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .onb-swash {
+    animation: onb-underline var(--duration-slow) steps(30) 1550ms both;
+  }
+  .onb-splash .onb-sprout {
+    animation:
+      onb-pop var(--duration-slow) steps(5) both,
+      onb-hover 1.6s steps(6) 0.4s infinite;
+  }
+  .onb-memos svg {
+    animation: onb-drift 4s steps(9) infinite;
+  }
+  .onb-memos svg:last-child {
+    animation-delay: -1.8s;
+  }
+  .onb-splash .pixel-office {
+    animation: onb-arrive 0.75s steps(12) both;
+  }
+}
+@keyframes onb-underline {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes onb-drift {
+  35% {
+    transform: translate(20%, -45%);
+  }
+  75% {
+    transform: translate(-22%, -20%);
+  }
+}
+@keyframes onb-arrive {
+  from {
+    transform: translateY(12%);
+  }
+}

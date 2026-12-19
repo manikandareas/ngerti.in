@@ -67,6 +67,7 @@ type WorkspaceDesktopBridge = {
   openWorkspaceHtml?(file: { teamId: string; groupId: string; fileId: string }): Promise<void>
   linkedWorkspaceFile?(path: string, action: 'read' | 'prepare' | 'openHtml'): Promise<Response>
   selectProjectFolders?(this: void): Promise<string[]>
+  workspaceServer?(action: 'read' | 'save' | 'restart', origin?: string): Promise<Response>
   projectDeviceId?(this: void): Promise<string | null>
   localSessions?: {
     (this: void, action: 'list', source: LocalSessionSource): Promise<LocalAgentSessionInfo[]>

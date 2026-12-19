@@ -1,6 +1,7 @@
 import { t } from '../i18n/index.ts'
+import { AGENT_PROVIDER } from '../types/runtime.ts'
 
-import type { LocalRuntimeSummary, RuntimeTargetRef } from '../types/runtime.ts'
+import type { LocalRuntimeSummary, RuntimeInstance, RuntimeTargetRef } from '../types/runtime.ts'
 
 export type ThisComputer = { userId: string; deviceId: string } | null
 
@@ -58,6 +59,23 @@ export function agentTier(agent: NamedAgent, owner: ThisComputer): AgentTier {
  */
 export function agentName(agent: NamedAgent, _owner: ThisComputer): string {
   return agent.label
+}
+
+/** Keep the harness name short during setup without hiding a choice of accounts or computers. */
+export function setupRuntimeName(runtime: RuntimeInstance, choices: readonly RuntimeInstance[]) {
+  if (!runtime.local || runtime.apiKeyOf) return runtime.label
+
+  const harness = AGENT_PROVIDER[runtime.provider].label
+  const others = choices.filter(
+    (choice) =>
+      choice.id !== runtime.id && choice.provider === runtime.provider && !choice.apiKeyOf,
+  )
+
+  if (!others.length) return harness
+  if (others.some((choice) => choice.local?.deviceId !== runtime.local?.deviceId))
+    return runtime.label
+
+  return runtime.local.accountLabel ?? runtime.local.agentLabel ?? harness
 }
 
 export type AgentTierGroup<T> = { tier: AgentTier; title: string; agents: T[] }

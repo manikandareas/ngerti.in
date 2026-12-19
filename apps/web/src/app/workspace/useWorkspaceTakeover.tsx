@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { api } from '../../api'
+import { markChannel } from '../../components/channels/channelKind'
 import { t } from '../../i18n'
 
 import { selectScope } from './store/workspaceState'
@@ -180,13 +181,23 @@ export function useWorkspaceTakeover(a: Args) {
   )
 
   const finishOnboarding = useCallback(
-    (teamId: string | null) => {
+    (teamId: string | null, channelId?: string) => {
       if (teamId) switchTeam(teamId)
+      if (teamId && channelId) {
+        markChannel(channelId)
+        workspaceActions.selectSession(channelId, { teamId })
+      }
       markPendingInvitationsSeen()
       setOnboardingActive(false)
       setOnboardingForced(false)
     },
-    [switchTeam, markPendingInvitationsSeen, setOnboardingActive, setOnboardingForced],
+    [
+      switchTeam,
+      workspaceActions,
+      markPendingInvitationsSeen,
+      setOnboardingActive,
+      setOnboardingForced,
+    ],
   )
 
   const closeOnboarding = useCallback(() => {

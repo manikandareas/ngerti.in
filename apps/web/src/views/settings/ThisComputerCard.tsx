@@ -4,46 +4,21 @@ import { AlertTriangle, RefreshCw, ShieldAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '../../components/ui/button'
-import { UiIcon } from '../../components/ui/ui-icon'
 import { Switch } from '../../components/ui/Switch'
 import { toast } from '../../components/ui/toast'
+import { UiIcon } from '../../components/ui/ui-icon'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { useTeamComputers } from '../../hooks/useTeamComputers'
 import { useDesktopRuntimeStatus } from '../../hooks/useThisComputer'
 import { t } from '../../i18n'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
-import { ExecutionModeArt } from './ExecutionModeArt'
-import { HOST_MESSAGES } from './RegisteredLocalRuntimes'
+import { ExecutionModePicker } from './ExecutionModePicker'
 import { SettingsGroup, SettingsRow } from './shared'
+import { HOST_MESSAGES } from './thisComputerPresentation'
+
 import type { useDesktopRuntimeAction } from './useDesktopRuntimeAction'
-
 import type { DesktopMode } from '../../workspace-oauth'
-
-export const MODES: {
-  id: DesktopMode
-  title: string
-  badge?: string
-  description: string
-}[] = [
-  {
-    id: 'client_only',
-    title: 'Thin client',
-    badge: 'Default',
-    description: 'Agents run on a VPS. This Mac only displays your workspace.',
-  },
-  {
-    id: 'device_bridge',
-    title: 'Device bridge',
-    badge: 'Private',
-    description: 'VPS agents can control this Mac and its browser. AI credentials stay on the VPS.',
-  },
-  {
-    id: 'full_local_runtime',
-    title: 'Full local',
-    description: 'Run agents directly on this Mac. Keep it awake while they work.',
-  },
-]
 
 export function ThisComputerCard({
   teamId,
@@ -166,6 +141,7 @@ export function ThisComputerCard({
       )}
     </>
   )
+
   if (alertsOnly) return alerts
 
   return (
@@ -206,54 +182,17 @@ export function ThisComputerCard({
     >
       {alerts}
       {localRuntime && (
-        <div
-          data-settings-row={t('Execution mode')}
-          role="radiogroup"
-          aria-label={t('Desktop execution mode')}
-          className="grid gap-3 py-2 @2xl:grid-cols-3"
-        >
-          {MODES.map((option) => {
-            const selected = activeMode === option.id
-
-            return (
-              <button
-                key={option.id}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                disabled={modeMutation.isPending}
-                onClick={() =>
-                  !selected &&
-                  modeMutation.mutate({
-                    action: 'set_mode',
-                    mode: option.id,
-                    ...(option.id === 'device_bridge' ? { bridgeLocalFiles } : {}),
-                  })
-                }
-                className="computer-mode group grid grid-cols-[30%_1fr] items-center gap-x-3 rounded-xl border border-transparent px-4 py-4 text-left transition-colors hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-line-focus disabled:cursor-wait @2xl:flex @2xl:flex-col @2xl:items-stretch @2xl:px-5 @2xl:pb-6"
-              >
-                <ExecutionModeArt mode={option.id} />
-                <span>
-                  <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-main">
-                    {t(option.title)}
-                    {option.badge && (
-                      <span className="text-xs font-normal text-tertiary">{t(option.badge)}</span>
-                    )}
-                    <span
-                      aria-hidden
-                      className="mode-radio ml-auto grid size-4 shrink-0 place-items-center rounded-full border border-line-control"
-                    >
-                      {selected && <span className="size-2 rounded-full bg-current" />}
-                    </span>
-                  </span>
-                  <span className="mt-1.5 block text-pretty text-[13px] leading-5 text-secondary">
-                    {t(option.description)}
-                  </span>
-                </span>
-              </button>
-            )
-          })}
-        </div>
+        <ExecutionModePicker
+          value={activeMode}
+          disabled={modeMutation.isPending}
+          onValueChange={(mode) =>
+            modeMutation.mutate({
+              action: 'set_mode',
+              mode,
+              ...(mode === 'device_bridge' ? { bridgeLocalFiles } : {}),
+            })
+          }
+        />
       )}
 
       {host.isError && (

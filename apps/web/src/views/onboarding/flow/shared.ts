@@ -32,15 +32,17 @@ export type OnboardingFlowProps = {
    */
   onLogout?: () => void
   /** Finish onboarding and land in the app on the given team (if any). */
-  onFinish: (teamId: string | null) => void
+  onFinish: (
+    teamId: string | null,
+    runtimeId?: string,
+    firstBot?: import('../../../api/proactive').FirstBotSetup,
+  ) => void
 }
 
 // The onboarding conversation asks for a workspace name, then shows it being
 // created; a new workspace hands over to the agent setup, a joined one lands
 // straight in the app.
 export type ChatStep = 'workspace' | 'creating'
-
-export const EASE_OUT = [0.22, 1, 0.36, 1] as const
 
 // Display handle for greetings and defaults: the first token of the user's
 // name, with the domain stripped when that name is just an email address —

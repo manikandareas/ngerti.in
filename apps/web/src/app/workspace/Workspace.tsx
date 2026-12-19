@@ -10,7 +10,6 @@ import { TeamInvitationsTakeover } from '../../components/TeamInvitationsPanel'
 import { t } from '../../i18n'
 import { recordSessionVisit } from '../../lib/sessionHistory'
 import { CreateOrJoinTeamView } from '../../views/CreateOrJoinTeamView'
-import { OnboardingFlow } from '../../views/onboarding/OnboardingFlow'
 import { SettingsPage } from '../../views/SettingsPage'
 import { UnknownTeamGate } from '../../views/UnknownTeamGate'
 import { WebsiteAccessProvider } from '../../views/website/WebsiteAccessProvider'
@@ -22,6 +21,7 @@ import { useWorkspaceController } from './useWorkspaceController'
 import { useWorkspaceTabMigrations } from './useWorkspaceTabMigrations'
 import { WorkspaceBindDialogs } from './WorkspaceBindDialogs'
 import { WorkspaceConversationSurface } from './WorkspaceConversationSurface'
+import { WorkspaceOnboarding } from './WorkspaceOnboarding'
 import { CornerHistoryContext, useWorkspacePane } from './WorkspacePaneContext'
 import { WorkspaceSearch } from './WorkspaceSearch'
 import { WorkspaceSplits } from './WorkspaceSplits'
@@ -120,7 +120,7 @@ function WorkspacePane({ user, onLogout, onUserUpdated }: WorkspaceProps) {
   if (onboardingActive) {
     return (
       <>
-        <OnboardingFlow
+        <WorkspaceOnboarding
           key={`onboarding-${String(onboardingNonce)}`}
           user={user}
           dismissable={onboardingForced}
@@ -130,7 +130,7 @@ function WorkspacePane({ user, onLogout, onUserUpdated }: WorkspaceProps) {
           onAcceptInvitation={acceptInvitation}
           onJoinDiscoverableTeam={joinDiscoverableTeam}
           onLogout={handleLogout}
-          onFinish={finishOnboarding}
+          onOpen={finishOnboarding}
         />
       </>
     )

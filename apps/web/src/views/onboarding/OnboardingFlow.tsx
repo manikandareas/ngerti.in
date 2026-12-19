@@ -1,14 +1,14 @@
-import { useReducedMotion } from 'framer-motion'
 import { ArrowLeft, LogOut } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
-import { SidebarNamePreview } from '../../components/sidebar/SidebarNamePreview'
+import { Button } from '../../components/ui/button'
 import { useLocalRuntimeState } from '../../hooks/useLocalRuntimeState'
 import { t } from '../../i18n'
 
 import { AgentPanelStage } from './flow/AgentPanelStage'
 import { deriveDefaultWorkspaceName } from './flow/shared'
 import { useJoinOptionsSync, useWorkspaceActions } from './flow/use-join-options'
+import { WorkspacePreview } from './flow/WorkspacePreview'
 import { readyLocalAgents } from './setup/agentSetup'
 import { AgentSetupFlow } from './setup/AgentSetupFlow'
 import { hasReadyOrgVpsWorkspace } from './setup/orgOnboardingReady'
@@ -66,7 +66,6 @@ export function OnboardingFlow({
   const [selectedTeamIds, setSelectedTeamIds] = useState<ReadonlySet<string>>(() => new Set())
   const [committing, setCommitting] = useState(false)
   const [joinedTeams, setJoinedTeams] = useState<{ id: string; name: string }[]>([])
-  const reduce = useReducedMotion() ?? false
 
   useJoinOptionsSync({
     onJoinDiscoverableTeam,
@@ -151,7 +150,8 @@ export function OnboardingFlow({
       <AgentSetupFlow
         teamId={setupTeamId}
         workspaceCreated={workspaceCreated}
-        onFinish={() => onFinish(setupTeamId)}
+        createFirstBot={workspaceCreated}
+        onFinish={(runtimeId, firstBot) => onFinish(setupTeamId, runtimeId, firstBot)}
       />
     )
 
@@ -164,7 +164,6 @@ export function OnboardingFlow({
           <AgentPanelStage
             chatStep={chatStep}
             user={user}
-            reduce={reduce}
             workspaceName={workspaceName}
             onWorkspaceNameChange={setWorkspaceName}
             creating={creating}
@@ -184,35 +183,34 @@ export function OnboardingFlow({
             onContinueJoined={() => void handleContinueSelected()}
           />
         </div>
-        {/* While the name is being typed, show it in the sidebar it will live
-            in (wide windows only); the column goes once it is sent. */}
-        {namingWorkspace && (
-          <div className="titlebar-no-drag bg-main hidden lg:flex w-[40%] items-center overflow-hidden border-l border-line-control/60 pl-16">
-            <SidebarNamePreview name={workspaceName} user={user} />
+        {/* Keep the preview in place while workspace creation is in flight. */}
+        {effectiveWorkspaceMode === 'create' && (
+          <div className="titlebar-no-drag hidden lg:flex w-[44%] items-center overflow-hidden border-l border-line-control/60 bg-main pl-14">
+            <WorkspacePreview name={workspaceName} user={user} />
           </div>
         )}
         {/* Back — top-left, directly mirroring Log out at the bottom-left. It
             sits BELOW the 42px titlebar row rather than inside it, so it never
             crowds the macOS traffic lights. */}
         {canGoBack && (
-          <button
-            type="button"
+          <Button
+            variant="plain"
             onClick={handleShowPickTeams}
             className="titlebar-no-drag absolute top-12 left-3 z-10 flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-tertiary transition-colors hover:bg-state-hover hover:text-secondary"
           >
             <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.8} />
             {t('Back')}
-          </button>
+          </Button>
         )}
         {onLogout && (
-          <button
-            type="button"
+          <Button
+            variant="plain"
             onClick={onLogout}
             className="titlebar-no-drag absolute bottom-3 left-3 z-10 flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-tertiary transition-colors hover:bg-state-hover hover:text-secondary"
           >
             <LogOut className="h-3.5 w-3.5" strokeWidth={1.8} />
             {t('Log out')}
-          </button>
+          </Button>
         )}
       </div>
     </div>

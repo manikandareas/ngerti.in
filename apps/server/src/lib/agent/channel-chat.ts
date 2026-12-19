@@ -24,6 +24,7 @@ export async function postChannelMessage(
   channel: AgentConversation,
   post: Post,
   authorSessionId?: string,
+  delivery: 'wake' | 'introduction' = 'wake',
 ): Promise<boolean> {
   const teamId = channel.teamId
 
@@ -53,6 +54,8 @@ export async function postChannelMessage(
   })
   await bumpConversationActivity(channel.sessionId, channel.userId)
   await notePost({ ...channel, teamId }, post, authorSessionId !== undefined)
+  // The claimed introduction turn handles this message itself.
+  if (delivery === 'introduction') return true
   if (authorSessionId && group) return true
   if (authorSessionId)
     await agentConversations().updateOne(

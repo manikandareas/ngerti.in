@@ -1,38 +1,60 @@
 import { useState } from 'react'
 
+import { usesWorkspaceClient } from '../../../workspace-client'
+
+import { CreateFirstBot } from './CreateFirstBot'
+import { ComputerReady } from './ComputerReady'
 import { LocalAgentsStep } from './LocalAgentsStep'
 import { SetupComplete } from './SetupComplete'
 
 /**
- * Full-window setup after creating a workspace: the runtimes on this computer, then
- * "You're all set". More runtimes are added later from Settings › Runtimes or the
- * composer's runtime picker.
+ * New workspaces create their first Bot. Joining an existing team keeps the runtime handoff.
  */
 export function AgentSetupFlow({
   teamId,
   onFinish,
   workspaceCreated = false,
+  createFirstBot = false,
+  initialDone = false,
+  onStep,
 }: {
   teamId?: string
-  onFinish: () => void
+  onFinish: (runtimeId?: string, firstBot?: import('../../../api/proactive').FirstBotSetup) => void
   workspaceCreated?: boolean
+  createFirstBot?: boolean
+  /** Open on "You're all set" (the onboarding gallery jumps straight to it). */
+  initialDone?: boolean
+  onStep?: (step: 'runtimes' | 'complete') => void
 }) {
-  const [done, setDone] = useState(false)
+  const [done, setDone] = useState(initialDone)
+  const Ready = usesWorkspaceClient ? ComputerReady : SetupComplete
+
+  function showComplete(next: boolean) {
+    if (onStep) onStep(next ? 'complete' : 'runtimes')
+    else setDone(next)
+  }
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col justify-center overflow-y-auto sidebar-surface px-6 pb-10 pt-14 text-main">
+    <div className="onb-setup fixed inset-0 z-40 flex flex-col overflow-y-auto sidebar-surface px-5 pb-7 pt-12 text-main">
       {/* Same surface as the create-workspace step before it, so the window does not change colour. */}
       {/* Only the top strip drags the window, so portaled dialogs keep their clicks. */}
       <div className="titlebar-drag absolute inset-x-0 top-0 h-11" aria-hidden="true" />
-      {done ? (
-        <SetupComplete
+      {done && createFirstBot && usesWorkspaceClient && teamId ? (
+        <CreateFirstBot teamId={teamId} onBack={() => showComplete(false)} onFinish={onFinish} />
+      ) : done ? (
+        <Ready
+          teamId={teamId}
           workspaceCreated={workspaceCreated}
-          onFinish={onFinish}
-          onBack={() => setDone(false)}
+          onFinish={() => onFinish()}
+          onStartChat={onFinish}
+          onBack={() => showComplete(false)}
         />
       ) : (
-        // A cloud computer is made over the workspace, so setup ends as it is chosen.
-        <LocalAgentsStep teamId={teamId} onContinue={() => setDone(true)} onCloud={onFinish} />
+        <LocalAgentsStep
+          teamId={teamId}
+          onContinue={() => showComplete(true)}
+          onCloud={() => onFinish()}
+        />
       )}
     </div>
   )

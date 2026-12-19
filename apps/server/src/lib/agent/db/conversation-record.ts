@@ -199,6 +199,8 @@ export type AgentConversation = ConversationTaskState & {
   // so the notice survives a backend replica roll. The next prompt consumes it.
   claudeCodePreviewWorkLost?: { at: Date; reason: BackgroundWorkLoss }
   /** `started` is the legacy one-time introduction, not an active setup lifecycle. */
+  /** Only first-Bot setup previews and authorizes the opening owner message. */
+  firstBotGreeting?: true
   botOnboarding?: 'pending' | 'active' | 'completed' | 'started'
   metadata?: {
     locale?: string

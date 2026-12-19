@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from 'bun:test'
 
+import { createChatPermission } from '@/lib/agent/chat-permission'
 import { errorHandler } from '@/lib/errors'
 import { useChiefStore } from '@/lib/test/doubles/chief-store'
 import { useDb } from '@/lib/test/doubles/db'
@@ -18,13 +19,15 @@ const userId = 'bbbbbbbbbbbbbbbbbbbbbbbb'
 let memory = portabilityDb()
 let bot: AgentConversation
 
+const dmId = crypto.randomUUID()
+
 useDb({ db: () => memory })
 useIdentity({
   authenticateToken: async () => ({ user: { id: userId }, sessionId: 'signed-in' }),
   getTeamMembership: async () => ({ role: 'MEMBER' }),
 })
 useChiefStore({
-  liveChief: async () => ({ owner: { chiefRevision: 2 }, bot, dm: { sessionId: 'dm' } }),
+  liveChief: async () => ({ owner: { chiefRevision: 2 }, bot, dm: { sessionId: dmId } }),
 })
 useRuntimeCatalog({
   requireRuntimeInstance: async () => ({ id: 'mini', provider: 'codex', status: 'active' }),
@@ -46,7 +49,15 @@ beforeEach(() => {
     lastActiveAt: new Date(),
     claudeCodePreviewContext: { activeTurnKey: 'turn' },
   }
-  memory.rows('agent_conversations').push(bot)
+  memory.rows('agent_conversations').push(bot, {
+    sessionId: dmId,
+    userId,
+    teamId,
+    kind: 'channel',
+    generalAccess: 'none',
+    agentSessionIds: ['bot'],
+    participantIds: [userId],
+  })
 })
 
 test('binding the selected Chief runtime records the owner once, even on retry', async () => {
@@ -111,4 +122,110 @@ test('a stale audience switch cannot overwrite a more recent picker change', asy
   expect(bot.previewAudience).toBeUndefined()
   expect(bot.initialSessionConfig).toEqual({ model: 'sol' })
   expect(bot.settingsRevision).toBe(1)
+})
+
+test('Start chat is one greeting and one preference, later turns allow same-chat replies and questions', async () => {
+  bot.botOnboarding = 'active'
+  const context: NonNullable<AgentConversation['claudeCodePreviewContext']> = {
+    activeTurnKey: 'turn',
+    activeTurnStreamId: 'stream',
+    activeTurnMessageId: 'bot-onboarding:bot',
+    activeTurnOrigin: 'trigger' as const,
+    activeTurnKind: 'ordinary' as const,
+    activeChannelId: dmId,
+  }
+
+  bot.claudeCodePreviewContext = context
+  const turn = {
+    teamId,
+    ownerId: userId,
+    sessionId: 'bot',
+    channelId: dmId,
+    requestId: 'turn',
+    introduction: true,
+  }
+  let allow = createChatPermission(turn)
+  const signal = new AbortController().signal
+  const once = { optionId: 'once', kind: 'allow_once', name: 'Once' }
+  const always = { optionId: 'always', kind: 'allow_always', name: 'Always' }
+  const ask = (tool: string, input: object, options = [always, once], proposed = input) =>
+    allow(
+      {
+        sessionId: 'acp',
+        toolCall: {
+          toolCallId: crypto.randomUUID(),
+          title: `mcp.ngertiin-tools.${tool}`,
+          rawInput: { server: 'ngertiin-tools', tool, arguments: proposed },
+        },
+        options,
+      },
+      { mcpToolName: tool, input },
+      'stream',
+      signal,
+    )
+  const post = { label: 'Greet', channelId: dmId, text: 'Hello!' }
+  const question = {
+    label: 'Ask',
+    category: 'preference',
+    question: 'What should we start with?',
+    body: 'Pick a focus.',
+    options: ['Work', 'Personal'],
+  }
+
+  expect(await ask('list_bots', {})).toBeUndefined()
+  expect(await ask('channel_post', post, [always])).toBeUndefined()
+  expect(await ask('channel_post', { ...post, channelId: crypto.randomUUID() })).toBeUndefined()
+  expect(await ask('channel_post', { ...post, files: ['private'] })).toBeUndefined()
+  expect(await ask('channel_post', { ...post, replyTo: 1 })).toBeUndefined()
+  expect(await ask('channel_post', post, [once], { ...post, text: 'Changed' })).toBeUndefined()
+  expect(
+    await ask('request_user_decision', { ...question, category: 'credential' }),
+  ).toBeUndefined()
+  expect(await ask('request_user_decision', { ...question, fields: [] })).toBeUndefined()
+  context.sharedChannel = true
+  expect(await ask('channel_post', post)).toBeUndefined()
+  delete context.sharedChannel
+  context.activeTurnStreamId = 'changed'
+  expect(await ask('channel_post', post)).toBeUndefined()
+  context.activeTurnStreamId = 'stream'
+  const byId = {
+    sessionId: 'acp',
+    toolCall: { toolCallId: 'call', title: 'OpenAB tool request' },
+    options: [always, once],
+  }
+
+  expect(await allow(byId, undefined, 'stream', signal)).toBeUndefined()
+  const posts = await Promise.all([
+    allow(byId, { mcpToolName: 'channel_post', input: post }, 'stream', signal),
+    ask('channel_post', post),
+  ])
+
+  expect(posts.filter(Boolean)).toEqual([once])
+  expect(await ask('request_user_decision', question)).toEqual(once)
+  expect(await ask('request_user_decision', question)).toBeUndefined()
+
+  delete context.activeTurnMessageId
+  bot.botOnboarding = 'completed'
+  allow = createChatPermission({ ...turn, introduction: false })
+  expect(await ask('channel_read', { label: 'Read chat', channelId: dmId })).toEqual(once)
+  expect(await ask('channel_post', { ...post, replyTo: 1 })).toEqual(once)
+  expect(await ask('channel_post', post)).toEqual(once)
+  expect(await ask('request_user_decision', { ...question, category: 'approval' })).toEqual(once)
+  expect(await ask('request_user_decision', { ...question, multiSelect: true })).toEqual(once)
+  expect(await ask('update_self', { instructions: 'Change my profile' })).toBeUndefined()
+  expect(await ask('local_exec', { command: 'echo hello' })).toBeUndefined()
+  expect(await ask('channel_post', { ...post, files: ['attachment'] })).toBeUndefined()
+  expect(await ask('channel_post', { ...post, channelId: crypto.randomUUID() })).toBeUndefined()
+  expect(
+    await ask('channel_read', { label: 'Read elsewhere', channelId: crypto.randomUUID() }),
+  ).toBeUndefined()
+  expect(await ask('request_user_decision', { ...question, decision: 'approved' })).toBeUndefined()
+  const chat = memory.rows('agent_conversations').find((row) => row.sessionId === dmId)!
+
+  chat.group = true
+  expect(await ask('channel_post', post)).toBeUndefined()
+  context.sharedChannel = true
+  expect(await ask('channel_post', post)).toEqual(once)
+  chat.agentSessionIds = []
+  expect(await ask('channel_post', post)).toBeUndefined()
 })

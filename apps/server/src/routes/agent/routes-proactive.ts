@@ -1,11 +1,20 @@
 import { z } from 'zod'
 
 import { startBotOnboarding } from '@/lib/agent/bot-onboarding'
-import { liveChief } from '@/lib/agent/chief-store'
+import { botAvatarSchema } from '@/lib/agent/bot-avatars'
+import { agentConversations } from '@/lib/agent/db/shared'
+import { runtimeModelCatalog } from '@/lib/claude-code-preview/runtime-models'
+import { offeredSessionConfig } from '@/lib/claude-code-preview/session-config-catalog'
+import { sessionConfigPickSchema } from '@/lib/claude-code-preview/session-config-options'
+import { liveChief, syncChiefProfile } from '@/lib/agent/chief-store'
 import { updateConversationSettings } from '@/lib/agent/db/settings-history'
 import { actOnBriefing, briefingItems } from '@/lib/agent/proactive-actions'
 import { patchProactiveSettings, proactiveView } from '@/lib/agent/proactive-settings'
-import { assertHarnessCanUseConnection, requireHarnessConnection, requireProviderAccess } from '@/lib/agent/providers'
+import {
+  assertHarnessCanUseConnection,
+  requireHarnessConnection,
+  requireProviderAccess,
+} from '@/lib/agent/providers'
 import {
   requireRuntimeInstance,
   withRuntimeReadiness,
@@ -97,7 +106,20 @@ agent.post('/proactive/introduction', async (c) => {
   const parsed = z
     .object({
       expectedChiefRevision: z.number().int().positive(),
-      runtimeId: z.string().min(1).max(320),
+      runtimeId: z.string().min(1).max(320).optional(),
+      firstBot: z
+        .object({
+          name: z
+            .string()
+            .trim()
+            .min(1)
+            .max(32)
+            .regex(/^[^\r\n]+$/),
+          avatar: botAvatarSchema,
+          initialSessionConfig: sessionConfigPickSchema.optional(),
+        })
+        .strict()
+        .optional(),
       providerConnectionId: z.string().min(1).max(320).optional(),
     })
     .strict()
@@ -113,37 +135,79 @@ agent.post('/proactive/introduction', async (c) => {
   const { bot, dm } = binding
   const needsIntro = bot.botOnboarding === 'pending'
 
+  const profile = body.firstBot
+  const runtimeId = body.runtimeId
+  if (!runtimeId && (!profile || body.providerConnectionId || profile.initialSessionConfig))
+    throw new AppError(400, 'invalid_request', 'Choose a runtime for the current Chief of Staff.')
+  if (profile && !needsIntro) return c.json({ started: false })
   if (!needsIntro && bot.runtimeId) return c.json({ started: false })
   if (
     (bot.runtimeId && bot.runtimeId !== body.runtimeId) ||
     (bot.providerConnectionId && bot.providerConnectionId !== body.providerConnectionId)
   )
     throw new AppError(409, 'runtime_changed', 'Use the runtime selected for this Bot.')
-  const [instance] = await withRuntimeReadiness(scope.teamId, [
-    await requireRuntimeInstance(scope.teamId, body.runtimeId, scope.ownerId),
-  ])
+  const resolveRuntime = async (runtimeId: string) => {
+    const [instance] = await withRuntimeReadiness(scope.teamId, [
+      await requireRuntimeInstance(scope.teamId, runtimeId, scope.ownerId),
+    ])
 
-  if (
-    !instance ||
-    instance.status !== 'active' ||
-    instance.deletion ||
-    instance.notReady ||
-    instance.local?.shared ||
-    instance.local?.online === false ||
-    (!body.providerConnectionId && instance.local?.signedIn === false)
-  )
-    throw new AppError(409, 'runtime_offline', 'Choose an available private runtime.')
-  requireHarnessConnection(instance.provider, body.providerConnectionId)
-  if (body.providerConnectionId) {
-    const { connection } = await requireProviderAccess(
-      scope.ownerId,
-      scope.teamId,
-      body.providerConnectionId,
-      'use',
+    if (
+      !instance ||
+      instance.status !== 'active' ||
+      instance.deletion ||
+      instance.notReady ||
+      instance.local?.shared ||
+      instance.local?.online === false ||
+      (!body.providerConnectionId && instance.local?.signedIn === false)
     )
+      throw new AppError(409, 'runtime_offline', 'Choose an available private runtime.')
+    requireHarnessConnection(instance.provider, body.providerConnectionId)
+    if (body.providerConnectionId) {
+      const { connection } = await requireProviderAccess(
+        scope.ownerId,
+        scope.teamId,
+        body.providerConnectionId,
+        'use',
+      )
 
-    assertHarnessCanUseConnection(connection, instance.provider)
+      assertHarnessCanUseConnection(connection, instance.provider)
+    }
+    const pick = profile?.initialSessionConfig
+    const settings =
+      pick && Object.keys(pick).length
+        ? await offeredSessionConfig(
+            (model) =>
+              runtimeModelCatalog(
+                scope.teamId,
+                runtimeId,
+                model,
+                scope.ownerId,
+                body.providerConnectionId,
+              ),
+            pick,
+            true,
+          )
+        : undefined
+    if (
+      settings &&
+      Object.entries(pick ?? {}).some(
+        ([key, value]) => value !== settings.kept[key as keyof typeof settings.kept],
+      )
+    )
+      throw new AppError(
+        409,
+        'model_unavailable',
+        'The selected model settings are no longer available.',
+      )
+    return {
+      runtimeId: instance.id,
+      runtimeLabel: instance.label,
+      agentRuntime: instance.provider,
+      ...(settings ? { initialSessionConfig: settings.kept } : {}),
+      ...(body.providerConnectionId ? { providerConnectionId: body.providerConnectionId } : {}),
+    }
   }
+  const placement = runtimeId ? await resolveRuntime(runtimeId) : {}
   const bound = await updateConversationSettings(
     {
       userId: scope.ownerId,
@@ -158,16 +222,31 @@ agent.post('/proactive/introduction', async (c) => {
     },
     {
       $set: {
-        runtimeId: instance.id,
-        runtimeLabel: instance.label,
-        agentRuntime: instance.provider,
-        ...(body.providerConnectionId ? { providerConnectionId: body.providerConnectionId } : {}),
+        ...placement,
+        ...(profile
+          ? { title: profile.name, avatar: profile.avatar, firstBotGreeting: true as const }
+          : {}),
       },
     },
     { actorId: scope.ownerId, via: 'placement' },
   )
 
   if (!bound.matchedCount || !needsIntro) return c.json({ started: false })
+  if (profile) {
+    await syncChiefProfile(scope.ownerId, bot.sessionId)
+    await agentConversations().updateOne(
+      {
+        sessionId: dm.sessionId,
+        userId: scope.ownerId,
+        teamId: scope.teamId,
+        chiefDestination: true,
+        chiefPrivate: true,
+        agentSessionIds: [bot.sessionId],
+      },
+      { $set: { title: profile.name } },
+    )
+  }
+  if (!runtimeId) return c.json({ started: false })
 
   return c.json(
     await startBotOnboarding(

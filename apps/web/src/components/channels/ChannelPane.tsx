@@ -157,6 +157,7 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
                   faces={detail.faces}
                   title={title}
                   bot={Boolean(bot)}
+                  awaitingSetup={needsRuntime && !chief?.setupRuntimeId}
                   preparingFirstReply={preparingFirstReply}
                   firstReplyFailed={firstReplyFailed}
                   banner={questions.banner}

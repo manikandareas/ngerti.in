@@ -1,0 +1,15 @@
+/* Modals portal to <body>. While the preview shows one, fit it to the frame's box. */
+html.modal-in-frame body > .fixed.inset-0.z-50 {
+  inset: auto;
+  top: var(--frame-top);
+  left: var(--frame-left);
+  width: var(--frame-width);
+  height: var(--frame-height);
+  border-radius: 0 0 12px 12px;
+  overflow: hidden;
+}
+
+html.modal-in-frame body > .fixed.inset-0.z-50 > [role='dialog'] {
+  max-height: calc(100% - 32px);
+  max-width: calc(100% - 24px);
+}

@@ -42,30 +42,215 @@
 }
 
 /* Illustration palette, separate from text and interactive surfaces. */
-.bot-landscape {
-  height: clamp(80px, 27cqw, 132px);
-  border-radius: 14px;
-  --sky: #1c2d49;
-  --haze: #354469;
-  --horizon: #995f67;
-  --sun: #ffcc92;
-  --cloud: #49577a;
-  --far: #5d536f;
-  --ridge: #353b5b;
-  --lake: #545376;
-  --forest: #151e34;
+.pixel-office,
+.office-wall {
+  --office-wall: #323652;
+  --office-trim: #484766;
+  --office-frame: #1c203b;
+  --office-glass: #323b75;
+  --office-horizon: #976280;
+  --office-far: #535680;
+  --office-city: #262d54;
+  --office-lit: #ffcc81;
+  --office-sill: #9693bb;
+  --office-floor: #545175;
+  --office-shadow: #282842;
+  --office-wood: #a86156;
+  --office-polish: #f5af74;
+  --office-edge: #693f50;
+  --office-paper: #fff3c7;
+  --office-question: #ffdb77;
 }
-html.light .bot-landscape {
-  --sky: #b8dce0;
-  --haze: #dbe6db;
-  --horizon: #ffe0b7;
-  --sun: #ff936d;
-  --cloud: #fff4d9;
-  --far: #a1bcc1;
-  --ridge: #608c97;
-  --lake: #95c6c7;
-  --forest: #294d55;
+html.light :is(.pixel-office, .office-wall) {
+  --office-wall: #ffe4bb;
+  --office-trim: #d19e78;
+  --office-frame: #574252;
+  --office-glass: #93d8e7;
+  --office-horizon: #ffedc9;
+  --office-far: #92bfc7;
+  --office-city: #6395a9;
+  --office-lit: #c8e2d7;
+  --office-sill: #fff2ce;
+  --office-floor: #f1bb80;
+  --office-shadow: #b47b68;
+  --office-wood: #dc8957;
+  --office-polish: #ffeeb2;
+  --office-edge: #a3574c;
+  --office-paper: #a65541;
+  --office-question: #a43942;
 }
+.office-wall {
+  background: var(--office-wall);
+}
+.office-day,
+html.light .office-night {
+  display: none;
+}
+html.light .office-day {
+  display: inline;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pixel-office[data-paused] [class^='office-'] {
+    animation-play-state: paused;
+  }
+  .office-blink {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: office-blink 3.8s steps(1) infinite;
+  }
+  .office-typing {
+    animation: office-bob 0.8s steps(1) infinite;
+  }
+  .office-paw {
+    animation: office-bob 0.4s steps(1) infinite;
+  }
+  .office-paw + .office-paw {
+    animation-delay: -0.2s;
+  }
+  .office-taps {
+    animation: office-taps 1.6s steps(1) infinite;
+  }
+  .office-steam {
+    animation: office-steam 2s steps(5) infinite;
+  }
+  .office-puzzled {
+    animation: office-puzzle 3.8s steps(2) -2.1s infinite;
+  }
+  .office-puzzled .office-blink {
+    animation-delay: -1s;
+  }
+  .office-question {
+    animation: office-question 3.8s steps(3) -2.1s infinite;
+  }
+  .office-errand {
+    animation: office-dash 4.2s steps(15) infinite;
+  }
+  .office-stride {
+    animation: office-bob 0.45s steps(1) infinite;
+  }
+  .office-loose-page {
+    animation: office-page 2.1s steps(6) infinite;
+  }
+  .office-streak {
+    animation: office-rush 2.1s steps(1) infinite;
+  }
+  .is-asleep .pixel-office * {
+    animation: none;
+  }
+}
+@keyframes office-blink {
+  95% {
+    transform: scaleY(0.33);
+  }
+  98% {
+    transform: none;
+  }
+}
+@keyframes office-bob {
+  50% {
+    transform: translateY(-1px);
+  }
+}
+@keyframes office-taps {
+  10%,
+  37%,
+  68% {
+    opacity: 0;
+  }
+  25%,
+  55%,
+  92% {
+    opacity: 1;
+  }
+}
+@keyframes office-steam {
+  from {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes office-puzzle {
+  35%,
+  48% {
+    transform: translate(-2px, 1px);
+  }
+  55%,
+  80% {
+    transform: translate(0, -2px);
+  }
+}
+@keyframes office-question {
+  0%,
+  12% {
+    opacity: 0;
+    transform: translateY(1px);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+  57%,
+  86% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+@keyframes office-page {
+  0%,
+  12%,
+  76%,
+  100% {
+    transform: none;
+  }
+  36% {
+    transform: translate(-5px, -6px);
+  }
+  53% {
+    transform: translate(-2px, -5px);
+  }
+}
+@keyframes office-rush {
+  0%,
+  15%,
+  65% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+}
+@keyframes office-dash {
+  0%,
+  8% {
+    transform: translateX(-8px);
+  }
+  32%,
+  50% {
+    transform: translateX(8px);
+  }
+  50.01%,
+  58% {
+    transform: translateX(30px) scaleX(-1);
+  }
+  82%,
+  99.99% {
+    transform: translateX(46px) scaleX(-1);
+  }
+  100% {
+    transform: translateX(-8px);
+  }
+}
+
 .bot-overview {
   container-type: inline-size;
   contain: layout style;
@@ -100,9 +285,10 @@ html.light .bot-landscape {
 .bot-hero-banner {
   --px: 5px;
 }
-.bot-hero .bot-landscape {
-  height: clamp(88px, 30cqw, 128px);
-  border-radius: 0;
+.bot-hero .pixel-office {
+  height: auto;
+  min-height: 96px;
+  max-height: 164px;
 }
 .bot-avatar-frame {
   --px: 6px;
@@ -240,7 +426,7 @@ html.light .bot-landscape {
   background-size: 8px 8px;
 }
 
-/* A pixel monitor: a bezel, its screen showing the landscape, a neck and a base. */
+/* A pixel monitor: a bezel, its screen showing the office, a neck and a base. */
 .pixel-monitor-bezel {
   --px: 5px;
   background: color-mix(in oklab, rgb(var(--color-text-primary)) 16%, rgb(var(--color-surface-sheet)));
@@ -250,13 +436,13 @@ html.light .bot-landscape {
   overflow: hidden;
   container-type: inline-size;
 }
-.pixel-monitor-screen .bot-landscape {
+.pixel-monitor-screen .pixel-office {
   height: auto;
   aspect-ratio: 16 / 10;
   border-radius: 0;
   transition: filter 240ms;
 }
-.pixel-monitor-screen.is-asleep .bot-landscape {
+.pixel-monitor-screen.is-asleep .pixel-office {
   filter: grayscale(1) brightness(0.55);
 }
 .pixel-monitor-neck {

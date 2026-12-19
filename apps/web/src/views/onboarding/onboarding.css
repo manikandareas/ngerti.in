@@ -1,0 +1,265 @@
+/* The office sign hangs above the desks, leaving the aisle clear for the Bots. */
+.onb-scene {
+  --px: 6px;
+  position: relative;
+  height: auto;
+  padding-top: 106px;
+}
+.onb-scene .pixel-office {
+  height: auto;
+}
+.onb-panorama .pixel-office {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+.onb-in-sign::before,
+.onb-in-sign::after {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  width: 5px;
+  height: 24px;
+  background: var(--office-frame);
+}
+.onb-in-sign::before {
+  left: 24%;
+}
+.onb-in-sign::after {
+  right: 24%;
+}
+
+/* The board: a stepped plate outlined a pixel wide, as the chat's reply balloon is. */
+.onb-sign {
+  --px-line: color-mix(
+    in oklab,
+    rgb(var(--color-text-primary)) 28%,
+    rgb(var(--color-surface-sheet))
+  );
+  padding: 2px;
+  background: var(--px-line);
+  --px: 4px;
+}
+.onb-sign-board {
+  --px: 4px;
+  background: rgb(var(--color-surface-sheet));
+}
+.onb-sign-board input {
+  caret-color: rgb(var(--color-action-primary));
+}
+.onb-sign-board input::selection {
+  background: color-mix(in oklab, rgb(var(--color-action-primary)) 30%, transparent);
+}
+/* Bots idle in two-frame steps, as sprites do; they hop when the sign goes up. */
+.onb-bot {
+  animation: onb-idle 1.2s steps(1, end) infinite;
+}
+.onb-in-bot:nth-child(2) .onb-bot {
+  animation-delay: -0.4s;
+}
+.onb-in-bot:nth-child(3) .onb-bot {
+  animation-delay: -0.8s;
+}
+.onb-raising .onb-bot {
+  animation: onb-hop 0.6s steps(3, end) infinite;
+}
+.onb-raising .onb-sign {
+  animation: onb-plant 0.5s steps(4, end) both;
+}
+@keyframes onb-idle {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes onb-hop {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes onb-plant {
+  from {
+    transform: translateY(-14px);
+  }
+}
+
+.onb-scene:has(.pixel-office[data-paused]) .onb-bot {
+  animation-play-state: paused;
+}
+
+/* Three blocks that fill in turn while the workspace is made. */
+.onb-blocks > span {
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  animation: onb-block 0.9s steps(1, end) infinite;
+}
+.onb-blocks > span:nth-child(2) {
+  animation-delay: 0.3s;
+}
+.onb-blocks > span:nth-child(3) {
+  animation-delay: 0.6s;
+}
+@keyframes onb-block {
+  0%,
+  33% {
+    opacity: 1;
+  }
+  34%,
+  100% {
+    opacity: 0.25;
+  }
+}
+
+/* ---------- Entrance: each part waits for its --d, then steps in ---------- */
+.onb-caret {
+  display: inline-block;
+  width: 0.36em;
+  height: 0.9em;
+  margin-left: 0.08em;
+  vertical-align: -0.08em;
+  background: rgb(var(--color-action-primary));
+}
+.onb-word {
+  animation: onb-rise var(--duration-fast) ease-out backwards;
+}
+.onb-editing :is(.onb-in-scene, .onb-in-sign, .onb-in-bot, .onb-in-rise) {
+  animation: none;
+}
+/* The scene draws in from the top in eight bands, like a slow screen. */
+.onb-in-scene {
+  animation: onb-draw 640ms steps(8, end) var(--d) backwards;
+}
+@keyframes onb-draw {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.onb-in-sign {
+  animation: onb-drop 420ms steps(4, end) var(--d) both;
+}
+@keyframes onb-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-28px);
+  }
+  25% {
+    opacity: 1;
+  }
+}
+.onb-in-bot {
+  display: block;
+  animation: onb-pop 360ms steps(3, end) var(--d) both;
+}
+@keyframes onb-pop {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  66% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+.onb-in-rise {
+  animation: onb-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) var(--d) both;
+}
+@keyframes onb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onb-in-scene,
+  .onb-in-sign,
+  .onb-in-bot,
+  .onb-in-rise,
+  .onb-word,
+  .onb-bot,
+  .onb-raising .onb-bot,
+  .onb-raising .onb-sign,
+  .onb-blocks > span {
+    animation: none;
+  }
+}
+
+.onb-scene.onb-panorama {
+  height: auto;
+  padding-top: 0;
+  aspect-ratio: 3.5;
+  min-height: 78px;
+  max-height: 158px;
+  width: 100%;
+  --px: 4px;
+}
+
+.onb-sprout {
+  height: 100%;
+  filter: drop-shadow(0 3px 0 rgb(23 29 48 / 16%));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .onb-sprout {
+    animation: onb-hover 2.4s steps(6) infinite;
+  }
+  .onb-friend {
+    animation: onb-hop 0.65s steps(4) 2;
+  }
+  .onb-friend:nth-child(2) {
+    animation-delay: 0.14s;
+  }
+  .onb-friend:nth-child(3) {
+    animation-delay: 0.28s;
+  }
+}
+@keyframes onb-hover {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/* Only the active form contributes to the column height. */
+.onb-login .t-page:not([inert]) {
+  position: relative;
+}
+.onb-login .t-page[inert] {
+  display: none;
+}
+.onb-login .onb-social button.group {
+  height: 40px;
+  font-size: 14px;
+  border: 1px solid rgb(var(--color-line-control));
+  border-radius: 10px;
+  color: rgb(var(--color-text-primary));
+  background: rgb(var(--color-surface-sheet));
+  box-shadow: none;
+}
+.onb-login .onb-social button.group:hover {
+  background: var(--color-state-hover);
+}
+.onb-login input[autocomplete='one-time-code'] {
+  height: 52px;
+  letter-spacing: 0.65em;
+  padding-left: 1.4em;
+  font-size: 22px;
+}
+
+.onb-invites {
+  container-type: inline-size;
+}
+.onb-invites > div.flex {
+  border-radius: 12px;
+  background: rgb(var(--color-surface-sheet));
+}
+@container (max-width: 400px) {
+  .onb-invites > div.flex:has(button + button) {
+    flex-wrap: wrap;
+    justify-content: end;
+  }
+  .onb-invites > div.flex:has(button + button) > .flex-1 {
+    flex-basis: calc(100% - 50px);
+  }
+}

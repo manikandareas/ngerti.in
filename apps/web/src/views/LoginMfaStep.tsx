@@ -1,3 +1,5 @@
+import { ArrowLeft } from 'lucide-react'
+
 import { api } from '../api'
 import { MfaCodeForm } from '../components/MfaCodeForm'
 import { Button } from '../components/ui/button'
@@ -16,11 +18,9 @@ export function LoginMfaStep({
   onBack: () => void
 }) {
   return (
-    <div className="w-full flex flex-col gap-2.5">
-      <p className="text-[13.5px] text-secondary leading-relaxed">
-        {t('Enter the 6-digit code from your authenticator app.')}
-      </p>
+    <div className="w-full flex flex-col gap-4">
       <MfaCodeForm
+        layout="sign-in"
         submitLabel={t('Verify code')}
         onSubmit={async (code) => onLogin(await api.authMfaVerify(mfaToken, code))}
         onPasskey={async () => onLogin(await api.authMfaVerifyPasskey(mfaToken))}
@@ -30,8 +30,9 @@ export function LoginMfaStep({
         variant="ghost"
         size="sm"
         onClick={onBack}
-        className="self-start titlebar-no-drag"
+        className="self-center titlebar-no-drag"
       >
+        <ArrowLeft className="size-4" aria-hidden />
         {t('Back to sign-in')}
       </Button>
     </div>

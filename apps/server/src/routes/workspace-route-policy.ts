@@ -23,9 +23,6 @@ const instabox = `${team}/instabox-accounts`
 const instructions = `${team}/instructions`
 const skills = `${team}/skills`
 const memories = '/agent/memories'
-const personalCredential =
-  '/personal-credentials/(?:github|linear|gmail|google-drive|google-calendar)'
-const googleClient = `${team}/google-oauth-client`
 const fileTransfers = `${team}/file-transfers`
 const fileGroup = '[a-f0-9]{24}'
 
@@ -77,7 +74,7 @@ export const routes: Record<string, RegExp[]> = {
     new RegExp(`^${instructions}$`),
     new RegExp(`^${skills}/(?:manifest|objects|object|history)$`),
     new RegExp(`^${memories}(?:/(?:${id}|(?:attribution|ingest)/${id}))?$`),
-    new RegExp(`^(?:${team}/connectors|/personal-credentials|${googleClient})$`),
+    new RegExp(`^${team}/connectors$`),
     /^\/agent\/triggers\/scheduler-status$/,
     new RegExp(`^${trigger}/usage$`),
     new RegExp(`^${trigger}$`),
@@ -134,7 +131,6 @@ export const routes: Record<string, RegExp[]> = {
     new RegExp(`^${instructions}$`),
     new RegExp(`^${skills}/(?:object|promote|github/(?:preview|install|updates|update))$`),
     new RegExp(`^${memories}/${id}/restore$`),
-    new RegExp(`^${personalCredential}/(?:start|complete)$`),
     new RegExp(`^${fileTransfers}(?:/[a-f0-9]{24}/finalize)?$`),
   ],
   PUT: [
@@ -147,7 +143,7 @@ export const routes: Record<string, RegExp[]> = {
     new RegExp(`^${conversation}/(?:avatar/image|transcript|watch)$`),
     new RegExp(`^${device}/(?:share|box/access)$`),
     new RegExp(`^${computer}/auto-install$`),
-    new RegExp(`^(?:${googleClient}|${team}/binding-share-default)$`),
+    new RegExp(`^${team}/binding-share-default$`),
   ],
   PATCH: [
     /^\/agent\/proactive$/,
@@ -185,6 +181,5 @@ export const routes: Record<string, RegExp[]> = {
     new RegExp(`^${instructions}/[a-f0-9]{24}$`),
     new RegExp(`^${skills}/(?:object|skill)$`),
     new RegExp(`^${memories}/${id}$`),
-    new RegExp(`^(?:${personalCredential}|${googleClient})$`),
   ],
 }

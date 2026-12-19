@@ -7,10 +7,6 @@ import { BindGithubDialog } from '../../views/BindGithubDialog'
 import { BindGitlabDialog } from '../../views/BindGitlabDialog'
 import { openMarketplace } from '../../views/cloud/marketplace'
 import { ConnectAgentDialog } from '../../views/settings/ConnectAgentDialog'
-import {
-  PERSONAL_CREDENTIALS_CHANGED,
-  announcePersonalCredential,
-} from '../../views/settings/personalCredentials'
 import { onWorkspaceTeamOAuth } from '../../workspace-team-oauth'
 
 import type { WorkspaceController } from './useWorkspaceController'
@@ -33,20 +29,6 @@ export function WorkspaceBindDialogs({ ws }: { ws: WorkspaceController }) {
   const [connectAgent, setConnectAgent] = useState<ConnectAgentLink | null>(null)
 
   useEffect(() => api.onConnectAgentDeepLink(setConnectAgent), [])
-  useEffect(() => {
-    const onReturn = (event: Event) => {
-      const { provider, teamId } =
-        (event as CustomEvent<{ provider?: string; teamId?: string }>).detail ?? {}
-
-      if (provider) openMarketplace(provider, teamId)
-      refreshConnectors()
-    }
-
-    window.addEventListener(PERSONAL_CREDENTIALS_CHANGED, onReturn)
-
-    return () => window.removeEventListener(PERSONAL_CREDENTIALS_CHANGED, onReturn)
-  }, [refreshConnectors])
-  useEffect(() => api.onPersonalCredentialDeepLink(announcePersonalCredential), [])
   useEffect(
     () =>
       onWorkspaceTeamOAuth(({ name, error, provider, bindingId, teamId }) => {

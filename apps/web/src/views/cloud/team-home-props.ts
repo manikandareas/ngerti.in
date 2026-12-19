@@ -1,14 +1,19 @@
-import type { ConnectorDetailRef } from '../../lib/appRoutes'
-import type { AtlasTeam, GithubInstallation, InstaboxAccount, LinearWorkspace } from '../../types'
+import type { ConnectorDetailRef, NavigationSnapshot } from '../../lib/appRoutes'
+import type { AtlasTeam, InstaboxAccount } from '../../types'
 
+export type MarketplacePage = NonNullable<NavigationSnapshot['marketplace']>
 export type TeamHomeViewProps = {
   team: AtlasTeam
   teamId: string
-  initialApp?: string
+  currentUserId: string
+  page: MarketplacePage
+  back: () => void
+  navigate: (page: MarketplacePage, filter?: string, replace?: boolean) => void
+  filter: string
+  refreshKey: number
+  onOpenBot: (id: string) => void
+  onChat: (prompt: string, options?: { send?: boolean }) => void
   instaboxAccounts: InstaboxAccount[]
-  githubInstallations: GithubInstallation[]
-  linearWorkspaces: LinearWorkspace[]
-  onOpenSettingsSection: (section: string) => void
   onOpenConnectorInfo: (detail: ConnectorDetailRef) => void
   onChanged: () => void
 }

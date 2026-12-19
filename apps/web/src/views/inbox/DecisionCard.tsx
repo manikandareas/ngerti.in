@@ -175,7 +175,7 @@ export function DecisionCard({
                 credential, or one of several, is chosen here. */}
             {credentials && (
               <div>
-                <CredentialSelectorButton {...credentials} hero={false} personalIdentity />
+                <CredentialSelectorButton {...credentials} hero={false} />
               </div>
             )}
             {/* Only its owner selects a conversation's credentials; anyone else answers there. */}

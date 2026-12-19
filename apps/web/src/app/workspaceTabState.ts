@@ -186,6 +186,7 @@ export type WorkspaceTabState = {
   /** Cloudflare drill-down (Workers/R2/Pages/D1/KV); mirrors awsDetail. */
   cloudflareDetail?: CloudflareResourceDetailRef | null
   /** Connector basic-info drill-down on the Connectors page; mirrors architectureDetail. */
+  marketplace?: NavigationSnapshot['marketplace']
   connectorDetail?: ConnectorDetailRef | null
   /** Whether the "Add integration" marketplace modal is open on the integrations
    *  page. Encoded into the URL (?add-modal-opened) so it round-trips. */

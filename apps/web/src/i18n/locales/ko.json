@@ -1,4 +1,7 @@
 {
+  "Find, read and save files in Google Drive.": "Google Drive에서 파일을 찾고 읽고 저장하세요.",
+  "Manage projects, issues and comments.": "프로젝트, 이슈, 댓글을 관리하세요.",
+  "Review pull requests, track issues and explore repositories.": "풀 리퀘스트를 검토하고 이슈를 추적하며 저장소를 탐색하세요.",
   "\"{domain}\" will stop serving this Pages project.": "“{domain}”에서 더 이상 이 Pages 프로젝트를 제공하지 않습니다.",
   "\"{key}\" will be permanently deleted.": "“{key}”이(가) 영구적으로 삭제됩니다.",
   "\"{name}\" and all of its panels, snapshots, and alerts will be permanently deleted.": "“{name}”과(와) 모든 패널, 스냅샷, 알림이 영구적으로 삭제됩니다.",

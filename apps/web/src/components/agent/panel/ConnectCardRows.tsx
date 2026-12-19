@@ -8,14 +8,14 @@ import { Button } from '../../ui/button'
 import { CONNECT_ITEMS } from './connectCardItems'
 import { DecisionTitle } from './DecisionTitle'
 
-import type { ConnectProvider, ConnectRowStatus } from './connectCardModel'
+import type { CardProvider, ConnectRowStatus } from './connectCardModel'
 
 const ACTION_LABEL: Partial<Record<ConnectRowStatus, string>> = {
   error: t('Try again'),
   available: t('Use in task'),
 }
 
-function ProviderLogo({ provider }: { provider: ConnectProvider }) {
+function ProviderLogo({ provider }: { provider: CardProvider }) {
   return (
     <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-surface-sheet">
       {provider === 'linear' ? (
@@ -51,9 +51,7 @@ function RowAction({
   }
   if (!interactive) return <span className="text-[12px] text-tertiary">{t('Not connected')}</span>
   if (status === 'choose') {
-    return (
-      <span className="text-[12px] text-tertiary">{t('Pick one in the credential picker')}</span>
-    )
+    return <span className="text-[12px] text-tertiary">{t('Choose an account in Connectors')}</span>
   }
   // Only Connect is blocked: selecting what the team already bound is not a bind,
   // so an `available` row keeps its "Use in task" for every member.
@@ -94,7 +92,7 @@ export function ConnectRow({
   onConnect,
   onUse,
 }: {
-  provider: ConnectProvider
+  provider: CardProvider
   status: ConnectRowStatus
   interactive: boolean
   blocked?: { label: string }
@@ -126,7 +124,7 @@ export function ConnectHeader({
   providers,
   reason,
 }: {
-  providers: ConnectProvider[]
+  providers: CardProvider[]
   reason: string
 }) {
   const single = providers.length === 1 ? CONNECT_ITEMS.get(providers[0])?.name : undefined

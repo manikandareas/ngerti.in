@@ -24,6 +24,7 @@ export function SkillsSection({
   onOpenAgentChat,
   initialFilter = '',
 }: PageProps & { initialFilter?: string }) {
+  const [scope, setScope] = useState<'personal' | 'team'>('team')
   const [filter, setFilter] = useState(initialFilter)
   const [count, setCount] = useState(0)
 
@@ -38,6 +39,8 @@ export function SkillsSection({
       count={count}
     >
       <TeamSkillsView
+        scope={scope}
+        setScope={setScope}
         teamId={teamId}
         currentUserId={currentUserId}
         refreshKey={0}

@@ -5,7 +5,7 @@ import { t } from '../i18n'
 import { isMac } from '../lib/platform'
 import { workspaceDesktopBridge } from '../workspace-oauth'
 
-import { openMarketplace, personalApps } from './cloud/marketplace'
+import { openMarketplace, featuredApps } from './cloud/marketplace'
 import { ComputersSection } from './settings/ComputersSection'
 import { ProvidersSection } from './settings/ProvidersSection'
 import {
@@ -15,7 +15,6 @@ import {
   isSettingsSectionVisible,
   settingsNavGroups,
   settingsParent,
-  libraryGroup,
 } from './settings/settingsNav'
 import { SettingsNav } from './settings/SettingsNavPanel'
 import { SettingsSectionBody } from './settings/SettingsSectionBody'
@@ -25,7 +24,6 @@ import {
   AuditSection,
   MembersSection,
   MemoriesSection,
-  SkillsSection,
 } from './settings/TeamPageSections'
 import { UsageSection } from './settings/UsageSection'
 
@@ -50,8 +48,6 @@ type Props = {
   onOpenAuditConversation?: (sessionId: string, locate?: JournalChatTarget) => void
   /** Section to land on; an old key for a merged page lands on the page that holds it. */
   initialSection?: string
-  /** Search the landing section starts with (a skill deep link names its skill). */
-  initialFilter?: string
 }
 
 /**
@@ -72,18 +68,14 @@ export function SettingsPage({
   onOpenAgentChat,
   onOpenAuditConversation,
   initialSection,
-  initialFilter,
 }: Props) {
   const desktop = workspaceDesktopBridge()
-  const library = Boolean(team && libraryGroup.items.some((item) => item.key === initialSection))
-  const navGroups = library
-    ? [libraryGroup]
-    : settingsNavGroups({
-        hasTeam: Boolean(team),
-        isAdmin: team?.role === 'ADMINISTRATOR',
-        canSync: Boolean(desktop?.localSetup),
-        canPickIcon: isMac && Boolean(desktop?.appIcon),
-      })
+  const navGroups = settingsNavGroups({
+    hasTeam: Boolean(team),
+    isAdmin: team?.role === 'ADMINISTRATOR',
+    canSync: Boolean(desktop?.localSetup),
+    canPickIcon: isMac && Boolean(desktop?.appIcon),
+  })
   const [selected, setSelected] = useState(initialSection ?? TEAM_SETTINGS_DEFAULT_SECTION)
   const current = canonicalSection(selected)
   const section = isSettingsSectionVisible(navGroups, current)
@@ -117,7 +109,7 @@ export function SettingsPage({
       const provider =
         row === t('Custom MCP')
           ? 'custom-mcp'
-          : personalApps.find((app) => app.name === row)?.provider
+          : featuredApps.find((app) => app.name === row)?.provider
 
       if (onOpenMarketplace) onOpenMarketplace(provider)
       else openMarketplace(provider, team?.id)
@@ -186,9 +178,6 @@ export function SettingsPage({
     ),
     'workspace.providers': <ProvidersSection team={team} />,
     'workspace.members': <MembersSection team={team} currentUserId={user.id} />,
-    'workspace.skills': (
-      <SkillsSection key={initialFilter} {...pageProps} initialFilter={initialFilter} />
-    ),
     'workspace.memories': <MemoriesSection {...pageProps} />,
     'workspace.audit': (
       <AuditSection
@@ -209,13 +198,7 @@ export function SettingsPage({
   return (
     <div className="fixed inset-0 z-50 flex flex-col content-canvas text-main">
       <div className="flex min-h-0 flex-1">
-        <SettingsNav
-          groups={navGroups}
-          section={parent}
-          library={library}
-          onSelect={select}
-          onBack={onClose}
-        />
+        <SettingsNav groups={navGroups} section={parent} onSelect={select} onBack={onClose} />
 
         <main className="flex flex-1 min-h-0 min-w-0 flex-col">
           {/* One sheet from the top of the window, as in Linear; no empty title-bar row above it. */}

@@ -1,54 +1,36 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 
-import { api } from '../../../api'
 import { useTeamRole } from '../../../hooks/useTeamRole'
 import { openMarketplace } from '../../../views/cloud/marketplace'
 import { TeamHomeBindFlow } from '../../../views/cloud/team-home-bind-flow'
-import { PERSONAL_CREDENTIALS_CHANGED } from '../../../views/settings/personalCredentials'
 
 import { boundAfterConnect } from './boundAfterConnect'
 import { ChoiceCard } from './ChoiceCard'
 import { ConnectCardContext } from './connectCardContext'
 import {
-  CONNECT_SELECTION_KEY,
   connectBlock,
   connectRowStatus,
   decisionRequestId,
   parseChoiceRequest,
   parseConnectRequest,
   parseSecretRequest,
-  personalConnectStatus,
+  composioChoice,
   withConnectIds,
 } from './connectCardModel'
 import { ConnectHeader, ConnectRow } from './ConnectCardRows'
-import { allCredentialAccess, normalizeCredentialOptions } from './credentialAccess'
-import { setPersonalOnly } from './personalIdentity'
+import { allCredentialAccess } from './credentialAccess'
 import { cardAnswerState } from './replyTarget'
 import { SecretCard } from './SecretCard'
 import { ToolPartView } from './ToolPartView'
 import { isDecisionFailed } from './toolRuns'
 
-import type { ConnectPhase, ConnectProvider, ConnectRowStatus } from './connectCardModel'
-import type { CredentialSelectorControl } from './credentialSections'
+import type { CardProvider, ConnectPhase, ConnectRowStatus } from './connectCardModel'
 import type { ToolPart } from './parts'
 import type { DecisionCardRef } from './replyTarget'
 import type { AgentCredentialOptions, AgentCredentialSelection } from '../../../api'
 import type { TeamHomeBindFlowHandle } from '../../../views/cloud/team-home-bind-flow'
 
 type Fresh = { forOptions: AgentCredentialOptions; options: AgentCredentialOptions }
-
-// The newest bound credentials: options fetched right after a bind, until the
-// panel's own copy refreshes past them.
-function currentAvailable(
-  credentials: CredentialSelectorControl | undefined,
-  fresh: Fresh | null,
-): AgentCredentialSelection | undefined {
-  if (!credentials) return undefined
-
-  return allCredentialAccess(
-    fresh?.forOptions === credentials.options ? fresh.options : credentials.options,
-  )
-}
 
 export function ConnectCard({
   toolCallId,
@@ -60,7 +42,7 @@ export function ConnectCard({
 }: {
   toolCallId: string
   teamId?: string
-  providers: ConnectProvider[]
+  providers: CardProvider[]
   reason: string
   /** It asks for the member's own credential: only selecting that answers it, never a team binding. */
   personal?: boolean
@@ -69,61 +51,27 @@ export function ConnectCard({
 }) {
   const ctx = useContext(ConnectCardContext)
   const credentials = ctx?.credentials
-  // Binding a team's connector takes an administrator. Read here rather than
-  // threaded from every surface that draws a card: a surface that forgot it
-  // told administrators to ask an administrator. Unknown while they load.
   const role = useTeamRole(teamId)
-  const canBindTeam = role === undefined ? undefined : role === 'ADMINISTRATOR'
-  const [phases, setPhases] = useState<Partial<Record<ConnectProvider, ConnectPhase>>>({})
+  const [phase, setPhase] = useState<ConnectPhase>('idle')
   // Options fetched right after a bind, used until the panel's own copy refreshes.
   const [fresh, setFresh] = useState<Fresh | null>(null)
   const bindFlowRef = useRef<TeamHomeBindFlowHandle>(null)
-  const activeRef = useRef<{ provider: ConnectProvider; before: AgentCredentialSelection } | null>(
-    null,
-  )
+  const activeRef = useRef<{ provider: 'instabox'; before: AgentCredentialSelection } | null>(null)
   const boundRef = useRef(false)
   const interactive = Boolean(credentials && teamId && canAct)
-  const available = currentAvailable(credentials, fresh)
-  const setPhase = (provider: ConnectProvider, phase: ConnectPhase) =>
-    setPhases((prev) => ({ ...prev, [provider]: phase }))
-  const statusOf = (provider: ConnectProvider): ConnectRowStatus =>
-    personal && credentials && (provider === 'github' || provider === 'linear')
-      ? personalConnectStatus(
-          provider,
-          credentials.value,
-          (fresh?.forOptions === credentials.options ? fresh.options : credentials.options)
-            .personalCredentials ?? [],
-        )
-      : credentials && available
-        ? connectRowStatus(provider, phases[provider] ?? 'idle', credentials.value, available)
-        : 'idle'
+  const options =
+    credentials && (fresh?.forOptions === credentials.options ? fresh.options : credentials.options)
+  const available = options && allCredentialAccess(options)
+  const statusOf = (provider: CardProvider): ConnectRowStatus => {
+    if (!credentials || !available) return 'idle'
 
-  useEffect(() => {
-    if (!interactive || !teamId || !credentials || !personal) return
-    let current = true
-    const refresh = () => {
-      void api
-        .agentGetCredentialOptions(teamId)
-        .then((result) => {
-          if (current)
-            setFresh({
-              forOptions: credentials.options,
-              options: normalizeCredentialOptions(result),
-            })
-        })
-        .catch(() => {})
-    }
+    return provider === 'instabox'
+      ? connectRowStatus(provider, phase, credentials.value, available)
+      : composioChoice(provider, personal, credentials.value, options?.composioConnections).status
+  }
 
-    window.addEventListener(PERSONAL_CREDENTIALS_CHANGED, refresh)
-
-    return () => {
-      current = false
-      window.removeEventListener(PERSONAL_CREDENTIALS_CHANGED, refresh)
-    }
-  }, [personal, interactive, teamId, credentials])
-
-  function connect(provider: ConnectProvider) {
-    if (personal || provider !== 'instabox') {
+  function connect(provider: CardProvider) {
+    if (provider !== 'instabox') {
       openMarketplace(provider, teamId)
 
       return
@@ -131,7 +79,7 @@ export function ConnectCard({
     if (!credentials || !available) return
     activeRef.current = { provider, before: available }
     boundRef.current = false
-    setPhase(provider, 'connecting')
+    setPhase('connecting')
     bindFlowRef.current?.openIntegration(provider)
   }
 
@@ -143,7 +91,7 @@ export function ConnectCard({
     void boundAfterConnect(teamId, active.provider, active.before)
       .then((found) => {
         if (!found) {
-          setPhase(active.provider, 'error')
+          setPhase('error')
 
           return
         }
@@ -151,28 +99,39 @@ export function ConnectCard({
         if (found.ids.length > 0) {
           credentials.onChange(withConnectIds(credentials.value, active.provider, found.ids))
         }
-        setPhase(active.provider, 'idle')
+        setPhase('idle')
       })
-      .catch(() => setPhase(active.provider, 'error'))
+      .catch(() => setPhase('error'))
   }
 
   function onDialogsClosed() {
     const active = activeRef.current
 
     activeRef.current = null
-    if (active && !boundRef.current) setPhase(active.provider, 'cancelled')
+    if (active && !boundRef.current) setPhase('cancelled')
   }
 
-  function use(provider: ConnectProvider) {
-    if (personal && credentials && (provider === 'github' || provider === 'linear')) {
-      credentials.onChange(setPersonalOnly(credentials.value, provider, true))
+  function use(provider: CardProvider) {
+    if (!credentials || !available) return
+    if (provider === 'instabox') {
+      const ids = available.instaboxAccountIds
+
+      if (ids.length === 1) credentials.onChange(withConnectIds(credentials.value, provider, ids))
 
       return
     }
-    if (!credentials || !available) return
-    const ids = available[CONNECT_SELECTION_KEY[provider]]
+    const { id } = composioChoice(
+      provider,
+      personal,
+      credentials.value,
+      options?.composioConnections,
+    )
 
-    if (ids.length === 1) credentials.onChange(withConnectIds(credentials.value, provider, ids))
+    if (id)
+      credentials.onChange({
+        ...credentials.value,
+        composioConnectionIds: [...(credentials.value.composioConnectionIds ?? []), id],
+      })
   }
 
   return (
@@ -189,17 +148,13 @@ export function ConnectCard({
             provider={provider}
             status={statusOf(provider)}
             interactive={interactive}
-            blocked={
-              personal || canBindTeam === undefined
-                ? undefined
-                : connectBlock(provider, canBindTeam)
-            }
+            blocked={connectBlock(provider, role)}
             onConnect={() => connect(provider)}
             onUse={() => use(provider)}
           />
         ))}
       </ul>
-      {interactive && teamId && !personal && (
+      {interactive && teamId && providers.includes('instabox') && (
         <TeamHomeBindFlow
           ref={bindFlowRef}
           teamId={teamId}

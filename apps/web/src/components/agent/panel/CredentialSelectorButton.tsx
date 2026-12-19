@@ -1,26 +1,24 @@
 import clsx from 'clsx'
-import { ChevronRight, Laptop, Loader2, Shield, X } from 'lucide-react'
+import { Blocks, ChevronRight, Laptop, Loader2, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { t } from '../../../i18n'
 import { Button } from '../../ui/button'
-import { Menu, MenuCheckboxItem, MenuContent, MenuTrigger } from '../../ui/menu'
+import { Menu, MenuContent, MenuTrigger } from '../../ui/menu'
 import { SummaryMenuRow } from '../summary/ChatSummaryRows'
 
+import { AccessOption } from './AccessOption'
 import { allCredentialAccess, emptyCredentialAccess } from './credentialAccess'
 import { buildDeviceCredentialSections, selectAllDevices, shownDevices } from './credentialSections'
 import { countSelectedCredentials, countTotalCredentials } from './credentialSelectorButtonCounts'
-import { useCredentialSections, usePersonalCredentials } from './credentialSelectorButtonHooks'
+import { useCredentialSections } from './credentialSelectorButtonHooks'
 import { CredentialSelectorSectionList } from './credentialSelectorButtonSections'
-import { personalRows, setAllPersonal } from './personalIdentity'
 
 import type { CredentialSelectorControl } from './credentialSections'
 
 type SelectorProps = CredentialSelectorControl & {
   hero: boolean
   positionerClassName?: string
-  /** Offer the member's Personal Credentials as an identity per provider (composer only). */
-  personalIdentity?: boolean
   /** Two rows of a details panel, each opening its picker under it, instead of composer chips. */
   asRow?: boolean
 }
@@ -43,26 +41,20 @@ function SelectionButton({
   onChange,
   hero,
   positionerClassName,
-  personalIdentity,
   asRow,
   devices,
 }: SelectorProps & { devices: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const listedDevices = shownDevices(options.devices, value.deviceIds)
-  // The member's own GitHub / Linear rows count like the credentials beside them.
-  const rows = personalIdentity && !devices ? personalRows(options, value) : []
-  const selectedCount = devices
-    ? value.deviceIds.length
-    : countSelectedCredentials(value, options) + rows.filter((row) => row.checked).length
-  const totalCount = devices ? listedDevices.length : countTotalCredentials(options) + rows.length
+  const selectedCount = devices ? value.deviceIds.length : countSelectedCredentials(value, options)
+  const totalCount = devices ? listedDevices.length : countTotalCredentials(options)
   const hasNew =
     unseen !== undefined &&
     (devices
       ? listedDevices.some((device) => unseen.deviceIds.includes(device.deviceId))
       : countSelectedCredentials(unseen) > 0)
-  const title = devices ? t('Computers') : t('Credentials')
-  const Icon = devices ? Laptop : Shield
-  const iconSize = devices ? 'h-4 w-4' : 'h-3.5 w-3.5'
+  const title = devices ? t('Computers') : t('Connectors')
+  const Icon = devices ? Laptop : Blocks
   const hint = hasNew
     ? t('{title} ({selected}/{total} selected) · new options available', {
         title,
@@ -83,13 +75,8 @@ function SelectionButton({
         : {
             ...next,
             deviceIds: value.deviceIds,
-            // Where own rows show, they follow Select all / Clear all like every other row.
-            ...(personalIdentity
-              ? setAllPersonal(value, rows, select)
-              : {
-                  ...(!select && value.teamIdentity ? { teamIdentity: value.teamIdentity } : {}),
-                  personalCredentialIds: value.personalCredentialIds,
-                }),
+            teamIdentity: value.teamIdentity,
+            personalCredentialIds: [],
           },
     )
   }
@@ -123,7 +110,7 @@ function SelectionButton({
           title={hint}
           aria-label={title}
         >
-          <Icon className={iconSize} strokeWidth={devices ? 1.75 : 2} />
+          <Icon className="size-4" strokeWidth={1.8} />
           {selectedCount > 0 && (
             <span className="text-[11.5px] leading-none tabular-nums">{selectedCount}</span>
           )}
@@ -138,77 +125,64 @@ function SelectionButton({
       <MenuContent
         side={asRow ? 'bottom' : 'top'}
         align={asRow ? 'end' : 'start'}
-        className="w-[340px]"
+        className="flex w-[320px] max-w-[calc(100vw-24px)] flex-col rounded-xl"
         positionerClassName={positionerClassName}
       >
-        <div className="px-2 pt-1 pb-2 flex items-center gap-2 border-b border-line-control/60 mb-1.5">
-          <Icon className={clsx(iconSize, 'text-tertiary')} strokeWidth={devices ? 1.575 : 1.8} />
-          <div className="min-w-0 flex-1">
-            <div className="text-[12.5px] text-main">{title}</div>
-            <div className="text-[11.5px] text-tertiary">
-              {t('{selected}/{total} selected', { selected: selectedCount, total: totalCount })}
-            </div>
-          </div>
+        <div className="flex shrink-0 items-center gap-2 py-1.5 pl-2.5 pr-1">
+          <span className="min-w-0 flex-1 truncate text-[14px] font-semibold tracking-[-0.02em] text-primary">
+            {title}
+          </span>
           {saving && (
             <Loader2
-              className="h-3.5 w-3.5 animate-spin text-tertiary"
+              className="size-3.5 animate-spin text-tertiary"
               aria-label={t('Updating selection')}
             />
           )}
           <Button
-            variant="plain"
-            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('Close')}
             onClick={() => setMenuOpen(false)}
-            className="h-6 w-6 rounded-md text-tertiary hover:text-main hover:bg-state-hover flex items-center justify-center"
-            title={t('Close')}
           >
-            <X className="h-3.5 w-3.5" strokeWidth={1.8} />
+            <X className="size-3.5" strokeWidth={1.8} />
           </Button>
         </div>
-        {totalCount === 0 && (
-          <div className="px-2 py-3 text-[12px] text-tertiary">
-            {devices
-              ? t('No computers available to this team yet.')
-              : t('No credentials bound to this team yet.')}
-          </div>
-        )}
+        <div className="min-h-0 max-h-80 overflow-y-auto scrollbar-thin">
+          {totalCount === 0 && (
+            <p className="px-2.5 pb-3 pt-1 text-[13px] leading-5 text-secondary">
+              {devices
+                ? t('No computers available to this team yet.')
+                : t('No connectors available yet.')}
+            </p>
+          )}
+          {menuOpen &&
+            (devices ? (
+              <DeviceOptions options={options} value={value} unseen={unseen} onChange={onChange} />
+            ) : (
+              <CredentialOptionsBody
+                options={options}
+                value={value}
+                unseen={unseen}
+                onChange={onChange}
+              />
+            ))}
+        </div>
         {totalCount > 0 && (
-          <div className="px-2 pb-1.5 mb-1 flex items-center gap-2 border-b border-line-control/60">
-            <Button
-              variant="plain"
-              type="button"
-              onClick={() => changeAll(true)}
-              disabled={selectedCount === totalCount}
-              className="text-[11.5px] text-link hover:underline disabled:text-tertiary disabled:no-underline disabled:cursor-default"
-            >
-              {t('Select all')}
-            </Button>
-            <span className="text-tertiary text-[11px]">·</span>
-            <Button
-              variant="plain"
-              type="button"
-              onClick={() => changeAll(false)}
-              disabled={selectedCount === 0}
-              className="text-[11.5px] text-secondary hover:text-main hover:underline disabled:text-tertiary disabled:no-underline disabled:cursor-default"
-            >
-              {t('Clear all')}
-            </Button>
+          <div className="mt-1 flex shrink-0 flex-wrap items-center gap-x-1 border-t border-line-control/60 pb-0.5 pl-2.5 pr-1 pt-1.5">
+            <span className="mr-auto py-1 text-xs tabular-nums text-tertiary" role="status">
+              {t('{selected}/{total} selected', { selected: selectedCount, total: totalCount })}
+            </span>
+            {selectedCount < totalCount && (
+              <Button variant="ghost" size="sm" onClick={() => changeAll(true)}>
+                {t('Select all')}
+              </Button>
+            )}
+            {selectedCount > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => changeAll(false)}>
+                {t('Clear all')}
+              </Button>
+            )}
           </div>
-        )}
-        {devices ? (
-          menuOpen && (
-            <DeviceOptions options={options} value={value} unseen={unseen} onChange={onChange} />
-          )
-        ) : (
-          menuOpen && (
-            <CredentialOptionsBody
-              options={options}
-              value={value}
-              unseen={unseen}
-              personalIdentity={Boolean(personalIdentity)}
-              onChange={onChange}
-            />
-          )
         )}
       </MenuContent>
     </Menu>
@@ -219,19 +193,19 @@ function CredentialOptionsBody({
   options,
   value,
   unseen,
-  personalIdentity,
   onChange,
-}: Pick<CredentialSelectorControl, 'options' | 'value' | 'unseen' | 'onChange'> & {
-  personalIdentity: boolean
-}) {
-  const personal = usePersonalCredentials(personalIdentity)
+}: Pick<CredentialSelectorControl, 'options' | 'value' | 'unseen' | 'onChange'>) {
   const sections = useCredentialSections(options)
 
   return (
     <>
       {(options.composioConnections ?? []).map((row) => (
-        <MenuCheckboxItem
+        <AccessOption
           key={row.id}
+          icon={row.logo}
+          label={row.label}
+          description={row.scope === 'personal' ? t('Personal') : t('Workspace')}
+          isNew={unseen?.composioConnectionIds?.includes(row.id)}
           checked={(value.composioConnectionIds ?? []).includes(row.id)}
           onCheckedChange={(checked) =>
             onChange({
@@ -241,19 +215,12 @@ function CredentialOptionsBody({
                 : (value.composioConnectionIds ?? []).filter((id) => id !== row.id),
             })
           }
-        >
-          {row.logo && <img src={row.logo} alt="" className="size-4 rounded object-contain" />}
-          <span className="min-w-0 flex-1 truncate">
-            {row.label} · {row.scope === 'personal' ? t('Personal') : t('Team')}
-          </span>
-        </MenuCheckboxItem>
+        />
       ))}
       <CredentialSelectorSectionList
         sections={sections}
         value={value}
         unseen={unseen}
-        personal={personalIdentity ? personal : null}
-        ownCredentials={options.personalCredentials ?? []}
         onChange={onChange}
       />
     </>
@@ -271,8 +238,12 @@ function DeviceOptions({
       {buildDeviceCredentialSections(options.devices, value.deviceIds)
         .flatMap((section) => section.items)
         .map((device) => (
-          <MenuCheckboxItem
+          <AccessOption
             key={device.id}
+            icon={<Laptop size={17} strokeWidth={1.8} />}
+            label={device.label}
+            description={device.sublabel}
+            isNew={unseen?.deviceIds.includes(device.id)}
             checked={value.deviceIds.includes(device.id)}
             onCheckedChange={(checked) =>
               onChange({
@@ -282,15 +253,7 @@ function DeviceOptions({
                   : value.deviceIds.filter((id) => id !== device.id),
               })
             }
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[12.5px] text-main">{device.label}</span>
-              <span className="block text-[11.5px] text-tertiary">{device.sublabel}</span>
-            </span>
-            {unseen?.deviceIds.includes(device.id) && (
-              <span className="text-[10px] text-primary">{t('New')}</span>
-            )}
-          </MenuCheckboxItem>
+          />
         ))}
     </>
   )

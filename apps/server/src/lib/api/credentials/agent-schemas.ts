@@ -189,7 +189,18 @@ export const agentCredentialOptionsSchema = z.object({
       region: z.enum(['us', 'uk']),
     }),
   ),
-  composioConnections: z.array(z.object({id: z.string(), label:z.string(), logo:z.string(), scope:z.enum(['personal','team'])})).optional(),
+  composioConnections: z
+    .array(
+      z.object({
+        id: z.string(),
+        toolkit: z.string().optional(),
+        direct: z.boolean().optional(),
+        label: z.string(),
+        logo: z.string(),
+        scope: z.enum(['personal', 'team']),
+      }),
+    )
+    .optional(),
   trelloIntegrations: z
     .array(
       z.object({

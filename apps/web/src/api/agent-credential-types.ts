@@ -49,7 +49,14 @@ export type AgentCredentialAccess = AgentCredentialSelection & {
 }
 
 export type AgentCredentialOptions = {
-  composioConnections?: { id: string; label: string; logo: string; scope: 'personal' | 'team' }[]
+  composioConnections?: {
+    id: string
+    toolkit?: string
+    direct?: boolean
+    label: string
+    logo: string
+    scope: 'personal' | 'team'
+  }[]
   awsRoles: {
     roleId: string
     accountId: string

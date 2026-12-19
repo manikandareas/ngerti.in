@@ -143,7 +143,14 @@ export type AgentCredentialOptions = {
     label: string
     region: 'us' | 'uk'
   }[]
-  composioConnections?: { id: string; label: string; logo: string; scope: 'personal' | 'team' }[]
+  composioConnections?: {
+    id: string
+    toolkit?: string
+    direct?: boolean
+    label: string
+    logo: string
+    scope: 'personal' | 'team'
+  }[]
   trelloIntegrations?: { integrationId: string; label: string; username: string }[]
   resendIntegrations: {
     integrationId: string

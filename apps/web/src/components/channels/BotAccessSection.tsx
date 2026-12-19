@@ -1,4 +1,4 @@
-import { Laptop, Lock, Shield, Unlock } from 'lucide-react'
+import { Blocks, Laptop, Lock, Unlock } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 import { t } from '../../i18n'
@@ -39,14 +39,14 @@ export function BotAccessSection({
     <SummarySection ref={ref} title={t('Tools')}>
       {owned ? (
         <>
-          <CredentialSelectorButton {...credentials} hero={false} personalIdentity asRow />
+          <CredentialSelectorButton {...credentials} hero={false} asRow />
           {bypassControl && <BypassControlMenu bypassControl={bypassControl} hero={false} asRow />}
         </>
       ) : (
         <>
           <SummaryRow
-            icon={<Shield className="size-3.5" strokeWidth={1.8} />}
-            label={t('Credentials')}
+            icon={<Blocks className="size-3.5" strokeWidth={1.8} />}
+            label={t('Connectors')}
             note={countSelectedCredentials(credentials.value, credentials.options)}
           />
           <SummaryRow

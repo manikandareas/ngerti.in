@@ -15,24 +15,16 @@ import type { KubernetesClusterSelection } from '../../lib/kubernetesCluster'
 import type { Scope } from '../../types'
 import type { ConnectorInfoContext } from '../scopeContent/connectorInfoActions'
 
-/**
- * What a connector's detail can open, bound to the main page. Resource pages
- * (an AWS account, a cluster, a repository, …) are pages, not dialog content:
- * opening one closes the dialog and lands the main page's tab there, the way
- * the Connectors page used to navigate its own tab.
- */
 export function useMainPageConnectorInfo(
   ws: WorkspaceController,
   teamId: string,
-  close: () => void,
 ): Omit<ConnectorInfoContext, 'connectorDetail' | 'onAccountsChanged'> {
   const { workspaceActions, workspaceStore, stableEnterCluster } = ws
   const navigateMainPage = useCallback(
     (updater: TabUpdater) => {
-      close()
       workspaceActions.openMainPage(teamId, updater)
     },
-    [close, teamId, workspaceActions],
+    [teamId, workspaceActions],
   )
   const enterScopeInMainPage = useCallback(
     (_tabId: string, next: Scope, defaultActive?: string) =>
@@ -54,11 +46,10 @@ export function useMainPageConnectorInfo(
   )
   const enterCluster = useCallback(
     (params: KubernetesClusterSelection & { tabId?: string }) => {
-      close()
       workspaceActions.openMainPage(teamId)
       stableEnterCluster({ ...params, tabId: selectActiveTab(workspaceStore.getState())?.id })
     },
-    [close, stableEnterCluster, teamId, workspaceActions, workspaceStore],
+    [stableEnterCluster, teamId, workspaceActions, workspaceStore],
   )
   const scope: Scope = { kind: 'team', teamId }
   const connectorActions = useTabConnectorActions({

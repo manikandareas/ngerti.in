@@ -99,7 +99,7 @@ describe('selectedProviders', () => {
   })
 
   // An exact own credential: only selecting that one answers it, never a team binding.
-  const personal = (id: 'github' | 'linear'): InputRequest => ({
+  const personal = (id: 'github' | 'linear' | 'google-drive'): InputRequest => ({
     ...ask('q'),
     credentials: [{ provider: 'personal', id }],
   })
@@ -114,6 +114,31 @@ describe('selectedProviders', () => {
       'personal github',
     ])
     expect(selectedProviders(personal('github'), { personalCredentialIds: ['linear'] })).toEqual([])
+  })
+
+  test('only a newly selected Composio connection with the requested toolkit and scope answers', () => {
+    const account = { label: 'GitHub', logo: '', toolkit: 'github', scope: 'personal' as const }
+    const connections = [
+      { ...account, id: 'mine' },
+      { ...account, id: 'team', scope: 'team' as const },
+      { ...account, id: 'other', toolkit: 'linear' },
+      { ...account, id: 'server', direct: true },
+      { ...account, id: 'drive', toolkit: 'googledrive' },
+    ]
+    const added = { composioConnectionIds: ['team', 'other', 'server'] }
+
+    expect(selectedProviders(ask('q', ['github']), added, connections)).toEqual(['github'])
+    expect(selectedProviders(personal('github'), added, connections)).toEqual([])
+    expect(
+      selectedProviders(personal('github'), { composioConnectionIds: ['mine'] }, connections),
+    ).toEqual(['personal github'])
+    expect(
+      selectedProviders(
+        personal('google-drive'),
+        { composioConnectionIds: ['drive'] },
+        connections,
+      ),
+    ).toEqual(['personal google-drive'])
   })
 
   test('a question for any GitHub access is still answered by a team installation', () => {

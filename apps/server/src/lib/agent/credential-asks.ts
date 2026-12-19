@@ -12,6 +12,7 @@ import { CONNECTABLE_PROVIDERS, isConnectableProvider } from './tools-skilled/de
 
 import type { AgentConversation, AgentCredentialAccess } from './db'
 import type { InputRequest } from './db/pending-decision'
+import type { AgentCredentialOptions } from '@/routes/agent/types'
 import type { SelectionKey } from '@/lib/claude-code-preview/credential-lister'
 
 export type AddedCredentialIds = Partial<Record<SelectionKey, string[]>>
@@ -34,19 +35,42 @@ export function addedCredentialIds(
   return added
 }
 
-/** The providers of `request` that `added` selects; a personal credential's id is its provider. */
-export function selectedProviders(request: InputRequest, added: AddedCredentialIds): string[] {
+type AppConnections = NonNullable<AgentCredentialOptions['composioConnections']>
+
+export function selectedProviders(
+  request: InputRequest,
+  added: AddedCredentialIds,
+  connections: AppConnections = [],
+): string[] {
+  const selected = connections.filter(
+    (row) => !row.direct && added.composioConnectionIds?.includes(row.id),
+  )
+  const matches = (provider: string, personal = false) => {
+    const toolkit =
+      provider === 'google-drive' || provider === 'google-calendar'
+        ? provider.replace('-', '')
+        : provider
+
+    return selected.some(
+      (row) => row.toolkit === toolkit && (!personal || row.scope === 'personal'),
+    )
+  }
+
   // An exact own credential is answered only by selecting it, never by a team binding.
   if (request.credentials?.length) {
     return request.credentials
-      .filter((ref) => added.personalCredentialIds?.includes(ref.id))
+      .filter((ref) => matches(ref.id, true) || added.personalCredentialIds?.includes(ref.id))
       .map((ref) => `${ref.provider} ${ref.id}`)
   }
 
   return (request.providers ?? []).filter((provider) => {
     const key = isConnectableProvider(provider) ? CONNECTABLE_PROVIDERS[provider] : undefined
 
-    return Boolean((key && added[key]?.length) || added.personalCredentialIds?.includes(provider))
+    return Boolean(
+      matches(provider) ||
+      (key && added[key]?.length) ||
+      added.personalCredentialIds?.includes(provider),
+    )
   })
 }
 
@@ -58,17 +82,25 @@ export function selectedProviders(request: InputRequest, added: AddedCredentialI
  * agents wake after. Best-effort: the selection is already saved, and a
  * question left open can still be answered by hand.
  */
-export async function answerCredentialAsks(sessionId: string, added: AddedCredentialIds) {
+export async function answerCredentialAsks(
+  sessionId: string,
+  added: AddedCredentialIds,
+  connections: AppConnections = [],
+) {
   if (Object.keys(added).length === 0) return
   const conversation = await getConversationBySessionId(sessionId).catch(() => null)
 
   if (!conversation) return
   const heirs = await credentialHeirs(conversation).catch(() => [sessionId])
 
-  await Promise.all(heirs.map((heir) => answerAsksIn(heir, added)))
+  await Promise.all(heirs.map((heir) => answerAsksIn(heir, added, connections)))
 }
 
-async function answerAsksIn(sessionId: string, added: AddedCredentialIds) {
+async function answerAsksIn(
+  sessionId: string,
+  added: AddedCredentialIds,
+  connections: AppConnections,
+) {
   try {
     const conversation = await getConversationBySessionId(sessionId)
 
@@ -77,7 +109,7 @@ async function answerAsksIn(sessionId: string, added: AddedCredentialIds) {
     const providers = new Set<string>()
 
     for (const request of openInputRequests(conversation)) {
-      const selected = selectedProviders(request, added)
+      const selected = selectedProviders(request, added, connections)
 
       // Only the call that resolves it wakes the agent, so a question wakes it once.
       if (

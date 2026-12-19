@@ -10,6 +10,7 @@ import {
   WORKSPACE_TABS_STORAGE_KEY,
 } from '../../workspaceTabState.ts'
 
+import { MAIN_PAGE_BUCKET_KEY } from './workspaceState.ts'
 import { createWorkspaceStore } from './workspaceStore.ts'
 import {
   hydrateWorkspaceState,
@@ -75,32 +76,14 @@ test('upgrades a restored legacy Connectors launcher tab to a New Tab', () => {
   assert.equal(state.buckets.s.tabs[0].active, 'team.new-tab')
 })
 
-test('restores a tab saved on Connectors on the agent home, its history included', () => {
-  const tab = createWorkspaceTab(TEAM)
-  const connectors = emptyNavigation({ kind: 'team', teamId: TEAM }, 'team.integrations', {
-    connectorDetail: { provider: 'aws', connectorId: 'c-1', name: 'AWS' },
+test('a saved Marketplace screen can only restore in the main pane', () => {
+  const page = emptyNavigation({ kind: 'team', teamId: TEAM }, 'team.integrations', {
+    marketplace: { section: 'skills', item: 'research-brief' },
   })
-  const state = hydrateWorkspaceState({
-    s: {
-      tabs: [
-        {
-          navHistory: [{ ...tab.navHistory[0], active: 'team.architecture' }, connectors],
-          navHistoryIndex: 1,
-        },
-        { navHistory: [{ ...tab.navHistory[0], active: 'team.accounts' }], navHistoryIndex: 0 },
-      ],
-      activeIndex: 0,
-    },
-  })
-  const [detail, legacy] = state.buckets.s.tabs
-
-  assert.equal(detail.active, 'team.agent')
-  assert.equal(detail.connectorDetail, null)
-  assert.deepEqual(
-    detail.navHistory.map((page) => page.active),
-    ['team.new-tab', 'team.agent'],
-  )
-  assert.equal(legacy.active, 'team.agent')
+  const saved = { tabs: [{ navHistory: [page], navHistoryIndex: 0 }], activeIndex: 0 }
+  const state = hydrateWorkspaceState({ s: saved, [MAIN_PAGE_BUCKET_KEY]: saved })
+  assert.equal(state.buckets.s, undefined)
+  assert.deepEqual(state.buckets[MAIN_PAGE_BUCKET_KEY].tabs[0].marketplace, page.marketplace)
 })
 
 test('restores retired Cost Management tabs to New Tab', () => {
@@ -155,10 +138,14 @@ test('dock visibility changes do not rewrite navigation or another window’s ta
   }
   let writes = 0
   const store = createWorkspaceStore(hydrateWorkspaceState(disk))
-  const stop = persistWorkspaceStore(store, () => disk, (next) => {
-    disk = next
-    writes += 1
-  })
+  const stop = persistWorkspaceStore(
+    store,
+    () => disk,
+    (next) => {
+      disk = next
+      writes += 1
+    },
+  )
 
   store.actions.selectSession('session-a')
   const before = writes

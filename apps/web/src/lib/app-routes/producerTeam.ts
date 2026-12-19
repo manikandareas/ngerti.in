@@ -234,6 +234,9 @@ export function teamPageLocation(
   }
 
   return pageLocation(`/teams/${pathSegment(scope.teamId)}/connectors`, {
+    section: navigation.marketplace?.section ?? null,
+    item: navigation.marketplace?.item ?? null,
+    scope: navigation.marketplace?.scope ?? null,
     'add-modal-opened': navigation.addIntegrationOpen ? '1' : null,
   })
 }

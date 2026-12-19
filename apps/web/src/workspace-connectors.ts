@@ -3,7 +3,6 @@ import { cancelWorkspaceTeamOAuth, startWorkspaceTeamOAuth } from './workspace-t
 
 import type { TeamConnectorsBundle } from './types/app-misc'
 import type { LarkAvailableChat, LarkChatMapping, LarkUserMapping } from './types/messaging'
-import type { PersonalCredential } from './types/personal-credentials'
 import type {
   AsanaAccount,
   GitlabBinding,
@@ -133,25 +132,6 @@ export const workspaceConnectors = {
       azure: normalizeAccountIds(bundle.azure),
     }
   },
-  atlasListPersonalCredentials: async () =>
-    (await request<{ credentials: PersonalCredential[] }>('/personal-credentials')).credentials,
-  atlasDeletePersonalCredential: (provider, teamId) =>
-    request(
-      withQuery(`/personal-credentials/${encodeURIComponent(provider)}`, { teamId }),
-      'DELETE',
-    ),
-  atlasGetTeamGoogleClient: async (teamId) => {
-    const data = await request<{ clientId: string | null; composio?: boolean }>(
-      `${teamPath(teamId)}/google-oauth-client`,
-    )
-
-    return { clientId: data.clientId, composio: data.composio ?? false }
-  },
-  atlasSetTeamGoogleClient: async (teamId, clientId, clientSecret) => {
-    await request(`${teamPath(teamId)}/google-oauth-client`, 'PUT', { clientId, clientSecret })
-  },
-  atlasDeleteTeamGoogleClient: (teamId) =>
-    request(`${teamPath(teamId)}/google-oauth-client`, 'DELETE'),
   atlasListSonarqubeIntegrations: async (teamId) =>
     (await request<{ integrations?: SonarqubeIntegration[] }>(sonarqubePath(teamId)))
       .integrations ?? [],

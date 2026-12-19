@@ -117,7 +117,11 @@ agent.patch('/conversations/:sessionId/credentials', async (c) => {
   if (!conversation) {
     throw new AppError(404, 'not_found', 'Conversation not found')
   }
-  await answerCredentialAsks(target, addedCredentialIds(stored?.credentialAccess, access))
+  await answerCredentialAsks(
+    target,
+    addedCredentialIds(stored?.credentialAccess, access),
+    options.composioConnections,
+  )
 
   return c.json({ credentialAccess: credentialAccessResponse(access), options })
 })

@@ -60,7 +60,7 @@ export const CONNECTABLE_PROVIDERS = {
 
 export type ConnectableProvider = keyof typeof CONNECTABLE_PROVIDERS
 
-/** The member's own credential, named as list_credentials names it: only its selection answers. */
+/** A request that specifically needs a personal Composio connection. */
 export const PERSONAL_CREDENTIAL_REF = z
   .object({ provider: z.literal('personal'), id: z.enum(PERSONAL_CREDENTIAL_PROVIDERS) })
   .strict()
@@ -173,7 +173,7 @@ export const userDecisionInput = z
       .max(2)
       .optional()
       .describe(
-        "With category `integration`: the member's own credential, as the (provider, id) pair list_credentials shows, e.g. {provider: 'personal', id: 'github'}.",
+        "With category `integration`, request the member's personal Composio connection using the app name, e.g. {provider: 'personal', id: 'github'}.",
       ),
     ...secretSchema,
     about: aboutField.optional(),
@@ -191,8 +191,8 @@ export function createUserDecisionTools(deps: UserDecisionDeps): Record<string, 
         'Use this ONLY for a real preference, approval for a risky/costly/irreversible action, a credential or secret the tools cannot obtain, an integration the user must connect, or a material risk tradeoff. ' +
         'Do not use it for facts you can inspect, safe read-only work, optional follow-ups, or to avoid finishing the task. ' +
         'For an integration or cloud account the task needs that is not connected to the team, or connected but not selected for this conversation, use category `integration` and list it in `providers`: in the Desktop app the user then gets a Connect card for it. ' +
-        "`providers` asks for any access of that kind: a team binding answers it too. For the member's own credential that list_credentials shows under `notSelected` (provider `personal`), pass it in `credentials` as that (provider, id) pair instead: only selecting it answers the question. Ask for it only when the task needs the member's own token, not to act as them on a team binding. " +
-        'Never ask in a free-text question to tick a credential in the picker: only a question with `providers` resolves itself, and resumes you, once that credential is selected, by the user or by a parent agent. ' +
+        "Use `providers` for any matching account. When the task specifically requires a personal Composio connection, use `credentials` with the app identifier, for example [{provider: 'personal', id: 'github'}]. " +
+        'Selecting a matching connection answers the request and resumes your task. Never ask the user to select a credential in a free-text question. ' +
         'Name only providers the task actually needs. Do not use `providers` when the credential is already selected and a call fails with AccessDenied or 403 (connecting another account does not fix missing permissions), or for MCP servers. ' +
         'Never request website usernames, passwords, or verification codes. For a non-login API key or other runtime secret only the user can type, use category `credential` with `secretName`: in the Desktop app the user then gets a masked input that writes the value to a file on this runtime, never into the conversation. Never ask the user to paste a secret into chat. ' +
         "When you are filling in a non-login form on a website and it needs the user's own details (an ID number, a date of birth, a booking reference), ask for all of them in one such card: add `fields`, one per detail, and `site`, the host they will be entered on. Decide the page's other options yourself, then enter the saved values with local_browser `fill`. " +

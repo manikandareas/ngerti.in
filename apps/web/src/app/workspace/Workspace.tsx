@@ -14,7 +14,6 @@ import { SettingsPage } from '../../views/SettingsPage'
 import { UnknownTeamGate } from '../../views/UnknownTeamGate'
 import { WebsiteAccessProvider } from '../../views/website/WebsiteAccessProvider'
 
-import { ConnectorsDialog } from './ConnectorsDialog'
 import { ActivePaneSidebar } from './SidebarSlotHost'
 import { usePaletteCommand } from './usePaletteCommand'
 import { useWorkspaceController } from './useWorkspaceController'
@@ -48,7 +47,6 @@ function WorkspacePane({ user, onLogout, onUserUpdated }: WorkspaceProps) {
     settingsOpen,
     setSettingsOpen,
     settingsInitialSection,
-    settingsInitialFilter,
     shortcutsHelpOpen,
     setShortcutsHelpOpen,
     scope,
@@ -241,7 +239,6 @@ function WorkspacePane({ user, onLogout, onUserUpdated }: WorkspaceProps) {
           </div>
           <PortForwardBottomBar />
           <WorkspaceBindDialogs ws={ws} />
-          <ConnectorsDialog ws={ws} user={user} />
         </div>
         {settingsOpen && (
           <SettingsPage
@@ -250,7 +247,6 @@ function WorkspacePane({ user, onLogout, onUserUpdated }: WorkspaceProps) {
             user={user}
             onOpenMarketplace={(app) => ws.openSettingsSection('marketplace', app)}
             initialSection={settingsInitialSection ?? undefined}
-            initialFilter={settingsInitialFilter}
             onClose={() => setSettingsOpen(false)}
             onTeamUpdated={handleTeamUpdated}
             onTeamRemoved={handleTeamRemoved}

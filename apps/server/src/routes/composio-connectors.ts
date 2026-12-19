@@ -29,7 +29,7 @@ composioConnectorRoutes.get('/catalog', async (c) => {
   const items = await composioCatalog()
   const q = (c.req.query('q') ?? '').trim().toLowerCase().slice(0, 200)
   const category = c.req.query('category')
-  // Keep these toolkits on the same details page as personal OAuth, even across catalog pages.
+  // Include featured toolkits for Marketplace and Bot templates on every catalog page.
   const featured =
     c.req.query('group') === 'apps'
       ? items.filter((item) =>

@@ -14,7 +14,6 @@ import { AvatarPicker } from './AvatarPicker'
 import { BindingShareDefaultCard } from './BindingShareDefaultCard'
 import { DangerZone } from './DangerZone'
 import { DataMigrationCard } from './DataMigrationCard'
-import { GoogleOAuthClientCard } from './GoogleOAuthClientCard'
 import { SectionHeader, SettingsGroup, SettingsRow } from './shared'
 import { rowInputClasses } from './styles'
 import { useAdminName } from './useAdminName'
@@ -182,9 +181,6 @@ export function GeneralSection({
 
       <AllowedEmailDomainCard team={team} userEmail={userEmail} onTeamUpdated={onTeamUpdated} />
       <BindingShareDefaultCard team={team} onTeamUpdated={onTeamUpdated} />
-      <div data-settings-row={t('Google OAuth client')}>
-        <GoogleOAuthClientCard team={team} />
-      </div>
       <DataMigrationCard team={team} />
 
       <DangerZone team={team} onTeamRemoved={onTeamRemoved} />

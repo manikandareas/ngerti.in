@@ -1,5 +1,4 @@
 import { t } from '../../i18n'
-import { nameOf, PERSONAL_CONNECTORS } from '../settings/personalCredentials'
 
 import type { PersonalCredentialProvider } from '../../types'
 
@@ -41,15 +40,42 @@ export type AppEntry = {
   toolkit?: Toolkit
   logo?: string
 }
-export const personalApps: AppEntry[] = PERSONAL_CONNECTORS.map(
-  ({ provider, summary, keywords }) => ({
-    provider,
-    slug: provider.replaceAll('-', ''),
-    name: nameOf(provider),
-    summary,
-    keywords,
-  }),
-)
+export const featuredApps = [
+  {
+    provider: 'github',
+    slug: 'github',
+    name: 'GitHub',
+    summary: t('Review pull requests, track issues and explore repositories.'),
+    keywords: 'git',
+  },
+  {
+    provider: 'linear',
+    slug: 'linear',
+    name: 'Linear',
+    summary: t('Manage projects, issues and comments.'),
+  },
+  {
+    provider: 'gmail',
+    slug: 'gmail',
+    name: 'Gmail',
+    summary: t('Read, draft and send your mail.'),
+    keywords: 'google mail email inbox',
+  },
+  {
+    provider: 'google-drive',
+    slug: 'googledrive',
+    name: 'Google Drive',
+    summary: t('Find, read and save files in Google Drive.'),
+    keywords: 'google docs sheets files',
+  },
+  {
+    provider: 'google-calendar',
+    slug: 'googlecalendar',
+    name: 'Google Calendar',
+    summary: t('Check your schedule and set up events.'),
+    keywords: 'google calendar events meetings schedule',
+  },
+] satisfies AppEntry[]
 
 export const instabox: AppEntry = {
   slug: 'instabox',
@@ -68,14 +94,7 @@ export function entryFor(toolkit: Toolkit): AppEntry {
 }
 
 export function matches(app: AppEntry, filter: string) {
-  const words = [
-    app.name,
-    app.slug,
-    app.provider,
-    app.summary,
-    app.keywords,
-    app.provider && 'personal',
-  ]
+  const words = [app.name, app.slug, app.provider, app.summary, app.keywords]
     .join(' ')
     .toLowerCase()
 

@@ -80,9 +80,7 @@ export function Composer(props: ComposerProps) {
   const connectionTools = (
     <>
       {setupAction}
-      {credentialSelector && (
-        <CredentialSelectorButton {...credentialSelector} hero={hero} personalIdentity />
-      )}
+      {credentialSelector && <CredentialSelectorButton {...credentialSelector} hero={hero} />}
     </>
   )
   const teamId = mentionScope?.teamId

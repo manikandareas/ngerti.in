@@ -1,4 +1,4 @@
-import { Library, Columns3, House, Inbox, Plus, Store } from 'lucide-react'
+import { Columns3, House, Inbox, Plus } from 'lucide-react'
 import { useLayoutEffect, useMemo } from 'react'
 import { useStableCallback } from '../../hooks/useStableCallback'
 import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
@@ -29,7 +29,6 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
     onSelect,
     onOpenKey,
     onSearch,
-    connectorsOpen,
     collapsed,
     onToggleCollapse,
     dynamicNavigation,
@@ -194,14 +193,6 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
         { key: 'team.home', label: t('Home'), icon: House, enabled: true },
         { key: 'team.inbox', label: t('Inbox'), icon: Inbox, enabled: true, badge: inboxCount },
         { key: 'team.board', label: t('Board'), icon: Columns3, enabled: true },
-        { key: 'team.agent-skills', label: t('Library'), icon: Library, enabled: true },
-        {
-          key: 'team.integrations',
-          label: t('Marketplace'),
-          icon: Store,
-          enabled: true,
-          active: connectorsOpen,
-        },
       ],
     },
     ...(dynamicNavigation && favoriteItems.length

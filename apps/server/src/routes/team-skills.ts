@@ -170,6 +170,7 @@ teamSkillsRoutes.post(
       bytes,
       fileField.type || null,
       mutationContext(c),
+      body.createOnly === '1',
     )
 
     return c.json(saved, 201)

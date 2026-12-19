@@ -39,7 +39,6 @@ export function ActivePaneSidebar({
     ws.activeTab?.active === 'observability.datasources' &&
     Boolean(ws.activeTab.logDatasourceTarget ?? ws.activeTab.traceDatasourceTarget)
   const historyKeysLive = ws.chatShortcutsLive && !ws.sessionSearchOpen
-  const connectorsOpen = ws.connectorsDialog !== null
 
   const node = useMemo(
     () => (
@@ -77,7 +76,6 @@ export function ActivePaneSidebar({
       ws.sidebarActive,
       ws.workspaceDockExpanded,
       historyKeysLive,
-      connectorsOpen,
       currentHref,
       kubeconfigContext,
       inDatasourceExplorer,

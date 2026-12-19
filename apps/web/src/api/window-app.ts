@@ -34,9 +34,6 @@ import type {
   AtlasTeam,
   AuthStatus,
   ChangelogState,
-  PersonalCredential,
-  PersonalCredentialDeepLinkPayload,
-  PersonalCredentialProvider,
   MfaSetup,
   MfaStatus,
   SignInSession,
@@ -52,15 +49,6 @@ export type LoginItemState = { supported: boolean; openAtLogin: boolean }
 export type WindowAppApi = {
   claimFirstLaunchIntro?(): Promise<boolean>
   authUpdateProfile(input: { name: string; username: string; avatarURL: string }): Promise<UserInfo>
-  atlasListPersonalCredentials(): Promise<PersonalCredential[]>
-  atlasStartPersonalCredential(
-    provider: PersonalCredentialProvider,
-    teamId?: string,
-  ): Promise<{ authorizeUrl: string; state: string }>
-  atlasDeletePersonalCredential(
-    provider: PersonalCredentialProvider,
-    teamId?: string,
-  ): Promise<void>
   atlasListSignInSessions(): Promise<SignInSession[]>
   atlasSignOutSession(id: string): Promise<void>
   atlasSignOutOtherSessions(): Promise<number>
@@ -125,7 +113,6 @@ export type WindowAppApi = {
   onConnectAgentDeepLink(cb: (payload: ConnectAgentLink) => void): () => void
   onConnectorStaleDeepLink(cb: (payload: { name: string }) => void): () => void
   onWebUrlDeepLink(cb: (url: string) => void): () => void
-  onPersonalCredentialDeepLink(cb: (payload: PersonalCredentialDeepLinkPayload) => void): () => void
   onAgentFocusSession(cb: (payload: AgentFocusSessionPayload) => void): () => void
   selectLocalFile(): Promise<string[]>
   selectLocalFolder(): Promise<string[]>
@@ -225,7 +212,7 @@ export type WindowAppApi = {
   teamSkillsListObjects(
     teamId: string,
     scope?: SkillScope,
-  ): Promise<{ scope: string; objects: TeamSkillObject[] }>
+  ): Promise<{ scope: string; objects: TeamSkillObject[]; truncated?: boolean }>
   teamSkillsGetObject(
     teamId: string,
     key: string,
@@ -235,7 +222,7 @@ export type WindowAppApi = {
   teamSkillsPutObject(
     teamId: string,
     key: string,
-    file: { filename: string; bytes: Uint8Array; contentType?: string },
+    file: { filename: string; bytes: Uint8Array; contentType?: string; createOnly?: boolean },
     scope?: SkillScope,
   ): Promise<TeamSkillObject>
   teamSkillsListLocal(): Promise<LocalSkillInfo[]>

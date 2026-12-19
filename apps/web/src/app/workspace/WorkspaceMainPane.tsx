@@ -10,6 +10,8 @@ import { reportPaneRender } from '../../lib/tabSwitchLog'
 
 import { useConversationSidebarMeta } from './ConversationSidebarContext'
 import { usePaneOrder } from './usePaneOrder'
+import { MarketplaceScreen } from './MarketplaceScreen'
+import { isTeamIntegrationsActive } from '../../lib/connectorScopeCrumb'
 import { WorkspacePageToolbar } from './WorkspacePageToolbar'
 import { useWorkspacePane } from './WorkspacePaneContext'
 
@@ -136,7 +138,9 @@ export const WorkspaceMainPane = memo(function WorkspaceMainPane({
               <ToolbarPrimaryActionContext.Provider value={setToolbarPrimaryAction}>
                 <ToolbarSlotsContext.Provider value={toolbarSlots}>
                   <div className="flex-1 min-h-0">
-                    {panes.map((tab) => (
+                    {mainPage && ws.activeTab && isTeamIntegrationsActive(ws.activeTab.active) ? (
+                      <MarketplaceScreen ws={ws} user={user} />
+                    ) : panes.map((tab) => (
                       <Profiler
                         key={tab.id}
                         id={tab.id}

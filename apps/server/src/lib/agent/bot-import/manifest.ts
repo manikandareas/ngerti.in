@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { pixelRecipeSchema } from '../bot-avatars'
 
 export const BUNDLE_LIMITS = {
   uploadBytes: 100 * 1024 * 1024,
@@ -86,6 +87,7 @@ const bot = z
   .object({
     ...setup,
     avatar: path.optional(),
+    pixelAvatar: pixelRecipeSchema.optional(),
     skills: z
       .array(
         z
@@ -163,6 +165,8 @@ export const botBundleSchema = z
           message: 'Templates contain exactly one Bot and no chats',
         })
       for (const item of value.bots) {
+        if (item.avatar && item.pixelAvatar)
+          context.addIssue({ code: 'custom', message: 'Choose only one Bot avatar' })
         if (item.memories.length || item.files.length)
           context.addIssue({
             code: 'custom',
@@ -174,6 +178,14 @@ export const botBundleSchema = z
     } else if (value.requirements) {
       context.addIssue({ code: 'custom', message: 'Requirements are only supported for templates' })
     }
+    if (
+      value.source.application !== 'ngertiin-template' &&
+      value.bots.some((item) => item.pixelAvatar)
+    )
+      context.addIssue({
+        code: 'custom',
+        message: 'Pixel avatars are only supported for templates',
+      })
     const unique = (keys: string[], label: string) => {
       if (new Set(keys).size !== keys.length)
         context.addIssue({ code: 'custom', message: `Duplicate ${label} key` })

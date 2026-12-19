@@ -1,10 +1,11 @@
+import { Store } from 'lucide-react'
 import clsx from 'clsx'
 import { memo } from 'react'
 
 import { getsCodeUpdates, watchStamp } from '../../app/workspace/code/codeNotices'
 import { ModeSlide } from '../../app/workspace/ModeSlide'
 import { t } from '../../i18n'
-import { SIDEBAR_PANEL_PADDING_CLASS } from '../SidebarNavItem'
+import { SidebarNavItem, SidebarNavIcon, SIDEBAR_PANEL_PADDING_CLASS } from '../SidebarNavItem'
 import { Button } from '../ui/button'
 
 import { CodeSidebar } from './CodeSidebar'
@@ -202,6 +203,14 @@ export const Sidebar = memo(function Sidebar(props: Parameters<typeof useSidebar
               </div>
             )}
         </>
+        <div className="titlebar-no-drag shrink-0 px-2.5 pt-1">
+          <SidebarNavItem
+            icon={<SidebarNavIcon icon={Store} />}
+            label={t('Marketplace')}
+            active={navigation.active === 'team.integrations' || navigation.active === 'team.accounts'}
+            onClick={() => selectFlat('team.integrations')}
+          />
+        </div>
         <SidebarFooter
           {...{
             teamSegment,

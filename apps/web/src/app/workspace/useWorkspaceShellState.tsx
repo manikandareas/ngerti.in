@@ -3,7 +3,6 @@ import {} from '../../components/agent/AgentPanel'
 import { emptyNavigation } from '../../lib/appRoutes'
 import { MARKETPLACE_OPEN } from '../../views/cloud/marketplace'
 
-import { connectorsDialogFor } from './store/connectorsDialog'
 import { selectScope } from './store/workspaceState'
 
 import {} from '../../views/SettingsPage'
@@ -96,16 +95,36 @@ export function useWorkspaceShellState() {
   // Section SettingsPage should land on when opened via a deep entry point
   // (e.g. picking Slack in the connector marketplace); null = default.
   const [settingsInitialSection, setSettingsInitialSection] = useState<string | null>(null)
-  const [settingsInitialFilter, setSettingsInitialFilter] = useState<string | undefined>()
+  const pane = useWorkspacePane()
+  const paneActive = pane?.active ?? true
   // Bumped on every deep entry so Settings remounts on the requested section,
   // even when it is already open on another one.
   const [settingsRequest, setSettingsRequest] = useState(0)
   const openSettingsSection = useCallback(
     (section: string, filter?: string) => {
-      if (section === 'account.personalCredentials' || section === 'marketplace') {
+      if (
+        section === 'account.personalCredentials' ||
+        section === 'marketplace' ||
+        section === 'workspace.skills'
+      ) {
+        const teamId = selectScope(workspaceStore.getState())?.teamId
+        if (!teamId) return
         setSettingsOpen(false)
-        workspaceActions.setConnectorsDialog({ ...connectorsDialogFor(), app: filter })
-
+        workspaceActions.openMainPage(teamId, (tab) => ({
+          ...tab,
+          ...emptyNavigation({ kind: 'team', teamId }, 'team.integrations'),
+          filter: section === 'workspace.skills' ? (filter ?? '') : '',
+          marketplace:
+            section === 'workspace.skills'
+              ? { section: 'installed' }
+              : filter === 'custom-mcp'
+                ? { section: 'custom' }
+                : filter
+                  ? { section: 'connectors', item: filter }
+                  : undefined,
+          connectorDetail: null,
+          addIntegrationOpen: false,
+        }))
         return
       }
       if (section === 'workspace.agent') {
@@ -121,7 +140,6 @@ export function useWorkspaceShellState() {
         return
       }
       setSettingsInitialSection(section)
-      setSettingsInitialFilter(filter)
       setSettingsRequest((n) => n + 1)
       setSettingsOpen(true)
     },
@@ -129,6 +147,7 @@ export function useWorkspaceShellState() {
   )
 
   useEffect(() => {
+    if (!paneActive) return
     const show = (event: Event) => {
       const { app, teamId } = (event as CustomEvent<{ app?: string; teamId?: string }>).detail
 
@@ -139,28 +158,29 @@ export function useWorkspaceShellState() {
     window.addEventListener(MARKETPLACE_OPEN, show)
 
     return () => window.removeEventListener(MARKETPLACE_OPEN, show)
-  }, [workspaceStore, openSettingsSection])
-  // Connectors opens over whatever the pane shows, on one connector's detail
-  // when given, and leaves the page behind it where it was.
+  }, [workspaceStore, openSettingsSection, paneActive])
   const openConnectors = useCallback(
-    (detail: ConnectorDetailRef | null = null) =>
-      workspaceActions.setConnectorsDialog(connectorsDialogFor(detail)),
-    [workspaceActions],
+    (detail: ConnectorDetailRef | null = null) => {
+      const teamId = selectScope(workspaceStore.getState())?.teamId
+      if (!teamId) return
+      workspaceActions.openMainPage(teamId, (tab) => ({
+        ...tab,
+        ...emptyNavigation({ kind: 'team', teamId }, 'team.integrations'),
+        marketplace: { section: 'connectors', item: detail?.provider },
+        filter: '',
+        connectorDetail: detail,
+        addIntegrationOpen: false,
+      }))
+    },
+    [workspaceActions, workspaceStore],
   )
-  // One-shot request from the sidebar Slack promo: open Connectors and have it
-  // open the Slack bind dialog on arrival.
-  const [slackBindRequested, setSlackBindRequested] = useState(false)
-  const handleSlackBindRequested = useCallback(() => setSlackBindRequested(false), [])
-  const connectSlack = useCallback(() => {
-    openConnectors()
-    setSlackBindRequested(true)
-  }, [openConnectors])
-  // Bumped when the Connectors dialog changes a binding. The dialog has no tab
-  // of its own whose refreshKey would refetch the team's connectors.
+  const connectSlack = useCallback(
+    () => openSettingsSection('marketplace', 'slack'),
+    [openSettingsSection],
+  )
+  // Keep connected resources current across Marketplace and conversation tabs.
   const [connectorsRefreshKey, setConnectorsRefreshKey] = useState(0)
   const refreshConnectors = useCallback(() => setConnectorsRefreshKey((n) => n + 1), [])
-  const pane = useWorkspacePane()
-
   const sessionSearchOpen = pane?.sessionSearchOpen ?? false
   const sharedSetSearchOpen = pane?.setSessionSearchOpen
   const setSessionSearchOpen = useCallback(
@@ -253,7 +273,6 @@ export function useWorkspaceShellState() {
     setSettingsOpen,
     settingsInitialSection,
     setSettingsInitialSection,
-    settingsInitialFilter,
     settingsRequest,
     openSettingsSection,
     sessionSearchOpen,
@@ -261,8 +280,6 @@ export function useWorkspaceShellState() {
     shortcutsHelpOpen,
     setShortcutsHelpOpen,
     closedTabSnapshotsRef,
-    slackBindRequested,
-    handleSlackBindRequested,
     connectSlack,
     connectorsRefreshKey,
     refreshConnectors,

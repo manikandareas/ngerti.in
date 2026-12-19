@@ -87,7 +87,7 @@ export function normalizeCredentialOptions(
     upstashAccounts: value?.upstashAccounts ?? [],
     cloudflareAccounts: value?.cloudflareAccounts ?? [],
     instaboxAccounts: value?.instaboxAccounts ?? [],
-    personalCredentials: value?.personalCredentials ?? [],
+    personalCredentials: [],
     devices: value?.devices ?? [],
   }
 }
@@ -195,7 +195,7 @@ export function allCredentialAccess(options: AgentCredentialOptions): AgentCrede
     cloudflareAccountIds: (options.cloudflareAccounts ?? []).map((account) => account.accountId),
     instaboxAccountIds: (options.instaboxAccounts ?? []).map((account) => account.accountId),
     deviceIds: (options.devices ?? []).map((device) => device.deviceId),
-    personalCredentialIds: (options.personalCredentials ?? []).map((own) => own.provider),
+    personalCredentialIds: [],
   }
 }
 

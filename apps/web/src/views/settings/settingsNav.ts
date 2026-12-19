@@ -8,7 +8,6 @@ import {
   Monitor,
   Settings,
   SlidersHorizontal,
-  Sparkles,
   UserLock,
   Users,
 } from 'lucide-react'
@@ -84,14 +83,6 @@ export function settingsLinkTarget(
   const { teamId } = navigation.scope
 
   return teamIds.includes(teamId) ? { section, filter: navigation.filter, teamId } : null
-}
-
-export const libraryGroup: SettingsNavGroup = {
-  title: t('Library'),
-  items: [
-    { key: 'workspace.skills', label: t('Skills'), icon: Sparkles },
-    { key: 'workspace.memories', label: t('Memories'), icon: Brain },
-  ],
 }
 
 export function settingsNavGroups({
@@ -180,6 +171,11 @@ export function settingsNavGroups({
         ],
       },
       {
+        key: 'workspace.memories',
+        label: t('Memories'),
+        icon: Brain,
+      },
+      {
         key: 'workspace.computers',
         label: t('Computers'),
         icon: Monitor,
@@ -223,7 +219,6 @@ export function settingsNavGroups({
             ? [
                 t('Allowed email domains'),
                 t('New connections'),
-                t('Google OAuth client'),
                 t('Data migration'),
                 t('Audit log'),
                 t('Delete workspace'),

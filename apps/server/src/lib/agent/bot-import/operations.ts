@@ -170,6 +170,7 @@ export function importOperations(
           {
             source: { via: 'bot_import' },
             title: source.name,
+            avatar: source.pixelAvatar,
             runtimeId: batch.runtimeId,
             agentRuntime: batch.agentRuntime,
           },

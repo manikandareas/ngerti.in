@@ -123,13 +123,13 @@ test('a link to a page that lives in Settings keeps Settings open on that page',
   })
 })
 
-test('a Connectors link opens its dialog in view, as Archived opens its chat', async () => {
+test('a Connectors link opens Marketplace in view, as Archived opens its chat', async () => {
   const { openInApp } = await import('./openInApp')
 
   await paneUnderSettings(({ state, store }) => {
     openInApp(`/teams/${TEAM}/connectors`)
 
-    assert.ok(store.getState().connectorsDialog)
+    assert.ok(store.getState().mainPageOpen)
     assert.equal(state.settingsOpen, false)
   })
 })

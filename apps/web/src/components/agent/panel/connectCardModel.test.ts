@@ -12,7 +12,7 @@ import {
   parseSecretRequest,
   secretFieldsSavedReply,
   secretSavedReply,
-  personalConnectStatus,
+  composioChoice,
   withConnectIds,
 } from './connectCardModel.ts'
 import { questionPart } from './openQuestionParts.ts'
@@ -68,24 +68,43 @@ test("a request for the member's own credential is a personal Connect card; nami
   )
 })
 
-test("a personal row is selected only by the member's own credential, never a team binding", () => {
-  const own = [{ provider: 'github' }]
+test('Composio selection matches the toolkit and respects personal requests', () => {
+  const account = { label: 'GitHub', logo: '', toolkit: 'github', scope: 'personal' as const }
+  const options = [
+    { ...account, id: 'mine' },
+    { ...account, id: 'workspace', scope: 'team' as const },
+    { ...account, id: 'server', direct: true },
+    { ...account, id: 'other', toolkit: 'linear' },
+  ]
+  const selected = selection({
+    composioConnectionIds: ['workspace', 'server', 'other'],
+    personalCredentialIds: ['github'],
+  })
 
+  assert.deepEqual(composioChoice('github', true, selected, options), {
+    status: 'available',
+    id: 'mine',
+  })
+  assert.equal(composioChoice('github', false, selected, options).status, 'connected')
+  assert.equal(composioChoice('github', false, selection(), options).status, 'choose')
+  assert.equal(composioChoice('github', true, selection(), options.slice(1)).status, 'idle')
   assert.equal(
-    personalConnectStatus('github', selection({ githubInstallationIds: ['i1'] }), own),
-    'available',
-  )
-  assert.equal(
-    personalConnectStatus('github', selection({ personalCredentialIds: ['github'] }), own),
+    composioChoice('github', true, selection({ composioConnectionIds: ['mine'] }), options).status,
     'connected',
   )
-  // Another provider's own credential does not select this one.
-  assert.equal(
-    personalConnectStatus('github', selection({ personalCredentialIds: ['linear'] }), own),
-    'available',
+})
+
+test('Google app requests open the matching Composio toolkit', () => {
+  const credentials = [{ provider: 'personal', id: 'google-drive' }]
+  const card = parseConnectRequest({ category: 'integration', credentials })
+
+  assert.deepEqual(card?.providers, ['google-drive'])
+  assert.deepEqual(
+    composioChoice('google-drive', true, selection(), [
+      { id: 'drive', toolkit: 'googledrive', label: 'Drive', logo: '', scope: 'personal' },
+    ]),
+    { status: 'available', id: 'drive' },
   )
-  // Not connected yet: nothing here can bind it.
-  assert.equal(personalConnectStatus('linear', selection(), own), 'idle')
 })
 
 test("the Inbox and a Bot's chat draw a personal request from its record as the same card", () => {
@@ -267,13 +286,11 @@ test('decisionRequestId reads the request a tool result names, also from text', 
   assert.equal(decisionRequestId(undefined), undefined)
 })
 
-test('a member who cannot bind a connector is told who can, so nobody reinstalls an App', () => {
-  // Binding a team's connector takes an administrator: the Connect button must not open GitHub.
-  assert.deepEqual(connectBlock('github', true), undefined)
-  assert.match(connectBlock('github', false)?.label ?? '', /admin/i)
-  // Only GitHub's flow is an App install; GitLab's is OAuth, like the rest.
-  assert.match(connectBlock('gitlab', false)?.label ?? '', /connect/i)
-  assert.match(connectBlock('aws', false)?.label ?? '', /connect/i)
+test('members can connect through Composio while viewers cannot add accounts', () => {
+  assert.equal(connectBlock('github', 'ADMINISTRATOR'), undefined)
+  assert.equal(connectBlock('github', 'EDITOR'), undefined)
+  assert.match(connectBlock('github', 'VIEWER')?.label ?? '', /admin/i)
+  assert.match(connectBlock('instabox', 'EDITOR')?.label ?? '', /admin/i)
 })
 
 test('a bound credential stays usable for a member: only Connect is blocked', () => {

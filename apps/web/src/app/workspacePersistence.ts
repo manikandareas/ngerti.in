@@ -1,4 +1,4 @@
-import { isTeamIntegrationsActive } from '../lib/connectorScopeCrumb.ts'
+
 import { parseDesktopFilter } from '../lib/desktopScreens.ts'
 import { isTeamId } from '../lib/teamId.ts'
 import { renamedTeamNavKey } from '../lib/teamOverviewNav.ts'
@@ -147,24 +147,6 @@ function withKnownConnectorDetail(snapshot: NavigationSnapshot): NavigationSnaps
   return { ...snapshot, connectorDetail: null }
 }
 
-// Connectors is a dialog over the page now, not a page of its own; a tab saved
-// on it (or on its legacy `team.accounts` key) reopens on the agent home.
-function withoutConnectorsPage(snapshot: NavigationSnapshot): NavigationSnapshot {
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- untrusted storage
-  if (snapshot.scope?.kind !== 'team' || !isTeamIntegrationsActive(snapshot.active)) {
-    return snapshot
-  }
-
-  return {
-    ...snapshot,
-    active: 'team.agent',
-    agentSessionId: null,
-    filter: '',
-    connectorDetail: null,
-    addIntegrationOpen: false,
-  }
-}
-
 type LegacyNavigationSnapshot = NavigationSnapshot & {
   costDashboard?: NgertiinDashboardRef | null
   linearIssue?: { bindingId: string; identifier: string; title?: string } | null
@@ -222,7 +204,6 @@ export function restorePersistedTab(persisted: PersistedWorkspaceTab): Workspace
   const entries = (Array.isArray(persisted.navHistory) ? persisted.navHistory : [])
     .map(withRenamedPage)
     .map(withKnownConnectorDetail)
-    .map(withoutConnectorsPage)
   const navHistory = entries.filter(hasDesktopTarget)
   const current = Math.min(Math.max(0, persisted.navHistoryIndex ?? 0), entries.length - 1)
 

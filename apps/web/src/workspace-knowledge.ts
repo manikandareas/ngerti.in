@@ -32,6 +32,7 @@ export const workspaceKnowledge = {
     const form = new FormData()
 
     form.set('key', key)
+    if (file.createOnly) form.set('createOnly', '1')
     form.set(
       'file',
       new Blob([new Uint8Array(file.bytes)], {

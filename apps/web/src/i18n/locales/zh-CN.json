@@ -1,4 +1,7 @@
 {
+  "Find, read and save files in Google Drive.": "在 Google 云端硬盘中查找、阅读和保存文件。",
+  "Manage projects, issues and comments.": "管理项目、议题和评论。",
+  "Review pull requests, track issues and explore repositories.": "审查拉取请求、跟踪议题并浏览仓库。",
   "\"{domain}\" will stop serving this Pages project.": "“{domain}”将不再为此 Pages 项目提供服务。",
   "\"{key}\" will be permanently deleted.": "“{key}”将被永久删除。",
   "\"{name}\" and all of its panels, snapshots, and alerts will be permanently deleted.": "“{name}”及其所有面板、快照和告警将被永久删除。",

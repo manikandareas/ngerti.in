@@ -3,11 +3,12 @@ import { useState } from 'react'
 import { api } from '../../api'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { AppSelect } from '../../components/ui/select'
 import { t } from '../../i18n'
 import { request } from '../../workspace-request'
-import { inputClasses } from '../settings/styles'
 
-import { button, Logo } from './ConnectorLogo'
+import { Logo } from './ConnectorLogo'
 
 import type { Connection, Toolkit } from './marketplace'
 
@@ -29,18 +30,18 @@ function Scope({
   team: boolean
 }) {
   return (
-    <label className="flex items-center gap-2 text-xs text-secondary">
+    <label className="block min-w-0 space-y-1.5 text-[13px] font-medium">
       {t('Connect as')}
-      <select
-        className={button}
+      <AppSelect
+        className="w-full"
         value={scope}
-        onChange={(e) => setScope(e.target.value === 'team' ? 'team' : 'personal')}
-      >
-        <option value="personal">{t('Personal')}</option>
-        <option value="team" disabled={!team}>
-          {t('Workspace')}
-        </option>
-      </select>
+        ariaLabel={t('Connect as')}
+        onValueChange={(v) => setScope(v === 'team' ? 'team' : 'personal')}
+        options={[
+          { value: 'personal', label: t('Personal') },
+          { value: 'team', label: t('Workspace'), disabled: !team },
+        ]}
+      />
     </label>
   )
 }
@@ -104,32 +105,27 @@ export function AddToolkit({ toolkit, actions }: { toolkit: Toolkit; actions: Ca
   if (!canConnect) return null
 
   return (
-    <section className="space-y-3 py-5">
-      <h3 className="text-[13px] font-medium text-main">{t('Connect through Composio')}</h3>
-      <p className="text-xs text-secondary">
-        {t('{n} tools', { n: toolkit.toolsCount })}
-        {toolkit.authSchemes?.length ? ` · ${toolkit.authSchemes.join(', ')}` : ''}
-      </p>
-      <div className="flex flex-wrap items-center gap-3">
-        <Scope scope={scope} setScope={setScope} team={canManageTeam} />
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={busy}
-          onClick={() =>
-            void perform(async () => {
-              const result = await request<{ authorizeUrl?: string }>(path, 'POST', {
-                toolkit: toolkit.slug,
-                scope,
-              })
-
-              if (result.authorizeUrl) await api.appOpenExternal(result.authorizeUrl)
+    <section className="space-y-4">
+      <h2 className="text-[16px] font-semibold tracking-[-0.02em]">
+        {t('Connect through Composio')}
+      </h2>
+      <Scope scope={scope} setScope={setScope} team={canManageTeam} />
+      <Button
+        className="w-full"
+        disabled={busy}
+        onClick={() =>
+          void perform(async () => {
+            const result = await request<{ authorizeUrl?: string }>(path, 'POST', {
+              toolkit: toolkit.slug,
+              scope,
             })
-          }
-        >
-          {t('Add connection')}
-        </Button>
-      </div>
+
+            if (result.authorizeUrl) await api.appOpenExternal(result.authorizeUrl)
+          })
+        }
+      >
+        {t('Add connection')}
+      </Button>
     </section>
   )
 }
@@ -143,7 +139,7 @@ export function CustomMcp({ actions }: { actions: CatalogActions }) {
 
   return (
     <form
-      className="max-w-lg space-y-4 pt-5 text-[13px] text-main"
+      className="space-y-4 text-[13px] text-main"
       onSubmit={(e) => {
         e.preventDefault()
         const form = e.currentTarget
@@ -168,50 +164,48 @@ export function CustomMcp({ actions }: { actions: CatalogActions }) {
         })
       }}
     >
-      <div>
-        <h3 className="font-medium">{t('Add MCP server')}</h3>
-        <p className="mt-1 text-xs text-secondary">
-          {t('Connect directly to a remote HTTPS MCP server.')}
-        </p>
-      </div>
+      <h2 className="text-[16px] font-semibold tracking-[-0.02em]">{t('Add MCP server')}</h2>
       <label className="block space-y-1">
         <span>{t('Server name')}</span>
-        <input required name="name" className={inputClasses} />
+        <Input required name="name" className="h-9" />
       </label>
       <label className="block space-y-1">
         <span>{t('MCP endpoint')}</span>
-        <input
+        <Input
           required
           type="url"
           name="url"
           placeholder="https://example.com/mcp"
-          className={inputClasses}
+          className="h-9"
         />
       </label>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="grid gap-4 @[490px]:grid-cols-2">
         <Scope scope={scope} setScope={setScope} team={canManageTeam} />
-        <select
-          aria-label={t('MCP authentication')}
-          value={auth}
-          onChange={(e) => setAuth(e.target.value === 'api_key' ? 'api_key' : 'none')}
-          className={button}
-        >
-          <option value="none">{t('No authentication')}</option>
-          <option value="api_key">{t('Bearer API key')}</option>
-        </select>
+        <label className="block min-w-0 space-y-1.5 font-medium">
+          {t('Authentication')}
+          <AppSelect
+            value={auth}
+            ariaLabel={t('MCP authentication')}
+            onValueChange={(v) => setAuth(v === 'api_key' ? 'api_key' : 'none')}
+            options={[
+              { value: 'none', label: t('No authentication') },
+              { value: 'api_key', label: t('Bearer API key') },
+            ]}
+          />
+        </label>
       </div>
       {auth === 'api_key' && (
-        <input
+        <Input
           required
           type="password"
           autoComplete="off"
           name="apiKey"
           aria-label={t('MCP bearer token')}
           placeholder={t('API key or bearer token')}
-          className={inputClasses}
+          className="h-9"
         />
       )}
-      <Button disabled={busy} size="sm" type="submit">
+      <Button disabled={busy} type="submit">
         {t('Connect MCP')}
       </Button>
     </form>

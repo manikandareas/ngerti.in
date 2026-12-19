@@ -13,13 +13,38 @@ export function connectorsNavigation(
   const teamScope: Scope = { kind: 'team', teamId }
 
   if (inner.length === 0) {
+    const section = query.get('section')
+    const item = query.get('item')
+    const scope = query.get('scope')
+    if (
+      section === 'discover' ||
+      section === 'connectors' ||
+      section === 'connected' ||
+      section === 'custom' ||
+      section === 'skills' ||
+      section === 'installed' ||
+      section === 'templates'
+    ) {
+      return emptyNavigation(teamScope, 'team.integrations', {
+        marketplace: {
+          section,
+          ...(item && /^[a-z0-9_.-]{1,128}$/i.test(item) ? { item } : {}),
+          ...(scope === 'personal' || scope === 'team' ? { scope } : {}),
+        },
+      })
+    }
+
     return emptyNavigation(teamScope, 'team.integrations', {
       ...(query.get('add-modal-opened') ? { addIntegrationOpen: true } : {}),
     })
   }
   if (inner[0] === 'instabox' && inner[1]) {
     return emptyNavigation(teamScope, 'team.integrations', {
-      connectorDetail: { provider: 'instabox', connectorId: inner[1], name: CONNECTOR_INFO_LABELS.instabox },
+      connectorDetail: {
+        provider: 'instabox',
+        connectorId: inner[1],
+        name: CONNECTOR_INFO_LABELS.instabox,
+      },
     })
   }
 

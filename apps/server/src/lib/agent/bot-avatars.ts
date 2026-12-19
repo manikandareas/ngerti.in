@@ -39,7 +39,7 @@ export const BOT_AVATARS = [
   '29-amelia-earhart',
 ] as const
 
-const pixelRecipeSchema = z
+export const pixelRecipeSchema = z
   .string()
   .max(256)
   .regex(/^pixel-v1:/)

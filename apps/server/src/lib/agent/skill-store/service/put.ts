@@ -29,8 +29,11 @@ export async function putSkillObject(
   body: Buffer,
   contentType: string | null | undefined,
   context: SkillMutationContext,
+  createOnly = false,
 ): Promise<SkillObject> {
-  const [saved] = await putSkillObjects(scope, [{ key, body, contentType }], context)
+  const [saved] = await putSkillObjects(scope, [{ key, body, contentType }], context, {
+    createOnly,
+  })
 
   if (!saved) throw new Error('Skill object mutation completed without an object')
 
@@ -52,10 +55,11 @@ export async function putSkillObjects(
   writes: SkillObjectWrite[],
   context: SkillMutationContext,
   /** ETags the caller last saw, by object key; a key absent here must not exist yet. */
-  options: { expectedEtags?: Record<string, string> } = {},
+  options: { expectedEtags?: Record<string, string>; createOnly?: boolean } = {},
 ): Promise<SkillObject[]> {
   const { expectedEtags } = options
   const conditionFor = (key: string): WriteCondition | undefined => {
+    if (options.createOnly) return { ifNoneMatch: '*' }
     if (!expectedEtags) return undefined
     const etag = expectedEtags[key]
 
@@ -134,6 +138,9 @@ export async function putSkillObjects(
   }
 
   const beforeObjects = await listSkillPackageObjects(s3, normalized, skillName)
+  if (options.createOnly && beforeObjects.length > 0) {
+    throw new AppError(409, 'skill_already_exists', 'A skill with this name is already installed')
+  }
   const action: SkillMutationAction = beforeObjects.length === 0 ? 'create' : 'update'
   const changedKeys = normalizedWrites.map((write) => write.key)
   const mutation = {

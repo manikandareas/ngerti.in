@@ -27,10 +27,6 @@ export const teamApi = {
   atlasConfirmTeamImport: (token: string, sourceMember?: string) =>
     window.api.atlasConfirmTeamImport(token, sourceMember),
   atlasExportTeam: (teamId: string) => window.api.atlasExportTeam(teamId),
-  atlasGetTeamGoogleClient: (teamId: string) => window.api.atlasGetTeamGoogleClient(teamId),
-  atlasSetTeamGoogleClient: (teamId: string, clientId: string, clientSecret: string) =>
-    window.api.atlasSetTeamGoogleClient(teamId, clientId, clientSecret),
-  atlasDeleteTeamGoogleClient: (teamId: string) => window.api.atlasDeleteTeamGoogleClient(teamId),
   atlasReadRuntimeFile: (teamId: string, runtimeId: string, sessionId: string, path: string) =>
     window.api.atlasReadRuntimeFile(teamId, runtimeId, sessionId, path),
   atlasReadLinkedFile: (teamId: string, runtimeId: string, sessionId: string, path: string) =>

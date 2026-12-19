@@ -8,6 +8,8 @@ type MenuCheckboxItemProps = {
   checked: boolean
   onCheckedChange: (checked: boolean) => void
   disabled?: boolean
+  /** Show a persistent checkbox after the label in multi-select pickers. */
+  trailingBox?: boolean
   /** Id of an element that describes the row, read after its name. */
   describedBy?: string
   className?: string
@@ -16,7 +18,7 @@ type MenuCheckboxItemProps = {
 /** A multi-select row: stays open on click and shows a check when ticked. */
 export const MenuCheckboxItem = React.forwardRef<HTMLDivElement, MenuCheckboxItemProps>(
   function MenuCheckboxItem(
-    { children, checked, onCheckedChange, disabled, describedBy, className },
+    { children, checked, onCheckedChange, disabled, describedBy, trailingBox, className },
     ref,
   ) {
     return (
@@ -36,9 +38,21 @@ export const MenuCheckboxItem = React.forwardRef<HTMLDivElement, MenuCheckboxIte
           )
         }
       >
-        <span className="flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center text-main">
-          <MenuPrimitive.CheckboxItemIndicator>
-            <Check className="h-3.5 w-3.5" strokeWidth={2.4} />
+        <span
+          className={clsx(
+            'flex shrink-0 items-center justify-center',
+            trailingBox
+              ? [
+                  'order-last size-4 rounded-[5px] border',
+                  checked
+                    ? 'border-action-primary bg-action-primary text-inverse'
+                    : 'border-line-active/70',
+                ]
+              : 'size-3.5 text-main',
+          )}
+        >
+          <MenuPrimitive.CheckboxItemIndicator className="flex">
+            <Check className={trailingBox ? 'size-3' : 'size-3.5'} strokeWidth={2.4} />
           </MenuPrimitive.CheckboxItemIndicator>
         </span>
         <span className="min-w-0 flex-1 text-left">{children}</span>

@@ -199,63 +199,24 @@ test('a management tab opened into a dock is dropped there and shown in the main
   assert.equal(selectBucket(state, 'chat-1').dockOpen, false)
 })
 
-test('a dock tab navigating to Connectors stays put and opens the dialog on its connector', () => {
+test('Marketplace opens in the main pane from a dock and preserves the original dock', () => {
   const { store, actions } = setup()
-
-  actions.updateActiveTab((tab) => ({ ...tab, active: 'team.architecture' }))
   const dockTab = selectActiveTab(store.getState())
-
-  actions.updateActiveTab((tab) => ({
-    ...tab,
-    active: 'team.integrations',
-    connectorDetail: { provider: 'aws', connectorId: 'c-1', name: 'Prod' },
-  }))
+  const connectorDetail = { provider: 'instabox' as const, connectorId: 'c-1', name: 'Prod' }
+  actions.updateActiveTab((tab) => ({ ...tab, active: 'team.integrations', connectorDetail }))
   const state = store.getState()
-
-  assert.equal(state.mainPageOpen, false)
-  assert.equal(selectActiveTab(state), dockTab)
-  assert.equal(selectBucket(state, 'chat-1').dockOpen, true)
-  assert.deepEqual(state.connectorsDialog, {
-    detail: { provider: 'aws', connectorId: 'c-1', name: 'Prod' },
-    addIntegrationOpen: false,
-  })
-  assert.equal(dockTab?.navHistory.at(-1)?.active, 'team.architecture')
-
-  actions.setConnectorsDialog(null)
-  assert.equal(store.getState().connectorsDialog, null)
-  assert.equal(selectActiveTab(store.getState()), dockTab)
+  assert.equal(selectMainPageTab(state)?.connectorDetail, connectorDetail)
+  assert.equal(selectBucket(state, 'chat-1').tabs[0], dockTab)
 })
 
-test('opening Connectors as a main page from a chat keeps the chat and opens the dialog', () => {
+test('Marketplace participates in surface history and keeps the selected chat', () => {
   const { store, actions } = setup()
-  const before = store.getState()
-
-  actions.openMainPage(TEAM_A, (tab) => ({ ...tab, active: 'team.accounts' }))
-  const state = store.getState()
-
-  assert.equal(state.mainPageOpen, false)
-  assert.equal(state.sessionId, 'chat-1')
-  assert.equal(MAIN_PAGE_BUCKET_KEY in state.buckets, false)
-  assert.equal(state.surfaceHistory, before.surfaceHistory)
-  assert.deepEqual(state.connectorsDialog, { detail: null, addIntegrationOpen: false })
-})
-
-test('a main page leaving for Connectors stays on its page under the dialog', () => {
-  const { store, actions } = setup()
-
   openTriggers(actions)
-  const mainTab = selectMainPageTab(store.getState())
-
-  actions.updateActiveTab((tab) => ({
-    ...tab,
-    active: 'team.integrations',
-    addIntegrationOpen: true,
-  }))
-  const state = store.getState()
-
-  assert.equal(state.mainPageOpen, true)
-  assert.equal(selectMainPageTab(state), mainTab)
-  assert.deepEqual(state.connectorsDialog, { detail: null, addIntegrationOpen: true })
+  actions.openMainPage(TEAM_A, (tab) => ({ ...tab, active: 'team.accounts' }))
+  assert.equal(selectMainPageTab(store.getState())?.active, 'team.accounts')
+  assert.equal(store.getState().sessionId, 'chat-1')
+  actions.stepSurface(-1)
+  assert.equal(selectMainPageTab(store.getState())?.active, 'team.inbox')
 })
 
 test('connector scopes may still live in a dock', () => {

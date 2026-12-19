@@ -1,4 +1,7 @@
 {
+  "Find, read and save files in Google Drive.": "Busca, lee y guarda archivos en Google Drive.",
+  "Manage projects, issues and comments.": "Gestiona proyectos, incidencias y comentarios.",
+  "Review pull requests, track issues and explore repositories.": "Revisa solicitudes de cambios, sigue incidencias y explora repositorios.",
   "\"{domain}\" will stop serving this Pages project.": "\"{domain}\" dejará de servir este proyecto de Pages.",
   "\"{key}\" will be permanently deleted.": "\"{key}\" se eliminará de forma permanente.",
   "\"{name}\" and all of its panels, snapshots, and alerts will be permanently deleted.": "\"{name}\" y todos sus gráficos, instantáneas y alertas se eliminarán de forma permanente.",

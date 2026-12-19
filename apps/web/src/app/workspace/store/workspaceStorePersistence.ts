@@ -18,8 +18,7 @@ import type {
 import type { WorkspaceTabState } from '../../workspaceTabState'
 
 /** Before New Tab existed, the tab factory opened a bare Connectors page;
- *  a saved tab of exactly that shape restores as a New Tab. It is read off
- *  the saved page, since restoring moves any Connectors page to the agent home. */
+ *  a saved dock tab of exactly that shape restores as a New Tab. */
 function isLegacyLauncherTab(persisted: PersistedWorkspaceTab): boolean {
   const history = Array.isArray(persisted.navHistory) ? persisted.navHistory : []
   const [page] = history
@@ -29,6 +28,7 @@ function isLegacyLauncherTab(persisted: PersistedWorkspaceTab): boolean {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- untrusted storage
     page.scope?.kind === 'team' &&
     page.active === 'team.integrations' &&
+    !page.marketplace &&
     !page.filter &&
     (page.target ?? null) === null &&
     (page.connectorDetail ?? null) === null &&
@@ -46,7 +46,7 @@ function restoreTab(persisted: PersistedWorkspaceTab): WorkspaceTabState | null 
 
 function hydrateBucket(persisted: PersistedWorkspace, isDock: boolean): TabBucket | null {
   const restored = persisted.tabs
-    .map(restoreTab)
+    .map(isDock ? restoreTab : restorePersistedTab)
     .filter((tab): tab is WorkspaceTabState => tab !== null)
     .filter((tab) => !isDock || !isManagementTab(tab))
 

@@ -154,7 +154,6 @@ export function WorkspaceSidebarPanel({ ws, user }: { ws: WorkspaceController; u
         repositoryNav={sidebarRepositoryNav}
         rootIntegrations={rootIntegrations}
         rootIntegrationsLoading={!accounts}
-        connectorsOpen={ws.connectorsDialog !== null}
         slackConnected={
           Boolean(accounts?.slackInstallation) || (accounts?.slackLinkedChannels?.count ?? 0) > 0
         }

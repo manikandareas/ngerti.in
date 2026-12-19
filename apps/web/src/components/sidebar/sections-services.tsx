@@ -23,7 +23,7 @@ import {
 
 import { t } from '../../i18n'
 import { groupByConnectorCategory } from '../../lib/connectorCategories'
-import { TEAM_SIDEBAR_NAV_ITEMS } from '../../lib/teamOverviewNav'
+import { CONNECTORS_NAV_ITEM, TEAM_SIDEBAR_NAV_ITEMS } from '../../lib/teamOverviewNav'
 
 import type { Item, Section } from './types'
 
@@ -139,12 +139,14 @@ export function teamSections(
 
   return [
     {
-      items: TEAM_SIDEBAR_NAV_ITEMS.map((item) => ({
-        key: item.key,
-        label: item.label,
-        icon: item.icon,
-        enabled: true,
-      })),
+      items: TEAM_SIDEBAR_NAV_ITEMS.filter((item) => item.key !== CONNECTORS_NAV_ITEM.key).map(
+        (item) => ({
+          key: item.key,
+          label: item.label,
+          icon: item.icon,
+          enabled: true,
+        }),
+      ),
     },
     // Split into Chats and Tasks by withChatSections.
     { title: 'Agents', items: agentSessionItems ?? [], loading: !agentSessionItems },

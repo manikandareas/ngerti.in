@@ -183,7 +183,7 @@ test('a listed Bot chat opens with its name, runtime and credentials before it l
   const tools = panel.querySelector('section[aria-label="Tools"]')
 
   assert.ok(tools)
-  assert.ok([...tools.querySelectorAll('button')].some((button) => button.textContent.includes('Credentials')))
+  assert.ok([...tools.querySelectorAll('button')].some((button) => button.textContent.includes('Connectors')))
   assert.match(tools.textContent, /Full Access/)
   await act(() =>
     panel.dispatchEvent(new dom.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
@@ -289,7 +289,7 @@ test("a teammate's Bot chat shows its model locked and its access read-only", as
   assert.ok(settings)
   await act(() => settings.click())
   assert.deepEqual(accessRows(panel), [
-    { text: 'Credentials0', opens: false },
+    { text: 'Connectors0', opens: false },
     { text: 'Computers0', opens: false },
     { text: 'Full Access', opens: false },
   ])

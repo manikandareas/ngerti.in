@@ -1,3 +1,4 @@
+import { emptyNavigation } from '../../lib/appRoutes'
 import { sidebarIntegrationTabUpdate } from './sidebarIntegrationUpdate'
 
 import type {
@@ -20,6 +21,16 @@ export function sidebarKeyTabUpdate(
   tab: WorkspaceTabState,
   maps: SidebarTeamMaps,
 ): WorkspaceTabState {
+  if (key === 'team.integrations' || key === 'team.accounts') {
+    return {
+      ...tab,
+      ...emptyNavigation({ kind: 'team', teamId: tab.scope.teamId }, 'team.integrations'),
+      marketplace: undefined,
+      connectorDetail: null,
+      addIntegrationOpen: false,
+      filter: '',
+    }
+  }
   const sessionMatch = /^agent-session:(.+)$/.exec(key)
 
   if (sessionMatch) {

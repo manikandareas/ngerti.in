@@ -164,3 +164,22 @@ export function takeWorkspaceOAuthReturn(fragment: string) {
 
   return params
 }
+
+export async function openWorkspaceExternal(raw: string) {
+  const url = new URL(raw)
+
+  if (
+    !['https:', 'http:', 'mailto:', 'slack:'].includes(url.protocol) ||
+    url.username ||
+    url.password
+  ) {
+    throw new Error('Refused to open a URL with a disallowed scheme.')
+  }
+  const desktop = workspaceDesktopBridge()
+
+  if (desktop && url.protocol === 'https:') {
+    await desktop.openExternal(url.href)
+  } else {
+    window.open(url.href, '_blank', 'noopener,noreferrer')
+  }
+}

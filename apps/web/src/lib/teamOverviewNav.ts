@@ -5,7 +5,7 @@ import {
   SquarePen,
   Brain,
   Columns3,
-  Cloud,
+  Store,
   Globe,
   House,
   Monitor,
@@ -33,12 +33,10 @@ const NEW_CHAT_NAV_ITEM: TeamOverviewNavItem = {
   icon: SquarePen,
 }
 
-/** Connectors opens as a dialog over the current page, never as a page; its
- *  key still names it in the sidebar, ⌘K and old links. */
 export const CONNECTORS_NAV_ITEM: TeamOverviewNavItem = {
   key: 'team.integrations',
   label: t('Marketplace'),
-  icon: Cloud,
+  icon: Store,
 }
 
 /** Team pages hosted in Team Settings. Their keys still name them in links and ⌘K. */
@@ -69,6 +67,7 @@ export const HOME_NAV_ITEM: TeamOverviewNavItem = {
 }
 
 const MAIN_PANE_NAV_ITEMS = [
+  CONNECTORS_NAV_ITEM,
   HOME_NAV_ITEM,
   ARCHIVED_CHATS_NAV_ITEM,
   LEGACY_INBOX_NAV_ITEM,

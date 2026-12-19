@@ -6,7 +6,6 @@ import { emptyNavigation } from '../../lib/appRoutes.ts'
 
 import {
   canonicalSection,
-  libraryGroup,
   isSettingsSectionVisible,
   settingsLinkTarget,
   settingsNavGroups,
@@ -21,7 +20,7 @@ const keysOf = (audience: { hasTeam: boolean; isAdmin: boolean }) =>
 
 const team = { kind: 'team', teamId: 'aaaaaaaaaaaaaaaaaaaaaaaa' } as const
 
-test('Computers opens in Settings and Skills and Memories open in Library', () => {
+test('Computers and Memories appear in Settings, Skills routes to Marketplace', () => {
   const keys = keysOf(admin)
 
   for (const [page, section] of [
@@ -30,11 +29,7 @@ test('Computers opens in Settings and Skills and Memories open in Library', () =
     ['team.agent-memories', 'workspace.memories'],
   ]) {
     assert.equal(settingsSectionForPage(page), section)
-    assert.equal(keys.has(section), page === 'team.agents')
-    assert.equal(
-      libraryGroup.items.some((item) => item.key === section),
-      page !== 'team.agents',
-    )
+    assert.equal(keys.has(section), page !== 'team.agent-skills')
   }
   assert.equal(settingsSectionForPage('team.inbox'), undefined)
 })
@@ -89,8 +84,8 @@ test('personal and team settings share one sidebar', () => {
     'workspace.archived',
   ])
     assert.ok(keys.has(key), key)
-  assert.equal(keys.size, 11)
-  assert.equal(keysOf(member).size, 10)
+  assert.equal(keys.size, 12)
+  assert.equal(keysOf(member).size, 11)
   assert.equal(keysOf({ hasTeam: false, isAdmin: false }).size, 4)
   assert.ok(!keys.has('workspace.billing'))
 })

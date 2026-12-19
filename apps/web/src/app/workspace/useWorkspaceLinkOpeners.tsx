@@ -21,7 +21,6 @@ import { ATLAS_WEB_BASE_URL, toAbsoluteAtlasUrl } from '../../lib/webBaseUrl'
 import { settingsLinkTarget, settingsSectionForPage } from '../../views/settings/settingsNav'
 
 import { navigationForLink } from './linkNavigation'
-import { connectorsDialogOf } from './store/connectorsDialog'
 import { selectActiveTab, selectCurrentBucket, selectScope } from './store/workspaceState'
 import { useProjectLink } from './useProjectLink'
 import { useWorkspacePane } from './WorkspacePaneContext'
@@ -129,13 +128,14 @@ export function useWorkspaceLinkOpeners(a: Args) {
       // a computer's Open desktop there would otherwise open out of sight.
       setSettingsOpen(false)
 
-      // Connectors opens as a dialog over the page, in a team this account is in.
       if (isConnectorsPage(navigation.scope, navigation.active)) {
         if (!teams.some((team) => team.id === navigation.scope.teamId)) return false
         if (navigation.scope.teamId !== selectScope(workspaceStore.getState())?.teamId) {
           workspaceActions.openTeamTab(navigation.scope.teamId)
         }
-        workspaceActions.setConnectorsDialog(connectorsDialogOf(navigation))
+        workspaceActions.openMainPage(navigation.scope.teamId, (tab) =>
+          retargetWorkspaceTabToNavigation(tab, navigation),
+        )
 
         return true
       }

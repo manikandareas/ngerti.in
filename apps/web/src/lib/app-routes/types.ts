@@ -121,9 +121,14 @@ export type NavigationSnapshot = {
   linearNav?: LinearNavState | null
   // Cloudflare drill-down (Workers/R2/Pages/D1/KV); mirrors awsDetail.
   cloudflareDetail?: CloudflareResourceDetailRef | null
-  // Connector basic-info drill-down on the Connectors page; mirrors architectureDetail.
+  // Marketplace catalog, item details, and installed skill scope.
+  marketplace?: {
+    section: 'discover' | 'connectors' | 'connected' | 'custom' | 'skills' | 'installed' | 'templates'
+    item?: string
+    scope?: 'personal' | 'team'
+  }
   connectorDetail?: ConnectorDetailRef | null
-  // "Add integration" marketplace modal open state (integrations page only).
+  // Older connector links can still request the catalog directly.
   addIntegrationOpen?: boolean
 }
 

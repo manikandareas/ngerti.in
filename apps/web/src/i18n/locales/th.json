@@ -1,4 +1,7 @@
 {
+  "Find, read and save files in Google Drive.": "ค้นหา อ่าน และบันทึกไฟล์ใน Google Drive",
+  "Manage projects, issues and comments.": "จัดการโปรเจกต์ ปัญหา และความคิดเห็น",
+  "Review pull requests, track issues and explore repositories.": "ตรวจสอบ pull request ติดตามปัญหา และสำรวจที่เก็บโค้ด",
   "\"{domain}\" will stop serving this Pages project.": "\"{domain}\" จะหยุดให้บริการโปรเจกต์ Pages นี้",
   "\"{key}\" will be permanently deleted.": "\"{key}\" จะถูกลบอย่างถาวร",
   "\"{name}\" and all of its panels, snapshots, and alerts will be permanently deleted.": "\"{name}\" รวมถึงแผง สแนปช็อต และการแจ้งเตือนทั้งหมดจะถูกลบอย่างถาวร",

@@ -21,12 +21,7 @@ import { workspaceMachines } from './workspace-machines'
 import { workspaceMessaging } from './workspace-messaging'
 import { workspaceMonitoring } from './workspace-monitoring'
 import { closeWorkspaceNotifications, workspaceNotifications } from './workspace-notifications'
-import { workspaceDesktopBridge } from './workspace-oauth'
-import {
-  onWorkspacePersonalCredential,
-  openWorkspaceExternal,
-  startWorkspacePersonalCredential,
-} from './workspace-personal-credential'
+import { openWorkspaceExternal, workspaceDesktopBridge } from './workspace-oauth'
 import { workspacePosthog } from './workspace-posthog'
 import { workspaceProviders } from './workspace-providers'
 import { closeWorkspaceRequests, request, workspaceError, workspaceFetch } from './workspace-request'
@@ -122,8 +117,6 @@ if (usesWorkspaceClient) {
     agentReportFailure: reportWorkspaceTurnFailure,
     onAgentEvent: onWorkspaceTurn,
     appOpenExternal: openWorkspaceExternal,
-    atlasStartPersonalCredential: startWorkspacePersonalCredential,
-    onPersonalCredentialDeepLink: onWorkspacePersonalCredential,
     appSetLocale: done,
     appGetVersion: async () => workspaceDesktopBridge()?.appVersion ?? '',
     ...(desktopAppIcon ? {

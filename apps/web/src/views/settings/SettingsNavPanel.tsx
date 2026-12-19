@@ -26,12 +26,10 @@ const DESKTOP_SHELL = typeof window !== 'undefined' && 'ngertiinDesktop' in wind
  */
 export function SettingsNav({
   groups,
-  library,
   section,
   onSelect,
   onBack,
 }: {
-  library: boolean
   groups: SettingsNavGroup[]
   section: string
   onSelect: (key: string, row?: string) => void
@@ -78,40 +76,38 @@ export function SettingsNav({
         <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.8} />
         {t('Back to app')}
       </button>
-      {!library && (
-        <label className="mb-4 mt-2 flex h-7 items-center gap-2 rounded-full border border-line-control/70 bg-[var(--sidebar-overlay-hover)] px-2.5 text-tertiary transition-colors focus-within:border-line-active">
-          <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
-          <input
-            ref={searchRef}
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && firstMatch)
-                onSelect(firstMatch.key, firstMatch.matchedRows.at(0))
-              if (e.key === 'Escape' && query) {
-                e.stopPropagation()
-                setQuery('')
-              }
-            }}
-            placeholder={t('Search…')}
-            aria-label={t('Search settings')}
-            className="min-w-0 flex-1 bg-transparent text-[13px] text-main outline-none placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden"
-          />
-          {searching ? (
-            <button
-              type="button"
-              aria-label={t('Clear search')}
-              onClick={() => setQuery('')}
-              className="rounded-sm text-tertiary hover:text-main"
-            >
-              <X className="h-3.5 w-3.5" strokeWidth={1.8} />
-            </button>
-          ) : (
-            <kbd className="font-sans text-[11px] text-tertiary/80">/</kbd>
-          )}
-        </label>
-      )}
+      <label className="mb-4 mt-2 flex h-7 items-center gap-2 rounded-full border border-line-control/70 bg-[var(--sidebar-overlay-hover)] px-2.5 text-tertiary transition-colors focus-within:border-line-active">
+        <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
+        <input
+          ref={searchRef}
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && firstMatch)
+              onSelect(firstMatch.key, firstMatch.matchedRows.at(0))
+            if (e.key === 'Escape' && query) {
+              e.stopPropagation()
+              setQuery('')
+            }
+          }}
+          placeholder={t('Search…')}
+          aria-label={t('Search settings')}
+          className="min-w-0 flex-1 bg-transparent text-[13px] text-main outline-none placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden"
+        />
+        {searching ? (
+          <button
+            type="button"
+            aria-label={t('Clear search')}
+            onClick={() => setQuery('')}
+            className="rounded-sm text-tertiary hover:text-main"
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={1.8} />
+          </button>
+        ) : (
+          <kbd className="font-sans text-[11px] text-tertiary/80">/</kbd>
+        )}
+      </label>
       <nav className="-mx-1 mt-2 flex-1 overflow-y-auto px-1 scrollbar-thin">
         {visible.map((group) => (
           <div key={group.title} className={SIDEBAR_GROUP_GAP_CLASS}>

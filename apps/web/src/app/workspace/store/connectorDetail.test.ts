@@ -1,21 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { connectorDetailForScope, connectorsDialogOf } from './connectorsDialog.ts'
+import { connectorDetailForScope } from './connectorDetail.ts'
 
 const T = 'team-1'
-
-test('a link names the dialog it opens: the list, a connector, or the marketplace', () => {
-  assert.deepEqual(connectorsDialogOf({}), { detail: null, addIntegrationOpen: false })
-  assert.deepEqual(connectorsDialogOf({ addIntegrationOpen: true }), {
-    detail: null,
-    addIntegrationOpen: true,
-  })
-  assert.deepEqual(
-    connectorsDialogOf({ connectorDetail: { provider: 'gcp', connectorId: 'p', name: 'GCP' } }),
-    { detail: { provider: 'gcp', connectorId: 'p', name: 'GCP' }, addIntegrationOpen: false },
-  )
-})
 
 test('a resource scope opens Connectors on the connector it hangs off', () => {
   assert.deepEqual(connectorDetailForScope({ kind: 'aws-account', teamId: T, accountId: '123' }), {

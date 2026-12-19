@@ -4,6 +4,8 @@ import { t } from '../../../i18n'
 import { CloudLogo } from '../../CloudLogo'
 import { MenuCheckboxItem, MenuContent, MenuSubmenu, MenuSubmenuTrigger } from '../../ui/menu'
 
+import { AccessOption } from './AccessOption'
+
 import type { CredentialSection } from './credentialSections'
 
 // Bare tri-state glyph matching MenuCheckboxItem's check indicator (no box):
@@ -63,27 +65,21 @@ export function CredentialSectionGroup({
           const item = section.items[0]
 
           return (
-            <MenuCheckboxItem
+            <AccessOption
               key={section.id}
+              icon={<CloudLogo provider={section.provider} size={18} />}
+              label={section.title}
+              description={item.label}
+              isNew={fresh.has(item.id)}
               checked={selected.has(item.id)}
               onCheckedChange={() => onChangeIds(toggleId(selectedIds, item.id))}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <CloudLogo provider={section.provider} size={14} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px] text-main">{section.title}</span>
-                  <span className="block truncate text-[11px] text-tertiary">{item.label}</span>
-                </span>
-                {fresh.has(item.id) && newBadge}
-              </span>
-            </MenuCheckboxItem>
+            />
           )
         }
 
         return (
           <MenuSubmenu key={section.id}>
             <MenuSubmenuTrigger
-              icon={<TriBox state={state} />}
               chevron={<ChevronRight className="h-3.5 w-3.5" strokeWidth={2} />}
               title={
                 state === 'all'
@@ -98,8 +94,11 @@ export function CredentialSectionGroup({
               }}
             >
               <span className="flex min-w-0 items-center gap-2">
-                <CloudLogo provider={section.provider} size={14} />
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] border border-line-control/60 bg-surface-raised">
+                  <CloudLogo provider={section.provider} size={18} />
+                </span>
                 <span className="min-w-0 flex-1 truncate">{section.title}</span>
+                <TriBox state={state} />
                 {itemIds.some((id) => fresh.has(id)) && newBadge}
                 <span className="flex-shrink-0 text-[10.5px] text-tertiary tabular-nums">
                   {selCount}/{itemIds.length}
@@ -112,7 +111,7 @@ export function CredentialSectionGroup({
                   key={item.id}
                   checked={selected.has(item.id)}
                   onCheckedChange={() => onChangeIds(toggleId(selectedIds, item.id))}
-                  className="items-start"
+                  trailingBox
                 >
                   <span className="min-w-0 block flex-1">
                     <span className="block truncate text-[12.5px] text-main">{item.label}</span>

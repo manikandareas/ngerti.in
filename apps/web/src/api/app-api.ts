@@ -12,22 +12,11 @@ import type { Diagram } from '../architecture/schema.ts'
 import type { DashboardViewRange } from '../dashboards/schema'
 import type { DesignOp, DesignPage } from '../design/schema.ts'
 import type { ConnectAgentLink } from '../lib/connectAgentLink.ts'
-import type {
-  ChangelogState,
-  PersonalCredentialDeepLinkPayload,
-  PersonalCredentialProvider,
-  SocialProvider,
-  UpdaterState,
-} from '../types/team.ts'
+import type { ChangelogState, SocialProvider, UpdaterState } from '../types/team.ts'
 
 export const appApi = {
   authUpdateProfile: (input: { name: string; username: string; avatarURL: string }) =>
     window.api.authUpdateProfile(input),
-  atlasListPersonalCredentials: () => window.api.atlasListPersonalCredentials(),
-  atlasStartPersonalCredential: (provider: PersonalCredentialProvider, teamId?: string) =>
-    window.api.atlasStartPersonalCredential(provider, teamId),
-  atlasDeletePersonalCredential: (provider: PersonalCredentialProvider, teamId?: string) =>
-    window.api.atlasDeletePersonalCredential(provider, teamId),
   atlasListSignInSessions: () => window.api.atlasListSignInSessions(),
   atlasSignOutSession: (id: string) => window.api.atlasSignOutSession(id),
   atlasSignOutOtherSessions: () => window.api.atlasSignOutOtherSessions(),
@@ -88,8 +77,6 @@ export const appApi = {
   onConnectorStaleDeepLink: (cb: (payload: { name: string }) => void) =>
     window.api.onConnectorStaleDeepLink(cb),
   onWebUrlDeepLink: (cb: (url: string) => void) => window.api.onWebUrlDeepLink(cb),
-  onPersonalCredentialDeepLink: (cb: (payload: PersonalCredentialDeepLinkPayload) => void) =>
-    window.api.onPersonalCredentialDeepLink(cb),
   onAgentFocusSession: (cb: (payload: AgentFocusSessionPayload) => void) =>
     window.api.onAgentFocusSession(cb),
   selectLocalFile: () => window.api.selectLocalFile(),
@@ -194,7 +181,7 @@ export const appApi = {
   teamSkillsPutObject: (
     teamId: string,
     key: string,
-    file: { filename: string; bytes: Uint8Array; contentType?: string },
+    file: { filename: string; bytes: Uint8Array; contentType?: string; createOnly?: boolean },
     scope?: SkillScope,
   ) => window.api.teamSkillsPutObject(teamId, key, file, scope),
   teamSkillsListLocal: () => window.api.teamSkillsListLocal(),

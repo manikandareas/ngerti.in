@@ -100,6 +100,7 @@ export function createWorkspaceTabFromNavigation(
     ngertiinDashboard: navigation.ngertiinDashboard ?? null,
     linearNav: navigation.linearNav ?? null,
     cloudflareDetail: navigation.cloudflareDetail ?? null,
+    marketplace: navigation.marketplace,
     connectorDetail: navigation.connectorDetail ?? null,
     addIntegrationOpen: navigation.addIntegrationOpen ?? false,
     navHistory: [navigation],
@@ -135,6 +136,7 @@ export function retargetWorkspaceTabToNavigation(
     // Retargeting may cross teams — drop the cached list; the view re-reports.
     ngertiinDashboards: undefined,
     cloudflareDetail: navigation.cloudflareDetail ?? null,
+    marketplace: navigation.marketplace,
     connectorDetail: navigation.connectorDetail ?? null,
     addIntegrationOpen: navigation.addIntegrationOpen ?? false,
     count: 0,
@@ -201,6 +203,7 @@ export function navigationSnapshot(tab: WorkspaceTabState): NavigationSnapshot {
     ngertiinDashboard: tab.ngertiinDashboard ?? null,
     linearNav: tab.linearNav ?? null,
     cloudflareDetail: tab.cloudflareDetail ?? null,
+    marketplace: tab.marketplace,
     connectorDetail: tab.connectorDetail ?? null,
     addIntegrationOpen: tab.addIntegrationOpen ?? false,
   }
@@ -230,6 +233,7 @@ export function restoreNavigation(
     ngertiinDashboard: snapshot.ngertiinDashboard ?? null,
     linearNav: snapshot.linearNav ?? null,
     cloudflareDetail: snapshot.cloudflareDetail ?? null,
+    marketplace: snapshot.marketplace,
     connectorDetail: snapshot.connectorDetail ?? null,
     filter: snapshot.filter ?? '',
     browserUrl: snapshot.browserUrl,

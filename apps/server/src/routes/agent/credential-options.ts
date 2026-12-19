@@ -5,7 +5,6 @@ import { isDevicePresent } from '@/lib/agent/devices/presence'
 import { isActiveTeamMember } from '@/lib/agent/devices/store'
 import { parseObjectId } from '@/lib/objectid'
 import { listComposioConnections, publicConnection } from '@/lib/composio-connectors'
-import { ownPersonalCredentialOptions } from '@/lib/personal-credentials/handout'
 import { teamByosBindings } from '@/models'
 
 import { connectorCredentialOptions, emptyConnectorCredentialOptions } from './credential-options-connectors'
@@ -86,15 +85,13 @@ export async function getAgentCredentialOptions(
       projection: { instaboxAccounts: 1, githubInstallations: 1 },
     },
   )
-  const [devices, personalCredentials, activeMember] = await Promise.all([
+  const [devices, activeMember] = await Promise.all([
     resolveDeviceOptions(userId, teamId),
-    ownPersonalCredentialOptions(userId, teamId),
     isActiveTeamMember(userId, teamId),
   ])
 
   return {
     ...empty,
-    personalCredentials,
     devices,
     githubInstallations: activeMember
       ? connectorCredentialOptions(doc, userId).githubInstallations

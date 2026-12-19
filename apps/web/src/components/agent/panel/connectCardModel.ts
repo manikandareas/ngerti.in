@@ -5,8 +5,8 @@ import { parseSecretFields, SECRET_NAME } from './secretCardModel.ts'
 
 import type { DecisionQuestion } from './decisionFormModel.ts'
 import type { SecretField } from './secretCardModel.ts'
-import type { AgentCredentialSelection } from '../../../api'
-import type { PersonalCredentialProvider } from '../../../types'
+import type { AgentCredentialOptions, AgentCredentialSelection } from '../../../api'
+import type { PersonalCredentialProvider, TeamRole } from '../../../types'
 import type { AddIntegrationKey } from '../../../views/addIntegrationCatalog'
 
 // The connectors an integration `request_user_decision` may list in `providers`,
@@ -47,6 +47,7 @@ export const CONNECT_SELECTION_KEY = {
 } as const satisfies Partial<Record<AddIntegrationKey, keyof AgentCredentialSelection>>
 
 export type ConnectProvider = keyof typeof CONNECT_SELECTION_KEY
+export type CardProvider = ConnectProvider | PersonalCredentialProvider
 
 // Card-local progress; `connected`, `available` and `choose` come from the live
 // selection. `available`: exactly one bound credential, so one click selects it.
@@ -61,7 +62,7 @@ export type ConnectRowStatus = 'connected' | 'available' | 'choose' | ConnectPha
  */
 export function parseConnectRequest(
   value: unknown,
-): { providers: ConnectProvider[]; reason: string; personal: boolean } | null {
+): { providers: CardProvider[]; reason: string; personal: boolean } | null {
   if (!value || typeof value !== 'object') return null
   const { category, providers, credentials, question } = value as {
     category?: unknown
@@ -78,8 +79,10 @@ export function parseConnectRequest(
     const own = [
       ...new Set(
         credentials.flatMap((ref: { provider?: unknown; id?: unknown }) =>
-          ref?.provider === 'personal' && (ref.id === 'github' || ref.id === 'linear')
-            ? [ref.id as ConnectProvider]
+          ref?.provider === 'personal' &&
+          typeof ref.id === 'string' &&
+          ['github', 'linear', 'gmail', 'google-drive', 'google-calendar'].includes(ref.id)
+            ? [ref.id as PersonalCredentialProvider]
             : [],
         ),
       ),
@@ -91,7 +94,8 @@ export function parseConnectRequest(
   const known = [
     ...new Set(
       providers.filter(
-        (p): p is ConnectProvider => typeof p === 'string' && p in CONNECT_SELECTION_KEY,
+        (p): p is ConnectProvider =>
+          typeof p === 'string' && Object.hasOwn(CONNECT_SELECTION_KEY, p),
       ),
     ),
   ]
@@ -201,38 +205,37 @@ export function connectRowStatus(
   return bound.size > 1 ? 'choose' : 'idle'
 }
 
-/**
- * Why a member cannot connect this provider: every route that first binds a
- * team's connector takes `requireTeamRole('ADMINISTRATOR')`. Only GitHub's flow
- * is an App install; the rest, GitLab included, are OAuth connects.
- */
 export function connectBlock(
-  provider: ConnectProvider,
-  isTeamAdmin: boolean,
+  provider: CardProvider,
+  role?: TeamRole,
 ): { label: string } | undefined {
-  if (isTeamAdmin) return undefined
+  if (role === 'VIEWER' || (provider === 'instabox' && role && role !== 'ADMINISTRATOR')) {
+    return { label: t('Ask a team admin to connect it') }
+  }
 
-  // A member's own credential is asked for by `credentials`, which draws another row.
-  const label =
-    provider === 'github'
-      ? t('Ask a team admin to install it')
-      : t('Ask a team admin to connect it')
-
-  return { label }
+  return undefined
 }
 
-/**
- * A row for the member's own credential: selected only by personalCredentialIds,
- * never by a team binding or identity; `available` once they have connected it.
- */
-export function personalConnectStatus(
-  provider: PersonalCredentialProvider,
+export function composioChoice(
+  provider: CardProvider,
+  personal: boolean,
   selected: AgentCredentialSelection,
-  own: readonly { provider: string }[],
-): ConnectRowStatus {
-  if ((selected.personalCredentialIds ?? []).includes(provider)) return 'connected'
+  connections: AgentCredentialOptions['composioConnections'],
+): { status: ConnectRowStatus; id?: string } {
+  const toolkit =
+    provider === 'google-drive' || provider === 'google-calendar'
+      ? provider.replace('-', '')
+      : provider
+  const matches = (connections ?? []).filter(
+    (row) => !row.direct && row.toolkit === toolkit && (!personal || row.scope === 'personal'),
+  )
 
-  return own.some((credential) => credential.provider === provider) ? 'available' : 'idle'
+  if (matches.some((row) => selected.composioConnectionIds?.includes(row.id))) {
+    return { status: 'connected' }
+  }
+  if (matches.length === 1) return { status: 'available', id: matches[0].id }
+
+  return { status: matches.length ? 'choose' : 'idle' }
 }
 
 /** Ids of `provider` present in `after` but not in `before`: what a bind just added. */

@@ -6,7 +6,7 @@ import { CloudLogo } from '../../../components/CloudLogo'
 import { GithubMark } from '../../../components/GithubMark'
 import { t } from '../../../i18n'
 import { isIntegrationNavigation } from '../../../lib/connectorScopeCrumb'
-import { connectorDetailForScope } from '../store/connectorsDialog'
+import { connectorDetailForScope } from '../store/connectorDetail'
 
 import { pushClusterCrumbs } from './clusterCrumbs'
 import { pushClusterPickerCrumbs } from './clusterPickerCrumbs'

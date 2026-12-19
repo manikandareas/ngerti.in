@@ -40,9 +40,9 @@ test('management and workspace keys are disjoint and classified', () => {
   assert.equal(isTeamManagementKey('team.agent'), false)
 })
 
-test('Connectors is a dialog, not a page that replaces the chat surface', () => {
-  assert.equal(isTeamManagementKey('team.integrations'), false)
-  assert.equal(isTeamManagementKey('team.accounts'), false)
+test('Marketplace is a management page, including its legacy alias', () => {
+  assert.equal(isTeamManagementKey('team.integrations'), true)
+  assert.equal(isTeamManagementKey('team.accounts'), true)
   assert.equal(isTeamWorkspaceKey('team.integrations'), false)
 })
 

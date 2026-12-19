@@ -137,6 +137,27 @@ test('Files forwards only scoped runtime and same-origin download requests', asy
   expect(dispatches).toBe(7)
 })
 
+test('the workspace no longer forwards direct personal OAuth requests', async () => {
+  const team = '/teams/0123456789abcdef01234567'
+  const app = new Hono().route(
+    '/_workspace',
+    workspaceClient(async () => new Response(null, { status: 204 })),
+  )
+  const headers = { 'x-ngertiin-client': 'workspace', cookie: 'ngertiin_session=fixture-session' }
+
+  for (const [method, path] of [
+    ['GET', '/personal-credentials'],
+    ['POST', '/personal-credentials/github/start'],
+    ['POST', '/personal-credentials/linear/complete'],
+    ['DELETE', '/personal-credentials/google-calendar'],
+    ['GET', `${team}/google-oauth-client`],
+    ['PUT', `${team}/google-oauth-client`],
+    ['DELETE', `${team}/google-oauth-client`],
+  ]) {
+    expect((await app.request(`/_workspace${path}`, { method, headers })).status).toBe(404)
+  }
+})
+
 test('workspace forwards signed-in Team settings, preferences, usage, and workspace tool routes', async () => {
   const team = '/teams/0123456789abcdef01234567'
   const invitation = 'a'.repeat(24)
@@ -154,6 +175,9 @@ test('workspace forwards signed-in Team settings, preferences, usage, and worksp
     `DELETE ${team}/avatar`,
     `GET ${team}/composio-connectors`,
     `GET ${team}/composio-connectors/catalog`,
+    `POST ${team}/composio-connectors`,
+    `POST ${team}/composio-connectors/${invitation}/refresh`,
+    `DELETE ${team}/composio-connectors/${invitation}`,
     `POST ${team}/composio-connectors/custom`,
     'GET /agent/bot-imports/export-skill',
     'POST /agent/bot-imports/preview',

@@ -95,12 +95,12 @@ export async function lastMessagesForList(chats: Chat[], viewerId: string) {
       ])
       .toArray()
     const bySession = new Map(rows.map((row) => [row.sessionId, row]))
-    return Promise.all(
+    return await Promise.all(
       chats.map((chat) => {
         const row = bySession.get(chat.sessionId)
         return row?.userId === chat.userId
           ? preview(chat, viewerId, row.latest[0]).catch(() => null)
-          : null
+          : Promise.resolve(null)
       }),
     )
   } catch {

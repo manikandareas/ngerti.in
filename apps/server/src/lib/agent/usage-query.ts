@@ -225,14 +225,15 @@ function foldModels(rows: GroupRow[], groupBy: UsageDimension[], detail?: 'cost'
     const parts = providerCostParts({ ..._id, ...tokens })
     const cost = parts?.total
     if (detail === 'cost' && parts) {
-      const priced = (group.priced ??= {
+      group.priced ??= {
         total: 0,
         input: 0,
         output: 0,
         read: 0,
         write: 0,
         savings: 0,
-      })
+      }
+      const priced = group.priced
       for (const key of Object.keys(parts) as (keyof typeof parts)[]) priced[key] += parts[key]
     }
     // A group with any unpriced model has no cost, rather than the priced part of it.

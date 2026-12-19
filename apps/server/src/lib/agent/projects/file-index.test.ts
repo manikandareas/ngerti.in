@@ -27,7 +27,7 @@ test('index lists checkout files, honouring .gitignore in a repository and skipp
 
     const plain = await index(root)
 
-    expect(plain.paths.sort()).toEqual(['.gitignore', 'ignored.log', 'src/deep/App.tsx'])
+    expect(plain.paths.toSorted()).toEqual(['.gitignore', 'ignored.log', 'src/deep/App.tsx'])
 
     Bun.spawnSync(['git', 'init', '-q'], { cwd: root })
     const repository = await index(root)

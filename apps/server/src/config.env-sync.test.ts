@@ -96,6 +96,13 @@ const BYPASS_ALLOWLIST = new Set([
 // ones audited and consciously exempted; anything NEW added under scripts/ that
 // reads process.env trips this test and has to justify itself here.
 const SCRIPTS_BYPASS_ALLOWLIST = new Set([
+  // Standalone development probes configure their isolated processes before server imports.
+  'scripts/acme-hr-portal.ts',
+  'scripts/probe-website-credentials.ts',
+  'scripts/probe-website-fixture.ts',
+  'scripts/probe-website-native.ts',
+  'scripts/probe-website-platform.ts',
+  'scripts/probe-website-recovery.ts',
   // Pre-boot launcher shim. `scripts/start-with-tailscale.sh` runs this as a
   // readiness probe BEFORE `bun run src/index.ts` starts, and the sibling shell
   // script reads the same variable straight from the environment. Importing

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 
+import { protectedReportUrl } from '@/config/core'
 import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 
@@ -197,9 +198,9 @@ export function sanitizeLoginUrl(value: string) {
 
 // A deployment must opt into the narrow native report adapter. Shared browser tabs never qualify.
 export function reportUrl() {
-  const raw = process.env.NGERTIIN_PROTECTED_REPORT_URL
+  const raw = protectedReportUrl()
 
-  if (!raw || process.env.NODE_ENV !== 'development') return
+  if (!raw) return
   try {
     const login = sanitizeLoginUrl(raw)
 

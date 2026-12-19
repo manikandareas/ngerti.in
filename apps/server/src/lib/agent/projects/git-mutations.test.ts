@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { gitMutationInput, mutationCommand } from './git-mutations'
 import { gitStateCommand } from './git-state'
 
-const sh = (cwd: string, command: string) => execFileSync('bash', ['-c', command], { cwd }).toString()
+const sh = (cwd: string, command: string) => execFileSync('/bin/bash', ['-c', command], { cwd }).toString()
 
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'git-commit-'))

@@ -103,3 +103,7 @@ export function coreConfig() {
     },
   }
 }
+
+export function protectedReportUrl() {
+  return process.env.NODE_ENV === 'development' ? process.env.NGERTIIN_PROTECTED_REPORT_URL : undefined
+}

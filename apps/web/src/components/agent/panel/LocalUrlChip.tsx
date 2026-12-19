@@ -1,9 +1,11 @@
+import clsx from 'clsx'
 import { AppWindow, ArrowUpRight } from 'lucide-react'
 
 import { t } from '../../../i18n'
 import { isMac } from '../../../lib/platform'
 import { ChatLink } from '../MessageResponse'
 
+import { useAnimateOnce } from './chatMedia'
 import { LocalPreviewCard } from './LocalPreviewCard'
 
 import type { LocalUrl } from './localUrls'
@@ -69,10 +71,14 @@ export function LocalUrlStrip({
   onOpen?: OpenLink
   teamId?: string
 }) {
+  const animate = useAnimateOnce(
+    urls.length > 0 ? `local-urls:${urls.map((u) => u.href).join('|')}` : undefined,
+  )
+
   if (urls.length === 0) return null
 
   return (
-    <div className="t-chat-card-in flex w-full flex-col items-start gap-3">
+    <div className={clsx(animate && 't-chat-card-in', 'flex w-full flex-col items-start gap-3')}>
       {urls.map((url) => (
         <LocalUrlChip key={url.href} url={url} onOpen={onOpen} teamId={teamId} variant="card" />
       ))}

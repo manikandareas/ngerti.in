@@ -1,5 +1,7 @@
 import clsx from 'clsx'
+import { useCallback, useMemo } from 'react'
 import { api } from '../../../api'
+import { useStableCallback } from '../../../hooks/useStableCallback'
 import { cardAsides } from '../../../views/inbox/dismissQuestion'
 import { cardAnswers } from '../../../views/inbox/useInbox'
 import { PermissionResumeContext } from '../permissionResumeContext'
@@ -53,6 +55,53 @@ export function PanelConversationPage(props: Parameters<typeof usePanelConversat
     showWorkspaceStatusBar,
   } = conversation
 
+  const stableSendCard = useStableCallback(
+    (text: string, card?: Parameters<typeof cardReplyId>[0]) =>
+      sendInActive(text, [], undefined, card && cardReplyId(card, questions)),
+  )
+  const stableSaveSecret = useStableCallback(async (name: string, value: string) => {
+    if (!activeTab) return ''
+
+    return (await api.agentSaveSecret(activeTab.sessionId, name, value, teamId)).path
+  })
+  const canSaveSecret = Boolean(activeTab && !activeTab.readOnly && !activeTab.foreign)
+  const activeSessionId = activeTab?.sessionId
+  const activeReadOnly = activeTab?.readOnly ?? false
+  const connectCardValue = useMemo(() => {
+    if (!activeTab || !activeSessionId) return null
+
+    return {
+      credentials: activeReadOnly ? undefined : visibleConversationCredentialSelector,
+      send: stableSendCard,
+      answer: canReply ? cardAnswers(teamId, activeSessionId, questions) : undefined,
+      // Offered only on a card that can be answered, so `answer` already gates it.
+      ...cardAsides(teamId, activeTab, questions),
+      // Only the owner provides a secret; it lands on their runtime.
+      saveSecret: canSaveSecret ? stableSaveSecret : undefined,
+      openQuestions: c.openQuestions,
+      onLinkClick: onOpenNgertiinLink,
+    }
+    // Exclude activeTab object reference so text streaming chunks never invalidate
+    // ConnectCardContext and bypass React.memo on historical AssistantMessage rows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeSessionId,
+    activeReadOnly,
+    canSaveSecret,
+    canReply,
+    visibleConversationCredentialSelector,
+    stableSendCard,
+    stableSaveSecret,
+    teamId,
+    questions,
+    c.openQuestions,
+    onOpenNgertiinLink,
+  ])
+  const activeTabId = activeTab?.id
+  const handleLoadEarlier = useCallback(() => {
+    if (activeTabId) void loadEarlierMessages(activeTabId)
+  }, [activeTabId, loadEarlierMessages])
+
   return activeTab && !switchingConversation ? (
     // Keyed: nothing one chat's views hold carries into the next.
     <div key={activeTab.sessionId} className="flex min-h-0 flex-1">
@@ -73,29 +122,7 @@ export function PanelConversationPage(props: Parameters<typeof usePanelConversat
               )}
             >
               <ConversationPreparation conversation={conversation} />
-              <ConnectCardContext.Provider
-                value={{
-                  credentials: activeTab.readOnly
-                    ? undefined
-                    : visibleConversationCredentialSelector,
-                  send: (text, card) =>
-                    sendInActive(text, [], undefined, card && cardReplyId(card, questions)),
-                  answer: canReply
-                    ? cardAnswers(teamId, activeTab.sessionId, questions)
-                    : undefined,
-                  // Offered only on a card that can be answered, so `answer` already gates it.
-                  ...cardAsides(teamId, activeTab, questions),
-                  // Only the owner provides a secret; it lands on their runtime.
-                  saveSecret:
-                    activeTab.readOnly || activeTab.foreign
-                      ? undefined
-                      : async (name, value) =>
-                          (await api.agentSaveSecret(activeTab.sessionId, name, value, teamId))
-                            .path,
-                  openQuestions: c.openQuestions,
-                  onLinkClick: onOpenNgertiinLink,
-                }}
-              >
+              <ConnectCardContext.Provider value={connectCardValue}>
                 <TurnSwitchAgentContext.Provider value={turnSwitch}>
                   <TurnRetryContext.Provider value={turnRetry}>
                     <div
@@ -112,7 +139,7 @@ export function PanelConversationPage(props: Parameters<typeof usePanelConversat
                         currentUrl={url}
                         sidebar={isSidebarMode}
                         composer={composer}
-                        onLoadEarlier={() => void loadEarlierMessages(activeTab.id)}
+                        onLoadEarlier={handleLoadEarlier}
                         onMessageFeedback={handleMessageFeedback}
                         // Only show docking where a sidebar host exists.
                         onDockToSidebar={

@@ -7,6 +7,7 @@ import { PixelIcon } from '../../ui/PixelIcon'
 import { AgentAvatar } from '../AgentAvatar'
 import { ChatLink } from '../MessageResponse'
 
+import { useAnimateOnce } from './chatMedia'
 import {
   knownThreadTitle,
   rememberThreadTitle,
@@ -96,6 +97,7 @@ export function ThreadBadge({
   onOpen?: OpenLink
 }) {
   const info = threadBadgeInfo(part)
+  const animate = useAnimateOnce(info ? `thread:${part.toolCallId}` : undefined)
   const { title, status, provider, runtimeLabel } = useThreadStatus(info?.threadId ?? null, teamId)
 
   if (!info) return null
@@ -136,7 +138,7 @@ export function ThreadBadge({
   )
 
   return (
-    <div className="tt-branch t-chat-card-in flex min-w-0 items-center gap-2">
+    <div className={clsx('tt-branch flex min-w-0 items-center gap-2', animate && 't-chat-card-in')}>
       <PixelIcon rows={PX_BRANCH} className="shrink-0 text-link" />
       {href ? (
         <ChatLink

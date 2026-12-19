@@ -19,9 +19,11 @@ function PushedFiles({
   groupIds: readonly string[]
 }) {
   const cache = useContext(ChatMediaContext)
-  const [groups, setGroups] = useState<FileTransferGroup[]>(() =>
-    groupIds.flatMap((groupId) => cache?.peek({ teamId, groupId, channelId }) ?? []),
-  )
+  const [groups, setGroups] = useState<FileTransferGroup[] | null>(() => {
+    const cached = groupIds.flatMap((groupId) => cache?.peek({ teamId, groupId, channelId }) ?? [])
+
+    return cached.length === groupIds.length ? cached : null
+  })
   // A stable key for the effect: the ids come from the post.
   const ids = groupIds.join(',')
 
@@ -46,6 +48,16 @@ function PushedFiles({
       live = false
     }
   }, [cache, teamId, channelId, ids])
+
+  if (groups === null)
+    return (
+      <div
+        aria-hidden="true"
+        className="relative h-20 w-52 max-w-full overflow-hidden rounded-xl bg-surface-sunken ring-1 ring-inset ring-line-control"
+      >
+        <span className="chat-image-wave" />
+      </div>
+    )
 
   return <DownloadGroups groups={groups} teamId={teamId} channelId={channelId} />
 }

@@ -72,23 +72,20 @@ export function ImageAttachmentThumb({
   size?: keyof typeof THUMB_SIZE
   onError?: () => void
 }) {
-  const src = usePreviewUrl(url ?? '')
+  const hostRef = useRef<HTMLDivElement>(null)
+  const src = usePreviewUrl(url ?? '', { enabled: Boolean(url), target: hostRef })
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
+  const ready = src !== undefined && loadedSrc === src
 
   return (
-    <div className={clsx('relative flex-shrink-0', THUMB_SIZE[size])} title={fileName}>
-      <div className="h-full w-full overflow-hidden rounded-lg border border-line-control bg-surface-sheet">
+    <div ref={hostRef} className={clsx('relative flex-shrink-0', THUMB_SIZE[size])} title={fileName}>
+      <div className="relative h-full w-full overflow-hidden rounded-lg border border-line-control bg-surface-sheet">
         {url ? (
-          <button
-            type="button"
-            onClick={onOpen}
-            className="block h-full w-full cursor-zoom-in outline-none"
-          >
-            <img
-              src={src}
-              alt={fileName}
-              onError={onError}
-              className="h-full w-full object-cover"
-            />
+          <button type="button" onClick={onOpen} aria-label={fileName} className="relative block h-full w-full cursor-zoom-in outline-none">
+            {!ready && <span aria-hidden="true" className="chat-image-wave" />}
+            {src && (
+              <img src={src} alt={fileName} decoding="async" data-ready={ready ? 'true' : undefined} onLoad={() => setLoadedSrc(src)} onError={onError} className="chat-image-preview h-full w-full object-cover" />
+            )}
           </button>
         ) : (
           <div className="flex h-full w-full items-center justify-center text-tertiary">

@@ -1,15 +1,56 @@
 import clsx from 'clsx'
 import { FileText, Play } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../../../api'
 import { t } from '../../../i18n'
 
+import { usePreviewUrl } from './chatMedia'
 import { InlineVideo } from './InlineVideo'
 import { MEDIA_BOX, MEDIA_FRAME, PDF_PREVIEW_BYTES_MAX } from './transferDownloads'
 
 import type { ViewerKind } from './transferDownloads'
 import type { FileTransferFile } from '../../../types'
+
+function FallbackMediaImage({
+  url,
+  name,
+  onOpen,
+  onError,
+}: {
+  url: string
+  name: string
+  onOpen: () => void
+  onError: () => void
+}) {
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const src = usePreviewUrl(url, { target: buttonRef })
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
+  const ready = src !== undefined && loadedSrc === src
+
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      onClick={onOpen}
+      aria-label={t('Preview {name}', { name })}
+      className={clsx('relative overflow-hidden', MEDIA_FRAME)}
+    >
+      {!ready && <span aria-hidden="true" className="chat-image-wave" />}
+      {src && (
+        <img
+          src={src}
+          alt={name}
+          decoding="async"
+          data-ready={ready ? 'true' : undefined}
+          onLoad={() => setLoadedSrc(src)}
+          onError={onError}
+          className="chat-image-preview absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+    </button>
+  )
+}
 
 /**
  * A file the agent sent, shown in place as what it is: an image or a
@@ -66,11 +107,7 @@ export function MediaPreview({
       </button>
     )
 
-  return (
-    <button type="button" onClick={onOpen} aria-label={t('Preview {name}', { name })}>
-      <img src={url} alt={name} onError={onError} className={`object-cover ${MEDIA_FRAME}`} />
-    </button>
-  )
+  return <FallbackMediaImage url={url} name={name} onOpen={onOpen} onError={onError} />
 }
 
 export function AudioThumb({ name, onOpen }: { name: string; onOpen: () => void }) {

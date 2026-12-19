@@ -3,6 +3,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 
 import { api } from '../../../api'
 
+import { useChatLightbox } from './chatLightboxContext'
 import { ChatMediaContext } from './chatMedia'
 import { IMAGE_FRAME, ImageGallery } from './ImageGallery'
 import { InlineVideo } from './InlineVideo'
@@ -29,6 +30,7 @@ export function TransferPreviews({
   groupId,
   expected,
   imagesOnly,
+  hasVideo = false,
   onDownload,
   alignEnd = false,
   channelId,
@@ -39,6 +41,8 @@ export function TransferPreviews({
   /** How many previews the group should have, drawn as empty boxes until resolved. */
   expected: number
   imagesOnly?: boolean
+  /** True when at least one pending preview is a video so the placeholder reserves its aspect box. */
+  hasVideo?: boolean
   /** Right-align the thumbnails, for files the user sent. */
   alignEnd?: boolean
   onDownload?: (file: FileTransferFile & { groupId: string }) => void
@@ -47,6 +51,7 @@ export function TransferPreviews({
   children?: (previewed: ReadonlySet<string> | null) => ReactNode
 }) {
   const cache = useContext(ChatMediaContext)
+  const lightbox = useChatLightbox()
   const groups = typeof groupId === 'string' ? groupId : groupId.join(',')
   const [files, setFiles] = useState<(FileTransferFile & { groupId: string })[] | null>(() => {
     const hits = groups.split(',').map((id) => cache?.peek({ teamId, groupId: id, channelId }))
@@ -88,20 +93,38 @@ export function TransferPreviews({
         <div className={rowClass}>
           {imagesOnly ? (
             expected === 1 ? (
-              <span className={IMAGE_FRAME} />
+              <span className={clsx('relative overflow-hidden', IMAGE_FRAME)}>
+                <span aria-hidden="true" className="chat-image-wave" />
+              </span>
             ) : (
               <span className="chat-gallery">
-                <span className="aspect-video rounded-xl bg-surface-sunken" />
+                <span className="relative aspect-video overflow-hidden rounded-xl bg-surface-sunken">
+                  <span aria-hidden="true" className="chat-image-wave" />
+                </span>
                 <span className="chat-gallery-strip">
                   {Array.from({ length: Math.min(expected, 4) }, (_, i) => (
-                    <span key={i} className="rounded-lg bg-surface-sunken" />
+                    <span
+                      key={i}
+                      className="relative overflow-hidden rounded-lg bg-surface-sunken"
+                    >
+                      <span aria-hidden="true" className="chat-image-wave" />
+                    </span>
                   ))}
                 </span>
               </span>
             )
+          ) : hasVideo ? (
+            <span className="relative block aspect-video w-[720px] min-w-0 max-w-full overflow-hidden rounded-xl bg-surface-sunken ring-1 ring-inset ring-line-control">
+              <span aria-hidden="true" className="chat-image-wave" />
+            </span>
           ) : (
             Array.from({ length: expected }, (_, i) => (
-              <ImageAttachmentThumb key={i} size="md" fileName="" />
+              <span
+                key={i}
+                className="relative block h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg border border-line-control bg-surface-sunken"
+              >
+                <span aria-hidden="true" className="chat-image-wave" />
+              </span>
             ))
           )}
         </div>
@@ -130,6 +153,19 @@ export function TransferPreviews({
       </>
     )
 
+  const openPreview = (index: number) => {
+    if (lightbox) {
+      lightbox.open({
+        images: media,
+        index,
+        onDownload: onDownload && ((i) => onDownload(media[i])),
+      })
+
+      return
+    }
+    setPreview(index)
+  }
+
   return (
     <>
       {media.length > 0 && (
@@ -144,24 +180,26 @@ export function TransferPreviews({
                 onError={retry}
               />
             ) : f.audio ? (
-              <AudioThumb key={f.id} name={f.fileName} onOpen={() => setPreview(i)} />
+              <AudioThumb key={f.id} name={f.fileName} onOpen={() => openPreview(i)} />
             ) : (
               <ImageAttachmentThumb
                 key={f.id}
                 size="md"
                 url={f.url}
                 fileName={f.fileName}
-                onOpen={() => setPreview(i)}
+                onOpen={() => openPreview(i)}
                 onError={retry}
               />
             ),
           )}
-          <ImageLightbox
-            images={media}
-            index={preview}
-            onIndexChange={setPreview}
-            onDownload={onDownload && ((i) => onDownload(media[i]))}
-          />
+          {!lightbox && preview !== null && (
+            <ImageLightbox
+              images={media}
+              index={preview}
+              onIndexChange={setPreview}
+              onDownload={onDownload && ((i) => onDownload(media[i]))}
+            />
+          )}
         </div>
       )}
       {children?.(new Set(media.map((f) => f.fileName)))}

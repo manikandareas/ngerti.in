@@ -1,9 +1,8 @@
-import { createContext, useContext, useLayoutEffect, useState } from 'react'
+import { createContext } from 'react'
 
 import { api } from '../../../api'
 
 import type { FileTransferGroup } from '../../../types'
-import type { RefObject } from 'react'
 
 type Scope = { teamId: string; groupId: string; channelId?: string }
 type Entry = { blob: Blob; expires: number; src?: string; users: number }
@@ -11,6 +10,16 @@ type Group = { value: FileTransferGroup; until: number }
 
 const MiB = 1024 * 1024
 const key = ({ teamId, channelId, groupId }: Scope) => JSON.stringify([teamId, channelId, groupId])
+
+export function rememberBoundedId(set: Set<string>, id: string, limit: number) {
+  if (set.has(id)) return
+  if (set.size >= limit) {
+    const oldest = set.values().next().value
+
+    if (oldest !== undefined) set.delete(oldest)
+  }
+  set.add(id)
+}
 
 // One mounted conversation owns these bytes. Never persist signed URLs or share
 // them between tabs, accounts or channels. Keep the same object URL across remounts so the browser can reuse decoded images.
@@ -20,9 +29,12 @@ export class ChatMedia {
   private files = new Map<string, { size: number; expires: number }>()
   private bytes = new Map<string, Entry>()
   private fetching = new Map<string, Promise<Blob | undefined>>()
+  private posterListeners = new Map<string, Set<() => void>>()
   private total = 0
   private reserved = 0
   readonly seenImages = new Set<string>()
+  readonly animatedIds = new Set<string>()
+  readonly rowHeights = new Map<string, number>()
   readonly galleries = new Map<string, { selected: number; top: number; left: number }>()
   readonly ratios = new Map<string, number>()
   readonly controller = new AbortController()
@@ -34,8 +46,43 @@ export class ChatMedia {
   detach() {
     this.disposal = setTimeout(() => {
       this.controller.abort()
+      this.posterListeners.clear()
       for (const id of this.bytes.keys()) this.remove(id)
     }, 0)
+  }
+
+  rememberRowHeight(rowKey: string, height: number) {
+    if (!Number.isFinite(height) || height <= 0) return
+    this.rowHeights.delete(rowKey)
+    this.rowHeights.set(rowKey, height)
+    if (this.rowHeights.size > 512) {
+      const oldest = this.rowHeights.keys().next().value
+
+      if (oldest !== undefined) this.rowHeights.delete(oldest)
+    }
+  }
+
+  hasAnimated(id: string): boolean {
+    return this.animatedIds.has(id)
+  }
+
+  markAnimated(id: string) {
+    rememberBoundedId(this.animatedIds, id, 512)
+  }
+
+  subscribePoster(posterUrl: string, listener: () => void) {
+    let listeners = this.posterListeners.get(posterUrl)
+
+    if (!listeners) {
+      listeners = new Set()
+      this.posterListeners.set(posterUrl, listeners)
+    }
+    listeners.add(listener)
+
+    return () => {
+      listeners.delete(listener)
+      if (listeners.size === 0) this.posterListeners.delete(posterUrl)
+    }
   }
 
   peek(scope: Scope) {
@@ -85,6 +132,16 @@ export class ChatMedia {
     this.bytes.set(url, entry)
 
     return entry.blob
+  }
+
+  /** Synchronously return an already-allocated object URL for cached bytes so remounts paint on frame 1. */
+  peekObjectUrl(url: string): string | undefined {
+    const entry = this.bytes.get(url)
+
+    if (!entry || entry.expires <= Date.now()) return undefined
+    entry.src ??= URL.createObjectURL(entry.blob)
+
+    return entry.src
   }
 
   private remove(url: string) {
@@ -172,8 +229,9 @@ export class ChatMedia {
 
   rememberFrame(url: string, video: HTMLVideoElement) {
     const file = this.files.get(url)
+    const posterUrl = `${url}#poster`
 
-    if (!file || this.get(`${url}#poster`) || !video.videoWidth || !video.videoHeight) return
+    if (!file || this.get(posterUrl) || !video.videoWidth || !video.videoHeight) return
     const scale = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight))
     const canvas = document.createElement('canvas')
 
@@ -186,7 +244,11 @@ export class ChatMedia {
     context.drawImage(video, 0, 0, canvas.width, canvas.height)
     canvas.toBlob(
       (blob) => {
-        if (blob) this.put(`${url}#poster`, blob, file.expires)
+        if (!blob) return
+        this.put(posterUrl, blob, file.expires)
+        const listeners = this.posterListeners.get(posterUrl)
+
+        if (listeners) for (const listener of listeners) listener()
       },
       'image/jpeg',
       0.85,
@@ -196,62 +258,4 @@ export class ChatMedia {
 
 export const ChatMediaContext = createContext<ChatMedia | null>(null)
 
-export function usePreviewUrl(
-  url: string,
-  {
-    enabled = true,
-    poster = false,
-    refresh = false,
-    target,
-  }: {
-    enabled?: boolean
-    poster?: boolean
-    refresh?: boolean
-    target?: RefObject<HTMLElement | null>
-  } = {},
-) {
-  const cache = useContext(ChatMediaContext)
-  const [source, setSource] = useState<{ url: string; src: string }>()
-
-  useLayoutEffect(() => {
-    if (!enabled || !cache || !url.startsWith('/_workspace/file-bytes/')) return
-    let active = true
-    let local: ReturnType<ChatMedia['acquire']> | undefined
-    const apply = (blob?: Blob) => {
-      if (!active) return
-      if (blob) local = cache.acquire(url, blob)
-      setSource({ url, src: local?.src ?? url })
-    }
-    let observer: IntersectionObserver | undefined
-    const start = () => {
-      observer?.disconnect()
-      if (!active) return
-      const cached = cache.get(url)
-      const request = poster || cached ? undefined : cache.load(url)
-
-      if (request) void request.then(apply)
-      else apply(cached)
-    }
-
-    if (target?.current && typeof IntersectionObserver !== 'undefined' && !cache.get(url)) {
-      observer = new IntersectionObserver(
-        ([entry]) => {
-          if (entry.isIntersecting) start()
-        },
-        { rootMargin: '800px' },
-      )
-      observer.observe(target.current)
-    } else start()
-
-    return () => {
-      observer?.disconnect()
-      active = false
-      local?.release()
-      setSource(undefined)
-    }
-  }, [url, enabled, cache, poster, refresh, target])
-  if (!enabled) return
-  if (!cache || !url.startsWith('/_workspace/file-bytes/')) return poster ? undefined : url
-
-  return source?.url === url && (!poster || source.src !== url) ? source.src : undefined
-}
+export { useAnimateOnce, usePreviewUrl } from './useChatMedia'

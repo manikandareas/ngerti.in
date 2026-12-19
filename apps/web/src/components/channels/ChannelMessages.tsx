@@ -1,5 +1,5 @@
 import { CornerUpLeft, Pause } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
 import { t } from '../../i18n'
 import { renderAtlasMentionLink, renderMemberMentionLink } from '../agent/panel/messageInlineLinks'
@@ -10,27 +10,28 @@ import { ContextMenu } from '../ContextMenu'
 
 import { ChannelDelegation } from './ChannelDelegation'
 import { ChannelMessage } from './ChannelPost'
-import { endsInboxAnswer, replyTo } from './channelReply'
+import { endsInboxAnswer, replyTo, textOf } from './channelReply'
 import { ChannelReplyFailed } from './ChannelReplyFailed'
 import { Typing } from './ChannelTyping'
-import { joinsChatRun, sentSinceOpening, startsTimeGap, timeGapLabel } from './chatTime'
+import {
+  estimateChannelPostHeight,
+  joinsChatRun,
+  sentSinceOpening,
+  startsTimeGap,
+  timeGapLabel,
+} from './chatTime'
 import { useOpenAtPost } from './postJump'
 
 import type { ChannelFixes } from './ChannelReplyFix'
+import type { VirtualRow } from '../agent/panel/virtualRows'
 import type {
+  AgentMessageMetadata,
   AgentMessageReply,
   AgentPersistedMessage,
   AgentTimelineEvent,
   ChannelAgent,
 } from '../../api'
-import type { ReactNode, RefObject } from 'react'
-
-/** Who posted: the sender's id, so consecutive posts from one sender form a run. */
-function senderOf(message: AgentPersistedMessage): string | undefined {
-  const metadata = parseMessageMetadata(message.metadata)
-
-  return metadata ? (metadata.sourceSessionId ?? metadata.sender.id) : undefined
-}
+import type { MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react'
 
 /** A line from the chat itself: its loop guard paused agents. */
 function Notice({ event }: { event: AgentTimelineEvent }) {
@@ -55,8 +56,6 @@ export type TimelineRow = { at: number; key: string; node: ReactNode }
 const stamp = (value: string | undefined) => Date.parse(value ?? '') || 0
 // The chat's own lines among its timeline events; the rest belong to a Task's transcript.
 const LINE_KINDS = new Set(['agents_paused', 'agent_reply_failed', 'delegated'])
-const postedAt = (message: AgentPersistedMessage) =>
-  stamp(parseMessageMetadata(message.metadata)?.sentAt ?? message.createdAt)
 
 export function ChannelMessages({
   botId,
@@ -102,106 +101,183 @@ export function ChannelMessages({
       renderAgentLink(href, children),
     [teamId, renderAgentLink, onOpenNgertiinLink],
   )
-  const links = { channelId, renderLink, onLinkClick: onOpenNgertiinLink }
+  const links = useMemo(
+    () => ({ channelId, renderLink, onLinkClick: onOpenNgertiinLink }),
+    [channelId, renderLink, onOpenNgertiinLink],
+  )
   // What was here on opening stays put; only posts that arrive later spring in.
-  const owned = new Set(
-    agents.filter((agent) => agent.ownerId === viewerId).map((agent) => agent.sessionId),
+  const owned = useMemo(
+    () =>
+      new Set(
+        agents.filter((agent) => agent.ownerId === viewerId).map((agent) => agent.sessionId),
+      ),
+    [agents, viewerId],
+  )
+  const agentsById = useMemo(
+    () => new Map(agents.map((agent) => [agent.sessionId, agent])),
+    [agents],
   )
   const [openedAt] = useState(Date.now)
   const [menu, setMenu] = useState<{ reply: AgentMessageReply; x: number; y: number } | null>(null)
-  const lastEvent = events.at(-1)
-  const lastPostAt = Math.max(0, ...messages.map(postedAt))
-  const boundaries = [
-    ...events.filter((event) => LINE_KINDS.has(event.kind)).map((event) => stamp(event.at)),
-    ...extraRows.map((row) => row.at),
-  ]
-  const sameRun = (left: AgentPersistedMessage | undefined, right: AgentPersistedMessage | undefined) =>
-    Boolean(left && right && joinsChatRun(
-      { sender: senderOf(left), at: postedAt(left) },
-      { sender: senderOf(right), at: postedAt(right) },
-      boundaries,
-    ))
-  // Posts and timeline lines in the order they happened.
-  const rows: TimelineRow[] = [
-    ...messages.map((message, i) => {
-      const at = postedAt(message)
-      // A time above the post starts a new run, as in iMessage.
-      const gap = startsTimeGap(at, i > 0 ? postedAt(messages[i - 1]) : undefined)
+  const handleMenuMessage = useCallback(
+    (message: AgentPersistedMessage, event: ReactMouseEvent) => {
+      if (!onReply) return
+      const reply = replyTo(message)
 
-      return {
-        at,
-        key: message.id,
-        node: (
-          <>
-            {gap && (
-              <div className="pt-2 text-center text-[11px] text-tertiary tabular-nums">
-                {timeGapLabel(at)}
-              </div>
-            )}
-            <ChannelMessage
-              message={message}
-              agent={agents.find((agent) => agent.sessionId === senderOf(message))}
-              at={at}
-              first={!sameRun(messages[i - 1], message)}
-              last={!sameRun(message, messages[i + 1])}
-              fresh={sentSinceOpening(at, openedAt)}
-              ownAgent={owned.has(senderOf(message) ?? '')}
-              viewerId={viewerId}
-              teamId={teamId}
-              links={links}
-              onOpenSession={onOpenSession}
-              answeredInInbox={endsInboxAnswer(messages, i)}
-              onMenu={
-                onReply &&
-                ((event) => {
-                  const reply = replyTo(message)
+      if (reply) setMenu({ reply, x: event.clientX, y: event.clientY })
+    },
+    [onReply],
+  )
+  const handleReplyMessage = useCallback(
+    (message: AgentPersistedMessage) => {
+      if (!onReply) return
+      const reply = replyTo(message)
 
-                  if (reply) setMenu({ reply, x: event.clientX, y: event.clientY })
-                })
-              }
-              onReply={
-                onReply &&
-                (() => {
-                  const reply = replyTo(message)
+      if (reply) onReply(reply)
+    },
+    [onReply],
+  )
 
-                  if (reply) onReply(reply)
-                })
-              }
-            />
-          </>
-        ),
-      }
-    }),
-    ...events
-      .filter((event) => LINE_KINDS.has(event.kind))
-      .map((event) => ({
-        at: stamp(event.at),
-        key: `event-${event.kind}-${event.at}`,
-        node:
-          event.kind === 'agents_paused' ? (
-            <Notice event={event} />
-          ) : event.kind === 'delegated' ? (
-            <ChannelDelegation event={event} teamId={teamId} onOpenSession={onOpenSession} />
-          ) : (
-            <ChannelReplyFailed
-              event={event}
-              agents={agents}
-              channelId={channelId}
-              teamId={teamId}
-              // Only the newest line: anything after it, a post or a reply, moved past it.
-              actionable={event === lastEvent && stamp(event.at) >= lastPostAt}
-              ownedAgents={owned}
-              onOpenSession={onOpenSession}
-              fixes={fixes}
-            />
+  const parsedEntries = useMemo(() => {
+    return messages.map((message) => {
+      const metadata: AgentMessageMetadata | undefined = parseMessageMetadata(message.metadata)
+      const sender = metadata ? (metadata.sourceSessionId ?? metadata.sender.id) : undefined
+      const at = stamp(metadata?.sentAt ?? message.createdAt)
+
+      return { message, metadata, sender, at }
+    })
+  }, [messages])
+
+  const rows: VirtualRow[] = useMemo(() => {
+    const lastEvent = events.at(-1)
+    let lastPostAt = 0
+
+    for (const entry of parsedEntries) if (entry.at > lastPostAt) lastPostAt = entry.at
+    const boundaries = [
+      ...events.filter((event) => LINE_KINDS.has(event.kind)).map((event) => stamp(event.at)),
+      ...extraRows.map((row) => row.at),
+    ]
+    const sameRun = (
+      left: (typeof parsedEntries)[number] | undefined,
+      right: (typeof parsedEntries)[number] | undefined,
+    ) =>
+      Boolean(
+        left &&
+          right &&
+          joinsChatRun(
+            { sender: left.sender, at: left.at },
+            { sender: right.sender, at: right.at },
+            boundaries,
           ),
-      })),
-    ...extraRows,
-  ].sort((a, b) => a.at - b.at)
+      )
+
+    const items: (VirtualRow & { at: number })[] = [
+      ...parsedEntries.map((entry, i) => {
+        const { message, metadata, sender, at } = entry
+        // A time above the post starts a new run, as in iMessage.
+        const gap = startsTimeGap(at, i > 0 ? parsedEntries[i - 1].at : undefined)
+        const first = !sameRun(parsedEntries[i - 1], entry)
+        const last = !sameRun(entry, parsedEntries[i + 1])
+        const fresh = sentSinceOpening(at, openedAt)
+        const ownAgent = owned.has(sender ?? '')
+        const agent = sender ? agentsById.get(sender) : undefined
+        const answeredInInbox = endsInboxAnswer(messages, i)
+
+        return {
+          at,
+          key: message.id,
+          estimate: estimateChannelPostHeight(textOf(message), message.parts, gap),
+          render: () => (
+            <>
+              {gap && (
+                <div className="pt-2 text-center text-[11px] text-tertiary tabular-nums">
+                  {timeGapLabel(at)}
+                </div>
+              )}
+              <ChannelMessage
+                message={message}
+                parsedMetadata={metadata}
+                agent={agent}
+                at={at}
+                first={first}
+                last={last}
+                fresh={fresh}
+                ownAgent={ownAgent}
+                viewerId={viewerId}
+                teamId={teamId}
+                links={links}
+                onOpenSession={onOpenSession}
+                answeredInInbox={answeredInInbox}
+                onMenuMessage={onReply ? handleMenuMessage : undefined}
+                onReplyMessage={onReply ? handleReplyMessage : undefined}
+              />
+            </>
+          ),
+        }
+      }),
+      ...events
+        .filter((event) => LINE_KINDS.has(event.kind))
+        .map((event) => {
+          const at = stamp(event.at)
+          const actionable = event === lastEvent && at >= lastPostAt
+
+          return {
+            at,
+            key: `event-${event.kind}-${event.at}`,
+            estimate: 56,
+            render: () =>
+              event.kind === 'agents_paused' ? (
+                <Notice event={event} />
+              ) : event.kind === 'delegated' ? (
+                <ChannelDelegation event={event} teamId={teamId} onOpenSession={onOpenSession} />
+              ) : (
+                <ChannelReplyFailed
+                  event={event}
+                  agents={agents}
+                  channelId={channelId}
+                  teamId={teamId}
+                  // Only the newest line: anything after it, a post or a reply, moved past it.
+                  actionable={actionable}
+                  ownedAgents={owned}
+                  onOpenSession={onOpenSession}
+                  fixes={fixes}
+                />
+              ),
+          }
+        }),
+      ...extraRows.map((row) => ({ ...row, estimate: 140 })),
+    ]
+
+    return items.sort((a, b) => a.at - b.at)
+  }, [
+    parsedEntries,
+    events,
+    extraRows,
+    openedAt,
+    owned,
+    agentsById,
+    messages,
+    viewerId,
+    teamId,
+    links,
+    onOpenSession,
+    onReply,
+    handleMenuMessage,
+    handleReplyMessage,
+    agents,
+    channelId,
+    fixes,
+  ])
 
   return (
     <div className="chat-redesign-timeline flex flex-col gap-3">
-      <VirtualRows scope={JSON.stringify([viewerId,teamId,channelId])} rows={rows} scrollRef={scrollRef} gap={12} estimate={300} />
+      <VirtualRows
+        scope={JSON.stringify([viewerId, teamId, channelId])}
+        rows={rows}
+        scrollRef={scrollRef}
+        gap={12}
+        estimate={140}
+      />
       <Typing agents={agents} channelId={channelId} botId={botId} />
       {menu && onReply && (
         <ContextMenu

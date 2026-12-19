@@ -1,13 +1,4 @@
-import {
-  Download,
-  Maximize2,
-  Minimize2,
-  Pause,
-  Play,
-  RotateCcw,
-  Volume2,
-  VolumeX,
-} from 'lucide-react'
+import { Download, Maximize2, Minimize2, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { useContext, useEffect, useRef, useState } from 'react'
 
 import { t } from '../../../i18n'
@@ -19,6 +10,14 @@ const clock = (n: number) =>
   `${String(Math.floor(n / 60))}:${String(Math.floor(n % 60)).padStart(2, '0')}`
 const button =
   'grid size-7 shrink-0 place-items-center rounded-md text-white/90 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white'
+
+const cancelIdle = (id: ReturnType<typeof setTimeout> | number | undefined) => {
+  if (id === undefined) return
+  if (typeof cancelIdleCallback === 'function') cancelIdleCallback(id as number)
+  else clearTimeout(id)
+}
+const scheduleIdle = (fn: () => void) =>
+  typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 250 }) : setTimeout(fn, 80)
 
 export function InlineVideo({
   url,
@@ -59,13 +58,19 @@ export function InlineVideo({
   const poster = usePreviewUrl(`${url}#poster`, {
     enabled: phase === 'preview',
     poster: true,
-    refresh: loaded,
   })
   const pendingPlay = useRef(false)
+  const captureFrameTimer = useRef<ReturnType<typeof setTimeout> | number | undefined>(undefined)
   const [touch, showTouch] = useState(false)
   const hide = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  useEffect(() => () => clearTimeout(hide.current), [])
+  useEffect(
+    () => () => {
+      clearTimeout(hide.current)
+      cancelIdle(captureFrameTimer.current)
+    },
+    [],
+  )
   const [broken, setBroken] = useState(false)
 
   useEffect(() => {
@@ -100,10 +105,7 @@ export function InlineVideo({
   }
 
   return (
-    <span
-      ref={slot}
-      className="relative block aspect-video w-[720px] min-w-0 max-w-full min-h-[min(360px,48svh)]"
-    >
+    <span ref={slot} className="relative block aspect-video w-[720px] min-w-0 max-w-full">
       <span
         ref={root}
         style={full ? undefined : { aspectRatio: ratio }}
@@ -131,7 +133,14 @@ export function InlineVideo({
           aria-label={name}
           src={src}
           onSeeked={(e) => {
-            if (phase === 'preview') cache?.rememberFrame(url, e.currentTarget)
+            if (phase !== 'preview' || !cache) return
+            const el = e.currentTarget
+
+            cancelIdle(captureFrameTimer.current)
+            captureFrameTimer.current = scheduleIdle(() => {
+              captureFrameTimer.current = undefined
+              if (el.isConnected && el.readyState >= 2) cache.rememberFrame(url, el)
+            })
           }}
           onResize={(e) => {
             const { videoWidth, videoHeight } = e.currentTarget

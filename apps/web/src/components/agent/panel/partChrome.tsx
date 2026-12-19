@@ -2,6 +2,7 @@ import { Collapsible } from '@base-ui/react/collapsible'
 import clsx from 'clsx'
 import { ChevronRight } from 'lucide-react'
 
+import { useSecondClock } from '../../../hooks/useSecondClock'
 import { useTextSwap } from '../../../hooks/useTextSwap'
 import { t } from '../../../i18n'
 import { AGENT_PROVIDER } from '../../../types/runtime'
@@ -214,7 +215,15 @@ function toolElapsedSeconds(part: ToolPart, now: number): number | null {
 }
 
 export function ToolElapsedBadge({ part, now }: { part: ToolPart; now: number }) {
-  const seconds = toolElapsedSeconds(part, now)
+  const isRunning =
+    typeof part.startedAt === 'number' &&
+    typeof part.completedAt !== 'number' &&
+    part.state !== 'approval-requested' &&
+    part.state !== 'output-available' &&
+    part.state !== 'output-error' &&
+    part.approval?.approved !== false
+  const liveNow = useSecondClock(isRunning, now)
+  const seconds = toolElapsedSeconds(part, now > 0 ? Math.max(now, liveNow) : liveNow)
 
   if (seconds === null) return null
 

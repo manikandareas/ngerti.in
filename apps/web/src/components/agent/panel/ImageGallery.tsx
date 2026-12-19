@@ -6,6 +6,7 @@ import { readBoundedResponse } from '../../../../host/fileTransfer/read'
 import { t } from '../../../i18n'
 import { toast } from '../../ui/toast'
 
+import { useChatLightbox } from './chatLightboxContext'
 import { ChatMediaContext, usePreviewUrl } from './chatMedia'
 import { GalleryThumbnails } from './GalleryThumbnails'
 import { ImageLightbox } from './messageInline'
@@ -77,12 +78,16 @@ function ImageTile({
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const failed = failedUrl === image.url
-  const placeholder = useRef<HTMLCanvasElement>(null)
   const cache = useContext(ChatMediaContext)
   const [attempt, setAttempt] = useState(0)
   const { url, fileName, source } = image
   const tile = useRef<HTMLSpanElement>(null)
   const src = usePreviewUrl(url, { target: tile })
+  const hasCachedBytes = Boolean(
+    src && cache?.seenImages.has(url) && (cache.peekObjectUrl(url) || !url.startsWith('/_workspace/file-bytes/')),
+  )
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(() => (hasCachedBytes ? url : null))
+  const isReady = Boolean(src) && (hasCachedBytes || loadedUrl === url)
   const copy = async () => {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': png(src ?? url) })])
@@ -122,49 +127,30 @@ function ImageTile({
           aria-label={t('Preview {name}', { name: fileName })}
           onClick={onOpen}
         >
-          <canvas
-            ref={placeholder}
-            aria-hidden="true"
-            width={36}
-            height={24}
-            className="chat-image-placeholder"
-          />
-          <img
-            key={JSON.stringify([url, attempt])}
-            src={src}
-            alt={fileName}
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            className="chat-image-preview absolute inset-0 size-full object-contain"
-            onLoad={(event) => {
-              const img = event.currentTarget
-              const canvas = placeholder.current
-
-              if (!canvas || !img.naturalWidth) return
-              // Reuse a tiny sample during swaps. Never read back cross-origin pixels.
-              const scale = 36 / Math.max(img.naturalWidth, img.naturalHeight)
-
-              canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
-              canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
-              canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
-              const firstPaint = !canvas.dataset.loaded
-
-              canvas.dataset.loaded = 'true'
-              const skip = firstPaint && cache?.seenImages.has(url)
-
-              img.dataset.ready = skip ? 'cached' : 'true'
-              if (cache) {
-                if (cache.seenImages.size >= 256)
-                  cache.seenImages.delete(cache.seenImages.values().next().value ?? '')
-                cache.seenImages.add(url)
-              }
-            }}
-            onError={() => {
-              setFailedUrl(url)
-              onError?.()
-            }}
-          />
+          {!isReady && <span aria-hidden="true" className="chat-image-wave" />}
+          {src && (
+            <img
+              key={JSON.stringify([url, attempt])}
+              src={src}
+              alt={fileName}
+              decoding={hasCachedBytes ? 'sync' : 'async'}
+              referrerPolicy="no-referrer"
+              data-ready={hasCachedBytes ? 'cached' : isReady ? 'true' : undefined}
+              className="chat-image-preview absolute inset-0 size-full object-contain"
+              onLoad={() => {
+                if (cache) {
+                  if (cache.seenImages.size >= 256)
+                    cache.seenImages.delete(cache.seenImages.values().next().value ?? '')
+                  cache.seenImages.add(url)
+                }
+                setLoadedUrl(url)
+              }}
+              onError={() => {
+                setFailedUrl(url)
+                onError?.()
+              }}
+            />
+          )}
         </button>
       )}
       <span className="pointer-events-none absolute right-2 top-2 flex max-w-[calc(100%-1rem)] flex-wrap rounded-xl bg-black/80 p-1 opacity-0 shadow-lg transition-opacity duration-150 group-hover/photo:pointer-events-auto group-hover/photo:opacity-100 group-has-[:focus-visible]/photo:pointer-events-auto group-has-[:focus-visible]/photo:opacity-100 motion-reduce:transition-none [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
@@ -229,6 +215,7 @@ export function ImageGallery({
   onError?: () => void
 }) {
   const cache = useContext(ChatMediaContext)
+  const lightbox = useChatLightbox()
   const row = useContext(ChatRowContext)
   const id = JSON.stringify([row, images[0]?.url])
   const [selected, setSelected] = useState(() => cache?.galleries.get(id)?.selected ?? 0)
@@ -251,36 +238,32 @@ export function ImageGallery({
       })
       .catch(() => toast.error(t('Could not download image')))
   }
+  const openPreview = () => {
+    if (!lightbox) return setOpen(true)
+    lightbox.open({
+      images,
+      index: active,
+      onIndexChange: (next) => {
+        if (next !== null) setSelected(next)
+      },
+      onDownload: save,
+    })
+  }
 
   return (
     <>
       <span className={multiple ? 'chat-gallery' : 'block max-w-full'}>
-        <ImageTile
-          image={image}
-          multiple={multiple}
-          onOpen={() => setOpen(true)}
-          onDownload={() => save(active)}
-          onError={onError}
-        />
-        {multiple && (
-          <GalleryThumbnails
-            key={id}
-            id={id}
-            images={images}
-            active={active}
-            select={setSelected}
-          />
-        )}
+        <ImageTile image={image} multiple={multiple} onOpen={openPreview} onDownload={() => save(active)} onError={onError} />
+        {multiple && <GalleryThumbnails key={id} id={id} images={images} active={active} select={setSelected} />}
       </span>
-      <ImageLightbox
-        images={images}
-        index={open ? active : null}
-        onIndexChange={(next) => {
-          if (next === null) setOpen(false)
-          else setSelected(next)
-        }}
-        onDownload={save}
-      />
+      {!lightbox && open && (
+        <ImageLightbox
+          images={images}
+          index={active}
+          onIndexChange={(next) => (next === null ? setOpen(false) : setSelected(next))}
+          onDownload={save}
+        />
+      )}
     </>
   )
 }

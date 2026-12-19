@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { PanelRightOpen } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
@@ -16,7 +16,6 @@ import { FeedbackCommentDialog } from './conversationBanners'
 import { isOwnMessage } from './conversationFollow'
 import { ConversationMessageList } from './conversationMessageList'
 import {
-  hasRunningToolFor,
   lastStreamTokenFor,
   localCommandToolTokenFor,
 } from './conversationStreamTokens'
@@ -73,7 +72,6 @@ export function Conversation({
   // already recorded when this opens; the dialog only adds detail.
   const [feedbackCommentFor, setFeedbackCommentFor] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [now, setNow] = useState(() => Date.now())
   const lastMsg = tab.messages.findLast(isShownMessage)
   const lastMsgIsOwn = isOwnMessage(lastMsg, currentUserId, tab.foreign)
   const jump = useJumpToLatest(tab.messages, lastMsg?.id)
@@ -87,7 +85,6 @@ export function Conversation({
       el.scrollTop = el.scrollHeight
   }, [room])
   const localCommandToolToken = useMemo(() => localCommandToolTokenFor(lastMsg), [lastMsg])
-  const hasRunningTool = useMemo(() => hasRunningToolFor(lastMsg), [lastMsg])
   const lastStreamToken = useMemo(() => lastStreamTokenFor(lastMsg), [lastMsg])
   const status = computeStatus(tab, lastMsg)
   const statusLabel = status?.label ?? null
@@ -134,18 +131,6 @@ export function Conversation({
   useConversationRead(tab.sessionId, visible)
   useChatSwitchShown(tab.sessionId, 'task', visible)
   useTranscriptPageKeys(ref, lockScrollToHistory, handleUserScrollIntent)
-
-  useEffect(() => {
-    if (!hasRunningTool) return
-    const tick = () => setNow(Date.now())
-    const first = window.setTimeout(tick)
-    const interval = window.setInterval(tick, 1000)
-
-    return () => {
-      window.clearTimeout(first)
-      window.clearInterval(interval)
-    }
-  }, [hasRunningTool])
 
   // Reserve space above the messages for the floating page-mode controls.
   const floatingPreview = Boolean(useCodeHost())
@@ -213,7 +198,7 @@ export function Conversation({
             teamId={teamId}
             currentUrl={currentUrl}
             lastMsg={lastMsg}
-            now={now}
+            now={0}
             statusLabel={displayStatusLabel}
             sendingFeedback={sendingFeedback}
             hasEarlier={hasEarlier}

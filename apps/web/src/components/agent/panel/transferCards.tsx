@@ -179,6 +179,7 @@ export function DownloadFilesCard({
           groupId={group.groupId}
           channelId={channelId}
           imagesOnly={ready.every((f) => !previewKind(f) || previewKind(f) === 'image')}
+          hasVideo={ready.some((f) => previewKind(f) === 'video')}
           expected={ready.filter((f) => previewKind(f)).length}
           onDownload={(f) => void downloadOne(f.id, f.fileName)}
         >

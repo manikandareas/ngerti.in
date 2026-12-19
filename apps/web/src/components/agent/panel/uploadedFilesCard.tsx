@@ -47,6 +47,7 @@ export function UploadedFilesCard({
       <TransferPreviews
         teamId={previewTeam}
         groupId={part.groupId}
+        hasVideo={part.files.some((f) => previewKind(f) === 'video')}
         expected={part.files.filter((f) => previewKind(f)).length}
         alignEnd={alignEnd}
         channelId={channelId}

@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { Inbox } from 'lucide-react'
+import { memo } from 'react'
 
 import { t } from '../../i18n'
 import { useAgentAvatarBackground } from '../../lib/agentAvatarChoices'
@@ -7,6 +8,7 @@ import { trustedAvatarURL } from '../../lib/avatarUrl'
 import { BOT_AVATAR_BACKGROUNDS } from '../../lib/botAvatarBackgrounds'
 import { AgentAvatar } from '../agent/AgentAvatar'
 import { MessageResponse } from '../agent/MessageResponse'
+import { useAnimateOnce } from '../agent/panel/chatMedia'
 import { BriefingActions } from './BriefingActions'
 import { linkMentions } from '../agent/panel/messageMentionText'
 import { parseMessageMetadata } from '../agent/panel/messageMetadata'
@@ -20,7 +22,7 @@ import { exactTime } from './chatTime'
 import { channelFiles } from './postFiles'
 import { ReplyButton } from './ReplyButton'
 
-import type { AgentPersistedMessage, ChannelAgent } from '../../api'
+import type { AgentMessageMetadata, AgentPersistedMessage, ChannelAgent } from '../../api'
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 
 export type Links = {
@@ -34,8 +36,9 @@ export type Links = {
  * One post: yours on the right in a bubble a shade apart, everyone else's on
  * the left, an agent's filled and a person's outlined. The first post of a run carries the avatar and name; an agent's open its session.
  */
-export function ChannelMessage({
+export const ChannelMessage = memo(function ChannelMessage({
   message,
+  parsedMetadata,
   agent,
   at,
   first,
@@ -48,15 +51,19 @@ export function ChannelMessage({
   onOpenSession,
   onMenu,
   onReply,
+  onMenuMessage,
+  onReplyMessage,
   answeredInInbox,
 }: {
   message: AgentPersistedMessage
+  /** Optional pre-parsed metadata to avoid redundant parsing across renders. */
+  parsedMetadata?: AgentMessageMetadata
   agent?: ChannelAgent
   /** When it was posted: the exact time shows on hover. */
   at: number
   first: boolean
   last?: boolean
-  /** Arrived while the channel was open: it springs in. */
+  /** Arrived while the channel was open: it springs in once. */
   fresh: boolean
   /** The viewer's own agent: its face and name open its session. */
   ownAgent: boolean
@@ -69,10 +76,15 @@ export function ChannelMessage({
   onMenu?: (event: ReactMouseEvent) => void
   /** Replies to the post from the button beside it on hover; absent where the viewer cannot. */
   onReply?: () => void
+  /** Stable per-list menu handler so rows stay memoized. */
+  onMenuMessage?: (message: AgentPersistedMessage, event: ReactMouseEvent) => void
+  /** Stable per-list reply handler so rows stay memoized. */
+  onReplyMessage?: (message: AgentPersistedMessage) => void
   /** The last post of an answer given in the Inbox: it says so beneath. */
   answeredInInbox?: boolean
 }) {
-  const metadata = parseMessageMetadata(message.metadata)
+  const metadata = parsedMetadata ?? parseMessageMetadata(message.metadata)
+  const animateIn = useAnimateOnce(`channel-post:${message.id}`, fresh)
   const text = textOf(message)
   const posted = channelFiles(message)
   const seenBackground = useAgentAvatarBackground(metadata?.sourceSessionId ?? metadata?.sender.id ?? '')
@@ -144,20 +156,24 @@ export function ChannelMessage({
           </div>
         )
   const time = (clock || answered) && <span className="cb-clock">{answered}{clock}</span>
+  const handleMenu =
+    onMenu ?? (onMenuMessage ? (event: ReactMouseEvent) => onMenuMessage(message, event) : undefined)
+  const handleReply =
+    onReply ?? (onReplyMessage ? () => onReplyMessage(message) : undefined)
   const post = {
     'data-post-id': message.id,
     title: exactTime(at),
     onContextMenu: (event: ReactMouseEvent) => {
-      if (!onMenu || !window.getSelection()?.isCollapsed) return
+      if (!handleMenu || !window.getSelection()?.isCollapsed) return
       event.preventDefault()
-      onMenu(event)
+      handleMenu(event)
     },
   }
 
   if (mine)
     return (
       <div className="cb cb-out chat-redesign-post group/post flex w-full items-end justify-end gap-1" data-run-first={first} style={color}>
-        {onReply && <ReplyButton onReply={onReply} />}
+        {handleReply && <ReplyButton onReply={handleReply} />}
         <div {...post} className="flex min-w-0 max-w-[85%] flex-col items-end gap-1 rounded-2xl">
           {!text && quote}
           {files}
@@ -167,7 +183,7 @@ export function ChannelMessage({
               className={clsx(
                 'cb-bubble user-message-bubble chat-bubble-mine max-w-full px-3 py-1.5 break-words',
                 last && 'cb-has-tail',
-                fresh && 't-bubble-in-mine',
+                animateIn && 't-bubble-in-mine',
               )}
             >
               {quote}
@@ -214,7 +230,7 @@ export function ChannelMessage({
             className={clsx(
               'cb-bubble max-w-full px-3 py-1.5 break-words',
               last && 'cb-has-tail',
-              fresh && 't-bubble-in',
+              animateIn && 't-bubble-in',
             )}
           >
             {name}
@@ -235,10 +251,10 @@ export function ChannelMessage({
         {shown({ ...posted, uploads: [] })}
         {!text && answered}
       </div>
-      {onReply && <ReplyButton onReply={onReply} />}
+      {handleReply && <ReplyButton onReply={handleReply} />}
     </div>
   )
-}
+})
 
 /** "Yuanlin answered: Which regions? → us-east", one muted line per question. */
 function DecisionRecord({ text }: { text: string }) {

@@ -9,6 +9,7 @@ import { Avatar } from '../../Avatar'
 import { MessageResponse } from '../MessageResponse'
 import { PlanCard } from '../PlanTool'
 import { AgentEventMessage } from './AgentEventMessage'
+import { useChatLightbox } from './chatLightboxContext'
 import { EditMessageForm } from './EditMessageForm'
 import { CopyMessageButton, EditMessageButton } from './messageActions'
 import { ImageAttachmentThumb, ImageLightbox, LocalFileChip } from './messageInline'
@@ -51,6 +52,7 @@ export const UserMessage = memo(
     onEdit?: (messageId: string, text: string) => void
   }) => {
     const sendMotionRef = useSentMessageMotion(message.id)
+    const lightbox = useChatLightbox()
     const [preview, setPreview] = useState<number | null>(null)
     const [editing, setEditing] = useState(false)
     const [viewingPaste, setViewingPaste] = useState<string | null>(null)
@@ -141,10 +143,19 @@ export const UserMessage = memo(
                     key={`${p.fileName}:${String(i)}`}
                     url={p.url}
                     fileName={p.fileName}
-                    onOpen={() => setPreview(i)}
+                    onOpen={() => {
+                      if (lightbox) {
+                        lightbox.open({ images, index: i })
+
+                        return
+                      }
+                      setPreview(i)
+                    }}
                   />
                 ))}
-                <ImageLightbox images={images} index={preview} onIndexChange={setPreview} />
+                {!lightbox && preview !== null && (
+                  <ImageLightbox images={images} index={preview} onIndexChange={setPreview} />
+                )}
               </div>
             )}
             {files.length > 0 && (

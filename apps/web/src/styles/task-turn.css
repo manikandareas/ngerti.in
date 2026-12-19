@@ -187,24 +187,21 @@ html.light .tt-queue {
   --c: rgb(var(--color-warning));
 }
 
-/* Turn fold (Worked for Xs) — grid-rows collapse with the panel-reveal fade +
-   cross-blur. Content stays mounted; the inner row clips via overflow. */
+/* Turn fold (Worked for Xs) — grid-rows collapse with clean opacity fade
+   (no permanent blur filter on closed folds inside the scrollport). */
 .t-turn-fold {
-  --panel-open-dur: 320ms;
-  --panel-close-dur: 200ms;
+  --panel-open-dur: 280ms;
+  --panel-close-dur: 180ms;
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  filter: blur(var(--panel-blur));
   transition:
     grid-template-rows var(--panel-close-dur) var(--panel-ease),
-    opacity var(--panel-close-dur) var(--panel-ease),
-    filter var(--panel-close-dur) var(--panel-ease);
+    opacity var(--panel-close-dur) var(--panel-ease);
 }
 .t-turn-fold.is-open {
   grid-template-rows: 1fr;
   opacity: 1;
-  filter: blur(0);
   transition-duration: var(--panel-open-dur);
 }
 .t-turn-fold > div {
@@ -216,23 +213,19 @@ html.light .tt-queue {
   }
 }
 
-/* Tool run — a new call replaces the previous one in the same slot: the
-   incoming line rises in from just below as the old one is dropped. The
-   earlier calls unfold above it with the same grid-rows fold as a turn. */
+/* Tool run — compositor-only entrance (opacity + transform, no blur pass). */
 @keyframes t-tool-run-in {
   from {
     opacity: 0;
     transform: translateY(4px);
-    filter: blur(var(--panel-blur));
   }
   to {
     opacity: 1;
     transform: translateY(0);
-    filter: blur(0);
   }
 }
 .t-tool-run-latest {
-  animation: t-tool-run-in 220ms var(--panel-ease) both;
+  animation: t-tool-run-in 200ms var(--panel-ease) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .t-tool-run-latest {
@@ -243,7 +236,7 @@ html.light .tt-queue {
 /* An action chip or card the transcript adds under an answer settles in the
    same way. */
 .t-chat-card-in {
-  animation: t-tool-run-in 220ms var(--panel-ease) both;
+  animation: t-tool-run-in 200ms var(--panel-ease) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .t-chat-card-in {
@@ -256,12 +249,10 @@ html.light .tt-queue {
   from {
     opacity: 0;
     transform: translateY(4px);
-    filter: blur(var(--panel-blur));
   }
   to {
     opacity: 1;
     transform: translateY(0);
-    filter: blur(0);
   }
 }
 @keyframes t-share-pop {

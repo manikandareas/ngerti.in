@@ -84,13 +84,31 @@ export function useTransferDownloads(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teamId, tab.sessionId, executing, tab.foreign, tab.messages.length])
 
+  const loadedGroups = loaded?.sessionId === tab.sessionId ? loaded.groups : NONE
+  // Only re-anchor when message boundaries or inline reply-image refs change,
+  // keeping group array references stable across text streaming deltas.
+  const anchorKey = useMemo(() => {
+    if (loadedGroups.length === 0) return ''
+    const replyGroups = loadedGroups.filter((g) => g.label === 'Reply image')
+    const messageSlots = tab.messages
+      .map((m) => `${m.id}:${m.role}:${String(m.createdAt ?? '')}`)
+      .join('|')
+    const inlineReplyMatches = replyGroups
+      .map((g) =>
+        tab.messages.some((m) =>
+          m.parts.some((p) => p.type === 'text' && p.text.includes(`/_reply-images/${g.groupId}`)),
+        )
+          ? g.groupId
+          : '',
+      )
+      .join(',')
+
+    return `${messageSlots}#${inlineReplyMatches}`
+  }, [tab.messages, loadedGroups])
+
   return useMemo(
-    () =>
-      anchorDownloadGroups(
-        tab.messages,
-        loaded?.sessionId === tab.sessionId ? loaded.groups : [],
-        hasEarlier,
-      ),
-    [tab.messages, tab.sessionId, loaded, hasEarlier],
+    () => anchorDownloadGroups(tab.messages, loadedGroups, hasEarlier),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- anchorKey captures all anchor-relevant message fields
+    [anchorKey, loadedGroups, hasEarlier],
   )
 }

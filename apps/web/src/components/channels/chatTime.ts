@@ -56,3 +56,26 @@ export const exactTime = (at: number) =>
  * brings, even one that lands after a stale copy showed, was already there.
  */
 export const sentSinceOpening = (at: number, openedAt: number) => at > openedAt
+
+/** Rough vertical estimate for an unmeasured channel post to minimize scroll jumps. */
+export function estimateChannelPostHeight(
+  text: string,
+  parts: readonly unknown[],
+  gap: boolean,
+): number {
+  const hasFiles = parts.some((raw) => {
+    if (!raw || typeof raw !== 'object') return false
+    const part = raw as { type?: unknown; text?: unknown }
+
+    return (
+      part.type === 'transfer-upload' ||
+      part.type === 'image' ||
+      (part.type === 'text' &&
+        typeof part.text === 'string' &&
+        /\/_reply-images\/|!\[/.test(part.text))
+    )
+  })
+  const lines = Math.max(1, Math.ceil(text.length / 72) + (text.match(/\n/g)?.length ?? 0))
+
+  return 48 + Math.min(lines, 18) * 21 + (hasFiles ? 340 : 0) + (gap ? 28 : 0)
+}

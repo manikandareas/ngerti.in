@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef } from 'react'
+import { useContext, useLayoutEffect, useRef, useState } from 'react'
 
 import { ChatMediaContext, usePreviewUrl } from './chatMedia'
 
@@ -13,8 +13,18 @@ function Thumbnail({
   active: boolean
   select: () => void
 }) {
+  const cache = useContext(ChatMediaContext)
   const button = useRef<HTMLButtonElement>(null)
   const src = usePreviewUrl(image.url, { target: button })
+  const hasCachedBytes = Boolean(
+    src &&
+      cache?.seenImages.has(image.url) &&
+      (cache.peekObjectUrl(image.url) || !image.url.startsWith('/_workspace/file-bytes/')),
+  )
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(() =>
+    hasCachedBytes ? image.url : null,
+  )
+  const isReady = Boolean(src) && (hasCachedBytes || loadedUrl === image.url)
 
   return (
     <button
@@ -26,14 +36,25 @@ function Thumbnail({
       onClick={select}
       className="relative min-h-0 min-w-0 overflow-hidden rounded-lg bg-surface-sunken focus-visible:outline-line-focus"
     >
-      <img
-        src={src}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        className="absolute inset-0 size-full object-cover"
-      />
+      {!isReady && <span aria-hidden="true" className="chat-image-wave" />}
+      {src && (
+        <img
+          src={src}
+          alt=""
+          decoding={hasCachedBytes ? 'sync' : 'async'}
+          referrerPolicy="no-referrer"
+          data-ready={hasCachedBytes ? 'cached' : isReady ? 'true' : undefined}
+          onLoad={() => {
+            if (cache) {
+              if (cache.seenImages.size >= 256)
+                cache.seenImages.delete(cache.seenImages.values().next().value ?? '')
+              cache.seenImages.add(image.url)
+            }
+            setLoadedUrl(image.url)
+          }}
+          className="chat-image-preview absolute inset-0 size-full object-cover"
+        />
+      )}
     </button>
   )
 }

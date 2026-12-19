@@ -5,6 +5,7 @@ import { parseAtlasError } from '../../api/errors'
 import { t } from '../../i18n'
 import { toast } from '../ui/toast'
 
+import { useChatLightbox } from './panel/chatLightboxContext'
 import { ChatMediaContext } from './panel/chatMedia'
 import { IMAGE_FRAME, ImageGallery } from './panel/ImageGallery'
 import { MediaPreview } from './panel/MediaPreview'
@@ -43,6 +44,7 @@ export function MarkdownImage({
   width?: number | string
   height?: number | string
 }) {
+  const lightbox = useChatLightbox()
   const [preview, setPreview] = useState<number | null>(null)
 
   if (!src) return null
@@ -57,6 +59,11 @@ export function MarkdownImage({
         onClick={(event) => {
           event.preventDefault()
           event.stopPropagation()
+          if (lightbox) {
+            lightbox.open({ images: [{ url: src, fileName: name }], index: 0 })
+
+            return
+          }
           setPreview(0)
         }}
       >
@@ -71,11 +78,13 @@ export function MarkdownImage({
           className="max-w-full rounded-lg"
         />
       </button>
-      <ImageLightbox
-        images={[{ url: src, fileName: name }]}
-        index={preview}
-        onIndexChange={setPreview}
-      />
+      {!lightbox && preview !== null && (
+        <ImageLightbox
+          images={[{ url: src, fileName: name }]}
+          index={preview}
+          onIndexChange={setPreview}
+        />
+      )}
     </>
   )
 }
@@ -121,6 +130,7 @@ export function ReplyImage({
   alt?: string
 }) {
   const cache = useContext(ChatMediaContext)
+  const lightbox = useChatLightbox()
   const [group, setGroup] = useState<FileTransferGroup | null>(() =>
     teamId ? (cache?.peek({ teamId, groupId }) ?? null) : null,
   )
@@ -186,8 +196,10 @@ export function ReplyImage({
       <span
         role="status"
         aria-label={t('Loading {name}', { name: alt ?? t('image') })}
-        className={IMAGE_FRAME}
-      />
+        className={`relative overflow-hidden ${IMAGE_FRAME}`}
+      >
+        <span aria-hidden="true" className="chat-image-wave" />
+      </span>
     )
   if (Date.parse(group.expiresAt) <= now) return expired
 
@@ -200,7 +212,18 @@ export function ReplyImage({
         file={file}
         kind={kind}
         alt={alt}
-        onOpen={() => setPreview(0)}
+        onOpen={() => {
+          if (lightbox) {
+            lightbox.open({
+              images: [lightboxItem(file, url, kind, { teamId, groupId })],
+              index: 0,
+              onDownload: download,
+            })
+
+            return
+          }
+          setPreview(0)
+        }}
         onError={() => setFailure('error')}
       />
       <span className="block text-xs text-tertiary">
@@ -209,12 +232,14 @@ export function ReplyImage({
           {t('Download')}
         </button>
       </span>
-      <ImageLightbox
-        images={[lightboxItem(file, url, kind, { teamId, groupId })]}
-        index={preview}
-        onIndexChange={setPreview}
-        onDownload={download}
-      />
+      {!lightbox && preview !== null && (
+        <ImageLightbox
+          images={[lightboxItem(file, url, kind, { teamId, groupId })]}
+          index={preview}
+          onIndexChange={setPreview}
+          onDownload={download}
+        />
+      )}
     </span>
   )
 }

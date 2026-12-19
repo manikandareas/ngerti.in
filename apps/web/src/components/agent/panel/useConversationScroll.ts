@@ -69,26 +69,22 @@ export function useConversationScroll({
     unseenNewContentRef,
     userLockedScrollRef,
   ])
+  const pendingScrollFrameRef = useRef(0)
   const scrollToBottomAfterLayout = useCallback(() => {
     const intentVersion = userScrollIntentVersionRef.current
-    const scrollIfStillFollowing = () => {
+
+    if (pendingScrollFrameRef.current) cancelAnimationFrame(pendingScrollFrameRef.current)
+    pendingScrollFrameRef.current = requestAnimationFrame(() => {
+      pendingScrollFrameRef.current = 0
       if (userScrollIntentVersionRef.current !== intentVersion) return
       scrollToBottom()
-    }
-    let frames = 0
-    let frameId = 0
-    const tick = () => {
-      scrollIfStillFollowing()
-      frames += 1
-      if (frames < 4) frameId = requestAnimationFrame(tick)
-    }
-
-    frameId = requestAnimationFrame(tick)
-    const timeoutId = window.setTimeout(scrollIfStillFollowing, 150)
+    })
 
     return () => {
-      cancelAnimationFrame(frameId)
-      window.clearTimeout(timeoutId)
+      if (pendingScrollFrameRef.current) {
+        cancelAnimationFrame(pendingScrollFrameRef.current)
+        pendingScrollFrameRef.current = 0
+      }
     }
   }, [scrollToBottom, userScrollIntentVersionRef])
   const hasEarlier = (tab.historyBaseIndex ?? 0) > 0

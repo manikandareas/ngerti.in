@@ -206,7 +206,7 @@ html.light .cb {
 .cb-quote {
   --cq-name: rgb(var(--cb-tint));
   --cq-bar: var(--cq-name);
-  box-shadow: inset 2px 0 0 var(--cq-bar);
+  border-left: 2px solid var(--cq-bar);
 }
 /* The name is darkened to read on a light bubble; the bar keeps more of the color. */
 html.light .cb-quote {

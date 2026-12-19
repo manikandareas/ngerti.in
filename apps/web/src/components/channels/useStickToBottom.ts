@@ -38,13 +38,13 @@ export function useStickToBottom(
     if (ref.current) ref.current.style.paddingBottom = `calc(1rem + ${String(room)}px)`
   }, [ref, room])
 
-  // At the bottom in the commit that shows the posts, before the frame: the observer below
-  // reports only after the frame starts, so an opened chat showed its oldest posts first.
+  // At the bottom in the commit that opens the chat, before the first paint:
+  // ResizeObserver below handles subsequent growth without forcing layout on every render.
   useLayoutEffect(() => {
     const scroller = ref.current
 
-    if (stuck.current && scroller) scroller.scrollTop = scroller.scrollHeight
-  })
+    if (ready && stuck.current && scroller) scroller.scrollTop = scroller.scrollHeight
+  }, [ref, ready, positionKey])
 
   useEffect(() => {
     const scroller = ref.current
@@ -52,19 +52,25 @@ export function useStickToBottom(
 
     if (!scroller || !content) return
     let lastTop = scroller.scrollTop
+    let lastAnchor = stuck.current ? 'none' : ''
+    const setAnchor = (next: string) => {
+      if (next === lastAnchor) return
+      lastAnchor = next
+      scroller.style.overflowAnchor = next
+    }
     const onScroll = () => {
       const top = scroller.scrollTop
       const distance = scroller.scrollHeight - top - scroller.clientHeight
 
       stuck.current = stillStuck(stuck.current, distance, top, lastTop, AUTO_SCROLL_BOTTOM_THRESHOLD)
-      scroller.style.overflowAnchor = stuck.current ? 'none' : ''
+      setAnchor(stuck.current ? 'none' : '')
       lastTop = top
     }
     const follow = new ResizeObserver(() => {
       if (stuck.current) scroller.scrollTop = scroller.scrollHeight
     })
 
-    scroller.style.overflowAnchor = stuck.current ? 'none' : ''
+    scroller.style.overflowAnchor = lastAnchor
     scroller.addEventListener('scroll', onScroll, { passive: true })
     follow.observe(content)
     follow.observe(scroller)

@@ -1,5 +1,7 @@
+import { memo, useSyncExternalStore } from 'react'
+
 import { useAgentAvatarBackground, useAgentAvatarPick } from '../../lib/agentAvatarChoices'
-import { useAgentRuntimeStates } from '../../lib/agentRuntimeStates'
+import { runtimeStateOf, subscribeRuntimeStates } from '../../lib/agentRuntimeStates'
 import { trustedAvatarURL } from '../../lib/avatarUrl'
 import { botAvatarBackgroundColor } from '../../lib/botAvatarBackgrounds'
 import { botAvatarFile } from '../../lib/botAvatars'
@@ -10,11 +12,13 @@ import { AgentProviderIcon } from './panel/icons'
 
 import type { AgentProvider } from '../../types/runtime'
 
+const noopSubscribe = () => () => {}
+
 /**
  * A Bot wears its face; a Task (no avatar) shows its Runtime's icon. The face
  * stays stable when the title or Runtime changes.
  */
-export function AgentAvatar({
+export const AgentAvatar = memo(function AgentAvatar({
   agentId,
   avatar,
   avatarBackground,
@@ -48,7 +52,13 @@ export function AgentAvatar({
   const seenBackground = useAgentAvatarBackground(agentId)
   const background = seen === undefined ? avatarBackground : seenBackground
   const tint = botAvatarBackgroundColor(background)
-  const running = runtimeTurnActive(useAgentRuntimeStates().get(agentId))
+  // Subscribe only when animated: resting message rows never need to re-render
+  // on global agent runtime state ticks.
+  const running = useSyncExternalStore(
+    animated ? subscribeRuntimeStates : noopSubscribe,
+    () => (animated ? runtimeTurnActive(runtimeStateOf(agentId)) : false),
+    () => false,
+  )
   const uploaded = trustedAvatarURL(picked)
   // A face takes the Bots list's 36px; a Runtime icon a Tasks row's 22px.
   const sidebarSize = face ? 36 : 22
@@ -101,7 +111,7 @@ export function AgentAvatar({
       )}
     </span>
   )
-}
+})
 
 /** Decorative runtime disc on a Bot's face. */
 function AgentRuntimeBadge({ provider, size }: { provider?: AgentProvider | null; size: number }) {

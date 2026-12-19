@@ -4,6 +4,7 @@ import { useState } from 'react'
 
 import { t } from '../../../i18n'
 
+import { useAnimateOnce } from './chatMedia'
 import { disclosureControlClass, LoadingText, ToolElapsedBadge } from './partChrome'
 import { getToolLabel, isCommandTool } from './toolPartUtils'
 import { useRowDisclosure } from './rowDisclosure'
@@ -60,6 +61,7 @@ export function ToolRunView({
   const errors = parts.filter((part) => part.state === 'output-error').length
   const count = parts.length
   const done = latest.state === 'output-available' || latest.state === 'output-error'
+  const animateLatest = useAnimateOnce(`toolrun-latest:${latest.toolCallId}`, !done)
   const label = getToolLabel(latest)
   const commandTool = isCommandTool(latest)
   const toggle = () => setUserOpen(!open)
@@ -87,7 +89,10 @@ export function ToolRunView({
             changing under the cursor. */}
         <span
           key={latest.toolCallId}
-          className="t-tool-run-latest inline-flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden"
+          className={clsx(
+            animateLatest && 't-tool-run-latest',
+            'inline-flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden',
+          )}
         >
           {!done ? (
             <>

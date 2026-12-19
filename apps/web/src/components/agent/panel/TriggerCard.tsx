@@ -11,6 +11,7 @@ import { Switch } from '../../ui/Switch'
 import { toast } from '../../ui/toast'
 import { ChatLink } from '../MessageResponse'
 
+import { useAnimateOnce } from './chatMedia'
 import { NextRuns } from './TriggerCardBody'
 import { triggerCardInfo } from './triggerCards'
 import { cardSchedule } from './triggerSchedule'
@@ -21,7 +22,7 @@ import type { ToolPart } from './parts'
 import type { AgentTrigger } from '../../../api/agent-trigger-types'
 
 const CARD =
-  't-chat-card-in w-full max-w-[520px] overflow-hidden rounded-xl border border-line-control bg-state-selected'
+  'w-full max-w-[520px] overflow-hidden rounded-xl border border-line-control bg-state-selected'
 
 function scheduleLine(trigger: AgentTrigger): string {
   if (trigger.triggerType !== 'cron') return scheduleSummary(trigger)
@@ -60,6 +61,7 @@ export function TriggerCard({
   onOpen?: OpenLink
 }) {
   const info = triggerCardInfo(part)
+  const animate = useAnimateOnce(info ? `trigger:${part.toolCallId}` : undefined)
   const { trigger, missing, setTrigger } = useTrigger(info?.triggerId ?? null, teamId)
   const [busy, setBusy] = useState(false)
   // The transcript is shared, so turning a live trigger on or off asks first.
@@ -88,7 +90,10 @@ export function TriggerCard({
   }
 
   return (
-    <section className={CARD} aria-label={t('Routine {name}', { name: trigger.name })}>
+    <section
+      className={clsx(CARD, animate && 't-chat-card-in')}
+      aria-label={t('Routine {name}', { name: trigger.name })}
+    >
       <header className="flex items-start gap-3 px-3.5 pb-2.5 pt-3">
         <span
           className={clsx(

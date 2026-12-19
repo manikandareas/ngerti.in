@@ -74,7 +74,9 @@ export function useTurnRail(
     )
 
     const observed = new Set<HTMLElement>()
+    let syncFrame = 0
     const sync = () => {
+      syncFrame = 0
       const rendered = new Set(
         [...root.querySelectorAll<HTMLElement>('[data-message-id]')].filter((el) =>
           turnOf.has(el.dataset.messageId ?? ''),
@@ -94,13 +96,21 @@ export function useTurnRail(
         }
       pick()
     }
+    const scheduleSync = () => {
+      if (syncFrame) return
+      syncFrame = requestAnimationFrame(sync)
+    }
 
     sync()
-    const mutations = new MutationObserver(sync)
+    const listTarget = root.querySelector<HTMLElement>('[data-virtual-chat-rows]')
+    const mutations = new MutationObserver(scheduleSync)
 
-    mutations.observe(root, { childList: true, subtree: true })
+    // Observe only the virtual row container's direct children when present so
+    // streaming text deltas inside a message never trigger DOM scans.
+    mutations.observe(listTarget ?? root, { childList: true, subtree: !listTarget })
 
     return () => {
+      if (syncFrame) cancelAnimationFrame(syncFrame)
       mutations.disconnect()
       observer.disconnect()
     }

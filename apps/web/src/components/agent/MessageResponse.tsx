@@ -20,7 +20,7 @@ import { standaloneLocalLink } from './localPreviewLink'
 import { ImageGallery } from './panel/ImageGallery'
 import { paragraphImages } from './panel/paragraphImages'
 import { MarkdownImage, ReplyImage } from './ReplyImage'
-import { useStreamdownSetup } from './streamdownSetup'
+import { isPlainTextOnly, useStreamdownSetup } from './streamdownSetup'
 
 import type { LinkRenderOptions } from './localPreviewLink'
 import type { ContextMenuItem } from '../ContextMenu'
@@ -251,35 +251,30 @@ export const MessageResponse = memo(
     renderLink,
     diagrams = false,
   }: Props) => {
+    const plainText = !streaming && isPlainTextOnly(children)
     const dark = useContext(ThemeContext)?.resolved === 'dark'
-    const setup = useStreamdownSetup(diagrams, dark, children)
+    const setup = useStreamdownSetup(diagrams && !plainText, dark, plainText ? '' : children)
     const components = useMemo(
-      () => createComponents(teamId, onLinkClick, renderLink),
-      [teamId, onLinkClick, renderLink],
+      () => (plainText ? undefined : createComponents(teamId, onLinkClick, renderLink)),
+      [plainText, teamId, onLinkClick, renderLink],
+    )
+    const boxClass = clsx(
+      'message-response min-w-0 break-words text-[14px] text-main [&>*:first-child]:mt-0 [&>*:last-child]:mb-0',
+      '[&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-state-selected [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[13.5px] [&_:not(pre):not(a)>code]:text-main',
+      streaming && 'agent-streaming-response',
+      className,
     )
 
+    if (plainText)
+      return (
+        <div className={boxClass}>
+          <div><p className="my-3 leading-[1.75] first:mt-0 last:mb-0">{children}</p></div>
+        </div>
+      )
+
     return (
-      <div
-        className={clsx(
-          // break-words: a long unbroken token (an OAuth URL) wraps instead of
-          // overflowing the column.
-          'message-response min-w-0 break-words text-[14px] text-main [&>*:first-child]:mt-0 [&>*:last-child]:mb-0',
-          // Inline code: subtle pill (the `:not(pre)>code` selector dodges fenced code);
-          // a path link's code keeps the link color.
-          '[&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-state-selected [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[13.5px] [&_:not(pre):not(a)>code]:text-main',
-          streaming && 'agent-streaming-response',
-          className,
-        )}
-      >
-        <Streamdown
-          mode={streaming ? 'streaming' : 'static'}
-          isAnimating={streaming}
-          lineNumbers={false}
-          {...setup}
-          remarkPlugins={messageRemarkPlugins}
-          rehypePlugins={messageRehypePlugins}
-          components={components}
-        >
+      <div className={boxClass}>
+        <Streamdown mode={streaming ? 'streaming' : 'static'} isAnimating={streaming} lineNumbers={false} {...setup} remarkPlugins={messageRemarkPlugins} rehypePlugins={messageRehypePlugins} components={components}>
           {children}
         </Streamdown>
       </div>

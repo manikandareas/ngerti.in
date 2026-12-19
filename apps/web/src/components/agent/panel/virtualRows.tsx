@@ -1,13 +1,29 @@
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
+import { ChatLightboxProvider } from './chatLightbox'
 import { ChatMedia, ChatMediaContext } from './chatMedia'
 import { ChatRowContext } from './rowDisclosure'
 
 import type { RowRequest } from './virtualRowNavigation'
 import type { ReactNode, RefObject } from 'react'
 
-export type VirtualRow = { key: string; node: ReactNode; anchors?: readonly string[] }
+export type VirtualRow = {
+  key: string
+  node?: ReactNode
+  /** Lazy row factory so off-screen virtual rows skip JSX allocation on parent renders. */
+  render?: () => ReactNode
+  /** Per-row height estimate used before the first measurement. */
+  estimate?: number
+  anchors?: readonly string[]
+}
+
+const VIRTUALIZE_THRESHOLD = 24
+
+function renderRowContent(row: VirtualRow): ReactNode {
+  return row.render ? row.render() : row.node
+}
+
 export function VirtualRows(props: Parameters<typeof Rows>[0]) {
   const cache = useMemo(() => new ChatMedia(), [props.scope])
 
@@ -19,7 +35,9 @@ export function VirtualRows(props: Parameters<typeof Rows>[0]) {
 
   return (
     <ChatMediaContext value={cache}>
-      <Rows key={props.scope} {...props} />
+      <ChatLightboxProvider>
+        <Rows key={props.scope} cache={cache} {...props} />
+      </ChatLightboxProvider>
     </ChatMediaContext>
   )
 }
@@ -31,6 +49,7 @@ function Rows({
   estimate = 180,
   full = false,
   scope = '',
+  cache,
 }: {
   rows: readonly VirtualRow[]
   scrollRef?: RefObject<HTMLDivElement | null>
@@ -38,25 +57,54 @@ function Rows({
   estimate?: number
   full?: boolean
   scope?: string
+  cache?: ChatMedia
 }) {
   const listRef = useRef<HTMLDivElement>(null)
   const [margin, setMargin] = useState(0)
   const [finding, setFinding] = useState(false)
   const [focused, setFocused] = useState<string | null>(null)
-  const canVirtualize = Boolean(scrollRef && rows.length > 40)
+  const canVirtualize = Boolean(scrollRef && rows.length > VIRTUALIZE_THRESHOLD)
   const enabled = canVirtualize && !full && !finding
+  const keyToIndex = useMemo(() => {
+    const map = new Map<string, number>()
+
+    for (let i = 0; i < rows.length; i += 1) map.set(rows[i].key, i)
+
+    return map
+  }, [rows])
+  const measureElement = useCallback(
+    (element: Element, entry: ResizeObserverEntry | undefined) => {
+      const raw = entry?.borderBoxSize?.[0]?.blockSize ?? element.getBoundingClientRect().height
+      const height = Math.round(raw)
+      const indexAttr = element.getAttribute('data-index')
+
+      if (cache && indexAttr !== null) {
+        const row = rows[Number(indexAttr)]
+
+        if (row && height > 0) cache.rememberRowHeight(row.key, height)
+      }
+
+      return height
+    },
+    [cache, rows],
+  )
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef?.current ?? null,
     getItemKey: (index) => rows[index].key,
-    estimateSize: () => estimate,
+    estimateSize: (index) => {
+      const row = rows[index]
+
+      return (row && cache?.rowHeights.get(row.key)) ?? row?.estimate ?? estimate
+    },
+    measureElement,
     enabled,
     gap,
-    overscan: 6,
+    overscan: 4,
     scrollMargin: margin,
     rangeExtractor: (range) => {
       const indices = defaultRangeExtractor(range)
-      const pinned = focused ? rows.findIndex((row) => row.key === focused) : -1
+      const pinned = focused ? (keyToIndex.get(focused) ?? -1) : -1
 
       return pinned >= 0 && !indices.includes(pinned)
         ? [...indices, pinned].sort((a, b) => a - b)
@@ -77,8 +125,9 @@ function Rows({
 
     if (!enabled || !list || !scroller) return
     const measure = () => {
-      const offset =
-        list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+      const offset = Math.round(
+        list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop,
+      )
 
       setMargin((previous) => (Math.abs(previous - offset) < 1 ? previous : offset))
     }
@@ -119,23 +168,17 @@ function Rows({
 
     return () => list.removeEventListener('ngertiin:chat-find-mode', find)
   }, [canVirtualize])
-  if (!canVirtualize)
-    return (
-      <>
-        {rows.map((row) => (
-          <ChatRowContext key={row.key} value={JSON.stringify([scope, row.key])}>
-            {row.node}
-          </ChatRowContext>
-        ))}
-      </>
-    )
+  // Always keep one stable container element so crossing the virtualization
+  // threshold does not swap Fragment -> div and remount every message.
   if (!enabled)
     return (
       <div ref={listRef} data-virtual-chat-rows="" className="flex flex-col" style={{ gap }}>
         {rows.map((row) => (
-          <ChatRowContext key={row.key} value={JSON.stringify([scope, row.key])}>
-            {row.node}
-          </ChatRowContext>
+          <div key={row.key} className="flex flex-col" style={{ gap, contain: 'layout style' }}>
+            <ChatRowContext value={JSON.stringify([scope, row.key])}>
+              {renderRowContent(row)}
+            </ChatRowContext>
+          </div>
         ))}
       </div>
     )
@@ -169,11 +212,12 @@ function Rows({
             display: 'flex',
             flexDirection: 'column',
             gap,
-            transform: `translateY(${item.start - margin}px)`,
+            contain: 'layout style',
+            transform: `translateY(${Math.round(item.start - margin)}px)`,
           }}
         >
           <ChatRowContext value={JSON.stringify([scope, rows[item.index].key])}>
-            {rows[item.index].node}
+            {renderRowContent(rows[item.index])}
           </ChatRowContext>
         </div>
       ))}

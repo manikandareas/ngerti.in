@@ -25,18 +25,47 @@ export function HeaderEdge({ className, ref, ...props }: ComponentProps<'div'>) 
     const edge = local.current
 
     if (!edge) return
+    let lastScrolled = edge.hasAttribute('data-scrolled')
+    let topEdgeScrollers = new WeakMap<HTMLElement, boolean>()
+    const resetCache = () => {
+      topEdgeScrollers = new WeakMap<HTMLElement, boolean>()
+    }
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resetCache) : null
+
+    resizeObserver?.observe(edge)
+
+    const isAtTopEdge = (scroller: HTMLElement): boolean => {
+      if (scroller === edge) return true
+      const cached = topEdgeScrollers.get(scroller)
+
+      if (cached !== undefined) return cached
+      const atTop = scroller.getBoundingClientRect().top - edge.getBoundingClientRect().top <= 1
+
+      topEdgeScrollers.set(scroller, atTop)
+
+      return atTop
+    }
+
     const onScroll = (event: Event) => {
       const scroller = event.target
 
       if (!(scroller instanceof HTMLElement)) return
-      if (scroller.getBoundingClientRect().top - edge.getBoundingClientRect().top > 1) return
-      edge.toggleAttribute('data-scrolled', scroller.scrollTop > 0)
+      if (!isAtTopEdge(scroller)) return
+      const scrolled = scroller.scrollTop > 0
+
+      if (scrolled === lastScrolled) return
+      lastScrolled = scrolled
+      edge.toggleAttribute('data-scrolled', scrolled)
     }
 
     // Scroll events don't bubble; capture sees every scroller inside.
     edge.addEventListener('scroll', onScroll, { capture: true, passive: true })
 
-    return () => edge.removeEventListener('scroll', onScroll, { capture: true })
+    return () => {
+      resizeObserver?.disconnect()
+      edge.removeEventListener('scroll', onScroll, { capture: true })
+    }
   }, [])
 
   return <div ref={setRef} className={clsx('header-edge', className)} {...props} />

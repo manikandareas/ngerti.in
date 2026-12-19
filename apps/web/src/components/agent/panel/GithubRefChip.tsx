@@ -14,6 +14,7 @@ import { INLINE_LINK } from '../../ui/inline-link'
 import { ResourcePreview } from '../../ui/resource-preview'
 import { ChatLink } from '../MessageResponse'
 
+import { useAnimateOnce } from './chatMedia'
 import { useGithubRef } from './githubRefStore'
 
 import type { GithubRef } from './githubRefs'
@@ -176,10 +177,19 @@ export function GithubRefStrip({
   teamId?: string
   onOpen?: OpenLink
 }) {
+  const animate = useAnimateOnce(
+    refs.length > 0 ? `github-refs:${refs.map((ref) => ref.url).join('|')}` : undefined,
+  )
+
   if (refs.length === 0) return null
 
   return (
-    <div className="t-chat-card-in flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12.5px] text-tertiary">
+    <div
+      className={clsx(
+        animate && 't-chat-card-in',
+        'flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12.5px] text-tertiary',
+      )}
+    >
       <span>{t('On GitHub')}</span>
       {refs.map((ref) => (
         <GithubRefChip key={ref.url} githubRef={ref} teamId={teamId} onOpen={onOpen} />

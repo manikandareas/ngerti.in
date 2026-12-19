@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api } from '../../api'
 import { useConversationSidebar } from '../../app/workspace/ConversationSidebarContext'
 import { usePaneId, useWorkspacePane } from '../../app/workspace/WorkspacePaneContext'
@@ -29,6 +29,8 @@ import type { UserInfo } from '../../types'
 import type { ComposerSend } from '../agent/panel/composerMentionChips'
 import type { AgentPromptSeed } from '../agent/panel/model'
 import type { ReactNode } from 'react'
+
+const EMPTY_MESSAGES: AgentPersistedMessage[] = []
 
 export function useChannelPane({
   teamId,
@@ -96,11 +98,14 @@ export function useChannelPane({
 
     return () => forgetSessionDesktops(bot, channelId)
   }, [bot, teamId, botState, botOwned, channelId])
-  const stored = detail?.messages ?? []
+  const stored = detail?.messages ?? EMPTY_MESSAGES
   const pending = stillSending(stored, sending)
 
   if (pending !== sending) setSending(pending)
-  const messages = [...stored, ...pending]
+  const messages = useMemo(
+    () => (pending.length === 0 ? stored : [...stored, ...pending]),
+    [stored, pending],
+  )
   const stickToBottom = useStickToBottom(
     scrollRef,
     composer,

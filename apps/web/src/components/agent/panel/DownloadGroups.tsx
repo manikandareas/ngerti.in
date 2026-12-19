@@ -49,6 +49,7 @@ export function DownloadGroups({
           groupId={groups.map((group) => group.groupId)}
           channelId={channelId}
           imagesOnly={media.every((f) => previewKind(f) === 'image')}
+          hasVideo={media.some((f) => previewKind(f) === 'video')}
           expected={media.length}
           onDownload={(file) => {
             void api

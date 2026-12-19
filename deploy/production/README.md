@@ -25,7 +25,9 @@ This directory defines the supported single-host Docker Compose production profi
   - `RESEND_API_KEY`, `NGERTIIN_EMAIL_FROM` (both required for Email OTP sign-in)
   - `NGERTIIN_COMPOSIO_API_KEY` (optional; enables Composio app connectors)
   - `ATLAS_ADMIN_TEAM_ID` (optional; printed by `ngertiin-admin bootstrap`)
-  - `NGERTIIN_BACKEND_IMAGE`, `NGERTIIN_WEB_IMAGE`, `NGERTIIN_RUNTIME_IMAGE` (pinned `@sha256:` release digests)
+- **Release defaults** (keep all four digests together)
+  - `NGERTIIN_CLOUD_COMPUTER_IMAGE`, `NGERTIIN_BACKEND_IMAGE`, `NGERTIIN_WEB_IMAGE`, `NGERTIIN_RUNTIME_IMAGE` (pinned `@sha256:` release digests)
+- **Existing installations**
   - `NGERTIIN_PRIMARY_TEAM_ID` (only when switching a database with several orgs to `single_org`)
 
 ## Bootstrap and deploy
@@ -37,7 +39,9 @@ cd deploy/production
 ./init-env.sh
 # Edit .env with hostnames, ACME_EMAIL, RESEND_API_KEY, NGERTIIN_EMAIL_FROM, and optional keys.
 ./preflight.sh
-docker compose up -d
+docker compose pull
+docker compose up -d --wait --wait-timeout 300
+./healthcheck.sh
 ```
 
 ### Host with existing Traefik reverse proxy (ports 80/443 owned by Traefik)
@@ -65,8 +69,8 @@ docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 - **Health check (`P1.08`):** `./healthcheck.sh` (add `--require-backup` once backup cron is enabled; set `ALERT_WEBHOOK_URL` for alerts).
 - **Backup (`P1.06`):** `./backup.sh` (writes MongoDB application database archive + RustFS data snapshot + SHA-256 checksums to `BACKUP_DIR`; store `.env` separately in an encrypted operator vault).
 - **Isolated restore drill (`P1.06`):** `./restore-verify.sh` (restores into a separate Compose project `ngertiin-restore-verify` on loopback without touching live data).
-- **Upgrade (`P1.07`):** take a fresh `./backup.sh`, update the pinned `@sha256:` digests in `.env`, run `./preflight.sh`, then `docker compose pull && docker compose up -d`. Confirm `/health/ready` and `/health/redis` return `ok`.
-- **Rollback (`P1.07`):** if no irreversible schema/data migration ran, restore the previous `@sha256:` digests in `.env` and run `docker compose up -d`. If data changed incompatibly, prefer forward-recovery or restore from the pre-upgrade backup snapshot.
+- **Upgrade (`P1.07`):** take a fresh `./backup.sh`, update the pinned `@sha256:` digests, `NGERTIIN_IMAGE_VERSION` and `NGERTIIN_IMAGE_REVISION` together from the new bundle in `.env`, run `./preflight.sh`, then `docker compose pull && docker compose up -d`. Confirm `/health/ready` and `/health/redis` return `ok`.
+- **Rollback (`P1.07`):** if no irreversible schema/data migration ran, restore the previous image digests, version and revision in `.env` and run `docker compose up -d`. If data changed incompatibly, prefer forward-recovery or restore from the pre-upgrade backup snapshot.
 
 ## Minimal Incident Runbook (`P1.08`)
 

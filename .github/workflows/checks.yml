@@ -44,6 +44,8 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun --no-env-file --smol test --isolate --parallel=2
         working-directory: apps/server
+      - name: Build backend container
+        run: docker build -f apps/server/Dockerfile -t ngertiin-backend:check .
 
   web:
     runs-on: ubuntu-24.04
@@ -142,3 +144,11 @@ jobs:
         run: |
           bun run validate
           bun run broken-links
+
+  production-install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Smoke test fresh single-org installation
+        run: scripts/smoke-production.sh

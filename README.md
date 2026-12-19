@@ -2,7 +2,7 @@
 
 Ngertiin is a persistent AI agent workspace for individuals and teams. Sign in from the web or desktop workspace, pair your own Computer and AI provider (such as Codex), and run durable Tasks, Project Workspaces, Goals, and Routine without handing control of your machine or provider credentials to a shared runtime.
 
-> **Current status:** **Ngertiin 0.2.0 Beta** (limited beta / developer preview, candidate `bc8ac864`). Web workspace access and single-host Linux self-hosting are verified; the macOS Apple Silicon desktop build is a **developer preview** built from source or archive and is **not** Apple Developer ID signed or notarized.
+> **Current status:** **Ngertiin 0.2.0 Beta** (limited beta / developer preview). The Compose quick start uses preview images from `6cfda123`. The macOS Apple Silicon desktop build is a **developer preview** built from source or archive and is **not** Apple Developer ID signed or notarized.
 
 ## Key capabilities
 
@@ -46,15 +46,21 @@ See the [Desktop setup & first-run guide](apps/docs/get-started/install.mdx) for
 
 ### Self-host on a Linux VPS
 
+Use Linux x86_64 with Docker Engine 24+, Compose v2, two DNS names pointing to the host, free ports 80/443 and a verified Resend sender. The checkout pins four preview images from the same commit.
+
+Start in the repository root. If you downloaded a versioned Compose bundle and its checksum instead, run `sha256sum -c ngertiin-compose.tar.gz.sha256` and then `tar -xzf ngertiin-compose.tar.gz` in an empty directory.
+
 ```bash
 cd deploy/production
 ./init-env.sh
 # Fill in NGERTIIN_APP_HOST, NGERTIIN_FILES_HOST, ACME_EMAIL, RESEND_API_KEY, and NGERTIIN_EMAIL_FROM in .env
 ./preflight.sh
-docker compose up -d
+docker compose pull
+docker compose up -d --wait --wait-timeout 300
+./healthcheck.sh
 ```
 
-See the [Self-hosting install guide](apps/docs/self-hosting/install.mdx) and [deploy/production/README.md](deploy/production/README.md) for the verified single-host setup, backups, and operations.
+See the [Self-hosting install guide](apps/docs/self-hosting/install.mdx) and [deploy/production/README.md](deploy/production/README.md) for single-host setup, backups, and operations.
 
 ## Documentation
 

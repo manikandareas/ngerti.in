@@ -77,10 +77,9 @@ require_digest_image() {
     fail "$name must be set"
     return
   fi
-  case "$val" in
-    *@sha256:[0-9a-f]*) ;;
-    *) fail "$name must be pinned to an immutable @sha256: digest" ;;
-  esac
+  if ! [[ "$val" =~ ^[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]]; then
+    fail "$name must be pinned to an immutable @sha256: digest"
+  fi
 }
 
 require_hostname() {

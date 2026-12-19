@@ -4,7 +4,7 @@ description: Generate secrets, fill in your values, preflight, and start the sta
 icon: download
 ---
 
-Run everything from `deploy/production/` in a checkout of the release you are installing.
+Run everything from `deploy/production/` in the extracted `ngertiin-compose.tar.gz` release bundle or a preview checkout.
 
 <Steps>
   <Step title="Generate .env">
@@ -29,10 +29,9 @@ Run everything from `deploy/production/` in a checkout of the release you are in
     | `ACME_EMAIL` | Email for certificate notices |
     | `RESEND_API_KEY` | Your Resend key |
     | `NGERTIIN_EMAIL_FROM` | `"Ngertiin <noreply@example.com>"` |
-    | `NGERTIIN_CLOUD_COMPUTER_IMAGE` | The `cloud-computer` image digest from the release. The org runtime runs it, and members' cloud computers use it |
     | `NGERTIIN_COMPOSIO_API_KEY` | Optional, for app connectors |
 
-    Keep the pinned `@sha256:` image digests that ship with the release.
+    The org runtime and member computers share the preconfigured cloud-computer image. Keep the pinned `@sha256:` image digests that ship with the release.
   </Step>
   <Step title="Preflight">
     ```bash

@@ -65,6 +65,8 @@ if [ "$mode" = "single_org" ]; then
   set_key NGERTIIN_ORG_RUNTIME_URL "http://org-runtime.ngertiin.svc:8080" "$tmp_env"
   set_key NGERTIIN_USER_SANDBOX_ENABLED 1 "$tmp_env"
   set_key NGERTIIN_DOCKER_PROXY_URL "http://docker-socket-proxy:2375" "$tmp_env"
+else
+  set_key NGERTIIN_CLOUD_COMPUTER_IMAGE "" "$tmp_env"
 fi
 
 chmod 600 "$tmp_env"
@@ -72,5 +74,4 @@ mv "$tmp_env" .env
 trap - EXIT
 
 echo "Wrote $(pwd)/.env (mode 0600)."
-[ "$mode" = "single_org" ] && echo "Set NGERTIIN_CLOUD_COMPUTER_IMAGE (cloud-computer image digest): the org runtime runs it, and each member can add a cloud computer."
 echo "Next: fill in NGERTIIN_APP_HOST, NGERTIIN_FILES_HOST, ACME_EMAIL, RESEND_API_KEY, NGERTIIN_EMAIL_FROM (and optional NGERTIIN_COMPOSIO_API_KEY), then run ./preflight.sh."

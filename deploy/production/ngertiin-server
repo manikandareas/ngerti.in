@@ -22,7 +22,7 @@ FILES = (
     "ngertiin-server", ".env.example", "docker-compose.yml", "Caddyfile",
     "mongo-start.sh", "rustfs-start.sh", "init-env.sh", "load-env.sh",
     "preflight.sh", "backup.sh", "healthcheck.sh", "restore-verify.sh",
-    "Caddyfile.proxy",
+    "Caddyfile.proxy", "docker-compose.traefik.yml",
 )
 PINS = ("NGERTIIN_IMAGE_VERSION", "NGERTIIN_IMAGE_REVISION", "NGERTIIN_BACKEND_IMAGE",
         "NGERTIIN_WEB_IMAGE", "NGERTIIN_RUNTIME_IMAGE", "NGERTIIN_CLOUD_COMPUTER_IMAGE")
@@ -129,6 +129,8 @@ def main():
         origin.add_argument("--version", help="Published GitHub release tag")
         origin.add_argument("--local", action="store_true", help="Use this script's sibling files")
         if action == "install":
+            cmd.add_argument("--traefik", action="store_true", help="Use the existing Dokploy proxy")
+            cmd.add_argument("--project", default="ngertiin-prod", help="Compose project name")
             cmd.add_argument("--settings", type=Path, help="Private file with the five setup values")
     for action in ("start", "status", "doctor", "logs", "backup", "rollback"):
         commands.add_parser(action)
@@ -158,16 +160,22 @@ def main():
         compose = run(ROOT, "docker", "compose", "version", "--short", capture=True)
         if int(server.split(".")[0]) < 24 or int(compose.lstrip("v").split(".")[0]) < 2:
             fail("Docker Engine 24+ and Compose v2+ are required.")
+        if not re.fullmatch(r"ngertiin-[a-z0-9][a-z0-9-]*", args.project):
+            fail("Use a project name starting with ngertiin- and lowercase letters or digits.")
+        if args.traefik:
+            run(ROOT, "docker", "network", "inspect", "dokploy-network", capture=True)
         for kind in ("container", "volume", "network"):
             flags = "-aq" if kind == "container" else "-q"
             if run(ROOT, "docker", kind, "ls", flags, "--filter",
-                   "label=com.docker.compose.project=ngertiin-prod", capture=True).strip():
-                fail("Found an existing ngertiin-prod project. Refusing to reuse its data.")
+                   f"label=com.docker.compose.project={args.project}", capture=True).strip():
+                fail(f"Found an existing {args.project} project. Refusing to reuse its data.")
     elif not (CURRENT / ".env").is_file():
         fail("No managed installation found.")
     else:
         for key in read_values(CURRENT / ".env"):
             os.environ.pop(key, None)
+        if read_values(CURRENT / ".env").get("USE_TRAEFIK_OVERLAY") == "1":
+            os.environ["USE_TRAEFIK_OVERLAY"] = "1"
         actions = {
             "status": ["docker", "compose", "ps"],
             "logs": ["docker", "compose", "logs", "--tail", "100"],
@@ -198,6 +206,10 @@ def main():
             subprocess.run(["./init-env.sh"], cwd=target, check=True,
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
             write_env(target, target / ".env", values)
+            with (target / ".env").open("a") as env:
+                env.write(f"\nCOMPOSE_PROJECT_NAME={args.project}\n")
+                if args.traefik:
+                    env.write("USE_TRAEFIK_OVERLAY=1\nCOMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml\n")
         else:
             current = read_values(CURRENT / ".env")
             if current["NGERTIIN_IMAGE_VERSION"] == pins["NGERTIIN_IMAGE_VERSION"]:
@@ -208,6 +220,8 @@ def main():
             (target / ".previous").symlink_to(CURRENT.resolve())
         for key in read_values(target / ".env"):
             os.environ.pop(key, None)
+        if read_values(target / ".env").get("USE_TRAEFIK_OVERLAY") == "1":
+            os.environ["USE_TRAEFIK_OVERLAY"] = "1"
         run(target, "./preflight.sh")
         run(target, "docker", "compose", "pull")
         if not install:

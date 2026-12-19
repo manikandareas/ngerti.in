@@ -76,6 +76,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     strategy:
       matrix:
         component: [backend, web, runtime-codex, cloud-computer]
@@ -108,6 +109,16 @@ jobs:
             cloud-computer) RUSTUP_TOOLCHAIN=1.94.0 sh scripts/build-runtime-image.sh "$image" cloud-computer ;;
           esac
           echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Generate CycloneDX inventory with vulnerability findings
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: cyclonedx
+          scanners: vuln
+          timeout: 15m
+          output: sbom-${{ matrix.component }}.cdx.json
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Push versioned image and record immutable digest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -116,12 +127,19 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE"
           digest=$(docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}')
+          jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)' "sbom-$COMPONENT.cdx.json"
+          jq -r '"Vulnerability findings: " + ((.vulnerabilities // []) | length | tostring)' "sbom-$COMPONENT.cdx.json" >> "$GITHUB_STEP_SUMMARY"
+          cosign sign --yes "$digest"
+          cosign verify --certificate-identity "https://github.com/$GITHUB_WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$digest" >/dev/null
           jq -n --arg component "$COMPONENT" --arg image "$digest" --arg commit "$GITHUB_SHA" \
             '{component: $component, image: $image, commit: $commit}' > "image-$COMPONENT.json"
       - uses: actions/upload-artifact@v4
         with:
           name: image-${{ matrix.component }}
-          path: image-${{ matrix.component }}.json
+          path: |
+            image-${{ matrix.component }}.json
+            sbom-${{ matrix.component }}.cdx.json
           if-no-files-found: error
           retention-days: 1
 
@@ -179,4 +197,4 @@ jobs:
           } >> release-notes.md
           gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft --prerelease \
             --title "Ngertiin $RELEASE_TAG" --notes-file release-notes.md \
-            Ngertiin-*-developer-preview.zip Ngertiin-*-developer-preview.zip.sha256 release-manifest.json ngertiin-compose.tar.gz ngertiin-compose.tar.gz.sha256 ngertiin-server ngertiin-server.sha256
+            Ngertiin-*-developer-preview.zip Ngertiin-*-developer-preview.zip.sha256 release-manifest.json ngertiin-compose.tar.gz ngertiin-compose.tar.gz.sha256 ngertiin-server ngertiin-server.sha256 sbom-*.cdx.json

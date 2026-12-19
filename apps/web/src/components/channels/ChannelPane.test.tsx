@@ -169,13 +169,17 @@ test('a listed Bot chat opens with its name, runtime and credentials before it l
     assert.deepEqual(query, ['team', 'bot'], 'queries the Bot, not its chat or the team')
   // Flush the Routine query's batched notification after the list has resolved.
   await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
-  assert.ok(panel.textContent.includes('Checks that run on a schedule show here.'))
+  assert.ok(panel.textContent.includes('No routines yet'))
   assert.equal(
     panel.querySelector('section[aria-label="Changes"]'),
     null,
     'Bot details have no Changes',
   )
   // #3790: what the Bot may use is set here, each row opening its picker or menu.
+  const settings = [...panel.querySelectorAll('button')].find((button) => button.textContent === 'Bot Settings')
+
+  assert.ok(settings)
+  await act(() => settings.click())
   const tools = panel.querySelector('section[aria-label="Tools"]')
 
   assert.ok(tools)
@@ -280,6 +284,10 @@ test("a teammate's Bot chat shows its model locked and its access read-only", as
   assert.equal(buttonNamed(panel, 'Edit Bot'), undefined)
   // #3790: anyone else reads what the Bot may use and its mode, with nothing to open.
   assert.deepEqual(bypassQueries, ['bot'], "reads the Bot's permission mode, not its chat's")
+  const settings = [...panel.querySelectorAll('button')].find((button) => button.textContent === 'Bot Settings')
+
+  assert.ok(settings)
+  await act(() => settings.click())
   assert.deepEqual(accessRows(panel), [
     { text: 'Credentials0', opens: false },
     { text: 'Computers0', opens: false },

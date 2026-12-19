@@ -17,6 +17,7 @@ Object.defineProperty(globalThis, 'window', {
 // Mock React's scheduling and the API only; run the real poll.
 mock.module('react', {
   namedExports: {
+    useCallback: (fn: unknown) => fn,
     useEffect: (effect: () => (() => void) | undefined) => {
       cleanup = effect()
     },

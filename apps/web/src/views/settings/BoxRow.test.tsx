@@ -30,6 +30,13 @@ mock.module('./useComputerUpdate', () => ({
   useComputerUpdate: () => ({ label: null, version: undefined, update: () => {} }),
 }))
 
+mock.module('../../hooks/useThisComputer', () => ({
+  useDesktopRuntimeStatus: () => ({}),
+  useDesktopDevice: () => ({}),
+  useThisComputerConnection: () => undefined,
+}))
+mock.module('./useDesktopRuntimeAction', () => ({ useDesktopRuntimeAction: () => ({}) }))
+
 const { BoxRow } = await import('./BoxRow')
 
 const device = (access: AgentDevice['access']): AgentDevice =>

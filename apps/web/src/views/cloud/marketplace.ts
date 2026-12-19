@@ -54,7 +54,7 @@ export const personalApps: AppEntry[] = PERSONAL_CONNECTORS.map(
 export const instabox: AppEntry = {
   slug: 'instabox',
   name: 'instabox',
-  summary: t('Manage cloud computers for this workspace.'),
+  summary: t('Manage computers for this workspace.'),
 }
 
 export function entryFor(toolkit: Toolkit): AppEntry {

@@ -39,6 +39,7 @@ mock.module('../ui/toast.ts', { namedExports: { toast: { apiError: () => {} } } 
 mock.module('../../i18n/index.ts', { namedExports: { t: (text: string) => text } })
 mock.module('react', {
   namedExports: {
+    useMemo: (fn: () => unknown) => fn(),
     useState: (initial: unknown) => {
       const index = cursor++
 

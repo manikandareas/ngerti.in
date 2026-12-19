@@ -1,7 +1,11 @@
 import type { PanelCtx } from './ctx'
 
 // Each tab's latest fork history import, which a message sent meanwhile waits for.
-export const forkImports = new Map<string, Promise<void>>()
+const forkImports = new Map<string, Promise<void>>()
+
+export function trackForkImport(tabId: string, task: Promise<void>) {
+  forkImports.set(tabId, task)
+}
 
 /** The tab's latest fork history import, if it has one. */
 export const forkImport = (tabId: string) => forkImports.get(tabId)

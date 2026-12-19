@@ -169,7 +169,7 @@ export function PreviewSurface({
                     requestAnimationFrame(() => controls.current?.querySelector('button')?.focus())
                   }}
                 >
-                  <span className="size-2 rounded-full bg-neutral-500 shadow-sm ring-1 ring-black/70" />
+                  <span className="size-2 rounded-full bg-current text-tertiary shadow-sm ring-1 ring-black/70" />
                 </button>
               )}
             </div>

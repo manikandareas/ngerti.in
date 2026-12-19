@@ -15,59 +15,65 @@ function setup() {
     (...args: unknown[]) => Record<string, (...args: unknown[]) => unknown>
   > = {}
 
-  // Only repository-owned source is evaluated; no user or network input.
-  // eslint-disable-next-line sonarjs/code-eval
-  runInNewContext(
-    ts.transpileModule(source, {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText,
-    {
-      exports,
-      require(name: string) {
-        if (name === 'react')
-          return {
-            useCallback: (fn: unknown) => fn,
-            useMemo: (fn: () => unknown) => fn(),
-            useEffect: () => undefined,
-          }
-        if (name.endsWith('/api'))
-          return {
-            api: {
-              appOpenExternal: async (href: string) => {
-                external.push(href)
+  for (const moduleSource of [
+    readFileSync(new URL('./useBoundChatLinks.ts', import.meta.url), 'utf8'),
+    source,
+  ]) {
+    // Only repository-owned source is evaluated; no user or network input.
+    // eslint-disable-next-line sonarjs/code-eval
+    runInNewContext(
+      ts.transpileModule(moduleSource, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      }).outputText,
+      {
+        exports,
+        require(name: string) {
+          if (name === './useBoundChatLinks.ts') return exports
+          if (name === 'react')
+            return {
+              useCallback: (fn: unknown) => fn,
+              useMemo: (fn: () => unknown) => fn(),
+              useEffect: () => undefined,
+            }
+          if (name.endsWith('/api'))
+            return {
+              api: {
+                appOpenExternal: async (href: string) => {
+                  external.push(href)
+                },
               },
-            },
-          }
-        if (name.endsWith('/appRoutes'))
-          return {
-            emptyNavigation: (_scope: unknown, page: string, params: { browserUrl: string }) => ({
-              page,
-              params,
-            }),
-            pageLocationForNavigation: (nav: { page: string; params: { browserUrl: string } }) => ({
-              href: `${nav.page}?url=${encodeURIComponent(nav.params.browserUrl)}`,
-            }),
-          }
-        if (name.endsWith('/external-link'))
-          return {
-            isBindableGithubLink: (href: string) =>
-              /^https:\/\/github.com\/[^/]+\/[^/]+\/pull\/\d+/.test(href),
-            appPathForExternalLink: () => '/bound/github/pull',
-          }
-        if (name.endsWith('/githubRefs'))
-          return {
-            githubRef: (href: string) =>
-              /^https:\/\/github.com\/[^/]+\/[^/]+\/(pull|issues)\/\d+/.test(href) ? {} : null,
-          }
-        if (name.endsWith('/useStableCallback')) return { useStableCallback: (fn: unknown) => fn }
-        if (name.endsWith('/WorkspacePaneContext'))
-          return { useWorkspacePane: () => ({ active: true }) }
-        if (name.endsWith('/useChatLinkMenuActions')) return { useChatLinkMenuActions: () => ({}) }
+            }
+          if (name.endsWith('/appRoutes'))
+            return {
+              emptyNavigation: (_scope: unknown, page: string, params: { browserUrl: string }) => ({
+                page,
+                params,
+              }),
+              pageLocationForNavigation: (nav: { page: string; params: { browserUrl: string } }) => ({
+                href: `${nav.page}?url=${encodeURIComponent(nav.params.browserUrl)}`,
+              }),
+            }
+          if (name.endsWith('/external-link'))
+            return {
+              isBindableGithubLink: (href: string) =>
+                /^https:\/\/github.com\/[^/]+\/[^/]+\/pull\/\d+/.test(href),
+              appPathForExternalLink: () => '/bound/github/pull',
+            }
+          if (name.endsWith('/githubRefs'))
+            return {
+              githubRef: (href: string) =>
+                /^https:\/\/github.com\/[^/]+\/[^/]+\/(pull|issues)\/\d+/.test(href) ? {} : null,
+            }
+          if (name.endsWith('/useStableCallback')) return { useStableCallback: (fn: unknown) => fn }
+          if (name.endsWith('/WorkspacePaneContext'))
+            return { useWorkspacePane: () => ({ active: true }) }
+          if (name.endsWith('/useChatLinkMenuActions')) return { useChatLinkMenuActions: () => ({}) }
 
-        return {}
+          return {}
+        },
       },
-    },
-  )
+    )
+  }
   const links = exports.useWorkspaceChatLinks({
     teamId: 'team',
     accountsByTeam: {},

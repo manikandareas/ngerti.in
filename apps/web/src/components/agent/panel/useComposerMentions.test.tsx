@@ -7,6 +7,7 @@ import { act, createElement, createRef } from 'react'
 const reads = { members: 0, chats: 0 }
 
 mock.module('../../../api.ts', () => ({
+  decideErrorToast: () => undefined,
   api: {
     boxListDevices: async () => ({ devices: [] }),
     atlasListTeamMembers: async () => {
@@ -31,6 +32,7 @@ mock.module('../../../api.ts', () => ({
 }))
 
 mock.module('../../../lib/projectRegistry', () => ({
+  projectFileIndex: async () => ({ paths: [] }),
   getProject: async () => ({ id: 'repo', name: 'Harbor' }),
   useProjectRegistry: () => ({
     data: [{ id: 'repo', name: 'Harbor', computer: { deviceId: 'd1' } }],
@@ -72,6 +74,7 @@ test('every @ shows people, computers and chats at once, filtered without anothe
   const dom = new Window()
   const values = {
     window: dom,
+    location: dom.location,
     navigator: dom.navigator,
     document: dom.document,
     Node: dom.Node,

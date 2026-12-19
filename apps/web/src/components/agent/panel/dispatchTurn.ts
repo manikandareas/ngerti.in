@@ -19,7 +19,7 @@ import type { Message } from './model'
 import type { TransferUploadPart } from './parts'
 import type { AgentMessageMention } from '../../../api/agent-types'
 
-import { forkImports } from './turnDispatchContext.ts'
+import { forkImport, trackForkImport } from './turnDispatchContext.ts'
 import type { DispatchTurnCtx } from './turnDispatchContext.ts'
 import { recordTurnUploadFailure } from './turnUploadFailure.ts'
 
@@ -180,7 +180,7 @@ export async function runDispatchTurn(
           : t,
       ),
     )
-    void (forkImports.get(tabId) ?? Promise.resolve())
+    void (forkImport(tabId) ?? Promise.resolve())
       .then(() => startTurn([...current.messages.filter((m) => m.id !== messageId), userMsg]))
       .catch((err: unknown) => {
         setTabs((prev) => prev.map((t) => (t.id === tabId ? withoutQueued(t, messageId) : t)))
@@ -241,7 +241,7 @@ export async function runDispatchTurn(
       })
     : Promise.resolve()
 
-  if (forkHistory) forkImports.set(tabId, importForkHistory)
+  if (forkHistory) trackForkImport(tabId, importForkHistory)
   void importForkHistory
     .then(() => {
       if (forkHistory) {

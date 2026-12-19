@@ -89,6 +89,7 @@ const realQuery = await import('@tanstack/react-query')
 
 mock.module('react', {
   namedExports: {
+    ...(await import('react')),
     useState,
     useEffect,
     useRef: (initial: unknown) => useState({ current: initial })[0],

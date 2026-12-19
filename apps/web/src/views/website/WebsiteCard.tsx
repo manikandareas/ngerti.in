@@ -224,7 +224,7 @@ export function WebsiteCard({
         description={
           <>
             {t(
-              'Open this address privately on a device that agents cannot observe. This closes the request without approving a login or sharing your session.',
+              'Open this address privately on a device that Bots cannot observe. This closes the request without approving a login or sharing your session.',
             )}
             <bdi
               dir="ltr"

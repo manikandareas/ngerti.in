@@ -25,7 +25,7 @@ export function Avatar({ src, userId, teamId, name, size = 28, className = '' }:
       : teamId
         ? defaultAvatar('team', teamId)
         : undefined
-  const image = custom || (fallback !== failedDefault ? fallback : undefined)
+  const image = custom || (fallback && fallback !== failedDefault ? fallback : undefined)
   // Use circles for users and rounded squares otherwise. Yield to any `rounded-*` the consumer
   // passes — otherwise both utilities land on the element and the winner is
   // decided by stylesheet order, which e.g. leaves a rounded-square image

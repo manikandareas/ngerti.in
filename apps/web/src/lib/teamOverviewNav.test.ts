@@ -88,9 +88,9 @@ test('retired scheduling pages resolve to Inbox', () => {
   assert.equal(isTeamManagementKey('team.schedule'), true)
 })
 
-test('the legacy team.accounts alias resolves to Connectors', () => {
+test('the legacy team.accounts alias resolves to Marketplace', () => {
   assert.equal(canonicalTeamOverviewKey('team.accounts'), 'team.integrations')
-  assert.equal(teamOverviewNavItemFor('team.accounts')?.label, 'Connectors')
+  assert.equal(teamOverviewNavItemFor('team.accounts')?.label, 'Marketplace')
   assert.ok(isTeamOverviewKey('team.accounts'))
 })
 

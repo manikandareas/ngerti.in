@@ -18,17 +18,30 @@ for (const [key, value] of Object.entries(browser))
 
 // The page lists its computers and, below them, two runtimes.
 void mock.module('./AgentSection', () => ({
-  AgentSection: ({ onCount }: { onCount: (count: number) => void }) => {
+  AgentSection: ({
+    onCount,
+    controls,
+  }: {
+    onCount: (count: number) => void
+    controls: React.ReactNode
+  }) => {
     onCount(2)
 
-    return null
+    return controls
   },
 }))
+
+mock.module('../../hooks/useThisComputer', () => ({
+  useDesktopRuntimeStatus: () => ({}),
+  useDesktopDevice: () => ({}),
+  useThisComputerConnection: () => undefined,
+}))
+mock.module('./useDesktopRuntimeAction', () => ({ useDesktopRuntimeAction: () => ({}) }))
 
 const { ComputersSection } = await import('./ComputersSection')
 const { createRoot } = await import('react-dom/client')
 
-test('the Computers page shows no item count, and uses clean non-technical search labels', async () => {
+test('the Computers page shows no item count, and switches between overview and settings', async () => {
   const container = dom.document.createElement('div')
 
   dom.document.body.append(container)
@@ -42,10 +55,14 @@ test('the Computers page shows no item count, and uses clean non-technical searc
         }),
       ),
     )
-    const search = container.querySelector('input')
+    const settings = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Settings',
+    )
 
-    assert.equal(search?.getAttribute('aria-label'), 'Search computers')
-    assert.equal(search?.getAttribute('placeholder'), 'Computers')
+    assert.ok(settings)
+    assert.match(container.textContent, /Overview/)
+    await act(() => settings.click())
+    assert.equal(settings.getAttribute('aria-pressed'), 'true')
     assert.doesNotMatch(container.textContent ?? '', /items?\b/)
   } finally {
     await act(() => root.unmount())

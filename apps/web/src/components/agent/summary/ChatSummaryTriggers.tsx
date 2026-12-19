@@ -43,7 +43,6 @@ export function ChatSummaryTriggers(
   return (
     <BotSection
       title={t('Routines')}
-      action={props.routineAction}
       disclosure={
         props.bot
           ? {
@@ -283,6 +282,7 @@ export function ChatSummaryTriggers(
         )
       })}
       {!props.bot && <RoutineForm routines={routines} />}
+      {props.routineAction}
     </BotSection>
   )
 }

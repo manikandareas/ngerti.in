@@ -229,22 +229,126 @@ html.light .bot-landscape {
   min-height: 44px;
   width: 100%;
 }
-.bot-dock .desktop-placeholder {
-  display: flex;
-  justify-content: center;
-  min-height: 240px;
-  background-image: radial-gradient(rgba(var(--color-text-base), 0.08) 1px, transparent 1px);
-  background-size: 12px 12px;
+.desktop-placeholder {
+  --px: 5px;
+  background-color: rgba(var(--color-text-base), 0.04);
+  background-image: radial-gradient(rgba(var(--color-text-base), 0.09) 1px, transparent 1px);
+  background-size: 8px 8px;
 }
-.bot-dock .desktop-placeholder .ssr-icon {
-  color: rgb(var(--color-text-primary));
-  border-radius: 12px;
+
+/* A pixel monitor: a bezel, its screen showing the landscape, a neck and a base. */
+.pixel-monitor-bezel {
+  --px: 5px;
+  background: color-mix(in oklab, rgb(var(--color-text-primary)) 16%, rgb(var(--color-surface-sheet)));
+}
+.pixel-monitor-screen {
+  --px: 3px;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.pixel-monitor-screen .bot-landscape {
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 0;
+  transition: filter 240ms;
+}
+.pixel-monitor-screen.is-asleep .bot-landscape {
+  filter: grayscale(1) brightness(0.55);
+}
+.pixel-monitor-neck {
+  width: 18px;
+  height: 10px;
+  background: color-mix(in oklab, rgb(var(--color-text-primary)) 22%, rgb(var(--color-surface-sheet)));
+}
+.pixel-monitor-base {
+  --px: 2px;
+  width: 72px;
+  height: 7px;
+  background: color-mix(in oklab, rgb(var(--color-text-primary)) 16%, rgb(var(--color-surface-sheet)));
+}
+
+/* The live desktop: a stepped frame, and a status bar under it. */
+.desktop-screen {
+  --px: 5px;
+  background: rgba(var(--color-text-base), 0.06);
+}
+.desktop-bar {
+  --px: 4px;
+  background: rgba(var(--color-text-base), 0.05);
+}
+.desktop-led {
+  --px: 1px;
+}
+.desktop-button {
+  --px: 2px;
+  background: color-mix(in oklab, rgb(var(--color-text-primary)) 10%, rgb(var(--color-surface-sheet)));
+  transition: background-color 120ms;
+}
+.desktop-button:hover:not(:disabled) {
+  background: color-mix(in oklab, rgb(var(--color-text-primary)) 18%, rgb(var(--color-surface-sheet)));
+}
+
+/* Files: a card for the folder, stepped crumbs and search, folders in the accent. */
+.files-card {
+  --px: 4px;
+  background: rgba(var(--color-text-base), 0.045);
+}
+.files-card-icon {
+  --px: 3px;
+  background: rgba(var(--color-text-base), 0.07);
+  color: color-mix(in srgb, rgb(var(--color-accent-primary)) 76%, rgb(var(--color-text-primary)));
+}
+.files-crumb {
+  --px: 2px;
+  background: rgba(var(--color-text-base), 0.05);
+}
+.files-crumb:hover:not(:disabled) {
+  background: var(--color-state-hover);
+}
+.files-search {
+  --px: 3px;
+  background: rgba(var(--color-text-base), 0.05);
+}
+.files-search:focus-within {
+  background: rgba(var(--color-text-base), 0.08);
+}
+.files-folder {
+  display: flex;
+  color: color-mix(in srgb, rgb(var(--color-accent-primary)) 76%, rgb(var(--color-text-primary)));
 }
 .bot-dock main .ssr-group {
   background: transparent;
   padding: 0;
 }
-.bot-dock main .ssr-row .ssr-icon {
+.bot-dock main .ssr-row .ssr-icon,
+.files-pane .ssr-row .ssr-icon {
   box-shadow: none;
-  background: rgba(var(--color-text-base), 0.045);
+  border-radius: 0;
+  background: rgba(var(--color-text-base), 0.06);
+  clip-path: polygon(
+    0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0,
+    calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px,
+    100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px),
+    calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%,
+    6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px)
+  );
+}
+
+/* Add routine: a compact line under the Routine list, aligned with its rows. */
+.bot-add-bar-plus {
+  --px: 3px;
+  background: color-mix(in srgb, rgb(var(--color-accent-primary)) 18%, transparent);
+  color: color-mix(in srgb, rgb(var(--color-accent-primary)) 76%, rgb(var(--color-text-primary)));
+  transition: transform var(--duration-quick) ease;
+}
+.bot-add-bar-line {
+  background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 8px);
+  opacity: 0.35;
+  transition: opacity var(--duration-quick) ease;
+}
+.bot-add-bar:hover .bot-add-bar-plus {
+  transform: rotate(90deg);
+}
+.bot-add-bar:hover .bot-add-bar-line {
+  opacity: 0.6;
 }

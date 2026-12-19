@@ -221,14 +221,14 @@ export function SessionDesktopView({
               type="button"
               onClick={toggle}
               disabled={control === 'pending'}
-              className="rounded border border-line-control px-2 py-0.5 text-main hover:bg-state-hover disabled:opacity-60"
+              className="desktop-button px-corners px-3 py-1 font-medium text-main disabled:opacity-60"
             >
               {control === 'human' ? t('Hand back') : t('Take over')}
             </button>
           )}
           {onDisconnect && (
             <button
-              className="rounded px-2 py-0.5 text-secondary hover:bg-state-hover"
+              className="rounded-md px-2 py-1 text-secondary hover:bg-state-hover hover:text-main"
               type="button"
               onClick={onDisconnect}
             >

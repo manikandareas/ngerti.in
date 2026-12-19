@@ -11,6 +11,7 @@ import { RuntimeFilesError } from '../../views/RuntimeFilesError'
 
 import { folderLabel, kindOf } from './fileKinds'
 import { FilePreview } from './FilePreview'
+import { PixelIcon } from './PixelIcon'
 import { Chevron, Empty, Row, Section } from './rows'
 
 const iconButton =
@@ -102,7 +103,7 @@ export function FilesPane({
         <div className="ssr-group" aria-busy>
           {[0, 1, 2].map((row) => (
             <div key={row} className="flex items-center gap-3 px-2.5 py-2">
-              <span className="ssr-icon size-8 animate-pulse rounded-[10px]" />
+              <span className="ssr-icon px-corners size-8 animate-pulse" />
               <span className="h-3 w-1/2 animate-pulse rounded-full bg-state-selected" />
             </div>
           ))}
@@ -127,7 +128,7 @@ export function FilesPane({
             return (
               <Row
                 key={entry.name}
-                icon={folder ? <Folder /> : <Icon />}
+                icon={folder ? <span className="files-folder"><PixelIcon name="Files" /></span> : <Icon />}
                 title={entry.name}
                 note={folder ? 'Folder' : label}
                 onClick={() =>
@@ -142,51 +143,61 @@ export function FilesPane({
     )
   }
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-2 px-4 pt-3">
-        <nav aria-label="Folder" className="flex min-w-0 flex-1 items-center text-[12.5px]">
-          {folders.map((name, index) => {
-            const here = index === folders.length - 1
+  const here = folders.length > 1 ? folders[folders.length - 1] : 'Workspace'
 
-            return (
-              <Fragment key={folders.slice(0, index + 1).join('/')}>
-                {index > 0 && <span className="px-0.5 text-tertiary">/</span>}
-                <button
-                  type="button"
-                  aria-current={here ? 'location' : undefined}
-                  disabled={here}
-                  onClick={() => go(`/${folders.slice(0, index + 1).join('/')}`)}
-                  className={clsx(
-                    'truncate rounded-md px-1.5 py-0.5',
-                    here
-                      ? 'font-medium text-main'
-                      : 'text-tertiary hover:bg-state-hover hover:text-main',
-                  )}
-                >
-                  {index === 0 ? 'Workspace' : name}
-                </button>
-              </Fragment>
-            )
-          })}
-        </nav>
-        {files.source && (
-          <span
-            title={files.source.label}
-            className="flex min-w-0 items-center gap-1 text-[11.5px] text-tertiary"
-          >
-            <Server className="size-3 shrink-0" />
-            <span className="truncate">{files.source.label}</span>
+  return (
+    <div className="files-pane flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-col gap-2.5 px-3 pt-3 pb-3">
+        <div className="files-card px-corners flex min-w-0 items-center gap-3 p-2.5">
+          <span className="files-card-icon px-corners flex size-10 shrink-0 items-center justify-center">
+            <PixelIcon name="Files" />
           </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[14px] font-semibold text-main" title={files.path}>
+              {here}
+            </span>
+            {files.source && (
+              <span
+                title={files.source.label}
+                className="mt-0.5 flex min-w-0 items-center gap-1 text-[11.5px] text-tertiary"
+              >
+                <Server className="size-3 shrink-0" />
+                <span className="truncate">{files.source.label}</span>
+              </span>
+            )}
+          </span>
+          <Tooltip side="bottom" content="Refresh">
+            <button type="button" aria-label="Refresh" onClick={files.refresh} className={iconButton}>
+              <RefreshCw className={clsx('size-3.5', files.loading && 'animate-spin')} />
+            </button>
+          </Tooltip>
+        </div>
+        {folders.length > 1 && (
+          <nav aria-label="Folder" className="flex min-w-0 flex-wrap items-center gap-1 text-[12px]">
+            {folders.map((name, index) => {
+              const current = index === folders.length - 1
+
+              return (
+                <Fragment key={folders.slice(0, index + 1).join('/')}>
+                  {index > 0 && <span className="text-tertiary">/</span>}
+                  <button
+                    type="button"
+                    aria-current={current ? 'location' : undefined}
+                    disabled={current}
+                    onClick={() => go(`/${folders.slice(0, index + 1).join('/')}`)}
+                    className={clsx(
+                      'files-crumb px-corners max-w-[9rem] truncate px-2 py-1',
+                      current ? 'font-medium text-main' : 'text-secondary hover:text-main',
+                    )}
+                  >
+                    {index === 0 ? 'Workspace' : name}
+                  </button>
+                </Fragment>
+              )
+            })}
+          </nav>
         )}
-        <Tooltip side="bottom" content="Refresh">
-          <button type="button" aria-label="Refresh" onClick={files.refresh} className={iconButton}>
-            <RefreshCw className={clsx('size-3.5', files.loading && 'animate-spin')} />
-          </button>
-        </Tooltip>
-      </div>
-      <div className="px-4 pt-2 pb-3">
-        <label className="flex h-9 items-center gap-2 rounded-xl bg-[rgba(var(--color-text-base),0.05)] px-3 text-[13px] focus-within:ring-1 focus-within:ring-line-active">
+        <label className="files-search px-corners flex h-9 items-center gap-2 px-3 text-[13px]">
           <Search className="size-3.5 shrink-0 text-tertiary" />
           <input
             aria-label="Filter files"

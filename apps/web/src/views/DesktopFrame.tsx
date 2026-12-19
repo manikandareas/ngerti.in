@@ -34,7 +34,15 @@ export function DesktopFrame({
   return (
     <PageMeta pageKey="team.desktop" title={title} icon={<Monitor className="h-3.5 w-3.5" />}>
       <div className="flex h-full min-h-0 w-full min-w-0 flex-col gap-2 p-3 [overflow-wrap:anywhere]">
-        <div className="order-last flex min-w-0 shrink-0 flex-wrap items-center gap-2 rounded-2xl bg-state-selected p-2.5 text-xs text-tertiary">
+        <div className="desktop-bar px-corners order-last flex min-w-0 shrink-0 flex-wrap items-center gap-2 p-2.5 text-xs text-tertiary">
+          <span
+            aria-hidden
+            className={
+              phase.kind === 'connected'
+                ? 'desktop-led px-corners size-2 shrink-0 bg-success'
+                : 'desktop-led px-corners size-2 shrink-0 bg-line-control'
+            }
+          />
           <span className="max-w-[40%] shrink-0 truncate font-medium text-main" title={title}>
             {title}
           </span>
@@ -44,7 +52,7 @@ export function DesktopFrame({
           </span>
           {phase.kind === 'connected' && action}
         </div>
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-state-selected ring-1 ring-line-control">
+        <div className="desktop-screen px-corners relative min-h-0 flex-1 overflow-hidden">
           <div ref={host} className="absolute inset-0 flex min-w-0 overflow-hidden" />
           {(overlay || phase.kind === 'stopped') && (
             <div
@@ -56,7 +64,7 @@ export function DesktopFrame({
                 <button
                   type="button"
                   onClick={onRetry}
-                  className="rounded border border-line-control px-2 py-0.5 text-xs text-main hover:bg-state-hover"
+                  className="desktop-button px-corners px-3 py-1 text-xs font-medium text-main"
                 >
                   {phase.reason === 'offline' ? t('Resume') : t('Try again')}
                 </button>

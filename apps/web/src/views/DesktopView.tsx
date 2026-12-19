@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { api } from '../api'
 import { PageMeta } from '../app/pageMeta'
 import { Button } from '../components/ui/button'
-import { Empty, Row, Section } from '../components/secondary-sidebar/rows'
+import { PixelMonitor } from '../components/secondary-sidebar/PixelMonitor'
+import { Row, Section } from '../components/secondary-sidebar/rows'
 import { sessionDesktopsOf } from '../components/agent/panel/shells'
 import { useWorkspaceTab } from '../hooks/useWorkspaceTab'
 import { AppSelect } from '../components/ui/select'
@@ -153,26 +154,32 @@ export function ConversationDesktop({
             onDisconnect={onDisconnect}
           />
         ) : (
-          <div className="desktop-placeholder mx-3 mt-3 flex min-w-0 shrink-0 flex-col rounded-2xl bg-[rgba(var(--color-text-base),0.04)]">
-            <Empty
-              icon={state.isPending ? <Loader2 className="animate-spin" /> : <Monitor />}
-              title={state.isPending ? t('Loading…') : t('No desktop is open')}
-              note={
-                state.isError || error ? (
-                  <span role="alert" className="text-status-danger">
-                    {error ?? t('Could not load desktop information')}
-                  </span>
-                ) : screens && !screens.canOpen ? (
-                  t('The selected runtime does not offer a desktop.')
-                ) : undefined
-              }
-            >
-              {screens?.canOpen && (
-                <Button size="sm" disabled={opening} onClick={() => void open()}>
-                  {opening ? t('Opening…') : t('Open desktop')}
-                </Button>
+          <div className="desktop-placeholder px-corners mx-3 mt-3 flex min-w-0 shrink-0 flex-col items-center gap-4 px-5 pt-7 pb-6 text-center">
+            <PixelMonitor asleep={state.isPending || state.isError || !screens?.canOpen} />
+            <div className="max-w-[260px]">
+              <p className="flex items-center justify-center gap-2 text-[14px] font-semibold text-main">
+                {state.isPending && <Loader2 className="size-3.5 animate-spin text-tertiary" />}
+                {state.isPending ? t('Loading…') : t('No desktop is open')}
+              </p>
+              {state.isError || error ? (
+                <p role="alert" className="mt-1 text-[12.5px] leading-[18px] text-status-danger">
+                  {error ?? t('Could not load desktop information')}
+                </p>
+              ) : (
+                screens &&
+                !screens.canOpen && (
+                  <p className="mt-1 text-[12.5px] leading-[18px] text-tertiary">
+                    {t('The selected runtime does not offer a desktop.')}
+                  </p>
+                )
               )}
-            </Empty>
+            </div>
+            {screens?.canOpen && (
+              <Button size="sm" disabled={opening} onClick={() => void open()}>
+                <Monitor className="size-3.5" />
+                {opening ? t('Opening…') : t('Open desktop')}
+              </Button>
+            )}
           </div>
         )}
         {screens && screens.desktops.length > (onDisconnect ? 1 : 0) && (

@@ -100,8 +100,9 @@ export function WorkspaceDockPanels({
     visible,
   ])
 
-  // Fixed widths: details read as a narrow profile column, tools get more room.
-  let dockWidth = showTool ? 'min(100cqw, max(320px, 32cqw))' : 'min(100cqw, 360px)'
+  // Fixed widths: a Bot's panel is one narrow column on every tab; other tools get more room.
+  const wide = showTool && details?.kind !== 'Agent'
+  let dockWidth = wide ? 'min(100cqw, max(320px, 32cqw))' : 'min(100cqw, 360px)'
 
   if (workspaceDockExpanded && dockOpen) dockWidth = '100%'
 

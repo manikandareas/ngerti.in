@@ -1,0 +1,14 @@
+{
+  "extends": "../../web/tsconfig.app.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "typeRoots": ["../../web/node_modules/@types"],
+    "paths": {
+      "@tanstack/react-query": ["../../web/node_modules/@tanstack/react-query"],
+      "react": ["../../web/node_modules/@types/react"],
+      "react/*": ["../../web/node_modules/@types/react/*"],
+      "react-dom/*": ["../../web/node_modules/@types/react-dom/*"]
+    }
+  },
+  "include": ["*.tsx", "*.ts", "../../web/node_modules/vite/client.d.ts", "../../web/src/**/*.d.ts"]
+}

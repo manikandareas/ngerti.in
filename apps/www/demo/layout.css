@@ -1,0 +1,52 @@
+[data-post-id='mobile-signup-result'] > .self-start {
+  max-width: min(85%, clamp(320px, 58vh, 480px));
+}
+.demo-diff {
+  flex: 1.12;
+  overflow-anchor: none;
+}
+@media (max-width: 1023px) {
+  .workspace-desk {
+    flex-direction: column;
+  }
+  .demo-diff {
+    flex: 0 0 42%;
+  }
+}
+.brief-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 18px;
+  gap: 16px;
+}
+.brief-chat header,
+.brief-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.brief-chat header {
+  border-bottom: 1px solid rgb(var(--color-line-control));
+  padding: 0 2px 12px;
+  font-size: 14px;
+}
+.brief-updates {
+  display: grid;
+  gap: 10px;
+  margin: auto 0;
+}
+.brief-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+@media (max-width: 380px) {
+  .brief-chat {
+    padding: 12px;
+    gap: 12px;
+  }
+  .brief-actions {
+    justify-content: center;
+  }
+}

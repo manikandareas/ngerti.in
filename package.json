@@ -29,6 +29,8 @@
     "format:check": "prettier --experimental-cli --check .",
     "check:cycles": "node scripts/check-import-cycles.mjs",
     "lint:tooling": "bun scripts/guard-development.ts . bun x --no-install eslint scripts eslint-rules",
+    "dev:www": "cd apps/www && bun run dev",
+    "build:www": "cd apps/www && bun run build",
     "dev:web": "bun scripts/guard-development.ts --session apps/web bun x --no-install vite --config vite.workspace.config.ts --port ${NGERTIIN_PRODUCT_WEB_PORT:-8331} --strictPort",
     "build:web": "bun scripts/guard-development.ts apps/web bun x --no-install vite build --config vite.workspace.config.ts",
     "typecheck:web": "bun scripts/guard-development.ts apps/web bun run typecheck",

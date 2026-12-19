@@ -1,0 +1,122 @@
+---
+import { workspace, selfHosting } from '../links'
+import { team } from '../team'
+
+const trees = [
+  [8, 65, 1.65], [29, 70, 1.25], [48, 68, 1.6], [73, 73, 1], [87, 70, 1.3],
+  [107, 73, .8], [148, 81, .92], [164, 82, .68], [396, 82, .78], [410, 81, 1],
+  [455, 71, .8], [474, 68, 1.34], [493, 70, 1.1], [512, 63, 1.7], [539, 65, 1.3], [552, 70, 1.8],
+]
+---
+<section id="start" class="text-center" aria-labelledby="start-heading">
+  <div class="feature">
+    <h2 id="start-heading">Meet your new team.</h2>
+    <p class="lead">Sign in with your beta invite or run Ngertiin on your own server.</p>
+    <div class="actions flex justify-center gap-2.5">
+      <a href={workspace} class="primary">
+        Open Ngertiin
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 13 13 3M4 3h9v9"/>
+        </svg>
+      </a>
+      <a href={selfHosting}>Self-hosting guide</a>
+    </div>
+  </div>
+  <div class="landscape" aria-hidden="true">
+    <svg viewBox="0 0 560 110" shape-rendering="crispEdges" width="100%">
+      <defs>
+        <g id="pine">
+          <path fill="var(--trunk)" d="M-2-12h4V1h-4z"/>
+          <path fill="var(--pine)" d="M-2-38h4v4h2v5h3v5h-2v3h3v4h2v4H8v2h3v4h3v3h-28v-3h3v-4h3v-2h-2v-4h2v-4h3v-3h-2v-5h3v-5h2z"/>
+          <path fill="var(--needles)" d="M-2-38h2v13h-3v1h-4v-5h3v-5h2zM-5-21h4v2h-2v4h-4v2h-3v-4h2v-4zM-8-11h6v2h-2v3h-5v2h-5v-3h3v-4z"/>
+        </g>
+        <g id="meadow-cloud">
+          <path fill="var(--cloud)" d="M0 13h6v-3h7V6h8V2h6V0h13v3h5v5h8v2h8v3h6v2H0z"/>
+          <path fill="var(--cloud-edge)" d="M4 15h53v1H4zm53-7h5v2h-5zM22 19h13v1H22z"/>
+        </g>
+        <g id="bloom">
+          <path fill="var(--grass)" d="M0 1h1v3h2V3h2v2H1v1H0V4h-3V2h2v1h1z"/>
+          <path fill="currentColor" d="M0-2h1v1h2v2H1v1H0V1h-2v-2h2z"/>
+          <path fill="#f4b452" d="M0-1h1v2H0z"/>
+        </g>
+      </defs>
+      <g class="clouds">
+        <use href="#meadow-cloud" x="47" y="8"/>
+        <use href="#meadow-cloud" x="377" y="18"/>
+        <use href="#meadow-cloud" transform="translate(160 24) scale(.58)"/>
+        <use href="#meadow-cloud" transform="translate(462 10) scale(.48)"/>
+      </g>
+      <g fill="var(--ridge)">
+        <path d="M0 41h36v6h34v6h31v-4h17v-5h12v-5h15v5h12v4h21v6h21v6h37v8h64v-7h26v-5h28v-6h10v-6h13v-5h16v6h18v5h22v5h34v-6h37v-7h27v-6h29v74H0z"/>
+        <path d="M207 11h3v2h3v2h2v-2h3v-2h3v2h-3v2h-2v2h-4v-2h-2v-2h-3zm-18 6h3v2h2v-2h3v2h-2v2h-4v-2h-2z"/>
+      </g>
+      <path fill="var(--slope)" d="M0 50h28v3h20v6h15v5h17v-4h17v-3h15v-3h9v-4h14v4h14v4h8v3h19v5h24v4h30v7h98v-8h19v-4h35v-5h31v-4h24v-3h11v-3h24v4h23v-6h37v-4h28v66H0z"/>
+      <path fill="var(--water)" d="M0 75h560v25H0z"/>
+      <path fill="var(--cloud)" d="M98 78h50v1H98zm27 5h65v1h-65zm214-4h42v1h-42zm63 4h66v1h-66zm-23 5h32v1h-32z"/>
+      {trees.map(([x,y,scale]) => <use href="#pine" transform={`translate(${x} ${y}) scale(${scale})`}/>)}
+      <path fill="var(--grass)" d="M0 60h52v5h32v5h18v4h22v4h14v3h35v4h46v5h117v-4h58v-3h36v-5h26v-6h22v-6h26v-4h30v-5h26v53H0z"/>
+      <path fill="var(--hill)" d="M0 71h32v5h49v4h18v4h40v4h44v-4h27v-4h23v-3h94v3h23v4h28v4h35v-3h34v-4h31v-6h53v-5h29v40H0z"/>
+      <path fill="var(--lawn)" d="M0 96h67v-3h92v3h43v-4h39v-3h86v3h33v3h117v-3h83v18H0z"/>
+      {team.map(({name},index)=>(
+        <g transform={`translate(${242+38*index} ${index===1?88:84})`}>
+          <path fill="var(--grass)" opacity=".55" d="M-12-1h24v1h3v2h-3v1h-24V2h-3V0h3z"/>
+          <use class="mascot" href={`#${name}`} x="-22" y="-37" width="44" height="44" style={`animation-delay:-${index*.72}s`}/>
+        </g>
+      ))}
+      <path class="heart" fill="#ff7259" d="M274 43h4v2h4v-2h4v2h2v5h-2v2h-2v2h-2v2h-4v-2h-2v-2h-2v-2h-2v-5h2z"/>
+      {Array.from({length:30},(_,i)=>(
+        <use href="#bloom" x={4+i*19} y={i%5===0||i%3===0?101:94}
+          color={['#fff7e9','#ffd465','#ffa07b'][i%3]}/>
+      ))}
+      <path fill="var(--grass)" opacity=".65" d="M37 92h6v1h-6zM87 106h6v1h-6zm79-9h6v1h-6zm41-8h4v2h-4zm52 15h7v1h-7zm103-4h5v1h-5zm93 2h6v2h-6zm70-11h8v1h-8z"/>
+    </svg>
+  </div>
+</section>
+<style>
+  #start {
+    --haze:#d8efff;
+    --cloud:#fff;
+    --cloud-edge:#e5f1ff;
+    --ridge:#aecadc;
+    --slope:#8bbebb;
+    --water:#bde3ec;
+    --trunk:#9a6442;
+    --pine:#428472;
+    --needles:#60a178;
+    --grass:#599861;
+    --hill:#98ca70;
+    --lawn:#b0d87d;
+    background:linear-gradient(transparent 20%,var(--haze) 78%);
+    overflow:clip;
+  }
+  :global(html:not(.light)) #start {
+    --haze:#333969;
+    --cloud:#595582;
+    --cloud-edge:#41426f;
+    --ridge:#555581;
+    --slope:#48487a;
+    --water:#6975a1;
+    --trunk:#513c54;
+    --pine:#24344e;
+    --needles:#36556a;
+    --grass:#234b4d;
+    --hill:#417972;
+    --lawn:#4d877a;
+  }
+  #start .feature {margin-top:0}
+  #start h2 {font-size:clamp(50px,6.2vw,98px);line-height:1.12}
+  #start p {max-width:25em}
+  #start .actions {margin-top:34px}
+  .landscape {width:max(100%,880px);position:relative;left:50%;transform:translateX(-50%);margin-top:14px}
+  @media(max-width:480px){
+    #start h2 {font-size:clamp(44px,12.5vw,60px)}
+    #start .actions {gap:6px;font-size:13px}
+    #start .actions a {padding:0 12px;gap:5px}
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    .heart {animation:float 2.6s steps(3) infinite}
+    .mascot {animation:hop 3.2s steps(3) infinite}
+    @keyframes float {0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+    @keyframes hop {0%,58%,80%,100%{transform:translateY(0)}69%{transform:translateY(-3px)}}
+  }
+</style>

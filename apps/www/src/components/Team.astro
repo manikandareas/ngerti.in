@@ -1,0 +1,279 @@
+---
+import { GRID, renderPixels, samplePose } from '../../../../packages/pixel-avatar/engine'
+
+import { avatar, team as people } from '../team'
+
+const team = people.map(({ color }) => {
+  const bot = avatar(color)
+  const paths = new Map<string, string>()
+  renderPixels(bot, samplePose(bot.animation, 0)).forEach((fill, index) => {
+    if (!fill) return
+    const pixel = `M${index % GRID} ${Math.floor(index / GRID)}h1v1h-1z`
+    paths.set(fill, (paths.get(fill) ?? '') + pixel)
+  })
+  return [...paths]
+})
+---
+<svg width="0" height="0" class="absolute" aria-hidden="true">
+    {team.map((paths, i) => (
+      <symbol id={people[i].name} viewBox={`0 0 ${GRID} ${GRID}`}>
+        {paths.map(([fill, d]) => <path fill={fill} d={d} />)}
+      </symbol>
+    ))}
+</svg>
+<section class="feature grid items-center" id="office" aria-labelledby="team-heading">
+  <div class="intro">
+    <h2 id="team-heading">Build your <br/>dream team.</h2>
+    <p class="lead">Each bot has a role and a set of tools. Select a teammate at their desk to see what they do.</p>
+  </div>
+  <div class="room">
+    <svg viewBox="0 0 252 202" shape-rendering="crispEdges" width="100%" aria-hidden="true">
+      <defs>
+        <g id="office-window">
+          <path fill="#c29d7f" d="M1 0h67v59H1z"/>
+          <path fill="#fef5db" d="M2 1h65v56H2z"/>
+          <path fill="var(--sky)" d="M5 4h59v50H5z"/>
+          <path fill="#fff" d="M5 20h5v-4h5v-3h11v5h6v4H5zm34-8h6V9h8v2h6v3H39z"/>
+          <path fill="#92bd9a" d="M5 34h4v-3h6v-4h10v4h6v5h10v2h6v-5h6v-4h11v25H5z"/>
+          <path fill="#628f70" d="M5 44h7v-4h5v-3h7v4h4v4h6v3h6v-5h7v-4h10v4h7v11H5z"/>
+          <path fill="#fef5db" d="M33 1h3v54h-3zM4 25h62v3H4z"/>
+          <path fill="#e0af76" d="M0 56h69v4H0z"/>
+          <path fill="#ad7d58" d="M0 59h69v2H0z"/>
+        </g>
+        <g id="office-plant">
+          <path fill="#387656" d="M11 27V11H7V5h4v4h3v9h2v-8h5V5h5v9h-4v4h-5v8H8v-5H3v-5H0v-6h6v4h3v6h3z"/>
+          <path fill="#75ae65" d="M11 11H6V4h4v-4h4v7h3v7h-4v-4zM0 9h6v3h3v4H4v-3H0zm18 0h3V5h5v4h-4v4h-4z"/>
+          <path fill="#c47050" d="M4 24h18v5h-2v10H6V29H4z"/>
+          <path fill="#f59c65" d="M4 24h18v3H4zM6 29h9v9H6z"/>
+        </g>
+        <g id="office-desk">
+          <path fill="#633c32" opacity=".23" d="M0 30h69v5H0z"/>
+          <path fill="#986146" d="M4 12h5v20H4zM60 12h5v20h-5zM4 15h60v4H4z"/>
+          <path fill="#bd7b52" d="M0 10h69v6H0z"/>
+          <path fill="#f8be83" d="M0 9h69v4H0z"/>
+          <path fill="#403843" d="M5-8h24V7H5zm10 14h4v3h-4z"/>
+          <path fill="#697893" d="M7-6h20V5H7z"/>
+          <path fill="#b7e6be" d="M9-4h9v1H9zm2 3h12v1H11zm-2 3h9v1H9z"/>
+          <path fill="#f6e8d9" d="M54 2h7v1h3v5h-3v1h-7z"/>
+          <path fill="#ab7054" d="M61 4h2v2h-2zM55 2h5v1h-5z"/>
+        </g>
+      </defs>
+      <path fill="var(--wall)" d="M0 0h252v202H0z"/>
+      <path fill="var(--floor)" d="M0 97h252v105H0z"/>
+      <path fill="var(--line)" d="M0 94h252v5H0z"/>
+      {Array.from({length:9},(_,i)=>
+        <path d={`M0 ${100+i*12}h252M${i%2?1:33} ${100+i*12}v12m65 0v-12m64 0v12m64 0v-12`} stroke="var(--line)" fill="none"/>)}
+      <use href="#office-window" x="16" y="12"/>
+      <use href="#office-window" x="167" y="12"/>
+      <path fill="#bf895f" d="M96 51h60v4H96zm5 4h3v4h-3zm47 0h3v4h-3z"/>
+      <path fill="#dd8666" d="M101 37h4v14h-4zM107 39h4v12h-4z"/>
+      <path fill="#659b90" d="M113 34h5v17h-5zM121 40h3v11h-3z"/>
+      <path fill="#c09d83" d="M130 30h21v21h-21z"/>
+      <path fill="#fff9eb" d="M132 32h17v17h-17z"/>
+      <path fill="#ee7959" d="M135 37h4v2h3v-2h4v6h-3v2h-5v-2h-3z"/>
+      <path fill="#9f6b48" d="M119 0h2v10h-2zM111 12h17v3h3v3h-23v-3h3zm5-3h7v3h-7z"/>
+      <path fill="#ffca69" d="M107 17h25v3h-25z"/>
+      <path fill="#fff0ae" d="M116 20h7v3h-7z"/>
+      <path fill="#d88366" d="M45 143h162v47H45z"/>
+      <path fill="#ffd5a4" d="M48 146h156v41H48z"/>
+      <path fill="#e99976" d="M50 148h152v37H50z"/>
+      {Array.from({length:11},(_,i)=><path fill="#ffd5a4" d="M0 0h2v2h2v2H2v2H0V4h-2V2h2z" transform={`translate(${56+14*i} 178)`}/>)}
+      <use href="#office-plant" x="4" y="71"/>
+      <use href="#office-plant" x="222" y="71"/>
+      <use href="#office-plant" x="109" y="67"/>
+      <use href="#office-plant" x="8" y="146"/>
+      <use href="#office-plant" x="215" y="146"/>
+      {people.map(({name},i) => (
+        <g transform={`translate(${16+i*75} ${i===1?138:92})`}>
+          <path fill="#6e5761" d="M27 9v-17h4v-5h17v5h4V9z"/>
+          <use href={`#${name}`} x="19" y="-34" width="42" height="42" class="bot" style={`animation-delay:-${i*.65}s`}/>
+          <use href="#office-desk"/>
+        </g>
+      ))}
+    </svg>
+    {people.map(({name},i)=>(
+      <button class="hotspot" style={`left:${(56+i*75)/2.52}%;top:${i===1?61:38}%`} aria-pressed={name==='Milo'} aria-label={`Meet ${name}`}>
+        <span>{name}</span>
+      </button>
+    ))}
+  </div>
+  <div class="profiles">
+    {[1,0,2].map(i => {
+      const {name,role,work}=people[i]
+      return (
+        <div class="profile">
+          <button class="flex items-center w-full" aria-expanded={name==='Milo'} aria-controls={`bio-${name}`} data-member={i}>
+            <svg width="40" height="40" aria-hidden="true" shape-rendering="crispEdges"><use href={`#${name}`}/></svg>
+            <strong>{name}</strong>
+            <span>{role}</span>
+            <svg class="arrow ml-auto" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
+          </button>
+          <p id={`bio-${name}`} hidden={name!=='Milo'}>{work}</p>
+        </div>
+      )
+    })}
+  </div>
+</section>
+<script>
+  const office = document.getElementById('office')!
+  const desks = office.querySelectorAll<HTMLButtonElement>('.hotspot')
+  const members = office.querySelectorAll<HTMLButtonElement>('[data-member]')
+  function selectMember(index: number) {
+    desks.forEach((desk, i) => desk.setAttribute('aria-pressed', String(i === index)))
+    members.forEach((button) => {
+      const active = Number(button.dataset.member) === index
+      button.setAttribute('aria-expanded', String(active))
+      document.getElementById(button.getAttribute('aria-controls')!)!.hidden = !active
+    })
+  }
+  desks.forEach((desk, i) => (desk.onclick = () => selectMember(i)))
+  members.forEach(
+    (button) =>
+      (button.onclick = () =>
+        selectMember(
+          button.getAttribute('aria-expanded') === 'true' ? -1 : Number(button.dataset.member),
+        )),
+  )
+</script>
+<style>
+  #office {
+    grid-template-columns: 1.34fr 1fr;
+    column-gap: 8%;
+    grid-template-rows: auto auto;
+  }
+  .intro {
+    align-self: end;
+  }
+  .intro .lead {
+    margin-inline: 0;
+    text-wrap: pretty;
+  }
+  .room {
+    grid-area: 1 / 1 / 3 / 2;
+    position: relative;
+    overflow: hidden;
+    border-radius: 28px;
+    --wall: #fbefd9;
+  }
+  :global(html:not(.light)) .room {
+    --wall: #483a44;
+  }
+  .hotspot {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 20%;
+    height: 19%;
+    border-radius: 14px;
+  }
+  .hotspot:focus-visible {outline-color: #29243d}
+  .hotspot span {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--ink);
+    color: var(--paper);
+    font-size: clamp(12px, 1vw, 16px);
+    font-weight: 620;
+    padding: 4px 14px;
+    border-radius: 20px;
+    opacity: 0;
+  }
+  .hotspot span::after {
+    content: '';
+    position: absolute;
+    bottom: -4px;
+    left: calc(50% - 5px);
+    border: 5px solid transparent;
+    border-bottom: none;
+    border-top-color: var(--ink);
+  }
+  .hotspot[aria-pressed='true'] span,
+  .hotspot:focus-visible span {
+    opacity: 1;
+  }
+  .profiles {
+    align-self: start;
+    margin-top: 26px;
+    min-height: 270px;
+  }
+  .profile {
+    border-bottom: 1px solid var(--border);
+  }
+  .profile button {
+    gap: 12px;
+    padding: 13px 0;
+    letter-spacing: -0.025em;
+    font-size: clamp(16px, 1.42vw, 20px);
+  }
+  .profile span {
+    color: var(--quiet);
+    font-size: 0.83em;
+  }
+  .profile button[aria-expanded='true'] .arrow {
+    transform: rotate(180deg);
+  }
+  .profile p {
+    margin: 0 5% 22px 52px;
+    font-size: clamp(15px, 1.18vw, 18px);
+    line-height: 1.5;
+    color: var(--quiet);
+    text-wrap: pretty;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .hotspot:hover span {
+      opacity: 1;
+    }
+    .profile button:hover span {
+      color: var(--ink);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .bot {
+      animation: typing 3.6s steps(2) infinite;
+    }
+    @keyframes typing {
+      0%,
+      40%,
+      60%,
+      100% {
+        transform: translateY(0);
+      }
+      47%,
+      55% {
+        transform: translateY(-2px);
+      }
+    }
+    .hotspot span {
+      transition: opacity 160ms ease-out;
+    }
+    .arrow {
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  }
+  @media (max-width: 900px) {
+    #office {
+      grid-template-columns: 1fr;
+      max-width: 540px;
+    }
+    .intro {
+      text-align: center;
+    }
+    .intro br {
+      display: none;
+    }
+    .intro .lead {
+      margin-inline: auto;
+      text-wrap: balance;
+    }
+    .room {
+      grid-area: auto;
+      margin-top: 34px;
+      border-radius: 20px;
+    }
+    .profiles {
+      margin-top: 14px;
+      min-height: 0;
+    }
+  }
+</style>

@@ -1,0 +1,204 @@
+---
+const highrises = [
+  [0, 33, 24],
+  [24, 49, 19],
+  [46, 29, 18],
+  [65, 43, 24],
+  [92, 61, 12],
+  [104, 39, 16],
+  [120, 52, 22],
+  [144, 37, 26],
+  [170, 46, 17],
+  [189, 30, 22],
+  [211, 49, 28],
+  [240, 60, 26],
+  [268, 39, 40],
+  [308, 46, 19],
+  [331, 37, 30],
+  [361, 52, 22],
+  [386, 42, 24],
+  [410, 39, 16],
+  [426, 52, 35],
+  [461, 32, 29],
+]
+---
+<div class="scene" aria-hidden="true">
+  <div class="sky sunrise"></div>
+  <div class="sky nightfall"></div>
+  <svg class="panorama" viewBox="0 0 490 184" preserveAspectRatio="none" shape-rendering="crispEdges">
+    <defs>
+      <path id="cloud" d="M0 11h7V8h12V4h4V2h6V0h12v3h5v4h9v2h7v3h-62z"/>
+      <path id="spark" d="M0 -3h1v2h2v1h-2v2h-1v-2h-2v-1h2z"/>
+      <pattern id="city-lights" width="7" height="8" patternUnits="userSpaceOnUse">
+        <path fill="var(--glass-lit)" d="M1 1h3v3H1zM5 1h1v3H5z"/>
+      </pattern>
+      <pattern id="evening-windows" width="33" height="28" patternUnits="userSpaceOnUse">
+        <path fill="#ffdb95" d="M1 1h3v4H1zM6 1h3v4H6zM6 17h3v4H6zM23 9h6v4h-6zM18 9h3v4h-3z"/>
+      </pattern>
+    </defs>
+    <g class="stars" fill="#fff3cb">
+      {Array.from({length:55},(_,i) => <rect x={(i*97+5)%490} y={(i*29+7)%89} width={i%3===0?1.2:.65} height={i%3===0?1.2:.65}/>)}
+      {[[17,54],[118,14],[221,21],[139,65],[292,19],[55,11],[468,32]].map(([x,y]) => <use href="#spark" x={x} y={y}/>)}
+      <path transform="translate(160 20)" d="M12 0h6v2h-5v3h-3v5H8v9h2v4h4v3h6v2h7v-2h3v4h-4v3H9v-3H5v-4H2v-6H0v-8h2V7h3V4h3V2h4z"/>
+    </g>
+    <g class="sunrise-sun">
+      <path fill="#fff5af" d="M-10-20h20v2h5v3h3v5h2v20h-2v5h-3v3h-5v2h-20v-2h-5v-3h-3v-5h-2v-20h2v-5h3v-3h5z"/>
+      <path fill="#fffde1" d="M-8-17H8v2h4v3h3v4h2V8h-2v4h-3v3H8v2H-8v-2h-4v-3h-3V8h-2V-8h2v-4h3v-3h4z"/>
+    </g>
+    <g fill="var(--cloud)">
+      <use href="#cloud" x="7" y="69"/>
+      <use href="#cloud" x="107" y="55"/>
+      <use href="#cloud" x="190" y="33"/>
+      <use href="#cloud" x="435" y="57"/>
+      <path d="M72 82h27v2H72zM140 70h37v2h-37zM171 66h13v2h-13zM53 45h19v2H53zM385 23h54v2h-54zM171 92h35v2h-35z"/>
+    </g>
+    <path fill="var(--far)" d="M0 107h20v-5h12v-4h16v-4h14v4h12v5h11v5h12v3h18v-5h16v-4h19v-4h10v-3h12v5h14v6h13v6h17v-6h17v-5h13v-6h18v6h20v9h116v-6h60v-8h30v100H0z"/>
+    {highrises.map(([x,h,w],i)=>(
+      <g transform={`translate(${x} ${150-h})`}>
+        {i%2===1 && <path fill="var(--building)" d="M4 1v-4h4v-8h1v8h4v4z"/>}
+        <rect width={w} height={h+35} fill="var(--building)"/>
+        <rect width={w-4} x="2" y="3" height={h} fill="url(#city-lights)"/>
+        <rect class="lights" x="1" y="3" width={w-2} height={h} fill="url(#evening-windows)"/>
+        <rect x={w-3} width="3" height={h} fill="#39375b" opacity=".16"/>
+      </g>
+    ))}
+    <path fill="var(--near)" d="M0 112h31v8h34v15h28v-9h16v-8h38v13h40v-4h37v-15h28v21h117v-12h66v-4h42v-6h13v78H0z"/>
+    <path fill="#383755" d="M0 152h490v32H0z"/>
+    <path fill="#72638a" d="M0 152h490v3H0z"/>
+  </svg>
+  <svg class="desk" viewBox="0 0 260 116" shape-rendering="crispEdges">
+    <path fill="#38324f" d="M18 87h229v29H18z"/>
+    <path fill="#a36b5e" d="M16 85h224v6H16zM25 91h9v25h-9zM222 91h9v25h-9z"/>
+    <path fill="#eaa67b" d="M16 85h224v3H16z"/>
+    <path fill="#53415a" d="M98 74v-9h4v-5h32v5h4v28H98z"/>
+    <use class="worker" href="#Milo" x="91" y="34" width="58" height="58"/>
+    <g fill="#2f2948">
+      <path d="M142 46h52v31h-52zM164 77h8v6h8v2h-24v-2h8zM122 83h29v2h-29z"/>
+      <path fill="#686083" d="M142 46h52v2h-52zM164 77h3v6h-3z"/>
+      <path fill="#3e4068" d="M145 49h46v24h-46z"/>
+      <path fill="#91e8e5" d="M149 53h18v2h-18zM149 58h8v2h-8zM160 58h15v2h-15zM149 68h14v2h-14z"/>
+      <path fill="#ffb07c" d="M154 63h20v2h-20zM178 63h8v2h-8z"/>
+      <path class="caret" fill="#fff" d="M166 68h2v2h-2z"/>
+    </g>
+    <path fill="#413751" d="M65 82h17v3H65zM71 82V54h3v28zM71 54V41h26v3H74v10z"/>
+    <path fill="#ffb864" d="M86 39h12v4h4v4h3v6H80v-6h3v-4h3z"/>
+    <path fill="#fff0b0" d="M80 52h25v2H80z"/>
+    <path fill="#fbedd8" d="M84 73h10v2h4v7h-4v3H84z"/>
+    <path fill="#9e7277" d="M92 77h4v3h-4zM84 73h10v2H84z"/>
+    <path fill="#685276" d="M201 80h20v5h-20zM203 75h20v5h-20z"/>
+    <path fill="#ffd6ac" d="M201 81h17v2h-17zM206 76h17v2h-17z"/>
+    <path fill="#367071" d="M43 71V47h-4v-6h-7v15h5v5h5v5h-9v-5h-9v8h7v3h18V58h6v-5h6V42h-8v4h-4v9h-3v16z"/>
+    <path fill="#75b68b" d="M36 44h3v10h-3zM52 48h6v4h-6zM26 63h6v3h-6z"/>
+    <path fill="#d57654" d="M32 70h22v5h-3v10H35V75h-3z"/>
+    <path fill="#ffbb82" d="M32 70h22v3H32z"/>
+    <path fill="#38324f" d="M99 87h39v25H99zM114 112h8v4h-8z"/>
+    <path fill="#645675" d="M97 88h42v21H97zM99 86h38v2H99z"/>
+  </svg>
+</div>
+<style>
+  .scene,
+  .sky,
+  .panorama {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .scene {
+    overflow: hidden;
+    background: linear-gradient(#98cffa, #ffd6a5 70%);
+    --far: #d9adb6;
+    --building: #a2a1bb;
+    --near: #76799c;
+    --glass-lit: #ffe2c0;
+    --cloud: #fff7ee;
+  }
+  .sunrise {
+    background: linear-gradient(#a397d9, #ffaca2 46%, #ffda97 76%);
+    opacity: 0;
+  }
+  .nightfall {
+    background: linear-gradient(#2d2c60, #665384 46%, #db827e);
+    opacity: 0;
+  }
+  .stars,
+  .lights {
+    opacity: 0;
+  }
+  .sunrise-sun {
+    transform: translate(171px, 42px);
+  }
+  .desk {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 54%;
+  }
+  :global([data-period='night']) .scene {
+    --far: #76648e;
+    --building: #504774;
+    --near: #40395c;
+    --glass-lit: #38385e;
+    --cloud: #716094;
+  }
+  :global([data-period='dawn']) .scene {
+    --far: #cb869b;
+    --building: #946e92;
+    --near: #68577f;
+    --glass-lit: #fbc897;
+    --cloud: #ffddd8;
+  }
+  :global([data-period='night']) :is(.nightfall, .stars, .lights),
+  :global([data-period='dawn']) .sunrise {
+    opacity: 1;
+  }
+  :global([data-period='dawn']) .sunrise-sun {
+    transform: translate(164px, 84px);
+  }
+  :global([data-period='night']) .sunrise-sun {
+    transform: translate(163px, 126px);
+    opacity: 0;
+  }
+  @media (max-width: 820px) {
+    .desk {
+      width: 90%;
+      left: 2%;
+    }
+    .panorama {
+      width: 160%;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .sky,
+    .stars,
+    .lights,
+    .sunrise-sun {
+      transition:
+        opacity 780ms ease-out,
+        transform 980ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .worker {
+      animation: typing 2.4s steps(2) infinite;
+    }
+    .caret {
+      animation: blink 1.2s steps(2) infinite;
+    }
+    @keyframes typing {
+      0%,
+      30%,
+      55%,
+      100% {
+        transform: translateY(0);
+      }
+      42%,
+      70% {
+        transform: translateY(-2px);
+      }
+    }
+    @keyframes blink {
+      50% {
+        opacity: 0;
+      }
+    }
+  }
+</style>

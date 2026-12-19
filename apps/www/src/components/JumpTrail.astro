@@ -1,0 +1,274 @@
+---
+interface Props {
+  stage: 'intro' | 'garden' | 'finish'
+}
+const { stage } = Astro.props
+// Horizontal positions are percentages of the trail. Heights use the sprite's pixel grid.
+const trails = {
+  intro: [
+    [5, 70, 'grass'],
+    [27, 49, 'flower'],
+    [50, 34, 'grass'],
+    [73, 52, ''],
+    [95, 67, 'flower'],
+  ],
+  garden: [
+    [94, 45, 'flower'],
+    [65, 61, 'grass'],
+    [35, 42, 'flower'],
+    [6, 53, 'grass'],
+  ],
+  finish: [
+    [6, 49, 'grass'],
+    [35, 40, 'flower'],
+    [65, 58, 'grass'],
+    [94, 48, 'flag'],
+  ],
+} as const
+const platforms = trails[stage]
+---
+<div aria-hidden="true" class:list={['trail', stage]}>
+  {platforms.map(([x, height, plant], i) => (
+    <div class="platform" style={`left:${x}%;bottom:${height}em`} data-landed={i === 0 || undefined}>
+      <svg class="island" viewBox="-22 0 44 20">
+        <use href="#trail-soil"/>
+        {stage === 'garden' && <use href="#trail-vine" x={i % 2 ? 11 : -15}/>}
+        {plant === 'flower' && <use href="#trail-flower" x={i % 2 ? 17 : -17}/>}
+        {plant === 'grass' && <use href="#trail-grass" x={i % 2 ? -19 : 14}/>}
+        {plant === 'flag' && (
+          <>
+            <use href="#trail-flag" x="14"/>
+            <path class="prize" fill="#ff7058" d="M-5-43h4v2h2v-2h4v2h2v4H5v2H3v2H1v2h-2v-2h-2v-2h-2v-2h-2v-4h2z"/>
+          </>
+        )}
+      </svg>
+      <svg class="dust" viewBox="-24 -12 48 12">
+        <path fill="var(--turf)" d="M-17-5h3v2h-3zm29-4h2v3h-2z"/>
+        <path fill="var(--clay)" d="M-12-9h2v2h-2zm27 6h3v2h-3z"/>
+      </svg>
+    </div>
+  ))}
+  <div class="traveller" style={`transform:translate(${platforms[0][0]}cqw,-${platforms[0][1]}em)`}>
+    <svg class="bao" viewBox="0 0 32 29"><use href="#trail-bao"/></svg>
+  </div>
+</div>
+
+<script>
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
+  function createTrail(trail: HTMLElement) {
+    const runner = trail.querySelector<HTMLElement>('.traveller')!
+    const bao = trail.querySelector<SVGElement>('.bao')!
+    const blocks = Array.from(trail.querySelectorAll<HTMLElement>('.platform'), (el) => ({
+      el,
+      x: parseFloat(el.style.left),
+      y: parseFloat(el.style.bottom),
+    }))
+    const position = (x: number, y: number) => `translate(${x}cqw, ${-y}em)`
+    let current = 0
+    let target = 0
+    let flight: Animation | undefined
+
+    function land(index: number) {
+      blocks[current].el.removeAttribute('data-landed')
+      current = index
+      const block = blocks[current]
+      runner.style.transform = position(block.x, block.y)
+      block.el.setAttribute('data-landed', '')
+    }
+
+    // Finish the current arc even if scrolling stops. Then follow the latest
+    // destination, so reversing the scroll never leaves a queue of stale hops.
+    function hop() {
+      if (current === target || flight) return
+      const next = current + Math.sign(target - current)
+      const start = blocks[current]
+      const end = blocks[next]
+      const duration = Math.abs(target - current) > 1 ? 195 : 325
+      const arc = Array.from({ length: 17 }, (_, frame) => {
+        const t = frame / 16
+        const x = start.x + (end.x - start.x) * t
+        const y = start.y + (end.y - start.y) * t + 4 * 23 * t * (1 - t)
+        return { transform: position(x, y) }
+      })
+      start.el.removeAttribute('data-landed')
+      bao.style.scale = end.x > start.x ? '1 1' : '-1 1'
+      flight = runner.animate(arc, { duration, fill: 'forwards' })
+      bao.animate(
+        [
+          { transform: 'scale(1.14, .86)' },
+          { transform: 'scale(.93, 1.08)', offset: 0.18 },
+          { transform: 'scale(1)', offset: 0.55 },
+          { transform: 'scale(.95, 1.05)', offset: 0.93 },
+          { transform: 'scale(1.14, .86)' },
+        ],
+        { duration },
+      )
+      flight.onfinish = () => {
+        land(next)
+        flight?.cancel()
+        flight = undefined
+        end.el.querySelector('.dust')!.animate(
+          [
+            { opacity: 1, transform: 'translateY(3em) scale(.65)' },
+            { opacity: 0, transform: 'translateY(-5em) scale(1.2)' },
+          ],
+          { duration: 200, easing: 'ease-out' },
+        )
+        if (current === target) {
+          bao.animate([{ transform: 'scale(1.14, .86)' }, { transform: 'scale(1)' }], 120)
+        } else hop()
+      }
+    }
+
+    return (snap: boolean) => {
+      const rect = trail.getBoundingClientRect()
+      const center = rect.top + rect.height / 2
+      const start = Math.min(center + scrollY, innerHeight * 0.82)
+      // A tall screen may reach the footer before the flag reaches the top.
+      const lastCenter = center + scrollY + innerHeight - document.documentElement.scrollHeight
+      const end = Math.max(innerHeight * 0.21, lastCenter)
+      const progress = Math.max(0, Math.min(1, (start - center) / Math.max(1, start - end)))
+      target = Math.round(progress * (blocks.length - 1))
+      if (snap || rect.bottom < 0 || rect.top > innerHeight) {
+        if (current !== target || flight) {
+          flight?.cancel()
+          flight = undefined
+          land(target)
+        }
+      } else hop()
+    }
+  }
+
+  const update = [...document.querySelectorAll<HTMLElement>('.trail')].map(createTrail)
+  let pending = false
+  function onScroll() {
+    if (pending || reduced.matches) return
+    pending = true
+    requestAnimationFrame(() => {
+      pending = false
+      update.forEach((sync) => sync(reduced.matches))
+    })
+  }
+  function reset() {
+    update.forEach((sync) => sync(true))
+  }
+  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('resize', onScroll)
+  reduced.addEventListener('change', reset)
+  reset()
+</script>
+<style>
+  .trail {
+    --earth: #b8724d;
+    --earth-shadow: #875037;
+    --clay: #e59962;
+    --turf: #77bd5b;
+    --grass-tip: #a9d970;
+    --turf-shadow: #479260;
+    color: #ff8063;
+    font-size: clamp(1px, 0.15vw, 2px);
+    container-type: inline-size;
+    position: relative;
+    pointer-events: none;
+    user-select: none;
+    width: min(76%, 1020px);
+    height: 106em;
+    margin-inline: auto;
+  }
+  :global(html:not(.light)) .trail {
+    --earth: #9a6048;
+    --earth-shadow: #603f38;
+    --clay: #cf8865;
+    --turf: #4b9f77;
+    --grass-tip: #80c87c;
+    --turf-shadow: #386758;
+  }
+  .garden,
+  .finish {
+    width: min(60%, 760px);
+    height: 122em;
+  }
+  .garden {
+    color: #ad83ec;
+  }
+  .finish {
+    color: #ffad48;
+  }
+  .platform,
+  .traveller {
+    position: absolute;
+    height: 0;
+  }
+  .traveller {
+    bottom: 0;
+  }
+  .trail svg {
+    position: absolute;
+    overflow: visible;
+    shape-rendering: crispEdges;
+    max-width: none;
+  }
+  .island {
+    width: 44em;
+    left: -22em;
+  }
+  .platform:nth-child(even):not(:nth-last-child(2)) .island {
+    transform: scaleX(0.82);
+  }
+  .platform[data-landed]::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -9em;
+    width: 18em;
+    height: 2em;
+    background: #29423155;
+  }
+  .bao {
+    width: 32em;
+    left: -16em;
+    bottom: 0;
+    transform-origin: center bottom;
+  }
+  .garden .bao {
+    scale: -1 1;
+  }
+  .prize {
+    opacity: 0;
+  }
+  .platform[data-landed] .prize {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .platform[data-landed] .prize {
+      animation: celebrate 380ms steps(6);
+    }
+    @keyframes celebrate {
+      from {
+        transform: translateY(9px);
+        opacity: 0;
+      }
+      60% {
+        transform: translateY(-4px);
+        opacity: 1;
+      }
+    }
+  }
+  .dust {
+    opacity: 0;
+    width: 48em;
+    left: -24em;
+    bottom: 0;
+  }
+  @media (max-width: 800px) {
+    .trail {
+      width: 84%;
+      height: 128em;
+    }
+    .garden,
+    .finish {
+      width: min(80%, 470px);
+    }
+  }
+</style>

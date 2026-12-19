@@ -1,0 +1,80 @@
+---
+import { ClaudeCodeIcon, CodexIcon } from '../../../web/src/components/agent/panel/icons'
+import logo from '../../../web/public/ngertiin.png'
+import Team from '../components/Team.astro'
+import Demo from '../components/Demo.astro'
+import Routine from '../components/Routine.astro'
+import Tools from '../components/Tools.astro'
+import UseCases from '../components/UseCases.astro'
+import GetStarted from '../components/GetStarted.astro'
+import Footer from '../components/Footer.astro'
+import TrailSprites from '../components/TrailSprites.astro'
+import JumpTrail from '../components/JumpTrail.astro'
+import { repository } from '../links'
+import '../styles/global.css'
+---
+<!doctype html>
+<html lang="en" class="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Give your Chief of Staff one brief. Follow your AI team from research and writing to tested code in one Ngertiin workspace." />
+    <link rel="icon" href={logo.src} />
+    <title>Ngertiin — Your AI team</title>
+  </head>
+  <body id="top">
+    <header class="topbar mx-auto flex items-center">
+      <a class="brand flex items-center" href="/">
+        <img src={logo.src} width="32" height="32" alt="" />Ngertiin
+      </a>
+      <nav class="hidden items-center md:flex" aria-label="Explore Ngertiin">
+        <a href="#demo" data-jump="1">Delegation</a>
+        <a href="#demo" data-jump="2">Agent Browser</a>
+        <a href="#demo" data-jump="3">Code</a>
+        <a class="hidden lg:inline" href="#routine">Routines</a>
+        <a class="hidden lg:inline" href="#tools">Integrations</a>
+      </nav>
+      <div class="ml-auto flex items-center gap-4">
+        <button class="theme" aria-label="Switch to dark mode">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></g>
+            <path class="moon" d="M20.5 15A9 9 0 0 1 9 3.5 9 9 0 1 0 20.5 15Z"/>
+          </svg>
+        </button>
+        <a class="source" href={repository}>
+          GitHub <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </header>
+    <main>
+      <TrailSprites />
+      <section class="hero text-center">
+        <h1>
+          <span>Where <img src={logo.src} alt="" width="94" height="94" /> teams</span>
+          <span>and agents <span class="mark claude" title="Claude Code"><ClaudeCodeIcon /></span> do</span>
+          <span>their <span class="mark codex" title="Codex"><CodexIcon /></span> best work.</span>
+        </h1>
+        <p>Give your Chief of Staff one brief. Your AI team handles the research, writing, and code in one workspace.</p>
+        <div class="actions flex justify-center gap-2.5">
+          <a href="#demo" class="primary" data-jump="0">Watch demo</a>
+          <a href="#office">
+            Pixel office
+            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 10h14m-6-6 6 6-6 6"/>
+            </svg>
+          </a>
+        </div>
+      </section>
+      <JumpTrail stage="intro" />
+      <Demo />
+      <Routine />
+      <Team />
+      <JumpTrail stage="garden" />
+      <Tools />
+      <UseCases />
+      <JumpTrail stage="finish" />
+      <GetStarted />
+    </main>
+    <Footer />
+  </body>
+</html>

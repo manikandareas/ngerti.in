@@ -1,0 +1,49 @@
+---
+import { GRID } from '../../../../packages/pixel-avatar/engine'
+import { CURATED_ICON_PRESETS } from '../../../web/src/gallery-app-icons/curated'
+import { iconPixels } from '../../../web/src/gallery-app-icons/iconPixels'
+
+// Render the same Bao as the app icon, without its rounded background.
+const bao = CURATED_ICON_PRESETS.find((preset) => preset.id === 'peach-ghost')!
+const paths = new Map<string, string>()
+iconPixels(bao.config).forEach((color, i) => {
+  if (!color) return
+  const pixel = `M${i % GRID} ${Math.floor(i / GRID)}h1v1h-1z`
+  paths.set(color, (paths.get(color) ?? '') + pixel)
+})
+---
+<svg aria-hidden="true" width="0" height="0" class="absolute">
+  <defs>
+    <g id="trail-bao">
+      {Array.from(paths, ([fill, d]) => <path fill={fill} d={d}/>)}
+    </g>
+    <g id="trail-soil">
+      <path fill="var(--earth-shadow)" d="M-21 3h42v9h-2v3h-5v2H9v-1H5v3h-8v-2h-7v-2h-8v-2h-3z"/>
+      <path fill="var(--earth)" d="M-21 4h40v7h-3v3H8v-2H4v4h-6v-2h-8v-1h-8v-2h-3z"/>
+      <path fill="var(--clay)" d="M-18 8h4v2h-4zm8 2h3v2h-3zm7-1h4v2h-4zm9-1h3v2H6zm7 3h2v2h-2z"/>
+      <path fill="var(--earth-shadow)" d="M-13 6h3v3h-3zm8 6h2v2h-2zm7-2h3v2H2zm9-3h4v2h-4z"/>
+      <path fill="var(--turf-shadow)" d="M-22 1h44v5h-3v2h-5V6h-4v2H7V6H4v3H0V7h-5V5h-6v2h-5v1h-4V6h-2z"/>
+      <path fill="var(--turf)" d="M-22 0h44v4h-3v2h-3V4H9v2H6V4H2v3h-3V5h-6V4h-6v1h-5v1h-2V4h-2z"/>
+      <path fill="var(--grass-tip)" d="M-22 0h44v2h-6v1h-3V2H5V1H1v1H-9v1h-3V2h-6v1h-4z"/>
+    </g>
+    <g id="trail-flower">
+      <path fill="var(--turf-shadow)" d="M0 0v-7h1v4h2v-1h1v2H1v2zM-3-4h2v1h1v2h-2v-1h-1z"/>
+      <path fill="currentColor" d="M-1-10h3v2h2v2H2v2h-3v-2h-2v-2h2z"/>
+      <path fill="#ffe493" d="M-1-8h3v2h-3z"/>
+    </g>
+    <g id="trail-grass">
+      <path fill="var(--turf)" d="M0 0v-3h-2v-2h3v2h1v3zm3 0v-4h2v-2h2v3H5v3z"/>
+      <path fill="var(--grass-tip)" d="M-2-5h2v1h-2zm7-1h2v1H5z"/>
+    </g>
+    <g id="trail-vine">
+      <path fill="var(--turf-shadow)" d="M0 3h2v19H0zM2 9h4v2H2zm-6 6h4v2h-4z"/>
+      <path fill="var(--turf)" d="M-3 4h4v4h-4zm6 3h4v3H3zm-8 6h4v3h-4zm7 4h3v3H2zm-4 4h3v3h-3z"/>
+    </g>
+    <g id="trail-flag">
+      <path fill="#784a39" d="M-1 0v-31h2V0z"/>
+      <path fill="#fbb44b" d="M-2-31h4v-4h-4z"/>
+      <path fill="#ff7058" d="M1-29h12v2h6v12h-8v-2H1z"/>
+      <path fill="#fff8e5" d="M5-26h3v1h2v-1h3v4h-1v1h-2v2H8v-2H6v-1H5z"/>
+    </g>
+  </defs>
+</svg>

@@ -1,0 +1,91 @@
+---
+interface Props {
+  times: string[]
+}
+const { times } = Astro.props
+
+// Pixel numerals on an 8 × 12 grid, with a one-pixel notch at each corner.
+const digits: Record<string, string> = {
+  0: 'M1 0h6v1h1v10H7v1H1v-1H0V1h1zM2 2v8h4V2z',
+  1: 'M3 0h2v10h2v2H1v-2h2V3H1V2h1V1h1z',
+  2: 'M0 1h1V0h6v1h1v5H7v1H2v3h6v2H0V6h1V5h5V2H0z',
+  3: 'M0 0h7v1h1v4H7v2h1v4H7v1H0v-2h6V7H2V5h4V2H0z',
+  4: 'M0 0h2v6h3V2h2v4h1v2H7v4H5V8H0z',
+  5: 'M0 0h8v2H2v3h5v1h1v5H7v1H0v-2h6V7H0z',
+  6: 'M1 0h6v2H2v3h5v1h1v5H7v1H1v-1H0V1h1zM2 7v3h4V7z',
+  7: 'M0 0h8v4H7v2H6v2H5v4H3V8h1V6h1V4h1V2H0z',
+  8: 'M1 0h6v1h1v4H7v2h1v4H7v1H1v-1H0V7h1V5H0V1h1zM2 2v3h4V2zM2 7v3h4V7z',
+  9: 'M1 0h6v1h1v10H7v1H1v-2h5V7H1V6H0V1h1zM2 2v3h4V2z',
+}
+---
+<svg class="clock" viewBox="0 0 76 33" shape-rendering="crispEdges" aria-hidden="true">
+  <path fill="#302946" d="M8 29h9v4H8zm51 0h9v4h-9zM28 1h1V0h18v1h1v4H28z"/>
+  <path fill="#ff8865" d="M30 1h16v3H30z"/>
+  <path fill="#ffd5a5" d="M30 1h16v1H30z"/>
+  <path fill="#302946" d="M4 4h68v2h2v2h2v18h-2v2h-2v2H4v-2H2v-2H0V8h2V6h2z"/>
+  <path fill="#9788b4" d="M4 6h68v2h2v18h-2v2H4v-2H2V8h2z"/>
+  <path fill="#fdf1d9" d="M4 6h68v2h2v16h-2v2H4v-2H2V8h2z"/>
+  <path fill="#d6c8d6" d="M4 24h68v2H4zM72 8h2v16h-2z"/>
+  <path fill="#292743" d="M6 8h64v1h1v15H5V9h1z"/>
+  <path fill="#161730" d="M6 8h64v1h1v1H5V9h1z"/>
+  <g fill="currentColor" fill-rule="evenodd">
+    {times.map((time, index) => {
+      const [value, suffix] = time.split(' ')
+      const numbers = value.replace(':', '').padStart(4, '0')
+      return (
+        <g data-clock-reading={time} class:list={{ hidden: index !== 0 }}>
+          {[9, 19, 35, 45].map((x, i) => (
+            <path transform={`translate(${x} 11)`} d={digits[numbers[i]]}/>
+          ))}
+          <path transform="translate(57 18)" d={suffix === 'AM'
+            ? 'M0 1h1V0h3v1h1v4H4V3H1v2H0zM1 1v1h3V1z'
+            : 'M0 0h4v1h1v2H4v1H1v1H0zM1 1v2h3V1z'}/>
+        </g>
+      )
+    })}
+    <path class="separator" d="M30 13h2v2h-2zm0 6h2v2h-2z"/>
+    <path d="M63 18h1v1h1v1h1v-1h1v-1h1v5h-1v-3h-1v1h-1v-1h-1v3h-1z"/>
+  </g>
+  <path fill="#ffbf69" d="M62 11h1v1h2v3h1v1h-7v-1h1v-3h2zm0 5h1v1h-1z"/>
+</svg>
+<style>
+  .clock {
+    position: absolute;
+    width: 21%;
+    top: 7%;
+    left: 4.5%;
+    color: #fff6d7;
+    filter: drop-shadow(0 4px 0 #251b4529);
+  }
+  :global([data-period='dawn']) .clock {
+    color: #ffbc8c;
+  }
+  :global([data-period='morning']) .clock {
+    color: #89f3ce;
+  }
+  @media (max-width: 820px) {
+    .clock {
+      width: 37%;
+      left: 5%;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(#routine:has([data-action='Pause'])) .separator {
+      animation: pulse 1s steps(2) infinite;
+    }
+    [data-clock-reading] {
+      animation: tick 240ms steps(3) both;
+    }
+    @keyframes pulse {
+      50% {
+        opacity: 0.35;
+      }
+    }
+    @keyframes tick {
+      from {
+        transform: translateY(-2px);
+        opacity: 0.4;
+      }
+    }
+  }
+</style>

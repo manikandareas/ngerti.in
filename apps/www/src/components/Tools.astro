@@ -1,0 +1,462 @@
+---
+import {
+  ClaudeCodeIcon,
+  CodexIcon,
+  OpenCodeIcon,
+  PiIcon,
+} from '../../../web/src/components/agent/panel/icons'
+import { AGENT_PROVIDER } from '../../../web/src/types/runtime'
+import type { team } from '../team'
+import slack from '../../../web/public/slack.svg?url'
+import github from '../../../web/public/github-light.svg?url'
+import linear from '../../../web/public/linear.svg?url'
+import notion from '../../../web/public/notion-light.svg?url'
+import calendar from '../../../web/public/google-calendar.svg?url'
+import drive from '../../../web/public/google-drive.svg?url'
+import gmail from '../../../web/public/gmail.svg?url'
+import jira from '../../../web/public/jira.svg?url'
+
+const apps = [
+  {
+    name: 'Slack',
+    logo: slack,
+    bot: 'Nori',
+    prompt:
+      'can you turn the latest Slack messages in #launch into a short update? Include each blocker and who’s handling it.',
+  },
+  {
+    name: 'GitHub',
+    logo: github,
+    bot: 'Milo',
+    prompt:
+      'can you get the mobile signup fix on GitHub reviewed? Flag any accessibility issues or missing tests before I merge.',
+  },
+  {
+    name: 'Linear',
+    logo: linear,
+    bot: 'Milo',
+    prompt:
+      'which issues in Linear could delay tomorrow’s launch? Show me who owns each one and what they need.',
+  },
+  {
+    name: 'Notion',
+    logo: notion,
+    bot: 'Milo',
+    prompt:
+      'please turn our launch plan in Notion into a checklist. Flag anything that still needs an owner.',
+  },
+  {
+    name: 'Gmail',
+    logo: gmail,
+    bot: 'Nori',
+    prompt:
+      'can you group the beta feedback in Gmail by topic and draft a reply for each group? I’ll review them before sending.',
+  },
+  {
+    name: 'Drive',
+    logo: drive,
+    bot: 'Pip',
+    prompt:
+      'how many people joined the waitlist since our last export? Compare the two latest files in Google Drive and skip duplicates.',
+  },
+  {
+    name: 'Calendar',
+    logo: calendar,
+    bot: 'Milo',
+    prompt:
+      'can you find three 30-minute slots in Google Calendar when the whole team is free to discuss the launch?',
+  },
+  {
+    name: 'Jira',
+    logo: jira,
+    bot: 'Pip',
+    prompt:
+      'please group the open launch bugs in Jira by severity. Which ones still need steps to reproduce the issue?',
+  },
+] satisfies { name: string; logo: string; bot: (typeof team)[number]['name']; prompt: string }[]
+const agents = [
+  ['codex', CodexIcon],
+  ['claude-code', ClaudeCodeIcon],
+  ['opencode', OpenCodeIcon],
+  ['pi', PiIcon],
+] as const
+---
+<section id="tools" class="text-center" aria-labelledby="tools-heading">
+  <div class="feature relative mx-auto">
+    <h2 id="tools-heading"><span>Your tools.</span> Your models.</h2>
+    <p class="lead">Pick an app and a model to see what you can ask your team.</p>
+    <div class="apps" role="group" aria-label="Choose an app">
+      {apps.map(({ name, logo, bot, prompt }, i) => (
+        <button aria-pressed={i === 0} data-bot={bot} data-prompt={prompt} aria-label={name}>
+          <img src={logo} alt="" width="38" height="38" loading="lazy"/>
+          <span>{name}</span>
+        </button>
+      ))}
+    </div>
+    <div class="prompt-box mx-auto text-left">
+      <p aria-live="polite" aria-atomic="true">
+        Hi <strong class="mention"><span class="portrait" aria-hidden="true">
+          <svg viewBox="0 0 32 32" shape-rendering="crispEdges"><use href={`#${apps[0].bot}`}/></svg>
+          <span class="model"><CodexIcon /></span>
+        </span><span class="handle">@{apps[0].bot.toLowerCase()}</span></strong>, <span class="request">{apps[0].prompt}</span>
+      </p>
+      <div class="toolbar flex items-center justify-between">
+        <div class="agents flex" role="group" aria-label="Choose a model">
+          {agents.map(([key, Icon],i)=>{
+            const provider = AGENT_PROVIDER[key]
+            return (
+              <button class="flex items-center" data-agent={provider.label} aria-pressed={i===0}>
+                <Icon />{provider.label}
+                {provider.preview && <small>Preview</small>}
+              </button>
+            )
+          })}
+        </div>
+        <button class="copy glass">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke-width="1.7" stroke="currentColor">
+            <rect x="7" y="7" width="11" height="11" rx="2"/>
+            <path d="M4 13a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2"/>
+          </svg>
+          <span aria-live="polite">Copy prompt</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+  const tools = document.getElementById('tools')!
+  const prompt = tools.querySelector<HTMLElement>('.prompt-box p')!
+  const handle = prompt.querySelector('.handle')!
+  const portrait = prompt.querySelector('use')!
+  const model = prompt.querySelector('.model')!
+  const request = prompt.querySelector('.request')!
+  const copy = tools.querySelector<HTMLButtonElement>('.copy')!
+  const label = copy.querySelector('span')!
+  let reset: number | undefined
+  for (const group of tools.querySelectorAll('[role=group]')) {
+    const choices = group.querySelectorAll('button')
+    choices.forEach(
+      (button) =>
+        (button.onclick = () => {
+          choices.forEach((item) => item.setAttribute('aria-pressed', String(item === button)))
+          const { bot, prompt: task, agent } = button.dataset
+          if (bot && task) {
+            handle.textContent = '@' + bot.toLowerCase()
+            portrait.setAttribute('href', '#' + bot)
+            request.textContent = task
+          }
+          if (agent) model.replaceChildren(button.querySelector('svg')!.cloneNode(true))
+          label.textContent = 'Copy prompt'
+        }),
+    )
+  }
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(prompt.textContent.trim())
+      label.textContent = 'Copied'
+    } catch {
+      const selection = window.getSelection()
+      selection?.selectAllChildren(prompt)
+      label.textContent = 'Text selected'
+    }
+    clearTimeout(reset)
+    reset = window.setTimeout(() => (label.textContent = 'Copy prompt'), 1800)
+  }
+</script>
+<style>
+  #tools {
+    background: var(--glass);
+    padding: clamp(80px, 8vw, 130px) 0;
+    scroll-margin-top: 0;
+  }
+  #tools .feature {
+    margin-top: 0;
+    width: min(95%, 1460px);
+  }
+  h2 span {
+    display: block;
+    color: var(--quiet);
+  }
+  #tools .lead {
+    margin-top: 18px;
+  }
+  .apps button {
+    --size: clamp(56px, 5.7vw, 94px);
+    --offset: calc((100% - 700px) / 2);
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: var(--size);
+    aspect-ratio: 1;
+    top: var(--y);
+    border-radius: 26%;
+    background: #fff;
+    box-shadow:
+      0 8px 20px -5px #0002,
+      0 2px 5px #00000009,
+      inset 0 0 0 1px #0000000a;
+    rotate: var(--tilt);
+    translate: 0 -50%;
+  }
+  .apps button:nth-child(-n + 4) {
+    left: calc(var(--x) * var(--offset) - var(--size) / 2);
+  }
+  .apps button:nth-child(n + 5) {
+    right: calc(var(--x) * var(--offset) - var(--size) / 2);
+  }
+  .apps button:nth-child(1) {
+    --x: 0.87;
+    --y: 9%;
+    --tilt: -10deg;
+  }
+  .apps button:nth-child(2) {
+    --x: 0.32;
+    --y: 35%;
+    --tilt: 8deg;
+    --size: clamp(68px, 6.7vw, 110px);
+  }
+  .apps button:nth-child(3) {
+    --x: 0.63;
+    --y: 67%;
+    --tilt: -7deg;
+    --size: clamp(53px, 5vw, 76px);
+  }
+  .apps button:nth-child(4) {
+    --x: 0.23;
+    --y: 92%;
+    --tilt: 12deg;
+  }
+  .apps button:nth-child(5) {
+    --x: 0.67;
+    --y: 5%;
+    --tilt: 11deg;
+  }
+  .apps button:nth-child(6) {
+    --x: 0.23;
+    --y: 30%;
+    --tilt: -9deg;
+    --size: clamp(56px, 5vw, 76px);
+  }
+  .apps button:nth-child(7) {
+    --x: 0.63;
+    --y: 59%;
+    --tilt: 8deg;
+    --size: clamp(66px, 6.65vw, 110px);
+  }
+  .apps button:nth-child(8) {
+    --x: 0.33;
+    --y: 92%;
+    --tilt: -11deg;
+  }
+  .apps img {
+    width: 56%;
+    height: 56%;
+    object-fit: contain;
+  }
+  .apps span {
+    position: absolute;
+    top: calc(100% + 10px);
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .apps button:is(:focus-visible, [aria-pressed='true']) {
+    rotate: 0deg;
+  }
+  .apps button:is(:focus-visible, [aria-pressed='true']) span {
+    opacity: 1;
+  }
+  .apps button[aria-pressed='true'] {
+    box-shadow:
+      0 0 0 3px var(--glass),
+      0 0 0 5px var(--ink),
+      0 8px 22px #0001;
+  }
+  .prompt-box {
+    margin-top: 36px;
+    width: min(100%, 700px);
+    border-radius: 24px;
+    background: var(--paper);
+    box-shadow:
+      0 12px 38px -16px #0002,
+      0 2px 4px #00000008;
+    border: 1px solid var(--border);
+    padding: clamp(22px, 2.1vw, 30px);
+  }
+  .prompt-box p {
+    font-size: clamp(18px, 1.45vw, 21px);
+    letter-spacing: -0.025em;
+    line-height: 1.42;
+    min-height: 4.26em;
+    text-wrap: pretty;
+  }
+  .mention {
+    display: inline-block;
+    background: var(--glass);
+    border-radius: 0.45em;
+    padding: 0 0.4em 0 0.12em;
+    font-weight: 650;
+    vertical-align: bottom;
+  }
+  .portrait {
+    position: relative;
+    display: inline-block;
+    vertical-align: bottom;
+    margin-right: 0.32em;
+    width: 1.42em;
+    height: 1.42em;
+  }
+  .model {
+    position: absolute;
+    bottom: 0;
+    right: -0.12em;
+    width: 0.72em;
+    height: 0.72em;
+    padding: 0.08em;
+    color: var(--ink);
+    background: var(--paper);
+    border-radius: 50%;
+  }
+  .portrait :global(svg) {
+    width: 100%;
+    height: 100%;
+  }
+  .toolbar {
+    border-top: 1px solid var(--border);
+    padding-top: 20px;
+    margin-top: 22px;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 14px;
+    font-weight: 580;
+    letter-spacing: -0.02em;
+  }
+  .agents {
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+  .agents button {
+    gap: 7px;
+    color: var(--quiet);
+    padding: 9px 9px;
+    border-radius: 30px;
+  }
+  .agents svg {
+    width: 18px;
+    height: 18px;
+  }
+  .agents button[aria-pressed='true'] {
+    color: var(--ink);
+    background: var(--glass);
+  }
+  .agents small {
+    font-size: 10px;
+    font-weight: 560;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 4px;
+  }
+  .copy {
+    background: var(--ink);
+    color: var(--paper);
+    min-width: 132px;
+    padding: 10px 16px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .apps button:hover {
+      rotate: 0deg;
+      transform: translateY(-4px);
+    }
+    .apps button:hover span {
+      opacity: 1;
+    }
+    .agents button:hover {
+      background: var(--glass);
+      color: var(--ink);
+    }
+    .copy:hover {
+      opacity: 0.85;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .apps button {
+      transition:
+        rotate 200ms ease-out,
+        transform 180ms ease-out;
+    }
+    .apps span {
+      transition: opacity 160ms ease-out;
+    }
+  }
+  @media (max-width: 1020px) {
+    #tools {
+      padding: 68px 0;
+    }
+    #tools .feature {
+      width: 92%;
+    }
+    .apps {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 14px;
+      justify-items: center;
+      margin: 36px auto 0;
+      max-width: 690px;
+    }
+    .apps button:nth-child(n) {
+      position: relative;
+      inset: auto;
+      translate: none;
+      width: min(6.8vw, 58px);
+      rotate: 0deg;
+      margin-bottom: 26px;
+    }
+    .apps span {
+      opacity: 1;
+      color: var(--quiet);
+      font-size: 12px;
+    }
+    .apps [aria-pressed='true'] span {
+      color: var(--ink);
+    }
+  }
+  @media (max-width: 735px) {
+    .apps {
+      grid-template-columns: repeat(4, 1fr);
+      gap: 24px 10px;
+      max-width: 390px;
+    }
+    .apps button:nth-child(n) {
+      width: clamp(46px, 13vw, 60px);
+    }
+    .prompt-box {
+      max-width: 550px;
+    }
+    .toolbar {
+      justify-content: center;
+    }
+    .copy {
+      width: 100%;
+    }
+  }
+  @media (max-width: 570px) {
+    .agents {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      width: 100%;
+    }
+    .agents button {
+      font-size: 13px;
+      padding: 10px 7px;
+      justify-content: center;
+    }
+    .prompt-box {
+      border-radius: 20px;
+    }
+    .prompt-box p {
+      font-size: 17px;
+      min-height: 7.1em;
+    }
+  }
+</style>

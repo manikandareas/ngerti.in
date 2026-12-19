@@ -1,0 +1,259 @@
+@import 'tailwindcss' source('../');
+@import '@fontsource-variable/dm-sans';
+
+:root {
+  color-scheme: dark;
+  --paper: #151515;
+  --ink: #fafafa;
+  --quiet: #bcbcbc;
+  --accent: #ffac82;
+  --glass: #282828;
+  --border: #ffffff25;
+  --hover: #383838;
+  --sky: #63688e;
+  --floor: #604433;
+  --line: #473226;
+  font-family: 'DM Sans Variable', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color: var(--ink);
+  background: var(--paper);
+  scroll-behavior: smooth;
+}
+:root.light {
+  color-scheme: light;
+  --paper: #fff;
+  --ink: #141414;
+  --quiet: #686868;
+  --accent: #bd4412;
+  --glass: #f4f4f4;
+  --border: #00000012;
+  --hover: #e9e9e9;
+  --sky: #bce4fa;
+  --floor: #f2dfc4;
+  --line: #e3ccaf;
+}
+button {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+.topbar {
+  width: min(1216px, 76vw);
+  height: clamp(76px, 5.5vw, 106px);
+  font-weight: 620;
+  font-size: clamp(15px, 1.03vw, 19px);
+  letter-spacing: -0.025em;
+}
+.brand {
+  gap: 9px;
+  font-weight: 760;
+  font-size: 1.28em;
+  letter-spacing: -0.05em;
+}
+.topbar nav {
+  margin-left: clamp(32px, 3vw, 60px);
+  gap: clamp(20px, 1.6vw, 32px);
+}
+nav a:hover,
+.source:hover {
+  color: var(--quiet);
+}
+.theme {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+.theme:hover {
+  background: var(--glass);
+}
+.moon,
+.light .sun {
+  display: none;
+}
+.light .moon {
+  display: block;
+}
+.source {
+  border-left: 1px solid var(--border);
+  padding-left: 22px;
+}
+.hero {
+  padding-top: clamp(72px, 7.6vw, 150px);
+}
+h1 {
+  font-size: clamp(55px, 5.05vw, 96px);
+  line-height: 1.01;
+  letter-spacing: -0.052em;
+  font-weight: 710;
+}
+h1 > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.21em;
+}
+h1 img,
+.mark {
+  width: 0.86em;
+  height: 0.86em;
+  border-radius: 26%;
+  transform: translateY(0.025em);
+}
+h1 img {
+  image-rendering: pixelated;
+  border: 1px solid var(--border);
+}
+.mark {
+  display: inline-grid;
+  place-items: center;
+  color: white;
+}
+.mark svg {
+  width: 72%;
+  height: 72%;
+}
+.claude {
+  background: #d96e49;
+}
+.claude path {
+  fill: currentColor;
+}
+.codex {
+  background: #3453ea;
+}
+.hero p {
+  max-width: min(90vw, 27em);
+  margin: clamp(24px, 2.55vw, 48px) auto 0;
+  color: var(--quiet);
+  font-size: clamp(18px, 1.28vw, 24px);
+  letter-spacing: -0.025em;
+  line-height: 1.34;
+  text-wrap: balance;
+}
+.actions {
+  margin-top: clamp(34px, 3.7vw, 72px);
+  font-size: clamp(15px, 1vw, 19px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.actions > *,
+.glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--glass);
+  border-radius: 100px;
+}
+.actions > * {
+  padding: 0 1.15em;
+  height: 2.85em;
+}
+.actions .primary {
+  color: var(--paper);
+  background: var(--ink);
+}
+.primary:hover {
+  opacity: 0.84;
+}
+.actions button:hover,
+.glass:hover {
+  background: var(--hover);
+}
+.player {
+  width: min(1300px, 81vw);
+}
+@media (max-width: 1100px) {
+  .topbar {
+    width: 88vw;
+  }
+  .player {
+    width: 94vw;
+  }
+}
+@media (max-width: 640px) {
+  .topbar {
+    width: 90vw;
+    height: 68px;
+    font-size: 14px;
+  }
+  .source {
+    padding-left: 15px;
+  }
+  .hero {
+    padding-top: 70px;
+  }
+  h1 {
+    font-size: clamp(29px, 10.1vw, 55px);
+  }
+  .hero p {
+    max-width: 85vw;
+    font-size: 16px;
+    margin-top: 26px;
+  }
+  .actions {
+    margin-top: 30px;
+    font-size: 14px;
+  }
+  .actions > * {
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
+}
+
+.feature {
+  width: min(1160px, 86vw);
+  margin: clamp(96px, 10vw, 180px) auto 0;
+  scroll-margin-top: clamp(36px, 5vw, 86px);
+}
+.feature h2 {
+  font-size: clamp(44px, 4.65vw, 74px);
+  font-weight: 700;
+  letter-spacing: -0.058em;
+  line-height: 1.035;
+  text-wrap: balance;
+}
+.feature .lead {
+  color: var(--quiet);
+  margin: 22px auto 0;
+  max-width: 30em;
+  font-size: clamp(17px, 1.38vw, 22px);
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.feature .showcase {
+  margin-top: clamp(38px, 4.2vw, 64px);
+}
+@media (max-width: 800px) {
+  .feature {
+    width: 92vw;
+    margin-top: 88px;
+  }
+  .feature h2 {
+    font-size: clamp(36px, 7.7vw, 54px);
+  }
+  .feature .lead {
+    width: 92%;
+    font-size: 16px;
+    margin-top: 16px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .actions a:not(.primary):hover {
+    background: var(--hover);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .feature button:active {
+    scale: 0.97;
+  }
+}

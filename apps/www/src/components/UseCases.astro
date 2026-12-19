@@ -1,0 +1,523 @@
+---
+import { CodexIcon } from '../../../web/src/components/agent/panel/icons'
+import { changes } from '../../demo/changes'
+import { tour } from '../tour'
+
+const roles = [
+  {
+    id: 'developers',
+    name: 'Developers',
+    summary: 'Watch Codex fix the signup form and test it on three screen sizes.',
+    stage: 'Code',
+  },
+  {
+    id: 'founders',
+    name: 'Founders',
+    summary: 'See what’s ready for launch and what still needs your approval.',
+    stage: 'Routine',
+  },
+  {
+    id: 'marketing',
+    name: 'Marketing',
+    summary: 'See how Nori turns release notes into a launch email.',
+    stage: 'Results',
+  },
+  {
+    id: 'operations',
+    name: 'Operations',
+    summary: 'Watch Pip clean up the waitlist in Agent Browser and export a CSV.',
+    stage: 'Browser',
+  },
+] as const
+
+const styleChange = changes.find((file) => file.path.endsWith('.css'))!
+// Show the first CSS rule from the same diff as the Code chapter.
+const patch = styleChange.patch.split('@@\n').at(-1)!.split('\n+\n')[0].split('\n')
+---
+<section id="use-cases" class="feature" aria-labelledby="cases-heading">
+  <h2 id="cases-heading" class="text-center">One launch, four roles.</h2>
+  <div class="gallery showcase grid">
+    {roles.map(({ id, name, summary, stage }) => (
+      <article id={id}>
+        <header>
+          <h3>
+            <a href={stage === 'Routine' ? '#routine' : '#demo'}
+              data-brief={stage === 'Routine' || undefined}
+              data-jump={stage === 'Routine' ? undefined : tour.findIndex(item => item.label === stage)}>
+              {name}
+              <span class="sr-only"> — Watch the {stage} demo</span>
+              <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 24 24 12M12 12h12v12"/>
+              </svg>
+            </a>
+          </h3>
+          <p>{summary}</p>
+        </header>
+        {id === 'developers' && (
+          <div class="editor sheet">
+            <div class="bar flex items-center gap-2">
+              <CodexIcon />
+              {styleChange.path}
+              <span class="counts ml-auto">+{styleChange.added} <span>−{styleChange.removed}</span></span>
+            </div>
+            <code>
+              {patch.map(line => (
+                <span class:list={{ added: line.startsWith('+'), removed: line.startsWith('-') }}>{line}</span>
+              ))}
+            </code>
+            <div class="bar flex items-center justify-between">
+              <span class="counts">✓ 3 tests passed</span>
+              <button class="recording inline-flex items-center gap-1.5" aria-haspopup="dialog">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2 1v10l9-5z"/></svg>
+                Play recording
+              </button>
+            </div>
+          </div>
+        )}
+        {id === 'founders' && (
+          <div class="brief">
+            <svg viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true"><use href="#Milo"/></svg>
+            <div class="sheet">
+              <div class="bar flex items-center justify-between">Launch day <time datetime="08:45">8:45 AM</time></div>
+              <dl>
+                <div><dt>Mobile signup</dt><dd>3/3 passed</dd></div>
+                <div><dt>New contacts</dt><dd>+29</dd></div>
+                <div><dt>Final audience</dt><dd>1,269 people</dd></div>
+                <div><dt>Launch email</dt><dd>Needs approval</dd></div>
+              </dl>
+            </div>
+          </div>
+        )}
+        {id === 'marketing' && (
+          <div class="envelope">
+            <div class="sheet">
+              <div class="flex items-center gap-2">
+                <svg viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true"><use href="#Nori"/></svg>
+                Nori <span class="ml-auto">Draft</span>
+              </div>
+              <strong>You’re in! Welcome to Studio North</strong>
+              <p>Your workspace is ready. Pick a template to start your first project.</p>
+              <p>The Studio North team</p>
+            </div>
+          </div>
+        )}
+        {id === 'operations' && (
+          <div class="export">
+            <div class="browser sheet">
+              <div class="bar flex items-center">
+                <i aria-hidden="true"></i>
+                <span>Studio North</span>
+              </div>
+              <dl>
+                <div><dt>Signups</dt><dd>1,258</dd></div>
+                <div><dt>Duplicates</dt><dd>18</dd></div>
+                <div><dt>Unique contacts</dt><dd>1,240</dd></div>
+              </dl>
+            </div>
+            <div class="file sheet flex items-center">
+              <svg width="38" height="44" viewBox="0 0 38 44" fill="none" aria-hidden="true">
+                <path fill="#279864" d="M0 5a5 5 0 0 1 5-5h19l14 14v25a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5z"/>
+                <path fill="#88dbac" d="M24 0v10a4 4 0 0 0 4 4h10z"/>
+                <path stroke="white" stroke-width="2" d="M9 20h20v14H9zM9 27h20m-12-7v14"/>
+              </svg>
+              <div>waitlist.csv <small>1,240 contacts exported</small></div>
+              <svg class="ml-auto" width="58" height="58" shape-rendering="crispEdges" aria-hidden="true"><use href="#Pip"/></svg>
+            </div>
+          </div>
+        )}
+      </article>
+    ))}
+  </div>
+  <dialog aria-labelledby="recording-title">
+    <div class="flex items-center justify-between">
+      <b id="recording-title">Mobile signup test</b>
+      <form method="dialog"><button aria-label="Close recording">×</button></form>
+    </div>
+    <video controls playsinline muted preload="none" src="/mobile-signup.mp4" aria-label="The signup test passes at 320, 375 and 430 pixels."></video>
+  </dialog>
+</section>
+<script>
+  const section = document.getElementById('use-cases')!
+  const dialog = section.querySelector('dialog')!
+  const recording = dialog.querySelector('video')!
+  section.querySelector<HTMLButtonElement>('.recording')!.onclick = () => {
+    dialog.showModal()
+    recording.currentTime = 0
+    void recording.play().catch(() => {
+      // Native controls remain available when autoplay is blocked.
+    })
+  }
+  dialog.onclose = () => recording.pause()
+</script>
+<style>
+  .gallery {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: clamp(14px, 1.6vw, 24px);
+  }
+  #developers {
+    --tint: #9886e6;
+  }
+  #founders {
+    --tint: #ffb154;
+  }
+  #marketing {
+    --tint: #56c9a3;
+  }
+  #operations {
+    --tint: #6eabfa;
+  }
+  article {
+    grid-column: span 5;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    container-type: inline-size;
+    padding: clamp(24px, 2.6vw, 40px);
+    border-radius: 28px;
+    background: color-mix(in srgb, var(--tint) 19%, var(--paper));
+    overflow: clip;
+  }
+  #developers,
+  #operations {
+    grid-column: span 7;
+  }
+  header {
+    margin-bottom: 32px;
+  }
+  h3 {
+    font-size: clamp(26px, 2.2vw, 34px);
+    font-weight: 660;
+    letter-spacing: -0.045em;
+    line-height: 1.2;
+  }
+  h3 a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  h3 a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+  h3 svg {
+    border-radius: 50%;
+    background: var(--paper);
+  }
+  header p {
+    margin-top: 8px;
+    max-width: min(95%, 27em);
+    color: color-mix(in srgb, var(--ink) 76%, var(--paper));
+    font-size: clamp(16px, 1.32vw, 19px);
+    letter-spacing: -0.02em;
+    line-height: 1.38;
+    text-wrap: pretty;
+  }
+  .sheet {
+    border-radius: 18px;
+    background: var(--paper);
+    box-shadow:
+      0 18px 40px -16px #23153933,
+      0 0 0 1px var(--border);
+    overflow: hidden;
+    font-size: clamp(13px, 3.9cqw, 16px);
+    letter-spacing: -0.015em;
+  }
+  .bar {
+    padding: 14px 5%;
+    font-weight: 620;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.94em;
+  }
+  .editor {
+    margin: auto auto 0;
+    width: min(100%, 500px);
+    background: #22212d;
+    color: #f9f8ff;
+    --border: #ffffff20;
+  }
+  .bar :global(svg) {
+    width: 18px;
+    height: 18px;
+  }
+  .editor .bar:last-child {
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+  }
+  .counts {
+    color: #7ae5ba;
+  }
+  .counts span {
+    color: #ffaaa7;
+    margin-left: 4px;
+  }
+  code {
+    display: block;
+    margin: 12px 0;
+    font-size: clamp(10px, 2.6cqw, 14px);
+    line-height: 1.65;
+    letter-spacing: -0.035em;
+  }
+  code span {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding-inline: 5%;
+  }
+  .added {
+    background: #2eb17236;
+  }
+  .removed {
+    background: #f6586430;
+  }
+  .recording {
+    position: relative;
+    z-index: 2;
+    color: #22212d;
+    background: #fff;
+    border-radius: 24px;
+    padding: 8px 12px;
+    font-size: 0.92em;
+  }
+  .recording svg {
+    width: 10px;
+    height: 10px;
+  }
+  .brief {
+    position: relative;
+    isolation: isolate;
+    width: min(100%, 355px);
+    margin: auto auto 0;
+    padding-top: 58px;
+  }
+  .brief > svg {
+    position: absolute;
+    top: -30px;
+    right: 6%;
+    width: 120px;
+    z-index: -1;
+  }
+  .brief::after {
+    content: '';
+    position: absolute;
+    inset: 68px 0 0;
+    rotate: -6deg;
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--tint) 50%, var(--paper));
+    z-index: -2;
+  }
+  .brief dl {
+    padding: 6%;
+    display: grid;
+    gap: 12px;
+  }
+  .brief dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  dt,
+  time,
+  .envelope span,
+  .file small {
+    color: var(--quiet);
+  }
+  dd {
+    font-weight: 620;
+  }
+  .brief dl div:last-child dd {
+    color: #ffc07b;
+  }
+  :global(.light) .brief dl div:last-child dd {
+    color: #9b530e;
+  }
+  .envelope {
+    position: relative;
+    isolation: isolate;
+    width: min(100%, 380px);
+    margin: auto auto 0;
+    padding: 0 6% 24px;
+    rotate: -4deg;
+  }
+  .envelope::before,
+  .envelope::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 180px;
+    background: #36ac87;
+    border-radius: 14px;
+    clip-path: polygon(0 45%, 50% 0, 100% 45%, 100% 100%, 0 100%);
+    z-index: -1;
+  }
+  .envelope::after {
+    clip-path: polygon(0 45%, 50% 84%, 100% 45%, 100% 100%, 0 100%);
+    background: linear-gradient(156deg, #7ae4bd 60%, #56caa6 60%);
+    z-index: 0;
+  }
+  .envelope .sheet {
+    padding: 12px 6% 78px;
+    line-height: 1.4;
+  }
+  .envelope .sheet div {
+    font-size: 0.92em;
+    font-weight: 620;
+  }
+  .envelope svg {
+    width: 36px;
+    height: 36px;
+  }
+  .envelope strong {
+    display: block;
+    margin-top: 10px;
+    line-height: 1.25;
+    font-size: 1.12em;
+    letter-spacing: -0.03em;
+  }
+  .envelope p {
+    margin-top: 10px;
+    color: var(--quiet);
+  }
+  .export {
+    width: min(100%, 500px);
+    margin: auto;
+    position: relative;
+    padding-bottom: 46px;
+  }
+  .browser {
+    padding-bottom: 56px;
+  }
+  .browser .bar {
+    background: var(--glass);
+  }
+  .browser i {
+    position: absolute;
+    border-radius: 50%;
+    width: 8px;
+    height: 8px;
+    background: #f5867b;
+    box-shadow:
+      14px 0 #f6c160,
+      28px 0 #7fc583;
+  }
+  .browser span {
+    margin: auto;
+    background: var(--paper);
+    padding: 4px 12%;
+    border-radius: 7px;
+    font-size: 0.88em;
+  }
+  .browser dl {
+    display: flex;
+    justify-content: space-between;
+    padding: 6%;
+  }
+  .browser dt {
+    font-size: clamp(11px, 2.9cqw, 15px);
+  }
+  .browser dd {
+    font-size: clamp(24px, 6cqw, 36px);
+    letter-spacing: -0.04em;
+  }
+  .file {
+    position: absolute;
+    bottom: 4%;
+    right: 6%;
+    padding: 8px 14px;
+    gap: 14px;
+    width: min(84%, 336px);
+    rotate: 5deg;
+    font-weight: 650;
+    border: 1px solid var(--border);
+  }
+  .file small {
+    display: block;
+    font-weight: 450;
+  }
+  dialog {
+    margin: auto;
+    width: min(92vw, 880px);
+    border: 0;
+    border-radius: 20px;
+    background: var(--paper);
+    color: var(--ink);
+    overflow: auto;
+  }
+  dialog::backdrop {
+    background: #080712b5;
+  }
+  dialog > div {
+    padding: 10px 14px 10px 20px;
+    font-size: 14px;
+  }
+  dialog button {
+    font-size: 23px;
+    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+    background: var(--glass);
+  }
+  dialog video {
+    width: 100%;
+    max-height: 74svh;
+    aspect-ratio: 16/9;
+  }
+  @container (max-width:355px) {
+    .editor .bar {
+      font-size: clamp(10px, 4cqw, 13px);
+    }
+    .recording {
+      padding: 8px;
+    }
+    .file {
+      width: 96%;
+      right: 2%;
+      gap: 9px;
+    }
+    .file svg {
+      max-width: 18%;
+    }
+    .envelope {
+      padding-inline: 4%;
+    }
+  }
+  @media (max-width: 920px) {
+    article,
+    #developers,
+    #operations {
+      grid-column: span 6;
+    }
+  }
+  @media (max-width: 760px) {
+    .gallery {
+      grid-template-columns: 1fr;
+      max-width: 510px;
+      margin-inline: auto;
+      gap: 20px;
+    }
+    article,
+    #developers,
+    #operations {
+      grid-column: auto;
+      border-radius: 22px;
+      padding: clamp(18px, 5.5vw, 32px);
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    h3 a:hover svg {
+      background: var(--ink);
+      color: var(--paper);
+    }
+    .recording:hover {
+      background: #ded7ff;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    h3 svg {
+      transition:
+        background-color 180ms,
+        color 180ms;
+    }
+  }
+</style>

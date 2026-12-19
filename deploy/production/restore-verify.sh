@@ -42,15 +42,24 @@ echo "Verifying checksums in ${SNAP_DIR}..."
 )
 
 WORK_DIR="$(mktemp -d /tmp/ngertiin-restore-verify.XXXXXX)"
-PROJECT_NAME="ngertiin-restore-verify"
+PROJECT_NAME="ngertiin-restore-$(openssl rand -hex 8)"
+# Never let the production project or its proxy overlay participate in a drill.
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES
+umask 077
+grep -v '^COMPOSE_' "$ENV_FILE" > "$WORK_DIR/drill.env"
+ENV_FILE="$WORK_DIR/drill.env"
 RESTORE_PORT="${RESTORE_VERIFY_PORT:-18089}"
 
 cleanup() {
-  rm -rf "$WORK_DIR"
   if [ "$KEEP_STACK" -eq 0 ]; then
-    docker compose -p "$PROJECT_NAME" --env-file "$ENV_FILE" \
-      -f docker-compose.yml -f "${OVERRIDE_FILE:-/dev/null}" down -v --remove-orphans >/dev/null 2>&1 || true
+    # A missing override file can make Compose fall back to the live project.
+    # Delete only Docker objects belonging to this unique drill.
+    local filter="label=com.docker.compose.project=$PROJECT_NAME"
+    docker ps -aq --filter "$filter" | xargs -r docker rm -f >/dev/null
+    docker volume ls -q --filter "$filter" | xargs -r docker volume rm >/dev/null
+    docker network ls -q --filter "$filter" | xargs -r docker network rm >/dev/null
   fi
+  rm -rf "$WORK_DIR"
 }
 
 OVERRIDE_FILE="${WORK_DIR}/override.yml"
@@ -58,8 +67,18 @@ trap cleanup EXIT
 
 PROD_DIR="$(pwd)"
 cat > "$OVERRIDE_FILE" <<EOF
+networks:
+  probe: {}
+  edge:
+    internal: true
 services:
+  backend:
+    environment:
+      NGERTIIN_ORG_RUNTIME_URL: ""
+      NGERTIIN_DOCKER_PROXY_URL: ""
+      NGERTIIN_CLOUD_COMPUTER_IMAGE: ""
   web:
+    networks: [edge, probe]
     ports: !override
       - 127.0.0.1:${RESTORE_PORT}:3000
     volumes: !override
@@ -95,7 +114,7 @@ rc() {
 
 start_epoch="$(date +%s)"
 echo "Starting isolated restore environment (${PROJECT_NAME})..."
-rc down -v --remove-orphans >/dev/null 2>&1 || true
+[ "$(rc config --format json | python3 -c 'import json,sys;print(json.load(sys.stdin)["name"])')" = "$PROJECT_NAME" ] || exit 1
 rc up -d --wait mongo redis
 
 echo "Restoring MongoDB archive..."
@@ -114,9 +133,9 @@ echo "Restoring RustFS data volume..."
 rc create rustfs >/dev/null
 rustfs_cid="$(rc ps -aq rustfs)"
 rustfs_vol="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$rustfs_cid")"
-[ -n "$rustfs_vol" ] || { echo "FAIL: could not locate isolated RustFS volume" >&2; exit 1; }
+[ "$rustfs_vol" = "${PROJECT_NAME}_rustfs-data" ] || { echo "FAIL: could not locate isolated RustFS volume" >&2; exit 1; }
 docker run --rm -i -v "${rustfs_vol}:/data" alpine:3.21 \
-  sh -ec 'rm -rf /data/* /data/.[!.]* /data/..?* 2>/dev/null || true; tar -xzf - -C /data' < "$RUSTFS_ARCHIVE"
+  tar -xzf - -C /data < "$RUSTFS_ARCHIVE"
 
 echo "Starting isolated RustFS, backend, and web..."
 rc up -d --wait rustfs backend web

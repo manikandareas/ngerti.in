@@ -54,12 +54,12 @@ Copy backups off the host as well; a backup on the same disk does not survive lo
 ./restore-verify.sh
 ```
 
-It verifies `SHA256SUMS`, starts an isolated Compose project (`ngertiin-restore-verify`) on `127.0.0.1:18089`, restores MongoDB and RustFS, checks `/health/ready`, `/health/redis` and collection counts, then removes its temporary volumes. Live traffic is never touched.
+It verifies `SHA256SUMS`, starts an isolated Compose project (a unique `ngertiin-restore-*` project) on `127.0.0.1:18089`, restores MongoDB and RustFS, checks `/health/ready`, `/health/redis` and collection counts, then removes its temporary volumes. Live traffic is never touched.
 
-Pass `--keep` to inspect the restored data on `http://127.0.0.1:18089`, then tear it down:
+Pass `--keep` to inspect the restored data on `http://127.0.0.1:18089`, then set `DRILL_PROJECT` to the exact temporary name printed by the drill before teardown:
 
 ```bash
-docker compose -p ngertiin-restore-verify down -v
+docker compose -p "${DRILL_PROJECT:?Enter the temporary project name}" down -v
 ```
 
 Use `--env-file <path>` to verify against another `.env`.

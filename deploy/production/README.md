@@ -92,7 +92,7 @@ docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 
 - **Health check (`P1.08`):** `./healthcheck.sh` (add `--require-backup` once backup cron is enabled; set `ALERT_WEBHOOK_URL` for alerts).
 - **Backup (`P1.06`):** `./backup.sh` (writes MongoDB application database archive + RustFS data snapshot + SHA-256 checksums to `BACKUP_DIR`; store `.env` separately in an encrypted operator vault).
-- **Isolated restore drill (`P1.06`):** `./restore-verify.sh` (restores into a separate Compose project `ngertiin-restore-verify` on loopback without touching live data).
+- **Isolated restore drill (`P1.06`):** `./restore-verify.sh` (restores into a separate Compose project `ngertiin-restore-*` on loopback without touching live data).
 - **Upgrade (`P1.07`):** take a fresh `./backup.sh`, update the pinned `@sha256:` digests, `NGERTIIN_IMAGE_VERSION` and `NGERTIIN_IMAGE_REVISION` together from the new bundle in `.env`, run `./preflight.sh`, then `docker compose pull && docker compose up -d`. Confirm `/health/ready` and `/health/redis` return `ok`.
 - **Rollback (`P1.07`):** if no irreversible schema/data migration ran, restore the previous image digests, version and revision in `.env` and run `docker compose up -d`. If data changed incompatibly, prefer forward-recovery or restore from the pre-upgrade backup snapshot.
 

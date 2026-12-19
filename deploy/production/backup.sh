@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Operator backup for Ngertiin single-host production stack (P1.06).
-# Backs up MongoDB (replica-set consistent --oplog archive) and RustFS object
+# Backs up the MongoDB application database and RustFS object
 # storage volume. Secrets (.env / encryption keys) MUST be backed up separately
 # in an encrypted operator vault and are intentionally excluded from data snapshots.
 set -euo pipefail
@@ -23,8 +23,9 @@ fi
 
 umask 077
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
-snap_dir="${BACKUP_DIR}/${timestamp}"
-mkdir -p "$snap_dir"
+mkdir -p "$BACKUP_DIR"
+snap_dir="$(mktemp -d "${BACKUP_DIR}/.pending.XXXXXXXX")"
+trap 'rm -rf "$snap_dir"' EXIT
 
 compose() {
   docker compose --env-file "$ENV_FILE" "${COMPOSE_ARGS[@]}" "$@"
@@ -51,6 +52,9 @@ rustfs_vol="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/d
 
 docker run --rm -v "${rustfs_vol}:/data:ro" alpine:3.21 \
   tar -czf - -C /data . > "${snap_dir}/rustfs-data.tar.gz"
+
+gzip -t "${snap_dir}/mongo.archive.gz"
+tar -tzf "${snap_dir}/rustfs-data.tar.gz" >/dev/null
 
 # 3. Optional at-rest archive encryption when BACKUP_PASSPHRASE_FILE is configured.
 encrypted="false"
@@ -89,6 +93,15 @@ cat > "${snap_dir}/manifest.json" <<EOF
 }
 EOF
 
+final_dir="${BACKUP_DIR}/${timestamp}"
+# A second backup in the same second must never overwrite a completed snapshot.
+if [ -e "$final_dir" ]; then
+  echo "FAIL: backup already exists for $timestamp" >&2
+  exit 1
+fi
+mv "$snap_dir" "$final_dir"
+trap - EXIT
+snap_dir="$final_dir"
 date -u +%s > "${BACKUP_DIR}/LATEST_SUCCESS"
 ln -sfn "$snap_dir" "${BACKUP_DIR}/latest"
 

@@ -153,7 +153,9 @@ jobs:
           set -o pipefail
           git ls-files -z deploy/production | tar -czf release/ngertiin-compose.tar.gz --null -T -
           COMPOSE_BUNDLE=release/ngertiin-compose.tar.gz scripts/smoke-production.sh
+          cp deploy/production/ngertiin-server release/
           cd release
+          sha256sum ngertiin-server > ngertiin-server.sha256
           sha256sum ngertiin-compose.tar.gz > ngertiin-compose.tar.gz.sha256
       - name: Create draft release
         env:
@@ -166,6 +168,15 @@ jobs:
 
           Developer preview for macOS Apple Silicon. The application is not Developer ID signed or notarized and is not a trusted public Mac installer. Source-build and deployment acceptance are separate release gates.
           NOTES
+          digest=$(sha256sum ngertiin-server | cut -d' ' -f1)
+          {
+            echo
+            echo 'Fresh Linux x86_64 installation with Python 3.9+ and Docker installed. Run in an empty directory.'
+            echo '```bash'
+            printf 'curl -fsSL https://github.com/%s/releases/download/%s/ngertiin-server -o ngertiin-server && echo "%s  ngertiin-server" | sha256sum -c - && python3 ngertiin-server install --version %s\n' \
+              "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$digest" "$RELEASE_TAG"
+            echo '```'
+          } >> release-notes.md
           gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft --prerelease \
             --title "Ngertiin $RELEASE_TAG" --notes-file release-notes.md \
-            Ngertiin-*-developer-preview.zip Ngertiin-*-developer-preview.zip.sha256 release-manifest.json ngertiin-compose.tar.gz ngertiin-compose.tar.gz.sha256
+            Ngertiin-*-developer-preview.zip Ngertiin-*-developer-preview.zip.sha256 release-manifest.json ngertiin-compose.tar.gz ngertiin-compose.tar.gz.sha256 ngertiin-server ngertiin-server.sha256

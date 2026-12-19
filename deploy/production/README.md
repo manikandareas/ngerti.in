@@ -9,6 +9,30 @@ This directory defines the supported single-host Docker Compose production profi
 - Public DNS A records for two distinct hostnames (`NGERTIIN_APP_HOST` and `NGERTIIN_FILES_HOST`), DNS-only (no orange-cloud TLS proxy when using Caddy/Traefik ACME)
 - Outbound HTTPS to Resend (`api.resend.com`), GHCR (`ghcr.io`), and optional Composio endpoints
 
+## Guided installation
+
+For a fresh standalone host, install Python 3.9+, curl, OpenSSL and Docker with Compose. Run as a Linux user who can access Docker. Point both DNS names at the host and free ports 80 and 443 first. Use the command in the selected GitHub release notes for a published bundle, or run this from the repository root or extracted bundle:
+
+```bash
+./deploy/production/ngertiin-server install --local
+```
+
+The installer asks for both domains, certificate contact email, verified sender email (address only), and a hidden Resend API key. For automation, add `--settings /path/to/private-file`. Use a mode-600 file containing only `NGERTIIN_APP_HOST`, `NGERTIIN_FILES_HOST`, `ACME_EMAIL`, `NGERTIIN_EMAIL_FROM` and `RESEND_API_KEY` as unquoted `KEY=value` lines. The managed profile uses Caddy and `single_org`. Existing projects, Traefik and custom runtimes use the manual flow below.
+
+Keep using the same Linux account. Save `~/.local/share/ngertiin-server/current/.env` separately in an encrypted vault. Backups in `~/.local/share/ngertiin-server/backups` contain the application database and RustFS objects. They exclude credentials in the environment file and individual computers. Copy backups off the host.
+
+```bash
+server="$HOME/.local/share/ngertiin-server/ngertiin-server"
+"$server" status
+"$server" doctor
+"$server" logs
+"$server" backup
+```
+
+To update, set `VERSION` to a published tag with the Compose archive and checksum, then run `"$server" update --version "$VERSION"`. A downloaded release is checked against its SHA-256 checksum. The installer runs preflight, pulls images and takes a backup before switching. The current configuration and named volumes stay in use. A failed preflight, pull or backup leaves the selected version unchanged.
+
+If startup fails after switching, inspect `"$server" logs`, fix the cause and run `"$server" start`. For a compatible data schema, `"$server" rollback` selects the previous application bundle after another backup. Rollback requires functioning data services and registry access. It does not undo database migrations or restore data. For an incompatible migration, follow the recovery procedure below.
+
 ## Environment ownership
 
 - **Generated once by `./init-env.sh` (keep stable, back up in an encrypted operator vault):**

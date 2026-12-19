@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Manage a single-org Ngertiin Compose installation on Linux x86_64."""
+import argparse
+import fcntl
+import getpass
+import hashlib
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+ROOT = Path.home() / ".local/share/ngertiin-server"
+CURRENT = ROOT / "current"
+COMMAND = ROOT / "ngertiin-server"
+RELEASES = "https://github.com/manikandareas/ngerti.in/releases/download"
+FILES = (
+    "ngertiin-server", ".env.example", "docker-compose.yml", "Caddyfile",
+    "mongo-start.sh", "rustfs-start.sh", "init-env.sh", "load-env.sh",
+    "preflight.sh", "backup.sh", "healthcheck.sh", "restore-verify.sh",
+    "Caddyfile.proxy",
+)
+PINS = ("NGERTIIN_IMAGE_VERSION", "NGERTIIN_IMAGE_REVISION", "NGERTIIN_BACKEND_IMAGE",
+        "NGERTIIN_WEB_IMAGE", "NGERTIIN_RUNTIME_IMAGE", "NGERTIIN_CLOUD_COMPUTER_IMAGE")
+
+
+def fail(message):
+    raise SystemExit(message)
+
+
+def run(directory, *args, capture=False):
+    return subprocess.run(args, cwd=directory, check=True, text=True,
+                          stdout=subprocess.PIPE if capture else None).stdout
+
+
+def read_values(path):
+    return dict(line.split("=", 1) for line in path.read_text().splitlines()
+                if "=" in line and not line.startswith("#"))
+
+
+def prepare_files(target, version, source):
+    if source:
+        for name in FILES:
+            shutil.copyfile(source / name, target / name)
+    else:
+        if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[0-9]+)?", version):
+            fail("Specify a release tag such as v0.3.0-beta.1.")
+        with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+            archive = Path(temp) / "ngertiin-compose.tar.gz"
+            checksum = Path(temp) / (archive.name + ".sha256")
+            for path in (checksum, archive):
+                run(temp, "curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
+                    "--max-time", "120", "--retry", "2", "-o", path.name,
+                    f"{RELEASES}/{version}/{path.name}")
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            if checksum.read_text().split() != [digest, archive.name]:
+                fail("Compose bundle checksum mismatch.")
+            with tarfile.open(archive, "r:gz") as bundle:
+                for name in FILES:
+                    member = bundle.getmember("deploy/production/" + name)
+                    if not member.isfile():
+                        fail(f"Expected a regular file: {name}")
+                    with bundle.extractfile(member) as src, (target / name).open("xb") as dst:
+                        shutil.copyfileobj(src, dst)
+    for name in FILES:
+        # Bind mounts are read by container users with different numeric UIDs.
+        if name in ("Caddyfile", "Caddyfile.proxy", "mongo-start.sh", "rustfs-start.sh"):
+            (target / name).chmod(0o644)
+        elif name.endswith(".sh") or name == "ngertiin-server":
+            (target / name).chmod(0o700)
+    pins = read_values(target / ".env.example")
+    if version and pins["NGERTIIN_IMAGE_VERSION"] != version:
+        fail("Unexpected release version in the Compose bundle.")
+    return {key: pins[key] for key in PINS}
+
+
+def settings(path):
+    if path:
+        if not path.is_file() or path.stat().st_mode & 0o077:
+            fail("The settings file must be private (chmod 600).")
+        values = read_values(path)
+    else:
+        if not sys.stdin.isatty():
+            fail("Use an interactive terminal or supply --settings FILE.")
+        values = {}
+    result = {"BACKUP_DIR": str(ROOT / "backups")}
+    for key, prompt, pattern in (
+        ("NGERTIIN_APP_HOST", "App domain", r"[a-z0-9-]+(?:\.[a-z0-9-]+)+"),
+        ("NGERTIIN_FILES_HOST", "Files domain", r"[a-z0-9-]+(?:\.[a-z0-9-]+)+"),
+        ("ACME_EMAIL", "Certificate contact email", r"[\w.+-]+@[\w.-]+\.[a-zA-Z]+"),
+        ("NGERTIIN_EMAIL_FROM", "Verified sender email", r"[\w.+-]+@[\w.-]+\.[a-zA-Z]+"),
+        ("RESEND_API_KEY", "Resend API key", r"[a-zA-Z0-9_.-]+"),
+    ):
+        ask = getpass.getpass if key == "RESEND_API_KEY" else input
+        value = values.get(key, "") if path else ask(prompt + ": ").strip()
+        if not re.fullmatch(pattern, value, re.ASCII):
+            fail(f"Invalid or missing {key}.")
+        result[key] = value
+    return result
+
+
+def write_env(target, original, replacements):
+    lines = original.read_text().splitlines()
+    for key, value in replacements.items():
+        matches = [i for i, line in enumerate(lines) if line.startswith(key + "=")]
+        if len(matches) != 1:
+            fail(f"Expected one {key} in the existing configuration.")
+        lines[matches[0]] = key + "=" + value
+    env = target / ".env"
+    env.write_text("\n".join(lines) + "\n")
+    env.chmod(0o600)
+
+
+def start():
+    run(CURRENT, "docker", "compose", "up", "-d", "--wait", "--wait-timeout", "300")
+    run(CURRENT, "./healthcheck.sh")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    for action in ("install", "update"):
+        cmd = commands.add_parser(action)
+        origin = cmd.add_mutually_exclusive_group(required=True)
+        origin.add_argument("--version", help="Published GitHub release tag")
+        origin.add_argument("--local", action="store_true", help="Use this script's sibling files")
+        if action == "install":
+            cmd.add_argument("--settings", type=Path, help="Private file with the five setup values")
+    for action in ("start", "status", "doctor", "logs", "backup", "rollback"):
+        commands.add_parser(action)
+    args = parser.parse_args()
+    if platform.system() != "Linux" or platform.machine() != "x86_64":
+        fail("This installation profile requires Linux x86_64.")
+    os.umask(0o077)
+    ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if ROOT.is_symlink() or ROOT.stat().st_uid != os.getuid() or ROOT.stat().st_mode & 0o077:
+        fail(f"Expected a private, owner-only directory at {ROOT}.")
+    lock = (ROOT / ".lock").open("a")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    # Keep shell overrides from selecting a different Compose project or image.
+    for key in list(os.environ):
+        if key.startswith(("COMPOSE_", "NGERTIIN_")) or key in (
+            "ENV_FILE", "USE_TRAEFIK_OVERLAY", "RUNTIME_HOST_ONLY", "ORG_RUNTIME_PROFILE",
+            "CLOUD_COMPUTERS_PROFILE", "USER_SANDBOX_PROFILE"):
+            del os.environ[key]
+    install = args.action == "install"
+    if install:
+        if os.path.lexists(CURRENT) or os.path.lexists(COMMAND):
+            fail(f"Installation already exists. Use {COMMAND} start or update.")
+        for tool in ("curl", "docker", "openssl"):
+            if not shutil.which(tool):
+                fail(f"Missing prerequisite: {tool}")
+        server = run(ROOT, "docker", "version", "--format", "{{.Server.Version}}", capture=True)
+        compose = run(ROOT, "docker", "compose", "version", "--short", capture=True)
+        if int(server.split(".")[0]) < 24 or int(compose.lstrip("v").split(".")[0]) < 2:
+            fail("Docker Engine 24+ and Compose v2+ are required.")
+        for kind in ("container", "volume", "network"):
+            flags = "-aq" if kind == "container" else "-q"
+            if run(ROOT, "docker", kind, "ls", flags, "--filter",
+                   "label=com.docker.compose.project=ngertiin-prod", capture=True).strip():
+                fail("Found an existing ngertiin-prod project. Refusing to reuse its data.")
+    elif not (CURRENT / ".env").is_file():
+        fail("No managed installation found.")
+    else:
+        for key in read_values(CURRENT / ".env"):
+            os.environ.pop(key, None)
+        actions = {
+            "status": ["docker", "compose", "ps"],
+            "logs": ["docker", "compose", "logs", "--tail", "100"],
+            "backup": ["./backup.sh"],
+            "doctor": ["./healthcheck.sh"],
+        }
+        if args.action in ("doctor", "start"):
+            run(CURRENT, "./preflight.sh")
+        if args.action == "start":
+            return start()
+        if args.action in actions:
+            return run(CURRENT, *actions[args.action])
+
+    rollback = args.action == "rollback"
+    if rollback:
+        previous = CURRENT / ".previous"
+        if not previous.is_symlink():
+            fail("No previous release is available.")
+        source, version = previous.resolve(strict=True), None
+    else:
+        source = Path(__file__).resolve().parent if args.local else None
+        version = args.version
+    target = Path(tempfile.mkdtemp(prefix="release-", dir=ROOT))
+    try:
+        pins = prepare_files(target, version, source)
+        if install:
+            values = settings(args.settings)
+            subprocess.run(["./init-env.sh"], cwd=target, check=True,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+            write_env(target, target / ".env", values)
+        else:
+            current = read_values(CURRENT / ".env")
+            if current["NGERTIIN_IMAGE_VERSION"] == pins["NGERTIIN_IMAGE_VERSION"]:
+                fail("This version is already installed.")
+            if current.get("NGERTIIN_ORG_RUNTIME_IMAGE") or current["NGERTIIN_INSTANCE_MODE"] != "single_org":
+                fail("Custom runtime configurations require a manual upgrade.")
+            write_env(target, CURRENT / ".env", pins)
+            (target / ".previous").symlink_to(CURRENT.resolve())
+        for key in read_values(target / ".env"):
+            os.environ.pop(key, None)
+        run(target, "./preflight.sh")
+        run(target, "docker", "compose", "pull")
+        if not install:
+            run(CURRENT, "./backup.sh")
+        link = ROOT / ".next"
+        link.unlink(missing_ok=True)
+        link.symlink_to(target)
+        link.replace(CURRENT)
+    finally:
+        if CURRENT.resolve() != target.resolve():
+            shutil.rmtree(target)
+    if install:
+        COMMAND.symlink_to(CURRENT / "ngertiin-server")
+    else:
+        # Only the active release should retain live credentials.
+        (target / ".previous" / ".env").unlink()
+    print(f"Selected {pins['NGERTIIN_IMAGE_VERSION']}. Management command: {COMMAND}", flush=True)
+    try:
+        start()
+    except subprocess.CalledProcessError:
+        fail(f"Startup or health check failed. Inspect {COMMAND} logs, then retry start or use rollback.")
+    print("Back up current/.env separately in an encrypted vault.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, KeyError, ValueError, tarfile.TarError, subprocess.CalledProcessError, EOFError) as error:
+        fail(f"Setup failed: {error}")

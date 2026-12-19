@@ -48,6 +48,16 @@ See the [Desktop setup & first-run guide](apps/docs/get-started/install.mdx) for
 
 Use Linux x86_64 with Docker Engine 24+, Compose v2, two DNS names pointing to the host, free ports 80/443 and a verified Resend sender. The checkout pins four preview images from the same commit.
 
+For a new single-organization host with Python 3.9+, run the guided installer from the repository root. Have your Resend API key ready. Use the same Linux account for future operations.
+
+```bash
+./deploy/production/ngertiin-server install --local
+```
+
+The installer generates secrets, configures Caddy, starts Docker Compose and checks both HTTPS endpoints. Run `~/.local/share/ngertiin-server/ngertiin-server doctor` to check the installation again. See [managed upgrades and rollback](deploy/production/README.md#guided-installation).
+
+#### Manual alternative
+
 Start in the repository root. If you downloaded a versioned Compose bundle and its checksum instead, run `sha256sum -c ngertiin-compose.tar.gz.sha256` and then `tar -xzf ngertiin-compose.tar.gz` in an empty directory.
 
 ```bash

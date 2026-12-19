@@ -4,7 +4,21 @@ description: Generate secrets, fill in your values, preflight, and start the sta
 icon: download
 ---
 
-Run everything from `deploy/production/` in the extracted `ngertiin-compose.tar.gz` release bundle or a preview checkout.
+## Guided setup
+
+On a new Linux x86_64 host with Docker, Compose, Python 3.9+, curl and OpenSSL, use the installation command in a release that includes `ngertiin-server`. From an extracted bundle or checkout, run:
+
+```bash
+./deploy/production/ngertiin-server install --local
+```
+
+Use this option for a single organization with Caddy on ports 80 and 443. Enter your app and files domains, certificate email, verified sender address and Resend key. The installer starts the services and checks HTTPS. Back up `~/.local/share/ngertiin-server/current/.env` in an encrypted vault.
+
+Run `~/.local/share/ngertiin-server/ngertiin-server doctor` to check the installation again. The same command supports `status`, `logs`, `backup`, `start`, `update --version TAG` and `rollback`. Rollback switches application versions while retaining live data. Check migration compatibility first.
+
+## Manual setup
+
+For manual installation, start in the extracted `ngertiin-compose.tar.gz` release bundle or a preview checkout.
 
 <Steps>
   <Step title="Generate .env">

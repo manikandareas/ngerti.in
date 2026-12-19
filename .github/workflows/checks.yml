@@ -150,5 +150,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Verify installer, failed upgrades and rollback with local fixtures
+        run: scripts/test-community-installer.sh
       - name: Smoke test fresh single-org installation
         run: scripts/smoke-production.sh

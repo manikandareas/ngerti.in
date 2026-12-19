@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "bun ../../scripts/guard-development.ts . bun scripts/build.ts",
-    "dev": "bun ../../scripts/guard-development.ts . bun scripts/dev.ts",
+    "dev": "bun ../../scripts/guard-development.ts --session . bun scripts/dev.ts",
     "package": "bun ../../scripts/guard-development.ts . bun scripts/package.ts",
     "install:local": "bun ../../scripts/guard-development.ts . bun scripts/package.ts --install",
     "test": "bun --smol test tests && bun scripts/cargo.ts test --locked",

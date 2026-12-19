@@ -802,14 +802,70 @@ struct Memory {
 
 impl Memory {
     fn stop_reason(&self, rss_kib: u64) -> Option<&'static str> {
-        if self.pressure >= 4 {
-            Some("critical_host_pressure")
-        } else if rss_kib >= (self.ram_kib / 2).min(10 * 1024 * 1024) {
+        if rss_kib >= (self.ram_kib / 2).min(10 * 1024 * 1024) {
             Some("owned_resident_limit")
+        } else if self.pressure >= 4 {
+            Some("critical_host_pressure")
         } else {
             None
         }
     }
+}
+
+// At three-second intervals the runtime gets ~6s to recover. The desktop
+// samples every five seconds and stays available while the runtime drains.
+const RUNTIME_CRITICAL_SAMPLES: u8 = 3;
+const DESKTOP_CRITICAL_SAMPLES: u8 = 5;
+
+#[derive(Default)]
+struct MemoryGuard {
+    critical_samples: u8,
+}
+
+impl MemoryGuard {
+    fn observe(&mut self, sample: &Memory, rss_kib: u64, limit: u8) -> Option<&'static str> {
+        if sample.pressure >= 4 {
+            self.critical_samples = self.critical_samples.saturating_add(1);
+        } else {
+            self.critical_samples = 0;
+        }
+        match sample.stop_reason(rss_kib) {
+            Some("critical_host_pressure") if self.critical_samples < limit => None,
+            reason => reason,
+        }
+    }
+}
+
+fn owned_memory(processes: &[Process]) -> Vec<serde_json::Value> {
+    let mut rows: Vec<_> = processes.iter().collect();
+    rows.sort_unstable_by_key(|row| std::cmp::Reverse(row.rss));
+    rows.into_iter()
+        .take(8)
+        .map(|row| serde_json::json!({"pid": row.pid, "rss_kib": row.rss}))
+        .collect()
+}
+
+// Only collect short kernel process names on escalation. Never request command
+// arguments, paths, environment variables, window titles or document names.
+async fn host_memory_snapshot() -> Vec<serde_json::Value> {
+    let output = system_output("/bin/ps", &["-axo", "pid=,rss=,ucomm="])
+        .await
+        .unwrap_or_default();
+    let mut rows: Vec<_> = output
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let pid = fields.next()?.parse::<u32>().ok()?;
+            let rss = fields.next()?.parse::<u64>().ok()?;
+            let name = fields.collect::<Vec<_>>().join(" ");
+            Some((rss, pid, name))
+        })
+        .collect();
+    rows.sort_unstable_by_key(|row| std::cmp::Reverse(row.0));
+    rows.into_iter()
+        .take(8)
+        .map(|(rss, pid, name)| serde_json::json!({"pid": pid, "rss_kib": rss, "name": name}))
+        .collect()
 }
 
 fn log_memory_stop(log: &Log, reason: &str, memory: Option<&Memory>, rss_kib: Option<u64>) {
@@ -1028,7 +1084,7 @@ async fn processes() -> Vec<Process> {
 
 /// Covers the installed desktop process and its owned descendants even when
 /// the local runtime is disabled. macOS WebKit XPC services are not descendants;
-/// critical system pressure also stops the desktop without guessing XPC ownership.
+/// sustained system pressure also stops the desktop without guessing XPC ownership.
 #[cfg(target_os = "macos")]
 pub fn supervise_desktop_memory(app: tauri::AppHandle, log: Log) {
     use tauri::Manager;
@@ -1038,6 +1094,8 @@ pub fn supervise_desktop_memory(app: tauri::AppHandle, log: Log) {
         let root = std::process::id() as i32;
         let mut known = Vec::new();
         let mut unavailable = false;
+        let mut guard = MemoryGuard::default();
+        let mut previous_pressure = 1;
         loop {
             interval.tick().await;
             if app
@@ -1047,6 +1105,7 @@ pub fn supervise_desktop_memory(app: tauri::AppHandle, log: Log) {
                 break;
             }
             let Some(sample) = memory().await else {
+                guard = MemoryGuard::default();
                 if !unavailable {
                     log.event(
                         "desktop.memory_guard.measurement_unavailable",
@@ -1076,7 +1135,8 @@ pub fn supervise_desktop_memory(app: tauri::AppHandle, log: Log) {
                 unavailable = true;
                 None
             };
-            if let Some(reason) = sample.stop_reason(rss.unwrap_or(0)) {
+            if let Some(reason) = guard.observe(&sample, rss.unwrap_or(0), DESKTOP_CRITICAL_SAMPLES)
+            {
                 log.event(
                     "desktop.memory_guard.stopped",
                     serde_json::json!({
@@ -1084,10 +1144,30 @@ pub fn supervise_desktop_memory(app: tauri::AppHandle, log: Log) {
                         "pressure": sample.pressure,
                         "physical_ram_mib": sample.ram_kib / 1024,
                         "owned_rss_mib": rss.map(|value| value / 1024),
+                        "critical_samples": guard.critical_samples,
+                        "owned_processes": rss.map(|_| owned_memory(&known)),
                     }),
                 );
                 crate::host::quit(&app);
                 break;
+            }
+            if sample.pressure != previous_pressure {
+                let rising = sample.pressure > previous_pressure && sample.pressure >= 2;
+                previous_pressure = sample.pressure;
+                let host = if rising {
+                    Some(host_memory_snapshot().await)
+                } else {
+                    None
+                };
+                log.event(
+                    "desktop.memory_guard.pressure_changed",
+                    serde_json::json!({
+                        "pressure": sample.pressure,
+                        "owned_rss_mib": rss.map(|value| value / 1024),
+                        "owned_processes": rss.map(|_| owned_memory(&known)),
+                        "host_top_rss": host,
+                    }),
+                );
             }
         }
     });
@@ -1119,6 +1199,7 @@ async fn supervise(
         Duration::from_secs(30),
     );
     let mut known = Vec::new();
+    let mut guard = MemoryGuard::default();
     let outcome = loop {
         tokio::select! {
             biased;
@@ -1134,10 +1215,6 @@ async fn supervise(
                     log_memory_stop(&log, "memory_measurement_unavailable", None, last_rss);
                     break Phase::MemoryMeasurementUnavailable;
                 };
-                if let Some(reason) = memory.stop_reason(0) {
-                    log_memory_stop(&log, reason, Some(&memory), last_rss);
-                    break Phase::MemoryPressure;
-                }
                 let mut tree = owned_processes(Some(pid), &known).await;
                 if tree.is_none() { tree = owned_processes(Some(pid), &known).await; }
                 let Some(tree) = tree else {
@@ -1146,7 +1223,7 @@ async fn supervise(
                 };
                 known = tree;
                 let rss_kib = known.iter().map(|process| process.rss).sum();
-                if let Some(reason) = memory.stop_reason(rss_kib) {
+                if let Some(reason) = guard.observe(&memory, rss_kib, RUNTIME_CRITICAL_SAMPLES) {
                     log_memory_stop(&log, reason, Some(&memory), Some(rss_kib));
                     break Phase::MemoryPressure;
                 }
@@ -1212,6 +1289,13 @@ mod tests {
             (b.parent, b.group, b.started / 1_000_000)
         );
         assert!(a.rss > 0 && b.rss > 0);
+        let snapshot = host_memory_snapshot().await;
+        assert!(!snapshot.is_empty() && snapshot.len() <= 8);
+        assert!(
+            snapshot
+                .windows(2)
+                .all(|rows| rows[0]["rss_kib"].as_u64() >= rows[1]["rss_kib"].as_u64())
+        );
         assert_eq!(
             native_memory().unwrap().ram_kib,
             command_memory().await.unwrap().ram_kib
@@ -1266,6 +1350,44 @@ mod tests {
         assert_eq!(memory.stop_reason(0), None);
         memory.pressure = 4;
         assert_eq!(memory.stop_reason(0), Some("critical_host_pressure"));
+    }
+
+    #[test]
+    fn memory_guard_gives_the_runtime_time_to_drain_before_quitting_chat() {
+        let mut desktop = MemoryGuard::default();
+        let mut runtime = MemoryGuard::default();
+        let mut sample = Memory {
+            pressure: 4,
+            ram_kib: 8 * 1024 * 1024,
+        };
+        for pressure in [4, 4, 2, 4, 1] {
+            sample.pressure = pressure;
+            assert_eq!(
+                runtime.observe(&sample, 58 * 1024, RUNTIME_CRITICAL_SAMPLES),
+                None
+            );
+            assert_eq!(
+                desktop.observe(&sample, 58 * 1024, DESKTOP_CRITICAL_SAMPLES),
+                None
+            );
+        }
+        sample.pressure = 4;
+        for tick in 1..=DESKTOP_CRITICAL_SAMPLES {
+            if tick <= RUNTIME_CRITICAL_SAMPLES {
+                assert_eq!(
+                    runtime.observe(&sample, 58 * 1024, RUNTIME_CRITICAL_SAMPLES),
+                    (tick == 3).then_some("critical_host_pressure")
+                );
+            }
+            assert_eq!(
+                desktop.observe(&sample, 58 * 1024, DESKTOP_CRITICAL_SAMPLES),
+                (tick == 5).then_some("critical_host_pressure")
+            );
+        }
+        assert_eq!(
+            MemoryGuard::default().observe(&sample, 4 * 1024 * 1024, DESKTOP_CRITICAL_SAMPLES),
+            Some("owned_resident_limit")
+        );
     }
 
     #[test]

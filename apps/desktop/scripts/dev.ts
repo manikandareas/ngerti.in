@@ -1,5 +1,6 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { withBuildSlot } from "../../../scripts/build-slot";
 import { developmentLaunchTarget } from "./dev-bundle";
 import { prepareRuntime } from "./prepare-runtime";
 import { desktopHome, loadProfile, privateJson } from "./profile";
@@ -36,17 +37,23 @@ const close = () => {
 process.on("SIGINT", close);
 process.on("SIGTERM", close);
 try {
-  await prepareRuntime();
+  await withBuildSlot(
+    async () => {
+      await prepareRuntime();
+      if (closing) return;
+      child = Bun.spawn([cargo, "build"], {
+        cwd: native,
+        env: toolchainEnv,
+        stdout: "inherit",
+        stderr: "inherit",
+      });
+      const compiled = await child.exited;
+      if (compiled && !closing) throw new Error("The desktop build failed.");
+    },
+    () => closing,
+  );
   if (!closing) {
-    child = Bun.spawn([cargo, "build"], {
-      cwd: native,
-      env: toolchainEnv,
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    const compiled = await child.exited;
-    if (compiled && !closing) throw new Error("The desktop build failed.");
-    const target = closing ? undefined : await developmentLaunchTarget();
+    const target = await developmentLaunchTarget();
     if (!closing && target) {
       const desktopEnv = {
         NGERTIIN_SAME_DEVICE_CREDENTIALS: process.env.NGERTIIN_SAME_DEVICE_CREDENTIALS,

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun ../../scripts/guard-development.ts . bun --smol run --watch src/index.ts",
+    "dev": "bun ../../scripts/guard-development.ts --session . bun --smol run --watch src/index.ts",
     "dev:tailscale": "sh scripts/dev-with-tailscale.sh",
     "start": "bun run src/index.ts",
     "build": "bun build src/index.ts --outdir dist --target bun",

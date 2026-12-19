@@ -1,6 +1,8 @@
 import { spawn, spawnSync } from "node:child_process";
 import { totalmem } from "node:os";
 
+import { withBuildSlot } from "./build-slot";
+
 const MiB = 1024 ** 2;
 
 export function developmentMemoryProblem(
@@ -8,12 +10,10 @@ export function developmentMemoryProblem(
   rssMiB: number,
   ramMiB: number,
 ): string | undefined {
-  if (pressure >= 4) {
-    return "macOS memory pressure is critical.";
-  }
   if (rssMiB >= Math.min(ramMiB / 2, 10 * 1024)) {
     return `The Ngertiin development process group reached ${Math.round(rssMiB)} MiB resident memory.`;
   }
+  if (pressure >= 4) return "macOS memory pressure is critical.";
 }
 
 function readMemoryCommand(path: string, args: string[]): string | undefined {
@@ -26,43 +26,60 @@ function readMemoryCommand(path: string, args: string[]): string | undefined {
   return undefined;
 }
 
-export function readMacMemoryProblem(pid?: number, read = readMemoryCommand): string | undefined {
-  const sysctl = read(
-    "/usr/sbin/sysctl",
-    ["-n", "kern.memorystatus_vm_pressure_level"],
-  );
+export function macMemoryMonitor(session: boolean, read = readMemoryCommand) {
+  let criticalSamples = 0;
+  let previousPressure = 1;
 
-  if (!sysctl || !/^\d+$/u.test(sysctl.trim()))
-    return "Cannot read macOS memory pressure.";
-  const ramMiB = totalmem() / MiB;
-  const hostProblem = developmentMemoryProblem(Number(sysctl), 0, ramMiB);
+  return (pid?: number): string | undefined => {
+    const sysctl = read("/usr/sbin/sysctl", ["-n", "kern.memorystatus_vm_pressure_level"]);
 
-  if (hostProblem || !pid) return hostProblem;
+    if (!sysctl || !/^\d+$/u.test(sysctl.trim())) return "Cannot read macOS memory pressure.";
+    const pressure = Number(sysctl);
+    const ramMiB = totalmem() / MiB;
 
-  const processes = read("/bin/ps", ["-axo", "pgid=,rss="]);
-  const missingProcessMemory = "Cannot read resident memory for the Ngertiin process group.";
+    if (!pid) return developmentMemoryProblem(pressure, 0, ramMiB);
 
-  if (!processes) return missingProcessMemory;
-  let rssKiB = 0;
+    const processes = read("/bin/ps", ["-axo", "pgid=,rss=,pid="]);
+    const missing = "Cannot read resident memory for the Ngertiin process group.";
 
-  for (const row of processes.split("\n")) {
-    const match = /^(\d+)\s+(\d+)$/u.exec(row.trim());
+    if (!processes) return missing;
+    const owned = [];
+    let rssKiB = 0;
 
-    if (!match) return missingProcessMemory;
-    if (Number(match[1]) === pid) rssKiB += Number(match[2]);
-  }
+    for (const row of processes.split("\n")) {
+      const match = /^(\d+)\s+(\d+)\s+(\d+)$/u.exec(row.trim());
 
-  return developmentMemoryProblem(0, rssKiB / 1024, ramMiB);
+      if (!match) return missing;
+      if (Number(match[1]) !== pid) continue;
+      rssKiB += Number(match[2]);
+      owned.push({ pid: Number(match[3]), rssKiB: Number(match[2]) });
+    }
+
+    criticalSamples = pressure >= 4 ? criticalSamples + 1 : 0;
+    // Checks yield immediately. Eight consecutive three-second readings give
+    // a running API and renderer about 21 seconds from the first critical sample.
+    const defer = session && criticalSamples < 8;
+    const problem = developmentMemoryProblem(defer ? 0 : pressure, rssKiB / 1024, ramMiB);
+
+    if (pressure !== previousPressure || problem) {
+      previousPressure = pressure;
+      console.warn("Ngertiin memory guard", JSON.stringify({
+        at: new Date().toISOString(), pressure, criticalSamples, rssKiB,
+        processes: owned.sort((a, b) => b.rssKiB - a.rssKiB).slice(0, 8),
+      }));
+    }
+
+    return problem;
+  };
 }
 
 export async function runGuardedDevelopment(
   cwd: string,
   executable: string,
   args: string[],
-  readProblem = (pid?: number) =>
-    process.platform === "darwin" ? readMacMemoryProblem(pid) : undefined,
+  readProblem = process.platform === "darwin" ? macMemoryMonitor(false) : undefined,
 ): Promise<number> {
-  const before = readProblem();
+  const before = readProblem?.();
 
   if (before) {
     console.error(`Ngertiin development startup stopped. ${before}`);
@@ -104,7 +121,7 @@ export async function runGuardedDevelopment(
   let memoryStop = false;
   const ticker = setInterval(() => {
     if (stopping) return;
-    const problem = readProblem(child.pid);
+    const problem = readProblem?.(child.pid);
 
     if (!problem) return;
     memoryStop = true;
@@ -130,8 +147,21 @@ export async function runGuardedDevelopment(
 }
 
 if (import.meta.main) {
-  const [, , cwd, executable, ...args] = process.argv;
+  const session = process.argv[2] === "--session";
+  const [cwd, executable, ...args] = process.argv.slice(session ? 3 : 2);
 
   if (!cwd || !executable) throw new Error("Expected a working directory and a development command.");
-  process.exitCode = await runGuardedDevelopment(cwd, executable, args);
+  const monitor = process.platform === "darwin" ? macMemoryMonitor(session) : undefined;
+  const run = () => runGuardedDevelopment(cwd, executable, args, monitor);
+
+  // Nested builds (e.g. Tauri packaging the renderer) share their parent's slot.
+  if (session || process.env.NGERTIIN_BUILD_SLOT === "1") {
+    process.exitCode = await run();
+  } else {
+    process.exitCode = await withBuildSlot(() => {
+      if (process.platform === "darwin") process.env.NGERTIIN_BUILD_SLOT = "1";
+
+      return run();
+    });
+  }
 }

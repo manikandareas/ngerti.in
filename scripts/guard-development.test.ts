@@ -1,14 +1,18 @@
-import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
+
+import { expect, spyOn, test } from "bun:test";
+
+import { withBuildSlot } from "./build-slot";
 import {
   developmentMemoryProblem,
-  readMacMemoryProblem,
+  macMemoryMonitor,
   runGuardedDevelopment,
 } from "./guard-development";
 
 const normalHost = "1";
+const sample = (rows: string) => (path: string) => (path === "/bin/ps" ? rows : normalHost);
 
 const fixture = (receipt: string) => [
   "-c",
@@ -28,10 +32,10 @@ test("stops at critical macOS pressure or excessive owned resident memory", () =
 
 test("rejects missing or malformed macOS memory readings", () => {
   for (const output of [undefined, "", "warning", "1.2.3"]) {
-    expect(readMacMemoryProblem(undefined, () => output)).toContain("memory pressure");
+    expect(macMemoryMonitor(true, () => output)()).toContain("memory pressure");
   }
   for (const output of [undefined, "", "20 -", "20 432\nmissing RSS"]) {
-    expect(readMacMemoryProblem(20, (path) => (path === "/bin/ps" ? output : normalHost))).toContain(
+    expect(macMemoryMonitor(true, (path) => (path === "/bin/ps" ? output : normalHost))(20)).toContain(
       "resident memory",
     );
   }
@@ -39,12 +43,57 @@ test("rejects missing or malformed macOS memory readings", () => {
 
 test("counts only resident memory in the guarded group", () => {
   const halfRamKiB = Math.ceil(totalmem() / 2048);
-  const sample = (rows: string) => (path: string) => (path === "/bin/ps" ? rows : normalHost);
 
-  expect(readMacMemoryProblem(20, sample(`21 ${halfRamKiB}\n20 12`))).toBeUndefined();
-  expect(readMacMemoryProblem(20, sample(`20 ${halfRamKiB - 128}\n20 128`))).toContain(
+  expect(macMemoryMonitor(true, sample(`21 ${halfRamKiB} 21\n20 12 20`))(20)).toBeUndefined();
+  expect(macMemoryMonitor(true, sample(`20 ${halfRamKiB - 128} 20\n20 128 22`))(20)).toContain(
     "MiB resident memory",
   );
+});
+
+test("checks and startup yield at once, but a running workspace survives brief critical spikes", () => {
+  let pressure = "4";
+  let rss = 58 * 1024;
+  const read = (path: string) => path === "/bin/ps" ? `20 ${rss} 20\n32 102400 32` : pressure;
+  const session = macMemoryMonitor(true, read);
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+
+  try {
+    expect(session()).toContain("critical");
+    expect(macMemoryMonitor(false, read)(20)).toContain("critical");
+    for (const level of ["4", "4", "2", "4", "1"]) {
+      pressure = level;
+      expect(session(20)).toBeUndefined();
+    }
+    pressure = "4";
+    for (let i = 0; i < 7; i++) expect(session(20)).toBeUndefined();
+    expect(JSON.parse(warn.mock.calls.at(-1)![1]).processes).toEqual([{ pid: 20, rssKiB: rss }]);
+    expect(session(20)).toContain("critical");
+    rss = Math.ceil(totalmem() / 2048);
+    expect(macMemoryMonitor(true, read)(20)).toContain("resident memory");
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+test.skipIf(process.platform !== "darwin")("serializes checks and releases the slot on failure", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "ngertiin-build-slot-"));
+  const events: string[] = [];
+
+  try {
+    const first = withBuildSlot(async () => {
+      events.push("first");
+      await Bun.sleep(50);
+      events.push("failed");
+      throw new Error("fixture");
+    }, undefined, directory);
+    const second = withBuildSlot(async () => events.push("second"), undefined, directory);
+
+    await expect(first).rejects.toThrow("fixture");
+    await second;
+    expect(events).toEqual(["first", "failed", "second"]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test.skipIf(process.platform === "win32")("refuses to spawn when host memory cannot be read", async () => {
@@ -53,7 +102,7 @@ test.skipIf(process.platform === "win32")("refuses to spawn when host memory can
 
   try {
     const code = await runGuardedDevelopment(directory, "/bin/sh", fixture(receipt), () =>
-      readMacMemoryProblem(undefined, () => undefined),
+      macMemoryMonitor(true, () => {})(),
     );
 
     expect(code).toBe(1);
@@ -86,7 +135,7 @@ test.skipIf(process.platform === "win32")("stops the development process and its
       (pid) => {
         group = pid;
 
-        return readMacMemoryProblem(pid, (path) => (path === "/bin/ps" ? undefined : normalHost));
+        return macMemoryMonitor(true, (path) => (path === "/bin/ps" ? undefined : normalHost))(pid);
       },
     );
 
@@ -109,7 +158,7 @@ test.skipIf(process.platform === "win32")("stops a detached development group on
     directory,
     "/bin/sh",
     fixture(receipt),
-    () => undefined,
+    () => {},
   );
   let pids = "";
 

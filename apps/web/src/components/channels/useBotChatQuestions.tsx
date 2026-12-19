@@ -61,13 +61,12 @@ export function useBotChatQuestions(
       at: Date.parse(request.inputRequest.askedAt) || 0,
       key: `question-${inputRequestKey(request)}`,
       node: (
-        // Inset past the faces on both sides, so the card lines up with the bubbles.
-        <div className="px-[2.375rem]" data-open-question={request.inputRequest.id}>
+        <div data-open-question={request.inputRequest.id}>
           <BotChatQuestion
             request={request}
             teamId={teamId}
             credentials={request.sessionId === botId ? ownCredentials : undefined}
-            // The Bot's own questions are this chat's; only an agent under it is named.
+            // Only questions from another conversation link back to their source.
             onOpenSession={request.sessionId === botId ? undefined : onOpenSession}
             dismissible
             onAnswer={answer}

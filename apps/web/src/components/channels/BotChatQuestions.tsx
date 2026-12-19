@@ -4,7 +4,7 @@ import { dismissQuestion, snoozeQuestion } from '../../views/inbox/dismissQuesti
 import { DismissQuestionButton } from '../../views/inbox/DismissQuestionButton'
 import { QuestionSource } from '../../views/inbox/QuestionRail'
 import { answerQuestion, useAnswerFailure } from '../../views/inbox/useInbox'
-import { AgentAvatar } from '../agent/AgentAvatar'
+import { AgentMessageRow } from '../agent/AgentMessageRow'
 import { DecisionToolPart } from '../agent/panel/ConnectCard'
 import { ConnectCardContext } from '../agent/panel/connectCardContext'
 import { parseChoiceRequest } from '../agent/panel/connectCardModel'
@@ -28,12 +28,12 @@ export function BotChatQuestion({
 }: {
   request: Pick<
     SessionInputRequest,
-    'sessionId' | 'title' | 'avatar' | 'agentRuntime' | 'inputRequest'
+    'sessionId' | 'title' | 'avatar' | 'avatarBackground' | 'agentRuntime' | 'inputRequest'
   >
   teamId: string
   /** The asking conversation's credential picker, for its Connect card; absent where it cannot be changed here. */
   credentials?: CredentialSelectorControl
-  /** Absent for the Bot's own questions, which name no source. */
+  /** Absent for the Bot's own questions. */
   onOpenSession?: (sessionId: string) => void
   /** It can be withdrawn unanswered from here. */
   dismissible?: boolean
@@ -49,17 +49,20 @@ export function BotChatQuestion({
     credentials !== undefined,
   )
   const failure = useAnswerFailure(request.inputRequest.id)
-  // A question card names who asked and is dismissed inside itself; the other cards keep both outside.
   const choice = parseChoiceRequest(part.input) !== null
-  // A secure card is dismissed inside itself too, but names no source.
   const dismissedInside = choice || Boolean(request.inputRequest.secretName)
-  const source = onOpenSession && (
+  const source = onOpenSession ? (
     <QuestionSource
       conversation={request}
+      inChat={!fullBody}
       askedAt={request.inputRequest.askedAt}
       updatedAt={request.inputRequest.updatedAt}
       onOpen={() => onOpenSession(request.sessionId)}
     />
+  ) : (
+    !fullBody && (
+      <div className="truncate text-[12.5px] font-semibold text-main">{request.title}</div>
+    )
   )
   const dismiss = dismissible
     ? () => dismissQuestion(teamId, request.sessionId, request.inputRequest.id)
@@ -69,9 +72,8 @@ export function BotChatQuestion({
         void snoozeQuestion(teamId, request.sessionId, request.inputRequest.id, until)
     : undefined
 
-  return (
+  const content = (
     <div className="flex flex-col gap-1.5">
-      {!onOpenSession && !fullBody && <div className="flex items-center gap-2 text-[12.5px] font-medium text-main"><AgentAvatar agentId={request.sessionId} avatar={request.avatar} provider={request.agentRuntime} size={26} />{request.title}</div>}
       {!choice && source}
       <ConnectCardContext.Provider
         value={{
@@ -108,5 +110,21 @@ export function BotChatQuestion({
         />
       )}
     </div>
+  )
+
+  if (fullBody) return content
+
+  return (
+    <AgentMessageRow
+      agent={{
+        sessionId: request.sessionId,
+        avatar: request.avatar,
+        avatarBackground: request.avatarBackground,
+        provider: request.agentRuntime,
+      }}
+      className="pr-6"
+    >
+      {content}
+    </AgentMessageRow>
   )
 }

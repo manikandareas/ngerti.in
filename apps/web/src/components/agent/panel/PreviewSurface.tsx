@@ -13,12 +13,16 @@ import { createPortal } from 'react-dom'
 
 import { t } from '../../../i18n'
 import { IconButton } from '../../ui/icon-button'
+import { AgentMessageRow } from '../AgentMessageRow'
 
+import type { MessageAgent } from '../AgentMessageRow'
 import type { ReactNode } from 'react'
 
 type Mode = 'compact' | 'side' | 'full'
 
 export function PreviewSurface({
+  agent,
+  task,
   title,
   browser,
   floating,
@@ -26,6 +30,8 @@ export function PreviewSurface({
   onClose,
   children,
 }: {
+  agent: MessageAgent
+  task: boolean
   title: string
   browser: boolean
   floating: boolean
@@ -60,7 +66,7 @@ export function PreviewSurface({
     target.appendChild(host)
 
     return () => host.remove()
-  }, [compact, host])
+  }, [compact, floating, host])
 
   function switchMode(next: Mode) {
     setMenu(false)
@@ -100,16 +106,17 @@ export function PreviewSurface({
 
   return (
     <>
-      <div
-        ref={anchor}
-        className={clsx(
-          compact &&
-            (floating
-              ? 'absolute right-3 z-20 w-[min(320px,calc(100%-1.5rem))]'
-              : 'mx-3 mt-3 max-w-[480px]'),
-        )}
-        style={compact && floating ? { bottom: room + 12 } : undefined}
-      />
+      {compact && !floating ? (
+        <AgentMessageRow agent={agent} task={task} className={task ? 'mx-3 mt-3' : 'mt-3 pr-6'}>
+          <div ref={anchor} className="max-w-[480px]" />
+        </AgentMessageRow>
+      ) : (
+        <div
+          ref={anchor}
+          className={compact ? 'absolute right-3 z-20 w-[min(320px,calc(100%-1.5rem))]' : undefined}
+          style={compact ? { bottom: room + 12 } : undefined}
+        />
+      )}
       {createPortal(
         <aside
           data-preview-mode={mode}

@@ -6,6 +6,7 @@ import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { t } from '../../../i18n'
 import { Button } from '../../ui/button'
 import { toast } from '../../ui/toast'
+import { AgentMessageRow } from '../AgentMessageRow'
 
 import { AgentSignInButton } from './AgentSignInAction'
 import { askState } from './agentSignInModel'
@@ -15,10 +16,12 @@ import { rememberSignInAsk } from './signInAsks'
 
 import type { Message } from './model'
 import type { AgentSignInRequest } from '../../../api/agent-types'
+import type { AgentProvider } from '../../../types/runtime'
 
 export function AgentSetupRequiredCard({
   teamId,
   sessionId,
+  provider,
   message,
   runtimeId,
   reason,
@@ -31,6 +34,7 @@ export function AgentSetupRequiredCard({
 }: {
   teamId?: string
   sessionId?: string
+  provider?: AgentProvider
   runtimeId?: string
   /** This viewer's own turn failed with it; absent when shown only for an ask. */
   message?: string
@@ -92,7 +96,7 @@ export function AgentSetupRequiredCard({
     }
   }
 
-  return (
+  const card = (
     <div className="rounded-md border border-action-primary/30 bg-action-primary/[0.07] px-3.5 py-3 flex flex-col gap-2">
       <div className="flex items-center gap-2 text-[13.5px] font-medium text-main">
         <KeyRound className="h-4 w-4 text-secondary" strokeWidth={1.8} />
@@ -173,5 +177,13 @@ export function AgentSetupRequiredCard({
         </details>
       )}
     </div>
+  )
+
+  if (!sessionId || !provider) return card
+
+  return (
+    <AgentMessageRow agent={{ sessionId, provider }} task>
+      {card}
+    </AgentMessageRow>
   )
 }

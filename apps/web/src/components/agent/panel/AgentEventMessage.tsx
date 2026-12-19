@@ -10,6 +10,7 @@ import { CloudLogo } from '../../CloudLogo'
 import { PX_BELL } from '../../ui/chatGlyphs'
 import { PixelIcon } from '../../ui/PixelIcon'
 import { AgentAvatar } from '../AgentAvatar'
+import { AgentMessageRow } from '../AgentMessageRow'
 import { MessageResponse } from '../MessageResponse'
 
 import { AnsweredNotice } from './AnsweredNotice'
@@ -128,24 +129,11 @@ export function AgentEventMessage({
       </Rule>
     )
 
-  let icon = <Avatar name={displayName} size={14} className="shrink-0 rounded-full" />
-
-  if (fromAgent)
-    icon = (
-      <AgentAvatar
-        agentId={metadata.sourceSessionId ?? metadata.sender.id}
-        provider={metadata.sender.agentRuntime}
-      />
-    )
-  else if (metadata.source === 'agent.resource' && resourceProvider)
-    icon = <CloudLogo provider={resourceProvider} size={14} />
-
-  return (
+  const content = (
     <div>
       {fromAgent ? (
         <div className="min-w-0" title={new Date(metadata.sentAt).toLocaleString()}>
           <div className="flex min-w-0 items-center gap-2">
-            {icon}
             {sessionUrl && onOpenNgertiinLink ? (
               <button
                 type="button"
@@ -187,7 +175,7 @@ export function AgentEventMessage({
               aria-expanded={false}
               aria-controls={contentId}
               onClick={() => setOpen(true)}
-              className="mt-0.5 block w-full truncate pl-8 text-left text-[11.5px] leading-5 text-tertiary hover:text-secondary"
+              className="mt-0.5 block w-full truncate text-left text-[11.5px] leading-5 text-tertiary hover:text-secondary"
             >
               {text.split('\n').find((line) => line.trim()) ?? t('View message')}
             </button>
@@ -195,7 +183,11 @@ export function AgentEventMessage({
         </div>
       ) : (
         <Rule title={new Date(metadata.sentAt).toLocaleString()}>
-          {icon}
+          {metadata.source === 'agent.resource' && resourceProvider ? (
+            <CloudLogo provider={resourceProvider} size={14} />
+          ) : (
+            <Avatar name={displayName} size={14} className="shrink-0 rounded-full" />
+          )}
           {sessionUrl && onOpenNgertiinLink ? (
             <button
               type="button"
@@ -236,5 +228,18 @@ export function AgentEventMessage({
         </div>
       )}
     </div>
+  )
+
+  if (!fromAgent) return content
+
+  return (
+    <AgentMessageRow
+      agent={{
+        sessionId: metadata.sourceSessionId ?? metadata.sender.id,
+        provider: metadata.sender.agentRuntime,
+      }}
+    >
+      {content}
+    </AgentMessageRow>
   )
 }

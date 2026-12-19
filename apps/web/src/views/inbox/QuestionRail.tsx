@@ -134,18 +134,26 @@ function Entering({ as: Tag = 'div', children }: { as?: 'div' | 'section'; child
  */
 export function QuestionSource({
   conversation,
+  inChat = false,
   askedAt,
   updatedAt,
   onOpen,
 }: {
   conversation: Source
+  /** The chat row already shows the agent beside the entire card. */
+  inChat?: boolean
   askedAt: string
   updatedAt?: string
   onOpen: () => void
 }) {
   return (
-    <header className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-tertiary">
-      <QuestionSourceIcon conversation={conversation} size={14} />
+    <header
+      className={clsx(
+        'flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-tertiary',
+        inChat && 'flex-wrap gap-y-0.5',
+      )}
+    >
+      {!inChat && <QuestionSourceIcon conversation={conversation} size={14} />}
       <button
         type="button"
         onClick={onOpen}
@@ -154,18 +162,18 @@ export function QuestionSource({
         <span className="truncate">{conversation.title || t('Untitled task')}</span>
         <ArrowUpRight aria-hidden className="size-3 shrink-0" />
       </button>
-      <span aria-hidden>·</span>
-      <time dateTime={askedAt} className="shrink-0">
-        {chatTime(askedAt)}
-      </time>
-      {updatedAt && (
-        <>
-          <span aria-hidden>·</span>
-          <time dateTime={updatedAt} className="shrink-0">
-            {t('Edited {time}', { time: chatTime(updatedAt) ?? '' })}
-          </time>
-        </>
-      )}
+      <span className="inline-flex shrink-0 items-center gap-1.5">
+        {!inChat && <span aria-hidden>·</span>}
+        <time dateTime={askedAt}>{chatTime(askedAt)}</time>
+        {updatedAt && (
+          <>
+            <span aria-hidden>·</span>
+            <time dateTime={updatedAt}>
+              {t('Edited {time}', { time: chatTime(updatedAt) ?? '' })}
+            </time>
+          </>
+        )}
+      </span>
     </header>
   )
 }

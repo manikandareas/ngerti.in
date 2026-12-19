@@ -252,7 +252,7 @@ export function PlanBookkeepingPart({ part, now }: { part: ToolPart; now: number
   )
 }
 
-/** The task reply stays a document, with its actual runtime identity above it. */
+/** Keep the runtime beside the heading even when the reply spans several screens. */
 export function AssistantReplyChrome({
   agentId,
   provider,
@@ -271,8 +271,8 @@ export function AssistantReplyChrome({
   if (!provider && !title) return <>{children}</>
 
   return (
-    <div className="tt flex min-w-0 items-start gap-3">
-      <AgentAvatar agentId={agentId} provider={provider} face={false} size={26} />
+    <div className="tt flex min-w-0 items-start gap-2">
+      <AgentAvatar agentId={agentId} provider={provider} face={false} size={28} />
       <div className="tt-prose min-w-0 flex-1">
         <div className="mb-2 flex items-baseline gap-2 text-[12.5px]">
           <span className="font-semibold text-main">

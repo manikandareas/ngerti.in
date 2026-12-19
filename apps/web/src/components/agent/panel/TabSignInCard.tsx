@@ -30,6 +30,7 @@ export function TabSignInCard({
     <AgentSetupRequiredCard
       teamId={teamId}
       sessionId={tab.sessionId}
+      provider={tab.agentRuntime}
       runtimeId={tab.runtimeId}
       message={tab.agentSetupRequired?.message}
       reason={tab.agentSetupRequired?.reason}

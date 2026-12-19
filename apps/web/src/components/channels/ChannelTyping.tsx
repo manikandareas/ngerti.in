@@ -39,7 +39,7 @@ export function Typing({
           >
             <div className="t-collapse-inner">
               <div
-                className="cb cb-in cb-bot t-panel-slide flex origin-bottom-left items-end gap-2.5 pt-3 [--panel-translate-y:8px]"
+                className="cb cb-in cb-bot t-panel-slide flex origin-bottom-left items-end gap-2 pt-3 [--panel-translate-y:8px]"
                 data-open={open}
                 style={{ transitionDelay }}
                 role="status"

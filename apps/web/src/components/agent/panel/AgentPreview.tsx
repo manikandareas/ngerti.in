@@ -11,6 +11,7 @@ import { desktopsFromRuntimeState } from './shells'
 import { DESKTOP_TOOL } from './useSessionDesktops'
 
 import type { Tab } from './model'
+import type { MessageAgent } from '../AgentMessageRow'
 
 const Desktop = lazy(async () => ({
   default: (await import('../../../views/DesktopPanes')).SessionDesktopView,
@@ -62,7 +63,8 @@ export function AgentPreview(props: { tab: Tab; teamId: string; floating: boolea
     <Preview
       key={JSON.stringify([teamId, tab.sessionId, tab.streamId, kind])}
       teamId={teamId}
-      sessionId={tab.sessionId}
+      agent={{ sessionId: tab.sessionId, provider: tab.agentRuntime }}
+      task
       streamId={tab.streamId}
       streaming={tab.streaming}
       expected={kind}
@@ -93,7 +95,12 @@ export function BotPreview({
     <Preview
       key={streamId}
       teamId={teamId}
-      sessionId={botId}
+      agent={{
+        sessionId: botId,
+        avatar: bot.avatar,
+        avatarBackground: bot.avatarBackground,
+        provider: bot.agentRuntime,
+      }}
       streamId={streamId}
       streaming
       expected="auto"
@@ -168,7 +175,8 @@ function usePreviewFrame(
 
 function Preview({
   teamId,
-  sessionId,
+  agent,
+  task = false,
   streamId,
   streaming,
   expected,
@@ -177,7 +185,8 @@ function Preview({
   room = 0,
 }: {
   teamId: string
-  sessionId: string
+  agent: MessageAgent
+  task?: boolean
   streamId: string | null
   streaming: boolean
   expected?: 'auto' | 'browser' | 'desktop' | 'cua'
@@ -185,6 +194,7 @@ function Preview({
   floating?: boolean
   room?: number
 }) {
+  const { sessionId } = agent
   const [closed, close] = useState(false)
   const [visible, show] = useState(() => typeof document !== 'undefined' && !document.hidden)
 
@@ -212,6 +222,8 @@ function Preview({
 
   return (
     <PreviewSurface
+      agent={agent}
+      task={task}
       title={title}
       browser={kind === 'browser'}
       floating={floating}

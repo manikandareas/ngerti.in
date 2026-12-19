@@ -1,6 +1,7 @@
 import { useContext, useMemo } from 'react'
 
 import { runtimeIsExecuting } from '../../../lib/runtimeExecution'
+import { AgentMessageRow } from '../AgentMessageRow'
 
 import { DecisionToolPart } from './ConnectCard'
 import { ConnectCardContext } from './connectCardContext'
@@ -27,13 +28,18 @@ export function OpenQuestionCards({ tab, now }: { tab: Tab; now: number }) {
   return (
     <>
       {cards.map((part) => (
-        <DecisionToolPart
+        <AgentMessageRow
           key={part.toolCallId}
-          part={part}
-          now={now}
-          canAct={!runtimeIsExecuting(tab.runtimeState) && canReply}
-          canReply={canReply}
-        />
+          agent={{ sessionId: tab.sessionId, provider: tab.agentRuntime }}
+          task
+        >
+          <DecisionToolPart
+            part={part}
+            now={now}
+            canAct={!runtimeIsExecuting(tab.runtimeState) && canReply}
+            canReply={canReply}
+          />
+        </AgentMessageRow>
       ))}
     </>
   )

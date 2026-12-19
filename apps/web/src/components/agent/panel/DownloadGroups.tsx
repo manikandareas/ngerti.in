@@ -39,16 +39,17 @@ export function DownloadGroups({
     )
   const media = groups.flatMap((group) =>
     group.files.filter((file) => file.status === 'ready' && previewKind(file) !== null),
-  ).length
+  )
 
   return (
     <div className="flex w-full max-w-[85%] flex-col self-start">
-      {media > 0 && (
+      {media.length > 0 && (
         <TransferPreviews
           teamId={teamId}
           groupId={groups.map((group) => group.groupId)}
           channelId={channelId}
-          expected={media}
+          imagesOnly={media.every((f) => previewKind(f) === 'image')}
+          expected={media.length}
           onDownload={(file) => {
             void api
               .fileTransferDownloadOne({

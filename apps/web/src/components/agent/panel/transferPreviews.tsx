@@ -1,15 +1,23 @@
 import clsx from 'clsx'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 
 import { api } from '../../../api'
 
+import { ChatMediaContext } from './chatMedia'
+import { IMAGE_FRAME, ImageGallery } from './ImageGallery'
 import { InlineVideo } from './InlineVideo'
 import { AudioThumb } from './MediaPreview'
 import { ImageAttachmentThumb, ImageLightbox } from './messageInline'
 import { previewKind } from './transferDownloads'
 
-import type { FileTransferFile } from '../../../types'
+import type { FileTransferFile, FileTransferGroup } from '../../../types'
 import type { ReactNode } from 'react'
+
+function previewFiles(group: FileTransferGroup) {
+  return group.files
+    .filter((f) => f.downloadUrl && previewKind(f))
+    .map((f) => ({ ...f, groupId: group.groupId }))
+}
 
 // Inline previews for the images, videos and audio in a transfer group (or several,
 // drawn as one row with one pager). Refresh aged presigned URLs on failure.
@@ -20,6 +28,7 @@ export function TransferPreviews({
   teamId,
   groupId,
   expected,
+  imagesOnly,
   onDownload,
   alignEnd = false,
   channelId,
@@ -29,6 +38,7 @@ export function TransferPreviews({
   groupId: string | readonly string[]
   /** How many previews the group should have, drawn as empty boxes until resolved. */
   expected: number
+  imagesOnly?: boolean
   /** Right-align the thumbnails, for files the user sent. */
   alignEnd?: boolean
   onDownload?: (file: FileTransferFile & { groupId: string }) => void
@@ -36,41 +46,68 @@ export function TransferPreviews({
   channelId?: string
   children?: (previewed: ReadonlySet<string> | null) => ReactNode
 }) {
-  const [files, setFiles] = useState<(FileTransferFile & { groupId: string })[] | null>(null)
-  // A stable key for the effect: an array prop is a new value on every render.
+  const cache = useContext(ChatMediaContext)
   const groups = typeof groupId === 'string' ? groupId : groupId.join(',')
+  const [files, setFiles] = useState<(FileTransferFile & { groupId: string })[] | null>(() => {
+    const hits = groups.split(',').map((id) => cache?.peek({ teamId, groupId: id, channelId }))
+
+    return hits.every(Boolean) ? hits.flatMap((group) => (group ? previewFiles(group) : [])) : null
+  })
   const [preview, setPreview] = useState<number | null>(null)
   const resolvedAt = useRef(0)
-  const resolve = useCallback(() => {
-    resolvedAt.current = Date.now()
-    void Promise.all(
-      groups.split(',').map((id) =>
-        api
-          .fileTransferResolve({ teamId, groupId: id, ...(channelId ? { channelId } : {}) })
-          .then((resolved) => resolved.files.map((f) => ({ ...f, groupId: id })))
-          // An expired group has nothing to show; the others still do.
-          .catch(() => []),
-      ),
-    ).then((resolved) => setFiles(resolved.flat().filter((f) => f.downloadUrl && previewKind(f))))
-  }, [teamId, groups, channelId])
+  const resolve = useCallback(
+    (refresh = false) => {
+      resolvedAt.current = Date.now()
+      let active = true
 
-  useEffect(resolve, [resolve])
+      void Promise.all(
+        groups.split(',').map((id) => {
+          const scope = { teamId, groupId: id, ...(channelId ? { channelId } : {}) }
+
+          return (cache?.resolve(scope, refresh) ?? api.fileTransferResolve(scope))
+            .then(previewFiles)
+            .catch(() => [])
+        }),
+      ).then((resolved) => {
+        if (active) setFiles(resolved.flat())
+      })
+
+      return () => {
+        active = false
+      }
+    },
+    [cache, teamId, groups, channelId],
+  )
+
+  useEffect(() => resolve(), [resolve])
   const rowClass = clsx('mb-2 flex flex-wrap gap-2', alignEnd && 'justify-end')
 
   if (files === null)
     return (
       <>
         <div className={rowClass}>
-          {Array.from({ length: expected }, (_, i) => (
-            <ImageAttachmentThumb key={i} size="md" fileName="" />
-          ))}
+          {imagesOnly ? (
+            expected === 1 ? (
+              <span className={IMAGE_FRAME} />
+            ) : (
+              <span className="grid w-[30rem] max-w-full grid-cols-2 gap-2">
+                {Array.from({ length: Math.min(expected, 4) }, (_, i) => (
+                  <span key={i} className="aspect-square rounded-lg bg-surface-sunken" />
+                ))}
+              </span>
+            )
+          ) : (
+            Array.from({ length: expected }, (_, i) => (
+              <ImageAttachmentThumb key={i} size="md" fileName="" />
+            ))
+          )}
         </div>
         {children?.(null)}
       </>
     )
   // A link that fails right after resolving is broken, not expired: don't loop.
   const retry = () => {
-    if (Date.now() - resolvedAt.current > 60_000) resolve()
+    if (Date.now() - resolvedAt.current > 60_000) resolve(true)
   }
   const media = files.flatMap((f) => {
     const kind = previewKind(f)
@@ -79,6 +116,16 @@ export function TransferPreviews({
       ? [{ ...f, url: f.downloadUrl, video: kind === 'video', audio: kind === 'audio' }]
       : []
   })
+
+  if (onDownload && media.length && media.every((f) => !f.audio && !f.video))
+    return (
+      <>
+        <div className="mb-2">
+          <ImageGallery images={media} onDownload={(i) => onDownload(media[i])} onError={retry} />
+        </div>
+        {children?.(new Set(media.map((f) => f.fileName)))}
+      </>
+    )
 
   return (
     <>
@@ -92,7 +139,6 @@ export function TransferPreviews({
                 url={f.url}
                 download={onDownload && (() => onDownload(f))}
                 onError={retry}
-                expand={() => setPreview(i)}
               />
             ) : f.audio ? (
               <AudioThumb key={f.id} name={f.fileName} onOpen={() => setPreview(i)} />

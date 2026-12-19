@@ -38,8 +38,7 @@ export function MediaPreview({
 
   if (!url) return null
 
-  if (kind === 'video')
-    return <InlineVideo key={url} url={url} name={name} expand={onOpen} onError={onError} />
+  if (kind === 'video') return <InlineVideo key={url} url={url} name={name} onError={onError} />
   if (kind === 'audio')
     return (
       <audio

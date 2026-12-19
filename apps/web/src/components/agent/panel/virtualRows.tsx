@@ -1,13 +1,30 @@
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
+import { ChatMedia, ChatMediaContext } from './chatMedia'
 import { ChatRowContext } from './rowDisclosure'
-import type { RowRequest } from './virtualRowNavigation'
 
+import type { RowRequest } from './virtualRowNavigation'
 import type { ReactNode, RefObject } from 'react'
 
 export type VirtualRow = { key: string; node: ReactNode; anchors?: readonly string[] }
-export function VirtualRows({
+export function VirtualRows(props: Parameters<typeof Rows>[0]) {
+  const cache = useMemo(() => new ChatMedia(), [props.scope])
+
+  useLayoutEffect(() => {
+    cache.attach()
+
+    return () => cache.detach()
+  }, [cache])
+
+  return (
+    <ChatMediaContext value={cache}>
+      <Rows key={props.scope} {...props} />
+    </ChatMediaContext>
+  )
+}
+
+function Rows({
   rows,
   scrollRef,
   gap,
@@ -35,7 +52,7 @@ export function VirtualRows({
     estimateSize: () => estimate,
     enabled,
     gap,
-    overscan: 4,
+    overscan: 6,
     scrollMargin: margin,
     rangeExtractor: (range) => {
       const indices = defaultRangeExtractor(range)

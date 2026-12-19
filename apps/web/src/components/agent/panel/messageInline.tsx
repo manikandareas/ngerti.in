@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
 import { renderMentionChip } from '../../../lib/atlasLinkMention'
 
+import { usePreviewUrl } from './chatMedia'
 import { PdfFrame } from './MediaPreview'
 import { fileNameFromPath } from './textUtils'
 import { MEDIA_BOX } from './transferDownloads'
@@ -53,9 +54,7 @@ export function AtlasMentionInline({
 
 const THUMB_SIZE = { sm: 'h-12 w-12', md: MEDIA_BOX } as const
 
-// Shared thumbnail for image attachments — used both in the composer (with a
-// remove button) and in sent messages. Clicking calls `onOpen`; the caller owns
-// the ImageLightbox so one preview can step through the whole group.
+// Shared by the composer and sent messages. The parent owns the group lightbox.
 export function ImageAttachmentThumb({
   url,
   fileName,
@@ -67,16 +66,15 @@ export function ImageAttachmentThumb({
 }: {
   url?: string
   fileName: string
-  /** Corner label, e.g. the composer's `#2` for an inline image reference. */
   badge?: string
   onRemove?: () => void
   onOpen?: () => void
-  /** `md` is the shared media preview box. */
   size?: keyof typeof THUMB_SIZE
   onError?: () => void
 }) {
+  const src = usePreviewUrl(url ?? '')
+
   return (
-    // Outer wrapper is not clipped so the remove badge can straddle the corner.
     <div className={clsx('relative flex-shrink-0', THUMB_SIZE[size])} title={fileName}>
       <div className="h-full w-full overflow-hidden rounded-lg border border-line-control bg-surface-sheet">
         {url ? (
@@ -86,7 +84,7 @@ export function ImageAttachmentThumb({
             className="block h-full w-full cursor-zoom-in outline-none"
           >
             <img
-              src={url}
+              src={src}
               alt={fileName}
               onError={onError}
               className="h-full w-full object-cover"
@@ -121,6 +119,7 @@ export function ImageAttachmentThumb({
 export type LightboxImage =
   | {
       url: string
+      source?: string
       fileName: string
       /** Played with controls instead of shown as a still. */
       video?: boolean
@@ -141,9 +140,7 @@ const STEP_KEYS: Record<string, number> = {
 const NAV_BUTTON =
   'absolute top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-surface-raised text-secondary shadow-lg hover:text-main'
 
-// Full-size preview of one group of images; arrow keys step through it (Base
-// UI Dialog: backdrop/Esc dismiss and focus trap for free). Open it by setting
-// `index`, close by setting null.
+// The parent controls the selected index. Null closes the preview.
 export function ImageLightbox({
   images,
   index,
@@ -253,6 +250,16 @@ export function ImageLightbox({
                   <span className="flex-shrink-0 tabular-nums text-white/60">
                     {i + 1} / {count}
                   </span>
+                )}
+                {'url' in image && image.source && (
+                  <a
+                    href={image.source}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="shrink-0 text-white hover:underline"
+                  >
+                    {t('Open source')}
+                  </a>
                 )}
                 {onDownload && (
                   <button

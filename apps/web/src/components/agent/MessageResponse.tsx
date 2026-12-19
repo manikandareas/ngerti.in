@@ -17,6 +17,8 @@ import { INLINE_LINK } from '../ui/inline-link'
 
 import { ChatLinkMenuContext, isChatMenuLink } from './chatLinkMenuContext'
 import { standaloneLocalLink } from './localPreviewLink'
+import { ImageGallery } from './panel/ImageGallery'
+import { paragraphImages } from './panel/paragraphImages'
 import { MarkdownImage, ReplyImage } from './ReplyImage'
 import { useStreamdownSetup } from './streamdownSetup'
 
@@ -149,7 +151,11 @@ function createComponents(
         <MarkdownImage src={url} alt={alt} width={width} height={height} />
       )
     },
-    p: ({ children }) => {
+    p: ({ children, node }) => {
+      const images = node && paragraphImages(node)
+
+      if (images) return <ImageGallery images={images} />
+
       const preview = standaloneLocalLink(children)
       const card = preview && renderLink?.(preview.href, preview.children, { standalone: true })
 

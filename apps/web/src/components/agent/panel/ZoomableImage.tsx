@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
 import { Button } from '../../ui/button'
 
+import { usePreviewUrl } from './chatMedia'
 import { imageFitScale, imageZoomScale, zoomScrollOffset } from './imageZoom'
 
 type Point = { x: number; y: number }
@@ -17,11 +18,13 @@ export function ZoomableImage({
   fileName: string
   onDismiss: () => void
 }) {
+  const src = usePreviewUrl(url)
   const viewport = useRef<HTMLDivElement>(null)
   const pointers = useRef(new Map<number, Point>())
   const dragStart = useRef<Point | null>(null)
   const dragged = useRef(false)
   const anchor = useRef<{ point: Point; scale: number; left: number; top: number } | null>(null)
+  const [failed, setFailed] = useState(false)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [view, setView] = useState({ width: 0, height: 0 })
   const [zoom, setZoom] = useState<number | null>(null)
@@ -247,8 +250,15 @@ export function ZoomableImage({
             height: Math.max(view.height, size.height * scale),
           }}
         >
+          {failed && (
+            <span role="status" className="text-white">
+              {t('Image unavailable or expired.')}
+            </span>
+          )}
           <img
-            src={url}
+            referrerPolicy="no-referrer"
+            onError={() => setFailed(true)}
+            src={src}
             alt={fileName}
             draggable={false}
             onLoad={(event) =>

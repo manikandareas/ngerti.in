@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 
 import { api } from '../../api'
+import { ChatMediaContext } from '../agent/panel/chatMedia'
 import { DownloadGroups } from '../agent/panel/DownloadGroups'
 import { UploadedFilesCard } from '../agent/panel/uploadedFilesCard'
 
@@ -17,7 +18,10 @@ function PushedFiles({
   channelId: string
   groupIds: readonly string[]
 }) {
-  const [groups, setGroups] = useState<FileTransferGroup[]>([])
+  const cache = useContext(ChatMediaContext)
+  const [groups, setGroups] = useState<FileTransferGroup[]>(() =>
+    groupIds.flatMap((groupId) => cache?.peek({ teamId, groupId, channelId }) ?? []),
+  )
   // A stable key for the effect: the ids come from the post.
   const ids = groupIds.join(',')
 
@@ -28,7 +32,10 @@ function PushedFiles({
       ids
         .split(',')
         .map((groupId) =>
-          api.fileTransferResolve({ teamId, groupId, channelId }).catch(() => null),
+          (
+            cache?.resolve({ teamId, groupId, channelId }) ??
+            api.fileTransferResolve({ teamId, groupId, channelId })
+          ).catch(() => null),
         ),
     ).then((resolved) => {
       // Gone or expired: the words still stand on their own.
@@ -38,7 +45,7 @@ function PushedFiles({
     return () => {
       live = false
     }
-  }, [teamId, channelId, ids])
+  }, [cache, teamId, channelId, ids])
 
   return <DownloadGroups groups={groups} teamId={teamId} channelId={channelId} />
 }

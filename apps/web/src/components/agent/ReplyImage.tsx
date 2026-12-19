@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 
 import { api } from '../../api'
 import { parseAtlasError } from '../../api/errors'
 import { t } from '../../i18n'
 import { toast } from '../ui/toast'
 
+import { ChatMediaContext } from './panel/chatMedia'
+import { IMAGE_FRAME, ImageGallery } from './panel/ImageGallery'
 import { MediaPreview } from './panel/MediaPreview'
 import { ImageLightbox } from './panel/messageInline'
-import { MEDIA_FRAME, viewerKind } from './panel/transferDownloads'
+import { viewerKind } from './panel/transferDownloads'
 
 import type { PdfSource } from './panel/MediaPreview'
 import type { LightboxImage } from './panel/messageInline'
@@ -58,7 +60,16 @@ export function MarkdownImage({
           setPreview(0)
         }}
       >
-        <img src={src} alt={alt} width={width} height={height} className="max-w-full rounded-lg" />
+        <img
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          src={src}
+          alt={alt}
+          width={width}
+          height={height}
+          className="max-w-full rounded-lg"
+        />
       </button>
       <ImageLightbox
         images={[{ url: src, fileName: name }]}
@@ -109,7 +120,10 @@ export function ReplyImage({
   teamId?: string
   alt?: string
 }) {
-  const [group, setGroup] = useState<FileTransferGroup | null>(null)
+  const cache = useContext(ChatMediaContext)
+  const [group, setGroup] = useState<FileTransferGroup | null>(() =>
+    teamId ? (cache?.peek({ teamId, groupId }) ?? null) : null,
+  )
   const [failure, setFailure] = useState<'gone' | 'error' | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [preview, setPreview] = useState<number | null>(null)
@@ -119,7 +133,10 @@ export function ReplyImage({
     let active = true
 
     if (!teamId) return
-    void api.fileTransferResolve({ teamId, groupId }).then(
+    void (
+      cache?.resolve({ teamId, groupId }, attempt > 0) ??
+      api.fileTransferResolve({ teamId, groupId })
+    ).then(
       (result) => {
         if (active) setGroup(result)
       },
@@ -131,7 +148,7 @@ export function ReplyImage({
     return () => {
       active = false
     }
-  }, [teamId, groupId, attempt])
+  }, [cache, teamId, groupId, attempt])
 
   useEffect(() => {
     if (!group) return
@@ -169,10 +186,13 @@ export function ReplyImage({
       <span
         role="status"
         aria-label={t('Loading {name}', { name: alt ?? t('image') })}
-        className={`my-2 ${MEDIA_FRAME}`}
+        className={IMAGE_FRAME}
       />
     )
   if (Date.parse(group.expiresAt) <= now) return expired
+
+  if (kind === 'image')
+    return <ImageGallery images={[{ url, fileName: alt || file.fileName }]} onDownload={download} />
 
   return (
     <span className="my-2 block">

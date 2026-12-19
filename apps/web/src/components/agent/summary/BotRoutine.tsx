@@ -1,6 +1,7 @@
 import { ArrowUpRight, ChevronRight } from 'lucide-react'
 
 import { t } from '../../../i18n'
+import { PixelIcon } from '../../secondary-sidebar/PixelIcon'
 
 import { nextRunLabel, routineLabel } from './triggerLabels'
 
@@ -55,13 +56,18 @@ export function BotRoutine({
 
   return (
     <div className="bot-routine" data-expanded={open}>
-      <div className="flex items-center gap-1 px-4">
+      <div className="flex items-center gap-1 pl-2 pr-4">
         <button
           type="button"
           aria-expanded={open}
           onClick={onExpand}
-          className="group flex min-w-0 flex-1 items-center gap-2.5 py-3.5 text-left"
+          className="group flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left"
         >
+          <span
+            className={`bot-routine-icon px-corners flex size-10 shrink-0 items-center justify-center ${trigger.enabled ? 'text-main' : 'text-tertiary'}`}
+          >
+            <PixelIcon name={proactive ? 'Bell' : 'Routines'} />
+          </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2">
               <span className="truncate text-[13px] font-semibold text-main" title={trigger.name}>

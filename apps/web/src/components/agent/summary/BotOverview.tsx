@@ -1,10 +1,9 @@
-import { ArrowLeft, Settings2 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { LayoutList, Settings2 } from 'lucide-react'
+import { useState } from 'react'
 
 import { t } from '../../../i18n'
 import { useBotAccessAsks } from '../../../lib/botDetailsPanel'
 import { PixelLandscape } from '../../secondary-sidebar/PixelLandscape'
-import { iconButton } from '../../secondary-sidebar/rows'
 
 import type { ReactNode } from 'react'
 
@@ -19,7 +18,6 @@ export function BotOverview({
 }) {
   const asks = useBotAccessAsks()
   const [configuring, setConfiguring] = useState(Boolean(asks))
-  const gear = useRef<HTMLButtonElement>(null)
 
   const [lastAsk, setLastAsk] = useState(asks)
 
@@ -28,42 +26,39 @@ export function BotOverview({
     if (asks) setConfiguring(true)
   }
 
+  const tabs = [
+    { settings: false, label: t('Overview'), icon: <LayoutList className="size-4" /> },
+    { settings: true, label: t('Bot Settings'), icon: <Settings2 className="size-4" /> },
+  ]
+
   return (
     <div className="bot-overview flex flex-col gap-3">
-      <div hidden={configuring}>
-        <PixelLandscape />
-        <div className="flex items-center gap-2 px-2 pb-5 pt-2">
-          {identity}
-          <button
-            type="button"
-            ref={gear}
-            className={iconButton}
-            title={t('Bot Settings')}
-            aria-label={t('Bot Settings')}
-            onClick={() => setConfiguring(true)}
-          >
-            <Settings2 className="size-4" />
-          </button>
+      <div className="bot-hero relative flex flex-col items-center px-2 pb-2">
+        <div className="bot-hero-banner px-corners w-full">
+          <PixelLandscape />
         </div>
-        <div className="bot-sections">{children}</div>
+        {identity}
+      </div>
+      <div role="tablist" aria-label={t('Bot details')} className="bot-tabs px-corners mx-2 flex">
+        {tabs.map((tab) => (
+          <button
+            key={tab.label}
+            type="button"
+            role="tab"
+            aria-selected={configuring === tab.settings}
+            onClick={() => setConfiguring(tab.settings)}
+            className="bot-tab-pill px-corners flex h-9 min-w-0 flex-1 items-center justify-center gap-2 text-[13px] font-medium text-tertiary outline-none hover:text-main focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus aria-selected:text-main"
+          >
+            {tab.icon}
+            <span className="truncate">{tab.label}</span>
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" hidden={configuring} className="bot-sections">
+        {children}
       </div>
       {configuring && (
-        <div className="bot-settings flex min-w-0 flex-col gap-6 px-1">
-          <div className="flex items-center gap-1 text-sm font-semibold text-main">
-            <button
-              type="button"
-              autoFocus
-              className={iconButton}
-              aria-label={t('Back')}
-              onClick={() => {
-                setConfiguring(false)
-                requestAnimationFrame(() => gear.current?.focus())
-              }}
-            >
-              <ArrowLeft className="size-4" />
-            </button>
-            {t('Bot Settings')}
-          </div>
+        <div role="tabpanel" className="bot-settings flex min-w-0 flex-col gap-6 px-1 pt-2">
           {settings}
         </div>
       )}

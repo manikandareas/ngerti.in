@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 
 import { OutputsSection } from '../../components/agent/summary/SummarySections'
 import { useChatSummary } from '../../components/agent/summary/useChatSummary'
@@ -16,7 +16,7 @@ import { useWorkspacePane } from './WorkspacePaneContext'
 import type { SidebarDetails } from './ConversationSidebarContext'
 import type { WorkspaceController } from './useWorkspaceController'
 import type { UserInfo } from '../../types'
-import type { CSSProperties, PointerEvent } from 'react'
+import type { CSSProperties } from 'react'
 
 /** The unified secondary sidebar beside a conversation (details + workspace tools). */
 export function WorkspaceDockPanels({
@@ -44,75 +44,6 @@ export function WorkspaceDockPanels({
   const dockRef = useRef<HTMLElement | null>(null)
   const display = usePanelExit(dockRef, visible ? (dockOpen ? 'tool' : 'details') : null)
   const showTool = display === 'tool'
-  const [widthVw, setWidthVw] = useState(() => {
-    const stored = Number(localStorage.getItem('ngertiin.workspaceDockWidthVw'))
-
-    return Number.isFinite(stored) && stored > 0 ? Math.min(40, Math.max(24, stored)) : 32
-  })
-  const [dragging, setDragging] = useState(false)
-  const resize = useRef<{
-    pointer: number
-    right: number
-    width: number
-    next: number
-    frame: number
-  } | null>(null)
-
-  const startResize = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || resize.current) return
-    const bounds = dockRef.current?.parentElement?.getBoundingClientRect()
-
-    if (!bounds?.width) return
-    event.preventDefault()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    resize.current = {
-      pointer: event.pointerId,
-      right: bounds.right,
-      width: bounds.width,
-      next: widthVw,
-      frame: 0,
-    }
-    setDragging(true)
-  }
-  const moveResize = (event: PointerEvent<HTMLDivElement>) => {
-    const drag = resize.current
-
-    if (drag?.pointer !== event.pointerId) return
-    drag.next = Math.min(40, Math.max(24, ((drag.right - event.clientX) / drag.width) * 100))
-    if (drag.frame) return
-    drag.frame = requestAnimationFrame(() => {
-      drag.frame = 0
-      setWidthVw(drag.next)
-    })
-  }
-  const finishResize = (event: PointerEvent<HTMLDivElement>) => {
-    const drag = resize.current
-
-    if (drag?.pointer !== event.pointerId) return
-    if (drag.frame) cancelAnimationFrame(drag.frame)
-    resize.current = null
-    setWidthVw(drag.next)
-    setDragging(false)
-  }
-
-  const resizable = visible && !workspaceDockExpanded
-
-  if (dragging && !resizable) setDragging(false)
-  useEffect(() => {
-    if (resizable) return
-    if (resize.current?.frame) cancelAnimationFrame(resize.current.frame)
-    resize.current = null
-  }, [resizable])
-  useEffect(
-    () => () => {
-      if (resize.current?.frame) cancelAnimationFrame(resize.current.frame)
-    },
-    [],
-  )
-
-  useEffect(() => {
-    if (!dragging) localStorage.setItem('ngertiin.workspaceDockWidthVw', String(widthVw))
-  }, [dragging, widthVw])
 
   usePageWindow(stableOpenNgertiinLinkFromChat, dockOpen, setWorkspaceDockExpanded)
 
@@ -169,10 +100,11 @@ export function WorkspaceDockPanels({
     visible,
   ])
 
-  const dockWidth =
-    workspaceDockExpanded && dockOpen
-      ? '100%'
-      : `min(100cqw, max(320px, min(40cqw, ${String(widthVw)}cqw)))`
+  // Fixed widths: details read as a narrow profile column, tools get more room.
+  let dockWidth = showTool ? 'min(100cqw, max(320px, 32cqw))' : 'min(100cqw, 360px)'
+
+  if (workspaceDockExpanded && dockOpen) dockWidth = '100%'
+
 
   if (!scope?.teamId) return null
 
@@ -189,37 +121,6 @@ export function WorkspaceDockPanels({
         display && unified ? 'flex' : 'hidden',
       )}
     >
-      {visible && !workspaceDockExpanded && (
-        <div
-          role="separator"
-          aria-label={t('Resize sidebar')}
-          aria-orientation="vertical"
-          aria-valuenow={Math.round(widthVw)}
-          aria-valuemin={24}
-          aria-valuemax={40}
-          tabIndex={0}
-          onKeyDown={(event) => {
-            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-            event.preventDefault()
-            setWidthVw((width) =>
-              Math.min(40, Math.max(24, width + (event.key === 'ArrowLeft' ? 2 : -2))),
-            )
-          }}
-          onPointerDown={startResize}
-          onPointerMove={moveResize}
-          onPointerUp={finishResize}
-          onPointerCancel={finishResize}
-          onLostPointerCapture={finishResize}
-          className="group absolute bottom-0 left-0 top-0 z-20 w-2 cursor-col-resize touch-none select-none"
-        >
-          <div
-            className={clsx(
-              'h-full w-1 transition-colors',
-              dragging ? 'bg-action-primary/30' : 'group-hover:bg-state-hover',
-            )}
-          />
-        </div>
-      )}
       {unified && details && (
         <div
           className={clsx(

@@ -36,7 +36,7 @@ import { TurnInterruptedPartView } from '../components/agent/panel/TurnInterrupt
 import { UserMessage } from '../components/agent/panel/UserMessage'
 import { PresenceTag } from '../components/agent/PresenceTag'
 import { BotChatQuestion } from '../components/channels/BotChatQuestions'
-import { BotDetailsCard } from '../components/channels/BotDetailsCard'
+import { BotIdentity } from '../components/channels/BotIdentity'
 import { ChannelEmptyState } from '../components/channels/ChannelEmptyState'
 import { ChannelMessages } from '../components/channels/ChannelMessages'
 import { ChatIcon, ReplyingBanner } from '../components/channels/channelParts'
@@ -1403,26 +1403,28 @@ const ACTUAL: Section[] = [
         ),
       },
       {
-        name: 'BotDetailsCard',
-        file: `${C}BotDetailsCard.tsx`,
+        name: 'BotIdentity',
+        file: `${C}BotIdentity.tsx`,
         tags: ['bot'],
         render: () => (
-          <BotDetailsCard
-            teamId={TEAM}
-            bot="bot-aria"
-            title="Aria"
-            agent={{
-              avatar: 'aria',
-              avatarBackground: 'peach',
-              provider: 'claude-code',
-              presence: { state: 'online' },
-            }}
-            runtimeLabel="MacBook · Claude Code"
-            owned
-            onOpenTask={noop}
-            canOpenDesktop={false}
-            onEdited={noop}
-          />
+          <div className="bot-hero relative flex max-w-[360px] flex-col items-center pt-16">
+            <BotIdentity
+              teamId={TEAM}
+              bot="bot-aria"
+              title="Aria"
+              agent={{
+                avatar: 'aria',
+                avatarBackground: 'peach',
+                provider: 'claude-code',
+                presence: { state: 'online' },
+              }}
+              runtimeLabel="MacBook · Claude Code"
+              owned
+              onOpenTask={noop}
+              canOpenDesktop={false}
+              onEdited={noop}
+            />
+          </div>
         ),
       },
       {
@@ -2280,7 +2282,7 @@ const REDESIGN: Partial<Record<string, Variant>> = {
       </div>
     ),
   },
-  BotDetailsCard: {
+  BotIdentity: {
     note: 'Its face on a pixel stage in its tint; presence and runtime under the name; Task, Desktop and Edit as tiles.',
     render: () => (
       <div className="max-w-[320px]">

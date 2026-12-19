@@ -1,23 +1,19 @@
-import { ListTodo } from 'lucide-react'
 import { useRef } from 'react'
 
 import { useConversationSidebar } from '../../app/workspace/ConversationSidebarContext'
 import { useWorkspacePane } from '../../app/workspace/WorkspacePaneContext'
 import { t } from '../../i18n'
 import { dismissBotDetails, setBotDetailsOpen, useBotDetailsOpen } from '../../lib/botDetailsPanel'
-import { AgentAvatar } from '../agent/AgentAvatar'
 import { useBypassControl } from '../agent/panel/sessionBypass'
 import { sessionDesktopsOf } from '../agent/panel/shells'
-import { PresenceTag } from '../agent/PresenceTag'
 import { ChatSummaryPanel } from '../agent/summary/ChatSummaryPanel'
 import { useChatSummaryShortcut } from '../agent/summary/useChatSummaryShortcut'
 import { useSessionInputRequests } from '../agent/summary/useSessionInputRequests'
-import { iconButton } from '../secondary-sidebar/rows'
 import { useAgentSessions } from '../sidebar/agentSessions'
 
 import { BotAccessSection } from './BotAccessSection'
 import { botOfChannel } from './botChats'
-import { BotDetailsCard } from './BotDetailsCard'
+import { BotIdentity } from './BotIdentity'
 import { ChatHeaderIcon } from './channelParts'
 import { ChiefCommunication } from './ChiefCommunication'
 
@@ -90,7 +86,7 @@ export function ChannelHeading({
   )
 }
 
-/** The Task summary panel of the Bot's own session, led by a card of the Bot. `loading`: the chat has not loaded yet. */
+/** The Task summary panel of the Bot's own session, led by the Bot's identity. */
 export function BotDetailsPanel({
   teamId,
   bot,
@@ -99,7 +95,6 @@ export function BotDetailsPanel({
   title,
   agents,
   needsRuntime,
-  loading,
   owned,
   botState,
   onOpenTask,
@@ -116,7 +111,6 @@ export function BotDetailsPanel({
   title: string
   agents: ChannelAgent[]
   needsRuntime: boolean
-  loading: boolean
   owned: boolean
   botState: RuntimeExecution | undefined
   onOpenTask?: (sessionId: string) => void
@@ -159,60 +153,28 @@ export function BotDetailsPanel({
       requestsLoaded={inputQueue.loaded}
       requestsFailed={inputQueue.failed}
       botIdentity={
-        <>
-          <div className="relative -mt-8 shrink-0 rounded-full bg-[rgb(var(--color-surface-sheet))] p-1">
-            <AgentAvatar
-              agentId={bot}
-              avatar={agent.avatar}
-              avatarBackground={agent.avatarBackground}
-              provider={agent.provider}
-              size={64}
-              showBadge={false}
-            />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-[18px] tracking-tight font-semibold text-main">{title}</h2>
-            <div className="flex items-center gap-2 text-xs text-tertiary [&>span]:px-0">
-              {needsRuntime
-                ? t('Setup required')
-                : agent.presence && <PresenceTag presence={agent.presence} />}
-              {agent.isChiefOfStaff && <span>{t('Chief of Staff')}</span>}
-            </div>
-          </div>
-          {onOpenTask && (
-            <button
-              type="button"
-              className={iconButton}
-              aria-label={t('Open Task')}
-              title={t('Open Task')}
-              onClick={() => onOpenTask(bot)}
-            >
-              <ListTodo className="size-4" />
-            </button>
-          )}
-        </>
+        <BotIdentity
+          teamId={teamId}
+          bot={bot}
+          title={title}
+          agent={agent}
+          runtimeLabel={listed?.runtimeLabel}
+          needsRuntime={needsRuntime}
+          owned={owned}
+          onOpenTask={onOpenTask}
+          canOpenDesktop={
+            !sidebarOwner &&
+            sessionDesktopsOf(teamId, { runtimeState: botState, foreign: !owned }).canOpen ===
+              true
+          }
+          onEdited={onEdited}
+        />
       }
       access={
         <BotAccessSection credentials={credentials} bypassControl={bypassControl} owned={owned} />
       }
       lead={
         <>
-          <BotDetailsCard
-            teamId={teamId}
-            bot={bot}
-            title={title}
-            agent={agent}
-            runtimeLabel={listed?.runtimeLabel}
-            needsRuntime={needsRuntime}
-            loading={loading && !listed}
-            owned={owned}
-            canOpenDesktop={
-              !sidebarOwner &&
-              sessionDesktopsOf(teamId, { runtimeState: botState, foreign: !owned }).canOpen ===
-                true
-            }
-            onEdited={onEdited}
-          />
           {owned && <ChiefCommunication teamId={teamId} botId={bot} />}
         </>
       }

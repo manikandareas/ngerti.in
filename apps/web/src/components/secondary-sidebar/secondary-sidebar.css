@@ -69,6 +69,93 @@ html.light .bot-landscape {
 .bot-overview {
   container-type: inline-size;
 }
+
+/* Stepped corners, as pixel art rounds a square; --px sets the step. */
+.px-corners {
+  --px: 3px;
+  clip-path: polygon(
+    0 calc(var(--px) * 2),
+    var(--px) calc(var(--px) * 2),
+    var(--px) var(--px),
+    calc(var(--px) * 2) var(--px),
+    calc(var(--px) * 2) 0,
+    calc(100% - var(--px) * 2) 0,
+    calc(100% - var(--px) * 2) var(--px),
+    calc(100% - var(--px)) var(--px),
+    calc(100% - var(--px)) calc(var(--px) * 2),
+    100% calc(var(--px) * 2),
+    100% calc(100% - var(--px) * 2),
+    calc(100% - var(--px)) calc(100% - var(--px) * 2),
+    calc(100% - var(--px)) calc(100% - var(--px)),
+    calc(100% - var(--px) * 2) calc(100% - var(--px)),
+    calc(100% - var(--px) * 2) 100%,
+    calc(var(--px) * 2) 100%,
+    calc(var(--px) * 2) calc(100% - var(--px)),
+    var(--px) calc(100% - var(--px)),
+    var(--px) calc(100% - var(--px) * 2),
+    0 calc(100% - var(--px) * 2)
+  );
+}
+.bot-hero-banner {
+  --px: 5px;
+}
+.bot-hero .bot-landscape {
+  height: clamp(88px, 30cqw, 128px);
+  border-radius: 0;
+}
+.bot-avatar-frame {
+  --px: 6px;
+  background: rgb(var(--color-surface-sheet));
+}
+/* The avatar takes the frame's stepped square instead of its own circle. */
+.bot-avatar-frame > span {
+  overflow: hidden;
+  clip-path: inherit;
+}
+.bot-avatar-frame img,
+.bot-avatar-frame span {
+  border-radius: 0;
+}
+.bot-hero-action {
+  background: color-mix(in oklab, rgb(var(--color-text-primary)) 10%, rgb(var(--color-surface-sheet)));
+  transition: background-color 120ms;
+}
+.bot-hero-action:hover {
+  background: color-mix(in oklab, rgb(var(--color-text-primary)) 18%, rgb(var(--color-surface-sheet)));
+}
+.bot-tabs {
+  --px: 4px;
+  padding: 4px;
+  gap: 4px;
+  background: rgba(var(--color-text-base), 0.06);
+}
+.bot-tab-pill {
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+.bot-tab-pill[aria-selected='true'] {
+  background: color-mix(in oklab, rgb(var(--color-text-primary)) 12%, rgb(var(--color-surface-sheet)));
+}
+.bot-tab-pill[aria-selected='true'] svg {
+  color: color-mix(in srgb, rgb(var(--color-accent-primary)) 76%, currentColor);
+}
+.bot-routine-icon {
+  --px: 4px;
+  background: rgba(var(--color-text-base), 0.07);
+}
+.bot-overview .ssr-row .ssr-icon {
+  width: 32px;
+  border-radius: 0;
+  background: rgba(var(--color-text-base), 0.07);
+  clip-path: polygon(
+    0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0,
+    calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px,
+    100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px),
+    calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%,
+    6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px)
+  );
+}
 .bot-overview .ssr-group,
 .bot-overview .ssr-icon {
   background: transparent;
@@ -123,14 +210,15 @@ html.light .bot-landscape {
   background: rgba(var(--color-status-warning), 0.08);
 }
 .bot-routine {
-  background: rgba(var(--color-text-base), 0.045);
   border-radius: 13px;
+  transition: background-color 120ms;
 }
-.bot-routine[data-expanded='false']:hover {
+.bot-routine:hover,
+.bot-routine[data-expanded='true'] {
   background: var(--color-state-hover);
 }
 .bot-routine + .bot-routine {
-  margin-top: 6px;
+  margin-top: 2px;
 }
 .bot-settings .ssr-group {
   border-radius: 14px;

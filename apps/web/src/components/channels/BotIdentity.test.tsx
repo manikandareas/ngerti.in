@@ -25,9 +25,9 @@ for (const [key, value] of Object.entries(browser))
   Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
 
 const { createRoot } = await import('react-dom/client')
-const { BotDetailsCard } = await import('./BotDetailsCard')
+const { BotIdentity } = await import('./BotIdentity')
 
-type Props = Parameters<typeof BotDetailsCard>[0]
+type Props = Parameters<typeof BotIdentity>[0]
 
 async function render(props: Partial<Props>) {
   const container = dom.document.createElement('div')
@@ -37,7 +37,7 @@ async function render(props: Partial<Props>) {
 
   await act(async () => {
     root.render(
-      createElement(BotDetailsCard, {
+      createElement(BotIdentity, {
         teamId: 'team',
         bot: 'bot',
         title: 'Scout',
@@ -61,10 +61,10 @@ async function render(props: Partial<Props>) {
   }
 }
 
-test("the card shows the Bot's face, name and where it runs, with Edit Bot for its owner", async () => {
+test("the identity shows the Bot's face, name and where it runs, with Edit Bot for its owner", async () => {
   const card = await render({ onOpenTask: () => null, canOpenDesktop: true })
 
-  assert.ok(card.container.querySelector('[data-avatar-size="84"]'))
+  assert.ok(card.container.querySelector('[data-avatar-size="96"]'))
   assert.match(card.container.textContent, /Scout/)
   assert.match(card.container.textContent, /MacBook · Claude Code/)
   assert.ok(card.button('Open Task'))
@@ -97,13 +97,5 @@ test("a teammate's Bot has no Edit Bot, and no Task or Desktop it may not open",
   assert.equal(card.button('Edit Bot'), undefined)
   assert.equal(card.button('Open Task'), undefined)
   assert.equal(card.button('Desktop'), undefined)
-  await card.unmount()
-})
-
-test('while the chat loads, the card holds its place without a name', async () => {
-  const card = await render({ title: '', loading: true })
-
-  assert.ok(card.container.querySelector('[aria-busy="true"]'))
-  assert.equal(card.button('Edit Bot'), undefined)
   await card.unmount()
 })

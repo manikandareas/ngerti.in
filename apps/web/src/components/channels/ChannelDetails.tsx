@@ -54,7 +54,6 @@ export function ChannelDetails({ channelPane }: { channelPane: ChannelPaneModel 
           title={title}
           agents={agents}
           needsRuntime={needsRuntime}
-          loading={!detail}
           owned={botOwned}
           botState={botState}
           onOpenTask={canOpenTask ? (onOpenTask ?? onOpenSession) : undefined}

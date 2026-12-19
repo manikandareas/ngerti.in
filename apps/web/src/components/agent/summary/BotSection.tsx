@@ -1,4 +1,3 @@
-import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 
 import { PixelIcon } from '../../secondary-sidebar/PixelIcon'
@@ -36,14 +35,16 @@ export function BotSection({
               type="button"
               aria-expanded={open}
               onClick={() => setChoice(!open)}
-              className={`flex max-w-full items-center gap-2.5 rounded-lg px-1.5 py-2.5 text-sm font-semibold text-main hover:bg-state-hover ${focusRingClass}`}
+              className={`bot-section-toggle flex w-full items-center gap-2.5 rounded-lg px-1.5 py-2.5 text-left text-[15px] font-semibold text-main hover:bg-state-hover ${focusRingClass}`}
             >
               <PixelIcon name={icon} />
-              {title}
+              <span className="min-w-0 truncate">{title}</span>
               {Boolean(count) && (
                 <span className="font-mono text-xs font-normal text-tertiary">{count}</span>
               )}
-              <ChevronRight className={`size-3.5 text-tertiary ${open ? 'rotate-90' : ''}`} />
+              <span className={`ml-auto text-tertiary ${open ? '' : '-rotate-90'}`}>
+                <PixelIcon name="Chevron" />
+              </span>
             </button>
           </h3>
           {action}

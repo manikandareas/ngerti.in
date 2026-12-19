@@ -272,3 +272,95 @@ button.chat-ask-action:hover:not(:disabled) {
     transition: none;
   }
 }
+
+.chat-gallery {
+  container-type: inline-size;
+  display: grid;
+  width: min(100%, 51rem);
+  /* Match four square thumbnails and three gaps to the 16:9 preview. */
+  grid-template-columns: minmax(0, 1fr) calc((100% - 6px) * 9 / 73 - 6px);
+  gap: 12px;
+}
+
+/* The main image sets the height, independent of the number of thumbnails. */
+.chat-gallery-strip {
+  display: grid;
+  height: 0;
+  min-height: 100%;
+  grid-auto-rows: calc((100% - 24px) / 4);
+  gap: 8px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+.chat-gallery-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.chat-gallery-strip button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px rgb(var(--color-accent-primary)), inset 0 0 0 4px rgb(var(--color-surface-sheet));
+}
+
+@container (max-width: 25rem) {
+  .chat-gallery > * {
+    grid-column: 1 / -1;
+  }
+
+  .chat-gallery-strip {
+    height: calc((100cqw - 24px) / 4);
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100% - 24px) / 4);
+    grid-auto-rows: 100%;
+    overflow: auto hidden;
+  }
+}
+
+.chat-image-placeholder {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: blur(12px);
+  opacity: 0.72;
+}
+
+.chat-image-placeholder:not([data-loaded]) {
+  background: radial-gradient(ellipse, rgba(var(--color-text-primary), 0.09), transparent 70%);
+}
+
+.chat-image-preview {
+  opacity: 0;
+}
+
+.chat-image-preview[data-ready] {
+  opacity: 1;
+}
+
+.chat-image-placeholder:has(+ [data-ready]) {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-image-preview[data-ready='true'] {
+    animation: chat-image-reveal var(--duration-fast) var(--ease-smooth-out);
+  }
+
+  .chat-image-placeholder:has(+ [data-ready='true']) {
+    animation: chat-image-hide var(--duration-fast) var(--ease-smooth-out);
+  }
+}
+
+@keyframes chat-image-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes chat-image-hide {
+  from { opacity: 0.85; }
+  to { opacity: 0; }
+}

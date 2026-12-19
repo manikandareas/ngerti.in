@@ -90,10 +90,13 @@ export function TransferPreviews({
             expected === 1 ? (
               <span className={IMAGE_FRAME} />
             ) : (
-              <span className="grid w-[30rem] max-w-full grid-cols-2 gap-2">
-                {Array.from({ length: Math.min(expected, 4) }, (_, i) => (
-                  <span key={i} className="aspect-square rounded-lg bg-surface-sunken" />
-                ))}
+              <span className="chat-gallery">
+                <span className="aspect-video rounded-xl bg-surface-sunken" />
+                <span className="chat-gallery-strip">
+                  {Array.from({ length: Math.min(expected, 4) }, (_, i) => (
+                    <span key={i} className="rounded-lg bg-surface-sunken" />
+                  ))}
+                </span>
               </span>
             )
           ) : (

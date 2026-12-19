@@ -22,6 +22,8 @@ export class ChatMedia {
   private fetching = new Map<string, Promise<Blob | undefined>>()
   private total = 0
   private reserved = 0
+  readonly seenImages = new Set<string>()
+  readonly galleries = new Map<string, { selected: number; top: number; left: number }>()
   readonly ratios = new Map<string, number>()
   readonly controller = new AbortController()
 

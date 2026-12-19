@@ -1,13 +1,15 @@
 import clsx from 'clsx'
 import { Copy, Download, Expand, ExternalLink } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 
 import { readBoundedResponse } from '../../../../host/fileTransfer/read'
 import { t } from '../../../i18n'
 import { toast } from '../../ui/toast'
 
-import { usePreviewUrl } from './chatMedia'
+import { ChatMediaContext, usePreviewUrl } from './chatMedia'
+import { GalleryThumbnails } from './GalleryThumbnails'
 import { ImageLightbox } from './messageInline'
+import { ChatRowContext } from './rowDisclosure'
 
 import type { ChatImage } from './paragraphImages'
 
@@ -65,17 +67,18 @@ function ImageTile({
   onOpen,
   onDownload,
   onError,
-  compact,
-  more = 0,
+  multiple,
 }: {
   image: ChatImage
   onOpen: () => void
   onDownload?: () => void
   onError?: () => void
-  compact?: boolean
-  more?: number
+  multiple: boolean
 }) {
-  const [failed, setFailed] = useState(false)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const failed = failedUrl === image.url
+  const placeholder = useRef<HTMLCanvasElement>(null)
+  const cache = useContext(ChatMediaContext)
   const [attempt, setAttempt] = useState(0)
   const { url, fileName, source } = image
   const tile = useRef<HTMLSpanElement>(null)
@@ -94,7 +97,7 @@ function ImageTile({
       ref={tile}
       className={clsx(
         'group/photo relative isolate overflow-hidden ring-1 ring-inset ring-line-control',
-        compact ? 'block aspect-square min-w-0 rounded-lg bg-surface-sunken' : IMAGE_FRAME,
+        multiple ? 'block aspect-video min-w-0 rounded-xl bg-surface-sunken' : IMAGE_FRAME,
       )}
       onClick={(event) => {
         event.preventDefault()
@@ -107,7 +110,7 @@ function ImageTile({
           className="absolute inset-0 text-sm text-secondary"
           onClick={() => {
             setAttempt((n) => n + 1)
-            setFailed(false)
+            setFailedUrl(null)
           }}
         >
           {t('Image unavailable or expired.')} {t('Retry')}
@@ -119,27 +122,49 @@ function ImageTile({
           aria-label={t('Preview {name}', { name: fileName })}
           onClick={onOpen}
         >
+          <canvas
+            ref={placeholder}
+            aria-hidden="true"
+            width={36}
+            height={24}
+            className="chat-image-placeholder"
+          />
           <img
-            key={attempt}
+            key={JSON.stringify([url, attempt])}
             src={src}
             alt={fileName}
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
-            className={clsx(
-              'absolute inset-0 size-full',
-              compact ? 'object-cover' : 'object-contain',
-            )}
+            className="chat-image-preview absolute inset-0 size-full object-contain"
+            onLoad={(event) => {
+              const img = event.currentTarget
+              const canvas = placeholder.current
+
+              if (!canvas || !img.naturalWidth) return
+              // Reuse a tiny sample during swaps. Never read back cross-origin pixels.
+              const scale = 36 / Math.max(img.naturalWidth, img.naturalHeight)
+
+              canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+              canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+              canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
+              const firstPaint = !canvas.dataset.loaded
+
+              canvas.dataset.loaded = 'true'
+              const skip = firstPaint && cache?.seenImages.has(url)
+
+              img.dataset.ready = skip ? 'cached' : 'true'
+              if (cache) {
+                if (cache.seenImages.size >= 256)
+                  cache.seenImages.delete(cache.seenImages.values().next().value ?? '')
+                cache.seenImages.add(url)
+              }
+            }}
             onError={() => {
-              setFailed(true)
+              setFailedUrl(url)
               onError?.()
             }}
           />
-          {more > 0 && (
-            <span className="absolute inset-0 grid place-items-center bg-black/50 text-xl font-medium text-white">
-              +{more}
-            </span>
-          )}
         </button>
       )}
       <span className="pointer-events-none absolute right-2 top-2 flex max-w-[calc(100%-1rem)] flex-wrap rounded-xl bg-black/80 p-1 opacity-0 shadow-lg transition-opacity duration-150 group-hover/photo:pointer-events-auto group-hover/photo:opacity-100 group-has-[:focus-visible]/photo:pointer-events-auto group-has-[:focus-visible]/photo:opacity-100 motion-reduce:transition-none [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
@@ -203,7 +228,16 @@ export function ImageGallery({
   onDownload?: (index: number) => void
   onError?: () => void
 }) {
-  const [index, setIndex] = useState<number | null>(null)
+  const cache = useContext(ChatMediaContext)
+  const row = useContext(ChatRowContext)
+  const id = JSON.stringify([row, images[0]?.url])
+  const [selected, setSelected] = useState(() => cache?.galleries.get(id)?.selected ?? 0)
+  const [open, setOpen] = useState(false)
+  const active = Math.min(selected, images.length - 1)
+  const multiple = images.length > 1
+  const image = images[active]
+
+  if (!image) return null
   const save = (i: number) => {
     if (onDownload) return onDownload(i)
     void imageBlob(images[i].url)
@@ -220,24 +254,33 @@ export function ImageGallery({
 
   return (
     <>
-      <span
-        className={
-          images.length > 1 ? 'grid w-[30rem] max-w-full grid-cols-2 gap-2' : 'block max-w-full'
-        }
-      >
-        {images.slice(0, 4).map((image, i) => (
-          <ImageTile
-            key={`${String(i)}:${image.url}`}
-            image={image}
-            compact={images.length > 1}
-            more={i === 3 ? images.length - 4 : 0}
-            onOpen={() => setIndex(i)}
-            onDownload={() => save(i)}
-            onError={onError}
+      <span className={multiple ? 'chat-gallery' : 'block max-w-full'}>
+        <ImageTile
+          image={image}
+          multiple={multiple}
+          onOpen={() => setOpen(true)}
+          onDownload={() => save(active)}
+          onError={onError}
+        />
+        {multiple && (
+          <GalleryThumbnails
+            key={id}
+            id={id}
+            images={images}
+            active={active}
+            select={setSelected}
           />
-        ))}
+        )}
       </span>
-      <ImageLightbox images={images} index={index} onIndexChange={setIndex} onDownload={save} />
+      <ImageLightbox
+        images={images}
+        index={open ? active : null}
+        onIndexChange={(next) => {
+          if (next === null) setOpen(false)
+          else setSelected(next)
+        }}
+        onDownload={save}
+      />
     </>
   )
 }

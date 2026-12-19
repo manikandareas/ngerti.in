@@ -15,6 +15,7 @@ export function useSummaryRoutines({
   canCreateHeartbeat,
   groupRoutineBots,
   isPersonalLocalComputer,
+  active = true,
 }: {
   teamId: string
   sessionId: string
@@ -24,10 +25,11 @@ export function useSummaryRoutines({
   groupRoutineBots?: { sessionId: string; title: string }[]
   /** True when the target session is bound to a personal laptop (`This computer` / `Other computer`). */
   isPersonalLocalComputer?: boolean
+  active?: boolean
 }) {
   const { data: owner } = useProactiveSettings(teamId)
   const { triggers, loaded, error, pending, add, update, markNotUrgent, checkNow, canRetry } =
-    useRoutineList(teamId, sessionId)
+    useRoutineList(teamId, sessionId, active)
   const [creating, setCreating] = useState<'heartbeat' | 'loop' | null>(null)
   const [selfPaced, setSelfPaced] = useState(false)
   const [saving, setSaving] = useState(false)

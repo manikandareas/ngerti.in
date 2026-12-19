@@ -180,6 +180,7 @@ export function ChatSummaryTriggers(
                   ))}
                 <ProactiveWatches
                   compact={props.bot}
+                  active={props.active}
                   teamId={teamId}
                   triggerId={trigger.id}
                   canManage={trigger.canManage}

@@ -40,7 +40,7 @@ export type WorkspaceAction =
   | { type: 'setDockOpen'; sessionKey: string; open: boolean }
   | { type: 'setTabs'; sessionKey: string; tabs: WorkspaceTabState[] }
   | { type: 'openTab'; sessionKey: string; tab: WorkspaceTabState; options?: OpenTabOptions }
-  | { type: 'activateTab'; sessionKey: string; tabId: string }
+  | { type: 'activateTab'; sessionKey: string; tabId: string; openDock?: boolean }
   | { type: 'mountTab'; sessionKey: string; tabId: string }
   | { type: 'openTeamTab'; sessionKey: string; teamId: string }
   | { type: 'selectAdjacentTab'; sessionKey: string; direction: -1 | 1 }

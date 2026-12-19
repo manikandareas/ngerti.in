@@ -40,6 +40,7 @@ export class IpcVncChannel {
   onclose: Handler<CloseEvent> = null
   onerror: Handler<Event> = null
   oncontrol?: (owner: DesktopControl) => void
+  onframe?: () => void
   private pending?: ReturnType<typeof setTimeout>
   private readonly id: string
   private readonly stop: () => void
@@ -54,6 +55,7 @@ export class IpcVncChannel {
       } else if (event.type === 'data') {
         if (!event.data.startsWith('{')) {
           this.onmessage?.({ data: toBytes(event.data) })
+          this.onframe?.()
 
           return
         }

@@ -440,3 +440,27 @@ test('adopting docks the pane already holds changes nothing', () => {
   actions.adoptBuckets(before.buckets)
   assert.equal(store.getState(), before)
 })
+
+test('activateTab with openDock switches tab and opens the dock in one notification', () => {
+  const { store, actions } = setup()
+
+  actions.retainTeams([TEAM_A], TEAM_A)
+  actions.selectSession('session-x')
+  actions.openTab({ ...createWorkspaceTab(TEAM_A), id: 'files-tab', active: 'team.files' })
+  actions.openTab({ ...createWorkspaceTab(TEAM_A), id: 'desktop-tab', active: 'team.desktop' })
+  actions.setDockOpen(false)
+
+  let notifications = 0
+  const unsubscribe = store.subscribe(() => {
+    notifications += 1
+  })
+
+  actions.activateTab('files-tab', { openDock: true })
+  unsubscribe()
+
+  const bucket = selectBucket(store.getState(), 'session-x')
+
+  assert.equal(notifications, 1)
+  assert.equal(bucket.activeTabId, 'files-tab')
+  assert.equal(bucket.dockOpen, true)
+})

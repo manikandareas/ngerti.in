@@ -26,7 +26,7 @@ function nextRunAfterUpdate(row: AgentTrigger, updated: AgentTrigger) {
   )[0]?.toISOString()
 }
 
-export function useRoutineList(teamId: string, sessionId: string) {
+export function useRoutineList(teamId: string, sessionId: string, active = true) {
   const client = useQueryClient()
   const queryKey = queryKeys.routineList(teamId, sessionId)
   const { data, isError } = useQuery({
@@ -46,13 +46,16 @@ export function useRoutineList(teamId: string, sessionId: string) {
 
       return rows
     },
+    enabled: active,
     retry: false,
     refetchInterval: ({ state }) =>
-      state.data?.some(
-        (row) => row.enabled && (row.triggerType === 'heartbeat' || row.triggerType === 'loop'),
-      )
-        ? 5_000
-        : 30_000,
+      !active
+        ? false
+        : state.data?.some(
+              (row) => row.enabled && (row.triggerType === 'heartbeat' || row.triggerType === 'loop'),
+            )
+          ? 5_000
+          : 30_000,
   })
   const updating = useRef(new Set<string>())
   const [pending, setPending] = useState<Set<string>>(new Set())

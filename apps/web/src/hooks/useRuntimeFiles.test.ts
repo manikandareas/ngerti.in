@@ -559,3 +559,23 @@ test('unexpected read failures show a safe retry message instead of raw IPC deta
   await settle()
   assert.equal(render(true, 0, '/workspace/report.txt').error, 'This file could not be previewed.')
 })
+
+test('reactivating a loaded Files tab keeps the directory warm without refetching', async () => {
+  reset()
+  list = async () => ({
+    entries: [{ name: 'notes.md', kind: 'file', size: 12 }],
+    truncated: false,
+  })
+  render(true, 0, '/workspace/')
+  await settle()
+  assert.equal(render(true, 0, '/workspace/').directory?.entries.length, 1)
+  assert.deepEqual(calls, ['source', 'list'])
+
+  // Switching away to Agent/Computer and back keeps the loaded list without flashing null or refetching.
+  render(false, 0, '/workspace/')
+  const reopened = render(true, 0, '/workspace/')
+  await settle()
+  assert.equal(reopened.directory?.entries.length, 1)
+  assert.equal(reopened.loading, false)
+  assert.deepEqual(calls, ['source', 'list'])
+})

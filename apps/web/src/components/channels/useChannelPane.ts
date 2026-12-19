@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api } from '../../api'
-import { useConversationSidebar } from '../../app/workspace/ConversationSidebarContext'
+import { useConversationSidebarMeta } from '../../app/workspace/ConversationSidebarContext'
 import { usePaneId, useWorkspacePane } from '../../app/workspace/WorkspacePaneContext'
 import { t } from '../../i18n'
 import { botIsOnboarding } from '../../lib/agentInputRequests'
@@ -61,7 +61,7 @@ export function useChannelPane({
   const { detail, chat, agents, refresh } = useChannel(teamId, channelId, visible)
   const summaryOpen = useChatSummaryOpen(usePaneId())
   const pane = useWorkspacePane()
-  const sidebar = useConversationSidebar()
+  const sidebar = useConversationSidebarMeta()
   const groupSummary = usesWorkspaceClient && chat?.group === true
 
   useConversationRead(channelId, visible)
@@ -143,11 +143,11 @@ export function useChannelPane({
     return true
   }
 
-  function focusComposer() {
+  const focusComposer = useCallback(() => {
     requestAnimationFrame(() =>
       composer?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus(),
     )
-  }
+  }, [composer])
 
   async function postDraft(...[text, paths, mentions, options]: Parameters<ComposerSend>) {
     if (!text.trim() && paths.length === 0) return

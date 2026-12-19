@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { api } from '../../api.ts'
 import { t } from '../../i18n/index.ts'
@@ -19,6 +19,8 @@ import type { AgentCredentialOptions, AgentCredentialSelection } from '../../api
 import type { CredentialSelectorControl } from '../agent/panel/credentialSections'
 
 type Held<T> = { botId: string; value: T }
+
+const OPTIONS_REFRESH_COOLDOWN_MS = 15_000
 
 /**
  * The credential picker of a Bot's chat: the Bot's own conversation selection,
@@ -45,27 +47,42 @@ export function useBotCredentials(
 
     return botId && listed ? { botId, value: listed.credentialAccess } : undefined
   })
+  const optionsJsonRef = useRef<string | null>(null)
+  const lastLoadedAtRef = useRef(0)
+  const inFlightRef = useRef<Promise<void> | null>(null)
   const keepOptions = useCallback(
     (loaded: AgentCredentialOptions) => {
       const next = normalizeCredentialOptions(loaded)
+      const encoded = JSON.stringify(next)
 
       queryClient.setQueryData(queryKeys.credentialOptions(teamId), next)
+      lastLoadedAtRef.current = Date.now()
+      if (encoded === optionsJsonRef.current) return
+      optionsJsonRef.current = encoded
       setOptions(next)
     },
     [teamId],
   )
   const [draft, setDraft] = useState<Held<AgentCredentialSelection>>()
-  const [refreshing, setRefreshing] = useState(false)
   const [saving, setSaving] = useState(false)
   // Only the latest change's answer is kept when toggles overlap.
   const latest = useRef(0)
 
   const loadOptions = useCallback(async () => {
-    try {
-      keepOptions(await api.agentGetCredentialOptions(teamId))
-    } catch (err) {
-      console.warn('[bot-chat] failed to load credential options', err)
-    }
+    if (inFlightRef.current) return inFlightRef.current
+    const run = (async () => {
+      try {
+        keepOptions(await api.agentGetCredentialOptions(teamId))
+      } catch (err) {
+        console.warn('[bot-chat] failed to load credential options', err)
+      } finally {
+        inFlightRef.current = null
+      }
+    })()
+
+    inFlightRef.current = run
+
+    return run
   }, [teamId, keepOptions])
 
   useEffect(() => {
@@ -88,21 +105,16 @@ export function useBotCredentials(
     }
   }, [teamId, botId, keepOptions])
 
-  if (!botId || stored?.botId !== botId) return undefined
+  // Refresh quietly in the background without toggling state on frame 1 of the
+  // menu's open animation (which otherwise re-renders the entire ChannelPane).
+  const onOpen = useCallback(() => {
+    if (Date.now() - lastLoadedAtRef.current < OPTIONS_REFRESH_COOLDOWN_MS) return
+    void loadOptions()
+  }, [loadOptions])
 
-  return {
-    options,
-    value:
-      draft?.botId === botId
-        ? draft.value
-        : storedConversationCredentialAccess(stored.value, options),
-    unset: stored.value === null,
-    saving: saving || refreshing,
-    onOpen: () => {
-      setRefreshing(true)
-      void loadOptions().finally(() => setRefreshing(false))
-    },
-    onChange: (next) => {
+  const onChange = useCallback(
+    (next: AgentCredentialSelection) => {
+      if (!botId) return
       const request = ++latest.current
 
       setDraft({ botId, value: next })
@@ -126,5 +138,30 @@ export function useBotCredentials(
           if (latest.current === request) setSaving(false)
         })
     },
-  }
+    [botId, teamId, keepOptions],
+  )
+
+  const value = useMemo(
+    () =>
+      !botId || stored?.botId !== botId
+        ? undefined
+        : draft?.botId === botId
+          ? draft.value
+          : storedConversationCredentialAccess(stored.value, options),
+    [botId, stored, draft, options],
+  )
+  const unset = stored?.botId === botId && stored?.value === null
+
+  return useMemo(() => {
+    if (!botId || !value) return undefined
+
+    return {
+      options,
+      value,
+      unset,
+      saving,
+      onOpen,
+      onChange,
+    }
+  }, [botId, options, value, unset, saving, onOpen, onChange])
 }

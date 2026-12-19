@@ -32,10 +32,16 @@ export function useChatSummary(sessionId: string, teamId: string): ChatSummary {
   // it is open still offers its files, and the download says if one is gone.
   const [openedAt] = useState(() => Date.now())
 
-  return {
-    loaded: own !== undefined || opened !== undefined,
-    conversation: findConversation(sessionId, lists, opened),
-    threads: subThreadsOf(sessionId, lists),
-    outputs: outputFilesOf(groups, openedAt),
-  }
+  const conversation = useMemo(
+    () => findConversation(sessionId, lists, opened),
+    [sessionId, lists, opened],
+  )
+  const threads = useMemo(() => subThreadsOf(sessionId, lists), [sessionId, lists])
+  const outputs = useMemo(() => outputFilesOf(groups, openedAt), [groups, openedAt])
+  const loaded = own !== undefined || opened !== undefined
+
+  return useMemo(
+    () => ({ loaded, conversation, threads, outputs }),
+    [loaded, conversation, threads, outputs],
+  )
 }

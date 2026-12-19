@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { api } from '../api'
 import { parseAtlasError } from '../api/errors'
+import { useWatchedDockTab } from '../app/workspace/watchedDockTabs'
 import { useWorkspaceTab } from '../hooks/useWorkspaceTab'
 import { t } from '../i18n'
 import { keepDesktopConnected } from '../lib/desktopConnection'
@@ -13,36 +14,14 @@ import {
   subscribeSessionDesktops,
 } from '../lib/sessionDesktops'
 
+import { awaitDesktopPicture } from './awaitDesktopPicture'
 import { DesktopFrame } from './DesktopFrame'
 
 import type { DesktopAttach, DesktopPhase } from '../lib/desktopConnection'
 import type { DesktopControl } from '../lib/ipcVncChannel'
 
-/** How long a connected desktop has to show its first picture. */
-const FIRST_PICTURE_MS = 8_000
-
-/**
- * Calls `shown` once noVNC's canvas, transparent until a frame lands on it, has a
- * picture, or `failed` if none comes in time; returns how to stop waiting.
- */
-function awaitPicture(host: HTMLElement, shown: () => void, failed: () => void): () => void {
-  const since = Date.now()
-  const timer = setInterval(() => {
-    const canvas = host.querySelector('canvas')
-    const drawn = canvas?.width
-      ? canvas.getContext('2d')?.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3]
-      : 0
-
-    if (drawn) shown()
-    else if (Date.now() - since < FIRST_PICTURE_MS) return
-    else failed()
-    clearInterval(timer)
-  }, 250)
-
-  return () => {
-    clearInterval(timer)
-  }
-}
+/** Keep a hidden Computer tab's VNC stream briefly so quick tab switches stay instant, then suspend it. */
+const HIDDEN_STREAM_GRACE_MS = 8_000
 
 type ControlState = DesktopControl | 'pending'
 
@@ -87,9 +66,22 @@ export function SessionDesktopView({
   compact?: boolean
   switcher?: React.ReactNode
 }) {
-  const { tabId: dockId } = useWorkspaceTab()
+  const { tabId: dockId, isActive } = useWorkspaceTab()
+  const watched = useWatchedDockTab(dockId)
   const [previewId] = useState(() => crypto.randomUUID())
   const tabId = compact ? previewId : dockId
+  const streamWanted = Boolean(compact || isActive || watched)
+  const [streamActive, setStreamActive] = useState(streamWanted)
+
+  if (streamWanted && !streamActive) setStreamActive(true)
+
+  useEffect(() => {
+    if (streamWanted || !streamActive) return
+    const timer = window.setTimeout(() => setStreamActive(false), HIDDEN_STREAM_GRACE_MS)
+
+    return () => window.clearTimeout(timer)
+  }, [streamWanted, streamActive])
+
   // From the tab, not the chat on screen: a dock keeps other sessions' desktop tabs mounted.
   const conversationId = sessionId ?? desktopTabSession(tabId)
   const host = useRef<HTMLDivElement>(null)
@@ -105,7 +97,8 @@ export function SessionDesktopView({
   useEffect(() => {
     const target = host.current
 
-    if (!target || !conversationId || !tabId) return
+    if (!streamActive || !target || !conversationId || !tabId) return
+    setPhase({ kind: 'connecting' })
     // The main process signs each stream with the current token; nothing is held here.
     const attach: DesktopAttach<null> = (_link, { opened, closed }) => {
       const channel = new IpcVncChannel(tabId).open({ teamId, sessionId: conversationId, display })
@@ -130,7 +123,7 @@ export function SessionDesktopView({
       let stopWaiting: (() => void) | undefined
 
       rfb.addEventListener('connect', () => {
-        stopWaiting = awaitPicture(target, opened, closed)
+        stopWaiting = awaitDesktopPicture(target, channel, opened, closed)
       })
       rfb.addEventListener('disconnect', closed)
       rfbRef.current = rfb
@@ -147,6 +140,7 @@ export function SessionDesktopView({
         target.removeEventListener('mousedown', normalizePress, true)
         rfb.removeEventListener('disconnect', closed)
         channel.oncontrol = undefined
+        channel.onframe = undefined
         rfb.disconnect()
         channel.close()
         if (rfbRef.current === rfb) rfbRef.current = null
@@ -164,7 +158,7 @@ export function SessionDesktopView({
     return () => {
       connection.stop()
     }
-  }, [conversationId, tabId, teamId, display])
+  }, [streamActive, conversationId, tabId, teamId, display])
 
   const toggle = () => {
     const channel = channelRef.current

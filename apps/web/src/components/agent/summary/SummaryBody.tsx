@@ -1,10 +1,10 @@
 import { ListTodo } from 'lucide-react'
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
 
 import { usePaneId } from '../../../app/workspace/WorkspacePaneContext'
 import { t } from '../../../i18n'
-import { useAgentRuntimeStates } from '../../../lib/agentRuntimeStates'
+import { useScopedRuntimeStates } from '../../../lib/agentRuntimeStates'
 import { useChatSummaryDocked } from '../../../lib/chatSummaryPanel'
 import { workspaceBindingKey } from '../../../lib/projectWorkspace'
 import { runtimeTurnActive } from '../../../lib/runtimeExecution'
@@ -63,8 +63,9 @@ export function SummaryBody({
   onClose: close,
   onDismiss: dismiss,
   closing,
+  active: isActive = true,
   inline = false,
-}: Props & { onClose: () => void; onDismiss: () => void; closing: boolean; inline?: boolean }) {
+}: Props & { onClose: () => void; onDismiss: () => void; closing: boolean; active?: boolean; inline?: boolean }) {
   const paneId = usePaneId()
   const rootRef = useRef<HTMLElement>(null)
   const frameRef = useRef<HTMLSpanElement>(null)
@@ -76,13 +77,13 @@ export function SummaryBody({
     onOpenRequest(request.sessionId, { toolCallId: id, question, options })
   }
   const { loaded, conversation, threads, outputs } = useChatSummary(sessionId, teamId)
-  // The lists that listed these threads published their states to the shared store.
-  const runtimeStates = useAgentRuntimeStates()
+  const watchedIds = useMemo(() => [sessionId, ...threads.map((t) => t.sessionId)], [sessionId, threads])
+  const runtimeStates = useScopedRuntimeStates(watchedIds)
   const originId = conversation?.projectFork?.sourceSessionId ?? conversation?.parentSessionId
   const origin = useAgentSessions(teamId).data?.find((row) => row.sessionId === originId)
-  const subAgents = subAgentsOf(threads, runtimeStates)
+  const subAgents = useMemo(() => subAgentsOf(threads, runtimeStates), [threads, runtimeStates])
   const triggerHome = summaryTriggerHome(sessionId, conversation)
-  const changes = changesOf(conversation?.linkedResources ?? [])
+  const changes = useMemo(() => changesOf(conversation?.linkedResources ?? []), [conversation?.linkedResources])
   const background = shellsFromRuntimeState(runtimeStates.get(sessionId))
   const { floating, style } = useSummaryPlacement(frameRef, false, docked)
 
@@ -124,10 +125,11 @@ export function SummaryBody({
   )
   const responsibilities = (
     <>
-      <ChatSummaryGoals bot={Boolean(botIdentity)} teamId={teamId} sessionId={sessionId} />
+      <ChatSummaryGoals bot={Boolean(botIdentity)} teamId={teamId} sessionId={sessionId} active={isActive} />
       <ChatSummaryTriggers
         routineAction={routineAction}
         bot={Boolean(botIdentity)}
+        active={isActive}
         currentChatId={sidebarOwner ?? sessionId}
         onOpenSession={onOpenSession}
         key={`${teamId}:${triggerHome}`}
@@ -163,12 +165,13 @@ export function SummaryBody({
           )}
           {lead}
 
-          <ChatSummaryGoals teamId={teamId} sessionId={sessionId} groupAgents={groupAgents} />
+          <ChatSummaryGoals teamId={teamId} sessionId={sessionId} groupAgents={groupAgents} active={isActive} />
           <ChatSummaryTriggers
             onOpenSession={onOpenSession}
             key={`${teamId}:${sessionId}`}
             teamId={teamId}
             sessionId={sessionId}
+            active={isActive}
             canCreateHeartbeat={Boolean(groupRoutineBots?.length)}
             groupRoutineBots={groupRoutineBots}
           />
@@ -184,9 +187,7 @@ export function SummaryBody({
               {access}
               {inline && workspace && (
                 <details>
-                  <summary className="cursor-pointer px-2 text-[13px] text-secondary">
-                    {t('Workspace settings')}
-                  </summary>
+                  <summary className="cursor-pointer px-2 text-[13px] text-secondary">{t('Workspace settings')}</summary>
                   {workspace}
                 </details>
               )}
@@ -196,11 +197,7 @@ export function SummaryBody({
           {(requests.length > 0 || requestsFailed) && questions}
           {(active || tasks) && (
             <BotSection title={t('Activity')} disclosure={{ icon: 'Activity', expanded: active }}>
-              {working && (
-                <p role="status" className="px-2 text-xs text-secondary">
-                  {t('Working')}
-                </p>
-              )}
+              {working && <p role="status" className="px-2 text-xs text-secondary">{t('Working')}</p>}
               {background.length > 0 && <BackgroundTasksSection shells={background} />}
               {tasks}
             </BotSection>
@@ -211,9 +208,7 @@ export function SummaryBody({
               {files}
               {workspace}
               {!files && !workspace && (
-                <p className="px-2 text-xs text-tertiary">
-                  {loaded ? t('No files yet') : t('Loading…')}
-                </p>
+                <p className="px-2 text-xs text-tertiary">{loaded ? t('No files yet') : t('Loading…')}</p>
               )}
             </BotSection>
           )}

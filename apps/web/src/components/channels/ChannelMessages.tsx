@@ -1,5 +1,5 @@
 import { CornerUpLeft, Pause } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 
 import { t } from '../../i18n'
 import { renderAtlasMentionLink, renderMemberMentionLink } from '../agent/panel/messageInlineLinks'
@@ -57,7 +57,7 @@ const stamp = (value: string | undefined) => Date.parse(value ?? '') || 0
 // The chat's own lines among its timeline events; the rest belong to a Task's transcript.
 const LINE_KINDS = new Set(['agents_paused', 'agent_reply_failed', 'delegated'])
 
-export function ChannelMessages({
+export const ChannelMessages = memo(function ChannelMessages({
   botId,
   messages,
   events,
@@ -296,4 +296,4 @@ export function ChannelMessages({
       )}
     </div>
   )
-}
+})

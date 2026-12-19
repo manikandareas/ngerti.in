@@ -18,6 +18,7 @@ export function BotOverview({
 }) {
   const asks = useBotAccessAsks()
   const [configuring, setConfiguring] = useState(Boolean(asks))
+  const [settingsMounted, setSettingsMounted] = useState(Boolean(asks))
 
   const [lastAsk, setLastAsk] = useState(asks)
 
@@ -25,6 +26,7 @@ export function BotOverview({
     setLastAsk(asks)
     if (asks) setConfiguring(true)
   }
+  if (configuring && !settingsMounted) setSettingsMounted(true)
 
   const tabs = [
     { settings: false, label: t('Overview'), icon: <LayoutList className="size-4" /> },
@@ -57,8 +59,12 @@ export function BotOverview({
       <div role="tabpanel" hidden={configuring} className="bot-sections">
         {children}
       </div>
-      {configuring && (
-        <div role="tabpanel" className="bot-settings flex min-w-0 flex-col gap-6 px-1 pt-2">
+      {settingsMounted && (
+        <div
+          role="tabpanel"
+          hidden={!configuring}
+          className={`bot-settings min-w-0 flex-col gap-6 px-1 pt-2 ${configuring ? 'flex' : 'hidden'}`}
+        >
           {settings}
         </div>
       )}

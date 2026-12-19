@@ -56,7 +56,7 @@ export type WorkspaceActions = {
   openTab: (tab: WorkspaceTabState, options?: OpenTabOptions) => void
   /** Opens a tab in a conversation's own dock without bringing it on screen. */
   openTabInSession: (sessionId: string, tab: WorkspaceTabState) => void
-  activateTab: (tabId: string) => void
+  activateTab: (tabId: string, options?: { openDock?: boolean }) => void
   /** Mounts a conversation's tab without showing it, as a phone watching it needs its page. */
   mountTab: (sessionId: string, tabId: string) => void
   openTeamTab: (teamId: string) => void
@@ -147,7 +147,8 @@ export function createWorkspaceStore(
         tab,
         options: { openDock: true },
       }),
-    activateTab: (tabId) => inCurrentSession({ type: 'activateTab', tabId }),
+    activateTab: (tabId, options) =>
+      inCurrentSession({ type: 'activateTab', tabId, openDock: options?.openDock }),
     mountTab: (sessionId, tabId) =>
       dispatch({ type: 'mountTab', sessionKey: sessionKeyOf(sessionId), tabId }),
     openTeamTab: (teamId) => inCurrentSession({ type: 'openTeamTab', teamId }),

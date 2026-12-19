@@ -22,5 +22,13 @@ export type ConversationSidebar = {
   selectDetails: () => void
 }
 
+export type ConversationSidebarMeta = {
+  owner: string | null
+}
+
 export const ConversationSidebarContext = createContext<ConversationSidebar | null>(null)
 export const useConversationSidebar = () => useContext(ConversationSidebarContext)
+
+/** Stable identity across panel open/close and tab switches; only changes when `owner` changes. */
+export const ConversationSidebarMetaContext = createContext<ConversationSidebarMeta | null>(null)
+export const useConversationSidebarMeta = () => useContext(ConversationSidebarMetaContext)

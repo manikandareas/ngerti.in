@@ -5,8 +5,15 @@ import { toast } from '../components/ui/toast.ts'
 import { t } from '../i18n/index.ts'
 import { runtimeFilePreview } from '../lib/runtimeFileLink.ts'
 
-import { mediaKind, readFile, tooLargeError, transferMedia } from './runtimeFileMedia.ts'
-import type { Source, Result } from './runtimeFileMedia.ts'
+import {
+  isWarmFilesHit,
+  loadedEntry,
+  mediaKind,
+  readFile,
+  tooLargeError,
+  transferMedia,
+} from './runtimeFileMedia.ts'
+import type { InitialConversation, LoadedRecord, Result, Source } from './runtimeFileMedia.ts'
 
 export function useRuntimeFiles(
   teamId: string,
@@ -15,8 +22,13 @@ export function useRuntimeFiles(
   refreshKey: number,
   filePath = '/workspace/',
   messageId?: string,
+  initialConversation?: InitialConversation | null,
 ) {
   const source = useRef<Source | null>(null)
+  const loaded = useRef<LoadedRecord | null>(null)
+  const preloadedRuntimeId = initialConversation?.runtimeId ?? undefined
+  const preloadedRuntimeLabel = initialConversation?.runtimeLabel ?? undefined
+  const preloadedTitle = initialConversation?.title ?? undefined
   const slash = filePath.lastIndexOf('/')
   const [path, setPath] = useState(filePath.slice(0, slash))
   const [fileName, setFileName] = useState(filePath.slice(slash + 1))
@@ -34,19 +46,37 @@ export function useRuntimeFiles(
       source.current?.teamId !== teamId ||
       source.current?.sessionId !== conversationId ||
       source.current?.messageId !== messageId
-    )
+    ) {
       source.current = null
+      loaded.current = null
+    }
+    const targetKey = JSON.stringify([teamId, conversationId ?? '', messageId ?? '', path, fileName, filePath])
+    const prev = loaded.current
+
+    if (isWarmFilesHit(prev, targetKey, refreshKey, retry)) return
     let cancelled = false
     // A PDF is held as a blob URL; let it go with the preview.
     let blob: string | undefined
+    const preserveExisting = Boolean(prev && prev.key === targetKey && prev.ok && !prev.hasBlob)
 
     async function load() {
-      setResult({ source: source.current, directory: null, preview: null, loading: true })
+      if (preserveExisting) {
+        setResult((current) => ({ ...current, source: source.current ?? current.source, loading: true }))
+      } else {
+        setResult({ source: source.current, directory: null, preview: null, loading: true })
+      }
       try {
         if (!source.current && conversationId) {
-          const conversation = messageId
-            ? await api.agentGetConversationFileSource(conversationId, teamId, messageId)
-            : await api.agentGetConversation(conversationId, teamId, { tail: 1 })
+          const conversation =
+            !messageId && preloadedRuntimeId
+              ? {
+                  runtimeId: preloadedRuntimeId,
+                  runtimeLabel: preloadedRuntimeLabel,
+                  title: preloadedTitle,
+                }
+              : messageId
+                ? await api.agentGetConversationFileSource(conversationId, teamId, messageId)
+                : await api.agentGetConversation(conversationId, teamId, { tail: 1 })
 
           if (cancelled) return
           if (!conversation.runtimeId) {
@@ -54,6 +84,7 @@ export function useRuntimeFiles(
               t('No runtime selected'),
               t('Select a runtime for this task, then refresh Files.'),
             )
+            loaded.current = loadedEntry(targetKey, false, refreshKey, retry)
             setResult({ source: null, directory: null, preview: null, loading: false })
 
             return
@@ -67,7 +98,7 @@ export function useRuntimeFiles(
               : {}),
             runtimeId: conversation.runtimeId,
             label: conversation.runtimeLabel || 'Runtime',
-            conversationTitle: conversation.title,
+            conversationTitle: conversation.title ?? undefined,
           }
         }
         const target = source.current
@@ -91,6 +122,7 @@ export function useRuntimeFiles(
 
             if (!preview)
               toast.error(t('Preview unavailable'), t('This file format cannot be previewed.'))
+            loaded.current = loadedEntry(targetKey, true, refreshKey, retry)
             setResult({ source: inline.shown, directory: null, preview, loading: false })
           } else if (kind) {
             const media = await transferMedia(target, `${path}/${fileName}`, kind, filePath)
@@ -107,6 +139,7 @@ export function useRuntimeFiles(
                 ? { ...target, label: t('This computer'), local: true }
                 : target
 
+            loaded.current = loadedEntry(targetKey, true, refreshKey, retry, kind === 'pdf')
             setResult({ source: shown, directory: null, preview: null, loading: false, media })
           }
         } else {
@@ -117,10 +150,14 @@ export function useRuntimeFiles(
             path,
           )
 
-          if (!cancelled) setResult({ source: target, directory, preview: null, loading: false })
+          if (!cancelled) {
+            loaded.current = loadedEntry(targetKey, true, refreshKey, retry)
+            setResult({ source: target, directory, preview: null, loading: false })
+          }
         }
       } catch (error) {
         if (cancelled) return
+        loaded.current = loadedEntry(targetKey, false, refreshKey, retry)
         const tooLarge = tooLargeError(error)
         const failure = parseAtlasError(error)
         const details = failure.details
@@ -158,7 +195,20 @@ export function useRuntimeFiles(
       cancelled = true
       if (blob) URL.revokeObjectURL(blob)
     }
-  }, [teamId, conversationId, messageId, isActive, path, fileName, filePath, refreshKey, retry])
+  }, [
+    teamId,
+    conversationId,
+    messageId,
+    isActive,
+    path,
+    fileName,
+    filePath,
+    refreshKey,
+    retry,
+    preloadedRuntimeId,
+    preloadedRuntimeLabel,
+    preloadedTitle,
+  ])
 
   function navigate(nextPath: string) {
     setFileName('')

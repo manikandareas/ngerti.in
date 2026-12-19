@@ -48,7 +48,6 @@ function SelectionButton({
   devices,
 }: SelectorProps & { devices: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const personal = usePersonalCredentials(Boolean(personalIdentity) && !devices && menuOpen)
   const listedDevices = shownDevices(options.devices, value.deviceIds)
   // The member's own GitHub / Linear rows count like the credentials beside them.
   const rows = personalIdentity && !devices ? personalRows(options, value) : []
@@ -56,7 +55,6 @@ function SelectionButton({
     ? value.deviceIds.length
     : countSelectedCredentials(value, options) + rows.filter((row) => row.checked).length
   const totalCount = devices ? listedDevices.length : countTotalCredentials(options) + rows.length
-  const sections = useCredentialSections(options)
   const hasNew =
     unseen !== undefined &&
     (devices
@@ -198,42 +196,67 @@ function SelectionButton({
           </div>
         )}
         {devices ? (
-          <DeviceOptions options={options} value={value} unseen={unseen} onChange={onChange} />
+          menuOpen && (
+            <DeviceOptions options={options} value={value} unseen={unseen} onChange={onChange} />
+          )
         ) : (
-          <>
-            {(options.composioConnections ?? []).map((row) => (
-              <MenuCheckboxItem
-                key={row.id}
-                checked={(value.composioConnectionIds ?? []).includes(row.id)}
-                onCheckedChange={(checked) =>
-                  onChange({
-                    ...value,
-                    composioConnectionIds: checked
-                      ? [...(value.composioConnectionIds ?? []), row.id]
-                      : (value.composioConnectionIds ?? []).filter((id) => id !== row.id),
-                  })
-                }
-              >
-                {row.logo && (
-                  <img src={row.logo} alt="" className="size-4 rounded object-contain" />
-                )}
-                <span className="min-w-0 flex-1 truncate">
-                  {row.label} · {row.scope === 'personal' ? t('Personal') : t('Team')}
-                </span>
-              </MenuCheckboxItem>
-            ))}
-            <CredentialSelectorSectionList
-              sections={sections}
+          menuOpen && (
+            <CredentialOptionsBody
+              options={options}
               value={value}
               unseen={unseen}
-              personal={personalIdentity && menuOpen ? personal : null}
-              ownCredentials={options.personalCredentials ?? []}
+              personalIdentity={Boolean(personalIdentity)}
               onChange={onChange}
             />
-          </>
+          )
         )}
       </MenuContent>
     </Menu>
+  )
+}
+
+function CredentialOptionsBody({
+  options,
+  value,
+  unseen,
+  personalIdentity,
+  onChange,
+}: Pick<CredentialSelectorControl, 'options' | 'value' | 'unseen' | 'onChange'> & {
+  personalIdentity: boolean
+}) {
+  const personal = usePersonalCredentials(personalIdentity)
+  const sections = useCredentialSections(options)
+
+  return (
+    <>
+      {(options.composioConnections ?? []).map((row) => (
+        <MenuCheckboxItem
+          key={row.id}
+          checked={(value.composioConnectionIds ?? []).includes(row.id)}
+          onCheckedChange={(checked) =>
+            onChange({
+              ...value,
+              composioConnectionIds: checked
+                ? [...(value.composioConnectionIds ?? []), row.id]
+                : (value.composioConnectionIds ?? []).filter((id) => id !== row.id),
+            })
+          }
+        >
+          {row.logo && <img src={row.logo} alt="" className="size-4 rounded object-contain" />}
+          <span className="min-w-0 flex-1 truncate">
+            {row.label} · {row.scope === 'personal' ? t('Personal') : t('Team')}
+          </span>
+        </MenuCheckboxItem>
+      ))}
+      <CredentialSelectorSectionList
+        sections={sections}
+        value={value}
+        unseen={unseen}
+        personal={personalIdentity ? personal : null}
+        ownCredentials={options.personalCredentials ?? []}
+        onChange={onChange}
+      />
+    </>
   )
 }
 

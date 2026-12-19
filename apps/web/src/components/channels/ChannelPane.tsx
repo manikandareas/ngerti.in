@@ -1,4 +1,5 @@
 import { clsx } from 'clsx'
+import { useCallback, useMemo } from 'react'
 import { t } from '../../i18n'
 import { showBotAccess } from '../../lib/botDetailsPanel'
 import { WebsiteChatCards } from '../../views/website/WebsiteCard'
@@ -20,6 +21,12 @@ import { ReplyingBanner } from './channelParts'
 import { BotPreview } from '../agent/panel/AgentPreview'
 import { useChannelPane } from './useChannelPane.ts'
 import { ChannelDetails } from './ChannelDetails'
+
+import type { AgentMessageReply, AgentTimelineEvent } from '../../api'
+import type { TimelineRow } from './ChannelMessages'
+
+const EMPTY_EVENTS: AgentTimelineEvent[] = []
+const EMPTY_EXTRA_ROWS: TimelineRow[] = []
 
 export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
   const channelPane = useChannelPane(props)
@@ -66,6 +73,23 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
     send,
     focusComposer,
   } = channelPane
+
+  const extraRows = useMemo(
+    () =>
+      questions.rows.length === 0 && linked.rows.length === 0
+        ? (EMPTY_EXTRA_ROWS as typeof questions.rows)
+        : [...questions.rows, ...linked.rows],
+    [questions.rows, linked.rows],
+  )
+  const canReply = Boolean(detail && !detail.readOnly && !needsRuntime)
+  const handleReply = useCallback(
+    (reply: AgentMessageReply) => {
+      setReplying(reply)
+      focusComposer()
+    },
+    [setReplying, focusComposer],
+  )
+  const timelineEvents = detail?.timelineEvents ?? EMPTY_EVENTS
 
   return (
     <FileDropZone
@@ -173,23 +197,16 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
                   botId={bot}
                   scrollRef={scrollRef}
                   messages={messages}
-                  events={detail?.timelineEvents ?? []}
+                  events={timelineEvents}
                   agents={agents}
                   viewerId={user.id}
                   teamId={teamId}
                   onOpenSession={onOpenSession}
                   onOpenNgertiinLink={onOpenNgertiinLink}
                   channelId={channelId}
-                  extraRows={[...questions.rows, ...linked.rows]}
+                  extraRows={extraRows}
                   fixes={fixes}
-                  onReply={
-                    detail.readOnly || needsRuntime
-                      ? undefined
-                      : (reply) => {
-                          setReplying(reply)
-                          focusComposer()
-                        }
-                  }
+                  onReply={canReply ? handleReply : undefined}
                 />
               )}
               {visible && bot && botOwned && !detail?.readOnly && (

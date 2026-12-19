@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 
-import { useConversationSidebar } from '../../app/workspace/ConversationSidebarContext'
+import { useConversationSidebarMeta } from '../../app/workspace/ConversationSidebarContext'
 import { useWorkspacePane } from '../../app/workspace/WorkspacePaneContext'
 import { t } from '../../i18n'
 import { dismissBotDetails, setBotDetailsOpen, useBotDetailsOpen } from '../../lib/botDetailsPanel'
@@ -15,7 +15,6 @@ import { BotAccessSection } from './BotAccessSection'
 import { botOfChannel } from './botChats'
 import { BotIdentity } from './BotIdentity'
 import { ChatHeaderIcon } from './channelParts'
-import { ChiefCommunication } from './ChiefCommunication'
 
 import type { ChannelAgent, ChannelFace } from '../../api'
 import type { RuntimeExecution } from '../../lib/runtimeExecution'
@@ -73,7 +72,7 @@ export function ChannelHeading({
   visible: boolean
 }) {
   const bot = botOfChannel(chat)
-  const sidebar = useConversationSidebar()
+  const sidebar = useConversationSidebarMeta()
 
   if (bot && !sidebar)
     return <BotDetailsToggle bot={bot} faces={chat?.faces} title={title} visible={visible} />
@@ -172,11 +171,6 @@ export function BotDetailsPanel({
       }
       access={
         <BotAccessSection credentials={credentials} bypassControl={bypassControl} owned={owned} />
-      }
-      lead={
-        <>
-          {owned && <ChiefCommunication teamId={teamId} botId={bot} />}
-        </>
       }
     />
   )

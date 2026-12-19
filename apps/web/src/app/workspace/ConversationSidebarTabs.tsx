@@ -84,8 +84,7 @@ export function ConversationSidebarTabs({
 
     details.closeDetails()
     if (existing) {
-      workspaceActions.activateTab(existing.id)
-      workspaceActions.setDockOpen(true)
+      workspaceActions.activateTab(existing.id, { openDock: true })
 
       return
     }
@@ -153,8 +152,8 @@ export function ConversationSidebarTabs({
                   const resource = ws.tabs.find(isResource)
 
                   details.closeDetails()
-                  if (resource) workspaceActions.activateTab(resource.id)
-                  workspaceActions.setDockOpen(true)
+                  if (resource) workspaceActions.activateTab(resource.id, { openDock: true })
+                  else workspaceActions.setDockOpen(true)
                 } else selectTool(name as Tool)
               }}
               className={

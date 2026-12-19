@@ -67,7 +67,7 @@ export function ChatSummaryPanel({
     callbacks.current = { onOpen, onClose }
   }, [onOpen, onClose])
   const register = sidebar?.register
-  const kind = props.groupAgents ? 'Group' : props.lead ? 'Agent' : 'Task'
+  const kind = props.groupAgents ? 'Group' : props.botIdentity || props.lead ? 'Agent' : 'Task'
 
   useLayoutEffect(() => {
     if (!active || !register || !sidebarOwner) return
@@ -83,26 +83,23 @@ export function ChatSummaryPanel({
         (callbacks.current.onClose ?? (() => setChatSummaryOpen(paneId, false)))(),
     })
   }, [active, register, sidebarOwner, props.sessionId, kind, open, sidebarAgents, paneId])
+  const keepWarm = open || (unified && Boolean(sidebar?.visible))
   const [mounted, setMounted] = useState(open)
 
   if (open && !mounted) setMounted(true)
 
   useEffect(() => {
-    if (open || !mounted) return
+    if (keepWarm || !mounted) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const timer = window.setTimeout(() => setMounted(false), reduced ? 0 : CLOSE_MS)
 
     return () => window.clearTimeout(timer)
-  }, [open, mounted])
+  }, [keepWarm, mounted])
 
   const close = onClose ?? (() => setChatSummaryOpen(paneId, false))
 
   if (unified)
-    return active &&
-      mounted &&
-      sidebar &&
-      (sidebar.detailsVisible || !sidebar.visible) &&
-      sidebar.target
+    return active && mounted && sidebar && sidebar.target
       ? createPortal(
           <SummaryBody
             {...props}
@@ -110,6 +107,7 @@ export function ChatSummaryPanel({
             onClose={close}
             onDismiss={onDismiss ?? close}
             closing={false}
+            active={sidebar.detailsVisible}
             inline
           />,
           sidebar.target,

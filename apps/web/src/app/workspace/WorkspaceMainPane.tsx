@@ -8,7 +8,7 @@ import { ToolbarSlotsContext } from '../../hooks/useToolbarControls'
 import { ToolbarPrimaryActionContext } from '../../hooks/useToolbarPrimaryAction'
 import { reportPaneRender } from '../../lib/tabSwitchLog'
 
-import { useConversationSidebar } from './ConversationSidebarContext'
+import { useConversationSidebarMeta } from './ConversationSidebarContext'
 import { usePaneOrder } from './usePaneOrder'
 import { WorkspacePageToolbar } from './WorkspacePageToolbar'
 import { useWorkspacePane } from './WorkspacePaneContext'
@@ -84,7 +84,7 @@ export const WorkspaceMainPane = memo(function WorkspaceMainPane({
   const [pageAsideEl, setPageAsideEl] = useState<HTMLDivElement | null>(null)
   const focusedTabRef = useRef<string | null>(null)
   const paneActive = useWorkspacePane()?.active ?? true
-  const sidebar = useConversationSidebar()
+  const sidebar = useConversationSidebarMeta()
 
   // Keyboard focus follows the tab that just came to the front. Clicking a tab
   // already does this; a tab opened from elsewhere — a chat link, the sidebar, a

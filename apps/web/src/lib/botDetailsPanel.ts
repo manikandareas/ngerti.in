@@ -31,6 +31,7 @@ export function isBotDetailsOpen(bot: string): boolean {
 }
 
 export function setBotDetailsOpen(next: boolean): void {
+  if (saved() === next && dismissedFor === null) return
   open = next
   dismissedFor = null
   try {

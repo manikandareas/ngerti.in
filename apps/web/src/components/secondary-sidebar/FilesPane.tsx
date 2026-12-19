@@ -2,7 +2,7 @@
 // (useRuntimeFiles); only how its folders are laid out is new. FilePreview.tsx opens a file.
 import { clsx } from 'clsx'
 import { Folder, RefreshCw, Search, Server } from 'lucide-react'
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 
 import { Button } from '../../components/ui/button'
 import { Tooltip } from '../../components/ui/tooltip'
@@ -25,6 +25,7 @@ export function FilesPane({
   messageId,
   isActive = true,
   refreshKey = 0,
+  initialConversation,
   onOpenConversation,
 }: {
   teamId: string
@@ -33,11 +34,37 @@ export function FilesPane({
   messageId?: string
   isActive?: boolean
   refreshKey?: number
+  initialConversation?: {
+    runtimeId?: string | null
+    runtimeLabel?: string | null
+    title?: string | null
+  } | null
   onOpenConversation: (sessionId: string) => void
 }) {
   const [query, setQuery] = useState('')
-  const files = useRuntimeFiles(teamId, sessionId, isActive, refreshKey, filePath, messageId)
+  const files = useRuntimeFiles(
+    teamId,
+    sessionId,
+    isActive,
+    refreshKey,
+    filePath,
+    messageId,
+    initialConversation,
+  )
   const folders = files.path.split('/').filter(Boolean)
+  const needle = query.trim().toLowerCase()
+  const rawEntries = files.directory?.entries
+  const entries = useMemo(
+    () =>
+      (rawEntries ?? [])
+        .filter((entry) => entry.name.toLowerCase().includes(needle))
+        .sort(
+          (a, b) =>
+            Number(b.kind === 'directory') - Number(a.kind === 'directory') ||
+            a.name.localeCompare(b.name),
+        ),
+    [rawEntries, needle],
+  )
 
   if (!sessionId)
     return (
@@ -76,14 +103,6 @@ export function FilesPane({
       />
     )
 
-  const needle = query.trim().toLowerCase()
-  const entries = (files.directory?.entries ?? [])
-    .filter((entry) => entry.name.toLowerCase().includes(needle))
-    .sort(
-      (a, b) =>
-        Number(b.kind === 'directory') - Number(a.kind === 'directory') ||
-        a.name.localeCompare(b.name),
-    )
   const go = (path: string) => {
     setQuery('')
     files.navigate(path)

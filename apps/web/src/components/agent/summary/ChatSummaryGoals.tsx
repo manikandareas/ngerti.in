@@ -45,11 +45,13 @@ export function ChatSummaryGoals({
   sessionId,
   groupAgents,
   bot,
+  active = true,
 }: {
   teamId: string
   sessionId: string
   bot?: boolean
   groupAgents?: Coordinator[]
+  active?: boolean
 }) {
   const path = `/agent/conversations/${encodeURIComponent(sessionId)}/goals`
   const connected = usePushed(teamId)
@@ -58,17 +60,18 @@ export function ChatSummaryGoals({
   const { data, isError, refetch } = useQuery({
     queryKey: ['workspace-goals', teamId, sessionId],
     queryFn: () => request<{ goals: Goal[]; canManage: boolean }>(withQuery(path, { teamId })),
-    enabled: usesWorkspaceClient,
+    enabled: usesWorkspaceClient && active,
     refetchInterval: (query) =>
-      !connected ||
-      groupAgents ||
-      query.state.data?.goals.some(({ state }) => state === 'active' || state === 'paused')
+      active &&
+      (!connected ||
+        groupAgents ||
+        query.state.data?.goals.some(({ state }) => state === 'active' || state === 'paused'))
         ? 5_000
         : false,
   })
 
   useEffect(() => {
-    if (!usesWorkspaceClient) return
+    if (!usesWorkspaceClient || !active) return
 
     return window.api.onAgentChanges((change) => {
       if (
@@ -78,7 +81,7 @@ export function ChatSummaryGoals({
       )
         void refetch()
     })
-  }, [refetch, sessionId, teamId])
+  }, [active, refetch, sessionId, teamId])
 
   async function change(
     goal: Goal,

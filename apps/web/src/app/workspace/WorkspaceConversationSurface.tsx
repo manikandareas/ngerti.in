@@ -3,10 +3,13 @@ import { readTask, taskMode, useWorkTarget, setWorkMode, workMode } from './code
 import { t } from '../../i18n'
 import { toast } from '../../components/ui/toast'
 import { clsx } from 'clsx'
-import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { usePaneId } from './WorkspacePaneContext'
 import { useRegisterPaneSession } from '../../lib/chatSummaryPanel'
-import { ConversationSidebarContext } from './ConversationSidebarContext'
+import {
+  ConversationSidebarContext,
+  ConversationSidebarMetaContext,
+} from './ConversationSidebarContext'
 import type { SidebarDetails } from './ConversationSidebarContext'
 
 import { BotTaskMode } from './BotTaskMode'
@@ -114,22 +117,46 @@ function FlowWorkspace({
   const detailsVisible = Boolean(details?.open && !ws.dockOpen)
   const visible = ws.dockOpen || detailsVisible
   const lastSidebar = useRef<{ owner: string | null; tool: boolean } | undefined>(undefined)
-  const selectDetails = () => {
-    lastSidebar.current = { owner, tool: false }
-    ws.workspaceActions.setDockOpen(false)
-    details?.openDetails()
-  }
-  const toggle = () => {
-    if (ws.dockOpen) {
-      lastSidebar.current = { owner, tool: true }
-      ws.workspaceActions.setDockOpen(false)
-    } else if (details?.open) {
-      lastSidebar.current = { owner, tool: false }
-      details.closeDetails()
-    } else if (lastSidebar.current?.owner === owner && lastSidebar.current.tool) {
-      ws.workspaceActions.setDockOpen(true)
-    } else details?.openDetails()
-  }
+  const sidebarStateRef = useRef({
+    owner,
+    dockOpen: ws.dockOpen,
+    details,
+    setDockOpen: ws.workspaceActions.setDockOpen,
+  })
+
+  useLayoutEffect(() => {
+    sidebarStateRef.current = {
+      owner,
+      dockOpen: ws.dockOpen,
+      details,
+      setDockOpen: ws.workspaceActions.setDockOpen,
+    }
+  })
+  const selectDetails = useCallback(() => {
+    const current = sidebarStateRef.current
+
+    lastSidebar.current = { owner: current.owner, tool: false }
+    current.setDockOpen(false)
+    current.details?.openDetails()
+  }, [])
+  const toggle = useCallback(() => {
+    const current = sidebarStateRef.current
+
+    if (current.dockOpen) {
+      lastSidebar.current = { owner: current.owner, tool: true }
+      current.setDockOpen(false)
+    } else if (current.details?.open) {
+      lastSidebar.current = { owner: current.owner, tool: false }
+      current.details.closeDetails()
+    } else if (lastSidebar.current?.owner === current.owner && lastSidebar.current.tool) {
+      current.setDockOpen(true)
+    } else current.details?.openDetails()
+  }, [])
+  const sidebarValue = useMemo(
+    () => ({ owner, target, visible, detailsVisible, register, toggle, selectDetails }),
+    [owner, target, visible, detailsVisible, register, toggle, selectDetails],
+  )
+  const sidebarMeta = useMemo(() => ({ owner }), [owner])
   // A link or native tool request can open the dock outside these tabs. Keep one
   // surface visible, while a newly requested summary can still take its place.
   const previous = useRef({ owner, open: Boolean(details?.open) })
@@ -160,41 +187,41 @@ function FlowWorkspace({
   }
 
   return (
-    <ConversationSidebarContext.Provider
-      value={{ owner, target, visible, detailsVisible, register, toggle, selectDetails }}
-    >
-      <div
-        data-flow-docked={Boolean(details)}
-        className="workspace-conversation-surface relative flex flex-1 min-h-0 min-w-0 overflow-hidden"
-      >
-        <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
-          <div
-            className={clsx('min-h-0 min-w-0 flex-1', ws.mainPageTab ? 'hidden' : 'flex')}
-            inert={taskOpen}
-          >
-            <WorkspaceSessionPane
-              ws={ws}
-              user={user}
-              workspaceExpanded={(ws.dockOpen && ws.workspaceDockExpanded) || ws.mainPageOpen}
-              onOpenTask={(id) => void openTask(id)}
-            />
+    <ConversationSidebarMetaContext.Provider value={sidebarMeta}>
+      <ConversationSidebarContext.Provider value={sidebarValue}>
+        <div
+          data-flow-docked={Boolean(details)}
+          className="workspace-conversation-surface relative flex flex-1 min-h-0 min-w-0 overflow-hidden"
+        >
+          <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
+            <div
+              className={clsx('min-h-0 min-w-0 flex-1', ws.mainPageTab ? 'hidden' : 'flex')}
+              inert={taskOpen}
+            >
+              <WorkspaceSessionPane
+                ws={ws}
+                user={user}
+                workspaceExpanded={(ws.dockOpen && ws.workspaceDockExpanded) || ws.mainPageOpen}
+                onOpenTask={(id) => void openTask(id)}
+              />
+            </div>
+            {ws.mainPageTab && (
+              <WorkspaceMainPage key={ws.mainPageTab.id} ws={ws} user={user} tab={ws.mainPageTab} />
+            )}
+            {taskOpen && taskSessionId && ws.scope?.teamId && (
+              <BotTaskMode
+                ws={ws}
+                user={user}
+                teamId={ws.scope.teamId}
+                sessionId={taskSessionId}
+                onSessionChange={setTaskSessionId}
+                onBack={() => setTaskSessionId(null)}
+              />
+            )}
           </div>
-          {ws.mainPageTab && (
-            <WorkspaceMainPage key={ws.mainPageTab.id} ws={ws} user={user} tab={ws.mainPageTab} />
-          )}
-          {taskOpen && taskSessionId && ws.scope?.teamId && (
-            <BotTaskMode
-              ws={ws}
-              user={user}
-              teamId={ws.scope.teamId}
-              sessionId={taskSessionId}
-              onSessionChange={setTaskSessionId}
-              onBack={() => setTaskSessionId(null)}
-            />
-          )}
+          <WorkspaceDockPanels ws={ws} user={user} details={details} summaryTarget={setTarget} />
         </div>
-        <WorkspaceDockPanels ws={ws} user={user} details={details} summaryTarget={setTarget} />
-      </div>
-    </ConversationSidebarContext.Provider>
+      </ConversationSidebarContext.Provider>
+    </ConversationSidebarMetaContext.Provider>
   )
 }

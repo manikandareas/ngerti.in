@@ -33,6 +33,48 @@ export type Result = {
   errorCode?: string
 }
 
+export type InitialConversation = {
+  runtimeId?: string | null
+  runtimeLabel?: string | null
+  title?: string | null
+}
+export type LoadedRecord = {
+  key: string
+  at: number
+  ok: boolean
+  refreshKey: number
+  retry: number
+  hasBlob: boolean
+}
+const FILES_STALE_MS = 30_000
+
+export function isWarmFilesHit(
+  prev: LoadedRecord | null,
+  key: string,
+  refreshKey: number,
+  retry: number,
+): boolean {
+  return Boolean(
+    prev &&
+      prev.key === key &&
+      prev.ok &&
+      prev.refreshKey === refreshKey &&
+      prev.retry === retry &&
+      !prev.hasBlob &&
+      Date.now() - prev.at < FILES_STALE_MS,
+  )
+}
+
+export function loadedEntry(
+  key: string,
+  ok: boolean,
+  refreshKey: number,
+  retry: number,
+  hasBlob = false,
+): LoadedRecord {
+  return { key, at: Date.now(), ok, refreshKey, retry, hasBlob }
+}
+
 const MEDIA: [MediaKind, RegExp][] = [
   ['image', /\.(png|jpe?g|gif|webp|bmp|svg)$/i],
   ['video', /\.(mp4|mov|m4v|webm)$/i],

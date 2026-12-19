@@ -39,10 +39,13 @@ export function openTabIn(
   }
 }
 
-export function activateTabIn(bucket: TabBucket, tabId: string): TabBucket {
-  if (bucket.activeTabId === tabId || !bucket.tabs.some((tab) => tab.id === tabId)) return bucket
+export function activateTabIn(bucket: TabBucket, tabId: string, openDock = false): TabBucket {
+  if (!bucket.tabs.some((tab) => tab.id === tabId)) return bucket
+  const dockOpen = openDock ? true : bucket.dockOpen
 
-  return { ...bucket, activeTabId: tabId }
+  if (bucket.activeTabId === tabId && bucket.dockOpen === dockOpen) return bucket
+
+  return { ...bucket, activeTabId: tabId, dockOpen }
 }
 
 /** Keeps a tab mounted without showing it, as a phone watching its page needs. */

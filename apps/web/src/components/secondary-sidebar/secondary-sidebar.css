@@ -68,6 +68,7 @@ html.light .bot-landscape {
 }
 .bot-overview {
   container-type: inline-size;
+  contain: layout style;
 }
 
 /* Stepped corners, as pixel art rounds a square; --px sets the step. */
@@ -194,6 +195,9 @@ html.light .bot-landscape {
     display: none;
   }
 }
+.bot-dock {
+  contain: style;
+}
 .bot-dock .secondary-summary {
   padding-top: 4px;
 }
@@ -315,6 +319,13 @@ html.light .bot-landscape {
 .files-folder {
   display: flex;
   color: color-mix(in srgb, rgb(var(--color-accent-primary)) 76%, rgb(var(--color-text-primary)));
+}
+.files-pane {
+  contain: layout style;
+}
+.files-pane .ssr-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
 }
 .bot-dock main .ssr-group {
   background: transparent;

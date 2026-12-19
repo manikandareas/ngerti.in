@@ -68,6 +68,7 @@ function nightAlertLabel(watch: Watch) {
 /** What a proactive Bot watches; the owner confirms proposed night alerts or removes a watch. */
 export function ProactiveWatches({
   compact,
+  active = true,
   teamId,
   triggerId,
   canManage,
@@ -78,6 +79,7 @@ export function ProactiveWatches({
   onMailChange,
 }: {
   compact?: boolean
+  active?: boolean
   teamId: string
   triggerId: string
   canManage?: boolean
@@ -94,9 +96,9 @@ export function ProactiveWatches({
     queryKey: queryKeys.routineWatches(teamId, triggerId),
     queryFn: ({ signal }) =>
       request<WatchList>(withQuery(base, { teamId }), 'GET', undefined, 30_000, signal),
-    enabled: Boolean(canManage),
+    enabled: Boolean(canManage) && active,
     retry: false,
-    refetchInterval: 30_000,
+    refetchInterval: active ? 30_000 : false,
   })
 
   const previousCheck = useRef(checkedAt)

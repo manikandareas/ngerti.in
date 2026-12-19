@@ -70,6 +70,7 @@ export function RuntimeFilesView({
           messageId={fileSource?.messageId}
           isActive={isActive}
           refreshKey={refreshKey}
+          initialConversation={project.data}
           onOpenConversation={onOpenConversation}
         />
       )}

@@ -21,7 +21,8 @@
      sees the outside-press that should dismiss it (e.g. right-click a tab,
      then click the breadcrumb bar). Popups suspend every drag region for as
      long as they are mounted. */
-  html.titlebar-drag-suspended .titlebar-drag {
+  html.titlebar-drag-suspended .titlebar-drag,
+  .titlebar-drag[data-drag-suspended] {
     -webkit-app-region: no-drag;
   }
 
@@ -521,30 +522,38 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
   color: rgb(var(--color-text-tertiary));
 }
 
-/* Slide a fixed-width panel out of the flex row. The transcript and composer
-   share the remaining width throughout, including when a toggle reverses. */
+/* Docked side panels allocate their width in a single layout pass and slide via
+   GPU-composited transform + opacity so the chat transcript never reflows 60fps
+   during open/close transitions. */
 .workspace-docked-panel {
   width: var(--dock-width);
 }
 .workspace-sliding-panel[data-panel-visible='false'] {
   pointer-events: none;
   opacity: 0;
+  transform: translateX(24px);
 }
 .workspace-docked-panel[data-panel-visible='false'] {
-  margin-right: calc(-1 * var(--dock-width));
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
   .workspace-sliding-panel {
     transition:
-      margin-right var(--resize-dur) var(--panel-ease),
-      opacity var(--duration-fast) var(--ease-in-out);
+      transform var(--duration-fast) var(--panel-ease),
+      opacity var(--duration-quick) var(--ease-in-out);
+  }
+  .workspace-sliding-panel[data-panel-visible='false'] {
+    transition:
+      transform var(--duration-quick) var(--panel-ease),
+      opacity var(--duration-quick) var(--ease-in-out);
   }
   @starting-style {
     .workspace-sliding-panel[data-panel-visible='true'] {
       opacity: 0;
-    }
-    .workspace-docked-panel[data-panel-visible='true'] {
-      margin-right: calc(-1 * var(--dock-width));
+      transform: translateX(24px);
     }
   }
 }

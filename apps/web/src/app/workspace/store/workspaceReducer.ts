@@ -191,7 +191,7 @@ function applyTabAction(
         openTabIn(bucket, action.tab, action.options),
       )
     case 'activateTab':
-      return writeBucket(state, action.sessionKey, (bucket) => activateTabIn(bucket, action.tabId))
+      return writeBucket(state, action.sessionKey, (b) => activateTabIn(b, action.tabId, action.openDock))
     case 'mountTab':
       return writeBucket(state, action.sessionKey, (bucket) => mountTabIn(bucket, action.tabId))
     case 'openTeamTab':

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ngertiin Motion"
+  short_description: "Create Ngertiin videos with pixel art, real UI and sound"
+  default_prompt: "Use $ngertiin-motion to create an original Ngertiin ad with expressive pixel art, real app interactions and sound timed to the action."

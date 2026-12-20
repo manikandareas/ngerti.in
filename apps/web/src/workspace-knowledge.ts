@@ -53,8 +53,13 @@ export const workspaceKnowledge = {
     request(skillPath(teamId, 'github/preview', scope), 'POST', { source }, 120_000),
   teamSkillsGithubInstall: (teamId, input, scope) =>
     request(skillPath(teamId, 'github/install', scope), 'POST', input, 120_000),
-  teamSkillsGithubUpdates: (teamId, scope) =>
-    request(skillPath(teamId, 'github/updates', scope), 'POST', {}, 180_000),
+  teamSkillsGithubUpdates: (teamId, scope, name) =>
+    request(
+      skillPath(teamId, 'github/updates', scope, name ? { name } : undefined),
+      'POST',
+      {},
+      180_000,
+    ),
   teamSkillsGithubUpdate: (teamId, input, scope) =>
     request(skillPath(teamId, 'github/update', scope), 'POST', input, 180_000),
   agentListMemories: (cursor, limit, teamId, scope = 'personal', state) =>

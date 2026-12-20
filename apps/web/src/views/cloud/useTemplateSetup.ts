@@ -13,7 +13,7 @@ import { templateBundle } from './templateBundle'
 import type { BotTemplate } from './catalogContent'
 import type { BotImportPreview, BotImportTarget } from '../../api/bot-import-types'
 
-export function useTemplateSetup(teamId: string, bot: BotTemplate) {
+export function useTemplateSetup(teamId: string, bot: BotTemplate, onSkillsChanged: () => void) {
   const skill = skills.find((entry) => entry.slug === bot.skill)!
   const [name, setName] = useState(bot.name)
   const [instructions, setInstructions] = useState(bot.instructions)
@@ -46,6 +46,7 @@ export function useTemplateSetup(teamId: string, bot: BotTemplate) {
         batch = { target, id: preview.id }
         setPending(batch)
         if (preview.running || preview.items.some((row) => row.state === 'applied')) {
+          onSkillsChanged()
           setResult(preview)
 
           return
@@ -61,6 +62,7 @@ export function useTemplateSetup(teamId: string, bot: BotTemplate) {
             scheduleActivationConfirmed: false,
           })
 
+      onSkillsChanged()
       setResult(response)
       const failed = response.items.find((row) => row.state === 'failed')
 

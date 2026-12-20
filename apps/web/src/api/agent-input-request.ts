@@ -4,6 +4,17 @@ import type { PersonalCredentialProvider } from '../types/team.ts'
 export type AgentInputRequest = {
   /** The request_user_decision tool call id. */
   id: string
+  skillImport?: {
+    name: string
+    description: string
+    source: string
+    files: string[]
+    fileCount: number
+    totalBytes: number
+    personalExists: boolean
+    teamExists: boolean
+    allowTeam: boolean
+  }
   category: string
   question: string
   /** Markdown the agent wrote so the question can be decided without the chat. */

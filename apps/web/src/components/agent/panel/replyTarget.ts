@@ -7,6 +7,7 @@ import type { AgentConversation, AgentInputRequest } from '../../../api/agent-ty
  * is answered in its secure card, never by typing in the chat.
  */
 export type ReplyQuestion = {
+  skillImport?: AgentInputRequest['skillImport']
   expected?: { category: string; version: string }
   id: string
   question: string
@@ -40,6 +41,7 @@ export type DecisionCardRef = {
 /** One open request as a question; a `credential` one is a secret. */
 export function requestQuestion({
   id,
+  skillImport,
   askedAt,
   updatedAt,
   question,
@@ -56,6 +58,7 @@ export function requestQuestion({
 }: Pick<
   AgentInputRequest,
   | 'id'
+  | 'skillImport'
   | 'askedAt'
   | 'updatedAt'
   | 'question'
@@ -72,6 +75,7 @@ export function requestQuestion({
 >): ReplyQuestion {
   return {
     id,
+    ...(skillImport && { skillImport }),
     ...(askedAt ? { expected: { category, version: updatedAt ?? askedAt } } : {}),
     question,
     ...(body && { body }),
@@ -111,7 +115,10 @@ export function matchInputRequest(
 
   if (byId || card.question === undefined) return byId
   const same = questions.filter(
-    (open) => open.question === card.question && sameOptions(open.options, card.options),
+    (open) =>
+      !open.skillImport &&
+      open.question === card.question &&
+      sameOptions(open.options, card.options),
   )
 
   if (card.secretName === undefined) return same[0]

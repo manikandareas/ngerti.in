@@ -32,12 +32,14 @@ export function botChatQuestion(
   const questions = [question]
   const part = questionPart(question)
   const choice = parseChoiceRequest(part.input)
-  const typed = choice !== null && request.category !== 'credential' && !request.planId
+  const typed =
+    choice !== null && request.category !== 'credential' && !request.planId && !request.skillImport
 
   return {
     part,
     questions,
     answerable:
+      Boolean(request.skillImport) ||
       parseSecretRequest(part.input) !== null ||
       (canSelectCredentials && parseConnectRequest(part.input) !== null) ||
       (choice?.options.length ?? 0) > 0 ||

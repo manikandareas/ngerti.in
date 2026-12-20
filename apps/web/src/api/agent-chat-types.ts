@@ -64,6 +64,7 @@ export type AgentDecisionApi = {
 
 /** A person's answer to a question: picked options, typed text, or one per question. */
 export type DecisionAnswer = {
+  skillInstall?: 'personal' | 'team' | 'cancel'
   expected?: { category: string; version: string; originId?: string }
   choices?: string[]
   text?: string

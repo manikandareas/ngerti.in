@@ -24,6 +24,7 @@ import type { ReactNode } from 'react'
 
 export function TemplatePage({
   bot,
+  onSkillsChanged,
   teamId,
   active,
   back,
@@ -31,6 +32,7 @@ export function TemplatePage({
   onOpenBot,
 }: Pick<TeamHomeViewProps, 'teamId' | 'onOpenBot' | 'back'> & {
   bot: BotTemplate
+  onSkillsChanged: () => void
   active: Set<string>
   renderConnector: (app: AppEntry) => ReactNode
 }) {
@@ -56,7 +58,7 @@ export function TemplatePage({
     item,
     access,
     create,
-  } = useTemplateSetup(teamId, bot)
+  } = useTemplateSetup(teamId, bot, onSkillsChanged)
 
   if (connecting)
     return (
@@ -184,15 +186,16 @@ export function TemplatePage({
 
   return (
     <>
-      <DetailBack onClick={back} />
+      <DetailBack onClick={back} current={bot.name} />
       <MarketplaceDetail
         title={item ? name.trim() : bot.name}
         summary={bot.summary}
         kind={t('Bot template')}
         artwork={
-          <BotAvatarImage file={avatar} idle className="absolute size-24 @[480px]:size-32" />
+          <span className={clsx('grid place-items-center overflow-hidden', choice.tint)}>
+            <BotAvatarImage file={avatar} idle className="size-14" />
+          </span>
         }
-        tint={choice.tint}
         aside={setup}
       >
         {editing && !pending && (
@@ -208,7 +211,7 @@ export function TemplatePage({
         )}
         <DetailSection title={t('Included in this template')}>
           <div className="flex items-center gap-3">
-            <SkillIcon skill={skill} />
+            <SkillIcon />
             <div>
               <p className="flex flex-wrap items-center gap-2 font-medium">
                 {skill.name}

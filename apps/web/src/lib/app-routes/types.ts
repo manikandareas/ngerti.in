@@ -123,7 +123,15 @@ export type NavigationSnapshot = {
   cloudflareDetail?: CloudflareResourceDetailRef | null
   // Marketplace catalog, item details, and installed skill scope.
   marketplace?: {
-    section: 'discover' | 'connectors' | 'connected' | 'custom' | 'skills' | 'installed' | 'templates'
+    section:
+      | 'discover'
+      | 'connectors'
+      | 'connected'
+      | 'mcps'
+      | 'custom'
+      | 'skills'
+      | 'installed'
+      | 'templates'
     item?: string
     scope?: 'personal' | 'team'
   }

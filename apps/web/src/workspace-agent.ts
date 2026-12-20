@@ -202,6 +202,7 @@ export const workspaceAgent = {
       inTeam(at(id, `/decisions/${encodeURIComponent(requestId)}/answer`), teamId),
       'POST',
       answer,
+      answer.skillInstall ? 120_000 : undefined,
     ),
   agentSnoozeDecision: (id, requestId, teamId, until) =>
     request(inTeam(at(id, `/decisions/${encodeURIComponent(requestId)}/snooze`), teamId), 'POST', {

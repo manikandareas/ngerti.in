@@ -1,39 +1,25 @@
-import clsx from 'clsx'
-import { Blocks, Compass, Plus, Search, Sparkles, Users } from 'lucide-react'
-
+import { SlidersHorizontal } from '../../components/code/icons'
 import { Button } from '../../components/ui/button'
-import { InputGroup, InputGroupInput } from '../../components/ui/input-group'
 import { AppSelect } from '../../components/ui/select'
 import { t } from '../../i18n'
-import { TeamSkillsView } from '../TeamSkillsView'
 
 import { skills, templates } from './catalogContent'
+import { CatalogHeader } from './CatalogHeader'
+import { CatalogManage } from './CatalogManage'
 import { AppLogo, CatalogCard, CatalogGroup, SkillIcon, TemplateCard } from './CatalogPicker'
-import { Connections } from './composio-catalog'
-import { matches } from './marketplace'
+import { categoryLabel, matches } from './marketplace'
 
-import type { CatalogActions } from './composio-catalog'
 import type { AppEntry, Catalog, Connection } from './marketplace'
 import type { MarketplacePage, TeamHomeViewProps } from './team-home-props'
 import type { useInstalledSkills } from './useCatalog'
 
-const tabs = [
-  { key: 'discover', label: t('Discover'), icon: Compass },
-  { key: 'connectors', label: t('Connectors'), icon: Blocks },
-  { key: 'skills', label: t('Skills'), icon: Sparkles },
-  { key: 'templates', label: t('Bot Templates'), icon: Users },
-] as const
-
-type Props = Pick<
-  TeamHomeViewProps,
-  'teamId' | 'currentUserId' | 'onChat' | 'refreshKey' | 'filter' | 'page' | 'navigate'
-> & {
-  apps: Map<string, AppEntry>
+type Props = Pick<TeamHomeViewProps, 'team' | 'onChat' | 'filter' | 'page' | 'navigate'> & {
+  apps: AppEntry[]
+  connected: AppEntry[]
   active: Set<string>
-  tab: (typeof tabs)[number]['key']
   direct: Connection[]
-  actions: CatalogActions
-  installed: ReturnType<typeof useInstalledSkills>['installed']
+  canConnect: boolean
+  skillStore: ReturnType<typeof useInstalledSkills>
   catalog?: Catalog
   loading: boolean
   showError: boolean
@@ -42,255 +28,244 @@ type Props = Pick<
   offset: number
   setOffset: (page: number) => void
   onChoose: (entry: AppEntry) => void
+  refreshing: boolean
+  onRefresh: () => void
   scrollToTop: () => void
 }
 
-export function CatalogBrowse({
-  teamId,
-  currentUserId,
-  onChat,
-  refreshKey,
-  filter,
-  page,
-  navigate,
-  apps,
-  active,
-  tab,
-  direct,
-  actions,
-  installed,
-  catalog,
-  loading,
-  showError,
-  category,
-  setCategory,
-  offset,
-  setOffset,
-  onChoose,
-  scrollToTop,
-}: Props) {
+export function CatalogBrowse(props: Props) {
+  const {
+    page,
+    filter,
+    navigate,
+    apps,
+    connected,
+    active,
+    direct,
+    canConnect,
+    skillStore,
+    catalog,
+    loading,
+    showError,
+    category,
+    setCategory,
+    offset,
+    setOffset,
+    onChoose,
+    onRefresh,
+    scrollToTop,
+  } = props
   const { section } = page
   const discover = section === 'discover'
-  const changeSection = (next: MarketplacePage['section']) => {
+  const managing = section === 'connected' || section === 'installed' || section === 'mcps'
+  const changeSection = (next: MarketplacePage['section'], query = '') => {
     setOffset(0)
     setCategory('')
-    navigate({ section: next })
+    navigate({ section: next }, query)
   }
-  const bots = templates.filter((bot) => matches(bot, filter))
-  const packages = skills.filter((skill) => matches(skill, filter))
-  const showApps = discover || section === 'connectors' || section === 'connected'
-  const showTemplates = section === 'templates' || discover
-  const showSkills = section === 'skills' || discover
+  const onApp = (entry: AppEntry) => {
+    onChoose(entry)
+    navigate({ section: managing ? 'connected' : 'connectors', item: entry.slug })
+  }
+  const { installed, manifests } = skillStore
+  const skillCount =
+    installed.personal && installed.team ? installed.personal.size + installed.team.size : undefined
+  const counts = managing
+    ? {
+        connected: loading ? undefined : connected.length,
+        mcps: loading ? undefined : direct.length,
+        installed: skillCount,
+      }
+    : undefined
+  const header = (
+    <CatalogHeader
+      section={section}
+      counts={counts}
+      onSection={changeSection}
+      canConnect={canConnect}
+      filter={filter}
+      onFilter={(value) => {
+        setOffset(0)
+        navigate(page, value, true)
+      }}
+      onRefresh={onRefresh}
+      refreshing={props.refreshing}
+      onImport={() =>
+        props.onChat(
+          t(
+            'Review the skill in the attached ZIP or GitHub link, explain what it does, and ask for my approval before installing it.',
+          ),
+          { send: false },
+        )
+      }
+    >
+      {section === 'connectors' && catalog && catalog.categories.length > 0 && (
+        <AppSelect
+          variant="toolbar"
+          icon={<SlidersHorizontal size={15} />}
+          ariaLabel={t('Connector category')}
+          className="max-w-40 border-l border-line-control pl-2"
+          value={category}
+          onValueChange={(v) => {
+            setCategory(v)
+            setOffset(0)
+          }}
+          options={[
+            { value: '', label: categoryLabel(t('All categories')) },
+            ...catalog.categories.map((c) => ({ value: c.id, label: categoryLabel(c.name) })),
+          ]}
+        />
+      )}
+    </CatalogHeader>
+  )
+
+  if (managing)
+    return (
+      <>
+        {header}
+        {!showError && <CatalogManage {...props} apps={connected} onApp={onApp} />}
+      </>
+    )
+
+  const searching = Boolean(filter.trim())
+  const bots =
+    discover || section === 'templates' ? templates.filter((bot) => matches(bot, filter)) : []
+  const packages =
+    discover || section === 'skills' ? skills.filter((skill) => matches(skill, filter)) : []
+  const groups =
+    section === 'skills' || (discover && searching)
+      ? (['personal', 'team'] as const).map((scope) => ({
+          scope,
+          rows:
+            manifests[scope]?.skills.filter((row) =>
+              matches(
+                { name: row.displayName, slug: row.name, summary: row.description ?? '' },
+                filter,
+              ),
+            ) ?? [],
+        }))
+      : []
+  const showApps = discover || section === 'connectors'
+  const more = (next: MarketplacePage['section']) =>
+    discover ? () => changeSection(next, filter) : undefined
   const empty =
-    !(showTemplates && bots.length) &&
-    !(showSkills && packages.length) &&
-    !(showApps && apps.size) &&
-    !(section === 'connected' && direct.length)
-  const searching = filter.trim().length > 0
-  const featuredCount = discover && !searching ? 3 : Number.POSITIVE_INFINITY
+    !bots.length &&
+    !packages.length &&
+    !groups.some((group) => group.rows.length) &&
+    !(showApps && apps.length)
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-[26px] font-semibold leading-9 tracking-[-0.035em]">
-          {t('Marketplace')}
-        </h1>
-        <InputGroup className="flex h-9 w-full items-center gap-2 rounded-[10px] border border-line-control bg-surface-canvas px-3 text-[13px] @lg:w-72">
-          <Search size={16} className="text-tertiary" />
-          <InputGroupInput
-            type="search"
-            aria-label={t('Search Marketplace')}
-            placeholder={
-              section === 'installed' ? t('Search installed skills') : t('Search Marketplace')
-            }
-            value={filter}
-            onChange={(event) => {
-              setOffset(0)
-              navigate(page, event.target.value, true)
-            }}
-          />
-        </InputGroup>
-      </div>
-      <nav
-        aria-label={t('Marketplace')}
-        className="mb-6 flex shrink-0 gap-5 overflow-x-auto border-b border-line-control/70 scrollbar-thin"
-      >
-        {tabs.map(({ key, label, icon: Icon }) => (
-          <Button
-            key={key}
-            variant="plain"
-            aria-current={tab === key ? 'page' : undefined}
-            onClick={() => changeSection(key)}
-            className={clsx(
-              'flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-0.5 pb-3 pt-1 text-[13.5px] font-medium',
-              tab === key
-                ? 'border-accent-primary text-primary'
-                : 'border-transparent text-secondary hover:text-primary',
-            )}
-          >
-            <Icon size={16} strokeWidth={1.8} />
-            {label}
-          </Button>
-        ))}
-      </nav>
-      {(tab === 'connectors' || tab === 'skills') && (
-        <div className="mb-5 flex flex-wrap items-center gap-2">
-          <div className="mr-auto flex items-center gap-1">
-            {([tab, tab === 'connectors' ? 'connected' : 'installed'] as const).map((key) => (
-              <Button
-                key={key}
-                variant="plain"
-                aria-pressed={key === section}
-                onClick={() => changeSection(key)}
-                className={clsx(
-                  'rounded-lg px-3 py-1.5 text-[13px] font-medium',
-                  section === key ? 'bg-state-selected' : 'text-secondary hover:bg-state-hover',
-                )}
-              >
-                {key === 'connected'
-                  ? t('Connected')
-                  : key === 'installed'
+      {header}
+      <div className="space-y-8">
+        {showApps && (apps.length > 0 || loading) && (
+          <CatalogGroup title={t('Connectors')} onMore={more('connectors')}>
+            {loading && !catalog && !showError
+              ? Array.from({ length: 6 }, (_, index) => (
+                  <div
+                    key={index}
+                    aria-hidden
+                    className="flex h-[62px] items-center gap-3 px-2 motion-safe:animate-pulse"
+                  >
+                    <span className="size-9 rounded-[10px] bg-state-selected" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3 w-1/3 rounded bg-state-selected" />
+                      <div className="h-3 w-3/4 rounded bg-state-hover" />
+                    </div>
+                  </div>
+                ))
+              : apps
+                  .slice(0, discover ? 6 : apps.length)
+                  .map((entry) => (
+                    <CatalogCard
+                      key={entry.slug}
+                      item={entry}
+                      icon={<AppLogo app={entry} />}
+                      status={active.has(entry.slug) ? t('Connected') : undefined}
+                      onOpen={() => onApp(entry)}
+                    />
+                  ))}
+          </CatalogGroup>
+        )}
+        {packages.length > 0 && (
+          <CatalogGroup title={discover ? t('Skills') : t('By Ngertiin')} onMore={more('skills')}>
+            {packages.map((skill) => (
+              <CatalogCard
+                key={skill.slug}
+                item={skill}
+                icon={<SkillIcon />}
+                status={
+                  installed.personal?.has(skill.slug) || installed.team?.has(skill.slug)
                     ? t('Installed')
-                    : t('Explore')}
-              </Button>
+                    : undefined
+                }
+                onOpen={() => navigate({ section: 'skills', item: skill.slug })}
+              />
             ))}
-          </div>
-          {section === 'connectors' && catalog && catalog.categories.length > 0 && (
-            <AppSelect
-              variant="toolbar"
-              ariaLabel={t('Connector category')}
-              className="max-w-44"
-              value={category}
-              onValueChange={(v) => {
-                setCategory(v)
-                setOffset(0)
+          </CatalogGroup>
+        )}
+        {groups.map(
+          ({ scope, rows }) =>
+            rows.length > 0 && (
+              <CatalogGroup
+                key={scope}
+                title={scope === 'personal' ? t('Personal') : t('Workspace')}
+                onMore={() => navigate({ section: 'installed', scope }, filter)}
+              >
+                {rows.slice(0, searching ? 48 : 6).map((row) => (
+                  <CatalogCard
+                    key={row.name}
+                    item={{ name: row.displayName, summary: row.description ?? row.name }}
+                    icon={<SkillIcon />}
+                    status={t('Installed')}
+                    onOpen={() => navigate({ section: 'installed', scope, item: row.name })}
+                  />
+                ))}
+              </CatalogGroup>
+            ),
+        )}
+        {bots.length > 0 && (
+          <CatalogGroup title={t('Bot Templates')} onMore={more('templates')}>
+            {bots.map((bot) => (
+              <TemplateCard
+                key={bot.slug}
+                bot={bot}
+                onOpen={() => navigate({ section: 'templates', item: bot.slug })}
+              />
+            ))}
+          </CatalogGroup>
+        )}
+        {empty && !showError && !loading && (
+          <p className="py-10 text-center text-[13px] text-secondary">{t('No results found.')}</p>
+        )}
+        {section === 'connectors' && catalog && catalog.total > 48 && (
+          <div className="flex items-center justify-end gap-3 text-[13px] tabular-nums text-secondary">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!offset}
+              onClick={() => {
+                setOffset(offset - 1)
+                scrollToTop()
               }}
-              options={[
-                { value: '', label: t('All categories') },
-                ...catalog.categories.map((c) => ({ value: c.id, label: c.name })),
-              ]}
-            />
-          )}
-          {tab === 'connectors' && (
-            <Button size="sm" variant="secondary" onClick={() => changeSection('custom')}>
-              <Plus size={14} />
-              {t('Custom MCP')}
+            >
+              {t('Previous')}
             </Button>
-          )}
-        </div>
-      )}
-      {section === 'installed' ? (
-        <TeamSkillsView
-          teamId={teamId}
-          currentUserId={currentUserId}
-          refreshKey={refreshKey}
-          filter={filter}
-          scope={page.scope ?? 'personal'}
-          setScope={(scope) => navigate({ ...page, scope }, '', true)}
-          onOpenAgentChat={onChat}
-        />
-      ) : (
-        <div className="space-y-7">
-          {showTemplates && bots.length > 0 && (
-            <CatalogGroup
-              title={discover ? t('Bot Templates') : undefined}
-              onMore={!searching ? () => changeSection('templates') : undefined}
+            {offset + 1} / {Math.ceil(catalog.total / 48)}
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={(offset + 1) * 48 >= catalog.total}
+              onClick={() => {
+                setOffset(offset + 1)
+                scrollToTop()
+              }}
             >
-              {bots.slice(0, featuredCount).map((bot) => (
-                <TemplateCard
-                  key={bot.slug}
-                  bot={bot}
-                  onOpen={() => navigate({ section: 'templates', item: bot.slug })}
-                />
-              ))}
-            </CatalogGroup>
-          )}
-          {showApps && apps.size > 0 && (
-            <CatalogGroup
-              title={discover ? t('Connectors') : undefined}
-              onMore={() => navigate({ section: 'connectors' }, filter)}
-            >
-              {[...apps.values()].slice(0, discover ? 6 : apps.size).map((app) => (
-                <CatalogCard
-                  key={app.slug}
-                  item={app}
-                  icon={<AppLogo app={app} />}
-                  status={active.has(app.slug) ? t('Connected') : undefined}
-                  onOpen={() => {
-                    onChoose(app)
-                    navigate({
-                      section: section === 'connected' ? 'connected' : 'connectors',
-                      item: app.slug,
-                    })
-                  }}
-                />
-              ))}
-            </CatalogGroup>
-          )}
-          {showSkills && packages.length > 0 && (
-            <CatalogGroup
-              title={discover ? t('Skills') : undefined}
-              onMore={!searching ? () => changeSection('skills') : undefined}
-            >
-              {packages.slice(0, featuredCount).map((skill) => (
-                <CatalogCard
-                  key={skill.slug}
-                  item={skill}
-                  icon={<SkillIcon skill={skill} />}
-                  status={
-                    installed.personal?.has(skill.slug) || installed.team?.has(skill.slug)
-                      ? t('Installed')
-                      : undefined
-                  }
-                  onOpen={() => navigate({ section: 'skills', item: skill.slug })}
-                />
-              ))}
-            </CatalogGroup>
-          )}
-          {section === 'connected' && <Connections actions={actions} rows={direct} />}
-          {showApps && loading && !showError ? (
-            <p className="text-[13px] text-secondary" role="status">
-              {t('Loading…')}
-            </p>
-          ) : (
-            empty &&
-            !showError && (
-              <p className="py-10 text-center text-[13px] text-secondary">
-                {section === 'connected' && !searching
-                  ? t('No apps connected yet.')
-                  : t('No results found.')}
-              </p>
-            )
-          )}
-          {section === 'connectors' && catalog && catalog.total > 48 && (
-            <div className="flex items-center justify-end gap-3 text-[13px] text-secondary">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={!offset}
-                onClick={() => {
-                  setOffset(offset - 1)
-                  scrollToTop()
-                }}
-              >
-                {t('Previous')}
-              </Button>
-              {offset + 1} / {Math.ceil(catalog.total / 48)}
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={(offset + 1) * 48 >= catalog.total}
-                onClick={() => {
-                  setOffset(offset + 1)
-                  scrollToTop()
-                }}
-              >
-                {t('Next')}
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
+              {t('Next')}
+            </Button>
+          </div>
+        )}
+      </div>
     </>
   )
 }

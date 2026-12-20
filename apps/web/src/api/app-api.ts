@@ -212,8 +212,8 @@ export const appApi = {
   teamSkillsDeleteSkill: (teamId: string, name: string, scope?: SkillScope) =>
     window.api.teamSkillsDeleteSkill(teamId, name, scope),
   teamSkillsPromote: (teamId: string, name: string) => window.api.teamSkillsPromote(teamId, name),
-  teamSkillsGithubUpdates: (teamId: string, scope?: SkillScope) =>
-    window.api.teamSkillsGithubUpdates(teamId, scope),
+  teamSkillsGithubUpdates: (teamId: string, scope?: SkillScope, name?: string) =>
+    window.api.teamSkillsGithubUpdates(teamId, scope, name),
   teamSkillsGithubUpdate: (
     teamId: string,
     input: { names: string[]; overwriteEdited: string[]; commits: Record<string, string> },

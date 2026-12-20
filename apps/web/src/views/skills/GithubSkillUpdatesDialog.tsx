@@ -87,7 +87,11 @@ export function GithubSkillUpdatesDialog({
   scope,
   disabled,
   onUpdated,
+  skill,
+  trigger,
 }: {
+  skill?: string
+  trigger?: (open: () => void) => React.ReactNode
   teamId: string
   scope: SkillScope
   disabled: boolean
@@ -115,10 +119,12 @@ export function GithubSkillUpdatesDialog({
 
   const check = () =>
     run(async () => {
-      const result = await api.teamSkillsGithubUpdates(teamId, scope)
+      const result = await api.teamSkillsGithubUpdates(teamId, scope, skill)
 
-      setUpdates(result.updates)
-      setSelected(defaultUpdateSelection(result.updates))
+      const rows = skill ? result.updates.filter((entry) => entry.name === skill) : result.updates
+
+      setUpdates(rows)
+      setSelected(defaultUpdateSelection(rows))
       setConfirmed(false)
     })
 
@@ -148,22 +154,28 @@ export function GithubSkillUpdatesDialog({
     setConfirmed(false)
   }
 
+  const start = () => {
+    setUpdates(null)
+    setOpen(true)
+    void check()
+  }
+
   return (
     <>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => {
-          setUpdates(null)
-          setOpen(true)
-          void check()
-        }}
-        className="h-7 px-2 flex items-center gap-1.5 rounded-md text-[12px] text-secondary hover:text-main hover:bg-state-hover disabled:text-tertiary"
-        title={t('Check skills installed from GitHub for updates')}
-      >
-        <RefreshCw className="w-3.5 h-3.5" strokeWidth={2} />
-        <span>{t('Check for updates')}</span>
-      </button>
+      {trigger ? (
+        trigger(start)
+      ) : (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={start}
+          className="h-7 px-2 flex items-center gap-1.5 rounded-md text-[12px] text-secondary hover:text-main hover:bg-state-hover disabled:text-tertiary"
+          title={t('Check skills installed from GitHub for updates')}
+        >
+          <RefreshCw className="w-3.5 h-3.5" strokeWidth={2} />
+          <span>{t('Check for updates')}</span>
+        </button>
+      )}
       <Modal
         open={open}
         onClose={() => !pending && setOpen(false)}

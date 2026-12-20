@@ -3,7 +3,10 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 import { api } from '../../api.ts'
 import { cardReplyId } from '../../components/agent/panel/replyTarget.ts'
+import { t } from '../../i18n/index.ts'
 import { refreshInputRequests } from '../../lib/inputRequestRefresh.ts'
+import { queryClient } from '../../lib/query/client.ts'
+import { queryKeys } from '../../lib/query/keys.ts'
 import { usePrivateAccess } from '../website/access.ts'
 
 import { answeredIn, inboxCount } from './inboxItems.ts'
@@ -133,7 +136,22 @@ export function answerDecision(
       refreshInputRequests()
     }),
   ).then(
-    () => true,
+    () => {
+      if (teamId && answer.skillInstall && answer.skillInstall !== 'cancel') {
+        void import('../../components/ui/toast.ts').then(({ toast }) =>
+          toast.success(t('Skill installed')),
+        )
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.team(teamId),
+          predicate: ({ queryKey }) =>
+            queryKey[2] === 'marketplace' &&
+            queryKey[4] === 'skills' &&
+            queryKey[5] === answer.skillInstall,
+        })
+      }
+
+      return true
+    },
     // Shown on the question's card, which is back in its list.
     () => false,
   )

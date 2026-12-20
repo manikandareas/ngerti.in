@@ -1,34 +1,22 @@
-import {
-  BookOpenText,
-  ChartNoAxesCombined,
-  ClipboardList,
-  FilePenLine,
-  GitPullRequest,
-  Mail,
-} from 'lucide-react'
-
 import { sourceText, t } from '../../i18n'
 
 import type { PersonalCredentialProvider } from '../../types'
-import type { LucideIcon } from 'lucide-react'
 
 export type CatalogSkill = {
   slug: string
   name: string
   summary: string
+  subtitle: string
   example: string
   outcomes: string[]
   instructions: string
-  icon: LucideIcon
-  tint: string
 }
 
 export const skills: CatalogSkill[] = [
   {
     slug: 'research-brief',
     name: t('Research Brief'),
-    icon: BookOpenText,
-    tint: 'bg-avatar-sky',
+    subtitle: t('Compare sources and cite findings'),
     summary: t('Compare sources and turn findings into a concise, cited brief.'),
     example: t('Compare three support platforms for our five-person team.'),
     outcomes: [
@@ -42,8 +30,7 @@ export const skills: CatalogSkill[] = [
   {
     slug: 'meeting-actions',
     name: t('Meeting Actions'),
-    icon: ClipboardList,
-    tint: 'bg-avatar-mint',
+    subtitle: t('Turn meeting notes into action items'),
     summary: t('Pull decisions, owners and due dates from meeting notes.'),
     example: t('Turn these kickoff notes into a follow-up list.'),
     outcomes: [
@@ -57,8 +44,7 @@ export const skills: CatalogSkill[] = [
   {
     slug: 'inbox-triage',
     name: t('Inbox Triage'),
-    icon: Mail,
-    tint: 'bg-avatar-peach',
+    subtitle: t('Prioritize mail and draft replies'),
     summary: t('Prioritize email threads and draft replies in your voice.'),
     example: t('Which emails need a reply before lunch today?'),
     outcomes: [
@@ -72,8 +58,7 @@ export const skills: CatalogSkill[] = [
   {
     slug: 'data-checkup',
     name: t('Data Checkup'),
-    icon: ChartNoAxesCombined,
-    tint: 'bg-avatar-lilac',
+    subtitle: t('Find gaps and outliers in your data'),
     summary: t('Spot missing values, outliers and changes in a dataset.'),
     example: t('Check this month’s export and explain the jump in returns.'),
     outcomes: [
@@ -87,8 +72,7 @@ export const skills: CatalogSkill[] = [
   {
     slug: 'pull-request-review',
     name: t('Pull Request Review'),
-    icon: GitPullRequest,
-    tint: 'bg-avatar-sand',
+    subtitle: t('Catch regressions before merging'),
     summary: t('Check a code change for regressions and missed cases.'),
     example: t('Review this diff for changes to the checkout flow.'),
     outcomes: [
@@ -102,8 +86,7 @@ export const skills: CatalogSkill[] = [
   {
     slug: 'editorial-pass',
     name: t('Editorial Pass'),
-    icon: FilePenLine,
-    tint: 'bg-avatar-rose',
+    subtitle: t('Polish a draft in your own voice'),
     summary: t('Polish a draft for its audience without losing the author’s voice.'),
     example: t('Make this launch announcement clearer for customers.'),
     outcomes: [
@@ -124,6 +107,7 @@ export type BotTemplate = {
   slug: string
   name: string
   summary: string
+  subtitle: string
   avatar: string
   tint: string
   skill: string
@@ -138,6 +122,7 @@ export const templates: BotTemplate[] = [
     name: t('Personal Assistant'),
     avatar: 'pixel-v1:assistant:slime:sky:happy:bounce:sprout:1:1',
     tint: 'bg-avatar-peach',
+    subtitle: t('Plan your day and organize your inbox'),
     summary: t('Plan your day, organize your inbox and prepare for meetings.'),
     skill: 'inbox-triage',
     providers: ['gmail', 'google-calendar'],
@@ -154,6 +139,7 @@ export const templates: BotTemplate[] = [
     name: t('Researcher'),
     avatar: 'pixel-v1:researcher:ghost:lavender:sparkle:float:antenna:1:1',
     tint: 'bg-avatar-sky',
+    subtitle: t('Compare evidence across sources'),
     summary: t('Investigate questions, compare evidence and cite your sources.'),
     skill: 'research-brief',
     providers: ['google-drive'],
@@ -165,6 +151,7 @@ export const templates: BotTemplate[] = [
     name: t('Project Manager'),
     avatar: 'pixel-v1:manager:cat:tangerine:dot:idle:crown:1:1',
     tint: 'bg-avatar-mint',
+    subtitle: t('Track decisions and unblock work'),
     summary: t('Track decisions, follow up on blockers and keep work moving.'),
     skill: 'meeting-actions',
     providers: ['linear', 'google-calendar'],
@@ -176,6 +163,7 @@ export const templates: BotTemplate[] = [
     name: t('Data Analyst'),
     avatar: 'pixel-v1:analyst:block:seafoam:tall:jelly:antenna:1:1',
     tint: 'bg-avatar-lilac',
+    subtitle: t('Explain trends and flag anomalies'),
     summary: t('Check reports, explain trends and flag unusual numbers.'),
     skill: 'data-checkup',
     providers: ['google-drive'],
@@ -187,6 +175,7 @@ export const templates: BotTemplate[] = [
     name: t('Code Reviewer'),
     avatar: 'pixel-v1:reviewer:onigiri:pearl:wink:peek:none:1:1',
     tint: 'bg-avatar-sand',
+    subtitle: t('Review changes and suggest fixes'),
     summary: t('Review pull requests and suggest focused fixes.'),
     skill: 'pull-request-review',
     providers: ['github'],
@@ -198,6 +187,7 @@ export const templates: BotTemplate[] = [
     name: t('Editor'),
     avatar: 'pixel-v1:editor:bunny:rose:happy:bounce:bow:1:1',
     tint: 'bg-avatar-rose',
+    subtitle: t('Refine drafts and announcements'),
     summary: t('Refine long drafts, announcements and customer messages.'),
     skill: 'editorial-pass',
     providers: ['google-drive'],

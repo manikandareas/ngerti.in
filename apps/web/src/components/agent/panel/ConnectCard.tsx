@@ -21,6 +21,7 @@ import { ConnectHeader, ConnectRow } from './ConnectCardRows'
 import { allCredentialAccess } from './credentialAccess'
 import { cardAnswerState } from './replyTarget'
 import { SecretCard } from './SecretCard'
+import { SkillImportCard } from './SkillImportCard'
 import { ToolPartView } from './ToolPartView'
 import { isDecisionFailed } from './toolRuns'
 
@@ -182,7 +183,8 @@ export function DecisionToolPart({
   canAct: boolean
   canReply: boolean
 }) {
-  const openQuestions = useContext(ConnectCardContext)?.openQuestions
+  const ctx = useContext(ConnectCardContext)
+  const openQuestions = ctx?.openQuestions
   const failed = isDecisionFailed(part)
   const connect = failed ? null : parseConnectRequest(part.input)
   const secret = failed || connect ? null : parseSecretRequest(part.input)
@@ -194,6 +196,26 @@ export function DecisionToolPart({
       canReply,
     })
 
+  const review = openQuestions?.find((entry) => entry.id === part.toolCallId && entry.skillImport)
+
+  if (review?.skillImport) {
+    return (
+      <SkillImportCard
+        key={review.id}
+        review={review.skillImport}
+        source={ctx?.source}
+        disabled={!canReply || !ctx?.answer}
+        onAnswer={async (skillInstall) => {
+          const accepted = await ctx?.answer?.(
+            { skillInstall },
+            { toolCallId: review.id, question: review.question },
+          )
+
+          return accepted !== false
+        }}
+      />
+    )
+  }
   if (connect) {
     return (
       <ConnectCard

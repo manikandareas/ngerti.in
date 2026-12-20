@@ -16,10 +16,12 @@ export function connectorsNavigation(
     const section = query.get('section')
     const item = query.get('item')
     const scope = query.get('scope')
+
     if (
       section === 'discover' ||
       section === 'connectors' ||
       section === 'connected' ||
+      section === 'mcps' ||
       section === 'custom' ||
       section === 'skills' ||
       section === 'installed' ||

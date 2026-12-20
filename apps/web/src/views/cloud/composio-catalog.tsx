@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { api } from '../../api'
+import { Plus } from '../../components/code/icons'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
@@ -8,7 +9,10 @@ import { AppSelect } from '../../components/ui/select'
 import { t } from '../../i18n'
 import { request } from '../../workspace-request'
 
+import { AppLogo } from './CatalogPicker'
 import { Logo } from './ConnectorLogo'
+import { featuredApps } from './marketplace'
+import { ScopePicker } from './ScopePicker'
 
 import type { Connection, Toolkit } from './marketplace'
 
@@ -20,80 +24,78 @@ export type CatalogActions = {
   perform: (action: () => Promise<unknown>) => Promise<void>
 }
 
-function Scope({
-  scope,
-  setScope,
-  team,
+export function ConnectionActions({
+  row,
+  actions,
+  onDisconnected,
 }: {
-  scope: Connection['scope']
-  setScope: (scope: Connection['scope']) => void
-  team: boolean
+  row: Connection
+  actions: CatalogActions
+  onDisconnected?: () => void
 }) {
-  return (
-    <label className="block min-w-0 space-y-1.5 text-[13px] font-medium">
-      {t('Connect as')}
-      <AppSelect
-        className="w-full"
-        value={scope}
-        ariaLabel={t('Connect as')}
-        onValueChange={(v) => setScope(v === 'team' ? 'team' : 'personal')}
-        options={[
-          { value: 'personal', label: t('Personal') },
-          { value: 'team', label: t('Workspace'), disabled: !team },
-        ]}
-      />
-    </label>
-  )
-}
-
-export function Connections({ rows, actions }: { rows: Connection[]; actions: CatalogActions }) {
   const { busy, perform, path } = actions
-  const [disconnect, setDisconnect] = useState<Connection | null>(null)
+  const [disconnect, setDisconnect] = useState(false)
+  const url = `${path}/${row.id}`
+
+  if (row.canManage === false) return null
 
   return (
     <>
-      {rows.map((row) => (
-        <div
-          key={row.id}
-          className="flex flex-wrap items-center gap-2 border-b border-line-control/55 py-3"
-        >
-          <Logo src={row.logo} name={row.label} />
-          <div className="min-w-0 flex-1 basis-44">
-            <div className="truncate text-[13px] text-main">{row.label}</div>
-            <div className="mt-1 text-xs text-secondary">
-              {row.scope === 'personal' ? t('Personal') : t('Workspace')} ·{' '}
-              {row.direct ? t('Custom MCP') : 'Composio'} ·{' '}
-              {row.status === 'active' ? t('Connected') : t('Awaiting authorization')}
-            </div>
-          </div>
-          {row.canManage !== false && (
-            <>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={busy}
-                onClick={() => void perform(() => request(`${path}/${row.id}/refresh`, 'POST'))}
-              >
-                {t('Check status')}
-              </Button>
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDisconnect(row)}>
-                {t('Disconnect')}
-              </Button>
-            </>
-          )}
-        </div>
-      ))}
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={busy}
+        onClick={() => void perform(() => request(`${url}/refresh`, 'POST'))}
+      >
+        {t('Check status')}
+      </Button>
+      <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDisconnect(true)}>
+        {t('Disconnect')}
+      </Button>
       {disconnect && (
         <ConfirmDialog
           open
           destructive
-          title={t('Disconnect {name}', { name: disconnect.label })}
+          title={t('Disconnect {name}', { name: row.label })}
           description={t('Bots using this connection will lose access.')}
           confirmLabel={t('Disconnect')}
-          onClose={() => setDisconnect(null)}
-          onConfirm={() => perform(() => request(`${path}/${disconnect.id}`, 'DELETE'))}
+          onClose={() => setDisconnect(false)}
+          onConfirm={() =>
+            perform(async () => {
+              await request(url, 'DELETE')
+              onDisconnected?.()
+            })
+          }
         />
       )}
+    </>
+  )
+}
+
+export function Connections({ rows, actions }: { rows: Connection[]; actions: CatalogActions }) {
+  return (
+    <>
+      {rows.map((row) => {
+        const app = !row.direct && featuredApps.find((entry) => entry.slug === row.toolkit)
+
+        return (
+          <div
+            key={row.id}
+            className="flex flex-wrap items-center gap-2 border-b border-line-control/55 py-3"
+          >
+            {app ? <AppLogo app={app} /> : <Logo src={row.logo} name={row.label} />}
+            <div className="min-w-0 flex-1 basis-44">
+              <div className="truncate text-[13px] text-main">{row.label}</div>
+              <div className="mt-1 text-xs text-secondary">
+                {row.scope === 'personal' ? t('Personal') : t('Workspace')} ·{' '}
+                {row.direct ? t('Custom MCP') : 'Composio'} ·{' '}
+                {row.status === 'active' ? t('Connected') : t('Awaiting authorization')}
+              </div>
+            </div>
+            <ConnectionActions row={row} actions={actions} />
+          </div>
+        )
+      })}
     </>
   )
 }
@@ -105,13 +107,17 @@ export function AddToolkit({ toolkit, actions }: { toolkit: Toolkit; actions: Ca
   if (!canConnect) return null
 
   return (
-    <section className="space-y-4">
-      <h2 className="text-[16px] font-semibold tracking-[-0.02em]">
-        {t('Connect through Composio')}
-      </h2>
-      <Scope scope={scope} setScope={setScope} team={canManageTeam} />
+    <>
+      <ScopePicker
+        disabled={busy}
+        label={t('Connect as')}
+        value={scope}
+        onChange={setScope}
+        allowTeam={canManageTeam}
+      />
       <Button
-        className="w-full"
+        size="sm"
+        className="[&[data-slot]]:rounded-full"
         disabled={busy}
         onClick={() =>
           void perform(async () => {
@@ -124,9 +130,10 @@ export function AddToolkit({ toolkit, actions }: { toolkit: Toolkit; actions: Ca
           })
         }
       >
-        {t('Add connection')}
+        <Plus size={15} />
+        {t('Connect')}
       </Button>
-    </section>
+    </>
   )
 }
 
@@ -179,8 +186,17 @@ export function CustomMcp({ actions }: { actions: CatalogActions }) {
           className="h-9"
         />
       </label>
-      <div className="grid gap-4 @[490px]:grid-cols-2">
-        <Scope scope={scope} setScope={setScope} team={canManageTeam} />
+      <div className="grid gap-4 @[560px]:grid-cols-2">
+        <div className="flex flex-col items-start gap-1.5 font-medium">
+          {t('Connect as')}
+          <ScopePicker
+            disabled={busy}
+            label={t('Connect as')}
+            value={scope}
+            onChange={setScope}
+            allowTeam={canManageTeam}
+          />
+        </div>
         <label className="block min-w-0 space-y-1.5 font-medium">
           {t('Authentication')}
           <AppSelect

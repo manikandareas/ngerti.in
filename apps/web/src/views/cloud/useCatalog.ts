@@ -1,126 +1,140 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { api } from '../../api'
 import { parseAtlasError } from '../../api/errors'
+import { queryKeys } from '../../lib/query/keys'
 import { request, withQuery } from '../../workspace-request'
 
 import type { Catalog, Connection } from './marketplace'
+import type { TeamHomeViewProps } from './team-home-props'
 import type { SkillScope } from '../../api'
 
+type Viewer = Pick<TeamHomeViewProps, 'teamId' | 'currentUserId'>
+
+export function useMarketplaceRefresh({
+  teamId,
+  currentUserId,
+  refreshKey,
+}: Viewer & { refreshKey: number }) {
+  const client = useQueryClient()
+  const previous = useRef(refreshKey)
+  const refresh = useCallback(() => {
+    void client.invalidateQueries({ queryKey: queryKeys.marketplace(teamId, currentUserId) })
+  }, [client, teamId, currentUserId])
+
+  useEffect(() => {
+    if (previous.current !== refreshKey) refresh()
+    previous.current = refreshKey
+  }, [refresh, refreshKey])
+
+  return refresh
+}
+
 export function useCatalog(
-  path: string,
+  { teamId, currentUserId }: Viewer,
   filter: string,
   category: string,
   page: number,
-  attempt: number,
   enabled: boolean,
 ) {
-  const url = withQuery(`${path}/catalog`, {
+  const url = withQuery(`/teams/${teamId}/composio-connectors/catalog`, {
     group: 'apps',
-    q: filter,
+    q: filter.trim(),
     category: category || undefined,
     page,
   })
-
-  // Keep the previous list in memory while its detail is open, so Back
-  // can restore the scroll position immediately while the API revalidates it.
-  type Result = { url: string; catalog?: Catalog; error?: string }
-  const [recent, setRecent] = useState<Result[]>([])
+  const [settled, setSettled] = useState(url)
 
   useEffect(() => {
-    if (!enabled) return
-    const controller = new AbortController()
-    const save = (result: Result) => {
-      if (controller.signal.aborted) return
-      setRecent((old) => [result, ...old.filter((entry) => entry.url !== url).slice(0, 3)])
-    }
-    const timer = setTimeout(() => {
-      request<Catalog>(url, 'GET', undefined, 90_000, controller.signal)
-        .then((catalog) => {
-          save({ url, catalog })
-        })
-        .catch((error: unknown) => {
-          save({ url, error: parseAtlasError(error).message })
-        })
-    }, 200)
+    if (!enabled || !filter || settled === url) return
+    const timer = setTimeout(() => setSettled(url), 200)
 
-    return () => {
-      controller.abort()
-      clearTimeout(timer)
-    }
-  }, [url, attempt, enabled])
+    return () => clearTimeout(timer)
+  }, [enabled, filter, settled, url])
 
-  return enabled ? recent.find((entry) => entry.url === url) : undefined
+  const { data, error, isFetching } = useQuery({
+    queryKey: queryKeys.marketplaceCatalog(teamId, currentUserId, url),
+    // Finish the shared directory request even if the user opens another tab.
+    queryFn: (context) =>
+      request<Catalog>(url, 'GET', undefined, 90_000, filter ? context.signal : undefined),
+    enabled: enabled && (!filter || settled === url),
+    staleTime: 5 * 60_000,
+    gcTime: filter ? 2 * 60_000 : 10 * 60_000,
+    retry: false,
+  })
+
+  return {
+    catalog: enabled ? data : undefined,
+    loading: enabled && !data && !error,
+    fetching: enabled && isFetching,
+    error: enabled && error ? parseAtlasError(error).message : '',
+  }
 }
 
 type Inventory = { connections: Connection[]; canConnect: boolean; canManageTeam: boolean }
-export function useInventory(path: string, refreshKey: number) {
-  const [inventory, setInventory] = useState<Inventory>()
-  const [error, setError] = useState('')
-  const generation = useRef(0)
-  const reload = useCallback(async () => {
-    const current = ++generation.current
 
-    try {
-      const next = await request<Inventory>(path)
+export function useInventory({ teamId, currentUserId }: Viewer) {
+  const [failure, setError] = useState('')
+  const {
+    data: inventory,
+    error,
+    refetch,
+    isFetching,
+  } = useQuery({
+    queryKey: queryKeys.marketplaceConnections(teamId, currentUserId),
+    queryFn: () => request<Inventory>(`/teams/${teamId}/composio-connectors`),
+    staleTime: 60_000,
+    // Returning from an authorization window can change a pending connection immediately.
+    refetchOnWindowFocus: (query) =>
+      query.state.data?.connections.some((row) => row.status === 'pending') ? 'always' : true,
+    retry: false,
+  })
 
-      if (generation.current !== current) return
-      setInventory(next)
-      setError('')
-    } catch (err) {
-      if (generation.current === current) setError(parseAtlasError(err).message)
-    }
-  }, [path])
-
-  useEffect(() => {
-    const update = () => void reload()
-    const initial = window.setTimeout(update, 0)
-
-    window.addEventListener('focus', update)
-
-    return () => {
-      window.clearTimeout(initial)
-      window.removeEventListener('focus', update)
-    }
-  }, [reload, refreshKey])
-
-  return { inventory, error, setError, reload }
+  return {
+    inventory,
+    error: failure || (error ? parseAtlasError(error).message : ''),
+    setError,
+    reload: refetch,
+    isFetching,
+  }
 }
 
-export function useInstalledSkills(teamId: string, enabled: boolean, refreshKey: number) {
-  const [installed, setInstalled] = useState<Partial<Record<SkillScope, Set<string>>>>({})
-  const [revision, setRevision] = useState(0)
-  const [errors, setErrors] = useState<Partial<Record<SkillScope, string>>>({})
+function useManifest({ teamId, currentUserId }: Viewer, scope: SkillScope, enabled: boolean) {
+  const { data, error, isFetching, refetch } = useQuery({
+    queryKey: queryKeys.marketplaceManifest(teamId, currentUserId, scope),
+    queryFn: () => api.teamSkillsGetManifest(teamId, scope),
+    enabled,
+    staleTime: 60_000,
+    gcTime: 10 * 60_000,
+    retry: false,
+  })
+  const names = useMemo(() => data && new Set(data.skills.map((entry) => entry.name)), [data])
 
-  useEffect(() => {
-    if (!enabled) return
-    let live = true
+  return { data, names, isFetching, refetch, error: error ? parseAtlasError(error).message : '' }
+}
 
-    for (const scope of ['personal', 'team'] as const) {
-      void api
-        .teamSkillsGetManifest(teamId, scope)
-        .then((manifest) => {
-          if (!live) return
-          const names = new Set(manifest.skills.map((entry) => entry.name))
+export function useInstalledSkills(viewer: Viewer, enabled: boolean) {
+  const client = useQueryClient()
+  const personal = useManifest(viewer, 'personal', enabled)
+  const team = useManifest(viewer, 'team', enabled)
+  const { teamId, currentUserId } = viewer
+  const reload = useCallback(
+    () =>
+      client.invalidateQueries({ queryKey: queryKeys.marketplaceSkills(teamId, currentUserId) }),
+    [client, teamId, currentUserId],
+  )
 
-          setInstalled((old) => ({ ...old, [scope]: names }))
-          setErrors((old) => ({ ...old, [scope]: undefined }))
-        })
-        .catch((cause: unknown) => {
-          if (live) setErrors((old) => ({ ...old, [scope]: parseAtlasError(cause).message }))
-        })
-    }
+  return {
+    installed: { personal: personal.names, team: team.names },
+    manifests: { personal: personal.data, team: team.data },
+    errors: { personal: personal.error, team: team.error },
+    isFetching: personal.isFetching || team.isFetching,
+    reloadScope: async (scope: SkillScope) => {
+      const result = await (scope === 'personal' ? personal : team).refetch({ throwOnError: true })
 
-    return () => {
-      live = false
-    }
-  }, [teamId, enabled, revision, refreshKey])
-
-  const reload = () => setRevision((n) => n + 1)
-  const markInstalled = (scope: SkillScope, slug: string) => {
-    setInstalled((old) => ({ ...old, [scope]: new Set(old[scope]).add(slug) }))
-    reload()
+      return result.data
+    },
+    reload,
   }
-
-  return { installed, errors, reload, markInstalled }
 }

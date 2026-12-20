@@ -73,19 +73,24 @@ function TeamMarketplace({
       </div>
     )
 
+  const previous = ws.surfaceHistory[ws.surfaceHistoryIndex - 1]?.page
+  const backToList =
+    previous?.scope.teamId === teamId &&
+    previous.active === 'team.integrations' &&
+    !previous.marketplace?.item &&
+    previous.marketplace?.section !== 'custom'
+  const parentSection = backToList
+    ? (previous.marketplace?.section ?? 'discover')
+    : tab.marketplace?.section
+
   return (
     <TeamHomeView
       team={team}
       teamId={teamId}
       currentUserId={user.id}
+      parentSection={parentSection}
       back={() => {
-        const previous = ws.surfaceHistory[ws.surfaceHistoryIndex - 1]?.page
-
-        if (
-          previous?.scope.teamId === teamId &&
-          previous.active === 'team.integrations' &&
-          !previous.marketplace?.item
-        ) {
+        if (backToList) {
           ws.workspaceActions.stepSurface(-1)
 
           return

@@ -29,6 +29,7 @@ import type { Diagram, DiagramSummary } from '../architecture/schema.ts'
 import type { DashboardViewRange } from '../dashboards/schema'
 import type { Design, DesignOp, DesignPage, DesignSummary } from '../design/schema.ts'
 import type { ConnectAgentLink } from '../lib/connectAgentLink.ts'
+import type { SocialOption } from '../types/app-misc.ts'
 import type {
   AccountSummary,
   AtlasTeam,
@@ -41,7 +42,6 @@ import type {
   UpdaterState,
   UserInfo,
 } from '../types/team.ts'
-import type { SocialOption } from '../types/app-misc.ts'
 
 /** Whether the OS opens Ngertiin at login (macOS and Windows releases only). */
 export type LoginItemState = { supported: boolean; openAtLogin: boolean }
@@ -151,7 +151,9 @@ export type WindowAppApi = {
   designsApplyOps(teamId: string, designId: string, ops: DesignOp[]): Promise<Design>
   designsDelete(teamId: string, designId: string): Promise<void>
   dashboardsList(teamId: string): Promise<import('../dashboards/schema').NgertiinDashboard[]>
-  dashboardsFormerMembers(teamId: string): Promise<import('../dashboards/schema').NgertiinDashboard[]>
+  dashboardsFormerMembers(
+    teamId: string,
+  ): Promise<import('../dashboards/schema').NgertiinDashboard[]>
   dashboardsCreate(
     teamId: string,
     input: import('../dashboards/schema').CreateDashboardInput,
@@ -256,6 +258,7 @@ export type WindowAppApi = {
   teamSkillsGithubUpdates(
     teamId: string,
     scope?: SkillScope,
+    name?: string,
   ): Promise<{ updates: GithubSkillUpdate[] }>
   teamSkillsGithubUpdate(
     teamId: string,

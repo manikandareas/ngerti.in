@@ -1,5 +1,4 @@
 import clsx from 'clsx'
-import { Cable } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 
 import { parseAtlasError } from '../../api/errors'
@@ -8,44 +7,40 @@ import { t } from '../../i18n'
 
 import { CatalogBrowse } from './CatalogBrowse'
 import { skills, templates } from './catalogContent'
-import { Connections, CustomMcp } from './composio-catalog'
-import { entryFor, instabox, matches, featuredApps } from './marketplace'
+import { InstalledSkillPage } from './InstalledSkillPage'
+import { entryFor, featuredApps, instabox, matches } from './marketplace'
 import { MarketplaceApp } from './MarketplaceApp'
-import { DetailBack, DetailSection, MarketplaceDetail } from './MarketplaceDetail'
+import { DetailBack } from './MarketplaceDetail'
+import { McpPage } from './McpPage'
 import { SkillPage } from './SkillPage'
 import { TemplatePage } from './TemplatePage'
-import { useCatalog, useInstalledSkills, useInventory } from './useCatalog'
+import { useCatalog, useInstalledSkills, useInventory, useMarketplaceRefresh } from './useCatalog'
 
 import type { AppEntry } from './marketplace'
 import type { TeamHomeViewProps } from './team-home-props'
 
 export function IntegrationCatalog(props: TeamHomeViewProps & { onBind: () => void }) {
-  const { team, page, navigate, filter, refreshKey, instaboxAccounts, onChanged } = props
-  const { section, item } = page
-  const tab =
-    section === 'connected' || section === 'custom'
-      ? 'connectors'
-      : section === 'installed'
-        ? 'skills'
-        : section
-  const discover = section === 'discover'
+  const { team, page, filter, instaboxAccounts, onChanged } = props
+  const { section, item, scope } = page
+  const directory = section === 'discover' || section === 'connectors'
+  const managing = section === 'installed' || section === 'connected' || section === 'mcps'
   const path = `/teams/${team.id}/composio-connectors`
-  const { inventory, error, setError, reload } = useInventory(path, refreshKey)
+  const { inventory, error, setError, reload, isFetching } = useInventory(props)
+  const refreshMarketplace = useMarketplaceRefresh(props)
   const [busy, setBusy] = useState(false)
   const [category, setCategory] = useState('')
   const [offset, setOffset] = useState(0)
-  const [attempt, setAttempt] = useState(0)
   const [chosen, setChosen] = useState<AppEntry>()
   const panel = useRef<HTMLDivElement>(null)
   const positions = useRef(new Map<string, number>())
-  const view = `${section}/${item ?? ''}`
+  const view = [section, scope, item].join('/')
 
   useLayoutEffect(() => {
     const node = panel.current
 
     if (!node) return
     node.scrollTop = positions.current.get(view) ?? 0
-    if (item) node.focus({ preventScroll: true })
+    if (item || section === 'custom') node.focus({ preventScroll: true })
     const savePosition = () => {
       if (!item) positions.current.set(view, node.scrollTop)
     }
@@ -53,58 +48,72 @@ export function IntegrationCatalog(props: TeamHomeViewProps & { onBind: () => vo
     node.addEventListener('scroll', savePosition)
 
     return () => node.removeEventListener('scroll', savePosition)
-  }, [view, item])
+  }, [view, item, section])
+
+  const browsing = section === 'connectors' && !item
+  const selectedApp = chosen?.slug === item ? chosen : undefined
+  const featuredItem = featuredApps.some((app) => app.slug === item || app.provider === item)
+  const detailFilter = section === 'templates' || featuredItem ? '' : item
   const result = useCatalog(
-    path,
-    tab === 'connectors' && item ? item : filter,
-    section === 'connectors' && !item ? category : '',
-    section === 'connectors' && !item ? offset : 0,
-    attempt + refreshKey,
-    tab !== 'skills' && section !== 'custom' && (tab !== 'templates' || Boolean(item)),
+    props,
+    item ? (detailFilter ?? '') : filter,
+    browsing ? category : '',
+    browsing ? offset : 0,
+    (directory || (Boolean(item) && (section === 'connected' || section === 'templates'))) &&
+      !selectedApp?.toolkit &&
+      item !== 'instabox',
   )
-  const catalog = result?.catalog
-  const skillStore = useInstalledSkills(team.id, discover || section === 'skills', refreshKey)
+  const { catalog } = result
+  const skillStore = useInstalledSkills(
+    props,
+    section === 'discover' ||
+      section === 'skills' ||
+      section === 'installed' ||
+      (managing && !item),
+  )
   const connections = inventory?.connections ?? []
-  const direct = connections.filter(
-    (row) =>
-      row.direct &&
-      (section === 'custom' || row.label.toLowerCase().includes(filter.trim().toLowerCase())),
+  const direct = connections.filter((row) => row.direct)
+  const active = new Set(
+    connections.filter((row) => !row.direct && row.status === 'active').map((row) => row.toolkit),
   )
+  const connected = new Map<string, AppEntry>()
+
+  for (const row of connections) {
+    if (row.direct) continue
+    connected.set(
+      row.toolkit,
+      featuredApps.find((entry) => entry.slug === row.toolkit) ?? {
+        slug: row.toolkit,
+        name: row.label,
+        logo: row.logo,
+        summary: 'Composio',
+      },
+    )
+  }
+  if (instaboxAccounts.length) {
+    active.add('instabox')
+    connected.set('instabox', instabox)
+  }
   const featured = featuredApps.flatMap((app) => {
     const toolkit = catalog?.featured?.find((entry) => entry.slug === app.slug)
 
     return toolkit ? [{ ...app, toolkit }] : []
   })
-  const active = new Set(
-    connections.filter((row) => !row.direct && row.status === 'active').map((row) => row.toolkit),
-  )
-
-  if (instaboxAccounts.length) active.add('instabox')
-  const apps = new Map<string, AppEntry>()
   const allApps = [...featured, instabox, ...(catalog?.items ?? []).map(entryFor)]
+  const apps = allApps.filter((app) => {
+    if (app.toolkit && !app.provider) return true
+    if (
+      browsing &&
+      (offset || (category && !app.toolkit?.categories.some((c) => c.id === category)))
+    )
+      return false
 
-  for (const app of allApps) {
-    if (section === 'connected' && !active.has(app.slug)) continue
-    if (!app.toolkit || app.provider) {
-      if (!matches(app, filter)) continue
-      if (
-        section === 'connectors' &&
-        (offset || (category && !app.toolkit?.categories.some((c) => c.id === category)))
-      )
-        continue
-    }
-    apps.set(app.slug, app)
-  }
-  for (const row of connections) {
-    if (row.direct || section !== 'connected') continue
-    const entry = allApps.find((app) => app.slug === row.toolkit) ?? {
-      slug: row.toolkit,
-      name: row.label,
-      logo: row.logo,
-      summary: 'Composio',
-    }
-
-    if (matches(entry, filter)) apps.set(entry.slug, entry)
+    return matches(app, filter)
+  })
+  const refresh = () => {
+    setError('')
+    refreshMarketplace()
+    onChanged()
   }
   const actions = {
     path,
@@ -128,138 +137,145 @@ export function IntegrationCatalog(props: TeamHomeViewProps & { onBind: () => vo
   const renderConnector = (entry: AppEntry) => (
     <MarketplaceApp
       {...props}
+      key={entry.slug}
       app={featured.find((app) => app.slug === entry.slug) ?? entry}
-      loading={!result || (!inventory && !error)}
+      loading={result.loading || (!inventory && !error)}
       connections={connections}
       actions={actions}
     />
   )
-  const selectedBot = templates.find((bot) => bot.slug === item)
-  const selectedSkill = skills.find((skill) => skill.slug === item)
-  const selectedApp =
-    allApps.find((app) => app.slug === item || (app.provider && app.provider === item)) ??
-    featuredApps.find((app) => app.slug === item || app.provider === item) ??
-    (chosen?.slug === item ? chosen : undefined) ??
-    apps.get(item ?? '')
-  const showApps = discover || section === 'connectors' || section === 'connected'
-  const showError = (showApps || section === 'custom' || selectedBot) && (error || result?.error)
+  const bot = templates.find((entry) => entry.slug === item)
+  const skill = skills.find((entry) => entry.slug === item)
+  const server = direct.find((row) => row.id === item)
+  const app =
+    allApps.find((entry) => entry.slug === item || (entry.provider && entry.provider === item)) ??
+    selectedApp ??
+    featuredApps.find((entry) => entry.slug === item || entry.provider === item) ??
+    connected.get(item ?? '')
+  const showError = section !== 'skills' && section !== 'installed' && (error || result.error)
   const missing = (
     <p className="py-10 text-center text-secondary">{t('This item is unavailable.')}</p>
   )
+  const loading = (
+    <p role="status" className="text-secondary">
+      {t('Loading…')}
+    </p>
+  )
+
+  function content() {
+    if (section === 'custom' || (section === 'mcps' && item)) {
+      if (!inventory) return error ? null : loading
+      if (item && !server) return missing
+
+      return <McpPage server={server} direct={direct} actions={actions} back={props.back} />
+    }
+    if (!item)
+      return (
+        <CatalogBrowse
+          {...props}
+          apps={apps}
+          connected={[...connected.values()].sort((a, b) => a.name.localeCompare(b.name))}
+          active={active}
+          direct={direct}
+          canConnect={actions.canConnect}
+          skillStore={skillStore}
+          catalog={catalog}
+          loading={directory ? result.loading : managing && !inventory}
+          refreshing={result.fetching || isFetching || skillStore.isFetching}
+          showError={Boolean(showError)}
+          category={category}
+          setCategory={setCategory}
+          offset={offset}
+          setOffset={setOffset}
+          onChoose={setChosen}
+          onRefresh={refresh}
+          scrollToTop={() => panel.current?.scrollTo(0, 0)}
+        />
+      )
+    if (section === 'templates')
+      return bot ? (
+        <TemplatePage
+          {...props}
+          key={item}
+          bot={bot}
+          onSkillsChanged={() => void skillStore.reload()}
+          active={active}
+          renderConnector={renderConnector}
+        />
+      ) : (
+        missing
+      )
+    if (section === 'installed')
+      return (
+        <InstalledSkillPage
+          {...props}
+          key={view}
+          inventory={skillStore}
+          scope={scope ?? 'personal'}
+          name={item}
+        />
+      )
+    if (section === 'skills')
+      return skill ? (
+        <SkillPage {...props} key={item} skill={skill} inventory={skillStore} />
+      ) : (
+        missing
+      )
+    if (app) return renderConnector(app)
+
+    return result.loading ? loading : missing
+  }
+
+  const detail = item || section === 'custom'
+  const parent = props.parentSection ?? section
+  const backToManage = parent === 'connected' || parent === 'mcps' || parent === 'installed'
+  const titles = {
+    skills: skill?.name,
+    installed: item,
+    custom: t('Custom MCP'),
+    mcps: server?.label,
+    connectors: app?.name,
+    connected: app?.name,
+    discover: app?.name,
+    templates: bot?.name,
+  }
 
   return (
     <div
       ref={panel}
       tabIndex={-1}
-      className="selectable flex min-h-0 flex-1 flex-col overflow-y-auto text-[14px] outline-none scrollbar-thin"
+      className="selectable flex min-h-0 flex-1 flex-col overflow-y-auto text-[14px] text-primary outline-none scrollbar-thin"
     >
       <div
         className={clsx(
-          'mx-auto flex w-full flex-col px-5 pb-10 pt-4 @lg:px-8 @4xl:px-12',
-          item || section === 'custom' ? 'max-w-[1080px]' : 'max-w-[1192px]',
-          section === 'installed' && 'min-h-[440px] flex-1',
+          'mx-auto w-full shrink-0 px-5 pb-12 @lg:px-8 @4xl:px-12',
+          detail ? 'pt-3' : 'pt-6 @2xl:pt-10',
+          detail && section !== 'installed' && section !== 'skills' && section !== 'templates'
+            ? 'max-w-[830px]'
+            : 'max-w-[908px]',
         )}
       >
-        {showError && (
-          <div
-            role="alert"
-            className="mb-4 flex items-center justify-between gap-3 text-xs text-status-warning"
-          >
-            {error || result?.error}
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setAttempt((v) => v + 1)
-                void reload()
-              }}
+        <div className="@container">
+          {detail && !(section === 'templates' && bot) && (
+            <DetailBack
+              onClick={props.back}
+              label={backToManage ? t('Manage') : t('Marketplace')}
+              current={titles[section]}
+            />
+          )}
+          {showError && (
+            <div
+              role="alert"
+              className="mb-4 flex items-center justify-between gap-3 text-xs text-status-warning"
             >
-              {t('Retry')}
-            </Button>
-          </div>
-        )}
-        {item || section === 'custom' ? (
-          <>
-            {!(section === 'templates' && selectedBot) && <DetailBack onClick={props.back} />}
-            {section === 'custom' ? (
-              <MarketplaceDetail
-                kind={t('Connector')}
-                title={t('Custom MCP')}
-                summary={t('Connect directly to a remote HTTPS MCP server.')}
-                artwork={<Cable size={52} strokeWidth={1.5} />}
-                tint="bg-avatar-mint"
-                aside={
-                  <DetailSection title={t('Connected servers')}>
-                    {direct.length ? (
-                      <Connections actions={actions} rows={direct} />
-                    ) : (
-                      <p className="text-secondary">{t('No MCP servers connected yet.')}</p>
-                    )}
-                  </DetailSection>
-                }
-              >
-                {!inventory ? (
-                  !error && t('Loading…')
-                ) : actions.canConnect ? (
-                  <CustomMcp actions={actions} />
-                ) : (
-                  <p className="py-4">{t('You do not have permission to add connections.')}</p>
-                )}
-              </MarketplaceDetail>
-            ) : section === 'templates' ? (
-              selectedBot ? (
-                <TemplatePage
-                  key={item}
-                  bot={selectedBot}
-                  back={props.back}
-                  teamId={team.id}
-                  active={active}
-                  renderConnector={renderConnector}
-                  onOpenBot={props.onOpenBot}
-                />
-              ) : (
-                missing
-              )
-            ) : section === 'skills' ? (
-              selectedSkill ? (
-                <SkillPage
-                  key={item}
-                  skill={selectedSkill}
-                  team={team}
-                  inventory={skillStore}
-                  navigate={navigate}
-                />
-              ) : (
-                missing
-              )
-            ) : selectedApp ? (
-              renderConnector(selectedApp)
-            ) : result ? (
-              missing
-            ) : (
-              <p role="status">{t('Loading…')}</p>
-            )}
-          </>
-        ) : (
-          <CatalogBrowse
-            {...props}
-            tab={tab}
-            apps={apps}
-            active={active}
-            direct={direct}
-            actions={actions}
-            installed={skillStore.installed}
-            catalog={catalog}
-            loading={!inventory || (!result && section !== 'connected')}
-            showError={Boolean(showError)}
-            category={category}
-            setCategory={setCategory}
-            offset={offset}
-            setOffset={setOffset}
-            onChoose={setChosen}
-            scrollToTop={() => panel.current?.scrollTo(0, 0)}
-          />
-        )}
+              {showError}
+              <Button variant="secondary" size="sm" onClick={refresh}>
+                {t('Retry')}
+              </Button>
+            </div>
+          )}
+          {content()}
+        </div>
       </div>
     </div>
   )

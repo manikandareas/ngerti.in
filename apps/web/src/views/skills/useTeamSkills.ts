@@ -36,45 +36,10 @@ export function useTeamSkills({
   onLoading,
 }: ListArgs) {
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
-  const [members, setMembers] = useState<TeamMember[]>([])
   const [teamNames, setTeamNames] = useState<ReadonlySet<string>>(new Set())
-  const [selectedName, setSelectedName] = useState<string | null>(null)
-  const [skillMd, setSkillMd] = useState<TeamSkillObjectDetail | null>(null)
-  const [skillFiles, setSkillFiles] = useState<TeamSkillObject[]>([])
-  const [skillHistory, setSkillHistory] = useState<TeamSkillHistory | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
-  const [uploadKey, setUploadKey] = useState('')
-  const [uploading, setUploading] = useState(false)
-  const [menu, setMenu] = useState<MenuState | null>(null)
   const listRequestRef = useRef(0)
-  const detailRequestRef = useRef(0)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-
-  const currentRole = useMemo(
-    () => members.find((member) => member.id === currentUserId)?.role,
-    [members, currentUserId],
-  )
-  // Personal skills are the member's own; only the team store is role-gated.
-  const canPromote = canEditSkills(currentRole)
-  const canEdit = scope === 'personal' || canPromote
-  const canDelete = scope === 'personal' || canDeleteSkills(currentRole)
-
-  useEffect(() => {
-    let alive = true
-
-    api
-      .atlasListTeamMembers(teamId)
-      .then((nextMembers) => {
-        if (alive) setMembers(nextMembers)
-      })
-      .catch(() => {
-        if (alive) setMembers([])
-      })
-
-    return () => {
-      alive = false
-    }
-  }, [teamId])
+  const editor = useSkillEditor({ teamId, currentUserId, scope, state })
+  const { setSelectedName } = editor
 
   // On a name clash the agent uses the team skill, so the Personal tab needs the
   // team's names to say which personal skills that affects.
@@ -128,7 +93,7 @@ export function useTeamSkills({
           onLoading?.(false)
         }
       })
-  }, [onLoading, scope, teamId])
+  }, [onLoading, scope, teamId, setSelectedName])
 
   // `reload` is kicked from the effect below, so the skeleton flip it used to
   // do lives here instead; event-driven callers use `reloadWithSkeleton`.
@@ -183,6 +148,53 @@ export function useTeamSkills({
     if (state.kind === 'ready') onCount?.(rows.length)
   }, [state.kind, rows.length, onCount])
 
+  return { ...editor, listRequestRef, teamNames, reload, reloadWithSkeleton, rows }
+}
+
+export function useSkillEditor({
+  teamId,
+  currentUserId,
+  scope,
+  state,
+}: Pick<ListArgs, 'teamId' | 'currentUserId' | 'scope'> & { state: LoadState }) {
+  const [members, setMembers] = useState<TeamMember[]>([])
+  const [selectedName, setSelectedName] = useState<string | null>(null)
+  const [skillMd, setSkillMd] = useState<TeamSkillObjectDetail | null>(null)
+  const [skillFiles, setSkillFiles] = useState<TeamSkillObject[]>([])
+  const [skillHistory, setSkillHistory] = useState<TeamSkillHistory | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [uploadKey, setUploadKey] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [menu, setMenu] = useState<MenuState | null>(null)
+  const detailRequestRef = useRef(0)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const currentRole = useMemo(
+    () => members.find((member) => member.id === currentUserId)?.role,
+    [members, currentUserId],
+  )
+  // Personal skills are the member's own; only the team store is role-gated.
+  const canPromote = canEditSkills(currentRole)
+  const canEdit = scope === 'personal' || canPromote
+  const canDelete = scope === 'personal' || canDeleteSkills(currentRole)
+
+  useEffect(() => {
+    let alive = true
+
+    api
+      .atlasListTeamMembers(teamId)
+      .then((nextMembers) => {
+        if (alive) setMembers(nextMembers)
+      })
+      .catch(() => {
+        if (alive) setMembers([])
+      })
+
+    return () => {
+      alive = false
+    }
+  }, [teamId])
+
   const selectedSkill = useMemo(() => {
     if (!selectedName || state.kind !== 'ready') return null
 
@@ -208,16 +220,11 @@ export function useTeamSkills({
     setUploading,
     menu,
     setMenu,
-    listRequestRef,
     detailRequestRef,
     fileInputRef,
     canEdit,
     canDelete,
     canPromote,
-    teamNames,
-    reload,
-    reloadWithSkeleton,
-    rows,
     selectedSkill,
   }
 }

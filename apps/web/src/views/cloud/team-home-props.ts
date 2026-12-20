@@ -7,6 +7,7 @@ export type TeamHomeViewProps = {
   teamId: string
   currentUserId: string
   page: MarketplacePage
+  parentSection?: MarketplacePage['section']
   back: () => void
   navigate: (page: MarketplacePage, filter?: string, replace?: boolean) => void
   filter: string

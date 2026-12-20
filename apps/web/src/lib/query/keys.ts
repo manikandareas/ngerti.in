@@ -2,6 +2,16 @@
  *  of it. Build keys here, never inline. */
 export const queryKeys = {
   team: (teamId: string) => ['team', teamId] as const,
+  marketplace: (teamId: string, userId: string) =>
+    [...queryKeys.team(teamId), 'marketplace', userId] as const,
+  marketplaceCatalog: (teamId: string, userId: string, url: string) =>
+    [...queryKeys.marketplace(teamId, userId), 'catalog', url] as const,
+  marketplaceConnections: (teamId: string, userId: string) =>
+    [...queryKeys.marketplace(teamId, userId), 'connections'] as const,
+  marketplaceSkills: (teamId: string, userId: string) =>
+    [...queryKeys.marketplace(teamId, userId), 'skills'] as const,
+  marketplaceManifest: (teamId: string, userId: string, scope: string) =>
+    [...queryKeys.marketplaceSkills(teamId, userId), scope] as const,
   teamMembers: (teamId: string) => [...queryKeys.team(teamId), 'members'] as const,
   /** Under `teamMembers`, so refreshing the members refreshes this too. */
   teamMembersWithRemoved: (teamId: string) =>

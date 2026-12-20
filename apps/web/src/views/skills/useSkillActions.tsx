@@ -8,6 +8,7 @@ import type { LoadState } from './skillsShared'
 import type {
   SkillScope,
   TeamSkillHistory,
+  TeamSkillManifest,
   TeamSkillObject,
   TeamSkillObjectDetail,
   TeamSkillSummary,
@@ -32,7 +33,8 @@ type ActionsArgs = {
   setUploading: React.Dispatch<React.SetStateAction<boolean>>
   detailRequestRef: RefObject<number>
   fileInputRef: RefObject<HTMLInputElement | null>
-  reloadWithSkeleton: () => Promise<void>
+  onDeleted?: () => void
+  reloadWithSkeleton: () => Promise<void | TeamSkillManifest>
 }
 
 export function useSkillActions(args: ActionsArgs) {
@@ -54,6 +56,7 @@ export function useSkillActions(args: ActionsArgs) {
     setUploading,
     detailRequestRef,
     fileInputRef,
+    onDeleted,
     reloadWithSkeleton,
   } = args
   const loadSkillDetail = useCallback(
@@ -115,14 +118,15 @@ export function useSkillActions(args: ActionsArgs) {
   )
 
   const reloadDetailForName = useCallback(
-    async (name: string | null) => {
+    async (name: string | null, refreshed?: TeamSkillManifest | void) => {
       if (!name) return
-      const manifest = await api.teamSkillsGetManifest(teamId, scope)
+      const manifest = refreshed ?? (await api.teamSkillsGetManifest(teamId, scope))
       const skill = manifest.skills.find((item) => item.name === name)
 
       if (skill) void loadSkillDetail(skill)
+      else onDeleted?.()
     },
-    [loadSkillDetail, scope, teamId],
+    [loadSkillDetail, scope, teamId, onDeleted],
   )
 
   const autoSelectedForRef = useRef<string | null>(null)
@@ -135,9 +139,9 @@ export function useSkillActions(args: ActionsArgs) {
 
       return
     }
-    const exact = state.manifest.skills.find(
-      (skill) => skill.name.toLowerCase() === normalized.toLowerCase(),
-    )
+    const exact =
+      state.manifest.skills.find((skill) => skill.name === normalized) ??
+      state.manifest.skills.find((skill) => skill.name.toLowerCase() === normalized.toLowerCase())
 
     if (!exact) {
       autoSelectedForRef.current = null
@@ -159,8 +163,9 @@ export function useSkillActions(args: ActionsArgs) {
       try {
         await api.teamSkillsDeleteObject(teamId, key, scope)
         toast.success(t('Deleted'), key)
-        await reloadWithSkeleton()
-        if (selectedName) await reloadDetailForName(selectedName)
+        const refreshed = await reloadWithSkeleton()
+
+        if (selectedName) await reloadDetailForName(selectedName, refreshed)
       } catch (err) {
         toast.apiError(t('Delete failed'), err)
       }
@@ -193,13 +198,15 @@ export function useSkillActions(args: ActionsArgs) {
                 count: String(result.deletedCount),
               }),
         )
-        await reloadWithSkeleton()
+        if (onDeleted) onDeleted()
+        else await reloadWithSkeleton()
       } catch (err) {
         toast.apiError(t('Delete failed'), err)
       }
     },
     [
       canDelete,
+      onDeleted,
       reloadWithSkeleton,
       scope,
       selectedName,
@@ -244,8 +251,9 @@ export function useSkillActions(args: ActionsArgs) {
           scope,
         )
         toast.success(t('Uploaded'), key)
-        await reloadWithSkeleton()
-        if (selectedName) await reloadDetailForName(selectedName)
+        const refreshed = await reloadWithSkeleton()
+
+        if (selectedName) await reloadDetailForName(selectedName, refreshed)
       } catch (err) {
         toast.apiError(t('Upload failed'), err)
       } finally {

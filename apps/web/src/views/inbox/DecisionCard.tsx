@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { AnswerField } from '../../components/agent/panel/AnswerField'
+import { DecisionBody } from '../../components/agent/panel/ChoiceCard'
 import {
   parseChoiceRequest,
   parseConnectRequest,
 } from '../../components/agent/panel/connectCardModel'
-import { DecisionBody } from '../../components/agent/panel/ChoiceCard'
-import { PixelIcon } from '../../components/agent/panel/DecisionIcon'
 import { CredentialSelectorButton } from '../../components/agent/panel/CredentialSelectorButton'
 import {
   clickOptions,
   formQuestions,
   ownBody,
 } from '../../components/agent/panel/decisionFormModel'
+import { PixelIcon } from '../../components/agent/panel/DecisionIcon'
 import { DecisionOptions, PILL } from '../../components/agent/panel/DecisionOptions'
 import { DecisionTitle } from '../../components/agent/panel/DecisionTitle'
 import { botChatQuestion } from '../../components/channels/botChatQuestion'
@@ -67,7 +67,7 @@ export function DecisionCard({
   const connect = parseConnectRequest(request) !== null
   const credentials = useBotCredentials(teamId, connect && canManage ? sessionId : undefined)
   const { part, typed } = botChatQuestion(request)
-  const page = pageChoice(part.input, typed)
+  const page = request.skillImport ? null : pageChoice(part.input, typed)
   const failure = useAnswerFailure(request.id)
   const [other, setOther] = useState(false)
   const [dismissing, setDismissing] = useState(false)

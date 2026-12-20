@@ -35,6 +35,7 @@ export type AppEntry = {
   slug: string
   name: string
   summary: string
+  subtitle?: string
   keywords?: string
   provider?: PersonalCredentialProvider
   toolkit?: Toolkit
@@ -46,6 +47,7 @@ export const featuredApps = [
     slug: 'github',
     name: 'GitHub',
     summary: t('Review pull requests, track issues and explore repositories.'),
+    subtitle: t('Review pull requests and track issues'),
     keywords: 'git',
   },
   {
@@ -83,18 +85,28 @@ export const instabox: AppEntry = {
   summary: t('Manage computers for this workspace.'),
 }
 
+const categoryAcronyms = new Set(['ai', 'crm', 'hr', 'it', 'sms', 'url'])
+
+export function categoryLabel(name: string) {
+  return name.replace(/\p{L}+/gu, (word) =>
+    categoryAcronyms.has(word.toLowerCase())
+      ? word.toUpperCase()
+      : word.charAt(0).toUpperCase() + word.slice(1),
+  )
+}
+
 export function entryFor(toolkit: Toolkit): AppEntry {
   return {
     slug: toolkit.slug,
     name: toolkit.name,
     toolkit,
     logo: toolkit.logo,
-    summary: toolkit.description || toolkit.categories.map((c) => c.name).join(', '),
+    summary: toolkit.description || toolkit.categories.map((c) => categoryLabel(c.name)).join(', '),
   }
 }
 
 export function matches(app: AppEntry, filter: string) {
-  const words = [app.name, app.slug, app.provider, app.summary, app.keywords]
+  const words = [app.name, app.slug, app.provider, app.summary, app.subtitle, app.keywords]
     .join(' ')
     .toLowerCase()
 

@@ -154,3 +154,17 @@ jobs:
         run: scripts/test-community-installer.sh
       - name: Smoke test fresh single-org installation
         run: scripts/smoke-production.sh
+
+  image-security:
+    if: startsWith(github.ref, 'refs/heads/ci/p2-security')
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [backend, web, runtime-codex, cloud-computer]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/scan-image
+        with:
+          component: ${{ matrix.component }}
+          tag: verify-${{ github.sha }}

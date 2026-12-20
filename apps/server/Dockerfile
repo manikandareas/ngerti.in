@@ -9,6 +9,7 @@ RUN bun install --frozen-lockfile --production
 
 # --- runtime: copy deps + source, run with bun -----------------------------
 FROM oven/bun:1.4.3-alpine AS runtime
+RUN apk upgrade --no-cache
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3000

@@ -23,7 +23,7 @@ ARG INSTALL_HEADLESS_BROWSER=true
 
 # Only what the agent loop, the helpers and the skills need on every turn.
 # Everything else is in tools/manifest.json and installs on first use.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
         ca-certificates curl procps ripgrep tini bubblewrap socat unzip \
         bash coreutils util-linux acct \
         git openssh-client jq \
@@ -39,6 +39,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && ln -s /usr/bin/python3 /usr/local/bin/python
 
 ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
+
+# Replace the npm bundled with Node 22 and its vulnerable cross-spawn copy.
+RUN npm install --global --ignore-scripts --no-audit --no-fund npm@11.21.3 && rm -rf /root/.npm
 
 COPY tools/ /opt/ngertiin-runtime/tools/
 RUN chmod -R a+rX /opt/ngertiin-runtime \

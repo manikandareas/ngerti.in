@@ -13,6 +13,11 @@ export type AgentDeviceBox = {
   provider: 'instabox' | 'k8s' | 'docker'
   /** Set once the machine is ordered; a row without one is still being created. For `docker`, the container name. */
   sandboxId?: string
+  /** A unique self-service slot, held until the computer is deleted. */
+  selfServe?: true
+  /** Unclaimed Docker computers are reconciled after a crash or failed start. */
+  provisioningAt?: Date
+  cleanupAt?: Date
   /** The vCPUs it was ordered with; they count against the team's limit until the machine is listed. */
   vcpus?: number
   /** Asset scope; independent of the host's transport owner. */
@@ -80,6 +85,16 @@ export async function setupAgentDeviceIndexes(): Promise<void> {
   await collection.createIndex(
     { userId: 1, deviceId: 1 },
     { unique: true, name: 'agent_device_user_device_unique' },
+  )
+  // Legacy computers are checked before insertion. Do not fail the upgrade if a
+  // previous release already created duplicates or transferred a computer.
+  await collection.createIndex(
+    { 'box.teamId': 1, 'box.createdBy': 1 },
+    {
+      unique: true,
+      partialFilterExpression: { 'box.selfServe': true },
+      name: 'docker_member_slot',
+    },
   )
   await collection.createIndex(
     { credentialHash: 1 },

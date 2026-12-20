@@ -49,18 +49,20 @@ export function BoxAgentSetup({
   teamId,
   device,
   provider,
+  quick = false,
   agents,
   onDone,
 }: {
   teamId: string
   device: AgentDevice
   provider: LocalAgentProvider
+  quick?: boolean
   agents: RuntimeInstance[]
   onDone: (runtimeId: string | null) => void
 }) {
   const { label, account } = AGENT_PROVIDER[provider]
   const [name, setName] = useState(() => defaultAgentName(agents, provider))
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(quick)
   const [created, setCreated] = useState<DeviceAgentInstance | null>(null)
   const pendingId = useRef<string | null>(null)
   const left = useRef(false)
@@ -83,13 +85,13 @@ export function BoxAgentSetup({
   const taken = agentNameTaken(agents, name)
   const remove = (instanceId: string) =>
     void api
-      .boxRemoveAgent(deviceId, teamId, instanceId)
+      .boxRemoveAgent(deviceId, teamId, instanceId, false, true)
       .catch((cause: unknown) =>
         toast.apiError(t('Could not remove the unfinished runtime'), cause),
       )
 
   const create = async () => {
-    if (creating || left.current) return
+    if ((creating && pendingId.current) || left.current) return
     const chosen = name.trim()
 
     setCreating(true)
@@ -122,6 +124,11 @@ export function BoxAgentSetup({
     onDone(null)
   }
 
+  // A first account uses the default name. Only additional accounts need a name.
+  useEffect(() => {
+    if (quick && !pendingId.current) void create()
+  }, [quick])
+
   // Continue unmounts with step 1, so focus moves into the sign-in.
   useEffect(() => {
     if (created) body.current?.focus()
@@ -137,9 +144,11 @@ export function BoxAgentSetup({
           : t('New {name} runtime', { name: label })
       }
       description={
-        created
-          ? t('Step 2 of 2 · Sign in · {computer}', { computer: device.label })
-          : t('Step 1 of 2 · Settings · {computer}', { computer: device.label })
+        quick
+          ? device.label
+          : created
+            ? t('Step 2 of 2 · Sign in · {computer}', { computer: device.label })
+            : t('Step 1 of 2 · Settings · {computer}', { computer: device.label })
       }
       closeOnBackdrop={false}
       footer={
@@ -168,6 +177,10 @@ export function BoxAgentSetup({
         >
           <RuntimeLoginBody instance={instance} state={login} />
         </div>
+      ) : quick && creating ? (
+        <p role="status" className="px-5 py-4 text-sm text-secondary">
+          {t('Preparing sign-in…')}
+        </p>
       ) : (
         <form
           id={FORM}

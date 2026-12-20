@@ -259,6 +259,15 @@ export function createDeviceAgentRoutes(
         : undefined
 
     if (!agent) throw new AppError(400, 'agent_not_removable', 'This agent cannot be removed.')
+    if (c.req.query('pendingOnly') === 'true') {
+      const host = await hostDevice(c, 'use')
+      // Even the owner must not remove a finished sign-in on a stale cancellation.
+      if ('instanceId' in agent && ownPendingAgent(host, agent.instanceId)) {
+        await deps.removeInstance(host.target, agent)
+        await deps.forgetAddition(host.device.userId, host.target.deviceId, agent.instanceId)
+      }
+      return c.body(null, 204)
+    }
     if ('provider' in agent) {
       const { device, deviceId } = await authorized(c, 'manage')
 

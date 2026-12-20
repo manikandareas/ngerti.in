@@ -36,6 +36,7 @@ export type OnboardingFlowProps = {
     teamId: string | null,
     runtimeId?: string,
     firstBot?: import('../../../api/proactive').FirstBotSetup,
+    providerConnectionId?: string,
   ) => void
 }
 

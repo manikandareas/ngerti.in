@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import {
   deviceAccess,
+  isPrivateComputer,
   listAccessibleDevices,
   losingUse,
   memberAccess,
@@ -17,8 +18,8 @@ import type { AuthVariables } from '@/middleware/auth'
 
 import { boxCreateSchema, nextBoxLabel, deviceParam, boxAccessSchema } from './device-box-input'
 
-// shortcut: per process, as the backend runs one replica; move to a Redis lock with Deferred 7.
-const cloudComputersBeingCreated = new Set<string>()
+// Fast double-click guard. The database slot also serializes requests across replicas.
+const cloudComputersBeingCreated = new Map<string, Promise<AgentDevice>>()
 
 const ownCloudComputer = (device: AgentDevice, userId: string, teamId: string | undefined) =>
   device.box?.provider === 'docker' &&
@@ -73,6 +74,7 @@ export function createAgentDeviceBoxRoutes(deps: AgentDeviceRouteDependencies) {
             return view
               ? {
                   ...view,
+                  privateComputer: isPrivateComputer(device, userId),
                   // The host reports under its transport owner, never the viewer.
                   ...(view.online
                     ? await deps.readMetrics(device.userId, device.deviceId, demand)
@@ -124,19 +126,31 @@ export function createAgentDeviceBoxRoutes(deps: AgentDeviceRouteDependencies) {
     // A second request while the first still creates (double click, retry) would pass the check.
     const creating = `${teamId}:${c.get('userId')}`
 
-    if (selfServe && cloudComputersBeingCreated.has(creating)) throw exists()
-    if (
-      selfServe &&
-      (await deps.listDevices(c.get('userId'))).some((d) =>
-        ownCloudComputer(d, c.get('userId'), teamId),
+    const existing = async () =>
+      (await deps.listDevices(c.get('userId'))).find((device) =>
+        ownCloudComputer(device, c.get('userId'), teamId),
       )
-    )
-      throw exists()
-    if (selfServe) cloudComputersBeingCreated.add(creating)
-    try {
+    const reusable = (device: AgentDevice) => {
+      if (
+        !ownCloudComputer(device, c.get('userId'), teamId) ||
+        !isPrivateComputer(device, c.get('userId')) ||
+        device.box?.cleanupAt ||
+        requested?.everyone ||
+        requested?.userIds.length
+      )
+        throw exists()
+      return device
+    }
+    if (selfServe) {
+      const previous = await existing()
+      if (previous) return c.json(await viewOrGone(reusable(previous)), 200)
+      const pending = cloudComputersBeingCreated.get(creating)
+      if (pending) return c.json(await viewOrGone(reusable(await pending)), 200)
+    }
+    const create = async () => {
       // Stored with the Box itself, so a Box is never made without the access asked for.
       const shared = requested && memberAccess(await deps.teamMembers(teamId), requested)
-      const device = await box.create(
+      return box.create(
         c.get('userId'),
         teamId,
         // One per member, named as the web names it.
@@ -146,8 +160,21 @@ export function createAgentDeviceBoxRoutes(deps: AgentDeviceRouteDependencies) {
             : nextBoxLabel((await deps.listDevices(c.get('userId'))).map((d) => d.label))),
         { vcpus, shared, accountId: c.req.valid('json').instaboxAccountId },
       )
-
-      return c.json(await viewOrGone(device), 201)
+    }
+    let reused = false
+    const pending = create().catch(async (error: unknown) => {
+      if (selfServe && error instanceof Error && 'code' in error && error.code === 11000) {
+        const previous = await existing()
+        if (!previous) throw exists()
+        reused = true
+        return reusable(previous)
+      }
+      throw error
+    })
+    if (selfServe) cloudComputersBeingCreated.set(creating, pending)
+    try {
+      const device = await pending
+      return c.json(await viewOrGone(device), reused ? 200 : 201)
     } finally {
       if (selfServe) cloudComputersBeingCreated.delete(creating)
     }

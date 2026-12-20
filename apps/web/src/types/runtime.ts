@@ -42,6 +42,7 @@ export type LocalRuntimeSummary = {
    * member of the team sees whose account an agent runs on.
    */
   accountLabel?: string
+  accountKey?: string
   /** Set for an extra agent beyond the device's default one of its provider. */
   instanceId?: string
   /** The team member who added this agent, and when; absent for older and default agents. */
@@ -87,6 +88,18 @@ export type RuntimeTargetRef = {
 }
 
 export type RuntimeInstance = {
+  /** Evaluated for the authenticated actor in the same snapshot as the host. */
+  chat?: {
+    privateComputer: boolean
+    blocked?: string
+    keys: {
+      connectionId: string
+      label: string
+      scope: 'personal' | 'org'
+      revision: string
+      blocked?: string
+    }[]
+  }
   /** Registered but not reachable yet, so nothing can move onto it. */
   notReady?: boolean
   id: string

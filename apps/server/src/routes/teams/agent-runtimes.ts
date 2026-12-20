@@ -1,3 +1,5 @@
+import { listVisibleProviderConnections } from '@/lib/agent/providers/access'
+import { chatEligibility } from '@/lib/claude-code-preview/chat-eligibility'
 import { z } from 'zod'
 
 import { wakeOfflineBox } from '@/lib/agent/devices/box-wake'
@@ -81,11 +83,19 @@ export function registerAgentRuntimeRoutes(teamScoped: Hono<{ Variables: TeamAut
   teamScoped.get('/agent-runtimes', async (c) => {
     const teamId = c.get('teamId')
 
+    const userId = c.get('userId')
+    const instances = await listRuntimeInstances(teamId, userId)
+    const [runtimes, sources] = await Promise.all([
+      withRuntimeReadiness(teamId, instances),
+      instances.some(({ provider }) => provider === 'pi' || provider === 'muse-code')
+        ? listVisibleProviderConnections(userId, teamId)
+        : [],
+    ])
     return c.json({
-      runtimes: await withRuntimeReadiness(
-        teamId,
-        await listRuntimeInstances(teamId, c.get('userId')),
-      ),
+      runtimes: runtimes.map((runtime) => ({
+        ...runtime,
+        chat: chatEligibility(runtime, sources),
+      })),
     })
   })
   teamScoped.get(
@@ -109,7 +119,10 @@ export function registerAgentRuntimeRoutes(teamScoped: Hono<{ Variables: TeamAut
 
     if (!local || local.userId !== userId) return c.json({ changed: false })
     const changed = await refreshLocalModelCatalog({
-      userId, actorId: userId, teamId, deviceId: local.deviceId,
+      userId,
+      actorId: userId,
+      teamId,
+      deviceId: local.deviceId,
     })
 
     return c.json({ changed })
@@ -122,7 +135,13 @@ export function registerAgentRuntimeRoutes(teamScoped: Hono<{ Variables: TeamAut
       const { providerConnectionId, ...pick } = c.req.valid('query')
       const { options, reason } = await offeredSessionConfig(
         (model) =>
-          runtimeModelCatalog(c.get('teamId'), c.req.param('runtimeId'), model, c.get('userId'), providerConnectionId),
+          runtimeModelCatalog(
+            c.get('teamId'),
+            c.req.param('runtimeId'),
+            model,
+            c.get('userId'),
+            providerConnectionId,
+          ),
         pick,
       )
 

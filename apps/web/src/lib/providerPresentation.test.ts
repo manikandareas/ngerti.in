@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { chatEligibility } from '../../../server/src/lib/claude-code-preview/chat-eligibility.ts'
+import { matrix, personal } from '../../../server/src/lib/test/chat-eligibility-fixtures.ts'
+
 import {
   boundApiKeyAgent,
   computerCategoryLabel,
   providerBadgeLabel,
   providerShareSummary,
-  withApiKeyAgents,
+  chatAccounts,
 } from './providerPresentation.ts'
 
 test('an open Pi task keeps its runtime ID and uses only its saved key, even when the CLI is signed out', () => {
@@ -60,49 +63,43 @@ test('providerShareSummary summarizes personal and org grants clearly', () => {
     'Everyone in team',
   )
   assert.equal(
-    providerShareSummary({ scope: 'org', access: { everyone: false, userIds: ['u1'], managerIds: [] } }),
+    providerShareSummary({
+      scope: 'org',
+      access: { everyone: false, userIds: ['u1'], managerIds: [] },
+    }),
     'Shared with 1 member',
   )
   assert.equal(
-    providerShareSummary({ scope: 'org', access: { everyone: false, userIds: [], managerIds: [] } }),
+    providerShareSummary({
+      scope: 'org',
+      access: { everyone: false, userIds: [], managerIds: [] },
+    }),
     'Owner & managers only',
   )
 })
 
-test('withApiKeyAgents lists each API key by its name on every Pi, never the team Pi itself', () => {
-  const conn = (connectionId: string, extra: Record<string, unknown>) =>
-    ({ connectionId, label: connectionId, scope: 'org', status: 'ready', ...extra }) as never
-  const keys = [
-    conn('Anthropic Tim', { provider: 'anthropic-api' }),
-    conn('muse', { provider: 'muse-code' }),
-    conn('disabled', { provider: 'muse-code', status: 'disabled' }),
-    conn('missing key', { provider: 'muse-code', status: 'sign_in_required' }),
-    conn('revoked', { provider: 'openai-api', status: 'revoked' }),
-  ]
-  const agents = [
-    { id: 'org-pi', kind: 'external', provider: 'pi', label: 'Pi' },
-    { id: 'mac-pi', kind: 'local', provider: 'pi', label: 'Pi', local: { signedIn: false } },
-    { id: 'mac-claude', kind: 'local', provider: 'claude-code', label: 'Claude Code' },
-    { id: 'mac-muse', kind: 'local', provider: 'muse-code', label: 'Muse Code' },
-    { id: 'other-muse', kind: 'external', provider: 'muse-code', label: 'Unknown' },
-  ] as never
-  const listed = withApiKeyAgents(agents, keys)
-
-  assert.deepEqual(
-    listed.map((agent) => [agent.id, agent.label]),
-    [
-      ['org-pi#key:Anthropic Tim', 'Anthropic Tim'],
-      ['mac-pi', 'Pi'],
-      ['mac-pi#key:Anthropic Tim', 'Anthropic Tim'],
-      ['mac-claude', 'Claude Code'],
-      ['mac-muse#key:muse', 'muse'],
-    ],
-  )
-  assert.deepEqual(listed[0]!.apiKeyOf, {
-    runtimeId: 'org-pi',
-    connectionId: 'Anthropic Tim',
-    scope: 'org',
-  })
-  // The key needs no sign-in on a computer whose own Pi is signed out.
-  assert.equal(listed[2]!.local?.signedIn, true)
+test('a private chat requires an attested private computer', () => {
+  const team = { id: 'team', kind: 'external', provider: 'pi' } as const
+  assert.deepEqual(chatAccounts([team as never], 'private'), [])
+  assert.deepEqual(chatAccounts([team as never], 'workspace'), [])
 })
+
+for (const [index, [hosts, sources, workspace, dm]] of matrix.entries()) {
+  test(`catalog ${index + 1}: server and account picker agree across scopes`, () => {
+    const catalog = hosts.map((host) => ({ ...host, chat: chatEligibility(host, sources) }))
+    const choices = chatAccounts(catalog, 'workspace')
+    assert.deepEqual(
+      choices.map((item) => item.id),
+      workspace,
+    )
+    assert.deepEqual(
+      chatAccounts(catalog, 'private').map((item) => item.id),
+      dm,
+    )
+    if (hosts.includes(personal)) {
+      assert.notEqual(choices[0]?.label, choices[1]?.label)
+      assert.equal(choices[1]?.apiKeyOf?.runtimeId, 'local-pi')
+      assert.equal(choices[1]?.apiKeyOf?.connectionId, 'key')
+    }
+  })
+}

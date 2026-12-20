@@ -47,8 +47,17 @@ export function useRuntimeLogin(
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | undefined
 
+    let attempt: string | undefined
     const receive = (status: RuntimeLoginStatus) => {
       if (stopped) return
+      if (attempt && status.attemptId !== attempt) {
+        stopped = true
+        setError(t('Sign-in changed in another window. Close and try again.'))
+        setLogin(null)
+        request.current = null
+        return
+      }
+      attempt = status.attemptId
       setLogin(status)
       setError(null)
       if (status.state === 'connected' || status.state === 'signed_out') {
@@ -111,6 +120,7 @@ export function useRuntimeLogin(
       // A start still in flight has an attempt too; it must not outlive the caller.
       const current = login ?? (await request.current?.catch(() => null))
 
+      if (current?.state === 'connected') return false
       if (id && current && activeStates.has(current.state))
         await api.atlasCancelRuntimeLogin(teamId, id, current.attemptId)
 

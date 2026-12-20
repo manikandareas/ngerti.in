@@ -107,6 +107,22 @@ export function boundApiKeyAgent(
   if (!key || key.status !== 'ready' || KEY_RUNTIME[key.provider] !== instance.provider) return
   if (instance.provider === 'muse-code' && instance.kind !== 'local') return
 
+  if (
+    instance.chat &&
+    !instance.chat.keys.some(
+      (candidate) =>
+        candidate.connectionId === key.connectionId &&
+        (!candidate.blocked || candidate.blocked === 'offline'),
+    )
+  )
+    return
+  return keyAgent(instance, key)
+}
+
+function keyAgent(
+  instance: RuntimeInstance,
+  key: Pick<ProviderConnection, 'connectionId' | 'scope' | 'label'>,
+): RuntimeInstance {
   return {
     ...instance,
     label: key.label,
@@ -125,22 +141,51 @@ export function boundApiKeyAgent(
   }
 }
 
-/** Local Pi also supports its own login. Muse Code always needs a named connection. */
-export function withApiKeyAgents(
-  instances: RuntimeInstance[],
-  connections: ProviderConnection[],
-): RuntimeInstance[] {
-  return instances.flatMap((instance) => {
-    if (instance.apiKeyOf || (instance.provider !== 'pi' && instance.provider !== 'muse-code'))
+export function accountRevision(account?: RuntimeInstance | null) {
+  if (!account?.apiKeyOf) return account?.local?.accountKey
+  return account.chat?.keys.find((key) => key.connectionId === account.apiKeyOf?.connectionId)
+    ?.revision
+}
+
+/** One catalog for the composer and the first private chat. No provider-list race. */
+export function chatAccounts(instances: RuntimeInstance[], context: 'private' | 'workspace') {
+  const accounts = instances.flatMap((instance): RuntimeInstance[] => {
+    if (instance.deletion) return []
+    const { chat } = instance
+    if (!chat) {
+      // Older servers cannot attest to isolation, grants or key policy.
+      if (
+        context === 'private' ||
+        instance.provider === 'muse-code' ||
+        (instance.provider === 'pi' && instance.kind !== 'local')
+      )
+        return []
       return [instance]
-
-    return [
-      ...(instance.kind === 'local' && instance.provider === 'pi' ? [instance] : []),
-      ...connections.flatMap((key) => {
-        const agent = boundApiKeyAgent(instance, key)
-
-        return agent ? [{ ...agent, id: `${instance.id}#key:${key.connectionId}` }] : []
-      }),
-    ]
+    }
+    if (context === 'private' && !chat.privateComputer) return []
+    const result: RuntimeInstance[] = []
+    if (!chat.blocked) result.push(instance)
+    for (const key of chat.keys) {
+      if (key.blocked) continue
+      const agent = keyAgent(instance, key)
+      result.push({
+        ...agent,
+        id: `${instance.id}#key:${key.connectionId}`,
+        label: `${key.label} · ${key.scope === 'org' ? t('Team API key') : t('Personal API key')}`,
+      })
+    }
+    return result
+  })
+  return accounts.map((account) => {
+    if (
+      !account.apiKeyOf ||
+      !accounts.some(
+        (other) =>
+          other !== account && other.apiKeyOf?.connectionId === account.apiKeyOf?.connectionId,
+      )
+    )
+      return account
+    const host = instances.find((instance) => instance.id === account.apiKeyOf?.runtimeId)
+    return { ...account, label: `${account.label} · ${host?.local?.deviceLabel ?? host?.label}` }
   })
 }

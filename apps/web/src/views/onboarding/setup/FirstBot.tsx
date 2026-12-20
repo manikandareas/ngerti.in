@@ -11,13 +11,11 @@ export function FirstBot({
   picker,
   connected,
   disabled,
-  onBack,
   onCreate,
 }: {
   picker: ReactNode
   connected: boolean
   disabled?: boolean
-  onBack: () => void
   onCreate: (bot: { name: string; look: Look; message: string }) => void
 }) {
   const [name, setName] = useState(names[0])
@@ -74,7 +72,7 @@ export function FirstBot({
             </div>
           </div>
           <div>
-            <p className="text-sm font-medium">Model</p>
+            <p className="text-sm font-medium">AI account</p>
             {picker}
           </div>
           <div className="text-[13px] leading-5 text-secondary">
@@ -83,12 +81,11 @@ export function FirstBot({
             </p>
             <p className="break-words">“{message}”</p>
           </div>
-          <div className="flex items-center justify-between gap-3">
-            <Button type="button" variant="ghost" onClick={onBack}>
-              Back
-            </Button>
+          <div className="flex items-center justify-end gap-3">
             <Button type="submit" className="min-w-0" disabled={disabled || !name.trim()}>
-              <span className="truncate">Create {display}</span>
+              <span className="truncate">
+                {connected ? 'Create & start chat' : `Create ${display}`}
+              </span>
               <ArrowRight size={15} />
             </Button>
           </div>

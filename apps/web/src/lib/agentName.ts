@@ -71,7 +71,11 @@ export function setupRuntimeName(runtime: RuntimeInstance, choices: readonly Run
       choice.id !== runtime.id && choice.provider === runtime.provider && !choice.apiKeyOf,
   )
 
-  if (!others.length) return harness
+  if (!others.length) {
+    if (runtime.local.apiKey) return `${harness} · ${t('API key')}`
+    if (runtime.local.customProvider) return `${harness} · ${t('Custom provider')}`
+    return runtime.local.accountLabel ?? runtime.local.agentLabel ?? harness
+  }
   if (others.some((choice) => choice.local?.deviceId !== runtime.local?.deviceId))
     return runtime.label
 
@@ -133,7 +137,7 @@ function defaultPreferenceRank(agent: SelectableAgent, owner: ThisComputer): num
 export function defaultAgent<T extends SelectableAgent & { id: string }>(
   agents: readonly T[],
   owner: ThisComputer,
-  usedPercent: (agent: T) => number | undefined = () => {},
+  usedPercent: (agent: T) => number | undefined = () => undefined,
 ): T | undefined {
   let best: T | undefined
   let bestRank: [number, number] = [Infinity, Infinity]

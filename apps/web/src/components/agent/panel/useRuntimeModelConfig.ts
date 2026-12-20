@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { api } from '../../../api'
 import { t } from '../../../i18n/index.ts'
 import { usesWorkspaceClient } from '../../../workspace-client'
@@ -22,12 +23,14 @@ export function useRuntimeModelConfig(
   onPick: (pick: SessionConfigPick) => void,
   providerConnectionId?: string,
   online = true,
+  accountRevision?: string,
 ): ModelControl {
   const [open, setOpen] = useState(false)
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState<Result>()
   const { model, effort, fast } = pick
-  const scope = JSON.stringify([teamId, runtimeId, providerConnectionId])
+  const userId = useCurrentUser()?.id
+  const scope = JSON.stringify([userId, teamId, runtimeId, providerConnectionId, accountRevision])
   // A reconnect can refresh model availability without changing the runtime or the saved pick.
   const key = JSON.stringify([scope, model, effort, fast, revision, online])
 
@@ -35,21 +38,23 @@ export function useRuntimeModelConfig(
     if (!teamId || !runtimeId) return
     let cancelled = false
 
-    api.atlasGetRuntimeModelConfig(teamId, runtimeId, { model, effort, fast }, providerConnectionId).then(
-      (data) => {
-        if (!cancelled) setResult({ key, scope, data })
-      },
-      () => {
-        // Unreachable reads as offline, like a conversation's agent would.
-        if (!cancelled)
-          setResult({
-            key,
-            scope,
-            data: { status: 'offline', options: [] },
-            error: t('Could not load models. Check the runtime connection and retry.'),
-          })
-      },
-    )
+    api
+      .atlasGetRuntimeModelConfig(teamId, runtimeId, { model, effort, fast }, providerConnectionId)
+      .then(
+        (data) => {
+          if (!cancelled) setResult({ key, scope, data })
+        },
+        () => {
+          // Unreachable reads as offline, like a conversation's agent would.
+          if (!cancelled)
+            setResult({
+              key,
+              scope,
+              data: { status: 'offline', options: [] },
+              error: t('Could not load models. Check the runtime connection and retry.'),
+            })
+        },
+      )
 
     return () => {
       cancelled = true

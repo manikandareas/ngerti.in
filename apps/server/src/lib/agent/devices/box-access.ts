@@ -34,6 +34,13 @@ export function deviceOwner(device: AgentDevice): string {
   return device.box?.createdBy ?? device.userId
 }
 
+/** A grant in any team gives another member access to the same home. */
+export function isPrivateComputer(device: AgentDevice, actorId: string): boolean {
+  return deviceOwner(device) === actorId && !isDeviceBridge(device) &&
+    !device.access?.some((grant) => grant.everyone ||
+      [...grant.userIds, ...grant.managerIds].some((id) => id !== actorId))
+}
+
 /** Whether a device is a lightweight Desktop Device Bridge (strictly private to its owner). */
 export function isDeviceBridge(device: AgentDevice): boolean {
   return !device.box && device.mode === 'bridge'

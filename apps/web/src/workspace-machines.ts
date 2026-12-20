@@ -103,9 +103,9 @@ export const workspaceMachines = {
     }),
   boxRenameAgent: (deviceId, teamId, agent, label) =>
     request(deviceAgentPath(deviceId, agent), 'PATCH', { teamId, label }),
-  boxRemoveAgent: (deviceId, teamId, agent, offline = false) =>
+  boxRemoveAgent: (deviceId, teamId, agent, offline = false, pendingOnly = false) =>
     request(
-      withQuery(deviceAgentPath(deviceId, agent), { teamId, force: offline ? 'true' : undefined }),
+      withQuery(deviceAgentPath(deviceId, agent), { teamId, force: offline ? 'true' : undefined, pendingOnly: pendingOnly || undefined }),
       'DELETE',
       undefined,
       50_000,

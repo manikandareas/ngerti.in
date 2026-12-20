@@ -94,8 +94,8 @@ export function AgentSection({
   const { isActive } = useWorkspaceTab()
   const panelShown = overview && isActive && aside !== null && selected !== undefined
 
-  // Any member may add their own computer; the dialog offers a Box only to administrators.
-  useToolbarPrimaryAction(isActive ? t('Add computer') : null, () => setAdding(true))
+  // Prefer a personal sign-in on a computer the member already owns.
+  useToolbarPrimaryAction(isActive ? t('Connect account') : null, () => setAdding(true))
   useEffect(() => {
     onCount(instances.length)
   }, [instances.length, onCount])

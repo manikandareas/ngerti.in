@@ -1,3 +1,4 @@
+import { chatBlock } from '@/lib/claude-code-preview/chat-eligibility'
 import { z } from 'zod'
 
 import { startBotOnboarding } from '@/lib/agent/bot-onboarding'
@@ -143,7 +144,8 @@ agent.post('/proactive/introduction', async (c) => {
   if (!needsIntro && bot.runtimeId) return c.json({ started: false })
   if (
     (bot.runtimeId && bot.runtimeId !== body.runtimeId) ||
-    (bot.providerConnectionId && bot.providerConnectionId !== body.providerConnectionId)
+    ((bot.runtimeId || bot.providerConnectionId) &&
+      bot.providerConnectionId !== body.providerConnectionId)
   )
     throw new AppError(409, 'runtime_changed', 'Use the runtime selected for this Bot.')
   const resolveRuntime = async (runtimeId: string) => {
@@ -151,27 +153,16 @@ agent.post('/proactive/introduction', async (c) => {
       await requireRuntimeInstance(scope.teamId, runtimeId, scope.ownerId),
     ])
 
-    if (
-      !instance ||
-      instance.status !== 'active' ||
-      instance.deletion ||
-      instance.notReady ||
-      instance.local?.shared ||
-      instance.local?.online === false ||
-      (!body.providerConnectionId && instance.local?.signedIn === false)
-    )
+    if (!instance)
       throw new AppError(409, 'runtime_offline', 'Choose an available private runtime.')
     requireHarnessConnection(instance.provider, body.providerConnectionId)
-    if (body.providerConnectionId) {
-      const { connection } = await requireProviderAccess(
-        scope.ownerId,
-        scope.teamId,
-        body.providerConnectionId,
-        'use',
-      )
-
-      assertHarnessCanUseConnection(connection, instance.provider)
-    }
+    const source = body.providerConnectionId
+      ? await requireProviderAccess(scope.ownerId, scope.teamId, body.providerConnectionId, 'use')
+      : undefined
+    if (source) assertHarnessCanUseConnection(source.connection, instance.provider)
+    const reason = chatBlock(instance, 'private', source && { ...source, canUse: true })
+    if (reason)
+      throw new AppError(409, reason, 'Choose an available account on a private computer.')
     const pick = profile?.initialSessionConfig
     const settings =
       pick && Object.keys(pick).length

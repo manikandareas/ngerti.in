@@ -1,3 +1,8 @@
+import { chatBlock } from '@/lib/claude-code-preview/chat-eligibility'
+import {
+  requireRuntimeInstance,
+  withRuntimeReadiness,
+} from '@/lib/claude-code-preview/runtime-catalog'
 import { randomUUID } from 'node:crypto'
 import { codeLaunch } from '@/lib/agent/projects/code-launch'
 import { initializeSessionBypass } from '@/lib/agent/auto-mode/store'
@@ -67,13 +72,45 @@ export async function resolveChatLaunch(
     const harness = local?.provider ?? body.agentRuntime ?? conversation?.agentRuntime
 
     requireHarnessConnection(harness, boundProviderConnectionId)
-    if (!boundProviderConnectionId) return
-    if (!teamId) throw providerAccessRevoked()
-    const { connection } = pickedProviderConnectionId
-      ? await requireProviderAccess(userId, teamId, boundProviderConnectionId, 'use')
-      : await requireBoundProviderAccess(userId, teamId, boundProviderConnectionId)
+    if (boundProviderConnectionId && !teamId) throw providerAccessRevoked()
+    const source =
+      boundProviderConnectionId && teamId
+        ? await (pickedProviderConnectionId
+            ? requireProviderAccess(userId, teamId, boundProviderConnectionId, 'use')
+            : requireBoundProviderAccess(userId, teamId, boundProviderConnectionId))
+        : undefined
+    if (source && harness) assertHarnessCanUseConnection(source.connection, harness)
 
-    if (harness) assertHarnessCanUseConnection(connection, harness)
+    // Re-read the requested placement before creating a standalone chat. Bound chats and
+    // project launches have their own recovery and checkout validation.
+    if (!conversation && teamId && !requestedRuntimeId && (harness === 'pi' || source))
+      throw new AppError(409, 'runtime_required', 'Choose the computer for this account.')
+    if (!conversation && !body.workspace?.projectId && teamId && requestedRuntimeId) {
+      const [instance] = await withRuntimeReadiness(teamId, [
+        await requireRuntimeInstance(teamId, requestedRuntimeId, userId),
+      ])
+      if (!instance || (harness && instance.provider !== harness))
+        throw new AppError(409, 'runtime_provider_mismatch', 'Choose the account again.')
+      const reason = chatBlock(instance, 'workspace', source && { ...source, canUse: true })
+      if (reason)
+        throw new AppError(409, reason, 'This account is unavailable. Check the connection.')
+      const model = body.initialSessionConfig?.model
+      if (model && source?.connection.limits?.allowedModels?.length) {
+        const { piModelChoices, museModelChoices } =
+          await import('@/lib/claude-code-preview/runtime-models')
+        const { provider, limits } = source.connection
+        const offered =
+          provider === 'muse-code'
+            ? museModelChoices({ models: [] }, limits?.allowedModels)
+            : piModelChoices({ models: [] }, provider, limits?.allowedModels)
+        if (!offered.models.some((item) => item.id === model))
+          throw new AppError(
+            409,
+            'provider_model_denied',
+            'Choose an allowed model for this account.',
+          )
+      }
+    }
   }
 
   // An invalid first selection must not reserve a launch ID, bind a checkout or save a turn.

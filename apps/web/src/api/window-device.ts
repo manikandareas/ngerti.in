@@ -94,6 +94,7 @@ export type WindowDeviceApi = {
     teamId: string,
     instanceId: string,
     offline?: boolean,
+    pendingOnly?: boolean,
   ): Promise<void>
   boxRenameAgent(
     deviceId: string,

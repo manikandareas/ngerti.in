@@ -188,6 +188,7 @@ export function usePanelConversation({ c }: { c: PanelViewCtx }) {
           sessionId: activeTab.sessionId,
           teamId,
           runtimeId: activeTab.runtimeId,
+          providerConnectionId: activeTab.providerConnectionId,
         }
       : undefined
   // Only the owner decides who has access, so only they are offered an invite

@@ -1,12 +1,12 @@
 import type { SessionConfigPick, SessionConfigState } from '../../../api/session-config-types'
 
-/** The agent and model settings the next new chat starts with, saved per team. */
-/** `runtimeId` is a picker entry's id: an API key's entry names its key (withApiKeyAgents). */
+/** The agent and model settings the next new chat starts with, saved per user and team. */
+/** `runtimeId` is a picker entry's id: an API key's entry names its key (chatAccounts). */
 export type NewChatChoice = { runtimeId: string; pick?: SessionConfigPick }
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
 
-export const newChatChoiceKey = (teamId?: string) =>
-  `ngertiin.agent.runtimeInstance.${teamId ?? 'personal'}`
+export const newChatChoiceKey = (teamId?: string, userId?: string) =>
+  `ngertiin.agent.runtimeInstance.${teamId ?? 'personal'}${userId ? '.' + userId : ''}`
 
 // The choice in memory is authoritative and shared by every panel; storage only
 // carries it across restarts, so a storage failure never loses a selection.

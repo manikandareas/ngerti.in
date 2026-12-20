@@ -89,7 +89,7 @@ export function RuntimeSelector({
     ? agentName(selected ?? { ...(value.id ? { id: value.id } : {}), label: value.label }, owner)
     : loading
       ? t('Loading computers…')
-      : (emptyLabel ?? (lockedComputer ? t('Choose AI provider') : t('Choose computer')))
+      : (emptyLabel ?? (lockedComputer ? t('Choose AI provider') : t('Choose account')))
   const updates = useAgentUpdates(teamId, options, canUpdateTeamAgents)
   const { fixes, dialogs } = usePickerFixes({
     teamId,
@@ -262,7 +262,7 @@ export function RuntimeSelector({
                     onAddAgent()
                   }}
                 >
-                  {t('Add AI provider')}
+                  {t('Connect account')}
                 </MenuItem>
               ) : (
                 <MenuItem

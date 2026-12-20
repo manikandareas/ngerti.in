@@ -10,7 +10,6 @@ import {
   projectName,
   useNextRegisteredProject,
 } from '../../../lib/taskProjects'
-import { openAgentSetup } from '../../../views/onboarding/setup/agentSetupStore'
 import { CodeDraftAttempts } from '../../code/CodeAttempts'
 import { CodeProjectPicker } from '../../code/CodeProjectPicker'
 import { ConfirmAttempts } from '../../code/ConfirmAttempts'
@@ -25,6 +24,7 @@ import { Welcome } from './homeAnimation'
 import { useLocalSessionImport } from './importLocalSession'
 import { ModelSelector } from './ModelSelector'
 import { ProjectCheckoutControl } from './ProjectCheckoutControl'
+import { accountRevision } from '../../../lib/providerPresentation'
 import { draftRuntimeSetup, runtimeControlSendBlock } from './runtimeControlSignOut'
 import { useAddAgent } from './useAddAgent'
 import { useRuntimeModelConfig } from './useRuntimeModelConfig'
@@ -95,7 +95,7 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
       : undefined,
   )
 
-  const onConnectAgent = setup === 'runtime' ? () => openAgentSetup(teamId) : undefined
+  const onConnectAgent = setup === 'runtime' ? addAgent.control.onAddAgent : undefined
   const runtimeControl = {
     teamId,
     canUpdateTeamAgents: isTeamAdmin,
@@ -135,6 +135,7 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     pickNewConversationSessionConfig,
     newConversationAgent?.apiKeyOf?.connectionId,
     host?.projectOnline,
+    accountRevision(newConversationAgent),
   )
   const newConversationModelControl = modelRuntimeId && newConversationRuntime && (
     <ModelSelector control={modelControl} disabled={false} hero={variant === 'page'} />

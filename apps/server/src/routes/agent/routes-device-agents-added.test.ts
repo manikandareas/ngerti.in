@@ -84,7 +84,10 @@ function app(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ teamId: team, provider: 'codex', ...body }),
       }),
-    remove: () => server.request(`/devices/box/agents/${id}?teamId=${team}`, { method: 'DELETE' }),
+    remove: (pendingOnly = false) =>
+      server.request(`/devices/box/agents/${id}?teamId=${team}&pendingOnly=${pendingOnly}`, {
+        method: 'DELETE',
+      }),
   }
 }
 
@@ -184,4 +187,16 @@ test('whoever added an agent may remove it until it signs in; nobody else who on
     expect([actor, (await remove()).status]).toEqual([actor, status])
     expect(log).toEqual(status === 204 ? [['removed', { instanceId: id }]] : [])
   }
+})
+
+test('cancelling setup cannot delete another account or a completed login, even as manager', async () => {
+  const device = { ...box, addedAgents: [{ instanceId: id, userId: 'admin', at: new Date() }] }
+  for (const state of ['pending', 'ready'] as const) {
+    const owner = app('admin', { device, status: onHost(state) })
+    expect((await owner.remove(true)).status).toBe(204)
+    expect(owner.log.length).toBe(state === 'pending' ? 2 : 0)
+  }
+  const other = app('other', { device, status: onHost('pending') })
+  expect((await other.remove(true)).status).toBe(204)
+  expect(other.log).toEqual([])
 })

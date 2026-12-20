@@ -715,7 +715,9 @@ describe('agent device routes', () => {
           release = resolve
         })
 
-        return base.create(...args)
+        const created = await base.create(...args)
+        created.box = { provider: 'docker', teamId: args[1], createdBy: args[0], sandboxId: 'c1' }
+        return created
       },
     }
     const app = buildApp(box)
@@ -730,11 +732,41 @@ describe('agent device routes', () => {
     const first = create()
 
     await new Promise((resolve) => setTimeout(resolve, 10))
-    const second = await create()
-
+    const second = create()
+    await new Promise((resolve) => setTimeout(resolve, 10))
     release()
-    expect(second.status).toBe(409)
-    expect((await first).status).toBe(201)
+    const [created, reused] = await Promise.all([first, second])
+    expect(created.status).toBe(201)
+    expect(reused.status).toBe(200)
+    expect(await reused.json()).toEqual(await created.json())
+    expect(calls).toHaveLength(1)
+  })
+
+  test('a reservation won by another worker resolves to the existing computer', async () => {
+    const calls: string[] = []
+    const base = fakeBox(calls)
+    const server = buildApp({
+      ...base,
+      selfServe: () => true,
+      create: async (...args) => {
+        const winner = await base.create(...args)
+        winner.box = {
+          provider: 'docker',
+          teamId: args[1],
+          createdBy: args[0],
+          sandboxId: 'winner',
+        }
+        throw Object.assign(new Error('duplicate slot'), { code: 11000 })
+      },
+    })
+    role = 'EDITOR'
+    const response = await server.request('/agent/devices/boxes?teamId=team-1', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ box: { sandboxId: 'winner' } })
     expect(calls).toHaveLength(1)
   })
 
@@ -766,7 +798,9 @@ describe('agent device routes', () => {
         .canCreateBox,
     ).toBe(true)
     expect((await create()).status).toBe(201)
-    expect((await create()).status).toBe(409)
+    const retry = await create()
+    expect(retry.status).toBe(200)
+    expect(await retry.json()).toMatchObject({ box: { sandboxId: 'c1' } })
     expect(
       ((await (await app.request('/agent/devices?teamId=team-1')).json()) as { canCreateBox: boolean })
         .canCreateBox,

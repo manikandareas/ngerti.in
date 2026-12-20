@@ -10,7 +10,7 @@ import { createDockerProxyClient } from '@/lib/agent/sandboxes/docker-client'
 import { parseUtcCron } from '@/lib/cron'
 import { logError, logEvent } from '@/lib/observability'
 
-import { CLOUD_COMPUTER_LABEL, dockerBoxesAvailable } from './box-docker'
+import { CLOUD_COMPUTER_LABEL, dockerBoxesAvailable, reconcileDockerStarts } from './box-docker'
 import { boxBusy, boxUsedAt } from './box-free-sweep'
 import { healBox, pauseBox } from './box-instabox'
 import { parseLocalRuntimeId } from './local-runtime/address'
@@ -67,7 +67,14 @@ const defaultDeps: DockerSweepDeps = {
         return running && teamId && userId && deviceId ? [{ teamId, userId, deviceId }] : []
       },
     ),
-  usedAt: boxUsedAt,
+  usedAt: async (userId, deviceId) => {
+    const used = await boxUsedAt(userId, deviceId)
+    if (used !== undefined) return used
+    // A host can claim its credential but fail before its first heartbeat.
+    // Stop the idle container without deleting its credential or volume.
+    const device = await getAgentDevice(userId, deviceId)
+    return !device?.lastSeenAt ? device?.credentialIssuedAt?.getTime() : undefined
+  },
   busy: boxBusy,
   stop: pauseBox,
   dueSoon: async (nowMs) => {
@@ -123,6 +130,7 @@ export function startDockerBoxSweep(): () => void {
     running = true
     try {
       await sweepDockerBoxes()
+      await reconcileDockerStarts(Date.now())
     } catch (error) {
       logError('agent.box.docker_sweep_failed', error)
     } finally {

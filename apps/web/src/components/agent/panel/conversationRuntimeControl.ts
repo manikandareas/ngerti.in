@@ -93,9 +93,14 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
         status: current?.status,
         keyState,
       },
-      options: keyed
-        ? runtimeInstances.map((instance) => (instance === host ? keyed : instance))
-        : runtimeInstances,
+      options: runtimeInstances.flatMap((instance) => {
+        if (instance === host) return [keyed ?? host]
+        if (connectionId && instance.chat)
+          return instance.chat.keys.some((key) => key.connectionId === connectionId && !key.blocked)
+            ? [instance]
+            : []
+        return instance.chat?.blocked === 'key_required' ? [] : [instance]
+      }),
       ...(canMove && {
         onSelect: (runtimeId: string, access) => {
           if (moving || moveInFlight.current) return

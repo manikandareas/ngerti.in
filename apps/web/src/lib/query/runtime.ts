@@ -1,5 +1,6 @@
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 
+import { useCurrentUser } from '../../hooks/useCurrentUser.ts'
 import { api } from '../../api.ts'
 
 import { queryKeys } from './keys.ts'
@@ -32,9 +33,9 @@ const presence = (instances: readonly RuntimeInstance[]) =>
 
 /** The team's agents. An agent or its first usage reading can arrive after usage was
  *  read, so a change in which agents report usage reads usage again. */
-export const runtimeInstancesQuery = (teamId: string) =>
+export const runtimeInstancesQuery = (teamId: string, userId?: string) =>
   queryOptions({
-    queryKey: queryKeys.runtimeInstances(teamId),
+    queryKey: [...queryKeys.runtimeInstances(teamId), 'catalog', userId] as const,
     queryFn: async ({ client, queryKey }) => {
       const instances = await api.atlasListRuntimeInstances(teamId)
       const before = client.getQueryData<RuntimeInstance[]>(queryKey)
@@ -49,7 +50,7 @@ export const runtimeInstancesQuery = (teamId: string) =>
 
 export const useRuntimeInstancesQuery = (teamId?: string) =>
   useQuery({
-    ...runtimeInstancesQuery(teamId ?? ''),
+    ...runtimeInstancesQuery(teamId ?? '', useCurrentUser()?.id),
     enabled: Boolean(teamId),
     refetchInterval: INSTANCES_POLL_MS,
   })

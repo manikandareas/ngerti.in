@@ -4,7 +4,12 @@ import {
   reportedAgents,
   withReport,
 } from '@/lib/agent/devices/agent-registry'
-import { deviceOwner, isDeviceBridge, listAccessibleDevices } from '@/lib/agent/devices/box-access'
+import {
+  deviceOwner,
+  isDeviceBridge,
+  isPrivateComputer,
+  listAccessibleDevices,
+} from '@/lib/agent/devices/box-access'
 import {
   localRuntimeId,
   opaqueComputerId,
@@ -108,6 +113,7 @@ export async function listOwnLocalRuntimes(
             createdAt: device.createdAt.toISOString(),
             local: {
               ownerUserId: ownerId,
+              privateComputer: isPrivateComputer(device, userId),
               deviceId: device.deviceId,
               deviceLabel: device.label,
               ...(label ? { agentLabel: label } : {}),

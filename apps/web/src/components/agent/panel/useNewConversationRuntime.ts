@@ -3,14 +3,14 @@ import { useCallback, useLayoutEffect, useMemo, useReducer } from 'react'
 
 import { useAccountLabelledInstances } from '../../../hooks/useAccountLabelledInstances'
 import { useLocalRuntimeState } from '../../../hooks/useLocalRuntimeState'
-import { useProviderConnections } from '../../../hooks/useProviderConnections'
+import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { useRuntimeInstances } from '../../../hooks/useRuntimeInstances'
 import { useRuntimeQuotas } from '../../../hooks/useRuntimeQuotas'
 import { useThisComputer } from '../../../hooks/useThisComputer'
 import { newChatAgent, usable } from '../../../lib/agentName'
 import { projectMatchesRuntime, useNextRegisteredProject } from '../../../lib/taskProjects'
 import { pendingLocalAgents } from '../../../lib/localAgentReady'
-import { withApiKeyAgents } from '../../../lib/providerPresentation'
+import { chatAccounts } from '../../../lib/providerPresentation'
 
 import {
   chooseAgent,
@@ -36,13 +36,12 @@ export function useNewConversationRuntime(teamId?: string) {
   const instances = teamId
     ? [...listed, ...pendingLocalAgents(localState, catalog.instances)]
     : listed
-  const { data: connections = [] } = useProviderConnections(teamId)
-  // What the new-chat picker lists: an API key is an entry of its own (see withApiKeyAgents).
-  const options = withApiKeyAgents(instances, connections)
+  const userId = useCurrentUser()?.id
+  const options = chatAccounts(instances, 'workspace')
   const host = useCodeHost()
   const legacy = useNextRegisteredProject(teamId)
   const project = host ? host.project : legacy
-  const baseKey = newChatChoiceKey(teamId) + (project ? `:project:${project.id}` : '')
+  const baseKey = newChatChoiceKey(teamId, userId) + (project ? `:project:${project.id}` : '')
   const assignment = host?.draft?.bot
   const bot = host?.bot
   const choiceKey = host?.draft
@@ -64,7 +63,7 @@ export function useNewConversationRuntime(teamId?: string) {
     : options
   const last =
     host?.draft && project && !assignment && !defaultChoice && !savedChoice
-      ? readNewChatChoice(newChatChoiceKey(teamId))
+      ? readNewChatChoice(newChatChoiceKey(teamId, userId))
       : undefined
   const inherited =
     last &&
@@ -99,28 +98,22 @@ export function useNewConversationRuntime(teamId?: string) {
         runtimeId: botAgent.id,
         pick: savedChoice?.runtimeId === botAgent.id ? savedChoice.pick : botPick,
       }
-    : !host &&
-        defaultChoice &&
-        !eligible.some((agent) => agent.id === savedChoice?.runtimeId && usable(agent))
-      ? defaultChoice
-      : (savedChoice ?? defaultChoice ?? inherited)
-  // The saved agent stands while it is usable; otherwise the nearest one, never none.
-  // So an agent connected from the home composer is picked the moment it lists.
-  const suggested = newChatAgent(
-    host ? eligible.filter((agent) => !agent.apiKeyOf) : eligible,
-    choice?.runtimeId,
-    owner,
-    (instance) => {
-      const windows = runtimeQuotas.get(instance.id)?.windows ?? []
-
-      return windows.length ? Math.max(...windows.map((window) => window.usedPercent)) : undefined
-    },
-  )
+    : (savedChoice ?? defaultChoice ?? inherited)
+  // Never replace an explicit choice with another payer when a refresh loses it.
+  const available = eligible.filter((agent) => usable(agent) && !agent.starting)
   const selected = assignment
     ? botAgent
-    : host && choice
+    : choice
       ? eligible.find((agent) => agent.id === choice.runtimeId)
-      : suggested
+      : host
+        ? newChatAgent(
+            eligible.filter((agent) => !agent.apiKeyOf),
+            undefined,
+            owner,
+          )
+        : available.length === 1 && !catalog.error
+          ? available[0]
+          : undefined
   const chosen = selected?.id === choice?.runtimeId ? selected : undefined
   // A named key selects its computer's runtime and keeps a separate billing identity.
   const runtime = selected?.apiKeyOf
@@ -148,11 +141,15 @@ export function useNewConversationRuntime(teamId?: string) {
   useLayoutEffect(() => {
     const draft = host?.draft
 
+    if (!host && userId && !savedChoice && selected && !catalog.error) {
+      save(choice ?? { runtimeId: selected.id })
+      return
+    }
     if (!draft || draft.bot || !project || draft.inheritCheckout || savedChoice || draft.launching)
       return
     if (choice) save(choice)
     else if (selected && usable(selected) && !selected.starting) save({ runtimeId: selected.id })
-  }, [choice, host?.draft, project, savedChoice, selected, save])
+  }, [choice, host, userId, catalog.error, project, savedChoice, selected, save])
 
   function selectConversationRuntime(runtimeId: string) {
     if (assignment) return
@@ -166,9 +163,9 @@ export function useNewConversationRuntime(teamId?: string) {
   }
 
   return {
-    newConversationRuntime: runtime ?? null,
+    newConversationRuntime: catalog.error ? null : (runtime ?? null),
     /** The picker's entry for it: the API key's own when one is chosen. */
-    newConversationAgent: selected ?? null,
+    newConversationAgent: catalog.error ? null : (selected ?? null),
     newConversationOptions: options,
     newConversationSessionConfig: (chosen === selected && choice?.pick) || NO_PICK,
     pickNewConversationSessionConfig,

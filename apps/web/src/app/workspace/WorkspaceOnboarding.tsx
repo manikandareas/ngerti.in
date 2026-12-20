@@ -21,10 +21,12 @@ export function WorkspaceOnboarding({ onOpen, ...props }: Props) {
       teamId,
       runtimeId,
       firstBot,
+      providerConnectionId,
     }: {
       teamId: string
       runtimeId?: string
       firstBot?: FirstBotSetup
+      providerConnectionId?: string
     }) => {
       // The same owner-scoped lookup as the sidebar provisions the Bot and its DM.
       const settings = await client.query(proactiveSettingsQuery(teamId))
@@ -38,7 +40,13 @@ export function WorkspaceOnboarding({ onOpen, ...props }: Props) {
       ) {
         try {
           // Wait for admission only. The reply streams into the open chat.
-          await startChiefIntroduction(teamId, chiefRevision, runtimeId, undefined, firstBot)
+          await startChiefIntroduction(
+            teamId,
+            chiefRevision,
+            runtimeId,
+            providerConnectionId,
+            firstBot,
+          )
           void client.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })
           void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
         } catch (error) {
@@ -52,11 +60,16 @@ export function WorkspaceOnboarding({ onOpen, ...props }: Props) {
     },
   })
 
-  function finish(teamId: string | null, runtimeId?: string, firstBot?: FirstBotSetup) {
+  function finish(
+    teamId: string | null,
+    runtimeId?: string,
+    firstBot?: FirstBotSetup,
+    providerConnectionId?: string,
+  ) {
     if (!teamId || props.dismissable) return onOpen(teamId)
     if (landing.isPending) return
     landing.mutate(
-      { teamId, runtimeId, firstBot },
+      { teamId, runtimeId, firstBot, providerConnectionId },
       {
         onSuccess: (channelId) => onOpen(teamId, channelId),
         onError: (error) => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  accountActions,
   agentDisplayName,
   agentName,
   agentOffline,
@@ -377,4 +378,14 @@ test('AGY only offers its existing shared sign-in, never a second account', () =
     ),
     { signIn: 'agy' },
   )
+})
+
+test('reuse Codex on the same computer without replacing a signed-in Claude account', () => {
+  const claude = hostAgent('claude', 'claude-code', true)
+  const codex = hostAgent('codex', 'codex', false)
+  const actions = accountActions([claude, codex])
+
+  assert.equal(actions.find((item) => item.provider === 'codex')?.signIn?.id, 'codex')
+  assert.equal(actions.find((item) => item.provider === 'claude-code')?.another, true)
+  assert.equal(claude.local?.signedIn, true)
 })

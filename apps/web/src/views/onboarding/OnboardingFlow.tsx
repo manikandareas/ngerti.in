@@ -2,16 +2,13 @@ import { ArrowLeft, LogOut } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '../../components/ui/button'
-import { useLocalRuntimeState } from '../../hooks/useLocalRuntimeState'
 import { t } from '../../i18n'
 
 import { AgentPanelStage } from './flow/AgentPanelStage'
 import { deriveDefaultWorkspaceName } from './flow/shared'
 import { useJoinOptionsSync, useWorkspaceActions } from './flow/use-join-options'
 import { WorkspacePreview } from './flow/WorkspacePreview'
-import { readyLocalAgents } from './setup/agentSetup'
 import { AgentSetupFlow } from './setup/AgentSetupFlow'
-import { hasReadyOrgVpsWorkspace } from './setup/orgOnboardingReady'
 
 import type { ChatStep, OnboardingFlowProps } from './flow/shared'
 import type { AtlasTeam, DiscoverableTeam, TeamInvitation } from '../../types'
@@ -29,11 +26,7 @@ export function OnboardingFlow({
   onLogout,
   onFinish,
 }: OnboardingFlowProps) {
-  // Set once a new workspace exists, or a joiner has no runtime ready on this computer:
-  // its agent setup takes over the window. A joiner who has one goes straight in.
-  const [workspaceCreated, setWorkspaceCreated] = useState(false)
   const [setupTeamId, setSetupTeamId] = useState<string | null>(null)
-  const localState = useLocalRuntimeState()
   const [chatStep, setChatStep] = useState<ChatStep>('workspace')
   const [workspaceName, setWorkspaceName] = useState(() => deriveDefaultWorkspaceName(user))
   const [creating, setCreating] = useState(false)
@@ -114,22 +107,10 @@ export function OnboardingFlow({
       setJoiningTeamId,
       joinedTeams,
       onCreated: (team: AtlasTeam) => {
-        setWorkspaceCreated(true)
         setSetupTeamId(team.id)
       },
-      onFinish: (teamId) => {
-        if (!teamId || readyLocalAgents(localState).length > 0) {
-          onFinish(teamId)
-
-          return
-        }
-        // Zero-install org member onboarding (P1.4): skip mandatory Mac pairing when
-        // an Org VPS Runtime and at least one granted Org Provider are already online.
-        void hasReadyOrgVpsWorkspace(teamId).then((orgReady) => {
-          if (orgReady) onFinish(teamId)
-          else setSetupTeamId(teamId)
-        })
-      },
+      // A member can enter a workspace before connecting an account.
+      onFinish,
     })
 
   // The visible titlebar and close button are intentionally gone. Dev-forced
@@ -149,9 +130,11 @@ export function OnboardingFlow({
     return (
       <AgentSetupFlow
         teamId={setupTeamId}
-        workspaceCreated={workspaceCreated}
-        createFirstBot={workspaceCreated}
-        onFinish={(runtimeId, firstBot) => onFinish(setupTeamId, runtimeId, firstBot)}
+        workspaceCreated
+        createFirstBot
+        onFinish={(runtimeId, firstBot, connectionId) =>
+          onFinish(setupTeamId, runtimeId, firstBot, connectionId)
+        }
       />
     )
 

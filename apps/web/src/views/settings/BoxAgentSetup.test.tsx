@@ -101,7 +101,7 @@ test('the workspace setup retries with one agent id and cancels that pending age
     await act(() => close.click())
     assert.deepEqual(requests[2], {
       method: 'DELETE',
-      path: `${devicePath}/${first.instanceId}?teamId=${teamId}`,
+      path: `${devicePath}/${first.instanceId}?teamId=${teamId}&pendingOnly=true`,
       body: undefined,
     })
     assert.deepEqual(done, [null])
@@ -136,5 +136,39 @@ test('the workspace scopes agent rename, offline removal and sign-in requests to
     ])
   } finally {
     globalThis.fetch = fetch
+  }
+})
+
+test('first Codex account skips naming and starts once on the selected computer', async () => {
+  const fetch = globalThis.fetch
+  const container = dom.document.createElement('div')
+  dom.document.body.append(container)
+  const root = createRoot(container as unknown as HTMLElement)
+  const paths: unknown[] = []
+  globalThis.fetch = (async (path, init) => {
+    paths.push(path)
+    const body = JSON.parse(String(init?.body))
+    return Response.json({ ...body, runtimeId: 'codex-on-mac', label: 'Codex', state: 'pending' })
+  }) as typeof fetch
+  try {
+    await act(() =>
+      root.render(
+        <BoxAgentSetup
+          quick
+          teamId={teamId}
+          device={device}
+          provider="codex"
+          agents={[]}
+          onDone={() => {}}
+        />,
+      ),
+    )
+    assert.deepEqual(paths, [devicePath])
+    assert.match(container.textContent ?? '', /Pending runtime sign-in/)
+    assert.equal(container.querySelector('form'), null)
+  } finally {
+    await act(() => root.unmount())
+    globalThis.fetch = fetch
+    container.remove()
   }
 })

@@ -8,12 +8,15 @@ import { toast } from '../../components/ui/toast'
 import { useAutoHeight } from '../../hooks/useAutoHeight'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { useDialogPresence } from '../../hooks/useDialogPresence'
-import { RUNTIME_INSTANCES_CHANGED } from '../../hooks/useRuntimeInstances'
+import { RUNTIME_INSTANCES_CHANGED, useRuntimeInstances } from '../../hooks/useRuntimeInstances'
 import { useDesktopRuntimeStatus } from '../../hooks/useThisComputer'
-import { useTextSwap } from '../../hooks/useTextSwap'
 import { t } from '../../i18n'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
+import { AccountChoices } from './AccountChoices'
+import { BoxAgentSetup } from './BoxAgentSetup'
+import { boxAgents, BOX_CREATING_POLL_MS } from './boxPresentation'
+import type { AgentDevice, LocalAgentProvider } from '../../api/device-types'
 import { AddAgentChoices } from './AddAgentChoice'
 import { BoxAgentForm } from './BoxAgentStep'
 import { JoinDialog } from './JoinDialog'
@@ -27,9 +30,10 @@ import type { BoxJoin } from './joinCommand'
 import type { RuntimeInstance } from '../../types/runtime'
 import type { CSSProperties } from 'react'
 
-type Step = 'choose' | 'local' | 'box'
+type Step = 'accounts' | 'choose' | 'local' | 'box'
 
 const TITLE: Record<Step, string> = {
+  accounts: t('Connect account'),
   choose: t('Add computer'),
   local: t('This computer'),
   box: t('Rent a computer from Ngertiin'),
@@ -52,11 +56,56 @@ export function AddAgentDialog({
   /** Where Back from the cloud computer goes when the dialog opened on it. */
   onBack?: () => void
 }) {
-  const [step, setStep] = useState<Step>(onBoxCreated ? 'box' : 'choose')
-  const host = useDesktopRuntimeStatus(useCurrentUser()?.id)
+  const [requested, setStep] = useState<Step>()
+  const [creatingCloud, setCreatingCloud] = useState(false)
+  const [adding, setAdding] = useState<{ device: AgentDevice; provider: LocalAgentProvider }>()
+  const userId = useCurrentUser()?.id
+  const host = useDesktopRuntimeStatus(userId)
   const localAvailable =
     Boolean(workspaceDesktopBridge()?.localRuntime) && host.data?.phase !== 'unavailable'
-  const devices = useAgentDevices(() => 0, teamId, { teamId }).list
+  const catalog = useRuntimeInstances(teamId)
+  const inventory = useAgentDevices(
+    (next) =>
+      next.devices.some(
+        (device) =>
+          device.privateComputer &&
+          device.box &&
+          (device.box.state === 'creating' ||
+            device.box.state === 'connecting' ||
+            device.box.updateStartedAt),
+      )
+        ? BOX_CREATING_POLL_MS
+        : 0,
+    JSON.stringify([teamId, userId]),
+    { teamId },
+  )
+  const devices = inventory.list
+  const computers = (devices?.devices ?? []).filter(
+    (device) =>
+      device.privateComputer &&
+      device.ownerUserId === userId &&
+      device.access === 'owner' &&
+      (device.online || device.box),
+  )
+  const step =
+    requested ?? (!devices || computers.length ? 'accounts' : onBoxCreated ? 'box' : 'choose')
+  const refresh = () => {
+    inventory.reload()
+    catalog.refresh()
+  }
+  const startCloud = async () => {
+    if (creatingCloud) return
+    setCreatingCloud(true)
+    try {
+      await api.boxCreate(t('Cloud computer'), teamId)
+      setStep(undefined)
+    } catch (error) {
+      toast.apiError(t('Could not create computer'), error)
+    } finally {
+      refresh()
+      setCreatingCloud(false)
+    }
+  }
   const deploymentBoxes = devices?.boxAvailable === true
   const cloudComputer = devices?.cloudComputers === true
   const instaboxAccounts = useInstaboxAccounts(teamId)
@@ -79,9 +128,7 @@ export function AddAgentDialog({
   const closeGuard = useRef<(() => boolean) | null>(null)
   const [footer, setFooter] = useState<HTMLDivElement | null>(null)
   const autoHeight = useAutoHeight<HTMLDivElement>()
-  const { ref: titleRef, text: title } = useTextSwap<HTMLSpanElement>(
-    step === 'box' && cloudComputer ? CLOUD_TITLE : TITLE[step],
-  )
+  const title = step === 'box' && cloudComputer ? CLOUD_TITLE : TITLE[step]
   const added = (runtimeId: string) => {
     window.dispatchEvent(new Event(RUNTIME_INSTANCES_CHANGED))
     onAdded?.(runtimeId)
@@ -89,12 +136,27 @@ export function AddAgentDialog({
   }
 
   if (join) return <JoinDialog join={join} onClose={onClose} />
+  if (adding)
+    return (
+      <BoxAgentSetup
+        teamId={teamId}
+        device={adding.device}
+        provider={adding.provider}
+        quick={
+          !boxAgents(adding.device.deviceId, catalog.instances).some(
+            (agent) => agent.provider === adding.provider,
+          )
+        }
+        agents={boxAgents(adding.device.deviceId, catalog.instances)}
+        onDone={(id) => (id ? added(id) : onClose())}
+      />
+    )
   if (signingIn)
     return (
       <RuntimeLoginDialog
         teamId={teamId}
         instance={signingIn}
-        onClose={() => added(signingIn.id)}
+        onClose={(connected) => (connected ? added(signingIn.id) : onClose())}
       />
     )
 
@@ -109,11 +171,7 @@ export function AddAgentDialog({
         <Dialog.Backdrop className="fixed inset-0 z-[1000] bg-black/40 backdrop-blur-sm transition-opacity duration-[var(--modal-open-dur)] ease-[var(--modal-ease)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--modal-close-dur)] data-[starting-style]:opacity-0 motion-reduce:transition-none" />
         <Dialog.Popup className="fixed left-1/2 top-1/2 z-[1001] w-[560px] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-line-control bg-surface-sheet shadow-2xl shadow-black/50 outline-none transition-[opacity,transform] duration-[var(--modal-open-dur)] ease-[var(--modal-ease)] data-[ending-style]:scale-[var(--modal-scale-close)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--modal-close-dur)] data-[starting-style]:scale-[var(--modal-scale)] data-[starting-style]:opacity-0 motion-reduce:transition-none">
           <div className="flex items-center justify-between border-b border-line-control px-5 py-4">
-            <Dialog.Title className="text-[14px] font-semibold text-main">
-              <span ref={titleRef} className="t-text-swap">
-                {title}
-              </span>
-            </Dialog.Title>
+            <Dialog.Title className="text-[14px] font-semibold text-main">{title}</Dialog.Title>
             <Dialog.Close
               aria-label={t('Close')}
               className="flex h-7 w-7 items-center justify-center rounded-md text-tertiary hover:bg-state-hover hover:text-main"
@@ -130,22 +188,49 @@ export function AddAgentDialog({
                   data-anim={dir === null ? undefined : 'enter'}
                   style={{ '--nav-dir': dir ?? 0 } as CSSProperties}
                 >
-                  {step === 'choose' && (
-                    <AddAgentChoices
-                      boxAvailable={boxAvailable}
-                      cloudComputer={cloudComputer}
+                  {creatingCloud ? (
+                    <p role="status" className="text-sm text-secondary">
+                      {t('Creating computer…')}
+                    </p>
+                  ) : inventory.error || catalog.error ? (
+                    <Button size="sm" variant="ghost" onClick={refresh}>
+                      {t('Retry loading accounts')}
+                    </Button>
+                  ) : !devices || catalog.loading ? (
+                    <p role="status" className="text-sm text-secondary">
+                      {t('Checking accounts…')}
+                    </p>
+                  ) : step === 'accounts' ? (
+                    <AccountChoices
+                      teamId={teamId}
+                      computers={computers}
+                      instances={catalog.instances}
                       footer={footer}
-                      onCloud={() => go('box')}
-                      onLocal={localAvailable ? () => go('local') : undefined}
-                      onJoin={() =>
-                        void api
-                          .boxJoinToken()
-                          .then(setJoin, (error: unknown) =>
-                            toast.apiError(t('Could not make a join command'), error),
-                          )
-                      }
-                      onCancel={() => presence.onOpenChange(false)}
+                      onComputer={() => go('choose')}
+                      onSignIn={setSigningIn}
+                      onCreate={(device, provider) => setAdding({ device, provider })}
+                      refresh={refresh}
                     />
+                  ) : (
+                    step === 'choose' && (
+                      <AddAgentChoices
+                        boxAvailable={boxAvailable}
+                        cloudComputer={cloudComputer}
+                        footer={footer}
+                        onCloud={() => (cloudComputer ? void startCloud() : go('box'))}
+                        onLocal={localAvailable ? () => go('local') : undefined}
+                        onJoin={() =>
+                          void api
+                            .boxJoinToken()
+                            .then(setJoin, (error: unknown) =>
+                              toast.apiError(t('Could not make a join command'), error),
+                            )
+                        }
+                        onCancel={() =>
+                          computers.length ? setStep(undefined) : presence.onOpenChange(false)
+                        }
+                      />
+                    )
                   )}
                   {step === 'local' && (
                     <>
@@ -160,27 +245,38 @@ export function AddAgentDialog({
                       </StepActions>
                     </>
                   )}
-                  {step === 'box' && (
-                    <BoxAgentForm
-                      teamId={teamId}
-                      accounts={instaboxAccounts}
-                      deployment={deploymentBoxes}
-                      cloudComputer={cloudComputer}
-                      footer={footer}
-                      onCloseGuard={(guard) => {
-                        closeGuard.current = guard
-                      }}
-                      onBack={onBack ?? (() => go('choose'))}
-                      onChosen={setSigningIn}
-                      onCreated={
-                        onBoxCreated &&
-                        (() => {
-                          onClose()
-                          onBoxCreated()
-                        })
-                      }
-                    />
-                  )}
+                  {step === 'box' &&
+                    devices &&
+                    !inventory.error &&
+                    !catalog.error &&
+                    !catalog.loading && (
+                      <BoxAgentForm
+                        teamId={teamId}
+                        accounts={instaboxAccounts}
+                        deployment={deploymentBoxes}
+                        cloudComputer={cloudComputer}
+                        footer={footer}
+                        onCloseGuard={(guard) => {
+                          closeGuard.current = guard
+                        }}
+                        onBack={
+                          onBack ??
+                          (() => {
+                            refresh()
+                            setStep(undefined)
+                          })
+                        }
+                        onChosen={setSigningIn}
+                        onCreated={
+                          onBoxCreated
+                            ? () => {
+                                onClose()
+                                onBoxCreated()
+                              }
+                            : undefined
+                        }
+                      />
+                    )}
                 </div>
               </div>
             </div>

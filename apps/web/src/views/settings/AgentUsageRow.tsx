@@ -45,7 +45,9 @@ export function AgentUsageRow({
   const thisComputer = useThisComputer()
   const windows = quota?.available ? quota.windows : []
   const atLimit = windows.some((window) => window.usedPercent >= 100)
-  const note = quotaNote(quota)
+  const needsKey =
+    instance.chat?.blocked === 'key_required' && !instance.chat.keys.some((key) => !key.blocked)
+  const note = needsKey ? t('API key required') : quotaNote(quota)
   const status =
     instance.status !== 'active'
       ? t('Disabled')
@@ -94,6 +96,7 @@ export function AgentUsageRow({
           className={clsx(
             'h-1.5 w-1.5 rounded-full',
             instance.status === 'active' &&
+              !needsKey &&
               !agentOffline(instance, quota) &&
               instance.local?.signedIn !== false &&
               !instance.starting &&

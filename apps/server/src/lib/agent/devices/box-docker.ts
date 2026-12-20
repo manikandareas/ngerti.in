@@ -16,7 +16,7 @@ import { boxBackendUrl } from './box-instabox-client'
 import { createBox } from './box-instabox-create'
 import { deleteDeviceJoinTokens, issueDeviceJoinToken } from './join-tokens'
 import { waitForPresence } from './presence'
-import { deleteAgentDevice, insertBoxAgentDevice } from './store'
+import { agentDevices, insertBoxAgentDevice } from './store'
 
 import type { BoxState } from './box-instabox-state'
 import type { AgentDevice } from './store'
@@ -198,7 +198,14 @@ export async function createDockerBox(
       label,
       platform: 'linux',
       allowLocalExec: true,
-      box: { provider: 'docker', teamId, createdBy: userId, sandboxId: `ngertiin-computer-${deviceId}` },
+      box: {
+        provider: 'docker',
+        selfServe: true,
+        provisioningAt: new Date(),
+        teamId,
+        createdBy: userId,
+        sandboxId: `ngertiin-computer-${deviceId}`,
+      },
     },
     shared,
   )
@@ -210,11 +217,43 @@ export async function createDockerBox(
     logEvent('info', 'agent.box.provisioned', { user_id: userId, device_id: deviceId })
   })().catch(async (error: unknown) => {
     logError('agent.box.provision_failed', error, { user_id: userId, device_id: deviceId })
-    await removeDocker(client, created as DockerBox).catch(() => {})
-    await deleteAgentDevice(userId, deviceId).catch(() => {})
+    await cleanupUnclaimed(created, client).catch((cause: unknown) =>
+      logError('agent.box.cleanup_failed', cause, { device_id: deviceId }),
+    )
   })
 
   return created
+}
+
+// The atomic claim competes with credential issuance. A slow first heartbeat must never
+// destroy a home that a host has already claimed. Keep the slot until cleanup succeeds.
+async function cleanupUnclaimed(device: AgentDevice, client: DockerProxyClient) {
+  const { userId, deviceId } = device
+  const cleanupAt = new Date()
+  const claimed = await agentDevices().findOneAndUpdate(
+    { userId, deviceId, 'box.provider': 'docker', 'box.provisioningAt': { $exists: true },
+      credentialHash: { $exists: false }, lastSeenAt: { $exists: false },
+      $or: [{ 'box.cleanupAt': { $exists: false } }, { 'box.cleanupAt': { $lt: new Date(Date.now() - JOIN_TIMEOUT_MS) } }] },
+    { $set: { 'box.cleanupAt': cleanupAt } },
+  )
+  if (!claimed) return
+  await removeDocker(client, requireDockerBox(claimed))
+  await agentDevices().deleteOne({ userId, deviceId, 'box.cleanupAt': cleanupAt })
+}
+
+/** A worker may exit after reservation, during startup or during cleanup. */
+export async function reconcileDockerStarts(nowMs: number, client = docker()) {
+  const stale = await agentDevices().find({
+    'box.provider': 'docker', 'box.provisioningAt': { $lt: new Date(nowMs - 2 * JOIN_TIMEOUT_MS) },
+    credentialHash: { $exists: false }, lastSeenAt: { $exists: false },
+  }).limit(20).toArray()
+  for (const device of stale) {
+    try {
+      await cleanupUnclaimed(device, client)
+    } catch (error) {
+      logError('agent.box.cleanup_failed', error, { device_id: device.deviceId })
+    }
+  }
 }
 
 /** A new Box: a member's cloud computer on this host when it can be, unless a team's instabox account is named. */
@@ -230,6 +269,8 @@ async function removeDocker(client: DockerProxyClient, device: DockerBox): Promi
 }
 
 export async function resumeDockerBox(device: AgentDevice): Promise<void> {
+  if (device.box?.cleanupAt || device.box?.provisioningAt)
+    throw new AppError(409, 'cloud_computer_pending', 'Computer setup is still in progress.')
   await ensureRunning(docker(), requireDockerBox(device))
 }
 

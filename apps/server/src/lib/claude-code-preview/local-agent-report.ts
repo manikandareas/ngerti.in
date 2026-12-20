@@ -15,6 +15,7 @@ import type { AgentDeviceBox } from '@/lib/agent/devices/store'
 export type LocalRuntimeSummary = {
   /** Who owns the computer; its address names the transport owner, which a handover keeps. */
   ownerUserId: string
+  privateComputer?: boolean
   deviceId: string
   deviceLabel: string
   /** The agent's own name; absent while it has its provider's. */

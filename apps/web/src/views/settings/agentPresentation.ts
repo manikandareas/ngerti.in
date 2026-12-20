@@ -205,10 +205,32 @@ export function newAgentAction(
   agents: RuntimeInstance[],
   provider: LocalAgentProvider,
 ): { create: true } | { signIn: string } | null {
-  const idle = agents.find((agent) => agent.provider === provider && agent.local?.signedIn !== true)
+  const idle = agents.find(
+    (agent) =>
+      agent.provider === provider &&
+      (agent.local?.signedIn !== true || agent.chat?.blocked === 'sign_in_required'),
+  )
 
   if (idle) return { signIn: idle.id }
 
   // Native keyring sign-in is shared; another home does not create another account.
   return provider === 'antigravity' ? null : { create: true }
+}
+
+/** Keep an existing account in its slot. Offer an extra instance only on explicit request. */
+export function accountActions(agents: RuntimeInstance[]) {
+  const supported = new Set<LocalAgentProvider>(['claude-code', 'codex', 'opencode', 'pi'])
+  for (const agent of agents) {
+    if (agent.provider !== 'muse-code') supported.add(agent.provider)
+  }
+  return [...supported].flatMap((provider) => {
+    const same = agents.filter((agent) => agent.provider === provider)
+    const idle = same.filter((agent) => agent.local?.signedIn === false ||
+      (agent.local?.signedIn === true && agent.chat?.blocked === 'sign_in_required'))
+    if (!idle.length && same.some((agent) => agent.local?.signedIn == null)) return []
+    if (!idle.length && same.length && provider === 'antigravity') return []
+    return (idle.length ? idle : [undefined]).map((signIn) => ({
+      provider, signIn, reconnect: Boolean(signIn?.local?.everSignedIn), another: !signIn && same.length > 0,
+    }))
+  }).sort((a, b) => Number(b.reconnect) - Number(a.reconnect) || Number(a.another) - Number(b.another))
 }

@@ -18,7 +18,7 @@ export function FirstChatRuntimeSelect({
   allowLater?: boolean
   disabled?: boolean
 }) {
-  const empty = { value: '', label: allowLater ? t('Set up later') : t('Choose a runtime') }
+  const empty = { value: '', label: allowLater ? t('Set up later') : t('Choose account') }
   const options = runtimes.map((runtime) => ({
     value: runtime.id,
     disabled: !usable(runtime),
@@ -32,7 +32,7 @@ export function FirstChatRuntimeSelect({
 
   return (
     <AppSelect
-      ariaLabel={allowLater ? t('Chat runtime') : t('Choose a runtime')}
+      ariaLabel={t('Choose account')}
       className={allowLater ? 'min-w-0 flex-[1_1_12rem]' : 'w-52 max-w-full'}
       size={allowLater ? 'md' : 'sm'}
       disabled={disabled}

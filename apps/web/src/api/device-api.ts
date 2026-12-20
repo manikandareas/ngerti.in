@@ -78,8 +78,13 @@ export const deviceApi = {
     label?: string,
     instanceId?: string,
   ) => window.api.boxCreateAgent(deviceId, teamId, provider, label, instanceId),
-  boxRemoveAgent: (deviceId: string, teamId: string, instanceId: string, offline = false) =>
-    window.api.boxRemoveAgent(deviceId, teamId, instanceId, offline),
+  boxRemoveAgent: (
+    deviceId: string,
+    teamId: string,
+    instanceId: string,
+    offline = false,
+    pendingOnly = false,
+  ) => window.api.boxRemoveAgent(deviceId, teamId, instanceId, offline, pendingOnly),
   boxRenameAgent: (deviceId: string, teamId: string, agent: string, label: string) =>
     window.api.boxRenameAgent(deviceId, teamId, agent, label),
   boxRename: (deviceId: string, teamId: string, label: string) =>

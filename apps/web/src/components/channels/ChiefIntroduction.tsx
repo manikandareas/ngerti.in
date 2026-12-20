@@ -1,15 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 
 import { startChiefIntroduction } from '../../api/proactive'
 import { t } from '../../i18n'
-import { usable } from '../../lib/agentName'
+import { setupRuntimeName } from '../../lib/agentName'
+import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { queryKeys } from '../../lib/query/keys'
 import { FirstChatRuntimeSelect } from '../../views/onboarding/setup/FirstChatRuntimeSelect'
-import { LocalAgentSetupCards } from '../../views/onboarding/setup/LocalAgentsStep'
+import { useFirstChatRuntimes } from '../../views/onboarding/setup/useFirstChatRuntimes'
 import { newChatChoiceKey, readNewChatChoice } from '../agent/panel/newChatChoice'
-import { useNewConversationRuntime } from '../agent/panel/useNewConversationRuntime'
-import { Modal } from '../Modal'
+import { useAddAgent } from '../agent/panel/useAddAgent'
+import { RuntimeLoginDialog } from '../../views/settings/RuntimeLoginDialog'
 import { Button } from '../ui/button'
 import { toast } from '../ui/toast'
 
@@ -24,93 +25,104 @@ export function ChiefIntroduction({
   settings: ProactiveSettings
 }) {
   const client = useQueryClient()
-  const [connecting, setConnecting] = useState(false)
-  const { newConversationOptions, runtimeInstancesLoading } = useNewConversationRuntime(teamId)
+  const { available: options, runtimes } = useFirstChatRuntimes(teamId)
   const [selection, select] = useState<string>()
+  const add = useAddAgent(teamId, select)
   const [busy, setBusy] = useState(false)
-  const attempted = useRef('')
-  const options = newConversationOptions.filter(
-    (instance) => !instance.local?.shared && !instance.deletion,
-  )
-  const saved = readNewChatChoice(newChatChoiceKey(teamId))?.runtimeId
+  const [reconnecting, setReconnecting] = useState(false)
+  const saved = readNewChatChoice(newChatChoiceKey(teamId, useCurrentUser()?.id))?.runtimeId
   const bound = settings.setupRuntimeId
+  if (!bound && selection === undefined && !runtimes.isLoading) {
+    const suggested = saved
+      ? options.find((option) => option.id === saved)
+      : options.length === 1
+        ? options[0]
+        : undefined
+    if (suggested) select(suggested.id)
+  }
   const active = options.find((option) =>
     bound
       ? (option.apiKeyOf?.runtimeId ?? option.id) === bound &&
         option.apiKeyOf?.connectionId === settings.setupConnectionId
-      : option.id === (selection ?? saved),
+      : option.id === selection,
   )
   const runtimeId = active?.apiKeyOf?.runtimeId ?? active?.id
   const providerConnectionId = active?.apiKeyOf?.connectionId
-  const ready = Boolean(active && usable(active))
-  const key = [teamId, settings.chiefRevision, runtimeId, providerConnectionId].join('/')
-  const introduce = useCallback(
-    async (runtimeId: string, providerConnectionId?: string) => {
-      if (busy) return
-      setBusy(true)
-      try {
-        await startChiefIntroduction(
-          teamId,
-          settings.chiefRevision,
-          runtimeId,
-          providerConnectionId,
-        )
-        await client.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })
-        void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
-      } catch (error) {
-        toast.apiError(t('Could not start the introduction'), error)
-      } finally {
-        setBusy(false)
-      }
-    },
-    [busy, client, settings.chiefRevision, teamId],
-  )
-
-  useEffect(() => {
-    // A recent chat can suggest a picker option. Only an existing Chief binding
-    // authorizes retrying the introduction automatically when it reconnects.
-    if (bound && ready && runtimeId && !busy && attempted.current !== key) {
-      attempted.current = key
-      void introduce(runtimeId, providerConnectionId)
+  // Reopening or reconnecting a pending Bot must not send a billable message.
+  const introduce = async () => {
+    if (busy || !runtimeId) return
+    setBusy(true)
+    try {
+      await startChiefIntroduction(teamId, settings.chiefRevision, runtimeId, providerConnectionId)
+      await client.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })
+      void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
+    } catch (error) {
+      toast.apiError(t('Could not start the introduction'), error)
+    } finally {
+      setBusy(false)
     }
-  }, [ready, bound, key, busy, runtimeId, providerConnectionId, introduce])
-  if (runtimeInstancesLoading) return null
+  }
+  if (runtimes.isLoading) return null
+  if (runtimes.isError)
+    return (
+      <Button size="sm" onClick={() => void runtimes.refetch()}>
+        {t('Retry loading accounts')}
+      </Button>
+    )
 
-  return (
-    <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-state-hover px-3 py-2 text-xs text-secondary">
-      <p className="min-w-44 flex-1">
-        {options.some(usable)
-          ? t('Choose a runtime to start this private chat.')
-          : t('Connect a runtime so your Bot can reply.')}
-      </p>
-      {connecting && (
-        <Modal open title={t('Connect a runtime')} width={600} onClose={() => setConnecting(false)}>
-          <div className="px-5 pb-5">
-            <LocalAgentSetupCards teamId={teamId} onCloud={() => setConnecting(false)} />
-          </div>
-        </Modal>
-      )}
-      {!options.some(usable) && (
-        <Button size="sm" onClick={() => setConnecting(true)}>
-          {t('Connect a runtime')}
-        </Button>
-      )}
-      {options.length > 0 && (
-        <>
-          <FirstChatRuntimeSelect
-            runtimes={options}
-            active={active}
-            onValueChange={select}
-            disabled={busy || Boolean(bound)}
+  if (bound && !active) {
+    const target = runtimes.data?.find(
+      (instance) => instance.id === bound && instance.chat?.privateComputer,
+    )
+    const canSignIn =
+      target && !settings.setupConnectionId && target.chat?.blocked === 'sign_in_required'
+    return (
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-secondary">
+        {canSignIn && reconnecting && (
+          <RuntimeLoginDialog
+            teamId={teamId}
+            instance={target}
+            onClose={() => setReconnecting(false)}
           />
-          <Button
-            size="sm"
-            disabled={!ready || busy}
-            onClick={() => runtimeId && void introduce(runtimeId, providerConnectionId)}
-          >
-            {t('Start chat')}
+        )}
+        <span>
+          {settings.setupConnectionId
+            ? t('Check this Bot’s saved API key and computer.')
+            : t('Reconnect the account used by this Bot.')}
+        </span>
+        {canSignIn ? (
+          <Button size="sm" onClick={() => setReconnecting(true)}>
+            {t('Reconnect')}
           </Button>
-        </>
+        ) : (
+          <Button size="sm" onClick={() => void runtimes.refetch()}>
+            {t('Retry')}
+          </Button>
+        )}
+      </div>
+    )
+  }
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-secondary">
+      {add.dialog}
+      {!bound && (options.length > 1 || (!active && options.length > 0)) ? (
+        <FirstChatRuntimeSelect
+          runtimes={options}
+          active={active}
+          onValueChange={select}
+          disabled={busy}
+        />
+      ) : active ? (
+        <span className="truncate">{setupRuntimeName(active, options)}</span>
+      ) : null}
+      {options.length > 0 ? (
+        <Button size="sm" disabled={!active || busy} onClick={() => void introduce()}>
+          {t('Start chat')}
+        </Button>
+      ) : (
+        <Button size="sm" onClick={add.control.onAddAgent}>
+          {t('Connect account')}
+        </Button>
       )}
     </div>
   )

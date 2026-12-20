@@ -17,7 +17,7 @@ export function ComputerReady({
   teamId,
 }: {
   onFinish: () => void
-  onStartChat: (runtimeId: string) => void
+  onStartChat: (runtimeId: string, firstBot?: undefined, connectionId?: string) => void
   onBack: () => void
   workspaceCreated: boolean
   teamId?: string
@@ -27,7 +27,7 @@ export function ComputerReady({
   // A catalog refresh must never switch the account under the Start chat button.
   const [choice, setChoice] = useState<string>()
 
-  if (choice === undefined && available[0]) setChoice(available[0].id)
+  if (choice === undefined && available.length === 1) setChoice(available[0].id)
   const active = available.find((runtime) => runtime.id === choice)
   const selected = MODES.find((option) => option.id === mode)
   const subtitle = available.length
@@ -50,7 +50,17 @@ export function ComputerReady({
               : t('Back')}
           </Button>
           {active ? (
-            <Button onClick={() => onStartChat(active.id)}>{t('Start chat')}</Button>
+            <Button
+              onClick={() =>
+                onStartChat(
+                  active.apiKeyOf?.runtimeId ?? active.id,
+                  undefined,
+                  active.apiKeyOf?.connectionId,
+                )
+              }
+            >
+              {t('Start chat')}
+            </Button>
           ) : (
             <Button onClick={onFinish}>{t('Open workspace')}</Button>
           )}
@@ -59,7 +69,7 @@ export function ComputerReady({
     >
       {available.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line-control bg-surface-sheet px-4 py-3 text-[13.5px]">
-          <span className="font-medium">{t('Chat runtime')}</span>
+          <span className="font-medium">{t('AI account')}</span>
           <FirstChatRuntimeSelect
             runtimes={available}
             active={active}

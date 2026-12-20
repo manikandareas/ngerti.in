@@ -143,7 +143,7 @@ export async function listVisibleProviderConnections(
   actorId: string,
   teamId: string,
   deps: ProviderAccessDeps = defaultProviderAccessDeps,
-): Promise<{ connection: ProviderConnection; canManage: boolean }[]> {
+): Promise<{ connection: ProviderConnection; canManage: boolean; canUse: boolean }[]> {
   const role = await deps.getRole(actorId, teamId)
 
   if (!role) return []
@@ -157,6 +157,6 @@ export async function listVisibleProviderConnections(
 
       if (!canUse && !canManage) return []
 
-      return [{ connection, canManage }]
+      return [{ connection, canManage, canUse }]
     })
 }

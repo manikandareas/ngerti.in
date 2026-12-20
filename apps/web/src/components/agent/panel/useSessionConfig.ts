@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
+import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { api } from '../../../api'
 import { usesWorkspaceClient } from '../../../workspace-client'
 import { refreshWorkspaceRuntimeModels } from '../../../workspace-machines'
@@ -16,12 +17,14 @@ export type ModelSession = {
   sessionId: string
   teamId: string
   runtimeId?: string
+  providerConnectionId?: string
   /** Why the viewer may see the model but not change it. */
   lockedHint?: string
 }
 
 export function useSessionConfig(session: ModelSession | undefined, streaming: boolean) {
   const [open, setOpen] = useState(false)
+  const userId = useCurrentUser()?.id
   const sessionId = session?.sessionId
   const teamId = session?.teamId
   const runtimeId = session?.runtimeId
@@ -95,9 +98,14 @@ export function useSessionConfig(session: ModelSession | undefined, streaming: b
     wrapSend:
       <A extends unknown[], R>(send: (...args: A) => R) =>
       (...args: A): R => {
-        const choice = sentChatChoice(runtimeId, state.data)
+        const choice = sentChatChoice(
+          runtimeId && session?.providerConnectionId
+            ? `${runtimeId}#key:${session.providerConnectionId}`
+            : runtimeId,
+          state.data,
+        )
 
-        if (choice) saveNewChatChoice(newChatChoiceKey(teamId), choice)
+        if (choice && userId) saveNewChatChoice(newChatChoiceKey(teamId, userId), choice)
 
         return send(...args)
       },

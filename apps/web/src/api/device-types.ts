@@ -80,6 +80,7 @@ export type AgentDevice = {
   access?: 'use' | 'manage' | 'owner'
   /** Who owns it: whoever added a person's computer or created a cloud computer. */
   ownerUserId?: string
+  privateComputer?: boolean
   /** For managers: when and from where the host last reported in. */
   lastSeenAt?: string
   lastSeen?: { ip: string; city?: string; country?: string } | null

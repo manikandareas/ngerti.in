@@ -146,3 +146,19 @@ test('an API key is saved as its own picker entry, with its own model', () => {
     { runtimeId: 'pi#key:conn-2' },
   )
 })
+
+test('the same team cannot inherit a different user’s account or a team-only preference', () => {
+  const alice = newChatChoiceKey('org', 'alice')
+  const bob = newChatChoiceKey('org', 'bob')
+  const memory = new Map<string, string>()
+  const storage = () => ({
+    getItem: (key: string) => memory.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      memory.set(key, value)
+    },
+  })
+  saveNewChatChoice(alice, { runtimeId: 'private#key:connection' }, storage)
+  assert.equal(readNewChatChoice(alice, storage)?.runtimeId, 'private#key:connection')
+  assert.equal(readNewChatChoice(bob, storage), undefined)
+  assert.notEqual(newChatChoiceKey('org'), bob)
+})

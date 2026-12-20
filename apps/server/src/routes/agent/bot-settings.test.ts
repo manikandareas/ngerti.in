@@ -30,7 +30,11 @@ useChiefStore({
   liveChief: async () => ({ owner: { chiefRevision: 2 }, bot, dm: { sessionId: dmId } }),
 })
 useRuntimeCatalog({
-  requireRuntimeInstance: async () => ({ id: 'mini', provider: 'codex', status: 'active' }),
+  requireRuntimeInstance: async (_team, id) => ({
+    id, provider: 'codex', label: 'Codex', status: 'active', kind: 'local', createdAt: '',
+    local: { privateComputer: id === 'mini', ownerUserId: userId, deviceId: id, deviceLabel: 'Mac',
+      online: true, signedIn: true },
+  }),
   withRuntimeReadiness: async (_team, instances) => instances,
 })
 agent.onError(errorHandler)
@@ -62,14 +66,15 @@ beforeEach(() => {
 
 test('binding the selected Chief runtime records the owner once, even on retry', async () => {
   Object.assign(bot, { isChiefOfStaff: true, chiefPrivate: true, chiefRevision: 2 })
-  const bind = (expectedChiefRevision: number) =>
+  const bind = (expectedChiefRevision: number, runtimeId = 'mini') =>
     agent.request(`/proactive/introduction?teamId=${teamId}`, {
       method: 'POST',
       headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ runtimeId: 'mini', expectedChiefRevision }),
+      body: JSON.stringify({ runtimeId, expectedChiefRevision }),
     })
 
   expect((await bind(1)).status).toBe(409)
+  expect((await bind(2, 'shared')).status).toBe(409)
   expect(bot.settingsHistory).toBeUndefined()
   expect((await bind(2)).status).toBe(200)
   expect((await bind(2)).status).toBe(200)
@@ -77,6 +82,23 @@ test('binding the selected Chief runtime records the owner once, even on retry',
   expect(bot.settingsHistory).toMatchObject([
     { actorId: userId, via: 'placement', runtime: { to: { id: 'mini', provider: 'codex' } } },
   ])
+})
+
+test('a pending Chief cannot change its billing source by retrying an introduction', async () => {
+  Object.assign(bot, { isChiefOfStaff: true, chiefPrivate: true, chiefRevision: 2,
+    botOnboarding: 'pending', runtimeId: 'mini' })
+  for (const [saved, requested] of [[undefined, 'new'], ['saved', undefined], ['saved', 'new']]) {
+    bot.providerConnectionId = saved
+    const response = await agent.request(`/proactive/introduction?teamId=${teamId}`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runtimeId: 'mini', expectedChiefRevision: 2, providerConnectionId: requested }),
+    })
+    expect(response.status).toBe(409)
+    expect(await response.text()).toContain('runtime_changed')
+    expect(bot.providerConnectionId).toBe(saved)
+    expect(bot.settingsHistory).toBeUndefined()
+  }
 })
 
 test('returning to a private session records the effective model change only once', async () => {

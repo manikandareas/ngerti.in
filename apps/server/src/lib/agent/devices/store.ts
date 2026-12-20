@@ -140,9 +140,16 @@ export async function claimBoxAgentDevice(
 ): Promise<boolean> {
   const now = new Date()
   const result = await agentDevices().updateOne(
-    { userId, deviceId, box: { $exists: true }, credentialHash: { $exists: false } },
+    {
+      userId,
+      deviceId,
+      box: { $exists: true },
+      credentialHash: { $exists: false },
+      'box.cleanupAt': { $exists: false },
+    },
     {
       $set: { platform, credentialHash, credentialIssuedAt: now, updatedAt: now },
+      $unset: { 'box.provisioningAt': '' },
     },
   )
 

@@ -26,9 +26,12 @@ ARG INSTALL_HEADLESS_BROWSER=true
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
         ca-certificates curl procps ripgrep tini bubblewrap socat unzip \
         bash coreutils util-linux acct \
-        git openssh-client jq \
+        git jq \
         python3 python3-venv \
         $([ "${INSTALL_HEADLESS_BROWSER}" = "true" ] && printf '%s' 'chromium') \
+    && echo "deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie-backports main" > /etc/apt/sources.list.d/backports.list \
+    && apt-get update && apt-get install -y --no-install-recommends openssh-client/trixie-backports \
+    && rm /etc/apt/sources.list.d/backports.list \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
         -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \

@@ -22,10 +22,25 @@ case "$OPENAB_AGENT_COMMAND" in
   'node /opt/acp-shim.mjs dsh') dsh --version ;;
   *) fail "unexpected agent command $OPENAB_AGENT_COMMAND" ;;
 esac
-[ -z "$(ls /usr/local/lib/node_modules | grep -v -x -e npm -e corepack)" ] \
+allowed=(npm corepack)
+if [ -x /usr/local/bin/claude ] && command -v pi >/dev/null; then
+  pi --version
+  claude --version
+  allowed+=('@earendil-works')
+fi
+[ -z "$(ls /usr/local/lib/node_modules | grep -vxFf <(printf '%s\n' "${allowed[@]}"))" ] \
   || fail "globally installed npm packages: $(ls /usr/local/lib/node_modules)"
 [ -z "$(find /opt -path '*claude-agent-sdk-linux-*-musl' -print -quit)" ] || fail 'musl CLI shipped'
 [ ! -e /home/node/.npm ] || fail 'npm cache left in /home/node'
+
+step 'runtime user and browser'
+test "$(id -u)" = 1000
+test "$(id -G)" = 1000
+if [ -x /usr/bin/chromium ]; then
+  chromium --version
+  # Only a static data URL in a disposable container without host credentials.
+  timeout 30 chromium --no-sandbox --headless --dump-dom 'data:text/html,<p>browser-ready</p>' | grep -F '<p>browser-ready</p>'
+fi
 
 step 'built-in tools'
 for tool in git gh jq rg curl python3 kubectl zeabur bwrap socat tini flock; do
@@ -53,8 +68,9 @@ second=$(hcloud version 2>&1 >/dev/null)
 [ -z "$second" ] || fail "a second call wrote to stderr: $second"
 hcloud version | grep -qx 'hcloud [0-9.]*' || fail 'hcloud stdout carries installer output'
 
-step 'Debian package tool'
+step 'Ubuntu package tool'
 timed psql --version
+timed mariadb --version
 
 # The Tencent skill's CLI: a first-use pip install from the manifest's
 # hash-locked requirements, which is what the agent's `tccli` resolves to.

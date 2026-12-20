@@ -39,6 +39,12 @@ runs:
           cloud-computer) RUSTUP_TOOLCHAIN=1.94.0 sh scripts/build-runtime-image.sh "$image" cloud-computer ;;
         esac
         echo "IMAGE=$image" >> "$GITHUB_ENV"
+    - name: Exercise the runtime as the unprivileged workspace user
+      if: inputs.component == 'runtime-codex' || inputs.component == 'cloud-computer'
+      shell: bash
+      run: |
+        docker run --rm --network none --cap-drop ALL --entrypoint bash \
+          -v "$PWD/apps/runtime/test:/smoke:ro" "$IMAGE" -ec 'test -x /usr/bin/chromium && bash /smoke/image-smoke.sh'
     - name: Generate CycloneDX inventory with vulnerability findings
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:

@@ -15,7 +15,11 @@ ARG RUNTIME_PROVIDER=claude-code
 
 FROM ${BASE_IMAGE:?BASE_IMAGE-build-arg-is-required-see-the-README} AS openab
 
-FROM node:22-trixie-slim AS common
+FROM node:22-trixie-slim AS node22
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS common
+COPY --from=node22 /usr/local/ /usr/local/
+# Keep the existing workspace volume owner without inheriting Ubuntu's extra groups.
+RUN userdel -r ubuntu && groupadd -g 1000 node && useradd -m -u 1000 -g node -s /bin/bash node
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -26,12 +30,7 @@ ARG INSTALL_HEADLESS_BROWSER=true
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
         ca-certificates curl procps ripgrep tini bubblewrap socat unzip \
         bash coreutils util-linux acct \
-        git jq \
-        python3 python3-venv \
-        $([ "${INSTALL_HEADLESS_BROWSER}" = "true" ] && printf '%s' 'chromium') \
-    && echo "deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie-backports main" > /etc/apt/sources.list.d/backports.list \
-    && apt-get update && apt-get install -y --no-install-recommends openssh-client/trixie-backports \
-    && rm /etc/apt/sources.list.d/backports.list \
+        git jq openssh-client libstdc++6 python3 python3-venv \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
         -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
@@ -40,6 +39,27 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
     && rm -rf /var/lib/apt/lists/* \
     && rm /etc/apt/apt.conf.d/docker-clean \
     && ln -s /usr/bin/python3 /usr/local/bin/python
+
+# Ubuntu's chromium-browser package is a Snap launcher. Use a verified standalone browser.
+RUN if [ "$INSTALL_HEADLESS_BROWSER" = true ]; then \
+      set -eu; \
+      case "$(dpkg --print-architecture)" in \
+        amd64) url=https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/1778570/chrome-linux.zip; \
+          digest=59d723a75e7807849080b96964c8783bd902856243ac000ff21d58ab3bac35cc ;; \
+        arm64) url=https://cdn.playwright.dev/builds/cft/159.0.8154.112/linux-arm64/chrome-linux-arm64.zip; \
+          digest=e843c235a8544e90d5db31d8113d49b3cffc40e57e3701280791a455c2994b5d ;; \
+        *) exit 1 ;; \
+      esac; \
+      apt-get update && apt-get install -y --no-install-recommends \
+        fonts-liberation libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxdamage1 libxrandr2 \
+        libxcomposite1 libxfixes3 libxkbcommon0 libatk-bridge2.0-0t64 libcups2t64; \
+      curl --retry 3 -fsSL "$url" -o /tmp/browser.zip; \
+      echo "$digest  /tmp/browser.zip" | sha256sum -c -; \
+      unzip -q /tmp/browser.zip -d /opt; \
+      ln -s /opt/chrome-linux*/chrome /usr/bin/chromium; \
+      chromium --version; \
+      rm -rf /tmp/browser.zip /var/lib/apt/lists/*; \
+    fi
 
 ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
 

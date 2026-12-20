@@ -185,16 +185,16 @@
       "commands": { "tccli": "venv/bin/tccli" }
     },
     "postgresql-client": {
-      "version": "17",
+      "version": "18",
       "kind": "apt",
-      "apt": ["postgresql-client-17"],
+      "apt": ["postgresql-client-18"],
       "env": { "LD_LIBRARY_PATH": "{root}/usr/lib/{triplet}" },
       "commands": {
-        "psql": "root/usr/lib/postgresql/17/bin/psql",
-        "pg_dump": "root/usr/lib/postgresql/17/bin/pg_dump",
-        "pg_dumpall": "root/usr/lib/postgresql/17/bin/pg_dumpall",
-        "pg_restore": "root/usr/lib/postgresql/17/bin/pg_restore",
-        "pg_isready": "root/usr/lib/postgresql/17/bin/pg_isready"
+        "psql": "root/usr/lib/postgresql/18/bin/psql",
+        "pg_dump": "root/usr/lib/postgresql/18/bin/pg_dump",
+        "pg_dumpall": "root/usr/lib/postgresql/18/bin/pg_dumpall",
+        "pg_restore": "root/usr/lib/postgresql/18/bin/pg_restore",
+        "pg_isready": "root/usr/lib/postgresql/18/bin/pg_isready"
       }
     },
     "mariadb-client": {
@@ -212,7 +212,7 @@
       }
     },
     "build-essential": {
-      "version": "14",
+      "version": "15",
       "kind": "apt",
       "apt": ["gcc", "g++", "make", "libc6-dev"],
       "env": {

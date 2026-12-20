@@ -96,6 +96,8 @@ export const localAgentStatusSchema = z.object({
   cli: z.object({
     installed: z.boolean(),
     loggedIn: z.boolean().nullable(),
+    proxyModels: z.array(z.string().max(210).regex(/^(openai|anthropic)\/[a-zA-Z0-9._:-]+$/u))
+      .max(200).optional().catch(undefined),
     /** Signed in with an API key rather than an account; never the key itself. */
     apiKey: z.boolean().optional().catch(undefined),
     /** A configured model provider takes precedence over the CLI account. */

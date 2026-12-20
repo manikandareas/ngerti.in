@@ -103,7 +103,7 @@ export function AgentSetupRequiredCard({
         <span>
           {reason === 'reauthentication' || !failed
             ? t('Sign in again to continue')
-            : t('Connect a runtime to get started')}
+            : t('Connect an account to get started')}
         </span>
       </div>
       <p className="text-[13px] leading-relaxed text-secondary">

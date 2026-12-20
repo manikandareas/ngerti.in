@@ -47,9 +47,21 @@ export async function listOwnLocalRuntimes(
       const known = new Map<string, RegisteredAgent>()
       const registered = new Set((device.agents ?? []).map(registryKey))
       // One removed while the computer was offline stays gone until the computer deletes it.
-      const seen = [...(device.agents ?? []), ...reportedAgents(presence?.status)].filter(
-        (agent) => !isPendingRemoval(agent, device.removedAgents ?? []),
-      )
+      // A team key never signs into the local Pi home. Keep the default host
+      // addressable while a previously connected private cloud computer sleeps.
+      const sleeping: RegisteredAgent[] =
+        !presence &&
+        device.lastSeenAt &&
+        device.box?.selfServe &&
+        device.box.provider === 'docker' &&
+        !registered.has('pi')
+          ? [{ provider: 'pi', signedIn: false }]
+          : []
+      const seen = [
+        ...sleeping,
+        ...(device.agents ?? []),
+        ...reportedAgents(presence?.status),
+      ].filter((agent) => !isPendingRemoval(agent, device.removedAgents ?? []))
 
       for (const agent of seen)
         known.set(registryKey(agent), withReport(known.get(registryKey(agent)), agent))
@@ -111,6 +123,9 @@ export async function listOwnLocalRuntimes(
             status: 'active',
             kind: 'local',
             createdAt: device.createdAt.toISOString(),
+            ...(provider === 'pi' && reported?.cli.proxyModels
+              ? { proxyModels: reported.cli.proxyModels }
+              : {}),
             local: {
               ownerUserId: ownerId,
               privateComputer: isPrivateComputer(device, userId),

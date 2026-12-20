@@ -6,6 +6,7 @@ export type RuntimeInstance = {
   /** Registered but not reachable from here yet, so nothing can move onto it. */
   notReady?: true
   id: string
+  proxyModels?: string[]
   /** Stable opaque UUID identifying this runtime independently of legacy composite IDs. */
   runtimeId?: string
   /** Stable opaque UUID for the underlying computer when bound to a computer/VPS host. */

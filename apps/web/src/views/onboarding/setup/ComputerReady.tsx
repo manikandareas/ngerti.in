@@ -31,9 +31,9 @@ export function ComputerReady({
   const active = available.find((runtime) => runtime.id === choice)
   const selected = MODES.find((option) => option.id === mode)
   const subtitle = available.length
-    ? t('Select a runtime and your first Bot will introduce itself in a private chat.')
+    ? t('Your Bot will introduce itself in a private chat.')
     : t(
-        'Meet your first Bot in a private chat. You can connect a computer there when you’re ready.',
+        'Meet your first Bot in a private chat. Connect an account when you’re ready.',
       )
 
   return (
@@ -46,7 +46,7 @@ export function ComputerReady({
         <>
           <Button variant="ghost" onClick={onBack}>
             {!available.length && (!mode || mode === 'full_local_runtime')
-              ? t('Connect a runtime')
+              ? t('Connect account')
               : t('Back')}
           </Button>
           {active ? (

@@ -91,9 +91,11 @@ export function registerAgentRuntimeRoutes(teamScoped: Hono<{ Variables: TeamAut
         ? listVisibleProviderConnections(userId, teamId)
         : [],
     ])
+
     return c.json({
       runtimes: runtimes.map((runtime) => ({
         ...runtime,
+        proxyModels: undefined,
         chat: chatEligibility(runtime, sources),
       })),
     })

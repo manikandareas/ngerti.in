@@ -57,7 +57,9 @@ test('checking or losing a bound key never asks for CLI login or switches the ac
   selected.value.keyState = 'unavailable'
   assert.equal(selectedAgentReachability(selected), null)
   assert.equal(shouldSwitchAgent(selected), false)
-  assert.match(runtimeControlSendBlock(selected)!, /API key/)
+  assert.match(runtimeControlSendBlock(selected)!, /team admin/)
+  selected.value.canManageKey = true
+  assert.match(runtimeControlSendBlock(selected)!, /provider settings/)
 })
 
 test('yellow: a signed-out agent on an online Box cannot send', () => {
@@ -210,7 +212,7 @@ test("a conversation whose agent is gone can't send, and says why", () => {
 
   assert.equal(runtimeGone(gone), true)
   // Moving it is the fix, so its manager is asked to pick; anyone else is told what happened.
-  assert.equal(runtimeControlSendBlock({ ...gone, onSelect: noop }), 'Choose a runtime to send')
+  assert.equal(runtimeControlSendBlock({ ...gone, onSelect: noop }), 'Choose an account to send')
   assert.equal(runtimeControlSendBlock(gone), 'Build agent is no longer available.')
   // Not known yet, or no agent named at all: nothing to say.
   assert.equal(runtimeGone({ ...gone, unavailable: false }), false)

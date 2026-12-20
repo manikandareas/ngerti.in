@@ -71,7 +71,7 @@ export function RuntimeSelector({
   const owner = useThisComputer()
   const selected = value?.id ? options.find((instance) => instance.id === value.id) : undefined
   // An API key's entry names the key, never the Pi that runs it.
-  const apiKey = Boolean(selected?.apiKeyOf)
+  const apiKey = Boolean(selected?.apiKeyOf || value?.keyState)
   const providerName = value && !apiKey ? AGENT_PROVIDER[value.provider].label : undefined
   const [internalOpen, setInternalOpen] = useState(false)
   const open = menuOpen ?? internalOpen
@@ -85,11 +85,15 @@ export function RuntimeSelector({
     teamId,
   })
   const groups = selectorBoxes(options, devices.list?.devices, owner)
-  const label = value
-    ? agentName(selected ?? { ...(value.id ? { id: value.id } : {}), label: value.label }, owner)
-    : loading
-      ? t('Loading computers…')
-      : (emptyLabel ?? (lockedComputer ? t('Choose AI provider') : t('Choose account')))
+  const label = value?.keyState
+    ? value.keyState === 'checking'
+      ? t('Checking connection…')
+      : t('Account')
+    : value
+      ? agentName(selected ?? { ...(value.id ? { id: value.id } : {}), label: value.label }, owner)
+      : loading
+        ? t('Loading computers…')
+        : (emptyLabel ?? (lockedComputer ? t('Choose AI provider') : t('Choose account')))
   const updates = useAgentUpdates(teamId, options, canUpdateTeamAgents)
   const { fixes, dialogs } = usePickerFixes({
     teamId,

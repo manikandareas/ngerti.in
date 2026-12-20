@@ -39,7 +39,7 @@ export function ChiefSelectionDialog({
   const formOpen = create && !connecting
   const title = create
     ? connecting
-      ? t('Connect a runtime')
+      ? t('Connect account')
       : t('New Bot')
     : previous
       ? t('Change Chief of Staff')

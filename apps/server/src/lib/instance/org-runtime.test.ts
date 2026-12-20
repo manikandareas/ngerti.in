@@ -47,6 +47,7 @@ useRuntimeRegistryCredentials({ rotateRuntimeKeys: () => Promise.resolve() })
 const removed: unknown[] = []
 
 useRuntimeRegistry({
+  resolveTeamRuntimeEndpoints: async () => [],
   removeTeamRuntime: (t: string, id: string) => {
     removed.push([t, id])
 

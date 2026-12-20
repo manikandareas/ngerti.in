@@ -88,7 +88,7 @@ export function NewChatButton({
       {open && (
         <Modal
           open
-          title={connecting ? t('Connect a runtime') : t('New Bot')}
+          title={connecting ? t('Connect account') : t('New Bot')}
           appearance="prompt"
           width={connecting ? 600 : 460}
           onClose={() => (connecting ? setConnecting(false) : setOpen(false))}

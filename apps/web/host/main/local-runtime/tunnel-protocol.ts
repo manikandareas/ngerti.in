@@ -64,6 +64,7 @@ export type LocalRuntimeTunnelStatus = {
         cli: {
           installed: boolean
           loggedIn: boolean | null
+          proxyModels?: string[]
           apiKey?: true
           /** A host-configured model provider takes precedence over the CLI account. */
           customProvider?: true

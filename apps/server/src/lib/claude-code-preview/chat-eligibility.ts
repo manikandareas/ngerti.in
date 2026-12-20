@@ -1,3 +1,4 @@
+import { supportedPiModels } from '../agent/providers/pi-models.ts'
 import type { ProviderConnection } from '@/lib/agent/providers/types'
 import type { RuntimeInstance } from './runtime-instances'
 
@@ -42,7 +43,24 @@ export function chatBlock(
     )
       return 'models_required'
 
-    return offline ? 'offline' : undefined
+    if (offline) return 'offline'
+    if (connection.provider !== 'muse-code' && connection.provider !== 'custom-openai') {
+      if (instance.proxyModels?.length === 0) return 'catalog_unavailable'
+      if (
+        instance.proxyModels &&
+        !supportedPiModels(connection.provider, connection.limits?.allowedModels, instance.proxyModels)
+          .length
+      )
+        return 'model_unavailable'
+      if (
+        local?.box?.provider === 'docker' &&
+        !instance.proxyModels &&
+        connection.limits?.allowedModels?.length
+      )
+        return 'catalog_unavailable'
+    }
+
+    return undefined
   }
   if (offline) return 'offline'
   if (provider === 'muse-code' || (provider === 'pi' && kind !== 'local')) return 'key_required'

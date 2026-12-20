@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import { z } from 'zod'
 
-import { parseLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
+import { piProvider, supportedPiModels } from '@/lib/agent/providers/pi-models'
 import { requireProviderAccess } from '@/lib/agent/providers/access'
 import { assertHarnessCanUseConnection } from '@/lib/agent/providers/turn-dispatch'
 import { fastChoicesSchema } from '@/lib/agent/devices/local-runtime/protocol'
@@ -67,9 +67,9 @@ async function controlEndpoint(teamId: string, instance: RuntimeInstance) {
       )
 }
 
-async function probeConnectedModels(
+export async function probeConnectedModels(
   teamId: string,
-  instance: RuntimeInstance,
+  instance: Pick<RuntimeInstance, 'provider'>,
   endpoint: TeamRuntimeEndpoint | undefined,
   model?: string,
 ): Promise<RuntimeModelCatalog> {
@@ -225,12 +225,11 @@ export function piModelChoices(
   kind: Exclude<ProviderKind, 'muse-code'>,
   allowed?: string[],
 ): RuntimeModelCatalog {
-  const provider = { 'openai-api': 'openai', 'anthropic-api': 'anthropic', 'custom-openai': 'custom-openai' }[kind]
-  const prefix = provider + '/'
+  const prefix = piProvider[kind] + '/'
   const known = new Map(catalog.models.map((model) => [model.id, model]))
-  const models = allowed?.length
-    ? [...new Set(allowed)].map((name) => known.get(prefix + name) ?? { id: prefix + name, name })
-    : catalog.models.filter(({ id }) => id.startsWith(prefix))
+  const models = supportedPiModels(kind, allowed, [...known.keys()]).map(
+    (name) => known.get(prefix + name) ?? { id: prefix + name, name },
+  )
   const controls = catalog.controls
 
   return {
@@ -247,14 +246,26 @@ export async function runtimeModelCatalog(
   userId?: string,
   connectionId?: string,
 ): Promise<RuntimeModelCatalog> {
-  const catalog = await readRuntimeModels(teamId, runtimeId, model, userId)
-
-  if (!connectionId || !userId) return catalog
-  const harness = parseLocalRuntimeId(runtimeId)?.provider ??
-    (await requireModelRuntimeInstance(teamId, runtimeId, userId)).provider
+  if (!connectionId || !userId) return readRuntimeModels(teamId, runtimeId, model, userId)
+  const instance = await requireModelRuntimeInstance(teamId, runtimeId, userId)
   const { connection } = await requireProviderAccess(userId, teamId, connectionId, 'use')
 
-  assertHarnessCanUseConnection(connection, harness)
+  assertHarnessCanUseConnection(connection, instance.provider)
+  if (
+    instance.status === 'active' &&
+    (instance.kind === 'external' || instance.local?.online) &&
+    instance.provider === 'pi' &&
+    connection.provider !== 'muse-code' &&
+    instance.proxyModels
+  ) {
+    const models = instance.proxyModels.map((id) => ({
+      id,
+      name: id.slice(id.indexOf('/') + 1),
+    }))
+
+    return piModelChoices({ models }, connection.provider, connection.limits?.allowedModels)
+  }
+  const catalog = await readRuntimeModels(teamId, runtimeId, model, userId)
 
   return connection.provider === 'muse-code'
     ? museModelChoices(catalog, connection.limits?.allowedModels)

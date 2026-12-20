@@ -27,7 +27,7 @@ export function AgentSetupHost() {
   if (!request) return null
 
   return (
-    <Modal open title={t('Connect a runtime')} width={600} onClose={agentSetup.close}>
+    <Modal open title={t('Connect account')} width={600} onClose={agentSetup.close}>
       <div className="space-y-5 p-5">
         {!usesWorkspaceClient && (
           <p className="text-[13px] leading-relaxed text-secondary">

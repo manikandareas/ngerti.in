@@ -48,6 +48,7 @@ export type LocalRuntimeSummary = {
 
 export type LocalRuntimeInstance = {
   id: string
+  proxyModels?: string[]
   runtimeId: string
   computerId: string
   ref: RuntimeTargetRef

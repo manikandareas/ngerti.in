@@ -26,16 +26,20 @@ export function useComputerNotice({
   const local = options?.find((instance) => instance.id === value?.id)?.local
   // A paused Box is offline: asking its host to sample metrics would only time out.
   const paused = pausedBoxLabel(local)
-  // Neither changes within seconds, so a reading a minute old is current enough for a warning.
-  const devices = useAgentDevices(() => 60_000, teamId, {
-    metrics: true,
-    enabled: Boolean(teamId && local?.deviceId) && paused === null,
-    teamId,
-  })
+  const devices = useAgentDevices(
+    () => (paused ? 10_000 : 60_000),
+    JSON.stringify([teamId, local?.deviceId, paused]),
+    {
+      metrics: paused === null,
+      enabled: Boolean(teamId && local?.deviceId),
+      teamId,
+    },
+  )
   const device = devices.list?.devices.find((candidate) => candidate.deviceId === local?.deviceId)
-  // The runtime list already carries the Box's state, so this is said without the device read.
   const notice: ComputerNotice | null =
-    paused !== null ? { kind: 'paused', label: paused } : computerNotice(device)
+    paused !== null && device?.box?.state === 'paused'
+      ? { kind: 'paused', label: paused }
+      : computerNotice(device)
 
   return { notice, device, reload: devices.reload }
 }

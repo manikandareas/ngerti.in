@@ -79,8 +79,18 @@ export function shouldSwitchAgent(control: RuntimeControl | undefined): boolean 
 
 /** What the banner and the send button say about a gone agent. */
 export function runtimeGoneText(control: Pick<RuntimeControl, 'value'>): string {
-  if (control.value?.keyState === 'unavailable')
-    return t('The API key for this conversation is unavailable. Check your provider settings.')
+  if (control.value?.keyState === 'unavailable') {
+    if (control.value.needsCatalog)
+      return t('Update this computer to check which models are available.')
+    if (control.value.modelUnavailable)
+      return control.value.canManageKey
+        ? t('Choose a supported model in the account settings.')
+        : t('Ask your team admin to enable a supported model for this account.')
+
+    return control.value.canManageKey
+      ? t('Reconnect this account in provider settings.')
+      : t('This account is unavailable. Ask your team admin to restore access.')
+  }
   const name = control.value?.label ?? t('The runtime')
 
   // On a person's computer, losing access looks the same as removal: the server never says
@@ -100,10 +110,10 @@ export function runtimeControlSendBlock(control: RuntimeControl | undefined): st
   if (control?.value?.keyState === 'checking') return t('Checking connection…')
   if (control?.value?.keyState === 'unavailable') return runtimeGoneText(control)
   if (control?.onSelect && (!control.value || control.value.status === 'disabled'))
-    return t('Choose a runtime to send')
+    return t('Choose an account to send')
   // Its agent was removed: a message would only come back as runtime_not_found.
   if (runtimeGone(control))
-    return control.onSelect ? t('Choose a runtime to send') : runtimeGoneText(control)
+    return control.onSelect ? t('Choose an account to send') : runtimeGoneText(control)
   const reachability = selectedAgentReachability(control)
 
   if (reachability === 'offline') return t('Its computer is offline')

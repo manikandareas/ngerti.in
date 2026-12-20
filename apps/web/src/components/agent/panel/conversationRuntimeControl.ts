@@ -69,13 +69,9 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
     // owner can move it.
     const canMove = !tab?.foreign
     const host = runtimeInstances.find((instance) => instance.id === tab?.runtimeId)
-    const keyed =
-      host && connectionId
-        ? boundApiKeyAgent(
-            host,
-            connections?.find((key) => key.connectionId === connectionId),
-          )
-        : undefined
+    const connection = connections?.find((key) => key.connectionId === connectionId)
+    const keyed = host && connectionId ? boundApiKeyAgent(host, connection) : undefined
+    const reason = host?.chat?.keys.find((key) => key.connectionId === connectionId)?.blocked
     const current = keyed ?? host
     const keyState =
       connectionId && host && !keyed ? (checkingConnection ? 'checking' : 'unavailable') : undefined
@@ -93,6 +89,9 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
         label: current?.label ?? tab?.runtimeLabel ?? AGENT_PROVIDER[provider].label,
         status: current?.status,
         keyState,
+        canManageKey: connection?.canManage || (isTeamAdmin && !connection),
+        modelUnavailable: reason === 'model_unavailable' || reason === 'models_required',
+        needsCatalog: reason === 'catalog_unavailable',
       },
       options: runtimeInstances.flatMap((instance) => {
         if (instance === host) return [keyed ?? host]

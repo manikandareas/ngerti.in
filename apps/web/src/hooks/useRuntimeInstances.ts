@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 import { queryClient } from '../lib/query/client.ts'
 import { refreshRuntimeLists, useRuntimeInstancesQuery } from '../lib/query/runtime.ts'
@@ -28,8 +28,8 @@ export function useRuntimeInstances(teamId?: string, refreshKey = 0) {
     instances: query.data ?? NO_INSTANCES,
     loading: Boolean(teamId) && query.isPending,
     error: query.isError ? 'Could not load runtimes. Try again.' : null,
-    refresh: () => {
-      if (teamId) void refetch()
-    },
+    refresh: useCallback(() => {
+      if (teamId) void refetch({ cancelRefetch: false })
+    }, [teamId, refetch]),
   }
 }

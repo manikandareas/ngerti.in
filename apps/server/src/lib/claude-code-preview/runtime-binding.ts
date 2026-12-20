@@ -4,6 +4,7 @@ import { boundProviderConnectionId, executionSource } from '@/lib/agent/db/crede
 import { agentConversations } from '@/lib/agent/db/shared'
 import { requireBoundProviderAccess } from '@/lib/agent/providers/access'
 import { providerIdentity } from '@/lib/agent/providers/identity'
+import { providerModelAllowed } from '@/lib/agent/providers/pi-models'
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 import { storedPick } from './session-config-options'
@@ -112,17 +113,13 @@ export async function authorizePlacement(instance: RuntimeInstance, selection: S
       if (id !== actorId && instance.local) await requireRuntimeInstance(teamId, instance.id, id)
     }),
   )
-  if (connection && model && model !== 'default' && connection.limits?.allowedModels?.length) {
-    const { museModelChoices, piModelChoices } = await import('./runtime-models')
-    const allowed = connection.limits.allowedModels
-    const offered =
-      connection.provider === 'muse-code'
-        ? museModelChoices({ models: [] }, allowed)
-        : piModelChoices({ models: [] }, connection.provider, allowed)
-
-    if (!offered.models.some((item) => item.id === model))
-      throw new AppError(409, 'provider_model_denied', 'Choose an allowed model for this account.')
-  }
+  if (
+    connection &&
+    model &&
+    model !== 'default' &&
+    !providerModelAllowed(connection, model, instance.proxyModels)
+  )
+    throw new AppError(409, 'provider_model_denied', 'Choose an allowed model for this account.')
 
   return { binding: runtimeIdentity(instance, connection), connection, actors }
 }
@@ -159,6 +156,7 @@ export async function prepareTurnBinding(
   return {
     actors,
     binding,
+    proxyModels: instance.proxyModels,
     async confirm() {
       const scope = { sessionId, teamId, userId }
       const [latest, target] = await Promise.all([

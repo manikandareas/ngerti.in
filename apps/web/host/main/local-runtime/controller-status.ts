@@ -52,6 +52,7 @@ export function tunnelStatusOf(
       cli: {
         installed: true,
         loggedIn: agent.cli.loggedIn,
+        ...(agent.cli.proxyModels ? { proxyModels: agent.cli.proxyModels } : {}),
         ...reportedCredential(agent.cli),
       },
       ...(agent.usage !== undefined && agent.usageAt && quotaAccount(agent.cli) !== undefined

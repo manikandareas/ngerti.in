@@ -1,6 +1,7 @@
 // `single_org` provisioning: binds the compose `org-runtime` container to the
 // org as an ordinary team runtime, through the same registry an admin uses.
 import { config } from '@/config'
+import { loadOrgPiModels } from '@/lib/claude-code-preview/org-pi-catalog'
 import { probeExternalRuntimeProvider } from '@/lib/claude-code-preview/runtime-provider-probe'
 import {
   registerTeamRuntime,
@@ -64,6 +65,8 @@ export async function bindOrgRuntime(): Promise<boolean> {
       logEvent('info', 'instance.org_runtime.updated', { teamId, provider, url: acpUrl })
     }
 
+    if (provider === 'pi') await loadOrgPiModels(teamId, id)
+
     return true
   }
   const provider = await probeExternalRuntimeProvider(acpUrl, authKey)
@@ -79,6 +82,7 @@ export async function bindOrgRuntime(): Promise<boolean> {
     label: 'Org VPS Runtime',
   })
   logEvent('info', 'instance.org_runtime.bound', { teamId, provider })
+  if (provider === 'pi') await loadOrgPiModels(teamId, id)
 
   return true
 }

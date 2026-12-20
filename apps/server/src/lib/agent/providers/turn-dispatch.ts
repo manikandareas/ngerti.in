@@ -1,6 +1,7 @@
 import { AppError } from '@/lib/errors'
 
 import { defaultProviderAccessDeps, requireBoundProviderAccess } from './access'
+import { supportedPiModels } from './pi-models'
 import { providerIdentity } from './identity'
 import { mintLlmProxyToken } from './llm-proxy-token'
 import { acquireProviderTurnLease, requireReadyConnection } from './turn-lease'
@@ -40,8 +41,11 @@ export function assertHarnessCanUseConnection(
 ) {
   if (
     (harness === 'pi' && PI_PROXY_PROVIDERS.has(connection.provider)) ||
-    (harness === 'muse-code' && connection.provider === 'muse-code' && connection.billingMode === 'api_key')
-  ) return requireReadyConnection(connection)
+    (harness === 'muse-code' &&
+      connection.provider === 'muse-code' &&
+      connection.billingMode === 'api_key')
+  )
+    return requireReadyConnection(connection)
   throw new AppError(
     409,
     'provider_harness_unsupported',
@@ -70,6 +74,7 @@ export function requireHarnessConnection(harness: string | undefined, connection
 export async function prepareProviderTurnDispatch(args: {
   actorId: string
   participants?: string[]
+  proxyModels?: string[]
   teamId: string
   connectionId: string
   runId: string
@@ -102,7 +107,14 @@ export async function prepareProviderTurnDispatch(args: {
   assertOwnerUsesPersonalConnection(connection, args.actorId)
   assertHarnessCanUseConnection(connection, args.harness)
   // Pi lists a custom endpoint's models only from what it is told.
-  const models = connection.limits?.allowedModels ?? []
+  const allowed = connection.limits?.allowedModels
+  const models =
+    args.proxyModels && allowed?.length && connection.provider !== 'muse-code'
+      ? supportedPiModels(connection.provider, allowed, args.proxyModels)
+      : (allowed ?? [])
+
+  if (allowed?.length && !models.length)
+    throw new AppError(409, 'model_unavailable', 'No allowed model is available on this computer.')
 
   if (connection.provider === 'custom-openai' && models.length === 0)
     throw new AppError(

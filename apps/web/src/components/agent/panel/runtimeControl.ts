@@ -13,6 +13,9 @@ export type RuntimeControl = {
     label: string
     status?: RuntimeInstance['status']
     keyState?: 'checking' | 'unavailable'
+    canManageKey?: boolean
+    modelUnavailable?: boolean
+    needsCatalog?: boolean
   } | null
   options?: RuntimeInstance[]
   /** The open conversation: a teammate's computer may still be asking its owner about it. */
@@ -39,6 +42,7 @@ export type RuntimeControl = {
   onAddAgent?: () => void
   /** New conversation, and the team has no agent to run: sending sets one up, the draft waits. */
   onConnectAgent?: () => void
+  setupIssue?: string
   /** When composing inside a Project, the computer is pinned and only its eligible AI providers are offered. */
   lockedComputer?: { label: string }
   /** A pick that needs the user's go-ahead before it takes effect. */

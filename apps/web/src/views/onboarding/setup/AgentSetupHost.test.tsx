@@ -81,7 +81,7 @@ test('a new user who may make a cloud computer is offered one, and once made it 
     assert.match(container.textContent ?? '', /Add computer for team-1/)
     // Back returns to where it was chosen, then on again.
     await act(() => dialogs.at(-1)?.onBack?.())
-    assert.ok(cloudChoice(container), 'Back returns to Connect a runtime')
+    assert.ok(cloudChoice(container), 'Back returns to Connect account')
     await act(() => cloudChoice(container)?.click())
     dialogs.at(-1)?.onBoxCreated?.()
     assert.equal(opened, 1, 'a made computer opens the page where its runtimes are added')

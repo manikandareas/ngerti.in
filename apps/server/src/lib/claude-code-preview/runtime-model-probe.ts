@@ -8,6 +8,23 @@ const params = Object.hasOwn(agents, process.argv[1])
   ? { provider: process.argv[1], model: process.argv[2] }
   : JSON.parse(await (await import('node:fs/promises')).readFile((await import('node:path')).join(process.argv[2], 'params.json'), 'utf8'));
 const provider = params.provider;
+// Organization Pi runs without a local login. Read only built-in chat metadata.
+if (provider === 'pi') {
+  const { readFile } = await import('node:fs/promises');
+  const root = '/usr/local/lib/node_modules/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-ai/dist/providers/data/';
+  const models = [];
+  for (const name of ['openai', 'anthropic']) {
+    const groups = JSON.parse(await readFile(root + name + '.json', 'utf8'));
+    for (const group of Object.values(groups)) {
+      for (const [key, model] of Object.entries(group)) {
+        if (key.startsWith('chat:') && model.provider === name && typeof model.id === 'string')
+          models.push({ id: name + '/' + model.id, name: model.id });
+      }
+    }
+  }
+  console.log(JSON.stringify({ models }));
+  process.exit(0);
+}
 const requestedModel = params.model;
 let sessionId;
 let models;

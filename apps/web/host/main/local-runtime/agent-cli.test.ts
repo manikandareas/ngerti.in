@@ -6,6 +6,30 @@ import path from 'node:path'
 import { test } from 'node:test'
 
 import { parseCodexLoginStatus, probeAgentCli } from './agent-cli.ts'
+import { parseOpenCodeAuthList } from './agent-cli-opencode.ts'
+import { piProxyModels } from './pi-models.ts'
+
+test('an inconclusive OpenCode check cannot create an account', () => {
+  for (const text of ['not JSON', '{}', '[{"connections":[null,{}]}]', '[{"connections":[]}]'])
+    assert.notEqual(parseOpenCodeAuthList(text).loggedIn, true)
+})
+
+test('Pi reports built-in chat models even without a local login', async (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ngertiin-pi-'))
+
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'dist/bundle/cli.js')
+  const data = path.join(dir, 'node_modules/@earendil-works/pi-ai/dist/providers/data')
+
+  assert.equal(await piProxyModels(file), undefined)
+  mkdirSync(data, { recursive: true })
+  for (const provider of ['anthropic', 'openai']) {
+    const entries = { 'chat:available': { id: 'available', provider }, 'classifier:other': { id: 'other', provider } }
+
+    writeFileSync(path.join(data, provider + '.json'), JSON.stringify({ group: entries }))
+  }
+  assert.deepEqual(await piProxyModels(file), ['openai/available', 'anthropic/available'])
+})
 
 // Real child processes make sure the status command sees the runtime environment,
 // rather than merely checking the object we intended to pass to execFile.
@@ -180,7 +204,7 @@ test(
 )
 
 test(
-  'OpenCode with no provider connected is signed in, as its free models need no sign-in (#3598)',
+  'OpenCode 1.x requires a credential in its isolated home',
   { skip: process.platform === 'win32' },
   async (t) => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'ngertiin-cli-opencode1-'))
@@ -198,13 +222,20 @@ test(
       installed: true,
       path: path.join(dir, 'opencode'),
       version: '1.19.6',
-      loggedIn: true,
+      loggedIn: false,
     })
+    const data = path.join(home, '.local', 'share', 'opencode')
+
+    mkdirSync(data, { recursive: true })
+    writeFileSync(path.join(data, 'auth.json'), JSON.stringify({ test: { type: 'api', key: 'fake' } }))
+    const status = await probeAgentCli('opencode', { PATH: dir, HOME: dir }, home)
+
+    assert.ok(status.installed && status.loggedIn)
   },
 )
 
 test(
-  'OpenCode 2.x is signed in with nothing connected, and a connection names the account',
+  'OpenCode 2.x requires a connected integration and names the account',
   { skip: process.platform === 'win32' },
   async (t) => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'ngertiin-cli-opencode2-'))
@@ -226,7 +257,7 @@ test(
       installed: true,
       path: path.join(dir, 'opencode'),
       version: '2.1.4',
-      loggedIn: true,
+      loggedIn: false,
     })
     assert.equal(
       readFileSync(ran, 'utf8').trim(),

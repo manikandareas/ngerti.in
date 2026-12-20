@@ -28,9 +28,15 @@ export function useRuntimeMove(c: SessionRuntimeContext) {
   const moving = Boolean(tab?.movingTo)
   const moveInFlight = useRef(false)
   const connectionId = tab?.providerConnectionId
+  const revision = connectionId
+    ? runtimeInstances
+        .find((item) => item.id === tab?.runtimeId)
+        ?.chat?.keys.find((key) => key.connectionId === connectionId)?.revision
+    : undefined
   const { data: connections, isFetching: checkingConnection } = useProviderConnections(
     connectionId && !tab?.readOnly ? teamId : undefined,
     connectionId,
+    revision,
   )
 
   const move = useCallback(

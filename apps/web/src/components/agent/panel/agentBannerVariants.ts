@@ -66,7 +66,7 @@ export function bannerCopy(
       text: runtimeGoneText(control),
       // Moving needs the conversation's manager; anyone else just reads why.
       action:
-        onSwitchAgent && control.onSelect
+        onSwitchAgent && control.onSelect && !control.value?.keyState
           ? { label: t('Switch runtime'), run: onSwitchAgent }
           : null,
     }

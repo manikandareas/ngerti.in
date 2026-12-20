@@ -110,6 +110,7 @@ export function launchAcceptedChatTurn(args: {
         providerTurn = await prepareProviderTurnDispatch({
           actorId: chatCtx.userId,
           participants: chatRuntime.authorization?.actors,
+          proxyModels: chatRuntime.authorization?.proxyModels,
           teamId,
           connectionId: args.providerConnectionId,
           runId: run.streamId,

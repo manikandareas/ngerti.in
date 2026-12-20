@@ -200,7 +200,7 @@ function SendControls({
   if (onConnectAgent && !readOnly) {
     return (
       <Button size="sm" onClick={onConnectAgent} className={hero ? 'rounded-full' : undefined}>
-        {t('Connect a runtime')}
+        {t('Connect account')}
       </Button>
     )
   }

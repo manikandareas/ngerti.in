@@ -18,7 +18,7 @@ test('Pi presents only models for the chosen connection with ACP identifiers', (
 
   expect(piModelChoices(catalog, 'openai-api')).toEqual({ models: [openai] })
   expect(piModelChoices(catalog, 'openai-api', ['b', 'c', 'c'])).toEqual({
-    models: [openai, { id: 'openai/c', name: 'c' }],
+    models: [openai],
   })
   expect(piModelChoices(catalog, 'anthropic-api', ['a']).controls).toEqual(catalog.controls)
   expect(piModelChoices({ models: [], reason: 'signed-out' }, 'custom-openai', ['lab/model'])).toEqual({

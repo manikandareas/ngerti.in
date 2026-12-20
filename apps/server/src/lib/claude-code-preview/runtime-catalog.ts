@@ -1,6 +1,7 @@
 import { config } from '@/config'
 import { isLocalRuntimeId, opaqueRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 
+import { orgPiModels } from './org-pi-catalog'
 import { listOwnLocalRuntimes, resolveLocalRuntimeEndpoint } from './local-runtime-catalog'
 import { runtimeLogins } from './runtime-login-store'
 import { OPENAB_PROVIDERS, runtimeLabel } from './runtime-provider'
@@ -49,6 +50,9 @@ export async function listRuntimeInstances(
       const registered: RuntimeInstance[] = (await listTeamRuntimes(teamId, provider)).map(
         (runtime) => ({
           id: runtime.id,
+          ...(provider === 'pi' && runtime.id === 'org-runtime-' + teamId
+            ? { proxyModels: orgPiModels(teamId, runtime.id) ?? [] }
+            : {}),
           runtimeId: opaqueRuntimeId({ kind: 'external', teamId, id: runtime.id, provider }),
           ref: {
             kind: 'external' as const,

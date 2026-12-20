@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { api } from '../api'
 
 /** Shares Settings' cache so key changes reach new and existing conversations together. */
-export function useProviderConnections(teamId?: string, boundId?: string) {
+export function useProviderConnections(teamId?: string, boundId?: string, revision?: string) {
   const enabled = Boolean(teamId) && typeof window.api?.atlasListProviderConnections === 'function'
   const query = useQuery({
     queryKey: ['provider-connections', teamId] as const,
@@ -17,7 +17,7 @@ export function useProviderConnections(teamId?: string, boundId?: string) {
   // client. Its key may be newer than the cached list, even within staleTime.
   useEffect(() => {
     if (enabled && boundId) void refetch({ cancelRefetch: false })
-  }, [teamId, enabled, boundId, refetch])
+  }, [teamId, enabled, boundId, revision, refetch])
 
   return query
 }

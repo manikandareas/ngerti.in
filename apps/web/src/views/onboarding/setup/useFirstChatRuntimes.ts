@@ -1,3 +1,4 @@
+import { firstChatIssue } from './firstChatIssue'
 import { useAccountLabelledInstances } from '../../../hooks/useAccountLabelledInstances'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { useDesktopRuntimeStatus, useThisComputer } from '../../../hooks/useThisComputer'
@@ -19,5 +20,7 @@ export function useFirstChatRuntimes(teamId?: string) {
       (agentTier(runtime, computer) !== 'local' || runningHere),
   )
 
-  return { available, host, computer, instances, runtimes }
+  const issue = available.length ? undefined : firstChatIssue(instances)
+
+  return { available, host, computer, instances, runtimes, issue }
 }

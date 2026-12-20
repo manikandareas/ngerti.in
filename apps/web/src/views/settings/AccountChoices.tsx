@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
 
-import { api } from '../../api'
 import { AgentProviderIcon } from '../../components/agent/panel/icons'
 import { Button } from '../../components/ui/button'
 import { AppSelect } from '../../components/ui/select'
-import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
 import { AGENT_PROVIDER } from '../../types/runtime'
 import { accountActions } from './agentPresentation'
 import { boxAgents } from './boxPresentation'
 import { StepActions } from './StepActions'
+import { useResumeComputer } from './useResumeComputer'
 
 import type { AgentDevice, LocalAgentProvider } from '../../api/device-types'
 import type { RuntimeInstance } from '../../types/runtime'
@@ -34,28 +33,17 @@ export function AccountChoices({
   refresh: () => void
 }) {
   const [selected, select] = useState(computers[0]?.deviceId)
-  const [waking, setWaking] = useState(false)
+  const { waking, resume } = useResumeComputer(teamId)
   const device = computers.find((entry) => entry.deviceId === selected)
   const agents = device ? boxAgents(device.deviceId, instances) : []
   // A computer may come online between device and catalog requests.
+
   useEffect(() => {
     if (device?.online && !agents.length) refresh()
   }, [device?.deviceId, device?.online])
   const actions = accountActions(agents)
   const connecting = device?.box?.state === 'creating' || device?.box?.state === 'connecting'
   const paused = device?.box?.state === 'paused'
-  const resume = async () => {
-    if (!device || waking) return
-    setWaking(true)
-    try {
-      await api.boxResume(device.deviceId, teamId)
-      refresh()
-    } catch (error) {
-      toast.apiError(t('Could not resume computer'), error)
-    } finally {
-      setWaking(false)
-    }
-  }
 
   return (
     <div className="space-y-2">
@@ -72,7 +60,7 @@ export function AccountChoices({
       )}
       {device &&
         (paused ? (
-          <Button size="sm" disabled={waking} onClick={() => void resume()}>
+          <Button size="sm" disabled={waking} onClick={() => void resume(device.deviceId, refresh)}>
             {t('Resume computer')}
           </Button>
         ) : !device.online || device.box?.updateStartedAt ? (

@@ -4,6 +4,7 @@ import { ModelSelector } from '../../../components/agent/panel/ModelSelector'
 import { useAddAgent } from '../../../components/agent/panel/useAddAgent'
 import { useRuntimeModelConfig } from '../../../components/agent/panel/useRuntimeModelConfig'
 import { Button } from '../../../components/ui/button'
+import { t } from '../../../i18n'
 import { accountRevision } from '../../../lib/providerPresentation'
 import { FirstBot } from './FirstBot'
 import { firstAvatar } from './firstAvatar'
@@ -20,7 +21,7 @@ export function CreateFirstBot({
   teamId: string
   onFinish: (id?: string, bot?: FirstBotSetup, connectionId?: string) => void
 }) {
-  const { available, runtimes } = useFirstChatRuntimes(teamId)
+  const { available, runtimes, issue } = useFirstChatRuntimes(teamId)
   const [selection, setSelection] = useState<string>()
   const [pick, setPick] = useState<SessionConfigPick>({})
   const choose = (id: string) => {
@@ -29,6 +30,7 @@ export function CreateFirstBot({
   }
   const add = useAddAgent(teamId, choose, available)
   // A refresh must not silently replace the account the user saw.
+
   if (selection === undefined && available.length === 1) setSelection(available[0].id)
   const active = available.find((item) => item.id === selection)
   const runtimeId = active?.apiKeyOf?.runtimeId ?? active?.id
@@ -47,12 +49,13 @@ export function CreateFirstBot({
   const picker = (
     <div className="space-y-2">
       {add.dialog}
+      {issue && <p role="status" className="text-sm text-secondary">{issue}</p>}
       {runtimes.isError ? (
         <Button type="button" variant="ghost" onClick={() => void runtimes.refetch()}>
-          Retry loading accounts
+          {t('Retry loading accounts')}
         </Button>
       ) : runtimes.isLoading ? (
-        <p className="text-sm text-secondary">Checking accounts…</p>
+        <p className="text-sm text-secondary">{t('Checking accounts…')}</p>
       ) : available.length > 0 ? (
         <FirstChatRuntimeSelect
           runtimes={available}
@@ -62,16 +65,16 @@ export function CreateFirstBot({
         />
       ) : (
         <Button type="button" variant="secondary" onClick={add.control.onAddAgent}>
-          Connect account
+          {t('Connect account')}
         </Button>
       )}
       {active &&
         (failed ? (
           <Button type="button" variant="ghost" onClick={control.refresh}>
-            Retry loading models
+            {t('Retry loading models')}
           </Button>
         ) : control.loading ? (
-          <p className="text-sm text-secondary">Loading models…</p>
+          <p className="text-sm text-secondary">{t('Loading models…')}</p>
         ) : (
           control.data?.status !== 'unsupported' && (
             <div className="gb-field gb-picker">
@@ -81,11 +84,12 @@ export function CreateFirstBot({
         ))}
       {missing && !available.length && (
         <Button type="button" variant="ghost" onClick={() => choose('')}>
-          Set up later
+          {t('Set up later')}
         </Button>
       )}
     </div>
   )
+
   return (
     <FirstBot
       picker={picker}

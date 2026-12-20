@@ -10,6 +10,7 @@ import {
   projectName,
   useNextRegisteredProject,
 } from '../../../lib/taskProjects'
+import { firstChatIssue } from '../../../views/onboarding/setup/firstChatIssue'
 import { CodeDraftAttempts } from '../../code/CodeAttempts'
 import { CodeProjectPicker } from '../../code/CodeProjectPicker'
 import { ConfirmAttempts } from '../../code/ConfirmAttempts'
@@ -78,7 +79,7 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
         label: projectRuntimes[0]?.local?.deviceLabel ?? registered.computer.deviceId,
       }
     : undefined
-  const addAgent = useAddAgent(teamId, selectConversationRuntime)
+  const addAgent = useAddAgent(teamId, selectConversationRuntime, registered ? undefined : projectRuntimes)
   const { importSession } = useLocalSessionImport({
     teamId,
     runtime: newConversationRuntime,
@@ -122,6 +123,9 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
     onSettings: onOpenAgentSettings,
     ...addAgent.control,
     onConnectAgent,
+    setupIssue: onConnectAgent && !registered
+      ? firstChatIssue(c.runtimeInstances, undefined, 'workspace')
+      : undefined,
   }
   // A local agent still starting has no models to report yet.
   const modelRuntimeId =

@@ -123,6 +123,7 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
       providerTurn = await prepareProviderTurnDispatch({
         actorId: userId,
         participants: chatRuntime.authorization?.actors,
+        proxyModels: chatRuntime.authorization?.proxyModels,
         teamId,
         connectionId: effectiveProviderConnectionId,
         runId: streamId,

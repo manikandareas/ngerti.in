@@ -48,7 +48,7 @@ export function ComputerStep({ teamId, onContinue }: { teamId?: string; onContin
       variant={desktop || connected ? 'ghost' : 'primary'}
       onClick={() => setAdding(true)}
     >
-      {t('Add computer')}
+      {connected ? t('Add computer') : t('Connect account')}
     </Button>
   )
 
@@ -104,13 +104,11 @@ export function ComputerStep({ teamId, onContinue }: { teamId?: string; onContin
         </SetupScreen>
       ) : (
         <SetupScreen
-          title={connected ? t('Your computer is connected') : t('Give your Bots a computer')}
+          title={connected ? t('Your account is connected') : t('Connect account')}
           subtitle={
             connected
-              ? t('Continue to set up your first chat, or add another computer.')
-              : t(
-                  'Connect a computer so your Bots can run tools and work on tasks. You can also do this later in Settings → Computers.',
-                )
+              ? t('Continue to your first chat.')
+              : catalog.issue ?? t('Choose where your Bot can work. You can also set this up later.')
           }
           illustration={
             <div className="relative mx-auto w-48">
@@ -135,7 +133,7 @@ export function ComputerStep({ teamId, onContinue }: { teamId?: string; onContin
         />
       )}
       {adding && teamId && (
-        <AddAgentDialog teamId={teamId} onClose={() => setAdding(false)} onAdded={onContinue} />
+        <AddAgentDialog teamId={teamId} firstChatAccounts={available} onClose={() => setAdding(false)} onAdded={onContinue} />
       )}
     </>
   )

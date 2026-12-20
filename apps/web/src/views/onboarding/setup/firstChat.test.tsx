@@ -25,6 +25,7 @@ const account = {
 }
 let available = [account]
 const start = mock(async (..._args: unknown[]) => ({ started: true }))
+
 mock.module('./useFirstChatRuntimes', () => ({
   useFirstChatRuntimes: () => ({ available, runtimes: {} }),
 }))
@@ -41,14 +42,18 @@ mock.module('./Portrait', () => ({ Portrait: () => null }))
 
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query')
 const { createRoot } = await import('react-dom/client')
+const { newChatChoiceKey, saveNewChatChoice } =
+  await import('../../../components/agent/panel/newChatChoice')
 const { ChiefIntroduction } = await import('../../../components/channels/ChiefIntroduction')
 const { CreateFirstBot } = await import('./CreateFirstBot')
 
 test('one granted account is preselected and creating the Bot retains both identifiers', async () => {
   const el = dom.document.createElement('div')
+
   dom.document.body.append(el)
   const root = createRoot(el as unknown as HTMLElement)
   const finish = mock(() => {})
+
   try {
     await act(() => root.render(<CreateFirstBot teamId="team" onFinish={finish} />))
     expect(el.textContent).toContain(account.label)
@@ -68,6 +73,7 @@ test('one granted account is preselected and creating the Bot retains both ident
 
 test('reopening and reconnecting a pending Bot do not send anything until Start chat', async () => {
   const el = dom.document.createElement('div')
+
   dom.document.body.append(el)
   const root = createRoot(el as unknown as HTMLElement)
   const settings = {
@@ -84,6 +90,7 @@ test('reopening and reconnecting a pending Bot do not send anything until Start 
         </QueryClientProvider>,
       ),
     )
+
   try {
     await render()
     expect(el.textContent).toContain(account.label)
@@ -98,6 +105,33 @@ test('reopening and reconnecting a pending Bot do not send anything until Start 
     expect(start).toHaveBeenCalledWith('team', 3, 'private-pi', 'work')
   } finally {
     available = [account]
+    await act(() => root.unmount())
+    el.remove()
+  }
+})
+
+test('a single private option for the same team grant is suggested without an automatic turn', async () => {
+  const el = dom.document.createElement('div')
+
+  dom.document.body.append(el)
+  const root = createRoot(el as unknown as HTMLElement)
+  const client = new QueryClient()
+  const settings = { chiefRevision: 4 } as ProactiveSettings
+  const count = start.mock.calls.length
+
+  try {
+    saveNewChatChoice(newChatChoiceKey('fresh', 'owner'), { runtimeId: 'org-pi#key:work' })
+    await act(() =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <ChiefIntroduction teamId="fresh" settings={settings} />
+        </QueryClientProvider>,
+      ),
+    )
+    expect(el.textContent).toContain(account.label)
+    expect(el.querySelector('button')?.disabled).toBe(false)
+    expect(start.mock.calls).toHaveLength(count)
+  } finally {
     await act(() => root.unmount())
     el.remove()
   }

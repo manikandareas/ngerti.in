@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { providerModelAllowed, supportedPiModels } from '@/lib/agent/providers/pi-models'
 import { isPrivateComputer } from '@/lib/agent/devices/box-access'
 import { team, personal, claude, key, custom, matrix } from '@/lib/test/chat-eligibility-fixtures'
 import { chatBlock, chatEligibility } from './chat-eligibility'
@@ -9,6 +10,7 @@ test('account choices disclose only the selected connection metadata', () => {
   for (const [hosts, sources] of matrix) {
     for (const host of hosts) {
       const choices = chatEligibility(host, sources)
+
       expect(JSON.stringify(choices)).not.toContain('not-for-the-client')
     }
   }
@@ -59,11 +61,33 @@ test('a grant or manager in any team disqualifies a private computer, including 
     userId: 'user',
     box: { provider: 'docker', createdBy: 'user', teamId: 'a' },
   } as AgentDevice
+
   expect(isPrivateComputer(device, 'user')).toBe(true)
   expect(isPrivateComputer(device, 'other')).toBe(false)
   const grant = { teamId: 'b', everyone: false, userIds: [], managerIds: [] }
+
   for (const access of [{ everyone: true }, { managerIds: ['other'] }, { userIds: ['other'] }]) {
     expect(isPrivateComputer({ ...device, access: [{ ...grant, ...access }] }, 'user')).toBe(false)
   }
   expect(isPrivateComputer({ ...device, box: undefined, mode: 'bridge' }, 'user')).toBe(false)
+})
+
+test('Pi checks the installed provider catalog before a grant can start a private chat', () => {
+  const proxyModels = ['anthropic/claude-sonnet-4-6', 'openai/gpt-4o-mini']
+  const host = { ...personal, proxyModels }
+  const allowed = ['claude-sonnet-4-5']
+  const connection = { ...key.connection, provider: 'anthropic-api' as const, limits: { allowedModels: allowed } }
+  const grant = { canUse: true, connection }
+
+  expect(chatBlock(host, 'private', grant)).toBe('model_unavailable')
+  expect(chatBlock({ ...team, proxyModels }, 'workspace', grant)).toBe('model_unavailable')
+  expect(chatBlock({ ...team, proxyModels: [] }, 'workspace', grant)).toBe('catalog_unavailable')
+  expect(chatEligibility(host, [grant]).keys[0]?.blocked).toBe('model_unavailable')
+  allowed.push('claude-sonnet-4-6')
+  expect(chatBlock(host, 'private', grant)).toBeUndefined()
+  expect(supportedPiModels(connection.provider, allowed, proxyModels)).toEqual(['claude-sonnet-4-6'])
+  expect(providerModelAllowed(connection, 'anthropic/claude-sonnet-4-5', proxyModels)).toBe(false)
+  expect(providerModelAllowed(connection, 'anthropic/claude-sonnet-4-6', proxyModels)).toBe(true)
+  expect(providerModelAllowed(connection, 'openai/gpt-4o-mini', proxyModels)).toBe(false)
+  expect(supportedPiModels('custom-openai', ['lab/model'], proxyModels)).toEqual(['lab/model'])
 })

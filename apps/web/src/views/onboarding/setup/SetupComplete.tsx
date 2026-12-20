@@ -53,10 +53,10 @@ export function SetupComplete({
       title={workspaceCreated ? t('Your workspace is ready') : t('Continue to your workspace')}
       subtitle={
         empty
-          ? t('Connect a runtime when you’re ready to start your first conversation.')
-          : t('Start a conversation, give your runtime a task, and work through it with your team.')
+          ? t('Connect an account to start your first chat.')
+          : t('Start a chat and give your Bot a task.')
       }
-      hint={t('You can manage runtimes any time on the Runtimes page.')}
+      hint={t('You can manage accounts in Settings → Computers.')}
       actions={
         <>
           <Button variant="ghost" onClick={onBack}>
@@ -87,13 +87,13 @@ export function SetupComplete({
               <Monitor className="h-5 w-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[13.5px] font-medium text-main">{t('Runtime setup skipped')}</p>
+              <p className="text-[13.5px] font-medium text-main">{t('Account setup skipped')}</p>
               <p className="text-[12px] text-tertiary">
                 {t('Connect Claude Code or Codex to start working.')}
               </p>
             </div>
             <Button variant="ghost" size="sm" onClick={onBack}>
-              {t('Connect a runtime')}
+              {t('Connect account')}
             </Button>
           </li>
         )}

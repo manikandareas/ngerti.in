@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react'
 
 import { api } from '../../../api'
 import { t } from '../../../i18n'
+import { useResumeComputer } from '../../../views/settings/useResumeComputer'
 import { conversationReadOnlyLabel } from '../../../lib/conversationActivityBadges'
 import { Button } from '../../ui/button'
 import { toast } from '../../ui/toast'
@@ -132,7 +133,7 @@ export function AgentStatusBanner({
   // Reachability comes first: an offline computer cannot run it even once approved.
   // Its agent is gone: nothing else about it matters until the conversation moves.
   const blocked: BlockedKind | null =
-    (runtimeGone(control) ? 'gone' : null) ??
+    (control.setupIssue || runtimeGone(control) ? 'gone' : null) ??
     unreachable ??
     (control.offlineAgent ? 'offline' : null) ??
     (shareApproval === 'pending' ? 'waiting' : shareApproval === 'denied' ? 'declined' : null)
@@ -141,6 +142,7 @@ export function AgentStatusBanner({
   // An almost-full disk is said on the runtime picker's dot instead (RuntimeSelector).
   const notice = computer.notice?.kind === 'disk' ? null : computer.notice
   const { device, reload } = computer
+  const { waking, resume } = useResumeComputer(control.teamId)
   const [noticed, setNoticed] = useState(notice)
   const active: BannerKind | null = blocked ?? notice?.kind ?? null
   // The words stay while the banner leaves, so it closes on what it said.
@@ -164,8 +166,9 @@ export function AgentStatusBanner({
   const variant = shown ? BANNER[shown] : null
   let copy: BannerCopy = { text: '', action: null }
 
-  if (shown === 'outdated' || shown === 'paused')
-    copy = noticeCopy(noticed, outdatedFix)
+  if (shown === 'gone' && control.setupIssue) copy = { text: control.setupIssue, action: null }
+  else if (shown === 'gone' && !active) copy = { text: '', action: null }
+  else if (shown === 'outdated' || shown === 'paused') copy = noticeCopy(noticed, outdatedFix)
   else if (shown)
     copy = bannerCopy(
       shown,
@@ -179,6 +182,11 @@ export function AgentStatusBanner({
       text: t('{name}’s computer is offline.', { name: control.offlineAgent }),
       action: null,
     }
+  if (active === 'paused' && device && (device.access === 'owner' || device.access === 'manage')) {
+    copy.action = waking
+      ? null
+      : { label: t('Resume computer'), run: () => void resume(device.deviceId, reload) }
+  }
   const { text, action } = copy
 
   return (

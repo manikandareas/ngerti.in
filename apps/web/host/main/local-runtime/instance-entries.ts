@@ -53,6 +53,7 @@ export function instanceStatus(
       cli: {
         installed: cli?.installed ?? false,
         loggedIn: cli?.installed ? cli.loggedIn : false,
+        ...(cli?.installed && cli.proxyModels ? { proxyModels: cli.proxyModels } : {}),
         ...reportedCredential(cli),
         ...(install?.installing ? { installing: true as const } : {}),
         ...(!cli?.installed && install?.error ? { installError: install.error } : {}),

@@ -50,6 +50,7 @@ export function Choice({
 export function AddAgentChoices({
   boxAvailable,
   cloudComputer,
+  teamAccess,
   footer,
   onCloud,
   onLocal,
@@ -59,6 +60,7 @@ export function AddAgentChoices({
   boxAvailable: boolean
   /** The computer offered is a cloud computer on the organization's own server. */
   cloudComputer?: boolean
+  teamAccess?: boolean
   footer: HTMLElement | null
   onCloud: () => void
   onLocal?: () => void
@@ -80,8 +82,12 @@ export function AddAgentChoices({
         (cloudComputer ? (
           <Choice
             icon={<Cloud className="h-4 w-4" />}
-            title={t('Create computer')}
-            description={CLOUD_COMPUTER_DESCRIPTION}
+            title={teamAccess ? t('Use team AI') : t('Use a private cloud computer')}
+            description={
+              teamAccess
+                ? t('Create a private cloud computer for your chats on your team’s server.')
+                : CLOUD_COMPUTER_DESCRIPTION
+            }
             onClick={onCloud}
           />
         ) : (

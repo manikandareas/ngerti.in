@@ -395,6 +395,27 @@ describe('local runtime catalog', () => {
   })
 })
 
+test('a private cloud computer keeps its default Pi address without claiming a CLI login', async () => {
+  const cloud: AgentDevice = {
+    ...device('owner', 'cloud', 'Cloud computer'),
+    box: { provider: 'docker', teamId: 't1', createdBy: 'owner', selfServe: true },
+  }
+  const access = { ...deps.access, listDevices: async () => [], listBoxes: async () => [cloud] }
+  const list = () => listOwnLocalRuntimes('t1', 'owner', { ...deps, access })
+
+  presence = null
+  expect(await list()).toHaveLength(0)
+  cloud.lastSeenAt = new Date()
+  const [host] = await list()
+
+  expect(host).toMatchObject({ provider: 'pi', local: { online: false, signedIn: false, privateComputer: true } })
+  expect(host?.local.everSignedIn).toBeUndefined()
+  cloud.agents = [{ provider: 'pi', signedIn: true }]
+  expect((await list()).map((runtime) => runtime.local.signedIn)).toEqual([true])
+  cloud.removedAgents = [{ id: 'delete', agent: { provider: 'pi' }, actorId: 'owner', teamId: 't1', at: new Date() }]
+  expect(await list()).toHaveLength(0)
+})
+
 describe('team Box runtime authorization before transport', () => {
   test('uses the persistent owner, lets only a manager sign in, and denies revoked use, missing membership and forged owner', async () => {
     const box = {

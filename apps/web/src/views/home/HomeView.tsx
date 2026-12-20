@@ -1,3 +1,6 @@
+import { useProactiveSettings } from '../../api/proactive'
+import { AgentAvatar } from '../../components/agent/AgentAvatar'
+import { ChiefIntroduction } from '../../components/channels/ChiefIntroduction'
 import { DecisionTitle } from '../../components/agent/panel/DecisionTitle'
 import { useAgentSessions } from '../../components/sidebar/agentSessions'
 import { toast } from '../../components/ui/toast'
@@ -31,8 +34,47 @@ import type { InboxReply } from '../inbox/useInbox'
  */
 export function HomeView({ teamId, onOpenConversation, onOpenLink }: HomeProps) {
   const sessions = useAgentSessions(teamId)
+  const chief = useProactiveSettings(teamId)
   const picks = useAgentAvatarPicks()
   const bots = (sessions.data ?? []).filter((row) => isBotRow(row, picks.get(row.sessionId)))
+  const settings = chief.data
+  const dm = settings?.dmChannelId
+  const bot = bots.find((row) => row.sessionId === settings?.chiefBotId)
+
+  if (sessions.isLoading || chief.isLoading) return <Loading />
+  if (
+    settings?.status === 'setup' &&
+    dm &&
+    settings.chiefBotId &&
+    sessions.data?.every(({ sessionId }) => sessionId === settings.chiefBotId || sessionId === dm)
+  ) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <section className="m-auto flex max-w-full flex-col items-center gap-4 px-6 py-14 text-center">
+          <AgentAvatar
+            agentId={settings.chiefBotId}
+            avatar={bot?.avatar}
+            avatarBackground={bot?.avatarBackground}
+            size={64}
+            animated
+            showBadge={false}
+          />
+          <h1 className="text-[26px] font-semibold tracking-tight text-primary">
+            {settings.chiefName
+              ? t('Meet {name}', { name: settings.chiefName })
+              : t('Welcome to Ngertiin')}
+          </h1>
+          <ChiefIntroduction
+            key={teamId}
+            teamId={teamId}
+            settings={settings}
+            onStarted={() => onOpenConversation(dm)}
+          />
+        </section>
+      </div>
+    )
+  }
+
   const page = (path: string) => onOpenLink(`/teams/${encodeURIComponent(teamId)}/${path}`)
 
   return (

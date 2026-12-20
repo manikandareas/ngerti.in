@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { api } from '../../api'
 import { Button } from '../../components/ui/button'
@@ -15,7 +15,7 @@ import { workspaceDesktopBridge } from '../../workspace-oauth'
 
 import { AccountChoices } from './AccountChoices'
 import { BoxAgentSetup } from './BoxAgentSetup'
-import { boxAgents, BOX_CREATING_POLL_MS } from './boxPresentation'
+import { boxAgents } from './boxPresentation'
 import type { AgentDevice, LocalAgentProvider } from '../../api/device-types'
 import { AddAgentChoices } from './AddAgentChoice'
 import { BoxAgentForm } from './BoxAgentStep'
@@ -24,6 +24,7 @@ import { RegisteredLocalRuntimes } from './RegisteredLocalRuntimes'
 import { RuntimeLoginDialog } from './RuntimeLoginDialog'
 import { StepActions } from './StepActions'
 import { useAgentDevices } from './useAgentDevices'
+import { cloudSetupPoll, useCloudAccountCheck } from './useCloudAccountCheck'
 import { useInstaboxAccounts } from './useInstaboxAccounts'
 
 import type { BoxJoin } from './joinCommand'
@@ -66,19 +67,7 @@ export function AddAgentDialog({
   const localAvailable =
     Boolean(workspaceDesktopBridge()?.localRuntime) && host.data?.phase !== 'unavailable'
   const catalog = useRuntimeInstances(teamId)
-  const inventory = useAgentDevices(
-    (next) =>
-      next.devices.some(
-        ({ privateComputer, box }) =>
-          privateComputer &&
-          box &&
-          (box.state === 'creating' || box.state === 'connecting' || box.updateStartedAt),
-      )
-        ? BOX_CREATING_POLL_MS
-        : 0,
-    JSON.stringify([teamId, userId]),
-    { teamId },
-  )
+  const inventory = useAgentDevices(cloudSetupPoll, JSON.stringify([teamId, userId]), { teamId })
   const devices = inventory.list
   const computers = (devices?.devices ?? []).filter(
     (device) =>
@@ -116,16 +105,13 @@ export function AddAgentDialog({
     devices?.canCreateBox === true && (deploymentBoxes || instaboxAccounts.length > 0)
   const [signingIn, setSigningIn] = useState<RuntimeInstance | null>(null)
   const [join, setJoin] = useState<BoxJoin | null>(null)
-  // Return to the first-chat picker without choosing a billing source or starting a turn.
-  const teamKeyReady =
-    createdDeviceId &&
-    firstChatAccounts?.some(
-      (account) => account.local?.deviceId === createdDeviceId && account.apiKeyOf?.scope === 'org',
-    )
-
-  useEffect(() => {
-    if (teamKeyReady && !requested && !adding && !signingIn && !join) onClose()
-  }, [teamKeyReady, requested, adding, signingIn, join, onClose])
+  const checkingCloud = useCloudAccountCheck(
+    !requested && !adding && !signingIn && !join ? createdDeviceId : undefined,
+    computers,
+    catalog,
+    firstChatAccounts,
+    onClose,
+  )
   // Skip the step slide while the dialog itself opens.
   const [dir, setDir] = useState<number | null>(null)
   const go = (next: Step) => {
@@ -137,7 +123,12 @@ export function AddAgentDialog({
   const closeGuard = useRef<(() => boolean) | null>(null)
   const [footer, setFooter] = useState<HTMLDivElement | null>(null)
   const autoHeight = useAutoHeight<HTMLDivElement>()
-  const title = step === 'box' && cloudComputer ? CLOUD_TITLE : TITLE[step]
+  const title =
+    step === 'box' && cloudComputer
+      ? CLOUD_TITLE
+      : step === 'choose' && !requested && !onBoxCreated
+        ? TITLE.accounts
+        : TITLE[step]
   const added = (runtimeId: string) => {
     window.dispatchEvent(new Event(RUNTIME_INSTANCES_CHANGED))
     onAdded?.(runtimeId)
@@ -205,7 +196,7 @@ export function AddAgentDialog({
                     <Button size="sm" variant="ghost" onClick={refresh}>
                       {t('Retry loading accounts')}
                     </Button>
-                  ) : !devices || catalog.loading ? (
+                  ) : !devices || catalog.loading || checkingCloud ? (
                     <p role="status" className="text-sm text-secondary">
                       {t('Checking accounts…')}
                     </p>
@@ -225,6 +216,12 @@ export function AddAgentDialog({
                       <AddAgentChoices
                         boxAvailable={boxAvailable}
                         cloudComputer={cloudComputer}
+                        teamAccess={Boolean(
+                          firstChatAccounts &&
+                          catalog.instances.some((item) =>
+                            item.chat?.keys.some((key) => key.scope === 'org' && !key.blocked),
+                          ),
+                        )}
                         footer={footer}
                         onCloud={() => (cloudComputer ? void startCloud() : go('box'))}
                         onLocal={localAvailable ? () => go('local') : undefined}

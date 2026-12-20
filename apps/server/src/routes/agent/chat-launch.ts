@@ -1,3 +1,4 @@
+import { providerModelAllowed } from '@/lib/agent/providers/pi-models'
 import { chatBlock } from '@/lib/claude-code-preview/chat-eligibility'
 import {
   requireRuntimeInstance,
@@ -113,22 +114,13 @@ export async function resolveChatLaunch(
         throw new AppError(409, reason, 'This account is unavailable. Check the connection.')
       const model = body.initialSessionConfig?.model
 
-      if (model && source?.connection.limits?.allowedModels?.length) {
-        const { piModelChoices, museModelChoices } =
-          await import('@/lib/claude-code-preview/runtime-models')
-        const { provider, limits } = source.connection
-        const offered =
-          provider === 'muse-code'
-            ? museModelChoices({ models: [] }, limits?.allowedModels)
-            : piModelChoices({ models: [] }, provider, limits?.allowedModels)
-
-        if (!offered.models.some((item) => item.id === model))
-          throw new AppError(
-            409,
-            'provider_model_denied',
-            'Choose an allowed model for this account.',
-          )
-      }
+      if (
+        model &&
+        source &&
+        model !== 'default' &&
+        !providerModelAllowed(source.connection, model, instance.proxyModels)
+      )
+        throw new AppError(409, 'provider_model_denied', 'Choose an allowed model for this account.')
     }
   }
 

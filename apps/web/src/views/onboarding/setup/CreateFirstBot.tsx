@@ -27,7 +27,7 @@ export function CreateFirstBot({
     setSelection(id)
     setPick({})
   }
-  const add = useAddAgent(teamId, choose)
+  const add = useAddAgent(teamId, choose, available)
   // A refresh must not silently replace the account the user saw.
   if (selection === undefined && available.length === 1) setSelection(available[0].id)
   const active = available.find((item) => item.id === selection)

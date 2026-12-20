@@ -81,10 +81,20 @@ export function useChannelPane({
     detail?.timelineEvents?.some((event) => event.kind === 'agent_reply_failed') ?? false
   const botOwned = ownsBot(teamId, bot, user.id, detail && agents)
   const lent = { manage: fixes?.onOpenAgentSettings, agents }
-  const controls = useBotComposerControls(teamId, bot, botOwned, user, botState, refresh, lent)
   const sessions = useAgentSessions(teamId).data
   const { data: chief } = useProactiveSettings(botOwned ? teamId : '')
   const needsRuntime = chief?.dmChannelId === channelId && chief.status === 'setup'
+  // Load the Bot's binding after Start chat has saved the selected account.
+  const composerBot = needsRuntime ? undefined : bot
+  const controls = useBotComposerControls(
+    teamId,
+    composerBot,
+    botOwned,
+    user,
+    botState,
+    refresh,
+    lent,
+  )
   const settingUp = sessions?.some((row) => row.sessionId === bot && botIsOnboarding(row))
   const taskAccess = useBotTaskAccess(teamId, bot, botOwned)
   const canOpenTask = taskAccess && !settingUp

@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { Box, Check, ChevronRight, KeyRound, Laptop, LogIn } from 'lucide-react'
 
 import { t } from '../../../i18n'
-import { providerBilledToLabel, providerSourceLabel } from '../../../lib/providerPresentation'
+import { providerBilledToLabel, providerBillingBadge } from '../../../lib/providerPresentation'
 import { quotaSharedWith } from '../../../lib/runtimeQuota'
 import { SHARED_COMPUTER_PRIVACY } from '../../../lib/sharedComputerDisclosure'
 import { AGENT_PROVIDER } from '../../../types/runtime'
@@ -42,19 +42,6 @@ function QuietLine({ text }: { text: string | null }) {
       </span>
     )
   )
-}
-
-/** Billing & source badge for one AI provider row in the picker. */
-function providerBillingBadge(instance: RuntimeInstance): string {
-  if (instance.apiKeyOf) return `${providerSourceLabel(instance.apiKeyOf.scope)} (${t('API Key')})`
-  const billing =
-    instance.local?.apiKey || instance.local?.customProvider ? t('API Key') : t('Subscription')
-  const source =
-    instance.ref?.kind === 'vps_org' || instance.local?.box || instance.kind === 'managed'
-      ? t('Org Shared')
-      : t('Personal')
-
-  return `${source} (${billing})`
 }
 
 /** One agent: picks it, or starts its fix when it cannot take a turn. */

@@ -8,9 +8,12 @@ import {
   boundApiKeyAgent,
   computerCategoryLabel,
   providerBadgeLabel,
+  providerBillingBadge,
   providerShareSummary,
   chatAccounts,
 } from './providerPresentation.ts'
+
+import type { RuntimeInstance } from '../types/runtime'
 
 test('an open Pi task keeps its runtime ID and uses only its saved key, even when the CLI is signed out', () => {
   const host = {
@@ -47,6 +50,35 @@ test('providerBadgeLabel identifies provider and source of an API key', () => {
   assert.equal(
     providerBadgeLabel({ provider: 'anthropic-api', scope: 'personal' }),
     'Anthropic · Personal (API Key)',
+  )
+})
+
+test('a private VPS keeps personal logins separate from the selected API key', () => {
+  const host = {
+    ...personal,
+    provider: 'codex',
+    local: {
+      ownerUserId: 'user',
+      deviceId: 'host',
+      deviceLabel: 'Cloud computer',
+      signedIn: true,
+      box: { provider: 'docker' },
+    },
+    ref: { kind: 'vps_org', provider: 'codex' },
+    chat: { privateComputer: true, keys: [] },
+  } satisfies RuntimeInstance
+  const key = { runtimeId: host.id, connectionId: 'key', scope: 'org' } as const
+  const shared = { ...host, chat: { privateComputer: false, keys: [] } }
+
+  assert.equal(providerBillingBadge(host), 'Personal (Subscription)')
+  assert.equal(providerBillingBadge(shared), 'Org Shared (Subscription)')
+  assert.equal(
+    providerBillingBadge({ ...host, provider: 'pi', apiKeyOf: key }),
+    'Org Shared (API Key)',
+  )
+  assert.equal(
+    providerBillingBadge({ ...shared, provider: 'pi', apiKeyOf: { ...key, scope: 'personal' } }),
+    'Personal (API Key)',
   )
 })
 

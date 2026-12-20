@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../../api'
 import { Button } from '../../components/ui/button'
@@ -40,17 +40,18 @@ const TITLE: Record<Step, string> = {
 }
 const CLOUD_TITLE = t('Cloud computer')
 
-/** The one place to add a computer (and so its runtimes), from the Runtimes page or the composer's agent picker. */
 export function AddAgentDialog({
   teamId,
   onClose,
   onAdded,
+  firstChatAccounts,
   onBoxCreated,
   onBack,
 }: {
   teamId: string
   onClose: () => void
   onAdded?: (runtimeId: string) => void
+  firstChatAccounts?: readonly RuntimeInstance[]
   /** Opens on the cloud computer and, once one is made, closes and hands off here. */
   onBoxCreated?: () => void
   /** Where Back from the cloud computer goes when the dialog opened on it. */
@@ -58,6 +59,7 @@ export function AddAgentDialog({
 }) {
   const [requested, setStep] = useState<Step>()
   const [creatingCloud, setCreatingCloud] = useState(false)
+  const [createdDeviceId, setCreatedDeviceId] = useState<string>()
   const [adding, setAdding] = useState<{ device: AgentDevice; provider: LocalAgentProvider }>()
   const userId = useCurrentUser()?.id
   const host = useDesktopRuntimeStatus(userId)
@@ -67,12 +69,10 @@ export function AddAgentDialog({
   const inventory = useAgentDevices(
     (next) =>
       next.devices.some(
-        (device) =>
-          device.privateComputer &&
-          device.box &&
-          (device.box.state === 'creating' ||
-            device.box.state === 'connecting' ||
-            device.box.updateStartedAt),
+        ({ privateComputer, box }) =>
+          privateComputer &&
+          box &&
+          (box.state === 'creating' || box.state === 'connecting' || box.updateStartedAt),
       )
         ? BOX_CREATING_POLL_MS
         : 0,
@@ -97,7 +97,9 @@ export function AddAgentDialog({
     if (creatingCloud) return
     setCreatingCloud(true)
     try {
-      await api.boxCreate(t('Cloud computer'), teamId)
+      const device = await api.boxCreate(t('Cloud computer'), teamId)
+
+      setCreatedDeviceId(device.deviceId)
       setStep(undefined)
     } catch (error) {
       toast.apiError(t('Could not create computer'), error)
@@ -109,15 +111,22 @@ export function AddAgentDialog({
   const deploymentBoxes = devices?.boxAvailable === true
   const cloudComputer = devices?.cloudComputers === true
   const instaboxAccounts = useInstaboxAccounts(teamId)
-  // Administrators create one on the deployment's or the team's own instabox account; with
-  // cloud computers each member makes their own, once. Everyone may add their own computer.
+  // Each member can create their own cloud computer once.
   const boxAvailable =
     devices?.canCreateBox === true && (deploymentBoxes || instaboxAccounts.length > 0)
   const [signingIn, setSigningIn] = useState<RuntimeInstance | null>(null)
   const [join, setJoin] = useState<BoxJoin | null>(null)
-  // Slide direction of the step that just entered: deeper from the right, back
-  // from the left. null until the first move, so opening the dialog only plays
-  // the dialog's own transition.
+  // Return to the first-chat picker without choosing a billing source or starting a turn.
+  const teamKeyReady =
+    createdDeviceId &&
+    firstChatAccounts?.some(
+      (account) => account.local?.deviceId === createdDeviceId && account.apiKeyOf?.scope === 'org',
+    )
+
+  useEffect(() => {
+    if (teamKeyReady && !requested && !adding && !signingIn && !join) onClose()
+  }, [teamKeyReady, requested, adding, signingIn, join, onClose])
+  // Skip the step slide while the dialog itself opens.
   const [dir, setDir] = useState<number | null>(null)
   const go = (next: Step) => {
     setDir(next === 'choose' ? -1 : 1)

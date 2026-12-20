@@ -21,6 +21,20 @@ export function providerSourceLabel(scope: ProviderConnectionScope): string {
   return scope === 'org' ? t('Org Shared') : t('Personal')
 }
 
+/** A team key can run on a private computer, including one hosted on the team's VPS. */
+export function providerBillingBadge(instance: RuntimeInstance): string {
+  if (instance.apiKeyOf) return `${providerSourceLabel(instance.apiKeyOf.scope)} (${t('API Key')})`
+  const billing =
+    instance.local?.apiKey || instance.local?.customProvider ? t('API Key') : t('Subscription')
+  const shared =
+    !instance.chat?.privateComputer &&
+    (instance.ref?.kind === 'vps_org' ||
+      Boolean(instance.local?.box) ||
+      instance.kind === 'managed')
+
+  return `${providerSourceLabel(shared ? 'org' : 'personal')} (${billing})`
+}
+
 /** Tooltip on the Org / Personal label: who pays for turns on this connection. */
 export function providerBilledToLabel(scope: ProviderConnectionScope): string {
   return scope === 'org' ? t('Usage is billed to the org') : t('Usage is billed to its owner')

@@ -80,6 +80,7 @@ export function BoxRow({
   const cloud = device.box !== undefined
   const AccessDialog = cloud ? BoxAccessDialog : LocalAgentShareDialog
   const manage = canManage(device)
+  const canShare = manage && !device.privateComputer
   const owner = useComputerOwner(teamId, device)
   // Another of the viewer's own computers, a Box too, whose host opens its screen.
   const screen = thisComputer ? undefined : device.desktopRuntimeId
@@ -235,7 +236,7 @@ export function BoxRow({
               {t('Sync my setup')}
             </button>
           )}
-          {manage && <ShareButton disabled={busy} onClick={() => setSharing(true)} />}
+          {canShare && <ShareButton disabled={busy} onClick={() => setSharing(true)} />}
           {manage && (
             <Menu>
               <MenuTrigger
@@ -263,7 +264,9 @@ export function BoxRow({
                 {computerSettings.menuItem}
                 <MenuItem onClick={() => setRenaming(true)}>{t('Rename')}</MenuItem>
                 <MenuItem onClick={() => void copyUid(device)}>{t('Copy UID')}</MenuItem>
-                <MenuItem onClick={() => setSharing(true)}>{t('Manage access…')}</MenuItem>
+                {canShare && (
+                  <MenuItem onClick={() => setSharing(true)}>{t('Manage access…')}</MenuItem>
+                )}
                 {actions.resume && (
                   <MenuItem onClick={() => void resume()}>
                     {state === 'error' ? t('Retry') : t('Resume')}
@@ -313,7 +316,7 @@ export function BoxRow({
         />
       )}
       {computerSettings.dialog}
-      {sharing && (
+      {canShare && sharing && (
         <AccessDialog
           teamId={teamId}
           device={device}

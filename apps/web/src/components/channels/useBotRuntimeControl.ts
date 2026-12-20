@@ -36,6 +36,9 @@ export function useBotRuntimeControl(
   )
   const [movingTo, setMovingTo] = useState<string>()
 
+  // Discard the pre-setup row so it cannot flash when the same Bot becomes ready.
+  if (!botId && detail) setDetail(null)
+
   useEffect(() => {
     if (!botId || !owned) return
     let alive = true

@@ -27,7 +27,7 @@ export function ChiefIntroduction({
   const client = useQueryClient()
   const { available: options, runtimes } = useFirstChatRuntimes(teamId)
   const [selection, select] = useState<string>()
-  const add = useAddAgent(teamId, select)
+  const add = useAddAgent(teamId, select, options)
   const [busy, setBusy] = useState(false)
   const [reconnecting, setReconnecting] = useState(false)
   const saved = readNewChatChoice(newChatChoiceKey(teamId, useCurrentUser()?.id))?.runtimeId

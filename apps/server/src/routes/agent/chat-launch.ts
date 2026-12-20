@@ -89,9 +89,9 @@ export async function resolveChatLaunch(
     if (boundProviderConnectionId && !teamId) throw providerAccessRevoked()
     const source =
       boundProviderConnectionId && teamId
-        ? await (pickedProviderConnectionId
-            ? requireProviderAccess(userId, teamId, boundProviderConnectionId, 'use')
-            : requireBoundProviderAccess(userId, teamId, boundProviderConnectionId))
+        ? await (storedConnection
+            ? requireBoundProviderAccess(userId, teamId, storedConnection)
+            : requireProviderAccess(userId, teamId, boundProviderConnectionId, 'use'))
         : undefined
 
     if (source && harness) assertHarnessCanUseConnection(source.connection, harness)

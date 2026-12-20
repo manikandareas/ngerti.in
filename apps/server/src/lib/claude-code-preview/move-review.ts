@@ -91,7 +91,7 @@ export async function reviewMove(
         chat.settingsRevision,
         chat.parentSessionId,
         routines,
-        heirs.sort(),
+        heirs.toSorted(),
         chat.runtimeId,
         chat.runtimeBinding,
         chat.workspace,

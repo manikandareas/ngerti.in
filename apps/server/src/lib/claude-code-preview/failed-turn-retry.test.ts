@@ -4,6 +4,7 @@ import { useAgentDb } from '@/lib/test/doubles/agent-db'
 import { useAgentRunStore } from '@/lib/test/doubles/agent-run-store'
 import { useConversationTurn } from '@/lib/test/doubles/conversation-turn'
 import { useDb } from '@/lib/test/doubles/db'
+import { useIdentity } from '@/lib/test/doubles/identity'
 import { useRedis } from '@/lib/test/doubles/redis'
 import { useRuntimeCatalog } from '@/lib/test/doubles/runtime-catalog'
 import { useRuntimeModels } from '@/lib/test/doubles/runtime-models'
@@ -34,7 +35,7 @@ const failed = (...extra: unknown[]) =>
     ],
   }) as AgentMessage
 
-test('a turn the runtime refused before doing anything is resent', () => {
+test('a refusal before any work preserves the original prompt and sender', () => {
   expect(failedPrompt([asked('Fix it'), failed()], 'owner')).toMatchObject({
     text: 'Fix it',
     metadata: { sender: { id: 'owner' } },
@@ -88,6 +89,7 @@ let messages: AgentMessage[] = []
 let sent: { text: string; runtimeId?: string; answers?: string }[] = []
 
 useDb({ db: () => memory })
+useIdentity({ getTeamMembership: async () => ({ role: 'EDITOR' }) })
 useRedis({ redisEnabled: () => true })
 useAgentRunStore({
   getActiveAgentRunForSession: async () => null,
@@ -146,22 +148,30 @@ beforeEach(() => {
   sent = []
 })
 
-test('a person’s move resends the failed turn once on the new runtime, and says so', async () => {
+test('a person’s move records the new runtime without replaying the failed turn', async () => {
   messages = [asked('Fix it'), failed()]
   await moveConversationRuntime(conversation(), 'new', 'owner')
   await Bun.sleep(0)
 
-  expect(sent).toEqual([{ text: 'Fix it', runtimeId: 'new' }])
+  expect(sent).toEqual([])
   expect(memory.rows('agent_conversations')[0]?.settingsHistory).toMatchObject([
-    { via: 'runtime_move', runtime: { to: { label: 'Codex' } }, retrying: true },
+    { via: 'runtime_move', runtime: { to: { label: 'Codex' } } },
   ])
+  expect(memory.rows('agent_conversations')[0]?.settingsHistory?.[0]).not.toHaveProperty('retrying')
 })
 
-test('a fallback move keeps its own continuation; a move after a good turn resends nothing', async () => {
+test('a fallback cannot resend a failed turn on a different provider', async () => {
   messages = [asked('Fix it'), failed()]
-  await moveConversationRuntime(conversation(), 'new', 'owner', { reason: 'failure' })
-  memory = portabilityDb()
-  memory.rows('agent_conversations').push(conversation())
+  await expect(
+    moveConversationRuntime(conversation(), 'new', 'owner', { reason: 'failure' }),
+  ).rejects.toMatchObject({ status: 409, code: 'runtime_changed' })
+  await Bun.sleep(0)
+
+  expect(sent).toEqual([])
+  expect(memory.rows('agent_conversations')[0]?.runtimeId).toBe('old')
+})
+
+test('a move after a good turn resends nothing', async () => {
   messages = [asked('Hi'), { role: 'assistant', parts: [{ type: 'text', text: 'Hello' }] } as never]
   await moveConversationRuntime(conversation(), 'new', 'owner')
   await Bun.sleep(0)

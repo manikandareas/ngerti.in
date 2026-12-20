@@ -80,7 +80,7 @@ export function AddAgentChoices({
         (cloudComputer ? (
           <Choice
             icon={<Cloud className="h-4 w-4" />}
-            title={t('Create cloud computer')}
+            title={t('Create computer')}
             description={CLOUD_COMPUTER_DESCRIPTION}
             onClick={onCloud}
           />

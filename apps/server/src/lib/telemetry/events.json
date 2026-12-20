@@ -98,7 +98,6 @@
   "agent.run.shutdown_force_pausing",
   "agent.run.shutdown_pause_failed",
   "agent.runtime.cancel_requested",
-  "agent.runtime_fallback.continue_failed",
   "agent.runtime_fallback.error",
   "agent.runtime_handoff.adopt_failed",
   "agent.runtime_handoff.adopted",

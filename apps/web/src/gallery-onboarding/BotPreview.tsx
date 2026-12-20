@@ -126,7 +126,6 @@ export function BotPreview({
       ) : (
         <FirstBot
           connected={Boolean(selected)}
-          onBack={() => go('runtimes')}
           onCreate={(draft) => {
             setBot({
               ...draft,

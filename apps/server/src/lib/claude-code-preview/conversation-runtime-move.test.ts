@@ -3,6 +3,7 @@ import { beforeEach, expect, test } from 'bun:test'
 import { useAgentRunStore } from '@/lib/test/doubles/agent-run-store'
 import { useConversationChatRoute } from '@/lib/test/doubles/conversation-chat-route'
 import { useConversationComputer } from '@/lib/test/doubles/conversation-computer'
+import { useIdentity } from '@/lib/test/doubles/identity'
 import { useDb } from '@/lib/test/doubles/db'
 import { useModels } from '@/lib/test/doubles/models'
 import { useRedis } from '@/lib/test/doubles/redis'
@@ -12,6 +13,7 @@ import { useRuntimeRegistry } from '@/lib/test/doubles/runtime-registry'
 import { portabilityDb } from '@/lib/test/runtime-portability-db'
 
 import { sessionsByConversation } from './agent-chat-registry'
+import { reviewMove } from './move-review'
 import { moveConversationRuntime } from './conversation-runtime-move'
 import { fallBackBeforeTurn } from './runtime-fallback'
 
@@ -35,6 +37,7 @@ let sessions: [string, unknown][] = []
 const transaction = {} as ClientSession
 let failAudit = false
 
+useIdentity({ getTeamMembership: async () => ({ role: 'MEMBER' }) })
 useConversationComputer({ computerUseGap: async () => gap })
 
 useRuntimeModels({
@@ -149,6 +152,47 @@ beforeEach(() => {
   }
   memory.rows('agent_conversations').push(conversation)
 })
+test('a stale move preview cannot change the destination or send another prompt', async () => {
+  const { revision } = await reviewMove(conversation, target, 'owner')
+
+  target = { ...target, label: 'Another account' }
+  await expect(
+    moveConversationRuntime(conversation, target.id, 'owner', { revision }),
+  ).rejects.toMatchObject({ code: 'runtime_changed' })
+  expect(conversation.runtimeId).toBe('old')
+  expect(conversation.runtimeOperation).toBeUndefined()
+  expect(conversation.claudeCodePreview?.openabSessionId).toBe('native-old')
+})
+
+test('an account change on the same computer requires a new review and a fresh native session', async () => {
+  conversation.runtimeId = target.id
+  conversation.runtimeBinding = 'previous-account'
+  conversation.avatar = 'bot'
+  memory.rows('agent_conversations').push({
+    sessionId: 'child',
+    userId: 'owner',
+    teamId: 'team',
+    parentSessionId: conversation.sessionId,
+  })
+  memory.rows('agent_triggers').push({
+    userId: 'owner',
+    teamId: 'team',
+    enabled: true,
+    targetSessionId: conversation.sessionId,
+  })
+  const { revision, binding, impact } = await reviewMove(conversation, target, 'owner')
+
+  expect(impact).toMatchObject({ unchanged: false, children: 1, routines: 1 })
+  await expect(
+    moveConversationRuntime({ ...conversation }, target.id, 'owner'),
+  ).rejects.toMatchObject({ code: 'runtime_changed' })
+  await moveConversationRuntime({ ...conversation }, target.id, 'owner', { revision })
+  expect(conversation.runtimeBinding).toBe(binding)
+  expect(conversation.claudeCodePreview).toBeUndefined()
+  expect(conversation.messageCount).toBe(42)
+  expect((await reviewMove(conversation, target, 'owner')).impact.unchanged).toBe(true)
+})
+
 test('moves the same conversation and keeps history and settings', async () => {
   await moveConversationRuntime({ ...conversation }, 'new', 'owner')
   expect(conversation).toMatchObject({
@@ -376,6 +420,10 @@ for (const automatic of [false, true]) {
         ],
       })
       await fallBackBeforeTurn({ ...conversation }, 'owner')
+      expect(conversation.runtimeId).toBe('old')
+      expect(conversation.settingsHistory).toBeUndefined()
+
+      return
     } else await moveConversationRuntime({ ...conversation }, 'new', 'owner')
     expect(conversation.runtimeId).toBe('new')
     expect(conversation.claudeCodePreview).toBeUndefined()
@@ -437,13 +485,13 @@ test('a cross-provider move with an unreadable destination catalog stores no sta
   expect(conversation.initialSessionConfig).toBeUndefined()
   expect(conversation.claudeCodePreview).toBeUndefined()
 })
-test('an agent’s update_thread move names the agent and the person it acts for', async () => {
-  await moveConversationRuntime({ ...conversation }, 'new', 'owner', {
-    by: { actorId: 'owner', agentSessionId: 'manager', via: 'update_thread' },
-  })
-  expect(conversation.settingsHistory).toMatchObject([
-    { actorId: 'owner', agentSessionId: 'manager', via: 'update_thread' },
-  ])
+test('update_thread cannot bypass review when the account is unknown', async () => {
+  await expect(
+    moveConversationRuntime({ ...conversation }, 'new', 'owner', {
+      by: { actorId: 'owner', agentSessionId: 'manager', via: 'update_thread' },
+    }),
+  ).rejects.toMatchObject({ code: 'runtime_changed' })
+  expect(conversation.runtimeId).toBe('old')
 })
 test('a same-provider move keeps the model and stores the effort it will run on', async () => {
   delete conversation.claudeCodePreview

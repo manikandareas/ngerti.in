@@ -55,6 +55,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
     target: RuntimeInstance
     projectDestination?: ProjectMoveDestination
     notice: string
+    revision?: string
     docs: boolean
     grant: boolean
     sessionId: string
@@ -99,6 +100,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
           return instance.chat.keys.some((key) => key.connectionId === connectionId && !key.blocked)
             ? [instance]
             : []
+
         return instance.chat?.blocked === 'key_required' ? [] : [instance]
       }),
       ...(canMove && {
@@ -108,7 +110,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
           moveCheck.current = null
           const target = runtimeInstances.find((instance) => instance.id === runtimeId)
 
-          if (!target) return void move(runtimeId)
+          if (!target) return
           const hostTrust = localAgentMoveWarning(target, access, c.currentUser?.id)
 
           const request = api.agentCheckConversationMove(sessionId, teamId, runtimeId)
@@ -118,22 +120,57 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
             .then((check) => {
               if (moveCheck.current !== request) return
               const warning = moveNotice(target, hostTrust, check)
-              const notice = tab?.workspace?.projectId
+              const impact = check.impact
+
+              if (impact?.unchanged && !check.projectDestination) return
+              const source =
+                impact?.billing === 'org'
+                  ? t('Team API key')
+                  : impact?.billing === 'personal'
+                    ? t('Personal API key')
+                    : impact?.billing === 'api'
+                      ? t('API key')
+                      : t('Runtime account')
+              const notice = impact
                 ? [
-                    warning,
+                    [impact.from ?? current?.label, '→', impact.to].filter(Boolean).join(' '),
+                    [source, impact.account, impact.computer].filter(Boolean).join(' · '),
                     t(
-                      'Use {name} for future turns. This starts a new session with recent conversation history. Any linked billing connection must be compatible. Otherwise the selected runtime account applies. No prompt is sent by moving.',
-                      { name: target.label },
+                      'Recent history goes to the new session on your next message. Files stay on the original computer.',
                     ),
+                    impact.children
+                      ? t('Existing child Tasks keep their computers ({count}).', {
+                          count: impact.children,
+                        })
+                      : undefined,
+                    impact.routines
+                      ? t('Review scheduled work after switching ({count} active).', {
+                          count: impact.routines,
+                        })
+                      : undefined,
+                    warning,
                   ]
                     .filter(Boolean)
-                    .join(' ')
-                : warning
+                    .join('\n')
+                : tab?.workspace?.projectId
+                  ? [
+                      warning,
+                      t(
+                        'Use {name} for future turns. This starts a new session with recent conversation history. Any linked billing connection must be compatible. Otherwise the selected runtime account applies. No prompt is sent by moving.',
+                        { name: target.label },
+                      ),
+                    ]
+                      .filter(Boolean)
+                      .join(' ')
+                  : (warning ??
+                    t(
+                      'This starts a new session with recent history. Files stay on the original computer.',
+                    ))
 
-              if (!notice && !check.projectDestination) return void move(runtimeId)
               setPendingMove({
                 target,
-                notice: notice ?? '',
+                notice,
+                revision: impact?.revision,
                 projectDestination: check.projectDestination,
                 docs: hostTrust !== undefined,
                 grant: check.canGrant && check.losing.length > 0,
@@ -164,7 +201,12 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
                 destination: pendingMove.projectDestination,
                 notice: pendingMove.notice,
                 onMove: async (request: ProjectMoveRequest) => {
-                  const moved = await move(pendingMove.target.id, pendingMove.grant, request)
+                  const moved = await move(
+                    pendingMove.target.id,
+                    pendingMove.grant,
+                    request,
+                    pendingMove.revision,
+                  )
 
                   if (moved) setPendingMove(null)
 
@@ -181,7 +223,12 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
                 confirmLabel: t('Move'),
                 onConfirm: () => {
                   setPendingMove(null)
-                  void move(pendingMove.target.id, pendingMove.grant)
+                  void move(
+                    pendingMove.target.id,
+                    pendingMove.grant,
+                    undefined,
+                    pendingMove.revision,
+                  )
                 },
                 onCancel: () => setPendingMove(null),
               },

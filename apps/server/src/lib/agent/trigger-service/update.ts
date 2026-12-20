@@ -7,7 +7,13 @@ import { agentTriggers, triggerConfigRevisionFilter } from '../trigger-db'
 import { isSessionRoutine } from '../trigger-db-types'
 import { changedBy, writeTrigger } from '../trigger-history'
 import { scheduleCronTrigger, unscheduleCronTrigger } from '../trigger-scheduler'
-import { serializeTrigger, validateHeartbeatInterval, validateLoopSchedule } from './shared'
+import { routinePlacement } from '../routine-placement'
+import {
+  assertBindableSession,
+  serializeTrigger,
+  validateHeartbeatInterval,
+  validateLoopSchedule,
+} from './shared'
 import { rollbackTriggerUpdate } from './update-rollback'
 import type { TriggerActor } from '../trigger-access'
 import type { AgentTrigger } from '../trigger-db'
@@ -94,6 +100,26 @@ export async function updateTrigger(
       : {}),
   }
 
+  if (
+    !trigger.projectBinding &&
+    trigger.targetSessionId &&
+    (executorChanged || (enabledChanged && nextEnabled))
+  ) {
+    const task = await assertBindableSession(
+      trigger.targetSessionId,
+      trigger.teamId,
+      trigger.userId,
+    )
+    const revision = await routinePlacement(task, groupRoutineExecutor)
+
+    if (revision) $set.placementRevision = revision
+    else if (trigger.placementRevision)
+      throw new AppError(
+        409,
+        'routine_binding_changed',
+        'Reconnect the Task before enabling this Routine.',
+      )
+  }
   if (mailChanged) ($set as Record<string, unknown>)['proactive.mail'] = mail
   if (loop && loopSchedule) {
     const now = $set.updatedAt

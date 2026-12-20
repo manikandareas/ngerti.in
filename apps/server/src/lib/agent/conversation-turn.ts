@@ -56,9 +56,18 @@ export async function startConversationTurn(
   )
     return queued
   const message = {
-    ...buildPendingUserMessage({ renderedText, metadata, source, actorUserId: data.userId }),
+    ...buildPendingUserMessage({
+      renderedText,
+      metadata,
+      source,
+      actorUserId: data.triggerOwnerId ?? data.userId,
+    }),
     id: data.messageId,
     ...(data.projectOccurrence ? { projectOccurrence: data.projectOccurrence } : {}),
+    ...(data.trigger ? { trigger: data.trigger } : {}),
+    ...(data.trigger && !data.projectOccurrence && target.runtimeId
+      ? { placementRevision: await (await import('./routine-placement')).routinePlacement(target) }
+      : {}),
     ...(data.resourceWatch ? { resourceWatch: data.resourceWatch } : {}),
     ...(data.introductionChannelId ? { introductionChannelId: data.introductionChannelId } : {}),
     ...(data.websiteReply ? { websiteReply: data.websiteReply } : {}),

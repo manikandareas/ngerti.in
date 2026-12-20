@@ -1,6 +1,6 @@
 // Starts a session's next turn from its queue, in arrival order.
 
-import { wakeOfflineBox } from '@/lib/agent/devices/box-wake'
+import { waitForBox } from './queued-wake'
 import { conversationExecutionState } from '@/lib/claude-code-preview/session-execution-state'
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
@@ -80,37 +80,6 @@ async function holdForReattach(target: AgentConversation, head: PendingUserMessa
     'was not sent: the computer running this agent did not reconnect.',
     new AppError(409, 'runtime_offline', 'The computer running this agent did not reconnect.'),
   )
-}
-
-/**
- * A send never waits for a Box: the queue does, while it resumes in the background. True
- * when the queue is to wait. A Box its team's plan will not start never comes back, so
- * what waits on it fails now, with the plan's reason, a head at a time: the retry that
- * follows meets the same refusal for whatever queued behind.
- */
-async function waitForBox(
-  userId: string,
-  sessionId: string,
-  target: AgentConversation | null,
-  queue: PendingUserMessage[],
-): Promise<boolean> {
-  if (queue.length === 0) return false
-  try {
-    if (!(await wakeOfflineBox(target?.runtimeId))) return false
-  } catch (error) {
-    if (!(error instanceof AppError) || error.code !== 'box_vcpu_limit') throw error
-    const refused = await takePendingUserMessages(userId, sessionId, queueHead(queue, userId))
-
-    await reportUndelivered(
-      { userId, teamId: target?.teamId, targetSessionId: sessionId },
-      refused,
-      `did not run: ${error.message}`,
-      error,
-    )
-  }
-  retryQueuedTurn(userId, sessionId)
-
-  return true
 }
 
 /**
@@ -228,6 +197,14 @@ const RETRYABLE_STATUS = new Set([408, 409, 425, 429])
  */
 const mayStartLater = (error: unknown) =>
   error instanceof AppError &&
+  ![
+    'runtime_changed',
+    'parent_unavailable',
+    'team_source_required',
+    'private_computer_required',
+    'provider_model_denied',
+    'provider_access_revoked',
+  ].includes(error.code) &&
   (RETRYABLE_STATUS.has(error.status) || error.code === 'local_share_approval_required')
 
 /**

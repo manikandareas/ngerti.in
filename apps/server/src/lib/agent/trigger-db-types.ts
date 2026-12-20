@@ -60,6 +60,8 @@ export type AgentTrigger = {
    * absent only on legacy rows created before that.
    */
   targetSessionId?: string
+  /** Account, model, computer and folder approved when scheduling or resuming. */
+  placementRevision?: string
   /** Project policy is pinned to the originating Task and verified on every delivery. */
   projectBinding?: import('./projects/routines').ProjectRoutineBinding
   projectDeliveryAt?: Date

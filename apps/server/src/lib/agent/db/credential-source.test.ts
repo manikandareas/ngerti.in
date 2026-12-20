@@ -109,7 +109,9 @@ test("a Task runs on its Bot's provider unless it has its own binding", async ()
   expect(
     await boundProviderConnectionId({ ...(subtask as Doc), providerConnectionId: 'own' } as never),
   ).toBe('own')
-  expect(
-    await boundProviderConnectionId(docs.find((d) => d.sessionId === 'theirs') as never),
-  ).toBeUndefined()
+  for (const id of ['orphan', 'theirs', 'in-chat', 'loop-a']) {
+    await expect(
+      boundProviderConnectionId(docs.find((d) => d.sessionId === id) as never),
+    ).rejects.toMatchObject({ code: 'parent_unavailable' })
+  }
 })

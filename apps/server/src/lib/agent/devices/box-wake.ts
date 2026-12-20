@@ -12,13 +12,17 @@ import { getAgentDevice } from './store'
  * A Box the team's vCPU limit cannot resume would never come back, so that is
  * refused now with the limit's 402 instead of queueing behind it.
  */
-export async function wakeOfflineBox(runtimeId: string | undefined): Promise<boolean> {
+export async function wakeOfflineBox(
+  runtimeId: string | undefined,
+  authorize?: () => Promise<void>,
+): Promise<boolean> {
   const ref = runtimeId ? parseLocalRuntimeId(runtimeId) : undefined
 
   if (!ref || (await isDevicePresent(ref.userId, ref.deviceId))) return false
   const box = (await getAgentDevice(ref.userId, ref.deviceId))?.box
 
   if (!box?.sandboxId) return false
+  await authorize?.()
   // A cloud computer is bounded by this host's capacity instead.
   if (box.provider === 'docker') await assertDockerCapacity(undefined, ref.deviceId)
   // Only the deployment's account has a vCPU limit; a team's own account bills it.

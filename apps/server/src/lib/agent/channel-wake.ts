@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 
+import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
 
+import { canReply, conversationAccess } from './db/access'
 import { markChannelRead, unmarkChannelRead } from './db/channel-cursor'
 import { newestPost } from './channel-newest-post'
 import { CHANNEL_SENDER_PREFIX, readChannelMessages } from './db/channels'
@@ -72,7 +74,15 @@ export async function steerRunningTurn(
     if (channels.length !== 1 || channels[0] !== channelId) return false
   }
   const notice = { source: 'agent.resource', metadata, renderedText: channelNotice(channelId) }
-  const { messages, markRead } = await withChannelPosts(agent.sessionId, agent.userId, [notice])
+  const { messages, markRead, channelActors } = await withChannelPosts(
+    agent.sessionId,
+    agent.userId,
+    [notice],
+    agent.teamId,
+  )
+
+  // A running turn's proxy was minted for its original actors. Queue a new principal.
+  if (channelActors.some((id) => id !== agent.userId)) return false
 
   // Already read, during the very turn it would steer.
   if (!messages[0]) return true
@@ -160,9 +170,11 @@ export function channelIdOf(message: { source?: string; metadata?: MessageMetada
  */
 export async function withChannelPosts<
   M extends { source?: string; metadata?: MessageMetadata; renderedText: string },
->(agentSessionId: string, ownerId: string, messages: M[]) {
+>(agentSessionId: string, ownerId: string, messages: M[], teamId?: string) {
   const kept: M[] = []
   const ownerPostIds = new Set<string>()
+  const channelActors = new Set<string>()
+  let privateChat = false
   let firstPostIndex: number | undefined
   // Each channel's place before the notice, and the place it was shown up to.
   const read: [string, number | undefined, number][] = []
@@ -176,15 +188,45 @@ export async function withChannelPosts<
     }
     const channel = await agentConversations().findOne({ sessionId: channelId })
 
-    if (!channel) {
-      kept.push(message)
-      continue
-    }
+    if (
+      !channel ||
+      (teamId && channel.teamId !== teamId) ||
+      !channel.agentSessionIds?.includes(agentSessionId)
+    )
+      throw new AppError(
+        409,
+        'chat_changed',
+        'This chat is no longer available to the selected Bot.',
+      )
     const page = await readChannelMessages(channel, agentSessionId, ownerId, true)
 
     if (page.messages.length === 0) continue
     firstPostIndex ??= page.messages[0]?.index
-    for (const post of page.messages) if (post.ownerPostId) ownerPostIds.add(post.ownerPostId)
+    if (!channel.group && !channel.external) privateChat = true
+    for (const post of page.messages) {
+      if (post.ownerPostId) ownerPostIds.add(post.ownerPostId)
+      if (channel.external) continue
+      if (!post.sender)
+        throw new AppError(409, 'chat_changed', 'The sender is no longer available.')
+      if (post.sender.type === 'user') {
+        if (!canReply(conversationAccess(channel, post.sender.id)))
+          throw new AppError(403, 'chat_changed', 'The sender can no longer post to this chat.')
+        channelActors.add(post.sender.id)
+      } else if (post.sender.type === 'agent') {
+        const author = await agentConversations().findOne(
+          {
+            sessionId: post.sender.id,
+            teamId: channel.teamId,
+            kind: { $ne: 'channel' },
+          },
+          { projection: { userId: 1 } },
+        )
+
+        if (!author || !channel.agentSessionIds?.includes(post.sender.id))
+          throw new AppError(409, 'chat_changed', 'This group changed. Review its members.')
+        channelActors.add(author.userId)
+      }
+    }
     if (page.upTo !== undefined)
       read.push([channelId, channel.agentReadIndex?.[agentSessionId], page.upTo])
     const channelPost = message.metadata && (await newestPost(channel, page))
@@ -201,6 +243,8 @@ export async function withChannelPosts<
   return {
     messages: kept,
     ownerPostIds: [...ownerPostIds],
+    channelActors: [...channelActors],
+    privateChat,
     firstPostIndex,
     /** Marks the posts read; what it returns takes that back. */
     markRead: async () => {

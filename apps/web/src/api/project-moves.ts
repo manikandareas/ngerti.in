@@ -20,6 +20,17 @@ export type ProjectMoveDestination = {
 }
 
 export type ConversationMoveCheck = {
+  impact?: {
+    revision: string
+    unchanged?: boolean
+    children?: number
+    routines?: number
+    from?: string
+    to: string
+    computer?: string
+    billing: 'org' | 'personal' | 'api' | 'account'
+    account?: string
+  }
   computer: { deviceId: string; label: string } | null
   losing: { id: string; name: string }[]
   /** The mover owns or manages that computer, so confirming gives them use of it. */

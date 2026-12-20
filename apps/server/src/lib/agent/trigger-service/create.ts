@@ -8,6 +8,7 @@ import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
 
 import { assertCanCreateTrigger } from '../trigger-access'
+import { routinePlacement } from '../routine-placement'
 import { requireGroupRoutineExecutor } from '../group-routine'
 import { agentTriggers, generateWebhookSecret } from '../trigger-db'
 import { isSessionRoutine } from '../trigger-db-types'
@@ -145,6 +146,9 @@ export async function createTrigger(
       }
   }
 
+  const placementRevision = projectBinding
+    ? undefined
+    : await routinePlacement(target, groupRoutineExecutor)
   const doc: AgentTrigger & { _id: ObjectId } = {
     _id: new ObjectId(),
     // Keep userId for backwards compatibility while making ownership and
@@ -152,6 +156,7 @@ export async function createTrigger(
     userId: ctx.userId,
     ...(input.onceAt ? { onceAt: input.onceAt } : {}),
     ...(projectBinding ? { projectBinding } : {}),
+    ...(placementRevision ? { placementRevision } : {}),
     ...credentials,
     executionAuthorizationStatus: 'unchecked',
     ...(ctx.teamId ? { teamId: ctx.teamId } : {}),

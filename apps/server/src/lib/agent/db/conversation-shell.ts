@@ -50,7 +50,8 @@ export async function upsertConversationShell(
     ...(data.instructions ? { instructions: data.instructions } : {}),
     ...(data.botOnboarding ? { botOnboarding: data.botOnboarding } : {}),
     ...(data.workspace ? { workspace: data.workspace } : {}),
-    ...(data.providerConnectionId && data.projectFork
+    ...(data.runtimeBinding ? { runtimeBinding: data.runtimeBinding } : {}),
+    ...(data.providerConnectionId && (data.projectFork || data.runtimeBinding)
       ? { providerConnectionId: data.providerConnectionId }
       : {}),
     ...(data.projectFork ? { projectFork: data.projectFork } : {}),

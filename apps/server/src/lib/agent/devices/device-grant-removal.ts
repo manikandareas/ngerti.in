@@ -19,7 +19,10 @@ export async function dropFromTeamGrants(
     teamId,
     by,
     { access: { $elemMatch: { teamId, $or: [{ userIds: userId }, { managerIds: userId }] } } },
-    { $pull: { 'access.$[grant].userIds': userId, 'access.$[grant].managerIds': userId } },
+    {
+      $set: { sharedHome: true },
+      $pull: { 'access.$[grant].userIds': userId, 'access.$[grant].managerIds': userId },
+    },
     (grant) => ({
       everyone: grant.everyone,
       userIds: without(grant.userIds),
@@ -39,7 +42,7 @@ export async function dropOwnerTeamGrants(
     teamId,
     by,
     { userId: ownerId, box: { $exists: false }, 'access.teamId': teamId },
-    { $pull: { access: { teamId } } },
+    { $set: { sharedHome: true }, $pull: { access: { teamId } } },
     () => null,
   )
 }

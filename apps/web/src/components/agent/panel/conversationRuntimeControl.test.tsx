@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'bun:test'
 
 let moveCalls = 0
+let sentRevision: unknown
 let checks = 0
 let notice: string | undefined
 let preview: () => Promise<{ canGrant: boolean; losing: unknown[] }> = async () => ({
@@ -44,7 +45,8 @@ mock.module('react', () => ({
 }))
 mock.module('../../../api', () => ({
   api: {
-    agentMoveConversationRuntime: async () => {
+    agentMoveConversationRuntime: async (...args: unknown[]) => {
+      sentRevision = args[5]
       moveCalls++
 
       return { runtimeId: 'next', runtimeLabel: 'Next runtime', agentRuntime: 'codex' }
@@ -168,4 +170,40 @@ test('a failed access preview holds the move and a superseded preview cannot rep
     render({ activeTab: { ...base.activeTab, sessionId: 'another-task' } })?.confirm,
   ).toBeUndefined()
   expect(moveCalls).toBe(previousMoves)
+})
+
+test('review shows the payer and computer, cancellation keeps the current session, confirmation sends the reviewed revision', async () => {
+  const before = moveCalls
+
+  notice = undefined
+  const revision = 'a'.repeat(64)
+
+  preview = async () => ({
+    canGrant: false,
+    losing: [],
+    impact: {
+      revision,
+      from: 'Old',
+      to: 'New',
+      computer: 'Laptop',
+      account: 'Research',
+      billing: 'org',
+    },
+  })
+  render()?.onSelect?.('next')
+  await settle()
+  const confirm = render()?.confirm
+
+  expect(moveCalls).toBe(before)
+  expect(confirm?.description).toContain('Old → New')
+  expect(confirm?.description).toContain('Team API key · Research · Laptop')
+  expect(confirm?.description).toContain('Files stay')
+  confirm?.onCancel()
+  expect(moveCalls).toBe(before)
+  render()?.onSelect?.('next')
+  await settle()
+  render()?.confirm?.onConfirm()
+  await settle()
+  expect(moveCalls).toBe(before + 1)
+  expect(sentRevision).toBe(revision)
 })

@@ -24,6 +24,9 @@ export type PendingUserMessage = {
   id: string
   /** Execution principal this instruction is allowed to steer. */
   actorUserId?: string
+  /** Never redirect an already queued message to a new host or payer. */
+  placementRevision?: string
+  trigger?: import('./conversation-trigger-run').ConversationTriggerRun
   metadata?: MessageMetadata
   /** Fully rendered for the model by the bridge that received it, so draining
    *  never has to know which channel the message came from. */

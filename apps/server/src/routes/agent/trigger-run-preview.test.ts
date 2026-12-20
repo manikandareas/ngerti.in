@@ -35,7 +35,10 @@ useDb({
           traceEvents.push((update as { $setOnInsert: Record<string, unknown> }).$setOnInsert)
         }
       },
-      findOne: async () => null,
+      findOne: async (filter: { sessionId?: string }) =>
+        filter.sessionId === 'bot-1'
+          ? { sessionId: 'bot-1', userId: 'caller', teamId: 'team-1' }
+          : null,
     }),
   }),
 })
@@ -303,7 +306,11 @@ describe('runAgentForTrigger on the Claude Code runtime', () => {
 
   test('a later MCP turn leaves the selection as it was set', async () => {
     credentialUpdates.length = 0
-    storedConversation = { sessionId: 'mcp-old', userId: 'caller' } as AgentConversation
+    storedConversation = {
+      sessionId: 'mcp-old',
+      userId: 'caller',
+      teamId: 'team-1',
+    } as AgentConversation
     try {
       await mcpTurn('mcp-old')
     } finally {

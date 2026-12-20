@@ -1,9 +1,5 @@
-import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
-import {
-  requireBoundProviderAccess,
-  assertHarnessCanUseConnection,
-  requireHarnessConnection,
-} from '@/lib/agent/providers'
+import { reviewMove, assertEquivalentMove } from './move-review'
+import { bindingChanged } from './runtime-binding'
 import { randomUUID } from 'node:crypto'
 import { assertProjectMoveChoice, committedProjectMove } from '@/lib/agent/projects/runtime-move'
 import type { ProjectMoveInput } from '@/lib/agent/projects/contracts'
@@ -18,6 +14,7 @@ import type { AgentConversation } from '@/lib/agent/db/shared'
 import type { RuntimeFallbackReason } from '@/lib/agent/db/timeline-events'
 
 export type RuntimeMoveOptions = {
+  revision?: string
   reason?: RuntimeFallbackReason
   claimed?: boolean
   by?: SettingsChangeBy
@@ -60,7 +57,8 @@ export async function prepareRuntimeMove(
   }
   const provider = runtimeProvider(conversation.agentRuntime)
   const target = await requireRuntimeInstance(teamId, targetId, userId)
-  const crossing = assertProjectMoveChoice(conversation, target.id, options.projectMove)
+
+  assertProjectMoveChoice(conversation, target.id, options.projectMove)
 
   if (target.status !== 'active')
     throw new AppError(409, 'runtime_unavailable', 'Choose an agent that is enabled.')
@@ -68,7 +66,10 @@ export async function prepareRuntimeMove(
   // session as the plain-text preamble previewHistoryPreamble builds from the
   // stored transcript, so Claude Code ↔ Codex is just another move. Files stay
   // behind, since every conversation on a runtime shares its /workspace.
-  if (conversation.runtimeId === target.id && !options.projectMove) {
+  const review = await reviewMove(conversation, target, userId)
+
+  if (options.revision && options.revision !== review.revision) throw bindingChanged()
+  if (conversation.runtimeId === target.id && !options.projectMove && review.impact.unchanged) {
     const workspace = conversation.workspace
 
     return {
@@ -78,32 +79,49 @@ export async function prepareRuntimeMove(
       ...(workspace ? { workspace } : {}),
     }
   }
+  if (conversation.runtimeId === target.id && !options.revision && !review.impact.unchanged)
+    throw bindingChanged()
+  if (options.grantComputerUse && target.local?.privateComputer)
+    throw new AppError(
+      409,
+      'private_computer',
+      'A private computer cannot be shared by moving a conversation.',
+    )
   const checkBilling = async (task: AgentConversation) => {
-    if (!task.workspace?.projectId) return
-    const connectionId = await boundProviderConnectionId(task)
+    const current = await requireRuntimeInstance(teamId, target.id, userId)
+    const checked = await reviewMove(task, current, userId)
 
-    requireHarnessConnection(target.provider, connectionId)
-
-    if (connectionId) {
-      const { connection } = await requireBoundProviderAccess(userId, teamId, connectionId)
-
-      assertHarnessCanUseConnection(connection, target.provider)
-    } else if (target.local?.signedIn === false) {
-      throw new AppError(
-        409,
-        'runtime_sign_in_required',
-        'Sign in on the destination Computer before moving this Task.',
+    if (checked.revision !== review.revision) throw bindingChanged()
+    if (options.reason || options.by?.via === 'update_thread')
+      await assertEquivalentMove(task, current)
+    if (current.kind === 'local')
+      await resolveLocalRuntimeEndpoint(
+        teamId,
+        current.id,
+        userId,
+        'transport',
+        undefined,
+        checked.connectionId,
       )
-    }
   }
 
-  await checkBilling(conversation)
+  if (options.reason || options.by?.via === 'update_thread')
+    await assertEquivalentMove(conversation, target)
   const endpoints = await resolveTeamRuntimeEndpoints(teamId, target.provider)
   const development = developmentRuntimeEndpoint(target.provider)
 
   if (development) endpoints.push(development)
   if (target.kind === 'local')
-    endpoints.push(await resolveLocalRuntimeEndpoint(teamId, target.id, userId, 'transport'))
+    endpoints.push(
+      await resolveLocalRuntimeEndpoint(
+        teamId,
+        target.id,
+        userId,
+        'transport',
+        undefined,
+        review.connectionId,
+      ),
+    )
   const endpoint = endpoints.find((entry) => entry.runtimeId === target.id)
 
   if (!endpoint)
@@ -115,6 +133,10 @@ export async function prepareRuntimeMove(
       teamId,
       userId: ownerId,
       runtimeId: conversation.runtimeId ?? { $exists: false },
+      settingsRevision: conversation.settingsRevision ?? { $exists: false },
+      runtimeBinding: conversation.runtimeBinding ?? { $exists: false },
+      providerConnectionId: conversation.providerConnectionId ?? { $exists: false },
+      parentSessionId: conversation.parentSessionId ?? { $exists: false },
       projectRecoveryId: { $exists: false },
       $or: [
         { runtimeOperation: { $exists: false } },
@@ -131,5 +153,5 @@ export async function prepareRuntimeMove(
       'This conversation changed or is already being moved. Refresh and try again.',
     )
 
-  return { teamId, ownerId, provider, target, crossing, checkBilling, token }
+  return { teamId, ownerId, provider, target, review, checkBilling, token }
 }

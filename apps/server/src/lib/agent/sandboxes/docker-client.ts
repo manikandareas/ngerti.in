@@ -149,6 +149,7 @@ export function createDockerProxyClient(
         body: JSON.stringify({
           Name: name,
           Driver: 'bridge',
+          Options: { 'com.docker.network.bridge.enable_icc': 'false' },
           CheckDuplicate: true,
           Labels: labels,
         }),

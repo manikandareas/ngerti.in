@@ -7,6 +7,8 @@ import {
   moveConversationRuntime,
   runtimeMoveComputerGap,
 } from '@/lib/claude-code-preview/conversation-runtime-move'
+import { reviewMove } from '@/lib/claude-code-preview/move-review'
+import { requireRuntimeInstance } from '@/lib/claude-code-preview/runtime-catalog'
 import { conversationFileSource } from '@/lib/claude-code-preview/runtime-file-source'
 import { AppError } from '@/lib/errors'
 import { requestClient } from '@/lib/request-origin'
@@ -56,14 +58,19 @@ agent.get('/conversations/:sessionId/file-source', async (c) => {
 agent.get('/conversations/:sessionId/runtime-move', async (c) => {
   const runtimeId = z.string().min(1).max(200).parse(c.req.query('runtimeId'))
   const { conversation, userId } = await ownedConversation(c)
+  const target = await requireRuntimeInstance(conversation.teamId!, runtimeId, userId)
+  const { impact } = await reviewMove(conversation, target, userId)
   const gap = await runtimeMoveComputerGap(conversation, userId, runtimeId)
+
+  c.header('Cache-Control', 'no-store')
   const destination = await projectMoveOptions(conversation, runtimeId)
   const names = await buildConversationOwnerMap(conversation.teamId, gap?.needing ?? [])
 
   return c.json({
     computer: gap?.computer ? { deviceId: gap.computer.deviceId, label: gap.computer.label } : null,
     losing: (gap?.needing ?? []).map((id) => ({ id, name: names.get(id)?.name ?? 'Unknown user' })),
-    canGrant: gap?.canGrant ?? false,
+    impact,
+    canGrant: !target.local?.privateComputer && (gap?.canGrant ?? false),
     ...(destination ? { projectDestination: destination } : {}),
   })
 })
@@ -79,6 +86,7 @@ agent.post('/conversations/:sessionId/runtime', async (c) => {
       mode: z.enum(['history', 'workspace']).optional(),
       teamId: z.string().optional(),
       grantComputerUse: z.boolean().optional(),
+      revision: z.string().length(64).optional(),
       projectMove: projectMoveInput.optional(),
     })
     .strict()
@@ -87,7 +95,14 @@ agent.post('/conversations/:sessionId/runtime', async (c) => {
 
   if (body.projectMove && !c.get('sessionId'))
     throw new AppError(403, 'project_account_required', 'Project moves require an account session.')
+  if (!body.revision && conversation.runtimeId !== body.runtimeId)
+    throw new AppError(
+      409,
+      'move_review_required',
+      'Review this change in the latest app before moving.',
+    )
   const moved = await moveConversationRuntime(conversation, body.runtimeId, userId, {
+    revision: body.revision,
     grantComputerUse: body.grantComputerUse,
     projectMove: body.projectMove,
     by: {

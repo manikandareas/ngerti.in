@@ -25,6 +25,7 @@ export type ConversationShellInput = {
   agentRuntime?: NonNullable<AgentConversation['agentRuntime']>
   runtimeId?: string
   runtimeLabel?: string
+  runtimeBinding?: string
   initialSessionConfig?: NonNullable<AgentConversation['initialSessionConfig']>
   parentSessionId?: string
   delegation?: NonNullable<AgentConversation['delegation']>

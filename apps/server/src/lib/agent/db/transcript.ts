@@ -43,6 +43,8 @@ function conversationShell(data: ConversationTranscriptSync) {
     agentRuntime: data.agentRuntime,
     runtimeId: data.runtimeId,
     runtimeLabel: data.runtimeLabel,
+    runtimeBinding: data.runtimeBinding,
+    providerConnectionId: data.providerConnectionId,
     parentSessionId: data.parentSessionId,
   })
 }

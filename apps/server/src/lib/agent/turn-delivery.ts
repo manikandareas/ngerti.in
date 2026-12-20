@@ -5,6 +5,7 @@ import { logError } from '@/lib/observability'
 import { persistedMessageToUiMessage } from '@/routes/mcp/transcript'
 import { channelIdOf, withChannelPosts } from './channel-wake'
 import { requeueTurnQueue } from './session-released'
+import { scheduledBatchSize, checkQueuedPlacement } from './routine-placement'
 import { recordFiresRan } from './trigger-missed-runs'
 import { reconnecting } from './turn-offline'
 import { readTurnHistory } from './turn-history'
@@ -24,6 +25,8 @@ export type ConversationTurn = {
   locale: string
   /** The Trigger fire this turn answers, when it came from one. */
   trigger?: ConversationTriggerRun
+  /** The member whose schedule initiated the work, even on a teammate's older Task. */
+  triggerOwnerId?: string
   /** Optional ProviderConnection ID rechecked before dispatching this turn. */
   providerConnectionId?: string
   projectOccurrence?: string
@@ -70,25 +73,26 @@ export async function deliverTurn(
     // one after the last reply was accepted by a refused turn and runs again.
     let unread = pending.filter((message) => !history.answered.has(message.id))
 
-    if (unread.some((row) => row.projectOccurrence)) {
-      const { projectOccurrenceForTurn } = await import('./projects/routine-occurrence')
-      const index = unread.findIndex((row) => row.projectOccurrence)
-      // A routine has its own provider and usage stamp even when queued alongside other messages.
-      const split = index === 0 ? 1 : index
+    const split = scheduledBatchSize(unread)
 
+    if (split !== undefined) {
       if (unread.length > split)
         await (
           await import('./pending-queue')
         ).requeuePendingAtHead(data.userId, data.targetSessionId, unread.slice(split))
       unread = unread.slice(0, split)
       taken = unread
-      const occurrence = unread[0]?.projectOccurrence
+      const fire = unread[0]
 
-      if (occurrence) {
-        const authorized = await projectOccurrenceForTurn(occurrence, target)
+      if (fire?.projectOccurrence) {
+        const { projectOccurrenceForTurn } = await import('./projects/routine-occurrence')
+        const authorized = await projectOccurrenceForTurn(fire.projectOccurrence, target)
 
         if (!authorized) return
         data = { ...data, ...authorized }
+      } else if (fire?.trigger) {
+        await checkQueuedPlacement(fire, target)
+        data = { ...data, trigger: fire.trigger }
       }
     }
     if (unread.some((row) => row.resourceWatch)) {
@@ -158,8 +162,10 @@ export async function deliverTurn(
       messages: fresh,
       markRead,
       ownerPostIds,
+      channelActors,
+      privateChat,
       firstPostIndex,
-    } = await withChannelPosts(data.targetSessionId, data.userId, unread)
+    } = await withChannelPosts(data.targetSessionId, data.userId, unread, data.teamId)
     const [head, ...rest] = fresh
 
     taken = fresh
@@ -192,6 +198,10 @@ export async function deliverTurn(
         origin: source === 'agent.resource' ? 'trigger' : 'user',
         // The channels this turn answers, where a question was answered too: they show it typing.
         channelIds: [...new Set(fresh.flatMap((m) => destination(m) ?? []))],
+        channelActors: [
+          ...new Set([...channelActors, ...fresh.flatMap((m) => m.actorUserId ?? [])]),
+        ],
+        privateChat: privateChat || !!head.introductionChannelId,
         ...(fresh.every((message) => channelIdOf(message)) ? { channelWoken: true } : {}),
         ...(destination(head)
           ? {

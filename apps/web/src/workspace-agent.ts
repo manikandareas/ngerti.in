@@ -159,13 +159,21 @@ export const workspaceAgent = {
     request(inTeam(at(sessionId, '/credentials'), teamId), 'PATCH', { teamId, credentialAccess }),
   agentCheckConversationMove: (sessionId, teamId, runtimeId) =>
     request(withQuery(at(sessionId, '/runtime-move'), { teamId, runtimeId })),
-  agentMoveConversationRuntime: (sessionId, teamId, runtimeId, grantComputerUse, projectMove) =>
+  agentMoveConversationRuntime: (
+    sessionId,
+    teamId,
+    runtimeId,
+    grantComputerUse,
+    projectMove,
+    revision,
+  ) =>
     request(
       inTeam(at(sessionId, '/runtime'), teamId),
       'POST',
       {
         runtimeId,
         mode: 'history',
+        ...(revision ? { revision } : {}),
         ...(grantComputerUse ? { grantComputerUse } : {}),
         ...(projectMove ? { projectMove } : {}),
       },

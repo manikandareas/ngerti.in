@@ -87,6 +87,9 @@ export async function insertBoxAgentDevice(
     computerId: randomUUID(),
     userId,
     box: { ...device.box, createdBy: userId },
+    ...(shared?.everyone || shared?.userIds.some((id) => id !== userId)
+      ? { sharedHome: true as const }
+      : {}),
     access: [
       {
         teamId: device.box.teamId,
@@ -118,6 +121,7 @@ export async function insertManagedRuntimeDevice(
     allowLocalExec: false,
     userId,
     box: { provider: 'k8s', teamId: device.teamId, createdBy: userId },
+    sharedHome: true,
     access: [{ teamId: device.teamId, everyone: true, userIds: [], managerIds: [] }],
     createdAt: now,
     updatedAt: now,

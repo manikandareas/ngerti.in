@@ -9,6 +9,7 @@ import {
   requireBoundProviderAccess,
   verifyLlmProxyToken,
 } from '@/lib/agent/providers'
+import { providerIdentity } from '@/lib/agent/providers/identity'
 import { decryptDatabaseCredential } from '@/lib/database-credentials'
 import { AppError } from '@/lib/errors'
 import { OutboundBlockedError, pinnedFetch } from '@/lib/net/safe-outbound'
@@ -97,6 +98,13 @@ async function handleProxyRequest(c: Context, deps: LlmProxyDeps): Promise<Respo
     deps.access,
   )
 
+  if (claims.identity && claims.identity !== providerIdentity(connection))
+    throw new AppError(403, 'provider_access_revoked', 'This connection changed. Start a new turn.')
+  await Promise.all(
+    (claims.participants ?? []).map((id) =>
+      requireBoundProviderAccess(id, claims.teamId, claims.connectionId, deps.access),
+    ),
+  )
   if (connection.billingMode !== 'api_key') {
     throw new AppError(
       400,

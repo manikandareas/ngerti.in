@@ -3,6 +3,7 @@ import type { QueueableChat } from './queueable-chat'
 import { codeQueueBlocked, codeQueueHeld, parkCodeMessages } from '@/lib/agent/code-queue'
 import { randomUUID } from 'node:crypto'
 import { agentMessages } from '@/lib/agent/db'
+import { checkQueuedPlacement, routinePlacement } from '@/lib/agent/routine-placement'
 import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
 import { parseMessageMetadata } from '@/lib/agent/message-metadata'
 import { buildPendingUserMessage, enqueuePendingUserMessage } from '@/lib/agent/pending-messages'
@@ -82,6 +83,9 @@ export async function admitQueueableChat(
     await assertDecisionUnanswered(conversation, args.context.decisionReplyTo, message.id)
   const owner = args.runOwnerUserId
   const sessionId = args.body.id
+  const placementRevision = conversation?.runtimeId
+    ? await routinePlacement(conversation)
+    : undefined
   // Nothing overtakes a message that is already waiting.
   const release =
     args.body.resumeQueueRevision !== undefined ||
@@ -99,6 +103,7 @@ export async function admitQueueableChat(
       metadata: parseMessageMetadata(message.metadata),
     }),
     id: message.id,
+    ...(placementRevision ? { placementRevision } : {}),
     chat: {
       ...args.context,
       streamId: args.streamId,
@@ -212,10 +217,14 @@ export async function launchQueuedChatTurn(
     runOwnerUserId: conversation.userId,
     teamId,
   })
+
   // A queued send runs on the conversation's (or its Bot's) provider, rechecked like a direct one.
+  await checkQueuedPlacement(item, conversation)
   const providerConnectionId = await boundProviderConnectionId(conversation)
   const chatRuntime = await resolveConversationChatRuntime(teamId, conversation, {
     userId: actorUserId,
+    sessionId,
+    execution: { previous: conversation },
     providerConnectionId,
   })
   const requestId = randomUUID()

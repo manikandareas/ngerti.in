@@ -56,6 +56,7 @@ export type WindowAgentApi = AgentDecisionApi & {
     runtimeId: string,
     grantComputerUse?: boolean,
     projectMove?: ProjectMoveRequest,
+    revision?: string,
   ): Promise<{
     runtimeId: string
     runtimeLabel: string

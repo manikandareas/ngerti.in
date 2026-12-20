@@ -11,7 +11,7 @@ import { AppError } from '@/lib/errors'
 import { redisEnabled } from '@/lib/redis'
 import { codeQueue } from '../code-queue-store'
 import { boundProviderConnectionId } from '../db/credential-source'
-import { requireBoundProviderAccess } from '../providers'
+import { routineAccount } from '../routine-placement'
 import { assertCanCreateTrigger } from '../trigger-access'
 import { agentTriggers } from '../trigger-db'
 import { runtimeMatchesProjectComputer } from './computer'
@@ -46,6 +46,8 @@ export type ProjectRoutineBinding = z.infer<typeof policyInput> & {
   resetStopSequence?: number
   accountKey?: string
   localAuth: string
+  runtimeBinding?: string
+  model?: string
 }
 export type ProjectDelivery = {
   state: 'preparing' | 'queued' | 'started' | 'completed' | 'failed' | 'blocked' | 'waiting'
@@ -159,9 +161,7 @@ export async function bindProjectRoutine(
   const runtime = await requireRuntimeInstance(target.teamId, target.runtimeId, target.userId)
   const providerConnectionId = await boundProviderConnectionId(target)
 
-  if (providerConnectionId)
-    await requireBoundProviderAccess(target.userId, target.teamId, providerConnectionId)
-
+  const placement = await routineAccount(task, runtime, providerConnectionId)
   const continuation = parsed.data.continueAtReset
   let resetStopSequence: number | undefined
 
@@ -193,6 +193,7 @@ export async function bindProjectRoutine(
     ...parsed.data,
     runtimeId: target.runtimeId,
     computerId: workspace.computer.deviceId,
+    ...placement,
     localAuth: localAuth(runtime),
     folderHash: hash(workspace.path),
     ...(providerConnectionId ? { providerConnectionId } : {}),
@@ -244,10 +245,14 @@ export async function authorize(occ: Occurrence, checkChild: boolean) {
     (await boundProviderConnectionId(task)) !== binding.providerConnectionId
   )
     throw unavailable()
-  if (binding.providerConnectionId)
-    await requireBoundProviderAccess(userId, teamId, binding.providerConnectionId)
   const runtime = await requireRuntimeInstance(teamId, binding.runtimeId, userId)
+  const current = await routineAccount(task, runtime, binding.providerConnectionId)
 
+  if (
+    binding.runtimeBinding &&
+    (binding.runtimeBinding !== current.runtimeBinding || binding.model !== current.model)
+  )
+    throw unavailable()
   if (
     runtime.status !== 'active' ||
     runtime.notReady ||

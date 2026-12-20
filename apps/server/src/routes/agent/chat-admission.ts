@@ -255,6 +255,7 @@ export async function prepareChatAdmission(
     runOwnerUserId,
     requestedRuntimeId,
     boundProviderConnectionId,
+    newWorkspace: newWorkspace && !resolved.conversationForResume,
     launch,
     readOnlyResume,
     slackThread,

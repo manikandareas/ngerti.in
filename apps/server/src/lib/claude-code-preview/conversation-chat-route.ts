@@ -32,6 +32,7 @@ export type ConversationChatRuntime = {
   runtimeId?: string
   runtimeLabel?: string
   endpoint: TeamRuntimeEndpoint
+  authorization?: Awaited<ReturnType<typeof import('./runtime-binding').prepareTurnBinding>>
 }
 
 export type ConversationChatRequest = {
@@ -42,6 +43,14 @@ export type ConversationChatRequest = {
   runtime?: OpenAbProvider
   runtimeId?: string
   purpose?: 'transport' | 'control'
+  execution?: {
+    previous: AgentConversation | null
+    newWorkspace?: boolean
+    privateChat?: boolean
+    participants?: string[]
+    model?: string
+    parentSessionId?: string
+  }
   providerConnectionId?: string
   /** The conversation this turn is for, even before it is stored; a shared computer asks about it. */
   sessionId?: string
@@ -91,6 +100,35 @@ export async function resolveConversationChatRuntime(
   request: ConversationChatRequest = {},
 ): Promise<ConversationChatRuntime> {
   const resolved = await resolveChatRuntime(teamId, conversation, request)
+
+  if (request.execution) {
+    const { previous, ...context } = request.execution
+    const actorId = request.userId
+    const ownerId = conversation?.userId ?? request.ownerUserId ?? actorId
+    const { prepareTurnBinding, bindingChanged } = await import('./runtime-binding')
+
+    if (!actorId || !ownerId || !teamId || !request.sessionId || !resolved.runtimeId)
+      throw bindingChanged()
+    const instance = await requireRuntimeInstance(teamId, resolved.runtimeId, actorId)
+
+    if (
+      instance.provider !== resolved.runtime ||
+      (previous?.runtimeId && previous.runtimeId !== instance.id)
+    )
+      throw bindingChanged()
+    resolved.authorization = await prepareTurnBinding(
+      instance,
+      {
+        ...context,
+        teamId,
+        ownerId,
+        actorId,
+        sessionId: request.sessionId,
+        connectionId: request.providerConnectionId,
+      },
+      previous,
+    )
+  }
 
   if (conversation && !conversation.agentRuntime)
     await stampConversationAgentRuntime(conversation.sessionId, resolved.runtime)

@@ -57,7 +57,7 @@ export function FallbackSetupDialog({
               {t('When {name} cannot run a turn', { name: runtime.label })}
             </p>
             <Dialog.Description className="mt-1 text-[13px] text-secondary">
-              {t('Usage limit, offline, or sign-in required')}
+              {t('Only the same account on this computer can run automatically.')}
             </Dialog.Description>
           </div>
           {candidates.length > 0 ? (
@@ -108,11 +108,11 @@ export function FallbackSetupDialog({
                 })
               }}
             >
-              {t('Save & switch this Task')}
+              {t('Save & review move')}
             </Button>
           </div>
           <p className="text-[11.5px] text-tertiary">
-            {t('Saves the shared setting and moves this Task once.')}
+            {t('Saves the team setting. You can review the move before switching.')}
           </p>
         </Dialog.Popup>
       </Dialog.Portal>

@@ -1,6 +1,7 @@
 import { AppError } from '@/lib/errors'
 
 import { defaultProviderAccessDeps, requireBoundProviderAccess } from './access'
+import { providerIdentity } from './identity'
 import { mintLlmProxyToken } from './llm-proxy-token'
 import { acquireProviderTurnLease, requireReadyConnection } from './turn-lease'
 import { stripTrailingSlashes } from '@/lib/agent/text-scan'
@@ -68,6 +69,7 @@ export function requireHarnessConnection(harness: string | undefined, connection
  */
 export async function prepareProviderTurnDispatch(args: {
   actorId: string
+  participants?: string[]
   teamId: string
   connectionId: string
   runId: string
@@ -85,6 +87,18 @@ export async function prepareProviderTurnDispatch(args: {
     args.accessDeps ?? defaultProviderAccessDeps,
   )
 
+  const participants = [...new Set(args.participants)].filter((id) => id !== args.actorId)
+
+  await Promise.all(
+    participants.map((id) =>
+      requireBoundProviderAccess(
+        id,
+        args.teamId,
+        args.connectionId,
+        args.accessDeps ?? defaultProviderAccessDeps,
+      ),
+    ),
+  )
   assertOwnerUsesPersonalConnection(connection, args.actorId)
   assertHarnessCanUseConnection(connection, args.harness)
   // Pi lists a custom endpoint's models only from what it is told.
@@ -109,6 +123,8 @@ export async function prepareProviderTurnDispatch(args: {
       teamId: args.teamId,
       actorId: args.actorId,
       connectionId: connection.connectionId,
+      identity: providerIdentity(connection),
+      participants,
       allowedModels: connection.limits?.allowedModels,
       // OpenAB refreshes the credential file before each turn.
       ttlSec: 60 * 60,

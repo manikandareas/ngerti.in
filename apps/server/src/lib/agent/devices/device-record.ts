@@ -57,6 +57,8 @@ export type AgentDevice = DeviceAgentRecords & {
   box?: AgentDeviceBox
   /** Who besides its owner may use or manage it, one grant per team; see box-access. */
   access?: DeviceGrant[]
+  /** Revoking a grant cannot make a previously shared home a clean personal login. */
+  sharedHome?: true
   /** sha256 of the credential a join token issued; absent for devices signed in as their owner. */
   credentialHash?: string
   credentialIssuedAt?: Date

@@ -1,10 +1,20 @@
+import { AppError } from '@/lib/errors'
 import { agentConversations, withTeamScope } from './shared'
 
 import type { AgentConversation } from './shared'
 
 type Link = Pick<AgentConversation, 'sessionId' | 'userId' | 'teamId' | 'parentSessionId'>
 export type CredentialSource = Link &
-  Pick<AgentConversation, 'credentialAccess' | 'metadata' | 'providerConnectionId'>
+  Pick<
+    AgentConversation,
+    | 'credentialAccess'
+    | 'metadata'
+    | 'providerConnectionId'
+    | 'projectBot'
+    | 'chiefPrivate'
+    | 'runtimeId'
+    | 'runtimeBinding'
+  >
 
 const projection = {
   sessionId: 1,
@@ -13,6 +23,10 @@ const projection = {
   parentSessionId: 1,
   credentialAccess: 1,
   providerConnectionId: 1,
+  projectBot: 1,
+  chiefPrivate: 1,
+  runtimeId: 1,
+  runtimeBinding: 1,
   'metadata.source': 1,
 }
 
@@ -60,14 +74,34 @@ export async function credentialSourceOf(sessionId: string): Promise<CredentialS
  * the one its Bot (topmost same-owner ancestor) is bound to.
  */
 export async function boundProviderConnectionId(
-  conversation: Link & Pick<AgentConversation, 'providerConnectionId'>,
+  conversation: Link & Pick<AgentConversation, 'providerConnectionId' | 'projectBot'>,
 ): Promise<string | undefined> {
+  const parent = await executionSource(conversation)
+
   return (
     conversation.providerConnectionId ??
-    (conversation.parentSessionId
-      ? (await credentialSource(conversation)).providerConnectionId
-      : undefined)
+    conversation.projectBot?.providerConnectionId ??
+    parent.providerConnectionId ??
+    parent.projectBot?.providerConnectionId
   )
+}
+
+/** Display can tolerate a broken chain. Execution may never turn it into a new account. */
+export async function executionSource<T extends CredentialSource>(conversation: T) {
+  const source = conversation.parentSessionId ? await credentialSource(conversation) : conversation
+
+  if (
+    source.parentSessionId ||
+    source.teamId !== conversation.teamId ||
+    source.userId !== conversation.userId
+  )
+    throw new AppError(
+      409,
+      'parent_unavailable',
+      'Restore the original Bot or choose a new parent before running this task.',
+    )
+
+  return source
 }
 
 /** Every conversation that uses `source`'s selection: itself and the Tasks below it. */

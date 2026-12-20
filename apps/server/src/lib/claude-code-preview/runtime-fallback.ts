@@ -1,16 +1,13 @@
-import { randomUUID } from 'node:crypto'
-
 import { ObjectId } from 'mongodb'
 
-import { startConversationTurn } from '@/lib/agent/conversation-turn'
 import { agentConversations, getConversationBySessionId } from '@/lib/agent/db'
 import { pushTimelineEvent } from '@/lib/agent/db/participants'
-import { systemSender } from '@/lib/agent/message-metadata'
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
 import { teamRuntimeFallbacks } from '@/models'
 
 import { resolveConversationChatRuntime } from './conversation-chat-route'
+import { equivalentPlacement } from './move-review'
 import { moveConversationRuntime } from './conversation-runtime-move'
 import { turnFailureCause } from './openab-acp-errors'
 import { listRuntimeInstances, listRuntimeQuotas } from './runtime-catalog'
@@ -40,19 +37,6 @@ type Conversation = AgentConversation & { teamId: string; runtimeId: string }
 /** The turn failed because of the agent: out of usage, signed out, or unreachable. */
 export function runtimeFailed(error: unknown): boolean {
   return turnFailureCause(error) !== 'other'
-}
-
-/**
- * Where a turn sent by `actorId` may run, among the agents they may use. Only the owner
- * runs on their own computers; anyone may run on a Box or a team agent. A teammate's shared
- * computer is never chosen without a person choosing it.
- */
-function usableBy(instance: RuntimeInstance, conversation: Conversation, actorId: string) {
-  if (instance.kind !== 'local') return true
-
-  return (
-    !instance.local?.shared && (actorId === conversation.userId || Boolean(instance.local?.box))
-  )
 }
 
 /** A Box asleep is woken by the turn; moving away would strand its files. */
@@ -113,14 +97,22 @@ async function fallBack(
 ): Promise<AgentConversation | null> {
   const { teamId, userId, runtimeId } = conversation
   const instances = await listRuntimeInstances(teamId, options.actorId)
+  const current = instances.find((instance) => instance.id === runtimeId)
+
+  if (!current) return null
   const listed = list.flatMap((id) =>
     instances.filter(
-      (instance) => instance.id === id && usableBy(instance, conversation, options.actorId),
+      (instance) => instance.id === id && equivalentPlacement(conversation, current, instance),
     ),
   )
   const quotas = await listRuntimeQuotas(teamId, listed)
   const failed = recentlyFailed(conversation)
-  const skipped: { label: string; reason: string }[] = []
+  const skipped: { label: string; reason: string }[] = instances
+    .filter((entry) => list.includes(entry.id) && !listed.includes(entry))
+    .map((entry) => ({
+      label: entry.label,
+      reason: 'Review the account and computer before switching.',
+    }))
 
   for (const id of list) {
     const instance = listed.find((candidate) => candidate.id === id)
@@ -174,7 +166,17 @@ export async function fallBackBeforeTurn<T extends AgentConversation | null>(
 ): Promise<T | AgentConversation> {
   if (!placed(conversation)) return conversation
   // A conversation on an explicit ProviderConnection never silently switches providers.
-  if (conversation.providerConnectionId || conversation.workspace?.projectId) return conversation
+  if (
+    actorId !== conversation.userId ||
+    !conversation.runtimeBinding ||
+    conversation.providerConnectionId ||
+    conversation.parentSessionId ||
+    conversation.projectBot ||
+    conversation.workspace ||
+    conversation.avatar ||
+    conversation.chiefPrivate
+  )
+    return conversation
   try {
     const list = await fallbackList(conversation)
 
@@ -210,8 +212,7 @@ async function beforeTurnReason(conversation: Conversation): Promise<RuntimeFall
 }
 
 /**
- * After a turn failed because of its agent: records the failure and moves the
- * conversation down the list, so the next attempt runs elsewhere. Called while
+ * Remember an agent failure so the next deliberate send can avoid that agent. Called while
  * the failed run still holds the session's claim. Never throws.
  */
 export async function fallBackAfterFailure(
@@ -225,7 +226,16 @@ export async function fallBackAfterFailure(
 
     if (!placed(conversation)) return
     // Explicit ProviderConnection turns fail explicitly on quota/errors without silent fallback.
-    if (conversation.providerConnectionId || conversation.workspace?.projectId) return
+    if (
+      conversation.userId !== actorId ||
+      conversation.providerConnectionId ||
+      conversation.parentSessionId ||
+      conversation.workspace ||
+      conversation.projectBot ||
+      conversation.avatar ||
+      conversation.chiefPrivate
+    )
+      return
     const list = await fallbackList(conversation)
 
     const cause = turnFailureCause(error)
@@ -238,39 +248,13 @@ export async function fallBackAfterFailure(
       at: new Date(),
     }
 
-    await agentConversations().updateOne({ sessionId }, { $set: { runtimeFallback } })
-    const moved = await fallBack({ ...conversation, runtimeFallback }, list, 'failure', {
-      actorId,
-      claimed: true,
-    })
-
-    // The owner's interrupted turn goes on by itself on the agent it moved to. It runs as
-    // the owner, so a teammate's failed turn is left for them to send again.
-    if (moved && actorId === conversation.userId) continueOn(conversation, moved)
+    await agentConversations().updateOne(
+      { sessionId, userId: actorId, runtimeId: conversation.runtimeId },
+      { $set: { runtimeFallback } },
+    )
+    // A failed prompt may already have produced external effects. A new send is explicit.
+    // Never move its history into a different account or replay it in the background.
   } catch (fallbackError) {
     logError('agent.runtime_fallback.error', fallbackError, { session_id: sessionId })
   }
-}
-
-/** Queues the next turn behind the failed run, which still holds the session. */
-function continueOn(conversation: Conversation, moved: AgentConversation): void {
-  const { userId, teamId, sessionId } = conversation
-
-  startConversationTurn(
-    {
-      userId,
-      teamId,
-      targetSessionId: sessionId,
-      messageId: randomUUID(),
-      locale: conversation.metadata?.locale ?? 'en-US',
-    },
-    moved,
-    'The agent this conversation ran on stopped before finishing, so it moved to you. Check what was already done, then continue the task from where it stopped.',
-    'agent.resource',
-    systemSender('ngertiin', 'Ngertiin'),
-  )
-    .then(({ run }) => run)
-    .catch((error: unknown) => {
-      logError('agent.runtime_fallback.continue_failed', error, { session_id: sessionId })
-    })
 }

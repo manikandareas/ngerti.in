@@ -788,11 +788,26 @@ describe('a person posting while an agent’s turn runs', () => {
       resourceUrl: '/teams/team/agent/channel',
     })
     // Delivered, so read: the next post steers only what is new.
-    await say('and this')
+    await say('and this', { ...person, sender: { ...person.sender, id: 'agent-a-owner' } })
     expect(steers.filter((s) => s.sessionId === 'agent-a')).toHaveLength(2)
     expect(steers[1]!.text).not.toContain('go ahead')
     expect(steers[1]!.text).toContain('and this')
     expect(await listPendingUserMessages('agent-a-owner', 'agent-a')).toEqual([])
+  })
+
+  test('a different speaker queues for fresh authorization instead of steering the owner’s turn', async () => {
+    running.set('agent-a', 'agent-a-owner')
+    await say('a teammate request')
+    expect(steers).toHaveLength(0)
+    const queued = await listPendingUserMessages('agent-a-owner', 'agent-a')
+
+    expect(queued).toHaveLength(1)
+    const incoming = await withChannelPosts('agent-a', 'agent-a-owner', queued, 'team')
+
+    expect(incoming.channelActors).toEqual([person.sender.id])
+    await expect(
+      withChannelPosts('agent-a', 'agent-a-owner', queued, 'another-team'),
+    ).rejects.toMatchObject({ code: 'chat_changed' })
   })
 
   test('a turn about something else answers this channel only once steered with its posts', async () => {

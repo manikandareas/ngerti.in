@@ -61,6 +61,12 @@ export async function fireTrigger(
   const triggerId = trigger._id.toHexString()
   const { target } = await resolveExecutionAuthorization(trigger)
 
+  if (trigger.placementRevision || target.runtimeMigration) {
+    const { checkRoutinePlacement } = await import('./routine-placement')
+
+    await checkRoutinePlacement(trigger, target)
+  }
+
   if (target.workspace?.projectId && !trigger.projectBinding) {
     const { pauseTrigger } = await import('./trigger-executor-authorization')
     const reason =
@@ -153,6 +159,7 @@ async function deliverToTargetSession(
         messageId,
         locale: target.metadata?.locale ?? 'en-US',
         trigger: delivery.trigger,
+        triggerOwnerId: trigger.userId,
         projectOccurrence: delivery.projectOccurrence,
       },
       target,

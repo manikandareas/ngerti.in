@@ -53,11 +53,25 @@ export async function resolveChatLaunch(
 
   const requestedRuntimeId = body.runtimeId
   const pickedProviderConnectionId = body.providerConnectionId?.trim()
-  const boundProviderConnectionId =
-    pickedProviderConnectionId ||
-    (!body.resume && conversationForResume
+  const storedConnection =
+    !body.resume && conversationForResume
       ? await boundProviderConnectionIdOf(conversationForResume)
-      : undefined)
+      : undefined
+
+  if (
+    !body.resume &&
+    conversationForResume &&
+    ((pickedProviderConnectionId && pickedProviderConnectionId !== storedConnection) ||
+      (requestedRuntimeId &&
+        conversationForResume.runtimeId &&
+        requestedRuntimeId !== conversationForResume.runtimeId))
+  )
+    throw new AppError(
+      409,
+      'runtime_changed',
+      'This chat changed. Review its account before sending.',
+    )
+  const boundProviderConnectionId = storedConnection ?? pickedProviderConnectionId
   const newWorkspace = !body.resume && body.workspace && !conversationForResume?.workspace
 
   async function checkConnection(conversation: typeof conversationForResume) {
@@ -79,6 +93,7 @@ export async function resolveChatLaunch(
             ? requireProviderAccess(userId, teamId, boundProviderConnectionId, 'use')
             : requireBoundProviderAccess(userId, teamId, boundProviderConnectionId))
         : undefined
+
     if (source && harness) assertHarnessCanUseConnection(source.connection, harness)
 
     // Re-read the requested placement before creating a standalone chat. Bound chats and
@@ -89,12 +104,15 @@ export async function resolveChatLaunch(
       const [instance] = await withRuntimeReadiness(teamId, [
         await requireRuntimeInstance(teamId, requestedRuntimeId, userId),
       ])
+
       if (!instance || (harness && instance.provider !== harness))
         throw new AppError(409, 'runtime_provider_mismatch', 'Choose the account again.')
       const reason = chatBlock(instance, 'workspace', source && { ...source, canUse: true })
+
       if (reason)
         throw new AppError(409, reason, 'This account is unavailable. Check the connection.')
       const model = body.initialSessionConfig?.model
+
       if (model && source?.connection.limits?.allowedModels?.length) {
         const { piModelChoices, museModelChoices } =
           await import('@/lib/claude-code-preview/runtime-models')
@@ -103,6 +121,7 @@ export async function resolveChatLaunch(
           provider === 'muse-code'
             ? museModelChoices({ models: [] }, limits?.allowedModels)
             : piModelChoices({ models: [] }, provider, limits?.allowedModels)
+
         if (!offered.models.some((item) => item.id === model))
           throw new AppError(
             409,

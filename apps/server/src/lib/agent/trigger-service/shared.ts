@@ -153,6 +153,7 @@ export function serializeTrigger(
   const {
     _id,
     projectBinding,
+    placementRevision: _placementRevision,
     projectDeliveryAt: _projectDeliveryAt,
     projectDelivery,
     webhookSecret,

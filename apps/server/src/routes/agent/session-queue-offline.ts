@@ -35,7 +35,14 @@ export async function queueForOfflineComputer(
   const conversation = args.conversation
 
   if (!placement || !conversation) throw error
-  await wakeOfflineBox(placement.runtimeId)
+  if (conversation.runtimeId && conversation.runtimeId !== placement.runtimeId) throw error
+  const selected = { ...conversation, runtimeId: placement.runtimeId }
+
+  await wakeOfflineBox(placement.runtimeId, async () => {
+    const { authorizeWake } = await import('@/lib/claude-code-preview/runtime-binding')
+
+    await authorizeWake(selected, args.userId)
+  })
   // The queue starts the turn from the conversation's placement: keep the one chosen here.
   if (!conversation.runtimeId)
     await stampConversationRuntimeInstance(
@@ -43,7 +50,12 @@ export async function queueForOfflineComputer(
       placement.runtimeId,
       placement.runtimeLabel,
     )
-  const queued = await admitQueueableChat({ ...args, snapshot: undefined, runtimeOffline: true })
+  const queued = await admitQueueableChat({
+    ...args,
+    conversation: selected,
+    snapshot: undefined,
+    runtimeOffline: true,
+  })
 
   if (queued?.mode === 'queued') return null
   throw error

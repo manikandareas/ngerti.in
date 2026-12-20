@@ -232,6 +232,8 @@ export async function persistAcceptedConversationTurn(args: {
   agentRuntime?: NonNullable<AgentConversation['agentRuntime']>
   runtimeId?: string
   runtimeLabel?: string
+  runtimeBinding?: string
+  providerConnectionId?: string
   parentSessionId?: string
 }): Promise<{ isNew: boolean } | null> {
   const transcriptMessages = uiMessagesToTranscript(args.messages)
@@ -255,6 +257,8 @@ export async function persistAcceptedConversationTurn(args: {
     agentRuntime: args.agentRuntime,
     runtimeId: args.runtimeId,
     runtimeLabel: args.runtimeLabel,
+    runtimeBinding: args.runtimeBinding,
+    providerConnectionId: args.providerConnectionId,
     parentSessionId: args.parentSessionId,
   })
 }

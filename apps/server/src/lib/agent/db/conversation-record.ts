@@ -130,6 +130,8 @@ export type AgentConversation = ConversationTaskState & {
   runtimeLabel?: string
   /** Explicit ProviderConnection ID bound to this conversation; never silently switches Org <-> Personal. */
   providerConnectionId?: string
+  /** Server-only account and billing identity. A credential rotation keeps its connection. */
+  runtimeBinding?: string
   /** Runtimes this conversation left, so its files there stay readable after a move. */
   previousRuntimeUrls?: string[]
   projectHistory?: {

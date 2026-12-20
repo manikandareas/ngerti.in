@@ -122,6 +122,7 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
     if (effectiveProviderConnectionId && teamId) {
       providerTurn = await prepareProviderTurnDispatch({
         actorId: userId,
+        participants: chatRuntime.authorization?.actors,
         teamId,
         connectionId: effectiveProviderConnectionId,
         runId: streamId,
@@ -152,6 +153,10 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
             agentRuntime: chatRuntime.runtime,
             runtimeId: chatRuntime.runtimeId,
             runtimeLabel: chatRuntime.runtimeLabel,
+            runtimeBinding: chatRuntime.authorization?.binding,
+            providerConnectionId: params.parentSessionId
+              ? undefined
+              : effectiveProviderConnectionId,
             ...(params.parentSessionId ? { parentSessionId: params.parentSessionId } : {}),
           })
             .then((acceptedTurn) => acceptedTurn?.isNew ?? isPotentialNewConversation)
@@ -194,6 +199,7 @@ export async function executeAgentForTrigger(params: TriggerRunParams): Promise<
         via: source === 'mcp' ? 'mcp_ask' : 'trigger',
         ...(params.client?.name ? { client: params.client.name.slice(0, 80) } : {}),
       })
+    await chatRuntime.authorization?.confirm()
     await params.guardedTurn?.beforePrompt()
     const ended = await runClaudeCodePreviewChatTurn({
       run,

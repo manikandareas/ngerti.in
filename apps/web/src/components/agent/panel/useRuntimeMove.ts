@@ -34,7 +34,12 @@ export function useRuntimeMove(c: SessionRuntimeContext) {
   )
 
   const move = useCallback(
-    async (runtimeId: string, grantComputerUse?: boolean, projectMove?: ProjectMoveRequest) => {
+    async (
+      runtimeId: string,
+      grantComputerUse?: boolean,
+      projectMove?: ProjectMoveRequest,
+      revision?: string,
+    ) => {
       const target = runtimeInstances.find((instance) => instance.id === runtimeId)
       const bot = Boolean(sessionId && agentAvatarPick(sessionId))
 
@@ -75,6 +80,7 @@ export function useRuntimeMove(c: SessionRuntimeContext) {
           runtimeId,
           grantComputerUse,
           projectMove,
+          revision,
         )
 
         // Read the event back now rather than on the next catch-up poll.
@@ -147,6 +153,7 @@ export function useRuntimeMove(c: SessionRuntimeContext) {
     },
     [moving, refreshHistory, runtimeInstances, sessionId, setTab, tabId, teamId, projectId],
   )
+
   return {
     tab,
     teamId,

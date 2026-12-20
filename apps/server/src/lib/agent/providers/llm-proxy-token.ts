@@ -15,6 +15,8 @@ export type LlmProxyTokenClaims = {
   teamId: string
   actorId: string
   connectionId: string
+  participants?: string[]
+  identity?: string
   allowedModels?: string[]
   iat: number
   exp: number
@@ -25,6 +27,8 @@ export async function mintLlmProxyToken(args: {
   teamId: string
   actorId: string
   connectionId: string
+  participants?: string[]
+  identity?: string
   allowedModels?: string[]
   ttlSec?: number
 }): Promise<string> {
@@ -38,6 +42,8 @@ export async function mintLlmProxyToken(args: {
     teamId: args.teamId,
     actorId: args.actorId,
     connectionId: args.connectionId,
+    ...(args.participants?.length ? { participants: args.participants } : {}),
+    ...(args.identity ? { identity: args.identity } : {}),
     ...(args.allowedModels?.length ? { allowedModels: [...args.allowedModels] } : {}),
     iat: now,
     exp: now + ttl,
@@ -68,6 +74,17 @@ export function verifyLlmProxyToken(token: string, nowSec = Math.floor(Date.now(
   ) {
     return null
   }
+  if (
+    claims.identity !== undefined &&
+    (typeof claims.identity !== 'string' || !/^[a-f0-9]{64}$/.test(claims.identity))
+  )
+    return null
+  if (
+    claims.participants !== undefined &&
+    (!Array.isArray(claims.participants) ||
+      claims.participants.some((id) => typeof id !== 'string' || !id))
+  )
+    return null
   if (typeof claims.iat !== 'number' || typeof claims.exp !== 'number') return null
   if (claims.exp <= nowSec) return null
 

@@ -12,11 +12,14 @@ export function chatBlock(
   now = Date.now(),
 ) {
   const { local, provider, kind } = instance
+
   if (instance.deletion || instance.status !== 'active') return 'disabled'
   const offline = instance.notReady || (kind === 'local' && !local?.online)
+
   if (context === 'private' && !local?.privateComputer) return 'private_computer_required'
   if (source) {
     const { connection, canUse } = source
+
     if (!canUse || connection.archivedAt || connection.status === 'revoked') return 'access_denied'
     if (connection.status !== 'ready' || !connection.encryptedSecret) return 'key_unavailable'
     if (connection.scope === 'personal' && !local?.privateComputer)
@@ -38,10 +41,12 @@ export function chatBlock(
       )
     )
       return 'models_required'
+
     return offline ? 'offline' : undefined
   }
   if (offline) return 'offline'
   if (provider === 'muse-code' || (provider === 'pi' && kind !== 'local')) return 'key_required'
+  if (local && !local.privateComputer) return 'private_computer_required'
   if (
     local &&
     (local.signedIn !== true ||
@@ -55,8 +60,10 @@ export function chatEligibility(instance: RuntimeInstance, sources: Source[]) {
   const privateComputer = instance.local?.privateComputer === true
   const keys = sources.flatMap((source) => {
     const { connection } = source
+
     if ((connection.provider === 'muse-code' ? 'muse-code' : 'pi') !== instance.provider) return []
     const reason = chatBlock(instance, 'workspace', source)
+
     return [
       {
         connectionId: connection.connectionId,

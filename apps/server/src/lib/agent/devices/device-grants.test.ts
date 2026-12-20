@@ -50,6 +50,21 @@ const {
 
 const by = { actorUserId: 'lead', via: 'share' as const }
 
+test('an established private home cannot be opened to a teammate or a manager', async () => {
+  const home = { ...stored, lastSeenAt: new Date(), access: [] }
+
+  deviceReads = [home, home]
+  calls.length = 0
+  await expect(
+    setTeamUse('owner', 'mac', 'team', { everyone: true, userIds: [] }, by),
+  ).rejects.toMatchObject({ code: 'private_computer' })
+  await expect(
+    setTeamUse('owner', 'mac', 'team', { everyone: false, userIds: [] }, by, { ids: ['mate'] }),
+  ).rejects.toMatchObject({ code: 'private_computer' })
+  expect(calls).toHaveLength(0)
+  deviceReads = null
+})
+
 test('replacing a team’s use list is one update that keeps its managers', async () => {
   calls.length = 0
 
@@ -69,7 +84,13 @@ test('replacing a team’s use list is one update that keeps its managers', asyn
   expect(JSON.stringify(mine)).toContain('"$$current.managerIds"')
   expect((mine as Record<string, unknown>[])[0]?.userIds).toEqual({ $literal: ['mate'] })
   // The fields an older release reads get the same list, so a rollback still sees it.
-  expect(Object.keys(update[0]?.$set ?? {})).toEqual(['access', 'box', 'shares', 'updatedAt'])
+  expect(Object.keys(update[0]?.$set ?? {})).toEqual([
+    'access',
+    'box',
+    'shares',
+    'sharedHome',
+    'updatedAt',
+  ])
   expect(JSON.stringify(update[0]?.$set)).toContain(
     '{"teamId":"team","level":"full","everyone":false,"userIds":["mate"]}',
   )
@@ -232,13 +253,16 @@ test('leaving a team drops the person from its grants and their own grants, one 
         $elemMatch: { teamId: 'team', $or: [{ userIds: 'lead' }, { managerIds: 'lead' }] },
       },
     },
-    update: { $pull: { 'access.$[grant].userIds': 'lead', 'access.$[grant].managerIds': 'lead' } },
+    update: {
+      $set: { sharedHome: true },
+      $pull: { 'access.$[grant].userIds': 'lead', 'access.$[grant].managerIds': 'lead' },
+    },
     options: { returnDocument: 'before', arrayFilters: [{ 'grant.teamId': 'team' }] },
   })
   expect(calls[3]).toEqual({
     op: 'findOneAndUpdate',
     filter: { userId: 'mate', box: { $exists: false }, 'access.teamId': 'team' },
-    update: { $pull: { access: { teamId: 'team' } } },
+    update: { $set: { sharedHome: true }, $pull: { access: { teamId: 'team' } } },
     options: { returnDocument: 'before' },
   })
   expect(audits.map((audit) => audit.deviceId)).toEqual(['mac', 'mini', 'pc'])

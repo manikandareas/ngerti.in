@@ -69,6 +69,8 @@ export function persistAppTurn(userId: string, turn: AcceptedTurn) {
     agentRuntime: turn.chatRuntime.runtime,
     runtimeId: turn.chatRuntime.runtimeId,
     runtimeLabel: turn.chatRuntime.runtimeLabel,
+    runtimeBinding: turn.chatRuntime.authorization?.binding,
+    providerConnectionId: turn.body.providerConnectionId?.trim(),
   })
 }
 
@@ -107,6 +109,7 @@ export function launchAcceptedChatTurn(args: {
       if (args.providerConnectionId && teamId) {
         providerTurn = await prepareProviderTurnDispatch({
           actorId: chatCtx.userId,
+          participants: chatRuntime.authorization?.actors,
           teamId,
           connectionId: args.providerConnectionId,
           runId: run.streamId,
@@ -159,14 +162,6 @@ export function launchAcceptedChatTurn(args: {
           : undefined
 
       await isNewConversationPromise
-      // The owner's explicit pick binds the conversation, so later turns recheck the same connection.
-      const picked = body.providerConnectionId?.trim()
-
-      if (picked && chatCtx.userId === run.userId)
-        await agentConversations().updateOne(
-          { sessionId, teamId, userId: run.userId },
-          { $set: { providerConnectionId: picked } },
-        )
       const kept = await initialPick
 
       if (
@@ -207,6 +202,7 @@ export function launchAcceptedChatTurn(args: {
           },
           { $set: { workspace: { kind: 'folder', path: body.workspace.path, runtimeId } } },
         )
+      await chatRuntime.authorization?.confirm()
       const outcome = await runClaudeCodePreviewChatTurn({
         run,
         sessionId,

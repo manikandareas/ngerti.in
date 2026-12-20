@@ -52,6 +52,7 @@ export const agentApi = {
     runtimeId: string,
     grantComputerUse?: boolean,
     projectMove?: ProjectMoveRequest,
+    revision?: string,
   ) =>
     window.api.agentMoveConversationRuntime(
       sessionId,
@@ -59,6 +60,7 @@ export const agentApi = {
       runtimeId,
       grantComputerUse,
       projectMove,
+      revision,
     ),
   agentCheckConversationMove: (sessionId: string, teamId: string, runtimeId: string) =>
     window.api.agentCheckConversationMove(sessionId, teamId, runtimeId),

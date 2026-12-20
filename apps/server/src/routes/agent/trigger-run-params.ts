@@ -53,5 +53,8 @@ export type TriggerRunParams = {
   channelIds?: string[]
   /** Only channel posts started this turn: its end is not pushed to the owner. */
   channelWoken?: boolean
+  /** Resolved from persisted channel posts, never from the model's input. */
+  channelActors?: string[]
+  privateChat?: boolean
   channelInput?: NonNullable<import('./chat-preview-run').PreviewChatTurnArgs['channelInput']>
 }

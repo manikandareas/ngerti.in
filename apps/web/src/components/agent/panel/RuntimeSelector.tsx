@@ -160,7 +160,8 @@ export function RuntimeSelector({
           title={confirm.title}
           description={
             <>
-              {confirm.description} {confirm.sharedComputerDocs && <SharedComputerLearnMore />}
+              <span className="whitespace-pre-line break-words">{confirm.description}</span>{' '}
+              {confirm.sharedComputerDocs && <SharedComputerLearnMore />}
             </>
           }
           confirmLabel={confirm.confirmLabel}

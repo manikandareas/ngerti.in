@@ -36,20 +36,37 @@ export type DockerSweepDeps = {
 }
 
 /** The conversations a cron Routine delivers into within `PRE_WAKE_MS`. */
-async function routineTargetsDueSoon(nowMs: number): Promise<string[]> {
+async function routineTargetsDueSoon(nowMs: number) {
   const triggers = await agentTriggers()
     .find(
-      { ...liveTriggerShapeFilter, triggerType: 'cron', enabled: true, targetSessionId: { $exists: true } },
-      { projection: { cronExpression: 1, timeZone: 1, targetSessionId: 1 } },
+      {
+        ...liveTriggerShapeFilter,
+        triggerType: 'cron',
+        enabled: true,
+        targetSessionId: { $exists: true },
+      },
+      {
+        projection: {
+          cronExpression: 1,
+          timeZone: 1,
+          targetSessionId: 1,
+          teamId: 1,
+          userId: 1,
+          placementRevision: 1,
+          projectBinding: 1,
+        },
+      },
     )
     .toArray()
 
-  return triggers.flatMap(({ cronExpression, timeZone, targetSessionId }) => {
+  return triggers.flatMap((trigger) => {
+    const { cronExpression, timeZone, targetSessionId } = trigger
+
     if (!cronExpression || !targetSessionId) return []
     try {
       const next = parseUtcCron(cronExpression, new Date(nowMs), timeZone).next().getTime()
 
-      return next - nowMs <= PRE_WAKE_MS ? [targetSessionId] : []
+      return next - nowMs <= PRE_WAKE_MS ? [trigger] : []
     } catch {
       return []
     }
@@ -69,33 +86,80 @@ const defaultDeps: DockerSweepDeps = {
     ),
   usedAt: async (userId, deviceId) => {
     const used = await boxUsedAt(userId, deviceId)
+
     if (used !== undefined) return used
     // A host can claim its credential but fail before its first heartbeat.
     // Stop the idle container without deleting its credential or volume.
     const device = await getAgentDevice(userId, deviceId)
+
     return !device?.lastSeenAt ? device?.credentialIssuedAt?.getTime() : undefined
   },
   busy: boxBusy,
   stop: pauseBox,
   dueSoon: async (nowMs) => {
-    const sessionIds = await routineTargetsDueSoon(nowMs)
+    const scheduled = await routineTargetsDueSoon(nowMs)
+    const sessionIds = scheduled.flatMap((trigger) => trigger.targetSessionId ?? [])
 
     if (sessionIds.length === 0) return []
     const conversations = await agentConversations()
-      .find({ sessionId: { $in: sessionIds } }, { projection: { runtimeId: 1 } })
+      .find(
+        { sessionId: { $in: sessionIds } },
+        {
+          projection: {
+            runtimeId: 1,
+            sessionId: 1,
+            teamId: 1,
+            userId: 1,
+            runtimeBinding: 1,
+            runtimeOperation: 1,
+            runtimeMigration: 1,
+            archivedAt: 1,
+            parentSessionId: 1,
+            providerConnectionId: 1,
+            projectBot: 1,
+            chiefPrivate: 1,
+            workspace: 1,
+            initialSessionConfig: 1,
+            'claudeCodePreview.sessionConfig': 1,
+            'claudeCodePreview.runtimeDefaults': 1,
+          },
+        },
+      )
       .toArray()
-    const refs = conversations.flatMap(({ runtimeId }) => {
-      const ref = runtimeId ? parseLocalRuntimeId(runtimeId) : undefined
-
-      return ref ? [ref] : []
-    })
+    const { routinePlacement } = await import('../routine-placement')
+    const { authorizeWake } = await import('@/lib/claude-code-preview/runtime-binding')
     const due = await Promise.all(
-      refs.map(async (ref) =>
-        (await getAgentDevice(ref.userId, ref.deviceId))?.box?.provider === 'docker' &&
-        !(await isDevicePresent(ref.userId, ref.deviceId))
-          ? [{ userId: ref.userId, deviceId: ref.deviceId }]
-          : [],
-      ),
+      conversations.map(async (task) => {
+        const ref = task.runtimeId && parseLocalRuntimeId(task.runtimeId)
+
+        if (
+          !ref ||
+          (await getAgentDevice(ref.userId, ref.deviceId))?.box?.provider !== 'docker' ||
+          (await isDevicePresent(ref.userId, ref.deviceId))
+        )
+          return []
+        try {
+          const revision = await routinePlacement(task)
+          const { binding } = await authorizeWake(task, task.userId)
+          const eligible = scheduled.some(
+            (t) =>
+              t.targetSessionId === task.sessionId &&
+              t.teamId === task.teamId &&
+              t.userId === task.userId &&
+              (t.placementRevision ? t.placementRevision === revision : !task.runtimeMigration || !!t.projectBinding) &&
+              (!t.projectBinding ||
+                (t.projectBinding.runtimeId === task.runtimeId &&
+                  t.projectBinding.workspaceId === task.workspace?.workspaceId &&
+                  (!t.projectBinding.runtimeBinding ||
+                    t.projectBinding.runtimeBinding === binding))),
+          )
+
+          return eligible ? [{ userId: ref.userId, deviceId: ref.deviceId }] : []
+        } catch {
+          // A speculative wake is optional. The occurrence itself reports the exact repair.
+          return []
+        }
+      }),
     )
 
     return due.flat()

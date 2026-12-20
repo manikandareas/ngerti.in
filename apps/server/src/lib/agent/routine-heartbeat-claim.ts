@@ -86,6 +86,11 @@ export async function claimHeartbeat(trigger: AgentTrigger) {
 
     return
   }
+  if (trigger.placementRevision || task.runtimeMigration) {
+    const { checkRoutinePlacement } = await import('./routine-placement')
+
+    await checkRoutinePlacement(trigger, task)
+  }
   if (proactive && task.botOnboarding === 'pending' && !task.runtimeId) {
     if (trigger.heartbeatRequested && trigger.heartbeatWaiting !== 'setup')
       await agentTriggers().updateOne(

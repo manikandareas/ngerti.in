@@ -69,6 +69,13 @@ export async function postAgentChat(
         userId,
         sessionId: id,
         providerConnectionId: boundProviderConnectionId,
+        ...(!readOnlyResume && {
+          execution: {
+            previous: conversationForResume,
+            newWorkspace: admission.newWorkspace,
+            model: body.initialSessionConfig?.model,
+          },
+        }),
         ...(body.agentRuntime ? { runtime: body.agentRuntime } : {}),
         ...(requestedRuntimeId ? { runtimeId: requestedRuntimeId } : {}),
       }).catch((error: unknown) => queueForWaitingRuntime(error, resumeParams)))

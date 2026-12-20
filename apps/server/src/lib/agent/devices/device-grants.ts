@@ -43,6 +43,29 @@ export async function setTeamUse(
   addition?: { snapshot: AgentDevice; session?: ClientSession },
 ): Promise<boolean> {
   const { ids: managerIds, read: readManagers } = managers ?? {}
+  // A grant gives access to the entire home, including logins established in other teams.
+  const device = addition?.snapshot ?? (await agentDevices().findOne({ userId, deviceId }))
+
+  if (!device) return false
+  const owner = device.box?.createdBy ?? device.userId
+  const wasShared =
+    device.sharedHome ||
+    device.access?.some(
+      (grant) =>
+        grant.everyone || [...grant.userIds, ...grant.managerIds].some((id) => id !== owner),
+    )
+  const sharing = use.everyone || [...use.userIds, ...(managerIds ?? [])].some((id) => id !== owner)
+
+  if (
+    sharing &&
+    !wasShared &&
+    (device.lastSeenAt || device.credentialIssuedAt || device.box?.selfServe)
+  )
+    throw new AppError(
+      409,
+      'private_computer',
+      'This computer has a private home. Create a shared computer for teammates.',
+    )
   const others = {
     $filter: { input: { $ifNull: ['$access', []] }, cond: { $ne: ['$$this.teamId', teamId] } },
   }
@@ -57,6 +80,7 @@ export async function setTeamUse(
   const filter = {
     userId,
     deviceId,
+    ...(device.updatedAt ? { updatedAt: device.updatedAt } : {}),
     ...(readManagers ? sameManagers(teamId, readManagers) : {}),
     ...(addition ? sameGrant(addition.snapshot, teamId) : {}),
   }
@@ -83,6 +107,7 @@ export async function setTeamUse(
             ],
           },
           ...legacyUse(teamId, use),
+          ...(wasShared || sharing ? { sharedHome: true } : {}),
           updatedAt: '$$NOW',
         },
       },

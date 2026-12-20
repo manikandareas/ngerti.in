@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 
 import { installTurnRunner, resetTurnRunner } from '@/lib/agent/turn-runner'
 import { AppError } from '@/lib/errors'
+import { runtimeIdentity } from './runtime-binding'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
 import { useConversationChatRoute } from '@/lib/test/doubles/conversation-chat-route'
 import { useConversationRuntimeMove } from '@/lib/test/doubles/conversation-runtime-move'
@@ -95,7 +96,11 @@ useConversationRuntimeMove({
   ) => {
     if (refusals[to]) throw new AppError(409, refusals[to], `${to} refused`)
     moves.push({ to, ...options })
-    conversation = { ...conversation, runtimeId: to }
+    conversation = {
+      ...conversation,
+      runtimeId: to,
+      runtimeBinding: runtimeIdentity(instances.find((entry) => entry.id === to)!),
+    }
 
     return {}
   },
@@ -110,7 +115,16 @@ beforeEach(() => {
   usedPercent = {}
   offline = false
   offlineCode = 'runtime_offline'
-  instances = ['a', 'b', 'c'].map((id) => instance(id))
+  instances = ['a', 'b', 'c'].map((id) =>
+    computer(id, {
+      ownerUserId: 'owner',
+      deviceId: 'mac',
+      accountKey: 'known',
+      online: true,
+      signedIn: true,
+      privateComputer: true,
+    }),
+  )
   refusals = {}
   listedFor = []
   moves = []
@@ -132,6 +146,7 @@ beforeEach(() => {
     userId: 'owner',
     teamId: TEAM_ID,
     runtimeId: 'a',
+    runtimeBinding: runtimeIdentity(instances[0]!),
   } as AgentConversation
 })
 
@@ -193,30 +208,30 @@ test('a busy conversation stays put without a stop notice', async () => {
   expect(stops()).toEqual([])
 })
 
-test('a failed turn records its agent and moves on down the list', async () => {
+test('a failed turn records its agent without moving', async () => {
   await fallBackAfterFailure(
     'session',
     new AppError(503, 'claude_code_runtime_unavailable', ''),
     'owner',
   )
 
-  expect(moves).toEqual([{ to: 'b', reason: 'failure', claimed: true }])
+  expect(moves).toEqual([])
   expect(updates[0]).toMatchObject({ $set: { runtimeFallback: { failed: ['a'] } } })
 })
 
-test('the owner’s failed turn goes on by itself on the agent it moved to', async () => {
+test('the owner’s failed turn never replays an unknown effect', async () => {
   await fallBackAfterFailure('session', new AppError(503, 'runtime_offline', ''), 'owner')
 
   await Bun.sleep(10)
-  expect(moves.map((move) => move.to)).toEqual(['b'])
-  expect(continued).toEqual([{ actor: 'owner', sender: 'ngertiin', source: 'agent.resource' }])
+  expect(moves).toEqual([])
+  expect(continued).toEqual([])
 })
 
-test('a teammate’s failed turn moves but waits for them to send again', async () => {
+test('a teammate’s failed turn cannot move the owner’s conversation', async () => {
   await fallBackAfterFailure('session', new AppError(503, 'runtime_offline', ''), 'teammate')
 
-  await Bun.sleep(10)
-  expect(moves.map((move) => move.to)).toEqual(['b'])
+  expect(listedFor).toEqual([])
+  expect(moves).toEqual([])
   expect(continued).toEqual([])
 })
 
@@ -233,7 +248,8 @@ test('agents that failed within the hour are skipped, and the stop says why', as
   conversation = { ...conversation, runtimeFallback: { failed: ['b'], at: new Date() } }
   usedPercent = { c: 99 }
 
-  await fallBackAfterFailure('session', new AppError(503, 'runtime_offline', ''), 'owner')
+  offline = true
+  await fallBackBeforeTurn(conversation, 'owner')
 
   expect(moves).toEqual([])
   expect(stops()).toMatchObject([
@@ -253,9 +269,10 @@ test('a failure older than an hour no longer blocks that agent', async () => {
     runtimeFallback: { failed: ['b'], at: new Date(Date.now() - 2 * HOUR) },
   }
 
-  await fallBackAfterFailure('session', new AppError(503, 'runtime_offline', ''), 'owner')
+  offline = true
+  await fallBackBeforeTurn(conversation, 'owner')
 
-  expect(moves.map((move) => move.to)).toEqual(['b'])
+  expect(moves.map((m) => m.to)).toEqual(['b'])
 })
 
 test('a failure that is not the agent’s does not move the conversation', async () => {
@@ -265,35 +282,19 @@ test('a failure that is not the agent’s does not move the conversation', async
   expect(updates).toEqual([])
 })
 
-test('a teammate’s turn falls back to a Box or team agent they may use, never a computer', async () => {
-  usedPercent = { a: 95 }
-  instances = [
-    instance('a', { kind: 'external' }),
-    computer('b'),
-    computer('c', { shared: { level: 'full' } }),
-    computer('d', { box: { provider: 'instabox' } as never }),
-  ]
-  list = ['b', 'c', 'd']
-
-  expect((await fallBackBeforeTurn(conversation, 'teammate'))?.runtimeId).toBe('d')
-  expect(moves.map((move) => move.to)).toEqual(['d'])
-  // The agents the teammate may use, not the owner's.
-  expect(listedFor).toContain('teammate')
-})
-
-test('a teammate’s turn falls back to a team runtime when theirs is out of usage', async () => {
-  usedPercent = { a: 95 }
-  instances = [instance('a', { kind: 'external' }), instance('b', { kind: 'external' })]
-  list = ['b']
-
-  expect((await fallBackBeforeTurn(conversation, 'teammate'))?.runtimeId).toBe('b')
-})
-
-test('the owner falls back to their own computer, but not to a teammate’s shared one', async () => {
+test('an unverified account, a different device, an inherited source and another actor all stay put', async () => {
   offline = true
-  instances = [instance('a'), computer('b', { shared: { level: 'full' } }), computer('c')]
+  instances = [
+    instances[0]!,
+    computer('b', { ...instances[1]!.local, accountKey: 'another' }),
+    computer('c', { ...instances[2]!.local, deviceId: 'elsewhere' }),
+  ]
+  expect(await fallBackBeforeTurn(conversation, 'owner')).toBe(conversation)
+  expect(await fallBackBeforeTurn(conversation, 'teammate')).toBe(conversation)
+  const child = { ...conversation, parentSessionId: 'parent' }
 
-  expect((await fallBackBeforeTurn(conversation, 'owner'))?.runtimeId).toBe('c')
+  expect(await fallBackBeforeTurn(child, 'owner')).toBe(child)
+  expect(moves).toEqual([])
 })
 
 test('an asleep Box is woken by the turn rather than left behind', async () => {

@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { Hono } from 'hono'
 
 import { config } from '@/config'
+import { providerIdentity } from '@/lib/agent/providers/identity'
 import { mintLlmProxyToken } from '@/lib/agent/providers'
 import { encryptDatabaseCredentialWithKey, decryptDatabaseCredentialWithKey } from '@/lib/database-credentials'
 import { errorHandler } from '@/lib/errors'
@@ -153,7 +154,10 @@ describe('internal LLM credential proxy (P1.3)', () => {
   })
 
   test('Muse catalog and inference use Meta with the selected key and a scoped model', async () => {
-    const connection = makeConnection({ provider: 'muse-code', limits: { allowedModels: ['chosen'] } })
+    const connection = makeConnection({
+      provider: 'muse-code',
+      limits: { allowedModels: ['chosen'] },
+    })
     const { app, captured, recorded } = buildApp({ connection })
     const token = await mintLlmProxyToken({
       runId: 'muse-turn',
@@ -164,7 +168,11 @@ describe('internal LLM credential proxy (P1.3)', () => {
     const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
     const path = '/internal/llm-proxy/muse-code/'
     const invoke = (model?: string) =>
-      app.request(path + 'v1/responses', { method: 'POST', headers, body: JSON.stringify({ model }) })
+      app.request(path + 'v1/responses', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ model }),
+      })
 
     expect((await app.request(path + 'muse-code/models', { headers })).status).toBe(200)
     expect(captured[0]?.url).toBe('https://api.meta.ai/muse-code/models')
@@ -176,6 +184,37 @@ describe('internal LLM credential proxy (P1.3)', () => {
     expect((await invoke('chosen')).status).toBe(200)
     expect(captured).toHaveLength(2)
     expect(captured[1]?.url).toBe('https://api.meta.ai/v1/responses')
+    expect(recorded).toHaveLength(1)
+  })
+
+  test('a team turn rechecks each speaker and the payer before every upstream call', async () => {
+    const connection = makeConnection()
+    const speaker = 'teammate'
+
+    connection.access!.userIds.push(speaker)
+    const { app, captured, recorded } = buildApp({ connection })
+    const token = await mintLlmProxyToken({
+      runId: 'group-run',
+      teamId: TEAM_ID,
+      actorId: USER_A,
+      participants: [speaker],
+      connectionId: connection.connectionId,
+      identity: providerIdentity(connection),
+    })
+    const send = () =>
+      app.request('/internal/llm-proxy/openai-api/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'gpt-5.4', messages: [{ role: 'user', content: 'hi' }] }),
+      })
+
+    expect((await send()).status).toBe(200)
+    connection.access!.userIds = [USER_A]
+    expect((await send()).status).toBe(403)
+    connection.access!.userIds.push(speaker)
+    connection.ownerId = 'different-owner'
+    expect((await send()).status).toBe(403)
+    expect(captured).toHaveLength(1)
     expect(recorded).toHaveLength(1)
   })
 

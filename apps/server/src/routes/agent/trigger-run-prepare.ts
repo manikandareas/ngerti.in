@@ -7,7 +7,6 @@ import {
   requireBoundProviderAccess,
 } from '@/lib/agent/providers'
 import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/agent-chat-runtime'
-import { fallBackBeforeTurn } from '@/lib/claude-code-preview/runtime-fallback'
 import { restoreArchivedForTurn } from './turn-unarchive'
 
 import type { TriggerRunParams } from './trigger-run-params'
@@ -25,14 +24,35 @@ export async function prepareTriggerRun(params: TriggerRunParams) {
   const heartbeat = params.guardedTurn?.kind === 'heartbeat'
   const isPotentialNewConversation = messages.length === 1 && messages[0]?.role === 'user'
   // Callers hold the session's run claim before an existing conversation runs.
-  const existingConversation = await fallBackBeforeTurn(
-    await getConversationBySessionId(sessionId),
-    userId,
-    true,
+  // Background work always stays on the reviewed destination, including queued fires.
+  const existingConversation = await getConversationBySessionId(sessionId)
+
+  if (
+    existingConversation &&
+    (existingConversation.userId !== conversationOwnerUserId ||
+      existingConversation.teamId !== teamId)
   )
-  const effectiveProviderConnectionId =
-    params.providerConnectionId ??
-    (existingConversation ? await boundProviderConnectionId(existingConversation) : undefined)
+    throw providerAccessRevoked()
+  const inherited =
+    existingConversation ??
+    (params.parentSessionId
+      ? {
+          sessionId,
+          teamId,
+          userId: conversationOwnerUserId,
+          parentSessionId: params.parentSessionId,
+        }
+      : undefined)
+  const saved = inherited ? await boundProviderConnectionId(inherited) : undefined
+
+  if (
+    (inherited && params.providerConnectionId && params.providerConnectionId !== saved) ||
+    (params.runtimeId &&
+      existingConversation?.runtimeId &&
+      params.runtimeId !== existingConversation.runtimeId)
+  )
+    throw providerAccessRevoked()
+  const effectiveProviderConnectionId = saved ?? params.providerConnectionId
   const effectiveRuntimeId = params.runtimeId
 
   if (effectiveProviderConnectionId) {
@@ -45,6 +65,14 @@ export async function prepareTriggerRun(params: TriggerRunParams) {
     userId,
     providerConnectionId: effectiveProviderConnectionId,
     ownerUserId: conversationOwnerUserId,
+    execution: {
+      previous: existingConversation,
+      privateChat: params.privateChat || params.guardedTurn?.proactive,
+      participants: params.channelActors,
+      parentSessionId: params.parentSessionId,
+      model:
+        params.initialSessionConfig?.model ?? existingConversation?.initialSessionConfig?.model,
+    },
     sessionId,
     source,
     ...(effectiveRuntimeId ? { runtimeId: effectiveRuntimeId } : {}),

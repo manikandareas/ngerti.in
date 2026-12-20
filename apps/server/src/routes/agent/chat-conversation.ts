@@ -11,7 +11,7 @@ import type { AgentChatBody } from './types'
  * has no agent, so it is refused here, before any of the post is written.
  */
 export async function resolveChatConversation(
-  body: Pick<AgentChatBody, 'id' | 'resume' | 'workspace'>,
+  body: Pick<AgentChatBody, 'id' | 'resume' | 'workspace' | 'runtimeId' | 'providerConnectionId'>,
   userId: string,
   teamId: Parameters<typeof assertConversationSendable>[2],
 ) {
@@ -23,6 +23,8 @@ export async function resolveChatConversation(
 
   if (
     body.resume ||
+    body.runtimeId ||
+    body.providerConnectionId ||
     body.workspace?.projectId ||
     body.workspace?.scratch ||
     conversation?.workspace?.projectId

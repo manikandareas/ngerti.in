@@ -1,4 +1,3 @@
-import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
 import { prepareProjectRuntimeMove } from '@/lib/agent/projects/runtime-move'
 import { assertTaskIdle } from '@/lib/agent/projects/task-idle'
 import { conversationParticipantIds } from '@/lib/agent/db/participants'
@@ -12,14 +11,11 @@ import { withTransaction } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
 import { sessionsByConversation } from './agent-chat-registry'
-import { lastFailedPrompt, resendFailedPrompt } from './failed-turn-retry'
-import { resolveLocalRuntimeEndpoint } from './local-runtime-catalog'
 import { requireRuntimeInstance } from './runtime-catalog'
 import { runtimeModelCatalog } from './runtime-models'
 import { reclaimSessionHome } from './runtime-session-home'
 import { offeredSessionConfig } from './session-config-catalog'
 import { storedPick } from './session-config-options'
-import type { FailedPrompt } from './failed-turn-retry'
 import type { SettingsChangeBy } from '@/lib/agent/db/settings-history'
 import type { AgentConversation } from '@/lib/agent/db/shared'
 import type { ClientSession } from 'mongodb'
@@ -49,10 +45,9 @@ export async function moveConversationRuntime(
   const prepared = await prepareRuntimeMove(conversation, targetId, userId, options)
 
   if (prepared.token === undefined) return prepared
-  const { teamId, ownerId, provider, target, crossing, checkBilling, token } = prepared
+  const { teamId, ownerId, provider, target, review, checkBilling, token } = prepared
 
   let release: (() => void) | null = null
-  let retry: FailedPrompt | null | undefined
   let projectMove: Awaited<ReturnType<typeof prepareProjectRuntimeMove>>
 
   try {
@@ -88,6 +83,10 @@ export async function moveConversationRuntime(
           sessionId: conversation.sessionId,
           teamId,
           userId: ownerId,
+          settingsRevision: conversation.settingsRevision ?? { $exists: false },
+          providerConnectionId: conversation.providerConnectionId ?? { $exists: false },
+          parentSessionId: conversation.parentSessionId ?? { $exists: false },
+          runtimeId: conversation.runtimeId ?? { $exists: false },
           'runtimeOperation.token': token,
           'runtimeOperation.expiresAt': { $gt: new Date() },
         },
@@ -104,12 +103,6 @@ export async function moveConversationRuntime(
       options.projectMove,
       assertContinue,
     )
-    // A cross-Computer move carries history only. Do not automatically replay
-    // a failed prompt whose files or effects may belong to the old checkout.
-    retry =
-      options.reason || crossing || latest.workspace?.projectId
-        ? null
-        : await lastFailedPrompt(conversation.sessionId, ownerId)
     const sourceUrl = latest.claudeCodePreview?.runtimeUrl
     const saved = latest?.claudeCodePreview
       ? storedPick(latest.claudeCodePreview)
@@ -118,8 +111,7 @@ export async function moveConversationRuntime(
     // where none is, so the moved Task never runs on a level nobody sees.
     // Another provider's ids mean nothing there: its choices start over.
     const sameProvider = target.provider === provider
-    const connectionId =
-      target.provider === 'muse-code' ? await boundProviderConnectionId(latest) : undefined
+    const { connectionId } = review
     const pick = await offeredSessionConfig(
       (model) => runtimeModelCatalog(teamId, target.id, model, userId, connectionId),
       (sameProvider && saved) || {},
@@ -132,26 +124,23 @@ export async function moveConversationRuntime(
         (options.reason
           ? { actorId: 'system', via: 'runtime_fallback', reason: options.reason }
           : { actorId: userId, via: 'runtime_move' })),
-      ...(retry ? { retrying: true as const } : {}),
     }
 
     if (projectMove) {
       await projectMove.assertHeld()
       await assertTaskIdle(latest)
-      await checkBilling(latest)
-      const currentTarget = await requireRuntimeInstance(teamId, target.id, userId)
-
-      if (currentTarget.status !== 'active')
-        throw new AppError(409, 'runtime_unavailable', 'The destination agent was disabled.')
-      if (currentTarget.kind === 'local')
-        await resolveLocalRuntimeEndpoint(teamId, target.id, userId, 'transport')
     }
+    await checkBilling(latest)
     const commit = async (session?: ClientSession) => {
       const result = await updateConversationSettings(
         {
           sessionId: conversation.sessionId,
           teamId,
           userId: ownerId,
+          settingsRevision: conversation.settingsRevision ?? { $exists: false },
+          providerConnectionId: conversation.providerConnectionId ?? { $exists: false },
+          parentSessionId: conversation.parentSessionId ?? { $exists: false },
+          runtimeId: conversation.runtimeId ?? { $exists: false },
           'runtimeOperation.token': token,
           'runtimeOperation.expiresAt': { $gt: new Date() },
         },
@@ -159,6 +148,7 @@ export async function moveConversationRuntime(
           $set: {
             ...(pick ? { initialSessionConfig: pick } : {}),
             runtimeId: target.id,
+            runtimeBinding: review.binding,
             runtimeLabel: target.label,
             agentRuntime: target.provider,
             ...(projectMove ? { workspace: projectMove.workspace } : {}),
@@ -244,7 +234,6 @@ export async function moveConversationRuntime(
       { $unset: { runtimeOperation: '' } },
     )
   }
-  if (retry) resendFailedPrompt(conversation.sessionId, retry)
   void deliverWaitingAnswers(conversation.sessionId)
 
   return {

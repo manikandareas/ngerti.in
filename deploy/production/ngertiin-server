@@ -142,6 +142,8 @@ def main():
         origin.add_argument("--version", help="Published GitHub release tag")
         origin.add_argument("--local", action="store_true", help="Use this script's sibling files")
         if action == "install":
+            cmd.add_argument("--personal", action="store_true",
+                             help="Keep member computers enabled without starting shared Pi")
             cmd.add_argument("--traefik", action="store_true", help="Use the existing Dokploy proxy")
             cmd.add_argument("--project", default="ngertiin-prod", help="Compose project name")
             cmd.add_argument("--settings", type=Path, help="Private file with the five setup values")
@@ -217,7 +219,10 @@ def main():
         if install:
             values = settings(args.settings)
             subprocess.run(["./init-env.sh"], cwd=target, check=True,
+                           env={**os.environ, "NGERTIIN_PERSONAL_ONLY": "1" if args.personal else "0"},
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+            if args.personal and read_values(target / ".env").get("NGERTIIN_PERSONAL_ONLY") != "1":
+                fail("This release does not support --personal. Choose a newer release.")
             write_env(target, target / ".env", values)
             with (target / ".env").open("a") as env:
                 env.write(f"\nCOMPOSE_PROJECT_NAME={args.project}\n")

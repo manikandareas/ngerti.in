@@ -17,6 +17,8 @@ For a fresh standalone host, install Python 3.9+, curl, OpenSSL and Docker with 
 ./deploy/production/ngertiin-server install --local
 ```
 
+Add `--personal` on a fresh install to keep member computers available without starting the shared Pi service. The default includes both. This choice does not change who can join the workspace or grant access to any account. Updates and rollback preserve the installed profiles. For manual setup use `NGERTIIN_PERSONAL_ONLY=1 ./init-env.sh`.
+
 The installer asks for both domains, certificate contact email, verified sender email (address only), and a hidden Resend API key. For automation, add `--settings /path/to/private-file`. Use a mode-600 file containing only `NGERTIIN_APP_HOST`, `NGERTIIN_FILES_HOST`, `ACME_EMAIL`, `NGERTIIN_EMAIL_FROM` and `RESEND_API_KEY` as unquoted `KEY=value` lines. The managed profile uses Caddy and `single_org`. On Dokploy with the existing dokploy-network and letsencrypt resolver, add `--traefik`. To keep old volumes separate after stopping an older deployment, choose a new project name with `--project ngertiin-demo`. Existing projects and custom runtimes use the manual flow below.
 
 Keep using the same Linux account. Save `~/.local/share/ngertiin-server/current/.env` separately in an encrypted vault. Backups in `~/.local/share/ngertiin-server/backups` contain the application database and RustFS objects. They exclude credentials in the environment file and individual computers. Copy backups off the host.

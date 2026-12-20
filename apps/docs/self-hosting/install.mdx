@@ -12,6 +12,8 @@ On a new Linux x86_64 host with Docker, Compose, Python 3.9+, curl and OpenSSL, 
 ./deploy/production/ngertiin-server install --local
 ```
 
+For a fresh installation using member computers only, append `--personal`. This skips the always-on shared Pi service and keeps private cloud computers available on demand. Updates and rollback retain this choice. The default starts both services.
+
 Use this option for a single organization with Caddy on ports 80 and 443. Enter your app and files domains, certificate email, verified sender address and Resend key. The installer starts the services and checks HTTPS. Back up `~/.local/share/ngertiin-server/current/.env` in an encrypted vault.
 
 Run `~/.local/share/ngertiin-server/ngertiin-server doctor` to check the installation again. The same command supports `status`, `logs`, `backup`, `start`, `update --version TAG` and `rollback`. Rollback switches application versions while retaining live data. Check migration compatibility first.

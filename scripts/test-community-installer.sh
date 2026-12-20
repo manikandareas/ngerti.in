@@ -3,6 +3,13 @@
 # with local fixtures instead of contacting a registry, Docker or public DNS.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [ "$#" = 0 ]; then
+  "$0" standard
+  "$0" personal
+  exit 0
+fi
+options=()
+if [ "$1" = personal ]; then options+=(--personal); fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export HOME="$work" PATH="$work/bin:$PATH"
@@ -60,7 +67,26 @@ reject() {
 }
 EXISTING_PROJECT=existing reject "$installer" install --local --settings "$work/settings"
 grep -q 'Refusing to reuse' "$work/error"
-invoke "$installer" install --local --settings "$work/settings"
+invoke "$installer" install --local --settings "$work/settings" ${options[@]+"${options[@]}"}
+check_profile() {
+  local env="$root/current/.env"
+  if [ "$1" = personal ]; then
+    grep -qx 'NGERTIIN_PERSONAL_ONLY=1' "$env"
+    grep -qx 'COMPOSE_PROFILES=cloud-computers' "$env"
+    grep -qx 'NGERTIIN_ORG_RUNTIME_URL=' "$env"
+    grep -qx 'NGERTIIN_ORG_RUNTIME_ENABLED=0' "$env"
+  else
+    grep -qx 'COMPOSE_PROFILES=org-runtime,cloud-computers' "$env"
+    grep -qx 'NGERTIIN_ORG_RUNTIME_ENABLED=1' "$env"
+  fi
+}
+check_profile "$1"
+if [ "$1" = personal ]; then
+  sed 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=org-runtime,cloud-computers/' "$root/current/.env" > "$work/conflict"
+  chmod 600 "$work/conflict"
+  if "$root/current/preflight.sh" "$work/conflict" > "$work/error" 2>&1; then exit 1; fi
+  grep -q 'Personal installs require' "$work/error"
+fi
 reject "$installer" install --local --settings "$work/settings"
 grep -q 'already exists' "$work/error"
 invoke "$manager" status
@@ -88,6 +114,7 @@ invoke "$manager" start
 sed -i.bak 's/re_fixture_only/re_rotated/' "$root/current/.env"
 sleep 1
 invoke "$manager" rollback
+check_profile "$1"
 sed 's/re_fixture_only/re_rotated/' "$work/original" > "$work/expected"
 cmp "$work/expected" "$root/current/.env"
 test ! -e "$root/current/.previous/.env"
@@ -97,4 +124,5 @@ grep -q '^NGERTIIN_IMAGE_VERSION=v9.0.0-beta.1$' "$root/current/.env"
 grep -q '^RESEND_API_KEY=re_rotated$' "$root/current/.env"
 reject "$manager" update --version v9.0.0-beta.1
 grep -q 'already installed' "$work/error"
-echo 'Community installer fixtures passed.'
+check_profile "$1"
+echo "Community installer fixtures passed ($1)."

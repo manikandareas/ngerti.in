@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Exercise the shipped single-org stack on an isolated Docker runner.
 set -euo pipefail
+personal=0
+if [ "${1:-}" = --personal ]; then personal=1; shift; fi
 case "${1:-}" in
   ""|--config-only) ;;
-  *) echo "Usage: $0 [--config-only]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [--personal] [--config-only]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
@@ -20,7 +22,7 @@ unset COMPOSE_PROFILES COMPOSE_FILE COMPOSE_ENV_FILES NGERTIIN_INSTANCE_MODE
 unset USE_TRAEFIK_OVERLAY ORG_RUNTIME_PROFILE CLOUD_COMPUTERS_PROFILE USER_SANDBOX_PROFILE
 project="ngertiin-smoke-$(openssl rand -hex 6)"
 export COMPOSE_PROJECT_NAME="$project"
-./init-env.sh </dev/null
+NGERTIIN_PERSONAL_ONLY="$personal" ./init-env.sh </dev/null
 # Use test-only DNS names and an internal CA. Never request public certificates.
 sed -i.bak -e 's/^NGERTIIN_APP_HOST=.*/NGERTIIN_APP_HOST=app.test/' \
   -e 's/^NGERTIIN_FILES_HOST=.*/NGERTIIN_FILES_HOST=files.test/' \
@@ -42,12 +44,14 @@ load_dotenv_file .env
 [[ "$NGERTIIN_INSTANCE_MODE" == single_org ]]
 [[ "$COMPOSE_PROJECT_NAME" == "$project" ]]
 grep -q 'local_certs' Caddyfile
-docker compose config --format json | jq -e '
+docker compose config --format json | jq -e --arg personal "$personal" '
   .name == env.COMPOSE_PROJECT_NAME and
-  (.services | keys) == ["backend","docker-socket-proxy","mongo","org-runtime","redis","rustfs","web"] and
+  (.services | keys) == (["backend","docker-socket-proxy","mongo","redis","rustfs","web"] +
+    (if $personal == "1" then [] else ["org-runtime"] end) | sort) and
   .services.backend.image == env.NGERTIIN_BACKEND_IMAGE and
   .services.web.image == env.NGERTIIN_WEB_IMAGE and
-  .services["org-runtime"].image == env.NGERTIIN_CLOUD_COMPUTER_IMAGE and
+  (if $personal == "1" then .services.backend.environment.NGERTIIN_ORG_RUNTIME_URL == ""
+    else .services["org-runtime"].image == env.NGERTIIN_CLOUD_COMPUTER_IMAGE end) and
   .services.backend.environment.NGERTIIN_CLOUD_COMPUTER_IMAGE == env.NGERTIIN_CLOUD_COMPUTER_IMAGE and
   all(.services[].ports[]?; .host_ip == "127.0.0.1")
 ' >/dev/null
@@ -75,9 +79,10 @@ probe() {
 }
 probe app.test / > index.html
 grep -qi '<html' index.html
-probe app.test /health/ready | jq -e '
-  .status == "ok" and .orgRuntime.status == "ready" and .cloudComputers.status == "ready"
+probe app.test /health/ready | jq -e --arg personal "$personal" '
+  .status == "ok" and .cloudComputers.status == "ready" and
+  (if $personal == "1" then .orgRuntime == null else .orgRuntime.status == "ready" end)
 '
 probe app.test /health/redis | jq -e '.status == "ok"'
 probe files.test /health >/dev/null
-echo "Fresh single-org installation passed."
+echo "Fresh single-org installation passed (personal=$personal)."

@@ -58,11 +58,22 @@ case "$mode" in
   *) echo "Instance mode must be single_org or multi_tenant" >&2; exit 1 ;;
 esac
 set_key NGERTIIN_INSTANCE_MODE "$mode" "$tmp_env"
+case "${NGERTIIN_PERSONAL_ONLY:-0}:$mode" in
+  0:* | 1:single_org) ;;
+  *) echo "NGERTIIN_PERSONAL_ONLY must be 0 or 1 and requires single_org when enabled." >&2; exit 1 ;;
+esac
 if [ "$mode" = "single_org" ]; then
-  # Org runtime + the Docker socket proxy for cloud computers start with a plain `docker compose up -d`.
-  set_key COMPOSE_PROFILES "org-runtime,cloud-computers" "$tmp_env"
-  set_key NGERTIIN_ORG_RUNTIME_ENABLED 1 "$tmp_env"
-  set_key NGERTIIN_ORG_RUNTIME_URL "http://org-runtime.ngertiin.svc:8080" "$tmp_env"
+  if [ "${NGERTIIN_PERSONAL_ONLY:-0}" = 1 ]; then
+    set_key NGERTIIN_PERSONAL_ONLY 1 "$tmp_env"
+    set_key COMPOSE_PROFILES "cloud-computers" "$tmp_env"
+    set_key NGERTIIN_ORG_RUNTIME_ENABLED 0 "$tmp_env"
+    set_key NGERTIIN_ORG_RUNTIME_URL "" "$tmp_env"
+    set_key NGERTIIN_ORG_RUNTIME_REQUIRED false "$tmp_env"
+  else
+    set_key COMPOSE_PROFILES "org-runtime,cloud-computers" "$tmp_env"
+    set_key NGERTIIN_ORG_RUNTIME_ENABLED 1 "$tmp_env"
+    set_key NGERTIIN_ORG_RUNTIME_URL "http://org-runtime.ngertiin.svc:8080" "$tmp_env"
+  fi
   set_key NGERTIIN_USER_SANDBOX_ENABLED 1 "$tmp_env"
   set_key NGERTIIN_DOCKER_PROXY_URL "http://docker-socket-proxy:2375" "$tmp_env"
 else

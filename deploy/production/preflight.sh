@@ -188,10 +188,22 @@ if [ -z "${NGERTIIN_COMPOSIO_API_KEY:-}" ]; then
   warn "NGERTIIN_COMPOSIO_API_KEY is unset; Composio app connectors will remain disabled"
 fi
 
+case "${NGERTIIN_PERSONAL_ONLY:-0}" in
+  0) ;;
+  1)
+    if [ "${NGERTIIN_INSTANCE_MODE:-}" != single_org ] || [ "${NGERTIIN_ORG_RUNTIME_ENABLED:-0}" != 0 ] ||
+       [ "${ORG_RUNTIME_PROFILE:-0}" != 0 ] || [ -n "${NGERTIIN_ORG_RUNTIME_URL:-}" ] ||
+       [ "${NGERTIIN_ORG_RUNTIME_REQUIRED:-false}" != false ] || [ "${COMPOSE_PROFILES:-}" != cloud-computers ]; then
+      fail "Personal installs require single_org and only the cloud-computers profile, without an org runtime URL"
+    fi
+    ;;
+  *) fail "NGERTIIN_PERSONAL_ONLY must be 0 or 1" ;;
+esac
+
 case "${NGERTIIN_INSTANCE_MODE:-multi_tenant}" in
   multi_tenant) ;;
   single_org)
-    [ -n "${NGERTIIN_ORG_RUNTIME_URL:-}" ] ||
+    [ "${NGERTIIN_PERSONAL_ONLY:-0}" = 1 ] || [ -n "${NGERTIIN_ORG_RUNTIME_URL:-}" ] ||
       warn "single_org without org-runtime: members need their own computers until an admin connects one"
     if [ -n "${NGERTIIN_PRIMARY_TEAM_ID:-}" ] && ! [[ "${NGERTIIN_PRIMARY_TEAM_ID}" =~ ^[0-9a-f]{24}$ ]]; then
       fail "NGERTIIN_PRIMARY_TEAM_ID must be a 24-character hex org id"

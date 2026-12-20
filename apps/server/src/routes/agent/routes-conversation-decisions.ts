@@ -17,6 +17,7 @@ const choices = z.array(z.string().trim().min(1).max(300)).max(10)
 const text = z.string().trim().min(1).max(8_000)
 const answerBody = z
   .object({
+    skillInstall: z.enum(['personal', 'team', 'cancel']).optional(),
     choices: choices.optional(),
     text: text.optional(),
     questions: z
@@ -34,7 +35,11 @@ const answerBody = z
     answeredIn: z.literal('inbox').optional(),
   })
   .strict()
-  .refine((answer) => answer.choices?.length || answer.text || answer.questions?.length)
+  .refine((answer) =>
+    answer.skillInstall
+      ? !answer.choices && !answer.text && !answer.questions
+      : answer.choices?.length || answer.text || answer.questions?.length,
+  )
 const resolveBody = z.object({
   resolution: z.enum(['answered', 'dismissed']),
   reason: z.string().trim().max(1_000).optional(),
@@ -67,6 +72,12 @@ agent.post('/conversations/:sessionId/decisions/:toolCallId/resolve', async (c) 
   if (!toolCallId || toolCallId.length > 200 || !body.success)
     throw new AppError(400, 'invalid_request', 'A question id and resolution are required')
   const { resolution, reason } = body.data
+
+  if (
+    conversation.userId !== userId &&
+    conversation.inputRequests?.some((item) => item.id === toolCallId && item.skillImport)
+  )
+    throw new AppError(403, 'forbidden', 'Only the owner can close an installation request.')
   const resolved =
     resolution === 'dismissed'
       ? await dismiss(conversation, toolCallId, userId, reason)
@@ -147,6 +158,9 @@ agent.post('/conversations/:sessionId/decisions/:requestId/answer', async (c) =>
     throw new AppError(400, 'invalid_request', 'An answer needs choices, text or questions')
   const current = conversation.inputRequests?.find((item) => item.id === requestId)
   const { expected, ...value } = answer.data
+
+  if (current?.skillImport && !c.get('sessionId'))
+    throw new AppError(403, 'forbidden', 'Approve this installation in your signed-in account.')
 
   if (!current || current.status !== 'open')
     throw new AppError(409, 'decision_already_answered', 'This question is no longer open.')

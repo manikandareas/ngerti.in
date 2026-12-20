@@ -64,7 +64,7 @@ type Entry = {
   offset: number
 }
 
-function entries(bytes: Buffer, checkSecret: Check): Entry[] {
+function entries(bytes: Buffer, checkSecret?: Check): Entry[] {
   const end = endOffset(bytes)
   const count = bytes.readUInt16LE(end + 10)
   const directory = bytes.readUInt32LE(end + 16)
@@ -92,7 +92,7 @@ function entries(bytes: Buffer, checkSecret: Check): Entry[] {
     if (!bundlePath(name.replace(/\/$/u, '')) || names.has(normal))
       invalid('unsafe or duplicate ZIP path')
     names.add(normal)
-    checkSecret(name)
+    checkSecret?.(name)
     const flags = bytes.readUInt16LE(at + 8)
     const method = bytes.readUInt16LE(at + 10)
     const unixType = (bytes.readUInt32LE(at + 38) >>> 16) & 0xf000
@@ -156,6 +156,29 @@ function decodeEntry(bytes: Buffer, entry: Entry, payloads: [number, number][]):
     invalid('ZIP content integrity check failed')
 
   return output
+}
+
+// Skill uploads use the same strict ZIP reader, without a Bot bundle manifest.
+// Only decoded regular files are considered for installation.
+export function readSkillZip(input: Uint8Array, limits: { bytes: number; files: number }) {
+  if (input.byteLength > limits.bytes || input.byteLength < 22) invalid('invalid ZIP size')
+  const bytes = Buffer.from(input)
+  const directory = entries(bytes)
+
+  if (
+    directory.length > limits.files ||
+    directory.reduce((sum, entry) => sum + entry.size, 0) > limits.bytes
+  )
+    invalid('ZIP exceeds skill limits')
+  const files = new Map<string, Uint8Array>()
+  const payloads: [number, number][] = []
+
+  for (const entry of directory) {
+    if (entry.name.startsWith('__MACOSX/') || entry.name.split('/').at(-1) === '.DS_Store') continue
+    files.set(entry.name, decodeEntry(bytes, entry, payloads))
+  }
+
+  return files
 }
 
 function manifestReferences(manifest: BotBundle, files: Map<string, Uint8Array>) {

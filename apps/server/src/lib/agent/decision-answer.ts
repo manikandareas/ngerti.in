@@ -1,17 +1,20 @@
-import { answerTurnId } from './work-prompts'
-import { answerNotice, publicAnswer } from './decision-notice'
-import type { Answerer } from './decision-notice'
 import { randomUUID } from 'node:crypto'
+
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
+
 import { CHANNEL_DECISION_SENDER } from './db/channel-notes'
 import { reopenInputRequest, resolveInputRequest } from './db/pending-decision'
 import { recordInChannel, said } from './decision-channel-reply'
+import { answerNotice, publicAnswer } from './decision-notice'
 import { systemSender } from './message-metadata'
 import { answerInputRequest } from './plan-decision'
+import { answerTurnId } from './work-prompts'
+
 import type { AgentConversation } from './db'
-import type { Actor, DecisionAnswer } from './decision-channel-reply'
 import type { InputRequest } from './db/pending-decision'
+import type { Actor, DecisionAnswer } from './decision-channel-reply'
+import type { Answerer } from './decision-notice'
 
 export { answerLines, answerNotice } from './decision-notice'
 export type { Answerer, Asker } from './decision-notice'
@@ -40,6 +43,7 @@ export async function answerDecision(args: {
 
   if (request?.status !== 'open')
     throw new AppError(409, 'decision_already_answered', 'This question is no longer open')
+  if (request.skillImport || answer.skillInstall) return decideInstallation(args, request)
   // A secret is typed in its masked card and a connection is made by selecting it: never as text here.
   // An integration question naming nothing to select, e.g. a service Ngertiin cannot connect, takes words.
   if (
@@ -93,6 +97,56 @@ export async function answerDecision(args: {
   )
   if (request.channelId) await recordInChannel(conversation, request, answer, actor)
   await tellAbout(conversation, request, answer, who, teamId)
+}
+
+async function decideInstallation(
+  { conversation, requestId, actor, teamId, answer }: Parameters<typeof answerDecision>[0],
+  request: InputRequest,
+) {
+  const { skillImport, skillSource } = request
+  const scope = answer.skillInstall
+
+  if (!skillImport || !skillSource || !scope)
+    throw new AppError(400, 'invalid_skill_decision', 'Use the skill installation card.')
+  if (actor.id !== conversation.userId || teamId !== conversation.teamId)
+    throw new AppError(403, 'forbidden', 'Only the task owner can approve an installation.')
+  const { sessionId, userId } = conversation
+
+  if (!(await resolveInputRequest(sessionId, userId, requestId, request)))
+    throw new AppError(409, 'decision_already_answered', 'This question is no longer open')
+  if (scope !== 'cancel') {
+    try {
+      const { installReviewedSkill } = await import('./skill-store/task-import')
+
+      await installReviewedSkill(
+        { teamId, sessionId, userId },
+        requestId,
+        { skillImport, skillSource },
+        scope,
+      )
+    } catch (error) {
+      await reopenInputRequest(sessionId, userId, request)
+      throw error
+    }
+  }
+  const destination = scope === 'team' ? 'Workspace' : 'Personal'
+  const text =
+    scope === 'cancel'
+      ? 'Installation cancelled. Do not install this skill.'
+      : `Installed ${skillImport.name} in ${destination}.`
+  const who = { displayName: actor.displayName, owner: true }
+
+  // A failed notification must never reopen a completed installation.
+  await wakeAsker(
+    conversation,
+    request,
+    teamId,
+    text,
+    undefined,
+    publicAnswer(request, { text }, who),
+  ).catch((error: unknown) => {
+    logError('agent.skill_import.notification_failed', error, { session_id: sessionId })
+  })
 }
 
 /**
@@ -150,8 +204,8 @@ async function wakeAsker(
       targetSessionId: conversation.sessionId,
       messageId: answerTurnId(conversation.sessionId, request.id),
       locale: conversation.metadata?.locale ?? 'en-US',
-      queueOnly: !!conversation.workspace?.projectId,
-      answers: request,
+      queueOnly: Boolean(conversation.workspace?.projectId),
+      ...(!request.skillImport ? { answers: request } : {}),
       ...(briefingAnswer ? { briefingAnswer } : {}),
     },
     conversation,
@@ -159,7 +213,8 @@ async function wakeAsker(
     'agent.resource',
     { ...systemSender(request.channelId ? CHANNEL_DECISION_SENDER : SENDER, 'Ngertiin'), decision },
   ).catch(async (error: unknown) => {
-    await reopenInputRequest(conversation.sessionId, conversation.userId, request)
+    if (!request.skillImport)
+      await reopenInputRequest(conversation.sessionId, conversation.userId, request)
     throw error
   })
 

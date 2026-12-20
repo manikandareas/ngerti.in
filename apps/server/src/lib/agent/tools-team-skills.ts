@@ -1,6 +1,9 @@
 import { tool } from 'ai'
 import { z } from 'zod'
+
 import { findEmbeddedSecret } from '@/lib/secrets/scan'
+
+import { agentConversations } from './db/shared'
 import {
   assertSkillNameNotBuiltinOverlay,
   buildSkillMdContent,
@@ -12,9 +15,9 @@ import {
   validateSkillObjectKey,
   validateSkillRelativePath,
 } from './skill-store/service'
+import { label, run, createSkillListTool } from './tools-team-skill-list'
 import { requireScopeAccess, scopeInput } from './tools-team-skills-access'
 
-import { label, run, createSkillListTool } from './tools-team-skill-list'
 import type { ScopeAccess } from './tools-team-skill-list'
 
 const skillFileInputSchema = z.object({
@@ -46,6 +49,23 @@ export function createTeamSkillTools(
       scope: scope ?? 'team',
       write,
     })
+
+  const pendingImport = async (names: string[]) =>
+    Boolean(
+      auditContext?.conversationId &&
+      (await agentConversations().findOne(
+        {
+          sessionId: auditContext.conversationId,
+          teamId,
+          'inputRequests.skillImport.name': { $in: names },
+        },
+        { projection: { _id: 1 } },
+      )),
+    )
+  const awaitingApproval = {
+    ok: false,
+    error: 'This skill is awaiting import approval. Wait for the installation card.',
+  }
 
   const mutationContext = (toolCallId: string) => ({
     mutationId: auditContext?.conversationId
@@ -125,6 +145,7 @@ export function createTeamSkillTools(
         const { scope } = resolved
         const name = validateSkillName(input.name)
 
+        if (await pendingImport([name])) return awaitingApproval
         await assertSkillNameNotBuiltinOverlay(name)
         const manifest = await getSkillManifest(scope)
 
@@ -216,6 +237,13 @@ export function createTeamSkillTools(
 
         if (!resolved.ok) return resolved
         const { scope } = resolved
+
+        if (
+          await pendingImport(
+            input.files.map((file) => validateSkillObjectKey(file.key).split('/')[1] ?? ''),
+          )
+        )
+          return awaitingApproval
         const pending: { key: string; content: string }[] = []
 
         for (const file of input.files) {

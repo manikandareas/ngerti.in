@@ -1,10 +1,10 @@
-import { waitingNote } from '@/lib/agent/waiting-answers'
 import { openInputRequests } from '@/lib/agent/db/pending-decision'
 import { withCostUsd } from '@/lib/agent/model-pricing'
-import type { WaitingAnswer } from '@/lib/agent/waiting-answers'
+import { waitingNote } from '@/lib/agent/waiting-answers'
+
 import type { AgentConversation } from '@/lib/agent/db'
-import type { ConversationInputRequests } from '@/lib/agent/db/pending-decision'
 import type { AgentTokenUsageSummary } from '@/lib/agent/token-usage'
+import type { WaitingAnswer } from '@/lib/agent/waiting-answers'
 
 export function serializeConversationDoc(
   conversation: Record<string, unknown>,
@@ -65,9 +65,10 @@ export function serializeConversationDoc(
 
     rest.projectFork = visible
   }
-  const open = openInputRequests(conversation as ConversationInputRequests, answering)
+  const open = openInputRequests(conversation, answering)
 
-  if (open.length > 0) rest.inputRequests = open
+  if (open.length > 0)
+    rest.inputRequests = open.map(({ skillSource: _source, ...request }) => request)
   if (Array.isArray(waitingAnswers) && waitingAnswers.length > 0)
     rest.waitingAnswers = (waitingAnswers as WaitingAnswer[]).map((waiting) => ({
       requestId: waiting.requestId,

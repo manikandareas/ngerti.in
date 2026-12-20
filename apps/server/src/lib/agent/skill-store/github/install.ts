@@ -177,7 +177,7 @@ export async function previewGithubSkills(
 }
 
 /** Installs the named skills from exactly the commit the member previewed. */
-async function writeSkill(
+export async function writeGithubSkill(
   scope: string,
   source: GithubSkillSource,
   commitSha: string,
@@ -188,7 +188,7 @@ async function writeSkill(
     key: skillObjectKeyForName(skill.name, path),
     body: Buffer.from(body),
   }))
-  const saved = await putSkillObjects(scope, writes, context)
+  const saved = await putSkillObjects(scope, writes, context, { createOnly: true })
 
   await recordSkillOrigin({
     scope,
@@ -246,7 +246,7 @@ export async function installGithubSkills(
           `${skill.name}: A skill with this name already exists`,
         )
     for (const { skill } of chosen)
-      await writeSkill(scope, source, archive.commitSha, skill, {
+      await writeGithubSkill(scope, source, archive.commitSha, skill, {
         ...context,
         mutationId: mutationOf(skill.name),
       })

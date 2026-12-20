@@ -164,8 +164,9 @@ async function inspectAll(
 export async function checkGithubSkillUpdates(
   scope: string,
   download = fetchRepoArchive,
+  name?: string,
 ): Promise<GithubSkillUpdate[]> {
-  return (await inspectAll(scope, null, download)).map((entry) => entry.report)
+  return (await inspectAll(scope, name ? [name] : null, download)).map((entry) => entry.report)
 }
 
 function assertUpdatable(entry: Inspected | undefined, name: string, overwrite: string[]) {

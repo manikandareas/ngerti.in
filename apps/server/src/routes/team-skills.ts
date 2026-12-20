@@ -230,11 +230,15 @@ teamSkillsRoutes.post(
   },
 )
 
-/** Compares every skill installed from GitHub with its source; downloads, so gated like a write. */
+/** Checks one tracked skill or the full library. Downloads are gated like a write. */
 teamSkillsRoutes.post(
   '/github/updates',
   requireTeamSkillRole('ADMINISTRATOR', 'EDITOR'),
-  async (c) => c.json({ updates: await checkGithubSkillUpdates(resolveScope(c)) }),
+  zv('query', skillNameQuerySchema.partial()),
+  async (c) =>
+    c.json({
+      updates: await checkGithubSkillUpdates(resolveScope(c), undefined, c.req.valid('query').name),
+    }),
 )
 
 teamSkillsRoutes.post(

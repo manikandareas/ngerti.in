@@ -1,21 +1,21 @@
 import { ownBody, withQuestionsInBody } from '@/lib/agent/tools-skilled/decision-tools'
+import { AppError } from '@/lib/errors'
+import { logError } from '@/lib/observability'
 
 import { linkWorkQuestion } from '../work-prompts'
-import { logError } from '@/lib/observability'
+
 import { agentConversations } from './shared'
 
+import type { ReviewedPackage } from '../skill-store/task-import'
 import type { SecretField } from '@/lib/agent/tools-skilled/decision-secrets'
 import type { PersonalCredentialRef } from '@/lib/agent/tools-skilled/decision-tools'
 import type { ExplicitUserDecision } from '@/lib/agent/tools-skilled/types'
 import type { WaitingAnswer } from '@/lib/agent/waiting-answers'
 
-/**
- * A request_user_decision card the owner has to answer, kept on the conversation
- * so an Inbox can list it across sessions. `id` is the card's tool call id. The
- * conversation keeps only open requests: answering, dismissing or withdrawing
- * one removes it.
- */
+/** An open decision shared by the conversation and Inbox. Resolving it removes it. */
 export type InputRequest = ExplicitUserDecision & {
+  skillImport?: ReviewedPackage['skillImport']
+  skillSource?: ReviewedPackage['skillSource']
   id: string
   /** The secret a `credential` request asks for, so its secure card finds it. */
   secretName?: string
@@ -92,10 +92,22 @@ export async function addInputRequest(
   const entry: InputRequest = { ...request, status: 'open' }
 
   const saved = await agentConversations().updateOne(
-    { sessionId, userId, 'inputRequests.id': { $ne: entry.id } },
+    {
+      sessionId,
+      userId,
+      'inputRequests.id': { $ne: entry.id },
+      ...(entry.skillImport
+        ? {
+            archivedAt: { $exists: false },
+            'inputRequests.skillImport.name': { $ne: entry.skillImport.name },
+          }
+        : {}),
+    },
     { $push: { inputRequests: { $each: [entry] } } },
   )
 
+  if (entry.skillImport && !saved.modifiedCount)
+    throw new AppError(409, 'review_pending', 'This task is unavailable or approval is pending.')
   if (saved.modifiedCount && streamId && !entry.channelId)
     await linkWorkQuestion(userId, sessionId, streamId, entry.id).catch((error: unknown) => {
       // The authoritative request remains answerable in its original Task and Inbox.
@@ -134,7 +146,7 @@ export async function updateInputRequest(
     ]),
   )
   const result = await agentConversations().updateOne(
-    { sessionId, userId, 'inputRequests.id': id },
+    { sessionId, userId, inputRequests: { $elemMatch: { id, skillImport: { $exists: false } } } },
     { $set: set },
   )
 

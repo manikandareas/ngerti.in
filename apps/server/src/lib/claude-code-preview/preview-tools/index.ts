@@ -33,6 +33,7 @@ import { goalTools } from './goals'
 import { localBrowserToolModule } from './local-browser'
 import { localCuaToolModule } from './local-cua'
 import { localExecToolModule } from './local-exec'
+import { skillImportTool } from './skill-import'
 import { threadToolModule } from './threads'
 import { watchTools } from './watches'
 import { websiteSignInModule } from './website-sign-in'
@@ -149,12 +150,15 @@ export async function previewAiSdkToolSets(
   return {
     memory: ctx.sharedChannel ? {} : await memoryTools(ctx),
     // Most skills load natively; scoped reads also work when a provider does not register personal skills.
-    skills: createTeamSkillTools(ctx.userId, ctx.teamId, {
-      conversationId: ctx.sessionId,
-      ...(ctx.conversationOwnerUserId
-        ? { conversationOwnerUserId: ctx.conversationOwnerUserId }
-        : {}),
-    }),
+    skills: {
+      ...(!ctx.sharedChannel ? { skill_import: skillImportTool(ctx) } : {}),
+      ...createTeamSkillTools(ctx.userId, ctx.teamId, {
+        conversationId: ctx.sessionId,
+        ...(ctx.conversationOwnerUserId
+          ? { conversationOwnerUserId: ctx.conversationOwnerUserId }
+          : {}),
+      }),
+    },
     chart: { render_chart: createChartTool() },
     artifact: { render_artifact: createArtifactTool() },
     goals: goalTools(ctx),

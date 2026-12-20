@@ -145,6 +145,8 @@ export async function answerInputRequest(args: {
 }): Promise<void> {
   const request = await findInputRequest(args.sessionId, args.userId, args.requestId)
 
+  // A chat message never resolves a pending package installation.
+  if (request?.skillImport) return
   if (args.strict && !request?.planId)
     throw new AppError(
       409,

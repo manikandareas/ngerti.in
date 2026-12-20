@@ -13,6 +13,7 @@ import type { MessageMetadata } from './message-metadata'
 
 /** What a person picked or typed: for one question, or per question of a card that asks several. */
 export type DecisionAnswer = {
+  skillInstall?: 'personal' | 'team' | 'cancel'
   choices?: string[]
   text?: string
   questions?: { choices?: string[]; text?: string }[]

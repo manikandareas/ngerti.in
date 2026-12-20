@@ -1,37 +1,21 @@
-// Gallery-only data and in-memory transport. No requests reach the workspace backend.
-import '../workspace-client'
+import { buildAtlasError } from '../../host/atlas/error'
+import { newChatChoiceKey, saveNewChatChoice } from '../components/agent/panel/newChatChoice'
+import { introSettings, mac, pi, teamId, teamKey, user as USER } from '../gallery-runtime/samples'
+import { mockTransport, noop, workspaceMethods } from '../gallery-runtime/transport'
+import { chatAccounts } from '../lib/providerPresentation'
+import { firstAvatar } from '../views/onboarding/setup/firstAvatar'
 
-import type { AgentDeviceList } from '../api'
-import type {
-  AccountSummary,
-  AtlasTeam,
-  DiscoverableTeam,
-  TeamInvitation,
-  UserInfo,
-} from '../types'
-import type { RuntimeInstance } from '../types/runtime'
-import type { DesktopMode, DesktopRuntimeCommand } from '../workspace-oauth'
+import { computers } from './computers'
 
-export const USER: UserInfo = {
-  id: 'user-gallery',
-  name: 'Sam Rivera',
-  email: 'sam@studio.example',
-  username: 'sam',
-}
+import type { Settings } from './settings'
+import type { FirstBotSetup, ProactiveSettings } from '../api/proactive'
+import type { AccountSummary, AtlasTeam, DiscoverableTeam, TeamInvitation } from '../types'
+import type { DesktopMode } from '../workspace-oauth'
 
-const DEVICE = 'gallery-mac'
 const iso = (minutesAgo = 0) => new Date(Date.now() - minutesAgo * 60_000).toISOString()
+const wait = <T>(value: T, ms = 450) => new Promise<T>((done) => setTimeout(() => done(value), ms))
 
-export type Invites = 'none' | 'some'
-export type Runtimes = 'none' | 'mixed' | 'ready'
-
-/** What the fixtures answer with; the toolbar changes it and remounts the preview. */
-export const scenario: { invites: Invites; runtimes: Runtimes } = {
-  invites: 'none',
-  runtimes: 'mixed',
-}
-
-export function invitations(): TeamInvitation[] {
+export function invitations(scenario: Settings): TeamInvitation[] {
   if (scenario.invites === 'none') return []
 
   return [
@@ -55,7 +39,7 @@ export function invitations(): TeamInvitation[] {
   ]
 }
 
-function discoverable(): DiscoverableTeam[] {
+function discoverable(scenario: Settings): DiscoverableTeam[] {
   if (scenario.invites === 'none') return []
 
   return [
@@ -71,208 +55,142 @@ function discoverable(): DiscoverableTeam[] {
   ]
 }
 
-let mode: DesktopMode = 'client_only'
-let hostRunning = false
-let codexConnected = false
-let cloudLabel = ''
-
-export function resetComputers(keepMode = false) {
-  if (!keepMode) mode = 'client_only'
-  hostRunning = mode !== 'client_only'
-  codexConnected = false
-  cloudLabel = ''
-}
-
-function runtime(provider: 'claude-code' | 'codex', signedIn: boolean): RuntimeInstance {
-  return {
-    id: `rt-${provider}`,
-    provider,
-    label: provider === 'codex' ? 'Code review' : 'Writing assistant',
-    status: 'active',
-    kind: 'local',
-    local: {
-      ownerUserId: USER.id,
-      deviceId: DEVICE,
-      deviceLabel: 'Sam’s MacBook Pro',
-      online: hostRunning,
-      signedIn,
-    },
-    createdAt: iso(5),
-  }
-}
-
-function runtimes(): RuntimeInstance[] {
-  const items =
-    scenario.runtimes === 'none'
-      ? []
-      : [
-          runtime('claude-code', true),
-          runtime('codex', codexConnected || scenario.runtimes === 'ready'),
-        ]
-
-  if (cloudLabel) {
-    items.push({
-      ...runtime('codex', false),
-      id: 'gallery-cloud-codex',
-      local: {
-        ownerUserId: USER.id,
-        deviceId: 'gallery-cloud',
-        deviceLabel: cloudLabel,
-        online: true,
-        signedIn: false,
-        box: { provider: 'instabox' },
-      },
-    })
-  }
-
-  return items
-}
-
-const wait = <T>(value: T, ms = 900) => new Promise<T>((done) => setTimeout(() => done(value), ms))
-
-export const NEW_TEAM = 'team-new'
-/**
- * Called when onboarding looks up a joined team's runtimes: no runtime is ready
- * on this computer, so it goes on to its own runtimes step.
- */
-export const joinedTeamRuntimes: { current: (() => void) | null } = { current: null }
-
-export const createWorkspace = (name: string): Promise<AtlasTeam> =>
-  wait({ id: NEW_TEAM, name, isOwner: true, role: 'ADMINISTRATOR' }, 1400)
-export const acceptInvitation = (id: string) =>
-  wait(invitations().find((item) => item.id === id)?.teamId ?? 'team-acme')
-export const joinTeam = (_id: string) => wait(undefined)
-export const rejectInvitation = (_id: string) => wait(undefined, 500)
-
-const methods: Record<string, (...args: never[]) => unknown> = {
-  authSocialProviders: () =>
-    wait(
-      [
-        { provider: 'google', name: 'Google' },
-        { provider: 'apple', name: 'Apple' },
-      ],
-      200,
-    ),
-  authEmailRequestCode: () => wait(undefined, 700),
-  authEmailVerifyCode: () => wait(USER, 900),
-  authMfaVerify: () => wait(USER, 900),
-  authMfaVerifyPasskey: () => wait(USER, 900),
-  authLogin: () => wait(USER, 900),
-  authCancel: () => Promise.resolve(),
-  atlasGetApiUrl: () => wait('', 100),
-  atlasListDiscoverableTeams: () => wait(discoverable(), 300),
-  atlasListRuntimeInstances: (teamId: string) => {
-    if (teamId !== NEW_TEAM) joinedTeamRuntimes.current?.()
-
-    return wait(runtimes(), 300)
-  },
-  changelogGetState: () => Promise.resolve({ kind: 'unavailable' }),
-  updaterGetState: () => Promise.resolve({ kind: 'idle' }),
-  atlasListTeamMembers: () => Promise.resolve([]),
-  instaboxAccounts: () => Promise.resolve([]),
-  atlasGetRuntimeInstanceStatus: () => Promise.resolve({ online: true }),
-  atlasStartRuntimeLogin: () => Promise.resolve({ state: 'starting', attemptId: 'preview' }),
-  atlasCancelRuntimeLogin: () => Promise.resolve(),
-  atlasGetRuntimeLogin: (_team: string, id: string) => {
-    if (id === 'rt-codex') codexConnected = true
-
-    return Promise.resolve({ state: 'connected', attemptId: 'preview' })
-  },
-  boxJoinToken: () =>
-    Promise.resolve({
-      token: 'preview',
-      apiUrl: 'https://gallery.invalid',
-      expiresAt: iso(-10),
-    }),
-  boxUsage: () =>
-    Promise.resolve({
-      limitVcpus: null,
-      subscribed: false,
-      usedVcpus: 0,
-      boxVcpus: 2,
-      sizes: [
-        { vcpus: 2, memMiB: 4096 },
-        { vcpus: 4, memMiB: 8192 },
-      ],
-      billingUrl: null,
-    }),
-  boxCreate: (label: string) => {
-    cloudLabel = label
-
-    return Promise.resolve({ deviceId: 'gallery-cloud' })
-  },
-  boxListDevices: () =>
-    wait<AgentDeviceList>(
-      {
-        devices: cloudLabel
-          ? [{ deviceId: 'gallery-cloud', label: cloudLabel, platform: 'linux', online: true }]
-          : [],
-        boxAvailable: true,
-        canCreateBox: true,
-      },
-      300,
-    ),
-  appSetNativeTheme: () => Promise.resolve(),
-}
-
-// Server edits are local to this gallery tab. No real connection or restart occurs.
-let serverOrigin = 'https://app.ngertiin.com'
-
-/** The Tauri bridge, as far as onboarding reads it: this Mac and its running runtime host. */
-const desktopBridge = {
-  projectDeviceId: () => Promise.resolve(DEVICE),
-  localRuntime: (command: DesktopRuntimeCommand) => {
-    if (command === 'start' || command === 'stop') hostRunning = command === 'start'
-
-    if (typeof command === 'object' && command.action === 'set_mode' && command.mode) {
-      mode = command.mode
-      hostRunning = mode !== 'client_only'
-    }
-
-    return Promise.resolve({ mode, phase: hostRunning ? 'running' : 'stopped', deviceId: DEVICE })
-  },
-  workspaceServer: (action: 'read' | 'save' | 'restart', origin?: string) => {
-    if (action === 'save' && origin) serverOrigin = origin
-
-    return Promise.resolve(Response.json({ origin: serverOrigin, changed: false }))
-  },
-  openExternal: (url: string) => {
-    window.open(url, '_blank')
-
-    return Promise.resolve()
-  },
-}
-
 /** Other accounts signed in on this computer, for the sign-in screen's list. */
 export const SAVED_ACCOUNTS: AccountSummary[] = [
   {
-    key: 'user-ana@app.ngertiin.com',
+    key: `${USER.id}@app.ngertiin.com`,
     api: 'https://app.ngertiin.com',
-    userInfo: { id: 'user-ana', name: 'Ana Pratama', email: 'ana@studio.example', username: 'ana' },
+    userInfo: USER,
     active: false,
   },
 ]
 
-export function setDesktopBridge(desktop: boolean) {
+export const taskTeam = `${teamId}-onboarding-task`
+
+export function install(settings: Settings, checkAccess: () => void, previousMode?: DesktopMode) {
+  const devices = computers(settings, checkAccess, previousMode)
+  // A jump opens a fresh example even after another sample picked an account.
+  const options = chatAccounts(devices.instances(), 'workspace')
+
+  saveNewChatChoice(
+    newChatChoiceKey(taskTeam, USER.id),
+    { runtimeId: options.length === 1 ? options[0].id : '' },
+    () => ({ getItem: () => null, setItem: noop }),
+  )
+
+  const invites = invitations(settings)
+  const desktop = settings.mode === 'desktop'
+  let origin = 'https://app.ngertiin.com'
   const host = window as Window & { ngertiinDesktop?: unknown }
 
-  if (desktop) host.ngertiinDesktop = desktopBridge
+  if (desktop)
+    host.ngertiinDesktop = {
+      projectDeviceId: () => Promise.resolve(mac.deviceId),
+      localRuntime: devices.localRuntime,
+      workspaceServer: (action: string, value?: string) => {
+        if (action === 'save' && value) origin = value
+
+        return Promise.resolve(Response.json({ origin, changed: false }))
+      },
+      openExternal: () => Promise.resolve(),
+    }
   else delete host.ngertiinDesktop
-}
+  document.documentElement.classList.toggle('web-shell', !desktop)
+  document.documentElement.classList.toggle('platform-darwin', desktop)
 
-export function installFixtures() {
-  window.api = new Proxy(window.api, {
-    get(target, key, receiver) {
-      if (typeof key !== 'string') return Reflect.get(target, key, receiver)
-      if (Object.hasOwn(methods, key)) return methods[key]
-      if (key.startsWith('on')) return () => () => {}
-
-      // Keep everything else local; the warning names what a screen still needs.
-      return () => {
-        console.warn(`[onboarding gallery] ${key} has no fixture`)
-
-        return Promise.reject(new Error(`Gallery: ${key} has no fixture`))
-      }
-    },
+  const bot: FirstBotSetup = { name: 'Mochi', avatar: firstAvatar({ ears: 0, color: 0 }) }
+  let workspace = settings.journey === 'invited' ? 'Acme Design' : 'Studio'
+  const first = settings.step === 'app' ? devices.instances().at(0) : undefined
+  let runtimeId = first?.id
+  let connection = first === pi ? teamKey.connectionId : undefined
+  const proactive = (): ProactiveSettings => ({
+    ...introSettings,
+    chiefBotId: 'bot',
+    dmChannelId: 'dm',
+    chiefName: bot.name,
+    ...(settings.journey === 'recovery' && {
+      setupRuntimeId: pi.id,
+      setupConnectionId: teamKey.connectionId,
+    }),
   })
+
+  function introduce(id?: string, key?: string, profile?: FirstBotSetup) {
+    if (profile) Object.assign(bot, profile)
+    runtimeId = id
+    connection = key
+  }
+
+  async function verify() {
+    await wait(null)
+    if (settings.journey === 'mfa')
+      throw buildAtlasError('Authenticator required', 'mfa_required', { mfaToken: 'preview' })
+
+    return USER
+  }
+
+  mockTransport(
+    {
+      ...workspaceMethods('normal', noop),
+      ...devices.methods,
+      authSocialProviders: () => [
+        { provider: 'google', name: 'Google' },
+        { provider: 'apple', name: 'Apple' },
+      ],
+      authEmailRequestCode: () => wait(undefined),
+      authEmailVerifyCode: verify,
+      authMfaVerify: () => wait(USER),
+      authMfaVerifyPasskey: () => wait(USER),
+      authLogin: verify,
+      authCancel: noop,
+      atlasGetApiUrl: () => '',
+      atlasListDiscoverableTeams: () => wait(discoverable(settings), 150),
+      changelogGetState: () => ({ kind: 'unavailable' }),
+      updaterGetState: () => ({ kind: 'idle' }),
+      agentListConversations: () => ({
+        conversations: [
+          {
+            sessionId: 'bot',
+            title: bot.name,
+            avatar: bot.avatar,
+            isOwner: true,
+            lastActiveAt: new Date().toISOString(),
+          },
+        ],
+      }),
+      appSetNativeTheme: noop,
+    },
+    'normal',
+    proactive,
+    introduce,
+  )
+
+  return {
+    settings,
+    bot,
+    invites,
+    proactive,
+    introduce,
+    dispose: () => devices.dispose(),
+    desktopMode: devices.desktopMode,
+    workspace: () => workspace,
+    active: () => devices.instances().find((item) => item.id === runtimeId),
+    connection: () => connection,
+    create: async (name: string): Promise<AtlasTeam> => {
+      workspace = name
+
+      return wait({ id: teamId, name, isOwner: true, role: 'ADMINISTRATOR' }, 900)
+    },
+    accept: (id: string) => wait(invites.find((item) => item.id === id)?.teamId ?? 'team-acme'),
+    join: () => wait(undefined),
+    reject: () => wait(undefined),
+    enter(id: string | null) {
+      const team =
+        invites.find((item) => item.teamId === id)?.team ??
+        discoverable(settings).find((item) => item.id === id)
+
+      if (team) workspace = team.name
+    },
+  }
 }
+
+export type PreviewSession = ReturnType<typeof install>

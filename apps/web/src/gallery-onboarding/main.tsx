@@ -1,31 +1,17 @@
-// Onboarding workbench: the production flow, as web or desktop, on sample data.
-import { QueryClientProvider } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
 
-import { installFixtures, USER } from './fixtures'
-
 import '../index.css'
-import { ToastProvider } from '../components/ui/ToastProvider'
-import { ThemeProvider } from '../hooks/ThemeProvider'
-import { CurrentUserContext } from '../hooks/useCurrentUser'
-import { queryClient } from '../lib/query/client'
 
-import { Gallery } from './Gallery'
+const container = document.getElementById('root')
 
-installFixtures()
-queryClient.setDefaultOptions({ queries: { retry: false, refetchOnWindowFocus: false } })
-
-const root = createRoot(document.getElementById('root')!)
+if (!container) throw new Error('Missing gallery container')
+const root = createRoot(container)
 
 import.meta.hot?.dispose(() => root.unmount())
-root.render(
-  <QueryClientProvider client={queryClient}>
-    <CurrentUserContext.Provider value={USER}>
-      <ThemeProvider>
-        <ToastProvider>
-          <Gallery />
-        </ToastProvider>
-      </ThemeProvider>
-    </CurrentUserContext.Provider>
-  </QueryClientProvider>,
-)
+
+// The dialog portals, focus trap and mobile breakpoints belong to the preview window.
+if (window.parent !== window && location.search === '?preview') {
+  void import('./stage').then(({ mount }) => mount(root))
+} else {
+  void import('./Gallery').then(({ Gallery }) => root.render(<Gallery />))
+}

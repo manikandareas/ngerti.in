@@ -1,5 +1,5 @@
 import { createComputers } from './computers'
-import { chatState } from './firstChatSamples'
+import { chatState, firstSettings } from './firstChatSamples'
 import { link } from './journeys'
 import { claude, codex, modelConfig, moveSample } from './samples'
 import { noop, mockTransport, previewLogin, workspaceMethods } from './transport'
@@ -123,9 +123,14 @@ export function install(route: Route, profile?: FirstBotSetup) {
 
   let started = 'teamChat'
 
-  mockTransport(methods, route, (id, connection) => {
-    started = chatState(id, connection)
-  })
+  mockTransport(
+    methods,
+    state,
+    () => ({ ...firstSettings(route), chiefBotId: 'bot', dmChannelId: 'dm', chiefName: 'Mochi' }),
+    (id, connection) => {
+      started = chatState(id, connection)
+    },
+  )
   let unverified = state === 'unverified'
 
   function approve() {

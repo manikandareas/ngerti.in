@@ -4,7 +4,7 @@ import type { Route } from './journeys'
 import type { AgentDevice } from '../api/device-types'
 import type { RuntimeInstance } from '../types/runtime'
 
-const sharedHost: RuntimeInstance = {
+export const sharedHost: RuntimeInstance = {
   ...pi,
   id: 'workspace-pi',
   kind: 'managed',

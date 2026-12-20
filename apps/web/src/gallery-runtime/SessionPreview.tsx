@@ -17,6 +17,7 @@ import { noop } from './transport'
 import type { Sample } from './fixtures'
 import type { Route } from './journeys'
 import type { FirstBotSetup } from '../api/proactive'
+import type { RuntimeInstance } from '../types/runtime'
 
 function hostFor({ current: { screen }, state }: Route) {
   if (state === 'codexChat') return codex
@@ -40,19 +41,43 @@ export function SessionPreview({ route, bot }: { route: Route; bot?: FirstBotSet
   const { state, journey } = route
   const message = journey.id === 'grant' || journey.id === 'resume'
   const host = hostFor(route)
+
+  return (
+    <ChatPreview
+      host={host}
+      bot={bot}
+      draft={message}
+      admin={state === 'admin'}
+      connection={host.provider === 'pi' && state !== 'piChat' ? teamKey.connectionId : undefined}
+    />
+  )
+}
+
+export function ChatPreview({
+  host,
+  bot,
+  draft = false,
+  admin = false,
+  connection,
+}: {
+  host: RuntimeInstance
+  bot?: FirstBotSetup
+  draft?: boolean
+  admin?: boolean
+  connection?: string
+}) {
   const [menu, setMenu] = useState(false)
   const control = useSessionRuntimeControl({
     teamId,
     currentUser: user,
-    isTeamAdmin: state === 'admin',
+    isTeamAdmin: admin,
     activeTab: {
       id: 'current',
-      sessionId: message ? 'draft' : 'dm',
+      sessionId: draft ? 'draft' : 'dm',
       runtimeId: host.id,
       agentRuntime: host.provider,
       streaming: false,
-      providerConnectionId:
-        host.provider === 'pi' && state !== 'piChat' ? teamKey.connectionId : undefined,
+      providerConnectionId: connection,
     },
     runtimeInstances: [host],
     runtimeInstancesLoading: false,
@@ -64,7 +89,7 @@ export function SessionPreview({ route, bot }: { route: Route; bot?: FirstBotSet
 
   return (
     <>
-      {!message && (
+      {!draft && (
         <>
           <BotLabel bot={bot} />
           <OpeningChat name={bot?.name ?? 'Mochi'} avatar={bot?.avatar ?? '07-ada'} />
@@ -75,7 +100,7 @@ export function SessionPreview({ route, bot }: { route: Route; bot?: FirstBotSet
         agentMenu={[menu, setMenu]}
         onSend={simulateSend}
         onStop={noop}
-        pendingSeed={message ? seed : undefined}
+        pendingSeed={draft ? seed : undefined}
       />
     </>
   )

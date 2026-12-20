@@ -1,11 +1,10 @@
 import '../workspace-client'
 import { buildAtlasError } from '../../host/atlas/error'
 
-import { firstSettings } from './firstChatSamples'
 import { teamKey, user } from './samples'
 
-import type { Route } from './journeys'
 import type { BotImportPreview, BotImportTarget } from '../api/bot-import-types'
+import type { FirstBotSetup, ProactiveSettings } from '../api/proactive'
 import type { AgentProvider, RuntimeLoginStatus } from '../types/runtime'
 
 const expiresAt = new Date(Date.now() + 900_000).toISOString()
@@ -166,11 +165,10 @@ export function workspaceMethods(state: string, follow: (step: string) => void) 
 
 export function mockTransport(
   methods: Record<string, (...args: never[]) => unknown>,
-  route: Route,
-  started: (id?: string, connection?: string) => void,
+  state: string,
+  settings: () => ProactiveSettings,
+  started: (id?: string, connection?: string, bot?: FirstBotSetup) => void,
 ) {
-  const { state } = route
-
   // Fail closed in this document, including workspace helpers that bypass window.api.
   window.api = new Proxy(originalApi, {
     get(_target, key) {
@@ -196,22 +194,20 @@ export function mockTransport(
         { status: state === 'error' ? 503 : 200 },
       )
     if (url.pathname.endsWith('/models/refresh')) return Response.json({ changed: false })
-    if (url.pathname.endsWith('/proactive'))
-      return Response.json({
-        ...firstSettings(route),
-        chiefBotId: 'bot',
-        dmChannelId: 'dm',
-        chiefName: 'Mochi',
-      })
+    if (url.pathname.endsWith('/proactive')) return Response.json(settings())
     if (url.pathname.endsWith('/proactive/introduction')) {
       const body =
         typeof init?.body === 'string'
-          ? (JSON.parse(init.body) as { runtimeId?: string; providerConnectionId?: string })
+          ? (JSON.parse(init.body) as {
+              runtimeId?: string
+              providerConnectionId?: string
+              firstBot?: FirstBotSetup
+            })
           : {}
 
-      started(body.runtimeId, body.providerConnectionId)
+      started(body.runtimeId, body.providerConnectionId, body.firstBot)
 
-      return Response.json({ started: true })
+      return Response.json({ started: Boolean(body.runtimeId) })
     }
     if (
       url.origin === location.origin &&

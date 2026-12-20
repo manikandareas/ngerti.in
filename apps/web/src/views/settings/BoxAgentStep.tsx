@@ -70,13 +70,13 @@ export function BoxAgentForm({
   return (
     <div className="space-y-4">
       {box.phase === 'idle' && cloudComputer && (
-        <p className="text-[12.5px] leading-5 text-secondary">{CLOUD_COMPUTER_DESCRIPTION}</p>
+        <p className="text-[13px] leading-5 text-secondary">{CLOUD_COMPUTER_DESCRIPTION}</p>
       )}
       {box.phase === 'idle' && !cloudComputer && (
         <>
           {/* Its vCPU line is about the plan; a team's instabox account bills the computer itself. */}
           {!newBox.account.accountId && (
-            <p className="text-[12.5px] leading-5 text-secondary">{NEW_BOX_DESCRIPTION}</p>
+            <p className="text-[13px] leading-5 text-secondary">{NEW_BOX_DESCRIPTION}</p>
           )}
           <NewBoxFields box={newBox} className="space-y-5" onPlanChanged={reloadUsage} />
         </>
@@ -100,7 +100,7 @@ export function BoxAgentForm({
         </div>
       )}
       {box.phase !== 'idle' && box.phase !== 'ready' && (
-        <p className="flex items-center gap-2 text-[12.5px] leading-5 text-secondary" role="status">
+        <p className="flex items-center gap-2 text-[13px] leading-5 text-secondary" role="status">
           {box.phase === 'starting' && <Loader2 className="h-4 w-4 shrink-0 animate-spin" />}
           {box.phase === 'starting' &&
             t('Starting the computer and its runtimes, usually 10 to 30 seconds…')}

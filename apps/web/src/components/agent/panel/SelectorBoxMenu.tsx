@@ -75,6 +75,7 @@ function AgentRow({
 
   return (
     <MenuItem
+      className="rounded-lg py-1.5"
       selected={instance.id === selectedId}
       disabled={Boolean(selectDisabled) || Boolean(instance.deletion)}
       icon={
@@ -94,16 +95,20 @@ function AgentRow({
     >
       <span className="flex min-w-0 flex-col py-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className={clsx('truncate', problem && !problem.pickable && 'text-secondary')}>
+          <span
+            className={clsx(
+              'truncate font-medium',
+              problem && !problem.pickable && 'text-secondary',
+            )}
+          >
             {name}
           </span>
           {problem
             ? problem.fix && <AgentFixChip fix={problem.fix} fixes={fixes} />
             : update && <AgentUpdateBadge update={update} actionable />}
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-tertiary">
-          {/* One line: a long name truncates with the rest instead of wrapping mid-name. */}
-          <span className="min-w-0 truncate">
+        <span className="flex min-w-0 items-center gap-1.5 text-[11px] leading-snug text-secondary">
+          <span className="min-w-0 whitespace-normal break-words">
             {[
               name !== provider && provider,
               providerBillingBadge(instance),
@@ -168,7 +173,7 @@ function BoxProviderItems({
   )
 }
 
-/** One computer: its load in the trigger, its providers in the submenu (or flat when pinned to a project computer). */
+/** Show accounts grouped by computer. Compact selectors can open each group as a submenu. */
 export function SelectorBoxMenu({
   group,
   selectedId,
@@ -189,7 +194,7 @@ export function SelectorBoxMenu({
   selectDisabled?: boolean
   /** Absent for a teammate's conversation: the list shows state and fixes, nothing to pick. */
   onSelect?: (runtimeId: string, access?: AgentDevice['access']) => void
-  /** When pinned to a Project computer, show its eligible AI providers inline without an extra submenu. */
+  /** Show eligible providers inline under the computer name. */
   flat?: boolean
 }) {
   const current = group.agents.some((agent) => agent.id === selectedId)
@@ -232,34 +237,41 @@ export function SelectorBoxMenu({
     )
   }
 
+  const heading = (
+    <span className="flex items-start gap-2.5">
+      <BoxIcon className="mt-0.5 h-4 w-4 shrink-0 text-tertiary" />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate font-medium">{group.label}</span>
+          {current && <Check aria-label={t('Current computer')} className="h-3 w-3 shrink-0" />}
+        </span>
+        <QuietLine
+          text={sharedBy ?? (group.category !== group.label ? (group.category ?? null) : null)}
+        />
+        {metrics && <SelectorBoxMeters metrics={metrics} diskHint={diskHint} />}
+      </span>
+    </span>
+  )
+
   if (flat) {
     return (
-      <BoxProviderItems
-        group={group}
-        metrics={metrics}
-        listed={listed}
-        signIn={signIn}
-        rowProps={rowProps}
-      />
+      <div className="border-b border-line-control/70 pb-1 last:border-none">
+        <div className="px-2.5 pb-1 pt-2 text-xs text-secondary">{heading}</div>
+        <BoxProviderItems
+          group={group}
+          metrics={metrics}
+          listed={listed}
+          signIn={signIn}
+          rowProps={rowProps}
+        />
+      </div>
     )
   }
 
   return (
     <MenuSubmenu>
       <MenuSubmenuTrigger className="py-3" chevron={<ChevronRight className="h-3 w-3" />}>
-        <span className="flex items-start gap-2.5">
-          <BoxIcon className="mt-0.5 h-4 w-4 shrink-0 text-tertiary" />
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5">
-              <span className="truncate font-medium">{group.label}</span>
-              {current && <Check aria-label={t('Current computer')} className="h-3 w-3 shrink-0" />}
-            </span>
-            <QuietLine
-              text={sharedBy ?? (group.category !== group.label ? (group.category ?? null) : null)}
-            />
-            {metrics && <SelectorBoxMeters metrics={metrics} diskHint={diskHint} />}
-          </span>
-        </span>
+        {heading}
       </MenuSubmenuTrigger>
       <MenuContent className="w-72">
         <p className="truncate px-2.5 pb-1 pt-2 text-xs font-medium">{group.label}</p>

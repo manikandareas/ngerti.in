@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
 import { t } from '../i18n'
 import { cssDurationMs } from '../lib/motion'
 
-import { useModalFocus } from './modalFocus'
+import { useModalEscape, useModalFocus } from './modalFocus'
 
 import type { ReactNode } from 'react'
 
@@ -38,6 +38,9 @@ type Props = {
   headerDivider?: boolean
   /** Optional icon button rendered before the title (e.g. a back arrow). */
   headerLeading?: ReactNode
+  headerArtwork?: ReactNode
+  /** Keep form state while a child flow takes over the screen. */
+  suspended?: boolean
   /** Optional icon buttons rendered in the top-right corner, just left of
    *  the close button (e.g. an open-in-browser action). */
   headerActions?: ReactNode
@@ -70,6 +73,8 @@ export function Modal({
   headerCompact = false,
   headerDivider = true,
   headerLeading,
+  headerArtwork,
+  suspended,
   headerActions,
   closeOnBackdrop = true,
   focusFirstControl = true,
@@ -91,7 +96,7 @@ export function Modal({
   if (open && !mounted) setMounted(true)
   if (!open && shown) setShown(false)
 
-  const { panelRef, bodyRef, titleId } = useModalFocus(open, focusFirstControl)
+  const { panelRef, bodyRef, titleId } = useModalFocus(open && !suspended, focusFirstControl)
 
   useEffect(() => {
     if (open) {
@@ -125,25 +130,7 @@ export function Modal({
     return () => clearTimeout(timer)
   }, [open])
 
-  useEffect(() => {
-    if (!open) return
-    function onKey(e: KeyboardEvent) {
-      if (e.key !== 'Escape') return
-      // A modal opened over this one (a bind dialog or a confirm over
-      // Connectors) takes Escape for itself; only the topmost layer closes.
-      // Toasts are non-modal alert dialogs and do not count.
-      const dialogs = document.querySelectorAll(
-        '[role="dialog"][aria-modal="true"], [role="alertdialog"]:not([aria-modal="false"])',
-      )
-      const topmost = dialogs.item(dialogs.length - 1) as Element | null
-
-      if (topmost && panelRef.current && topmost !== panelRef.current) return
-      onClose()
-    }
-    document.addEventListener('keydown', onKey)
-
-    return () => document.removeEventListener('keydown', onKey)
-  }, [open, onClose, panelRef])
+  useModalEscape(open && !suspended, onClose, panelRef)
 
   if (!mounted) return null
 
@@ -153,7 +140,11 @@ export function Modal({
       // Electron drag regions punch through normal z-index. Keep the whole
       // portal explicitly no-drag so a tall modal never lands its close button
       // over the app titlebar's drag hit-area.
-      style={{ transform: 'translateZ(0)', willChange: 'transform' }}
+      style={{
+        display: suspended ? 'none' : undefined,
+        transform: 'translateZ(0)',
+        willChange: 'transform',
+      }}
     >
       {/*
         Solid translucent scrim — deliberately NO `backdrop-filter`. A
@@ -178,14 +169,14 @@ export function Modal({
       <div
         ref={panelRef}
         role="dialog"
-        aria-modal="true"
+        aria-modal={suspended ? undefined : true}
         aria-labelledby={titleId}
         tabIndex={-1}
         style={{ width }}
         className={clsx(
           'titlebar-no-drag relative isolate z-10 flex max-w-[calc(100vw-32px)] flex-col overflow-hidden border shadow-2xl outline-none',
           isPrompt ? 'rounded-[20px]' : 'rounded-xl',
-          fillHeight ? 'h-[80vh]' : 'max-h-[80vh]',
+          fillHeight ? 'h-[80vh]' : headerArtwork ? 'max-h-[calc(100dvh-32px)]' : 'max-h-[80vh]',
           't-modal',
           shown ? 'is-open' : !open && 'is-closing',
           isLight
@@ -193,17 +184,20 @@ export function Modal({
             : 'border-line-control bg-surface-sheet shadow-black/50',
         )}
       >
+        {headerArtwork}
         <div
           className={clsx(
             // shrink-0 so a tall/scrolling body (e.g. expanded Raw JSON) can't
             // squeeze the header — which otherwise let the scrollable content
             // layer overlap the close button and swallow its clicks.
             'relative z-20 flex shrink-0 items-start gap-2',
-            headerInset === 'wide'
-              ? 'px-8 pb-2 pt-4 pr-16'
-              : headerCompact
-                ? 'px-4 py-2.5 pr-12'
-                : 'px-5 py-4 pr-14',
+            headerArtwork
+              ? 'max-h-[38dvh] overflow-auto break-words px-5 pt-4 pb-2 pr-14'
+              : headerInset === 'wide'
+                ? 'px-8 pb-2 pt-4 pr-16'
+                : headerCompact
+                  ? 'px-4 py-2.5 pr-12'
+                  : 'px-5 py-4 pr-14',
             headerDivider &&
               !isPrompt && [
                 'border-b',
@@ -258,9 +252,11 @@ export function Modal({
             onClick={onClose}
             className={clsx(
               'flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md transition-colors',
-              isLight
-                ? 'text-[rgb(126,122,133)] hover:bg-[rgb(245,244,245)] hover:text-[rgb(15,14,17)]'
-                : 'text-tertiary hover:bg-state-hover hover:text-main',
+              headerArtwork
+                ? 'size-8 rounded-full bg-surface-sheet/95 text-main shadow-sm hover:bg-surface-sheet'
+                : isLight
+                  ? 'text-[rgb(126,122,133)] hover:bg-[rgb(245,244,245)] hover:text-[rgb(15,14,17)]'
+                  : 'text-tertiary hover:bg-state-hover hover:text-main',
             )}
           >
             <X className="h-3.5 w-3.5" strokeWidth={2} />
@@ -279,7 +275,8 @@ export function Modal({
           <div
             className={clsx(
               // shrink-0 pins the footer below the scrollable body.
-              'relative z-20 shrink-0 border-t',
+              'relative z-20 shrink-0',
+              !headerArtwork && 'border-t',
               isLight ? 'border-[rgb(208,206,212)]' : 'border-line-control',
             )}
           >

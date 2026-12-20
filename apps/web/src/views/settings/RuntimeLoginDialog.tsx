@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-import { Modal } from '../../components/Modal'
+import { RuntimeModal } from '../../components/runtime/RuntimeModal'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
@@ -22,7 +22,7 @@ export function RuntimeLoginActions({
 }) {
   return (
     <div className="flex justify-end gap-2 px-5 py-3">
-      <Button size="sm" variant="secondary" disabled={state.closing} onClick={onClose}>
+      <Button size="sm" variant="ghost" disabled={state.closing} onClick={onClose}>
         {state.failed || !state.login ? t('Close') : t('Cancel sign-in')}
       </Button>
       {state.failed && (
@@ -75,7 +75,8 @@ export function RuntimeLoginDialog({
   }
 
   return (
-    <Modal
+    <RuntimeModal
+      scene={state.failed ? 'repair' : state.awaiting ? 'key' : 'wait'}
       open
       onClose={() => void close()}
       title={t('Sign in with {account}', { account })}
@@ -86,7 +87,7 @@ export function RuntimeLoginDialog({
       <div
         ref={body}
         tabIndex={-1}
-        className="space-y-5 p-5 outline-none"
+        className="space-y-4 px-5 pt-3 pb-2 outline-none"
         role="status"
         aria-live="polite"
       >
@@ -95,7 +96,7 @@ export function RuntimeLoginDialog({
             <p className="text-[13px] text-secondary">{t('Signed in with an API key.')}</p>
             <Button
               size="sm"
-              variant="secondary"
+              variant="ghost"
               type="button"
               disabled={!state.awaiting || state.login?.codeSubmitted === true}
               onClick={() =>
@@ -110,6 +111,6 @@ export function RuntimeLoginDialog({
         )}
         <RuntimeLoginBody instance={instance} state={state} />
       </div>
-    </Modal>
+    </RuntimeModal>
   )
 }

@@ -15,5 +15,15 @@ export function StepActions({
 }) {
   if (!footer) return null
 
-  return createPortal(<div className={clsx(className, 'px-5 py-3')}>{children}</div>, footer)
+  return createPortal(
+    <div
+      className={clsx(
+        className,
+        'px-5 pb-5 pt-1 [&>button]:min-h-9 [&>button:last-child:not(:only-child)]:grow',
+      )}
+    >
+      {children}
+    </div>,
+    footer,
+  )
 }

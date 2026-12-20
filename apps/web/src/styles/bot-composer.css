@@ -213,6 +213,22 @@ html.light .bc-shell {
   background: var(--bc-well-focus);
 }
 
+.bc-container[data-new-task] .bc-shell {
+  --bc-well: rgb(var(--color-surface-sheet));
+  border-color: rgb(var(--color-line-control));
+  background: var(--bc-well);
+  box-shadow: var(--shadow-sm);
+}
+
+.bc-container[data-new-task] .bc-shell:focus-within {
+  border-color: var(--surface-hairline-strong);
+  box-shadow: var(--composer-shadow-raised);
+}
+
+.bc-container[data-new-task] .bc-send {
+  border-radius: 50%;
+}
+
 .bc-card {
   position: relative;
   z-index: 1;

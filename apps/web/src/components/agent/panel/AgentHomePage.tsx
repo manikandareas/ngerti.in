@@ -1,14 +1,12 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 
 import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { t } from '../../../i18n'
 import { projectName } from '../../../lib/taskProjects'
-import { Button } from '../../ui/button'
 
 import { Composer } from './Composer'
-import { AgentHomeAnimation, DelayedPanelReveal } from './homeAnimation'
+import { DelayedPanelReveal } from './homeAnimation'
 import { HomeGithubButton } from './HomeGithubButton'
-import { homeGreeting } from './textUtils'
 import { useEntranceCount } from './useEntranceCount'
 
 import type { ComposerSend } from './composerMentionChips'
@@ -34,7 +32,6 @@ export function AgentHomePage({
   draftKey,
   shown = true,
   newChatRequest = 0,
-  userName,
   project,
   projectTitle,
   projectControl,
@@ -77,8 +74,6 @@ export function AgentHomePage({
 }) {
   const codeHost = useCodeHost()
   const scrollRef = useRef<HTMLDivElement>(null)
-  const [starter, setStarter] = useState<AgentPromptSeed | null>(null)
-  const starterNonce = useRef(0)
 
   useLayoutEffect(() => {
     if (shown && scrollRef.current) scrollRef.current.scrollTop = 0
@@ -89,34 +84,35 @@ export function AgentHomePage({
     teamId && isTeamAdmin && !runtimeControl?.onConnectAgent && !runtimeControl?.loading
 
   return (
-    // A size container, so the block above can measure half of what is visible.
+    // Keep tall drafts scrollable without moving the surrounding workspace.
     <div
       ref={scrollRef}
       className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden scrollbar-thin selectable [container-type:size]"
     >
-      <div className="flex min-h-full flex-col px-6 pb-8">
+      <div className="flex min-h-full flex-col px-4 pb-4 sm:px-6">
         <div
           className={
             codeHost
               ? 'mx-auto flex min-h-[60cqh] w-full max-w-[820px] flex-col justify-end pt-8'
-              : 'mx-auto flex min-h-[50cqh] w-full max-w-[820px] flex-col justify-end'
+              : 'mx-auto flex flex-1 w-full max-w-[720px] flex-col justify-center py-6'
           }
         >
-          {!codeHost && (
-            <AgentHomeAnimation
-              key={`${entranceKey}:${project ?? ''}`}
-              title={
-                project
-                  ? t('New task in {name}', { name: projectTitle ?? projectName(project) })
-                  : homeGreeting(userName)
-              }
-            />
-          )}
-          <DelayedPanelReveal replayKey={entranceKey} delayMs={codeHost ? 0 : undefined}>
+          <DelayedPanelReveal replayKey={entranceKey} delayMs={0}>
             <div className="relative z-10">
-              {projectControl}
+              {codeHost && projectControl}
               <Composer
                 variant="hero"
+                taskHome={
+                  codeHost
+                    ? undefined
+                    : {
+                        title: project
+                          ? t('New task in {name}', { name: projectTitle ?? projectName(project) })
+                          : t('What should we work on today?'),
+                        projectControl,
+                        shown,
+                      }
+                }
                 newChat
                 onSend={onSend}
                 onStop={onStop}
@@ -125,8 +121,8 @@ export function AgentHomePage({
                 runtimeControl={runtimeControl}
                 newConversationModelControl={newConversationModelControl}
                 bypassControl={bypassControl}
-                pendingSeed={pendingSeed ?? starter}
-                onSeedConsumed={pendingSeed ? onSeedConsumed : () => setStarter(null)}
+                pendingSeed={pendingSeed}
+                onSeedConsumed={onSeedConsumed}
                 autoFocus={autoFocusComposer && shown}
                 dropRegisterRef={dropRegisterRef}
                 draftKey={draftKey}
@@ -136,33 +132,9 @@ export function AgentHomePage({
             </div>
           </DelayedPanelReveal>
         </div>
-        {(!codeHost || showGithub) && (
+        {showGithub && (
           <div className="mx-auto w-full max-w-[820px] pb-3">
-            <DelayedPanelReveal replayKey={entranceKey} delayMs={codeHost ? 0 : undefined}>
-              {!codeHost && (
-                <div className="flex flex-wrap justify-center gap-1.5 py-3">
-                  {[
-                    t('Fix a failing test'),
-                    t('Review my last PR'),
-                    t('Explain this repo'),
-                    t('Write a migration'),
-                  ].map((text) => (
-                    <Button
-                      variant="plain"
-                      key={text}
-                      type="button"
-                      onClick={() =>
-                        setStarter({ text, nonce: Date.now() + ++starterNonce.current })
-                      }
-                      className="tt-chip rounded-full px-3 py-1 text-[12.5px] text-secondary hover:bg-state-hover hover:text-main"
-                    >
-                      {text}
-                    </Button>
-                  ))}
-                </div>
-              )}
-              {showGithub && <HomeGithubButton teamId={teamId} />}
-            </DelayedPanelReveal>
+            <HomeGithubButton teamId={teamId} />
           </div>
         )}
       </div>

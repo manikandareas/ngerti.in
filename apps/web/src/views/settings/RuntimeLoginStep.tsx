@@ -111,7 +111,7 @@ function Pick({
           type="button"
           disabled={sending !== null}
           onClick={() => void pick(option.value)}
-          className="flex w-full items-center justify-between gap-3 rounded-lg border border-line-control px-4 py-3 text-left text-[13px] text-main hover:bg-state-hover disabled:opacity-50"
+          className="flex w-full items-center justify-between gap-3 rounded-xl border border-line-control px-4 py-3 text-left text-sm font-medium text-main hover:bg-state-hover disabled:opacity-50"
         >
           <span className="min-w-0 truncate">{option.label}</span>
           {sending === option.value ? (
@@ -154,9 +154,9 @@ function Instructions({ instructions }: { instructions: string }) {
               () => toast.error(t('Could not copy code')),
             )
           }}
-          className="flex w-full items-center justify-between gap-4 rounded-lg border border-line-control bg-state-selected px-4 py-4 text-main hover:bg-state-hover"
+          className="flex w-full items-center justify-between gap-4 rounded-xl border border-line-control bg-surface-sunken px-4 py-4 text-main hover:bg-state-hover"
         >
-          <code className="text-2xl font-semibold tracking-widest">{code}</code>
+          <code className="min-w-0 break-all text-xl font-semibold tracking-widest">{code}</code>
           <span className="flex items-center gap-1.5 text-xs text-secondary">
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
             {copied ? t('Copied') : t('Copy')}
@@ -164,7 +164,7 @@ function Instructions({ instructions }: { instructions: string }) {
         </button>
       )}
       {rest && (
-        <p className="whitespace-pre-wrap rounded-lg border border-line-control bg-state-selected px-4 py-3 text-[13px] text-main select-text">
+        <p className="whitespace-pre-wrap rounded-xl border border-line-control bg-surface-sunken px-4 py-3 text-[13px] text-main select-text">
           {rest}
         </p>
       )}
@@ -244,7 +244,7 @@ export function RuntimeLoginStep({
           <Answer step={step} onSubmit={onSubmit} />
         )}
         {step.kind === 'input' && step.secret && (
-          <p className="text-xs leading-5 text-tertiary">
+          <p className="text-xs leading-5 text-secondary">
             {t(
               'Ngertiin encrypts it on its way to the runtime, which keeps it; Ngertiin does not keep a copy.',
             )}
@@ -263,7 +263,7 @@ export function RuntimeLoginStep({
       {pageHost(step.url) && (
         <Button
           size="md"
-          className="w-full"
+          className="w-full min-h-10"
           nativeButton={false}
           render={<a href={step.url} target="_blank" rel="noopener noreferrer" />}
         >

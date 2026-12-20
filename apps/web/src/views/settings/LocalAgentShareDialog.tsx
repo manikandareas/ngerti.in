@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 
 import { api } from '../../api'
 import { Avatar } from '../../components/Avatar'
-import { Modal } from '../../components/Modal'
+import { RuntimeModal } from '../../components/runtime/RuntimeModal'
 import { Button } from '../../components/ui/button'
 import { AppSelect } from '../../components/ui/select'
 import { Switch } from '../../components/ui/Switch'
@@ -12,6 +12,7 @@ import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { t } from '../../i18n'
 import { memberDisplayName, useTeamMembers } from '../../lib/bindingAccess'
 
+import { AccessHistory } from './AccessHistory'
 import { isOwner } from './boxPresentation'
 import {
   accessChanged,
@@ -21,7 +22,6 @@ import {
   shareRequest,
   shownRole,
 } from './computerAccess'
-import { AccessHistory } from './AccessHistory'
 import { SharedComputerNotice } from './SharedComputerNotice'
 
 import type { AccessRole } from './computerAccess'
@@ -141,7 +141,8 @@ function ShareForm({
   }
 
   return (
-    <Modal
+    <RuntimeModal
+      scene="team"
       open
       onClose={onClose}
       title={t('Share {device}', { device: deviceLabel })}
@@ -150,17 +151,17 @@ function ShareForm({
       )}
       width={560}
       footer={
-        <div className="flex justify-end gap-2 px-5 py-3">
-          <Button size="sm" variant="secondary" disabled={saving} onClick={onClose}>
+        <div className="flex flex-wrap items-center justify-end gap-2 px-5 pb-5 pt-3">
+          <Button variant="ghost" disabled={saving} onClick={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" disabled={saving} onClick={() => void save()}>
+          <Button className="min-h-10 grow" disabled={saving} onClick={() => void save()}>
             {saving ? t('Saving…') : t('Save')}
           </Button>
         </div>
       }
     >
-      <div className="space-y-4 p-5">
+      <div className="space-y-4 px-5 py-3">
         <SharedComputerNotice />
         <div className="rounded-xl border border-line-control">
           <label className="flex items-center justify-between gap-3 px-3 py-2.5 text-[12.5px] text-main">
@@ -184,7 +185,13 @@ function ShareForm({
                     role !== 'none' && 'bg-state-selected',
                   )}
                 >
-                  <Avatar userId={member.id} src={member.avatarURL} name={name} size={24} className="rounded-full" />
+                  <Avatar
+                    userId={member.id}
+                    src={member.avatarURL}
+                    name={name}
+                    size={24}
+                    className="rounded-full"
+                  />
                   <span className="min-w-0 flex-1 truncate text-[13px] text-main">{name}</span>
                   {options.includes(role) ? (
                     <AppSelect
@@ -221,6 +228,6 @@ function ShareForm({
         )}
         <AccessHistory deviceId={deviceId} teamId={teamId} />
       </div>
-    </Modal>
+    </RuntimeModal>
   )
 }

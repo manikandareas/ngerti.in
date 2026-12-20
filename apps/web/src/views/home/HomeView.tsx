@@ -1,7 +1,7 @@
 import { useProactiveSettings } from '../../api/proactive'
 import { AgentAvatar } from '../../components/agent/AgentAvatar'
-import { ChiefIntroduction } from '../../components/channels/ChiefIntroduction'
 import { DecisionTitle } from '../../components/agent/panel/DecisionTitle'
+import { ChiefIntroduction } from '../../components/channels/ChiefIntroduction'
 import { useAgentSessions } from '../../components/sidebar/agentSessions'
 import { toast } from '../../components/ui/toast'
 import { useWorkspaceTab } from '../../hooks/useWorkspaceTab'
@@ -50,12 +50,12 @@ export function HomeView({ teamId, onOpenConversation, onOpenLink }: HomeProps) 
   ) {
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <section className="m-auto flex max-w-full flex-col items-center gap-4 px-6 py-14 text-center">
+        <section className="m-auto flex w-full max-w-[480px] flex-col items-center gap-4 px-5 py-8 text-center">
           <AgentAvatar
             agentId={settings.chiefBotId}
             avatar={bot?.avatar}
             avatarBackground={bot?.avatarBackground}
-            size={64}
+            size={84}
             animated
             showBadge={false}
           />

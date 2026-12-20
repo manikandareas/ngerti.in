@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 
 import { t } from '../../../i18n'
+import { TaskIsland } from '../../runtime/TaskIsland'
 import { PX_SPARK } from '../../ui/chatGlyphs'
 import { PixelIcon } from '../../ui/PixelIcon'
 
@@ -259,7 +260,10 @@ export function Welcome({ onPick }: { onPick: (prompt: string) => void }) {
           heading needs it too — otherwise the title starts 12px left of every
           line under it. */}
       <div className="px-3">
-        <AgentHomeAnimation />
+        <TaskIsland ready={false} />
+        <h2 className="my-4 text-center text-xl font-semibold tracking-tight">
+          {t('What should we work on today?')}
+        </h2>
       </div>
       <div className="space-y-1">
         {PRESETS.map((p, i) => {

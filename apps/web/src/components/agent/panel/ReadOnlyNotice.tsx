@@ -6,8 +6,8 @@ import { useCallback, useState } from 'react'
 
 import { api } from '../../../api'
 import { t } from '../../../i18n'
-import { useResumeComputer } from '../../../views/settings/useResumeComputer'
 import { conversationReadOnlyLabel } from '../../../lib/conversationActivityBadges'
+import { useResumeComputer } from '../../../views/settings/useResumeComputer'
 import { Button } from '../../ui/button'
 import { toast } from '../../ui/toast'
 
@@ -198,8 +198,7 @@ export function AgentStatusBanner({
         // Leaving, it keeps its words for the exit animation but takes no focus or clicks.
         inert={!active}
         className={clsx(
-          't-toast absolute bottom-full',
-          hero ? 'inset-x-6' : 'inset-x-4',
+          hero ? (active ? 'mx-2' : 'hidden') : 't-toast absolute inset-x-4 bottom-full',
           active ? 'is-open' : 'pointer-events-none',
         )}
       >
@@ -212,9 +211,9 @@ export function AgentStatusBanner({
           >
             <span aria-hidden className={clsx('absolute inset-0', variant.tint)} />
             {/* A long reason wraps and the tab grows upward, never under the input. */}
-            <div className="relative flex min-h-8 min-w-0 items-center gap-2 px-3 py-1 text-[12.5px] leading-snug text-secondary">
+            <div className="relative flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 text-[12.5px] leading-snug text-secondary">
               <variant.Icon aria-hidden className={clsx('h-3.5 w-3.5 shrink-0', variant.icon)} />
-              <span className="min-w-0 flex-1">{text}</span>
+              <span className="min-w-0 flex-1 basis-36 break-words">{text}</span>
               {action && (
                 <Button
                   type="button"

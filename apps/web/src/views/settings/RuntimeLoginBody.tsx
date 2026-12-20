@@ -40,9 +40,11 @@ function DeviceCode({
             () => toast.error(t('Could not copy code')),
           )
         }}
-        className="flex w-full items-center justify-between gap-4 rounded-lg border border-line-control bg-state-selected px-4 py-4 text-main hover:bg-state-hover"
+        className="flex w-full items-center justify-between gap-4 rounded-xl border border-line-control bg-surface-sunken px-4 py-4 text-main hover:bg-state-hover"
       >
-        <code className="text-2xl font-semibold tracking-widest">{login.userCode}</code>
+        <code className="min-w-0 break-all text-xl font-semibold tracking-widest">
+          {login.userCode}
+        </code>
         <span className="flex items-center gap-1.5 text-xs text-secondary">
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
           {copied ? t('Copied') : t('Copy')}
@@ -51,7 +53,7 @@ function DeviceCode({
       {verificationUri && (
         <Button
           size="md"
-          className="w-full"
+          className="w-full min-h-10"
           nativeButton={false}
           render={<a href={verificationUri} target="_blank" rel="noopener noreferrer" />}
         >
@@ -62,7 +64,7 @@ function DeviceCode({
         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
         {t('Waiting for approval…')}
       </p>
-      <p className="text-xs leading-5 text-tertiary">
+      <p className="text-xs leading-5 text-secondary">
         {t(
           'We’ll connect the runtime automatically after you approve. Keep this window open; leaving it cancels sign-in. The code expires in 15 minutes.',
         )}
@@ -102,7 +104,7 @@ export function RuntimeLoginBody({
 
   if (keyable && (keyEntry || keySent))
     return keyIgnored ? (
-      <p className="text-[13px] leading-5 text-error">
+      <p className="rounded-xl bg-error/10 p-3 text-[13px] leading-5 text-error">
         {t(
           'The runtime did not take the key. Update Ngertiin on the computer it runs on, then try again.',
         )}
@@ -148,7 +150,7 @@ export function RuntimeLoginBody({
           verificationUri={verificationUri}
         />
       ) : failed ? (
-        <p className="text-[13px] leading-5 text-error">
+        <p className="rounded-xl bg-error/10 p-3 text-[13px] leading-5 text-error">
           {login?.error ?? error ?? t('Sign-in was cancelled.')}
         </p>
       ) : (

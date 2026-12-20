@@ -12,6 +12,7 @@ type Props = {
   cancelLabel?: string
   destructive?: boolean
   icon?: ReactNode
+  artwork?: ReactNode
   onConfirm: () => void | Promise<void>
   onClose: () => void
 }
@@ -24,6 +25,7 @@ export function ConfirmDialog({
   cancelLabel = t('Cancel'),
   destructive,
   icon,
+  artwork,
   onConfirm,
   onClose,
 }: Props) {
@@ -36,6 +38,7 @@ export function ConfirmDialog({
       cancelLabel={cancelLabel}
       destructive={destructive}
       icon={icon}
+      artwork={artwork}
       onConfirm={onConfirm}
       onClose={onClose}
     />

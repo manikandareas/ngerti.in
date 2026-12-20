@@ -1,5 +1,4 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { X } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { api } from '../../api'
@@ -14,11 +13,10 @@ import { t } from '../../i18n'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
 import { AccountChoices } from './AccountChoices'
+import { AddAgentChoices, AddAgentHeader } from './AddAgentChoice'
 import { BoxAgentSetup } from './BoxAgentSetup'
-import { boxAgents } from './boxPresentation'
-import type { AgentDevice, LocalAgentProvider } from '../../api/device-types'
-import { AddAgentChoices } from './AddAgentChoice'
 import { BoxAgentForm } from './BoxAgentStep'
+import { boxAgents } from './boxPresentation'
 import { JoinDialog } from './JoinDialog'
 import { RegisteredLocalRuntimes } from './RegisteredLocalRuntimes'
 import { RuntimeLoginDialog } from './RuntimeLoginDialog'
@@ -27,19 +25,11 @@ import { useAgentDevices } from './useAgentDevices'
 import { cloudSetupPoll, useCloudAccountCheck } from './useCloudAccountCheck'
 import { useInstaboxAccounts } from './useInstaboxAccounts'
 
+import type { Step } from './AddAgentChoice'
 import type { BoxJoin } from './joinCommand'
+import type { AgentDevice, LocalAgentProvider } from '../../api/device-types'
 import type { RuntimeInstance } from '../../types/runtime'
 import type { CSSProperties } from 'react'
-
-type Step = 'accounts' | 'choose' | 'local' | 'box'
-
-const TITLE: Record<Step, string> = {
-  accounts: t('Connect account'),
-  choose: t('Add computer'),
-  local: t('This computer'),
-  box: t('Rent a computer from Ngertiin'),
-}
-const CLOUD_TITLE = t('Cloud computer')
 
 export function AddAgentDialog({
   teamId,
@@ -76,6 +66,10 @@ export function AddAgentDialog({
       device.access === 'owner' &&
       (device.online || device.box),
   )
+  const [computerId, selectComputer] = useState<string>()
+
+  if (computerId === undefined && computers.length) selectComputer(computers[0].deviceId)
+  const currentComputer = computers.find((entry) => entry.deviceId === computerId)
   const step =
     requested ?? (!devices || computers.length ? 'accounts' : onBoxCreated ? 'box' : 'choose')
   const refresh = () => {
@@ -89,6 +83,7 @@ export function AddAgentDialog({
       const device = await api.boxCreate(t('Cloud computer'), teamId)
 
       setCreatedDeviceId(device.deviceId)
+      selectComputer(device.deviceId)
       setStep(undefined)
     } catch (error) {
       toast.apiError(t('Could not create computer'), error)
@@ -123,12 +118,13 @@ export function AddAgentDialog({
   const closeGuard = useRef<(() => boolean) | null>(null)
   const [footer, setFooter] = useState<HTMLDivElement | null>(null)
   const autoHeight = useAutoHeight<HTMLDivElement>()
-  const title =
-    step === 'box' && cloudComputer
-      ? CLOUD_TITLE
-      : step === 'choose' && !requested && !onBoxCreated
-        ? TITLE.accounts
-        : TITLE[step]
+  const teamAccess = Boolean(
+    firstChatAccounts &&
+    catalog.instances.some((item) =>
+      item.chat?.keys.some((key) => key.scope === 'org' && !key.blocked),
+    ),
+  )
+  const waiting = creatingCloud || !devices || catalog.loading || checkingCloud
   const added = (runtimeId: string) => {
     window.dispatchEvent(new Event(RUNTIME_INSTANCES_CHANGED))
     onAdded?.(runtimeId)
@@ -168,20 +164,20 @@ export function AddAgentDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-[1000] bg-black/40 backdrop-blur-sm transition-opacity duration-[var(--modal-open-dur)] ease-[var(--modal-ease)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--modal-close-dur)] data-[starting-style]:opacity-0 motion-reduce:transition-none" />
-        <Dialog.Popup className="fixed left-1/2 top-1/2 z-[1001] w-[560px] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-line-control bg-surface-sheet shadow-2xl shadow-black/50 outline-none transition-[opacity,transform] duration-[var(--modal-open-dur)] ease-[var(--modal-ease)] data-[ending-style]:scale-[var(--modal-scale-close)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--modal-close-dur)] data-[starting-style]:scale-[var(--modal-scale)] data-[starting-style]:opacity-0 motion-reduce:transition-none">
-          <div className="flex items-center justify-between border-b border-line-control px-5 py-4">
-            <Dialog.Title className="text-[14px] font-semibold text-main">{title}</Dialog.Title>
-            <Dialog.Close
-              aria-label={t('Close')}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-tertiary hover:bg-state-hover hover:text-main"
-            >
-              <X className="h-3.5 w-3.5" />
-            </Dialog.Close>
-          </div>
-          <div className="max-h-[70vh] overflow-y-auto">
+        <Dialog.Backdrop className="fixed inset-0 z-[1000] bg-black/40 transition-opacity duration-[var(--modal-open-dur)] ease-[var(--modal-ease)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--modal-close-dur)] data-[starting-style]:opacity-0 motion-reduce:transition-none" />
+        <Dialog.Popup className="fixed left-1/2 top-1/2 z-[1001] flex max-h-[calc(100dvh-32px)] w-[500px] max-w-[calc(100vw-32px)] flex-col -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[20px] border border-line-control bg-surface-sheet shadow-2xl shadow-black/50 outline-none transition-[opacity,transform] duration-[var(--modal-open-dur)] ease-[var(--modal-ease)] data-[ending-style]:scale-[var(--modal-scale-close)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--modal-close-dur)] data-[starting-style]:scale-[var(--modal-scale)] data-[starting-style]:opacity-0 motion-reduce:transition-none">
+          <AddAgentHeader
+            step={step}
+            device={currentComputer}
+            failed={Boolean(inventory.error || catalog.error)}
+            waiting={waiting}
+            cloud={cloudComputer && boxAvailable}
+            teamAccess={teamAccess}
+            initial={!requested && !onBoxCreated && !firstChatAccounts}
+          />
+          <div className="min-h-0 overflow-y-auto scrollbar-thin">
             <div className="t-resize overflow-hidden">
-              <div ref={autoHeight} className="px-5 py-4">
+              <div ref={autoHeight} className="px-5 pt-3 pb-4">
                 <div
                   key={step}
                   className="t-nav-stack__layer"
@@ -189,21 +185,29 @@ export function AddAgentDialog({
                   style={{ '--nav-dir': dir ?? 0 } as CSSProperties}
                 >
                   {creatingCloud ? (
-                    <p role="status" className="text-sm text-secondary">
+                    <p
+                      role="status"
+                      className="rounded-xl bg-surface-sunken p-3 text-sm text-secondary"
+                    >
                       {t('Creating computer…')}
                     </p>
                   ) : inventory.error || catalog.error ? (
-                    <Button size="sm" variant="ghost" onClick={refresh}>
+                    <Button className="min-h-10 w-full" variant="secondary" onClick={refresh}>
                       {t('Retry loading accounts')}
                     </Button>
                   ) : !devices || catalog.loading || checkingCloud ? (
-                    <p role="status" className="text-sm text-secondary">
+                    <p
+                      role="status"
+                      className="rounded-xl bg-surface-sunken p-3 text-sm text-secondary"
+                    >
                       {t('Checking accounts…')}
                     </p>
                   ) : step === 'accounts' ? (
                     <AccountChoices
                       teamId={teamId}
                       computers={computers}
+                      device={currentComputer}
+                      select={selectComputer}
                       instances={catalog.instances}
                       footer={footer}
                       onComputer={() => go('choose')}
@@ -216,12 +220,7 @@ export function AddAgentDialog({
                       <AddAgentChoices
                         boxAvailable={boxAvailable}
                         cloudComputer={cloudComputer}
-                        teamAccess={Boolean(
-                          firstChatAccounts &&
-                          catalog.instances.some((item) =>
-                            item.chat?.keys.some((key) => key.scope === 'org' && !key.blocked),
-                          ),
-                        )}
+                        teamAccess={teamAccess}
                         footer={footer}
                         onCloud={() => (cloudComputer ? void startCloud() : go('box'))}
                         onLocal={localAvailable ? () => go('local') : undefined}
@@ -288,7 +287,7 @@ export function AddAgentDialog({
             </div>
           </div>
           {/* Every step's actions, pinned below the scrolling body as in Modal's footer. */}
-          <div ref={setFooter} className="border-t border-line-control" />
+          <div ref={setFooter} className="shrink-0" />
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

@@ -1,9 +1,47 @@
+import { KeyRound } from 'lucide-react'
+
 import { AgentProviderIcon } from '../../../components/agent/panel/icons'
 import { AppSelect } from '../../../components/ui/select'
 import { t } from '../../../i18n'
 import { setupRuntimeName, usable } from '../../../lib/agentName'
+import { providerBillingBadge } from '../../../lib/providerPresentation'
 
 import type { RuntimeInstance } from '../../../types/runtime'
+
+export function FirstAccount({
+  runtime,
+  choices,
+}: {
+  runtime: RuntimeInstance
+  choices: RuntimeInstance[]
+}) {
+  const name = setupRuntimeName(runtime, choices)
+  const info = [
+    runtime.apiKeyOf ? undefined : providerBillingBadge(runtime),
+    runtime.local?.deviceLabel,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  return (
+    <span
+      className="flex min-w-0 items-center gap-3 text-left"
+      title={[name, info].filter(Boolean).join(' · ')}
+    >
+      <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-surface-sunken">
+        {runtime.apiKeyOf ? (
+          <KeyRound className="size-5" />
+        ) : (
+          <AgentProviderIcon provider={runtime.provider} className="size-5" />
+        )}
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium text-main">{name}</span>
+        {info && <span className="block truncate text-xs leading-5 text-secondary">{info}</span>}
+      </span>
+    </span>
+  )
+}
 
 export function FirstChatRuntimeSelect({
   runtimes,
@@ -22,18 +60,14 @@ export function FirstChatRuntimeSelect({
   const options = runtimes.map((runtime) => ({
     value: runtime.id,
     disabled: !usable(runtime),
-    label: (
-      <span className="flex min-w-0 items-center gap-2" title={runtime.label}>
-        <AgentProviderIcon provider={runtime.provider} className="size-4 shrink-0" />
-        <span className="truncate">{setupRuntimeName(runtime, runtimes)}</span>
-      </span>
-    ),
+    label: <FirstAccount runtime={runtime} choices={runtimes} />,
   }))
 
   return (
     <AppSelect
       ariaLabel={t('Choose account')}
-      className={allowLater ? 'min-w-0 flex-[1_1_12rem]' : 'w-52 max-w-full'}
+      className="w-full min-w-0"
+      triggerClassName="min-h-[60px] rounded-xl px-3 py-2"
       size={allowLater ? 'md' : 'sm'}
       disabled={disabled}
       value={active?.id ?? ''}

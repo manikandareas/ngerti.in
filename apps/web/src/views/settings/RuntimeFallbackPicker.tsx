@@ -29,7 +29,7 @@ export function RuntimeFallbackPicker({
   const editable = canEdit && Boolean(fallbacks)
 
   return (
-    <div>
+    <div className="space-y-2 rounded-xl border border-line-control p-3">
       <PanelHeading
         title={t('Fallback')}
         hint={t(
@@ -37,6 +37,7 @@ export function RuntimeFallbackPicker({
         )}
       />
       <RuntimeSelector
+        hero
         teamId={teamId}
         value={target ?? null}
         options={fallbackCandidates(instances, instance.id)}

@@ -10,9 +10,9 @@ import { AgentMessageRow } from '../AgentMessageRow'
 
 import { AgentSignInButton } from './AgentSignInAction'
 import { askState } from './agentSignInModel'
-import { useAgentSignInRoute } from './useAgentSignInRoute'
 import { ConnectCardContext } from './connectCardContext'
 import { rememberSignInAsk } from './signInAsks'
+import { useAgentSignInRoute } from './useAgentSignInRoute'
 
 import type { Message } from './model'
 import type { AgentSignInRequest } from '../../../api/agent-types'
@@ -97,9 +97,11 @@ export function AgentSetupRequiredCard({
   }
 
   const card = (
-    <div className="rounded-md border border-action-primary/30 bg-action-primary/[0.07] px-3.5 py-3 flex flex-col gap-2">
+    <div className="flex w-full max-w-[560px] flex-col gap-2 rounded-xl border border-line-control bg-surface-sunken p-4">
       <div className="flex items-center gap-2 text-[13.5px] font-medium text-main">
-        <KeyRound className="h-4 w-4 text-secondary" strokeWidth={1.8} />
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent-primary/10">
+          <KeyRound className="size-4 text-link" strokeWidth={1.8} />
+        </span>
         <span>
           {reason === 'reauthentication' || !failed
             ? t('Sign in again to continue')

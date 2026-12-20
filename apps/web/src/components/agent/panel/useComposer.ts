@@ -1,30 +1,33 @@
-import { pathForFile } from '../../../workspace-attachments'
-import { composerDraftKey, loadComposerDraft, saveComposerDraft } from './composerDrafts'
-import { draftMentions, focusAtEnd, restoreEditorText } from './composerSerialize'
-import { isImageAttachmentPath } from './attachments'
-import { toast } from '../../ui/toast'
-import { t } from '../../../i18n'
 import { useState, useLayoutEffect, useEffect } from 'react'
-import { receiveTaskFiles } from '../../../app/workspace/code/taskDrop'
+
 import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useCodePreferences } from '../../../app/workspace/code/codePreferences'
+import { receiveTaskFiles } from '../../../app/workspace/code/taskDrop'
+import { t } from '../../../i18n'
 import { runtimeAllows } from '../../../lib/runtimeExecution'
+import { pathForFile } from '../../../workspace-attachments'
+import { useCodeSessionCommands } from '../../code/codeSessionCommands'
+import { toast } from '../../ui/toast'
+
 import { useAgentMenuRequested } from './agentMenuRequest'
+import { isImageAttachmentPath } from './attachments'
+import { composerDraftKey, loadComposerDraft, saveComposerDraft } from './composerDrafts'
+import { draftMentions, focusAtEnd, restoreEditorText } from './composerSerialize'
 import { runtimeSendRefusal } from './queuedAutoSend'
 import { runtimeControlSendBlock, shouldSwitchAgent } from './runtimeControlSignOut'
 import { useComposerActions } from './useComposerActions'
 import { useComposerDraft } from './useComposerDraft'
 import { useComposerMentions } from './useComposerMentions'
-import { useCodeSessionCommands } from '../../code/codeSessionCommands'
 import { useComposerSlashCommands } from './useComposerSlashCommands'
 import { useComposerState } from './useComposerState'
 import { useSessionConfig } from './useSessionConfig'
-import type { ComposerSend } from './composerMentionChips'
 
+import type { ComposerSend } from './composerMentionChips'
 import type { ComposerProps } from './composerProps.ts'
 
 export function useComposer({
   variant = 'compact',
+  taskHome,
   newChat = false,
   launchBlock,
   onSend,
@@ -74,13 +77,19 @@ export function useComposer({
   const switchAgent =
     newChat || shouldSwitchAgent(runtimeControl) ? () => setAgentMenuOpen(true) : undefined
   const state = useComposerState({
-    // Code offers localized examples below the field. Keep the editable prompt stable.
-    hero: hero && !code,
+    // New Task offers editable examples below the field.
+    hero: hero && !code && !taskHome,
     readOnly,
     streaming,
     autoFocus,
     promptSuggestion: code && preferences.suggestions === 'off' ? null : promptSuggestion,
-    placeholder: placeholder ?? (hero && code ? t('Describe your task…') : undefined),
+    placeholder:
+      placeholder ??
+      (taskHome
+        ? t('Tell me about your task…')
+        : hero && code
+          ? t('Describe your task…')
+          : undefined),
   })
 
   const fileBlock =
@@ -103,9 +112,7 @@ export function useComposer({
     state.syncEmpty,
     mentionScope,
     credentialSelector,
-    code
-      ? { commands: runtimeState?.commands }
-      : undefined,
+    code ? { commands: runtimeState?.commands } : undefined,
   )
   const sessionCommands = useCodeSessionCommands(runtimeControl, runtimeState, executing, readOnly)
   const slash = useComposerSlashCommands(
@@ -157,7 +164,7 @@ export function useComposer({
       attach: (file: File, text: string) => {
         if (state.composingRef.current || !state.ref.current || filePaths.length >= 20) return false
         actions.addFiles([pathForFile(file)])
-        actions.insertText('\n' + text + '\n', { appendToEnd: true })
+        actions.insertText(`\n${text}\n`, { appendToEnd: true })
 
         return true
       },
@@ -184,9 +191,9 @@ export function useComposer({
     return receiveTaskFiles(dropKey, actions.attachPaths)
   }, [dropKey, readOnly, draftKey, runtimeControl?.teamId, activeSession, actions.attachPaths])
 
-  const stashKey = code && draftKey ? 'stash:' + draftKey : undefined
+  const stashKey = code && draftKey ? `stash:${draftKey}` : undefined
   const saved = stashKey && state.attachmentMenuOpen ? loadComposerDraft(stashKey) : null
-  const hasContent = !isEmpty || !!filePaths.length
+  const hasContent = !isEmpty || Boolean(filePaths.length)
   const stash =
     stashKey && (saved || hasContent)
       ? {

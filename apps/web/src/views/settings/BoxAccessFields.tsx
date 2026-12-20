@@ -69,7 +69,13 @@ function MemberRow({
           checked ? 'bg-state-selected' : 'hover:bg-state-hover',
         )}
       >
-        <Avatar userId={member.id} src={member.avatarURL} name={name} size={26} className="rounded-full" />
+        <Avatar
+          userId={member.id}
+          src={member.avatarURL}
+          name={name}
+          size={26}
+          className="rounded-full"
+        />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] text-main">{name}</span>
           {member.email && member.email !== name && (
@@ -124,7 +130,7 @@ export function BoxAccessFields({
         value={choice.mode}
         onValueChange={(next: string) => choice.setMode(next as AccessMode)}
         aria-label={t('Who can use it')}
-        className="grid grid-cols-3 gap-2"
+        className="grid gap-2 sm:grid-cols-3"
       >
         {MODES.map(({ mode, icon: Icon, title }) => {
           const selected = choice.mode === mode
@@ -136,8 +142,8 @@ export function BoxAccessFields({
               className={clsx(
                 'relative flex flex-col items-start gap-1.5 rounded-xl border px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-line-focus',
                 selected
-                  ? 'border-action-primary bg-state-selected'
-                  : 'border-line-control bg-surface-sheet hover:border-line-control',
+                  ? 'border-accent-primary bg-accent-primary/10'
+                  : 'border-line-control bg-surface-sheet hover:border-line-active hover:bg-state-hover',
               )}
             >
               <Icon
@@ -145,7 +151,7 @@ export function BoxAccessFields({
                 aria-hidden="true"
               />
               <span className="text-[13px] font-semibold text-main">{title}</span>
-              <span className="text-[11.5px] leading-4 text-tertiary">{descriptions[mode]}</span>
+              <span className="text-xs leading-4 text-secondary">{descriptions[mode]}</span>
               <Radio.Indicator
                 keepMounted
                 className={clsx(

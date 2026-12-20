@@ -6,8 +6,9 @@ import { useRuntimeModelConfig } from '../../../components/agent/panel/useRuntim
 import { Button } from '../../../components/ui/button'
 import { t } from '../../../i18n'
 import { accountRevision } from '../../../lib/providerPresentation'
-import { FirstBot } from './FirstBot'
+
 import { firstAvatar } from './firstAvatar'
+import { FirstBot } from './FirstBot'
 import { FirstChatRuntimeSelect } from './FirstChatRuntimeSelect'
 import { useFirstChatRuntimes } from './useFirstChatRuntimes'
 
@@ -49,7 +50,11 @@ export function CreateFirstBot({
   const picker = (
     <div className="space-y-2">
       {add.dialog}
-      {issue && <p role="status" className="text-sm text-secondary">{issue}</p>}
+      {issue && (
+        <p role="status" className="text-sm text-secondary">
+          {issue}
+        </p>
+      )}
       {runtimes.isError ? (
         <Button type="button" variant="ghost" onClick={() => void runtimes.refetch()}>
           {t('Retry loading accounts')}
@@ -64,7 +69,7 @@ export function CreateFirstBot({
           allowLater
         />
       ) : (
-        <Button type="button" variant="secondary" onClick={add.control.onAddAgent}>
+        <Button type="button" className="w-full min-h-10" onClick={add.control.onAddAgent}>
           {t('Connect account')}
         </Button>
       )}
@@ -77,8 +82,11 @@ export function CreateFirstBot({
           <p className="text-sm text-secondary">{t('Loading models…')}</p>
         ) : (
           control.data?.status !== 'unsupported' && (
-            <div className="gb-field gb-picker">
-              <ModelSelector hero disabled={false} control={control} />
+            <div className="pt-2">
+              <p className="text-sm font-medium">{t('Model')}</p>
+              <div className="gb-field gb-picker">
+                <ModelSelector hero disabled={false} control={control} />
+              </div>
             </div>
           )
         ))}
@@ -93,6 +101,7 @@ export function CreateFirstBot({
   return (
     <FirstBot
       picker={picker}
+      onDefer={(name, look) => onFinish(undefined, { name, avatar: firstAvatar(look) })}
       disabled={
         missing ||
         runtimes.isLoading ||

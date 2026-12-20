@@ -2,11 +2,12 @@ import { useState } from 'react'
 
 import { api } from '../../api'
 import { t } from '../../i18n'
-import { useNewConversationRuntime } from '../agent/panel/useNewConversationRuntime'
-import { Modal } from '../Modal'
+import { RuntimeModal } from '../runtime/RuntimeModal'
+import { useBotDestination } from '../runtime/useBotDestination'
 import { Button } from '../ui/button'
-import { SetupReview } from './BotImportSetupReview'
+
 import { BotImportGuide } from './BotImportGuide'
+import { ImportItems, SetupReview } from './BotImportSetupReview'
 
 import type { BotImportPreview, BotImportTarget } from '../../api/bot-import-types'
 
@@ -19,7 +20,8 @@ export function BotImportDialog({
   onClose: () => void
   onOpen: (id: string) => void
 }) {
-  const runtimes = useNewConversationRuntime(teamId)
+  const { selected, accounts, select, loading, error: accountError } = useBotDestination(teamId)
+  const [targetName, setTargetName] = useState('')
   const [preview, setPreview] = useState<BotImportPreview | null>(null)
   const [target, setTarget] = useState<BotImportTarget | null>(null)
   const [botKeys, setBotKeys] = useState<string[]>([])
@@ -28,7 +30,6 @@ export function BotImportDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState(false)
-  const selected = runtimes.newConversationRuntime
   const destination = selected?.label ?? t('Choose a runtime')
   const server = new URL(window.api.apiUrlSync()).host
 
@@ -46,13 +47,15 @@ export function BotImportDialog({
 
   const choose = (newCopy = false) =>
     run(async () => {
-      if (!selected) throw new Error(t('Choose an available runtime first.'))
+      if (!selected || (newCopy && target && target.runtimeId !== selected.id))
+        throw new Error(t('Choose an available runtime first.'))
       const picked = { teamId, runtimeId: selected.id, agentRuntime: selected.provider }
       const next = await api.agentChooseBotImport(picked, newCopy)
 
       if (!next) return
       setPreview(next)
       setTarget(picked)
+      setTargetName(selected.label)
       setBotKeys(next.selection?.botKeys ?? next.manifest.bots.map((bot) => bot.key))
       setChatKeys(next.selection?.chatKeys ?? next.manifest.chats.map((chat) => chat.key))
       setEnableSchedules(next.selection?.enableSchedules ?? false)
@@ -74,13 +77,31 @@ export function BotImportDialog({
     })
 
   return (
-    <Modal open title={t('Import from Grok Bot')} width={680} onClose={onClose}>
+    <RuntimeModal
+      scene={
+        result && !preview?.running && preview?.items.every((item) => item.state === 'applied')
+          ? 'done'
+          : 'folder'
+      }
+      open
+      title={
+        preview
+          ? result
+            ? t('Import results')
+            : t('Review before importing')
+          : t('Import from Grok Bot')
+      }
+      width={preview ? 620 : 490}
+      onClose={onClose}
+    >
       <div className="space-y-5 p-5 text-sm text-primary">
-        <p className="text-secondary">
-          {t(
-            'Bring your Bots, shared chats and working context into Ngertiin. Review everything before creating anything.',
-          )}
-        </p>
+        {!preview && (
+          <p className="text-secondary">
+            {t(
+              'Bring your Bots, shared chats and working context into Ngertiin. Review everything before creating anything.',
+            )}
+          </p>
+        )}
         {error && (
           <p role="alert" className="rounded-lg border border-status-danger p-3 text-status-danger">
             {error}
@@ -102,23 +123,23 @@ export function BotImportDialog({
         )}
         {!preview && (
           <BotImportGuide
+            loading={loading}
+            failed={Boolean(accountError)}
             busy={busy}
             selectedId={selected?.id}
-            runtimeInstances={runtimes.runtimeInstances}
+            runtimeInstances={accounts}
             server={server}
             destination={destination}
             onSave={() => void run(() => api.agentSaveGrokExportSkill())}
             onChoose={() => void choose()}
-            onRuntimeChange={runtimes.selectConversationRuntime}
+            onRuntimeChange={select}
           />
         )}
         {preview && !result && (
           <>
             <div className="rounded-lg border border-line-control p-3">
-              <p className="font-medium">{t('Review before importing')}</p>
-              <p className="text-secondary">
-                {server} · {target?.runtimeId}
-              </p>
+              <p className="font-medium break-words">{targetName}</p>
+              <p className="text-secondary">{server}</p>
               <p className="text-xs text-tertiary">
                 {t(
                   'Previously completed items are kept. Retry finishes incomplete items; creating another copy is a separate choice.',
@@ -232,48 +253,21 @@ export function BotImportDialog({
         )}
         {preview && result && (
           <>
-            <h3 className="font-medium">{t('Import results')}</h3>
+            <p className="font-medium break-words">
+              {targetName} · {server}
+            </p>
             {preview.running && (
               <p className="text-secondary">
                 {t('Import is still running. Refresh to see the latest results.')}
               </p>
             )}
-            <div className="max-h-[50vh] space-y-3 overflow-y-auto">
-              {preview.items
-                .filter((item) => (item.kind === 'bot' ? botKeys : chatKeys).includes(item.key))
-                .map((item) => (
-                  <section
-                    key={`${item.kind}:${item.key}`}
-                    className="space-y-1 rounded-lg border border-line-control p-3"
-                  >
-                    <p className="font-medium">
-                      {
-                        preview.manifest[item.kind === 'bot' ? 'bots' : 'chats'].find(
-                          (setup) => setup.key === item.key,
-                        )?.name
-                      }{' '}
-                      · {item.state === 'applied' ? t('Created') : t('Needs attention')}
-                    </p>
-                    {item.error && <p className="text-status-danger">{item.error}</p>}
-                    {item.warnings.map((warning, index) => (
-                      <p className="text-secondary" key={index}>
-                        {warning}
-                      </p>
-                    ))}
-                    {item.state === 'applied' && (
-                      <Button
-                        variant="ghost"
-                        onClick={() => {
-                          onClose()
-                          onOpen(item.privateChatId ?? item.sessionId)
-                        }}
-                      >
-                        {t('Open')}
-                      </Button>
-                    )}
-                  </section>
-                ))}
-            </div>
+            <ImportItems
+              preview={preview}
+              botKeys={botKeys}
+              chatKeys={chatKeys}
+              onOpen={onOpen}
+              onClose={onClose}
+            />
             <div className="flex gap-2">
               <Button
                 variant="secondary"
@@ -287,6 +281,6 @@ export function BotImportDialog({
           </>
         )}
       </div>
-    </Modal>
+    </RuntimeModal>
   )
 }

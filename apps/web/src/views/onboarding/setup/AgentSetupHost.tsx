@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-import { Modal } from '../../../components/Modal'
+import { RuntimeModal } from '../../../components/runtime/RuntimeModal'
 import { Button } from '../../../components/ui/button'
 import { t } from '../../../i18n'
 import { usesWorkspaceClient } from '../../../workspace-client'
@@ -27,7 +27,13 @@ export function AgentSetupHost() {
   if (!request) return null
 
   return (
-    <Modal open title={t('Connect account')} width={600} onClose={agentSetup.close}>
+    <RuntimeModal
+      scene="computer"
+      open
+      title={t('Connect account')}
+      width={600}
+      onClose={agentSetup.close}
+    >
       <div className="space-y-5 p-5">
         {!usesWorkspaceClient && (
           <p className="text-[13px] leading-relaxed text-secondary">
@@ -43,6 +49,6 @@ export function AgentSetupHost() {
           </Button>
         </div>
       </div>
-    </Modal>
+    </RuntimeModal>
   )
 }

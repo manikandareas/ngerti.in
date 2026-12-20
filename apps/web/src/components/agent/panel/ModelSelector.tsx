@@ -204,7 +204,7 @@ export function ModelSelector({
       <MenuPanel
         ref={menuRef}
         finalFocus={finalFocus}
-        className="w-72"
+        className="w-[min(336px,calc(100vw-24px))] rounded-2xl"
         footer={
           <>
             {(effort || fast) && (

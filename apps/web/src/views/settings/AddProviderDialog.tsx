@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { api } from '../../api'
-import { Modal } from '../../components/Modal'
+import { RuntimeModal } from '../../components/runtime/RuntimeModal'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
@@ -63,7 +63,8 @@ export function AddProviderDialog({
   }
 
   return (
-    <Modal
+    <RuntimeModal
+      scene="key"
       open
       onClose={onClose}
       title={t('Add API key')}
@@ -71,24 +72,24 @@ export function AddProviderDialog({
       headerDivider={false}
       focusFirstControl={false}
       footer={
-        <div className="flex justify-end gap-2 px-5 py-3">
-          <Button size="sm" variant="secondary" disabled={saving} onClick={onClose}>
+        <div className="flex flex-wrap items-center justify-end gap-2 px-5 pb-5 pt-3">
+          <Button variant="ghost" disabled={saving} onClick={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" disabled={saving} type="submit" form="add-provider">
+          <Button className="min-h-10 grow" disabled={saving} type="submit" form="add-provider">
             {saving ? t('Adding…') : t('Add API key')}
           </Button>
         </div>
       }
     >
-      <form id="add-provider" className="space-y-4 px-5 pb-5" onSubmit={(e) => void submit(e)}>
+      <form id="add-provider" className="space-y-4 px-5 py-3" onSubmit={(e) => void submit(e)}>
         <fieldset>
           <legend className="mb-2 text-[12.5px] font-medium text-secondary">{t('Provider')}</legend>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid gap-2 min-[400px]:grid-cols-2">
             {ADDABLE_PROVIDER_KINDS.map((kind) => (
               <label
                 key={kind}
-                className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-line-control px-3 py-3 text-[13px] text-secondary hover:bg-state-hover has-[:checked]:border-line-active has-[:checked]:bg-state-selected has-[:checked]:text-main has-[:focus-visible]:outline"
+                className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-line-control px-3 py-3 text-[13px] text-secondary hover:bg-state-hover has-[:checked]:border-accent-primary has-[:checked]:bg-accent-primary/10 has-[:checked]:text-main has-[:focus-visible]:outline"
               >
                 <ProviderMark provider={kind} />
                 {PROVIDER_KIND_META[kind].label}
@@ -143,6 +144,6 @@ export function AddProviderDialog({
 
         <ModelRestrictions provider={provider} value={allowedModels} onChange={setAllowedModels} />
       </form>
-    </Modal>
+    </RuntimeModal>
   )
 }

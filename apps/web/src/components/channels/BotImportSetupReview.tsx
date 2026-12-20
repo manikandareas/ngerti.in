@@ -1,6 +1,8 @@
 import { t } from '../../i18n'
+import { Button } from '../ui/button'
+
+import type { BotImportPreview, BotImportSetup } from '../../api/bot-import-types'
 import type { ReactNode } from 'react'
-import type { BotImportSetup } from '../../api/bot-import-types'
 
 export function SetupReview({
   setup,
@@ -50,5 +52,58 @@ export function SetupReview({
         </p>
       ))}
     </section>
+  )
+}
+
+export function ImportItems({
+  preview,
+  botKeys,
+  chatKeys,
+  onOpen,
+  onClose,
+}: {
+  preview: BotImportPreview
+  botKeys: string[]
+  chatKeys: string[]
+  onOpen: (id: string) => void
+  onClose: () => void
+}) {
+  return (
+    <div className="max-h-[50vh] space-y-3 overflow-y-auto">
+      {preview.items
+        .filter((item) => (item.kind === 'bot' ? botKeys : chatKeys).includes(item.key))
+        .map((item) => (
+          <section
+            key={`${item.kind}:${item.key}`}
+            className="space-y-1 rounded-lg border border-line-control p-3"
+          >
+            <p className="font-medium">
+              {
+                preview.manifest[item.kind === 'bot' ? 'bots' : 'chats'].find(
+                  (setup) => setup.key === item.key,
+                )?.name
+              }{' '}
+              · {item.state === 'applied' ? t('Created') : t('Needs attention')}
+            </p>
+            {item.error && <p className="text-status-danger">{item.error}</p>}
+            {item.warnings.map((warning, index) => (
+              <p className="text-secondary" key={index}>
+                {warning}
+              </p>
+            ))}
+            {item.state === 'applied' && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  onClose()
+                  onOpen(item.privateChatId ?? item.sessionId)
+                }}
+              >
+                {t('Open')}
+              </Button>
+            )}
+          </section>
+        ))}
+    </div>
   )
 }

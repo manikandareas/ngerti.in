@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { api } from '../../api'
 import { AgentProviderIcon } from '../../components/agent/panel/icons'
-import { Modal } from '../../components/Modal'
+import { RuntimeModal } from '../../components/runtime/RuntimeModal'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
@@ -135,7 +135,8 @@ export function BoxAgentSetup({
   }, [created])
 
   return (
-    <Modal
+    <RuntimeModal
+      scene={login.failed ? 'repair' : created ? 'key' : 'computer'}
       open
       onClose={() => void leave()}
       title={
@@ -156,10 +157,15 @@ export function BoxAgentSetup({
           <RuntimeLoginActions state={login} onClose={() => void leave()} />
         ) : (
           <div className="flex justify-end gap-2 px-5 py-3">
-            <Button size="sm" variant="secondary" onClick={() => void leave()}>
+            <Button size="sm" variant="ghost" onClick={() => void leave()}>
               {t('Cancel')}
             </Button>
-            <Button size="sm" type="submit" form={FORM} disabled={creating || !name.trim()}>
+            <Button
+              className="grow min-h-10"
+              type="submit"
+              form={FORM}
+              disabled={creating || !name.trim()}
+            >
               {creating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {creating ? t('Starting {name}…', { name: label }) : t('Continue')}
             </Button>
@@ -171,7 +177,7 @@ export function BoxAgentSetup({
         <div
           ref={body}
           tabIndex={-1}
-          className="space-y-5 p-5 outline-none"
+          className="space-y-4 px-5 pt-3 pb-2 outline-none"
           role="status"
           aria-live="polite"
         >
@@ -219,6 +225,6 @@ export function BoxAgentSetup({
           </Field>
         </form>
       )}
-    </Modal>
+    </RuntimeModal>
   )
 }

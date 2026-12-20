@@ -36,7 +36,15 @@ export function ModelRow({
       describedBy={description ? id : undefined}
     >
       <span className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span
+          className={
+            checked
+              ? 'min-w-0 flex-1 break-words font-semibold text-main'
+              : 'min-w-0 flex-1 break-words'
+          }
+        >
+          {label}
+        </span>
         {hint && <Kbd combo={hint} />}
       </span>
       {description && (

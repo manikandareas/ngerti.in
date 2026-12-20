@@ -1,4 +1,3 @@
-import { useRuntimeHighlight } from './RuntimeHighlight'
 import clsx from 'clsx'
 import { Loader2, Play, Plus } from 'lucide-react'
 
@@ -13,6 +12,7 @@ import { AGENT_PROVIDER } from '../../types/runtime'
 import { agentName, agentOffline, newAgentAction } from './agentPresentation'
 import { accessHint, machineLine, seenFrom } from './boxPresentation'
 import { PreviewTag } from './PreviewTag'
+import { useRuntimeHighlight } from './RuntimeHighlight'
 import { STATUS_DOT } from './runtimePresentation'
 
 import type { AgentDevice } from '../../api'
@@ -155,9 +155,15 @@ export function NewAgentMenu({
 
 /** For a manager: who besides the admins may use this Box. */
 export function AccessHint({ device }: { device: AgentDevice }) {
-  const hint = accessHint(device)
+  const hint = device.privateComputer ? t('Private') : accessHint(device)
 
-  return hint && <span className="truncate text-[11px] text-tertiary">· {hint}</span>
+  return (
+    hint && (
+      <span className="truncate rounded-lg bg-surface-sunken px-2 py-1 text-xs font-medium text-secondary">
+        {hint}
+      </span>
+    )
+  )
 }
 
 /** Sharing is the usual reason to open a computer's menu, so its row has its own button. */

@@ -1,9 +1,11 @@
 import clsx from 'clsx'
+import { Fragment } from 'react'
 
 import { taskMentionTargets } from '../../../app/workspace/code/taskDrop'
 import { t } from '../../../i18n'
 import { runtimeAllows } from '../../../lib/runtimeExecution'
 import { DraftProjectMenu } from '../../code/CodeProjectPicker'
+import { TaskHome } from '../../runtime/TaskHome'
 import { toast } from '../../ui/toast'
 
 import { clearAgentMenuRequest } from './agentMenuRequest'
@@ -61,21 +63,26 @@ export function Composer(props: ComposerProps) {
     sendDisabled,
   } = composer
 
-  const runtimePicker = (
-    <>
-      {runtimeControl && !runtimeControl.offlineAgent && (
-        <RuntimeSelector
-          {...runtimeControl}
-          compactProvider={Boolean(code)}
-          menuOpen={agentMenuOpen || agentMenuRequested}
-          onMenuOpenChange={(open) => {
-            setAgentMenuOpen(open)
-            if (!open) clearAgentMenuRequest()
-          }}
-          hero={hero}
-        />
-      )}
-    </>
+  const taskHome = !code && props.taskHome
+  const Tools = taskHome ? Fragment : ComposerTools
+  const needsFirstAccount =
+    taskHome &&
+    runtimeControl?.onConnectAgent &&
+    !runtimeControl.value &&
+    !runtimeControl.options?.length &&
+    !runtimeControl.loading &&
+    !runtimeControl.error
+  const runtimePicker = runtimeControl && !runtimeControl.offlineAgent && !needsFirstAccount && (
+    <RuntimeSelector
+      {...runtimeControl}
+      compactProvider={Boolean(code)}
+      menuOpen={agentMenuOpen || agentMenuRequested}
+      onMenuOpenChange={(open) => {
+        setAgentMenuOpen(open)
+        if (!open) clearAgentMenuRequest()
+      }}
+      hero={hero}
+    />
   )
   const connectionTools = (
     <>
@@ -86,7 +93,7 @@ export function Composer(props: ComposerProps) {
   const teamId = mentionScope?.teamId
   const registerContextBar = code?.registerContextBar
 
-  return (
+  const field = (
     <div
       data-task-composer={(Boolean(mentionScope) && !readOnly) || undefined}
       ref={(element) => {
@@ -100,11 +107,11 @@ export function Composer(props: ComposerProps) {
       className={clsx(
         // Its width and side clearance are the ChatColumn's it sits in. Docked, its bottom gap
         // matches the content card's own (`pb-2` on the main pane) so the two columns end on the
-        // same line. The hero always keeps room for the agent-status banner above the greeting.
+        // same line. The hero leaves space between the heading and the editor.
         hero ? !code && 'pt-5' : code || sidebar ? 'pb-2' : 'pb-3',
       )}
     >
-      <div className="bc-container relative w-full">
+      <div className="bc-container relative w-full" data-new-task={taskHome ? '' : undefined}>
         {!readOnly && runtimeControl && (
           <AgentStatusBanner control={runtimeControl} hero={hero} onSwitchAgent={switchAgent} />
         )}
@@ -164,11 +171,14 @@ export function Composer(props: ComposerProps) {
               />
             )}
             <div
-              className="@container flex items-start gap-1 mt-1 min-w-0 @[320px]:gap-2"
+              className={clsx(
+                '@container flex gap-1 mt-1 min-w-0 @[320px]:gap-2',
+                taskHome ? 'flex-wrap items-center' : 'items-start',
+              )}
               data-read-only={readOnly || undefined}
             >
               {!readOnly && (
-                <ComposerTools>
+                <Tools>
                   <ComposerAttachmentMenu
                     stash={stash}
                     open={state.attachmentMenuOpen}
@@ -188,8 +198,9 @@ export function Composer(props: ComposerProps) {
                   {!code && bypassControl && (
                     <BypassControlMenu bypassControl={bypassControl} hero={hero} />
                   )}
-                </ComposerTools>
+                </Tools>
               )}
+              {taskHome && runtimePicker}
               {!readOnly &&
                 (modelSession ? (
                   <ModelSelector
@@ -201,38 +212,44 @@ export function Composer(props: ComposerProps) {
                 ) : (
                   newConversationModelControl
                 ))}
-              {(!readOnly || slackThread) && (
-                <ComposerSendControls
-                  runtimeCanCancel={runtimeCanCancel}
-                  canSteer={
-                    runtimeAllows(runtimeState, 'steer') && !runtimeAllows(runtimeState, 'reply')
-                  }
-                  executing={executing}
-                  hero={hero}
-                  readOnly={readOnly}
-                  slackThread={slackThread}
-                  hasQueueablePayload={!(isEmpty && filePaths.length === 0)}
-                  sendDisabled={sendDisabled}
-                  sendBlockedReason={fileBlock ?? agentSendBlock ?? runtimeSendBlock}
-                  onConnectAgent={runtimeControl?.onConnectAgent}
-                  queueFirst={Boolean(code) && executing && preferences.followUp === 'queue'}
-                  onSubmit={() => actions.submit()}
-                  onQueue={() => actions.submit('queue')}
-                  onStop={onStop}
-                  voice={
-                    code && preferences.voice === 'off'
-                      ? undefined
-                      : { editor: state.ref, teamId: mentionScope?.teamId }
-                  }
-                />
-              )}
+              <div
+                className={
+                  taskHome ? 'ml-auto flex flex-wrap items-center justify-end gap-1' : 'contents'
+                }
+              >
+                {taskHome && connectionTools}
+                {(!readOnly || slackThread) && (
+                  <ComposerSendControls
+                    runtimeCanCancel={runtimeCanCancel}
+                    canSteer={
+                      runtimeAllows(runtimeState, 'steer') && !runtimeAllows(runtimeState, 'reply')
+                    }
+                    executing={executing}
+                    hero={hero}
+                    readOnly={readOnly}
+                    slackThread={slackThread}
+                    hasQueueablePayload={!(isEmpty && filePaths.length === 0)}
+                    sendDisabled={sendDisabled}
+                    sendBlockedReason={fileBlock ?? agentSendBlock ?? runtimeSendBlock}
+                    onConnectAgent={runtimeControl?.onConnectAgent}
+                    queueFirst={Boolean(code) && executing && preferences.followUp === 'queue'}
+                    onSubmit={() => actions.submit()}
+                    onQueue={() => actions.submit('queue')}
+                    onStop={onStop}
+                    voice={
+                      code && preferences.voice === 'off'
+                        ? undefined
+                        : { editor: state.ref, teamId: mentionScope?.teamId }
+                    }
+                  />
+                )}
+              </div>
             </div>
           </div>
           {!code &&
+            !taskHome &&
             (!readOnly || credentialSelector || runtimeControl?.onSelect) &&
-            (setupAction ||
-              credentialSelector ||
-              (runtimeControl && !runtimeControl.offlineAgent)) && (
+            (setupAction || credentialSelector || runtimePicker) && (
               <div className="chat-composer-setup flex min-w-0 flex-wrap items-center gap-1">
                 {runtimePicker}
                 <div className="flex-1" />
@@ -263,5 +280,18 @@ export function Composer(props: ComposerProps) {
         )}
       </div>
     </div>
+  )
+
+  if (!taskHome) return field
+
+  return (
+    <TaskHome
+      {...taskHome}
+      ready={!isEmpty || filePaths.length > 0}
+      showStarters={!state.hasEditorContent && !props.pendingSeed}
+      onPick={(text) => actions.insertText(text, { appendToEnd: true })}
+    >
+      {field}
+    </TaskHome>
   )
 }

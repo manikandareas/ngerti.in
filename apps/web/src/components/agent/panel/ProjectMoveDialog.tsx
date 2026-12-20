@@ -1,10 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+
 import { t } from '../../../i18n'
 import { projectCheckoutOptions } from '../../../lib/projectRegistry'
-import { Modal } from '../../Modal'
+import { Note } from '../../runtime/RuntimeChoice'
+import { RuntimeModal } from '../../runtime/RuntimeModal'
 import { Button } from '../../ui/button'
+
 import { RepositoryBaseRefs } from './ProjectCheckoutControl'
+
 import type { ProjectMoveDestination, ProjectMoveRequest } from '../../../api/agent-types'
 import type { WorkspaceSelection } from '../../../lib/projectRegistry'
 
@@ -80,10 +84,11 @@ export function ProjectMoveDialog({
     }
   }
   const control =
-    'w-full min-w-0 rounded-md border border-line-control bg-surface px-2 py-2 text-xs'
+    'w-full min-w-0 rounded-xl border border-line-control bg-surface-sheet px-3 py-2.5 text-sm text-main'
 
   return (
-    <Modal
+    <RuntimeModal
+      scene="folder"
       open
       onClose={() => {
         if (!busy) onCancel()
@@ -104,18 +109,18 @@ export function ProjectMoveDialog({
             )
       }
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2 px-5 py-4">
           <Button variant="secondary" disabled={busy} onClick={onCancel}>
             {t('Cancel')}
           </Button>
-          <Button disabled={busy || !ready} onClick={() => void submit()}>
+          <Button className="min-h-10 grow" disabled={busy || !ready} onClick={() => void submit()}>
             {busy ? t('Preparing destination…') : t('Move task')}
           </Button>
         </div>
       }
     >
-      <div className="grid gap-3 text-xs text-secondary">
-        {notice && <p>{notice}</p>}
+      <div className="grid gap-3 px-5 pt-3 pb-2 text-sm text-secondary">
+        {notice && <Note alert>{notice}</Note>}
         {destination.projects.length ? (
           <>
             <label className="grid gap-1">
@@ -140,7 +145,9 @@ export function ProjectMoveDialog({
             </label>
             {project && (
               <>
-                <p className="break-all text-tertiary">{project.rootPath}</p>
+                <p className="break-all rounded-lg bg-surface-sunken px-3 py-2 font-mono text-xs text-secondary">
+                  {project.rootPath}
+                </p>
                 {same && destination.pending && (
                   <p>{t('Resume the previously prepared destination with the same request.')}</p>
                 )}
@@ -244,6 +251,6 @@ export function ProjectMoveDialog({
           </p>
         )}
       </div>
-    </Modal>
+    </RuntimeModal>
   )
 }

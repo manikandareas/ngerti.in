@@ -2,19 +2,22 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { startChiefIntroduction } from '../../api/proactive'
-import { t } from '../../i18n'
-import { setupRuntimeName } from '../../lib/agentName'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
+import { t } from '../../i18n'
 import { queryKeys } from '../../lib/query/keys'
 import { firstChatIssue } from '../../views/onboarding/setup/firstChatIssue'
-import { FirstChatRuntimeSelect } from '../../views/onboarding/setup/FirstChatRuntimeSelect'
+import {
+  FirstAccount,
+  FirstChatRuntimeSelect,
+} from '../../views/onboarding/setup/FirstChatRuntimeSelect'
 import { useFirstChatRuntimes } from '../../views/onboarding/setup/useFirstChatRuntimes'
+import { RuntimeLoginDialog } from '../../views/settings/RuntimeLoginDialog'
 import { newChatChoiceKey, readNewChatChoice } from '../agent/panel/newChatChoice'
 import { useAddAgent } from '../agent/panel/useAddAgent'
-import { RuntimeLoginDialog } from '../../views/settings/RuntimeLoginDialog'
-import { PendingComputer } from './PendingComputer'
 import { Button } from '../ui/button'
 import { toast } from '../ui/toast'
+
+import { PendingComputer } from './PendingComputer'
 
 import type { ProactiveSettings } from '../../api/proactive'
 
@@ -41,7 +44,7 @@ export function ChiefIntroduction({
     // A workspace chat may use this same grant on the organization's computer.
     // Only suggest it on a private computer when there is one unambiguous match.
     const only = options.length === 1 ? options[0] : undefined
-    const sameKey = only?.apiKeyOf && saved?.endsWith('#key:' + only.apiKeyOf.connectionId)
+    const sameKey = only?.apiKeyOf && saved?.endsWith(`#key:${only.apiKeyOf.connectionId}`)
     const suggested = !saved || sameKey ? only : options.find((option) => option.id === saved)
 
     if (suggested) select(suggested.id)
@@ -70,7 +73,12 @@ export function ChiefIntroduction({
     }
   }
 
-  if (runtimes.isLoading) return null
+  if (runtimes.isLoading)
+    return (
+      <p role="status" className="text-sm text-secondary">
+        {t('Checking accounts…')}
+      </p>
+    )
   if (runtimes.isError)
     return (
       <Button size="sm" onClick={() => void runtimes.refetch()}>
@@ -95,7 +103,7 @@ export function ChiefIntroduction({
       target && !settings.setupConnectionId && target.chat?.blocked === 'sign_in_required'
 
     return (
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-secondary">
+      <div className="mb-3 flex w-full max-w-[440px] flex-wrap items-center gap-3 rounded-xl bg-surface-sunken p-3 text-left text-sm text-secondary">
         {canSignIn && reconnecting && (
           <RuntimeLoginDialog
             teamId={teamId}
@@ -130,9 +138,19 @@ export function ChiefIntroduction({
   }
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-secondary">
+    <div className="mb-3 w-full max-w-[440px] space-y-3 text-sm text-secondary">
       {add.dialog}
-      {issue && <span role="status">{issue}</span>}
+      {issue ? (
+        <p role="status" className="rounded-xl bg-surface-sunken px-3 py-2.5 text-left">
+          {issue}
+        </p>
+      ) : (
+        <p>
+          {active
+            ? t('Check the account before starting your first chat.')
+            : t('Connect an account to get started')}
+        </p>
+      )}
       {!bound && (options.length > 1 || (!active && options.length > 0)) ? (
         <FirstChatRuntimeSelect
           runtimes={options}
@@ -141,14 +159,20 @@ export function ChiefIntroduction({
           disabled={busy}
         />
       ) : active ? (
-        <span className="truncate">{setupRuntimeName(active, options)}</span>
+        <div className="rounded-xl border border-line-control px-3 py-2.5">
+          <FirstAccount runtime={active} choices={options} />
+        </div>
       ) : null}
       {options.length > 0 ? (
-        <Button size="sm" disabled={!active || busy} onClick={() => void introduce()}>
+        <Button
+          className="w-full min-h-10"
+          disabled={!active || busy}
+          onClick={() => void introduce()}
+        >
           {t('Start chat')}
         </Button>
       ) : (
-        <Button size="sm" onClick={add.control.onAddAgent}>
+        <Button className="w-full min-h-10" onClick={add.control.onAddAgent}>
           {t('Connect account')}
         </Button>
       )}

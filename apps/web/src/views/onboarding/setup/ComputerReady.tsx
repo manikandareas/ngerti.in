@@ -1,9 +1,9 @@
 import { useState } from 'react'
 
+import { Scenery } from '../../../components/runtime/Scenery'
 import { Button } from '../../../components/ui/button'
 import { t } from '../../../i18n'
 import { MODES } from '../../settings/thisComputerPresentation'
-import { Panorama } from '../Artwork'
 
 import { FirstChatRuntimeSelect } from './FirstChatRuntimeSelect'
 import { SetupScreen } from './SetupChrome'
@@ -32,14 +32,16 @@ export function ComputerReady({
   const selected = MODES.find((option) => option.id === mode)
   const subtitle = available.length
     ? t('Your Bot will introduce itself in a private chat.')
-    : t(
-        'Meet your first Bot in a private chat. Connect an account when you’re ready.',
-      )
+    : t('Meet your first Bot in a private chat. Connect an account when you’re ready.')
 
   return (
     <SetupScreen
       title={workspaceCreated ? t('Your workspace is ready') : t('Welcome to your workspace')}
-      illustration={<Panorama scene="ready" />}
+      illustration={
+        <div className="overflow-hidden rounded-2xl">
+          <Scenery scene="done" />
+        </div>
+      }
       subtitle={subtitle}
       hint={selected && t(selected.title)}
       actions={
@@ -68,7 +70,7 @@ export function ComputerReady({
       }
     >
       {available.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line-control bg-surface-sheet px-4 py-3 text-[13.5px]">
+        <div className="grid gap-2 text-left text-sm">
           <span className="font-medium">{t('AI account')}</span>
           <FirstChatRuntimeSelect
             runtimes={available}

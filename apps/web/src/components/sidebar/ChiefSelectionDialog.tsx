@@ -8,11 +8,11 @@ import { t } from '../../i18n'
 import { queryKeys } from '../../lib/query/keys'
 import { LocalAgentSetupCards } from '../../views/onboarding/setup/LocalAgentsStep'
 import { applyChange } from '../channels/agentChanges'
-import { Modal } from '../Modal'
 import { Button } from '../ui/button'
 import { toast } from '../ui/toast'
 
 import { setListedChiefOfStaff } from './agentSessions'
+import { NewBotModal } from './NewBotModal'
 import { NewBotForm } from './NewChatButton'
 
 import type { ProactiveSettings } from '../../api/proactive'
@@ -79,10 +79,10 @@ export function ChiefSelectionDialog({
   }
 
   return (
-    <Modal
+    <NewBotModal
+      scene={connecting ? 'computer' : 'hello'}
       open
       title={title}
-      appearance="prompt"
       width={connecting ? 600 : create ? 460 : 440}
       onClose={() => {
         if (connecting) setConnecting(false)
@@ -184,6 +184,6 @@ export function ChiefSelectionDialog({
           </>
         )}
       </div>
-    </Modal>
+    </NewBotModal>
   )
 }

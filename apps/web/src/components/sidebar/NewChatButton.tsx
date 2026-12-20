@@ -4,20 +4,20 @@ import { useRef, useState } from 'react'
 import { api } from '../../api'
 import { locale, t } from '../../i18n'
 import { receiveAgentAvatars } from '../../lib/agentAvatarChoices'
-import { usable } from '../../lib/agentName'
 import { botAvatarName, newPixelAvatarId } from '../../lib/botAvatars'
+import { FirstChatRuntimeSelect } from '../../views/onboarding/setup/FirstChatRuntimeSelect'
 import { LocalAgentSetupCards } from '../../views/onboarding/setup/LocalAgentsStep'
 import { BotIdentityFields } from '../agent/BotIdentityFields'
-import { useNewConversationRuntime } from '../agent/panel/useNewConversationRuntime'
 import { createBotChannel } from '../channels/botChannel'
 import { BotImportDialog } from '../channels/BotImportDialog'
 import { markChannel } from '../channels/channelKind'
-import { Modal } from '../Modal'
+import { useBotDestination } from '../runtime/useBotDestination'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { toast } from '../ui/toast'
 
 import { BotStartIntro } from './BotStartIntro'
+import { NewBotModal } from './NewBotModal'
 
 import type { BotAvatarBackground } from '../../lib/botAvatarBackgrounds'
 
@@ -86,23 +86,17 @@ export function NewChatButton({
         </Menu>
       )}
       {open && (
-        <Modal
+        <NewBotModal
+          scene={connecting ? 'computer' : 'hello'}
           open
           title={connecting ? t('Connect account') : t('New Bot')}
-          appearance="prompt"
           width={connecting ? 600 : 460}
           onClose={() => (connecting ? setConnecting(false) : setOpen(false))}
         >
           <div className="titlebar-no-drag">
             {connecting && (
               <div className="space-y-4 px-5 pt-3 pb-5">
-                <LocalAgentSetupCards
-                  teamId={teamId}
-                  onCloud={() => {
-                    setConnecting(false)
-                    setOpen(false)
-                  }}
-                />
+                <LocalAgentSetupCards teamId={teamId} onCloud={() => setConnecting(false)} />
                 <div className="flex justify-end">
                   <Button variant="secondary" onClick={() => setConnecting(false)}>
                     {t('Back')}
@@ -123,7 +117,7 @@ export function NewChatButton({
               />
             </div>
           </div>
-        </Modal>
+        </NewBotModal>
       )}
       {importOpen && (
         <BotImportDialog teamId={teamId} onClose={() => setImportOpen(false)} onOpen={onCreated} />
@@ -158,24 +152,26 @@ export function NewBotForm({
   } | null>(null)
   const channel = useRef<string | null>(null)
   const creating = useRef(false)
-  // The Bot runs where a new chat would, so it is ready the moment it opens.
   const {
-    newConversationRuntime: runtime,
-    runtimeInstancesLoading: loading,
-    runtimeInstancesError: runtimeError,
-  } = useNewConversationRuntime(teamId)
+    accounts,
+    selected: runtime,
+    select,
+    loading,
+    error: runtimeError,
+  } = useBotDestination(teamId)
 
   async function create() {
     const title = name.trim()
 
     if (!title || creating.current || loading) return
-    if (runtimeError) {
+    if (runtimeError && !createdBot) {
       toast.apiError(t('Could not load runtimes'), runtimeError)
 
       return
     }
-    if (!runtime || !usable(runtime) || runtime.deletion) {
-      onNeedRuntime()
+    if (!runtime && !createdBot) {
+      if (accounts.length) toast.error(t('Choose account'))
+      else onNeedRuntime()
 
       return
     }
@@ -191,9 +187,11 @@ export function NewBotForm({
           title,
           avatar: botAvatarName(avatar),
           ...(background === 'none' ? {} : { background }),
-          ...(runtime
-            ? { runtimeId: runtime.id, agentRuntime: runtime.provider, runtimeLabel: runtime.label }
-            : {}),
+          ...(runtime && {
+            runtimeId: runtime.id,
+            agentRuntime: runtime.provider,
+            runtimeLabel: runtime.label,
+          }),
         }))
 
       setCreatedBot(bot)
@@ -227,9 +225,27 @@ export function NewBotForm({
         busy={busy}
         onClose={onClose}
         onImport={onImport}
-        identityLocked={!!createdBot}
-        disabled={loading}
-        submitLabel={createdBot ? t('Retry setup') : t('Create')}
+        identityLocked={Boolean(createdBot)}
+        compact
+        accountPicker={
+          !createdBot &&
+          accounts.length > 0 && (
+            <FirstChatRuntimeSelect
+              runtimes={accounts}
+              active={runtime}
+              onValueChange={select}
+              disabled={busy || loading}
+            />
+          )
+        }
+        disabled={loading || Boolean(!createdBot && accounts.length && !runtime)}
+        submitLabel={
+          createdBot
+            ? t('Retry setup')
+            : !runtime && !accounts.length && !runtimeError && !loading
+              ? t('Connect account')
+              : t('Create')
+        }
       />
     </form>
   )

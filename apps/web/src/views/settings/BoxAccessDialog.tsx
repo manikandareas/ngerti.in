@@ -1,13 +1,13 @@
 import { useState } from 'react'
 
 import { api } from '../../api'
-import { Modal } from '../../components/Modal'
+import { RuntimeModal } from '../../components/runtime/RuntimeModal'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
 
-import { BoxAccessFields } from './BoxAccessFields'
 import { AccessHistory } from './AccessHistory'
+import { BoxAccessFields } from './BoxAccessFields'
 import { SharedComputerNotice } from './SharedComputerNotice'
 import { useBoxAccessChoice } from './useBoxAccessChoice'
 
@@ -41,28 +41,29 @@ export function BoxAccessDialog({
   }
 
   return (
-    <Modal
+    <RuntimeModal
+      scene="team"
       open
       onClose={onClose}
       title={t('Who can use {name}', { name: device.label })}
       description={t('People who lose access have their open tasks on this computer closed.')}
       width={560}
       footer={
-        <div className="flex justify-end gap-2 px-5 py-3">
-          <Button size="sm" variant="secondary" disabled={saving} onClick={onClose}>
+        <div className="flex flex-wrap items-center justify-end gap-2 px-5 pb-5 pt-3">
+          <Button variant="ghost" disabled={saving} onClick={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" disabled={saving} onClick={() => void save()}>
+          <Button className="min-h-10 grow" disabled={saving} onClick={() => void save()}>
             {saving ? t('Saving…') : t('Save')}
           </Button>
         </div>
       }
     >
-      <div className="space-y-4 p-5">
+      <div className="space-y-4 px-5 py-3">
         <BoxAccessFields teamId={teamId} ownerUserId={device.ownerUserId} choice={choice} />
         <SharedComputerNotice />
         <AccessHistory deviceId={device.deviceId} teamId={teamId} />
       </div>
-    </Modal>
+    </RuntimeModal>
   )
 }

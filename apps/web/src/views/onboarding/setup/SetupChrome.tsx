@@ -25,10 +25,10 @@ export function SetupScreen({
 }) {
   return (
     <section
-      className={`@container m-auto w-full shrink-0 ${wide ? 'max-w-[800px] space-y-5' : 'max-w-[520px] space-y-6'}`}
+      className={`@container m-auto w-full shrink-0 ${wide ? 'max-w-[800px] space-y-5' : 'max-w-[460px] space-y-5'}`}
     >
       {!wide && illustration}
-      <header className="flex items-center gap-4">
+      <header className={clsx('flex items-center gap-4', !wide && 'justify-center text-center')}>
         {wide && illustration}
         <div className="space-y-2">
           <Heading title={title} />
@@ -36,7 +36,12 @@ export function SetupScreen({
         </div>
       </header>
       {children}
-      <footer className="flex flex-wrap items-center justify-end gap-3">
+      <footer
+        className={clsx(
+          'flex flex-wrap items-center gap-3',
+          wide ? 'justify-end' : 'justify-center [&>button]:min-h-10 [&>button:last-child]:grow',
+        )}
+      >
         {hint && <p className="mr-auto text-[13px] text-secondary">{hint}</p>}
         {actions}
       </footer>

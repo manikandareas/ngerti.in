@@ -6,10 +6,12 @@ import { useAgentUpdates } from '../../../hooks/useAgentUpdates'
 import { useThisComputer } from '../../../hooks/useThisComputer'
 import { t } from '../../../i18n'
 import { agentName } from '../../../lib/agentName'
+import { providerBillingBadge } from '../../../lib/providerPresentation'
 import { AGENT_PROVIDER } from '../../../types/runtime'
 import { RuntimeUsageBar } from '../../../views/settings/RuntimeUsageBar'
 import { useAgentDevices } from '../../../views/settings/useAgentDevices'
 import { ConfirmDialog } from '../../ConfirmDialog'
+import { RuntimeArtwork } from '../../runtime/RuntimeModal'
 import { SharedComputerLearnMore } from '../../SharedComputerLearnMore'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../../ui/menu'
 
@@ -114,12 +116,17 @@ export function RuntimeSelector({
       : reachability
         ? AGENT_DOT[reachability]
         : null
+  let detail: string | undefined
+
+  if (hero && !compactProvider && selected && !value?.keyState) {
+    detail = selected.apiKeyOf ? selected.local?.deviceLabel : providerBillingBadge(selected)
+  }
+  const manage = onAddAgent ?? onSettings
   const content = (
     <>
-      {apiKey ? (
-        <KeyRound className="h-3.5 w-3.5 shrink-0" />
-      ) : (
-        <AgentProviderIcon provider={value?.provider} className="h-3.5 w-3.5 shrink-0" />
+      {value && apiKey && <KeyRound className="h-3.5 w-3.5 shrink-0" />}
+      {value && !apiKey && (
+        <AgentProviderIcon provider={value.provider} className="h-3.5 w-3.5 shrink-0" />
       )}
       {loading && !value ? (
         <span
@@ -129,10 +136,16 @@ export function RuntimeSelector({
         />
       ) : (
         <span
-          className={clsx('min-w-0 max-w-40 truncate', compactProvider && 'hidden @[480px]:block')}
+          className={clsx(
+            'min-w-0 max-w-48 truncate text-left',
+            compactProvider && 'hidden @[480px]:block',
+          )}
           title={label}
         >
-          {compactProvider ? (providerName ?? label) : label}
+          <span className="block truncate font-medium text-main">
+            {compactProvider ? (providerName ?? label) : label}
+          </span>
+          {detail && <span className="block truncate text-[11px] text-secondary">{detail}</span>}
         </span>
       )}
       {value?.id && <RuntimeUsageBar quota={quotas?.get(value.id)} chip />}
@@ -148,9 +161,10 @@ export function RuntimeSelector({
     </>
   )
   const classes = clsx(
-    hero ? 'h-8 px-2.5' : 'h-7 px-2',
+    hero ? 'min-h-8 px-2.5 py-1' : 'h-7 px-2',
     'flex min-w-0 max-w-fit items-center gap-1.5 overflow-hidden text-[12px] text-secondary',
-    compactProvider ? 'rounded-md shrink-0' : 'rounded-full grow basis-16',
+    compactProvider ? 'rounded-md shrink-0' : 'rounded-lg grow basis-16',
+    hero && !compactProvider && 'min-w-[min(100%,136px)]',
   )
 
   return (
@@ -160,6 +174,7 @@ export function RuntimeSelector({
       {projectMove && <ProjectMoveDialog key={projectMove.targetLabel} {...projectMove} />}
       {confirm && (
         <ConfirmDialog
+          artwork={<RuntimeArtwork scene="move" />}
           open
           title={confirm.title}
           description={
@@ -196,7 +211,14 @@ export function RuntimeSelector({
           {content}
           <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
         </MenuTrigger>
-        <MenuContent side="top" align="end" className="w-72">
+        <MenuContent
+          side="top"
+          align={compactProvider ? 'end' : 'start'}
+          className="w-[min(336px,calc(100vw-24px))] rounded-2xl"
+        >
+          <div className="px-2.5 pb-1 pt-2 text-[14px] font-semibold text-main">
+            {lockedComputer ? t('Choose AI provider') : t('Choose account')}
+          </div>
           {disk && (
             <div className="flex items-start gap-1.5 border-b border-line-control/70 px-2.5 py-2 text-[11px] text-secondary">
               <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" />
@@ -252,34 +274,22 @@ export function RuntimeSelector({
                 fixes={fixes}
                 selectDisabled={selectDisabled}
                 onSelect={onSelect}
-                flat={Boolean(lockedComputer) && groups.length === 1}
+                flat={!compactProvider || (Boolean(lockedComputer) && groups.length === 1)}
               />
             ))}
           </div>
-          {(onAddAgent ?? onSettings) && (
+          {manage && (
             <>
               {groups.length > 0 && <MenuSeparator />}
-              {onAddAgent ? (
-                <MenuItem
-                  icon={<Plus className="h-3.5 w-3.5" />}
-                  onClick={() => {
-                    setOpen(false)
-                    onAddAgent()
-                  }}
-                >
-                  {t('Connect account')}
-                </MenuItem>
-              ) : (
-                <MenuItem
-                  icon={<Settings2 className="h-3.5 w-3.5" />}
-                  onClick={() => {
-                    setOpen(false)
-                    onSettings?.()
-                  }}
-                >
-                  {t('Manage computers and AI providers')}
-                </MenuItem>
-              )}
+              <MenuItem
+                icon={onAddAgent ? <Plus size={14} /> : <Settings2 size={14} />}
+                onClick={() => {
+                  setOpen(false)
+                  manage()
+                }}
+              >
+                {onAddAgent ? t('Connect account') : t('Manage computers and AI providers')}
+              </MenuItem>
             </>
           )}
         </MenuContent>

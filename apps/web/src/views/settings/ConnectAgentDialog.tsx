@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { api } from '../../api'
-import { Modal } from '../../components/Modal'
+import { RuntimeModal } from '../../components/runtime/RuntimeModal'
 import { Button } from '../../components/ui/button'
 import { AppSelect } from '../../components/ui/select'
 import { toast } from '../../components/ui/toast'
@@ -97,7 +97,8 @@ export function ConnectAgentDialog({
   }
 
   return (
-    <Modal
+    <RuntimeModal
+      scene={expired || noAdminTeam ? 'repair' : duplicateId ? 'move' : 'computer'}
       open
       onClose={onClose}
       title={t('Connect this runtime to a team')}
@@ -107,8 +108,8 @@ export function ConnectAgentDialog({
       closeOnBackdrop={false}
     >
       <div className="space-y-4 p-5">
-        <div className="rounded-lg border border-line-control bg-state-selected px-4 py-3">
-          <p className="text-[15px] font-semibold text-main">{agentHost(link.url)}</p>
+        <div className="rounded-xl bg-surface-sunken px-4 py-3">
+          <p className="break-all text-[15px] font-semibold text-main">{agentHost(link.url)}</p>
           <p className="mt-0.5 break-all font-mono text-[12px] text-tertiary">{link.url}</p>
         </div>
         {teamsLoading ? (
@@ -165,17 +166,24 @@ export function ConnectAgentDialog({
             )}
           </p>
         )}
-        <p className="text-[12px] text-tertiary" role="status">
+        <p
+          className={
+            expired
+              ? 'rounded-xl bg-accent-primary/10 p-3 text-[13px] text-main'
+              : 'text-xs tabular-nums text-secondary'
+          }
+          role="status"
+        >
           {expired
             ? t('This pairing code has expired. Generate a new one in the runtime console.')
             : secondsLeft !== undefined
               ? t('The pairing code expires in {time}.', { time: formatCountdown(secondsLeft) })
               : t('The pairing code works once and expires after a few minutes.')}
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-row-reverse flex-wrap items-center gap-2">
           {duplicateId ? (
             <Button
-              size="sm"
+              className="grow min-h-10"
               type="button"
               disabled={saving || expired}
               onClick={() => void confirm(duplicateId)}
@@ -185,7 +193,7 @@ export function ConnectAgentDialog({
             </Button>
           ) : (
             <Button
-              size="sm"
+              className="grow min-h-10"
               type="button"
               disabled={saving || expired || !team || noAdminTeam}
               onClick={() => void confirm()}
@@ -204,6 +212,6 @@ export function ConnectAgentDialog({
           </button>
         </div>
       </div>
-    </Modal>
+    </RuntimeModal>
   )
 }

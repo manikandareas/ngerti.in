@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { PixelMonitor } from '../../../components/secondary-sidebar/PixelMonitor'
+import { Scenery } from '../../../components/runtime/Scenery'
 import { Button } from '../../../components/ui/button'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { t } from '../../../i18n'
@@ -48,7 +48,7 @@ export function ComputerStep({ teamId, onContinue }: { teamId?: string; onContin
       variant={desktop || connected ? 'ghost' : 'primary'}
       onClick={() => setAdding(true)}
     >
-      {connected ? t('Add computer') : t('Connect account')}
+      {t('Add computer')}
     </Button>
   )
 
@@ -104,18 +104,16 @@ export function ComputerStep({ teamId, onContinue }: { teamId?: string; onContin
         </SetupScreen>
       ) : (
         <SetupScreen
-          title={connected ? t('Your account is connected') : t('Connect account')}
+          title={connected ? t('Your account is connected') : t('Give your Bots a computer')}
           subtitle={
             connected
               ? t('Continue to your first chat.')
-              : catalog.issue ?? t('Choose where your Bot can work. You can also set this up later.')
+              : (catalog.issue ??
+                t('Choose where your Bot can work. You can also set this up later.'))
           }
           illustration={
-            <div className="relative mx-auto w-48">
-              <PixelMonitor />
-              <div className="absolute -right-3 bottom-1 h-16">
-                <Sprout />
-              </div>
+            <div className="overflow-hidden rounded-2xl">
+              <Scenery scene={connected ? 'done' : 'computer'} />
             </div>
           }
           actions={
@@ -133,7 +131,12 @@ export function ComputerStep({ teamId, onContinue }: { teamId?: string; onContin
         />
       )}
       {adding && teamId && (
-        <AddAgentDialog teamId={teamId} firstChatAccounts={available} onClose={() => setAdding(false)} onAdded={onContinue} />
+        <AddAgentDialog
+          teamId={teamId}
+          firstChatAccounts={available}
+          onClose={() => setAdding(false)}
+          onAdded={onContinue}
+        />
       )}
     </>
   )

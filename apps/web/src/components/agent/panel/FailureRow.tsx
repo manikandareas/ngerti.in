@@ -33,10 +33,12 @@ export function FailureRow({
   copyText?: string
   tone?: 'error' | 'warning'
 }) {
+  const repair = Boolean(onSwitchAgent || onSetUpFallback || fix)
+
   return (
     <div className="flex justify-start py-1">
       <div
-        className={`cb-px-frame ${tone === 'error' ? 'tt-frame-error' : ''} flex w-full max-w-[560px] items-start gap-2 px-3.5 py-2.5 text-[12.5px] text-secondary`}
+        className={`${repair ? 'rounded-xl border border-line-control bg-surface-sunken' : tone === 'error' ? 'cb-px-frame tt-frame-error' : 'cb-px-frame'} flex w-full max-w-[560px] items-start gap-2 px-3.5 py-2.5 text-[12.5px] text-secondary`}
         role="alert"
       >
         <PixelIcon
@@ -47,16 +49,16 @@ export function FailureRow({
         />
         <div className="flex min-w-0 flex-col gap-1.5">
           <span>{children}</span>
-          {(fix || onSwitchAgent || onRetry || copyText) && (
+          {(repair || onRetry || copyText) && (
             <div className="flex flex-wrap items-center gap-1.5">
               {fix}
               {onSwitchAgent && (
-                <Button size="sm" variant="secondary" onClick={onSwitchAgent}>
+                <Button size="sm" variant={fix ? 'secondary' : 'primary'} onClick={onSwitchAgent}>
                   {t('Switch runtime')}
                 </Button>
               )}
               {onSetUpFallback && (
-                <Button size="sm" variant="secondary" onClick={onSetUpFallback}>
+                <Button size="sm" variant="ghost" onClick={onSetUpFallback}>
                   {t('Set up fallback')}
                 </Button>
               )}

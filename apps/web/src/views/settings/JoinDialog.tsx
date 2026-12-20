@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 
-import { Modal } from '../../components/Modal'
+import { RuntimeModal } from '../../components/runtime/RuntimeModal'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
@@ -32,7 +32,8 @@ export function JoinDialog({ join, onClose }: { join: BoxJoin; onClose: () => vo
   const command = joinCommand(join)
 
   return (
-    <Modal
+    <RuntimeModal
+      scene="computer"
       open
       onClose={onClose}
       title={t('Your own computer')}
@@ -43,7 +44,7 @@ export function JoinDialog({ join, onClose }: { join: BoxJoin; onClose: () => vo
       }
       width={560}
     >
-      <div className="space-y-5 p-5">
+      <div className="space-y-4 px-5 pt-3 pb-5">
         {supportsSsh && (
           <section className="space-y-2">
             <div className="flex gap-2">
@@ -52,13 +53,13 @@ export function JoinDialog({ join, onClose }: { join: BoxJoin; onClose: () => vo
                 {busy ? t('Connecting…') : t('Connect')}
               </Button>
             </div>
-            <p className="text-[11.5px] leading-4 text-tertiary">
+            <p className="text-xs leading-5 text-secondary">
               {t(
                 'Uses your SSH config, keys and ssh-agent on this computer. Ngertiin never sees them.',
               )}
             </p>
             {ssh.output && (
-              <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-line-control bg-main p-3 font-mono text-[11.5px] text-secondary">
+              <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all select-all rounded-xl bg-surface-sunken p-3 font-mono text-[11.5px] text-secondary">
                 {ssh.output}
               </pre>
             )}
@@ -71,7 +72,9 @@ export function JoinDialog({ join, onClose }: { join: BoxJoin; onClose: () => vo
             {ssh.phase === 'online' && (
               <p role="status" className="flex items-center gap-2 text-[12px] text-main">
                 <LiveDot />
-                {t('{name} is online and listed under Computers.', { name: ssh.computer ?? target })}
+                {t('{name} is online and listed under Computers.', {
+                  name: ssh.computer ?? target,
+                })}
               </p>
             )}
           </section>
@@ -84,7 +87,7 @@ export function JoinDialog({ join, onClose }: { join: BoxJoin; onClose: () => vo
               ? t('Or run this on the machine. The token works once and expires in an hour.')
               : t('The token works once and expires in an hour.')}
           </p>
-          <pre className="whitespace-pre-wrap break-all rounded-lg border border-line-control bg-main p-3 font-mono text-[12px] text-main">
+          <pre className="whitespace-pre-wrap break-all select-all rounded-xl bg-surface-sunken p-3 font-mono text-[12px] text-main">
             {command}
           </pre>
           <div className="flex justify-end gap-2">
@@ -103,6 +106,6 @@ export function JoinDialog({ join, onClose }: { join: BoxJoin; onClose: () => vo
           </div>
         </section>
       </div>
-    </Modal>
+    </RuntimeModal>
   )
 }

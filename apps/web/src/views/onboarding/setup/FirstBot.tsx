@@ -1,7 +1,11 @@
 import { ArrowRight, Dices } from 'lucide-react'
 import { useState } from 'react'
+
 import { Button } from '../../../components/ui/button'
+import { t } from '../../../i18n'
+
 import { Portrait } from './Portrait'
+
 import type { Look } from './Portrait'
 import type { ReactNode } from 'react'
 
@@ -12,10 +16,12 @@ export function FirstBot({
   connected,
   disabled,
   onCreate,
+  onDefer,
 }: {
   picker: ReactNode
   connected: boolean
   disabled?: boolean
+  onDefer?: (name: string, look: Look) => void
   onCreate: (bot: { name: string; look: Look; message: string }) => void
 }) {
   const [name, setName] = useState(names[0])
@@ -24,13 +30,13 @@ export function FirstBot({
   const message = `Hi ${display}! Help me set up my workspace and get started.`
 
   return (
-    <div className="@container m-auto w-full max-w-[720px] shrink-0">
-      <div className="grid items-center gap-8 @xl:grid-cols-[45%_1fr] @xl:gap-12">
-        <div className="mx-auto w-full max-w-[324px]">
+    <div className="@container m-auto w-full max-w-[750px] shrink-0">
+      <div className="grid items-center gap-6 @[650px]:grid-cols-[43%_1fr] @[650px]:gap-10">
+        <div className="mx-auto w-full max-w-[215px] @[650px]:max-w-[320px]">
           <Portrait name={display} look={look} setLook={setLook} />
         </div>
         <form
-          className="min-w-0 space-y-5"
+          className="mx-auto w-full min-w-0 max-w-[400px] space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
             if (disabled || !name.trim()) return
@@ -38,16 +44,20 @@ export function FirstBot({
           }}
         >
           <header>
-            <h1 className="text-[27px] font-semibold tracking-tight">Create your first Bot</h1>
+            <h1 className="break-words text-[26px] leading-8 font-semibold tracking-tight">
+              {connected
+                ? t('Get started with {name}', { name: display })
+                : t('Create your first Bot')}
+            </h1>
             <p className="mt-1 text-sm text-secondary">
               {connected
-                ? 'Pick a face, a name, and a model.'
-                : 'Pick a face and a name. You can connect a model later.'}
+                ? t('Check the account and model for your first message.')
+                : t('Choose a face and name. You can connect an account later.')}
             </p>
           </header>
           <div>
             <label htmlFor="gb-name" className="text-sm font-medium">
-              Name
+              {t('Name')}
             </label>
             <div className="gb-field">
               <input
@@ -60,7 +70,7 @@ export function FirstBot({
               <button
                 type="button"
                 className="cursor-pointer p-1 text-secondary"
-                aria-label="Suggest a name"
+                aria-label={t('Suggest a name')}
                 onClick={() => {
                   const pool = names.filter((n) => n !== name)
 
@@ -72,19 +82,38 @@ export function FirstBot({
             </div>
           </div>
           <div>
-            <p className="text-sm font-medium">AI account</p>
+            {connected && <p className="mb-1.5 text-sm font-medium">{t('AI account')}</p>}
             {picker}
           </div>
           <div className="text-[13px] leading-5 text-secondary">
-            <p className="mb-1 text-xs font-medium">
-              {connected ? 'Your first message' : 'Your message when you start the chat'}
+            <p className="mb-1.5 font-medium text-main">
+              {connected
+                ? t('Sent as soon as you start the chat')
+                : t('Your message when you start the chat')}
             </p>
-            <p className="break-words">“{message}”</p>
+            <p className="break-words border-l-2 border-accent-primary pl-3 text-sm">{message}</p>
           </div>
-          <div className="flex items-center justify-end gap-3">
-            <Button type="submit" className="min-w-0" disabled={disabled || !name.trim()}>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {connected && onDefer && (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={!name.trim()}
+                onClick={() => onDefer(display, look)}
+              >
+                {t('Set up later')}
+              </Button>
+            )}
+            <Button
+              type="submit"
+              variant={connected ? 'primary' : 'secondary'}
+              className="min-h-10 min-w-0 grow"
+              disabled={disabled || !name.trim()}
+            >
               <span className="truncate">
-                {connected ? 'Create & start chat' : `Create ${display}`}
+                {connected
+                  ? t('Create & start chat')
+                  : t('Create {name} without an account', { name: display })}
               </span>
               <ArrowRight size={15} />
             </Button>

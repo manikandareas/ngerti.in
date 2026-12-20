@@ -8,10 +8,12 @@ import type { ModelSession } from './useSessionConfig'
 import type { ViewOnlyNotice } from './viewOnlyNotice'
 import type { AgentConversation, AgentSlackThread, LocalAgentSessionInfo } from '../../../api'
 import type { RuntimeExecution } from '../../../lib/runtimeExecution'
+import type { TaskHomeProps } from '../../runtime/TaskHome'
 import type { ReactNode } from 'react'
 
 export type ComposerProps = {
   variant?: 'compact' | 'hero'
+  taskHome?: TaskHomeProps
   launchBlock?: string
   newChat?: boolean // a new chat fixes an unusable agent by picking another
   onSend: ComposerSend

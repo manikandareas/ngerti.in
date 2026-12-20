@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { api } from '../../api'
-import { Modal } from '../../components/Modal'
+import { RuntimeModal } from '../../components/runtime/RuntimeModal'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
@@ -46,7 +46,8 @@ export function ProviderShareDialog({
   }
 
   return (
-    <Modal
+    <RuntimeModal
+      scene="team"
       open
       onClose={onClose}
       title={t('Share {name}', { name: connection.label })}
@@ -55,20 +56,20 @@ export function ProviderShareDialog({
       headerLeading={<ProviderMark provider={connection.provider} />}
       headerDivider={false}
       footer={
-        <div className="flex justify-end gap-2 px-5 py-3">
-          <Button size="sm" variant="secondary" disabled={saving} onClick={onClose}>
+        <div className="flex flex-wrap items-center justify-end gap-2 px-5 pb-5 pt-3">
+          <Button variant="ghost" disabled={saving} onClick={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" disabled={saving} onClick={() => void save()}>
+          <Button className="min-h-10 grow" disabled={saving} onClick={() => void save()}>
             {saving ? t('Saving…') : t('Save')}
           </Button>
         </div>
       }
     >
-      <div className="space-y-4 px-5 pb-5">
+      <div className="space-y-4 px-5 py-3">
         <BoxAccessFields teamId={teamId} ownerUserId={connection.ownerId} choice={choice} />
       </div>
-    </Modal>
+    </RuntimeModal>
   )
 }
 
@@ -116,7 +117,8 @@ export function EditProviderDialog({
   }
 
   return (
-    <Modal
+    <RuntimeModal
+      scene="key"
       open
       onClose={onClose}
       title={t('Edit {name}', { name: connection.label })}
@@ -124,17 +126,22 @@ export function EditProviderDialog({
       headerLeading={<ProviderMark provider={connection.provider} />}
       headerDivider={false}
       footer={
-        <div className="flex justify-end gap-2 px-5 py-3">
-          <Button size="sm" variant="secondary" disabled={saving} onClick={onClose}>
+        <div className="flex flex-wrap items-center justify-end gap-2 px-5 pb-5 pt-3">
+          <Button variant="ghost" disabled={saving} onClick={onClose}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" disabled={saving || !label.trim()} type="submit" form="edit-provider">
+          <Button
+            className="min-h-10 grow"
+            disabled={saving || !label.trim()}
+            type="submit"
+            form="edit-provider"
+          >
             {saving ? t('Saving…') : t('Save')}
           </Button>
         </div>
       }
     >
-      <form id="edit-provider" className="space-y-4 px-5 pb-5" onSubmit={(e) => void save(e)}>
+      <form id="edit-provider" className="space-y-4 px-5 py-3" onSubmit={(e) => void save(e)}>
         <Field label={t('Display name')}>
           <input
             type="text"
@@ -163,9 +170,9 @@ export function EditProviderDialog({
           provider={connection.provider}
           value={allowedModels}
           onChange={setAllowedModels}
-          expanded={!!connection.limits?.allowedModels?.length}
+          expanded={Boolean(connection.limits?.allowedModels?.length)}
         />
       </form>
-    </Modal>
+    </RuntimeModal>
   )
 }

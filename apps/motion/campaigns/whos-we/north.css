@@ -1,0 +1,366 @@
+#studio-data {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translateX(140vw);
+  pointer-events: none;
+}
+.north {
+  color: #14262a;
+  font:
+    500 14px/1.35 DM,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.01em;
+}
+.north * {
+  box-sizing: border-box;
+}
+.north :is(p, h2) {
+  margin: 0;
+}
+.north h2 {
+  font-size: 28px;
+  line-height: 1.1;
+  letter-spacing: -1.2px;
+  font-weight: 760;
+}
+.north .handset {
+  width: 356px;
+  height: 604px;
+  background: white;
+  position: relative;
+  border-radius: 39px;
+  border: 7px solid #172426;
+  box-shadow:
+    0 0 0 1.5px #687675,
+    0 13px 44px -14px #0f24374d,
+    0 3px 6px #0f243721;
+  overflow: hidden;
+}
+.north .status,
+.north .snbar,
+.north .word,
+.north .address,
+.north .notice,
+.north .filter,
+.north .list header,
+.north .result,
+.north .checks > span {
+  display: flex;
+  align-items: center;
+}
+.north .status {
+  height: 35px;
+  padding: 3px 20px 0;
+  gap: 5px;
+  font-size: 13px;
+}
+.north .status b {
+  margin-right: auto;
+}
+.north .status i {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 85px;
+  height: 22px;
+  border-radius: 32px;
+  background: #132024;
+}
+.north .snbar {
+  height: 48px;
+  padding: 0 21px 4px;
+  justify-content: space-between;
+}
+.north .word {
+  gap: 6px;
+  font-size: 17px;
+  letter-spacing: -0.75px;
+  font-weight: 790;
+}
+.north .menu span {
+  display: block;
+  width: 16px;
+  height: 2px;
+  background: #142627;
+  margin: 4px;
+}
+.north .scape {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 0 auto;
+  height: 96px;
+  border-radius: 15px;
+}
+.north .formbody {
+  padding: 20px 21px 0;
+}
+.north p {
+  font-size: 14px;
+  line-height: 1.35;
+  color: #586870;
+  margin-top: 6px;
+}
+.north .formbody label {
+  font-size: 13px;
+  font-weight: 680;
+  margin: 19px 0 6px;
+  display: block;
+}
+.north .entry {
+  position: relative;
+}
+.north .entry svg {
+  position: absolute;
+  left: 13px;
+  top: 14px;
+  color: #647079;
+}
+.north .entry input {
+  background: #fff;
+  color: #1f3132;
+  border: 1px solid #cdd6d6;
+  border-radius: 11px;
+  box-shadow: 0 1px 3px #1232;
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+  height: 45px;
+  padding: 0 10px 0 40px;
+  width: 100%;
+}
+.north .join {
+  margin-top: 12px;
+  width: 100%;
+  height: 46px;
+  letter-spacing: -0.3px;
+  background: #153e3b;
+  color: #fff;
+  font-weight: 690;
+  justify-content: center;
+  border-radius: 11px;
+  font-size: 16px;
+}
+.north .notice {
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  bottom: 57px;
+  padding: 13px 12px;
+  gap: 10px;
+  align-items: center;
+  background: #fffaf1;
+  border: 1px solid #e9e2d7;
+  border-radius: 14px;
+  box-shadow: 0 2px 6px #54432b0a;
+}
+.north .notice svg {
+  flex: none;
+  color: #9a5c21;
+}
+.north .notice b {
+  font-size: 13px;
+  font-weight: 730;
+}
+.north .notice p {
+  font-size: 12px;
+  line-height: 1.35;
+  margin-top: 2px;
+  color: #685e53;
+}
+.north .notice button {
+  margin-left: auto;
+  background: #fff;
+  flex: none;
+  font-size: 12px;
+  height: 29px;
+}
+.north .handle {
+  height: 4px;
+  bottom: 7px;
+  left: 115px;
+  width: 112px;
+  background: #1f2427;
+  position: absolute;
+  border-radius: 5px;
+}
+.north .address {
+  justify-content: center;
+  gap: 5px;
+  box-sizing: border-box;
+  font-size: 12px;
+  color: #536166;
+  height: 32px;
+  position: absolute;
+  background: #f4f6f6;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  border-top: 1px solid #edf1f1;
+}
+.north .joined {
+  text-align: center;
+  padding-top: 31px;
+}
+.north .joined > div {
+  color: #057a60;
+  background: #dbf6e8;
+  width: 61px;
+  margin: 0 auto 17px;
+  height: 61px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.north .list {
+  width: 552px;
+  background: #fff;
+  color: #142728;
+  font-size: 13px;
+  line-height: 1.25;
+  overflow: hidden;
+}
+.north .list .snbar {
+  background: #142b2c;
+  justify-content: center;
+  height: 36px;
+  color: #bfd0cd;
+  gap: 10px;
+  font-size: 12px;
+  padding: 0;
+}
+.north .list .word {
+  color: #fff;
+  font-size: 13px;
+  letter-spacing: -0.3px;
+}
+.north .list .word svg {
+  width: 18px;
+}
+.north .listbody {
+  padding: 12px 20px;
+}
+.north .list header {
+  justify-content: space-between;
+}
+.north .list header h2 {
+  font-size: 22px;
+  letter-spacing: -0.75px;
+}
+.north .list header button {
+  height: 29px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: white;
+  border-radius: 8px;
+}
+.north .counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  padding: 11px 0 9px;
+  border-bottom: 1px solid #eaeff1;
+  color: #576567;
+  font-size: 12px;
+}
+.north .counts > div + div {
+  padding-left: 20px;
+  border-left: 1px solid #e8eded;
+}
+.north .counts b {
+  font-size: 21px;
+  display: block;
+  color: #122c2d;
+  letter-spacing: -0.6px;
+}
+.north .counts div:last-child b {
+  color: #08785c;
+}
+.north .filter {
+  height: 38px;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 620;
+}
+.north .filter span:last-child:not(:only-child) {
+  margin-left: auto;
+  color: #627573;
+}
+.north table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+  text-align: left;
+  font-weight: 550;
+}
+.north table th {
+  color: #566665;
+  background: #f3f7f6;
+  font-weight: 620;
+}
+.north table :is(th, td) {
+  height: 26px;
+  padding: 2px 8px;
+  border-bottom: 1px solid #edf1f1;
+}
+.north td span {
+  font-size: 11px;
+  font-weight: 650;
+  border-radius: 5px;
+  padding: 2px 7px;
+  display: inline-block;
+}
+.north .yes {
+  background: #e3f8ef;
+  color: #0c7054;
+}
+.north .double {
+  background: #ffefe0;
+  color: #9c4515;
+}
+.north .checks {
+  width: 365px;
+}
+.north .checks > span {
+  color: #5c696b;
+  font-size: 15px;
+  gap: 7px;
+  font-weight: 580;
+}
+.north .checks h2 {
+  margin: 14px 0 22px;
+  font-size: 34px;
+}
+.north .result {
+  height: 52px;
+  margin: 9px 0;
+  gap: 12px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 0 0 1px #dae5e1;
+  padding: 0 18px;
+  font-size: 17px;
+  font-weight: 650;
+}
+.north .result svg,
+.north .result b {
+  color: #087b56;
+}
+.north .result b {
+  margin-left: auto;
+  font-size: 15px;
+}
+#milo {
+  display: inline-flex;
+  gap: 2px;
+  position: relative;
+  vertical-align: middle;
+  margin-top: -2px;
+  align-items: center;
+  background: #ffeadb;
+  color: #a13a0b;
+  font-weight: 650;
+  border-radius: 7px;
+  padding: 1px 6px 1px 1px;
+}

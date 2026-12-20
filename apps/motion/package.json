@@ -1,0 +1,26 @@
+{
+  "name": "@ngertiin/motion",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "capture": "node scripts/capture.mjs",
+    "compose": "node scripts/compose.mjs",
+    "preview": "hyperframes preview build/wide",
+    "render": "node scripts/render.mjs",
+    "audio": "node scripts/audio.mjs",
+    "mix": "node scripts/mix.mjs",
+    "inspect": "node scripts/inspect.mjs",
+    "verify": "node scripts/verify.mjs",
+    "send": "node scripts/render.mjs send && node campaigns/before-send/sound.mjs && node scripts/verify.mjs send",
+    "master": "node scripts/render.mjs wide && node scripts/mix.mjs wide && node scripts/verify.mjs wide"
+  },
+  "dependencies": {
+    "gsap": "3.15.1",
+    "hyperframes": "0.10.38",
+    "playwright-core": "1.65.0"
+  },
+  "trustedDependencies": []
+}

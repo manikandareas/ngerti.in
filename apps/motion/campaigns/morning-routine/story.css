@@ -1,0 +1,354 @@
+.shot,
+.step {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.team,
+.outro {
+  flex-direction: column;
+}
+.team h2 {
+  font-size: 123px;
+  margin-bottom: 54px;
+}
+.people {
+  display: flex;
+  position: relative;
+  width: 1440px;
+}
+.person {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+.person .avatar {
+  width: 340px;
+  z-index: 1;
+}
+.ground {
+  position: absolute;
+  top: 289px;
+  background: #0000000f;
+  width: 183px;
+  height: 26px;
+  border-radius: 50%;
+}
+.person b {
+  font-size: 65px;
+  letter-spacing: -0.056em;
+  margin-bottom: 6px;
+}
+.person span {
+  font-size: 40px;
+  letter-spacing: -0.03em;
+  color: #686868;
+}
+.tracks {
+  position: absolute;
+  top: -8px;
+  left: 120px;
+  width: 1200px;
+}
+.morning-title {
+  position: absolute;
+  right: 7%;
+  bottom: 14%;
+  font-weight: 700;
+  font-size: 94px;
+  letter-spacing: -0.05em;
+  color: white;
+  text-shadow: 0 2px 18px #2f274260;
+}
+.iris {
+  position: absolute;
+  background: white;
+  border-radius: 50%;
+  width: 164px;
+  height: 164px;
+  left: calc(44% - 82px);
+  top: calc(22.8% - 82px);
+}
+.work {
+  background: #fff;
+}
+.step {
+  gap: 68px;
+}
+.agent {
+  width: 694px;
+}
+.agent h2 {
+  font-size: 124px;
+}
+.agent .float {
+  width: 230px;
+  margin-left: -27px;
+  margin-bottom: 14px;
+}
+.float svg {
+  display: block;
+  width: 100%;
+}
+.panel {
+  width: 886px;
+  overflow: hidden;
+  border-radius: 52px;
+  box-shadow:
+    0 38px 88px -24px #20120621,
+    0 4px 12px -2px #14141408,
+    0 0 0 2px #14141410;
+  background: white;
+}
+.list,
+.mail {
+  padding: 64px 70px;
+}
+.source {
+  font-size: 49px;
+  font-weight: 640;
+  letter-spacing: -0.042em;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.digits {
+  display: flex;
+  align-items: start;
+  letter-spacing: -0.063em;
+  font-size: 220px;
+  line-height: 1.15;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  margin: 15px 0 35px -11px;
+}
+.reel {
+  height: 1.15em;
+  overflow: hidden;
+}
+.reel span,
+.reel b {
+  display: block;
+  font-weight: inherit;
+}
+.row,
+.to {
+  border-top: 2px solid #e8e8e8;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #686868;
+  padding-top: 30px;
+  padding-bottom: 30px;
+  letter-spacing: -0.038em;
+  font-size: 46px;
+}
+.row:last-child {
+  padding-bottom: 0;
+}
+.row b {
+  font-weight: 670;
+  color: #13835f;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.042em;
+}
+.removals b {
+  color: #bd4412;
+}
+.mail {
+  font-size: 41px;
+  line-height: 1.32;
+  letter-spacing: -0.026em;
+  font-weight: 460;
+}
+.mail .source svg {
+  width: 49px;
+}
+.mail .source span {
+  margin-left: auto;
+  background: #f2f2f2;
+  border-radius: 20px;
+  padding: 8px 23px;
+  font-size: 34px;
+  letter-spacing: -0.03em;
+  color: #555;
+  font-weight: 550;
+}
+.to {
+  justify-content: start;
+  gap: 24px;
+  font-size: 40px;
+  color: inherit;
+  margin: 34px 0;
+  border-bottom: 2px solid #e8e8e8;
+}
+.to span,
+.signature {
+  color: #686868;
+}
+.subject {
+  font-weight: 680;
+  margin-bottom: 19px;
+  letter-spacing: -0.036em;
+}
+.signature {
+  margin-top: 35px;
+}
+.review {
+  position: relative;
+  overflow: visible;
+  width: 982px;
+}
+.review img {
+  width: 100%;
+  border-radius: inherit;
+  display: block;
+}
+.review .cursor {
+  bottom: 1%;
+  right: 32%;
+}
+.focus {
+  position: absolute;
+  bottom: 5.5%;
+  left: 47.5%;
+  height: 10.6%;
+  width: 21.85%;
+  border-radius: 24px;
+  border: 4px solid #d96329;
+  box-shadow: 0 0 0 7px #ff792e19;
+}
+.decision .agent {
+  width: 630px;
+}
+.decision h2 {
+  font-size: 102px;
+}
+.outro {
+  background: #fff;
+  gap: 49px;
+}
+.outro .brand {
+  font-size: 76px;
+  gap: 23px;
+}
+.outro h2 {
+  text-align: center;
+  font-size: 168px;
+  letter-spacing: -0.065em;
+}
+.outro .daylight {
+  width: 0.78em;
+  margin-left: 0.14em;
+  vertical-align: -0.04em;
+}
+.url {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 590;
+  font-size: 50px;
+  margin-top: 18px;
+  color: #bd4412;
+}
+.url svg {
+  width: 0.85em;
+  stroke-width: 2.3;
+}
+.tall .team h2 {
+  font-size: 116px;
+  text-align: center;
+  max-width: 870px;
+}
+.tall .team .line {
+  white-space: normal;
+  text-wrap: balance;
+}
+.tall .people {
+  width: 1000px;
+}
+.tall .person .avatar {
+  width: 260px;
+}
+.tall .person b {
+  font-size: 59px;
+}
+.tall .person span {
+  font-size: 36px;
+}
+.tall .tracks {
+  top: 7px;
+  width: 832px;
+  left: 84px;
+}
+.tall .ground {
+  top: 222px;
+  width: 154px;
+}
+.tall .morning-title {
+  font-size: 89px;
+  bottom: 30%;
+  width: 100%;
+  right: 0;
+  text-align: center;
+}
+.tall .iris {
+  left: calc(70% - 82px);
+}
+.tall .step {
+  flex-direction: column;
+  gap: 94px;
+}
+.tall .agent {
+  width: 100%;
+  text-align: center;
+}
+.tall .agent h2 {
+  font-size: 125px;
+}
+.tall .agent .float {
+  margin: 0 auto 10px;
+  width: 208px;
+}
+.tall .decision h2 {
+  font-size: 112px;
+}
+.tall .review {
+  width: 917px;
+}
+.tall .outro h2 {
+  font-size: 142px;
+}
+.tall .outro {
+  gap: 68px;
+}
+.tall .morning-title .line {
+  background: #292345db;
+  display: inline-block;
+  padding: 0.19em 0.42em 0.25em;
+  border-radius: 0.36em;
+}
+.feed .morning-title {
+  bottom: 37%;
+  font-size: 75px;
+}
+.feed .step {
+  gap: 56px;
+}
+.feed .agent {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+  text-align: left;
+}
+.feed .agent .float {
+  margin: 0;
+}
+.feed .agent h2 {
+  font-size: 103px;
+}

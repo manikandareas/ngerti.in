@@ -3,7 +3,6 @@ import { Blocks } from 'lucide-react'
 import { useCallback, useMemo } from 'react'
 import { t } from '../../i18n'
 import { showBotAccess } from '../../lib/botDetailsPanel'
-import { WebsiteChatCards } from '../../views/website/WebsiteCard'
 import { HistoryPages } from '../agent/panel/HistoryPages'
 import { ChatColumn } from '../agent/panel/ChatColumn'
 import { Composer } from '../agent/panel/Composer'
@@ -17,6 +16,7 @@ import { ChannelHeading } from './BotDetails'
 import { BotStatusPill } from './BotStatusPill'
 import { ChannelEmptyState } from './ChannelEmptyState'
 import { ChiefIntroduction } from './ChiefIntroduction'
+import { useChannelPermissions } from './useChannelPermissions'
 import { ChannelMessages } from './ChannelMessages'
 import { ReplyingBanner } from './channelParts'
 
@@ -76,12 +76,21 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
     focusComposer,
   } = channelPane
 
+  const permissions = useChannelPermissions({
+    teamId,
+    channelId,
+    agents,
+    viewerId: user.id,
+    onOpenSession: onOpenTask ?? onOpenSession,
+    enabled: visible && detail !== null && !detail.readOnly && !needsRuntime,
+    privateBotId: botOwned ? bot : undefined,
+  })
   const extraRows = useMemo(
     () =>
-      questions.rows.length === 0 && linked.rows.length === 0
+      questions.rows.length === 0 && linked.rows.length === 0 && permissions.length === 0
         ? (EMPTY_EXTRA_ROWS as typeof questions.rows)
-        : [...questions.rows, ...linked.rows],
-    [questions.rows, linked.rows],
+        : [...questions.rows, ...linked.rows, ...permissions],
+    [questions.rows, linked.rows, permissions],
   )
   const canReply = Boolean(detail && !detail.readOnly && !needsRuntime)
   const handleReply = useCallback(
@@ -231,9 +240,6 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
                 visible && <ChiefIntroduction teamId={teamId} settings={chief} />
               ) : (
                 <>
-                  {visible && bot && botOwned && !detail?.readOnly && (
-                    <WebsiteChatCards teamId={teamId} sessionId={channelId} />
-                  )}
                   {replying && (
                     <ReplyingBanner reply={replying} onCancel={() => setReplying(null)} />
                   )}

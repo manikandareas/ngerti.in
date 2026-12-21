@@ -16,7 +16,11 @@ import type { RefObject } from 'react'
 
 function stepText(step: Step): string {
   if (step.kind === 'command') return t('Running: {command}', { command: step.command })
-  if (step.kind === 'tool') return t('Using {tool}', { tool: step.title })
+  if (step.kind === 'tool') {
+    if (step.title.startsWith('mcp.ngertiin-tools.')) return t('Working…')
+
+    return t('Using {tool}', { tool: step.title })
+  }
 
   return t('Thinking…')
 }
@@ -39,6 +43,7 @@ function waitingText(work: BotWork & { kind: 'waiting' }): string {
 
 /** The one line the pill says: what the Bot does, and why when it is not this chat. */
 function workText(work: BotWork): string {
+  if (work.kind === 'permission') return t('Needs approval')
   if (work.kind === 'onboarding') return t('Getting started')
   if (work.kind === 'asking') return askingText(work)
   if (work.kind === 'waiting') return waitingText(work)
@@ -104,10 +109,13 @@ export function BotStatusPill({
   }, [containerRef, reduceMotion, text])
 
   if (!work || !botId) return null
-  const asking = work.kind === 'asking'
-  const onClick = asking
-    ? () => showBotQuestion(chat.current, teamId, work.id, onOpenLink)
-    : undefined
+  const asking = work.kind === 'asking' || work.kind === 'permission'
+  const onClick =
+    work.kind === 'permission'
+      ? () => chat.current?.scrollTo({ top: chat.current.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' })
+      : work.kind === 'asking'
+        ? () => showBotQuestion(chat.current, teamId, work.id, onOpenLink)
+        : undefined
   const openWork =
     !asking && work.kind !== 'onboarding' && onOpenTask ? () => onOpenTask(botId) : onClick
   const Pill = openWork ? 'button' : 'div'

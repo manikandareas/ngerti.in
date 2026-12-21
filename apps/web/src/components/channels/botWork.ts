@@ -15,6 +15,7 @@ export type Step =
  * the sidebar. Null when the Bot rests, or its row says something else (failed).
  */
 export type BotWork =
+  | { kind: 'permission'; kids: Run[] }
   | { kind: 'turn'; step: Step; reason: 'chat' | 'report' | 'other'; kids: Run[] }
   | { kind: 'onboarding'; kids: Run[] }
   | { kind: 'waiting'; kids: Run[] }
@@ -57,6 +58,12 @@ function reasonOf(bot: Run, kids: Run[], channelId: string): 'chat' | 'report' |
 
 export function botWorkOf(bot: Run | undefined, kids: Run[], channelId: string): BotWork | null {
   const working = activeKids(kids)
+
+  if (
+    bot?.runtimeState?.channelIds?.includes(channelId) &&
+    bot.runtimeState.requests?.some((request) => request.kind === 'agent-permission')
+  )
+    return { kind: 'permission', kids: working }
   // Every open question of the Bot and the agents under it, the oldest first.
   const open = [...(bot ? [bot] : []), ...kids]
     .flatMap((run) => attentionInputRequests(run.conversation))

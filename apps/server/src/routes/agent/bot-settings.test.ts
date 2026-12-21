@@ -5,10 +5,13 @@ import { errorHandler } from '@/lib/errors'
 import { useChiefStore } from '@/lib/test/doubles/chief-store'
 import { useDb } from '@/lib/test/doubles/db'
 import { useIdentity } from '@/lib/test/doubles/identity'
+import { useLiveTurn } from '@/lib/test/doubles/live-turn'
 import { useRuntimeCatalog } from '@/lib/test/doubles/runtime-catalog'
+import { useFakeRuntimeRequests } from '@/lib/test/doubles/runtime-request-store'
 import { portabilityDb } from '@/lib/test/runtime-portability-db'
 
 import { activateBotAudience } from './bot-turn-context'
+import { registerChannelPermissions } from './channel-permissions'
 import { agent } from './router'
 import './routes-proactive'
 
@@ -19,8 +22,25 @@ const userId = 'bbbbbbbbbbbbbbbbbbbbbbbb'
 let memory = portabilityDb()
 let bot: AgentConversation
 
+const requests = useFakeRuntimeRequests()
+let proposedChannel: string
 const dmId = crypto.randomUUID()
 
+useLiveTurn({
+  getLiveTurn: async () => ({
+    startedAt: null,
+    updatedAt: null,
+    parts: [
+      { type: 'text', text: 'Private turn' },
+      {
+        type: 'tool',
+        id: 'post',
+        name: 'channel_post',
+        input: { channelId: proposedChannel, text: 'Hello' },
+      },
+    ],
+  }),
+})
 useDb({ db: () => memory })
 useIdentity({
   authenticateToken: async () => ({ user: { id: userId }, sessionId: 'signed-in' }),
@@ -37,6 +57,7 @@ useRuntimeCatalog({
   }),
   withRuntimeReadiness: async (_team, instances) => instances,
 })
+registerChannelPermissions(agent)
 agent.onError(errorHandler)
 
 beforeEach(() => {
@@ -144,6 +165,55 @@ test('a stale audience switch cannot overwrite a more recent picker change', asy
   expect(bot.previewAudience).toBeUndefined()
   expect(bot.initialSessionConfig).toEqual({ model: 'sol' })
   expect(bot.settingsRevision).toBe(1)
+})
+
+test('only the owner can decide a live runtime request in the original chat, once', async () => {
+  const waitId = crypto.randomUUID()
+  const key = `bot:${waitId}`
+  const headers = { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' }
+  const path = (channelId: string) =>
+    `/conversations/${channelId}/agents/bot/permissions/${waitId}?teamId=${teamId}`
+  const read = async (channelId: string) =>
+    (await agent.request(path(channelId), { headers })).json()
+  const decide = () =>
+    agent.request(path(dmId), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ decision: 'rejected' }),
+    })
+
+  bot.botOnboarding = 'active'
+  bot.claudeCodePreviewContext = {
+    activeTurnKey: 'turn',
+    activeTurnStreamId: 'stream',
+    activeTurnOrigin: 'user',
+    activeTurnKind: 'ordinary',
+    activeChannelId: dmId,
+  }
+  requests.records.set(key, {
+    wait: {
+      userId,
+      sessionId: 'bot',
+      kind: 'agent-permission',
+      waitId,
+      ref: 'post',
+      createdAt: Date.now(),
+    },
+    decision: null,
+  })
+  proposedChannel = 'group'
+  expect((await decide()).status).toBe(409)
+  proposedChannel = dmId
+  expect(await read('group')).toBeNull()
+  bot.userId = 'other'
+  expect(await read(dmId)).toBeNull()
+  expect((await decide()).status).toBe(409)
+  bot.userId = userId
+  expect(await read(dmId)).toEqual({ kind: 'post', text: 'Hello', attachments: 0 })
+  expect((await decide()).status).toBe(200)
+  expect(requests.records.get(key)?.decision?.payload).toEqual({ decision: 'rejected' })
+  expect((await decide()).status).toBe(409)
+  expect(await read(dmId)).toBeNull()
 })
 
 test('Start chat is one greeting and one preference, later turns allow same-chat replies and questions', async () => {

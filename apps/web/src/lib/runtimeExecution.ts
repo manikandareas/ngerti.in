@@ -81,6 +81,8 @@ export function chatTyping(
   channelId: string,
   isChatBot: boolean,
 ): boolean {
+  if (snapshot?.requests?.some((request) => request.kind === 'agent-permission')) return false
+
   return runtimeTypingIn(snapshot, channelId) || (isChatBot && runtimeTurnActive(snapshot))
 }
 

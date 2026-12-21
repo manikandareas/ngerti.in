@@ -1,6 +1,7 @@
 import { Globe, ShieldCheck, KeyRound, Clock, Monitor, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 
+import { AgentMessageRow } from '../../components/agent/AgentMessageRow'
 import { AgentQuote } from '../../components/agent/panel/ConnectCardRows'
 import { DecisionTitle } from '../../components/agent/panel/DecisionTitle'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -12,17 +13,28 @@ import { usePrivateAccess } from './access'
 import { CredentialEditor } from './CredentialEditor'
 
 import type { WebsiteAccess } from './access'
+import type { AgentProvider } from '../../types/runtime'
 import type { ReactNode } from 'react'
 
-export function WebsiteChatCards({ teamId, sessionId }: { teamId: string; sessionId: string }) {
+export function WebsiteChatCards({
+  teamId,
+  sessionId,
+  provider,
+}: {
+  teamId: string
+  sessionId: string
+  provider?: AgentProvider
+}) {
   const rows = usePrivateAccess(teamId)?.requests.filter((row) => row.sessionId === sessionId)
 
   if (!rows?.length) return null
 
   return (
-    <div className="mb-2 max-h-[55vh] space-y-3 overflow-y-auto px-1 pb-1">
+    <div className="mt-3 space-y-3 px-3">
       {rows.map((row) => (
-        <WebsiteCard key={row.id} row={row} />
+        <AgentMessageRow key={row.id} agent={{ sessionId, provider }} task>
+          <WebsiteCard row={row} />
+        </AgentMessageRow>
       ))}
     </div>
   )

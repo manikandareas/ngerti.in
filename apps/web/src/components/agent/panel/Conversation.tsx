@@ -6,6 +6,7 @@ import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { t } from '../../../i18n'
 import { useChatSwitchShown } from '../../../lib/chatSwitchTiming'
+import { WebsiteChatCards } from '../../../views/website/WebsiteCard'
 
 import { AgentPreview } from './AgentPreview'
 import { AssistantMessage } from './AssistantMessage'
@@ -215,6 +216,13 @@ export function Conversation({
             onMessageFeedback={onMessageFeedback}
             onRequestFeedbackComment={setFeedbackCommentFor}
           />
+          {visible && teamId && !tab.foreign && !tab.readOnly && (
+            <WebsiteChatCards
+              teamId={teamId}
+              sessionId={tab.sessionId}
+              provider={tab.agentRuntime}
+            />
+          )}
           {!floatingPreview && preview}
         </ChatColumn>
       </div>

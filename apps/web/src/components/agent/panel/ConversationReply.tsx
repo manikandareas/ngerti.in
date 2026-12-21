@@ -1,5 +1,4 @@
 import { runtimeIsExecuting, runtimeAllows } from '../../../lib/runtimeExecution'
-import { WebsiteChatCards } from '../../../views/website/WebsiteCard'
 import { WorkspaceRetention } from '../summary/WorkspaceRetention'
 
 import { ChatColumn } from './ChatColumn'
@@ -46,7 +45,6 @@ export function ConversationReply({ conversation }: { conversation: PanelConvers
   return (
     <div data-chat-composer ref={setComposer} className="col-start-1 row-start-2 z-10">
       <ChatColumn sidebar={isSidebarMode}>
-        {teamId && <WebsiteChatCards teamId={teamId} sessionId={activeTab.sessionId} />}
         {activeTab.workspace?.projectId && !workspaceRetained && (
           <FailedUploads tab={activeTab} teamId={teamId} sendInActive={sendInActive} />
         )}

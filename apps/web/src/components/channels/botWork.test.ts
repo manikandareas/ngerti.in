@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { chatTyping } from '../../lib/runtimeExecution.ts'
 import { botWorkOf, runStartedAt, stepOf, workSince } from './botWork.ts'
 
 import type { RuntimeExecution } from '../../lib/runtimeExecution.ts'
@@ -24,6 +25,22 @@ const run = (sessionId: string, runtimeState: RuntimeExecution | undefined, fiel
     ...fields,
   } as Run['conversation'],
   runtimeState,
+})
+
+test('a pending permission replaces typing and the timer only in its chat', () => {
+  const state = turn({
+    channelIds: ['chat'],
+    requests: [{ kind: 'agent-permission', waitId: 'ask', createdAt: 1 }],
+  })
+  const bot = run('bot', state)
+  const work = botWorkOf(bot, [], 'chat')
+
+  assert.equal(work?.kind, 'permission')
+  assert.equal(workSince(work, bot), undefined)
+  assert.equal(chatTyping(state, 'chat', true), false)
+  assert.equal(chatTyping(state, 'chat', false), false)
+  assert.notEqual(botWorkOf(bot, [], 'elsewhere')?.kind, 'permission')
+  assert.equal(chatTyping({ ...state, requests: [] }, 'chat', true), true)
 })
 
 test('a resting Bot and a failed one show nothing', () => {

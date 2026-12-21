@@ -28,6 +28,7 @@ import {
   agentsResponse,
   channelOrNotFound,
 } from './channel-route-helpers'
+import { registerChannelPermissions } from './channel-permissions'
 import { registerChannelMessages } from './channel-messages'
 
 // A channel is a conversation that runs no agent: a channel where people and
@@ -191,3 +192,4 @@ channelRoutes.delete('/conversations/:sessionId/agents/:agentSessionId', async (
 
 // Retry after an agent could not reply: it reads again what it has not read yet.
 registerChannelMessages(channelRoutes)
+registerChannelPermissions(channelRoutes)

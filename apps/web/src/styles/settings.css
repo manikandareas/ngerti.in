@@ -53,3 +53,16 @@
     animation: none;
   }
 }
+
+/* Keep the selected memory readable when there is no space for two panes. */
+@container (width < 760px) {
+  [data-memory-open] > [data-memory-list] {
+    display: none;
+  }
+
+  [data-memory-open] > aside {
+    width: 100%;
+    max-width: 100%;
+    border-left: 0;
+  }
+}

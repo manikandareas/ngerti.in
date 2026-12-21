@@ -18,7 +18,7 @@ import {
 } from './settings/settingsNav'
 import { SettingsNav } from './settings/SettingsNavPanel'
 import { SettingsSectionBody } from './settings/SettingsSectionBody'
-import { SectionHeader, SettingsColumn } from './settings/shared'
+import { SectionHeader, SettingsColumn, SettingsTabs } from './settings/shared'
 import {
   ArchivedChatsSection,
   AuditSection,
@@ -135,7 +135,9 @@ export function SettingsPage({
     function rememberOverlay(e: KeyboardEvent) {
       if (
         e.key === 'Escape' &&
-        document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"]')
+        document.querySelector(
+          '[role="dialog"][aria-modal="true"], [role="alertdialog"], [role="menu"], [data-memory-open]',
+        )
       ) {
         overlayEscape = e
       }
@@ -209,18 +211,8 @@ export function SettingsPage({
                   {page?.tabs && (
                     <>
                       <SectionHeader title={page.label} />
-                      <div className="-mt-5 mb-7 flex flex-wrap gap-x-5 border-b border-line-control">
-                        {page.tabs.map((tab) => (
-                          <button
-                            key={tab.key}
-                            type="button"
-                            aria-pressed={section === tab.key}
-                            onClick={() => select(tab.key)}
-                            className="border-b-2 border-transparent pb-2 text-[13px] font-medium text-tertiary hover:text-main aria-pressed:border-current aria-pressed:text-main"
-                          >
-                            {tab.label}
-                          </button>
-                        ))}
+                      <div className="-mt-5 mb-7">
+                        <SettingsTabs tabs={page.tabs} value={section} onChange={select} />
                       </div>
                     </>
                   )}

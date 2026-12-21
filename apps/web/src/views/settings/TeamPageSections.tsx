@@ -1,14 +1,19 @@
 import { useState } from 'react'
-import { AuditLogView } from '../AuditLogView'
-import { ArchivedChatsView } from '../ArchivedChatsView'
-import { TeamMembersView } from '../TeamMembersView'
+
 import { t } from '../../i18n'
 import { AgentMemoriesView } from '../AgentMemoriesView'
+import { ArchivedChatsView } from '../ArchivedChatsView'
+import { AuditLogView } from '../AuditLogView'
+import { memoryTabs } from '../memories/memoriesShared'
+import { TeamMembersView } from '../TeamMembersView'
 import { TeamSkillsView } from '../TeamSkillsView'
-import type { AtlasTeam } from '../../types'
-import type { JournalChatTarget } from '../../lib/journalEvent'
 
 import { NoTeam, SettingsPageFrame } from './SettingsPageFrame'
+import { SettingsTabs } from './shared'
+
+import type { AgentMemoryScope } from '../../api'
+import type { JournalChatTarget } from '../../lib/journalEvent'
+import type { AtlasTeam } from '../../types'
 
 type OpenAgentChat = (prompt: string, options?: { send?: boolean }) => void
 
@@ -53,6 +58,7 @@ export function SkillsSection({
 }
 
 export function MemoriesSection({ teamId, onOpenAgentChat }: Omit<PageProps, 'currentUserId'>) {
+  const [scope, setScope] = useState<AgentMemoryScope>('personal')
   const [filter, setFilter] = useState('')
   const [count, setCount] = useState(0)
 
@@ -61,14 +67,18 @@ export function MemoriesSection({ teamId, onOpenAgentChat }: Omit<PageProps, 'cu
   return (
     <SettingsPageFrame
       title={t('Memories')}
-      subtitle={t('What your Bots remember about this team between conversations.')}
+      directory
+      tabs={<SettingsTabs tabs={memoryTabs} value={scope} onChange={setScope} />}
+      searchLabel={t('Search memories')}
       filter={filter}
       onFilterChange={setFilter}
       count={count}
     >
       <AgentMemoriesView
         teamId={teamId}
+        scope={scope}
         filter={filter}
+        onClearSearch={() => setFilter('')}
         refreshKey={0}
         onCount={setCount}
         onOpenAgentChat={onOpenAgentChat}
@@ -77,7 +87,13 @@ export function MemoriesSection({ teamId, onOpenAgentChat }: Omit<PageProps, 'cu
   )
 }
 
-export function MembersSection({ team, currentUserId }: { team?: AtlasTeam; currentUserId: string }) {
+export function MembersSection({
+  team,
+  currentUserId,
+}: {
+  team?: AtlasTeam
+  currentUserId: string
+}) {
   const teamId = team?.id
   const [filter, setFilter] = useState('')
   const [count, setCount] = useState(0)

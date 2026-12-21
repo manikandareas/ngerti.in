@@ -12,30 +12,31 @@ export function buildMemoryColumns(
 ): Column<AgentMemoryItem>[] {
   return [
     {
-      key: 'type',
-      header: t('Type'),
-      width: 100,
-      sortAccessor: (r) => r.type,
+      key: 'text',
+      header: t('Memory'),
+      width: 240,
+      grow: 1,
+      sortAccessor: (r) => r.title ?? r.text,
       render: (r) => (
-        <span className="uppercase tracking-wide text-[11px] text-secondary">{r.type}</span>
+        <span className="block min-w-0 py-2.5" title={r.title ? `${r.title}\n${r.text}` : r.text}>
+          <span className="block truncate text-[13px] font-medium">{r.title ?? r.text}</span>
+          {r.title && (
+            <span className="mt-0.5 block truncate text-[12px] opacity-70">{r.text}</span>
+          )}
+        </span>
       ),
     },
     {
-      key: 'text',
-      header: t('Content'),
-      width: 560,
-      sortAccessor: (r) => r.title ?? r.text,
-      render: (r) => (
-        <div className="min-w-0" title={r.title ? `${r.title}\n${r.text}` : r.text}>
-          <span className="text-main truncate block">{r.title ?? r.text}</span>
-          {r.title && <span className="text-tertiary truncate block text-[11px]">{r.text}</span>}
-        </div>
-      ),
+      key: 'type',
+      header: t('Type'),
+      width: 88,
+      sortAccessor: (r) => r.type,
+      render: (r) => <span className="capitalize text-secondary">{r.type}</span>,
     },
     {
       key: 'categories',
       header: t('Categories'),
-      width: 200,
+      width: 126,
       sortAccessor: (r) => r.categories.join(','),
       render: (r) =>
         r.categories.length === 0 ? (
@@ -53,7 +54,7 @@ export function buildMemoryColumns(
           {
             key: 'used',
             header: t('Used'),
-            width: 100,
+            width: 80,
             sortAccessor: (r: AgentMemoryItem) => scores[r.id]?.applyRate ?? -1,
             render: (r: AgentMemoryItem) => {
               const s = scores[r.id]
@@ -71,7 +72,7 @@ export function buildMemoryColumns(
               return (
                 <span
                   className={clsx(
-                    'font-mono text-[12px]',
+                    'tabular-nums text-[12px]',
                     s.applied > 0 ? 'text-status-success' : 'text-tertiary',
                   )}
                   title={`${t('Verified as used in {applied} of {turns} observed turns', { applied: String(s.applied), turns: String(s.turns) })} · ${reach}${corrected}`}
@@ -91,7 +92,7 @@ export function buildMemoryColumns(
               const usedAt = scores[r.id]?.lastAppliedAt
 
               return (
-                <span className="text-tertiary font-mono text-[12px]">
+                <span className="text-tertiary tabular-nums text-[12px]">
                   {usedAt ? <Age value={usedAt} /> : '—'}
                 </span>
               )
@@ -107,7 +108,7 @@ export function buildMemoryColumns(
           sortAccessor: (r) => r.disabledAt ?? '',
           render: (r) => (
             <span
-              className="text-tertiary font-mono text-[12px]"
+              className="text-tertiary tabular-nums text-[12px]"
               title={
                 [
                   r.disabledBy ? t('Removed by {name}', { name: r.disabledBy }) : '',
@@ -124,10 +125,10 @@ export function buildMemoryColumns(
       : {
           key: 'created',
           header: t('Created'),
-          width: 110,
+          width: 96,
           sortAccessor: (r) => r.createdAt,
           render: (r) => (
-            <span className="text-tertiary font-mono text-[12px]">
+            <span className="text-tertiary tabular-nums text-[12px]">
               <Age value={r.createdAt} />
             </span>
           ),

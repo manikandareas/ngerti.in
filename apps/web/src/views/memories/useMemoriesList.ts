@@ -18,12 +18,12 @@ import type { InfiniteData } from '@tanstack/react-query'
 
 type ListArgs = {
   teamId: string
+  scope: AgentMemoryScope
   refreshKey: number
   onLoading?: (loading: boolean) => void
 }
 
-export function useMemoriesList({ teamId, refreshKey, onLoading }: ListArgs) {
-  const [scope, setScope] = useState<AgentMemoryScope>('personal')
+export function useMemoriesList({ teamId, scope, refreshKey, onLoading }: ListArgs) {
   const [stateFilter, setStateFilter] = useState<'live' | 'removed'>('live')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedMemory, setSelectedMemory] = useState<AgentMemoryItem | null>(null)
@@ -36,6 +36,9 @@ export function useMemoriesList({ teamId, refreshKey, onLoading }: ListArgs) {
   const detailRequestRef = useRef(0)
 
   useResetOnKey(`${scope}|${teamId}|${stateFilter}`, () => {
+    setMenu(null)
+    setConfirmDelete(null)
+    setDeleteReason('')
     setSelectedId(null)
     setSelectedMemory(null)
     setDetailLoading(false)
@@ -80,8 +83,6 @@ export function useMemoriesList({ teamId, refreshKey, onLoading }: ListArgs) {
   const { isActive } = useWorkspaceTab()
 
   return {
-    scope,
-    setScope,
     stateFilter,
     setStateFilter,
     state,

@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { Plus as PlusIcon, ArrowLeft } from 'lucide-react'
 import { useMemo, useState } from 'react'
+
 import { SearchBox } from '../../components/Toolbar'
 import { Button } from '../../components/ui/button'
 import { UiIcon } from '../../components/ui/ui-icon'
@@ -8,6 +9,7 @@ import { ToolbarSlotsContext } from '../../hooks/useToolbarControls'
 import { ToolbarPrimaryActionContext } from '../../hooks/useToolbarPrimaryAction'
 import { WorkspaceTabContext } from '../../hooks/useWorkspaceTab'
 import { t } from '../../i18n'
+
 import type { ToolbarPrimaryAction } from '../../hooks/useToolbarPrimaryAction'
 import type { ReactNode } from 'react'
 
@@ -24,6 +26,7 @@ const noop = () => {}
 export function SettingsPageFrame({
   title,
   subtitle,
+  tabs,
   onBack,
   searchable = true,
   filter,
@@ -37,6 +40,7 @@ export function SettingsPageFrame({
 }: {
   title: string
   subtitle?: string
+  tabs?: ReactNode
   onBack?: () => void
   /** Hide the search where there is nothing to filter, such as a form. */
   searchable?: boolean
@@ -103,18 +107,23 @@ export function SettingsPageFrame({
           )}
         </div>
       </div>
+      {tabs && <div className="mt-5">{tabs}</div>}
       {/* Shown only while something is in it: a page with no search and no filters has none. */}
       <div
         className={clsx(
           'hidden min-h-8 items-center gap-2 has-[>:not(:empty)]:flex',
-          inline ? 'mt-4' : 'mt-6',
+          inline || tabs ? 'mt-4' : 'mt-6',
+          tabs && 'flex-wrap',
         )}
       >
         {searchable && (
           <div
             className={
               directory
-                ? 'min-w-0 flex-1 rounded-lg border border-line-control bg-surface p-1'
+                ? clsx(
+                    'min-w-0 flex-1 rounded-lg border border-line-control bg-surface p-1',
+                    tabs && 'basis-44',
+                  )
                 : 'contents'
             }
           >
@@ -137,7 +146,9 @@ export function SettingsPageFrame({
     <div
       className={clsx(
         'flex h-full min-h-0 flex-1 flex-col',
-        directory && 'mx-auto w-full max-w-[960px] min-w-0 has-[[data-journal-open]]:max-w-[1380px]',
+        directory &&
+          'mx-auto w-full max-w-[960px] min-w-0 has-[[data-journal-open]]:max-w-[1380px]',
+        directory && 'has-[[data-memory-open]]:max-w-[1380px]',
       )}
     >
       {!inline && header}

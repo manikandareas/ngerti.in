@@ -1,10 +1,12 @@
 import clsx from 'clsx'
+
 import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
-import { useAdminName } from './useAdminName'
-import type { ReactNode } from 'react'
 
 import { adminOnlyText } from './adminOnlyText.ts'
+import { useAdminName } from './useAdminName'
+
+import type { ReactNode } from 'react'
 
 /** A settings page's title: what the page is, one line on its scope, and its page-wide actions. */
 export function SectionHeader({
@@ -26,6 +28,32 @@ export function SectionHeader({
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2 pt-1">{actions}</div>}
     </header>
+  )
+}
+
+export function SettingsTabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: readonly { key: T; label: string }[]
+  value: T
+  onChange: (key: T) => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-x-5 border-b border-line-control">
+      {tabs.map((tab) => (
+        <button
+          key={tab.key}
+          type="button"
+          aria-pressed={value === tab.key}
+          onClick={() => onChange(tab.key)}
+          className="border-b-2 border-transparent pb-2 text-[13px] font-medium text-tertiary hover:text-main aria-pressed:border-current aria-pressed:text-main"
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
   )
 }
 

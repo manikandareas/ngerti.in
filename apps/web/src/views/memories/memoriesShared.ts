@@ -21,7 +21,7 @@ export type MenuState = {
 
 export const PAGE_SIZE = 50
 
-export const tabs: { scope: AgentMemoryScope; label: string }[] = [
-  { scope: 'personal', label: t('Personal') },
-  { scope: 'team', label: t('Team shared') },
+export const memoryTabs: { key: AgentMemoryScope; label: string }[] = [
+  { key: 'personal', label: t('Personal') },
+  { key: 'team', label: t('Workspace') },
 ]

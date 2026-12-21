@@ -213,20 +213,39 @@ html.light .bc-shell {
   background: var(--bc-well-focus);
 }
 
-.bc-container[data-new-task] .bc-shell {
+/* New Task and Bot chat share one surface and a wrapping toolbar. */
+.bc-container .bc-shell[data-inline-toolbar] {
   --bc-well: rgb(var(--color-surface-sheet));
   border-color: rgb(var(--color-line-control));
   background: var(--bc-well);
   box-shadow: var(--shadow-sm);
 }
 
-.bc-container[data-new-task] .bc-shell:focus-within {
+.bc-container .bc-shell[data-inline-toolbar]:focus-within {
   border-color: var(--surface-hairline-strong);
   box-shadow: var(--composer-shadow-raised);
 }
 
-.bc-container[data-new-task] .bc-send {
+.bc-shell[data-inline-toolbar] .bc-send {
   border-radius: 50%;
+}
+
+/* Give the model name priority over its effort. */
+@container bc (width < 640px) {
+  [data-inline-toolbar] .bc-model-effort {
+    display: none;
+  }
+}
+
+@container bc (width < 320px) {
+  .bc-inline-provider {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+
+  .bc-inline-provider > svg:last-child {
+    display: none;
+  }
 }
 
 .bc-card {

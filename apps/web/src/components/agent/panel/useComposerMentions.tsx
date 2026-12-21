@@ -48,18 +48,25 @@ export function useComposerMentions(
   },
   credentials?: Pick<CredentialSelectorControl, 'options' | 'value' | 'onChange'>,
   context?: ComposerContext,
+  dismissTrigger?: () => void,
 ) {
   const [token, setQuery] = useState<string | null>(null)
   const [active, setActive] = useState(0)
   const [anchor, setAnchor] = useState<{
     getBoundingClientRect: () => DOMRect
     contextElement: HTMLElement
+    fromMenu?: boolean
   } | null>(null)
   const [uninvited, setUninvited] = useState<TeamMember[]>([])
   const [computerUse, setComputerUse] = useState<ComputerUseRequest | null>(null)
   const { teamId, chats, members, matches } = useMentionOptions(token, scope, credentials, context)
 
-  function onInput() {
+  function dismiss() {
+    setQuery(null)
+    if (anchor?.fromMenu) dismissTrigger?.()
+  }
+
+  function onInput(fromMenu = false) {
     const el = editorRef.current
     const caret = el && caretText(el)
     const before = caret && scope ? caret.node.data.slice(0, caret.offset) : ''
@@ -74,6 +81,17 @@ export function useComposerMentions(
     setQuery(next)
     setActive(0)
     if (next === null || !el || !caret) return
+    if (fromMenu || (anchor?.fromMenu && token?.[0] === next[0])) {
+      const shell = el.closest<HTMLElement>('.bc-shell') ?? el
+
+      setAnchor({
+        getBoundingClientRect: () => shell.getBoundingClientRect(),
+        contextElement: shell,
+        fromMenu: true,
+      })
+
+      return
+    }
     const range = document.createRange()
 
     range.setStart(caret.node, caret.offset)
@@ -160,7 +178,7 @@ export function useComposerMentions(
     )
       return false
     if (token && e.key === 'Escape') {
-      setQuery(null)
+      dismiss()
       e.preventDefault()
       e.stopPropagation()
 
@@ -218,7 +236,8 @@ export function useComposerMentions(
         anchor={anchor}
         onSelect={select}
         onActive={setActive}
-        onClose={() => setQuery(null)}
+        fromMenu={Boolean(token && anchor?.fromMenu)}
+        onClose={dismiss}
       />
       <AppAlertDialog
         open={uninvited.length > 0}

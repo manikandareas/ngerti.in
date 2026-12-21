@@ -3,6 +3,28 @@ import type { ComposerDraft } from './composerDrafts.ts'
 
 type DraftRange = NonNullable<ComposerDraft['selection']>
 
+export type ComposerTrigger = '/' | '@' | '$'
+
+/** Start a picker without replacing selected draft text or splitting a chip. */
+export function insertComposerTrigger(el: HTMLDivElement, trigger: ComposerTrigger) {
+  const cursor = el.ownerDocument.getSelection()
+
+  if (!cursor?.rangeCount || !el.contains(cursor.focusNode)) return
+  cursor.collapseToEnd()
+  const range = cursor.getRangeAt(0)
+  const before = range.cloneRange()
+
+  before.setStart(el, 0)
+  const prefix = /\S$/.test(before.toString()) ? ' ' : ''
+  const token = document.createTextNode(prefix + trigger)
+
+  range.insertNode(token)
+  // Both pickers read a text-node offset, not a position between elements.
+  cursor.collapse(token, token.length)
+
+  return token
+}
+
 // Store offsets in the serialized prompt. A chip's painted label can change
 // while its underlying URL, file or pasted text stays the same.
 function offsetFromStart(root: HTMLElement, node: Node, offset: number) {

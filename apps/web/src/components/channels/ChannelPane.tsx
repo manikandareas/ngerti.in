@@ -1,4 +1,5 @@
 import { clsx } from 'clsx'
+import { Blocks } from 'lucide-react'
 import { useCallback, useMemo } from 'react'
 import { t } from '../../i18n'
 import { showBotAccess } from '../../lib/botDetailsPanel'
@@ -10,6 +11,7 @@ import { composerDraftKey } from '../agent/panel/composerDrafts'
 import { FileDropZone } from '../agent/panel/FileDropZone'
 import { SessionParticipants } from '../agent/SessionParticipants'
 import { ChatSummaryToggle } from '../agent/summary/ChatSummaryToggle'
+import { Button } from '../ui/button'
 import { HeaderEdge } from '../ui/header-edge'
 import { ChannelHeading } from './BotDetails'
 import { BotStatusPill } from './BotStatusPill'
@@ -236,6 +238,7 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
                     <ReplyingBanner reply={replying} onCancel={() => setReplying(null)} />
                   )}
                   <Composer
+                    variant={bot ? 'bot' : 'compact'}
                     onSend={send}
                     onStop={() => {}}
                     readOnly={detail?.readOnly === true}
@@ -251,9 +254,15 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
                     placeholder={t('Message {name}', { name: title })}
                     setupAction={
                       bot && botOwned ? (
-                        <button type="button" className="chat-setup-action" onClick={showBotAccess}>
-                          {t('Tools')}
-                        </button>
+                        <Button
+                          variant="plain"
+                          className="flex size-8 items-center justify-center rounded-full text-secondary hover:bg-state-hover hover:text-main"
+                          aria-label={t('Tools')}
+                          title={t('Tools')}
+                          onClick={showBotAccess}
+                        >
+                          <Blocks className="size-4" strokeWidth={1.8} />
+                        </Button>
                       ) : undefined
                     }
                     {...controls}

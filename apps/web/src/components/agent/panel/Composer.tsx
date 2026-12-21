@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Fragment } from 'react'
+import { Fragment, useRef } from 'react'
 
 import { taskMentionTargets } from '../../../app/workspace/code/taskDrop'
 import { t } from '../../../i18n'
@@ -23,6 +23,7 @@ import type { ComposerProps } from './composerProps.ts'
 
 export function Composer(props: ComposerProps) {
   const composer = useComposer(props)
+  const shell = useRef<HTMLDivElement>(null)
   const {
     onStop,
     runtimeState,
@@ -38,7 +39,6 @@ export function Composer(props: ComposerProps) {
     newConversationModelControl,
     bypassControl,
     sidebar,
-    onImportSession,
     mentionScope,
     code,
     preferences,
@@ -46,7 +46,7 @@ export function Composer(props: ComposerProps) {
     runtimeSendBlock,
     runtimeCanCancel,
     modelControl,
-    hero,
+    hero: heroLayout,
     agentSendBlock,
     agentMenuOpen,
     setAgentMenuOpen,
@@ -63,8 +63,11 @@ export function Composer(props: ComposerProps) {
     sendDisabled,
   } = composer
 
-  const taskHome = !code && props.taskHome
-  const Tools = taskHome ? Fragment : ComposerTools
+  const taskHome = code ? undefined : props.taskHome
+  const inline = !code && (props.variant === 'bot' || Boolean(taskHome))
+  const hero = heroLayout || inline
+  const Tools = inline ? Fragment : ComposerTools
+  const showSetup = !readOnly || Boolean(taskHome ?? credentialSelector ?? runtimeControl?.onSelect)
   const needsFirstAccount =
     taskHome &&
     runtimeControl?.onConnectAgent &&
@@ -72,10 +75,11 @@ export function Composer(props: ComposerProps) {
     !runtimeControl.options?.length &&
     !runtimeControl.loading &&
     !runtimeControl.error
+  const pickerPresentation = code ? 'code' : 'account'
   const runtimePicker = runtimeControl && !runtimeControl.offlineAgent && !needsFirstAccount && (
     <RuntimeSelector
       {...runtimeControl}
-      compactProvider={Boolean(code)}
+      presentation={inline ? 'inline' : pickerPresentation}
       menuOpen={agentMenuOpen || agentMenuRequested}
       onMenuOpenChange={(open) => {
         setAgentMenuOpen(open)
@@ -84,7 +88,7 @@ export function Composer(props: ComposerProps) {
       hero={hero}
     />
   )
-  const connectionTools = (
+  const connectionTools = (credentialSelector ?? setupAction) && (
     <>
       {setupAction}
       {credentialSelector && <CredentialSelectorButton {...credentialSelector} hero={hero} />}
@@ -108,14 +112,14 @@ export function Composer(props: ComposerProps) {
         // Its width and side clearance are the ChatColumn's it sits in. Docked, its bottom gap
         // matches the content card's own (`pb-2` on the main pane) so the two columns end on the
         // same line. The hero leaves space between the heading and the editor.
-        hero ? !code && 'pt-5' : code || sidebar ? 'pb-2' : 'pb-3',
+        heroLayout ? !code && 'pt-5' : code || sidebar ? 'pb-2' : 'pb-3',
       )}
     >
       <div className="bc-container relative w-full" data-new-task={taskHome ? '' : undefined}>
         {!readOnly && runtimeControl && (
           <AgentStatusBanner control={runtimeControl} hero={hero} onSwitchAgent={switchAgent} />
         )}
-        <div className="bc-shell">
+        <div ref={shell} className="bc-shell" data-inline-toolbar={inline || undefined}>
           <div
             className={clsx(
               'bc-card relative composer-surface',
@@ -172,25 +176,23 @@ export function Composer(props: ComposerProps) {
             )}
             <div
               className={clsx(
-                '@container flex gap-1 mt-1 min-w-0 @[320px]:gap-2',
-                taskHome ? 'flex-wrap items-center' : 'items-start',
+                '@container mt-1 flex min-w-0 gap-1',
+                inline ? 'flex-wrap items-center @[640px]:gap-2' : 'items-start @[320px]:gap-2',
               )}
               data-read-only={readOnly || undefined}
             >
               {!readOnly && (
                 <Tools>
                   <ComposerAttachmentMenu
+                    anchor={shell}
                     stash={stash}
                     open={state.attachmentMenuOpen}
                     onOpenChange={state.setAttachmentMenuOpen}
-                    readOnly={readOnly}
                     hero={hero}
-                    localSessionsBySource={state.localSessionsBySource}
-                    localSessionsLoading={state.localSessionsLoading}
-                    localSessionsError={state.localSessionsError}
-                    onOpenSource={actions.ensureLocalSessions}
-                    onAttachSession={actions.attachSession}
-                    onImportSession={onImportSession}
+                    commands={slash.available}
+                    mentions={Boolean(mentionScope)}
+                    skills={Boolean(code && mentionScope)}
+                    onTrigger={composer.openPicker}
                     onSelectAttachment={actions.selectAttachment}
                     onSelectFolderAttachment={actions.selectFolderAttachment}
                   />
@@ -200,7 +202,7 @@ export function Composer(props: ComposerProps) {
                   )}
                 </Tools>
               )}
-              {taskHome && runtimePicker}
+              {inline && showSetup && runtimePicker}
               {!readOnly &&
                 (modelSession ? (
                   <ModelSelector
@@ -214,10 +216,10 @@ export function Composer(props: ComposerProps) {
                 ))}
               <div
                 className={
-                  taskHome ? 'ml-auto flex flex-wrap items-center justify-end gap-1' : 'contents'
+                  inline ? 'ml-auto flex flex-wrap items-center justify-end gap-1' : 'contents'
                 }
               >
-                {taskHome && connectionTools}
+                {inline && showSetup && connectionTools}
                 {(!readOnly || slackThread) && (
                   <ComposerSendControls
                     runtimeCanCancel={runtimeCanCancel}
@@ -246,18 +248,15 @@ export function Composer(props: ComposerProps) {
               </div>
             </div>
           </div>
-          {!code &&
-            !taskHome &&
-            (!readOnly || credentialSelector || runtimeControl?.onSelect) &&
-            (setupAction || credentialSelector || runtimePicker) && (
-              <div className="chat-composer-setup flex min-w-0 flex-wrap items-center gap-1">
-                {runtimePicker}
-                <div className="flex-1" />
-                {connectionTools}
-              </div>
-            )}
+          {!code && !inline && showSetup && (runtimePicker || connectionTools) && (
+            <div className="chat-composer-setup flex min-w-0 flex-wrap items-center gap-1">
+              {runtimePicker}
+              <div className="flex-1" />
+              {connectionTools}
+            </div>
+          )}
         </div>
-        {code && (!readOnly || credentialSelector || runtimeControl?.onSelect) && (
+        {code && showSetup && (
           <div
             className="@container mt-1.5 flex min-w-0 items-center gap-0.5 text-[13px] text-secondary"
             data-code-context

@@ -1,209 +1,162 @@
-import { faFolder, faPaperclip } from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import clsx from 'clsx'
-import { Archive, ChevronRight, FileSearch, Loader2, Plus } from 'lucide-react'
-import { t } from '../../../i18n'
-import {
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuSubmenu,
-  MenuSubmenuTrigger,
-  MenuTrigger,
-} from '../../ui/menu'
-import { ClaudeCodeIcon, CodexIcon } from './icons'
-import { relativeTimeFromNow } from './textUtils'
-import type { LocalAgentSessionInfo, LocalSessionSource } from '../../../api'
-import type { ReactNode, SVGProps } from 'react'
+import { ChevronRight, Plus } from 'lucide-react'
+import { useRef, useState } from 'react'
 
-function SessionSubmenu({
-  source,
-  label,
-  title,
-  Icon,
-  items,
-  loading,
-  error,
-  onOpen,
-  onAttach,
-  onImport,
-}: {
-  source: LocalSessionSource
-  label: string
-  title: string
-  Icon: (props: SVGProps<SVGSVGElement>) => ReactNode
-  items: LocalAgentSessionInfo[]
-  loading: boolean
-  error?: string
-  onOpen: (source: LocalSessionSource) => void
-  onAttach: (session: LocalAgentSessionInfo) => void
-  /** Continues the session on the selected agent instead of attaching its log.
-   *  Absent outside a new conversation, where there is no agent to import onto. */
-  onImport?: (session: LocalAgentSessionInfo) => void
-}) {
+import { t } from '../../../i18n'
+import { Kbd } from '../../ui/kbd'
+import { Menu, MenuItem, MenuContent, MenuTrigger } from '../../ui/menu'
+
+import { ComposerMenuIcon } from './ComposerMenuIcon'
+
+import type { ComposerTrigger } from './composerSelection'
+import type { RefObject } from 'react'
+
+export { BypassControlMenu } from './BypassControlMenu'
+
+function MenuLabel({ label, detail }: { label: string; detail: string }) {
   return (
-    <MenuSubmenu
-      onOpenChange={(open) => {
-        if (open) onOpen(source)
-      }}
-    >
-      <MenuSubmenuTrigger
-        icon={<Icon className="w-3.5 h-3.5 flex-shrink-0" />}
-        chevron={<ChevronRight className="w-3.5 h-3.5" strokeWidth={2} />}
-        title={title}
-      >
-        {label}
-      </MenuSubmenuTrigger>
-      <MenuContent alignOffset={-6} className="w-[300px]">
-        <div className="h-8 px-2 flex items-center gap-2 text-[12px] text-tertiary">
-          <Icon className="w-3.5 h-3.5 flex-shrink-0" />
-          <span className="truncate">{title}</span>
-          {loading && <Loader2 className="ml-auto w-3.5 h-3.5 animate-spin" strokeWidth={2} />}
-        </div>
-        {error ? (
-          <div className="px-2 py-2 text-[12px] text-error">{t('Failed to load sessions')}</div>
-        ) : loading && items.length === 0 ? (
-          <div className="px-2 py-2 text-[12px] text-tertiary">{t('Loading...')}</div>
-        ) : items.length === 0 ? (
-          <div className="px-2 py-2 text-[12px] text-tertiary">{t('No recent sessions')}</div>
-        ) : (
-          <div className="max-h-64 overflow-auto scrollbar-thin">
-            {items.map((session) => (
-              <MenuItem
-                key={session.id}
-                onClick={() => (onImport ? onImport(session) : onAttach(session))}
-                title={session.path}
-              >
-                <span className="flex w-full min-w-0 flex-col">
-                  <span className="w-full truncate text-[12.5px]">{session.title}</span>
-                  <span className="w-full truncate text-[11px] text-tertiary">
-                    {session.subtitle} · {relativeTimeFromNow(session.updatedAt)}
-                  </span>
-                </span>
-              </MenuItem>
-            ))}
-          </div>
-        )}
-      </MenuContent>
-    </MenuSubmenu>
+    <span className="flex flex-col leading-5 @[400px]:flex-row @[400px]:flex-wrap @[400px]:gap-x-2.5">
+      <span>{label}</span>
+      <span className="text-xs leading-4 text-secondary @[400px]:text-[13px] @[400px]:leading-5">
+        {detail}
+      </span>
+    </span>
   )
 }
 
 export function ComposerAttachmentMenu({
+  anchor,
   stash,
   open,
   onOpenChange,
-  readOnly,
   hero,
-  localSessionsBySource,
-  localSessionsLoading,
-  localSessionsError,
-  onOpenSource,
-  onAttachSession,
-  onImportSession,
+  commands,
+  mentions,
+  skills,
+  onTrigger,
   onSelectAttachment,
   onSelectFolderAttachment,
 }: {
+  anchor: RefObject<HTMLDivElement | null>
   stash?: { label: string; run: () => void }
   open: boolean
   onOpenChange: (open: boolean) => void
-  readOnly: boolean
   hero: boolean
-  localSessionsBySource: Partial<Record<LocalSessionSource, LocalAgentSessionInfo[]>>
-  localSessionsLoading: Partial<Record<LocalSessionSource, boolean>>
-  localSessionsError: Partial<Record<LocalSessionSource, string>>
-  onOpenSource: (source: LocalSessionSource) => void
-  onAttachSession: (session: LocalAgentSessionInfo) => void
-  /** Imports the session as a Ngertiin conversation; undefined where the composer
-   *  has no agent to import onto (an existing conversation). */
-  onImportSession?: (session: LocalAgentSessionInfo) => void
+  commands: boolean
+  mentions: boolean
+  skills: boolean
+  onTrigger: (trigger: ComposerTrigger) => void
   onSelectAttachment: () => void
   onSelectFolderAttachment: () => void
 }) {
-  const showLocalSessions =
-    typeof window !== 'undefined' && window.api && 'listLocalAgentSessions' in window.api
-  const sessionSubmenu = (
-    source: LocalSessionSource,
-    label: string,
-    title: string,
-    Icon: (props: SVGProps<SVGSVGElement>) => ReactNode,
-  ) => (
-    <SessionSubmenu
-      source={source}
-      label={label}
-      title={onImportSession ? t('Continue one of these on the selected runtime') : title}
-      Icon={Icon}
-      items={localSessionsBySource[source] ?? []}
-      loading={Boolean(localSessionsLoading[source])}
-      error={localSessionsError[source]}
-      onOpen={onOpenSource}
-      onAttach={onAttachSession}
-      onImport={onImportSession}
-    />
-  )
+  const [attachments, setAttachments] = useState(false)
+  // The editor must own focus before its picker can read the caret.
+  const pending = useRef<ComposerTrigger | null>(null)
+
+  function queuePicker(trigger: ComposerTrigger) {
+    pending.current = trigger
+  }
 
   return (
-    <Menu open={open} onOpenChange={onOpenChange}>
+    <Menu
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setAttachments(false)
+        onOpenChange(next)
+      }}
+      onOpenChangeComplete={(shown) => {
+        if (shown || !pending.current) return
+        const trigger = pending.current
+
+        pending.current = null
+        onTrigger(trigger)
+      }}
+    >
       <MenuTrigger
-        disabled={readOnly}
         className={clsx(
-          hero ? 'w-8 h-8 rounded-full' : 'w-7 h-7 rounded-md',
-          'flex items-center justify-center transition-colors flex-shrink-0',
-          readOnly
-            ? 'text-tertiary'
-            : 'text-secondary hover:text-main hover:bg-state-hover data-[popup-open]:bg-state-selected data-[popup-open]:text-main',
+          hero ? 'size-8 rounded-full' : 'size-7 rounded-md',
+          'flex shrink-0 items-center justify-center text-secondary transition-colors hover:bg-state-hover hover:text-main data-[popup-open]:bg-state-selected data-[popup-open]:text-main',
         )}
-        title={t('Add attachment')}
+        title={t('Add to message')}
+        aria-label={t('Add to message')}
       >
-        <Plus className="w-4 h-4" strokeWidth={2.2} />
+        <Plus className="size-4" strokeWidth={2.2} />
       </MenuTrigger>
-      <MenuContent side="top" align="start" className="w-56">
-        <MenuSubmenu>
-          <MenuSubmenuTrigger
-            icon={<FontAwesomeIcon icon={faPaperclip} className="w-3.5 h-3.5" />}
-            chevron={<ChevronRight className="w-3.5 h-3.5" strokeWidth={2} />}
-            title={t('Attach files or a folder')}
-          >
-            {t('Attach')}
-          </MenuSubmenuTrigger>
-          <MenuContent alignOffset={-6} className="w-44">
-            <MenuItem
-              icon={<FileSearch className="w-3.5 h-3.5" strokeWidth={2} />}
-              onClick={() => onSelectAttachment()}
-              title={t('Attach files')}
-            >
-              {t('Files')}
+      <MenuContent
+        anchor={anchor}
+        side="top"
+        sideOffset={6}
+        finalFocus={() => !pending.current}
+        onKeyDownCapture={(event) => {
+          if (attachments && (event.key === 'Escape' || event.key === 'ArrowLeft')) {
+            event.preventDefault()
+            event.stopPropagation()
+            setAttachments(false)
+          }
+        }}
+        className="@container w-[var(--anchor-width)] [&[role=menu]]:rounded-[18px] bg-surface-raised p-1.5 [&_[role=menuitem]]:min-h-10 [&_[role=menuitem]]:rounded-xl"
+      >
+        <MenuItem
+          icon={<ComposerMenuIcon name={attachments ? 'back' : 'attach'} />}
+          hint={!attachments && <ChevronRight className="size-4" />}
+          closeOnClick={false}
+          onClick={() => setAttachments(!attachments)}
+        >
+          {attachments ? (
+            t('Back')
+          ) : (
+            <MenuLabel label={t('Attach files or a folder')} detail={t('From this device')} />
+          )}
+        </MenuItem>
+        {attachments ? (
+          <>
+            <MenuItem icon={<ComposerMenuIcon name="files" />} onClick={onSelectAttachment}>
+              {t('Choose files')}
             </MenuItem>
-            <MenuItem
-              icon={<FontAwesomeIcon icon={faFolder} className="w-3.5 h-3.5" />}
-              onClick={() => onSelectFolderAttachment()}
-              title={t('Attach a folder (uploaded with its structure)')}
-            >
-              {t('Folder')}
+            <MenuItem icon={<ComposerMenuIcon name="folder" />} onClick={onSelectFolderAttachment}>
+              {t('Choose a folder')}
             </MenuItem>
-          </MenuContent>
-        </MenuSubmenu>
-        {stash && (
-          <MenuItem icon={<Archive className="size-3.5" />} onClick={stash.run}>
-            {stash.label}
-          </MenuItem>
+          </>
+        ) : (
+          <>
+            {commands && (
+              <MenuItem
+                icon={<ComposerMenuIcon name="command" />}
+                hint={<Kbd combo="/" className="min-w-5 justify-center text-[12px]" />}
+                onClick={() => queuePicker('/')}
+              >
+                <MenuLabel label={t('Use a command')} detail={t('Browse quick actions')} />
+              </MenuItem>
+            )}
+            {mentions && (
+              <MenuItem
+                icon={<ComposerMenuIcon name="mention" />}
+                hint={<Kbd combo="@" className="min-w-5 justify-center text-[12px]" />}
+                onClick={() => queuePicker('@')}
+              >
+                <MenuLabel
+                  label={t('Mention')}
+                  detail={skills ? t('Files, apps, or tasks') : t('People, Bots, or tasks')}
+                />
+              </MenuItem>
+            )}
+            {skills && (
+              <MenuItem
+                icon={<ComposerMenuIcon name="skill" />}
+                hint={<Kbd combo="$" className="min-w-5 justify-center text-[12px]" />}
+                onClick={() => queuePicker('$')}
+              >
+                <MenuLabel label={t('Use a skill')} detail={t('Apply saved instructions')} />
+              </MenuItem>
+            )}
+            {stash && (
+              <MenuItem icon={<ComposerMenuIcon name="draft" />} onClick={stash.run}>
+                {stash.label}
+              </MenuItem>
+            )}
+          </>
         )}
-        {showLocalSessions &&
-          sessionSubmenu(
-            'claude-code',
-            onImportSession ? t('Continue a Claude Code session') : t('Claude Code session'),
-            t('Claude Code sessions'),
-            ClaudeCodeIcon,
-          )}
-        {showLocalSessions &&
-          sessionSubmenu(
-            'codex',
-            onImportSession ? t('Continue a Codex session') : t('Codex session'),
-            t('Codex sessions'),
-            CodexIcon,
-          )}
       </MenuContent>
     </Menu>
   )
 }
-export { BypassControlMenu } from './BypassControlMenu'

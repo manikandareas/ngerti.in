@@ -176,7 +176,9 @@ export function MentionPicker({
   onActive,
   onClose,
   allDevices,
+  fromMenu,
 }: {
+  fromMenu?: boolean
   options: MentionOption[]
   /** Every device, not just the matches shown, so a repeated name is caught. */
   allDevices: Extract<MentionOption, { kind: 'device' }>['device'][]
@@ -199,7 +201,7 @@ export function MentionPicker({
     <ComposerPicker
       open={options.length > 0}
       anchor={anchor}
-      className="w-[340px] max-w-[90vw]"
+      className={fromMenu ? 'w-[var(--anchor-width)]' : 'w-[340px] max-w-[90vw]'}
       onClose={onClose}
     >
       {sections.map(({ kind, rows }, sectionIndex) => (

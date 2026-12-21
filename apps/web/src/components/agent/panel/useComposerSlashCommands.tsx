@@ -44,13 +44,14 @@ export function useComposerSlashCommands(
   openModel?: () => void,
   agent: { commands?: readonly AgentCommand[]; runtimeId?: string } = {},
   sessionCommands: readonly SlashCommand[] = [],
+  dismissTrigger?: () => void,
 ) {
   const { commands: listedCommands, runtimeId } = agent
   const panelCommands = useContext(SlashCommandsContext)
   const [remembered, setRemembered] = useState(() => readAgentCommands(runtimeId))
   const code = useCodeHost()
   const agentCommands = listedCommands ?? (code ? [] : remembered)
-  const [token, setToken] = useState<SlashToken | null>(null)
+  const [token, setToken] = useState<(SlashToken & { fromMenu: boolean }) | null>(null)
   // The text node and caret offset the token was read from, for the replacement.
   const where = useRef<{ node: Text; end: number } | null>(null)
   const [active, setActive] = useState(-1)
@@ -72,7 +73,13 @@ export function useComposerSlashCommands(
   const matches =
     token === null || dismissed
       ? []
-      : matchSlashOptions(agentCommands, commands, token.query, token.leading, usage)
+      : matchSlashOptions(
+          agentCommands,
+          commands,
+          token.query,
+          token.leading || token.fromMenu,
+          usage,
+        )
   const enterTarget = token ? slashEnterTarget(matches, token.query, { active, armed }) : null
   // With nothing picked yet, the row Enter would complete shows highlighted; the arrows start there.
   const shown = slashShownRow(matches, active, enterTarget)
@@ -86,7 +93,12 @@ export function useComposerSlashCommands(
     where.current = null
   }
 
-  function onInput() {
+  function dismiss() {
+    setDismissed(true)
+    if (token?.fromMenu) dismissTrigger?.()
+  }
+
+  function onInput(fromMenu = false) {
     const el = editorRef.current
     const sel = window.getSelection()
     const node = sel?.anchorNode
@@ -108,7 +120,10 @@ export function useComposerSlashCommands(
 
     // A new `/` starts fresh: sending clears the editor without an input event.
     if (next === null || next.query === '') setDismissed(false)
-    setToken(next)
+    // Explicitly opening Commands also offers app actions alongside an existing draft.
+    const sameToken = where.current?.node === text && token?.start === next?.start
+
+    setToken(next && { ...next, fromMenu: fromMenu || (sameToken && !!token?.fromMenu) })
     setActive(-1)
     setArmed(false)
     if (next === null) {
@@ -120,7 +135,7 @@ export function useComposerSlashCommands(
     if (!code && token === null && !listedCommands) setRemembered(readAgentCommands(runtimeId))
     where.current = { node: text, end: sel.anchorOffset }
     // The strip sits on the composer itself, as wide as it, not at the caret.
-    const card = el.closest<HTMLElement>('.composer-surface') ?? el
+    const card = el.closest<HTMLElement>('.bc-shell') ?? el
 
     setAnchor({ getBoundingClientRect: () => card.getBoundingClientRect(), contextElement: card })
   }
@@ -131,15 +146,19 @@ export function useComposerSlashCommands(
     const typed = token
 
     close()
-    if (!el) return
+    if (!el || !at || !typed || !el.contains(at.node)) return
     if (option.kind === 'ngertiin') {
-      el.textContent = ''
+      if (typed.fromMenu) {
+        // The shortcut owns its own text node, including any space inserted before it.
+        const start = at.node.data.slice(0, typed.start) === ' ' ? 0 : typed.start
+
+        at.node.deleteData(start, at.end - start)
+      } else el.textContent = ''
       onEdited()
       option.action.run()
 
       return
     }
-    if (!at || !typed || !el.contains(at.node)) return
     // Only the text: the agent runs the command once the message is sent.
     const spaced = /^\s/.test(at.node.data.slice(at.end))
     const text = `/${option.command.name}${spaced ? '' : ' '}`
@@ -169,7 +188,11 @@ export function useComposerSlashCommands(
     } else if (action === 'enter' && enterTarget) {
       select(enterTarget)
     } else if (action === 'dismiss') {
-      setDismissed(true)
+      dismiss()
+    } else if (e.key === 'Enter' && !e.shiftKey && token?.fromMenu && !token.query) {
+      // A bare menu shortcut is not a message. Let Enter highlight the first action.
+      setArmed(true)
+      setActive(0)
     } else {
       // Plain Enter sends the text as typed; the menu goes with it.
       if (e.key === 'Enter') close()
@@ -192,7 +215,7 @@ export function useComposerSlashCommands(
         setActive(index)
         setArmed(false)
       }}
-      onClose={() => setDismissed(true)}
+      onClose={dismiss}
     />
   )
 
@@ -207,5 +230,11 @@ export function useComposerSlashCommands(
     }
   }
 
-  return { onInput, onKeyDown, wrapSend, ui }
+  return {
+    available: commands.length > 0 || agentCommands.length > 0,
+    onInput,
+    onKeyDown,
+    wrapSend,
+    ui,
+  }
 }

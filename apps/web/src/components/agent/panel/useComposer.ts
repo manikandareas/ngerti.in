@@ -24,6 +24,7 @@ import { useSessionConfig } from './useSessionConfig'
 
 import type { ComposerSend } from './composerMentionChips'
 import type { ComposerProps } from './composerProps.ts'
+import type { ComposerTrigger } from './composerSelection'
 
 export function useComposer({
   variant = 'compact',
@@ -51,7 +52,6 @@ export function useComposer({
   sidebar = false,
   dropRegisterRef,
   draftKey,
-  onImportSession,
   mentionScope,
   placeholder,
   promptSuggestion,
@@ -113,6 +113,7 @@ export function useComposer({
     mentionScope,
     credentialSelector,
     code ? { commands: runtimeState?.commands } : undefined,
+    state.dismissTrigger,
   )
   const sessionCommands = useCodeSessionCommands(runtimeControl, runtimeState, executing, readOnly)
   const slash = useComposerSlashCommands(
@@ -124,6 +125,7 @@ export function useComposer({
       : undefined,
     { commands: runtimeState?.commands, runtimeId: runtimeControl?.value?.id },
     sessionCommands,
+    state.dismissTrigger,
   )
   const send: ComposerSend = (text, paths, people, options) => {
     const sent = onSend(text, paths, people, { ...options, imageThumbs: state.imageThumbs })
@@ -144,6 +146,14 @@ export function useComposer({
     recall,
   })
   const { filePaths, isEmpty } = state
+
+  function openPicker(trigger: ComposerTrigger) {
+    if (readOnly || state.composingRef.current) return
+    restoreFocus()
+    if (!state.insertTrigger(trigger)) return
+    mentions.onInput(trigger !== '/')
+    slash.onInput(trigger === '/')
+  }
 
   useLayoutEffect(() => {
     const register = code?.registerEditor
@@ -199,9 +209,9 @@ export function useComposer({
       ? {
           label: saved
             ? hasContent
-              ? t('Swap with stashed draft')
-              : t('Restore stashed draft')
-            : t('Stash draft'),
+              ? t('Swap drafts')
+              : t('Restore draft')
+            : t('Save draft for later'),
           run: () => {
             const el = state.ref.current
 
@@ -259,7 +269,6 @@ export function useComposer({
     newConversationModelControl,
     bypassControl,
     sidebar,
-    onImportSession,
     mentionScope,
     code,
     preferences,
@@ -277,6 +286,7 @@ export function useComposer({
     fileBlock,
     mentions,
     slash,
+    openPicker,
     actions,
     filePaths,
     isEmpty,

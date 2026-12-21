@@ -7,10 +7,11 @@ import { cssDurationMs } from '../../../lib/motion'
 import { discardWorkspaceAttachment } from '../../../workspace-attachment-store'
 
 import { isImageAttachmentPath } from './attachments'
+import { insertComposerTrigger } from './composerSelection'
 import { readEditorText, renumberImageRefs } from './composerSerialize'
 import { AGENT_COMPACT_PLACEHOLDER, AGENT_PLACEHOLDER_PROMPTS } from './constants'
 
-import type { LocalAgentSessionInfo, LocalSessionSource } from '../../../api'
+import type { ComposerTrigger } from './composerSelection'
 
 export type ComposerState = ReturnType<typeof useComposerState>
 
@@ -115,21 +116,34 @@ export function useComposerState({
   const displayedPlaceholderRef = useRef<string>(idlePlaceholder)
   const [displayedPlaceholder, setDisplayedPlaceholder] = useState<string>(idlePlaceholder)
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false)
-  const [localSessionsBySource, setLocalSessionsBySource] = useState<
-    Partial<Record<LocalSessionSource, LocalAgentSessionInfo[]>>
-  >({})
-  const [localSessionsLoading, setLocalSessionsLoading] = useState<
-    Partial<Record<LocalSessionSource, boolean>>
-  >({})
-  const [localSessionsError, setLocalSessionsError] = useState<
-    Partial<Record<LocalSessionSource, string>>
-  >({})
+
+  const pendingTrigger = useRef<Text | undefined>(undefined)
+
+  function insertTrigger(trigger: ComposerTrigger) {
+    const node = ref.current && insertComposerTrigger(ref.current, trigger)
+
+    if (!node) return false
+    syncEmpty()
+    pendingTrigger.current = node
+
+    return true
+  }
+
+  // Only an untouched shortcut inserted by the + menu is temporary.
+  function dismissTrigger() {
+    const node = pendingTrigger.current
+
+    if (!node || !ref.current?.contains(node)) return
+    node.remove()
+    syncEmpty()
+  }
 
   function readText(): string {
     return readEditorText(ref.current)
   }
 
   function syncEmpty() {
+    pendingTrigger.current = undefined
     const text = readText()
 
     // Chromium leaves a <br> behind once everything is deleted. The text is
@@ -271,12 +285,8 @@ export function useComposerState({
     displayedPlaceholder,
     attachmentMenuOpen,
     setAttachmentMenuOpen,
-    localSessionsBySource,
-    setLocalSessionsBySource,
-    localSessionsLoading,
-    setLocalSessionsLoading,
-    localSessionsError,
-    setLocalSessionsError,
+    insertTrigger,
+    dismissTrigger,
     readText,
     syncEmpty,
     clearEditor,

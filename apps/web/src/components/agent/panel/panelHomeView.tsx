@@ -22,7 +22,6 @@ import { codeDraftIssue } from './codeDraftIssue'
 import { Composer } from './Composer'
 import { newChatDraftKey } from './composerDrafts'
 import { Welcome } from './homeAnimation'
-import { useLocalSessionImport } from './importLocalSession'
 import { ModelSelector } from './ModelSelector'
 import { ProjectCheckoutControl } from './ProjectCheckoutControl'
 import { accountRevision } from '../../../lib/providerPresentation'
@@ -80,11 +79,6 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
       }
     : undefined
   const addAgent = useAddAgent(teamId, selectConversationRuntime, registered ? undefined : projectRuntimes)
-  const { importSession } = useLocalSessionImport({
-    teamId,
-    runtime: newConversationRuntime,
-    openConversation: c.openConversation,
-  })
 
   // The draft stays in the composer while setup runs over it.
   const setup = draftRuntimeSetup(
@@ -207,7 +201,6 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
       {addAgent.dialog}
       <AgentHomePage
         onOpenNgertiinLink={c.onOpenNgertiinLink}
-        onImportSession={host ? undefined : importSession}
         isTeamAdmin={isTeamAdmin}
         onOpenConversation={(sessionId, title) => void c.openConversation(sessionId, title)}
         newChatRequest={c.newChatRequest}
@@ -276,7 +269,6 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
           sidebar={isSidebarMode}
           dropRegisterRef={homeDropRef}
           draftKey={draftKey}
-          onImportSession={importSession}
           mentionScope={teamId ? { teamId } : undefined}
         />
       </ChatColumn>

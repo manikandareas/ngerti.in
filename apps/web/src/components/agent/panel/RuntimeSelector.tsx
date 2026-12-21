@@ -54,12 +54,12 @@ export function RuntimeSelector({
   lockedComputer,
   confirm,
   projectMove,
-  compactProvider = false,
+  presentation = 'account',
   hero = false,
   emptyLabel,
   onClear,
 }: RuntimeControl & {
-  compactProvider?: boolean
+  presentation?: 'account' | 'inline' | 'code'
   /** Lets the composer open the list, e.g. from the agent-status banner. */
   menuOpen?: boolean
   onMenuOpenChange?: (open: boolean) => void
@@ -71,6 +71,8 @@ export function RuntimeSelector({
   onClear?: () => void
 }) {
   const owner = useThisComputer()
+  const inline = presentation === 'inline'
+  const code = presentation === 'code'
   const selected = value?.id ? options.find((instance) => instance.id === value.id) : undefined
   // An API key's entry names the key, never the Pi that runs it.
   const apiKey = Boolean(selected?.apiKeyOf || value?.keyState)
@@ -110,18 +112,17 @@ export function RuntimeSelector({
   const computer = useComputerNotice({ teamId, value, options })
   const disk = computer.notice?.kind === 'disk' ? diskFullCopy(computer.notice).text : null
   const clearFix = useClearCachesFix(teamId ?? '', computer.device)
-  const dot =
-    disk && reachability === 'ready'
-      ? { color: 'bg-warning', label: disk }
-      : reachability
-        ? AGENT_DOT[reachability]
-        : null
+  const status = reachability && AGENT_DOT[reachability]
+  const dot = disk && reachability === 'ready' ? { color: 'bg-warning', label: disk } : status
   let detail: string | undefined
 
-  if (hero && !compactProvider && selected && !value?.keyState) {
+  if (hero && presentation === 'account' && selected && !value?.keyState) {
     detail = selected.apiKeyOf ? selected.local?.deviceLabel : providerBillingBadge(selected)
   }
   const manage = onAddAgent ?? onSettings
+  const title = lockedComputer
+    ? `${lockedComputer.label} · ${providerName ?? label}`
+    : [label, providerName].filter(Boolean).join(' · ')
   const content = (
     <>
       {value && apiKey && <KeyRound className="h-3.5 w-3.5 shrink-0" />}
@@ -137,18 +138,20 @@ export function RuntimeSelector({
       ) : (
         <span
           className={clsx(
-            'min-w-0 max-w-48 truncate text-left',
-            compactProvider && 'hidden @[480px]:block',
+            'min-w-0 truncate text-left',
+            inline ? 'max-w-32' : 'max-w-48',
+            code && 'hidden @[480px]:block',
           )}
           title={label}
         >
           <span className="block truncate font-medium text-main">
-            {compactProvider ? (providerName ?? label) : label}
+            {presentation === 'account' ? label : (providerName ?? label)}
           </span>
           {detail && <span className="block truncate text-[11px] text-secondary">{detail}</span>}
         </span>
       )}
-      {value?.id && <RuntimeUsageBar quota={quotas?.get(value.id)} chip />}
+      {/* In a shared toolbar, the account menu shows the quota. */}
+      {!inline && value?.id && <RuntimeUsageBar quota={quotas?.get(value.id)} chip />}
       {dot && (
         <span
           role="img"
@@ -162,9 +165,11 @@ export function RuntimeSelector({
   )
   const classes = clsx(
     hero ? 'min-h-8 px-2.5 py-1' : 'h-7 px-2',
-    'flex min-w-0 max-w-fit items-center gap-1.5 overflow-hidden text-[12px] text-secondary',
-    compactProvider ? 'rounded-md shrink-0' : 'rounded-lg grow basis-16',
-    hero && !compactProvider && 'min-w-[min(100%,136px)]',
+    'flex min-w-0 items-center gap-1.5 text-[12px] text-secondary',
+    inline ? 'bc-inline-provider max-w-full shrink-0 rounded-lg' : 'max-w-fit overflow-hidden',
+    code && 'rounded-md shrink-0',
+    presentation === 'account' && 'rounded-lg grow basis-16',
+    hero && presentation === 'account' && 'min-w-[min(100%,136px)]',
   )
 
   return (
@@ -199,13 +204,7 @@ export function RuntimeSelector({
                 })
               : t('Computer and AI Provider: {label}', { label })
           }
-          title={
-            lockedComputer
-              ? `${lockedComputer.label} · ${providerName ?? label}`
-              : !providerName
-                ? label
-                : `${label} · ${providerName}`
-          }
+          title={title}
           className={`${classes} transition-colors hover:bg-state-hover hover:text-main`}
         >
           {content}
@@ -213,7 +212,7 @@ export function RuntimeSelector({
         </MenuTrigger>
         <MenuContent
           side="top"
-          align={compactProvider ? 'end' : 'start'}
+          align={code ? 'end' : 'start'}
           className="w-[min(336px,calc(100vw-24px))] rounded-2xl"
         >
           <div className="px-2.5 pb-1 pt-2 text-[14px] font-semibold text-main">
@@ -274,7 +273,7 @@ export function RuntimeSelector({
                 fixes={fixes}
                 selectDisabled={selectDisabled}
                 onSelect={onSelect}
-                flat={!compactProvider || (Boolean(lockedComputer) && groups.length === 1)}
+                flat={!code || (Boolean(lockedComputer) && groups.length === 1)}
               />
             ))}
           </div>

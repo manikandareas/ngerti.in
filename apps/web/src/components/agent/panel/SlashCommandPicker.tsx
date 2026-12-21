@@ -16,8 +16,10 @@ function OptionRow({ option }: { option: SlashOption }) {
 
   return (
     <>
-      <span className="flex w-[28%] min-w-0 max-w-[210px] shrink-0 items-baseline gap-1.5">
-        <span className="truncate font-mono text-[12px] leading-4 text-main">{name}</span>
+      <span className="flex w-[28%] min-w-[min(144px,55%)] max-w-[210px] shrink-0 items-baseline gap-1.5">
+        <span title={name} className="truncate font-mono text-[12px] leading-4 text-main">
+          {name}
+        </span>
         {ngertiin && (
           // Ngertiin actions run when picked, so they never pass for something the agent runs.
           <span className="shrink-0 rounded bg-state-selected px-1 text-[10px] leading-4 text-tertiary">

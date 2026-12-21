@@ -13,7 +13,6 @@ import type { ComposerSend } from './composerMentionChips'
 import type { CredentialSelectorControl } from './credentialSections'
 import type { AgentPromptSeed } from './model'
 import type { RuntimeControl } from './RuntimeSelector'
-import type { LocalAgentSessionInfo } from '../../../api'
 import type { ReactNode } from 'react'
 
 export function AgentHomePage({
@@ -35,7 +34,6 @@ export function AgentHomePage({
   project,
   projectTitle,
   projectControl,
-  onImportSession,
   isTeamAdmin = false,
 }: {
   onSend: ComposerSend
@@ -64,8 +62,6 @@ export function AgentHomePage({
   project?: string | null
   projectTitle?: string
   projectControl?: ReactNode
-  /** Continue a local Claude Code / Codex session on the selected agent. */
-  onImportSession?: (session: LocalAgentSessionInfo) => void
   /** Administrators can make their home layout the team default. */
   isTeamAdmin?: boolean
   /** Opens a conversation picked from a home card. */
@@ -126,7 +122,6 @@ export function AgentHomePage({
                 autoFocus={autoFocusComposer && shown}
                 dropRegisterRef={dropRegisterRef}
                 draftKey={draftKey}
-                onImportSession={onImportSession}
                 mentionScope={teamId ? { teamId } : undefined}
               />
             </div>

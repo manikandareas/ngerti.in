@@ -1,4 +1,3 @@
-import { useLocalSessionAttachments } from './useLocalSessionAttachments'
 import { useEffect } from 'react'
 import { api } from '../../../api'
 import { useStableCallback } from '../../../hooks/useStableCallback'
@@ -142,8 +141,6 @@ export function useComposerActions(
     void selectFolder()
   }
 
-  const { attachSession, ensureLocalSessions } = useLocalSessionAttachments(state, readOnly)
-
   function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
     const native = e.nativeEvent as globalThis.KeyboardEvent & {
       keyCode?: number
@@ -286,8 +283,6 @@ export function useComposerActions(
     submit,
     selectAttachment,
     selectFolderAttachment,
-    attachSession,
-    ensureLocalSessions,
     onKeyDown,
     onPaste,
   }

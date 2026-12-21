@@ -30,8 +30,13 @@ export function ModelChipLabel({
     // The label and an invisible copy of it at every level share one cell,
     // so the chip keeps the width of the widest and centers its text, as Codex does.
     <>
-      <Sparkles aria-hidden size={14} strokeWidth={1.8} className="shrink-0 @[320px]:hidden" />
-      <span className="hidden min-w-0 @[320px]:grid">
+      <Sparkles
+        aria-hidden
+        size={14}
+        strokeWidth={1.8}
+        className="shrink-0 @[320px]:hidden [[data-inline-toolbar]_&]:hidden"
+      />
+      <span className="hidden min-w-0 @[320px]:grid [[data-inline-toolbar]_&]:grid">
         {levels.map((choice) => (
           <span
             key={choice}
@@ -40,14 +45,14 @@ export function ModelChipLabel({
           >
             {fastIcon}
             <span className="min-w-0 truncate">{name}</span>
-            <span className="hidden shrink-0 @[440px]:inline">{choice}</span>
+            <span className="bc-model-effort hidden shrink-0 @[440px]:inline">{choice}</span>
           </span>
         ))}
         <span className="col-start-1 row-start-1 flex min-w-0 items-center justify-center gap-1">
           {fastIcon}
           <span className="min-w-0 truncate">{name}</span>
           {level && (
-            <span className="hidden shrink-0 whitespace-nowrap text-tertiary @[440px]:inline">
+            <span className="bc-model-effort hidden shrink-0 whitespace-nowrap text-tertiary @[440px]:inline">
               {level}
             </span>
           )}

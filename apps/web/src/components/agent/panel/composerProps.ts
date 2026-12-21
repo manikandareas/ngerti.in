@@ -6,13 +6,13 @@ import type { RuntimeControl } from './RuntimeSelector'
 import type { useComposerMentions } from './useComposerMentions'
 import type { ModelSession } from './useSessionConfig'
 import type { ViewOnlyNotice } from './viewOnlyNotice'
-import type { AgentConversation, AgentSlackThread, LocalAgentSessionInfo } from '../../../api'
+import type { AgentConversation, AgentSlackThread } from '../../../api'
 import type { RuntimeExecution } from '../../../lib/runtimeExecution'
 import type { TaskHomeProps } from '../../runtime/TaskHome'
 import type { ReactNode } from 'react'
 
 export type ComposerProps = {
-  variant?: 'compact' | 'hero'
+  variant?: 'compact' | 'hero' | 'bot'
   taskHome?: TaskHomeProps
   launchBlock?: string
   newChat?: boolean // a new chat fixes an unusable agent by picking another
@@ -47,10 +47,6 @@ export type ComposerProps = {
   dropRegisterRef?: { current: ((dt: DataTransfer) => void) | null }
   /** Where this composer's unsent text is kept; see composerDraftKey. */
   draftKey?: string
-  /** Continue a local Claude Code / Codex session on the selected agent. Only
-   *  the new-conversation composer has one; elsewhere the session list keeps
-   *  attaching the log as a file. */
-  onImportSession?: (session: LocalAgentSessionInfo) => void
   /** Turns on @teammate mentions; with a session, mentioned outsiders get an
    *  invite prompt after sending. */
   mentionScope?: Parameters<typeof useComposerMentions>[2]

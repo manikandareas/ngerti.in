@@ -1,46 +1,122 @@
 ---
 title: Upgrades & rollback
-description: Move to a new release with a fresh backup and pinned digests, and roll back safely.
+description: Move to a new release with a fresh backup and pinned digests, roll back safely, and verify what you run.
 icon: refresh-cw
 ---
 
-Every release ships pinned `@sha256:` image digests. You upgrade by changing digests, never by pulling a moving tag.
+Every release ships a Compose bundle with pinned `@sha256:` image digests. You upgrade by switching to the new bundle and its digests, never by pulling a moving tag.
 
 ## Upgrade
 
-<Steps>
-  <Step title="Back up">
+<Tabs>
+  <Tab title="Guided (managed)">
     ```bash
-    ./backup.sh
-    ```
-  </Step>
-  <Step title="Update the digests">
-    Update `NGERTIIN_BACKEND_IMAGE`, `NGERTIIN_WEB_IMAGE`, `NGERTIIN_RUNTIME_IMAGE` and `NGERTIIN_CLOUD_COMPUTER_IMAGE` **together** from the release manifest. Read the release notes for new variables, then:
-
-    ```bash
-    ./preflight.sh
-    ```
-  </Step>
-  <Step title="Pull and recreate">
-    ```bash
-    docker compose pull
-    docker compose up -d --wait --wait-timeout 300
-    ./healthcheck.sh --require-backup
+    server="$HOME/.local/share/ngertiin-server/ngertiin-server"
+    "$server" update --version <TAG>
     ```
 
-    The backend drains for up to 45 seconds on stop: readiness turns `503 shutting_down` and running turns finish before the container exits.
-  </Step>
-</Steps>
+    The installer downloads `ngertiin-compose.tar.gz` for that tag and checks its SHA-256, copies only the new image pins (`NGERTIIN_IMAGE_VERSION`, `NGERTIIN_IMAGE_REVISION` and the four image digests) into your current `.env`, runs `preflight.sh`, pulls the images, **takes a backup**, then switches to the new bundle and starts it. A failed preflight, pull or backup leaves the running version unchanged. Your settings, the personal choice and the named volumes stay as they are.
 
-Members on the web just reload. Desktop and CLI users update their clients (`ngertiin update` for the CLI).
+    To update from an extracted bundle or a checkout instead of a download, run that bundle's own script: `./deploy/production/ngertiin-server update --local`.
+
+    | Message | Meaning |
+    | --- | --- |
+    | `This version is already installed.` | The tag matches `NGERTIIN_IMAGE_VERSION` |
+    | `Custom runtime configurations require a manual upgrade.` | `NGERTIIN_ORG_RUNTIME_IMAGE` is set or the mode isn't `single_org`. Use the manual path |
+    | `Startup or health check failed.` | The new version didn't come up. Read `"$server" logs`, fix the cause and run `"$server" start`, or roll back |
+  </Tab>
+  <Tab title="Manual">
+    <Steps>
+      <Step title="Back up">
+        ```bash
+        ./backup.sh
+        ```
+      </Step>
+      <Step title="Get the new bundle">
+        ```bash
+        base=https://github.com/manikandareas/ngerti.in/releases/download/<TAG>
+        curl -fsSLO "$base/ngertiin-compose.tar.gz"
+        curl -fsSLO "$base/ngertiin-compose.tar.gz.sha256"
+        sha256sum -c ngertiin-compose.tar.gz.sha256
+        mkdir new && tar -xzf ngertiin-compose.tar.gz -C new
+        ```
+      </Step>
+      <Step title="Replace the bundle files">
+        Copy every file from `new/deploy/production/` over your `deploy/production/` **except `.env`**: the Compose files, Caddyfiles, scripts, `ngertiin-server` and `.env.example`.
+      </Step>
+      <Step title="Update the pins">
+        In `.env`, copy `NGERTIIN_IMAGE_VERSION`, `NGERTIIN_IMAGE_REVISION`, `NGERTIIN_BACKEND_IMAGE`, `NGERTIIN_WEB_IMAGE`, `NGERTIIN_RUNTIME_IMAGE` and `NGERTIIN_CLOUD_COMPUTER_IMAGE` **together** from the new `.env.example`. Compare the two files for new variables, then:
+
+        ```bash
+        ./preflight.sh
+        ```
+      </Step>
+      <Step title="Pull and recreate">
+        ```bash
+        docker compose pull
+        docker compose up -d --wait --wait-timeout 300
+        ./healthcheck.sh --require-backup
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+The backend drains for up to 45 seconds on stop: readiness turns `503 shutting_down` and running turns finish before the container exits. Members on the web just reload. Desktop and CLI users update their clients (`ngertiin update` for the CLI).
 
 ## Roll back
 
-| Situation | Do |
-| --- | --- |
-| No irreversible data migration ran | Put the previous digests back in `.env` and `docker compose up -d --wait` |
-| Data changed in a way the old version cannot read | Do not run old binaries over migrated data. Fix forward with a patched release, or restore the pre-upgrade backup |
+<Tabs>
+  <Tab title="Guided (managed)">
+    ```bash
+    "$HOME/.local/share/ngertiin-server/ngertiin-server" rollback
+    ```
+
+    It takes another backup, then switches back to the bundle that was current before the last update, with its image pins, and starts it. It needs working data services and registry access, and it needs an earlier update to go back to (`No previous release is available.` otherwise).
+  </Tab>
+  <Tab title="Manual">
+    Put the previous bundle files back, restore the previous `NGERTIIN_IMAGE_VERSION`, `NGERTIIN_IMAGE_REVISION` and image digests in `.env`, then `./preflight.sh` and `docker compose up -d --wait`.
+  </Tab>
+</Tabs>
+
+<Warning>
+  Rollback switches application versions over the same live data. It never undoes a database migration or restores data. If the new version changed data in a way the old one can't read, fix forward with a patched release, or restore the pre-upgrade backup ([Backups](/self-hosting/backups#restore-for-real)).
+</Warning>
+
+## Verify a release
+
+Each release on [GitHub Releases](https://github.com/manikandareas/ngerti.in/releases) attaches `release-manifest.json`, a checksum for every download, and a CycloneDX inventory per image: `sbom-backend.cdx.json`, `sbom-web.cdx.json`, `sbom-runtime-codex.cdx.json` and `sbom-cloud-computer.cdx.json`. Images are scanned with Trivy and signed with Cosign (keyless, from the release workflow) before publication.
+
+<Steps>
+  <Step title="Match the digests">
+    List the manifest's images and compare them with the pins in `.env`:
+
+    ```bash
+    jq -r '.images[] | "\(.component) \(.image)"' release-manifest.json
+    grep -E '^NGERTIIN_(BACKEND|WEB|RUNTIME|CLOUD_COMPUTER)_IMAGE=' .env
+    ```
+  </Step>
+  <Step title="Check the signatures">
+    With [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) installed:
+
+    ```bash
+    grep -E '^NGERTIIN_(BACKEND|WEB|RUNTIME|CLOUD_COMPUTER)_IMAGE=' .env | cut -d= -f2- |
+    while read -r image; do
+      cosign verify \
+        --certificate-identity-regexp '^https://github.com/manikandareas/ngerti.in/.github/workflows/release.yml@' \
+        --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+        "$image" > /dev/null && echo "verified $image"
+    done
+    ```
+  </Step>
+  <Step title="Review the inventories">
+    Open the CycloneDX files in your scanner of choice and read the release notes' vulnerability summary before you deploy.
+  </Step>
+</Steps>
 
 ## Next steps
 
-- **[Monitoring](/self-hosting/monitoring)**
+<Columns cols={2}>
+  <Card title="Monitoring" icon="activity" href="/self-hosting/monitoring">Health checks and alerts.</Card>
+  <Card title="Release notes" icon="tag" href="/changelog">What changed in each release.</Card>
+</Columns>

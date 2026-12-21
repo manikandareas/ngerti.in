@@ -4,20 +4,25 @@ description: Create the organization, add an AI provider, invite members, and co
 icon: flag
 ---
 
+With the stack healthy, four steps turn it into a working organization. Do them as the person who will own it.
+
 <Steps>
   <Step title="Create the organization">
-    Open `https://app.example.com` and sign in. In `single_org` mode **the first verified account becomes the owner** and names the organization; setup then locks. Anyone signing in later needs an invitation or an allowed domain.
+    Open `https://app.example.com` and sign in with your email code. In `single_org` mode **the first verified account becomes the owner** and names the organization; setup then locks. Anyone signing in later needs an invitation or an allowed email domain.
 
-    The org runtime binds to the organization automatically within about a minute.
+    With the default install, the org runtime binds to the organization on its own within about a minute.
   </Step>
   <Step title="Add an AI provider">
-    The stack starts with no provider. Go to **Settings → AI Providers → Add API key** and add an Anthropic, OpenAI or OpenAI-compatible key, then **Share with…** the members who may use it. Usage is billed to the organization and recorded per member. See [AI providers](/account/ai-providers).
+    The stack starts with no provider. Go to **Settings → AI Providers → Add API key**, add a key, then use **Share with…** to choose the members who may use it. Usage is billed to the organization and recorded per member. See [AI providers](/account/ai-providers).
   </Step>
   <Step title="Invite members">
-    **Settings → Members**: invite by email with a role, or add your company domain under **Settings → General → Allowed email domains**. Members never create extra organizations.
+    **Settings → Members → Invite**: invite by email with a role. To let colleagues join without an invitation, open **Settings → General → Allowed email domains** and choose **Enable domain discovery**; it uses the domain of your own email address.
   </Step>
   <Step title="Confirm a member can chat">
-    Sign in as a test member in a private window and send a message in a new Task. It runs on the org runtime with the shared key.
+    Sign in as a test member in a private window and send a message in a new Task.
+
+    - **Default install:** it runs on the org runtime with the shared key.
+    - **Personal install:** there is no org runtime, so the member first adds a computer in **Settings → Computers → Connect account**, for example **Use a private cloud computer**, then chats there.
   </Step>
 </Steps>
 
@@ -25,22 +30,24 @@ icon: flag
 
 | Setting | Where | Default |
 | --- | --- | --- |
-| Members may connect their own computers | **Settings → Computers → Allow members to connect personal computers** | On |
-| New connections shared with everyone | **Settings → General → New connections** | Off (private to the member) |
-| Team instructions for every Bot and Task | **Settings → Team instructions** | Empty |
+| Members may connect their own computers | **Settings → Computers → Personal computers → Allow members to connect personal computers** | On |
+| New connections shared with everyone | **Settings → General → New connections → Share new connections with everyone in the team** | Off (private to the member) |
+| Instructions for every Bot and Task | **Settings → Instructions → Workspace** | Empty |
 | Who can use each API key | **Settings → AI Providers → Share with…** | Nobody |
 
 ## Members bring their own subscriptions
 
-Members who want to use their own Claude or ChatGPT plan sign it in on their own computer: a Mac, a Linux machine, or a cloud computer (**Settings → Computers**). A personal computer is never shared with other members unless its owner shares it.
+Members who want to use their own Claude or ChatGPT plan sign it in on their own computer: a Mac, a Linux machine or a cloud computer, all under **Settings → Computers**. A member's computer holds their own sign-ins and is not handed to other members. See [Computers](/computers/overview).
 
 ## What success looks like
 
-- The owner sees **Administration** in Settings, with **AI Providers** and **Audit log**.
-- A test member signs in by invitation and gets a reply on the org runtime.
-- Someone without an invitation is refused with `signup_not_allowed`.
+- The owner sees **AI Providers** in the **Bots** group of Settings, and **Audit log** under **Settings → General**.
+- A test member signs in by invitation and gets a reply.
+- Someone without an invitation or an allowed domain is refused with `signup_not_allowed`.
 
 ## Next steps
 
-- **[Backups & restore](/self-hosting/backups)**: schedule them now, before real data arrives.
-- **[Cloud computers](/self-hosting/ngertiin-computers)**: capacity and networking.
+<Columns cols={2}>
+  <Card title="Configuration" icon="sliders-horizontal" href="/self-hosting/configuration">Sign-in providers, instance mode and tuning.</Card>
+  <Card title="Backups & restore" icon="archive" href="/self-hosting/backups">Schedule them before real data arrives.</Card>
+</Columns>

@@ -4,38 +4,68 @@ description: Health endpoints, the health-check script, alerts, logs, and an inc
 icon: activity
 ---
 
+Three health endpoints and one script tell you whether the stack is serving. None of them reads conversation content.
+
 ## Health endpoints
 
 | Endpoint | `200` means | `503` statuses |
 | --- | --- | --- |
-| `/health/ready` | Backend can serve, MongoDB is a writable primary, org runtime ready (when enabled) | `shutting_down`, `db_replica_set_required`, `db_unavailable`, `org_runtime_unavailable` |
-| `/health/redis` | Redis answers | `redis_client_ended`, `unavailable` |
+| `/health/ready` | Backend can serve and MongoDB is a writable replica-set primary | `shutting_down`, `db_replica_set_required`, `db_unavailable`, and `org_runtime_unavailable` only when `NGERTIIN_ORG_RUNTIME_REQUIRED=true` |
+| `/health/redis` | Redis answers | `unavailable` |
+| `/health` | The backend process is alive | `redis_client_ended` |
 | `https://$NGERTIIN_FILES_HOST/health` | RustFS is up | |
 
-`/health/ready` stays up during short Redis blips; cross-replica events and rate limits degrade meanwhile.
+`/health/ready` also reports the optional runtimes it probes, each as `ready` or `unavailable`:
+
+```json
+{ "status": "ok", "cloudComputers": { "status": "ready" }, "orgRuntime": { "status": "ready" } }
+```
+
+| Field | Present when |
+| --- | --- |
+| `cloudComputers` | `NGERTIIN_DOCKER_PROXY_URL` is set: the Docker host that runs members' cloud computers |
+| `orgRuntime` | `NGERTIIN_ORG_RUNTIME_URL` is set |
+
+By default (`NGERTIIN_ORG_RUNTIME_REQUIRED=false`) an unreachable org runtime keeps readiness at `200` with `"orgRuntime":{"status":"unavailable"}`, so the backend keeps serving members' own computers. Set it to `true` to turn that into `503 org_runtime_unavailable`. Readiness also stays up during short Redis blips; cross-replica events and rate limits degrade meanwhile.
 
 ## healthcheck.sh
 
-```bash
-./healthcheck.sh                   # on demand
-./healthcheck.sh --require-backup  # also fail when the last backup is too old
-```
+<Tabs>
+  <Tab title="Guided (managed)">
+    ```bash
+    ~/.local/share/ngertiin-server/ngertiin-server doctor     # preflight.sh, then healthcheck.sh
+    cd ~/.local/share/ngertiin-server/current && ./healthcheck.sh --require-backup
+    ```
 
-It checks the public web page, `/health/ready`, `/health/redis`, RustFS, every container's `running (healthy)` state, disk use under 90%, backup age, and **counts** of warning events in backend logs (`agent.stuck_turn.detected`, `backend.unhandled_rejection`). It never reads conversation text.
+    Every 5 minutes, with alerts:
 
-Run it every 5 minutes and send failures to a webhook (Discord, Slack or ntfy):
+    ```bash
+    */5 * * * * cd $HOME/.local/share/ngertiin-server/current && ./healthcheck.sh --require-backup >> $HOME/.local/share/ngertiin-server/backups/healthcheck.log 2>&1
+    ```
+  </Tab>
+  <Tab title="Manual">
+    ```bash
+    ./healthcheck.sh                   # on demand
+    ./healthcheck.sh --require-backup  # also fail when there is no recent backup
+    ```
 
-```bash
-*/5 * * * * cd /path/to/deploy/production && ./healthcheck.sh --require-backup >> /var/backups/ngertiin/healthcheck.log 2>&1
-```
+    Every 5 minutes, with alerts:
 
-Set `ALERT_WEBHOOK_URL` in `.env` for alerts.
+    ```bash
+    */5 * * * * cd /path/to/deploy/production && ./healthcheck.sh --require-backup >> /var/backups/ngertiin/healthcheck.log 2>&1
+    ```
+  </Tab>
+</Tabs>
+
+It checks the public web page, `/health/ready`, `/health/redis`, RustFS, each container's `running (healthy)` state, that `orgRuntime` and `cloudComputers` report `ready` when configured, disk use under 90%, and backup age. It also **counts** recent warning events in backend logs (`agent.stuck_turn.detected`, `backend.unhandled_rejection`). It never reads conversation text.
+
+Set `ALERT_WEBHOOK_URL` in `.env` to send failures to a Discord, Slack or ntfy webhook.
 
 ## Logs
 
 - Containers log to Docker `json-file`, 20 MiB × 5 per service.
 - The backend redacts secrets before logging. Email codes and private chat bodies are never logged.
-- `docker compose logs --tail=80 backend` is the first place to look.
+- `docker compose logs --tail=80 backend` (or `ngertiin-server logs`) is the first place to look.
 
 Optional: send traces to your collector with `OTEL_EXPORTER_OTLP_ENDPOINT` (service name `OTEL_SERVICE_NAME`, default `ngertiin-backend`).
 
@@ -48,8 +78,11 @@ Diagnose from health and event metadata only. Never open private conversations t
 3. **`/health/redis` 503:** `docker compose logs --tail=50 redis`, `df -h /`, then `docker compose restart redis`.
 4. **File transfers fail:** `docker compose logs --tail=50 rustfs`, and check that the proxy forwards the `Host` header.
 5. **Stuck runs:** look at counts of `agent.stuck_turn.detected`; check that members' computers are online before restarting anything.
-6. **Stale backup alert:** read `BACKUP_DIR/cron.log`, check disk, run `./backup.sh` then `./restore-verify.sh`.
+6. **Stale backup alert:** read `cron.log` in `BACKUP_DIR`, check disk, run a backup, then `./restore-verify.sh`.
 
 ## Next steps
 
-- **[Troubleshooting](/self-hosting/troubleshooting)**
+<Columns cols={2}>
+  <Card title="Data & privacy" icon="lock" href="/self-hosting/data-and-privacy">Where each kind of data lives.</Card>
+  <Card title="Troubleshooting" icon="wrench" href="/self-hosting/troubleshooting">Fix the common failures.</Card>
+</Columns>

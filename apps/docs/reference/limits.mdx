@@ -4,6 +4,8 @@ description: Every fixed limit, default and quota in one place.
 icon: gauge
 ---
 
+These are the built-in limits and defaults. On a self-hosted instance, the ones that name a variable can be changed in `.env`.
+
 ## Sign-in
 
 | Limit | Value |
@@ -37,7 +39,6 @@ icon: gauge
 | Triggers per organization | 500 |
 | Heartbeat interval | 1 second to 1 year |
 | Heartbeat max runs | 10,000 |
-| Computer activity history | 90 days |
 | Audit journal retention | 400 days (`JOURNAL_RETENTION_DAYS`) |
 
 ## Computers
@@ -58,3 +59,14 @@ icon: gauge
 | Retention | 14 days |
 | Health check max backup age | 26 hours |
 | Container logs | 20 MiB × 5 per service |
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Environment variables" icon="sliders-horizontal" href="/reference/environment-variables">
+    Every setting you can change on a self-hosted instance.
+  </Card>
+  <Card title="Error codes" icon="circle-alert" href="/reference/error-codes">
+    What each error means and what to do about it.
+  </Card>
+</Columns>

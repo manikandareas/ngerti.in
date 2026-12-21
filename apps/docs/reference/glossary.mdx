@@ -4,6 +4,8 @@ description: Short definitions of every Ngertiin term.
 icon: book-a
 ---
 
+Terms as the app shows them, in alphabetical order.
+
 | Term | Meaning |
 | --- | --- |
 | **ACP** | Agent Client Protocol. How Ngertiin talks to runtimes |
@@ -12,27 +14,34 @@ icon: book-a
 | **Allowed email domain** | A domain whose addresses can join without an invitation |
 | **API key (provider)** | An Anthropic, OpenAI or OpenAI-compatible key an administrator adds; runs on Pi |
 | **Auto-start column** | A Board column that starts the assigned Bot when a ticket enters it |
-| **Board** | Columns of tickets assigned to Bots |
+| **Board** | Columns of tickets assigned to Bots. A workspace can have several Boards |
 | **Bot** | A persistent coworker with a name, face, role and standing instructions |
-| **Chief of Staff** | The one Bot selected for your account to coordinate work and bring you proactive updates in each workspace’s private chat |
+| **Bot Templates** | Ready-made Bots in the Marketplace that you add with **Bot from template** |
+| **Chief of Staff** | The one Bot selected for your account to coordinate work and bring you proactive updates in each workspace’s private chat. Tell it in chat when it may message you |
+| **Code** | The sidebar mode for Projects and Code Tasks, with files, diffs, a terminal and Git. See [Flow & Code](/using/flow-and-code) |
 | **Computer** | A machine where work runs: org runtime, cloud computer, or your own Mac or Linux machine |
 | **Cloud computer** | A private Linux computer your server runs for one member |
-| **Connector** | An app connection (Composio, GitHub…) or a chat app (Slack, Lark, Discord) |
+| **Connector** | An app connection a Bot can use, added from the Marketplace, such as Slack, Gmail or GitHub through Composio |
 | **Control plane** | The Ngertiin server: accounts, chats, schedules, files, permissions |
+| **Credentials** | Website logins you save in **Settings → Credentials** so a Bot can sign in to a site in its browser. See [Credentials & browser](/using/credentials-and-browser) |
+| **Custom MCP** | An MCP server you add by URL from the Marketplace (**Add → Custom MCP**) |
+| **Execution mode** | How Ngertiin Desktop uses your Mac: **Thin client** (default; agents run elsewhere and the Mac only shows the workspace), **Device bridge** (remote agents can control the Mac and its browser) or **Full local** (agents run on the Mac) |
+| **Flow** | The sidebar mode for everyday work: Home, Inbox, Board, Favorites, Bots and Tasks. See [Flow & Code](/using/flow-and-code) |
 | **Full Access** | A per-conversation switch that runs every command without asking |
 | **Goal** | A durable responsibility a Bot keeps pursuing until done, with evidence |
-| **Group lead** | The Bot that answers in a group chat when nobody else is addressed |
+| **Group Lead** | The Bot that answers in a group chat when nobody else is addressed, and the only one that creates Goals there |
 | **Heartbeat** | A trigger that reruns a conversation at an interval until a condition is met |
 | **Inbox** | Approvals, questions and secure inputs waiting for you |
 | **Instruction** | Standing guidance loaded into every conversation: team, personal, or a Bot's own |
 | **Join token** | A one-time token that connects a machine as your computer |
 | **LLM proxy** | The server endpoint Pi uses to reach providers without seeing API keys |
+| **Marketplace** | The sidebar directory of Connectors, Skills and Bot Templates, and the place to manage installed ones. See [Marketplace](/using/marketplace) |
 | **Memory** | A fact a Bot saved, personal or team-wide |
-| **Org runtime** | The organization's shared, always-on computer |
+| **Org runtime** | The organization's shared, always-on computer. Not present on a personal install |
 | **Organization (team)** | Everyone on one Ngertiin server in `single_org` mode |
 | **Playbook** | A team memory saved after a problem was solved and verified |
 | **Project** | A folder or repository on a computer that Tasks work in |
-| **Routine** | Work that starts on its own: schedules, webhooks, heartbeats |
+| **Routine** | Work that starts on its own: schedules, webhooks, heartbeats. Pause and resume it with its switch |
 | **Runtime** | An AI harness on a computer: Claude Code, Codex, OpenCode, Pi |
 | **Skill** | Reusable instructions that teach Bots a procedure |
 | **`single_org` / `multi_tenant`** | Instance modes: one organization per server, or many |
@@ -40,3 +49,10 @@ icon: book-a
 | **Task** | One piece of work with its own conversation |
 | **Trigger** | The schedule, webhook or heartbeat behind a Routine |
 | **Worktree** | A separate Git checkout on its own branch, so Tasks do not touch your working tree |
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Concepts" icon="lightbulb" href="/get-started/concepts">How the pieces fit together.</Card>
+  <Card title="FAQ & troubleshooting" icon="circle-help" href="/reference/faq">Answers to common questions.</Card>
+</Columns>

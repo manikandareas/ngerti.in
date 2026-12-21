@@ -6,26 +6,76 @@ icon: tag
 
 Release assets, checksums and image manifests are on [GitHub Releases](https://github.com/manikandareas/ngerti.in/releases).
 
-<Update label="Unreleased" description="Self-hosted organizations" tags={["Self-hosting", "Computers", "Providers"]}>
-  **Self-hosting for one organization**
+<Update label="Unreleased" description="Changes on main since v0.2.0-beta.3" tags={["Marketplace", "Computers", "Self-hosting", "Docs"]}>
+  These changes are on `main` and ship in the next release.
 
-  - `single_org` instance mode: the first verified user creates the organization; sign-up then needs an invitation or an allowed email domain. See [Configuration](/self-hosting/configuration#instance-mode).
-  - One consolidated production profile, with an optional split host for the org runtime. See [Topologies](/self-hosting/topologies).
+  **Marketplace**
 
-  **Computers**
+  - Connectors, skills and Bot templates now live in one Marketplace, with **Discover**, **Connectors**, **Skills** and **Bot Templates** tabs and an **Add** menu. See [Marketplace](/using/marketplace).
+  - **Import skills** from a ZIP file or a GitHub repository runs as a Task, and the Task owner approves the import before it is installed. See [Skills](/using/skills).
 
-  - The org runtime: an always-on shared computer for the organization's chats, Routine and Goals.
-  - Cloud computers: one private Linux computer per member on the organization's server, started on demand. See [Cloud computer](/computers/ngertiin-computers).
-  - Desktop execution modes, CLI-conflict handling and a stop shortcut for remote control on Mac.
+  **Computers and runtimes**
 
-  **Providers**
-
-  - API keys added in **Settings → AI Providers** run on Pi through the LLM proxy and are listed by name in the runtime picker. Subscriptions are signed in on each computer. See [AI providers](/account/ai-providers).
+  - A redesigned runtime and account picker, and a simpler first Bot setup that reuses your private computer when you already have one. See [Runtimes](/computers/runtimes).
+  - Ngertiin checks account access again when a chat moves to another runtime, in group chats and before scheduled work runs. Chats bound to an account whose access was revoked report it the same way everywhere.
 
   **Workspace**
 
-  - Home with Inbox, Board, Goals and Routine; multi-board Board with prerequisites and auto-start columns.
-  - Settings is one page with a single sidebar: Preferences, Account, This device, Bots and Administration.
+  - One composer for Tasks and Bots, with a full-width quick action menu.
+  - Bot approvals and website access requests appear in the chat timeline.
+  - **Memories** uses the same tabs, search and details panel as the rest of Settings. See [Memories & instructions](/using/memories-and-instructions).
+
+  **Self-hosting**
+
+  - The installer offers a personal install with `--personal`: each member uses a private cloud computer and there is no shared org runtime. See [Install](/self-hosting/install).
+
+  **Docs**
+
+  - The self-hosting guide now follows the order you set up a server: overview, requirements, install, first run, configure and operate.
+</Update>
+
+<Update label="v0.2.0-beta.3" description="Hardened runtime images" tags={["Beta", "Security"]}>
+  Released 20 December 2026, tag commit `022462fd`.
+
+  **Changed**
+
+  - The Runtime Codex and Cloud Computer images now use Ubuntu 26.04 LTS, with a patched OpenSSH and upgraded image dependencies.
+  - Both images pass non-root browser smoke tests on Linux `x86_64` with a checksum-pinned Chromium (`162.0.8228.0`).
+  - The release workflow scans each image with Trivy and blocks publication on critical findings. It signs every image digest with Cosign and verifies the signature. See [Verify a release](/self-hosting/upgrades#verify-a-release).
+
+  **Known limitations**
+
+  - Limited beta for isolated evaluation with test data. A clean gate does not establish production readiness. Review the attached CycloneDX inventories before you deploy.
+  - The Mac app is a developer preview. It is not Developer ID signed or notarized.
+
+  **Updating**
+
+  - Operators: follow [Upgrades & rollback](/self-hosting/upgrades). A guided install updates with `update --version v0.2.0-beta.3`.
+</Update>
+
+<Update label="v0.2.0-beta.2" description="Guided installer, Flow & Code, Credentials" tags={["Beta", "Self-hosting", "Workspace"]}>
+  Released 19 December 2026, tag commit `655ba154`.
+
+  **Self-hosting**
+
+  - Guided installation with the `ngertiin-server` installer: it checks the host, writes `.env`, starts the stack and waits for the public route. It also runs backups and rolls back to the previous release. See [Install](/self-hosting/install).
+  - Managed installs behind an existing Traefik with `--traefik`. See [Topologies](/self-hosting/topologies).
+  - Images are signed with Cosign and scanned with Trivy, and each release attaches CycloneDX inventories and a release manifest.
+  - Restore drills run in their own Compose project, isolated from the managed install. See [Backups & restore](/self-hosting/backups).
+
+  **Workspace**
+
+  - Flow and Code views, with Git and session actions in the Code details panel. See [Flow & Code](/using/flow-and-code).
+  - Private website credentials and live browser previews you can take over, with session replays. See [Credentials & browser](/using/credentials-and-browser).
+  - App connections moved into the Marketplace.
+  - Settings is reorganized into **Personal**, **Bots** and **Workspace** groups, and **Usage** has its own page next to **Computers**. See [Usage](/account/usage).
+  - A redesigned **Computers** overview with execution modes. See [Computers overview](/computers/overview).
+  - Onboarding sets up the harnesses on your computer and opens your first Bot chat.
+
+  **Known limitations**
+
+  - Limited beta for isolated Linux `x86_64` hosts with test data. All four image inventories contain critical vulnerability ratings, and their reachability has not been assessed. Avoid production data and untrusted users.
+  - The Mac app is a developer preview. It is not Developer ID signed or notarized.
 </Update>
 
 <Update label="v0.2.0-beta.1" description="Limited beta and developer preview" tags={["Beta"]}>

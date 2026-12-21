@@ -1,6 +1,6 @@
 ---
 title: Local development
-description: Pinned toolchains, the development launcher, the local email inbox, checks and builds.
+description: Set up a development checkout, run the launcher and the local email inbox, and run the checks CI runs.
 icon: hammer
 ---
 
@@ -16,6 +16,7 @@ Match the versions CI enforces in `.github/workflows/checks.yml`:
 | Node.js | `24.18.0` | `apps/web`, `apps/runtime`, ESLint, Vite |
 | Rust | `1.99.0` (desktop), `1.94.0` (CLI, `apps/cli/rust-toolchain.toml`) | `apps/desktop/src-tauri`, `apps/cli` |
 | Docker | Engine and Compose v2 | Local MongoDB, Redis, RustFS (`deploy/compose/`) |
+| OpenSSL | Any recent version | `deploy/compose/init-env.sh` |
 
 ## Set up
 
@@ -29,16 +30,33 @@ Match the versions CI enforces in `.github/workflows/checks.yml`:
     bun install --frozen-lockfile --cwd apps/web
     ```
   </Step>
-  <Step title="Create a disposable environment">
-    Create a local `.env` from `apps/server/.env.example`, or initialize `deploy/compose/.env` with `deploy/compose/init-env.sh`. Never copy production keys or databases into a development checkout.
+  <Step title="Initialize the Compose environment">
+    The Compose files in `deploy/compose/` refuse to start without generated secrets, even when you only start MongoDB. Run the init script once:
+
+    ```bash
+    deploy/compose/init-env.sh
+    ```
+
+    It writes `deploy/compose/.env` from `.env.example` with a fresh `NGERTIIN_JWT_SECRET` and `S3_SECRET_KEY`, and never overwrites an existing file. To regenerate, delete `deploy/compose/.env` first.
+  </Step>
+  <Step title="Create the server environment">
+    Copy `apps/server/.env.example` to `apps/server/.env`. The API reads it when the launcher starts it. Set at least:
+
+    ```bash
+    MONGODB_URI=mongodb://127.0.0.1:27117/?replicaSet=rs0&directConnection=true
+    NGERTIIN_DEV_EMAIL_OTP_LOG=true
+    ```
+
+    Never copy production keys or databases into a development checkout.
   </Step>
   <Step title="Start MongoDB">
-    `bun run dev` does not start data services. Start MongoDB from the Compose files and point `MONGODB_URI` at it:
+    `bun run dev` does not start data services. Start MongoDB from the Compose files:
 
     ```bash
     docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.dev.yml up -d mongo
-    # MONGODB_URI=mongodb://127.0.0.1:27117/?replicaSet=rs0&directConnection=true
     ```
+
+    MongoDB listens on `127.0.0.1:27117`. Set `MONGO_PORT` in `deploy/compose/.env` to use another port, and change `MONGODB_URI` to match.
   </Step>
   <Step title="Start everything">
     ```bash
@@ -50,14 +68,11 @@ Match the versions CI enforces in `.github/workflows/checks.yml`:
   <Step title="Sign in with the local inbox">
     With `NGERTIIN_DEV_EMAIL_OTP_LOG=true` outside production, outgoing emails and sign-in codes are kept in memory and served at `/_dev/inbox`. Open the inbox viewer from the web dev server to read your code. Codes are also printed to the server log.
   </Step>
-  <Step title="Optional: web only">
-    ```bash
-    bun run dev --web-only
-    ```
-
-    Starts the API and the web app without the desktop app. To attach the desktop app to an already running web app later, use `bun run dev:desktop`.
-  </Step>
 </Steps>
+
+<Tip>
+  To work without the desktop app, run `bun run dev --web-only`. It starts the API and the web app only. To attach the desktop app to a running web app later, run `bun run dev:desktop`.
+</Tip>
 
 ## Checks and builds
 
@@ -107,4 +122,11 @@ The docs use Mintlify's layout with the app's colors: `docs.json` sets the prima
 
 ## Next steps
 
-- **[Contributing](/developers/contributing)**
+<Columns cols={2}>
+  <Card title="Architecture" icon="blocks" href="/developers/architecture">
+    The apps in the repository and the invariants every change keeps.
+  </Card>
+  <Card title="Contributing" icon="git-pull-request" href="/developers/contributing">
+    Propose a change, sign off your commits and report bugs safely.
+  </Card>
+</Columns>

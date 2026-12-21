@@ -4,6 +4,12 @@ description: The apps in the repository, who owns what at runtime, and the invar
 icon: blocks
 ---
 
+This page is for people changing Ngertiin itself. It maps the repository, shows who owns each part of a run, and lists the rules every change keeps.
+
+<div className="ng-pixel-stage">
+  <img src="/images/pixel/developers.svg" alt="A Bot typing in a terminal" className="ng-pixel" noZoom />
+</div>
+
 ## Repository
 
 | Directory | Role |
@@ -11,12 +17,20 @@ icon: blocks
 | `apps/server` | Hono on Bun control-plane API: accounts, organizations, chats, scheduler, file transfers, LLM proxy (MongoDB, Redis, S3) |
 | `apps/web` | React and Vite workspace app, used by the browser and the desktop shell |
 | `apps/desktop` | Tauri v2 macOS Apple Silicon host and packaging |
-| `apps/runtime` | OpenAB runtime and ACP adapters (Claude Code, Codex, OpenCode, Pi) |
+| `apps/runtime` | OpenAB runtime, ACP adapters and the runtime image |
 | `apps/cli` | Rust terminal client, TUI and `ngertiin agent` host |
+| `apps/www` | Astro landing page (`bun run dev:www`, `bun run build:www`) |
+| `apps/motion` | HyperFrames video campaigns for product launches |
 | `apps/docs` | This Mintlify documentation site |
 | `packages/design-tokens` | Semantic color tokens shared by every client and these docs |
-| `deploy/production` | The single-host Docker Compose production profile |
+| `packages/pixel-avatar` | Pixel avatar engine and palette |
+| `deploy/production` | The supported single-host Docker Compose production profile and the `ngertiin-server` installer |
 | `deploy/compose` | Local development data services |
+| `deploy/helm`, `deploy/railway` | Experimental and unsupported. CI does not test them, and the release process does not cover them |
+
+### Runtime image targets
+
+`apps/runtime/image/Dockerfile` builds one image per harness from a shared Ubuntu base. The targets are `claude-code`, `codex`, `cloud-computer`, `grok`, `antigravity`, `opencode`, `hermes` and `dsh`. The `cloud-computer` target builds on `codex` and is the image behind the org runtime and each member's cloud computer.
 
 ## Who owns what
 
@@ -52,11 +66,18 @@ These hold across every change:
 
 ## Request path
 
-1. A client (web, desktop, CLI, Slack…) calls the API with a session or agent token.
+1. A client (web, desktop or CLI) calls the API with a session or agent token.
 2. The server admits the turn: membership, scope, runtime access, provider grant.
 3. The turn is queued and dispatched to the runtime on the selected computer over a scoped connection. API-key turns get a short-lived LLM proxy token.
 4. The runtime streams events back; the server persists the transcript and fans events out over Redis to every replica and client.
 
 ## Next steps
 
-- **[Local development](/developers/local-development)**
+<Columns cols={2}>
+  <Card title="Local development" icon="hammer" href="/developers/local-development">
+    Set up a checkout and run the API, web app and desktop app.
+  </Card>
+  <Card title="Contributing" icon="git-pull-request" href="/developers/contributing">
+    Propose a change, sign off your commits and report bugs safely.
+  </Card>
+</Columns>

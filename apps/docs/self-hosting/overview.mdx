@@ -1,29 +1,46 @@
 ---
 title: Self-hosting overview
-description: What you run when you host Ngertiin for your organization, and how the pieces fit on one Linux server.
+description: What you run when you host Ngertiin for your organization, and the order to set it up in.
 icon: server
 ---
 
-Ngertiin self-hosts as **one Docker Compose stack** in `deploy/production/`. One Linux server runs the control plane (accounts, chats, schedules, files), the shared org runtime, and the members' cloud computers. Members sign in from the web, desktop or CLI and can chat right away.
+Ngertiin self-hosts as **one Docker Compose stack** on one Linux server. It runs the control plane (accounts, chats, schedules, files), the members' cloud computers and, unless you choose a personal install, a shared org runtime. Members sign in from the web, desktop app or CLI and can chat right away.
+
+<div className="ng-pixel-stage">
+  <img src="/images/pixel/self-hosting.svg" alt="A Bot tending its own server" className="ng-pixel" noZoom />
+</div>
 
 <Warning>
-  `deploy/compose/` is the local **development** stack. Never run it in production.
+  `deploy/compose/` is the local **development** stack. Never run it in production. The production stack is `deploy/production/`, shipped in each release as `ngertiin-compose.tar.gz`.
 </Warning>
 
-## The fastest path
+## Set it up in this order
 
-| Step | Page | Time |
+| Step | Page | What you do |
 | --- | --- | --- |
-| Check the server, DNS and email | [Requirements](/self-hosting/requirements) | 10 min |
-| Generate `.env`, preflight, start | [Install](/self-hosting/install) | 15 min |
-| Create the organization, add a key, invite people | [First run](/self-hosting/first-run) | 10 min |
-| Schedule backups and health checks | [Backups](/self-hosting/backups), [Monitoring](/self-hosting/monitoring) | 15 min |
+| 1 | [Requirements](/self-hosting/requirements) | Check the server, DNS, email and outbound access |
+| 2 | [Install](/self-hosting/install) | Run the guided installer, or set up by hand |
+| 3 | [First run](/self-hosting/first-run) | Create the organization, add an API key, invite people |
+| 4 | [Configuration](/self-hosting/configuration) | Sign-in providers, instance mode, tuning |
+| 5 | [Backups & restore](/self-hosting/backups) and [Monitoring](/self-hosting/monitoring) | Schedule both before real data arrives |
 
-## Architecture
+## Two ways to install
+
+| | Guided (managed) | Manual |
+| --- | --- | --- |
+| Start with | `ngertiin-server install` | `init-env.sh`, then `docker compose` |
+| Files live in | `~/.local/share/ngertiin-server/current/` | Your extracted `deploy/production/` |
+| Updates | `ngertiin-server update --version TAG`, and `rollback` | Replace the bundle files and image pins yourself |
+| Proxy | Caddy on ports 80 and 443, or an existing Dokploy Traefik | Caddy, Traefik, or a split runtime host |
+| Instance mode | `single_org` | `single_org` or `multi_tenant` |
+
+Pick the guided installer unless you need `multi_tenant` or the org runtime on a second host.
+
+## What runs on the server
 
 ```mermaid
 flowchart TB
-  Members["Members: Web, Desktop, CLI, Slack"] -->|HTTPS| Caddy["Caddy"]
+  Members["Members: Web, Desktop, CLI"] -->|HTTPS| Caddy["Caddy"]
   Caddy --> Backend["backend + web"]
   Backend --> Data[("MongoDB, Redis, RustFS")]
   Backend -->|ACP| Org["org-runtime"]
@@ -35,29 +52,31 @@ flowchart TB
 | --- | --- |
 | `backend` | API, sign-in, scheduler, file transfers, LLM proxy |
 | `web` | The web app, served by Caddy |
-| `mongo` | Accounts, chats, Goals, Routine, encrypted credentials |
+| `mongo` | Accounts, chats, Goals, Routines, encrypted credentials |
 | `redis` | Pub/sub across replicas and rate limits |
 | `rustfs` | S3-compatible storage: attachments, skills, audit journal |
-| `org-runtime` | Always-on shared runtime for org work. Shared by the org, not private between members |
-| `docker-socket-proxy` | Scoped Docker API the backend uses to create members' computers. Reachable only from the backend |
+| `org-runtime` | Always-on shared runtime for the organization's work. Shared, not private between members. Not started on a personal install |
+| `docker-socket-proxy` | Scoped Docker API the backend uses to create cloud computers. Reachable only from the backend |
 | Cloud computers | Created on demand, one per member who adds one, holding that member's sign-ins and files |
 
 ## Instance modes
 
-| Mode | Organizations | Sign-up | Runtimes started by the stack | Use when |
-| --- | --- | --- | --- | --- |
-| **`single_org`** (recommended) | Exactly one, created by the first verified user | Invitation or allowed email domain only | Org runtime and cloud computers | You host Ngertiin for your own organization |
-| **`multi_tenant`** | Any number; users create their own | Open | None; each user connects their own computer | You host Ngertiin for unrelated teams |
+| Mode | Organizations | Sign-up | Runtimes started by the stack |
+| --- | --- | --- | --- |
+| **`single_org`** (recommended) | Exactly one, created by the first verified user | Invitation or allowed email domain only | Org runtime and cloud computers; cloud computers only on a personal install |
+| **`multi_tenant`** (manual install only) | Any number; users create their own | Open | None; each user connects their own computer |
 
 <Note>
-  Separate organizations on a `multi_tenant` server do not get separate execution domains from the stack. Each user connects their own computer. The shared org runtime is for one organization only.
+  Separate organizations on a `multi_tenant` server don't get separate execution domains from the stack. Each user connects their own computer.
 </Note>
 
-## Security model in one paragraph
+## Security model
 
-API keys and connector credentials stay encrypted in the control plane and never reach a runtime; runtimes get short-lived per-run proxy tokens. MongoDB, Redis and RustFS live on an internal network. The Docker socket is never exposed to runtime containers. Members' own subscriptions are signed in on their own computers. Every action rechecks membership and grants.
+API keys and connector credentials stay encrypted in the control plane and never reach a runtime; runtimes get short-lived per-run proxy tokens. MongoDB, Redis and RustFS live on an internal network. The Docker socket is never exposed to runtime containers. Members sign their own subscriptions in on their own computers. Every action rechecks membership and grants. Release images are pinned by digest and signed; see [Verify a release](/self-hosting/upgrades#verify-a-release).
 
 ## Next steps
 
-- **[Requirements](/self-hosting/requirements)**
-- **[Install](/self-hosting/install)**
+<Columns cols={2}>
+  <Card title="Requirements" icon="list-checks" href="/self-hosting/requirements">Check the server before you install.</Card>
+  <Card title="Install" icon="download" href="/self-hosting/install">Guided installer or manual setup.</Card>
+</Columns>

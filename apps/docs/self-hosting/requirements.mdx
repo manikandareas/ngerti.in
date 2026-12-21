@@ -1,29 +1,34 @@
 ---
 title: Requirements
-description: The server, DNS, email and outbound access you need before installing.
+description: Check the server, tools, DNS, email and outbound access before you install.
 icon: list-checks
 ---
+
+Get these ready first. The installer and `preflight.sh` refuse to continue when one of them is missing, so ten minutes here saves a failed install.
 
 ## Server
 
 | Item | Requirement |
 | --- | --- |
-| OS | Linux `x86_64` (verified on Ubuntu 24.04) |
+| OS | Linux `x86_64` |
 | Docker | Docker Engine 24+ and Docker Compose v2+ |
-| Tools | `openssl` (used by `init-env.sh`) |
-| Ports | 80 and 443 free for Caddy, or an existing Traefik ([Topologies](/self-hosting/topologies)) |
+| Tools | `python3` 3.9+, `curl`, `openssl` |
+| User | A Linux account that can run `docker`. Keep using the same account for updates, backups and health checks |
+| Ports | 80 and 443 free for Caddy, or an existing Traefik on `dokploy-network` ([Topologies](/self-hosting/topologies)) |
+
+The guided installer checks for `curl`, `docker` and `openssl`, and for Docker Engine 24+ and Compose v2+, before it changes anything. `restore-verify.sh` also uses `python3`.
 
 ## Sizing
 
-The baseline is **4 vCPU, 8 GiB RAM and 40 GiB free SSD** for about 10 members, the org runtime, cloud computers, and backups.
+The baseline is **4 vCPU, 8 GiB RAM and 40 GiB free SSD** for about 10 members, the org runtime, cloud computers and backups.
 
 | Component | Default limit |
 | --- | --- |
-| Org runtime | 2 CPU, 4 GiB memory |
+| Org runtime | 2 CPU, 4 GiB memory, 512 processes |
 | Each cloud computer | 1.5 CPU, 2 GiB memory, 256 processes |
 | Cloud computers running at once | 8 |
 
-Cloud computers stop after 15 idle minutes, so you size for how many run **at the same time**, not how many exist. Add about 1.5 CPU and 2 GiB per extra concurrent computer, and disk for each member's computer volume.
+Cloud computers stop after 15 idle minutes, so you size for how many run **at the same time**, not how many exist. Add about 1.5 CPU and 2 GiB per extra concurrent computer, plus disk for each member's computer volume. A personal install has no org runtime, which frees its 2 CPU and 4 GiB.
 
 ## DNS
 
@@ -43,7 +48,7 @@ Two **distinct** hostnames with `A` records pointing to the server:
 Members sign in with email codes, so you need a [Resend](https://resend.com) API key and a verified sender domain:
 
 - `RESEND_API_KEY`
-- `NGERTIIN_EMAIL_FROM`, for example `"Ngertiin <noreply@example.com>"` (quote display names)
+- `NGERTIIN_EMAIL_FROM`, the verified sender address. The guided installer takes the address alone; in a hand-edited `.env` you may write `"Ngertiin <noreply@example.com>"` (quote display names)
 
 Without both, sign-in fails with `email_not_configured`.
 
@@ -52,7 +57,7 @@ Without both, sign-in fails with `email_not_configured`.
 The server must reach:
 
 - `api.resend.com` (email)
-- `ghcr.io` (images)
+- `ghcr.io` (images) and `github.com` (release bundles, for the guided installer)
 - Composio endpoints, if you enable app connectors
 - Your AI providers' APIs, for org API keys
 - The internet, for cloud computers and the org runtime
@@ -61,11 +66,14 @@ The server must reach:
 
 | Feature | Needs |
 | --- | --- |
-| App connectors | `NGERTIIN_COMPOSIO_API_KEY` |
-| Google, Apple or SSO sign-in | OAuth client credentials ([Environment variables](/reference/environment-variables#sign-in)) |
+| Marketplace connectors | `NGERTIIN_COMPOSIO_API_KEY`. Without it, the Marketplace has almost no connectors |
+| Google, Apple or SSO sign-in | OAuth client credentials ([Configuration](/self-hosting/configuration#sign-in-providers)) |
 | Encrypted backups | A passphrase file (`BACKUP_PASSPHRASE_FILE`) |
 | Alerts | A webhook URL for Discord, Slack or ntfy (`ALERT_WEBHOOK_URL`) |
 
 ## Next steps
 
-- **[Install](/self-hosting/install)**
+<Columns cols={2}>
+  <Card title="Install" icon="download" href="/self-hosting/install">Run the guided installer or set up by hand.</Card>
+  <Card title="Topologies" icon="network" href="/self-hosting/topologies">Already run Traefik? Read this first.</Card>
+</Columns>

@@ -4,7 +4,11 @@ description: Every `ngertiin` command, flag, exit code, file and environment var
 icon: terminal
 ---
 
-`ngertiin` is a terminal client for Ngertiin. With no command it opens the interactive TUI; every TUI action is also a command for scripts and other agents. Install it with the [one-line script](/get-started/install#cli).
+`ngertiin` is the terminal client for Ngertiin. With no command it opens the interactive TUI; every TUI action is also a command, for scripts and for other agents. Install it with the [one-line script](/get-started/install#cli).
+
+<div className="ng-pixel-stage">
+  <img src="/images/pixel/reference.svg" alt="A Bot beside a stack of reference books" className="ng-pixel" noZoom />
+</div>
 
 ```bash
 ngertiin [--team <TEAM>] [--json] [--account <ACCOUNT>] <COMMAND>
@@ -25,6 +29,7 @@ ngertiin [--team <TEAM>] [--json] [--account <ACCOUNT>] <COMMAND>
 | --- | --- |
 | *(none)* | Open the TUI |
 | [`exec`](#ngertiin-exec) | Send a message and print the reply |
+| [`code`](#ngertiin-code) | Work with Projects and Code Tasks |
 | [`resume`](#ngertiin-resume) | Open the TUI on a Task |
 | [`conversations`](#ngertiin-conversations) | List or search Tasks |
 | [`triggers`](#ngertiin-triggers) | List triggers and their usage |
@@ -57,6 +62,42 @@ ngertiin exec --agent "Claude Code" --approve "Run the test suite and fix failur
 | `--approve` | Approve commands that need approval. Without it they are denied |
 
 **Exit codes:** `0` success, `1` error, `2` something needed approval and was denied.
+
+### ngertiin code
+
+Work with registered Projects and Code Tasks in the selected team, the same way the app's **Code** mode does. The server resolves the checkout, so a send here is admitted like one from the app.
+
+```bash
+ngertiin code projects                       # name, computer and id of each Project
+ngertiin code list --project <PROJECT_ID>    # the 100 most recently active Code Tasks
+ngertiin code send "Fix the flaky test" --project <PROJECT_ID> --agent <RUNTIME_ID> --worktree
+ngertiin code send "Also update the changelog" --task <TASK_ID>
+ngertiin code status <TASK_ID>               # checkout, run and queue state
+```
+
+| Subcommand | Does |
+| --- | --- |
+| `projects` | List registered Projects with their computer and unique id |
+| `list [--project ID]` | List the 100 most recently active Code Tasks, optionally for one Project |
+| `open TASK` | Open the Code Task in the browser. With `--json`, print the link without opening it |
+| `status TASK` | Show checkout, run and held-queue state (`Running … · queued … · held … · revision …`), without private messages |
+| `stop TASK` | Stop the current run and hold queued messages |
+| `resume TASK [--revision N]` | Release the held queue. Pass the revision from `status` to reject stale intent |
+| `send [PROMPT]` | Start a Code Task in a Project, or follow up in one. Reads stdin without a prompt |
+
+`code send` flags:
+
+| Flag | Meaning |
+| --- | --- |
+| `--project <ID>` | Registered Project id from `code projects`. Needs `--agent` |
+| `--agent <RUNTIME_ID>` (alias `--runtime`) | Runtime on the Project's computer (see `ngertiin agents`) |
+| `--task <ID>` | Follow up in an existing Code Task; keeps its checkout, model and billing connection |
+| `--connection <ID>` | A specific provider connection for a new Task |
+| `--worktree` | Use a new isolated worktree instead of the registered root. Add `--base <REF>` for its starting point |
+| `--checkout <PATH>` | Use an existing checkout, by absolute path on the Project's computer |
+| `--request-id <UUID>` | Stable id for this send. Reuse it to retry after a lost response |
+
+Without `--project` or `--task` it stops with `Choose --project ID --agent ID for a new Code task, or --task ID to follow up.`
 
 ### ngertiin resume
 
@@ -125,8 +166,8 @@ ngertiin bots "Release Captain" --create --avatar 01-vermeer-girl --agent "Claud
 ### ngertiin model
 
 ```bash
-ngertiin model                                           # the runtime's models
-ngertiin model --session <TASK_ID>                       # the Task's model and effort
+ngertiin model                                            # the runtime's models
+ngertiin model --session <TASK_ID>                        # the Task's model and effort
 ngertiin model <MODEL> --effort high --session <TASK_ID>  # set them
 ```
 
@@ -138,7 +179,14 @@ ngertiin stop --session <TASK_ID>
 
 ### ngertiin agent
 
-Run this machine's Claude Code and Codex as local runtimes, as the desktop app does. On Linux with systemd it installs and starts the user service `ngertiin-agent`, which starts again after a reboot; elsewhere it runs in the foreground.
+Run this machine's Claude Code and Codex as local runtimes, as the desktop app does. It installs itself as a service that keeps running after the terminal closes:
+
+| Platform | Service | Log | Stop |
+| --- | --- | --- | --- |
+| Linux with systemd | User service `ngertiin-agent`, starts again after a reboot | `journalctl --user -u ngertiin-agent -f` | `systemctl --user disable --now ngertiin-agent` |
+| macOS | LaunchAgent `ai.ngertiin.agent`, starts when you sign in to the Mac | `~/Library/Logs/ngertiin-agent.log` | `launchctl bootout gui/$(id -u)/ai.ngertiin.agent` |
+
+Elsewhere, and on Linux without systemd, it runs in the foreground.
 
 ```bash
 ngertiin agent                       # signed in already
@@ -146,7 +194,7 @@ ngertiin agent --join -              # read a one-time join token from stdin
 NGERTIIN_JOIN_TOKEN=<TOKEN> ngertiin agent
 ```
 
-After the first join the machine keeps its own credential; later runs need neither a token nor a sign-in. See [Linux & headless machines](/computers/linux).
+After the first join the machine keeps its own credential; later runs need neither a token nor a sign-in. The service keeps the installing shell's `HOME`, `PATH`, `NGERTIIN_API_URL`, `NGERTIIN_DOWNLOAD_URL` and `NGERTIIN_AGENT_HOME`, plus the provider variables Claude Code and Codex read, such as `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY` and `OPENAI_BASE_URL`. On Linux it starts at boot only once lingering is on (`sudo loginctl enable-linger $USER`). See [Linux & headless machines](/computers/linux).
 
 ### ngertiin login
 
@@ -156,16 +204,16 @@ Sign in from Ngertiin Desktop's sign-in when there is one, otherwise through the
 | --- | --- |
 | `ngertiin login` | Browser, or the desktop app's sign-in |
 | `ngertiin login --device` | Approve a code on another device (no browser here) |
-| `ngertiin login --token -` | Use an agent token, read from stdin |
+| `ngertiin login --token -` | Use an agent token you already have, read from stdin |
 
 `ngertiin logout` signs the CLI out. Ngertiin Desktop stays signed in.
 
 ### ngertiin auth
 
 ```bash
-ngertiin auth status          # who is signed in, and where the session token is kept
-ngertiin auth list            # accounts signed in to Ngertiin Desktop, and which one the CLI uses
-ngertiin auth switch <EMAIL>  # use a desktop account as the CLI's sign-in
+ngertiin auth status            # who is signed in, and where the session token is kept
+ngertiin auth list              # accounts signed in to Ngertiin Desktop, and which one the CLI uses
+ngertiin auth switch <ACCOUNT>  # use a desktop account (email or key) as the CLI's sign-in
 ```
 
 ### ngertiin token
@@ -177,7 +225,7 @@ ngertiin token revoke <ID>    # whatever uses it is signed out
 
 ### ngertiin agent-profile
 
-Change the name or avatar this agent token's messages show (agent tokens only).
+Change the name or avatar this agent token's messages show (agent tokens only). The avatar is a PNG, JPEG or WebP file, or an http(s) URL.
 
 ```bash
 ngertiin agent-profile --name "Deploy bot" --avatar ./bot.png
@@ -186,7 +234,7 @@ ngertiin agent-profile --avatar https://example.com/bot.webp
 
 ### ngertiin update
 
-Install the newest release over this binary. On start, the CLI checks for updates unless `NGERTIIN_NO_UPDATE_CHECK=1`.
+Install the newest release over this binary, and restart a running `ngertiin agent` service on it. On start, the CLI checks for updates unless `NGERTIIN_NO_UPDATE_CHECK=1`.
 
 ## Files
 
@@ -201,22 +249,32 @@ Install the newest release over this binary. On start, the CLI checks for update
 
 | Variable | Meaning |
 | --- | --- |
-| `NGERTIIN_API_URL` | Server to use. Otherwise the saved sign-in's server, then the desktop app's |
+| `NGERTIIN_API_URL` | Server to use. Otherwise the saved sign-in's server, then the desktop app's. `ATLAS_API_URL` is the older name and still works |
 | `NGERTIIN_TEAM` | Default team, same as `--team` |
 | `NGERTIIN_CLI_TOKEN` | Agent token to use without saving it |
 | `NGERTIIN_JOIN_TOKEN` | One-time join token for `ngertiin agent` |
 | `NGERTIIN_CLI_CONFIG` | Path of the CLI's sign-in file |
 | `NGERTIIN_AGENT_HOME` | Where `ngertiin agent` keeps the computer's identity |
+| `NGERTIIN_LOCAL_RUNTIME_DIR` | Run `ngertiin agent` on this runtime folder instead of downloading one |
 | `NGERTIIN_LOGIN_URL` | Override the sign-in provider chooser URL |
-| `NGERTIIN_WEB_URL` | Web address used for links the CLI prints |
+| `NGERTIIN_WEB_URL` | Web address used for links the CLI prints and `code open` |
 | `NGERTIIN_NO_UPDATE_CHECK` | `1` turns off the update check on start |
-| `NGERTIIN_VERSION`, `NGERTIIN_INSTALL_DIR`, `NGERTIIN_DOWNLOAD_URL`, `NGERTIIN_NO_MODIFY_PATH` | Install script options |
+| `NGERTIIN_VERSION`, `NGERTIIN_INSTALL_DIR`, `NGERTIIN_DOWNLOAD_URL`, `NGERTIIN_LATEST_URL`, `NGERTIIN_NO_MODIFY_PATH` | Install script options: pin a version, choose the folder, use a mirror of the release assets, read another server's `/cli/latest`, leave your shell profile alone |
 | `NGERTIIN_DEBUG_FRAMES=<file>` | Append every stream event to a file, for debugging |
 
 ## Common errors
 
 | Message | Fix |
 | --- | --- |
-| `the TUI needs a terminal; use ngertiin exec to send a message from a script` | Use `exec` in scripts |
-| `pass --session ID to move a task to NAME, or --default to start every new task on it` | Add the flag you meant |
-| `--account runs one command as a desktop account; for the CLI's own sign-in use ngertiin auth switch` | Use `auth switch` for login-type commands |
+| ``the TUI needs a terminal; use `ngertiin exec` to send a message from a script`` | Use `exec` in scripts |
+| ``pass `--session ID` to move a task to NAME, or `--default` to start every new task on it`` | Add the flag you meant |
+| ``--account runs one command as a desktop account; for the CLI's own sign-in use `ngertiin auth switch` `` | Use `auth switch` for sign-in commands |
+| `Choose an active project ID from ngertiin code projects.` | Copy an id from `ngertiin code projects` |
+| `This queue is already active.` | Nothing is held; `code resume` isn't needed |
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Error codes" icon="circle-alert" href="/reference/error-codes">What each API error means.</Card>
+  <Card title="Linux & headless machines" icon="square-terminal" href="/computers/linux">Host a machine with `ngertiin agent`.</Card>
+</Columns>

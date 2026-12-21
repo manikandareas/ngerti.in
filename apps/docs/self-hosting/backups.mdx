@@ -4,11 +4,11 @@ description: Schedule backups, store keys separately, and rehearse a restore wit
 icon: archive
 ---
 
-All scripts live in `deploy/production/`. Behind Traefik, set `USE_TRAEFIK_OVERLAY=1`.
+A backup holds the database and object storage. Schedule one daily, keep `.env` in a vault, and rehearse a restore before you need one.
 
 ## What a backup holds
 
-`./backup.sh` writes a timestamped folder in `BACKUP_DIR` (default `/var/backups/ngertiin`):
+`backup.sh` writes a timestamped folder (`20…Z`) into `BACKUP_DIR` and points `latest` at it:
 
 | File | Contents |
 | --- | --- |
@@ -16,61 +16,86 @@ All scripts live in `deploy/production/`. Behind Traefik, set `USE_TRAEFIK_OVERL
 | `rustfs-data.tar.gz` | RustFS `/data`: attachments, skills, sealed audit journal |
 | `SHA256SUMS`, `manifest.json` | Checksums and metadata |
 
-Set `BACKUP_PASSPHRASE_FILE` (a mode-`600` file) to encrypt archives with AES-256-CBC/PBKDF2.
+| Install | `BACKUP_DIR` |
+| --- | --- |
+| Guided (managed) | `~/.local/share/ngertiin-server/backups` |
+| Manual | `/var/backups/ngertiin` (default) |
+
+Set `BACKUP_PASSPHRASE_FILE` (a mode-`600` file) to encrypt both archives with AES-256-CBC/PBKDF2. They then end in `.enc`.
 
 <Warning>
   Backups **exclude `.env`** on purpose. Store `.env` separately in an encrypted vault, especially `NGERTIIN_JWT_SECRET`, `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, `DATABASE_CREDENTIAL_ENCRYPTION_KEY`, `NGERTIIN_INTERNAL_TOKEN_PRIVATE_KEY_BASE64`, `JOURNAL_HMAC_KEY` and the datastore passwords. Without them, encrypted credentials cannot be read after a restore.
 </Warning>
 
-## What is not backed up
-
-- Files, repositories and sign-ins on members' own Macs and Linux machines.
-- Containers of cloud computers and the org runtime's workspace. Treat them as rebuildable.
+Not backed up: files, repositories and sign-ins on members' own Macs and Linux machines, and the containers of cloud computers and the org runtime's workspace. Treat those as rebuildable.
 
 ## Schedule it
 
-Create the backup directory once, because cron opens the log file before `backup.sh` runs:
+<Tabs>
+  <Tab title="Guided (managed)">
+    Run one backup by hand first, so the folder exists:
 
-```bash
-sudo mkdir -p /var/backups/ngertiin
-```
+    ```bash
+    ~/.local/share/ngertiin-server/ngertiin-server backup
+    ```
 
-```bash
-# Daily at 03:00 UTC
-0 3 * * * cd /path/to/deploy/production && ./backup.sh >> /var/backups/ngertiin/cron.log 2>&1
-```
+    Then add a cron entry for the same Linux user (`crontab -e`):
+
+    ```bash
+    # Daily at 03:00
+    0 3 * * * $HOME/.local/share/ngertiin-server/ngertiin-server backup >> $HOME/.local/share/ngertiin-server/backups/cron.log 2>&1
+    ```
+
+    `update` and `rollback` also take a backup before they switch versions.
+  </Tab>
+  <Tab title="Manual">
+    Create the backup directory once, **owned by the user whose crontab runs the backup**. Cron opens the log file before `backup.sh` runs, and a directory created with plain `sudo mkdir` is owned by root, so a non-root cron job fails without a backup:
+
+    ```bash
+    sudo install -d -o "$USER" -m 700 /var/backups/ngertiin
+    ```
+
+    ```bash
+    # Daily at 03:00
+    0 3 * * * cd /path/to/deploy/production && ./backup.sh >> /var/backups/ngertiin/cron.log 2>&1
+    ```
+
+    Behind Traefik, add `USE_TRAEFIK_OVERLAY=1` before `./backup.sh`.
+  </Tab>
+</Tabs>
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `BACKUP_DIR` | `/var/backups/ngertiin` | Where backups go |
 | `BACKUP_RETENTION_DAYS` | `14` | Older backups are pruned |
 | `BACKUP_MAX_AGE_HOURS` | `26` | `healthcheck.sh --require-backup` fails beyond this |
 
-Copy backups off the host as well; a backup on the same disk does not survive losing the disk.
+Copy backups off the host as well; a backup on the same disk doesn't survive losing the disk.
 
 ## Rehearse a restore
 
-```bash
-./restore-verify.sh
-```
-
-It verifies `SHA256SUMS`, starts an isolated Compose project (a unique `ngertiin-restore-*` project) on `127.0.0.1:18089`, restores MongoDB and RustFS, checks `/health/ready`, `/health/redis` and collection counts, then removes its temporary volumes. Live traffic is never touched.
-
-Pass `--keep` to inspect the restored data on `http://127.0.0.1:18089`, then set `DRILL_PROJECT` to the exact temporary name printed by the drill before teardown:
+Run the drill from the install folder (`~/.local/share/ngertiin-server/current` or `deploy/production`):
 
 ```bash
-docker compose -p "${DRILL_PROJECT:?Enter the temporary project name}" down -v
+./restore-verify.sh                      # the latest backup
+./restore-verify.sh <BACKUP_DIR>/20261221T030000Z   # a specific snapshot folder
 ```
 
-Use `--env-file <path>` to verify against another `.env`.
+It verifies `SHA256SUMS`, starts a separate Compose project with a unique `ngertiin-restore-*` name on `127.0.0.1:18089`, restores MongoDB and RustFS, checks `/health/ready`, `/health/redis` and collection counts, then removes its containers, volumes and networks. Live traffic is never touched.
+
+| Option | Effect |
+| --- | --- |
+| *snapshot folder* | Restore this snapshot instead of `BACKUP_DIR/latest` |
+| `--keep` | Leave the drill running to inspect it, then remove it with the `docker compose -p ngertiin-restore-… down -v` command it prints |
+| `--env-file <path>` | Read settings from another `.env` |
+| `RESTORE_VERIFY_PORT=<port>` | Loopback port for the drill (default `18089`) |
 
 ## Restore for real
 
-Follow the same order as `restore-verify.sh`:
+Follow the same order as `restore-verify.sh`, from the install folder. Set `SNAP` to the snapshot folder, for example `~/.local/share/ngertiin-server/backups/latest` or `/var/backups/ngertiin/latest`, and `BACKUP_PASSPHRASE_FILE` to your passphrase file if the backup is encrypted. Use your `MONGODB_DB` instead of `ngertiin` if you changed it.
 
-1. Stop the stack: `docker compose down`. Do not pass `-v`; the restore writes into the existing volumes.
+1. Stop the stack: `docker compose down`. Don't pass `-v`; the restore writes into the existing volumes.
 2. Put the matching `.env` from your vault in place.
-3. If the backup is encrypted (`*.enc`), decrypt both archives with the passphrase file:
+3. If the backup is encrypted (`*.enc`), decrypt both archives:
 
    ```bash
    for f in mongo.archive.gz rustfs-data.tar.gz; do
@@ -95,8 +120,9 @@ Follow the same order as `restore-verify.sh`:
 
 7. `docker compose up -d --wait`, then `./healthcheck.sh`.
 
-`$SNAP` is the snapshot directory, for example `/var/backups/ngertiin/latest`. Use your `MONGODB_DB` instead of `ngertiin` if you changed it.
-
 ## Next steps
 
-- **[Upgrades & rollback](/self-hosting/upgrades)**
+<Columns cols={2}>
+  <Card title="Upgrades & rollback" icon="refresh-cw" href="/self-hosting/upgrades">Move to a new release safely.</Card>
+  <Card title="Monitoring" icon="activity" href="/self-hosting/monitoring">Alert when a backup is too old.</Card>
+</Columns>

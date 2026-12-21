@@ -1,28 +1,41 @@
 ---
 title: Bots & group chats
-description: Persistent coworkers with a face, a role and standing instructions, in direct and group chats.
+description: Create persistent Bots, choose your Chief of Staff, and work with several Bots in a group chat.
 icon: bot
 ---
 
-A **Bot** is a persistent coworker. It keeps its name, face, role and standing instructions everywhere it appears: its own direct chat, group chats, Slack, Lark, Discord, and the Routine and Goals it owns.
+A **Bot** is a persistent coworker. It keeps its name, face and instructions everywhere it appears: its own private chat, group chats, and the Goals and Routines it owns.
 
 ## Bots and Tasks
 
 | | Task | Bot |
 | --- | --- | --- |
-| Identity | None, it is one piece of work | Name, face, role, standing instructions |
-| Lifetime | Archives itself after a week idle | Persistent; never archives itself once used |
-| Where it appears | Its own conversation | Direct chat, group chats, chat apps |
-| Work it owns | Its transcript | Tasks it starts, Goals, Routine, Board tickets |
+| Identity | None, it is one piece of work | Name, face and its own instructions |
+| Lifetime | Archives itself after a week idle | Stays until you archive it |
+| Where it appears | Its own conversation | Its private chat and group chats |
+| Work it owns | Its transcript | Tasks it starts, Goals, Routines, Board tickets |
 
 ## Create a Bot
 
 <Tabs>
   <Tab title="In the app">
-    1. Click **New Bot**.
-    2. Pick a face and a name.
-    3. Choose the runtime it runs on. You can change it later.
-    4. Tell the Bot what it should be responsible for in its private chat.
+    <Steps>
+      <Step title="Open the form">
+        Click **+** beside **Bots** in the sidebar and choose **New Bot**.
+      </Step>
+      <Step title="Give it a face and a name">
+        Click the face to change it, then type a **Bot name** or use **Surprise me**.
+      </Step>
+      <Step title="Choose its account">
+        Pick the **Account** it runs on. You can change it later. With no account yet, the button reads **Connect account** and walks you through connecting one first.
+      </Step>
+      <Step title="Create it">
+        Click **Create**. The Bot's private chat opens and the Bot introduces itself. Tell it what it is responsible for.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="From a template">
+    Open **Marketplace** and the **Bot Templates** tab, or choose **Add → Bot from template**. See [Marketplace](/using/marketplace).
   </Tab>
   <Tab title="From the CLI">
     ```bash
@@ -34,59 +47,79 @@ A **Bot** is a persistent coworker. It keeps its name, face, role and standing i
   </Tab>
 </Tabs>
 
-You can also import Bots from another workspace. Imported files are copied into a separate folder for that Bot; existing files are never replaced. Schedules from an import start **disabled** unless you confirm them.
+To bring in an existing Bot, use **Import from Grok Bot…** in the **New Bot** form. You review what it holds before anything is imported.
 
 ## Talk to a Bot
 
-- **Direct chat:** open the Bot and write. Each conversation keeps its own transcript and attachments.
-- **Teach it:** when you tell a Bot what it is for, what to call it or how to behave, it saves that to its own instructions. Tasks the Bot starts do not inherit them.
-- **Pin** the Bots you use most to the sidebar, and **Watch** a Bot to be notified about its activity.
+- **Private chat:** open the Bot and write. It uses the same composer as a Task, see [Tasks & chats](/using/tasks#use-the-composer).
+- **Teach it:** tell the Bot in chat what it is for and how it should behave. It keeps that as its own instructions. Use **Edit Bot** in its menu to rename it.
+- **Pin** the Bots you use most with **Pin Bot**, so they stay at the top of **Bots**.
 
 ## Chief of Staff
 
-Your account has **one Chief of Staff**. Your Chief coordinates assignments, follows up with specialists and brings [proactive updates](/using/proactive-bots) to your private chat. Each workspace has its own chat, history, instructions and connections. Open the chat to choose a runtime if setup is incomplete. Updates can arrive even while the Chief is offline.
+You have **one Chief of Staff**: the Bot that coordinates your work. It assigns requested work to your other Bots, follows up with them, and brings [proactive updates](/using/proactive-bots) to your private chat, even while you are away. Each workspace has its own chat, history, instructions and connections.
 
-To change who coordinates your work, open a Bot’s dropdown in the sidebar.
+To tune how it reaches you, just ask it in chat, for example "Only message me between 9:00 and 18:00".
 
-- On an eligible private Bot you own, choose **Make Chief of Staff**.
-- On your current Chief, choose **Change Chief of Staff** and select a replacement. You can also create a Bot from the picker.
+To change who coordinates your work, open a Bot's menu in the sidebar:
 
-Review the names and confirm. This changes the Chief across your account. The previous Chief stays a Bot, and earlier messages stay in their original private chat. Only new updates go to the replacement. Choose a replacement before archiving your Chief or removing its Bot identity.
+- On a Bot you own, choose **Make Chief of Staff**.
+- On your current Chief, choose **Change Chief of Staff…** and pick a replacement, or create a new Bot from the picker.
 
-The Chief can assign requested work to existing specialists, manage Bot profiles and runtime settings, and review assignments and Routine status. You can still ask any specialist a question directly.
+Confirm with **Replace**. The change applies across your account. The previous Chief stays a Bot, and earlier messages stay in their private chat; only new updates go to the new Chief. Pick a replacement before you archive your Chief.
 
-The role grants no extra access. It cannot reach other members' Bots or credentials, and it does not install schedules or archive Bots just because one was proposed.
+<Note>
+  The role grants no extra access. Your Chief cannot reach other members' Bots or credentials.
+</Note>
 
 ## Group chats
 
 A group chat holds people and several Bots.
 
-- **Without a lead,** every Bot sees each message and decides for itself whether to reply, as in any group chat.
-- **With a lead,** set in the group's settings, exactly one Bot answers each message: the Bot whose message you reply to, the Bot you `@mention`, or otherwise the lead.
-- Mention a Bot with `@name`. If you mention a Bot that is not in the chat, Ngertiin tells you instead of inviting it silently.
+<Steps>
+  <Step title="Create the chat">
+    Click **+** beside **Bots** and choose **New Group Chat**.
+  </Step>
+  <Step title="Add people and Bots">
+    Use **Share** in the chat to add teammates and Bots.
+  </Step>
+  <Step title="Choose a Group Lead">
+    The chat's owner picks a **Group Lead**, or **No lead**, in the **Group Chat summary** panel.
+  </Step>
+</Steps>
 
-<Note>
-  Bots can wake each other, but at most 10 Bot turns run between two messages from a person. After that, the Bots wait until someone speaks again, so Bots answering Bots cannot run away.
-</Note>
+Exactly one Bot answers each message from a person:
+
+1. The Bot you address with `@name`.
+2. Otherwise, the Bot whose message you reply to.
+3. Otherwise, the **Group Lead**.
+4. Otherwise, the first Bot in the chat.
+
+Address one Bot at a time; addressing two shows "Choose one Bot to answer this message." A Bot's own messages in a group chat do not wake the other Bots. In a chat with a Group Lead, the Group Lead also captures new [Goals](/using/goals).
 
 ## Privacy and scope
 
-- A Bot's standing instructions, prompts and technical hand-off notes stay private to the conversations it is authorized for.
-- What a Bot saves to memory is either personal (only you) or team-wide (everyone can read and remove it). See [Memories & instructions](/using/memories-and-instructions).
-- Archiving a Bot archives its chat with it. Unarchive either one to bring both back.
+- A Bot's instructions and hand-off notes stay private to the conversations it is allowed in.
+- What a Bot saves to memory is personal or team-wide. See [Memories & instructions](/using/memories-and-instructions).
+- **Archive Bot** archives its chat with it. Unarchive either one to bring both back.
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| "You mentioned {names}, but they are not in this Bot yet." | The mentioned Bot is not a member of this chat | Add it to the group first |
-| Two Bots keep answering each other, then stop | The 10-turn Bot budget ran out | Write a message to continue |
-| A Bot answers in a group when you did not ask it | The group has no lead | Set a lead, or address one Bot with `@name` |
-| "Could not change Chief of Staff" | The selection has changed or the Bot is unavailable | Refresh the sidebar and select a private, active Bot you own |
-| `runtime_login_required` from a Bot | The Bot's runtime is signed out | Sign it in, or change the Bot's runtime |
+| "You mentioned {'{names}'}, but they are not in this Bot yet." | The mentioned Bot is not in this chat | Add it with **Share** first |
+| "Choose one Bot to answer this message." | You addressed more than one Bot | Address a single Bot |
+| The wrong Bot answers in a group | Nobody was addressed, so the Group Lead or first Bot answered | Address the Bot with `@name`, or change the Group Lead |
+| "Could not change Chief of Staff" | The selection changed or the Bot is unavailable | Refresh the sidebar and pick an active Bot you own |
+| `runtime_login_required` from a Bot | The Bot's runtime is signed out | Sign it in, or change the Bot's account |
 
 ## Next steps
 
-- **[Proactive Bots](/using/proactive-bots)**: let Bots act without being asked.
-- **[Board](/using/board)**: queue tickets for Bots.
-- **[Chat apps](/connectors/chat-apps)**: bring Bots into Slack, Lark and Discord.
+<Columns cols={2}>
+  <Card title="Proactive Bots" icon="bell-ring" href="/using/proactive-bots">
+    Let Bots check in and act without being asked.
+  </Card>
+  <Card title="Board" icon="square-kanban" href="/using/board">
+    Queue tickets for your Bots.
+  </Card>
+</Columns>

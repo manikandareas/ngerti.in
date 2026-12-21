@@ -1,77 +1,95 @@
 ---
 title: Runtimes
-description: The AI harnesses that run your Tasks (Claude Code, Codex, OpenCode, Pi), and how to sign each one in.
+description: Sign in the AI runtimes that run your Tasks, set a fallback, and pick a default.
 icon: cpu
 ---
 
-A **runtime** is an AI harness on a computer. Ngertiin owns the workspace around it (identity, queue, transcript, schedules, cancellation). The runtime owns its own model and tool loop, and talks to Ngertiin over the Agent Client Protocol (ACP).
+A **runtime** is an AI harness on a computer, such as Claude Code or Codex. Ngertiin owns the workspace around it (identity, queue, transcript, schedules, cancellation); the runtime owns its model and tool loop and talks to Ngertiin over the Agent Client Protocol (ACP).
 
 ## Supported runtimes
 
-| Runtime | Where it runs | Billing | Sign in |
-| --- | --- | --- | --- |
-| **Claude Code** | Your computers | Your Claude subscription | Browser, then paste the code if Claude shows one |
-| **Codex** | Your computers | Your ChatGPT subscription | One-time device code on the sign-in page |
-| **OpenCode** | Your computers | The provider you configure in OpenCode | OpenCode's own configuration |
-| **Pi** | The org runtime | API keys (Anthropic, OpenAI, OpenAI-compatible) through the LLM proxy | Nothing to sign in; the key is shared with you |
+| Runtime | Signs in with | Notes |
+| --- | --- | --- |
+| **Claude Code** | Your Claude account, or an Anthropic API key | Browser sign-in, then paste the code if Claude shows one |
+| **Codex** | Your ChatGPT account, or an OpenAI API key | One-time code on the sign-in page |
+| **OpenCode** | A model provider you choose | Configured in OpenCode |
+| **Pi** (preview) | Team API keys | Runs Anthropic, OpenAI and custom OpenAI-compatible keys through the server's LLM proxy |
+| **Muse Code** (preview) | A Meta API key | Added by an administrator in **AI Providers** |
 
-API keys run **only on Pi**. Every other runtime uses a member's own subscription on their own computer. In the runtime picker, each usable API key is listed by its owner's name, for example `OpenAI · Org Shared (API Key)`.
+Depending on the computer you may also see **Grok Build**, **Antigravity**, **Hermes Agent** and **DeepSeek Harness**.
 
-<Note>
-  Ngertiin never switches billing for you. A subscription signed in on a computer is used only by that computer's runtime; it is never replaced by an API key, and an API key is never replaced by a subscription.
-</Note>
+In the account picker, each choice shows who pays: **Personal (Subscription)** for your own sign-in, or a team key by its name followed by **Team API key**. Hover a key to see "Usage is billed to the org".
 
 ## Sign a runtime in
 
 <Tabs>
   <Tab title="From Ngertiin">
-    1. Open **Settings → Computers** and the computer.
-    2. Next to a runtime that says **Not signed in**, click **Sign in**.
+    1. Open **Settings → Computers** and click **Connect account**, or open a runtime that says **Sign in required**.
+    2. Choose the account to sign in with.
     3. Follow the prompt:
-       - **Codex:** "Enter this one-time code on the sign-in page." Copy the code, open the sign-in page, approve.
-       - **Claude Code:** approve access on the page. "If Claude shows an authorization code, paste it here."
-    4. "Finish signing in in your browser. This updates on its own." The runtime turns **Signed in on the runtime.**
+       - **Codex:** "Copy this one-time code, then enter it on the ChatGPT sign-in page." Click **Open ChatGPT** and approve.
+       - **Claude Code:** approve access in the browser. "If Claude shows an authorization code, paste it here."
+       - **With an API key:** click **Use an API key instead**, paste your Anthropic or OpenAI key, and click **Use API key**.
+    4. The runtime shows **Signed in on the runtime.**
   </Tab>
   <Tab title="On the computer">
-    Sign in with the runtime's own CLI in a terminal on that computer (for example `claude` or `codex login`). Ngertiin picks up the existing sign-in.
+    Sign in with the runtime's own CLI in a terminal on that computer, for example `claude` or `codex login`. Ngertiin picks up the existing sign-in. On a machine joined with `ngertiin agent`, you can also point Claude Code and Codex at your own gateway; see [Linux & headless](/computers/linux#use-your-own-api-key-or-gateway).
   </Tab>
   <Tab title="From the CLI">
     ```bash
-    ngertiin agents                      # list runtimes and their status
-    ngertiin agents "<RUNTIME>" --login  # sign a cloud runtime in
+    ngertiin agents                       # list runtimes and their status
+    ngertiin agents "<RUNTIME>" --login   # sign a cloud runtime in
     ```
   </Tab>
 </Tabs>
 
 On a runtime an administrator manages, members see "Not signed in. Ask a workspace administrator to sign it in."
 
+## Set a fallback
+
+Each runtime's panel has a **Fallback** picker: the runtime its chats move to when it runs low or breaks. It is set for the whole team.
+
+- Before a turn, a chat moves down its fallback list when its runtime is unreachable, or when a usage window has less than 10% left and does not reset within 30 minutes.
+- "Automatic fallback requires the same account and computer. Review other moves in the chat. Failed messages are never resent automatically."
+- A chat on an explicit API key never switches providers on its own.
+
+Choose **None** to turn fallback off for that runtime.
+
 ## Default runtime
 
-The runtime new Tasks start on:
+In the app, a new Task starts on the account and settings of the chat you last sent a message in. Change it in the composer's **Choose account** picker. Projects and Bots can pin their own.
+
+From the CLI, choose the runtime every new Task in the team starts on, or move one Task:
 
 ```bash
 ngertiin agents "<RUNTIME>" --default
+ngertiin agents "<RUNTIME>" --session <TASK_ID>
 ```
 
-Projects and Bots can set their own default runtime. Moving one Task to another runtime is `ngertiin agents "<RUNTIME>" --session <TASK_ID>`; passing a name without `--session` or `--default` is refused on purpose, so you never change the default by accident.
+A name without `--session` or `--default` is refused on purpose, so you never change the default by accident.
 
-## Usage
+## Check usage
 
-For subscription runtimes, the computer shows **Resource usage** windows reported by the provider, such as the **5-hour** and **Weekly** limits and how much of each you have used.
+A runtime's panel shows **Usage**: the plan windows its provider reports, such as the 5-hour **Session** and weekly limits, and how much of each is left. Always-on runtimes such as the org runtime also chart **Resource usage**. For cost and tokens across the team, open [Usage](/account/usage).
 
 ## Troubleshooting
 
 | Error or message | Meaning | Fix |
 | --- | --- | --- |
 | `runtime_login_required` | The runtime has no active sign-in | Sign it in |
-| `claude_code_setup_required` ("Claude Code is not set up.") | Claude Code is missing on that computer | Install Claude Code there, or use another runtime |
 | `runtime_disabled` ("This agent is disabled") | The runtime is turned off | Enable it before signing in |
 | `runtime_login_not_found` ("This sign-in attempt has ended") | The sign-in timed out or was cancelled | Start the sign-in again |
 | "Sign-in did not finish. Try again." | The browser step was not completed | Sign in again |
-| "This build of Ngertiin does not include Codex." | The desktop build lacks the Codex adapter | Use a release build |
-| Rate-limit or quota errors | Your provider account hit its limit | Wait, or use another runtime; Ngertiin shows the provider's message as is |
+| `provider_harness_unsupported` | A key was chosen for a runtime that cannot run it | Pick that key in the account picker instead |
+| Rate-limit or quota errors | Your provider account hit its limit | Wait, set a fallback, or use another runtime |
 
 ## Next steps
 
-- **[AI providers](/account/ai-providers)**: API keys for Pi.
-- **[Computers overview](/computers/overview)**: which computer to use.
+<Columns cols={2}>
+  <Card title="AI providers" icon="key-round" href="/account/ai-providers">
+    Team API keys for Pi and Muse Code.
+  </Card>
+  <Card title="Computers overview" icon="monitor" href="/computers/overview">
+    Which computer to use.
+  </Card>
+</Columns>

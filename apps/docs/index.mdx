@@ -1,63 +1,66 @@
 ---
 title: Ngertiin documentation
 sidebarTitle: Introduction
-description: Persistent Bots for your organization. Chat with them, hand them Tasks and Projects, and let them keep Goals and Routine going on computers you control.
+description: Work with persistent Bots that chat with you, run Tasks on computers you control, and keep Goals and Routines going.
 icon: house
 ---
 
-Ngertiin is a workspace where your organization works with **Bots**: persistent AI coworkers that remember who they are, answer in direct and group chats, run **Tasks** on a **computer**, and keep long-running work going through **Goals** and **Routine**.
+Ngertiin is a workspace where your organization works with **Bots**: AI coworkers that keep their name, face and instructions, answer you in chat, run **Tasks** on a computer, and keep long-running work going through **Goals** and **Routines**.
 
-Your organization runs its own Ngertiin server. The server keeps accounts, chats, schedules and files. The work itself runs on computers: the organization's shared runtime, a Linux computer the server starts for you, or your own Mac or Linux machine.
+<div className="ng-pixel-stage ng-pixel-hero">
+  <img src="/images/pixel/hero.svg" alt="Pixel art of Bots working together in a shared workspace" className="ng-pixel" noZoom />
+</div>
 
-<Columns cols={2}>
-  <Card title="Quickstart" icon="zap" href="/get-started/quickstart">
-    Sign in to your organization and finish your first Task in about five minutes.
-  </Card>
-  <Card title="Concepts" icon="shapes" href="/get-started/concepts">
-    Organizations, Bots, Tasks, computers, runtimes and providers, and how they fit together.
-  </Card>
-  <Card title="Self-host Ngertiin" icon="server" href="/self-hosting/overview">
-    Run Ngertiin for your organization on one Linux server with Docker Compose.
-  </Card>
-  <Card title="CLI reference" icon="terminal" href="/reference/cli">
-    Every `ngertiin` command, flag and environment variable.
-  </Card>
-</Columns>
+Your organization runs its own Ngertiin server. The server keeps accounts, chats, schedules and files. The work itself runs on computers: a cloud computer on your team's server, your organization's shared runtime, or your own Mac or Linux machine.
 
-## The fastest path
+## Start where you are
 
 | You are… | Start here | Then |
 | --- | --- | --- |
-| A member invited to an organization | [Quickstart](/get-started/quickstart) | [Tasks & chats](/using/tasks), [Bots](/using/bots) |
-| An administrator setting up your organization | [Self-hosting overview](/self-hosting/overview) | [First run](/self-hosting/first-run), [AI providers](/account/ai-providers) |
-| Someone who wants Bots to use your own subscription | [Computers overview](/computers/overview) | [Runtimes](/computers/runtimes) |
-| A developer working on Ngertiin itself | [Architecture](/developers/architecture) | [Local development](/developers/local-development) |
+| A member who was just invited | [Quickstart](/get-started/quickstart) | [Home](/using/home), [Tasks & chats](/using/tasks) |
+| Someone who wants Bots to use your own Claude or ChatGPT plan | [Computers overview](/computers/overview) | [Runtimes](/computers/runtimes) |
+| A developer who wants Bots in your repositories | [Flow & Code](/using/flow-and-code) | [Projects](/using/projects) |
+| An administrator setting up your organization | [Self-hosting overview](/self-hosting/overview) | [Members](/account/members), [AI providers](/account/ai-providers) |
+| A contributor to Ngertiin itself | [Architecture](/developers/architecture) | [Local development](/developers/local-development) |
 
-## What you can do
+Not sure? Follow the [Learning path](/get-started/learning-path).
+
+## Explore the guides
 
 <Columns cols={3}>
-  <Card title="Tasks & chats" icon="message-square" href="/using/tasks">
-    Ask for work in a Task, watch it stream, stop it, and pick it up later.
+  <Card title="Get started" icon="rocket" href="/get-started/quickstart">
+    Sign in, meet your first Bot and finish a Task in a few minutes.
   </Card>
-  <Card title="Bots" icon="bot" href="/using/bots">
-    Persistent coworkers with a face, a role and standing instructions.
+  <Card title="Everyday work" icon="messages-square" href="/using/home">
+    Home, Tasks, Bots, Inbox, Board, Goals and Routines.
   </Card>
-  <Card title="Inbox" icon="inbox" href="/using/inbox">
-    Every approval and question from your Bots in one place.
+  <Card title="Flow & Code" icon="git-branch" href="/using/flow-and-code">
+    Switch between everyday chats and a full coding workspace.
   </Card>
-  <Card title="Projects" icon="folder-git-2" href="/using/projects">
-    Real folders and Git repositories, with isolated worktrees and diffs.
+  <Card title="Make Bots yours" icon="sparkles" href="/using/marketplace">
+    Marketplace apps, Skills, memories, instructions and website logins.
   </Card>
-  <Card title="Board" icon="square-kanban" href="/using/board">
-    Tickets in columns that start the assigned Bot automatically.
+  <Card title="Computers & runtimes" icon="monitor" href="/computers/overview">
+    Choose where Tasks run and which AI account they use.
   </Card>
-  <Card title="Goals & Routine" icon="target" href="/using/goals">
-    Durable responsibilities and schedules that keep running without you.
+  <Card title="Account & organization" icon="building-2" href="/account/members">
+    Members, AI providers, usage, audit log and privacy.
+  </Card>
+</Columns>
+
+## Run and extend Ngertiin
+
+<Columns cols={2}>
+  <Card title="Self-hosting" icon="server" href="/self-hosting/overview">
+    Run Ngertiin for your organization on one Linux server with Docker Compose.
+  </Card>
+  <Card title="CLI reference" icon="terminal" href="/reference/cli">
+    Every `ngertiin` command, for the terminal and for scripts.
   </Card>
 </Columns>
 
 ## Help and feedback
 
-- Search these docs with <kbd>⌘</kbd> <kbd>K</kbd>, or use the page menu to copy any page as Markdown or open it in ChatGPT or Claude.
-- Stuck? Read the [FAQ & troubleshooting](/reference/faq) or look up an error in [Error codes](/reference/error-codes).
+- Search these docs with <kbd>⌘</kbd> <kbd>K</kbd>. The page menu copies any page as Markdown or opens it in ChatGPT or Claude.
+- Stuck? Read the [FAQ](/reference/faq) or look up an error in [Error codes](/reference/error-codes).
 - Report bugs at [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues). Never attach `.env` files, tokens or private chat transcripts.

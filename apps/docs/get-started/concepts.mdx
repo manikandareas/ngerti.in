@@ -1,70 +1,87 @@
 ---
 title: Concepts
-description: The vocabulary of Ngertiin, and where each piece of your work lives and runs.
+description: Learn the words used across Ngertiin, and where each piece of your work lives and runs.
 icon: shapes
 ---
 
-Ngertiin has one clear boundary. The **Ngertiin server** owns your workspace: accounts, chats, schedules, files and permissions. A **computer** does the work: it runs the AI harness, the shell commands, the Git operations and the file edits.
+Ngertiin has one clear boundary. The **Ngertiin server** owns your workspace: accounts, chats, schedules, files and permissions. A **computer** does the work: it runs the AI harness, shell commands, Git operations and file edits.
 
 ## The pieces
 
-| Concept | What it is | Where it lives |
+| Concept | What it is | Lives on |
 | --- | --- | --- |
-| **Organization** (team) | Everyone who works together on one Ngertiin server. A `single_org` server hosts exactly one. | Server |
+| **Organization** (workspace, team) | Everyone who works together on one Ngertiin server. A `single_org` server hosts exactly one. | Server |
 | **Member** | A person in the organization, with the role **Admin**, **Editor** or **Viewer**. | Server |
-| **Bot** | A persistent coworker with a name, a face, a role and standing instructions. It keeps its identity across direct and group chats. | Server |
+| **Bot** | A persistent coworker with a name, a face and standing instructions. It stays the same Bot in its private chat and in group chats. | Server |
+| **Chief of Staff** | Your one coordinating Bot. It assigns work to other Bots and brings updates to your private chat. | Server |
+| **Group chat** | People and several Bots in one chat. A **Group Lead** answers when nobody is addressed. | Server |
 | **Task** | One piece of work with its own conversation and transcript. A Task can stand alone or belong to a Bot. | Server |
-| **Computer** | A machine where work runs: the org runtime, a cloud computer, or your own Mac or Linux machine. | Your infrastructure |
-| **Runtime** | An AI harness on a computer, such as Claude Code, Codex, OpenCode or Pi. Tasks run on a runtime. | Computer |
-| **AI provider** | Who serves the model and bills for it: your subscription signed in on a computer, or an API key added in Ngertiin. | Computer or server |
-| **Project** | A folder or Git repository on a computer that Tasks can work in. | Computer |
-| **Board** | Columns of tickets. Moving a ticket into an auto-start column starts its Bot. | Server |
-| **Goal** | A durable responsibility a Bot keeps working toward across sessions. | Server |
-| **Routine** | A schedule, webhook or heartbeat that starts work without you. | Server |
-| **Inbox** | Every approval and question waiting for you. | Server |
+| **Computer** | A machine where work runs: a cloud computer, the organization's shared runtime, or your own Mac or Linux machine. | Your infrastructure |
+| **Runtime** | An AI harness on a computer, such as Claude Code, Codex, OpenCode or Pi. | Computer |
+| **AI provider** | Who serves the model and bills for it: a subscription signed in on a computer, or an API key added in Ngertiin. | Computer or server |
+| **Project** | A folder or Git repository on a computer that Tasks work in. | Computer |
+| **Board** | Tickets in columns. Moving an assigned ticket into an auto-start column starts its Bot. | Server |
+| **Goal** | An outcome a Bot keeps working toward across sessions. | Server |
+| **Routine** | A schedule, webhook, heartbeat or Loop that starts work without you. | Server |
+| **Inbox** | Every question and approval waiting on you. | Server |
+| **Marketplace** | Where you connect apps (GitHub, Linear, Google and more), install Skills and start Bots from **Bot Templates**. | Server |
 | **Skill** | Reusable instructions that teach Bots how your team works. | Server and computer |
 | **Memory** | Facts a Bot saved about you or your team. | Server |
-| **Instruction** | Standing guidance loaded into every conversation: personal or team-wide. | Server |
-| **Connector** | An app connection (through Composio) or a chat app (Slack, Lark, Discord). | Server |
+| **Instruction** | Standing guidance loaded into every conversation: personal or for the whole workspace. | Server |
+
+Short definitions of every term are in the [Glossary](/reference/glossary).
+
+## Flow and Code
+
+The sidebar has two modes. Switch with **Flow** and **Code** at its top.
+
+- **Flow** is for everyday work: [Home](/using/home), [Inbox](/using/inbox), [Board](/using/board), your Bots and your Tasks.
+- **Code** is for work in a repository: Tasks grouped by Project, with files, diffs and a terminal beside the chat.
+
+A Task tied to a Project opens in Code; every other Task opens in Flow. Read [Flow & Code](/using/flow-and-code) for the coding workspace.
 
 ## How a Task runs
 
 ```mermaid
 flowchart TB
-  You["You: Web, Desktop, CLI, Slack"] -->|message| Server["Ngertiin server"]
+  You["You: Web, Desktop or CLI"] -->|message| Server["Ngertiin server"]
   Server -->|"scoped turn"| Runtime["Runtime on a computer"]
   Runtime -->|"model calls"| Provider["AI provider"]
   Runtime -->|"shell, Git, files"| Runtime
   Server -->|"stream, Inbox, transcript"| You
 ```
 
-1. You send a message. The server checks your membership, the Task's scope, and your access to the runtime.
+1. You send a message. The server checks your membership, the Task's scope and your access to the runtime.
 2. The server hands the turn to the runtime on the selected computer.
-3. The runtime calls the model through **the provider you selected**, and uses tools on that computer.
+3. The runtime calls the model through the account you picked, and uses tools on that computer.
 4. Output streams back. The server saves the transcript, and anything that needs you goes to the Inbox.
 
-## Three kinds of computers
+## Where work can run
 
-| Kind | Who uses it | Whose sign-ins | Best for |
-| --- | --- | --- | --- |
-| **[Org runtime](/computers/org-runtime)** | The whole organization | Org API keys, through the server's LLM proxy | Chatting right after sign-in, Routine, Goals |
-| **[Cloud computer](/computers/ngertiin-computers)** | One member | That member's own subscriptions | Your own Claude or ChatGPT plan without a machine of your own |
-| **Your own computer** ([Mac](/computers/mac) or [Linux](/computers/linux)) | Its owner, and whoever they share it with | The owner's subscriptions | Your local repositories, files and tools |
+| Kind | Who uses it | Best for |
+| --- | --- | --- |
+| **[Cloud computer](/computers/ngertiin-computers)** | One member | Your own Claude or ChatGPT plan without a machine of your own |
+| **[Org runtime](/computers/org-runtime)** | The whole organization, with team AI access | Chatting right after sign-in, Routines and Goals |
+| **Your own computer** ([Mac](/computers/mac) or [Linux](/computers/linux)) | Its owner | Your local repositories, files and tools |
 
 <Warning>
-  The org runtime is **shared** execution for the organization. It is not private between members. Keep private sign-ins and files on your own computer.
+  The org runtime is **shared** by the organization. It is not private between members. Keep private sign-ins and files on your own computer.
 </Warning>
 
 ## Rules Ngertiin keeps
 
-- **No silent switching.** A Task runs only on the runtime and provider you picked. If that runtime is offline or signed out, the Task stops with an explicit error (`runtime_offline`, `runtime_login_required`) instead of moving to another computer or billing account.
-- **Sign-in and billing are separate.** A subscription signed in on a computer is never swapped for an API key, or the other way around.
-- **Access is checked on every turn.** Membership, grants and capabilities are rechecked before a tool runs, so removing someone takes effect on their next action.
-- **Stopping a run is not stopping a responsibility.** **Stop** ends the reply in progress. It does not pause the Goal or Routine that started it.
-- **Bots keep their identity, and their scope.** A Bot is the same coworker in every chat, but each chat keeps its own transcript and attachments. In a group chat, only the Bot you address answers.
+- **Switching is explicit.** A Task runs on the runtime and account you picked. If that runtime is offline or signed out, the Task stops with an error (`runtime_offline`, `runtime_login_required`). It moves to another runtime only when that runtime has a **Fallback** set for the team. See [Runtimes](/computers/runtimes).
+- **Access is checked on every turn.** Membership and grants are rechecked before a tool runs, so removing someone takes effect on their next action.
+- **Stopping a reply is not stopping a responsibility.** **Stop** ends the reply in progress. It does not pause the Goal or Routine that started it.
+- **Bots keep their identity, and chats keep their scope.** A Bot is the same coworker in every chat, but each chat keeps its own transcript and attachments. In a group chat, one Bot answers each message.
 
 ## Next steps
 
-- **[Learning path](/get-started/learning-path)**: an ordered reading list for your goal.
-- **[Computers overview](/computers/overview)**: choose where your Tasks run.
-- **[Glossary](/reference/glossary)**: short definitions of every term.
+<Columns cols={2}>
+  <Card title="Install Desktop & CLI" icon="download" href="/get-started/install">
+    Use Ngertiin outside the browser.
+  </Card>
+  <Card title="Learning path" icon="map" href="/get-started/learning-path">
+    An ordered route through these docs.
+  </Card>
+</Columns>

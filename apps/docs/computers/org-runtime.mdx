@@ -1,48 +1,62 @@
 ---
 title: Org runtime
-description: The always-on computer your organization shares, running org API keys for chat, Routine and Goals.
+description: Understand the always-on computer your team shares, what runs on it and who can use it.
 icon: building
 ---
 
-The **org runtime** is an always-on computer that belongs to the organization. It is what lets a new member chat the moment they sign in, and it keeps Routine and Goals running when nobody's laptop is open.
+The **org runtime** is an always-on computer that belongs to the team. It lets a new member chat the moment they sign in, and keeps Routine and Goals running when nobody's laptop is open. In pickers it is labelled **VPS (Team)**.
 
 ## What runs on it
 
-- Chats and Tasks that use an **API key** (Anthropic, OpenAI or an OpenAI-compatible endpoint). These run on the **Pi** runtime.
-- Routine, Goals and Bots that the organization runs on org providers.
+- Chats and Tasks on a **team API key** (Anthropic, OpenAI or a custom OpenAI-compatible endpoint), through the **Pi** runtime.
+- Tasks and Routine by default. The Computers **Settings** tab says: "Tasks and routines use an always-on VPS by default when available."
 
-The keys never reach the org runtime. Pi calls models through the server's LLM proxy with a token that is valid only while its turn runs, and usage is recorded per member.
+Team API keys are not tied to the org runtime: they also show on the Pi runtime of a member's private cloud computer. See [AI providers](/account/ai-providers).
+
+<Note>
+  An installation set up for personal use (`--personal`) has no org runtime. Members chat on their own cloud computers and machines instead. See [Install](/self-hosting/install).
+</Note>
 
 ## Who can use it
 
-Everyone in the organization can use the org runtime, limited by which org API keys an administrator shared with them. See [AI providers](/account/ai-providers).
+Everyone in the team can use the org runtime, limited by which team API keys an administrator shared with them. Each turn rechecks that access, so removing a grant stops the next turn.
 
 <Warning>
-  The org runtime is **shared** execution, not private multi-user isolation. Files a Task writes there can be read by other organization work on it. Keep private sign-ins and private files on your own computer or a cloud computer.
+  The org runtime is **shared**, not private. Files a Task writes there can be read by other team work on it. Keep private sign-ins and private files on your own computer or a cloud computer.
 </Warning>
+
+## How keys stay safe
+
+The raw key never reaches the org runtime. Pi calls models through the server's LLM proxy with a token that is valid only while its turn runs, and usage is recorded per member. See [Usage](/account/usage).
 
 ## Set up
 
-Administrators do not set it up by hand. In `single_org` mode the server starts it and binds it to the organization within about a minute of the organization being created. Operators can run it on a separate host; see [Topologies](/self-hosting/topologies).
+Nobody sets it up by hand. In `single_org` mode the server starts it and binds it to the organization within about a minute of the organization being created. Operators can run it on a separate host; see [Topologies](/self-hosting/topologies).
 
-| Default resource limit | Value |
-| --- | --- |
-| CPU | 2 |
-| Memory | 4 GiB |
-| Processes | 512 |
+| Default limit | Value | Change with |
+| --- | --- | --- |
+| CPU | 2 | `ORG_RUNTIME_CPUS` |
+| Memory | 4 GiB | `ORG_RUNTIME_MEM_LIMIT` |
+| Processes | 512 | `ORG_RUNTIME_PIDS_LIMIT` |
 
-Operators change these with `ORG_RUNTIME_CPUS`, `ORG_RUNTIME_MEM_LIMIT` and `ORG_RUNTIME_PIDS_LIMIT`.
+Its runtime panel in **Settings → Computers** charts **Resource usage**: CPU, memory, disk and the number of Bots and Tasks over the last 1, 6 or 24 hours.
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| No runtime to pick after sign-in | No org API key is shared with you | Ask an administrator to add or share one |
+| No account to pick after sign-in | No team API key is shared with you | Ask an administrator to add or share one |
 | `provider_disabled` / `provider_access_revoked` | The key was disabled, or your access was removed | Ask an administrator |
-| `provider_secret_missing` | The provider has no API key | An administrator re-enters the key |
-| The org runtime does not appear at all | It is disabled, or not ready yet | Operators: check `/health/ready` and `docker compose ps org-runtime` |
+| `provider_secret_missing` | The key has no API key stored | An administrator enters the key again |
+| The org runtime does not appear | It is turned off, not ready yet, or this is a personal install | Operators: check `docker compose ps org-runtime` |
 
 ## Next steps
 
-- **[AI providers](/account/ai-providers)**: add and share org API keys.
-- **[Cloud computer](/computers/ngertiin-computers)**: a private computer for your own subscriptions.
+<Columns cols={2}>
+  <Card title="AI providers" icon="key-round" href="/account/ai-providers">
+    Add and share team API keys.
+  </Card>
+  <Card title="Cloud computer" icon="server" href="/computers/ngertiin-computers">
+    A private computer for your own subscriptions.
+  </Card>
+</Columns>

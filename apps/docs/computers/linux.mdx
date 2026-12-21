@@ -1,59 +1,79 @@
 ---
 title: Linux & headless machines
-description: Join a Linux server, VM or headless Mac as one of your computers with `ngertiin agent`.
+description: Connect a Linux server, a VM or a Mac without the desktop app as one of your computers.
 icon: terminal
 ---
 
-`ngertiin agent` runs a machine's Claude Code and Codex as runtimes for your Tasks, the same way Ngertiin Desktop does on a Mac. Use it for a Linux server, a VM, or a Mac without the desktop app.
+`ngertiin agent` runs a machine's Claude Code and Codex as runtimes for your Tasks, the same way Ngertiin Desktop does on a Mac. Use it for a Linux server, a VM, or a Mac you reach only over SSH.
 
-## Join with one command
+## Connect the machine
 
-<Steps>
-  <Step title="Make a join command">
-    In **Settings → Computers**, click **Add computer → Your own computer**. Ngertiin may ask you to confirm your identity first. It shows a one-time command:
+In **Settings → Computers**, click **Connect account**, then **Add computer** if needed, and choose **Your own computer**. Ngertiin may ask you to sign in again first.
+
+<Tabs>
+  <Tab title="From Desktop, over SSH">
+    In Ngertiin Desktop, the dialog reads "Desktop connects to it with your own SSH, or you run one command on it."
+
+    1. Type the **SSH host**: `user@host`, or a host from your SSH config.
+    2. Click **Connect**. Desktop "Uses your SSH config, keys and ssh-agent on this computer. Ngertiin never sees them."
+    3. Wait until Desktop says the machine "is online and listed under Computers."
+
+    Desktop signs in only with your SSH keys and ssh-agent, never a password. If the host is new to you, run `ssh <host>` once in a terminal to accept its key.
+  </Tab>
+  <Tab title="Run one command">
+    Copy the command from the dialog and run it on the machine. "The token works once and expires in an hour."
 
     ```bash
     curl -fsSL https://app.example.com/cli/install | sh -s -- --join <TOKEN> --api-url https://app.example.com
     ```
-  </Step>
-  <Step title="Run it on the machine">
-    The script installs the CLI and joins the machine as your computer. The token works once.
-  </Step>
-  <Step title="Sign in its runtimes">
-    Sign Claude Code or Codex in on that machine, or from Ngertiin. See [Runtimes](/computers/runtimes).
-  </Step>
-</Steps>
+
+    The script installs the CLI and joins the machine as your computer.
+  </Tab>
+</Tabs>
+
+Then sign its runtimes in, from Ngertiin or on the machine. See [Runtimes](/computers/runtimes).
 
 ## Join with the CLI you already have
 
 ```bash
 ngertiin agent --join -            # paste the token on stdin, so it stays out of shell history
 NGERTIIN_JOIN_TOKEN=<TOKEN> ngertiin agent
-ngertiin agent                      # signed in already: no token needed
+ngertiin agent                     # already signed in: no token needed
 ```
 
-After the first join, the machine keeps its own credential and later runs need neither a token nor a sign-in.
+After the first join, the machine keeps its own credential, so later runs need neither a token nor a sign-in.
 
 ## Keep it running
+
+`ngertiin agent` installs itself as a service, so it keeps running after the terminal closes:
 
 | System | What `ngertiin agent` does |
 | --- | --- |
 | Linux with systemd | Installs and starts the user service `ngertiin-agent`, which starts again after a reboot |
-| Anything else | Runs in the foreground. Use `tmux`, `launchd` or your own supervisor |
+| macOS | Installs the LaunchAgent `ai.ngertiin.agent`, which starts when you sign in to the Mac |
+| Anything else | Runs in the foreground. Use `tmux` or your own supervisor |
 
-On Linux, let the user service run without a login session:
+On Linux, the service starts at boot only once you sign in, unless you turn on lingering:
 
 ```bash
-loginctl enable-linger "$USER"
-systemctl --user status ngertiin-agent
+sudo loginctl enable-linger "$USER"
+journalctl --user -u ngertiin-agent -f       # follow its log
+systemctl --user disable --now ngertiin-agent  # stop it
 ```
+
+On macOS the log is `~/Library/Logs/ngertiin-agent.log`. With only an SSH session and nobody signed in to the Mac's desktop, the agent starts at the next desktop sign-in.
+
+## Use your own API key or gateway
+
+Claude Code and Codex on this machine can use an API key, a gateway or a cloud provider instead of a subscription. Set the variables they read, such as `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY` or `OPENAI_BASE_URL`, in the shell where you run `ngertiin agent`. The service keeps them in files only you can read.
 
 ## Where it keeps things
 
 | Path | Holds |
 | --- | --- |
 | `~/.local/share/ngertiin/agent` (or `NGERTIIN_AGENT_HOME`) | This computer's identity and device credential |
-| `~/.local/share/ngertiin/node` | The Node runtime it downloads once, checked against the release |
+| `~/.local/share/ngertiin/runtime` | The local runtime, downloaded once per CLI version |
+| `~/.local/share/ngertiin/node` | Node.js, downloaded only when the machine lacks Node.js 22 or newer |
 | `~/.config/ngertiin/cli.yaml` (or `NGERTIIN_CLI_CONFIG`) | The CLI's own sign-in |
 
 To disconnect for good, remove the computer in **Settings → Computers**, stop the service, and delete `~/.local/share/ngertiin/agent`.
@@ -65,10 +85,18 @@ To disconnect for good, remove the computer in **Settings → Computers**, stop 
 | `invalid_join_token` ("This join token is invalid, used or expired") | Token reused or too old | Make a new join command |
 | `unauthorized` ("Invalid device credential") | The computer was removed in Ngertiin | Delete `~/.local/share/ngertiin/agent` and join again |
 | `device_held` | Another process already hosts this machine | Stop the other `ngertiin agent` or Desktop |
-| `personal_computers_disabled` | Your organization does not allow personal computers | Ask an administrator |
+| `personal_computers_disabled` | Your team does not let members connect their own machines | Ask an administrator |
+| **Could not sign in to** your host | Desktop has no SSH key the host accepts | Add a key to ssh-agent, or run the command on the machine |
+| Your host **has not come online yet** | Setup started but has not joined | Check `~/.ngertiin-agent.log` on that machine |
 | `ngertiin install: unsupported architecture` | Not x86_64 or arm64 | Build from source in `apps/cli` |
 
 ## Next steps
 
-- **[CLI reference](/reference/cli#ngertiin-agent)**: every `agent` option.
-- **[Runtimes](/computers/runtimes)**: sign in each runtime.
+<Columns cols={2}>
+  <Card title="CLI reference" icon="square-terminal" href="/reference/cli">
+    Every `ngertiin agent` option.
+  </Card>
+  <Card title="Runtimes" icon="cpu" href="/computers/runtimes">
+    Sign in each runtime.
+  </Card>
+</Columns>

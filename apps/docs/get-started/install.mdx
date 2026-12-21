@@ -1,6 +1,6 @@
 ---
 title: Install Desktop & CLI
-description: Use Ngertiin in the browser, on the macOS desktop app, or from the terminal.
+description: Use Ngertiin in the browser, in the macOS desktop app, or from the terminal, and decide whether this machine runs Tasks.
 icon: download
 ---
 
@@ -9,7 +9,7 @@ You do not need to install anything to use Ngertiin: the web workspace works in 
 | Client | Platforms | Install | Runs Tasks on this machine |
 | --- | --- | --- | --- |
 | **Web** | Chromium, Safari, Firefox | Nothing | No |
-| **Desktop** | macOS 14+ on Apple Silicon | Download link from your administrator, or build from source | Yes |
+| **Desktop** | macOS 14+ on Apple Silicon | Download link from your administrator, or build from source | Only in **Full local** mode |
 | **CLI** (`ngertiin`) | macOS and Linux (x86_64, arm64) | One-line script | Yes, with `ngertiin agent` |
 
 ## Web
@@ -18,7 +18,7 @@ Open your organization's HTTPS address, for example `https://app.example.com`, a
 
 ## Desktop
 
-Ngertiin Desktop is a Tauri app for macOS on Apple Silicon. It is an account client: it signs in to your server, and it runs your Mac's Claude Code and Codex as runtimes for your Tasks.
+Ngertiin Desktop is a Tauri app for macOS on Apple Silicon. It signs in to your server and shows your workspace. It can also run your Mac's Claude Code and Codex as runtimes for your Tasks, once you choose that execution mode.
 
 <Warning>
   The desktop app is a **developer preview**. It is not signed with an Apple Developer ID or notarized. Keep Gatekeeper and System Integrity Protection on; do not disable macOS security to open it.
@@ -55,11 +55,25 @@ Ngertiin Desktop is a Tauri app for macOS on Apple Silicon. It is an account cli
 
 ### First launch
 
-1. Enter your organization's **Server URL**. Typing `app.example.com` becomes `https://app.example.com`.
-2. Sign in. Your Mac appears under **Settings → Computers** as **This computer**.
-3. Sign in the runtimes you want to use. See [Runtimes](/computers/runtimes).
+<Steps>
+  <Step title="Enter your server">
+    On **Workspace server**, type your organization's address as the **Server URL** and click **Save server**. Typing `app.example.com` becomes `https://app.example.com`. To switch servers later, click **Change** next to the server name on the sign-in screen.
+  </Step>
+  <Step title="Sign in">
+    Sign in as in the [Quickstart](/get-started/quickstart).
+  </Step>
+  <Step title="Choose an execution mode">
+    A new Desktop account starts in **Thin client** mode, so this Mac does not run Tasks yet. To change that, open **Settings → Computers** and pick an **Execution mode** on this Mac's card.
+  </Step>
+</Steps>
 
-Change the server later from the **Server: … · Change** link on the sign-in screen.
+| Execution mode | What happens |
+| --- | --- |
+| **Thin client** (default) | Bots run on a cloud computer or your team's server. This Mac only displays your workspace. |
+| **Device bridge** | Bots running on your team's server can control this Mac and its browser. AI credentials stay on the server. |
+| **Full local** | Bots run directly on this Mac with its Claude Code and Codex. Keep the Mac awake while they work. |
+
+With **Full local**, sign in the runtimes you want to use. See [Mac](/computers/mac) and [Runtimes](/computers/runtimes).
 
 ### macOS permissions
 
@@ -108,5 +122,11 @@ Update later with `ngertiin update`. Full command list: [CLI reference](/referen
 
 ## Next steps
 
-- **[Computers overview](/computers/overview)**: decide where your Tasks run.
-- **[CLI reference](/reference/cli)**: every command and flag.
+<Columns cols={2}>
+  <Card title="Computers overview" icon="monitor" href="/computers/overview">
+    Decide where your Tasks run.
+  </Card>
+  <Card title="CLI reference" icon="terminal" href="/reference/cli">
+    Every command and flag.
+  </Card>
+</Columns>

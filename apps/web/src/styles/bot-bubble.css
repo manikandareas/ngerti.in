@@ -579,27 +579,20 @@ button.cb-key:hover {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 16'%3E%3Cpath d='M9 0C9 8 6.5 13 0 16H9V0Z'/%3E%3C/svg%3E") no-repeat;
 }
 
-/* Channel bubble — a new post springs up from its tail, like iMessage. */
+/* A suspended WebView can stay on the first frame. Keep the message readable throughout. */
 @keyframes t-bubble-in {
-  0% {
-    opacity: 0;
-    transform: translateY(10px) scale(0.9);
-  }
-  60% {
-    opacity: 1;
-    transform: translateY(0) scale(1.02);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+  from {
+    transform: translateY(5px) scale(0.985);
   }
 }
+.t-bubble-in,
+.t-bubble-in-mine {
+  animation: t-bubble-in var(--duration-fast) var(--ease-smooth-out);
+}
 .t-bubble-in {
-  animation: t-bubble-in 340ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
   transform-origin: bottom left;
 }
 .t-bubble-in-mine {
-  animation: t-bubble-in 340ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
   transform-origin: bottom right;
 }
 /* Typing dots — each rises in turn. */

@@ -1,0 +1,72 @@
+name: Build and scan a release image
+description: Build locally and block publication on critical vulnerabilities
+inputs:
+  component:
+    description: Release component
+    required: true
+  tag:
+    description: Local image tag
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      if: inputs.component == 'runtime-codex' || inputs.component == 'cloud-computer'
+      with:
+        node-version: 24.18.0
+    - uses: oven-sh/setup-bun@v2
+      if: inputs.component == 'runtime-codex' || inputs.component == 'cloud-computer'
+      with:
+        bun-version-file: .bun-version
+    - if: inputs.component == 'runtime-codex' || inputs.component == 'cloud-computer'
+      shell: bash
+      run: bun install --frozen-lockfile
+      working-directory: apps/web
+    - if: inputs.component == 'runtime-codex' || inputs.component == 'cloud-computer'
+      shell: bash
+      run: rustup toolchain install 1.94.0 --profile minimal
+    - name: Build image
+      env:
+        COMPONENT: ${{ inputs.component }}
+        RELEASE_TAG: ${{ inputs.tag }}
+      shell: bash
+      run: |
+        image="ghcr.io/${GITHUB_REPOSITORY,,}/$COMPONENT:$RELEASE_TAG"
+        case "$COMPONENT" in
+          backend) docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -f apps/server/Dockerfile -t "$image" . ;;
+          web) docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -f deploy/compose/Web.Dockerfile -t "$image" . ;;
+          runtime-codex) RUSTUP_TOOLCHAIN=1.94.0 sh scripts/build-runtime-image.sh "$image" ;;
+          cloud-computer) RUSTUP_TOOLCHAIN=1.94.0 sh scripts/build-runtime-image.sh "$image" cloud-computer ;;
+        esac
+        echo "IMAGE=$image" >> "$GITHUB_ENV"
+    - name: Exercise the runtime as the unprivileged workspace user
+      if: inputs.component == 'runtime-codex' || inputs.component == 'cloud-computer'
+      shell: bash
+      run: |
+        docker run --rm --network none --cap-drop ALL --entrypoint bash \
+          -v "$PWD/apps/runtime/test:/smoke:ro" "$IMAGE" -ec 'test -x /usr/bin/chromium && bash /smoke/image-smoke.sh'
+    - name: Generate CycloneDX inventory with vulnerability findings
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        image-ref: ${{ env.IMAGE }}
+        format: cyclonedx
+        scanners: vuln
+        timeout: 15m
+        output: sbom-${{ inputs.component }}.cdx.json
+    - name: Block critical vulnerabilities, including unfixed packages
+      shell: bash
+      env:
+        COMPONENT: ${{ inputs.component }}
+      run: |
+        trivy image --cache-dir "$GITHUB_WORKSPACE/.cache/trivy" --image-src docker --scanners vuln --timeout 15m --skip-db-update \
+          --format json --output "scan-$COMPONENT.json" "$IMAGE"
+        jq -e '.Results | length > 0' "scan-$COMPONENT.json"
+        jq -r '.Results[].Vulnerabilities[]? | select(.Severity == "CRITICAL") |
+          [.PkgName, .InstalledVersion, .VulnerabilityID, (.FixedVersion // "unfixed")] | @tsv' "scan-$COMPONENT.json"
+        jq -e 'all(.Results[].Vulnerabilities[]?; .Severity != "CRITICAL")' "scan-$COMPONENT.json"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: scan-${{ inputs.component }}
+        path: scan-${{ inputs.component }}.json
+        retention-days: 7

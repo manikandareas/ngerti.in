@@ -178,11 +178,11 @@ function installApt(tool, dir, work, vars) {
     '-o',
     'Debug::NoLocking=1',
     '-o',
-    'Dir::Etc::sourcelist=/etc/apt/sources.list.d/debian.sources',
+    'Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources',
     '-o',
     'Dir::Etc::sourceparts=-',
   ]
-  log(`resolving ${tool.apt.join(' ')} from the Debian archive`)
+  log(`resolving ${tool.apt.join(' ')} from the Ubuntu archive`)
   run('apt-get', [...options, 'update'])
   run('apt-get', [
     ...options,

@@ -17,17 +17,17 @@
       "commands": { "kubectl": "kubectl" }
     },
     "zeabur": {
-      "version": "v0.16.0",
+      "version": "v0.24.0",
       "kind": "binary",
       "baked": true,
       "downloads": {
         "amd64": {
-          "url": "https://github.com/zeabur/cli/releases/download/v0.16.0/zeabur_0.16.0_linux_amd64",
-          "sha256": "bce6364237d058dd943e07cb9ceaa4a2f5b4c2194b235c9efac70aaf2b817071"
+          "url": "https://github.com/zeabur/cli/releases/download/v0.24.0/zeabur_0.24.0_linux_amd64",
+          "sha256": "d081165c4aaf06d496fad5663f465b2fa7670d9b4e1fbe990e0bceeff54a97e3"
         },
         "arm64": {
-          "url": "https://github.com/zeabur/cli/releases/download/v0.16.0/zeabur_0.16.0_linux_arm64",
-          "sha256": "30c67201d65983719baa72b5bf1656f8002fad443c0a5425f2e29b0669d081e0"
+          "url": "https://github.com/zeabur/cli/releases/download/v0.24.0/zeabur_0.24.0_linux_arm64",
+          "sha256": "829897d35c5235e275f9095b4c40c04000ea6d0817e7843002d35eecf3b0b529"
         }
       },
       "commands": { "zeabur": "zeabur" }
@@ -185,16 +185,16 @@
       "commands": { "tccli": "venv/bin/tccli" }
     },
     "postgresql-client": {
-      "version": "17",
+      "version": "18",
       "kind": "apt",
-      "apt": ["postgresql-client-17"],
+      "apt": ["postgresql-client-18"],
       "env": { "LD_LIBRARY_PATH": "{root}/usr/lib/{triplet}" },
       "commands": {
-        "psql": "root/usr/lib/postgresql/17/bin/psql",
-        "pg_dump": "root/usr/lib/postgresql/17/bin/pg_dump",
-        "pg_dumpall": "root/usr/lib/postgresql/17/bin/pg_dumpall",
-        "pg_restore": "root/usr/lib/postgresql/17/bin/pg_restore",
-        "pg_isready": "root/usr/lib/postgresql/17/bin/pg_isready"
+        "psql": "root/usr/lib/postgresql/18/bin/psql",
+        "pg_dump": "root/usr/lib/postgresql/18/bin/pg_dump",
+        "pg_dumpall": "root/usr/lib/postgresql/18/bin/pg_dumpall",
+        "pg_restore": "root/usr/lib/postgresql/18/bin/pg_restore",
+        "pg_isready": "root/usr/lib/postgresql/18/bin/pg_isready"
       }
     },
     "mariadb-client": {
@@ -212,7 +212,7 @@
       }
     },
     "build-essential": {
-      "version": "14",
+      "version": "15",
       "kind": "apt",
       "apt": ["gcc", "g++", "make", "libc6-dev"],
       "env": {

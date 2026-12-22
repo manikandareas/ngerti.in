@@ -3,9 +3,12 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { ChatLightboxProvider } from './chatLightbox'
 import { ChatMedia, ChatMediaContext } from './chatMedia'
+import { captureChatPosition, restoreChatPosition } from './chatScrollMemory'
 import { ChatRowContext } from './rowDisclosure'
+import { movesReader, shiftAbove } from './virtualRowNavigation'
 
 import type { RowRequest } from './virtualRowNavigation'
+import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
 import type { ReactNode, RefObject } from 'react'
 
 export type VirtualRow = {
@@ -19,6 +22,7 @@ export type VirtualRow = {
 }
 
 const VIRTUALIZE_THRESHOLD = 24
+const NO_ITEMS: VirtualItem[] = []
 
 function renderRowContent(row: VirtualRow): ReactNode {
   return row.render ? row.render() : row.node
@@ -62,6 +66,7 @@ function Rows({
   const listRef = useRef<HTMLDivElement>(null)
   const [margin, setMargin] = useState(0)
   const [finding, setFinding] = useState(false)
+  const findAnchor = useRef<ReturnType<typeof captureChatPosition>>(undefined)
   const [focused, setFocused] = useState<string | null>(null)
   const canVirtualize = Boolean(scrollRef && rows.length > VIRTUALIZE_THRESHOLD)
   const enabled = canVirtualize && !full && !finding
@@ -72,30 +77,44 @@ function Rows({
 
     return map
   }, [rows])
+  const heightOf = useCallback(
+    (row: VirtualRow) => cache?.rowHeights.get(row.key) ?? row.estimate ?? estimate,
+    [cache, estimate],
+  )
   const measureElement = useCallback(
     (element: Element, entry: ResizeObserverEntry | undefined) => {
       const raw = entry?.borderBoxSize?.[0]?.blockSize ?? element.getBoundingClientRect().height
       const height = Math.round(raw)
       const indexAttr = element.getAttribute('data-index')
 
-      if (cache && indexAttr !== null) {
-        const row = rows[Number(indexAttr)]
+      const row = indexAttr === null ? undefined : rows[Number(indexAttr)]
 
-        if (row && height > 0) cache.rememberRowHeight(row.key, height)
-      }
+      // A chat hidden behind another one has no boxes. Taking that for its
+      // height would fold the list up and lose the reading position.
+      if (row && height === 0 && element.getClientRects().length === 0) return heightOf(row)
+      if (row && height > 0) cache?.rememberRowHeight(row.key, height)
 
       return height
     },
-    [cache, rows],
+    [cache, heightOf, rows],
   )
-  const virtualizer = useVirtualizer({
+  const attaching = useRef<Virtualizer<HTMLDivElement, Element> | null>(null)
+
+  // The first render can precede the scroller's ref, so its offset is 0. The
+  // virtualizer scrolls to that offset when it attaches, which would undo the
+  // position the chat just restored. Declared first to run before it attaches.
+  useLayoutEffect(() => {
+    if (attaching.current && !attaching.current.scrollElement) attaching.current.scrollOffset = null
+  })
+  const virtualizer = useVirtualizer<HTMLDivElement, Element>({
     count: rows.length,
     getScrollElement: () => scrollRef?.current ?? null,
+    initialOffset: () => scrollRef?.current?.scrollTop ?? 0,
     getItemKey: (index) => rows[index].key,
     estimateSize: (index) => {
       const row = rows[index]
 
-      return (row && cache?.rowHeights.get(row.key)) ?? row?.estimate ?? estimate
+      return row ? heightOf(row) : estimate
     },
     measureElement,
     enabled,
@@ -113,12 +132,27 @@ function Rows({
   })
 
   useLayoutEffect(() => {
-    // Older rows mount with an estimate while scrolling up. Preserve the visible
-    // row when those estimates resolve, but let a visible row grow in place.
+    attaching.current = virtualizer
+    // Older rows mount with an estimate while scrolling up.
     virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
-      item.end <= (instance.scrollOffset ?? 0)
+      movesReader(item.end, instance, listRef.current)
   }, [virtualizer])
 
+  const items = enabled ? virtualizer.getVirtualItems() : NO_ITEMS
+  const shown = useRef({ rows, items })
+
+  // A row can arrive above the reader after the rest, such as a linked task.
+  useLayoutEffect(() => {
+    const before = shown.current
+    const scroller = scrollRef?.current
+
+    shown.current = { rows, items }
+    if (!enabled || !scroller || before.rows === rows) return
+    const reading = before.items.find((item) => item.end > scroller.scrollTop)
+    const shift = reading ? shiftAbove(before.rows, rows, String(reading.key), heightOf, gap) : 0
+
+    if (shift) scroller.scrollTop += shift
+  })
   useLayoutEffect(() => {
     const list = listRef.current
     const scroller = scrollRef?.current
@@ -146,12 +180,15 @@ function Rows({
 
     if (!enabled || !list) return
     const reveal = (event: Event) => {
-      const { id, align } = (event as CustomEvent<RowRequest>).detail
+      const { id, align, once } = (event as CustomEvent<RowRequest>).detail
       const index = rows.findIndex((row) => row.key === id || row.anchors?.includes(id))
 
       if (index < 0) return
       event.preventDefault()
-      virtualizer.scrollToIndex(index, { align })
+      const offset = once ? virtualizer.getOffsetForIndex(index, align)?.[0] : undefined
+
+      if (offset === undefined) virtualizer.scrollToIndex(index, { align })
+      else if (virtualizer.scrollElement) virtualizer.scrollElement.scrollTop = offset
     }
 
     list.addEventListener('ngertiin:reveal-chat-row', reveal)
@@ -162,12 +199,28 @@ function Rows({
     const list = listRef.current
 
     if (!list || !canVirtualize) return
-    const find = (event: Event) => setFinding((event as CustomEvent<boolean>).detail)
+    const find = (event: Event) => {
+      const scroller = scrollRef?.current
+
+      findAnchor.current = scroller ? captureChatPosition(scroller) : undefined
+      setFinding((event as CustomEvent<boolean>).detail)
+    }
 
     list.addEventListener('ngertiin:chat-find-mode', find)
 
     return () => list.removeEventListener('ngertiin:chat-find-mode', find)
-  }, [canVirtualize])
+  }, [canVirtualize, scrollRef])
+  // Find mounts every row at its real height, and closing it puts the estimates
+  // back, so hold the message being read in place across both.
+  useLayoutEffect(() => {
+    const scroller = scrollRef?.current
+    const anchor = findAnchor.current
+
+    findAnchor.current = undefined
+    if (!scroller || anchor === undefined) return
+    if (anchor) return restoreChatPosition(scroller, anchor)
+    scroller.scrollTop = scroller.scrollHeight
+  }, [finding, scrollRef])
   // Always keep one stable container element so crossing the virtualization
   // threshold does not swap Fragment -> div and remount every message.
   if (!enabled)
@@ -182,7 +235,6 @@ function Rows({
         ))}
       </div>
     )
-  const items = virtualizer.getVirtualItems()
 
   return (
     <div

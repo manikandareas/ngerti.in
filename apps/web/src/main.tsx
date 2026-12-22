@@ -6,8 +6,6 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
-import '@fortawesome/fontawesome-svg-core/styles.css'
-import './index.css'
 import App from './App.tsx'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
 import { ToastProvider } from './components/ui/ToastProvider'
@@ -18,7 +16,7 @@ import { showFirstLaunchIntro } from './lib/firstLaunchIntro'
 import { isMac } from './lib/platform'
 import { queryClient } from './lib/query/client'
 
-// We import Font Awesome's CSS explicitly above, so stop the SVG core from
+// boot.ts imports Font Awesome's CSS explicitly, so stop the SVG core from
 // injecting it again at runtime (prevents the brief flash of oversized icons).
 config.autoAddCss = false
 

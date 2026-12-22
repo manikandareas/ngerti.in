@@ -3,13 +3,25 @@ import { readTask, taskMode, useWorkTarget, setWorkMode, workMode } from './code
 import { t } from '../../i18n'
 import { toast } from '../../components/ui/toast'
 import { clsx } from 'clsx'
-import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  Activity,
+  memo,
+  useEffect,
+  lazy,
+  Suspense,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { usePaneId } from './WorkspacePaneContext'
 import { useRegisterPaneSession } from '../../lib/chatSummaryPanel'
 import {
   ConversationSidebarContext,
   ConversationSidebarMetaContext,
 } from './ConversationSidebarContext'
+import type { ReactNode } from 'react'
 import type { SidebarDetails } from './ConversationSidebarContext'
 
 import { BotTaskMode } from './BotTaskMode'
@@ -57,25 +69,66 @@ export function WorkspaceConversationSurface({
   useRegisterPaneSession(paneId, ws.selectedSessionId)
   if (!teamId) return null
 
-  let content
+  const code = target.mode === 'code'
+  const flow = target.mode === 'flow'
+  const board = flow && ws.mainPageTab?.active === 'team.board' && !ws.dockOpen
+  const draft =
+    code &&
+    !ws.selectedSessionId &&
+    !target.state.drafts.find((row) => row.id === target.state.draftId)?.projectId
 
-  if (!target.mode) {
-    content = (
-      <div className="m-auto text-sm text-secondary">
-        {target.error ? t('This task is unavailable') : t('Loading…')}
-      </div>
-    )
-  } else if (target.mode === 'code') {
-    content = (
-      <Suspense fallback={<div className="m-auto text-sm text-secondary">{t('Loading…')}</div>}>
-        <CodeWorkspace ws={ws} user={user} teamId={teamId} task={target.task} />
-      </Suspense>
-    )
-  } else {
-    content = <FlowWorkspace ws={ws} user={user} teamId={teamId} />
-  }
+  return (
+    <ModeSlide key={JSON.stringify([user.id, teamId, paneId])} mode={target.mode}>
+      {!target.mode && (
+        <div className="m-auto text-sm text-secondary">
+          {target.error ? t('This task is unavailable') : t('Loading…')}
+        </div>
+      )}
+      <ModeCache active={code} retain={draft}>
+        <Suspense fallback={<div className="m-auto text-sm text-secondary">{t('Loading…')}</div>}>
+          <CodeWorkspace ws={ws} user={user} teamId={teamId} task={target.task} />
+        </Suspense>
+      </ModeCache>
+      <ModeCache active={flow} retain={board}>
+        <FlowWorkspace ws={ws} user={user} teamId={teamId} />
+      </ModeCache>
+    </ModeSlide>
+  )
+}
 
-  return <ModeSlide mode={target.mode}>{content}</ModeSlide>
+// Keep at most one inactive tree per pane. Activity disconnects effects, and the
+// memo boundary keeps the destination's controller out of the inactive tree.
+const ModeContent = memo(
+  ({ children }: { active: boolean; children: ReactNode }) => children,
+  (_, next) => !next.active,
+)
+
+function ModeCache({
+  active,
+  retain,
+  children,
+}: {
+  active: boolean
+  retain: boolean
+  children: ReactNode
+}) {
+  const [warm, setWarm] = useState(false)
+  useEffect(() => {
+    if (active) {
+      setWarm(retain)
+      return
+    }
+    if (!warm) return
+    const expiry = setTimeout(() => setWarm(false), 30_000)
+    return () => clearTimeout(expiry)
+  }, [active, retain, warm])
+
+  if (!active && !warm) return null
+  return (
+    <Activity mode={active ? 'visible' : 'hidden'}>
+      <ModeContent active={active}>{children}</ModeContent>
+    </Activity>
+  )
 }
 
 function FlowWorkspace({

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { MESSAGES, matchLocale, t } from './index.ts'
+import { matchLocale, t } from './index.ts'
+import { MESSAGES } from './messages.ts'
 
 const placeholders = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort()
 
@@ -27,6 +28,10 @@ test('an untranslated string falls back to English in a non-English locale', asy
     const translated = await import('./index.ts?locale=id-test')
 
     assert.equal(translated.locale, 'id')
+    assert.equal(translated.t('Cancel'), 'Cancel')
+    translated.setMessages(MESSAGES.id)
+    assert.equal(translated.t('Cancel'), MESSAGES.id.Cancel)
+    assert.notEqual(MESSAGES.id.Cancel, 'Cancel')
     assert.equal(translated.t('Not a real key {n}', { n: 3 }), 'Not a real key 3')
     assert.equal(translated.t('Open|state'), MESSAGES.id['Open|state'] ?? 'Open')
   } finally {

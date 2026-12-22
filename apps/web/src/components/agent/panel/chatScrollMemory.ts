@@ -133,7 +133,7 @@ export function restoreChatPosition(
         settled = 0
         el.scrollTop += delta
       }
-    } else if (attempts <= 3 && !revealVirtualRow(el, anchor.id, 'start'))
+    } else if (attempts <= 3 && !revealVirtualRow(el, anchor.id, 'start', true))
       el.scrollTop = anchor.pixel
     if (attempts < 12 && settled < 2) frame = requestAnimationFrame(align)
     else onFinish?.()

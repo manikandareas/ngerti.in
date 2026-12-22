@@ -13,7 +13,6 @@ mock.module('../../api.ts', {
     api: {
       agentListConversations: (_team: string, options: { cursor?: string }) => request(options),
     },
-    parseAtlasError: (error: { code?: string }) => ({ code: error.code }),
   },
 })
 let visits: { sessionId: string; openedAt: number }[] = []
@@ -138,25 +137,23 @@ test('a failed initial request can be retried and empty results finish loading',
   assert.deepEqual(render().sessions, [])
 })
 
-test('a recent chat that is gone or no longer yours leaves the history, so it is not asked for again', async () => {
-  visits = ['kept', 'deleted', 'left', 'offline'].map((sessionId, openedAt) => ({
-    sessionId,
-    openedAt,
-  }))
-  const failures: Record<string, string | undefined> = {
-    deleted: 'not_found',
-    left: 'forbidden',
-    offline: undefined,
-  }
+test('recent chats are asked for together, and one no longer readable leaves the history', async () => {
+  visits = ['kept', 'deleted', 'archived'].map((sessionId, openedAt) => ({ sessionId, openedAt }))
+  const asked: string[][] = []
+  let offline = true
   const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
 
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
       api: {
-        agentGetConversation: async (sessionId: string) => {
-          if (!(sessionId in failures)) return { sessionId }
-          throw Object.assign(new Error('refused'), { code: failures[sessionId] })
+        agentGetRecentConversations: async (_team: string, ids: string[]) => {
+          asked.push(ids)
+          if (offline) throw new Error('offline')
+
+          return {
+            conversations: [{ sessionId: 'archived', archivedAt: 'then' }, { sessionId: 'kept' }],
+          }
         },
       },
     },
@@ -164,12 +161,22 @@ test('a recent chat that is gone or no longer yours leaves the history, so it is
   try {
     render('')
     await flush()
+    // A temporary failure is said, and keeps every visit.
+    assert.equal(render('').error, true)
+    assert.deepEqual(forgotten, [])
+    offline = false
+    render('').retry()
+    render('')
+    await flush()
     assert.deepEqual(
       render('').sessions.map((result) => result.conversation.sessionId),
       ['kept'],
     )
-    // A temporary failure keeps its visit.
-    assert.deepEqual(forgotten, ['deleted', 'left'])
+    assert.deepEqual(forgotten, ['deleted'])
+    assert.deepEqual(asked, [
+      ['kept', 'deleted', 'archived'],
+      ['kept', 'deleted', 'archived'],
+    ])
   } finally {
     if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow)
     else Reflect.deleteProperty(globalThis, 'window')

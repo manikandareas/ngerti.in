@@ -1,17 +1,17 @@
 import { useContext, useEffect, useState } from 'react'
 
 import { api } from '../../api'
-import { parseAtlasError } from '../../api/errors'
 import { t } from '../../i18n'
 import { toast } from '../ui/toast'
 
 import { useChatLightbox } from './panel/chatLightboxContext'
-import { ChatMediaContext } from './panel/chatMedia'
+import { ChatMediaContext, transferFailure } from './panel/chatMedia'
 import { IMAGE_FRAME, ImageGallery } from './panel/ImageGallery'
 import { MediaPreview } from './panel/MediaPreview'
 import { ImageLightbox } from './panel/messageInline'
 import { viewerKind } from './panel/transferDownloads'
 
+import type { TransferFailure } from './panel/chatMedia'
 import type { PdfSource } from './panel/MediaPreview'
 import type { LightboxImage } from './panel/messageInline'
 import type { FileTransferGroup } from '../../types'
@@ -114,11 +114,6 @@ function Unavailable({
   )
 }
 
-/** Past its lifetime a group is refused, then deleted: no retry brings it back. */
-const GONE = new Set(['transfer_expired', 'transfer_not_found'])
-const failureOf = (failure: unknown) =>
-  GONE.has(parseAtlasError(failure).code ?? '') ? 'gone' : 'error'
-
 /** Resolve a persisted group reference with the viewer's own credentials. */
 export function ReplyImage({
   groupId,
@@ -134,7 +129,9 @@ export function ReplyImage({
   const [group, setGroup] = useState<FileTransferGroup | null>(() =>
     teamId ? (cache?.peek({ teamId, groupId }) ?? null) : null,
   )
-  const [failure, setFailure] = useState<'gone' | 'error' | null>(null)
+  const [failure, setFailure] = useState<TransferFailure | null>(() =>
+    teamId ? (cache?.peekFailure({ teamId, groupId })?.kind ?? null) : null,
+  )
   const [attempt, setAttempt] = useState(0)
   const [preview, setPreview] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now)
@@ -151,7 +148,7 @@ export function ReplyImage({
         if (active) setGroup(result)
       },
       (reason: unknown) => {
-        if (active) setFailure(failureOf(reason))
+        if (active) setFailure(transferFailure(reason))
       },
     )
 

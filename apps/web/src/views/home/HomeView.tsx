@@ -1,6 +1,7 @@
 import { useProactiveSettings } from '../../api/proactive'
 import { AgentAvatar } from '../../components/agent/AgentAvatar'
 import { DecisionTitle } from '../../components/agent/panel/DecisionTitle'
+import { botChatQuestion } from '../../components/channels/botChatQuestion'
 import { ChiefIntroduction } from '../../components/channels/ChiefIntroduction'
 import { useAgentSessions } from '../../components/sidebar/agentSessions'
 import { toast } from '../../components/ui/toast'
@@ -13,6 +14,7 @@ import { openQuestion } from '../inbox/inboxItems'
 import { selectInboxQuestion, useInboxSelection } from '../inbox/inboxSelection'
 import { KeyHint } from '../inbox/KeyHint'
 import { openListed } from '../inbox/openListed'
+import { pageChoice } from '../inbox/pageChoice'
 import { QuestionSource } from '../inbox/QuestionRail'
 import { replyInInbox } from '../inbox/useInbox'
 import { useInboxQuestions } from '../inbox/useInboxQuestions'
@@ -114,6 +116,7 @@ function InboxSection({
   const selected = useInboxSelection(teamId)
   const open = rows ? openQuestion(rows, selected) : undefined
   const at = open && rows ? rows.indexOf(open) : -1
+  const digits = open && !open.website && !open.request.skillImport ? digitsOf(open.request) : 0
   const next = () => {
     const row = rows?.at(at + 1) ?? rows?.at(at - 1)
 
@@ -150,7 +153,9 @@ function InboxSection({
         title={t('Inbox · only you can decide')}
         hint={
           <>
-            {!open?.website && <KeyHint keys={['1–9']} label={t('choose')} />}
+            {digits > 0 && (
+              <KeyHint keys={[digits > 1 ? `1–${String(digits)}` : '1']} label={t('choose')} />
+            )}
             <button type="button" className="hover:text-primary" onClick={() => page('inbox')}>
               {t('Open Inbox')}
             </button>
@@ -199,6 +204,13 @@ function InboxSection({
       )}
     </section>
   )
+}
+
+/** How many of its options 1–9 choose: none for words, a form or a connection. */
+function digitsOf(request: InboxQuestion['request']) {
+  const { part, typed } = botChatQuestion(request)
+
+  return Math.min(pageChoice(part.input, typed)?.keyOptions?.length ?? 0, 9)
 }
 
 /** What a question looks like, behind an empty Inbox. */

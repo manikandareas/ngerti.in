@@ -64,6 +64,40 @@ agent.get('/conversations', async (c) => {
   if (!teamId) {
     throw new AppError(403, 'forbidden', 'You are not a member of this team')
   }
+  // Batch only the initial pages. Each cursor is scoped to its original listing.
+  if (c.req.query('sidebar') === 'true') {
+    const listings = [
+      { scope: 'mine', channels: false },
+      { scope: 'shared', channels: false },
+      { scope: 'mine', channels: true },
+      { scope: 'shared', channels: true },
+    ] as const
+    const pages = await Promise.all(
+      listings.map((listing) =>
+        getConversations(userId, {
+          ...listing,
+          teamId,
+          limit: 100,
+          sort: 'activity',
+          archived: 'exclude',
+        }),
+      ),
+    )
+    // The sidebar consumes every page and does not use off-page parents.
+    const conversations = pages.flatMap((page) => page.conversations)
+    for (const conversation of conversations)
+      void recheckLinkedResources(conversation).catch(() => null)
+    const rows = await serializeConversationList(conversations, c.get('user'), teamId)
+    let offset = 0
+
+    return c.json({
+      pages: pages.map(({ conversations, nextCursor, hasMore }) => {
+        const start = offset
+        offset += conversations.length
+        return { conversations: rows.slice(start, offset), nextCursor, hasMore }
+      }),
+    })
+  }
   // `scope` only matters when teamId is present — see getConversations. We
   // accept it unconditionally so the desktop doesn't have to special-case the
   // personal feed; the db layer ignores it there.
@@ -150,6 +184,27 @@ agent.get('/conversations', async (c) => {
     ...result,
     conversations: rows.slice(0, result.conversations.length),
     parents: rows.slice(result.conversations.length),
+  })
+})
+
+/** The chats a client opened recently, by id. One it may no longer read is left out. */
+agent.get('/conversations/recent', async (c) => {
+  const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c))
+
+  if (!teamId) throw new AppError(403, 'forbidden', 'You are not a member of this team')
+  const ids = [...new Set((c.req.query('ids') ?? '').split(',').filter(Boolean))]
+
+  if (ids.length > 20) throw new AppError(400, 'invalid_request', 'ids must list at most 20 chats')
+  const readable = await Promise.all(
+    ids.map((id) => getReadableConversation(id, c.get('userId'), teamId)),
+  )
+
+  return c.json({
+    conversations: await serializeConversationList(
+      readable.filter((conversation) => conversation !== null),
+      c.get('user'),
+      teamId,
+    ),
   })
 })
 

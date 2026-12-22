@@ -151,6 +151,7 @@
   "GET /agent/conversations/:sessionId/project-workspace/repositories": "user",
   "GET /agent/conversations/:sessionId/project-workspace/pulls": "user",
   "GET /agent/conversations/:sessionId/project-workspace/restores": "user",
+  "GET /agent/conversations/recent": "user",
   "GET /agent/proactive": "user",
   "GET /agent/proactive/messages/:channelId/:messageId": "user",
   "GET /agent/projects": "user",

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { api, parseAtlasError } from '../../api.ts'
+import { api } from '../../api.ts'
 import { forgetSessionVisits, readSessionHistory } from '../../lib/sessionHistory.ts'
 
 import type { AgentConversation } from '../../api.ts'
@@ -56,41 +56,34 @@ export function useSearchResults(
           )
       } else if (recent) {
         // Persist IDs only, and recheck access before showing any metadata. Use
-        // the raw detail API so previewing a result doesn't mark its messages read.
+        // the raw API so previewing a result doesn't mark its messages read.
         const visits = readSessionHistory(userId, teamId)
-        const results = await Promise.allSettled(
-          visits.map(async (visit) => ({
-            conversation: await window.api.agentGetConversation(visit.sessionId, teamId, {
-              tail: 1,
-              runtimeState: 'omit',
-            }),
-            openedAt: visit.openedAt,
-          })),
-        )
+        const { conversations } = visits.length
+          ? await window.api.agentGetRecentConversations(
+              teamId,
+              visits.map((visit) => visit.sessionId),
+            )
+          : { conversations: [] }
 
         if (cancelled) return
-        const refused = (result: PromiseSettledResult<unknown>) =>
-          result.status === 'rejected' &&
-          ['not_found', 'forbidden'].includes(parseAtlasError(result.reason).code ?? '')
+        const readable = new Map(conversations.map((row) => [row.sessionId, row]))
 
         // Deleted, or no longer theirs: drop it rather than ask again on every open.
         forgetSessionVisits(
           userId,
           teamId,
-          visits.flatMap((visit, at) => (refused(results[at]) ? [visit.sessionId] : [])),
+          visits.flatMap(({ sessionId }) => (readable.has(sessionId) ? [] : [sessionId])),
         )
-        const shown = results.flatMap((result) =>
-          result.status === 'fulfilled' &&
-          !result.value.conversation.archivedAt &&
-          !result.value.conversation.triggerRun
-            ? [result.value]
-            : [],
-        )
+        const shown = visits.flatMap(({ sessionId, openedAt }) => {
+          const conversation = readable.get(sessionId)
+
+          return conversation && !conversation.archivedAt && !conversation.triggerRun
+            ? [{ conversation, openedAt }]
+            : []
+        })
 
         recentCache.set(cacheKey, shown)
         setSessions(shown)
-        // A temporary failure must not look like an empty history.
-        setError(results.some((result) => result.status === 'rejected' && !refused(result)))
       } else {
         const page = await api.agentListConversations(teamId, {
           scope: 'team',

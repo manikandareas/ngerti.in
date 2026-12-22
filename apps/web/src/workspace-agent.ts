@@ -39,6 +39,21 @@ export const workspaceAgent = {
       ...(mentions?.length ? { mentions } : {}),
       ...(replyTo ? { replyTo } : {}),
     }),
+  agentSidebarPages: (teamId, signal) =>
+    request(
+      withQuery('/agent/conversations', {
+        teamId,
+        sidebar: 'true',
+        scope: 'mine',
+        archived: 'exclude',
+        sort: 'activity',
+        limit: 100,
+      }),
+      'GET',
+      undefined,
+      30_000,
+      signal,
+    ),
   agentListConversations: (teamId, options) => {
     const { triggerIds, ...query } = options ?? {}
 
@@ -46,6 +61,8 @@ export const workspaceAgent = {
       withQuery('/agent/conversations', { teamId, ...query, triggerId: triggerIds?.join(',') }),
     )
   },
+  agentGetRecentConversations: (teamId, ids) =>
+    request(withQuery('/agent/conversations/recent', { teamId, ids: ids.join(',') })),
   agentGetConversation: (id, teamId, options) => request(withQuery(at(id), { teamId, ...options })),
   agentDeleteConversation: async (id, teamId) => {
     await request(inTeam(at(id), teamId), 'DELETE')

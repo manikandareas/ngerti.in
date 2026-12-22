@@ -22,14 +22,32 @@ useIdentity({
   getTeamMembership: async () => ({ role: 'MEMBER' }),
 })
 useAgentDb({
-  getConversations: async () => ({
-    conversations: [listed('s1'), listed('s2')],
-    parents: [listed('parent')],
-    nextCursor: null,
-    hasMore: false,
-  }),
+  getConversations: async (viewer, options) => {
+    if (!options.withParents) {
+      expect(viewer).toBe(caller)
+      expect(options.teamId).toBe(teamId)
+      expect(options.archived).toBe('exclude')
+      expect(options.limit).toBe(100)
+      const key = options.scope + (options.channels ? '-channel' : '')
+
+      return {
+        conversations: [listed(key)],
+        parents: [],
+        nextCursor: key + '-next',
+        hasMore: true,
+      }
+    }
+    return {
+      conversations: [listed('s1'), listed('s2')],
+      parents: [listed('parent')],
+      nextCursor: null,
+      hasMore: false,
+    }
+  },
 })
-useConversationsListView({ serializeConversationList: async () => [] })
+useConversationsListView({
+  serializeConversationList: async (rows) => rows.map(({ sessionId }) => ({ sessionId })),
+})
 useResourceRecheck({
   recheckLinkedResources: async (conversation) => {
     rechecked.push(conversation.sessionId)
@@ -49,4 +67,21 @@ test('the sidebar list rechecks its rows’ tags, as opening a conversation does
   expect(response.status).toBe(200)
   // A row's PR may sit in a repository whose events never reach its installation.
   expect(rechecked).toEqual(['s1', 's2'])
+})
+
+test('sidebar preserves the four viewer-scoped pages and independent cursors', async () => {
+  const response = await app.request(`/agent/conversations?teamId=${teamId}&sidebar=true`, {
+    headers: { authorization: 'Bearer test-token' },
+  })
+  const keys = ['mine', 'shared', 'mine-channel', 'shared-channel']
+
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({
+    pages: keys.map((sessionId) => ({
+      conversations: [{ sessionId }],
+      nextCursor: sessionId + '-next',
+      hasMore: true,
+    })),
+  })
+  expect(rechecked).toEqual(keys)
 })

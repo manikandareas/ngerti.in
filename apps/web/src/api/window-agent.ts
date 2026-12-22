@@ -98,6 +98,10 @@ export type WindowAgentApi = AgentDecisionApi & {
     toolName: string
     input: unknown
   }): Promise<unknown>
+  agentSidebarPages(
+    teamId: string,
+    signal?: AbortSignal,
+  ): Promise<{ pages: AgentConversationsPage[] } | AgentConversationsPage>
   agentListConversations(
     teamId: string,
     options?: {
@@ -182,6 +186,11 @@ export type WindowAgentApi = AgentDecisionApi & {
     sessionId: string,
     teamId?: string,
   ): Promise<{ status: 'bound' | 'already_bound'; slackThread: AgentSlackThread }>
+  /** By id, for ⌘K's recent list. One the viewer may no longer read is left out. */
+  agentGetRecentConversations(
+    teamId: string,
+    sessionIds: string[],
+  ): Promise<{ conversations: AgentConversation[] }>
   agentGetConversation(
     sessionId: string,
     teamId?: string,

@@ -10,6 +10,7 @@ import type { AgentAuditListArgs, AgentMemoryScope } from './agent-audit-types.t
 import type { DecisionAnswer } from './agent-chat-types.ts'
 import type { UpdateAgentTriggerInput } from './agent-trigger-types.ts'
 import type {
+  AgentConversationsPage,
   AgentCredentialSelection,
   AgentPersistedMessage,
   GeneralAccess,
@@ -19,7 +20,35 @@ import type { PlanUpdatePatch } from './plan-types.ts'
 import type { CloudCliProvider } from '../lib/cloudCli.ts'
 import type { AgentProvider } from '../types/runtime.ts'
 
+function receiveListing(
+  conversations: AgentConversationsPage['conversations'],
+  requestedAt: number,
+) {
+  publishRuntimeStates(
+    conversations.flatMap((conversation) =>
+      conversation.runtimeState
+        ? [[conversation.sessionId, conversation.runtimeState] as const]
+        : [],
+    ),
+  )
+  receiveConversationReadStates(conversations)
+  receiveAgentAvatars(conversations, requestedAt)
+  receiveSubAgents(conversations)
+}
+
 export const agentApi = {
+  agentSidebarPages: async (teamId: string, signal: AbortSignal) => {
+    const requestedAt = Date.now()
+    const response = await window.api.agentSidebarPages(teamId, signal)
+    // Older servers ignore the sidebar flag and return only the first mine page.
+    const pages = 'pages' in response ? response.pages : [response]
+    if (!signal.aborted)
+      receiveListing(
+        pages.flatMap((page) => page.conversations),
+        requestedAt,
+      )
+    return pages
+  },
   agentResolveDecision: (
     sessionId: string,
     toolCallId: string,
@@ -117,17 +146,7 @@ export const agentApi = {
     const requestedAt = Date.now()
     const page = await window.api.agentListConversations(teamId, options)
 
-    publishRuntimeStates(
-      page.conversations.flatMap((conversation) =>
-        conversation.runtimeState
-          ? [[conversation.sessionId, conversation.runtimeState] as const]
-          : [],
-      ),
-    )
-    receiveConversationReadStates(page.conversations)
-    receiveAgentAvatars(page.conversations, requestedAt)
-    receiveSubAgents(page.conversations)
-
+    receiveListing(page.conversations, requestedAt)
     return page
   },
   agentRenameConversation: (sessionId: string, title: string, teamId?: string) =>

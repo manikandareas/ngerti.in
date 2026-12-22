@@ -87,6 +87,10 @@ test("Tauri packaging checks the current renderer and local runtime host", async
     );
     await rm(join(expected, "gallery-chat.html"));
     await rm(join(staged, "gallery-chat.html"));
+    for (const directory of [expected, staged])
+      await writeFile(join(directory, "assets/dev.js"), "(0,r.jsxDEV)(`div`,{})");
+    await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow("development build");
+    for (const directory of [expected, staged]) await rm(join(directory, "assets/dev.js"));
     await writeFile(join(runtime, "local-setup-worker.mjs"), "stale setup worker");
     await expect(verifyPackage(bundle, expected, runtimeDist)).rejects.toThrow(
       "local-setup-worker.mjs",

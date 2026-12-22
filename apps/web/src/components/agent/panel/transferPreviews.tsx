@@ -54,9 +54,16 @@ export function TransferPreviews({
   const lightbox = useChatLightbox()
   const groups = typeof groupId === 'string' ? groupId : groupId.join(',')
   const [files, setFiles] = useState<(FileTransferFile & { groupId: string })[] | null>(() => {
-    const hits = groups.split(',').map((id) => cache?.peek({ teamId, groupId: id, channelId }))
+    const scopes = groups.split(',').map((id) => ({ teamId, groupId: id, channelId }))
 
-    return hits.every(Boolean) ? hits.flatMap((group) => (group ? previewFiles(group) : [])) : null
+    // One that failed has no previews, as below: a remount must not flash its placeholder.
+    return scopes.every((scope) => cache?.peek(scope) ?? cache?.peekFailure(scope))
+      ? scopes.flatMap((scope) => {
+          const group = cache?.peek(scope)
+
+          return group ? previewFiles(group) : []
+        })
+      : null
   })
   const [preview, setPreview] = useState<number | null>(null)
   const resolvedAt = useRef(0)

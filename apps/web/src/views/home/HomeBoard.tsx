@@ -5,7 +5,7 @@ import { AlertTriangle, Loader2 } from 'lucide-react'
 import { t } from '../../i18n'
 import { request, withQuery } from '../../workspace-request'
 
-import { Ghost, Loading, POLL_MS, Pill, Quiet, SectionHead } from './parts'
+import { Ghost, Loading, POLL_MS, Quiet, SectionHead } from './parts'
 import { PIXEL_ART } from './pixelArt'
 
 import type { OpenPage } from './parts'
@@ -61,11 +61,7 @@ export function BoardSection({ teamId, page }: { teamId: string; page: OpenPage 
       ) : isError ? (
         <Quiet>{t('Could not load the Board')}</Quiet>
       ) : items.length === 0 ? (
-        <Ghost
-          art={PIXEL_ART.board}
-          note={t('No tickets in progress')}
-          action={<Pill onClick={() => page('board')}>{t('Open Board')}</Pill>}
-        >
+        <Ghost art={PIXEL_ART.board} note={t('No tickets in progress')}>
           <BoardRows items={sampleTickets()} />
         </Ghost>
       ) : (

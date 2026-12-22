@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import clsx from 'clsx'
 
 import { t } from '../../i18n'
@@ -25,6 +26,13 @@ export function ModeTitle({
   change: (mode: WorkMode) => void
   create: () => void
 }) {
+  const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  function cancelHover() {
+    clearTimeout(hover.current)
+    hover.current = undefined
+  }
+  useEffect(() => cancelHover, [mode])
+
   return (
     <div className="titlebar-no-drag flex items-end gap-3 px-4 pb-2.5 pt-0.5">
       {(['flow', 'code'] as const).map((m) => (
@@ -33,7 +41,14 @@ export function ModeTitle({
           key={m}
           type="button"
           aria-pressed={mode === m}
-          onPointerEnter={m === 'code' && mode === 'flow' ? preloadCodeWorkspace : undefined}
+          onPointerEnter={(event) => {
+            if (m !== 'code' || mode !== 'flow' || event.pointerType === 'touch') return
+            cancelHover()
+            hover.current = setTimeout(preloadCodeWorkspace, 180)
+          }}
+          onPointerLeave={cancelHover}
+          onPointerCancel={cancelHover}
+          onPointerDown={cancelHover}
           onFocus={m === 'code' && mode === 'flow' ? preloadCodeWorkspace : undefined}
           onClick={() => change(m)}
           className={clsx(

@@ -1,14 +1,26 @@
 import { createContext } from 'react'
 
 import { api } from '../../../api'
+import { parseAtlasError } from '../../../api/errors.ts'
 
 import type { FileTransferGroup } from '../../../types'
 
 type Scope = { teamId: string; groupId: string; channelId?: string }
 type Entry = { blob: Blob; expires: number; src?: string; users: number }
 type Group = { value: FileTransferGroup; until: number }
+type Failure = { kind: TransferFailure; reason: Error; until: number }
+
+/** `gone` never comes back; `error` may load on a retry. */
+export type TransferFailure = 'gone' | 'error'
 
 const MiB = 1024 * 1024
+const RETRY_AFTER_MS = 30_000
+/** Past its lifetime a group is refused, then deleted: no retry brings it back. */
+const GONE = new Set(['transfer_expired', 'transfer_not_found'])
+
+export const transferFailure = (reason: unknown): TransferFailure =>
+  GONE.has(parseAtlasError(reason).code ?? '') ? 'gone' : 'error'
+
 const key = ({ teamId, channelId, groupId }: Scope) => JSON.stringify([teamId, channelId, groupId])
 
 export function rememberBoundedId(set: Set<string>, id: string, limit: number) {
@@ -25,6 +37,7 @@ export function rememberBoundedId(set: Set<string>, id: string, limit: number) {
 // them between tabs, accounts or channels. Keep the same object URL across remounts so the browser can reuse decoded images.
 export class ChatMedia {
   private groups = new Map<string, Group>()
+  private failures = new Map<string, Failure>()
   private pending = new Map<string, Promise<FileTransferGroup>>()
   private files = new Map<string, { size: number; expires: number }>()
   private bytes = new Map<string, Entry>()
@@ -91,17 +104,28 @@ export class ChatMedia {
     return hit && hit.until > Date.now() ? hit.value : undefined
   }
 
+  /** A virtual row remounts often: it must draw a known failure at once, not ask again. */
+  peekFailure(scope: Scope) {
+    const failure = this.failures.get(key(scope))
+
+    return failure && failure.until > Date.now() ? failure : undefined
+  }
+
   resolve(scope: Scope, refresh = false) {
     const id = key(scope)
     const hit = this.peek(scope)
 
     if (!refresh && hit) return Promise.resolve(hit)
+    const failed = this.peekFailure(scope)
+
+    if (!refresh && failed) return Promise.reject(failed.reason)
     const running = this.pending.get(id)
 
     if (running) return running
     const task = api
       .fileTransferResolve(scope)
       .then((group) => {
+        this.failures.delete(id)
         const expires = Date.parse(group.expiresAt)
 
         if (expires > Date.now() && group.files.every((f) => f.status !== 'pending')) {
@@ -115,6 +139,17 @@ export class ChatMedia {
         }
 
         return group
+      })
+      .catch((reason: unknown) => {
+        const kind = transferFailure(reason)
+
+        if (this.failures.size >= 128) this.failures.delete(this.failures.keys().next().value ?? '')
+        this.failures.set(id, {
+          kind,
+          reason: reason as Error,
+          until: kind === 'gone' ? Infinity : Date.now() + RETRY_AFTER_MS,
+        })
+        throw reason
       })
       .finally(() => this.pending.delete(id))
 

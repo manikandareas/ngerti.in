@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import type { RuntimeInstance } from '../../../types/runtime'
 
-// Spanish, chosen the way the app chooses it: the saved locale, read once when i18n loads.
+// Spanish, chosen the way the app chooses it: the saved locale, with its dictionary set before anything reads it.
 const events = new EventTarget()
 
 Object.assign(globalThis, {
@@ -15,7 +15,10 @@ Object.defineProperty(globalThis, 'localStorage', {
   value: { getItem: (key: string) => (key === 'ngertiin.locale' ? 'es' : null) },
 })
 
-const { t } = await import('../../../i18n/index.ts')
+const { setMessages, t } = await import('../../../i18n/index.ts')
+const { MESSAGES } = await import('../../../i18n/messages.ts')
+
+setMessages(MESSAGES.es)
 const { selectorBoxes } = await import('./selectorBoxes.ts')
 
 function agent(id: string, deviceId: string, online: boolean): RuntimeInstance {

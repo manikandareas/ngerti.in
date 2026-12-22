@@ -183,3 +183,37 @@ test('a sub-agent shared with the viewer nests under its shared parent', async (
     ],
   )
 })
+
+test('batched first pages only fetch continuations under the matching scope', async () => {
+  const pages = [1, 2, 3, 4].map((n) => ({
+    conversations: [chat(n)],
+    nextCursor: n === 4 ? 'more' : null,
+    hasMore: n === 4,
+  }))
+  const calls: string[] = []
+  const rows = await loadSidebarChats(
+    async ({ scope, kind, cursor }) => {
+      calls.push([scope, kind, cursor].join('/'))
+      return { conversations: [chat(5)], nextCursor: null, hasMore: false }
+    },
+    () => true,
+    pages,
+  )
+  assert.deepEqual(calls, ['shared/channel/more'])
+  assert.equal(rows?.length, 5)
+})
+
+test('an older server supplies the mine page while other lists still load', async () => {
+  const calls: string[] = []
+  const rows = await loadSidebarChats(
+    async ({ scope, kind }) => {
+      calls.push([scope, kind ?? 'task'].join('/'))
+      return { conversations: [chat(calls.length + 1)], nextCursor: null, hasMore: false }
+    },
+    () => true,
+    [{ conversations: [chat(1)], nextCursor: null, hasMore: false }],
+  )
+
+  assert.deepEqual(calls, ['shared/task', 'mine/channel', 'shared/channel'])
+  assert.equal(rows?.length, 4)
+})

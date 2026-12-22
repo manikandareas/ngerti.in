@@ -2,16 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 
 import { AnswerField } from '../../components/agent/panel/AnswerField'
 import { DecisionBody } from '../../components/agent/panel/ChoiceCard'
-import {
-  parseChoiceRequest,
-  parseConnectRequest,
-} from '../../components/agent/panel/connectCardModel'
+import { parseConnectRequest } from '../../components/agent/panel/connectCardModel'
 import { CredentialSelectorButton } from '../../components/agent/panel/CredentialSelectorButton'
-import {
-  clickOptions,
-  formQuestions,
-  ownBody,
-} from '../../components/agent/panel/decisionFormModel'
 import { PixelIcon } from '../../components/agent/panel/DecisionIcon'
 import { DecisionOptions, PILL } from '../../components/agent/panel/DecisionOptions'
 import { DecisionTitle } from '../../components/agent/panel/DecisionTitle'
@@ -22,6 +14,7 @@ import { t } from '../../i18n'
 
 import { AnswerFailure } from './AnswerFailure'
 import { KeyHint } from './KeyHint'
+import { pageChoice } from './pageChoice'
 import { QuestionSource } from './QuestionRail'
 import { SnoozeMenu } from './SnoozeMenu'
 import { useAnswerFailure } from './useInbox'
@@ -246,27 +239,6 @@ export function DecisionCard({
       </article>
     </div>
   )
-}
-
-/**
- * A choice answered on the page, of one answer or several: its questions, the
- * body the agent wrote, and the options 1–9 choose when a click answers it.
- * Null for a secret or an integration, which keep their own card.
- */
-function pageChoice(input: unknown, typed: boolean) {
-  const choice = parseChoiceRequest(input)
-
-  if (!choice) return null
-  const questions = formQuestions(choice)
-
-  if (!typed && !questions.some((q) => q.options.length > 0)) return null
-  const clicked = clickOptions(questions)
-
-  return {
-    questions,
-    body: ownBody(choice.body, choice.questions),
-    keyOptions: clicked?.length ? clicked : undefined,
-  }
 }
 
 function editing(event: KeyboardEvent) {

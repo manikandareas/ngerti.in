@@ -1,6 +1,7 @@
 import { clsx } from 'clsx'
 import { Blocks } from 'lucide-react'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
+import { SessionFindBar } from '../../app/workspace/SessionFindBar'
 import { t } from '../../i18n'
 import { showBotAccess } from '../../lib/botDetailsPanel'
 import { HistoryPages } from '../agent/panel/HistoryPages'
@@ -101,6 +102,7 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
     [setReplying, focusComposer],
   )
   const timelineEvents = detail?.timelineEvents ?? EMPTY_EVENTS
+  const chatRef = useRef<HTMLDivElement>(null)
 
   return (
     <FileDropZone
@@ -155,7 +157,12 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
         {grip}
       </div>
       <div className="relative flex min-h-0 flex-1">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div ref={chatRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <SessionFindBar
+            key={channelId}
+            rootRef={chatRef}
+            active={visible && (pane?.active ?? true)}
+          />
           <HeaderEdge
             ref={scrollRef}
             className="header-edge--overlay min-h-0 flex-1 overflow-y-auto scrollbar-thin pt-[calc(44px+1.25rem)] scroll-pt-[calc(44px+1.25rem)] selectable"
@@ -175,7 +182,7 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
                 />
               )}
               {detail && (detail.messagesFirstIndex ?? 0) > 0 && (
-                <div className="py-2 text-center text-xs text-tertiary">
+                <div data-earlier-messages className="py-2 text-center text-xs text-tertiary">
                   <button className="hover:text-main" onClick={() => setHistoryOpen(true)}>
                     {t('Browse earlier messages')}
                   </button>

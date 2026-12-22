@@ -97,13 +97,11 @@ export function Quiet({ children }: { children: ReactNode }) {
 export function Ghost({
   art,
   note,
-  action,
   children,
 }: {
   /** A `PIXEL_ART` sprite drawn above the note. */
   art: string[]
   note: ReactNode
-  action?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -119,7 +117,6 @@ export function Ghost({
         <div className="flex max-w-xs flex-col items-center gap-3 rounded-2xl bg-surface-raised/90 px-5 py-4 text-center text-[13px] text-secondary shadow-[var(--surface-shadow-raised)] backdrop-blur-sm">
           <PixelIcon rows={art} size={2} className="text-tertiary" />
           {note}
-          {action}
         </div>
       </div>
     </div>

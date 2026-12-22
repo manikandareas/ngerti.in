@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import test from 'node:test'
 
-import { MESSAGES } from './index.ts'
+import { MESSAGES } from './messages.ts'
 
 // Bots and Tasks are product identities. Computer/runtime agents may be named in setup and technical controls.
 const SRC = join(import.meta.dirname, '..')

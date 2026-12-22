@@ -16,6 +16,13 @@ let respond = async (options: { kind?: string; cursor?: string }): Promise<Page>
 mock.module('../../api.ts', {
   namedExports: {
     api: {
+      agentSidebarPages: () =>
+        Promise.all([
+          respond({}),
+          respond({}),
+          respond({ kind: 'channel' }),
+          respond({ kind: 'channel' }),
+        ]),
       agentListConversations: (_team: string, options: { kind?: string; cursor?: string }) =>
         respond(options),
     },

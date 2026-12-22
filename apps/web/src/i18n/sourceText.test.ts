@@ -6,7 +6,10 @@ Object.assign(globalThis, {
   window: { addEventListener() {} },
   localStorage: { getItem: () => 'ja' },
 })
-const { t } = await import('./index.ts')
+const { setMessages, t } = await import('./index.ts')
+const { MESSAGES } = await import('./messages.ts')
+
+setMessages(MESSAGES.ja)
 const { sanitizeReportText } = await import('../lib/reportRedaction.ts')
 
 test('error reports carry the English text, not the translation', () => {

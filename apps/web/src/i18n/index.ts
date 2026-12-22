@@ -1,12 +1,5 @@
 import { readLocalStorage, writeLocalStorage } from '../app/localStorage.ts'
 
-import es from './locales/es.json' with { type: 'json' }
-import id from './locales/id.json' with { type: 'json' }
-import ja from './locales/ja.json' with { type: 'json' }
-import ko from './locales/ko.json' with { type: 'json' }
-import th from './locales/th.json' with { type: 'json' }
-import zhCN from './locales/zh-CN.json' with { type: 'json' }
-import zhTW from './locales/zh-TW.json' with { type: 'json' }
 import { englishText, fillText, LOCALES, matchLocale } from './languages.ts'
 
 import type { Locale } from './languages.ts'
@@ -20,16 +13,6 @@ export type Messages = Record<string, string>
 
 export { LOCALES, matchLocale } from './languages.ts'
 export type { Locale } from './languages.ts'
-
-export const MESSAGES: Record<Exclude<Locale, 'en'>, Messages> = {
-  'zh-TW': zhTW,
-  'zh-CN': zhCN,
-  ja,
-  ko,
-  th,
-  id,
-  es,
-}
 
 const KEY = 'ngertiin.locale'
 
@@ -51,6 +34,13 @@ function detectLocale(): Locale {
 
 export const locale: Locale = detectLocale()
 
+let messages: Messages = {}
+
+/** Called once, before the rest of the app loads: many modules read their text with `t` as they load. */
+export function setMessages(next: Messages) {
+  messages = next
+}
+
 if (typeof document !== 'undefined') document.documentElement.lang = locale
 
 // Shown text back to the English an English user would see, so error reports
@@ -71,7 +61,7 @@ export function t(text: string, vars?: Record<string, string | number>): string 
   const fill = (s: string, map?: (v: string) => string) => fillText(s, vars, map)
 
   if (locale === 'en') return fill(english)
-  const out = fill(MESSAGES[locale][text] ?? english)
+  const out = fill(messages[text] ?? english)
 
   // A Map keeps insertion order, so the first key is the oldest.
   if (sources.size >= 5000) sources.delete(sources.keys().next().value!)

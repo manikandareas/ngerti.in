@@ -65,7 +65,12 @@ export function SidebarSectionList(options: SectionListProps) {
                 </div>
               )}
               {dropSlot}
-              <div className="t-collapse" data-open={isGroupCollapsed(section) ? 'false' : 'true'}>
+              <div
+                className="t-collapse t-collapse--unpainted"
+                data-open={isGroupCollapsed(section) ? 'false' : 'true'}
+                // Rows folded away stay mounted, but take no focus and are not read out.
+                inert={isGroupCollapsed(section)}
+              >
                 <div className="t-collapse-inner">
                   <div
                     className={clsx(

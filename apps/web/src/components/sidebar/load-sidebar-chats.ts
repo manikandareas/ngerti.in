@@ -26,21 +26,24 @@ const LISTINGS = [
 export async function loadSidebarChats(
   readPage: ReadPage,
   isCurrent: () => boolean,
+  firstPages: AgentConversationsPage[] = [],
 ): Promise<AgentConversation[] | null> {
   const lists = await Promise.all(
-    LISTINGS.map(async (listing) => {
+    LISTINGS.map(async (listing, index) => {
       const items: AgentConversation[] = []
       const cursors = new Set<string>()
       let cursor: string | undefined
 
       do {
-        const page = await readPage({
-          limit: 100,
-          ...listing,
-          archived: 'exclude',
-          sort: 'activity',
-          ...(cursor ? { cursor } : {}),
-        })
+        const page =
+          (!cursor ? firstPages[index] : undefined) ??
+          (await readPage({
+            limit: 100,
+            ...listing,
+            archived: 'exclude',
+            sort: 'activity',
+            ...(cursor ? { cursor } : {}),
+          }))
 
         if (!isCurrent()) return null
         items.push(...page.conversations)

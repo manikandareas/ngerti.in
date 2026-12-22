@@ -17,6 +17,8 @@ const CURRENT_MATCH = 'session-find-current'
 // A one-character query can match most of a long transcript; past this the
 // count is shown as "1000+" and the rest is reached by refining the query.
 const MATCH_LIMIT = 1000
+// A Task's messages, and the posts of a chat with a Bot or a group.
+const MESSAGES = '[data-message-id], [data-post-id]'
 
 type Step = 'new' | 'refresh' | 1 | -1
 
@@ -28,7 +30,9 @@ function findRanges(root: HTMLElement, query: string): Range[] {
   // Messages only: the pane also holds the conversation rail, the composer
   // draft and side panels. Matches are searched across node boundaries, so a
   // hit inside syntax-highlighted code or inline formatting is still found.
-  for (const message of root.querySelectorAll('[data-message-id]')) {
+  for (const message of root.querySelectorAll(MESSAGES)) {
+    // A message inside another is already walked with it.
+    if (message.parentElement?.closest(MESSAGES)) continue
     const walker = document.createTreeWalker(message, NodeFilter.SHOW_TEXT)
 
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -234,7 +238,7 @@ function FindBar({
   )
 }
 
-/** ⌘F for one session pane: searches the messages rendered inside `rootRef`. */
+/** ⌘F for one Task or chat: searches the messages rendered inside `rootRef`, which holds their scroller. */
 export function SessionFindBar({
   rootRef,
   active,

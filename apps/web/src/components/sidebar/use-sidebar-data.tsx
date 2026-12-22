@@ -114,7 +114,7 @@ export function useSidebarCrdSections({
 }
 
 // Agent conversations for the "Chats" section, from the shared listing every Chats reader polls.
-// A just-opened session needs a beat to be persisted before it lists, so opening one lists again.
+// A just-created session needs a beat to be persisted before it lists, so opening one not listed yet lists again.
 export function useSidebarChats({
   teamId,
   agentSessionId,
@@ -144,10 +144,14 @@ export function useSidebarChats({
 
   useEffect(() => {
     if (!agentSessionId) return
-    const later = setTimeout(refresh, 1000)
+    const later = setTimeout(() => {
+      const listed = client.getQueryData<AgentConversation[]>(queryKeys.agentSessions(teamId))
+
+      if (!listed?.some((row) => row.sessionId === agentSessionId)) refresh()
+    }, 1000)
 
     return () => clearTimeout(later)
-  }, [refresh, agentSessionId])
+  }, [client, teamId, refresh, agentSessionId])
 
   const [archivingIds, setArchivingIds] = useState<ReadonlySet<string>>(() => new Set())
   const archiving = useRef(new Set<string>())

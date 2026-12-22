@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef } from 'react'
 import { TaskIsland } from '../../components/runtime/TaskIsland'
 import { TaskStarters } from '../../components/runtime/TaskStarters'
 import { Button } from '../../components/ui/button'
-import { MESSAGES } from '../../i18n'
+import { MESSAGES } from '../../i18n/messages'
 
 import { accountName, billing, models, useFlow, Night } from './flow'
 import { Face } from './Pages'

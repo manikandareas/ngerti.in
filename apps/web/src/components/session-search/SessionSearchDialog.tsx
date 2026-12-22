@@ -72,16 +72,29 @@ export function SessionSearchDialog({
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
-    const raf = requestAnimationFrame(() => setReady(true))
+    // A background WebView may suspend frames while still accepting shortcuts.
+    const fallback = window.setTimeout(() => setReady(true), 150)
+    const raf = requestAnimationFrame(() => {
+      window.clearTimeout(fallback)
+      setReady(true)
+    })
 
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      window.clearTimeout(fallback)
+      cancelAnimationFrame(raf)
+    }
   }, [])
   useEffect(() => {
     if (open) trackSearch('search_opened', { source: takeSearchSource() })
   }, [open])
   // Closed again before it ever opened: there is no transition to wait for.
   useEffect(() => {
-    if (!open && !ready) onExited()
+    if (open) return
+    if (!ready) return onExited()
+    // Release the portal even if WebKit never completes the closing transition.
+    const fallback = window.setTimeout(onExited, 500)
+
+    return () => window.clearTimeout(fallback)
   }, [open, ready, onExited])
   const queryClient = useQueryClient()
   const loadPeople = useCallback(

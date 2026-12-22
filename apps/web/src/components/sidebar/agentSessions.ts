@@ -18,9 +18,12 @@ export const agentSessionsQuery = (teamId: string) =>
     queryKey: queryKeys.agentSessions(teamId),
     queryFn: async ({ signal }) => {
       // A cancelled listing (an archive, Undo or rename replaced it) stops paging.
+      const firstPages = await api.agentSidebarPages(teamId, signal)
+      if (signal.aborted) return []
       const rows = await loadSidebarChats(
         (options) => api.agentListConversations(teamId, options),
         () => !signal.aborted,
+        firstPages,
       )
 
       return (rows ?? []).filter((row) => !row.archivedAt)

@@ -467,6 +467,14 @@
   overflow: hidden;
   min-height: 0;
 }
+/* Once folded, its animated avatars stop painting too. */
+.t-collapse--unpainted > .t-collapse-inner {
+  transition: visibility 0s;
+}
+.t-collapse--unpainted[data-open='false'] > .t-collapse-inner {
+  visibility: hidden;
+  transition-delay: var(--resize-dur);
+}
 @media (prefers-reduced-motion: reduce) {
   .t-collapse {
     transition: none !important;

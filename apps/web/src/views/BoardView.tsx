@@ -27,6 +27,7 @@ import { NewTicketDialog } from './board/NewTicketDialog'
 import { TicketCard } from './board/TicketCard'
 import { CATEGORY_OPTIONS, NO_FILTERS, previewColumns } from './board/types'
 import { useBoardDrag } from './board/useBoardDrag'
+import { useBoardSearch } from './board/useBoardSearch'
 
 import type { CardMenuContext, CardPickerKind } from './board/CardMenus'
 import type {
@@ -403,6 +404,14 @@ export function BoardView({
     return map
   }, [filteredCards])
 
+  const canvasRef = useRef<HTMLElement>(null)
+  const query = deferredSearch.trim()
+  const found = useMemo(
+    () => (query ? columns.flatMap((c) => filteredCardsByColumn.get(c.id)?.map((card) => card.id) ?? []) : []),
+    [query, columns, filteredCardsByColumn],
+  )
+  const { position, highlighted, step } = useBoardSearch(canvasRef, query, found)
+
   const patchCardInCache = useCallback(
     (boardId: string, updated: BoardCardItem) => {
       queryClient.setQueryData<BoardDetailResponse>(
@@ -560,6 +569,19 @@ export function BoardView({
     onMoveCard: handleMoveCard,
     onMoveColumn: handleMoveColumn,
   })
+  // A focus or toolbar update needn't measure every ticket. Keep measurements
+  // for moves, drag placeholders, filtering and changes to the card contents.
+  const boardLayout = useMemo(
+    () => ({ columns, filteredCards, preview, editingColId, projects, bots }),
+    [columns, filteredCards, preview, editingColId, projects, bots],
+  )
+  const bindCanvas = useCallback(
+    (el: HTMLElement | null) => {
+      canvasRef.current = el
+      bindScroller(el)
+    },
+    [bindScroller],
+  )
 
   const handleOpenPicker = useCallback(
     (cardId: string, kind: CardPickerKind, anchorEl: HTMLElement) => {
@@ -851,9 +873,22 @@ export function BoardView({
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                  e.preventDefault()
+                  step(e.shiftKey ? -1 : 1)
+                }}
                 placeholder={t('Search')}
-                className="h-7 w-28 rounded-md border border-line-control/75 bg-surface-sunken/80 pl-8 pr-2.5 text-[12.5px] text-primary outline-none transition-colors placeholder:text-tertiary focus:border-line-active @md:w-40 @lg:w-44"
+                className="h-7 w-28 rounded-md border border-line-control/75 bg-surface-sunken/80 pl-8 pr-11 text-[12.5px] text-primary outline-none transition-colors placeholder:text-tertiary focus:border-line-active @md:w-40 @lg:w-44"
               />
+              {query && (
+                <span
+                  role="status"
+                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] tabular-nums text-tertiary"
+                >
+                  {position}/{found.length}
+                </span>
+              )}
             </div>
 
             <BoardFilterMenu
@@ -892,7 +927,7 @@ export function BoardView({
             transition={{ type: 'spring', stiffness: 520, damping: 42, mass: 0.7 }}
           >
             <main
-              ref={bindScroller}
+              ref={bindCanvas}
               onScroll={dismissFloatingMenus}
               className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pb-4 pt-2"
             >
@@ -927,6 +962,7 @@ export function BoardView({
                   return (
                     <motion.section
                       layout="position"
+                      layoutDependency={boardLayout}
                       key={col.id}
                       ref={bindColumn(col.id)}
                       aria-label={col.name}
@@ -1086,7 +1122,9 @@ export function BoardView({
                             {card && (
                               <motion.div
                                 layout="position"
+                                layoutDependency={boardLayout}
                                 ref={bindCard(card.id)}
+                                data-card-id={card.id}
                                 onPointerDown={startDrag('card', card.id)}
                                 onContextMenu={(e) => {
                                   e.preventDefault()
@@ -1110,7 +1148,9 @@ export function BoardView({
                                     navigateBoard(activeBoard.id, card.id)
                                   }
                                 }}
-                                className="touch-none select-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
+                                className={`scroll-mx-4 touch-none select-none rounded-xl outline outline-2 -outline-offset-2 transition-[outline-color] focus-visible:ring-2 focus-visible:ring-line-focus ${
+                                  highlighted === card.id ? 'outline-line-focus' : 'outline-transparent'
+                                }`}
                               >
                                 <TicketCard
                                   card={card}

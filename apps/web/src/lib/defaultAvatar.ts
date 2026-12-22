@@ -14,7 +14,8 @@ export function defaultAvatar(kind: 'user' | 'team', seed: string): string {
 
   const avatar =
     kind === 'team'
-      ? new Avatar(teamStyle, { seed, animation: true })
+      ? // Still: animating its blur kept WebKit repainting while the app was idle.
+        new Avatar(teamStyle, { seed })
       : new Avatar(userStyle, {
           seed,
           backgroundColor: ['ffe3ea', 'e3edff', 'e2f5e9', 'fdf1d4', 'efe6ff'],

@@ -75,6 +75,16 @@ async function compareResourceTree(
   }
 }
 
+/** A build that inherited NODE_ENV=development ships React's development runtime and local paths. */
+async function rejectDevelopmentBuild(directory: string) {
+  for (const entry of await readdir(directory, { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".js")) continue;
+    const source = await readFile(join(entry.parentPath, entry.name), "utf8");
+    if (/\bjsxDEV\)?\(/.test(source) || source.includes(join(root, "apps/web/src")))
+      throw new Error(`The renderer is a development build: ${entry.name}`);
+  }
+}
+
 /** The install candidate must also contain the exact native executable and bundle metadata. */
 export async function verifyPackagedAppCopy(source: string, destination: string) {
   await compareResourceTree(source, destination, "application", "", true);
@@ -95,6 +105,7 @@ export async function verifyPackage(
       throw new Error(`Development-only HTML entry in the desktop package: ${name}`);
   }
   await compareResourceTree(webDist, web, "renderer");
+  await rejectDevelopmentBuild(web);
   const resources = await readdir(join(bundle, "Resources"));
   const binaries = await readdir(join(bundle, "MacOS"));
   if (resources.includes("runtime") || binaries.includes("bun"))

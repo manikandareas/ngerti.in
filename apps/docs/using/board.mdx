@@ -1,59 +1,101 @@
 ---
 title: Board
-description: Queue work as tickets in columns, assign them to Bots, and let a column start the work automatically.
+description: Queue work as tickets, assign them to Bots, add a reviewer, and let a column start the work automatically.
 icon: square-kanban
 ---
 
-The **Board** is your organization's queue of work. Each **ticket** (card) can be assigned to a Bot. Moving a ticket into an **auto-start** column starts the assigned Bot on it, so the Board doubles as a dispatcher.
+A **Board** is a queue of work. Each **ticket** can be assigned to a Bot. Moving an assigned ticket into an **auto-start** column starts that Bot on it, so the Board doubles as a dispatcher. Your team can keep as many Boards as it needs.
 
-## Columns
+## Open a Board
 
-- **Add column** to add one. A board must keep at least one column.
-- Open **Column options** to rename a column or turn on **Auto-start Bot when an assigned ticket enters this column**.
-- **Delete column** asks where to move its existing tickets.
+Click **Board** in the Flow sidebar. Every workspace starts with a team Board called **General**. Use the Board menu to switch between **Team boards** and **Private boards**, or to open **Board settings**.
 
-A common layout:
+Use **Filter** to narrow the tickets by **Project**, **Assignee** or **Execution** state.
 
-| Column | Auto-start | Meaning |
+## Create a Board
+
+<Steps>
+  <Step title="Start a new Board">
+    Open the Board menu and choose **New board**.
+  </Step>
+  <Step title="Name it">
+    Give it a **Board name**, an optional description, and a **Key prefix** such as `WEB`. Tickets are then numbered `WEB-1`, `WEB-2` and so on.
+  </Step>
+  <Step title="Choose who sees it and its columns">
+    Set **Visibility** to **Team** or **Private**, then pick a set of **Columns**. Optionally tie it to a **Project**. Click **Create board**.
+  </Step>
+</Steps>
+
+| Columns | You get | Auto-start |
 | --- | --- | --- |
-| Backlog | Off | Ideas and requests |
-| Ready | Off | Specified and assigned |
-| Doing | **On** | The assigned Bot works on it |
-| Review | Off | Waiting for a person |
-| Done | Off | Finished |
+| **Standard** | Todo, In Progress, In Review, Done | In Progress |
+| **Simple** | Todo, In Progress, Done | In Progress |
+| **Minimal** | Todo | None |
 
-## Tickets
+Change columns any time: **Add column**, or open **Column options** to rename one, change its status type, or turn on **Auto-start assigned Bot**. **Delete column** asks where to move its tickets first. A Board keeps at least one column.
 
-- **Add card** creates a ticket. Give it a clear title, a description of done, and an assignee Bot.
-- Drag tickets between columns. Dropping an assigned ticket into an auto-start column starts the Bot.
-- A ticket's Task is created only when work starts. Reassigning a ticket to another Bot lets that Bot start its own Task.
-- Reopening a done ticket into an active column starts the work again.
+## Create a ticket
+
+<Steps>
+  <Step title="Open the form">
+    Click **New ticket**, or the **+** on a column.
+  </Step>
+  <Step title="Describe the work">
+    Write a clear **Ticket title** and what done looks like. Descriptions support Markdown and `mermaid` diagrams.
+  </Step>
+  <Step title="Assign it">
+    **Assign Bot** picks who does the work. Optionally add a **Reviewer**, a **Priority**, a **Project**, or **Require an output file** so the work only counts when that file is delivered.
+  </Step>
+  <Step title="Save">
+    Click **Create ticket**. Tick **Create more** to keep the form open for the next one.
+  </Step>
+</Steps>
+
+## Run a ticket
+
+- Drag a ticket into an auto-start column, or click **Start run** on the ticket.
+- The ticket's **Work Task** is created when work starts. **Stop run** stops it; **Resume** or **Start again** picks it up later.
+- When the Bot submits its result, the ticket moves to **Done**. If it has a reviewer, it moves to the review column first.
+- When a run is blocked, the ticket shows what it needs and appears on [Home](/using/home) as **Needs you**.
+
+## Add a reviewer
+
+A reviewer is a second Bot that checks the work before it counts as done.
+
+1. The assigned Bot finishes and submits its result. The ticket moves to the review column.
+2. The reviewer Bot starts a **Review Task** and checks the result.
+3. If it approves, the ticket moves to **Done**. If it asks for changes, the ticket shows **Reviewer asked for changes** and goes back to **In Progress**, where the assigned Bot picks up the feedback.
+
+Choose **No review** to skip this step.
 
 ## Prerequisites
 
-A ticket can wait on other tickets: **Add prerequisite**. Until every prerequisite is done, the ticket shows **Waiting on prerequisites** and does not start, even in an auto-start column. Prerequisites belong to one board; removing a prerequisite releases the tickets that waited on it.
+A ticket can wait on other tickets: **Add prerequisite**. Until every prerequisite is done, it shows **Waiting on prerequisites** and does not start, even in an auto-start column. Removing a prerequisite releases the tickets that waited on it.
 
-<Note>
-  "No running work ticket" means nothing is in progress. Start a card, or drag one into an auto-start column.
-</Note>
-
-## Board, Goals and Routine
+## Board, Goals or Routine?
 
 | Use | When the work is |
 | --- | --- |
-| **Board** | A queue of discrete pieces of work you want to see and reorder |
-| **[Goal](/using/goals)** | One durable outcome a Bot keeps pursuing on its own |
+| **Board** | Discrete pieces of work you want to see, order and review |
+| **[Goal](/using/goals)** | One lasting outcome a Bot keeps pursuing on its own |
 | **[Routine](/using/routine)** | Something that should happen on a schedule or an event |
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| `team_required` ("Choose a Team to open its Board") | No organization selected | Pick your organization first |
-| Ticket sits in an auto-start column without starting | Unassigned, or waiting on prerequisites | Assign a Bot, or finish the prerequisites |
-| "Target board has no columns." | Moving tickets to an empty board | Add a column there first |
+| `team_required` ("Choose a Team to open its Board") | No workspace selected | Pick your workspace first |
+| A ticket sits in an auto-start column without starting | Unassigned, or waiting on prerequisites | **Assign Bot**, or finish the prerequisites |
+| "The required published result could not be verified." | The output file was missing | Check **Required output file**, then **Start again** |
+| "Target board has no columns." | Moving tickets to an empty Board | Add a column there first |
 
 ## Next steps
 
-- **[Bots](/using/bots)**: who works the tickets.
-- **[Goals](/using/goals)**: outcomes rather than tickets.
+<Columns cols={2}>
+  <Card title="Bots & group chats" icon="bot" href="/using/bots">
+    The coworkers who work your tickets.
+  </Card>
+  <Card title="Goals" icon="target" href="/using/goals">
+    Outcomes rather than tickets.
+  </Card>
+</Columns>

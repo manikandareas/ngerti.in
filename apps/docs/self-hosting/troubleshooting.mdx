@@ -4,27 +4,27 @@ description: Diagnose start-up, sign-in, file, runtime and storage failures on a
 icon: wrench
 ---
 
-Start with `./healthcheck.sh` and `docker compose ps`. Every check below uses health endpoints, container logs and event counts; none of them needs private conversation content.
+Start with `./healthcheck.sh` (or `ngertiin-server doctor`) and `docker compose ps`. Every check below uses health endpoints, container logs and event counts; none of them needs private conversation content.
 
 ## Start-up
 
-### Backend exits immediately
+<AccordionGroup>
+  <Accordion title="The backend exits immediately">
+    **Cause:** the production configuration guard refused the environment: a weak or missing `NGERTIIN_JWT_SECRET`, a missing or invalid 32-byte `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, a public URL that isn't `https://`, or a half-configured Resend, Google or OIDC set.
 
-**Cause:** the production configuration guard refused the environment: a weak or missing `NGERTIIN_JWT_SECRET`, a missing or invalid 32-byte `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, a public URL that is not `https://`, or a half-configured Resend or OAuth pair.
+    **Fix:** `./preflight.sh` names the variable. Then `docker compose logs --tail=80 backend`.
+  </Accordion>
+  <Accordion title="/health/ready returns 503 db_replica_set_required or db_unavailable">
+    **Cause:** MongoDB has not finished `rs.initiate`, is not primary, or its password breaks the connection string.
 
-**Fix:** `./preflight.sh` names the variable. Then `docker compose logs --tail=80 backend`.
+    **Fix:** `docker compose logs --tail=50 mongo` and wait for `PRIMARY`. Use only URL-safe characters in `MONGO_PASSWORD` (the generated one is hex).
+  </Accordion>
+  <Accordion title="The org runtime is unavailable">
+    **Symptom:** `/health/ready` shows `"orgRuntime":{"status":"unavailable"}` and `healthcheck.sh` fails with `org-runtime not reported ready`. Readiness itself turns `503 org_runtime_unavailable` only when `NGERTIIN_ORG_RUNTIME_REQUIRED=true`.
 
-### `/health/ready` returns `503 db_replica_set_required` or `db_unavailable`
-
-**Cause:** MongoDB has not finished `rs.initiate`, is not primary, or its password breaks the connection string.
-
-**Fix:** `docker compose logs --tail=50 mongo`. Wait for `PRIMARY`. Use only URL-safe characters in `MONGO_PASSWORD` (the generated one is hex).
-
-### `/health/ready` returns `503 org_runtime_unavailable`
-
-**Cause:** the org runtime is not running or not reachable.
-
-**Fix:** `docker compose ps org-runtime` and `docker compose logs --tail=80 org-runtime`. Check that `NGERTIIN_CLOUD_COMPUTER_IMAGE` (or `NGERTIIN_ORG_RUNTIME_IMAGE`) is set. For a split host, check `NGERTIIN_ORG_RUNTIME_URL` and that both hosts share `NGERTIIN_ORG_RUNTIME_AUTH_KEY`.
+    **Fix:** `docker compose ps org-runtime` and `docker compose logs --tail=80 org-runtime`. Check that `NGERTIIN_CLOUD_COMPUTER_IMAGE` (or `NGERTIIN_ORG_RUNTIME_IMAGE`) is set. On a split host, check `NGERTIIN_ORG_RUNTIME_URL` and that both hosts share `NGERTIIN_ORG_RUNTIME_AUTH_KEY`.
+  </Accordion>
+</AccordionGroup>
 
 ## Sign-in
 
@@ -33,8 +33,9 @@ Start with `./healthcheck.sh` and `docker compose ps`. Every check below uses he
 | `email_not_configured` (503) | `RESEND_API_KEY` or `NGERTIIN_EMAIL_FROM` missing | Set both, `docker compose up -d` |
 | Codes never arrive | Sender domain not verified in Resend | Verify it; look for `Resend send failed` (422) in backend logs |
 | `otp_cooldown` (429) | More than one code per minute, or 10 per day for one address | Wait |
-| `signup_not_allowed` | `single_org`, not invited, domain not allowed | Invite the address, or add the domain |
+| `signup_not_allowed` | `single_org`, not invited, domain not allowed | Invite the address, or enable domain discovery |
 | `team_creation_disabled` | `single_org` already has its organization | Expected. Invite the person instead |
+| Turning on two-factor authentication fails with `credential_key_unavailable` (503) | The authenticator secret is sealed with `LINODE_BYOK_ENCRYPTION_KEY` or `CLOUDFLARE_BYOK_ENCRYPTION_KEY`. The shipped `docker-compose.yml` passes neither to the backend | Authenticator-app two-factor is not available with the shipped Compose file. Members keep signing in with email codes and any configured sign-in provider |
 
 ## Files
 
@@ -42,20 +43,22 @@ Start with `./healthcheck.sh` and `docker compose ps`. Every check below uses he
 | --- | --- | --- |
 | Upload `PUT` fails with `403 SignatureDoesNotMatch` | The proxy rewrites the `Host` header before RustFS | Traefik `passHostHeader: true`; Caddy `header_up Host {http.request.host}` |
 | Upload fails with a CORS error | Origin not allowed | Include it in `RUSTFS_CORS_ALLOWED_ORIGINS`, or keep `*` for desktop clients |
-| Large uploads rejected | Over 100 MiB per file, 500 MiB per send, or 110 MB Caddy body limit | Split the files |
+| Large uploads rejected | Over 100 MiB per file, 500 MiB per send, or the 110 MB Caddy body limit | Split the files |
 
 ## Runtimes and computers
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Members see no runtime | No API key shared, no computer connected | Share an API key; or members add a computer |
-| Cloud computers do not start | Image unset, profile off, running cap or memory | See [Cloud computers](/self-hosting/ngertiin-computers) |
+| Members see `Connect a computer in Settings → Computers to get started.` | No API key shared with them and no computer | Share an API key, or have members add a computer |
+| Cloud computers don't start | Image unset, profile off, running cap or memory | See [Cloud computers](/self-hosting/ngertiin-computers) |
+| Marketplace is almost empty, or `composio_not_configured` | No `NGERTIIN_COMPOSIO_API_KEY` | Set it, then `docker compose up -d` |
 | Many `agent.stuck_turn.detected` events | Members' computers dropped mid-turn | Check those computers before restarting the server |
 
 ## Redis and disk
 
 - **`/health/redis` 503:** `docker compose logs --tail=50 redis`, `df -h /`, then `docker compose restart redis`.
-- **Disk at 90% or more:** `docker image prune`, check `BACKUP_DIR` retention, and container log sizes.
+- **Disk at 90% or more:** `docker image prune`, check backup retention in `BACKUP_DIR`, and container log sizes.
+- **Cron backup leaves no snapshot:** the backup folder is owned by another user (often root). See [Schedule it](/self-hosting/backups#schedule-it).
 
 ## Getting help
 
@@ -65,5 +68,7 @@ Start with `./healthcheck.sh` and `docker compose ps`. Every check below uses he
 
 ## Next steps
 
-- **[Error codes](/reference/error-codes)**: every code members may see.
-- **[FAQ](/reference/faq)**
+<Columns cols={2}>
+  <Card title="Error codes" icon="circle-alert" href="/reference/error-codes">Every code members may see.</Card>
+  <Card title="FAQ" icon="circle-help" href="/reference/faq">Answers to common questions.</Card>
+</Columns>

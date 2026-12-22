@@ -1,35 +1,74 @@
 ---
 title: Inbox & approvals
-description: Every approval, question and decision your Bots and Tasks are waiting on, in one place.
+description: Answer every question, approval and website sign-in your Bots and Tasks are waiting on, in one place.
 icon: inbox
 ---
 
 When a Bot or Task needs you to decide something, it shows up in **Inbox**. Answer it there and it leaves the Inbox. You can also answer in the chat itself; both stay in sync.
+
+## Open the Inbox
+
+Click **Inbox** in the Flow sidebar. Its badge counts the open questions. [Home](/using/home) also shows the newest one, so you can answer without leaving your landing page.
+
+Questions are grouped by the Bot that asked, or whose Task did. The newest group comes first. Only questions in conversations you own land here.
+
+When nothing waits, you see **You're all caught up**.
 
 ## What lands in the Inbox
 
 | Item | Example | Your options |
 | --- | --- | --- |
 | **Tool approval** | Run `rm -rf build/` on your Mac | **Approve once**, **Deny** |
-| **Plan approval** | A multi-step change the Bot wants to start | **Approve**, **Deny** |
+| **Plan approval** | A multi-step change the Bot wants to start | **Approve**, **Request changes** or **Reject** |
 | **Question** | "Should the report cover Q3 or Q4?" | Pick an option, or type an answer |
-| **Secure input** | A form that needs your booking reference | Fill in the secure card |
-| **Sign-in request** | A website or provider needs you to sign in | Open the page and sign in yourself |
+| **Secure input** | A form that needs your booking reference | Fill in the secure card and **Send securely** |
+| **Website sign-in** | A Bot needs to log in to a site for a Task or Routine | Pick a saved login, then **Allow once** or **Deny** |
 
-Approval shortcuts are shown on the buttons, for example **Approve ({shortcut})**.
+## Answer a question
+
+<Steps>
+  <Step title="Pick an answer">
+    Click an option or press its number, <kbd>1</kbd>–<kbd>9</kbd>. For a typed answer, press <kbd>O</kbd> to reply and <kbd>Enter</kbd> to send.
+  </Step>
+  <Step title="Move on">
+    The next question opens. Use the arrows to go to the **Previous question** or **Next question**.
+  </Step>
+</Steps>
+
+Not ready to decide? Two more options:
+
+- **Snooze** brings the question back later: **1 hour**, **Tomorrow, 9:00** or **Next Monday, 9:00**. Snoozed questions wait under **Snoozed**; **Unsnooze** brings one back now.
+- **Close question** dismisses it, with an optional reason. The Bot carries on without an answer.
+
+## Website sign-ins
+
+When a Bot needs to log in to a website, the card names the Bot, the site and the device that holds your saved logins.
+
+- With several saved logins for the site, **Choose an account** first.
+- **Allow once** lets the Bot sign in that one time. **Deny** refuses it.
+- No saved login yet? **Add credential** saves one, or **Sign in manually** to do it yourself.
+
+Saved logins, the live browser and taking over a session are covered in [Credentials & browser](/using/credentials-and-browser).
 
 ## Secure input
 
-When a Bot needs your own details for a website (an ID number, a date of birth, a booking reference), it asks for exactly those fields in a secure card. **Answer in the secure card. Never paste a secret in a message.** The Bot fills the form and finishes the task without reading the values back.
+When a Bot needs your own details for a website, such as an ID number, a date of birth or a booking reference, it asks for exactly those fields in a secure card. **Answer in the secure card. Never paste a secret in a message.** The values are saved on the runtime, and the Bot fills the form without reading them back.
 
 Human checks such as CAPTCHAs stay yours: the Bot shows you the page and waits.
 
+## Mentions and Code updates
+
+The Inbox also collects two kinds of news that need no decision:
+
+- **Mentions:** someone mentioned you in a group chat. Click one to open the chat.
+- **Code updates:** a Code Task has an unread reply or a linked item was updated. Click **Open in Code** to go there.
+
 ## How approvals relate to Full Access
 
-- With **Full Access** off (the default), consequential actions wait for you here.
-- With **Full Access** on, the runtime's requests are allowed without asking. Questions and secure inputs still come to the Inbox, because only you can answer them.
+- In **Auto Mode**, risky commands wait for you here and in the chat timeline.
+- In **Full Access**, the runtime's commands run without asking. Questions, secure inputs and website sign-ins still come to the Inbox, because only you can answer them.
 
-See [Tasks & chats → Full Access](/using/tasks#full-access-and-approvals).
+See [Tasks & chats → Full Access and approvals](/using/tasks#full-access-and-approvals).
 
 ## From the terminal
 
@@ -42,11 +81,13 @@ ngertiin exec --session <TASK_ID> --approve "run the migration"  # approvals are
 
 The exit code is `2` when something was denied.
 
-## In chat apps
-
-Approvals for turns started from Slack can be answered in Slack. Anything you answer there also leaves your Inbox.
-
 ## Next steps
 
-- **[Tasks & chats](/using/tasks)**: Full Access, Stop and retry.
-- **[Proactive Bots](/using/proactive-bots)**: work that asks you only when it must.
+<Columns cols={2}>
+  <Card title="Credentials & browser" icon="key-round" href="/using/credentials-and-browser">
+    Saved website logins and the live browser.
+  </Card>
+  <Card title="Proactive Bots" icon="bell-ring" href="/using/proactive-bots">
+    Work that asks you only when it must.
+  </Card>
+</Columns>

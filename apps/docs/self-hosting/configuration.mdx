@@ -1,10 +1,14 @@
 ---
 title: Configuration
-description: How `.env` is organized, which values you own, instance modes, Compose profiles, and switching an existing install.
+description: How `.env` is organized, which values you own, instance modes, runtime profiles and sign-in providers.
 icon: sliders-horizontal
 ---
 
-All configuration lives in `deploy/production/.env`. Every variable is listed in [Environment variables](/reference/environment-variables); this page explains the decisions.
+All configuration lives in one `.env`: `~/.local/share/ngertiin-server/current/.env` for a guided install, `deploy/production/.env` for a manual one. Every variable is listed in [Environment variables](/reference/environment-variables); this page explains the decisions. After a change, run `./preflight.sh`, then `docker compose up -d` from the same folder.
+
+<Note>
+  The backend only sees the variables `docker-compose.yml` passes to it. A variable you add to `.env` that the Compose file doesn't pass has no effect.
+</Note>
 
 ## Who owns which value
 
@@ -12,41 +16,49 @@ All configuration lives in `deploy/production/.env`. Every variable is listed in
 | --- | --- | --- |
 | **Generated once** by `init-env.sh` | `MONGO_PASSWORD`, `REDIS_PASSWORD`, `S3_SECRET_KEY`, `NGERTIIN_JWT_SECRET`, `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, `DATABASE_CREDENTIAL_ENCRYPTION_KEY`, `NGERTIIN_INTERNAL_TOKEN_PRIVATE_KEY_BASE64`, `JOURNAL_HMAC_KEY`, `NGERTIIN_ORG_RUNTIME_AUTH_KEY` | Keep stable. Back up in an encrypted vault. Never commit |
 | **Operator values** | `NGERTIIN_APP_HOST`, `NGERTIIN_FILES_HOST`, `ACME_EMAIL`, `RESEND_API_KEY`, `NGERTIIN_EMAIL_FROM`, `NGERTIIN_COMPOSIO_API_KEY` | Yours to set and change |
-| **Release pins** | `NGERTIIN_BACKEND_IMAGE`, `NGERTIIN_WEB_IMAGE`, `NGERTIIN_RUNTIME_IMAGE`, `NGERTIIN_CLOUD_COMPUTER_IMAGE` | Immutable `@sha256:` digests. Update together on upgrade |
-| **Tuning** | `ORG_RUNTIME_*`, `NGERTIIN_USER_SANDBOX_*`, `BACKUP_*` | Safe to change, then `docker compose up -d` |
+| **Release pins** | `NGERTIIN_IMAGE_VERSION`, `NGERTIIN_IMAGE_REVISION`, `NGERTIIN_BACKEND_IMAGE`, `NGERTIIN_WEB_IMAGE`, `NGERTIIN_RUNTIME_IMAGE`, `NGERTIIN_CLOUD_COMPUTER_IMAGE` | Immutable `@sha256:` digests. Change together on upgrade ([Upgrades](/self-hosting/upgrades)) |
+| **Tuning** | `ORG_RUNTIME_*`, `NGERTIIN_USER_SANDBOX_*`, `NGERTIIN_CLOUD_COMPUTER_MAX_RUNNING`, `BACKUP_*` | Safe to change |
 
 <Warning>
-  Rotating `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY` or `DATABASE_CREDENTIAL_ENCRYPTION_KEY` makes stored credentials unreadable. Members and administrators must reconnect them. Losing the keys has the same effect after a restore.
+  Rotating `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY` or `DATABASE_CREDENTIAL_ENCRYPTION_KEY` makes the credentials they sealed unreadable, and members and administrators must reconnect them. Losing the keys has the same effect after a restore.
 </Warning>
 
 ## Instance mode
 
-`NGERTIIN_INSTANCE_MODE` is `single_org` or `multi_tenant` (the backend's own default when unset is `multi_tenant`; `init-env.sh` defaults to `single_org`).
+`NGERTIIN_INSTANCE_MODE` is `single_org` or `multi_tenant`. The backend's own default when unset is `multi_tenant`; `init-env.sh` and the guided installer write `single_org`.
 
 In `single_org`:
 
 - The first verified user creates the organization; setup then locks (`team_creation_disabled` for everyone else).
-- New accounts need an invitation to the organization, or an email on an allowed domain (`signup_not_allowed` otherwise).
+- New accounts need an invitation, or an email on an allowed domain (`signup_not_allowed` otherwise).
 - Administrators can turn off personal computers for members.
 
-<Note>
-  The setup lock is permanent. If you delete the only organization, setup does not reopen by itself: drop the `instance_setup` collection in MongoDB to allow a new first-run.
-</Note>
+The setup lock is permanent. If you delete the only organization, setup does not reopen by itself: drop the `instance_setup` collection in MongoDB to allow a new first run.
 
-## Compose profiles
+## Runtime profiles
 
 | Profile | Starts | Needed for |
 | --- | --- | --- |
-| `org-runtime` | The shared org runtime | Chatting on org API keys, Routine and Goals without members' computers |
+| `org-runtime` | The shared org runtime | Chatting on org API keys, Routines and Goals without members' computers |
 | `cloud-computers` | The scoped Docker socket proxy | Cloud computers |
 
-`init-env.sh` sets `COMPOSE_PROFILES=org-runtime,cloud-computers` for `single_org`. Leave it empty in `multi_tenant`. The old profile name `user-sandboxes` still selects `cloud-computers`.
+`COMPOSE_PROFILES` in `.env` selects them, so a plain `docker compose up -d` starts the right services. `init-env.sh` writes:
+
+| Install | `COMPOSE_PROFILES` | Also sets |
+| --- | --- | --- |
+| `single_org` (default) | `org-runtime,cloud-computers` | `NGERTIIN_ORG_RUNTIME_ENABLED=1`, the org runtime and Docker proxy URLs |
+| Personal (`NGERTIIN_PERSONAL_ONLY=1`, or `--personal`) | `cloud-computers` | `NGERTIIN_PERSONAL_ONLY=1`, `NGERTIIN_ORG_RUNTIME_ENABLED=0`, an empty `NGERTIIN_ORG_RUNTIME_URL` |
+| `multi_tenant` | empty | No cloud computer image |
+
+`NGERTIIN_PERSONAL_ONLY` is read by `init-env.sh` and `preflight.sh`, not by the backend. With it set to `1`, preflight requires `single_org`, only the `cloud-computers` profile and no org runtime URL. The old profile name `user-sandboxes` still selects `cloud-computers`.
 
 ## Switch an existing install to single_org
 
+A manual install only; the guided installer is always `single_org`.
+
 1. Set `NGERTIIN_INSTANCE_MODE=single_org` and `COMPOSE_PROFILES=org-runtime,cloud-computers`.
-2. Copy the `NGERTIIN_ORG_RUNTIME_*`, `NGERTIIN_USER_SANDBOX_*` and `NGERTIIN_DOCKER_PROXY_URL` values `init-env.sh` writes (see `.env.example`).
-3. If the database already holds several organizations, set `NGERTIIN_PRIMARY_TEAM_ID` to the one that receives the runtimes. The others stay readable.
+2. Copy the `NGERTIIN_ORG_RUNTIME_*`, `NGERTIIN_USER_SANDBOX_ENABLED` and `NGERTIIN_DOCKER_PROXY_URL` values `init-env.sh` writes (see `init-env.sh` and `.env.example`).
+3. If the database already holds several organizations, set `NGERTIIN_PRIMARY_TEAM_ID` to the 24-character id of the one that receives the runtimes. The others stay readable.
 4. `./preflight.sh`, then `docker compose up -d`.
 
 The retired `single-owner-runtime` profile is replaced by `org-runtime`. Drop `--profile single-owner-runtime` and run `docker compose up -d --remove-orphans`; its volumes stay until you delete them. Per-user sandboxes from older releases are removed on backend start, and their volumes follow after `NGERTIIN_USER_SANDBOX_OFFBOARD_RETENTION_DAYS` (default 7).
@@ -61,12 +73,13 @@ Email codes need `RESEND_API_KEY` and `NGERTIIN_EMAIL_FROM`. Optional providers 
 | Apple | `APPLE_OAUTH_CLIENT_ID`, `APPLE_OAUTH_TEAM_ID`, `APPLE_OAUTH_KEY_ID`, `APPLE_OAUTH_PRIVATE_KEY` |
 | Any OpenID Connect (for example Logto) | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, optional `OIDC_DISPLAY_NAME` (default `SSO`) |
 
-A half-configured pair stops the backend at start in production.
+A half-configured Resend, Google or OIDC set stops the backend at start in production. Passkeys use the app host as their relying party.
 
 ## Other common settings
 
 | Variable | Effect |
 | --- | --- |
+| `NGERTIIN_COMPOSIO_API_KEY` | Fills the Marketplace with Composio connectors. Without it, the Marketplace has almost none |
 | `NGERTIIN_DESKTOP_DOWNLOAD_URL` | Offer a desktop download link in the app |
 | `NGERTIIN_CLI_VERSION` | The CLI release your server serves at `/cli/install` and `/cli/latest` |
 | `AGENT_AUTO_ARCHIVE_IDLE_DAYS` | Days before idle Tasks archive (default 7, `0` turns it off) |
@@ -74,5 +87,7 @@ A half-configured pair stops the backend at start in production.
 
 ## Next steps
 
-- **[Cloud computers](/self-hosting/ngertiin-computers)**
-- **[Environment variables](/reference/environment-variables)**
+<Columns cols={2}>
+  <Card title="Cloud computers" icon="boxes" href="/self-hosting/ngertiin-computers">Capacity and networking for members' computers.</Card>
+  <Card title="Environment variables" icon="settings" href="/reference/environment-variables">Every variable, with defaults.</Card>
+</Columns>

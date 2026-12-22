@@ -4,7 +4,7 @@ description: Where a self-hosted Ngertiin stores each kind of data, how it is pr
 icon: lock
 ---
 
-This is the data map of the single-host production profile (`deploy/production/`). Members get the short version in [Audit log & privacy](/account/audit-and-privacy).
+This is the data map of the single-host production stack. Members get the short version in [Audit log & privacy](/account/audit-and-privacy).
 
 ## Storage map
 
@@ -12,15 +12,16 @@ This is the data map of the single-host production profile (`deploy/production/`
 | --- | --- | --- | --- |
 | Accounts, organizations, invitations, memberships | MongoDB `ngertiin` | Authenticated replica set on the internal `data` network | Account deletion (`POST /auth/account-deletion`), member removal (`DELETE /teams/:teamId/members/:memberId`) |
 | Sign-in sessions | MongoDB `user_sessions`, plus an HttpOnly cookie or the client keychain | Revocable session tokens (`nus_…`) | Sign out (`DELETE /auth/sessions/current`), sign out other devices (`DELETE /auth/sessions`) |
-| Conversations, Goals, Routine, triggers | MongoDB (`agent_conversations`, `agent_messages`, `agent_workspace_goals`, `agent_triggers`) | Team and owner scope checks on every request | Delete conversations; stop or delete Goals and triggers |
-| API keys, runtime and connector credentials | MongoDB | AES-256-GCM at rest (`OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY`, `DATABASE_CREDENTIAL_ENCRYPTION_KEY`) | Removing the provider, runtime or connector revokes it immediately |
+| Conversations, Goals, Routines, triggers | MongoDB (`agent_conversations`, `agent_messages`, `agent_workspace_goals`, `agent_triggers`) | Team and owner scope checks on every request | Delete conversations; stop or delete Goals and triggers |
+| AI provider API keys, Custom MCP tokens | MongoDB | AES-256-GCM at rest with `DATABASE_CREDENTIAL_ENCRYPTION_KEY` | Removing the provider or connection revokes it immediately |
+| Runtime sign-ins | MongoDB | AES-256-GCM at rest with `OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY` | Removing the runtime or computer |
 | Attachments in transit | RustFS bucket `ngertiin-file-transfers`, 24 h lifetime | Presigned SigV4 URLs valid 15 minutes, over HTTPS | Automatic expiry and deletion |
 | Audit journal, skills | RustFS (`ngertiin-journal`, `ngertiin-skills`) and MongoDB | Secrets redacted and fingerprinted (`JOURNAL_HMAC_KEY`) | Operator retention, `JOURNAL_RETENTION_DAYS` (default 400) |
 | Cloud computers | One Docker volume per member's computer | Separate container per member, scoped Docker proxy | Deleting the computer deletes its volume |
 | Org runtime workspace | `org-runtime-workspaces` volume | Shared by the organization's work; not private between members | Operator removes the volume |
 | Members' own computers | The member's Mac or Linux machine | The member's OS account | The member removes the computer and its files |
 | Container logs | Docker `json-file`, 20 MiB × 5 per service | Secrets redacted; no email codes or chat bodies | Rotation |
-| Telemetry | Nowhere unless enabled | Off while `NGERTIIN_TELEMETRY_URL` / `NGERTIIN_TELEMETRY_KEY` are unset | Unset the variables |
+| Telemetry | Nowhere unless enabled | Off while `NGERTIIN_TELEMETRY_URL` and `NGERTIIN_TELEMETRY_KEY` are unset | Unset the variables |
 
 ## Execution domains
 
@@ -36,4 +37,7 @@ This is the data map of the single-host production profile (`deploy/production/`
 
 ## Next steps
 
-- **[Troubleshooting](/self-hosting/troubleshooting)**
+<Columns cols={2}>
+  <Card title="Troubleshooting" icon="wrench" href="/self-hosting/troubleshooting">Diagnose without reading private data.</Card>
+  <Card title="Audit log & privacy" icon="shield-check" href="/account/audit-and-privacy">What members see.</Card>
+</Columns>

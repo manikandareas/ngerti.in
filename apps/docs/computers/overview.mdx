@@ -1,71 +1,107 @@
 ---
 title: Computers overview
-description: Where your Bots and Tasks run, how to choose, and how to connect, share and remove a computer.
+description: Pick where your Bots and Tasks run, connect an account, and read a computer's status.
 icon: monitor
 ---
 
-A **computer** is where work actually runs: the runtime, the shell commands, Git, and file edits. The Ngertiin server never runs your Tasks itself. **Settings → Computers** lists every computer you can use: "Where your Bots and tasks run: the team's computers, shared machines and this one."
+A **computer** is where your Bots actually work: it runs the AI runtime, the shell commands, Git and the file edits. The Ngertiin server never runs a Task itself, so every Task needs a computer with a signed-in account.
 
-## Choose a computer
+<div className="ng-pixel-stage">
+  <img src="/images/pixel/computers.svg" alt="Pixel art of computers connected to Ngertiin" className="ng-pixel" noZoom />
+</div>
 
-| | Org runtime | Cloud computer | Your Mac | Your Linux machine |
+## Choose where your Bots run
+
+| | Org runtime | Cloud computer | Your Mac | Your own computer |
 | --- | --- | --- | --- | --- |
-| **Set up by** | Administrator (automatic) | You, one click | You, Ngertiin Desktop | You, one command |
-| **Private to you** | No, shared by the organization | Yes | Yes, unless you share it | Yes, unless you share it |
-| **AI provider** | Org API keys | Your subscriptions | Your subscriptions | Your subscriptions |
-| **Your local files and repositories** | No | Its own disk | Yes | Yes |
-| **Always on** | Yes | Starts when needed, stops after 15 idle minutes | While the Mac is awake and Ngertiin is open | While the service runs |
-| **Read** | [Org runtime](/computers/org-runtime) | [Cloud computer](/computers/ngertiin-computers) | [Mac](/computers/mac) | [Linux](/computers/linux) |
+| **Set up by** | The server, automatically | You, in a few clicks | You, with Ngertiin Desktop | You, over SSH or with one command |
+| **Private to you** | No, shared by the team | Yes | Yes | Yes |
+| **AI access** | Team API keys | Your sign-ins, or team API keys | Your sign-ins | Your sign-ins |
+| **Your local files** | No | Its own disk | Yes | Yes |
+| **Always on** | Yes | Starts when needed, stops after 15 idle minutes | While the Mac is awake and Ngertiin is open | While its service runs |
+| **Read more** | [Org runtime](/computers/org-runtime) | [Cloud computer](/computers/ngertiin-computers) | [Mac](/computers/mac) | [Linux & headless](/computers/linux) |
 
-<Tip>
-  Most members start on the org runtime, then add a cloud computer or their own Mac when they want to use their own Claude or ChatGPT subscription, or work on local repositories.
-</Tip>
-
-## Add a computer
-
-Click **Add computer** in **Settings → Computers** and choose:
-
-- **Cloud computer**: a Linux computer your server runs for you, with Claude Code, Codex, OpenCode and more on it.
-- **Your own computer**: "A laptop or server you run, connected with a one-time command."
-
-On a Mac with Ngertiin Desktop, **This computer** is added automatically when you sign in.
+Most people start on the org runtime, then add a cloud computer or their own machine when they want to use their own Claude or ChatGPT subscription, or work in local repositories.
 
 <Note>
-  Administrators can turn off **Allow members to connect personal computers**. Members then get `personal_computers_disabled` when connecting their own machine; administrators can always connect.
+  An installation set up for personal use has no org runtime. Everyone works on their own cloud computer or their own machines. See [Install](/self-hosting/install).
 </Note>
 
-## Computer status
+## Connect an account
+
+Everything starts from one button.
+
+<Steps>
+  <Step title="Open Settings → Computers">
+    Click **Connect account**.
+  </Step>
+  <Step title="Pick a computer">
+    If you already have a computer of your own, Ngertiin shows it under **Computer**. Otherwise, or when you click **Add computer**, choose one:
+
+    - **Use a private cloud computer**: "Runs on your organization's server, so Routine and Bots keep running while your laptop sleeps." On hosted plans this choice reads **Rent a computer from Ngertiin**.
+    - **This computer**: the Mac you are on, in Ngertiin Desktop.
+    - **Your own computer**: "A laptop or server you run, connected with a one-time command."
+  </Step>
+  <Step title="Pick an account">
+    Choose a runtime on that computer, such as **Claude Code** ("Sign in with Claude") or **Codex** ("Sign in with ChatGPT"). OpenCode and Pi ask you to **Choose a model provider**. Once an account is signed in, the list offers **Add another Claude Code account** (or Codex, and so on), so one computer can hold several accounts. A signed-out account shows **Reconnect** instead.
+  </Step>
+</Steps>
+
+<Tip>
+  On a Mac, how the Mac itself takes part is a separate choice called the execution mode. New Desktop accounts start in **Thin client**, which runs nothing on the Mac. See [Mac](/computers/mac#choose-an-execution-mode).
+</Tip>
+
+## Read a computer's status
+
+The account picker in a chat shows one line per computer:
 
 | Status | Meaning |
 | --- | --- |
-| **Computer online · runtime ready** | Ready for Tasks |
-| **Computer online · runtime needs sign-in** | Online, but a runtime is signed out. See [Runtimes](/computers/runtimes) |
-| **Computer offline** | Asleep, shut down, or disconnected. Tasks sent to it fail with `runtime_offline` |
+| **Computer online · ready** | Ready for Tasks |
+| **Computer online · sign-in required** | Online, but this runtime is signed out. See [Runtimes](/computers/runtimes) |
+| **Computer offline** | Asleep, shut down or disconnected. Tasks sent to it fail with `runtime_offline` |
 
-A computer that is offline keeps showing the last settings it reported.
+In **Settings → Computers**, a cloud computer also shows **Starting**, **Connecting**, **Running**, **Paused**, **Offline** or **Didn't start**. A computer that is offline keeps showing the last settings it reported.
 
-## Share a computer
+## Who can use a computer
 
-A personal computer is private to its owner. The owner can share it with the organization from its settings; only the owner chooses who manages it (`owner_only`). When a member leaves or is removed, the computers they shared stop being shared, and chats on them stop working for teammates. Computers they added from Ngertiin go to the organization owner.
+A computer you add is private to you. If a computer already has teammates on it, its **⋯** menu keeps **Manage access…**, where you can change or remove who can use it. People who lose access have their open Tasks on it closed, and only the owner chooses who manages it.
+
+When a member leaves or is removed, the computers they shared stop being shared, so teammates' chats on them stop working. A cloud computer on your organization's server holds that member's own sign-ins, so it is never handed to anyone else.
 
 ## Remove a computer
 
-Removing a computer removes it and its runtimes from Ngertiin. Your Task history stays. Its device credential stops working immediately, and files on the machine are untouched. Opening Ngertiin on that machine again registers it again.
+Open the computer's **⋯** menu:
 
-- A cloud computer is **deleted** instead (`device_is_box`, "Use Delete for a computer from Ngertiin").
-- A runtime that is the provider already signed in on a device cannot be removed on its own; remove the computer, or sign that provider out there.
+- **Remove computer** disconnects one of your own machines and removes its runtimes from Ngertiin. Files on the machine are untouched, and opening Ngertiin on it registers it again.
+- **Delete** a cloud computer instead. This deletes its disk, its files and its runtimes' sign-ins.
+
+Either way, your Task history stays in Ngertiin. A runtime that is the account already signed in on a machine cannot be removed on its own: remove the computer, or sign that account out there.
 
 ## Troubleshooting
 
 | Error | Meaning | Fix |
 | --- | --- | --- |
 | `runtime_offline` | The computer is offline | Wake it or start its service |
-| `device_held` ("Another connection holds this computer") | The same computer is connected twice, for example CLI and Desktop | Keep one. In Desktop choose **Use Desktop (take over)** |
-| `personal_computers_disabled` | Your organization does not allow personal computers | Ask an administrator, or use a cloud computer |
+| `device_held` ("Another connection holds this computer") | The same machine is connected twice, for example by the CLI and Desktop | Keep one. In Desktop choose **Use Desktop (take over)** |
+| `personal_computers_disabled` | Your team does not let members connect their own machines | Ask an administrator, or use a cloud computer |
 | `device_not_found` | The computer was removed or is not in this team | Connect it again |
 | `invalid_join_token` | The join token is invalid, used or expired | Make a new join command |
+| `device_is_box` ("Use Delete for a computer from Ngertiin") | You tried to remove a cloud computer | Use **Delete** |
 
 ## Next steps
 
-- **[Runtimes](/computers/runtimes)**: sign Claude Code, Codex, OpenCode or Pi in on a computer.
-- **[AI providers](/account/ai-providers)**: org API keys for the org runtime.
+<Columns cols={2}>
+  <Card title="Mac" icon="laptop" href="/computers/mac">
+    Run Tasks on your Mac and pick its execution mode.
+  </Card>
+  <Card title="Runtimes" icon="cpu" href="/computers/runtimes">
+    Sign Claude Code, Codex and others in on a computer.
+  </Card>
+  <Card title="Cloud computer" icon="server" href="/computers/ngertiin-computers">
+    A private computer that keeps working while your laptop sleeps.
+  </Card>
+  <Card title="Usage" icon="chart-no-axes-combined" href="/account/usage">
+    See cost, tokens and plan limits.
+  </Card>
+</Columns>

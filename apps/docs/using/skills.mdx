@@ -1,42 +1,52 @@
 ---
 title: Skills
-description: Reusable instructions that teach your Bots how your team works, from your library, your computer or GitHub.
+description: Teach your Bots how your team works with reusable skills, installed from Marketplace, imported in a Task, or written with a Bot.
 icon: sparkles
 ---
 
-**Skills** are reusable instructions, with optional scripts and files, that teach Bots how your team works: how you write release notes, how to triage an incident, how to deploy. A runtime loads a skill when the work calls for it, instead of carrying every instruction in every conversation.
+**Skills** are reusable instructions, with optional scripts and files, that teach Bots how your team works: how you write release notes, how to triage an incident, how to deploy. A runtime loads a skill only when the work calls for it, so your Bots don't carry every procedure in every conversation.
 
-## Where skills live
+Skills live in [Marketplace](/using/marketplace). Browse ready-made ones under **Skills**, and manage what you installed under **Manage → Skills**.
 
-| Library | Who sees it | Who can change it |
+## Personal or Workspace
+
+Every skill is installed for one of two scopes. You choose it with **Install for**.
+
+| Scope | Who uses it | Who can add or change it |
 | --- | --- | --- |
-| **Personal** | Your own Bots and Tasks | You |
-| **Team** ("Skills shared with everyone in this team") | Every Bot and Task in the organization | Editors and administrators upload; only administrators delete |
-| **Built-in** | Everyone | Ships with Ngertiin |
-| **On this computer** | Runtimes on that computer | Whatever owns the folder (`~/.claude/skills`, `~/.agents/skills`) |
+| **Personal** | Only your own Bots and Tasks | You |
+| **Workspace** | Every Bot and Task in the workspace | Administrators and editors. Only administrators delete |
 
-Open them in **Settings → Skills**.
+When a personal and a workspace skill share a name, the workspace skill takes priority. **Move to team skills** in a personal skill's menu promotes it to the whole workspace.
 
 ## Add a skill
 
 <Tabs>
+  <Tab title="From Marketplace">
+    Open **Marketplace → Skills**, pick a skill such as **Research Brief** or **Pull Request Review**, choose **Install for** (**Personal** or **Workspace**), then **Install skill**.
+  </Tab>
+  <Tab title="Import a ZIP or GitHub link">
+    In Marketplace, choose **Add → Import skills**. A new Task opens with a draft message asking the Bot to review the skill. Attach the skill's ZIP or paste a public GitHub link, then send.
+
+    The Bot reads the package without running it and posts a card titled **Install** and the skill's name, with its description and file list. As the Task's owner, choose **Install for** (**Personal** or **Workspace**) and click **Install skill**, or **Cancel**. Nothing is installed until you approve.
+  </Tab>
   <Tab title="Ask a Bot">
-    "Make this a skill: how we cut a release." The Bot writes the skill into your personal library. Only Ngertiin-owned skills are created or repaired this way; skills that belong to a harness on your computer stay untouched.
-  </Tab>
-  <Tab title="Import from this computer">
-    In Ngertiin Desktop, **Import skills from this computer** reads `~/.claude/skills` and `~/.agents/skills`, or a folder you pick. Imported skills go to your personal library under imported names; they never replace team skills.
-  </Tab>
-  <Tab title="Install from GitHub">
-    **Install skills from a GitHub repository**: paste `owner/repo`, a folder URL, or `owner/repo#ref`. Use **Check for updates** later to pull new versions.
-  </Tab>
-  <Tab title="Upload files">
-    Upload skill directories under the team prefix shown in **Settings → Skills**. Keys must start with `skills/`.
+    "Make this a skill: how we cut a release." The Bot writes the skill and tells you where it saved it. If your workspace has no skills yet, **Create a skill for me** under **Manage → Skills** starts that conversation for a workspace skill.
   </Tab>
 </Tabs>
 
-**Move to team skills** promotes a personal skill to the whole organization.
+## Manage an installed skill
 
-## A good skill
+Open **Marketplace → Manage → Skills** and pick a skill. Its page shows the files, size, who created it and its source.
+
+- **Try now** starts a chat that uses the skill.
+- **Upload file** adds or replaces a file inside the skill.
+- **Check for updates**, in the skill's menu, pulls a newer version for a skill installed from GitHub. Choose **Update** for each skill that changed; skills you changed in Ngertiin show **Edited in Ngertiin**.
+- **Delete skill**, in the same menu, removes it. Deleting a workspace skill needs an administrator.
+
+A skill without a `SKILL.md` is listed with **No SKILL.md**, and Ngertiin skips it.
+
+## Write a good skill
 
 ```markdown skills/release-notes/SKILL.md
 ---
@@ -52,26 +62,41 @@ description: Write release notes from merged pull requests. Use when asked for r
 - The `description` says **when** to use the skill; the runtime reads it to decide.
 - Keep each skill to one job. Put long reference material in separate files next to `SKILL.md`.
 
-## Limits and review
+## Limits
 
 | Rule | Value |
 | --- | --- |
-| Largest file | 4 MB |
-| Skills shown per import folder | First 100 (paste a narrower folder) |
-| Links outside the skill's folder | Held for your review before import |
-| Files changed after you reviewed them | Import again to review the new files |
+| Files per skill | 1,000 |
+| Largest file | 10 MB |
+| Whole skill | 25 MB |
+| Skill name | 80 characters |
 
-A skill that is too large for the runtime's skill budget is reported as "over the runtime's skill budget".
+An import is refused when a file looks like it holds a secret, a path is unsafe, or a built-in skill already uses the name.
 
 ## Troubleshooting
 
-| Message | Fix |
-| --- | --- |
-| "a personal skill with this name already exists" | Rename one of them |
-| "No skills found in ~/.claude/skills or ~/.agents/skills" | Pick the folder that holds your skills |
-| "Only team administrators can delete skills." | Ask an administrator |
-| "Editors and administrators can upload skill files." | Ask for the Editor role, or an administrator |
+<AccordionGroup>
+  <Accordion title="“A skill with this name already exists”">
+    Rename one of them, or remove the old skill first.
+  </Accordion>
+  <Accordion title="“Only team administrators can delete skills.”">
+    Ask an administrator to delete the workspace skill.
+  </Accordion>
+  <Accordion title="“Editors and administrators can upload skill files.”">
+    Viewers can use workspace skills but not change them. Ask for the Editor role, or install the skill for **Personal**.
+  </Accordion>
+  <Accordion title="The Install card doesn't appear">
+    Only the Task's owner can import a skill, in a private Task. Start the import yourself with **Add → Import skills**.
+  </Accordion>
+</AccordionGroup>
 
 ## Next steps
 
-- **[Memories & instructions](/using/memories-and-instructions)**: standing rules versus facts.
+<Columns cols={2}>
+  <Card title="Marketplace" icon="store" href="/using/marketplace">
+    Connect apps, add MCP servers and start Bots from templates.
+  </Card>
+  <Card title="Memories & instructions" icon="brain" href="/using/memories-and-instructions">
+    Standing rules versus facts.
+  </Card>
+</Columns>

@@ -1,0 +1,124 @@
+---
+title: Marketplace
+description: Connect apps like GitHub and Gmail, add your own MCP servers, install skills and start Bots from templates, with access you choose.
+icon: store
+---
+
+**Marketplace** is where your Bots get new abilities. Connect the apps your team uses, add a remote MCP server, install skills, or start a ready-made Bot from a template. Open it with **Marketplace** at the bottom of the sidebar.
+
+<div className="ng-pixel-stage">
+  <img src="/images/pixel/marketplace.svg" alt="A Bot at the Marketplace stall picking skills and apps" className="ng-pixel" noZoom />
+</div>
+
+## Find your way around
+
+Marketplace has two views.
+
+| View | Tabs | Use it to |
+| --- | --- | --- |
+| **Marketplace** | **Discover**, **Connectors**, **Skills**, **Bot Templates** | Browse and search everything you can add |
+| **Manage** | **Connectors**, **MCPs**, **Skills**, each with a count | See and change what you already added |
+
+Click **Manage** to see what you have, and **Browse directory** to go back. The **Add** menu, in both views, jumps straight to **Connector**, **Custom MCP**, **Skill**, **Import skills** or **Bot from template**.
+
+## Connect an app
+
+Most apps connect through [Composio](https://composio.dev), which handles the sign-in for Ngertiin.
+
+<Steps>
+  <Step title="Pick the app">
+    Open **Connectors**, or choose **Add → Connector**, and pick an app such as GitHub, Linear, Gmail, Google Drive or Google Calendar.
+  </Step>
+  <Step title="Choose who it is for">
+    Set **Connect as** to **Personal** or **Workspace**, then click **Connect**.
+  </Step>
+  <Step title="Approve in your browser">
+    The app's consent page opens in your browser. Approve the access, then return to Ngertiin. The connection shows **Awaiting authorization** until the sign-in finishes, then **Connected**. Use **Check status** if it doesn't update.
+  </Step>
+</Steps>
+
+### Personal or Workspace
+
+| | Personal | Workspace |
+| --- | --- | --- |
+| Who can use it | Only you and your own Bots | Everyone in the workspace |
+| Who can add it | Administrators and editors | Administrators only |
+| Who can disconnect it | You | Administrators only |
+
+Viewers can use Workspace connections but can't add their own.
+
+## Let a Bot use a connection
+
+Connecting an app does not hand it to every Bot. In a Bot's chat, click **Tools** next to the message box, or open **Tools** in the Bot's details, then choose which accounts it may use under **Connectors**. A Bot uses only the connections selected for its conversation, and access is checked again on every action.
+
+## Add a custom MCP server
+
+Use **Add → Custom MCP** to connect a remote MCP server directly.
+
+<Steps>
+  <Step title="Describe the server">
+    Enter a **Server name** and the **MCP endpoint**, for example `https://example.com/mcp`. The address must use HTTPS, with no user name, password, query or fragment in it.
+  </Step>
+  <Step title="Choose scope and authentication">
+    Set **Connect as** to **Personal** or **Workspace**. Under **Authentication**, choose **No authentication** or **Bearer API key** and paste the key.
+  </Step>
+  <Step title="Connect">
+    Click **Connect MCP**. The server appears under **Manage → MCPs**.
+  </Step>
+</Steps>
+
+## Start a Bot from a template
+
+**Bot Templates** are ready-made Bots: **Personal Assistant**, **Researcher**, **Project Manager**, **Data Analyst**, **Code Reviewer** and **Editor**. Each one comes with instructions, a matching skill, and suggested connections. Some also include a **Morning briefing** Routine (weekdays at 8 AM) that starts turned **Off**.
+
+<Steps>
+  <Step title="Pick a template">
+    Open **Bot Templates**, or choose **Add → Bot from template**, then **Use template**.
+  </Step>
+  <Step title="Set up your Bot">
+    Pick an **Avatar**, a **Bot name** and a **Destination runtime**, and adjust the **Instructions** if you like. The included skill is added to your personal skills.
+  </Step>
+  <Step title="Create it">
+    Click **Create Bot**. When you see **Bot ready**, choose which accounts and devices the Bot can use, then **Open chat**.
+  </Step>
+</Steps>
+
+## Skills
+
+Install a ready-made skill from **Skills**, or bring your own with **Add → Import skills**. See [Skills](/using/skills) for the whole flow.
+
+## Disconnect
+
+Open **Manage → Connectors** (or **MCPs**), pick the connection and click **Disconnect**. Bots using it lose access on their next action. You can also revoke the grant in the app itself, for example in your GitHub settings.
+
+## For operators
+
+App connectors need `NGERTIIN_COMPOSIO_API_KEY` on the server. Without it, **Connectors** stays empty, while **Skills**, **Bot Templates** and **Custom MCP** keep working. See [Environment variables](/reference/environment-variables).
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="A Bot says it has no access to an app">
+    The connection isn't selected for that Bot. Open **Tools → Connectors** in the Bot's chat and select it, or connect your own **Personal** account.
+  </Accordion>
+  <Accordion title="“Only a team administrator may add a Team connection”">
+    Only administrators can connect as **Workspace**. Connect as **Personal**, or ask an administrator.
+  </Accordion>
+  <Accordion title="“You do not have permission to add connections.”">
+    Viewers can't add connections. Ask an administrator for the Editor role.
+  </Accordion>
+  <Accordion title="The connection stays on Awaiting authorization">
+    The consent page wasn't finished. Click **Check status**, or disconnect and connect again.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Credentials & browser" icon="key-round" href="/using/credentials-and-browser">
+    Website logins, sign-in requests and watching a Bot browse.
+  </Card>
+  <Card title="Audit & privacy" icon="shield" href="/account/audit-and-privacy">
+    What connector use is logged.
+  </Card>
+</Columns>

@@ -4,7 +4,7 @@ description: The error codes Ngertiin returns, what each one means, and what to 
 icon: circle-alert
 ---
 
-API errors carry a stable `code` and a human message. Ngertiin stops with an explicit error instead of guessing; it never switches computer, provider or billing to make a request succeed.
+API errors carry a stable `code` and a human message. Ngertiin stops with an explicit error instead of guessing. Look up the code here, then follow the fix. Server-side codes point operators to [Self-hosting troubleshooting](/self-hosting/troubleshooting).
 
 ## Sign-in and accounts
 
@@ -49,6 +49,8 @@ API errors carry a stable `code` and a human message. Ngertiin stops with an exp
 | `device_held` | 409 | Another connection holds this computer | Keep one connection |
 | `invalid_join_token` | 401 | This join token is invalid, used or expired | Make a new join command |
 | `owner_only` | 403 | Only the owner of this computer chooses who manages it. | Ask the owner |
+| `instabox_quota_exceeded` | 409 | Your instabox account has reached its limit of computers. | Delete a computer there or upgrade its plan, then try again |
+| `instabox_plan_not_allowed` | 409 | Your instabox plan does not allow this computer. | Upgrade the plan there, then try again |
 | `cloud_computer_exists` | 409 | You already have a cloud computer in this team | Use the existing one |
 | `box_state` | 409 | The computer is still being created / not connected yet | Wait |
 | `box_updating` | 409 | The computer is updating and starts again on its own. | Wait |
@@ -67,7 +69,21 @@ API errors carry a stable `code` and a human message. Ngertiin stops with an exp
 | `provider_base_url_required` | 400 | Custom OpenAI provider requires a baseUrl | Add a Base URL |
 | `provider_base_url_invalid` | 400 | Upstream baseUrl must use http(s) | Fix the Base URL |
 | `provider_billing_mismatch` | 400 | LLM credential proxy only serves API-key connections | Use Pi for API keys |
-| `quota_exceeded` | | | The provider account's quota ran out |
+| `provider_models_required` | 409 | Add the model IDs NAME serves (Allowed models) to run it. | Fill in **Allowed models** on the OpenAI-compatible provider |
+| `provider_harness_unsupported` | 409 | NAME cannot be used with this agent. Choose NAME in the agent picker instead. | Pick that provider in the agent picker |
+
+## Marketplace and credentials
+
+| Code | HTTP | Message | Fix |
+| --- | --- | --- | --- |
+| `composio_not_configured` | 503 | Composio is not configured | Operator sets `NGERTIIN_COMPOSIO_API_KEY` |
+| `composio_not_connected` | 400 | The Google account was not connected | Connect the account again |
+| `composio_request_failed` | 502 | Composio request failed (HTTP …) | Try again; if it persists, tell your operator |
+| `composio_rate_limited` | 429 | Composio request failed (HTTP 429) | Wait, then try again |
+| `connector_inactive` | 403 | Reconnect this connector | Reconnect it in the Marketplace |
+| `google_oauth_client_not_configured` | 409 | | This server connects Google accounts through Composio; the operator sets `NGERTIIN_COMPOSIO_API_KEY` |
+| `credential_key_unavailable` | 503 | KEY is required to store … | The server has no encryption key for this kind of credential. See [Troubleshooting](/self-hosting/troubleshooting#sign-in) |
+| `slack_not_configured`, `discord_not_configured` | 503 | | A request reached Ngertiin's own Slack or Discord chat app, which isn't part of the supported self-host setup. Connect Slack through the Marketplace instead |
 
 ## Projects
 
@@ -85,10 +101,12 @@ API errors carry a stable `code` and a human message. Ngertiin stops with an exp
 | Code | HTTP | Message | Fix |
 | --- | --- | --- | --- |
 | `goal_requires_user_turn` | 403 | Goals require a verified active turn | Ask for the Goal in your own message |
-| `goal_coordinator_required` | 403 | The group lead captures new Goals | Ask the lead |
+| `goal_coordinator_required` | 403 | The Group Lead captures new Goals | Ask the Group Lead |
 | `goal_deferred` | 409 | This turn already scheduled the Goal's continuation | Nothing to do |
 | `missing_goal_evidence` | | | Attach a result before completing |
 | `trigger_access_denied` | 403 | Your team role cannot create triggers | Ask an Editor or Admin |
+| `trigger_quota_exceeded` | 429 | Each team member may own up to 50 enabled Triggers. | Pause or remove a Routine first |
+| `team_trigger_quota_exceeded` | 429 | This team may have up to 500 enabled Triggers. | Pause or remove a Routine first |
 
 ## Server health
 
@@ -97,5 +115,13 @@ API errors carry a stable `code` and a human message. Ngertiin stops with an exp
 | `shutting_down` | `/health/ready` | Draining for a restart |
 | `db_replica_set_required` | `/health/ready` | MongoDB replica set not initialized |
 | `db_unavailable` | `/health/ready` | MongoDB not reachable or not primary |
-| `org_runtime_unavailable` | `/health/ready` | Org runtime not ready |
-| `redis_client_ended`, `unavailable` | `/health/redis` | Redis down |
+| `org_runtime_unavailable` | `/health/ready` | Org runtime not ready, and `NGERTIIN_ORG_RUNTIME_REQUIRED=true` |
+| `unavailable` | `/health/redis` | Redis down |
+| `redis_client_ended` | `/health` | The backend's Redis client ended; restart the backend |
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="FAQ & troubleshooting" icon="circle-help" href="/reference/faq">Fixes for the problems people hit most.</Card>
+  <Card title="Limits" icon="gauge" href="/reference/limits">Every fixed limit and quota.</Card>
+</Columns>

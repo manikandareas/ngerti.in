@@ -4,12 +4,14 @@ description: Enable per-member Linux computers on your server, size them, and fi
 icon: boxes
 ---
 
-A **cloud computer** is a container on your server that works like a member's own Mac: one per member who adds one, with that member's sign-ins and files on its own volume. Members add it in **Settings → Computers → Add computer → Rent a cloud computer**. See the [member guide](/computers/ngertiin-computers).
+A **cloud computer** is a container on your server that works like a member's own Mac: one per member who adds one, with that member's sign-ins and files on its own volume. Members add one in **Settings → Computers → Connect account**, then **Use a private cloud computer**. See the [member guide](/computers/ngertiin-computers).
 
 ## Enable
 
-1. Keep the `cloud-computers` Compose profile on (`init-env.sh` does this for `single_org`).
-2. Set `NGERTIIN_CLOUD_COMPUTER_IMAGE` to the `cloud-computer` image digest from the release.
+Both the guided installer (default and personal) and `init-env.sh` for `single_org` turn cloud computers on. On a manual install, check:
+
+1. `COMPOSE_PROFILES` includes `cloud-computers`, and `NGERTIIN_DOCKER_PROXY_URL=http://docker-socket-proxy:2375`.
+2. `NGERTIIN_CLOUD_COMPUTER_IMAGE` holds the `cloud-computer` digest from the release.
 3. `./preflight.sh && docker compose up -d`.
 
 The backend creates the containers through `docker-socket-proxy`, a scoped Docker API reachable only from the backend. The Docker socket is never mounted into runtime containers.
@@ -20,8 +22,8 @@ The backend creates the containers through `docker-socket-proxy`, a scoped Docke
 | --- | --- |
 | Start | When a message or Routine needs it, and a few minutes before a scheduled Routine |
 | Idle | Stops after 15 idle minutes; its volume stays |
-| Capacity | A start is refused while the server is low on memory |
-| Member leaves | The computer goes to the organization owner |
+| Capacity | A start is refused while the server is low on memory, or when the running cap (`NGERTIIN_CLOUD_COMPUTER_MAX_RUNNING`) is reached |
+| Member leaves | The computer is never handed to anyone else, because it holds that member's own sign-ins |
 
 ## Limits
 
@@ -32,30 +34,37 @@ The backend creates the containers through `docker-socket-proxy`, a scoped Docke
 | `NGERTIIN_USER_SANDBOX_PIDS_LIMIT` | `256` | Processes per computer |
 | `NGERTIIN_CLOUD_COMPUTER_MAX_RUNNING` | `8` | Computers running at once |
 
-(The `USER_SANDBOX` names predate cloud computers; they set each computer's limits.)
+The `USER_SANDBOX` names predate cloud computers; they set each computer's limits.
 
 ## Networking
 
 Inside each container, the app and files hostnames resolve to your server, so the public URLs work without hairpin NAT. Containers join `NGERTIIN_CLOUD_COMPUTER_NETWORK` (default `ngertiin-cloud-computers`).
 
-If your firewall blocks containers from reaching the host's ports 80 and 443, route them over the internal network instead:
+If your firewall blocks containers from reaching the host's ports 80 and 443, put them on the stack's internal `sandbox-net` network instead. Compose prefixes it with the project name, `ngertiin-prod` unless you chose another with `--project` or `COMPOSE_PROJECT_NAME`:
+
+```bash
+docker network ls --filter name=sandbox-net   # for example ngertiin-prod_sandbox-net
+```
 
 ```env
-NGERTIIN_CLOUD_COMPUTER_NETWORK=ngertiin-prod_sandbox-net
+NGERTIIN_CLOUD_COMPUTER_NETWORK=<project>_sandbox-net
 NGERTIIN_CLOUD_COMPUTER_API_URL=http://backend:3000
 ```
 
-File downloads by Bots still need the files host to be reachable.
+File downloads by Bots still need the files host to be reachable. Preflight refuses a network named `data`, `host` or `sandbox-control`.
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Members do not see **Cloud computer** | Image not set, or profile off | Set `NGERTIIN_CLOUD_COMPUTER_IMAGE`; check `COMPOSE_PROFILES` |
-| Starts refused | `NGERTIIN_CLOUD_COMPUTER_MAX_RUNNING` reached, or low memory | Raise the cap, add memory, or wait for idle computers to stop |
-| A computer cannot reach the server | Firewall blocks container → host 80/443 | Use the internal network settings above |
-| `/health/ready` lacks the Docker host | Proxy unhealthy | `docker compose logs --tail=50 docker-socket-proxy` |
+| Members don't see the cloud computer choice | Image not set, or profile off | Set `NGERTIIN_CLOUD_COMPUTER_IMAGE`; check `COMPOSE_PROFILES` |
+| Starts refused | Running cap reached, or low memory | Raise the cap, add memory, or wait for idle computers to stop |
+| A computer can't reach the server | Firewall blocks container → host 80/443 | Use the internal network settings above |
+| `/health/ready` shows `"cloudComputers":{"status":"unavailable"}` | Docker proxy unhealthy | `docker compose logs --tail=50 docker-socket-proxy` |
 
 ## Next steps
 
-- **[Topologies](/self-hosting/topologies)**
+<Columns cols={2}>
+  <Card title="Topologies" icon="network" href="/self-hosting/topologies">Traefik, or the org runtime on its own host.</Card>
+  <Card title="Backups & restore" icon="archive" href="/self-hosting/backups">What is and isn't backed up.</Card>
+</Columns>

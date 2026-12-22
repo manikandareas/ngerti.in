@@ -1,48 +1,91 @@
 ---
 title: Mac
-description: Run Tasks on your own Mac with Ngertiin Desktop, using your local files and subscriptions.
+description: Choose how your Mac takes part in Ngertiin, and run Tasks on it with your local files and subscriptions.
 icon: laptop
 ---
 
-With Ngertiin Desktop open, your Mac is one of your computers. Bots can work in your local folders and repositories, and use the Claude Code and Codex sign-ins already on the Mac.
+With Ngertiin Desktop, your Mac can be a window onto your workspace, a bridge your cloud Bots can reach, or a full computer that runs Tasks itself. You pick which with the **execution mode**.
 
 ## Connect your Mac
 
-1. [Install Ngertiin Desktop](/get-started/install#desktop) and sign in.
-2. Your Mac appears in **Settings → Computers** as **This computer**, and its local runtime starts.
-3. If a runtime says **Not signed in**, sign it in. See [Runtimes](/computers/runtimes).
+<Steps>
+  <Step title="Install Ngertiin Desktop and sign in">
+    See [Install](/get-started/install).
+  </Step>
+  <Step title="Answer “Where should your Bots run?”">
+    The first time you sign in, Desktop asks you to pick an execution mode. "You can change how this Mac connects in Settings → Computers."
+  </Step>
+  <Step title="Sign in a runtime (Full local only)">
+    In **Settings → Computers**, click **Connect account**, then **This computer**, and sign in Claude Code or Codex. See [Runtimes](/computers/runtimes). If you already use Claude Code or Codex in a terminal on this Mac, Ngertiin can use that sign-in.
+  </Step>
+</Steps>
 
-If you already use Claude Code or Codex in a terminal on this Mac, Ngertiin uses that sign-in.
+## Choose an execution mode
+
+Change it any time in **Settings → Computers**: open the **Settings** tab and find **Execution mode**.
+
+| Mode | What it does |
+| --- | --- |
+| **Thin client** (Default) | "Agents run on a VPS. This Mac only displays your workspace." |
+| **Device bridge** (Private) | "VPS agents can control this Mac and its browser. AI credentials stay on the VPS." |
+| **Full local** | "Run agents directly on this Mac. Keep it awake while they work." |
+
+New Desktop accounts start in **Thin client**, so the Mac runs no Tasks until you switch to **Full local**. Accounts that ran the local runtime before keep **Full local**.
+
+In **Device bridge**, a **Local files** switch appears: **Allow local file upload/download over Device Bridge**. Leave it off unless you want files to move between this Mac and your Bots.
+
+<Tip>
+  Pick **Full local** to work in local folders and repositories with your own Claude or ChatGPT subscription. Pick **Thin client** if your Bots already run on a cloud computer or the org runtime.
+</Tip>
 
 ## Keep it available
 
-Your Mac runs Tasks only while it is awake and Ngertiin is open. In **This computer** you can keep the Mac awake while work is running. That setting is saved on this Mac only, and keeping it awake uses more energy. "Task mode" counts pending turns (including approval waits), remote commands, computer-use calls and open remote terminals as work.
+In **Full local**, your Mac runs Tasks only while it is awake and Ngertiin is open. For work that should carry on while you are away, use a [cloud computer](/computers/ngertiin-computers).
 
-## Desktop and CLI on the same Mac
+The **This computer** row's **⋯** menu has **Stop local runtime** and **Start local runtime**, or **Reconnect this Mac** after it was disconnected.
 
-Only one connection can host a computer at a time. If the `ngertiin agent` CLI already hosts this Mac, Desktop shows **Ngertiin CLI is already active on this Mac** and offers:
+## Bring your own setup
+
+**Sync my setup** (on the **This computer** row) brings this Mac's skill folders and `~/.claude/CLAUDE.md` into the team as your personal skills and instructions. Only your own Bots and Tasks get them. Click **Sync now**, or turn on **Keep in sync** to sync while Ngertiin is open.
+
+## Desktop and the CLI on the same Mac
+
+Only one connection can host a Mac at a time. If `ngertiin agent` already hosts it, Desktop shows **Ngertiin CLI is already active on this Mac** and offers:
 
 - **Use Desktop (take over)**: Desktop hosts the Mac.
-- **Keep CLI active (Thin Client)**: Desktop stays a client; the CLI keeps running Tasks.
+- **Keep CLI active (Thin Client)**: Desktop switches to Thin client; the CLI keeps running Tasks.
 
-## Screen control
+## Stop screen control
 
-When you ask a Bot to look at or operate your screen, macOS asks for **Screen Recording** and **Accessibility**. While a Bot controls the Mac, a banner says **Remote control of this Mac is active — Press ⌘⇧. to stop**. Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>.</kbd> at any time to stop it.
-
-## Local files
-
-**Allow local file upload/download over Device Bridge** (in the computer's **Advanced** settings) lets files move between this Mac and Ngertiin. Grant macOS **Files and Folders** access only to folders you want Bots to use.
+While a Bot operates the Mac's screen, a banner says **Remote control of this Mac is active — Press ⌘⇧. to stop**. Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>.</kbd>, or click **Stop now**, at any time.
 
 ## Troubleshooting
 
-| Symptom | Likely cause | Fix |
-| --- | --- | --- |
-| "Start the local runtime to connect this computer." | The local runtime is not running | Open Ngertiin Desktop; check **Settings → This computer** |
-| "Local runtime is off because memory usage could not be measured." | Desktop could not read memory use | Restart Ngertiin Desktop |
-| `device_held` | The CLI hosts this Mac | Choose **Use Desktop (take over)**, or stop `ngertiin agent` |
-| Tasks fail while you are away | The Mac slept | Keep it awake during work, or use a [cloud computer](/computers/ngertiin-computers) |
+<AccordionGroup>
+  <Accordion title="The Mac never runs any Tasks">
+    It is probably in **Thin client**. Open **Settings → Computers**, the **Settings** tab, and pick **Full local** under **Execution mode**.
+  </Accordion>
+  <Accordion title="“Local runtime is off because the Mac is low on memory.”">
+    Close some apps, then choose **Start local runtime**. If it says memory usage "could not be measured", restart Ngertiin Desktop.
+  </Accordion>
+  <Accordion title="“This computer was disconnected from the workspace.”">
+    Choose **Reconnect this Mac** in the **This computer** menu.
+  </Accordion>
+  <Accordion title="device_held">
+    The CLI hosts this Mac. Choose **Use Desktop (take over)**, or stop `ngertiin agent`.
+  </Accordion>
+  <Accordion title="Tasks fail while you are away">
+    The Mac slept, so its local runtime stopped. Move work that should run while you are away to a [cloud computer](/computers/ngertiin-computers).
+  </Accordion>
+</AccordionGroup>
 
 ## Next steps
 
-- **[Projects](/using/projects)**: work in a local repository.
-- **[Runtimes](/computers/runtimes)**: sign-in details per runtime.
+<Columns cols={2}>
+  <Card title="Runtimes" icon="cpu" href="/computers/runtimes">
+    Sign Claude Code and Codex in on your Mac.
+  </Card>
+  <Card title="Projects" icon="folder-git-2" href="/using/projects">
+    Work in a local repository.
+  </Card>
+</Columns>

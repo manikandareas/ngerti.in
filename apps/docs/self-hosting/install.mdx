@@ -1,92 +1,143 @@
 ---
 title: Install
-description: Generate secrets, fill in your values, preflight, and start the stack.
+description: Install Ngertiin with the guided installer, or generate secrets and start the stack by hand.
 icon: download
 ---
 
-## Guided setup
+The guided installer sets up a `single_org` server with Caddy in about 15 minutes and gives you one command for updates, backups and rollback. Use the manual path for `multi_tenant` or a split runtime host.
 
-On a new Linux x86_64 host with Docker, Compose, Python 3.9+, curl and OpenSSL, use the installation command in a release that includes `ngertiin-server`. From an extracted bundle or checkout, run:
+<Tabs>
+  <Tab title="Guided (managed)">
+    <Steps>
+      <Step title="Download and check the installer">
+        In an empty directory, run the command from the release notes on [GitHub Releases](https://github.com/manikandareas/ngerti.in/releases). It has this shape:
 
-```bash
-./deploy/production/ngertiin-server install --local
-```
+        ```bash
+        curl -fsSL https://github.com/manikandareas/ngerti.in/releases/download/<TAG>/ngertiin-server -o ngertiin-server
+        echo "<SHA256>  ngertiin-server" | sha256sum -c -
+        python3 ngertiin-server install --version <TAG>
+        ```
 
-For a fresh installation using member computers only, append `--personal`. This skips the always-on shared Pi service and keeps private cloud computers available on demand. Updates and rollback retain this choice. The default starts both services.
+        Copy the checksum from the release notes, not from anywhere else. From an extracted bundle or a checkout, run `./deploy/production/ngertiin-server install --local` instead.
+      </Step>
+      <Step title="Answer five questions">
+        The installer asks for the **App domain**, **Files domain**, **Certificate contact email**, **Verified sender email** (the address alone) and the **Resend API key** (hidden as you type).
+      </Step>
+      <Step title="Let it start">
+        It downloads the release bundle and checks its SHA-256, generates `.env` with fresh secrets, runs `preflight.sh`, pulls the pinned images, starts the stack, waits for `https://<app domain>/health/ready` and runs `healthcheck.sh`. It ends with:
 
-Use this option for a single organization with Caddy on ports 80 and 443. Enter your app and files domains, certificate email, verified sender address and Resend key. The installer starts the services and checks HTTPS. Back up `~/.local/share/ngertiin-server/current/.env` in an encrypted vault.
+        ```text
+        Selected <TAG>. Management command: ~/.local/share/ngertiin-server/ngertiin-server
+        Back up current/.env separately in an encrypted vault.
+        ```
+      </Step>
+      <Step title="Save the secrets">
+        Copy `~/.local/share/ngertiin-server/current/.env` into an encrypted vault now. Backups never include it.
+      </Step>
+    </Steps>
 
-Run `~/.local/share/ngertiin-server/ngertiin-server doctor` to check the installation again. The same command supports `status`, `logs`, `backup`, `start`, `update --version TAG` and `rollback`. Rollback switches application versions while retaining live data. Check migration compatibility first.
+    ### Installer options
 
-## Manual setup
-
-For manual installation, start in the extracted `ngertiin-compose.tar.gz` release bundle or a preview checkout.
-
-<Steps>
-  <Step title="Generate .env">
-    ```bash
-    cd deploy/production
-    ./init-env.sh
-    ```
-
-    Answer the prompt `Instance mode [single_org/multi_tenant] (single_org)`. Press Enter for `single_org`.
-
-    The script writes a mode-`0600` `.env` with fresh secrets: datastore passwords, `NGERTIIN_JWT_SECRET`, two 32-byte encryption keys, an ES256 signing key, the journal HMAC key, and the org runtime's transport key. For `single_org` it also sets `COMPOSE_PROFILES=org-runtime,cloud-computers` and enables the org runtime and the Docker socket proxy. It never overwrites an existing `.env`.
-
-    Set `NGERTIIN_INSTANCE_MODE` in the environment to skip the prompt in automation.
-  </Step>
-  <Step title="Fill in your values">
-    Edit `.env`:
-
-    | Variable | Value |
+    | Option | Effect |
     | --- | --- |
-    | `NGERTIIN_APP_HOST` | `app.example.com` |
-    | `NGERTIIN_FILES_HOST` | `files.example.com` |
-    | `ACME_EMAIL` | Email for certificate notices |
-    | `RESEND_API_KEY` | Your Resend key |
-    | `NGERTIIN_EMAIL_FROM` | `"Ngertiin <noreply@example.com>"` |
-    | `NGERTIIN_COMPOSIO_API_KEY` | Optional, for app connectors |
+    | `--version TAG` or `--local` | Required, one of the two. A published release tag such as `v0.2.0-beta.3`, or the files next to the script |
+    | `--personal` | Member computers only: no shared org runtime is started. Cloud computers stay available on demand. Updates and rollback keep this choice |
+    | `--traefik` | Use an existing Dokploy Traefik on `dokploy-network` with the `letsencrypt` resolver, instead of Caddy on 80 and 443 |
+    | `--project NAME` | Compose project name (default `ngertiin-prod`). Must start with `ngertiin-`, then lowercase letters, digits or hyphens. Use a new name to keep an older deployment's volumes apart |
+    | `--settings FILE` | Read the five answers from a private (`chmod 600`) file of unquoted `KEY=value` lines: `NGERTIIN_APP_HOST`, `NGERTIIN_FILES_HOST`, `ACME_EMAIL`, `NGERTIIN_EMAIL_FROM`, `RESEND_API_KEY`. Needed without an interactive terminal |
 
-    The org runtime and member computers share the preconfigured cloud-computer image. Keep the pinned `@sha256:` image digests that ship with the release.
-  </Step>
-  <Step title="Preflight">
+    <Note>
+      `--personal` needs a release newer than `v0.2.0-beta.3`. Older installers reject the option, and an older bundle stops with `This release does not support --personal. Choose a newer release.`
+    </Note>
+
+    ### Manage the install
+
     ```bash
-    ./preflight.sh
+    server="$HOME/.local/share/ngertiin-server/ngertiin-server"
+    "$server" status     # docker compose ps
+    "$server" doctor     # preflight.sh, then healthcheck.sh
+    "$server" logs       # last 100 log lines
+    "$server" backup     # backup.sh
+    "$server" start      # start the stack and check health
     ```
 
-    Checks file permissions, secret strength, image digests, hostnames, runtime and Docker proxy settings, and that the Compose file is valid. Fix every `FAIL` before you continue.
-  </Step>
-  <Step title="Start">
-    ```bash
-    docker compose pull
-    docker compose up -d --wait --wait-timeout 300
-    ./healthcheck.sh
-    ```
+    `update` and `rollback` are in [Upgrades & rollback](/self-hosting/upgrades). To run `docker compose` yourself, `cd ~/.local/share/ngertiin-server/current` first: its `.env` selects the project name and, with `--traefik`, the overlay.
+  </Tab>
+  <Tab title="Manual">
+    Start in the extracted `ngertiin-compose.tar.gz` release bundle, or a checkout.
 
-    No `--profile` flag is needed; `COMPOSE_PROFILES` in `.env` selects the runtimes. `healthcheck.sh` checks the public endpoints, every container (including `org-runtime` and `docker-socket-proxy`), and that `/health/ready` reports the org runtime and the Docker host as ready.
-  </Step>
-</Steps>
+    <Steps>
+      <Step title="Generate .env">
+        ```bash
+        cd deploy/production
+        ./init-env.sh
+        ```
+
+        Answer `Instance mode [single_org/multi_tenant] (single_org)`; Enter picks `single_org`. Set `NGERTIIN_INSTANCE_MODE` in the environment to skip the prompt.
+
+        The script writes a mode-`0600` `.env` with fresh secrets: datastore passwords, `NGERTIIN_JWT_SECRET`, two 32-byte encryption keys, an ES256 signing key, the journal HMAC key and the org runtime's transport key. For `single_org` it also sets `COMPOSE_PROFILES=org-runtime,cloud-computers` and the org runtime and Docker proxy URLs. It never overwrites an existing `.env`.
+
+        For a personal install (member computers only), run `NGERTIIN_PERSONAL_ONLY=1 ./init-env.sh` and choose `single_org`. It sets `COMPOSE_PROFILES=cloud-computers` and leaves the org runtime off.
+      </Step>
+      <Step title="Fill in your values">
+        Edit `.env`:
+
+        | Variable | Value |
+        | --- | --- |
+        | `NGERTIIN_APP_HOST` | `app.example.com` |
+        | `NGERTIIN_FILES_HOST` | `files.example.com` |
+        | `ACME_EMAIL` | Email for certificate notices |
+        | `RESEND_API_KEY` | Your Resend key |
+        | `NGERTIIN_EMAIL_FROM` | `"Ngertiin <noreply@example.com>"` |
+        | `NGERTIIN_COMPOSIO_API_KEY` | Optional, for Marketplace connectors |
+
+        Keep the pinned `@sha256:` image digests that ship with the release.
+      </Step>
+      <Step title="Preflight">
+        ```bash
+        ./preflight.sh
+        ```
+
+        Checks file permissions, secret strength, image digests, hostnames, runtime and Docker proxy settings, and that the Compose file is valid, without printing secrets. Fix every `FAIL` first.
+      </Step>
+      <Step title="Start">
+        ```bash
+        docker compose pull
+        docker compose up -d --wait --wait-timeout 300
+        ./healthcheck.sh
+        ```
+
+        No `--profile` flag is needed: `COMPOSE_PROFILES` in `.env` selects the runtimes. Behind Traefik, follow [Topologies](/self-hosting/topologies) instead.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
 
 ## What success looks like
 
 - `https://app.example.com` shows the sign-in page with a valid certificate.
-- `curl -fsS https://app.example.com/health/ready` returns `{"status":"ok", …}`.
+- `curl -fsS https://app.example.com/health/ready` returns `{"status":"ok", …}`. See [Monitoring](/self-hosting/monitoring#health-endpoints) for the other fields.
 - `docker compose ps` shows every service `running (healthy)`.
-- `./healthcheck.sh` ends without failures.
+- `healthcheck.sh` (or `ngertiin-server doctor`) ends with `PASS`.
 
 ## Common failure modes
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| `.env already exists; move or remove it first` | You ran `init-env.sh` twice | Keep the existing `.env`, or move it away deliberately |
+| `Installation already exists. Use … start or update.` | A managed install is already there | Use `start` or `update` |
+| `Found an existing ngertiin-prod project. Refusing to reuse its data.` | Containers, volumes or networks of that project exist | Pick another `--project ngertiin-…` name, or remove the old project deliberately |
+| `Use an interactive terminal or supply --settings FILE.` | Run from automation | Pass `--settings` with a `chmod 600` file |
+| `.env already exists; move or remove it first before regenerating.` | `init-env.sh` ran twice | Keep the existing `.env`, or move it away deliberately |
 | Certificate not issued | DNS proxied, or ports 80/443 blocked | DNS-only records; open 80 and 443 |
 | Backend exits at start | A production guard refused weak or missing secrets | Run `./preflight.sh` and read the failing variable |
-| `/health/ready` is `503` with `db_replica_set_required` | MongoDB has not finished `rs.initiate` | Wait, then check `docker compose logs --tail=50 mongo` |
-| `org-runtime` unhealthy | `NGERTIIN_CLOUD_COMPUTER_IMAGE` empty | Set the image digest, then `docker compose up -d` |
+| `/health/ready` is `503` with `db_replica_set_required` | MongoDB has not finished `rs.initiate` | Wait, then `docker compose logs --tail=50 mongo` |
+| `Startup or health check failed.` | A service did not become healthy | Read `ngertiin-server logs`, fix the cause, run `ngertiin-server start` |
 
 More in [Troubleshooting](/self-hosting/troubleshooting).
 
 ## Next steps
 
-- **[First run](/self-hosting/first-run)**: create the organization.
-- **[Topologies](/self-hosting/topologies)**: Traefik, or the org runtime on a second host.
+<Columns cols={2}>
+  <Card title="First run" icon="flag" href="/self-hosting/first-run">Create the organization and invite people.</Card>
+  <Card title="Topologies" icon="network" href="/self-hosting/topologies">Traefik, or the org runtime on a second host.</Card>
+</Columns>

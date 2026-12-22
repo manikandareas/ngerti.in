@@ -1,0 +1,100 @@
+---
+title: Home
+description: See what waits on you across Inbox, Board, Goals and Routines, and find your way around the Flow sidebar.
+icon: layout-dashboard
+---
+
+**Home** is where Ngertiin opens. It gathers what needs you and what your Bots are working on into one page, so you can start your day without opening every chat.
+
+<div className="ng-pixel-stage">
+  <img src="/images/pixel/everyday-work.svg" alt="Pixel art of a desk with an inbox, a board and a calendar" className="ng-pixel" noZoom />
+</div>
+
+## Open Home
+
+Click **Home** at the top of the sidebar in **Flow** mode. The header shows the faces of your Bots, a greeting, and a summary line such as **2 in Inbox · 1 Bots running**.
+
+Every panel opens its own page: **Open Inbox**, **Open Board**, or click a row to jump to its ticket or chat.
+
+## Set up a new workspace
+
+When you have no Bots yet, Home says **Your workspace is ready** and offers three steps:
+
+<Steps>
+  <Step title="Connect a Computer">
+    Click **Connect** to pair a computer, so Tasks have somewhere to run. See [Computers overview](/computers/overview).
+  </Step>
+  <Step title="Add a Bot">
+    Click **Add Bot** to create a teammate with its own instructions. See [Bots & group chats](/using/bots).
+  </Step>
+  <Step title="Start a task">
+    Click **New task**, ask for one thing and watch it run. See [Tasks & chats](/using/tasks).
+  </Step>
+</Steps>
+
+If your Chief of Staff has not introduced itself yet, Home shows **Meet** and its name instead. Check the account it should use and click **Start chat**, or **Connect account** if you have none.
+
+## Read the panels
+
+Each panel polls for changes, so you can leave Home open. An empty panel shows a faded example of what will appear there.
+
+### Inbox · only you can decide
+
+The newest question or approval waiting on you, with its buttons right on Home. Press <kbd>1</kbd>–<kbd>9</kbd> to pick an option. Answering opens the next one. Website sign-in requests appear here too, see [Credentials & browser](/using/credentials-and-browser).
+
+When nothing waits, it says **Nothing needs you yet**. All questions are in [Inbox](/using/inbox).
+
+### On your Board
+
+Tickets that are running or that wait on you. Each row shows the ticket key, its title, whether it is at the **Work** or **Review** stage, and its status:
+
+| Status | Meaning |
+| --- | --- |
+| **Running** | The assigned Bot is working on it |
+| **Queued** | Waiting to start |
+| **Waiting on another ticket** | A prerequisite is not done yet |
+| **Needs you** | The run is blocked on a person |
+| **Outcome unknown** | The run ended without a clear result. Open the ticket to check |
+| **Stopping** | A stop was requested |
+
+**No tickets in progress** means nothing is moving. Click **Open Board** to queue some. See [Board](/using/board).
+
+### Goals
+
+Up to five of your Goals that are not stopped, each with its state: **Active**, **Waiting**, **Blocked**, **Verifying**, **Paused** or **Completed**. Click one to open the chat that owns it. See [Goals](/using/goals).
+
+### Routine
+
+Up to five of your active Routines, the next run first. Webhooks, which run on demand, come after the scheduled ones. **Last run failed** flags a Routine to look at. See [Routine](/using/routine).
+
+## Get around the Flow sidebar
+
+The sidebar has two modes, **Flow** and **Code**, switched at its top. Flow is for everyday work; Code is for repositories, see [Flow & Code](/using/flow-and-code).
+
+| Item | What it does |
+| --- | --- |
+| **+** beside **Flow** (<kbd>⌘</kbd> <kbd>N</kbd>) | Start a new Task |
+| **Home** | This page |
+| **Inbox** | Questions and approvals waiting on you. The badge counts them |
+| **Board** | Your team's tickets |
+| **Favorites** | Tasks you added with **Add to Favorites**. Shown once you have some |
+| **Bots** | Your Bots and group chats. **+** offers **New Bot** and **New Group Chat** |
+| **Tasks** | Your Tasks. **+** starts a **New task** |
+| **Search** (<kbd>⌘</kbd> <kbd>K</kbd>) | Find Bots, Tasks and people |
+| **Marketplace** | Connect apps, install Skills and use Bot Templates, see [Marketplace](/using/marketplace) |
+| Account menu | Switch teams, open **Computers & runtimes**, **Team settings**, **Settings** (<kbd>⌘</kbd> <kbd>,</kbd>) or **Log out** |
+
+<Tip>
+  Pin the Bots you talk to most with **Pin Bot**. Pinned Bots stay at the top of **Bots**.
+</Tip>
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Tasks & chats" icon="message-square" href="/using/tasks">
+    Start work, attach files and control a run.
+  </Card>
+  <Card title="Inbox & approvals" icon="inbox" href="/using/inbox">
+    Answer everything your Bots are waiting on.
+  </Card>
+</Columns>

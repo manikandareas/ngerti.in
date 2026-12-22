@@ -1,19 +1,31 @@
 ---
 title: Audit log & privacy
-description: What Ngertiin records about activity, who can see it, and what stays on your computers.
+description: Review what Bots and Tasks did, export the record, and know what is stored where.
 icon: scroll-text
 ---
 
-## Audit log
+Ngertiin keeps a record of what Bots and Tasks do, so administrators can answer "who did what" later. This page covers that record and where your data lives.
 
-Administrators see **Settings → Audit log**: "Review activity and resource changes across Bots and tasks." Turns from Bots and Tasks and shared-skill changes appear as they happen.
+## Review the audit log
 
-- Filter by **Time range**, and show **All events** or **Mutations only** (skill changes, shell commands, outbound messages).
-- Open **View originating task** to jump to the conversation, or **View in journal** for the sealed record.
-- **Export selected** or **Export all** to download events.
-- The sealed audit journal redacts secrets and fingerprints them (`JOURNAL_HMAC_KEY`). Its retention is set by the operator (default 400 days).
+Administrators open **Settings → General** and click **Audit log**: "Review activity and resource changes across Bots and tasks." Turns from Bots and Tasks and shared-skill changes appear as they happen.
 
-Each computer also keeps its own **activity list** (commands run, exit codes, offline and timed-out runs) for 90 days. Command output is not recorded there, and obvious tokens are masked on a best-effort basis.
+<Steps>
+  <Step title="Pick what to see">
+    Switch **Activity** between **Tasks** (one row per Task) and **All events**, and **Scope** between **Team** and **Mine**.
+  </Step>
+  <Step title="Narrow it down">
+    Choose a **Time range**: **Last 24h**, **Last 7 days**, **Last 30 days** or **All time**. Turn on **Mutations only** for "skill changes, bash, outbound messages".
+  </Step>
+  <Step title="Follow an event">
+    Open **View originating task** to jump to the conversation, or **View in journal** for the sealed record.
+  </Step>
+  <Step title="Export">
+    Select Tasks and choose **Export selected**, or **Export all** for the whole scope.
+  </Step>
+</Steps>
+
+The sealed audit journal redacts secrets and fingerprints them when the operator sets `JOURNAL_HMAC_KEY`. The operator sets its retention (`JOURNAL_RETENTION_DAYS`, default 400 days).
 
 ## What is stored where
 
@@ -22,25 +34,33 @@ Each computer also keeps its own **activity list** (commands run, exit codes, of
 | Accounts, memberships, invitations | Your organization's server | Administrators; you for your own account |
 | Chats, Tasks, Goals, Routine | Your organization's server | Members with access to that conversation |
 | Personal memories and instructions | Your organization's server | You |
-| Team memories and instructions | Your organization's server | Everyone in the organization |
-| API keys and connector credentials | Your organization's server, encrypted at rest | Nobody reads them back; runtimes get short-lived proxy tokens |
-| Attachments in transit | Your organization's file storage, 24 hours | The Task's participants |
-| Files, repositories and subscription sign-ins on your computers | **Your computer** | You, and whoever you share the computer with |
-| Files on the org runtime | The org runtime | Shared organization work |
+| Team memories and instructions | Your organization's server | Everyone in the team |
+| API keys and connection credentials | Your organization's server, encrypted at rest | Nobody reads them back; runtimes get short-lived proxy tokens |
+| Files in transit | Your organization's file storage, 24 hours | The Task's participants |
+| Files, repositories and sign-ins on your computers | **Your computer** | You |
+| Files on the org runtime | The org runtime | Shared team work |
+| Usage records | Your organization's server | The team, with other members' private Tasks grouped into one row. See [Usage](/account/usage) |
 
 Operators: the full storage map, backups and retention are in [Data & privacy](/self-hosting/data-and-privacy).
 
 ## Telemetry
 
-Your organization's server sends no telemetry unless the operator sets `NGERTIIN_TELEMETRY_URL` and `NGERTIIN_TELEMETRY_KEY`. On your devices, crash reports and usage data are off unless you turn them on under **Settings → Privacy**.
+Your organization's server sends no telemetry unless the operator sets `NGERTIIN_TELEMETRY_URL` and `NGERTIIN_TELEMETRY_KEY`.
 
 ## Your rights
 
 - **Delete a conversation** to remove it from the server.
-- **Ask your administrator to delete your account.** Account deletion is an API operation (`POST /auth/account-deletion`) with no button in the app yet.
-- **Remove a computer** to revoke its credential; files on it stay with you.
-- **Disconnect a connector** to revoke its access on the next action.
+- **Ask your administrator to delete your account.** Deletion is an API request (`POST /auth/account-deletion`); there is no button in the app yet.
+- **Remove a computer** to revoke its credential. Files on it stay with you.
+- **Disconnect a connection** in [Marketplace](/using/marketplace) to revoke its access on the next action.
 
 ## Next steps
 
-- **[Data & privacy for operators](/self-hosting/data-and-privacy)**
+<Columns cols={2}>
+  <Card title="Data & privacy for operators" icon="database" href="/self-hosting/data-and-privacy">
+    Storage, backups and retention.
+  </Card>
+  <Card title="Members & access" icon="users" href="/account/members">
+    Roles and who can see the audit log.
+  </Card>
+</Columns>

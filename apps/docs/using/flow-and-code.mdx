@@ -1,0 +1,93 @@
+---
+title: Flow & Code
+description: Switch between Flow for everyday work with your Bots and Code for Project work with files, diffs, a terminal and Git.
+icon: git-branch
+---
+
+Ngertiin has two modes, and the sidebar title switches between them. **Flow** is where you talk to Bots and keep track of everyday work. **Code** is where Tasks run inside a [Project](/using/projects) folder, with the files, changes, terminal and pull requests right beside the chat.
+
+<div className="ng-pixel-stage">
+  <img src="/images/pixel/flow-and-code.svg" alt="Flow on the left, Code on the right" className="ng-pixel" noZoom />
+</div>
+
+## Switch modes
+
+Click **Flow** or **Code** at the top of the sidebar. A dot next to **Code** means a Code Task needs you.
+
+A Task lands in the mode that fits it: a Task that runs in a Project opens in **Code**, everything else opens in **Flow**. Bots and their chats always stay in Flow.
+
+| | Flow | Code |
+| --- | --- | --- |
+| Sidebar | **Home**, **Inbox**, **Board**, then **Favorites**, **Bots** and **Tasks** | Your Code Tasks, grouped as **Pinned**, **Active**, **Working**, **Snoozed** and **Settled** |
+| New work | **New chat** (<kbd>⌘</kbd> <kbd>N</kbd>) | **New Task** (<kbd>⌘</kbd> <kbd>N</kbd>) in a Project |
+| Beside the chat | Task and Bot details | The Code workspace: files, diffs, terminal, Git and more |
+| Best for | Questions, research, Routines, Goals, coordinating Bots | Changing code, reviewing changes, opening pull requests |
+
+## Start a Code Task
+
+<Steps>
+  <Step title="Open Code">
+    Click **Code** in the sidebar title, then **New Task**.
+  </Step>
+  <Step title="Choose a Project">
+    The composer reads **New task in**, followed by a Project menu. Pick a Project, or choose **Add project** in the same menu to open a folder or clone a repository. See [Projects](/using/projects) for both.
+  </Step>
+  <Step title="Describe the change">
+    Write what you want and send. Unsent Code Tasks wait as drafts in the sidebar until you send or discard them.
+  </Step>
+</Steps>
+
+<Tip>
+  The **Filter by project** menu at the top of the Code sidebar narrows the list to one Project, switches between **Group by project** and **Group by status**, and holds **Add project** and each Project's settings.
+</Tip>
+
+## Work in the Code workspace
+
+Open a tool from the workspace launcher (<kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>K</kbd>) or the **Open a tool** button. Each tool opens as a tab next to the chat.
+
+| Tool | What you do there |
+| --- | --- |
+| **Files** | Browse the checkout, open a file, edit it and **Save**. **Find file in project** is <kbd>⌘</kbd> <kbd>P</kbd> |
+| **Search** | **Search project contents** (<kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>F</kbd>) |
+| **Diff** | **Review changes** as a split or unified diff, for the whole checkout or a single turn |
+| **Terminal** | A shell on the Project's computer. **Toggle terminal** is <kbd>Ctrl</kbd> <kbd>{'`'}</kbd>. Split it, or open a **New terminal** |
+| **Pull requests** and **Linked items** | Pull requests and issues for this branch, with checks and review threads |
+| **Browser** | Preview a development server on that computer, take screenshots and point at elements |
+| **Actions**, **History**, **Jobs**, **Usage and health** | Project actions, past turns, scheduled jobs and the Task's resource use |
+
+Shortcuts for the Code tools are listed under **Code** in **Keyboard shortcuts** (<kbd>⌘</kbd> <kbd>/</kbd>).
+
+## Commit and open a pull request
+
+<Steps>
+  <Step title="Review the changes">
+    The repository row in the Task details shows **Changes vs HEAD**. Open it to read the diff file by file.
+  </Step>
+  <Step title="Commit">
+    Click **Commit** (or **Commit & push** when the branch has a remote). In **Commit changes**, pick the files, choose **Default branch** or **Commit on new branch**, and write a message. Leave the message empty and the Task writes it for you.
+  </Step>
+  <Step title="Open the pull request">
+    From **More Git actions**, choose **Push** or **Create PR**. Fill in **Base branch**, **Title** and **Description**, tick **Draft pull request** if you want, then **Create pull request**. Only the pushed commit is included; uncommitted files stay local.
+  </Step>
+</Steps>
+
+You can also ask the Task in chat: "commit this and open a draft PR against main".
+
+## Keep the list tidy
+
+Hover a Code Task to **Snooze task** (**For 1 hour**, **For 1 day** or **For 1 week**) or **Settle task** when the work is done; **Wake** brings a snoozed Task back early. Drag a Task into **Pinned** to keep it on top. Settled Tasks fold away under **Settled**, and **Reopen task** brings one back.
+
+## Code updates in the Inbox
+
+When a Code Task gets an unread reply or a linked pull request changes, the **Inbox** lists it under **Code updates**. Choose **Open in Code** to jump straight to that Task in the Code workspace. Work cards in chat use the same **Open in Code** button.
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Projects" icon="folder-git-2" href="/using/projects">
+    Add a folder, pick worktrees and set up Project actions.
+  </Card>
+  <Card title="Inbox" icon="inbox" href="/using/inbox">
+    Answer questions and follow Code updates in one place.
+  </Card>
+</Columns>

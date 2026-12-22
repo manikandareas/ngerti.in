@@ -1,51 +1,84 @@
 /*
- * Ngertiin docs: Mintlify's layout, the app's colors.
- * Values come from packages/design-tokens/src/tokens.mjs (surface, line,
- * text and status tokens), so the docs read as the same product as the app.
+ * Ngertiin docs: Mintlify's layout in the app's current look.
+ * Colors come from packages/design-tokens/src/tokens.mjs (Paper = light, Ink = dark):
+ * neutral surfaces, Coral Peach as the accent fill, the stronger coral for text,
+ * and status tones for callouts. Pixel illustrations live in /images/pixel and
+ * are drawn on the same 32px grid as the Bot avatars (packages/pixel-avatar).
  * Selectors match the pinned Mint CLI (`.callout[data-callout-type]`, `.card`,
  * `.code-block`) and newer Mintlify's `data-component-item` names.
  */
 
 :root {
-  --ng-surface-sheet: #fcfcfc;
-  --ng-surface-raised: #ffffff;
-  --ng-surface-sunken: #ebebeb;
-  --ng-line-control: #d0d0d0;
-  --ng-link: #0b5cb8;
+  --ng-canvas: #fafafa;
+  --ng-sheet: #ffffff;
+  --ng-raised: #ffffff;
+  --ng-sunken: #f2f2f2;
+  --ng-line: #e1e1e1;
+  --ng-text-secondary: #555555;
+  --ng-accent: #ff826d;
+  --ng-accent-tint: #fff0e6;
+  --ng-link: #aa3125;
+  --ng-focus: #c64635;
   --ng-success: #1f784d;
   --ng-warning: #805200;
   --ng-danger: #c02b3a;
-  --ng-info: #0b62c4;
-  --ng-attention: #b83a0a;
+  --ng-attention: #aa3125;
+  --ng-radius: 14px;
 }
 
 html.dark {
-  --ng-surface-sheet: #1b1b1b;
-  --ng-surface-raised: #282828;
-  --ng-surface-sunken: #202020;
-  --ng-line-control: #383838;
-  --ng-link: #7fc0ff;
+  --ng-canvas: #080808;
+  --ng-sheet: #111111;
+  --ng-raised: #1e1e1e;
+  --ng-sunken: #1a1a1a;
+  --ng-line: #333333;
+  --ng-text-secondary: #cccccc;
+  --ng-accent: #ff826d;
+  --ng-accent-tint: #2a1c18;
+  --ng-link: #ffa496;
+  --ng-focus: #ff826d;
   --ng-success: #38d591;
   --ng-warning: #ffb547;
   --ng-danger: #ff5667;
-  --ng-info: #459ffe;
-  --ng-attention: #f47a3f;
+  --ng-attention: #ffa496;
+}
+
+/* Headings: the landing page's tight, heavy DM Sans. */
+.mdx-content h1,
+.mdx-content h2,
+.mdx-content h3,
+#page-title {
+  letter-spacing: -0.025em;
+}
+.mdx-content h2 {
+  font-weight: 700;
+}
+
+/* Links use the coral text tone; underline appears on hover only. */
+.mdx-content a:not(.card):not([data-client-link]) {
+  color: var(--ng-link);
+  text-decoration-color: color-mix(in srgb, var(--ng-link) 35%, transparent);
+  text-underline-offset: 3px;
+}
+.mdx-content a:not(.card):not([data-client-link]):hover {
+  text-decoration-color: var(--ng-link);
 }
 
 /* Callouts: a status-colored edge and a faint tint of the same status. */
 .mdx-content .callout,
 [data-component-item='alert'] {
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--ng-callout, var(--ng-line-control)) 40%, transparent);
-  background: color-mix(in srgb, var(--ng-callout, var(--ng-line-control)) 8%, var(--ng-surface-sheet));
+  border-radius: var(--ng-radius);
+  border: 1px solid color-mix(in srgb, var(--ng-callout, var(--ng-line)) 40%, transparent);
+  background: color-mix(in srgb, var(--ng-callout, var(--ng-line)) 8%, var(--ng-sheet));
 }
 .mdx-content .callout [data-component-part='callout-icon'] {
   color: var(--ng-callout);
 }
 .callout[data-callout-type='note'],
 .callout[data-callout-type='info'],
-[data-component-item='alert'][data-variant='info'] { --ng-callout: var(--ng-info); }
+[data-component-item='alert'][data-variant='info'] { --ng-callout: var(--ng-text-secondary); }
 .callout[data-callout-type='tip'],
+[data-component-item='alert'][data-variant='tip'] { --ng-callout: var(--ng-accent); }
 .callout[data-callout-type='check'],
 [data-component-item='alert'][data-variant='success'] { --ng-callout: var(--ng-success); }
 .callout[data-callout-type='warning'],
@@ -53,32 +86,90 @@ html.dark {
 .callout[data-callout-type='danger'],
 [data-component-item='alert'][data-variant='destructive'] { --ng-callout: var(--ng-danger); }
 
-/* Cards and code blocks sit on the raised surface with the control line. */
+/* Cards sit on the raised surface; hover lifts them with the accent edge. */
 .mdx-content .card,
 [data-component-item='card'] {
-  background: var(--ng-surface-raised);
-  border-color: var(--ng-line-control);
-  border-radius: 12px;
+  background: var(--ng-raised);
+  border-color: var(--ng-line);
+  border-radius: var(--ng-radius);
+  transition: border-color 160ms ease, transform 160ms ease;
 }
 .mdx-content .card:hover {
-  border-color: color-mix(in srgb, var(--ng-info) 55%, var(--ng-line-control));
+  border-color: color-mix(in srgb, var(--ng-accent) 70%, var(--ng-line));
+  transform: translateY(-1px);
 }
+.mdx-content .card svg,
+.mdx-content .card [data-component-part='card-icon'] {
+  color: var(--ng-focus);
+}
+
+/* Code: the app's sunken surface and control line. */
 .mdx-content .code-block,
 [data-component-item='code-block'] {
-  border-color: var(--ng-line-control);
-  border-radius: 12px;
+  border-color: var(--ng-line);
+  border-radius: var(--ng-radius);
+}
+.mdx-content :not(pre) > code {
+  background: var(--ng-sunken);
+  border: 1px solid var(--ng-line);
+  border-radius: 6px;
+  padding: 0.1em 0.35em;
 }
 
-/* Tables: the app separates areas by surface, so headers get the sunken tone. */
+/* Tables: areas are separated by surfaces, so headers get the sunken tone. */
+.mdx-content table {
+  border-radius: var(--ng-radius);
+  overflow: hidden;
+}
 .mdx-content thead th {
-  background: var(--ng-surface-sunken);
+  background: var(--ng-sunken);
 }
 
-/* Steps: the marker uses the primary action color, like the app's focus line. */
+/* Steps: the marker uses the accent fill, like the app's activity indicator. */
 .mdx-content [data-component-part='step-number'] {
-  color: var(--ng-info);
+  background: var(--ng-accent);
+  color: #191919;
 }
 
-.mdx-content a:not(.card):not([data-client-link]) {
-  color: var(--ng-link);
+/* Keyboard keys read like small raised buttons. */
+.mdx-content kbd {
+  background: var(--ng-raised);
+  border: 1px solid var(--ng-line);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  padding: 0 0.4em;
+}
+
+/* Pixel illustrations: crisp squares at any size, on a soft accent stage. */
+.ng-pixel {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 260px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.ng-pixel-stage {
+  margin: 0.5rem 0 1.75rem;
+  padding: 1.5rem 1.5rem 1rem;
+  border-radius: var(--ng-radius);
+  background:
+    radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--ng-accent) 22%, transparent) 0%, transparent 60%),
+    var(--ng-accent-tint);
+  border: 1px solid color-mix(in srgb, var(--ng-accent) 25%, var(--ng-line));
+}
+.ng-pixel-stage.ng-pixel-hero .ng-pixel {
+  max-height: 320px;
+}
+.ng-pixel-small {
+  max-width: 360px;
+  margin-inline: auto;
+}
+
+/* Text secondary for small print under illustrations. */
+.ng-caption {
+  margin-top: 0.5rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--ng-text-secondary);
 }

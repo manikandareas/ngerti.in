@@ -1,87 +1,117 @@
 ---
 title: Routine & triggers
-description: Start work on a schedule, from a webhook, or on a heartbeat, without anyone asking.
+description: Start work on a schedule, from a webhook, or on a repeating check, and pause or resume it when you need to.
 icon: calendar-clock
 ---
 
-**Routine** is work that starts on its own. Each Routine is backed by a **trigger** that belongs to a Task or Bot conversation and runs there, with that conversation's access. Runs a trigger starts are visible to the whole team.
+A **Routine** is work that starts on its own. Each Routine is a **trigger** that belongs to a Task or Bot conversation and runs there, with that conversation's access.
 
-## Trigger types
+## Kinds of Routine
 
-| Type | Starts work when | Use it for |
+| Kind | Starts work when | Use it for |
 | --- | --- | --- |
-| **Schedule** | A cron expression matches, in a time zone (UTC by default) | Daily reports, weekly upgrades, health checks |
+| **Schedule** | A cron expression matches, in a time zone (UTC by default) | Daily reports, weekly upgrades |
 | **Webhook** | Its URL receives a request | CI failures, form submissions, alerts from another system |
-| **Heartbeat** | A fixed or self-paced interval passes | Watching something until a condition is met |
+| **Heartbeat** | A fixed number of minutes passes | Regular checks, such as service health |
+| **Loop** | After an interval in seconds, until a condition is met | Watching something until it is done |
 
 ## Create a Routine
 
-The easiest way is to ask: "Every weekday at 09:00 Jakarta time, check the service health and summarize open regressions here." The Bot creates the trigger in that conversation and tells you what it set up. You can also click **Create heartbeat** or ask from the Routine view of a conversation.
+<Tabs>
+  <Tab title="Ask in chat">
+    Tell the Bot what to do and when: "Every weekday at 09:00 Jakarta time, check the service health and summarize open regressions here." It creates the Routine in that conversation and shows it as a card in the chat.
+
+    In a Bot's details panel, **Add routine** starts this for you: it puts "Help me set up a routine. Ask me what to do and when to run it." in the composer. Send it and answer the Bot's questions.
+  </Tab>
+  <Tab title="Heartbeat or Loop form">
+    In a Task's summary panel, click **New heartbeat** or **New Loop**.
+
+    1. Give it a **Name**. In a group chat, pick which **Bot** runs it, or **Automatic**.
+    2. Set **Check every (minutes)** for a heartbeat, or **Check every (seconds)** for a Loop.
+    3. Describe **What to check**.
+    4. For a Loop, open **Pacing and completion** to set when it stops (see below).
+    5. Click **Create heartbeat** or **Create Loop**.
+  </Tab>
+</Tabs>
 
 <Note>
-  Members with the **Viewer** role cannot create triggers (`trigger_access_denied`, "Your team role cannot create triggers").
+  Members with the **Viewer** role cannot create Routines (`trigger_access_denied`, "Your team role cannot create triggers").
 </Note>
 
-## Schedules
+## Pause and resume
 
-- The schedule shows as **Runs on schedule {expression} (UTC)** or with its time zone.
-- **No upcoming runs for this schedule** means the expression never matches again, or the trigger expired.
-- If the server was down when runs were due, missed runs are coalesced into the latest one instead of firing a burst.
-- Runs started this way are marked **Started by the Routine schedule**.
+Every Routine card in a chat has a switch. Turn it off and confirm with **Pause**; the Routine stops running until someone resumes it. Turn it back on and confirm with **Resume** to put it back on its schedule. Each Routine in the summary panel has the same switch.
 
-## Webhooks
+**Stop** in the chat ends the run in progress only. The Routine stays and fires again on schedule. To stop future runs, pause it or ask the Bot to delete it.
 
-- Each webhook trigger has its own URL and secret. Runs show **Fired by an external webhook**.
-- A flood guard sets the minimum seconds between runs, so a noisy sender cannot start hundreds of runs.
+## Watch your Routines
 
-## Heartbeats
+- **Home** lists up to five active Routines, the next run first. See [Home](/using/home).
+- **The summary panel** of a Task, or the details panel of a Bot, lists that conversation's Routines with their status, and **Check now** to run one immediately.
+- **The terminal:**
 
-A heartbeat runs the conversation again after an interval, until it is told to stop.
+| Want to | Run |
+| --- | --- |
+| See a Task's Routines, last and next run | `ngertiin triggers <TASK_ID>` |
+| See all your Routines in the team | `ngertiin triggers` |
+| See what one spent in the last 7 days | `ngertiin triggers usage <TRIGGER>` |
+
+Common statuses:
+
+| Status | Meaning |
+| --- | --- |
+| **Next:** and a time | Scheduled and waiting |
+| **Waiting for webhook** | A webhook that has not fired yet |
+| **Checking…** | A run is in progress |
+| **Paused** | Switched off |
+| **Last check failed** | The latest run ended with an error |
+| **No upcoming runs** | The schedule never matches again, or it expired |
+
+## Schedules and webhooks
+
+- A schedule shows as **Runs on schedule** with its expression and time zone. Runs it starts are marked **Started by the Routine schedule**.
+- Each webhook has its own URL and secret. Runs it starts are marked **Fired by an external webhook**. A minimum interval between runs keeps a noisy sender from starting hundreds of runs.
+
+## Loops
+
+A Loop runs the conversation again after its interval until one of its limits is reached.
 
 | Option | Meaning |
 | --- | --- |
-| Interval | Seconds between runs (1 second to 1 year) |
-| Self-paced | The Bot may lengthen the interval up to a maximum when nothing changes |
-| Max runs | Stop after this many runs (up to 10,000) |
-| Until | Stop when a named result file contains exact text |
+| **Check every (seconds)** | Time between runs |
+| **Slow down when results repeat** | Doubles the wait while nothing changes, up to the **Longest interval (seconds)** |
+| **Maximum runs** | Stop after this many runs (up to 10,000) |
+| **Completion file name** and **Required file contents** | Stop when that result file contains exactly this text |
 
-A heartbeat ends when its condition is met, its run limit is reached, or a safety limit stops it.
-
-## Watch and control
-
-| Want to | Do |
-| --- | --- |
-| See a Task's triggers, last and next run | `ngertiin triggers <TASK_ID>` |
-| See all your triggers in the team | `ngertiin triggers` |
-| See what a trigger spent in the last 7 days | `ngertiin triggers usage <TRIGGER>` |
-| Pause it | **Suspend schedule**. Resuming shows "“{name}” will run on its schedule again." |
-| Remove it | Delete it from the conversation's Routine view, or ask the Bot |
+A finished Loop shows **Completed · File verified** or **Completed · Run limit reached**. **Paused · Review before resuming** means a safety limit stopped it; check its results before you turn it on again.
 
 ## Limits
 
 | Limit | Value |
 | --- | --- |
-| Triggers per member | 50 |
-| Triggers per organization | 500 |
-| Shortest heartbeat interval | 1 second (use something sensible) |
-| Longest interval | 1 year |
+| Routines per member | 50 |
+| Routines per organization | 500 |
 
-## Stopping a run vs stopping a Routine
+More in [Limits](/reference/limits).
 
-**Stop** in the chat ends the run in progress. The trigger stays and fires again on schedule. To stop future runs, suspend or delete the trigger.
-
-If a Routine fires while its computer is offline or signed out, the run fails with an explicit error instead of moving to another computer or provider.
+If a Routine fires while its computer is offline or signed out, the run fails with an explicit error. It does not move to another computer unless that runtime has a **Fallback** set, see [Runtimes](/computers/runtimes).
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| `trigger_access_denied` | Viewer role, or not the trigger's owner | Ask an editor or the owner |
-| Runs fail with `runtime_offline` | The conversation's computer was offline when it fired | Keep the computer online, or move the conversation to the org runtime |
-| A schedule fired once after downtime instead of several times | Missed runs are coalesced on purpose | None needed |
-| Imported schedules never run | Imports create schedules disabled unless you confirm them | Enable them |
+| `trigger_access_denied` | Viewer role, or not the Routine's owner | Ask an editor or the owner |
+| Runs fail with `runtime_offline` | The conversation's computer was offline when it fired | Keep the computer online, or move the conversation to another runtime |
+| "Waiting for your computer to reconnect." | The computer dropped mid-run | Bring it back; the check resumes on its own |
+| **Paused · Review before resuming** | A Loop hit its safety limit | Review the results, then resume it |
 
 ## Next steps
 
-- **[Goals](/using/goals)**: outcomes that use Routine to wake up.
-- **[Proactive Bots](/using/proactive-bots)**: Routine plus Goals plus chat apps.
+<Columns cols={2}>
+  <Card title="Goals" icon="target" href="/using/goals">
+    Outcomes that use Routines to wake up.
+  </Card>
+  <Card title="Proactive Bots" icon="bell-ring" href="/using/proactive-bots">
+    Routines, Goals and check-ins working together.
+  </Card>
+</Columns>

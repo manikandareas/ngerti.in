@@ -1,0 +1,72 @@
+---
+title: Usage
+description: See what your team's Bots and Tasks cost, how many tokens they process, and how close each subscription is to its limit.
+icon: chart-no-axes-combined
+---
+
+**Settings → Usage** shows where the team's AI spend goes: estimated cost, processed tokens, and the plan limits each signed-in account reports. Use it to spot a busy Routine, an expensive model, or an account about to run out.
+
+## Open Usage
+
+Open **Settings → Usage** (in the **Bots** group). Pick a view at the top:
+
+| View | Shows |
+| --- | --- |
+| **Cost** | An **API estimate** of what turns would cost at each model's list price |
+| **Tokens** | **Processed tokens**, split into cached input, uncached input, cache writes and output |
+| **Limits** | The plan windows each runtime's provider reports, and how much of each is left |
+
+Narrow it with the provider menu (**All providers**), the computer filter (**All computers**) and the period: **Past 24h**, **7 days**, **30 days** or **90 days**. The refresh button reads everything again.
+
+<Tip>
+  Press <kbd>C</kbd>, <kbd>T</kbd> or <kbd>L</kbd> to switch views, and <kbd>⌘</kbd>/<kbd>Ctrl</kbd> <kbd>⇧</kbd> <kbd>1</kbd>–<kbd>4</kbd> to switch the period.
+</Tip>
+
+## Read cost and tokens
+
+The chart shows cost or processed tokens per day, or per hour for short periods. Below it:
+
+- **Totals**: **Processed tokens**, **Cached input**, **Uncached input**, **Output** and **Cache savings**.
+- **Breakdown**: choose **Group by** **Model**, **Member**, **Runtime**, **Computer**, **Routine**, **Bot and its Tasks**, **Task**, **Source** or **Outcome**. Each row shows its estimated cost, tokens, share and change from the period before.
+
+Cost is an estimate, not a bill. "Estimates exclude models without a list price", and a subscription is billed by its provider, not per token. Other members' private Tasks appear as one row, **Other members' private Tasks**, so you see the total without their content.
+
+## Check plan limits
+
+**Limits** lists each signed-in runtime with its plan, computer and the windows its provider reports. The 5-hour window is labelled **Session**; longer windows, such as the weekly one, keep their provider's name. Each window shows how much is **left**, and a marker says whether you are **On pace** or "Using quota faster than time elapsed".
+
+When a window runs low, chats can move to another runtime on their own if you set a **Fallback**. See [Runtimes](/computers/runtimes#set-a-fallback).
+
+## Watch one runtime
+
+Open a runtime in **Settings → Computers** to see its own panel:
+
+- **Usage**: the same plan windows for that runtime.
+- **Resource usage** (always-on runtimes such as the org runtime): **CPU**, **Memory**, **Disk** and the number of **Bots and tasks**, over **1h**, **6h** or **24h**.
+
+On hosted plans, **Plan & usage** in the Computers **Settings** tab shows how much of your plan's vCPU your cloud computers use.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="“No token usage recorded in this range yet.”">
+    Nothing ran in the period or for the filters you picked. Widen the period, or clear the provider and computer filters.
+  </Accordion>
+  <Accordion title="“No limits available.”">
+    No runtime reports plan windows. Limits come from subscription sign-ins such as Claude and ChatGPT.
+  </Accordion>
+  <Accordion title="A cost shows no price">
+    The model has no list price, so its tokens count but its cost does not.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="AI providers" icon="key-round" href="/account/ai-providers">
+    Who pays for each turn.
+  </Card>
+  <Card title="Runtimes" icon="cpu" href="/computers/runtimes">
+    Set a fallback for busy accounts.
+  </Card>
+</Columns>

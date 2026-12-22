@@ -1,53 +1,98 @@
 ---
 title: Memories & instructions
-description: Standing rules every conversation follows, and facts your Bots save and look up.
+description: Standing rules every conversation follows, and facts your Bots save, look up, remove and restore.
 icon: brain
 ---
 
-Bots remember in two different ways, and the difference matters:
+Bots remember in two ways, and the difference matters. **Instructions** are rules loaded into every conversation. **Memories** are facts a Bot looks up when it decides they are relevant.
 
 | | Instructions | Memories |
 | --- | --- | --- |
 | What it holds | Rules: "always…", "never…", "from now on…" | Facts: a default region, what "prod" means, a naming convention |
-| When it is used | Loaded into **every** conversation | Looked up **when a Bot decides** it is relevant |
-| Where | **Settings → Personal instructions**, **Settings → Team instructions** | **Settings → Memories** |
+| When it is used | Loaded into **every** new Task and Bot conversation | Looked up **when a Bot decides** it is relevant |
+| Where | **Settings → Instructions** | **Settings → Memories** |
 
-If you want something to apply every time, make it an instruction. A rule saved as a memory can be silently missed.
+If something must apply every time, make it an instruction. A rule saved as a memory can be missed.
+
+## Tell a Bot in chat
+
+The quickest way to set either one is to say it in chat.
+
+- "From now on, open GitHub issues with the `triage` label." The Bot saves it as a personal instruction and says so: *Saved as a personal instruction, so every conversation follows it.*
+- "Our default region is ap-northeast-1." The Bot saves a memory and tells you: *Saved to memory: your default region is ap-northeast-1.* Correct it right away if it got something wrong.
+- "Only message me between 9:00 and 18:00." Your Chief of Staff keeps to it when it messages you. See [Proactive Bots](/using/proactive-bots#tell-your-chief-of-staff-how-you-like-it).
+
+When you tell a Bot what it is for or how to behave, it saves that in its own instructions, which apply to that Bot only.
 
 ## Instructions
 
-| Kind | Applies to | Order | Who edits |
+Open **Settings → Instructions**. The page has two tabs.
+
+| Tab | Applies to | Order | Who edits |
 | --- | --- | --- | --- |
-| **Team instructions** | Every new Bot and Task in the organization, including Slack, Discord and trigger runs | Injected first | Administrators and editors |
-| **Personal instructions** | Only your own Bots and Tasks | Injected after team instructions | You |
-| **A Bot's own instructions** | That Bot | After both | The Bot's owner, or the Bot when you tell it how to behave |
+| **Workspace** | Every new Bot and Task in the workspace, including Routine runs | Injected first | Administrators and editors |
+| **Personal** | Only your own Bots and Tasks | Injected after workspace instructions | You |
 
-Team and personal instructions win over a Bot's own. Think of team instructions as your organization's `AGENTS.md` or `CLAUDE.md`.
+A Bot's own instructions come after both, and workspace and personal instructions win over them. When a personal instruction conflicts with a workspace one, the personal one wins unless the workspace one is a hard policy. Think of workspace instructions as your team's `AGENTS.md` or `CLAUDE.md`.
 
-When you tell a Bot "from now on, open GitHub issues with my personal account", it saves that as a personal instruction and says so: *Saved as a personal instruction, so every conversation follows it.*
+<Steps>
+  <Step title="Add an instruction">
+    Click **Add instruction**, give it a **Title** (for example "Deployment conventions") and write the rule in Markdown. Use **Preview** to check it, then **Save**.
+  </Step>
+  <Step title="Turn it on or off">
+    Each instruction has a switch. A turned-off instruction stays saved but is not injected.
+  </Step>
+  <Step title="Edit or delete">
+    Open an instruction to edit it, or use **Delete** to remove it. New Tasks stop receiving it.
+  </Step>
+</Steps>
 
 ### Sync your CLAUDE.md
 
-**Settings → Sync my setup** (Ngertiin Desktop) reads this computer's `CLAUDE.md` into your personal instructions. Turn on **Keep in sync while Ngertiin is open** to follow later edits. If the file disappears, its synced instructions are removed.
+In Ngertiin Desktop, **Settings → Computers → Sync my setup** reads this computer's `CLAUDE.md` into your personal instructions. Turn on **Keep in sync** to follow later edits while Ngertiin is open. If the file disappears, its synced instructions are removed.
 
 ## Memories
 
-Memories are facts Ngertiin saves about you and your team as you work together.
+Memories are facts Ngertiin saves about you and your team as you work together. Bots search them at the start of work they or a teammate may have done before, and before asking you for something you may already have told them.
 
-- **Personal** memories are yours only.
-- **Team** memories are visible to everyone in the organization, and any member can remove them.
-- **Playbooks** are team memories saved only after a problem was actually solved and verified in a conversation.
-- When a saved fact turns out to be wrong, the Bot replaces it instead of adding a near-duplicate.
+Open **Settings → Memories**. The page has two tabs:
 
-A Bot tells you when it saves something: *Saved to memory: your default region is ap-northeast-1.* Correct it right away if it got something wrong.
+- **Personal**: memories only you and your Bots use.
+- **Workspace**: memories visible to everyone in the workspace. Any member can remove them.
 
-Bots search memory at the start of work they or a teammate may have done before, and before asking you for something you may already have told them.
+Some workspace memories are playbooks: they are saved only after a problem was solved and verified in a conversation, and show the signals, strategy and evidence behind the fix. When a saved fact turns out to be wrong, the Bot replaces it instead of adding a near-duplicate.
+
+### Remove and restore a memory
+
+<Steps>
+  <Step title="Remove">
+    Open a memory's menu and choose **Remove memory**. You can add a reason, such as wrong, outdated or duplicate.
+  </Step>
+  <Step title="Find it again">
+    Switch the **Status** filter from **Active** to **Removed**. Removed memories show who removed them and why.
+  </Step>
+  <Step title="Restore">
+    Open the removed memory's menu and choose **Restore memory**.
+  </Step>
+</Steps>
+
+<Tip>
+  Nothing saved yet? Click **Teach Ngertiin something** to start a chat where you tell a Bot what you prefer.
+</Tip>
+
+If the page says **Memory is off**, your Bots still work; they just don't save or look up memories.
 
 ## Past conversations
 
-Bots can also read earlier transcripts. When you say "what did we decide last time", a Bot finds the conversation and tells you which one it used. Teammates' conversations in the same organization are readable too, within their access rules.
+Bots can also read earlier transcripts. When you say "what did we decide last time", a Bot finds the conversation and tells you which one it used. Teammates' conversations in the same workspace are readable too, within their access rules.
 
 ## Next steps
 
-- **[Skills](/using/skills)**: longer, reusable procedures.
-- **[Audit & privacy](/account/audit-and-privacy)**: what is stored, and for how long.
+<Columns cols={2}>
+  <Card title="Skills" icon="sparkles" href="/using/skills">
+    Longer, reusable procedures your Bots load when needed.
+  </Card>
+  <Card title="Audit & privacy" icon="shield" href="/account/audit-and-privacy">
+    What is stored, and for how long.
+  </Card>
+</Columns>

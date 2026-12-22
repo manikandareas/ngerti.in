@@ -171,6 +171,14 @@ html.dark {
 }
 .mdx-content thead th {
   background: var(--ng-sunken);
+  padding-block: 0.625rem;
+}
+/* Mintlify's tables have no fill, so its outer cells have no inset; the header fill needs one. */
+.mdx-content table :is(th, td):first-child {
+  padding-inline-start: 0.875rem;
+}
+.mdx-content table :is(th, td):last-child {
+  padding-inline-end: 0.875rem;
 }
 
 /*

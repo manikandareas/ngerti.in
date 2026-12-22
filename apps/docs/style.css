@@ -138,6 +138,14 @@ html.dark {
   border-color: var(--ng-line);
   border-radius: var(--ng-radius);
 }
+/* In a group, only the group is rounded; its items are square so their dividers meet the edge. */
+.mdx-content .accordion-group {
+  border-color: var(--ng-line);
+  border-radius: var(--ng-radius);
+}
+.mdx-content .accordion-group > details.accordion {
+  border-radius: 0;
+}
 .mdx-content details.accordion > summary:hover,
 [data-component-item='accordion'] > summary:hover {
   background: var(--ng-hover);

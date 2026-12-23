@@ -125,8 +125,8 @@ import { tour } from '../tour'
 <style>
   .player {
     --inset:clamp(14px,min(2.25vw,3svh),36px);
-    /* Reserve room for the playback controls and caption. */
-    --available:calc(100svh - 164px);
+    /* Reserve room for the page header, playback controls and caption. */
+    --available:calc(100svh - var(--header) - 164px);
     padding-bottom:20px;
     scroll-margin-top:12px;
     max-width:max(960px,calc(var(--available) * 1.76));
@@ -165,13 +165,13 @@ import { tour } from '../tour'
   [data-paused]:not([data-ended]) .play,[data-ended] .replay { display:block }
   .caption { font-size:clamp(14px,1.35vw,18px); margin-bottom:10px; text-wrap:balance }
   @media(max-width:950px) {
-    .player { --available:calc(100svh - 178px) }
+    .player { --available:calc(100svh - var(--header) - 178px) }
   }
   @media(max-width:640px),(max-height:820px) {
     iframe { width:128%; height:128%; transform:scale(.78125) }
   }
   @media(max-width:640px) {
-    .player { --inset:7px; --available:calc(100svh - 170px) }
+    .player { --inset:7px; --available:calc(100svh - var(--header) - 170px) }
     .frame { border-radius:12px }
     .controls { gap:0; justify-content:space-between; margin-top:16px }
     .caption { min-height:3em }

@@ -3,6 +3,7 @@
 
 :root {
   color-scheme: dark;
+  --header: 68px;
   --paper: #151515;
   --ink: #fafafa;
   --quiet: #bcbcbc;
@@ -18,6 +19,7 @@
   color: var(--ink);
   background: var(--paper);
   scroll-behavior: smooth;
+  scroll-padding-top: var(--header);
 }
 :root.light {
   color-scheme: light;
@@ -39,47 +41,11 @@ button {
   outline: 3px solid var(--accent);
   outline-offset: 4px;
 }
-.topbar {
-  width: min(1216px, 76vw);
-  height: clamp(76px, 5.5vw, 106px);
-  font-weight: 620;
-  font-size: clamp(15px, 1.03vw, 19px);
-  letter-spacing: -0.025em;
-}
 .brand {
   gap: 9px;
   font-weight: 760;
   font-size: 1.28em;
   letter-spacing: -0.05em;
-}
-.topbar nav {
-  margin-left: clamp(32px, 3vw, 60px);
-  gap: clamp(20px, 1.6vw, 32px);
-}
-nav a:hover,
-.source:hover {
-  color: var(--quiet);
-}
-.theme {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-}
-.theme:hover {
-  background: var(--glass);
-}
-.moon,
-.light .sun {
-  display: none;
-}
-.light .moon {
-  display: block;
-}
-.source {
-  border-left: 1px solid var(--border);
-  padding-left: 22px;
 }
 .hero {
   padding-top: clamp(72px, 7.6vw, 150px);
@@ -168,22 +134,11 @@ h1 img {
   width: min(1300px, 81vw);
 }
 @media (max-width: 1100px) {
-  .topbar {
-    width: 88vw;
-  }
   .player {
     width: 94vw;
   }
 }
 @media (max-width: 640px) {
-  .topbar {
-    width: 90vw;
-    height: 68px;
-    font-size: 14px;
-  }
-  .source {
-    padding-left: 15px;
-  }
   .hero {
     padding-top: 70px;
   }
@@ -212,7 +167,7 @@ h1 img {
 .feature {
   width: min(1160px, 86vw);
   margin: clamp(96px, 10vw, 180px) auto 0;
-  scroll-margin-top: clamp(36px, 5vw, 86px);
+  scroll-margin-top: clamp(20px, 2.6vw, 44px);
 }
 .feature h2 {
   font-size: clamp(44px, 4.65vw, 74px);

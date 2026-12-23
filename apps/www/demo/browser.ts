@@ -3,10 +3,11 @@ import type { Scene } from '../src/tour'
 
 // The real LiveBrowser draws JPEG frames and pointer events. This build-only
 // transport supplies those events locally, without a device or browser session.
-let scene: Scene = 'open'
+export type Check = 'stuck' | 'yours' | 'solved' | 'back'
+let scene: Scene | Check = 'open'
 let refresh: (() => void) | undefined
 
-export function showBrowser(next: Scene) {
+export function showBrowser(next: Scene | Check) {
   if (scene === next) return
   scene = next
   refresh?.()
@@ -30,6 +31,23 @@ export function openSocket() {
     socket.onmessage?.(new MessageEvent('message', { data: JSON.stringify(event) }))
   refresh = () => {
     clearTimeout(idle)
+    if (scene === 'stuck' || scene === 'yours' || scene === 'solved' || scene === 'back') {
+      emit({
+        type: 'frame',
+        agent: scene === 'stuck' || scene === 'back',
+        sensitive: false,
+        width: 1440,
+        height: 900,
+        url: 'https://billing.example/invoices',
+        back: true,
+        forward: false,
+        history: [],
+        image: invoices(scene),
+      })
+      if (scene === 'stuck') emit({ type: 'pointer', x: 900, y: 640 })
+      if (scene === 'back') emit({ type: 'pointer', x: 1230, y: 372, click: true })
+      return
+    }
     const filtered = scene === 'filter' || scene === 'export'
     emit({
       type: 'frame',
@@ -59,7 +77,7 @@ export function send(socket: ReturnType<typeof openSocket>) {
   socket.capture()
 }
 
-function waitlist(filtered: boolean, saved: boolean) {
+function drawing() {
   const canvas = document.createElement('canvas')
   canvas.width = 1440
   canvas.height = 900
@@ -75,6 +93,41 @@ function waitlist(filtered: boolean, saved: boolean) {
     ctx.fillStyle = color
     ctx.fillText(value, x, y)
   }
+  return { box, text, image: () => canvas.toDataURL('image/jpeg', 0.9).split(',')[1] }
+}
+
+function invoices(step: Check) {
+  const { box, text, image } = drawing()
+  box(0, 0, 1440, 900, '#f4f7f6')
+  box(0, 0, 1440, 104, '#1d3a33')
+  text('Billing', 60, 67, 38, 'white', 700)
+  if (step !== 'back') {
+    box(320, 250, 800, 430, '#d5dfdb', 30)
+    box(323, 253, 794, 424, 'white', 28)
+    text('Are you human?', 385, 350, 58, '#1c2c28', 720)
+    text('Tick the box to see your invoices.', 385, 415, 35, '#5b6b66')
+    box(385, 485, 670, 125, '#eef3f1', 20)
+    box(418, 516, 64, 64, step === 'solved' ? '#1f8a66' : '#8fa39c', 14)
+    if (step === 'solved') text('✓', 431, 566, 50, 'white', 750)
+    else box(423, 521, 54, 54, 'white', 10)
+    text('I’m human', 515, 562, 40, '#1c2c28', 600)
+    return image()
+  }
+  text('Invoices', 60, 220, 62, '#1c2c28', 750)
+  box(60, 280, 1320, 540, 'white', 24)
+  ;['December', 'November', 'October'].forEach((month, i) => {
+    const y = 372 + i * 170
+    if (i) box(100, y - 85, 1240, 2, '#e8eeec')
+    text(month, 110, y + 13, 40, '#1c2c28', 620)
+    text('Paid', 640, y + 12, 36, '#5b6b66')
+    box(1090, y - 42, 240, 84, i ? '#e6f3ee' : '#1f8a66', 18)
+    text(i ? 'Download' : '✓  Saved', i ? 1130 : 1138, y + 12, 34, i ? '#1f7a5b' : 'white', 650)
+  })
+  return image()
+}
+
+function waitlist(filtered: boolean, saved: boolean) {
+  const { box, text, image } = drawing()
   box(0, 0, 1440, 900, '#f6f6fb')
   box(0, 0, 1440, 104, '#262338')
   // Leave the left side of the title bar clear for the native REC badge.
@@ -124,5 +177,5 @@ function waitlist(filtered: boolean, saved: boolean) {
       box(1055, y - 36, 195, 56, ok ? '#ddf5eb' : '#ffebda', 24)
       text(status, 1082, y + 1, 29, ok ? '#176949' : '#aa4a0a', 600)
     })
-  return canvas.toDataURL('image/jpeg', 0.9).split(',')[1]
+  return image()
 }

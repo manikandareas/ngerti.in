@@ -1,0 +1,241 @@
+.demo-feature {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  --move: 0.85s cubic-bezier(0.65, 0, 0.25, 1);
+}
+.demo-feature h3 {
+  text-wrap: balance;
+}
+.demo-enter {
+  animation: demo-enter 0.35s ease-out;
+}
+@keyframes demo-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+/* Four columns on a strip that slides to its end once the ticket reaches review. */
+.demo-board {
+  --column: clamp(150px, 34vw, 236px);
+  --strip: calc(4 * var(--column) + 3 * 10px + 32px);
+  display: flex;
+  gap: 10px;
+  width: var(--strip);
+  height: 100%;
+  padding: 16px;
+  transition: transform 0.7s ease;
+}
+.demo-board[data-end] {
+  transform: translateX(min(0px, calc(100vw - var(--strip))));
+}
+.demo-board section {
+  width: var(--column);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.demo-board section > h3 {
+  padding: 5px 5px 4px;
+}
+.demo-ticket {
+  position: relative;
+  z-index: 1;
+}
+.demo-ticket[data-dragging] {
+  transition: transform var(--move);
+}
+.demo-slot {
+  height: 118px;
+  border: 1.5px dashed rgb(var(--color-line-control));
+  border-radius: 12px;
+}
+
+.demo-dialog {
+  width: min(92%, 440px);
+  margin: auto;
+  padding: 20px;
+  border-radius: 20px;
+  font-size: 14px;
+  box-shadow:
+    0 20px 50px -16px #0004,
+    0 0 0 1px rgb(var(--color-line-control));
+}
+.demo-dialog > h3 {
+  font-size: 17px;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+.demo-machines {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+}
+.demo-machine {
+  width: 300px;
+  min-height: 356px;
+}
+.demo-machine h3 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-top: 8px;
+}
+.demo-machine > p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.demo-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin-top: 10px;
+  padding: 6px 12px 6px 7px;
+  border-radius: 20px;
+  background: rgb(var(--color-surface-sunken));
+  font-size: 14px;
+  animation: demo-enter 0.35s ease-out;
+}
+/* Phones show both machines side by side, with labels that stay readable. */
+@media (max-width: 660px) {
+  .demo-machines {
+    gap: 12px;
+  }
+  .demo-machine {
+    width: calc(50vw - 18px);
+    min-height: 236px;
+  }
+  .demo-machine .desk-art {
+    width: 300px;
+    zoom: calc((50vw - 18px) / 300px);
+  }
+  .demo-machine h3 {
+    font-size: 15px;
+  }
+  .demo-machine > p,
+  .demo-machine .demo-working {
+    font-size: 12px;
+  }
+}
+
+.demo-inbox {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  height: 100%;
+}
+.demo-inbox aside {
+  padding: 16px 10px;
+}
+.demo-inbox > :last-child {
+  align-self: center;
+  zoom: 1.12;
+}
+@media (max-width: 560px) {
+  .demo-inbox {
+    grid-template-columns: 1fr;
+  }
+  .demo-inbox aside {
+    display: none;
+  }
+  .demo-inbox > :last-child {
+    zoom: 1;
+  }
+}
+.demo-clear {
+  margin: auto;
+}
+.demo-clear h3 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-bottom: 18px;
+}
+.demo-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  padding: 16px;
+}
+.demo-browser > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+.demo-signin {
+  width: min(92%, 480px);
+  margin: auto;
+}
+
+.demo-pointer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  pointer-events: none;
+  transition:
+    transform var(--move),
+    opacity 0.3s;
+}
+.demo-pointer[data-idle] {
+  opacity: 0;
+}
+.demo-pointer svg {
+  width: 25px;
+  height: 35px;
+  filter: drop-shadow(0 2px 3px #0005);
+}
+.demo-pointer b {
+  position: absolute;
+  left: 23px;
+  top: 27px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #b8400f;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+}
+.demo-pointer[data-flip] b {
+  left: auto;
+  right: 22px;
+}
+.demo-pointer[data-rise] b {
+  top: -44px;
+}
+.demo-pointer i {
+  position: absolute;
+  left: -16px;
+  top: -16px;
+  width: 32px;
+  height: 32px;
+  border: 3px solid #e65a20;
+  border-radius: 50%;
+  opacity: 0;
+  animation: demo-press 0.38s ease-out;
+}
+@keyframes demo-press {
+  from {
+    opacity: 1;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-feature *,
+  .demo-pointer {
+    animation: none !important;
+    transition: none !important;
+  }
+}

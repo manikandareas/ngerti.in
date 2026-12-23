@@ -95,12 +95,6 @@ const moments = [
       sync()
     }
   }
-  document.querySelectorAll<HTMLAnchorElement>('[data-brief]').forEach((link) => {
-    link.onclick = () => {
-      playing = !reduced.matches
-      show(playing ? 0 : moments.length - 1)
-    }
-  })
   new IntersectionObserver(
     ([entry]) => {
       visible = entry.intersectionRatio >= 0.4

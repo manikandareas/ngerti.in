@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
 import '../../web/src/index.css'
@@ -17,6 +18,8 @@ import { tour, type Scene } from '../src/tour'
 import { setup, showScene, pipChat } from './launch'
 import { showBrowser } from './browser'
 import { Briefing, type Period } from './Briefing'
+import { Features } from './Features'
+import { features, type Feature } from '../src/features'
 
 const noop = () => false
 const isCode = (scene: Scene) =>
@@ -109,11 +112,23 @@ container.addEventListener(
   true,
 )
 
-let previous: Scene
-function render(scene: Scene | Period, light: boolean) {
+function paint(content: ReactNode, light: boolean) {
   const mode = light ? 'light' : 'dark'
   document.documentElement.classList.toggle('light', light)
   document.documentElement.classList.toggle('dark', !light)
+  root.render(
+    <QueryClientProvider client={queryClient}>
+      <CurrentUserContext.Provider value={USER}>
+        <ThemeContext.Provider value={{ preference: mode, resolved: mode, setPreference: noop }}>
+          <ToastProvider>{content}</ToastProvider>
+        </ThemeContext.Provider>
+      </CurrentUserContext.Provider>
+    </QueryClientProvider>,
+  )
+}
+
+let previous: Scene
+function render(scene: Scene | Period, light: boolean) {
   const brief = scene === 'night' || scene === 'dawn' || scene === 'morning'
   if (!brief && previous !== scene) {
     if (previous === 'results') {
@@ -128,25 +143,25 @@ function render(scene: Scene | Period, light: boolean) {
     }
     previous = scene
   }
-  root.render(
-    <QueryClientProvider client={queryClient}>
-      <CurrentUserContext.Provider value={USER}>
-        <ThemeContext.Provider value={{ preference: mode, resolved: mode, setPreference: noop }}>
-          <ToastProvider>
-            {brief ? <Briefing key={scene} period={scene} /> : <Workspace scene={scene} />}
-          </ToastProvider>
-        </ThemeContext.Provider>
-      </CurrentUserContext.Provider>
-    </QueryClientProvider>,
-  )
+  paint(brief ? <Briefing key={scene} period={scene} /> : <Workspace scene={scene} />, light)
 }
 const isBriefing = location.search === '?briefing'
+const isFeatures = location.search === '?features'
 if (isBriefing) container.inert = false
-render(isBriefing ? 'night' : 'brief', true)
-parent.postMessage(isBriefing ? 'briefing-ready' : 'workspace-ready', location.origin)
+// The features frame waits for its first beat, so it never flashes another scene.
+if (!isFeatures) render(isBriefing ? 'night' : 'brief', true)
+parent.postMessage(
+  isFeatures ? 'features-ready' : isBriefing ? 'briefing-ready' : 'workspace-ready',
+  location.origin,
+)
 window.addEventListener('message', (event) => {
   if (event.source !== parent || event.origin !== location.origin) return
-  const { scene, light } = event.data ?? {}
+  const { scene, light, feature, beat } = event.data ?? {}
+  if (isFeatures) {
+    if (features.find((item) => item.id === feature)?.beats[beat])
+      paint(<Features feature={feature as Feature} beat={beat} />, Boolean(light))
+    return
+  }
   if (isBriefing) {
     if (scene === 'night' || scene === 'dawn' || scene === 'morning') render(scene, Boolean(light))
     return

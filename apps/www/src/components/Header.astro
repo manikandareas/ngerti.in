@@ -1,0 +1,199 @@
+---
+import { GithubMark } from '../../../web/src/components/GithubMark'
+import logo from '../../../web/public/ngertiin.png'
+import { repository, workspace } from '../links'
+
+// One link per section, in the order they appear on the page.
+const links = [
+  ['Demo', '#demo'],
+  ['Routines', '#routine'],
+  ['Team', '#office'],
+  ['Integrations', '#tools'],
+  ['Features', '#features'],
+]
+---
+<header class="topbar">
+  <div class="bar mx-auto grid items-center">
+    <a class="brand flex items-center" href="#top">
+      <img src={logo.src} width="32" height="32" alt="" /><span>Ngertiin</span>
+    </a>
+    <nav class="inline" aria-label="Page sections">
+      {links.map(([name, href]) => <a href={href} data-jump={href === '#demo' ? 0 : undefined}>{name}</a>)}
+    </nav>
+    <div class="tools flex items-center">
+      <button class="icon theme" aria-label="Switch to dark mode">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></g>
+          <path class="moon" d="M20.5 15A9 9 0 0 1 9 3.5 9 9 0 1 0 20.5 15Z"/>
+        </svg>
+      </button>
+      <a class="icon github" href={repository} aria-label="Ngertiin on GitHub"><GithubMark className="size-5" /></a>
+      <a class="open" href={workspace}>Open Ngertiin</a>
+      <button class="icon burger" popovertarget="menu" aria-label="Menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 8h16M4 16h16"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <nav id="menu" popover aria-label="Page sections">
+    {links.map(([name, href]) => <a href={href} data-jump={href === '#demo' ? 0 : undefined}>{name}</a>)}
+    <a class="external" href={repository}>GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<script>
+  const header = document.querySelector<HTMLElement>('.topbar')!
+  const menu = document.getElementById('menu')!
+  const links = [...header.querySelectorAll<HTMLAnchorElement>('nav a[href^="#"]')]
+
+  const edge = () => header.toggleAttribute('data-scrolled', scrollY > 8)
+  addEventListener('scroll', edge, { passive: true })
+  edge()
+
+  menu.addEventListener('click', (event) => {
+    if ((event.target as Element).closest('a')) menu.hidePopover()
+  })
+  // The inline menu takes over when the window widens.
+  matchMedia('(min-width: 901px)').addEventListener('change', () => menu.hidePopover())
+
+  // The current section is the one crossing the middle of the screen.
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting } of entries)
+        for (const link of links)
+          if (link.hash === '#' + target.id) {
+            if (isIntersecting) link.setAttribute('aria-current', 'true')
+            else link.removeAttribute('aria-current')
+          }
+    },
+    { rootMargin: '-50% 0px -50% 0px' },
+  )
+  for (const id of new Set(links.map((link) => link.hash.slice(1))))
+    observer.observe(document.getElementById(id)!)
+</script>
+<style>
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: color-mix(in srgb, var(--paper) 86%, transparent);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid transparent;
+    transition: border-color 0.2s;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .topbar[data-scrolled] {
+    border-color: var(--border);
+  }
+  .bar {
+    grid-template-columns: 1fr auto 1fr;
+    gap: 16px;
+    width: min(1160px, 86vw);
+    height: calc(var(--header) - 1px);
+  }
+  .brand {
+    justify-self: start;
+    font-size: 20px;
+  }
+  .inline {
+    display: flex;
+    gap: 2px;
+  }
+  .inline a {
+    padding: 8px 13px;
+    border-radius: 20px;
+    color: var(--quiet);
+    transition: color 0.15s, background 0.15s;
+  }
+  .inline a:hover {
+    color: var(--ink);
+  }
+  .inline a[aria-current] {
+    color: var(--ink);
+    background: var(--glass);
+  }
+  .tools {
+    justify-self: end;
+    gap: 4px;
+  }
+  .icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+  }
+  .icon:hover {
+    background: var(--glass);
+  }
+  .burger {
+    display: none;
+  }
+  .moon,
+  :global(.light) .sun {
+    display: none;
+  }
+  :global(.light) .moon {
+    display: block;
+  }
+  .open {
+    margin-left: 8px;
+    padding: 9px 16px;
+    border-radius: 24px;
+    background: var(--ink);
+    color: var(--paper);
+    white-space: nowrap;
+  }
+  .open:hover {
+    opacity: 0.84;
+  }
+  #menu {
+    position: fixed;
+    inset: calc(var(--header) + 6px) 4vw auto auto;
+    width: min(92vw, 360px);
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 20px 50px -14px #0004;
+    font-size: 18px;
+  }
+  #menu a {
+    display: block;
+    padding: 12px 14px;
+    border-radius: 14px;
+  }
+  #menu a:hover,
+  #menu a[aria-current] {
+    background: var(--glass);
+  }
+  #menu .external {
+    color: var(--quiet);
+  }
+  @media (max-width: 900px) {
+    .bar {
+      grid-template-columns: 1fr auto;
+      width: 92vw;
+    }
+    .inline,
+    .github {
+      display: none;
+    }
+    .burger {
+      display: grid;
+    }
+    .open {
+      margin: 0 4px;
+      padding: 8px 14px;
+      font-size: 14px;
+    }
+  }
+  @media (max-width: 350px) {
+    .brand span {
+      display: none;
+    }
+  }
+</style>

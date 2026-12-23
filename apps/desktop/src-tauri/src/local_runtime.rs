@@ -37,6 +37,12 @@ pub enum DesktopMode {
     FullLocalRuntime,
 }
 
+impl ModePreference {
+    fn files_enabled(&self) -> bool {
+        self.mode == DesktopMode::DeviceBridge && self.bridge_local_files.unwrap_or(true)
+    }
+}
+
 impl DesktopMode {
     pub fn host_mode(self) -> Option<&'static str> {
         match self {
@@ -60,8 +66,8 @@ impl DesktopMode {
 #[serde(rename_all = "camelCase")]
 pub struct ModePreference {
     pub mode: DesktopMode,
-    #[serde(default)]
-    pub bridge_local_files: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bridge_local_files: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
@@ -383,7 +389,7 @@ impl LocalRuntime {
     pub async fn website_input_isolated(&self) -> bool {
         self.run.is_none()
             && self.preference.mode == DesktopMode::ClientOnly
-            && !self.preference.bridge_local_files
+            && !self.preference.bridge_local_files.unwrap_or(false)
             && !self.cua.active.load(Ordering::Acquire)
             && system_output("/bin/ps", &["-axo", "pid=,ppid=,args="])
                 .await
@@ -406,7 +412,7 @@ impl LocalRuntime {
             return Status {
                 phase: Phase::Unavailable,
                 mode: preference.mode,
-                bridge_local_files: preference.bridge_local_files,
+                bridge_local_files: preference.files_enabled(),
                 device_id: None,
                 cli_conflict: None,
                 cua_lease_active: false,
@@ -415,7 +421,7 @@ impl LocalRuntime {
         Status {
             phase: owner.and(self.phase).unwrap_or(Phase::Stopped),
             mode: preference.mode,
-            bridge_local_files: preference.bridge_local_files,
+            bridge_local_files: preference.files_enabled(),
             device_id: owner.and_then(|(session, home)| self.device_cache.get(home, session)),
             cli_conflict: owner.and_then(|_| self.cli_conflict.clone()),
             cua_lease_active: owner.is_some() && self.cua.active.load(Ordering::Acquire),
@@ -481,7 +487,7 @@ impl LocalRuntime {
         session: Session,
         home: PathBuf,
         mode: DesktopMode,
-        bridge_local_files: bool,
+        bridge_local_files: Option<bool>,
         token: Option<String>,
         certificate: Option<&Path>,
         control_url: Option<&str>,
@@ -574,6 +580,7 @@ impl LocalRuntime {
                     DesktopMode::ClientOnly => "client_only",
                 },
             );
+        let bridge_local_files = self.preference.files_enabled();
         if bridge_local_files {
             command.env("NGERTIIN_BRIDGE_LOCAL_FILES", "1");
         }
@@ -640,7 +647,7 @@ pub fn read_mode_preference(home: &Path) -> ModePreference {
     if private_json::<bool>(&home.join(RESUME_PREFERENCE)).unwrap_or(false) {
         return ModePreference {
             mode: DesktopMode::FullLocalRuntime,
-            bridge_local_files: false,
+            bridge_local_files: None,
         };
     }
     ModePreference::default()
@@ -1508,7 +1515,7 @@ mod tests {
                 &home,
                 ModePreference {
                     mode: DesktopMode::FullLocalRuntime,
-                    bridge_local_files: false,
+                    bridge_local_files: None,
                 },
             )
             .unwrap();
@@ -1561,19 +1568,27 @@ mod tests {
         };
         assert!(!runtime.restore(&profile, owner.clone()).unwrap());
         assert_eq!(runtime.mode(), DesktopMode::ClientOnly);
+        let mut bridge = ModePreference {
+            mode: DesktopMode::DeviceBridge,
+            ..runtime.preference()
+        };
+        assert!(bridge.files_enabled());
+        bridge.bridge_local_files = Some(false);
+        runtime.save_preference(&home, bridge).unwrap();
+        assert!(!read_mode_preference(&home).files_enabled());
         // Switching to DeviceBridge persists across restores with bridge_local_files flag.
         runtime
             .save_preference(
                 &home,
                 ModePreference {
                     mode: DesktopMode::DeviceBridge,
-                    bridge_local_files: true,
+                    bridge_local_files: Some(true),
                 },
             )
             .unwrap();
         let pref = read_mode_preference(&home);
         assert_eq!(pref.mode, DesktopMode::DeviceBridge);
-        assert!(pref.bridge_local_files);
+        assert!(pref.files_enabled());
         // Standalone CLI agent process is detected; Desktop's own children are ignored.
         let ps = "100 1 /usr/local/bin/ngertiin agent\n200 50 /app/node host.mjs\n";
         assert!(cli_agent_in_process_list(ps, 50));

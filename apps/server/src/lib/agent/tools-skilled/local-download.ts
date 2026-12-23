@@ -19,7 +19,7 @@ export function createLocalDownloadTool(devices: LocalExecDevice[], turn: LocalE
         'Pass an absolute target path (or ~/path) and optionally a device ID, as for local_exec. No shell expansion is performed. ' +
         'The computer fetches the file itself and returns {path, size} once it is written. If it answers file_exists, ask the person before calling again with overwrite: true. If it answers update_required, tell them to update Ngertiin on that computer. ' +
         'Signed URLs and credentials stay internal. Do not use local_exec with signed URLs or third-party staging for this transfer. ' +
-        'Requires an online computer with local exec allowed. The existing file-transfer limits apply.',
+        'Requires a connected computer with file transfer enabled. The existing file-transfer limits apply. On Device Bridge use ~/Downloads/Ngertiin/<filename> unless the person specifies a destination. Replacements require Mac approval. If transfer_denied, stop and let the owner decide. Do not retry or use screen control to approve.',
       execute: ({ device, ...request }: LocalDownloadRequest & { device?: string }) =>
         onComputer(
           device,

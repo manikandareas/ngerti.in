@@ -2,7 +2,7 @@ import { config } from '@/config'
 import { AppError } from '@/lib/errors'
 import { resolveDownloads } from '@/lib/file-transfer/service'
 
-import { deviceAccessDeps } from './box-access'
+import { deviceAccessDeps, isDeviceBridge } from './box-access'
 import { tunnelBus } from './local-runtime/bus'
 import { runtimePresenceStore } from './local-runtime/presence'
 import { DeviceRuntimeSocket } from './local-runtime/socket'
@@ -22,6 +22,7 @@ export type LocalDownloadRequest = {
 
 // What the computer may answer with; anything else reads as download_failed.
 const hostErrors = new Set([
+  'transfer_denied',
   'absolute_path_required',
   'directory_not_found',
   'not_a_file',
@@ -85,7 +86,9 @@ export async function dispatchLocalDownload(
     access,
   )
 
-  if (!device.allowLocalExec) return { error: 'device_unavailable' }
+  // Owner-only Bridge streams advertise files independently of shell execution.
+  if (!device.allowLocalExec && !(isDeviceBridge(device) && actorId === device.userId))
+    return { error: 'device_unavailable' }
   const file = await pickFile(options.transfers?.resolve ?? resolveDownloads, scope, request)
 
   if ('error' in file) return file

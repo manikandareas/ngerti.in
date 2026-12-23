@@ -18,6 +18,7 @@
 
 import AppKit
 @preconcurrency import ApplicationServices
+import LocalAuthentication
 import CoreMedia
 import Darwin
 import ScreenCaptureKit
@@ -38,6 +39,41 @@ guard arguments.count == 2 || (arguments.count == 3 && arguments[2] == "--own-pe
     exit(64)
 }
 let socketPath = arguments[1]
+// A screen-control client could click an ordinary confirmation dialog.
+// Bind the selected scope to a fresh macOS owner authentication.
+if socketPath == "--confirm-transfer" {
+    struct Transfer: Decodable { let action: String; let path: String }
+    guard let request = try? JSONDecoder().decode(Transfer.self, from: FileHandle.standardInput.readDataToEndOfFile()),
+          ["Upload", "Save", "Replace"].contains(request.action),
+          request.path.hasPrefix("/") else { exit(1) }
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let alert = NSAlert()
+    alert.messageText = "Ngertiin — " + request.action + " file?"
+    alert.informativeText = request.path
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Allow once")
+    let folder = (request.path as NSString).deletingLastPathComponent
+    if request.action != "Replace" && folder != "/" && folder != NSHomeDirectory() {
+        alert.addButton(withTitle: "Share folder until Bridge stops")
+        alert.informativeText += "\n\nSharing allows uploads and new downloads directly in " + folder + ". Replacing files still requires approval."
+    }
+    app.activate(ignoringOtherApps: true)
+    let choice = alert.runModal()
+    guard choice == .alertSecondButtonReturn || choice == .alertThirdButtonReturn else { exit(1) }
+    let share = choice == .alertThirdButtonReturn
+    let reason = share ? "Share files in " + folder + " with Ngertiin until Device Bridge stops"
+                       : request.action + " " + request.path + " once with Ngertiin"
+    let auth = LAContext()
+    auth.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
+        guard success else { exit(1) }
+        print(share ? "folder" : "once")
+        exit(0)
+    }
+    app.run()
+    exit(1)
+}
+
 /// Set in the copy --own-permissions starts: the pid of the Ngertiin that started the first one.
 let parentKey = "NGERTIIN_MAC_SCREEN_PARENT"
 
@@ -72,6 +108,19 @@ func runDisclaimed() -> Never {
 if arguments.count == 3 { runDisclaimed() }
 let ownPermissions = ProcessInfo.processInfo.environment[parentKey] != nil
 
+// Probe from the same disclaimed process that captures the screen. Never start
+// a listener or capture a frame when the user is only checking permissions.
+if ownPermissions && ["--status", "--screen", "--accessibility"].contains(socketPath) {
+    if socketPath == "--screen" && !CGPreflightScreenCaptureAccess() {
+        _ = CGRequestScreenCaptureAccess()
+    }
+    if socketPath == "--accessibility" && !AXIsProcessTrusted() {
+        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+    }
+    print("{\"screen\":\(CGPreflightScreenCaptureAccess()),\"accessibility\":\(AXIsProcessTrusted())}")
+    exit(0)
+}
+
 // Ngertiin started this host; only Ngertiin may connect, and the host goes when Ngertiin does.
 let parent = ProcessInfo.processInfo.environment[parentKey].flatMap { pid_t($0) } ?? getppid()
 let parentGone = DispatchSource.makeProcessSource(identifier: parent, eventMask: .exit, queue: .main)
@@ -97,13 +146,15 @@ func leave() -> Never {
 // Ngertiin went before the watch above began.
 if kill(parent, 0) != 0 { exit(0) }
 
+let desktop = ProcessInfo.processInfo.environment["NGERTIIN_DESKTOP_RUNTIME"] == "1"
 let permissionHolder = ownPermissions ? "mac-screen-host" : "Ngertiin"
 if !CGPreflightScreenCaptureAccess() {
-    CGRequestScreenCaptureAccess()
+    if !desktop { _ = CGRequestScreenCaptureAccess() }
     fail("Screen Recording is not allowed for \(permissionHolder) yet")
 }
 // Without it macOS drops every event the viewer sends, silently: a screen nobody can use.
-if !AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) {
+if !AXIsProcessTrusted() {
+    if !desktop { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }
     fail("Accessibility is not allowed for \(permissionHolder) yet. Allow it on this Mac in System Settings > Privacy & Security > Accessibility.")
 }
 

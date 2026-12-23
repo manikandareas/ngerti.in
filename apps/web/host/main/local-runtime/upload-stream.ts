@@ -1,10 +1,11 @@
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 
 import { collectEntries } from '../../fileTransfer/local-entries.ts'
 import { uploadEntriesIndividually } from '../../fileTransfer/upload-entries.ts'
 
+import type { BridgeFiles } from './bridge-files.ts'
 import type { SocketEvent, SocketLike } from './tunnel-client.ts'
 import type { PostTransfer } from '../../fileTransfer/types.ts'
 
@@ -20,7 +21,10 @@ export class LocalUploadStream implements SocketLike {
 
   private readonly upload: typeof uploadEntriesIndividually
 
-  constructor(upload = uploadEntriesIndividually) {
+  private readonly bridge?: BridgeFiles
+
+  constructor(upload = uploadEntriesIndividually, bridge?: BridgeFiles) {
+    this.bridge = bridge
     this.upload = upload
     queueMicrotask(() => {
       if (this.readyState !== 0) return
@@ -74,17 +78,32 @@ export class LocalUploadStream implements SocketLike {
 
   private async run(input: string): Promise<void> {
     try {
-      const path = input.startsWith('~/') ? join(homedir(), input.slice(2)) : input
+      let path = input.startsWith('~/') ? join(homedir(), input.slice(2)) : input
 
       if (!isAbsolute(path)) return this.fail('absolute_path_required')
-      if (!(await stat(path)).isFile()) return this.fail('not_a_file')
+      const grant = await this.bridge?.authorize(path, 'Upload', false, this.abort.signal)
+      if (grant) path = grant.path
+      const info = await stat(path)
+
+      if (!info.isFile()) return this.fail('not_a_file')
       await this.upload(
         '',
         undefined,
-        await collectEntries([path]),
+        grant
+          ? [
+              {
+                path,
+                fileName: basename(path),
+                relPath: basename(path),
+                size: info.size,
+                contentType: null,
+              },
+            ]
+          : await collectEntries([path]),
         this.post,
         undefined,
         this.abort.signal,
+        grant?.read,
       )
       if (this.readyState !== 1) return
       this.emit('message', { data: JSON.stringify({ t: 'done' }) })
@@ -92,6 +111,7 @@ export class LocalUploadStream implements SocketLike {
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code
 
+      if (code === 'transfer_denied') return this.fail(code)
       this.fail(
         code === 'ENOENT'
           ? 'file_not_found'

@@ -132,8 +132,10 @@ pull waits for the upload to arrive:
 bash skills/file-transfer/scripts/transfer-pull.sh <TEAM> <groupId> ./uploads
 ```
 
-This needs an online, selected computer with local exec allowed and an updated
-Desktop or CLI host. It does not need an AWS login or a CLI transfer command.
+Use an online computer with file transfer enabled. Device Bridge supports transfers
+without shell access. The owner approves uploads outside shared folders on the Mac.
+If either tool returns `transfer_denied`, stop and tell the person. Never retry a
+denied transfer or use screen control to approve it.
 Only one regular file is supported; directories are not uploaded by this tool.
 The store's existing size/TTL limits apply. If the pull says the file is still
 uploading, run it again; if it says the upload failed, start `local_upload`
@@ -153,6 +155,8 @@ an absolute target path (or `~/path`) and the selected device ID:
 bash skills/file-transfer/scripts/transfer-push.sh <TEAM> ./out/deck.html
 ```
 
+On Device Bridge, default to `~/Downloads/Ngertiin/<filename>` unless the person
+specifies another destination. Replacements always need approval on the Mac.
 The computer fetches the file itself and answers `{path, size}` once it is
 written. If it answers `file_exists`, ask the person before calling again with
 `overwrite: true`. If it answers `update_required`, tell them to update Ngertiin

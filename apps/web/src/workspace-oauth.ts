@@ -98,6 +98,10 @@ type WorkspaceDesktopBridge = {
       dropped: number
     }>
   }
+  macPermissions?(
+    this: void,
+    action: 'status' | 'screen' | 'accessibility' | 'settings-screen' | 'settings-accessibility',
+  ): Promise<{ screen: boolean; accessibility: boolean }>
   localRuntime?(this: void, action: DesktopRuntimeCommand): Promise<DesktopRuntimeStatus>
   panicStopCua?(this: void): Promise<void>
   localSetup?(this: void, action: Record<string, unknown>): Promise<unknown>

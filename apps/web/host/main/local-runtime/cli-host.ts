@@ -8,6 +8,7 @@ import { probeAgentCli } from './agent-cli.ts'
 import { podOwnerAgentHome } from './agent-home.ts'
 import { withE2eStagedUpdate } from './app-update-request.ts'
 import { localFileConnectors } from './attachment-stream.ts'
+import { bridgeFileConnectors } from './bridge-files.ts'
 import { cliAutoUpdate } from './cli-auto-update.ts'
 import { cliBrowser } from './cli-browser.ts'
 import { readCliCache, writeCliCache } from './cli-cache.ts'
@@ -43,7 +44,6 @@ const {
   desktopPool,
   desktopWrapper,
   deviceCredential,
-  deviceId,
   signedIn,
   owner,
   connectBackend,
@@ -138,19 +138,7 @@ if (bridgeMode) {
     connectRuntime: () => null,
     ...(connectCua ? { connectCua } : {}),
     ...cliBrowser(dataDir, findBrowser()),
-    ...(bridgeLocalFiles
-      ? localFileConnectors(
-          () => ({
-            online: true,
-            connection: 'online',
-            userId: owner,
-            deviceId,
-            agents: {} as never,
-            workspace: null,
-          }),
-          bundleRoot,
-        )
-      : {}),
+    ...(bridgeLocalFiles ? bridgeFileConnectors(bundleRoot) : {}),
     status: () => ({
       mode: 'bridge',
       harnessHost: false,

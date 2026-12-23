@@ -32,6 +32,7 @@ export async function uploadEntriesIndividually(
   post: PostTransfer,
   label?: string,
   signal?: AbortSignal,
+  read?: () => Promise<Buffer>,
 ): Promise<TransferGroup> {
   signal?.throwIfAborted()
   const created = await post<CreatedTransfer>(teamId, sessionId, '', {
@@ -57,7 +58,7 @@ export async function uploadEntriesIndividually(
       signal,
       method: 'PUT',
       headers: e.contentType ? { 'Content-Type': e.contentType } : undefined,
-      body: await fs.readFile(e.path),
+      body: read ? await read() : await fs.readFile(e.path),
     })
 
     if (!res.ok) throw new Error(`Upload failed for ${e.relPath}: HTTP ${String(res.status)}`)

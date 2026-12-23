@@ -1,11 +1,15 @@
-import { useMinuteClock } from '../../hooks/useMinuteClock'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { readLocalStorage, writeLocalStorage } from '../../app/localStorage'
+import { useMinuteClock } from '../../hooks/useMinuteClock'
+import { t } from '../../i18n'
 import { isBotRow, useAgentAvatarPicks } from '../../lib/agentAvatarChoices'
 import { useAgentRuntimeStates } from '../../lib/agentRuntimeStates'
 import { useAgentActivityTimes, useAgentUnreadSessions } from '../../lib/agentUnreadSessions'
 import { runtimeTurnActive, runtimeBackgroundRunning } from '../../lib/runtimeExecution'
+import { workspaceDesktopBridge } from '../../workspace-oauth'
 import { botOfChannel } from '../channels/botChannel'
+import { toast } from '../ui/toast'
 
 import { botChatRows } from './bot-status'
 import { chatSidebarItem } from './chat-item'
@@ -14,6 +18,37 @@ import { RowMenuButton } from './row-menu-button'
 
 import type { Item } from './types'
 import type { AgentConversation } from '../../api'
+
+// Offer notifications once when work continues outside the foreground.
+// Only the user's explicit action can trigger the system prompt.
+async function offerNotifications() {
+  const native = workspaceDesktopBridge()?.notificationPermission
+  const key = 'ngertiin.backgroundNotificationOffer'
+
+  if (!native || readLocalStorage(key)) return
+  try {
+    if ((await native(false)) !== 'default' || readLocalStorage(key)) return
+    writeLocalStorage(key, 'shown')
+    toast.info(
+      t('Work is continuing in the background.'),
+      t('Get notified when your Bot finishes.'),
+      {
+        action: {
+          label: t('Allow notifications'),
+          onClick: () => {
+            void native(true)
+              .then((result) => {
+                if (result === 'denied') toast.info(t('Notification permission was denied.'))
+              })
+              .catch(() => toast.info(t('System notifications are not available in this client.')))
+          },
+        },
+      },
+    )
+  } catch {
+    // The manual notification control remains available in Privacy.
+  }
+}
 
 /**
  * The sidebar's chat rows: one per conversation, and under each Bot's chat its
@@ -35,6 +70,7 @@ export function useChatItems({
   const activityTimes = useAgentActivityTimes()
   const avatarPicks = useAgentAvatarPicks()
   const openId = chatShown ? (agentSessionId ?? undefined) : undefined
+  const previousOpen = useRef(openId)
   const previousUnread = useRef(unreadSessions)
   const previousWorking = useRef<ReadonlySet<string>>(new Set())
   const [pendingReplies, setPendingReplies] = useState<ReadonlySet<string>>(new Set())
@@ -53,6 +89,16 @@ export function useChatItems({
         })
         .map((conversation) => conversation.sessionId),
     )
+    const previous = previousOpen.current
+
+    previousOpen.current = openId
+    if (
+      previous &&
+      previousWorking.current.has(previous) &&
+      working.has(previous) &&
+      previous !== openId
+    )
+      void offerNotifications()
     const beforeUnread = previousUnread.current
 
     previousUnread.current = unreadSessions
@@ -65,6 +111,16 @@ export function useChatItems({
       return next.size === pending.size && [...next].every((id) => pending.has(id)) ? pending : next
     })
   }, [agentSessions, runtimeStates, openId, unreadSessions])
+  const background =
+    openId &&
+    runtimeBackgroundRunning(
+      runtimeStates.get(openId) ??
+        agentSessions.find((item) => item.sessionId === openId)?.runtimeState,
+    )
+
+  useEffect(() => {
+    if (background) void offerNotifications()
+  }, [background])
   // A listing poll or a pane redraw can leave every chat unchanged. Reuse the
   // rows and their status nodes until the inputs or time labels can change.
   const minute = Math.floor(useMinuteClock().getTime() / 60_000)

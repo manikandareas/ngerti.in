@@ -14,6 +14,7 @@ import { t } from '../../i18n'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
 import { ExecutionModePicker } from './ExecutionModePicker'
+import { MacPermissionSettings } from './MacPermissions'
 import { SettingsGroup, SettingsRow } from './shared'
 import { HOST_MESSAGES } from './thisComputerPresentation'
 
@@ -120,7 +121,6 @@ export function ThisComputerCard({
                   modeMutation.mutate({
                     action: 'set_mode',
                     mode: activeMode === 'client_only' ? 'device_bridge' : activeMode,
-                    bridgeLocalFiles,
                     forceTakeover: true,
                   })
                 }
@@ -189,7 +189,6 @@ export function ThisComputerCard({
             modeMutation.mutate({
               action: 'set_mode',
               mode,
-              ...(mode === 'device_bridge' ? { bridgeLocalFiles } : {}),
             })
           }
         />
@@ -222,10 +221,13 @@ export function ThisComputerCard({
           </SettingsRow>
         )}
 
+      {bridge?.macPermissions && activeMode !== 'client_only' && <MacPermissionSettings />}
       {localRuntime && activeMode === 'device_bridge' && (
         <SettingsRow
           label={t('Local files')}
-          description={t('Allow local file upload/download over Device Bridge')}
+          description={t(
+            'New downloads go to ~/Downloads/Ngertiin. Other transfers need approval unless you share a folder for this session. Replacing files always needs approval.',
+          )}
         >
           <Switch
             checked={bridgeLocalFiles}

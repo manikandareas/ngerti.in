@@ -5,7 +5,7 @@ import { AppError } from '@/lib/errors'
 import { createTransfer, finalizeTransfer, releaseTransfer } from '@/lib/file-transfer/service'
 import { logEvent } from '@/lib/observability'
 
-import { deviceAccessDeps } from './box-access'
+import { deviceAccessDeps, isDeviceBridge } from './box-access'
 import { tunnelBus } from './local-runtime/bus'
 import { runtimePresenceStore } from './local-runtime/presence'
 import { DeviceRuntimeSocket } from './local-runtime/socket'
@@ -29,6 +29,7 @@ const intent = z.object({
     .length(1),
 })
 const fileErrors = new Set([
+  'transfer_denied',
   'absolute_path_required',
   'not_a_file',
   'file_not_found',
@@ -106,7 +107,9 @@ export async function dispatchLocalUpload(
   // It reads a file off the computer, as a shell would.
   const device = await requireShellAccess(actorId, teamId, deviceId, 'exec', access)
 
-  if (!device.allowLocalExec) return { error: 'device_unavailable' }
+  // Owner-only Bridge streams advertise files independently of shell execution.
+  if (!device.allowLocalExec && !(isDeviceBridge(device) && actorId === device.userId))
+    return { error: 'device_unavailable' }
   const socket = new DeviceRuntimeSocket(
     { userId: device.userId, actorId, deviceId, teamId, purpose: 'upload' },
     options.deps ?? { bus: tunnelBus(), presence: runtimePresenceStore() },

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '../../components/ui/button'
 import { t } from '../../i18n'
+import { workspaceDesktopBridge } from '../../workspace-oauth'
 
 import { AgentPanelStage } from './flow/AgentPanelStage'
 import { deriveDefaultWorkspaceName } from './flow/shared'
@@ -26,6 +27,7 @@ export function OnboardingFlow({
   onLogout,
   onFinish,
 }: OnboardingFlowProps) {
+  const [joinedTeamId, setJoinedTeamId] = useState<string | null>(null)
   const [setupTeamId, setSetupTeamId] = useState<string | null>(null)
   const [chatStep, setChatStep] = useState<ChatStep>('workspace')
   const [workspaceName, setWorkspaceName] = useState(() => deriveDefaultWorkspaceName(user))
@@ -110,7 +112,10 @@ export function OnboardingFlow({
         setSetupTeamId(team.id)
       },
       // A member can enter a workspace before connecting an account.
-      onFinish,
+      onFinish: (id) => {
+        if (id && workspaceDesktopBridge()?.macPermissions) setJoinedTeamId(id)
+        else onFinish(id)
+      },
     })
 
   // The visible titlebar and close button are intentionally gone. Dev-forced
@@ -126,6 +131,10 @@ export function OnboardingFlow({
     return () => window.removeEventListener('keydown', onKey)
   }, [dismissable, onClose])
 
+  if (joinedTeamId)
+    return (
+      <AgentSetupFlow teamId={joinedTeamId} computerOnly onFinish={() => onFinish(joinedTeamId)} />
+    )
   if (setupTeamId)
     return (
       <AgentSetupFlow

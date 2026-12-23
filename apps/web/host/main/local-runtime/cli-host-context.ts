@@ -54,8 +54,9 @@ export async function openHostContext() {
     process.exit(1)
   const bridgeMode =
     desktop?.mode === 'bridge' || process.env.NGERTIIN_DESKTOP_MODE === 'device_bridge'
-  const bridgeLocalFiles =
-    desktop?.bridgeLocalFiles === true || process.env.NGERTIIN_BRIDGE_LOCAL_FILES === '1'
+  const bridgeLocalFiles = desktop
+    ? desktop.bridgeLocalFiles === true
+    : process.env.NGERTIIN_BRIDGE_LOCAL_FILES === '1'
   let desktopClosed: () => void = () => process.exit(1)
 
   if (desktop)

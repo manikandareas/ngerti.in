@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
+import type { BridgeFiles } from './bridge-files.ts'
 import type { SocketEvent, SocketLike } from './tunnel-client.ts'
 
 type Request = { url: string; size: number; path: string; overwrite: boolean }
@@ -48,6 +49,7 @@ const NO_LINKS = new Set(['EPERM', 'ENOTSUP', 'EXDEV'])
 const reason = (error: unknown) => {
   const code = (error as NodeJS.ErrnoException)?.code
 
+  if (code === 'transfer_denied') return code
   return code === 'EEXIST'
     ? 'file_exists'
     : code === 'EACCES' || code === 'EPERM' || code === 'EROFS'
@@ -64,7 +66,10 @@ export class LocalDownloadStream implements SocketLike {
 
   private readonly link: typeof link
 
-  constructor(linkFile = link) {
+  private readonly bridge?: BridgeFiles
+
+  constructor(linkFile = link, bridge?: BridgeFiles) {
+    this.bridge = bridge
     this.link = linkFile
     queueMicrotask(() => {
       if (this.readyState !== 0) return
@@ -90,9 +95,20 @@ export class LocalDownloadStream implements SocketLike {
   }
 
   private async run({ url, size, path: input, overwrite }: Request): Promise<void> {
-    const path = input.startsWith('~/') ? join(homedir(), input.slice(2)) : input
+    let path = input.startsWith('~/') ? join(homedir(), input.slice(2)) : input
 
     if (!isAbsolute(path)) return this.answer({ t: 'error', error: 'absolute_path_required' })
+    let validate: (() => Promise<void>) | undefined
+    if (this.bridge) {
+      try {
+        const grant = await this.bridge.authorize(path, 'Save', overwrite, this.abort.signal)
+        path = grant.path
+        overwrite = grant.replace
+        validate = grant.validate
+      } catch (error) {
+        return this.answer({ t: 'error', error: reason(error) })
+      }
+    }
     const folder = dirname(path)
     const existing = await stat(path).catch(() => null)
 
@@ -108,6 +124,7 @@ export class LocalDownloadStream implements SocketLike {
       const response = await fetch(url, { signal: this.abort.signal })
 
       if (!response.ok || !response.body) throw new Error('fetch_failed')
+      await validate?.()
       await pipeline(
         Readable.fromWeb(response.body as import('node:stream/web').ReadableStream),
         capped(size),
@@ -116,6 +133,7 @@ export class LocalDownloadStream implements SocketLike {
       )
       if ((await stat(temporary)).size !== size) throw new Error('too_short')
       // rename replaces the file when asked to; otherwise one that appeared meanwhile is kept.
+      await validate?.()
       await (overwrite ? rename(temporary, path) : this.place(temporary, path))
       reply = { t: 'done', path }
     } catch (error) {

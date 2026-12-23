@@ -12,6 +12,7 @@ import { useDesktopRuntimeAction } from '../../settings/useDesktopRuntimeAction'
 import { Sprout } from '../Artwork'
 
 import { LocalHarnesses } from './LocalHarnesses'
+import { MacAccessStep } from './MacAccessStep'
 import { SetupScreen } from './SetupChrome'
 import { useFirstChatRuntimes } from './useFirstChatRuntimes'
 
@@ -20,6 +21,9 @@ import type { DesktopMode } from '../../../workspace-oauth'
 
 export function ComputerStep({ teamId, onContinue }: { teamId?: string; onContinue: () => void }) {
   const [adding, setAdding] = useState(false)
+  const [bridgeSelected, setBridgeSelected] = useState(false)
+  const [access, setAccess] = useState<'device_bridge' | 'full_local_runtime'>()
+  const permissions = workspaceDesktopBridge()?.macPermissions
   const desktop = Boolean(workspaceDesktopBridge()?.localRuntime)
   const userId = useCurrentUser()?.id
   const catalog = useFirstChatRuntimes(teamId)
@@ -28,19 +32,57 @@ export function ComputerStep({ teamId, onContinue }: { teamId?: string; onContin
   const change = useDesktopRuntimeAction(userId, teamId)
   const mode = host.data?.mode ?? 'client_only'
   const busy = change.isPending
-  const selectedMode =
-    busy && typeof change.variables === 'object' ? (change.variables.mode ?? mode) : mode
+  const selectedMode = bridgeSelected
+    ? 'device_bridge'
+    : busy && typeof change.variables === 'object'
+      ? (change.variables.mode ?? mode)
+      : mode
 
   function onMode(next: DesktopMode) {
-    if (!host.data || busy || mode === next) return
+    if (!host.data || busy) return
+    // Keep Device Bridge inactive until the user confirms both grants.
+    const defer = Boolean(permissions) && next === 'device_bridge'
+
+    setBridgeSelected(defer)
+    if (defer || next === mode) return
     change.mutate({
       action: 'set_mode',
       mode: next,
-      ...(next === 'device_bridge'
-        ? { bridgeLocalFiles: host.data.bridgeLocalFiles === true }
-        : {}),
     })
   }
+
+  function advance() {
+    if (permissions && selectedMode !== 'client_only') setAccess(selectedMode)
+    else onContinue()
+  }
+
+  function commit(next: DesktopMode) {
+    if (mode === next && (next !== 'device_bridge' || host.data?.phase === 'running'))
+      return onContinue()
+    change.mutate(
+      { action: 'set_mode', mode: next },
+      {
+        onSuccess: (state) => {
+          if (state?.mode === next && (next === 'client_only' || state.phase === 'running'))
+            onContinue()
+          else {
+            setAccess(undefined)
+            setBridgeSelected(false)
+          }
+        },
+      },
+    )
+  }
+  if (access)
+    return (
+      <MacAccessStep
+        bridge={access === 'device_bridge'}
+        busy={busy}
+        onBack={() => setAccess(undefined)}
+        onSkip={() => (access === 'device_bridge' ? commit('client_only') : onContinue())}
+        onContinue={() => (access === 'device_bridge' ? commit(access) : onContinue())}
+      />
+    )
 
   const addComputer = teamId && (
     <Button
@@ -67,7 +109,7 @@ export function ComputerStep({ teamId, onContinue }: { teamId?: string; onContin
           actions={
             <>
               {addComputer}
-              <Button disabled={busy} onClick={onContinue}>
+              <Button disabled={busy || host.isLoading} onClick={advance}>
                 {t('Continue')}
               </Button>
             </>
@@ -135,7 +177,7 @@ export function ComputerStep({ teamId, onContinue }: { teamId?: string; onContin
           teamId={teamId}
           firstChatAccounts={available}
           onClose={() => setAdding(false)}
-          onAdded={onContinue}
+          onAdded={advance}
         />
       )}
     </>

@@ -66,7 +66,7 @@ afterEach(async () => {
 })
 
 /** A computer whose tunnel runs the real host stream; `streams` counts the ones opened. */
-async function computer(capability = true) {
+async function computer(capability = true, bridge = false) {
   const bus = createLocalTunnelBus()
   const presence = createMemoryPresenceStore()
   let stream: HostStream | undefined
@@ -102,7 +102,12 @@ async function computer(capability = true) {
   tunnel.receive(
     JSON.stringify({
       t: 'status',
-      status: { agents: {}, localExec: true, localDownload: capability },
+      status: {
+        agents: {},
+        localExec: !bridge,
+        localDownload: capability,
+        ...(bridge ? { mode: 'bridge', capabilities: ['files'] } : {}),
+      },
     }),
   )
   tunnel.receive(JSON.stringify({ t: 'pong' }))
@@ -292,4 +297,19 @@ test('a group of several files needs the one to save named', async () => {
       options,
     ),
   ).toEqual({ error: 'transfer_not_found' })
+})
+
+test('the owner can download over a file-enabled Bridge with shell execution off', async () => {
+  const { deps } = await computer(true, true)
+  const { groupId, transfers } = storage('result')
+  const path = join(await folder(), 'result.txt')
+  const bridge: AgentDevice = { ...target, box: undefined, mode: 'bridge', allowLocalExec: false }
+  const options = { deps, transfers, access: { ...access, getDevice: async () => bridge } }
+  await expect(
+    dispatchLocalDownload('conversation-owner', 'd1', { groupId, path }, scope, options),
+  ).rejects.toThrow()
+  expect(
+    await dispatchLocalDownload('computer-owner', 'd1', { groupId, path }, scope, options),
+  ).toEqual({ path, size: 6 })
+  expect(await readFile(path, 'utf8')).toBe('result')
 })

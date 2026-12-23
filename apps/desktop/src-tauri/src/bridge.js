@@ -155,6 +155,17 @@
           return action === "attach" ? response.blob() : response.json();
         },
       } : {}),
+      async macPermissions(action) {
+        const response = await fetch("/_workspace/desktop-mac-permissions", {
+          method: "POST",
+          cache: "no-store",
+          headers: { "content-type": "text/plain", "x-ngertiin-desktop": workspaceServerToken },
+          body: action,
+          signal: AbortSignal.timeout(95000),
+        });
+        if (!response.ok) throw new Error("Mac permissions could not be checked.");
+        return response.json();
+      },
       async localRuntime(action) {
         const allowed = ["status", "start", "stop", "set_mode", "panic_stop"];
         const isString = typeof action === "string";

@@ -462,6 +462,24 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         }
         return desktop_local_runtime(&state, request).await;
     }
+    if path == "/_workspace/desktop-mac-permissions" {
+        if request.method() != Method::POST
+            || origin != Some(&state.origin)
+            || !has_desktop_token(&state, headers)
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        if workspace_session_cookie(headers).is_none() {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        let Ok(body) = to_bytes(request.into_body(), 128).await else {
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        };
+        let Some(bundle) = state.local_runtime.lock().await.bundle.clone() else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        return mac_permissions(&bundle, &body).await;
+    }
     if path == "/_desktop/local-sessions" {
         if request.method() != Method::POST
             || origin != Some(&state.origin)
@@ -858,6 +876,45 @@ async fn desktop_local_setup(state: &GatewayState, request: Request<Body>) -> Re
     }
 }
 
+async fn mac_permissions(bundle: &Path, body: &[u8]) -> Response {
+    let action = match body {
+        b"status" => "--status",
+        b"screen" => "--screen",
+        b"accessibility" => "--accessibility",
+        b"settings-screen" | b"settings-accessibility" => {
+            let pane = if body == b"settings-screen" {
+                "Privacy_ScreenCapture"
+            } else {
+                "Privacy_Accessibility"
+            };
+            let url = format!("x-apple.systempreferences:com.apple.preference.security?{pane}");
+            if open::that_detached(url).is_err() {
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+            "--status"
+        }
+        _ => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    let mut command = tokio::process::Command::new(bundle.join("mac-screen-host"));
+    command
+        .args([action, "--own-permissions"])
+        .kill_on_drop(true);
+    let Ok(Ok(output)) =
+        tokio::time::timeout(std::time::Duration::from_secs(90), command.output()).await
+    else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    #[derive(serde::Deserialize, serde::Serialize)]
+    struct Grants {
+        screen: bool,
+        accessibility: bool,
+    }
+    match serde_json::from_slice::<Grants>(&output.stdout) {
+        Ok(grants) if output.status.success() => axum::Json(grants).into_response(),
+        _ => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    }
+}
+
 async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> Response {
     if request.method() != Method::POST {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
@@ -1031,10 +1088,10 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     };
     let bridge_local_files = command
         .bridge_local_files
-        .unwrap_or(current_pref.bridge_local_files);
+        .or(current_pref.bridge_local_files);
     // Refuse before issuing a join token or changing saved preferences.
     if crate::local_runtime::private_credential_device()
-        && (target_mode != DesktopMode::ClientOnly || bridge_local_files)
+        && (target_mode != DesktopMode::ClientOnly || bridge_local_files.unwrap_or(false))
     {
         return unavailable(StatusCode::FORBIDDEN);
     }

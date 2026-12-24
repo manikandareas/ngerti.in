@@ -38,6 +38,7 @@ import { oauthRoutes } from '@/routes/oauth'
 import { personalCredentialRoutes } from '@/routes/personal-credentials'
 import { pushRoutes } from '@/routes/push-devices'
 import { teamsRoutes } from '@/routes/teams'
+import { waitlistRoutes } from '@/routes/waitlist'
 import { webhooksRoutes } from '@/routes/webhooks'
 import { composioWebhookRoutes } from '@/routes/composio-webhook'
 import { internalWellKnownRoutes, wellKnownRoutes } from '@/routes/well-known'
@@ -63,7 +64,16 @@ app.use('*', requestLog())
 app.use(
   '*',
   cors({
-    origin: config.cloud?.enabled ? config.auth.workspaceOrigin ?? config.auth.publicBaseUrl : '*',
+    origin: (origin, c) => {
+      if (!config.cloud?.enabled) return '*'
+      // The marketing site may only join the waitlist; the rest stays workspace-only.
+      const allowed =
+        c.req.path === '/waitlist' && origin === config.auth.wwwOrigin
+          ? config.auth.wwwOrigin
+          : (config.auth.workspaceOrigin ?? config.auth.publicBaseUrl)
+
+      return origin === allowed ? origin : null
+    },
     allowHeaders: [
       'Authorization',
       'Idempotency-Key',
@@ -114,6 +124,7 @@ app.route('/internal/llm-proxy', internalLlmProxyRoutes)
 app.route('/cli', cliRoutes)
 app.route('/desktop', desktopRoutes)
 app.route('/feedback', feedbackRoutes)
+app.route('/waitlist', waitlistRoutes)
 app.route('/push', pushRoutes)
 app.route('/teams', teamsRoutes)
 app.route('/invitations', invitationsRoutes)

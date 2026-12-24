@@ -513,6 +513,7 @@
   "POST /teams/discoverable/:teamId/join": "user",
   "POST /teams/migration/import": "user",
   "POST /teams/migration/preview": "user",
+  "POST /waitlist": "public",
   "POST /webhooks/:triggerId": "public",
   "POST /webhooks/composio": "public",
   "POST /webhooks/github": "public",

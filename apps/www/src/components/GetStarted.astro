@@ -1,6 +1,7 @@
 ---
-import { workspace, selfHosting } from '../links'
+import { eggPixels, spritePaths } from '../sprites'
 import { team } from '../team'
+import Waitlist from './Waitlist.astro'
 
 const trees = [
   [8, 65, 1.65], [29, 70, 1.25], [48, 68, 1.6], [73, 73, 1], [87, 70, 1.3],
@@ -11,16 +12,8 @@ const trees = [
 <section id="start" class="text-center" aria-labelledby="start-heading">
   <div class="feature">
     <h2 id="start-heading">Meet your new team.</h2>
-    <p class="lead">Sign in with your beta invite or run Ngertiin on your own server.</p>
-    <div class="actions flex justify-center gap-2.5">
-      <a href={workspace} class="primary">
-        Open Ngertiin
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 13 13 3M4 3h9v9"/>
-        </svg>
-      </a>
-      <a href={selfHosting}>Self-hosting guide</a>
-    </div>
+    <p class="lead">Hosted Ngertiin is opening to a small group first.</p>
+    <Waitlist />
   </div>
   <div class="landscape" aria-hidden="true">
     <svg viewBox="0 0 560 110" shape-rendering="crispEdges" width="100%">
@@ -60,15 +53,20 @@ const trees = [
       {team.map(({name},index)=>(
         <g transform={`translate(${242+38*index} ${index===1?88:84})`}>
           <path fill="var(--grass)" opacity=".55" d="M-12-1h24v1h3v2h-3v1h-24V2h-3V0h3z"/>
-          <use class="mascot" href={`#${name}`} x="-22" y="-37" width="44" height="44" style={`animation-delay:-${index*.72}s`}/>
+          <g class="cheer"><use class="mascot" href={`#${name}`} x="-22" y="-37" width="44" height="44" style={`animation-delay:-${index*.72}s`}/></g>
         </g>
       ))}
+      <g class="newcomer">
+        <path fill="var(--grass)" opacity=".55" d="M-10-1h20v1h3v2h-3v1h-20V2h-3V0h3z"/>
+        <g class="body" transform="translate(-22 -37) scale(1.375)" set:html={spritePaths(eggPixels())}/>
+      </g>
       <path class="heart" fill="#ff7259" d="M274 43h4v2h4v-2h4v2h2v5h-2v2h-2v2h-2v2h-4v-2h-2v-2h-2v-2h-2v-5h2z"/>
       {Array.from({length:30},(_,i)=>(
         <use href="#bloom" x={4+i*19} y={i%5===0||i%3===0?101:94}
           color={['#fff7e9','#ffd465','#ffa07b'][i%3]}/>
       ))}
       <path fill="var(--grass)" opacity=".65" d="M37 92h6v1h-6zM87 106h6v1h-6zm79-9h6v1h-6zm41-8h4v2h-4zm52 15h7v1h-7zm103-4h5v1h-5zm93 2h6v2h-6zm70-11h8v1h-8z"/>
+      <g class="petals"/>
     </svg>
   </div>
 </section>
@@ -88,6 +86,7 @@ const trees = [
     --lawn:#b0d87d;
     background:linear-gradient(transparent 20%,var(--haze) 78%);
     overflow:clip;
+    scroll-margin-top:28px;
   }
   :global(html:not(.light)) #start {
     --haze:#333969;
@@ -106,12 +105,13 @@ const trees = [
   #start .feature {margin-top:0}
   #start h2 {font-size:clamp(50px,6.2vw,98px);line-height:1.12}
   #start p {max-width:25em}
-  #start .actions {margin-top:34px}
   .landscape {width:max(100%,880px);position:relative;left:50%;transform:translateX(-50%);margin-top:14px}
+  .landscape svg {overflow:visible}
+  .newcomer {transform:translate(140px,87px)}
+  /* Phones crop the meadow to its middle. */
+  @media(max-width:880px){.newcomer {transform:translate(188px,87px)}}
   @media(max-width:480px){
     #start h2 {font-size:clamp(44px,12.5vw,60px)}
-    #start .actions {gap:6px;font-size:13px}
-    #start .actions a {padding:0 12px;gap:5px}
   }
   @media(prefers-reduced-motion:no-preference) {
     .heart {animation:float 2.6s steps(3) infinite}

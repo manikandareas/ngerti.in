@@ -101,7 +101,7 @@ const classifiers: [RegExp, Policy][] = [
     'team',
   ],
   [/^\/(?:teams(?:\/:teamId)?$|teams\/discoverable|invitations|invite)/, 'directory'],
-  [/^\/(?:auth|feedback|push)(?:\/|$)/, 'user'],
+  [/^\/(?:auth|feedback|push|waitlist)(?:\/|$)/, 'user'],
   [
     /^\/(?:\.well-known|avatars|health|internal\/(?:\.well-known|download-handoff-rate-limit)|openapi\.json|cli|desktop)(?:\/|$)/,
     'system',

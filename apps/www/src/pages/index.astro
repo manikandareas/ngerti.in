@@ -11,6 +11,7 @@ import GetStarted from '../components/GetStarted.astro'
 import Footer from '../components/Footer.astro'
 import TrailSprites from '../components/TrailSprites.astro'
 import JumpTrail from '../components/JumpTrail.astro'
+import { selfHosting } from '../links'
 import '../styles/global.css'
 ---
 <!doctype html>
@@ -34,14 +35,13 @@ import '../styles/global.css'
         </h1>
         <p>Give your Chief of Staff one brief. Your AI team handles the research, writing, and code in one workspace.</p>
         <div class="actions flex justify-center gap-2.5">
-          <a href="#demo" class="primary" data-jump="0">Watch demo</a>
-          <a href="#office">
-            Pixel office
-            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 10h14m-6-6 6 6-6 6"/>
-            </svg>
-          </a>
+          <span class="peek">
+            <svg viewBox="0 0 32 29" shape-rendering="crispEdges" aria-hidden="true"><use href="#trail-bao"/></svg>
+            <a href="#start" class="primary">Join waitlist</a>
+          </span>
+          <a href="#demo" data-jump="0">Watch demo</a>
         </div>
+        <p class="aside">Have your own server? <a href={selfHosting}>Self-host Ngertiin today</a></p>
       </section>
       <JumpTrail stage="intro" />
       <Demo />
@@ -56,3 +56,67 @@ import '../styles/global.css'
     <Footer />
   </body>
 </html>
+<style>
+  /* Bao climbs up behind the main button, and higher when you reach for it. */
+  .actions .peek {
+    position: relative;
+    padding: 0;
+    background: none;
+    isolation: isolate;
+  }
+  .peek .primary {
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    padding: 0 1.3em;
+    border-radius: 100px;
+  }
+  .peek svg {
+    position: absolute;
+    z-index: -1;
+    left: 50%;
+    bottom: 100%;
+    width: 46px;
+    margin-left: -23px;
+    transform: translateY(46%);
+    transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .peek .primary:hover {
+    opacity: 1;
+  }
+  .peek:has(:focus-visible) svg {
+    transform: translateY(16%);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .peek:hover svg {
+      transform: translateY(16%);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .peek .primary {
+      transition: scale 160ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .peek .primary:active {
+      scale: 0.97;
+    }
+    .peek svg {
+      animation: climb 620ms cubic-bezier(0.34, 1.4, 0.5, 1) 700ms backwards;
+    }
+    @keyframes climb {
+      from {
+        transform: translateY(104%);
+      }
+    }
+  }
+  .hero .aside {
+    margin-top: 20px;
+    font-size: 15px;
+  }
+  .aside a {
+    color: var(--ink);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--border);
+    text-underline-offset: 4px;
+  }
+</style>

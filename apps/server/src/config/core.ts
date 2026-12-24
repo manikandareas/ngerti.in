@@ -34,6 +34,8 @@ export function coreConfig() {
       jwtSecret: optional('NGERTIIN_JWT_SECRET') ?? optional('JWT_SECRET_KEY'),
       publicBaseUrl,
       workspaceOrigin,
+      // The marketing site (apps/www), allowed to call POST /waitlist on Cloud.
+      wwwOrigin: optional('NGERTIIN_WWW_ORIGIN')?.replace(/\/$/, ''),
       // Browser-facing OAuth authorize base (e.g. https://localhost, which
       // proxies /oauth/authorize* to the API). Empty = same as publicBaseUrl.
       oauthAuthorizeBaseUrl: optional('NGERTIIN_OAUTH_AUTHORIZE_BASE_URL')?.replace(/\/$/, ''),

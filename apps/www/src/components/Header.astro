@@ -28,7 +28,8 @@ const links = [
         </svg>
       </button>
       <a class="icon github" href={repository} aria-label="Ngertiin on GitHub"><GithubMark className="size-5" /></a>
-      <a class="open" href={workspace}>Open Ngertiin</a>
+      <a class="signin" href={workspace}>Sign in</a>
+      <a class="open" href="#start">Join waitlist</a>
       <button class="icon burger" popovertarget="menu" aria-label="Menu">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <path d="M4 8h16M4 16h16"/>
@@ -38,6 +39,7 @@ const links = [
   </div>
   <nav id="menu" popover aria-label="Page sections">
     {links.map(([name, href]) => <a href={href} data-jump={href === '#demo' ? 0 : undefined}>{name}</a>)}
+    <a class="external" href={workspace}>Sign in <span aria-hidden="true">↗</span></a>
     <a class="external" href={repository}>GitHub <span aria-hidden="true">↗</span></a>
   </nav>
 </header>
@@ -138,8 +140,16 @@ const links = [
   :global(.light) .moon {
     display: block;
   }
+  .signin {
+    padding: 8px 10px;
+    white-space: nowrap;
+  }
+  .signin:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
   .open {
-    margin-left: 8px;
+    margin-left: 4px;
     padding: 9px 16px;
     border-radius: 24px;
     background: var(--ink);
@@ -179,6 +189,7 @@ const links = [
       width: 92vw;
     }
     .inline,
+    .signin,
     .github {
       display: none;
     }

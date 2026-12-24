@@ -14,6 +14,7 @@ import type {
 type Profile = { key: string; cdp: Cdp; context: Promise<string>; users: number }
 type Entry = { profile: Profile; page?: ProjectPage; timer?: ReturnType<typeof setTimeout> }
 export type Write = (output: BrowserOutput) => void
+type Watcher = { write: Write; end: () => void }
 export type Viewer = { send: (input: BrowserInput) => void; close: (detach: boolean) => void }
 type Call = (call: BrowserCall) => Promise<CuaToolResult>
 
@@ -24,7 +25,7 @@ export class ProjectBrowserPool {
   private profiles = new Map<string, Profile>()
   private pages = new Map<string, Entry>()
   private viewers = new Set<() => void>()
-  private agents = new Map<string, { page: ProjectPage; end?: () => void }>()
+  private agents = new Map<string, { page: ProjectPage; watchers: Set<Watcher> }>()
   agentViews(team: string, session: string) {
     return [...this.agents.values()].flatMap(({ page }) =>
       page.init.team === team && page.init.session === session
@@ -33,13 +34,13 @@ export class ProjectBrowserPool {
     )
   }
   registerAgent(page: ProjectPage) {
-    this.agents.set(page.init.scope, { page })
+    this.agents.set(page.init.scope, { page, watchers: new Set() })
   }
   forgetAgent(page: ProjectPage) {
     const view = this.agents.get(page.init.scope)
 
     this.agents.delete(page.init.scope)
-    view?.end?.()
+    for (const { end } of [...(view?.watchers ?? [])]) end()
     page.destroy()
   }
   private next = 1_000_000_000
@@ -119,19 +120,28 @@ export class ProjectBrowserPool {
         !page ||
         page.init.team !== init.team ||
         page.init.session !== init.session ||
-        page.init.tab !== init.tab ||
-        page.active
+        page.init.tab !== init.tab
       )
         throw new Error('Tab unavailable.')
-      const token = page.attach(write, true)
+      // The owner may watch from several windows or devices; they share one capture.
+      const watcher = { write, end }
+      const { watchers } = entry
+      const broadcast: Write = (output) => {
+        for (const other of [...watchers]) other.write(output)
+      }
 
-      entry.end = end
+      watchers.add(watcher)
+      let token: number
+
+      if (page.active) {
+        token = page.join()
+        write({ type: 'ready', restored: true })
+      } else token = page.attach(broadcast, true)
 
       return {
         send: (input) => page.dispatch(input, token),
         close: () => {
-          entry.end = undefined
-          page.detach()
+          if (watchers.delete(watcher) && !watchers.size) page.detach()
         },
       }
     }

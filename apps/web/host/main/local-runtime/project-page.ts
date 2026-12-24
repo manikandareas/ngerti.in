@@ -72,6 +72,12 @@ export class ProjectPage extends PageActions {
 
     return ++this.token
   }
+  /** Another viewer joined: the next frame carries its image even when the page is unchanged. */
+  join() {
+    this.lastImage = undefined
+
+    return this.token
+  }
   private reclaim() {
     this.generation++
     this.delegation = undefined

@@ -13,6 +13,19 @@ export function runtimeToolResult(value: unknown): Record<string, unknown> | nul
   return meta?.[TOOL_PRESENTATION] === 'runtime' ? record : null
 }
 
+/** Why a call failed: plain text, or Codex's `{ result, error }` around an MCP result. */
+export function runtimeToolFailure(value: unknown): string | undefined {
+  if (typeof value === 'string') return value
+  if (!value || typeof value !== 'object') return
+  const { result, error } = value as { result?: unknown; error?: { message?: unknown } | null }
+
+  if (typeof error?.message === 'string') return error.message
+  if (!result || typeof result !== 'object') return
+  const output = runtimeToolOutput(result as Record<string, unknown>)
+
+  return (typeof output === 'string' ? output : JSON.stringify(output)) || undefined
+}
+
 export function runtimeToolOutput(result: Record<string, unknown>): unknown {
   if ('structuredContent' in result) return result.structuredContent
   const content: unknown[] = Array.isArray(result.content) ? result.content : []

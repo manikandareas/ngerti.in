@@ -2,6 +2,7 @@ import { isToolSearchTitle, ngertiinToolName } from '@/lib/claude-code-preview/p
 import {
   TOOL_PRESENTATION,
   TOOL_PRESENTATION_FRAME,
+  runtimeToolFailure,
   runtimeToolResult,
   runtimeToolOutput,
 } from '@/lib/claude-code-preview/preview-tool-presentation'
@@ -124,8 +125,7 @@ export function handlePreviewToolUpdate(
     if (!hidden) emit({ type: 'tool-output-available', toolCallId: update.toolCallId, output })
   } else if (update.status === 'failed') {
     const errorText =
-      update.contentText ??
-      (typeof update.rawOutput === 'string' ? update.rawOutput : `${name} failed`)
+      update.contentText ?? runtimeToolFailure(update.rawOutput) ?? `${displayName} failed`
 
     const cause = log.fail(update.toolCallId, errorText)
 

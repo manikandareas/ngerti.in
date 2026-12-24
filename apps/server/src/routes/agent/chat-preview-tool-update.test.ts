@@ -86,6 +86,27 @@ describe('handlePreviewToolUpdate', () => {
       errorText: failures[0],
     })
   })
+  test.each([
+    [
+      { result: { content: [{ type: 'text', text: 'No local device' }] }, error: null },
+      'No local device',
+    ],
+    [{ result: null, error: { message: 'tool timed out' } }, 'tool timed out'],
+    [{ result: null, error: null }, 'local_browser failed'],
+  ])('shows why a Codex MCP call failed: %j', (rawOutput, errorText) => {
+    const frames: Record<string, unknown>[] = []
+
+    handlePreviewToolUpdate((frame) => frames.push(frame), toolLog(), {
+      kind: 'tool',
+      toolCallId: 'exec-1',
+      title: 'OpenAB tool request',
+      mcpToolId: 'mcp__ngertiin-tools__local_browser',
+      status: 'failed',
+      revealed: true,
+      rawOutput,
+    })
+    expect(frames.at(-1)).toMatchObject({ type: 'tool-output-error', errorText })
+  })
   test('a revealed permission request surfaces a hidden ngertiin-tools card', () => {
     const frames: Record<string, unknown>[] = []
     const log = toolLog()

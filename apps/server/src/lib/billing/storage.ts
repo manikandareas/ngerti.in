@@ -3,6 +3,7 @@ import { MongoServerError } from 'mongodb'
 import { config } from '@/config'
 import { db, mongo } from '@/lib/db'
 import { AppError } from '@/lib/errors'
+import { setupDownloadExpiry } from '@/lib/file-transfer/cloud-links'
 import { isCloud } from '@/lib/instance/cloud'
 
 import { cloudStore } from './records'
@@ -49,6 +50,7 @@ export async function prepareCloudStorage() {
   const member = { teamId: 1, userId: 1 } as const
 
   await Promise.all([
+    setupDownloadExpiry(),
     store.accounts.createIndex({ 'seat.userId': 1 }),
     store.periods.createIndex({ teamId: 1, start: 1 }, unique),
     store.periods.createIndex({ source: 1, sourceId: 1 }, unique),

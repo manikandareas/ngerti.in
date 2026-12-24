@@ -2,7 +2,8 @@ import { posix } from 'node:path'
 
 import { Zip, ZipPassThrough } from 'fflate'
 
-import { loadGroup } from './service-shared'
+import { guardDownload } from './cloud-links'
+import { checkStoredItem, loadGroup } from './service-shared'
 import type {TransferScope} from './service-shared';
 
 import { AppError } from '@/lib/errors'
@@ -26,6 +27,8 @@ export async function downloadZip(scope: TransferScope, groupId: string, request
   if (files.length === 0) throw new AppError(404, 'file_not_found', 'No downloadable files found')
 
   const provider = getStorageProvider(scope.teamId.toHexString())
+
+  for (const file of files) checkStoredItem(group, file, provider)
   const body = new TransformStream<Uint8Array, Uint8Array>()
   const writer = body.writable.getWriter()
   const abort = new AbortController()
@@ -106,7 +109,7 @@ export async function downloadZip(scope: TransferScope, groupId: string, request
   }
   void writeArchive()
 
-  return new Response(body.readable, {
+  return new Response(guardDownload(body.readable, scope, group), {
     headers: {
       'cache-control': 'no-store, no-transform',
       'content-type': 'application/zip',

@@ -1,3 +1,4 @@
+import { isCloud } from '@/lib/instance/cloud'
 import { db } from '@/lib/db'
 import { errorMessage, logEvent } from '@/lib/observability'
 import { agentConversations } from './db/shared'
@@ -24,21 +25,22 @@ type CachedBoardVisibility = { visibility: 'team' | 'private'; ownerId: string; 
 const boardVisibilityCache = new Map<string, CachedBoardVisibility>()
 const BOARD_VISIBILITY_TTL_MS = 60_000
 
-async function resolveBoardAudience(boardId: string): Promise<string | undefined | null> {
+async function resolveBoardAudience(teamId: string, boardId: string): Promise<string | undefined | null> {
   const now = Date.now()
-  const cached = boardVisibilityCache.get(boardId)
+  const cached = isCloud() ? undefined : boardVisibilityCache.get(boardId)
 
   if (cached && cached.expiresAt > now) {
     return cached.visibility === 'private' ? cached.ownerId : undefined
   }
   const board = await db()
-    .collection<{ _id: string; visibility: 'team' | 'private'; ownerId: string }>(
+    .collection<{ _id: string; teamId: string; visibility: 'team' | 'private'; ownerId: string }>(
       'agent_workspace_boards',
     )
-    .findOne({ _id: boardId }, { projection: { visibility: 1, ownerId: 1 } })
+    .findOne({ _id: boardId, ...(isCloud() ? { teamId } : {}) }, { projection: { visibility: 1, ownerId: 1 } })
     .catch(() => null)
 
   if (!board) return null
+  if (isCloud()) return board.visibility === 'private' ? board.ownerId : undefined
   if (boardVisibilityCache.size > 500) boardVisibilityCache.clear()
   boardVisibilityCache.set(boardId, {
     visibility: board.visibility,
@@ -78,6 +80,7 @@ export async function publishRunRelease(userId: string, sessionId: string) {
       },
     },
   )
+
   if (conversation) dispatchResource({ ...conversation, listingChanged: true })
 }
 
@@ -217,7 +220,7 @@ function watch() {
     failures = 0
   })
   const emitBoardFromStream = (teamId: string, boardId: string, cardId?: string) => {
-    void resolveBoardAudience(boardId).then((ownerId) => {
+    void resolveBoardAudience(teamId, boardId).then((ownerId) => {
       if (ownerId === null) return
       publish({
         boardChanged: true,

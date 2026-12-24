@@ -1,3 +1,4 @@
+import { isCloud } from '@/lib/instance/cloud'
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 
@@ -191,7 +192,8 @@ export async function listAccessibleDevices(
 ): Promise<AgentDevice[]> {
   const own = (await deps.listDevices(actorId)).filter((device) => !device.box)
 
-  if (!teamId || !(await deps.role(actorId, teamId))) return own
+  if (!teamId) return own
+  if (!(await deps.role(actorId, teamId))) return isCloud() ? [] : own
   const boxes = (await deps.listBoxes(teamId)).filter((device) =>
     deviceAccess(device, actorId, teamId),
   )
@@ -217,6 +219,8 @@ export async function requireDeviceAccess(
   if (!teamId && own?.box)
     throw new AppError(400, 'team_required', 'Pass the teamId of the computer’s team')
   const member = teamId ? (await deps.role(actorId, teamId)) !== null : false
+
+  if (isCloud() && teamId && !member) throw new AppError(404, 'device_not_found', 'Device is not available')
   // Query the requested team, never a global deviceId lookup or the owner's other teams.
   const candidates =
     own && !own.box

@@ -2,9 +2,9 @@ import { Hono } from 'hono'
 import { getCookie } from 'hono/cookie'
 
 import { AppError } from '@/lib/errors'
-import { authenticateToken, getTeamMembership } from '@/lib/identity'
 import { requireAuthToken, requireTeamMember } from '@/middleware/auth'
 
+import { runtimeStreamScope } from './teams/runtime-stream-scope'
 import { registerRuntimeStreamRoutes } from './teams/runtime-streams'
 import { sessionCookie } from './workspace-client'
 
@@ -37,52 +37,7 @@ export function workspaceStreams(recheckMs = 30_000) {
     )
   })
   teamScoped.use('*', requireTeamMember())
-  registerRuntimeStreamRoutes(teamScoped, (c, events) => {
-    const userId = c.get('userId')
-    const teamId = c.get('teamId')
-    const sessionId = c.get('sessionId')
-    const token = c.get('authToken')
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let stopped = false
-
-    return {
-      ...events,
-      onOpen(event, socket) {
-        const recheck = async () => {
-          const active = await authenticateToken(token)
-
-          if (stopped) return
-          const member =
-            active &&
-            active.user.id === userId &&
-            'sessionId' in active &&
-            active.sessionId === sessionId &&
-            (await getTeamMembership(userId, teamId))
-
-          if (stopped) return
-          if (!member) socket.close(1008, 'Workspace access changed')
-          else schedule()
-        }
-        const schedule = () => {
-          timer = setTimeout(
-            () =>
-              void recheck().catch(() => {
-                if (!stopped) socket.close(1011, 'Could not verify workspace access')
-              }),
-            recheckMs,
-          )
-        }
-
-        schedule()
-        events.onOpen?.(event, socket)
-      },
-      onClose(event, socket) {
-        stopped = true
-        clearTimeout(timer)
-        events.onClose?.(event, socket)
-      },
-    }
-  })
+  registerRuntimeStreamRoutes(teamScoped, (c, events) => runtimeStreamScope(c, events, recheckMs))
 
   return teamScoped
 }

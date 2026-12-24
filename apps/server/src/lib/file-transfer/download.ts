@@ -4,7 +4,8 @@ import { getStorageProvider } from '@/lib/storage'
 import { contentDisposition } from '@/lib/storage/s3-provider'
 import { fileTransferItems } from '@/models'
 
-import { loadGroup } from './service-shared'
+import { guardDownload } from './cloud-links'
+import { checkStoredItem, loadGroup } from './service-shared'
 import type {TransferScope} from './service-shared';
 
 const mediaTypes: Record<string, string> = {
@@ -80,6 +81,8 @@ export async function downloadFile(scope: TransferScope, groupId: string, reques
   if (range && !/^bytes=(?:\d{1,15}-\d{0,15}|-\d{1,15})$/.test(range)) return invalidRange()
   const provider = getStorageProvider(scope.teamId.toHexString())
 
+  checkStoredItem(group, file, provider)
+
   try {
     const object = await provider.openDownload(
       { bucket: file.bucket, region: file.region, key: file.objectKey },
@@ -90,7 +93,7 @@ export async function downloadFile(scope: TransferScope, groupId: string, reques
     if (object.contentRange) headers.set('content-range', object.contentRange)
     if (object.size !== undefined) headers.set('content-length', String(object.size))
 
-    return new Response(object.body, { status: object.contentRange ? 206 : 200, headers })
+    return new Response(guardDownload(object.body, scope, group), { status: object.contentRange ? 206 : 200, headers })
   } catch (error) {
     const status = (error as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata
       ?.httpStatusCode

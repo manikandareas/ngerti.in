@@ -64,8 +64,10 @@ export async function channelFileScope(channel: Channel, groupId: string): Promi
 }
 
 /** The files of a group posted to this chat, with fresh download links. */
-export async function resolveChannelFiles(channel: Channel, groupId: string) {
-  return await resolveDownloads(await channelFileScope(channel, groupId), groupId)
+export async function resolveChannelFiles(channel: Channel, groupId: string, viewerId?: string) {
+  const scope = await channelFileScope(channel, groupId)
+
+  return await resolveDownloads(viewerId ? { ...scope, viewerId, channelId: channel.sessionId } : scope, groupId)
 }
 
 /**

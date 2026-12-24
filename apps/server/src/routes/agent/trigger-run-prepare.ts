@@ -1,3 +1,4 @@
+import { requireCurrentActors } from '@/lib/entitlements/membership'
 import { randomUUID } from 'node:crypto'
 import { getConversationBySessionId } from '@/lib/agent/db'
 import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
@@ -14,6 +15,8 @@ import type { TriggerRunParams } from './trigger-run-params'
 export async function prepareTriggerRun(params: TriggerRunParams) {
   const { userId, teamId, sessionId, messages, firstMessage } = params
   const conversationOwnerUserId = params.conversationOwnerUserId ?? userId
+
+  await requireCurrentActors(teamId, [userId, conversationOwnerUserId])
   const source = params.source ?? 'agent.trigger'
   const channelDefaults = source === 'discord.agent' || source === 'slack.agent'
   const fullAccessDefault =

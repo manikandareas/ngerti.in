@@ -2,6 +2,7 @@ import { listVisibleProviderConnections } from '@/lib/agent/providers/access'
 import { chatEligibility } from '@/lib/claude-code-preview/chat-eligibility'
 import { z } from 'zod'
 
+import { isCloud } from '@/lib/instance/cloud'
 import { wakeOfflineBox } from '@/lib/agent/devices/box-wake'
 import { isLocalRuntimeId, parseLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import { refreshLocalModelCatalog } from '@/lib/agent/devices/local-runtime/instances'
@@ -38,6 +39,7 @@ import { registerBrowserTabRoutes } from './browser-tabs'
 import { registerRuntimeDesktopRoutes } from './runtime-desktop'
 import { registerRuntimeFileRoutes } from './runtime-files'
 import { registerRuntimeQuotaRoutes } from './runtime-quota'
+import { runtimeStreamScope } from './runtime-stream-scope'
 import { registerRuntimeStreamRoutes } from './runtime-streams'
 
 import type { TeamAuthVariables } from '@/middleware/auth'
@@ -78,7 +80,7 @@ export function registerAgentRuntimeRoutes(teamScoped: Hono<{ Variables: TeamAut
   registerRuntimeFileRoutes(teamScoped)
   registerRuntimeDesktopRoutes(teamScoped)
   registerBrowserTabRoutes(teamScoped)
-  registerRuntimeStreamRoutes(teamScoped)
+  registerRuntimeStreamRoutes(teamScoped, isCloud() ? runtimeStreamScope : undefined)
 
   teamScoped.get('/agent-runtimes', async (c) => {
     const teamId = c.get('teamId')
@@ -185,7 +187,7 @@ export function registerAgentRuntimeRoutes(teamScoped: Hono<{ Variables: TeamAut
       const status = await localRuntimeStatus(instance.id)
 
       // Sign-in waits here for the agent to answer, and a paused Box never would.
-      if (!status.online && c.req.query('wake') === '1') await wakeOfflineBox(instance.id)
+      if (!isCloud() && !status.online && c.req.query('wake') === '1') await wakeOfflineBox(instance.id)
 
       return c.json({ ...status, ...(runtimeUpdate ? { runtimeUpdate } : {}) })
     }

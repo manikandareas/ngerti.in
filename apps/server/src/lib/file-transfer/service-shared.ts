@@ -8,6 +8,10 @@ import type {
   FileTransferItem,
 } from '@/models'
 
+import { requireCurrentActors } from '@/lib/entitlements/membership'
+import { isCloud } from '@/lib/instance/cloud'
+import { issueDownload } from './cloud-links'
+import type { Ticket, LinkViewer } from './cloud-links'
 import { config } from '@/config'
 import { AppError } from '@/lib/errors'
 import { fileTransferGroups } from '@/models'
@@ -15,6 +19,9 @@ import { fileTransferGroups } from '@/models'
 export type TransferScope = {
   teamId: ObjectId
   userId: string
+  ticket?: Ticket
+  viewerId?: string
+  channelId?: string
   // Present in agent context; scopes the group to a conversation.
   sessionId?: string
   routineStreamId?: string
@@ -68,6 +75,16 @@ export type TransferGroupView = {
 
 export function objectKey(teamId: ObjectId, groupId: ObjectId, itemId: ObjectId): string {
   return `transfers/${teamId.toHexString()}/${groupId.toHexString()}/${itemId.toHexString()}`
+}
+
+export function checkStoredItem(
+  group: FileTransferGroup, item: FileTransferItem, provider?: ReturnType<typeof getStorageProvider>,
+) {
+  if (!isCloud()) return
+  if (!group.teamId.equals(item.teamId) || !group._id.equals(item.groupId) ||
+    item.objectKey !== objectKey(group.teamId, group._id, item._id) ||
+    (provider && (item.storageProvider !== provider.id || item.bucket !== provider.bucket || item.region !== provider.region)))
+    throw new AppError(404, 'file_not_found', 'Downloadable file not found')
 }
 
 function formatTransferSize(bytes: number): string {
@@ -137,11 +154,13 @@ export async function loadGroup(scope: TransferScope, groupId: string): Promise<
   if (!ObjectId.isValid(groupId)) {
     throw new AppError(400, 'invalid_id', `Invalid transfer group id: ${groupId}`)
   }
-  // Any member, bot or conversation of the team can reach a group by id, so a
-  // file one conversation produced can be handed to another by passing the id.
+  // Legacy installations allow same-team sharing by ID. Cloud resolves explicit
+  // channel attachments under their verified poster, never an arbitrary member.
   const group = await fileTransferGroups().findOne({
     _id: new ObjectId(groupId),
     teamId: scope.teamId,
+    ...(isCloud() ? { userId: scope.userId } : {}),
+    ...(isCloud() && scope.sessionId ? { $or: [{ sessionId: scope.sessionId }, { sessionId: { $exists: false } }] } : {}),
   })
 
   if (!group) {
@@ -150,6 +169,8 @@ export async function loadGroup(scope: TransferScope, groupId: string): Promise<
   if (group.expiresAt.getTime() <= Date.now()) {
     throw new AppError(410, 'transfer_expired', 'File transfer has expired')
   }
+
+  if (isCloud()) await requireCurrentActors(scope.teamId.toHexString(), [group.userId], group.createdAt)
 
   return group
 }
@@ -167,10 +188,12 @@ export async function view(
   group: FileTransferGroup,
   items: FileTransferItem[],
   provider?: ReturnType<typeof getStorageProvider>,
+  viewer?: LinkViewer,
 ): Promise<TransferGroupView> {
   const files: ResolvedFileView[] = []
 
   for (const item of items) {
+    checkStoredItem(group, item, provider)
     const base: ResolvedFileView = {
       id: item._id.toHexString(),
       fileName: item.fileName,
@@ -181,7 +204,7 @@ export async function view(
     }
 
     if (provider && item.status === 'ready') {
-      const presigned = await provider.presignDownload(
+      const presigned = isCloud() ? await issueDownload(group, base.id, viewer) : await provider.presignDownload(
         { bucket: item.bucket, region: item.region, key: item.objectKey },
         item.fileName,
         config.fileTransfer.presignExpirySeconds,

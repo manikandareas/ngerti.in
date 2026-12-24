@@ -30,6 +30,7 @@ export async function ngertiinFiles(
       teamId: new ObjectId(conversation.teamId),
       sessionId,
       since: new Date(0),
+      actorId: ctx.userId,
       limit,
     })
 

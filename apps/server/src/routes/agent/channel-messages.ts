@@ -52,12 +52,13 @@ export function registerChannelMessages(channelRoutes: Hono<{ Variables: AuthVar
     const groupId = c.req.param('groupId')
     const bytes = c.req.header('x-atlas-file-bytes')
 
-    if (bytes === 'zip')
-      return downloadZip(await channelFileScope(channel, groupId), groupId, c.req.raw)
-    if (bytes === '1')
-      return downloadFile(await channelFileScope(channel, groupId), groupId, c.req.raw)
+    if (bytes === 'zip' || bytes === '1') {
+      const scope = { ...await channelFileScope(channel, groupId), viewerId: c.get('userId'), channelId: channel.sessionId }
 
-    return c.json(await resolveChannelFiles(channel, groupId))
+      return bytes === 'zip' ? downloadZip(scope, groupId, c.req.raw) : downloadFile(scope, groupId, c.req.raw)
+    }
+
+    return c.json(await resolveChannelFiles(channel, groupId, c.get('userId')))
   })
 
   // Record the message with its addressee before the selected Bot wakes.

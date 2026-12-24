@@ -56,7 +56,7 @@ function scopeOf(c: {
   const userId = c.get('userId')
   const sessionId = c.get('transferSessionId')
 
-  return { teamId, userId, ...(sessionId ? { sessionId } : {}) }
+  return { teamId, userId, ...(c.get('sessionId') ? { viewerId: userId } : {}), ...(sessionId ? { sessionId } : {}) }
 }
 
 // Create a transfer group + presigned PUT URLs (producer side).

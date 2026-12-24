@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { storedPick } from '@/lib/claude-code-preview/session-config-options'
+import { requireCurrentActors } from '@/lib/entitlements/membership'
 import { AppError } from '@/lib/errors'
 import { boundProviderConnectionId } from './db/credential-source'
 import type { AgentConversation } from './db'
@@ -50,9 +51,11 @@ export async function routinePlacement(
 }
 
 export async function checkQueuedPlacement(
-  item: { placementRevision?: string },
+  item: { placementRevision?: string; actorUserId?: string; receivedAt?: string },
   task: AgentConversation,
 ) {
+  await requireCurrentActors(task.teamId, [task.userId, item.actorUserId ?? task.userId],
+    item.receivedAt ? new Date(item.receivedAt) : task.createdAt)
   if (item.placementRevision && item.placementRevision !== (await routinePlacement(task)))
     throw new AppError(
       409,
@@ -62,6 +65,7 @@ export async function checkQueuedPlacement(
 }
 
 export async function checkRoutinePlacement(trigger: AgentTrigger, task: AgentConversation) {
+  await requireCurrentActors(task.teamId, [task.userId, trigger.userId], trigger.updatedAt)
   if (trigger.projectBinding) return
   // Older schedules have no snapshot. A later explicit move requires the owner's review.
   if (

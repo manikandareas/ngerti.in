@@ -9,6 +9,8 @@ import { usageNames } from '@/lib/agent/usage-names'
 import { USAGE_BUCKETS, USAGE_DIMENSIONS, queryTeamUsage } from '@/lib/agent/usage-query'
 import { getTeamUsageSeries } from '@/lib/agent/usage-summary'
 import { QUOTA_HISTORY_RANGES } from '@/lib/claude-code-preview/runtime-quota-history'
+import { isCloud } from '@/lib/instance/cloud'
+import { membershipEpoch, onRemoval } from '@/lib/entitlements/membership'
 import { getTeamMembership } from '@/lib/identity'
 import { zv } from '@/lib/validate'
 import { requireTeamMember } from '@/middleware/auth'
@@ -105,14 +107,28 @@ teamScoped.get('/usage', async (c) =>
 )
 // Which of the team's conversations changed, as they change, for the chats on screen (#3523):
 // each member hears only of the ones they may read.
-teamScoped.get('/agent-changes', (c) => {
+teamScoped.get('/agent-changes', async (c) => {
   const teamId = c.get('teamId')
   const userId = c.get('userId')
+  const epoch = isCloud() ? await membershipEpoch(teamId, userId) : null
+
+  if (isCloud() && epoch === null) return c.body(null, 403)
   const body = conversationChangesBody({
     teamId,
     viewerId: userId,
-    subscribe: onConversationChange,
-    isMember: async () => (await getTeamMembership(userId, teamId)) !== null,
+    subscribe: (id, listener, end) => {
+      const off = onConversationChange(id, listener, end)
+      const revoke = isCloud() ? onRemoval(id, userId, end) : undefined
+
+      return () => {
+        revoke?.()
+        off()
+      }
+    },
+    verifyEveryChange: isCloud(),
+    isMember: async () => epoch === null
+      ? (await getTeamMembership(userId, teamId)) !== null
+      : (await membershipEpoch(teamId, userId)) === epoch,
     heartbeatMs: SSE_HEARTBEAT_INTERVAL_MS,
   })
 

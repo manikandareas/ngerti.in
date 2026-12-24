@@ -11,6 +11,7 @@ type StreamDeps = {
   subscribe: (teamId: string, listener: Listener, unavailable: () => void) => () => void
   isMember: () => Promise<boolean>
   heartbeatMs: number
+  verifyEveryChange?: boolean
   now?: () => number
 }
 
@@ -24,6 +25,7 @@ export function conversationChangesBody({
   subscribe,
   isMember,
   heartbeatMs,
+  verifyEveryChange = false,
   now = Date.now,
 }: StreamDeps): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder()
@@ -66,8 +68,8 @@ export function conversationChangesBody({
           }
         }
         const checkDue = () => now() - checkedAt >= MEMBERSHIP_RECHECK_MS
-        const recheckMembership = () => {
-          if (closed || !checkDue()) return
+        const recheckMembership = (force = false) => {
+          if (closed || (!force && !checkDue()) || (force && checkingMembership)) return
           if (checkingMembership) {
             end()
 
@@ -131,7 +133,7 @@ export function conversationChangesBody({
             }
             const frame = encoder.encode(`data: ${JSON.stringify(change)}\n\n`)
 
-            if (!checkingMembership && !checkDue()) {
+            if (!verifyEveryChange && !checkingMembership && !checkDue()) {
               send(frame)
 
               return
@@ -143,7 +145,7 @@ export function conversationChangesBody({
             }
             pending.push(frame)
             pendingBytes += frame.byteLength
-            recheckMembership()
+            recheckMembership(verifyEveryChange)
           },
           end,
         )

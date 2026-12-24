@@ -3,7 +3,9 @@ import { AppError } from '@/lib/errors'
 import { ObjectId } from 'mongodb'
 import { config } from '@/config'
 import { getStorageProvider } from '@/lib/storage'
-import { loadGroup } from '@/lib/file-transfer/service-shared'
+import { isCloud } from '@/lib/instance/cloud'
+import { issueDownload } from '@/lib/file-transfer/cloud-links'
+import { checkStoredItem, loadGroup } from '@/lib/file-transfer/service-shared'
 import { getTransferGroup } from '@/lib/file-transfer/service'
 import { fileTransferItems } from '@/models'
 import { agentMessages } from '../db/shared'
@@ -117,7 +119,10 @@ export async function importWorkspaceAttachment(
         'project_attachment_missing',
         'This attachment is not available to import.',
       )
-    const { url } = await getStorageProvider(scope.teamId).presignDownload(
+    const provider = getStorageProvider(scope.teamId)
+
+    checkStoredItem(group, file, provider)
+    const { url } = isCloud() ? await issueDownload(group, input.fileId) : await provider.presignDownload(
       {
         bucket: file.bucket,
         region: file.region,

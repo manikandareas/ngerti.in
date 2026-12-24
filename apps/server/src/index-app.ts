@@ -1,10 +1,14 @@
 import { Hono } from 'hono'
+import { getCookie } from 'hono/cookie'
 import { cors } from 'hono/cors'
 import { requestId } from 'hono/request-id'
 import { trimTrailingSlash } from 'hono/trailing-slash'
 
+import { config } from '@/config'
 import openApiDocument from '@/generated/api/openapi.json'
 import { errorHandler, notFoundHandler } from '@/lib/errors'
+import { redeemDownload } from '@/lib/file-transfer/cloud-links'
+import { authenticateToken } from '@/lib/identity'
 import { analyticsMiddleware } from '@/middleware/analytics'
 import { responseCompression } from '@/middleware/compression'
 import { jsonEtag } from '@/middleware/etag'
@@ -37,7 +41,7 @@ import { teamsRoutes } from '@/routes/teams'
 import { webhooksRoutes } from '@/routes/webhooks'
 import { composioWebhookRoutes } from '@/routes/composio-webhook'
 import { internalWellKnownRoutes, wellKnownRoutes } from '@/routes/well-known'
-import { workspaceClient } from '@/routes/workspace-client'
+import { sessionCookie, workspaceClient } from '@/routes/workspace-client'
 import { workspaceStreams } from '@/routes/workspace-streams'
 
 export { websocket } from 'hono/bun'
@@ -59,9 +63,10 @@ app.use('*', requestLog())
 app.use(
   '*',
   cors({
-    origin: '*',
+    origin: config.cloud?.enabled ? config.auth.workspaceOrigin ?? config.auth.publicBaseUrl : '*',
     allowHeaders: [
       'Authorization',
+      'Idempotency-Key',
       'Content-Type',
       'X-Atlas-Locale',
       'X-Atlas-Url',
@@ -78,6 +83,17 @@ app.use('*', analyticsMiddleware)
 app.use('*', jsonEtag())
 
 app.get('/openapi.json', (c) => c.json(openApiDocument))
+app.get('/cloud-download', (c) => redeemDownload(c.req.raw))
+app.get('/_workspace/cloud-download', async (c) => {
+  const cookie = getCookie(c, sessionCookie)
+
+  if (!cookie) return c.body(null, 401)
+  const actor = await authenticateToken(cookie)
+
+  if (!actor?.sessionId) return c.body(null, 401)
+
+  return redeemDownload(c.req.raw, actor.user.id)
+})
 app.route('/_workspace/streams/teams/:teamId', workspaceStreams())
 app.route('/_workspace', workspaceClient((request) => app.fetch(request)))
 app.route('/health', health)

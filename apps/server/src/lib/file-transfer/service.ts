@@ -16,7 +16,7 @@ import { randomBytes } from 'node:crypto'
 import { ObjectId } from 'mongodb'
 
 import { admitFileTransfer } from './admission'
-import { groupStatusFrom, loadGroup, objectKey, validateInputs, view } from './service-shared'
+import { checkStoredItem, groupStatusFrom, loadGroup, objectKey, validateInputs, view } from './service-shared'
 
 export { releaseTransfer } from './release'
 
@@ -29,6 +29,8 @@ import type {
 } from './service-shared'
 import type { FileTransferDirection, FileTransferGroup, FileTransferItem } from '@/models'
 
+import { membershipEpoch, requireCurrentActors } from '@/lib/entitlements/membership'
+import { isCloud } from '@/lib/instance/cloud'
 import { config } from '@/config'
 import { getStorageProvider } from '@/lib/storage'
 import { fileTransferGroups, fileTransferItems } from '@/models'
@@ -49,6 +51,7 @@ export async function createTransfer(
   label?: string,
 ): Promise<CreatedTransferView> {
   validateInputs(files)
+  if (isCloud()) await requireCurrentActors(scope.teamId.toHexString(), [scope.userId])
   const provider = getStorageProvider(scope.teamId.toHexString())
 
   const admission = await admitFileTransfer(
@@ -145,6 +148,7 @@ export async function finalizeTransfer(
   const checked = items.filter((item) => item.status !== 'ready')
 
   for (const item of checked) {
+    checkStoredItem(group, item, provider)
     const head = await provider.headObject({
       bucket: item.bucket,
       region: item.region,
@@ -195,7 +199,7 @@ export async function resolveDownloads(
   const provider = getStorageProvider(scope.teamId.toHexString())
   const items = await fileTransferItems().find({ groupId: group._id }).toArray()
 
-  return view(group, items, provider)
+  return view(group, items, provider, { viewerId: scope.viewerId, channelId: scope.channelId })
 }
 
 // List a scope's transfer groups in a direction (most recent first), e.g. the
@@ -213,32 +217,19 @@ export async function listTransferGroups(
   }
 
   if (scope.sessionId) filter.sessionId = scope.sessionId
+  if (isCloud()) {
+    const epoch = await membershipEpoch(scope.teamId.toHexString(), scope.userId)
+
+    if (epoch === null) return []
+    filter.createdAt = { $gte: new Date(epoch) }
+  }
   const groups = await fileTransferGroups()
     .find(filter)
     .sort({ createdAt: -1 })
     .limit(limit)
     .toArray()
 
-  if (groups.length === 0) return []
-  const items = await fileTransferItems()
-    .find({ groupId: { $in: groups.map((g) => g._id) } })
-    .toArray()
-  const byGroup = new Map<string, FileTransferItem[]>()
-
-  for (const item of items) {
-    const key = item.groupId.toHexString()
-    const list = byGroup.get(key) ?? []
-
-    list.push(item)
-    byGroup.set(key, list)
-  }
-  // Only surface groups that have at least one downloadable file — a failed
-  // create (group exists but no object landed) is noise, not a download card.
-  const usable = groups.filter((g) =>
-    (byGroup.get(g._id.toHexString()) ?? []).some((i) => i.status === 'ready'),
-  )
-
-  return Promise.all(usable.map((g) => view(g, byGroup.get(g._id.toHexString()) ?? [])))
+  return readyGroups(groups)
 }
 
 // Download groups a conversation pushed after `since`, with presigned GET
@@ -251,6 +242,7 @@ export async function listSessionDownloadsSince(args: {
   teamId: ObjectId
   sessionId: string
   since: Date
+  actorId?: string
   /** Bounded on-demand listings show the newest groups first. Omission keeps chronological delivery. */
   limit?: number
 }): Promise<TransferGroupView[]> {
@@ -267,8 +259,12 @@ export async function listSessionDownloadsSince(args: {
     .limit(args.limit ?? 0)
     .toArray()
 
-  if (groups.length === 0) return []
-  const provider = getStorageProvider(args.teamId.toHexString())
+  return readyGroups(groups, args)
+}
+
+async function readyGroups(groups: FileTransferGroup[], args?: { teamId: ObjectId; actorId?: string; sessionId: string }) {
+  if (!groups.length) return []
+  const provider = args ? getStorageProvider(args.teamId.toHexString()) : undefined
   const items = await fileTransferItems()
     .find({ groupId: { $in: groups.map((g) => g._id) } })
     .toArray()
@@ -285,7 +281,9 @@ export async function listSessionDownloadsSince(args: {
     (byGroup.get(g._id.toHexString()) ?? []).some((i) => i.status === 'ready'),
   )
 
-  return Promise.all(usable.map((g) => view(g, byGroup.get(g._id.toHexString()) ?? [], provider)))
+  const viewer = args ? { actorId: args.actorId, conversationId: args.sessionId } : undefined
+
+  return Promise.all(usable.map((g) => view(g, byGroup.get(g._id.toHexString()) ?? [], provider, viewer)))
 }
 
 export async function getTransferGroup(

@@ -47,6 +47,7 @@ import { registerTeamsRootRoutes } from '@/routes/teams/root'
 import { voiceTranscriptionsRoutes } from '@/routes/voice-transcriptions'
 import { websiteCredentials, credentialAccess } from '@/routes/website-credentials'
 
+import { cloudRoutes } from './teams/cloud'
 import { registerRuntimeLoginRoutes } from './teams/runtime-login'
 import { registerSignInRequestRoutes } from './teams/sign-in-requests'
 
@@ -171,6 +172,7 @@ teamScoped.get('/billing/usage', async (c) =>
 )
 // The team's Box vCPU limit and use, for the Boxes section.
 teamScoped.get('/box-usage', async (c) => c.json(await boxUsageView(c.get('teamId'))))
+teamScoped.route('/cloud', cloudRoutes)
 teamScoped.route('/box-billing', boxBillingRoutes())
 teamScoped.get(
   '/box-usage/history',

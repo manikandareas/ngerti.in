@@ -8,6 +8,7 @@ import type { CliTokenKind } from './cli-tokens'
  */
 const SESSION_ONLY: [RegExp, RegExp][] = [
   [/./, /^\/teams\/[^/]+\/(?:website-credentials|credential-access)(?:\/|$)/],
+  [/^(POST|PATCH|PUT|DELETE)$/, /^\/teams\/[^/]+\/cloud(?:\/|$)/],
   [/^POST$/, /^\/auth\/cli-tokens\/?$/],
   [/./, /^\/auth\/sessions(\/|$)/],
   [/./, /^\/auth\/mfa(\/|$)/],
@@ -55,7 +56,7 @@ const AGENT_DENIED: [RegExp, RegExp][] = [
     /^\/teams\/[^/]+\/(runtime-fallback|(agent|claude-code|codex)-runtimes(?!\/[^/]+\/(files|login|sign-in-requests)(\/|$)))(\/|$)/,
   ],
   [/^(POST|PUT|PATCH|DELETE)$/, /^\/teams\/[^/]+\/(members|invitations)(\/|$)/],
-  [/./, /^\/teams\/[^/]+\/(leave|billing|transfer-ownership)(\/|$)/],
+  [/./, /^\/teams\/[^/]+\/(leave|billing|cloud|transfer-ownership)(\/|$)/],
 ]
 
 /** Why this CLI token or agent run may not make this request, or null when it may. */

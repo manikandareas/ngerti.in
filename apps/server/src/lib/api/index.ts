@@ -1,3 +1,4 @@
+import { cloudApiOperations } from './cloud'
 import { conversationSettingsApiOperations } from './conversation-settings'
 import { credentialApiOperations } from './credentials'
 import { feedbackApiOperations } from './feedback'
@@ -12,6 +13,7 @@ export const atlasApiOperations = [
   ...feedbackApiOperations,
   ...oauthApiOperations,
   ...triggerHistoryApiOperations,
+  ...cloudApiOperations,
 ] as const
 
 export { assertApiOperationSchemas, byOperationId, routePathForMount } from './registry'

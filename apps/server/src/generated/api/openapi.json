@@ -3259,6 +3259,613 @@
           }
         }
       }
+    },
+    "/teams/{teamId}/cloud/summary": {
+      "get": {
+        "operationId": "cloud.summary",
+        "tags": [
+          "Cloud"
+        ],
+        "summary": "Read my Cloud assignment and balances without starting work",
+        "description": "Only available for current authorized members of this team.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "number",
+                      "enum": [
+                        1
+                      ]
+                    },
+                    "asOf": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "seat": {
+                      "type": "string",
+                      "enum": [
+                        "unassigned",
+                        "suspended",
+                        "active",
+                        "unfunded",
+                        "expired"
+                      ]
+                    },
+                    "accessRequested": {
+                      "type": "boolean"
+                    },
+                    "payer": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "period": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "start": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "end": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "plan": {
+                          "type": "string"
+                        },
+                        "tariff": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "start",
+                        "end",
+                        "plan",
+                        "tariff"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "computer": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "generation": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "generation"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "meters": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "unit": {
+                            "type": "string",
+                            "enum": [
+                              "computer_seconds",
+                              "ai_nano_usd"
+                            ]
+                          },
+                          "included": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "posted": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "held": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "available": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "included",
+                          "posted",
+                          "held",
+                          "available"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "capabilities": {
+                      "type": "object",
+                      "properties": {
+                        "computerFunded": {
+                          "type": "boolean"
+                        },
+                        "aiFunded": {
+                          "type": "boolean"
+                        },
+                        "consentRequired": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "computerFunded",
+                        "aiFunded",
+                        "consentRequired"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "actions": {
+                      "type": "object",
+                      "properties": {
+                        "requestAccess": {
+                          "type": "boolean"
+                        },
+                        "provision": {
+                          "type": "boolean"
+                        },
+                        "managedAI": {
+                          "type": "boolean"
+                        },
+                        "checkout": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "requestAccess",
+                        "provision",
+                        "managedAI",
+                        "checkout"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "asOf",
+                    "revision",
+                    "seat",
+                    "accessRequested",
+                    "payer",
+                    "period",
+                    "computer",
+                    "meters",
+                    "capabilities",
+                    "actions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/teams/{teamId}/cloud/usage": {
+      "get": {
+        "operationId": "cloud.usage",
+        "tags": [
+          "Cloud"
+        ],
+        "summary": "List my Cloud journal entries for a service period",
+        "description": "Only available for current authorized members of this team.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          },
+          {
+            "name": "periodId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "operation": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "unit": {
+                            "type": "string",
+                            "enum": [
+                              "computer_seconds",
+                              "ai_nano_usd"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "correctionOf": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "operation",
+                          "at",
+                          "unit",
+                          "kind",
+                          "amount"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "next": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "entries",
+                    "next"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/teams/{teamId}/cloud/access-requests": {
+      "get": {
+        "operationId": "cloud.requests",
+        "tags": [
+          "Cloud"
+        ],
+        "summary": "List pending nominations as the billing contact",
+        "description": "Only available for current authorized members of this team.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "requests": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "candidate": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "candidate",
+                          "at",
+                          "revision"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "requests"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "operationId": "cloud.request",
+        "tags": [
+          "Cloud"
+        ],
+        "summary": "Request the unassigned seat",
+        "description": "Requires an Idempotency-Key header. No grant is issued.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "revision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "revision"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/teams/{teamId}/cloud/access-requests/{id}/decision": {
+      "post": {
+        "operationId": "cloud.decision",
+        "tags": [
+          "Cloud"
+        ],
+        "summary": "Decide a nomination as the billing contact",
+        "description": "Requires an Idempotency-Key header. No grant is issued.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "accept": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "accept"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "revision"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
     }
   }
 }

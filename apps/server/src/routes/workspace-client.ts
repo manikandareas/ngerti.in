@@ -71,6 +71,10 @@ export function workspaceClient(dispatch: (request: Request) => Response | Promi
     if (userAgent) headers.set('user-agent', userAgent)
     if (accept) headers.set('accept', accept)
     if (locale) headers.set('x-atlas-locale', locale)
+    const key = request.headers.get('idempotency-key')
+
+    if (key && method === 'POST' && target.includes('/cloud/access-requests'))
+      headers.set('idempotency-key', key)
     const exportTeam = method === 'POST' && teamZipExport.test(target)
 
     if (

@@ -113,6 +113,8 @@ export function launchChromium(executable: string, profile: string): Browser {
     '--disable-sync',
     '--disable-extensions',
     '--disable-component-update',
+    // Chromium clones its own app bundle at start, which macOS reports as Ngertiin modifying apps.
+    '--disable-features=MacAppCodeSignClone',
   ]
 
   // Chromium will not start as root with its sandbox, as `ngertiin agent` may run on a server.

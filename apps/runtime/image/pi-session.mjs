@@ -58,6 +58,27 @@ export function piProxyConfig(sessionEnv = {}, runtimeEnv = process.env) {
   if (!PROXIED[kind]) return undefined
   const models = (sessionEnv.NGERTIIN_LLM_PROXY_MODELS ?? '').split(',').filter(Boolean)
   const [provider, entry] = PROXIED[kind](url.replace(/\/+$/u, ''), models)
+  const managed = url.endsWith('/llm-proxy/managed/custom-openai')
+  if (managed) {
+    if (models.length !== 1) throw new Error('Expected a single managed model')
+    entry.models = [
+      {
+        id: models[0],
+        input: ['text'],
+        contextWindow: 128000,
+        maxTokens: 16000,
+        reasoning: false,
+        compat: {
+          supportsStore: false,
+          supportsDeveloperRole: false,
+          supportsReasoningEffort: false,
+          supportsUsageInStreaming: true,
+          maxTokensField: 'max_tokens',
+          supportsStrictMode: false,
+        },
+      },
+    ]
+  }
   const dir = runtimeEnv.OPENAB_CREDENTIALS_DIR
   const apiKey = dir
     ? `!cat '${join(dir, 'NGERTIIN_LLM_PROXY_TOKEN').replace(/'/gu, `'\\''`)}'`
@@ -65,6 +86,7 @@ export function piProxyConfig(sessionEnv = {}, runtimeEnv = process.env) {
   return {
     provider,
     model: models[0],
+    ...(managed ? { managed: true } : {}),
     models: { providers: { [provider]: { ...entry, apiKey } } },
   }
 }
@@ -97,7 +119,8 @@ export function piAgentDir(runtimeHome, sessionHome, workspace = process.cwd(), 
   // An API-key session starts on the proxied provider: its first allowed model, or the
   // sign-in's model when that is the same provider.
   const proxyModel =
-    proxy?.model ?? (signedIn.defaultProvider === proxy?.provider ? signedIn.defaultModel : undefined)
+    proxy?.model ??
+    (signedIn.defaultProvider === proxy?.provider ? signedIn.defaultModel : undefined)
   const chosen = proxy
     ? { defaultProvider: proxy.provider, ...(proxyModel ? { defaultModel: proxyModel } : {}) }
     : signedIn
@@ -111,6 +134,7 @@ export function piAgentDir(runtimeHome, sessionHome, workspace = process.cwd(), 
     ),
     // pi-acp sends the startup listing as the agent's first message otherwise.
     quietStartup: true,
+    ...(proxy?.managed ? { retry: { enabled: false } } : {}),
     enableInstallTelemetry: false,
     // A workspace's own extensions and settings never load: no terminal is there to ask.
     defaultProjectTrust: 'never',

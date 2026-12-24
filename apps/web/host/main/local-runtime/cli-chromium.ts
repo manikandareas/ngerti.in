@@ -20,6 +20,9 @@ type Message = {
 }
 export type Listener = (method: string, params: Record<string, unknown>, sessionId?: string) => void
 
+/** Request events without response bodies, which would cost the page's process memory. */
+export const NO_BODIES = { maxTotalBufferSize: 0, maxResourceBufferSize: 0 }
+
 const NAMES = ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable']
 const MAC_BROWSERS = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -140,8 +143,8 @@ export function recorder(cdp: Cdp, sessionId: string): RecordedTab['debugger'] {
 
   return {
     attach: () => {},
-    // Recording ends with the page's network events off again.
-    detach: () => void cdp.send('Network.disable', {}, sessionId).catch(() => {}),
+    // The page still follows its requests after a recording, without their bodies.
+    detach: () => void cdp.send('Network.enable', NO_BODIES, sessionId).catch(() => {}),
     isAttached: () => true,
     sendCommand: (method, params) => cdp.send(method, params, sessionId),
     on: (_event, listener) => {

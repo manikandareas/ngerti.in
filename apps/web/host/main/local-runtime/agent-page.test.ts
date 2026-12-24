@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AgentPage } from './agent-page.ts'
+import { PageActions } from './page-actions.ts'
 import type { Cdp } from './cli-chromium.ts'
 
-class Page extends AgentPage {
+class Page extends PageActions {
   commands: string[] = []
   blocked = false
   constructor() {
@@ -11,6 +11,7 @@ class Page extends AgentPage {
       {
         send: async (method: string) => {
           this.commands.push(method)
+
           return { data: 'initial' }
         },
       } as unknown as Cdp,
@@ -35,6 +36,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 test('one cast keeps the latest frame and discards pending pixels on privacy changes', async () => {
   const page = new Page()
+
   assert.equal((await page.replayFrame())?.image, 'initial')
   page.emitFrame('old')
   page.emitFrame('discarded')
@@ -57,6 +59,7 @@ test('one cast keeps the latest frame and discards pending pixels on privacy cha
 
 test('a takeover during pointer travel cancels the click before dispatch', async () => {
   const page = new Page()
+
   page.replay!.cursor = async () => page.takeover()
   await assert.rejects(
     page.drive({ team: 'team', session: 'session', action: 'click', point: { x: 120, y: 90 } }),
@@ -67,6 +70,7 @@ test('a takeover during pointer travel cancels the click before dispatch', async
 
 test('releasing the last consumer stops the cast and ignores late frames', async () => {
   const page = new Page()
+
   await page.replayFrame()
   page.replay = undefined
   page.releaseCast()

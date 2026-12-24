@@ -9,7 +9,7 @@ import { startRecording, stopRecording } from './browser-recording.ts'
 import { LocalBrowserStream } from './browser-stream.ts'
 import { launchChromium } from './cli-chromium.ts'
 import { failed } from './cua-host.ts'
-import { createBrowserTabs, LOAD_TIMEOUT_MS } from './cli-browser-tabs.ts'
+import { createBrowserTabs, LOAD_TIMEOUT_MS, text } from './cli-browser-tabs.ts'
 import type { BrowserCall } from './browser-stream.ts'
 import type { Browser } from './cli-chromium.ts'
 import type { CuaToolResult } from './cua-host.ts'
@@ -27,20 +27,16 @@ const TAB_ACTIONS = new Set([
   'record_start',
   'record_stop',
 ])
+const PAGE_ACTIONS = new Set(
+  'act read move hover click double_click drag scroll press type select wait snapshot back forward reload'.split(
+    ' ',
+  ),
+)
 const NO_SCREEN =
   'This computer runs Ngertiin without a screen, so its tabs cannot be shown; take a screenshot instead.'
 
 const isHttp = (url: string | undefined): url is string =>
   url !== undefined && /^https?:\/\//i.test(url)
-
-const text = (value: unknown): CuaToolResult => ({
-  content: [
-    {
-      type: 'text',
-      text: typeof value === 'string' ? value : JSON.stringify(value ?? null, null, 2),
-    },
-  ],
-})
 
 /** Fails `work` once `ms` pass, as a page that never answers would otherwise hang the call. */
 function within<T>(work: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
@@ -58,9 +54,21 @@ function within<T>(work: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
 export function createCliBrowser(launch: () => Browser, harDir: string, pool?: ProjectBrowserPool) {
   const recordings = new Map<string, Awaited<ReturnType<typeof startReplay>>>()
   const starting = new Set<string>()
-  const { tabs, connect, held, open, describe, loaded, go, forget, releaseIdle, closingBrowser } =
-    createBrowserTabs(launch, pool, () => recordings.size > 0 || starting.size > 0)
+  const {
+    tabs,
+    connect,
+    held,
+    open,
+    describe,
+    seen,
+    loaded,
+    go,
+    forget,
+    releaseIdle,
+    closingBrowser,
+  } = createBrowserTabs(launch, pool, () => recordings.size > 0 || starting.size > 0)
   const expiry = new Map<string, ReturnType<typeof setTimeout>>()
+
   function discard(key: string) {
     clearTimeout(expiry.get(key))
     expiry.delete(key)
@@ -115,6 +123,7 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
           `This conversation already has ${String(MAX_TABS)} tabs open; close one with action "close" first.`,
         )
       const closing = closingBrowser()
+
       if (closing) await within(closing, 5000)
       const cdp = connect()
 
@@ -137,6 +146,7 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
         )
 
         await page.start()
+        await page.watch()
         tab.page = page
         pool.registerAgent(page)
         if (call.replay) {
@@ -150,7 +160,7 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
         throw error
       })
 
-      const opened = text(await describe(cdp, tab))
+      const opened = await seen(cdp, tab)
 
       return call.replay ? { ...opened, replayStarted: true } : opened
     }
@@ -162,6 +172,7 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
         `Tab ${String(call.tab)} is not one this conversation opened; list its tabs with action "tabs".`,
       )
     const cdp = connect()
+
     if (tab.page && call.action === 'show' && tab.page.userControlled)
       return text(await describe(cdp, tab))
     if (tab.page?.userControlled && call.action !== 'replay_stop')
@@ -194,28 +205,14 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
       replay.focus(tab.page)
     if (tab.page && call.action === 'show') return text(await describe(cdp, tab))
     if (call.action === 'eval' && call.privateFill) tab.page?.protectDocument()
-    if (!['snapshot', 'wait', 'screenshot'].includes(call.action)) tab.page?.signalActivity()
+    if (!['snapshot', 'read', 'wait', 'screenshot'].includes(call.action))
+      tab.page?.signalActivity()
     if (!TAB_ACTIONS.has(call.action)) {
-      if (
-        tab.page &&
-        [
-          'move',
-          'hover',
-          'click',
-          'double_click',
-          'drag',
-          'scroll',
-          'press',
-          'type',
-          'select',
-          'wait',
-          'snapshot',
-          'back',
-          'forward',
-          'reload',
-        ].includes(call.action)
-      )
-        return text(await tab.page.drive(call))
+      if (tab.page && PAGE_ACTIONS.has(call.action)) {
+        const result = await tab.page.drive(call)
+
+        return { ...text(result.text), ...(result.failed ? { isError: true } : {}) }
+      }
 
       return failed(NO_SCREEN)
     }
@@ -223,7 +220,7 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
       if (!isHttp(call.url)) return failed('url must be an http(s) URL.')
       await within(go(cdp, tab, call.url), LOAD_TIMEOUT_MS).catch(() => {})
 
-      return text(await describe(cdp, tab))
+      return seen(cdp, tab)
     }
     if (call.action === 'eval') {
       if (!call.script) return failed('script is required.')
@@ -262,10 +259,11 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
           creator: { name: 'Ngertiin CLI', version: process.env.NGERTIIN_CLI_VERSION ?? 'dev' },
         }),
       )
+    const clip = call.selector ? await tab.page?.region(call.selector) : undefined
     const { data } = await within(
       cdp.send<{ data: string }>(
         'Page.captureScreenshot',
-        { format: 'jpeg', quality: 80 },
+        { format: 'jpeg', quality: 80, clip },
         tab.sessionId,
       ),
     )

@@ -1,5 +1,6 @@
 import { Cdp, recorder } from './cli-chromium.ts'
 import type { Browser, Listener } from './cli-chromium.ts'
+import type { CuaToolResult } from './cua-host.ts'
 import type { ProjectPage } from './project-page.ts'
 import type { ProjectBrowserPool } from './project-browser.ts'
 import type { RecordedTab } from './browser-recording.ts'
@@ -14,6 +15,15 @@ type Tab = RecordedTab & {
 
 export const LOAD_TIMEOUT_MS = 20_000
 const VIEWPORT = { width: 1440, height: 900 }
+
+export const text = (value: unknown): CuaToolResult => ({
+  content: [
+    {
+      type: 'text',
+      text: typeof value === 'string' ? value : JSON.stringify(value ?? null),
+    },
+  ],
+})
 
 export function createBrowserTabs(
   launch: () => Browser,
@@ -41,6 +51,7 @@ export function createBrowserTabs(
     idle = setTimeout(() => {
       if (!connection || tabs.size || opening.size || retained() || closing) return
       const owner = connection
+
       closing = exited
       void owner.send('Browser.close').catch(() => {
         if (connection === owner) closing = undefined
@@ -131,6 +142,20 @@ export function createBrowserTabs(
 
     return { tab: tab.id, url: targetInfo.url, title: targetInfo.title, loading: tab.loading }
   }
+  /** The tab, then its page as a snapshot, so opening a page needs no second call to read it. */
+  const seen = async (cdp: Cdp, tab: Tab): Promise<CuaToolResult> => {
+    const { content } = text(await describe(cdp, tab))
+    const page = await tab.page
+      ?.drive({ action: 'snapshot', team: '', session: tab.conversation, tab: tab.id })
+      // The first line repeats the address and title above.
+      .then(
+        (shown) => ({ text: shown.text.slice(shown.text.indexOf('\n') + 1) }),
+        (error: unknown) => ({ text: error instanceof Error ? error.message : String(error) }),
+      )
+
+    return { content: page ? [...content, { type: 'text', text: page.text }] : content }
+  }
+
   const open = async (
     cdp: Cdp,
     conversation: string,
@@ -139,11 +164,14 @@ export function createBrowserTabs(
   ) => {
     opening.set(conversation, (opening.get(conversation) ?? 0) + 1)
     let failed: Tab | undefined
+
     try {
       const tab = await openTab(cdp, conversation)
+
       try {
         await prepare?.(tab)
         await go(cdp, tab, url)
+
         return tab
       } catch (error) {
         await cdp.send('Target.closeTarget', { targetId: tab.targetId }).catch(() => {})
@@ -192,11 +220,14 @@ export function createBrowserTabs(
 
     tabs.set(tab.id, tab)
     await cdp.send('Page.enable', {}, sessionId)
+    // Chromium holds back input on every tab but the newest unless each one counts as focused.
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId)
     await cdp.send(
       'Emulation.setDeviceMetricsOverride',
       { ...VIEWPORT, deviceScaleFactor: 1, mobile: false },
       sessionId,
     )
+
     return tab
   }
 
@@ -206,6 +237,7 @@ export function createBrowserTabs(
     held,
     open,
     describe,
+    seen,
     loaded,
     go,
     forget,

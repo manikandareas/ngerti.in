@@ -136,13 +136,32 @@ const LEGACY_NO_SCREEN =
   'This computer runs Ngertiin without a screen, so its tabs cannot be shown; take a screenshot instead.'
 const REPLAY_UPDATE = 'Update and relaunch Ngertiin Desktop before retrying Browser Replay.'
 
-function checkReplay(
+function checkHost(
   args: Record<string, unknown>,
   result: ToolResult,
   replayStarted: unknown,
 ): ToolResult {
   const replayOpen = args.action === 'open' && args.replay === true
   const start = args.action === 'replay_start'
+
+  if (
+    ['act', 'read'].includes(String(args.action)) &&
+    result.content.some((part) => part.type === 'text' && part.text === LEGACY_NO_SCREEN)
+  )
+    return toolError(
+      'This computer runs an older Ngertiin without act and read. Until the user updates it, use snapshot, pass its refs as selector to click, then type without selector, and eval to select an option or read text.',
+    )
+
+  // Those hosts also type into whatever has focus, whichever control was named.
+  if (
+    args.action === 'type' &&
+    args.selector &&
+    result.content[0]?.type === 'text' &&
+    result.content[0].text === 'Done'
+  )
+    return toolError(
+      'This computer runs an older Ngertiin that ignored selector, so the text went to whatever had focus. Check the page, click the field, then type without selector.',
+    )
 
   if (!replayOpen && !start && args.action !== 'replay_stop') return result
   if (result.isError) {
@@ -268,7 +287,7 @@ export function createDeviceToolHandler(
             : tool.unsupported,
       )
 
-    if (browser && result) final = checkReplay(args, result, replayStarted)
+    if (browser && result) final = checkHost(args, result, replayStarted)
 
     if (
       ownerUserId === ctx.userId &&

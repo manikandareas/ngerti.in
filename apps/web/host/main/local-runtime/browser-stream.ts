@@ -6,8 +6,17 @@ import type { SocketEvent, SocketLike } from './tunnel-client.ts'
 
 type Listener = (event: SocketEvent) => void
 
+/** One step of `act`: `ref` is a snapshot ref or CSS selector, `value` what its action needs. */
+export type BrowserStep = {
+  do: 'click' | 'double_click' | 'hover' | 'type' | 'select' | 'press' | 'scroll' | 'wait'
+  ref?: string
+  value?: string
+}
+
 export type BrowserCall = {
   action:
+    | 'act'
+    | 'read'
     | 'tabs'
     | 'click'
     | 'double_click'
@@ -44,6 +53,9 @@ export type BrowserCall = {
   /** The conversation calling; it sees and drives only the tabs it opened. */
   session: string
   tab?: number
+  steps?: BrowserStep[]
+  /** For `snapshot` and `read`: words to look for. */
+  query?: string
   to?: { x: number; y: number }
   dx?: number
   dy?: number

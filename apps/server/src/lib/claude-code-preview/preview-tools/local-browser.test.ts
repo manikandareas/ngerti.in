@@ -206,6 +206,80 @@ describe('local_browser', () => {
     expect(fake.opened).toHaveLength(0)
   })
 
+  test('act sends its steps to the page and audits each one without what it typed', async () => {
+    const fake = device({ content: [{ type: 'text', text: 'ok' }] })
+    const audits: string[] = []
+    const steps = [
+      { do: 'type', ref: 'e3', value: 'Jalan Mawar 5' },
+      { do: 'click', ref: 'e7' },
+      { do: 'wait', value: 'Saved' },
+    ]
+
+    await createLocalBrowserHandler(
+      ctx,
+      deps({
+        connect: fake.connect,
+        audit: async (entry) => {
+          audits.push(entry.command)
+        },
+      }),
+    )({ action: 'act', tab: 7, steps })
+
+    expect(fake.opened[0]?.sent[0]).toMatchObject({ action: 'act', tab: 7, steps })
+    expect(audits[0]).toBe('[browser] act tab=7 type e3; click e7; wait')
+  })
+
+  test('act is refused whole when any step is incomplete', async () => {
+    const fake = device(null)
+    const handler = createLocalBrowserHandler(ctx, deps({ connect: fake.connect }))
+
+    for (const steps of [
+      undefined,
+      [],
+      Array.from({ length: 26 }, () => ({ do: 'press', value: 'Tab' })),
+      [{ do: 'eval', value: '1' }],
+      [{ do: 'click' }],
+      [
+        { do: 'click', ref: 'e1' },
+        { do: 'type', ref: 'e2' },
+      ],
+      [{ do: 'press', value: 'F12' }],
+      [{ do: 'scroll', value: 'down' }],
+      [{ do: 'wait' }],
+      [null],
+    ])
+      expect((await handler({ action: 'act', tab: 7, steps })).isError).toBe(true)
+    expect((await handler({ action: 'click', tab: 7, selector: 'e1', query: 'x' })).isError).toBe(
+      true,
+    )
+    expect(fake.opened).toHaveLength(0)
+  })
+
+  test('says so when an older computer cannot act, or typed without looking at the target', async () => {
+    const old = device({
+      isError: true,
+      content: [
+        {
+          type: 'text',
+          text: 'This computer runs Ngertiin without a screen, so its tabs cannot be shown; take a screenshot instead.',
+        },
+      ],
+    })
+    const act = await createLocalBrowserHandler(
+      ctx,
+      deps({ connect: old.connect }),
+    )({ action: 'act', tab: 7, steps: [{ do: 'press', value: 'Enter' }] })
+    const typed = await createLocalBrowserHandler(
+      ctx,
+      deps({ connect: device({ content: [{ type: 'text', text: 'Done' }] }).connect }),
+    )({ action: 'type', tab: 7, selector: '#name', value: 'Budi' })
+
+    for (const result of [act, typed]) {
+      expect(result.isError).toBe(true)
+      expect(JSON.stringify(result)).toContain('older Ngertiin')
+    }
+  })
+
   test("opens on the user's own screen when a Ngertiin computer is also selected", async () => {
     const targets: string[] = []
     const fake = device(null)

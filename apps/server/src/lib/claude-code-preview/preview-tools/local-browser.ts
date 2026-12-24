@@ -7,43 +7,22 @@ import { getActiveAgentRunForSession } from '@/lib/agent/run-store'
 import { toolError } from '@/lib/mcp/protocol'
 
 import { createDeviceToolHandler } from './device-tool'
+import { ACTIONS, definition, STEPS } from './local-browser-definition'
 import { fillProblem, FillRefused, fillScriptFor, readSecret } from './local-browser-fill'
 
 import type { PreviewToolContext, PreviewToolModule } from '../preview-tool-context'
 import type { DeviceTool, DeviceToolDeps } from './device-tool'
 import type { FillField, ReadSecret } from './local-browser-fill'
 
-const ACTIONS = [
-  'tabs',
-  'click',
-  'double_click',
-  'move',
-  'hover',
-  'scroll',
-  'drag',
-  'type',
-  'press',
-  'select',
-  'snapshot',
-  'wait',
-  'back',
-  'forward',
-  'reload',
-  'open',
-  'navigate',
-  'eval',
-  'fill',
-  'screenshot',
-  'show',
-  'close',
-  'replay_start',
-  'replay_stop',
-  'record_start',
-  'record_stop',
-] as const
+const KEYS =
+  /^(Enter|Escape|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Arrow(Left|Right|Up|Down))$/
+
+type Step = { do: (typeof STEPS)[number]; ref?: string; value?: string }
 
 type Args = {
   action: (typeof ACTIONS)[number]
+  steps?: Step[]
+  query?: string
   replay?: boolean
   tab?: number
   dx?: number
@@ -66,6 +45,35 @@ async function turnChannels(ctx: PreviewToolContext): Promise<string[]> {
     (await getActiveAgentRunForSession(userId, ctx.sessionId))
 
   return run ? runChannels({ userId, sessionId: ctx.sessionId, streamId: run.streamId }) : []
+}
+
+/** Why `act` cannot run its steps, checked before any of them reaches the page. */
+function stepsProblem(steps: unknown): string | undefined {
+  if (!Array.isArray(steps) || steps.length < 1 || steps.length > 25)
+    return 'steps is required: one to twenty-five {do, ref, value} entries.'
+  for (const [index, raw] of steps.entries()) {
+    const step = (raw ?? {}) as Partial<Record<keyof Step, unknown>>
+    const at = `Step ${String(index + 1)}: `
+
+    if (!STEPS.includes(step.do as Step['do'])) return `${at}do must be one of ${STEPS.join(', ')}.`
+    if (
+      step.ref === undefined
+        ? !['press', 'scroll', 'wait'].includes(step.do as string)
+        : typeof step.ref !== 'string' || !step.ref || step.ref.length > 512
+    )
+      return `${at}ref is required: a ref from the page lines, or a short CSS selector.`
+    if (step.value !== undefined && (typeof step.value !== 'string' || step.value.length > 4096))
+      return `${at}value must be text of at most 4096 characters.`
+    if (['type', 'select'].includes(step.do as string) && step.value === undefined)
+      return `${at}value is required.`
+    if (step.do === 'wait' && !step.ref && !step.value) return `${at}value is required.`
+    if (step.do === 'press' && !KEYS.test((step.value as string | undefined) ?? ''))
+      return `${at}use a navigation or editing key.`
+    if (step.do === 'scroll' && !/^-?\d{1,4}$/.test((step.value as string | undefined) ?? '0'))
+      return `${at}value is the distance to scroll down, in pixels.`
+  }
+
+  return undefined
 }
 
 const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool => ({
@@ -102,16 +110,21 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
       return 'Provide a short CSS selector.'
     if (
       ['type', 'press', 'select'].includes(args.action) &&
-      (typeof args.value !== 'string' || !args.value || args.value.length > 4096)
+      (typeof args.value !== 'string' ||
+        (!args.value && !(args.action === 'type' && args.selector)) ||
+        args.value.length > 4096)
     )
       return 'Provide a value.'
-    if (
-      args.action === 'press' &&
-      !/^(Enter|Escape|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Arrow(Left|Right|Up|Down))$/.test(
-        args.value ?? '',
-      )
-    )
+    if (args.action === 'press' && !KEYS.test(args.value ?? ''))
       return 'Use a navigation or editing key.'
+    if (args.action === 'act' && stepsProblem(args.steps)) return stepsProblem(args.steps)
+    if (
+      args.query !== undefined &&
+      (typeof args.query !== 'string' ||
+        args.query.length > 200 ||
+        !['snapshot', 'read'].includes(args.action))
+    )
+      return 'Use query, a few words, only with snapshot or read.'
     if (args.action === 'eval' && !args.script?.trim()) return 'script is required.'
     if (args.action === 'fill' && fillProblem(args.fields)) return fillProblem(args.fields)
     const needsTab = args.action !== 'tabs' && args.action !== 'open'
@@ -143,8 +156,10 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
       ...(args.point ? { point: { x: args.point.x, y: args.point.y } } : {}),
       ...(args.action === 'drag' ? { to: args.to } : {}),
       ...(args.action === 'scroll' ? { dx: args.dx ?? 0, dy: args.dy ?? 0 } : {}),
+      ...(args.action === 'act' ? { steps: args.steps } : {}),
+      ...(args.query ? { query: args.query } : {}),
       ...(args.selector ? { selector: args.selector } : {}),
-      ...(args.value ? { value: args.value } : {}),
+      ...(args.value !== undefined ? { value: args.value } : {}),
       ...(args.tab !== undefined ? { tab: args.tab } : {}),
       ...(args.url ? { url: args.url } : {}),
       ...(args.script ? { script: args.script } : {}),
@@ -163,7 +178,12 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
         ...(args.fields ?? []).map((field) => `${field.selector} <- ${field.path}`),
       ].join(' ')
 
-    return ['[browser]', args.action, ...tab, args.url ?? args.script ?? ''].join(' ').trim()
+    // Each step is recorded by what it did and where, as single actions are, never by what it typed.
+    const steps = (args.steps ?? []).map((step) => [step.do, step.ref].filter(Boolean).join(' '))
+
+    return ['[browser]', args.action, ...tab, args.url ?? args.script ?? steps.join('; ')]
+      .join(' ')
+      .trim()
   },
   errorReason: 'browser_error',
   noDevice:
@@ -171,87 +191,6 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
   unsupported:
     'The device disconnected or its Ngertiin Desktop does not support local_browser yet (update Ngertiin Desktop).',
 })
-
-const definition = {
-  name: 'local_browser',
-  description:
-    'Use this browser for interactive website testing on the selected runtime so the user can follow the live tab. Use it whenever the user asks to open a browser, a page or a website, also on a computer with its own desktop. ' +
-    'For interactive tests use snapshot to find controls by accessible name. Pass the returned ref as selector for pointer actions (also accepts CSS, scrolls into view automatically). Use point for coordinates, then move, hover, click, double_click, drag (point to to), scroll (container selector or point and dx/dy), type (non-sensitive value), press (navigation key in value), select (CSS selector and option value), wait (visible CSS selector), back, forward or reload. Verify each change. Use real browser actions for interaction, including in recordings. Use eval only for inspection when snapshot is insufficient. Stop for user control and resume only after hand back. ' +
-    'A site or app named by the user ("open up TikTok") means its official URL (https://www.tiktok.com); search the web if unsure, then open it in the same turn, never an empty tab. ' +
-    'Never use this observable browser for login fields, verification codes, session credentials, or saved website logins. Use website_sign_in only for its supported task when available. Otherwise the owner signs in privately on a separate, unobserved device. ' +
-    "Operate this conversation's browser tabs inside the user's Ngertiin Desktop (the in-app browser, not Chrome or Safari): open a page in a new tab, list the tabs this conversation opened, navigate, run JavaScript in a page, or take a screenshot. " +
-    'A tab runs in the background in a hidden desktop-sized window (1440x900), so pages get their desktop layout and screenshots work while the user does other things. ' +
-    'Live preview follows the active tab automatically where available. Use show to select an existing tab for viewing. Closing the preview leaves the page running. Use close to end a tab you no longer need. ' +
-    'Start with action "open" (or "tabs"), then pass the returned tab id. ' +
-    'eval runs `script` in the page as a user gesture and returns its JSON-serializable value (an awaited Promise for async code): use for inspection when snapshot is insufficient. ' +
-    'A download in a tab is saved to Downloads/Ngertiin on the device with no save dialog, numbered instead of replacing a file there, up to 2 GB; the next tabs or eval result says "Downloaded: <path>" or how it failed. ' +
-    "fill enters the user's own details, saved by a secure input card, into a page's inputs: pass `fields`, each with the CSS `selector` of an input and the `path` the card's answer gave for it. The values are read from those files and set on the page without passing through you or this conversation, and the result says only which selectors were filled. It enters them only on a page of the site the card named and refuses any other tab: navigate the tab to that site first. Use it for every such value instead of eval, never read the files, and do not read the filled inputs back from the page. " +
-    'Only when the owner asks for a browser video, set replay=true on the first open or use replay_start on an existing tab. The recording follows browser actions across tabs in this run. Always call replay_stop on the last tab before replying or closing it, including after errors. In a bot DM use channel_post with the returned groupId in files. In a task the video appears automatically. Do not expose internal ids. Never use record_start for video. ' +
-    "record_start captures the tab's network traffic (requests, responses, headers including cookies, bodies) until record_stop, which writes it as a HAR file on the device and returns its path with one line per request; read details from that file on the device. " +
-    'When the user hands over a Code preview, tabs lists it with sharedPreview. Use only screenshot, click with point or same-origin navigate on it. Respect takeover immediately. ' +
-    'Use this for the in-app browser; use local_cua for other apps.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      action: { type: 'string', enum: [...ACTIONS] },
-      replay: {
-        type: 'boolean',
-        description:
-          'Only on open, only when the owner explicitly requested a video. Start Browser Replay from the first page.',
-      },
-      dx: { type: 'number' },
-      dy: { type: 'number' },
-      to: {
-        type: 'object',
-        properties: { x: { type: 'number' }, y: { type: 'number' } },
-        required: ['x', 'y'],
-        additionalProperties: false,
-      },
-      selector: { type: 'string', maxLength: 512 },
-      value: { type: 'string', maxLength: 4096 },
-      point: {
-        type: 'object',
-        properties: { x: { type: 'number', minimum: 0 }, y: { type: 'number', minimum: 0 } },
-        required: ['x', 'y'],
-        additionalProperties: false,
-        description: 'Viewport pixel coordinates from snapshot or screenshot.',
-      },
-      tab: {
-        type: 'integer',
-        description:
-          'Tab id from "open" or "tabs" in this conversation; required by every action except tabs and open.',
-      },
-      url: { type: 'string', description: 'http(s) URL for open and navigate.' },
-      script: { type: 'string', description: 'JavaScript expression or IIFE for eval.' },
-      fields: {
-        type: 'array',
-        description:
-          'For non-login forms only: the inputs to set, each from a file a secure input card saved.',
-        minItems: 1,
-        maxItems: 12,
-        items: {
-          type: 'object',
-          properties: {
-            selector: { type: 'string', description: 'CSS selector of the input or select.' },
-            path: {
-              type: 'string',
-              description: "The file path the card's answer gave for this value, unchanged.",
-            },
-          },
-          required: ['selector', 'path'],
-          additionalProperties: false,
-        },
-      },
-      device: {
-        type: 'string',
-        description:
-          "deviceId to run on. Omit it to use the user's own screen (their one selected device that is not a Ngertiin computer); otherwise the error lists the current device ids.",
-      },
-    },
-    required: ['action'],
-    additionalProperties: false,
-  },
-}
 
 export function createLocalBrowserHandler(
   ctx: PreviewToolContext,

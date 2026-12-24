@@ -1,4 +1,4 @@
-import { AgentPage } from './agent-page.ts'
+import { PageActions } from './page-actions.ts'
 import type {
   BrowserFrame,
   BrowserInput,
@@ -10,7 +10,7 @@ import type { Cdp } from './cli-chromium.ts'
 import { browserUrl, publicAddress } from './preview-target.ts'
 
 export { browserUrl } from './preview-target.ts'
-export class ProjectPage extends AgentPage {
+export class ProjectPage extends PageActions {
   readonly init: ProjectBrowserInit
   readonly id: number
   private token = 0

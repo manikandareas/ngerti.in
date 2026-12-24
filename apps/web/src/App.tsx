@@ -1,4 +1,4 @@
-import { Suspense, use, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, use, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 
 import { api, onSessionRejected } from './api'
 import {
@@ -10,9 +10,6 @@ import {
 } from './app/accounts'
 import { signOutLocally } from './app/signOutLocally'
 import { enterAs, startupAuth } from './app/startupAuth'
-import { Workspace } from './app/workspace/Workspace'
-import { ChangeBotAvatarHost } from './components/agent/ChangeBotAvatarDialog'
-import { StepUpPrompt } from './components/MfaCodeDialog'
 import { toast } from './components/ui/toast'
 import { CurrentUserContext } from './hooks/useCurrentUser'
 import { useDesktopRuntimeStatus } from './hooks/useThisComputer'
@@ -20,13 +17,16 @@ import { t } from './i18n'
 import { identifyUser, track } from './lib/analytics'
 import { prefersReducedMotion } from './lib/motion'
 import { LoginView } from './views/LoginView'
-import { AgentSetupHost } from './views/onboarding/setup/AgentSetupHost'
 import { Splash as DesktopIntro } from './views/onboarding/Splash'
-import { BoxPaywallHost } from './views/settings/BoxPaywall'
 import { reloadWorkspaceSession, usesWorkspaceClient } from './workspace-client'
 import { workspaceDesktopBridge } from './workspace-oauth'
 
 import type { AuthState } from './app/startupAuth'
+
+const Workspace = lazy(() =>
+  import('./app/workspace/Workspace').then((m) => ({ default: m.Workspace })),
+)
+const WorkspaceDialogs = lazy(() => import('./app/WorkspaceDialogs'))
 
 function Splash() {
   return (
@@ -69,6 +69,29 @@ function SignedInApp() {
   // The sign-in screen holds focus, so no shortcut reaches a card behind it.
   const takeFocus = useCallback((el: HTMLDivElement | null) => el?.focus(), [])
 
+  const logout = useCallback(
+    async (rejected = false) => {
+      const undo = signOutLocally()
+
+      try {
+        await api.authLogout()
+      } catch (e) {
+        // Still signed in on this computer: say so, and put this window's drafts
+        // back, instead of showing a sign-in screen the next launch would skip.
+        // A rejected session leaves anyway.
+        if (!rejected && auth.status === 'authenticated') {
+          undo(auth.user)
+          toast.apiError(t('Could not log out'), e)
+
+          return
+        }
+      }
+      // Every window then reloads (account-leave.ts) and lists the accounts left.
+      setAuth({ status: 'anonymous', accounts: [] })
+    },
+    [auth],
+  )
+
   useEffect(() => {
     if (!signedIn) return
     // The backend already ended this session: leave even if the file keeps it.
@@ -78,27 +101,7 @@ function SignedInApp() {
     })
 
     return () => onSessionRejected(null)
-  }, [signedIn])
-
-  async function logout(rejected = false) {
-    const undo = signOutLocally()
-
-    try {
-      await api.authLogout()
-    } catch (e) {
-      // Still signed in on this computer: say so, and put this window's drafts
-      // back, instead of showing a sign-in screen the next launch would skip.
-      // A rejected session leaves anyway.
-      if (!rejected && auth.status === 'authenticated') {
-        undo(auth.user)
-        toast.apiError(t('Could not log out'), e)
-
-        return
-      }
-    }
-    // Every window then reloads (account-leave.ts) and lists the accounts left.
-    setAuth({ status: 'anonymous', accounts: [] })
-  }
+  }, [signedIn, logout])
 
   const signIn = (
     <LoginView
@@ -141,10 +144,7 @@ function SignedInApp() {
           }}
           onLogout={() => logout()}
         />
-        <BoxPaywallHost />
-        <AgentSetupHost />
-        <ChangeBotAvatarHost />
-        <StepUpPrompt />
+        <WorkspaceDialogs />
       </div>
       {/* Over the workspace, which stays mounted: Cancel returns to it as it was. */}
       {adding && (

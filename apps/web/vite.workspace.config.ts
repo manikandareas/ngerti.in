@@ -2,20 +2,32 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 import postcss from './postcss.config.js'
+import { dataAssets } from './vite.data-assets'
 
 export default defineConfig(({ command }) => ({
   plugins: [
     react(),
+    dataAssets(),
     {
       name: 'workspace-product-only',
       apply: 'build',
       enforce: 'post',
       generateBundle(_options, bundle) {
         for (const output of Object.values(bundle)) {
-          if (output.type === 'chunk' && output.moduleIds.some(
-            (id) => /\/src\/(?:gallery-[^/]+|sidebar-(?:prototype|redesign|footer)|pixel-avatars)\//.test(id),
-          )) this.error(`A development-only prototype entered the product build: ${output.fileName}`)
-          if (output.type === 'asset' && /^[^/]+\.html$/.test(output.fileName) && output.fileName !== 'index.html')
+          if (
+            output.type === 'chunk' &&
+            output.moduleIds.some((id) =>
+              /\/src\/(?:gallery-[^/]+|sidebar-(?:prototype|redesign|footer)|pixel-avatars)\//.test(
+                id,
+              ),
+            )
+          )
+            this.error(`A development-only prototype entered the product build: ${output.fileName}`)
+          if (
+            output.type === 'asset' &&
+            /^[^/]+\.html$/.test(output.fileName) &&
+            output.fileName !== 'index.html'
+          )
             this.error(`Unexpected HTML entry in the product build: ${output.fileName}`)
         }
       },
@@ -45,6 +57,17 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     outDir: 'dist-workspace',
-    rollupOptions: { input: 'index.html' },
+    rolldownOptions: {
+      input: 'index.html',
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /\/node_modules\/(react|react-dom|scheduler)\// },
+            { name: 'schedule', test: /\/node_modules\/(luxon|cron-parser)\// },
+            { name: 'cpp-macro', test: /\/@shikijs\/langs\/dist\/cpp-macro\.mjs$/ },
+          ],
+        },
+      },
+    },
   },
 }))

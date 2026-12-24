@@ -24,6 +24,7 @@
   },
   "include": [
     "vite.workspace.config.ts",
+    "vite.data-assets.ts",
     "host/**/*.ts",
     "shared/**/*.ts",
     "scripts/windows-npm-claude-spawn.ts",

@@ -5,10 +5,10 @@ import { toAbsoluteAtlasUrl } from '../../lib/webBaseUrl'
 import { pageLocationForTab } from '../workspaceTabFactory'
 
 import { computeBreadcrumb } from './breadcrumb/computeBreadcrumb'
+import { WorkspaceMainPane } from './LazyPanes'
 import { tabFields } from './tabFields'
 import { usePageview } from './useWorkspaceActiveTab'
 import { showsListControls, toolbarSegmentsOf, useToolbarSlots } from './useWorkspaceToolbar'
-import { WorkspaceMainPane } from './WorkspaceMainPane'
 import { useWorkspacePane } from './WorkspacePaneContext'
 
 import type { TabBucket } from './store/workspaceState'

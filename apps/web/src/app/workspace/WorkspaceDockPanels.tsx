@@ -8,9 +8,9 @@ import { t } from '../../i18n'
 import { useConversationSidebar } from './ConversationSidebarContext'
 import { ConversationSidebarTabs } from './ConversationSidebarTabs'
 import { cycleFocusRegion, moveFocusWithDock } from './dockFocus'
-import { usePanelExit } from './usePanelExit'
+import { WorkspaceMainPane } from './LazyPanes'
 import { usePageWindow } from './pageWindow'
-import { WorkspaceMainPane } from './WorkspaceMainPane'
+import { usePanelExit } from './usePanelExit'
 import { useWorkspacePane } from './WorkspacePaneContext'
 
 import type { SidebarDetails } from './ConversationSidebarContext'
@@ -30,19 +30,108 @@ export function WorkspaceDockPanels({
   details?: SidebarDetails | null
   summaryTarget?: (node: HTMLDivElement | null) => void
 }) {
+  const { scope, workspaceDockExpanded, dockOpen } = ws
+  const { visible, display, dockRef, showTool, unified } = useDock(ws, details)
+  const dockWidth = panelWidth(workspaceDockExpanded && dockOpen, showTool, details)
+
+  if (!scope?.teamId) return null
+
+  return (
+    <aside
+      data-workspace-focus-surface="tab"
+      data-dock-open={visible}
+      data-panel-visible={visible}
+      ref={dockRef}
+      inert={!visible}
+      style={{ '--dock-width': dockWidth } as CSSProperties}
+      className={clsx(
+        'workspace-sliding-panel workspace-docked-panel relative z-10 min-h-0 shrink-0 flex-col overflow-hidden',
+        display && unified ? 'flex' : 'hidden',
+      )}
+    >
+      {unified && details && (
+        <div
+          className={clsx(
+            details.kind === 'Agent' && 'bot-dock',
+            'workspace-content-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+            !workspaceDockExpanded && 'workspace-content-surface--trailing',
+          )}
+        >
+          <ConversationSidebarTabs
+            key={details.owner}
+            ws={ws}
+            details={details}
+            showTool={showTool}
+          />
+          <div
+            ref={summaryTarget}
+            className={clsx('flex min-h-0 flex-1 flex-col overflow-hidden', showTool && 'hidden')}
+          />
+          <div
+            className={clsx('flex min-h-0 flex-1 flex-col overflow-hidden', !showTool && 'hidden')}
+          >
+            {showTool && showsBotOutputs(ws, details) && (
+              <BotOutputs
+                key={details.sessionId}
+                sessionId={details.sessionId}
+                teamId={scope.teamId}
+              />
+            )}
+            <WorkspaceMainPane ws={ws} user={user} />
+          </div>
+        </div>
+      )}
+    </aside>
+  )
+}
+
+function BotOutputs({ sessionId, teamId }: { sessionId: string; teamId: string }) {
+  const { outputs } = useChatSummary(sessionId, teamId)
+
+  if (!outputs.length) return null
+
+  return (
+    <details className="mx-4 max-h-[35%] shrink-0 overflow-y-auto border-b border-line-control py-2">
+      <summary className="cursor-pointer text-[13px] font-medium text-main">
+        {t('Shared in chat')} · {outputs.length}
+      </summary>
+      <OutputsSection teamId={teamId} sessionId={sessionId} files={outputs} />
+    </details>
+  )
+}
+
+function showsBotOutputs(ws: WorkspaceController, details: SidebarDetails) {
+  const tab = ws.activeTab
+
+  return (
+    details.kind === 'Agent' &&
+    tab?.active === 'team.files' &&
+    tab.fileSource?.sessionId === details.sessionId &&
+    !tab.fileSource.messageId
+  )
+}
+
+function panelWidth(expanded: boolean, showTool: boolean, details?: SidebarDetails | null) {
+  if (expanded) return '100%'
+  const wide = showTool && details?.kind !== 'Agent'
+
+  return wide ? 'min(100cqw, max(320px, 32cqw))' : 'min(100cqw, 360px)'
+}
+
+function useDock(ws: WorkspaceController, details?: SidebarDetails | null) {
   const sidebar = useConversationSidebar()
   const unified = Boolean(details && sidebar)
   const visible = unified && (ws.dockOpen || Boolean(details?.open))
   const {
     dockOpen,
     workspaceActions,
-    workspaceDockExpanded,
     setWorkspaceDockExpanded,
     scope,
     stableOpenNgertiinLinkFromChat,
   } = ws
   const dockRef = useRef<HTMLElement | null>(null)
-  const display = usePanelExit(dockRef, visible ? (dockOpen ? 'tool' : 'details') : null)
+  const mode = dockOpen ? 'tool' : 'details'
+  const display = usePanelExit(dockRef, visible ? mode : null)
   const showTool = display === 'tool'
 
   usePageWindow(stableOpenNgertiinLinkFromChat, dockOpen, setWorkspaceDockExpanded)
@@ -100,79 +189,5 @@ export function WorkspaceDockPanels({
     visible,
   ])
 
-  // Fixed widths: a Bot's panel is one narrow column on every tab; other tools get more room.
-  const wide = showTool && details?.kind !== 'Agent'
-  let dockWidth = wide ? 'min(100cqw, max(320px, 32cqw))' : 'min(100cqw, 360px)'
-
-  if (workspaceDockExpanded && dockOpen) dockWidth = '100%'
-
-
-  if (!scope?.teamId) return null
-
-  return (
-    <aside
-      data-workspace-focus-surface="tab"
-      data-dock-open={visible}
-      data-panel-visible={visible}
-      ref={dockRef}
-      inert={!visible}
-      style={{ '--dock-width': dockWidth } as CSSProperties}
-      className={clsx(
-        'workspace-sliding-panel workspace-docked-panel relative z-10 min-h-0 shrink-0 flex-col overflow-hidden',
-        display && unified ? 'flex' : 'hidden',
-      )}
-    >
-      {unified && details && (
-        <div
-          className={clsx(
-            details.kind === 'Agent' && 'bot-dock',
-            'workspace-content-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-            !workspaceDockExpanded && 'workspace-content-surface--trailing',
-          )}
-        >
-          <ConversationSidebarTabs
-            key={details.owner}
-            ws={ws}
-            details={details}
-            showTool={showTool}
-          />
-          <div
-            ref={summaryTarget}
-            className={clsx('flex min-h-0 flex-1 flex-col overflow-hidden', showTool && 'hidden')}
-          />
-          <div
-            className={clsx('flex min-h-0 flex-1 flex-col overflow-hidden', !showTool && 'hidden')}
-          >
-            {showTool &&
-              details.kind === 'Agent' &&
-              ws.activeTab?.active === 'team.files' &&
-              ws.activeTab.fileSource?.sessionId === details.sessionId &&
-              !ws.activeTab.fileSource.messageId && (
-                <BotOutputs
-                  key={details.sessionId}
-                  sessionId={details.sessionId}
-                  teamId={scope.teamId}
-                />
-              )}
-            <WorkspaceMainPane ws={ws} user={user} />
-          </div>
-        </div>
-      )}
-    </aside>
-  )
-}
-
-function BotOutputs({ sessionId, teamId }: { sessionId: string; teamId: string }) {
-  const { outputs } = useChatSummary(sessionId, teamId)
-
-  if (!outputs.length) return null
-
-  return (
-    <details className="mx-4 max-h-[35%] shrink-0 overflow-y-auto border-b border-line-control py-2">
-      <summary className="cursor-pointer text-[13px] font-medium text-main">
-        {t('Shared in chat')} · {outputs.length}
-      </summary>
-      <OutputsSection teamId={teamId} sessionId={sessionId} files={outputs} />
-    </details>
-  )
+  return { visible, display, dockRef, showTool, unified }
 }

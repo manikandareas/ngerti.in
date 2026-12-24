@@ -17,13 +17,20 @@ check_private() {
 check_private "$envfile"
 unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
 unset CLOUD_APP_HOST CLOUD_FILES_HOST CLOUD_PORT CLOUD_ENROLLMENT CLOUD_STOP CLOUD_MANAGED_AI CLOUD_PROVISIONING
+unset CLOUD_PILOT_BUDGET
 unset CLOUD_BACKEND_IMAGE CLOUD_WEB_IMAGE CLOUD_MONGO_ROOT CLOUD_MONGO_KEY CLOUD_REDIS_KEY CLOUD_NET
 unset CLOUD_JWT_KEY CLOUD_RUNTIME_KEY CLOUD_DATABASE_KEY CLOUD_JOURNAL_KEY CLOUD_S3_KEY CLOUD_S3_USER
 # Only this private file can select hosts, credentials and release images.
 while IFS='=' read -r name value || [[ -n "$name" ]]; do
   [[ -z "$name" || "$name" = \#* ]] && continue
-  [[ "$name" =~ ^CLOUD_(APP_HOST|FILES_HOST|PORT|ENROLLMENT|STOP|MANAGED_AI|PROVISIONING|BACKEND_IMAGE|WEB_IMAGE|MONGO_ROOT|MONGO_KEY|REDIS_KEY|JWT_KEY|RUNTIME_KEY|DATABASE_KEY|JOURNAL_KEY|S3_KEY|S3_USER|NET)$ ]] || fail "Unknown staging setting $name"
-  [[ "$value" =~ ^[a-zA-Z0-9_./:@-]+$ ]] || fail "Invalid staging setting $name"
+  [[ "$name" =~ ^CLOUD_(APP_HOST|FILES_HOST|PORT|ENROLLMENT|STOP|MANAGED_AI|PROVISIONING|PILOT_BUDGET|BACKEND_IMAGE|WEB_IMAGE|MONGO_ROOT|MONGO_KEY|REDIS_KEY|JWT_KEY|RUNTIME_KEY|DATABASE_KEY|JOURNAL_KEY|S3_KEY|S3_USER|NET)$ ]] || fail "Unknown staging setting $name"
+  if [[ "$name" = CLOUD_PILOT_BUDGET ]]; then
+    # A single flat JSON object. The backend validates fields, amounts and dates.
+    budget_format='^\{[a-zA-Z0-9":,._ -]+\}$'
+    [[ "$value" =~ $budget_format ]] || fail 'Invalid staging budget'
+  else
+    [[ "$value" =~ ^[a-zA-Z0-9_./:@-]+$ ]] || fail "Invalid staging setting $name"
+  fi
   export "$name=$value"
 done < "$envfile"
 
@@ -121,6 +128,8 @@ case "${1:-preflight}" in
     compose exec -T mongo sh -ec '
       exec mongorestore --quiet --stopOnError --username="$MONGO_INITDB_ROOT_USERNAME" --password="$MONGO_INITDB_ROOT_PASSWORD" \
         --authenticationDatabase=admin --archive --gzip --nsInclude="ngertiin_cloud_staging.cloud_*" \
+        --nsInclude="ngertiin_cloud_staging.operator_audit" --nsInclude="ngertiin_cloud_staging.operator_stop_log" \
+        --nsInclude="ngertiin_cloud_staging.operator_receipts" --nsInclude="ngertiin_cloud_staging.operator_rotation_requests" \
         --nsInclude="ngertiin_cloud_staging.users" --nsInclude="ngertiin_cloud_staging.teams" \
         --nsInclude="ngertiin_cloud_staging.file_transfer_*" --nsExclude="*.cloud_downloads"' < "$dest/db.gz"
     compose run --no-deps --rm -T --entrypoint tar rustfs -xzf - -C /data < "$dest/objects.tar.gz"

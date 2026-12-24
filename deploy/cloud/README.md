@@ -1,6 +1,6 @@
 # Ngertiin Cloud staging
 
-This stack is for synthetic CLOUD-1 work on a dedicated host or developer machine. It runs one backend, the web client, an authenticated MongoDB replica set, Redis and RustFS. Only web ingress binds a host port, on loopback. The backend has internal networks only. No shared runtime, Docker socket, supplier worker, real checkout, email sender or operator login is configured.
+This stack is for synthetic Cloud work on a dedicated host or developer machine. It runs one backend, the web client, an authenticated MongoDB replica set, Redis and RustFS. Only web ingress binds a host port, on loopback. The backend has internal networks only. No shared runtime, Docker socket, supplier worker, real checkout, email sender or operator login is configured.
 
 ## Reproduce the checks
 
@@ -11,11 +11,41 @@ bun deploy/cloud/inventory.ts
 deploy/cloud/verify.sh
 ```
 
-The inventory reports the required owner, team, authorization revision and router gate for each registered operation and the corresponding internal boundaries. The route-access test checks router drift. An inventory row does not certify a flow. The verification script starts disposable MongoDB and RustFS containers, uses three new databases, runs the two compatibility profiles and the Cloud integration scenarios, and removes its containers.
+The inventory reports the required owner, team, authorization revision and router gate for each registered operation and the corresponding internal boundaries. The route-access test checks router drift. An inventory row does not certify a flow. The verification script starts disposable MongoDB and RustFS containers, uses four new databases, runs the two compatibility profiles, Cloud scenarios and private owner checks, and removes its containers.
 
 Use a private copy of the [supplier qualification worksheet](supplier-qualification.md) for a separately authorized disposable probe. Local checks neither contact a supplier nor fill the worksheet.
 
-## Start a local drill
+## Try Ngertiin Admin locally
+
+From the repository root, with the same prerequisites, run `./deploy/cloud/admin-local.sh`. Pass a free loopback port as the first argument to override 3010. This builds `apps/admin`, starts a disposable MongoDB replica set, seeds a private run and a blocked Routine, and serves the dashboard at `http://127.0.0.1:3010`. It ignores the developer environment and uses simulated suppliers.
+
+The terminal prints two private file paths. Use the password and enroll the Base32 `secret` in an authenticator (TOTP, SHA-1, six digits, 30 seconds). Keep the single-use `codes` offline. Each successful verification consumes a time step. Use a fresh code for the next sensitive change. Open Incidents, select the Routine reference and follow it to Customers, AI & Credits and Cloud Computers. Press Ctrl-C in the terminal to delete the disposable database and credentials.
+
+## Private Cloud Owner process
+
+The workspace and its ingress never serve Ngertiin Admin. Build the client with `(cd apps/admin && bun install --frozen-lockfile --ignore-scripts && bun run build)`. On an isolated host, give only the private process a protected environment file with the same Cloud flags, storage settings and budget as the backend, plus these settings.
+
+- Set `NGERTIIN_CLOUD_OWNER_ID` to the 24-character lowercase hexadecimal ID of one existing verified internal user.
+- Generate a separate 32-byte random key for `NGERTIIN_CLOUD_OWNER_MFA_KEY` and store it as 64 lowercase hexadecimal characters. Keep a protected backup separate from the database.
+- Set `NGERTIIN_CLOUD_ADMIN_ORIGIN` to the exact private HTTPS origin, with a distinct hostname and no trailing slash. The listener binds to 127.0.0.1 on `NGERTIIN_CLOUD_ADMIN_PORT` (default 3010). Terminate TLS on a restricted private proxy, preserve Host and Origin and disable request body logging. Only non-production fixtures allow loopback HTTP.
+
+Prepare a separate 16–256 character password in a private file. From a clean shell, run setup once with a new output path, transfer the factor and recovery codes to secure storage, then remove the plaintext files. Never put these values on the command line.
+
+```sh
+cd apps/server
+umask 077
+set -C
+bun --env-file=/private/admin.env scripts/cloud-admin.ts setup < /private/password > /private/owner-setup.json
+bun --env-file=/private/admin.env scripts/cloud-admin.ts serve
+```
+
+Sessions expire after 30 minutes idle or eight hours total. Lost-device recovery requires the owner password and an unused offline code. It revokes all sessions immediately. Confirm the new factor within ten minutes, save the replacement codes and sign in again. Recovery does not change workspace authentication.
+
+Use an incident reference or `OPS-` followed by 4–12 digits for changes. A Personal grant is capped at 150 credits, 60 Computer hours and 31 days. A single linked correction can restore up to 10 credits or one Computer hour. Self-adjustments and exceptions requiring a second reviewer are disabled. Rotation writes a key-free job to `operator_rotation_requests` and links an incident. Only a secret manager acknowledgement for that job allows closure. The fixture has no live secret manager, provider key or email delivery. Restored jobs require reconciliation before any external dispatch.
+
+If primary audit writes fail, use emergency sign-in to stop new work. The separate stop log, identity and controls still require a writable MongoDB replica set. Cleanup and settlement remain available. Restore audit writes, reconcile outstanding work and verify MFA again to reopen admission. Deployment switches still take precedence.
+
+## Start a local workspace drill
 
 ```sh
 docker build -f apps/server/Dockerfile -t ngertiin-cloud1-backend:local .
@@ -50,6 +80,16 @@ For additional synthetic accounts, `./stage.sh manual` reads one JSON object fro
 
 D1 and D8a are fixture defaults. Each team has one billing contact and at most one named beneficiary. Approval nominates a member. A separate grant supplies the actual allowances. Time and AI are separate. The Flash v1 tariff is measured in integer nano-USD with 10,000,000 per credit. An unresolved effect blocks replay. Missing evidence after 24 hours releases or expires the reservation and records a loss. A lost Computer still occupies capacity until its outcome is proven.
 
+### Optional pilot budget
+
+For a controlled drill, configure the same UTC window of up to 31 days in both processes. Set `CLOUD_PILOT_BUDGET` in the Compose environment or `NGERTIIN_CLOUD_PILOT_BUDGET` when running directly. The example uses USD cents. Replace all dates, caps and reserves with the approved values.
+
+```json
+{"start":"2027-01-01T00:00:00Z","end":"2027-02-01T00:00:00Z","aiCents":3000,"computerCents":5000,"aiReserveCents":300,"computerReserveCents":500}
+```
+
+Estimates include all overlapping grants, restored usage, excess supplier costs, the Computer minimum and explicit reserves for reporting lag, transfer and cleanup. Either pool triggers a warning at 80%. At 95% or outside the window, new grants and provisioning stop. Existing commitments remain subject to their own limits. Grants must fit the window and both caps. Unconfigured budgets are allowed for fixtures only.
+
 ## Legacy billing ownership
 
 `./stage.sh inventory` returns read-only counts of legacy markers, overlapping authorities, duplicate legacy Computer claims, Cloud accounts, manual periods and live allocations. It never queries a processor.
@@ -71,6 +111,6 @@ Use an unused absolute directory on private encrypted storage. Snapshot archives
 ./stage.sh restore-check /absolute/private/path/drill-01
 ```
 
-Backup stops web, backend and object writes and leaves them stopped. Restore uses a fresh project, rotated session and database secrets, an isolated network and global stop. It restores the Cloud, identity and transfer records needed for the drill and the object volume. It excludes access tickets, existing sessions, CLI credentials, OAuth state, Redis queues and runtime devices. No public listener or scheduler starts. It replays recovery twice, verifies the grant, reconstructed balances, held amount, capacity, pending command and object bytes, then removes only the restore project.
+Stop the separate owner process before a snapshot. Protect backups as sensitive data, including any sealed factors and credential hashes. Backup stops web, backend and object writes and leaves them stopped. Restore uses a fresh project, rotated session and database secrets, an isolated network and global stop. It restores the Cloud, identity and transfer records needed for the drill, the object volume, the two audit logs, rotation requests and operator change receipts. It excludes operator identity and authentication state, access tickets, existing sessions, CLI credentials, OAuth state, Redis queues and runtime devices. No public listener or scheduler starts. It replays recovery twice, verifies the grant, reconstructed balances, held amount, capacity, pending command and object bytes, then removes only the restore project.
 
 To resume the original stage, set `CLOUD_STOP=1`, pin the intended compatible release and run `./stage.sh up` and `./stage.sh check`. Reconcile outstanding commands before lifting the stop. For the default local project use `docker compose --env-file .env -f compose.yml down` to stop it while retaining its volumes. Real supplier inventory, independent runtime cutoffs, machine restore, paid rollback and operator approval remain separate release checks.

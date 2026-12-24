@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 
 const DETAIL_SIDEBAR_WIDTH_FALLBACK_MS = 200
+/** A covered window gets no animation frames, so the content stops waiting for them after this. */
+const NO_FRAMES_MS = 1000
 
 function parseCssTimeList(value: string): number[] {
   return value
@@ -43,6 +45,11 @@ export function useDetailSidebarTransition(
 
   useEffect(() => {
     let measureFrame = 0
+
+    contentTimerRef.current = window.setTimeout(() => {
+      setOpen(true)
+      setContentOpen(true)
+    }, NO_FRAMES_MS)
     const openFrame = window.requestAnimationFrame(() => {
       setOpen(true)
       measureFrame = window.requestAnimationFrame(() => {
@@ -51,6 +58,7 @@ export function useDetailSidebarTransition(
           DETAIL_SIDEBAR_WIDTH_FALLBACK_MS,
         )
 
+        if (contentTimerRef.current !== null) window.clearTimeout(contentTimerRef.current)
         contentTimerRef.current = window.setTimeout(() => setContentOpen(true), delay)
       })
     })

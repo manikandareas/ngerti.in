@@ -1,0 +1,50 @@
+/* The gallery frame is the only chrome outside the simulated workspace. */
+.cloud-gallery {
+  --gallery-rail: 222px;
+  display: grid;
+  height: 100dvh;
+  grid-template-rows: 56px minmax(0, 1fr);
+  grid-template-columns: var(--gallery-rail) minmax(0, 1fr);
+  grid-template-areas: 'brand toolbar' 'rail stage';
+}
+.cloud-gallery[data-collapsed='true'] {
+  --gallery-rail: 0px;
+}
+.cloud-gallery[data-focus='true'] {
+  display: block;
+}
+.cloud-brand {
+  grid-area: brand;
+}
+.cloud-toolbar {
+  grid-area: toolbar;
+}
+.cloud-rail {
+  grid-area: rail;
+}
+.cloud-stage {
+  grid-area: stage;
+}
+.cloud-stage[data-phone='true'] {
+  background-image: radial-gradient(rgb(var(--color-line-control)) 0.9px, transparent 1px);
+  background-size: 16px 16px;
+}
+.cloud-gallery [data-screen]:focus-visible {
+  box-shadow: inset 0 0 0 2px rgb(var(--color-line-focus));
+}
+@media (max-width: 899px) {
+  .cloud-gallery {
+    grid-template-areas: 'toolbar' 'stage';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 50px minmax(0, 1fr);
+  }
+  .cloud-rail {
+    position: fixed;
+    inset: 50px auto 0 0;
+    width: min(285px, 90vw);
+    z-index: 41;
+  }
+  .cloud-brand {
+    display: none;
+  }
+}

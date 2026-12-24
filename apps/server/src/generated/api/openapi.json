@@ -495,6 +495,12 @@
                           "id": {
                             "type": "string"
                           },
+                          "toolkit": {
+                            "type": "string"
+                          },
+                          "direct": {
+                            "type": "boolean"
+                          },
                           "label": {
                             "type": "string"
                           },
@@ -1632,6 +1638,12 @@
                             "properties": {
                               "id": {
                                 "type": "string"
+                              },
+                              "toolkit": {
+                                "type": "string"
+                              },
+                              "direct": {
+                                "type": "boolean"
                               },
                               "label": {
                                 "type": "string"
@@ -3260,6 +3272,313 @@
         }
       }
     },
+    "/teams/{teamId}/cloud/activity": {
+      "get": {
+        "operationId": "cloud.activity",
+        "tags": [
+          "Cloud"
+        ],
+        "summary": "Read my measured Computer time and model receipts",
+        "description": "Only available for current authorized members of this team.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          },
+          {
+            "name": "periodId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "ref": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "source": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "chat",
+                                  "task",
+                                  "routine"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "computer"
+                                ]
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "confirmedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "unit": {
+                            "type": "string",
+                            "enum": [
+                              "computer_seconds",
+                              "ai_nano_usd"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "reserved",
+                              "dispatching",
+                              "pending",
+                              "settled",
+                              "released",
+                              "lost"
+                            ]
+                          },
+                          "pendingUntil": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "reserved": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "charged": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "nullable": true
+                          },
+                          "released": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "reversed": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "seconds": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "nullable": true
+                          },
+                          "model": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "usage": {
+                            "type": "object",
+                            "properties": {
+                              "cached": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "uncached": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "output": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "cached",
+                              "uncached",
+                              "output"
+                            ],
+                            "additionalProperties": false,
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "ref",
+                          "source",
+                          "at",
+                          "confirmedAt",
+                          "unit",
+                          "state",
+                          "pendingUntil",
+                          "reserved",
+                          "charged",
+                          "released",
+                          "reversed",
+                          "seconds",
+                          "model",
+                          "usage"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "next": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "entries",
+                    "next"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/teams/{teamId}/cloud/ai-consent": {
+      "post": {
+        "operationId": "cloud.consent",
+        "tags": [
+          "Cloud"
+        ],
+        "summary": "Record or revoke my current managed AI processing decision",
+        "description": "Requires an Idempotency-Key header and the current processor notice and assignment.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "version": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "decisionRevision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "accepted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "version",
+                  "decisionRevision",
+                  "accepted"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "revision"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/teams/{teamId}/cloud/summary": {
       "get": {
         "operationId": "cloud.summary",
@@ -3298,6 +3617,9 @@
                         1
                       ]
                     },
+                    "teamName": {
+                      "type": "string"
+                    },
                     "asOf": {
                       "type": "string",
                       "format": "date-time"
@@ -3318,6 +3640,38 @@
                     },
                     "accessRequested": {
                       "type": "boolean"
+                    },
+                    "routines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "sessionId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "ref": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "sessionId",
+                          "name",
+                          "enabled",
+                          "ref"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "notices": {
                       "type": "array",
@@ -3404,11 +3758,17 @@
                         "generation": {
                           "type": "integer",
                           "minimum": 0
+                        },
+                        "retentionUntil": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
                         }
                       },
                       "required": [
                         "state",
-                        "generation"
+                        "generation",
+                        "retentionUntil"
                       ],
                       "additionalProperties": false,
                       "nullable": true
@@ -3433,6 +3793,15 @@
                             "type": "integer",
                             "minimum": 0
                           },
+                          "spent": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "threshold": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "nullable": true
+                          },
                           "held": {
                             "type": "integer",
                             "minimum": 0
@@ -3446,11 +3815,162 @@
                           "unit",
                           "included",
                           "posted",
+                          "spent",
+                          "threshold",
                           "held",
                           "available"
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "offer": {
+                      "type": "object",
+                      "properties": {
+                        "connectionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "processor": {
+                          "type": "string"
+                        },
+                        "location": {
+                          "type": "string"
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "limits": {
+                          "type": "object",
+                          "properties": {
+                            "input": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "output": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "credits": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "minutes": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "input",
+                            "output",
+                            "credits",
+                            "minutes"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "accepted": {
+                          "type": "boolean"
+                        },
+                        "decisionRevision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "runtimeId": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "connectionId",
+                        "version",
+                        "processor",
+                        "location",
+                        "model",
+                        "limits",
+                        "accepted",
+                        "decisionRevision",
+                        "runtimeId"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "pendingSince": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "stoppedRun": {
+                      "type": "object",
+                      "properties": {
+                        "spent": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "chat",
+                            "task",
+                            "routine"
+                          ]
+                        },
+                        "ref": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "stopping",
+                            "usage_pending",
+                            "run_limit_reached",
+                            "managed_ai_exhausted",
+                            "interrupted"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "spent",
+                        "source",
+                        "ref",
+                        "reason"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "activeRun": {
+                      "type": "object",
+                      "properties": {
+                        "cutoff": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "spent": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "chat",
+                            "task",
+                            "routine"
+                          ]
+                        },
+                        "sessionId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "cutoff",
+                        "spent",
+                        "source",
+                        "sessionId"
+                      ],
+                      "additionalProperties": false,
+                      "nullable": true
                     },
                     "capabilities": {
                       "type": "object",
@@ -3499,14 +4019,20 @@
                   },
                   "required": [
                     "version",
+                    "teamName",
                     "asOf",
                     "revision",
                     "seat",
                     "accessRequested",
+                    "routines",
                     "payer",
                     "period",
                     "computer",
                     "meters",
+                    "offer",
+                    "pendingSince",
+                    "stoppedRun",
+                    "activeRun",
                     "capabilities",
                     "actions"
                   ],

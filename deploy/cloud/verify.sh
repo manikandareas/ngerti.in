@@ -53,3 +53,9 @@ suite NGERTIIN_CLOUD_ENABLED=1 NGERTIIN_CLOUD_ENROLLMENT=1 NGERTIIN_CLOUD_PROVIS
   NGERTIIN_CLOUD_ADMIN_ORIGIN=http://127.0.0.1:3010 \
   NGERTIIN_CLOUD_OWNER_ID="$(openssl rand -hex 12)" NGERTIIN_CLOUD_OWNER_MFA_KEY="$(openssl rand -hex 32)" \
   bun --no-env-file test --timeout 20000 src/lib/cloud-admin/owner.integration.test.ts
+suite NGERTIIN_CLOUD_ENABLED=1 NGERTIIN_CLOUD_ENROLLMENT=1 NGERTIIN_CLOUD_PROVISIONING=1 \
+  NGERTIIN_CLOUD_MANAGED_AI=1 NGERTIIN_CLOUD_FIXTURES=1 \
+  NGERTIIN_CLOUD_ADMIN_ORIGIN=http://127.0.0.1:3010 \
+  NGERTIIN_CLOUD_OWNER_ID="$(openssl rand -hex 12)" NGERTIIN_CLOUD_OWNER_MFA_KEY="$(openssl rand -hex 32)" \
+  NGERTIIN_CLOUD_AI_BASE_URL=https://fixture.example/v1 NGERTIIN_CLOUD_AI_API_KEY=fixture-no-key \
+  NGERTIIN_CLOUD_AI_MODEL=deepseek-flash-test bun --no-env-file test --timeout 20000 src/lib/managed-ai/managed.integration.test.ts src/lib/managed-ai/receipt.test.ts

@@ -1,10 +1,12 @@
 import { Hono } from 'hono'
 
-import { accessInput, decisionInput, usageQuery } from '@/lib/api/cloud'
+import { accessInput, decisionInput, noticeInput, usageQuery } from '@/lib/api/cloud'
 import { decideSeat, pendingRequests, requestSeat } from '@/lib/entitlements/requests'
 import { unavailable } from '@/lib/entitlements/scope'
 import { cloudSummary, cloudUsage } from '@/lib/entitlements/summary'
 import { isCloud } from '@/lib/instance/cloud'
+import { cloudActivity } from '@/lib/managed-ai/activity'
+import { decideManagedNotice } from '@/lib/managed-ai/consent'
 import { zv } from '@/lib/validate'
 import { requireTeamRole } from '@/middleware/auth'
 
@@ -25,6 +27,14 @@ cloudRoutes.use('*', async (c, next) => {
   await next()
 })
 
+cloudRoutes.get('/activity', zv('query', usageQuery), async (c) => {
+  const { periodId, cursor } = c.req.valid('query')
+
+  return c.json(await cloudActivity(member(c), periodId, cursor))
+})
+cloudRoutes.post('/ai-consent', zv('json', noticeInput), async (c) =>
+  c.json(await decideManagedNotice(member(c), key(c), c.req.valid('json'))),
+)
 cloudRoutes.get('/summary', async (c) => c.json(await cloudSummary(member(c))))
 cloudRoutes.get('/usage', zv('query', usageQuery), async (c) => {
   const { periodId, cursor } = c.req.valid('query')

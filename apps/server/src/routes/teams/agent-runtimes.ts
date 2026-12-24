@@ -1,12 +1,11 @@
-import { listVisibleProviderConnections } from '@/lib/agent/providers/access'
-import { chatEligibility } from '@/lib/claude-code-preview/chat-eligibility'
 import { z } from 'zod'
 
-import { isCloud } from '@/lib/instance/cloud'
 import { wakeOfflineBox } from '@/lib/agent/devices/box-wake'
 import { isLocalRuntimeId, parseLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import { refreshLocalModelCatalog } from '@/lib/agent/devices/local-runtime/instances'
+import { listVisibleProviderConnections } from '@/lib/agent/providers/access'
 import { boxUpdateStatus } from '@/lib/claude-code-preview/box-update'
+import { chatEligibility } from '@/lib/claude-code-preview/chat-eligibility'
 import { localRuntimeStatus } from '@/lib/claude-code-preview/local-runtime-catalog'
 import { isAllowedRemoteOpenAbUrl } from '@/lib/claude-code-preview/runtime-backend-url'
 import {
@@ -32,6 +31,8 @@ import {
 import { offeredSessionConfig } from '@/lib/claude-code-preview/session-config-catalog'
 import { runtimeModelQuerySchema } from '@/lib/claude-code-preview/session-config-options'
 import { AppError } from '@/lib/errors'
+import { isCloud } from '@/lib/instance/cloud'
+import { managedSource } from '@/lib/managed-ai/connection'
 import { zv } from '@/lib/validate'
 import { requireTeamRole } from '@/middleware/auth'
 
@@ -84,21 +85,26 @@ export function registerAgentRuntimeRoutes(teamScoped: Hono<{ Variables: TeamAut
 
   teamScoped.get('/agent-runtimes', async (c) => {
     const teamId = c.get('teamId')
-
     const userId = c.get('userId')
     const instances = await listRuntimeInstances(teamId, userId)
-    const [runtimes, sources] = await Promise.all([
+    const [runtimes, sources, managed] = await Promise.all([
       withRuntimeReadiness(teamId, instances),
       instances.some(({ provider }) => provider === 'pi' || provider === 'muse-code')
         ? listVisibleProviderConnections(userId, teamId)
         : [],
+      instances.some(({ provider }) => provider === 'pi')
+        ? managedSource(userId, teamId)
+        : undefined,
     ])
+    const accounts = managed
+      ? [...sources, { connection: managed, canUse: true, canManage: false }]
+      : sources
 
     return c.json({
       runtimes: runtimes.map((runtime) => ({
         ...runtime,
         proxyModels: undefined,
-        chat: chatEligibility(runtime, sources),
+        chat: chatEligibility(runtime, accounts),
       })),
     })
   })
@@ -121,7 +127,7 @@ export function registerAgentRuntimeRoutes(teamScoped: Hono<{ Variables: TeamAut
     const instance = await requireRuntimeInstance(teamId, c.req.param('runtimeId'), userId)
     const local = instance.kind === 'local' ? parseLocalRuntimeId(instance.id) : undefined
 
-    if (!local || local.userId !== userId) return c.json({ changed: false })
+    if (local?.userId !== userId) return c.json({ changed: false })
     const changed = await refreshLocalModelCatalog({
       userId,
       actorId: userId,
@@ -187,7 +193,8 @@ export function registerAgentRuntimeRoutes(teamScoped: Hono<{ Variables: TeamAut
       const status = await localRuntimeStatus(instance.id)
 
       // Sign-in waits here for the agent to answer, and a paused Box never would.
-      if (!isCloud() && !status.online && c.req.query('wake') === '1') await wakeOfflineBox(instance.id)
+      if (!isCloud() && !status.online && c.req.query('wake') === '1')
+        await wakeOfflineBox(instance.id)
 
       return c.json({ ...status, ...(runtimeUpdate ? { runtimeUpdate } : {}) })
     }
@@ -209,6 +216,10 @@ export function registerAgentRuntimeRoutes(teamScoped: Hono<{ Variables: TeamAut
     },
   )
 
+  registerRuntimeManagement(teamScoped)
+}
+
+function registerRuntimeManagement(teamScoped: Hono<{ Variables: TeamAuthVariables }>) {
   // Lets the self-hosted connect form detect an unregistered runtime's agent
   // before submitting, instead of asking the operator to pick it. Persists
   // nothing; a failed or inconclusive probe just leaves `provider: null` for

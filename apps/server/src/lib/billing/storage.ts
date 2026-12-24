@@ -73,6 +73,13 @@ export async function prepareCloudStorage() {
     ),
     store.holds.createIndex({ bucketId: 1, state: 1 }),
     store.holds.createIndex({ runId: 1, state: 1 }),
+    store.holds.createIndex({ ...member, periodId: 1, at: -1, _id: -1 }),
+    store.holds.createIndex({ supportRef: 1 }, { unique: true, sparse: true }),
+    store.runs.createIndex({ ...member, periodId: 1, startedAt: -1 }),
+    store.runs.createIndex(
+      { ...member, streamId: 1 },
+      { partialFilterExpression: { streamId: { $exists: true } }, unique: true },
+    ),
     store.allocations.createIndex(member, {
       unique: true,
       partialFilterExpression: { live: true },

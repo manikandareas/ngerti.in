@@ -1,4 +1,5 @@
 import { config } from '@/config'
+import { parseLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import { agentTriggers, triggerConfigRevisionFilter } from '@/lib/agent/trigger-db'
 import { writeTrigger } from '@/lib/agent/trigger-history'
 import { digest } from '@/lib/billing/mutation'
@@ -27,7 +28,7 @@ const reasons = {
   ai_consent_required: 'Review the current AI consent.',
 }
 
-async function refusal(tx: Transaction, m: Allocation): Promise<Incident['reason']> {
+async function routineAccount(tx: Transaction, m: Allocation) {
   const { accounts } = cloudStore()
   const opts = { session: tx.session }
   const member = { teamId: m.teamId, userId: m.userId }
@@ -41,6 +42,12 @@ async function refusal(tx: Transaction, m: Allocation): Promise<Incident['reason
     !sameSeat(account.seat, seat)
   )
     throw stale()
+
+  return { seat, account, consent }
+}
+
+async function refusal(tx: Transaction, m: Allocation): Promise<Incident['reason']> {
+  const { seat, account, consent } = await routineAccount(tx, m)
   const ai = m.modelPayer === 'cloud'
   const global = await policy(tx, GLOBAL)
   const team = await policy(tx, m.teamId)
@@ -94,16 +101,18 @@ export async function guardCloudRoutine(
   trigger: AgentTrigger,
   task: Pick<AgentConversation, 'teamId' | 'userId' | 'runtimeId'>,
 ) {
-  if (!config.cloud.enabled || !task.teamId || !task.runtimeId || !trigger._id) return
+  const triggerId = trigger._id
+
+  if (!config.cloud.enabled || !task.teamId || !task.runtimeId || !triggerId) return
   const { teamId, userId, runtimeId } = task
   const member = { teamId, userId }
   const revision = trigger.configRevision ?? 0
-  const source = digest(trigger._id.toHexString(), revision)
+  const source = digest(triggerId.toHexString(), revision)
   const result = await cloudTransaction(async (tx) => {
     const opts = { session: tx.session }
     const { allocations, holds } = cloudStore()
     const m = await allocations.findOne(
-      { deviceId: runtimeId },
+      { deviceId: parseLocalRuntimeId(runtimeId)?.deviceId ?? runtimeId },
       { ...opts, sort: { generation: -1 } },
     )
 
@@ -155,7 +164,7 @@ export async function guardCloudRoutine(
       },
       async (session) => {
         const change = await agentTriggers().updateOne(
-          { ...member, _id: trigger._id, enabled: true, ...triggerConfigRevisionFilter(revision) },
+          { ...member, _id: triggerId, enabled: true, ...triggerConfigRevisionFilter(revision) },
           {
             $set: {
               enabled: false,
@@ -176,7 +185,14 @@ export async function guardCloudRoutine(
     )
 
     if (!changed) throw stale()
-    const notice = { ...member, joinedAt: m.joinedAt, ref: item.ref, reason, at: tx.now }
+    const notice = {
+      ...member,
+      joinedAt: m.joinedAt,
+      triggerId: triggerId.toHexString(),
+      ref: item.ref,
+      reason,
+      at: tx.now,
+    }
 
     await notifications.insertMany(
       [

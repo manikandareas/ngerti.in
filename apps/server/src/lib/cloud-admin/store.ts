@@ -126,6 +126,7 @@ export function adminStore() {
         ref: string
         kind: 'inbox' | 'email'
         at: Date
+        triggerId?: string
         alertedAt?: Date
         state: 'recorded' | 'queued' | 'failed' | 'sent'
       }

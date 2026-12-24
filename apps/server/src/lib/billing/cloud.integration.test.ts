@@ -65,6 +65,16 @@ const owner = id()
 const peer = id()
 const now = new Date()
 const tokens = new Map<string, string>()
+
+function sessionToken(uid: string) {
+  const token = tokens.get(uid)
+
+  if (!token) throw new Error('Missing fixture session')
+
+  return token
+}
+const download = (uid: string, link: string) =>
+  app.request(link, { headers: { cookie: `ngertiin_session=${sessionToken(uid)}` } })
 const change = (teamId = a, actorId = 'fixture') => ({
   teamId,
   actorId,
@@ -150,7 +160,7 @@ integration(
         if (!route?.startsWith('/admin/')) continue
         const denied = await app.request(route.replace(/:[^/]+/g, a), {
           method,
-          headers: { cookie: `ngertiin_session=${tokens.get(admin)}` },
+          headers: { cookie: `ngertiin_session=${sessionToken(admin)}` },
         })
 
         expect(denied.status).toBe(404)
@@ -355,11 +365,19 @@ integration(
     await expect(beginRun(change(a, owner), opts)).rejects.toThrow()
     await expect(renewRun({ ...lease, worker: 'second' })).rejects.toThrow()
     await expect(renewRun({ ...lease, teamId: b })).rejects.toThrow()
-    const call = await reserveCall(lease, 'one', 'fingerprint', 128000, 16000)
+    const call = await reserveCall(lease, 'one', 'fingerprint', {
+      inputLimit: 128000,
+      outputLimit: 16000,
+    })
 
     expect(call.amount).toBe(57600000)
-    expect((await reserveCall(lease, 'one', 'fingerprint', 128000, 16000))._id).toBe(call._id)
-    await expect(reserveCall(lease, 'one', 'changed', 128000, 16000)).rejects.toThrow()
+    expect(
+      (await reserveCall(lease, 'one', 'fingerprint', { inputLimit: 128000, outputLimit: 16000 }))
+        ._id,
+    ).toBe(call._id)
+    await expect(
+      reserveCall(lease, 'one', 'changed', { inputLimit: 128000, outputLimit: 16000 }),
+    ).rejects.toThrow()
     const claim = { ...lease, holdId: call._id }
 
     await users().updateOne({ _id: new ObjectId(owner) }, { $set: { 'aiConsent.accepted': false } })
@@ -393,14 +411,21 @@ integration(
     expect(await settleCall(claim, usage)).toBe(actual)
     const next = await beginRun(change(a, owner), opts)
     const second = { ...lease, runId: next.id, fence: next.revision }
-    const full = await reserveCall(second, 'turn-one', 'first', 128000, 16000)
+    const full = await reserveCall(second, 'turn-one', 'first', {
+      inputLimit: 128000,
+      outputLimit: 16000,
+    })
 
     expect(await dispatchCall({ ...second, holdId: full._id })).toBe(true)
     await settleCall(
       { ...second, holdId: full._id },
       { ...observation(), at: new Date(), actual: full.amount },
     )
-    const tool = await reserveCall(second, 'tool-followup', 'second', 128000, 16000, 100)
+    const tool = await reserveCall(second, 'tool-followup', 'second', {
+      inputLimit: 128000,
+      outputLimit: 16000,
+      minimumOutput: 100,
+    })
 
     expect(tool.outputLimit).toBe(3333)
     expect(tool.amount + full.amount).toBeLessThanOrEqual(10 * CREDIT)
@@ -564,8 +589,6 @@ integration(
     const store = config.fileTransfer.s3
     const file = 'private cloud sample'
     let url: string | undefined
-    const download = (uid: string, link: string) =>
-      app.request(link, { headers: { cookie: `ngertiin_session=${tokens.get(uid)}` } })
 
     if (store.endpoint?.startsWith('http://127.0.0.1:') && store.bucket === 'cloud-test') {
       const upload = await request(owner, route, {
@@ -770,10 +793,10 @@ integration(
       hostname: '127.0.0.1',
       port: 0,
       websocket,
-      fetch: (req, server) => route.fetch(req, { server }),
+      fetch: (req, listener) => route.fetch(req, { server: listener }),
     })
-    const socket = new WebSocket(`ws://127.0.0.1:${server.port}/${teamId}`, {
-      headers: { authorization: `Bearer ${tokens.get(owner)}` },
+    const socket = new WebSocket(`ws://127.0.0.1:${server.url.port}/${teamId}`, {
+      headers: { authorization: `Bearer ${sessionToken(owner)}` },
     })
 
     try {
@@ -901,7 +924,7 @@ integration(
         method: 'POST',
         headers: {
           'x-ngertiin-client': 'workspace',
-          cookie: `ngertiin_session=${tokens.get(owner)}`,
+          cookie: `ngertiin_session=${sessionToken(owner)}`,
           'content-type': 'application/json',
           'idempotency-key': key,
         },
@@ -976,7 +999,10 @@ integration(
       generation: machine.generation,
       worker,
     }
-    const call = await reserveCall(lease, 'streaming', 'first', 200, 500)
+    const call = await reserveCall(lease, 'streaming', 'first', {
+      inputLimit: 200,
+      outputLimit: 500,
+    })
 
     expect(await dispatchCall({ ...lease, holdId: call._id })).toBe(true)
     await recoverCloud(true)
@@ -1031,10 +1057,10 @@ integration('V15: an overdue call loses its charge even when the sweeper has not
     },
   )
   const claim = { teamId, userId: owner, generation: 1, fence: 1, holdId: hold._id }
-  const proof = { reference: randomUUID(), actual: 1000, at: new Date() }
+  const lateReceipt = { reference: randomUUID(), actual: 1000, at: new Date() }
 
-  expect(await settleCall(claim, proof)).toBe(0)
-  expect(await settleCall(claim, proof)).toBe(0)
+  expect(await settleCall(claim, lateReceipt)).toBe(0)
+  expect(await settleCall(claim, lateReceipt)).toBe(0)
   expect(await journal.countDocuments({ operationId: hold.operationId, kind: 'debit' })).toBe(0)
   expect((await journal.findOne({ operationId: hold.operationId, kind: 'loss' }))?.amount).toBe(
     1000,

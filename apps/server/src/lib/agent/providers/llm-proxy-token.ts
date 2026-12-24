@@ -15,6 +15,7 @@ export type LlmProxyTokenClaims = {
   teamId: string
   actorId: string
   connectionId: string
+  managed?: { worker: string; generation: number; fence: number }
   participants?: string[]
   identity?: string
   allowedModels?: string[]
@@ -30,10 +31,11 @@ export async function mintLlmProxyToken(args: {
   participants?: string[]
   identity?: string
   allowedModels?: string[]
+  managed?: NonNullable<LlmProxyTokenClaims['managed']>
   ttlSec?: number
 }): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
-  const ttl = Math.min(Math.max(30, args.ttlSec ?? DEFAULT_TTL_SEC), MAX_TTL_SEC)
+  const ttl = Math.min(Math.max(args.managed ? 1 : 30, args.ttlSec ?? DEFAULT_TTL_SEC), MAX_TTL_SEC)
   const claims: LlmProxyTokenClaims = {
     iss: internalTokenIssuer(),
     aud: LLM_PROXY_AUDIENCE,
@@ -42,6 +44,7 @@ export async function mintLlmProxyToken(args: {
     teamId: args.teamId,
     actorId: args.actorId,
     connectionId: args.connectionId,
+    ...(args.managed ? { managed: args.managed } : {}),
     ...(args.participants?.length ? { participants: args.participants } : {}),
     ...(args.identity ? { identity: args.identity } : {}),
     ...(args.allowedModels?.length ? { allowedModels: [...args.allowedModels] } : {}),
@@ -54,39 +57,50 @@ export async function mintLlmProxyToken(args: {
   return es256 ?? signClaims(claims)
 }
 
-export function verifyLlmProxyToken(token: string, nowSec = Math.floor(Date.now() / 1000)): LlmProxyTokenClaims | null {
+function nonempty(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0
+}
+
+function optionalNames(value: unknown) {
+  return value === undefined || (Array.isArray(value) && value.every(nonempty))
+}
+
+function validLease(value: unknown) {
+  if (value === undefined) return true
+
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    'worker' in value &&
+    nonempty(value.worker) &&
+    'generation' in value &&
+    Number.isSafeInteger(value.generation) &&
+    'fence' in value &&
+    Number.isSafeInteger(value.fence)
+  )
+}
+
+function validClaims(claims: Record<string, unknown>): claims is LlmProxyTokenClaims {
+  const { jti, runId, teamId, actorId, connectionId, identity } = claims
+
+  return (
+    claims.aud === LLM_PROXY_AUDIENCE &&
+    [jti, runId, teamId, actorId, connectionId].every(nonempty) &&
+    optionalNames(claims.allowedModels) &&
+    optionalNames(claims.participants) &&
+    (identity === undefined || (typeof identity === 'string' && /^[a-f0-9]{64}$/.test(identity))) &&
+    validLease(claims.managed) &&
+    typeof claims.iat === 'number' &&
+    typeof claims.exp === 'number'
+  )
+}
+
+export function verifyLlmProxyToken(
+  token: string,
+  nowSec = Math.floor(Date.now() / 1000),
+): LlmProxyTokenClaims | null {
   if (!token) return null
-  const payload = signedPayload(token)
+  const claims = signedPayload(token)
 
-  if (!payload) return null
-  const claims = payload as Partial<LlmProxyTokenClaims>
-
-  if (claims.aud !== LLM_PROXY_AUDIENCE) return null
-  if (typeof claims.jti !== 'string' || !claims.jti) return null
-  if (typeof claims.runId !== 'string' || !claims.runId) return null
-  if (typeof claims.teamId !== 'string' || !claims.teamId) return null
-  if (typeof claims.actorId !== 'string' || !claims.actorId) return null
-  if (typeof claims.connectionId !== 'string' || !claims.connectionId) return null
-  if (
-    claims.allowedModels !== undefined &&
-    (!Array.isArray(claims.allowedModels) ||
-      !claims.allowedModels.every((item) => typeof item === 'string' && item.length > 0))
-  ) {
-    return null
-  }
-  if (
-    claims.identity !== undefined &&
-    (typeof claims.identity !== 'string' || !/^[a-f0-9]{64}$/.test(claims.identity))
-  )
-    return null
-  if (
-    claims.participants !== undefined &&
-    (!Array.isArray(claims.participants) ||
-      claims.participants.some((id) => typeof id !== 'string' || !id))
-  )
-    return null
-  if (typeof claims.iat !== 'number' || typeof claims.exp !== 'number') return null
-  if (claims.exp <= nowSec) return null
-
-  return claims as LlmProxyTokenClaims
+  return claims && validClaims(claims) && claims.exp > nowSec ? claims : null
 }

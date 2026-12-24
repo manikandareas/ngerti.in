@@ -29,7 +29,7 @@ export function reverseDebit(change: Change, debitId: string, amount: number) {
     if (prior.reduce((total, item) => total + item.amount, amount) > debit.amount) throw stale()
     const id = randomUUID()
 
-    await post(tx, bucket, id, 'reverse', amount, debitId)
+    await post(tx, bucket, { operationId: id, kind: 'reverse', amount, sourceId: debitId })
     await expire(tx, bucket)
     await emit(tx, bucket, 'usage', id)
 
@@ -79,7 +79,12 @@ export function reverseUnused(change: Change, periodId: string, refundId: string
     if (balances.length !== 2 || balances.some((b) => b.held > 0)) throw stale()
     for (const bucket of balances) {
       await expire(tx, bucket)
-      await post(tx, bucket, refundId, 'refund', available(bucket), period.sourceId)
+      await post(tx, bucket, {
+        operationId: refundId,
+        kind: 'refund',
+        amount: available(bucket),
+        sourceId: period.sourceId,
+      })
     }
     await periods.updateOne({ _id: periodId }, { $set: { refundId } }, { session })
     await emit(tx, period, 'refund', periodId)

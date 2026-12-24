@@ -1,4 +1,10 @@
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
+
 import { z } from 'zod'
+
+import { stripTrailingSlashes } from '@/lib/agent/text-scan'
 
 import { optional } from './env'
 
@@ -38,6 +44,77 @@ function pilotBudget() {
   }
 }
 
+function aiBaseUrl(raw: string) {
+  const url = URL.parse(raw)
+
+  if (
+    !url ||
+    !raw.toLowerCase().startsWith('https://') ||
+    url.username ||
+    url.password ||
+    /[?#\s\\]/u.test(raw) ||
+    stripTrailingSlashes(url.pathname).endsWith('/chat/completions')
+  )
+    throw new Error(
+      'NGERTIIN_CLOUD_AI_BASE_URL must be an HTTPS API base without credentials, query, fragment or /chat/completions',
+    )
+
+  return stripTrailingSlashes(url.href)
+}
+
+// The development launcher starts Bun in apps/server. Read only the Cloud
+// profile, and never combine a partial override with another provider's key.
+function developmentProfile() {
+  const file = new URL('../../../../.env', import.meta.url)
+
+  if (process.env.NODE_ENV !== 'development' || !existsSync(file)) return {}
+  const env = parseEnv(readFileSync(file, 'utf8'))
+
+  return {
+    raw: env.NGERTIIN_CLOUD_AI_BASE_URL?.trim(),
+    model: env.NGERTIIN_CLOUD_AI_MODEL?.trim(),
+    apiKey: env.NGERTIIN_CLOUD_AI_API_KEY?.trim(),
+    location: env.NGERTIIN_CLOUD_AI_LOCATION?.trim(),
+  }
+}
+
+function profile() {
+  const raw = optional('NGERTIIN_CLOUD_AI_BASE_URL')?.trim()
+  const apiKey = optional('NGERTIIN_CLOUD_AI_API_KEY')?.trim()
+  const model = optional('NGERTIIN_CLOUD_AI_MODEL')?.trim()
+
+  const location = optional('NGERTIIN_CLOUD_AI_LOCATION')?.trim()
+
+  if (raw || model || apiKey) return { raw, model, apiKey, location }
+  const root = developmentProfile()
+
+  return { ...root, location: location ?? root.location }
+}
+
+function aiProvider() {
+  const { raw, apiKey, model, location } = profile()
+
+  if (!raw && !apiKey && !model) return
+  if (!raw || !apiKey || !model)
+    throw new Error(
+      'Set NGERTIIN_CLOUD_AI_BASE_URL, NGERTIIN_CLOUD_AI_API_KEY and NGERTIIN_CLOUD_AI_MODEL together',
+    )
+
+  if (/\s/u.test(apiKey) || !/^[a-z0-9][a-z0-9_.:/-]{0,199}$/iu.test(model))
+    throw new Error('Invalid NGERTIIN_CLOUD_AI_API_KEY or NGERTIIN_CLOUD_AI_MODEL')
+
+  // Keep the platform secret out of serialized policy and provider metadata.
+  const credentialVersion = createHash('sha256').update(apiKey).digest().readUIntBE(0, 6)
+
+  return {
+    baseUrl: aiBaseUrl(raw),
+    model,
+    credentialVersion,
+    location: location === '' ? null : (location ?? null),
+    getApiKey: () => apiKey,
+  }
+}
+
 export function cloudConfig(mode: InstanceMode) {
   const enabled = switchValue('ENABLED', optional('NGERTIIN_CLOUD_ENABLED'))
   const flags = {
@@ -55,8 +132,13 @@ export function cloudConfig(mode: InstanceMode) {
     throw new Error('Cloud switches require NGERTIIN_CLOUD_ENABLED=1')
   if (flags.payments)
     throw new Error('Cloud checkout requires a qualified payment adapter and catalog')
-  if ((flags.provisioning || flags.managedAI) && !flags.fixtures)
+  const provider = enabled ? aiProvider() : undefined
+
+  if (
+    !flags.fixtures &&
+    (flags.provisioning || (flags.managedAI && (!provider || !flags.budget || !provider.location)))
+  )
     throw new Error('Live Cloud providers have not been qualified')
 
-  return { enabled, ...flags }
+  return { enabled, ...flags, aiProvider: provider }
 }

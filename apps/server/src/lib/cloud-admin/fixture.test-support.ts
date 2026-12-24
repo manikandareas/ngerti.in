@@ -12,8 +12,8 @@ import { connectDb, db } from '@/lib/db'
 import { AI_CONSENT_VERSION } from '@/lib/identity/ai-consent'
 import { teams, users } from '@/lib/identity/shared'
 import { assertCloudConfig } from '@/lib/instance/cloud'
-import { claimComputer } from '@/lib/metering/allocations'
-import { confirmPaused, confirmReady } from '@/lib/metering/observations'
+import { claimComputer, requestDeletion, requestPause } from '@/lib/metering/allocations'
+import { confirmDeleted, confirmPaused, confirmReady } from '@/lib/metering/observations'
 import { claimCommand } from '@/lib/metering/outbox'
 import { beginRun } from '@/lib/metering/runs'
 
@@ -113,7 +113,10 @@ export async function fund(s: Sample, credits = 100) {
 
   return s
 }
-export async function workerCommand(target: string, kind: 'pause' | 'provision' | 'resume') {
+export async function workerCommand(
+  target: string,
+  kind: 'pause' | 'provision' | 'resume' | 'delete',
+) {
   const evt = await cloudStore().events.findOne({ kind, target, state: 'queued' })
 
   if (!evt) throw new Error('Expected queued command')
@@ -206,5 +209,18 @@ export async function computer(s: Sample) {
     return trigger
   }
 
-  return { machine, conversation, finishPause, start, routine }
+  // Return capacity through the same state transitions as the synthetic worker.
+  const retire = async () => {
+    await requestPause({ teamId, userId }, machine._id, machine.generation)
+    await finishPause()
+    await requestDeletion(input(teamId), userId, machine._id, machine.generation, new Date())
+    await confirmDeleted(await workerCommand(machine._id, 'delete'), {
+      ...proof,
+      reference: randomUUID(),
+      observedAt: new Date(),
+      snapshotsDeleted: true,
+    })
+  }
+
+  return { machine, conversation, finishPause, start, routine, retire }
 }

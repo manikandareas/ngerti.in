@@ -16,7 +16,11 @@ try {
   const { teamId, userId } = first
   const { machine, start, finishPause, conversation, routine } = await computer(first)
   const lease = await start()
-  const hold = await reserveCall(lease, 'private-call', 'test', 9000, 10000, 1)
+  const hold = await reserveCall(lease, 'private-call', 'test', {
+    inputLimit: 9000,
+    outputLimit: 10000,
+    minimumOutput: 1,
+  })
   const claim = { ...lease, holdId: hold._id }
 
   if (!(await dispatchCall(claim))) throw new Error('Synthetic dispatch failed')

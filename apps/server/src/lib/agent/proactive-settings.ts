@@ -1,11 +1,17 @@
 import { ensureChief } from './chief-binding'
 import { isPrivateBot, liveChief } from './chief-store'
 import { agentConversations } from './db/shared'
+import { setOwnerSchedule } from './proactive-schedule'
 import { proactiveDeliveries } from './proactive-store'
+
 import type { Audience } from './chief-store'
 import type { ActiveHours } from './proactive'
 
-import { setOwnerSchedule } from './proactive-schedule'
+function setupStatus(binding: Awaited<ReturnType<typeof liveChief>>, status: string) {
+  if (!binding) return status === 'needs_selection' ? 'needs_selection' : 'repair'
+
+  return binding.bot.botOnboarding === 'pending' || !binding.bot.runtimeId ? 'setup' : 'ready'
+}
 
 export async function proactiveView(
   scope: Audience,
@@ -41,20 +47,17 @@ export async function proactiveView(
     .sort({ title: 1, sessionId: 1 })
     .toArray()
 
+  const status = setupStatus(binding, owner.status)
+
   return {
-    status: !binding
-      ? owner.status === 'needs_selection'
-        ? 'needs_selection'
-        : 'repair'
-      : binding.bot.botOnboarding === 'pending' || !binding.bot.runtimeId
-        ? 'setup'
-        : 'ready',
+    status,
     chiefRevision: owner.chiefRevision,
     revision: owner.revision,
-    ...(binding && (binding.bot.botOnboarding === 'pending' || !binding.bot.runtimeId)
+    ...(binding && status === 'setup'
       ? {
           setupRuntimeId: binding.bot.runtimeId,
           setupConnectionId: binding.bot.providerConnectionId,
+          ...(binding.bot.managedOffer ? { managedOffer: binding.bot.managedOffer } : {}),
         }
       : {}),
     chiefBotId: binding?.bot.sessionId,

@@ -57,22 +57,40 @@ async function operationScope(tx: Transaction, ref: string, teamId?: string) {
 }
 
 type Selection = { teamId?: string; matchedRef?: string; operationId?: string; match?: string }
+async function supportLookup(tx: Transaction, lookup: string, teamId?: string): Promise<Selection> {
+  const opts = { session: tx.session }
+  const { incidents } = adminStore()
+  let ticket = await incidents.findOne({ ref: lookup }, opts)
+
+  // Confirmed usage also has a customer-facing reference, even when no
+  // incident was opened. Resolve it with the same team and audit checks.
+  if (!ticket) {
+    const hold = await cloudStore().holds.findOne({ supportRef: lookup }, opts)
+
+    if (!hold || (teamId && hold.teamId !== teamId)) throw unavailable()
+    const { teamId: scope, userId, operationId } = hold
+
+    ticket = await incidents.findOne(
+      { teamId: scope, userId, operationId },
+      { ...opts, sort: { at: -1 } },
+    )
+    if (!ticket) return { teamId: scope, match: userId, matchedRef: lookup, operationId }
+  }
+  if (teamId && ticket.teamId !== teamId) throw unavailable()
+
+  return {
+    teamId: ticket.teamId === GLOBAL ? undefined : ticket.teamId,
+    matchedRef: ticket.ref,
+    operationId: ticket.operationId,
+    match: ticket.userId,
+  }
+}
+
 async function resolveLookup(tx: Transaction, { lookup, teamId }: Query): Promise<Selection> {
   if (!lookup) return { teamId }
   const opts = { session: tx.session }
 
-  if (lookup.startsWith('NG-')) {
-    const ticket = await adminStore().incidents.findOne({ ref: lookup }, opts)
-
-    if (!ticket || (teamId && ticket.teamId !== teamId)) throw unavailable()
-
-    return {
-      teamId: ticket.teamId === GLOBAL ? undefined : ticket.teamId,
-      matchedRef: lookup,
-      operationId: ticket.operationId,
-      match: ticket.userId,
-    }
-  }
+  if (lookup.startsWith('NG-')) return supportLookup(tx, lookup, teamId)
   if (lookup.startsWith('OPS-')) {
     const scope = await operationScope(tx, lookup, teamId)
 

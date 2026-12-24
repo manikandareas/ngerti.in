@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { emit } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { supportReference } from '@/lib/cloud-admin/incidents'
 import { admission, allowance, policy } from '@/lib/cloud-admin/policy'
 import { stale, unavailable } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
@@ -95,13 +96,14 @@ export async function reserve(tx: Transaction, period: Period, input: Reservatio
     teamId,
     userId,
     periodId: period._id,
+    supportRef: supportReference(),
     bucketId: bucket._id,
     at: now,
     state: 'reserved',
   }
 
   await holds.insertOne(hold, { session })
-  await post(tx, bucket, operationId, 'hold', amount)
+  await post(tx, bucket, { operationId, kind: 'hold', amount })
 
   return hold
 }
@@ -184,14 +186,23 @@ export async function closeHold(tx: Transaction, hold: Hold, outcome: Outcome) {
   )
 
   if (!update.matchedCount) throw stale()
-  if (charged) await post(tx, bucket, hold.operationId, 'debit', charged)
+  if (charged)
+    await post(tx, bucket, { operationId: hold.operationId, kind: 'debit', amount: charged })
   if (hold.amount > charged)
-    await post(tx, bucket, hold.operationId, 'release', hold.amount - charged)
-  if (actual > charged || state === 'lost') {
-    // A missing reading has no known dollar value. Never turn it into a debit.
-    await post(tx, bucket, hold.operationId, 'loss', actual - charged)
+    await post(tx, bucket, {
+      operationId: hold.operationId,
+      kind: 'release',
+      amount: hold.amount - charged,
+    })
+  // A missing reading has no known dollar value. Never turn it into a debit.
+  if (actual > charged || state === 'lost')
+    await post(tx, bucket, {
+      operationId: hold.operationId,
+      kind: 'loss',
+      amount: actual - charged,
+    })
+  if (actual > charged || state === 'lost' || receipt?.exceededLimit)
     await emit(tx, hold, 'incident', hold._id)
-  }
   if (hold.runId)
     await runs.updateOne(
       { _id: hold.runId, fence: hold.fence },
@@ -220,22 +231,35 @@ export async function claimedHold(
   return hold
 }
 
+type Receipt = NonNullable<Hold['receipt']>
+
+// A retry can observe the same receipt at a different time.
+function sameReceipt(a: Receipt, b: Receipt) {
+  return (
+    a.reference === b.reference &&
+    a.actual === b.actual &&
+    a.tokens === b.tokens &&
+    a.model === b.model &&
+    a.exceededLimit === b.exceededLimit &&
+    a.tariff === b.tariff &&
+    a.supplierNanoUsd === b.supplierNanoUsd &&
+    sameUsage(a.usage, b.usage)
+  )
+}
+
+function sameUsage(a: Receipt['usage'], b: Receipt['usage']) {
+  return a?.cached === b?.cached && a?.uncached === b?.uncached && a?.output === b?.output
+}
+
 // Receipts are internal observations. A stopped or removed member must still
 // have a pending hold resolved in its original period.
-export function settleCall(claim: Claim, receipt?: NonNullable<Hold['receipt']>) {
+export function settleCall(claim: Claim, receipt?: Receipt) {
   return cloudTransaction(async (tx) => {
     const hold = await claimedHold(tx, claim)
 
     if (hold.unit !== 'ai_nano_usd' || hold.state === 'reserved') throw stale()
     if (terminal(hold)) {
-      if (
-        hold.receipt &&
-        receipt &&
-        (hold.receipt.reference !== receipt.reference ||
-          hold.receipt.actual !== receipt.actual ||
-          hold.receipt.tokens !== receipt.tokens ||
-          hold.receipt.supplierNanoUsd !== receipt.supplierNanoUsd)
-      )
+      if (hold.receipt && receipt && !sameReceipt(hold.receipt, receipt))
         throw new AppError(409, 'receipt_conflict', 'Usage already settled with different evidence')
 
       return hold.charged

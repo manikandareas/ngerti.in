@@ -11,6 +11,11 @@ export type ProviderKind = (typeof PROVIDER_KINDS)[number]
 export const PROVIDER_BILLING_MODES = ['api_key'] as const
 export type ProviderBillingMode = (typeof PROVIDER_BILLING_MODES)[number]
 
+// Persisted connections may predate the currently supported billing modes.
+export function usesApiKeyBilling(mode: unknown): mode is ProviderBillingMode {
+  return mode === 'api_key'
+}
+
 /** Raw keys stay in the control plane; runtimes reach them only through the LLM proxy. */
 export const PROVIDER_BACKINGS = ['control_plane_proxy'] as const
 export type ProviderBacking = (typeof PROVIDER_BACKINGS)[number]
@@ -31,6 +36,15 @@ export type ProviderConnectionLimits = {
 }
 
 export type ProviderConnection = {
+  /** Virtual control-plane binding. Never persisted as a customer credential. */
+  managed?: {
+    runtimeId: string
+    allocationId: string
+    generation: number
+    revision: number
+    accepted: boolean
+    version: string
+  }
   cloudFence?: string
   _id?: ObjectId
   /** Stable opaque UUID for this provider connection. */

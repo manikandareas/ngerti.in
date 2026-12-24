@@ -1,19 +1,15 @@
-import { AppError } from '@/lib/errors'
-// The detached execution of an accepted /agent/chat turn: persist the user
-// turn, run the model and pump its frames into the run. Split from
-// routes-chat-post.ts so the route reads as request orchestration and stays
-// within the file-size budget.
+// Persist an accepted chat turn and run it independently of the request.
 
-import { config } from '@/config'
 import { agentConversations } from '@/lib/agent/db'
 import { keepFirstSessionPick } from '@/lib/agent/db/conversations-runtime'
 import { trackAgentProducer } from '@/lib/agent/producer-drain'
-import { prepareProviderTurnDispatch, requireHarnessConnection } from '@/lib/agent/providers'
+import { requireHarnessConnection } from '@/lib/agent/providers'
 import { recordRuntimeTurnUsage } from '@/lib/agent/turn-usage-record'
 import { noteLostTurn } from '@/lib/agent/undelivered-send'
-import { previewMcpBaseUrl } from '@/lib/claude-code-preview/credentials-mcp'
 import { runtimeModelCatalog } from '@/lib/claude-code-preview/runtime-models'
 import { offeredSessionConfig } from '@/lib/claude-code-preview/session-config-catalog'
+import { AppError } from '@/lib/errors'
+import { isManagedConnection } from '@/lib/managed-ai/catalog'
 
 import { isFirstTurn } from './chat-permission-mode'
 import { runClaudeCodePreviewChatTurn } from './chat-preview-turn'
@@ -24,6 +20,7 @@ import {
   appendAgentRunPhase,
   finishAgentRun,
 } from './run-frames'
+import { prepareSessionProvider } from './session-provider'
 import { traceAgentChatError, traceAgentChatRefusal } from './trace'
 import { persistAcceptedConversationTurn } from './transcript'
 import { restoreArchivedSession } from './turn-unarchive'
@@ -74,16 +71,10 @@ export function persistAppTurn(userId: string, turn: AcceptedTurn) {
   })
 }
 
-export function launchAcceptedChatTurn(args: {
+type LaunchArgs = AcceptedTurn & {
   run: AgentRun
   chatCtx: InternalChatCtx
   chatSpan: SpanLike
-  body: AgentChatBody
-  teamId: string | undefined
-  messages: UIMessage[]
-  firstMessage: string
-  locale: string
-  credentialAccess: AgentCredentialAccess | undefined
   credentialAccessRequested: boolean
   /** Session claim held for every Claude Code or Slack-bound turn. */
   releaseClaim: (() => void) | null
@@ -97,158 +88,189 @@ export function launchAcceptedChatTurn(args: {
   storedTurn?: { isNew: boolean } | null
   /** Explicit ProviderConnection ID bound to this turn/conversation. */
   providerConnectionId?: string
-}): void {
-  const { run, chatCtx, chatSpan, body, teamId, messages, chatRuntime } = args
+}
+
+type ProviderTurn = Awaited<ReturnType<typeof prepareSessionProvider>>
+
+async function firstSessionPick(args: LaunchArgs, teamId: string) {
+  const {
+    body,
+    run,
+    chatCtx,
+    chatRuntime: { runtimeId },
+  } = args
+
+  if (
+    !body.initialSessionConfig ||
+    !runtimeId ||
+    chatCtx.userId !== run.userId ||
+    !isFirstTurn(body, null)
+  )
+    return
+  try {
+    const { kept } = await offeredSessionConfig(
+      (model) =>
+        runtimeModelCatalog(teamId, runtimeId, model, run.userId, args.providerConnectionId),
+      body.initialSessionConfig,
+    )
+
+    return kept
+  } catch {
+    // Unconfirmed settings are omitted. Explicit Code picks are checked below.
+    return
+  }
+}
+
+async function persistLaunch(args: LaunchArgs) {
+  const { body, run, teamId, messages, chatCtx, chatRuntime } = args
   const sessionId = body.id
 
-  void trackAgentProducer(async () => {
-    let providerTurn: Awaited<ReturnType<typeof prepareProviderTurnDispatch>> | undefined
+  appendAgentRunPhase(run, 'saving-turn')
+  void restoreArchivedSession(sessionId, 'user')
+  // Fetch model settings while the user turn becomes durable.
+  const persisted =
+    args.storedTurn !== undefined
+      ? Promise.resolve(args.storedTurn)
+      : persistAppTurn(run.userId, args)
+  const stored = persisted.catch((err: unknown) => {
+    traceAgentChatError('agent.chat.accepted_turn_persist.error', err, run.trace, {
+      credential_access_requested: args.credentialAccessRequested,
+      message_count: messages.length,
+    })
+    // The runtime cannot run on a process-local guess: the durable
+    // conversation runtime binding must exist before ACP is prompted.
+    throw err
+  })
 
-    try {
-      requireHarnessConnection(chatRuntime.runtime, teamId ? args.providerConnectionId : undefined)
-      if (args.providerConnectionId && teamId) {
-        providerTurn = await prepareProviderTurnDispatch({
-          actorId: chatCtx.userId,
-          participants: chatRuntime.authorization?.actors,
-          proxyModels: chatRuntime.authorization?.proxyModels,
-          teamId,
-          connectionId: args.providerConnectionId,
-          runId: run.streamId,
-          // A runtime on another host gets the public backend, as for MCP and skills.
-          backendBaseUrl:
-            previewMcpBaseUrl(chatRuntime.endpoint.external, chatRuntime.endpoint.backendUrl) ??
-            config.auth.publicBaseUrl,
-          harness: chatRuntime.endpoint.provider ?? 'claude-code',
-        })
-      }
-      appendAgentRunPhase(run, 'saving-turn')
-      void restoreArchivedSession(sessionId, 'user')
-      // The user-turn persist joins the parallel prep group: handleChatRequest
-      // awaits it before anything that needs the write to have landed
-      // (default-credential persist on a new conversation, telemetry, title
-      // generation), overlapping it with the rest of turn prep.
-      const persisted =
-        args.storedTurn !== undefined
-          ? Promise.resolve(args.storedTurn)
-          : persistAppTurn(run.userId, args)
-      const isNewConversationPromise = persisted
-        .then((acceptedTurn) => acceptedTurn?.isNew ?? false)
-        .catch((err: unknown) => {
-          traceAgentChatError('agent.chat.accepted_turn_persist.error', err, run.trace, {
-            credential_access_requested: args.credentialAccessRequested,
-            message_count: messages.length,
-          })
-          // The runtime cannot run on a process-local guess: the durable
-          // conversation runtime binding must exist before ACP is prompted.
-          throw err
-        })
+  if (!teamId) throw new Error('An agent conversation is missing its Team scope.')
+  const { runtimeId } = chatRuntime
+  const initialPick = firstSessionPick(args, teamId)
 
-      if (!teamId) throw new Error('An agent conversation is missing its Team scope.')
-      // Settings picked before the conversation existed: keep only what the
-      // runtime offers, so session creation never meets a value it refuses.
-      // Only the owner's first turn chooses them.
-      const { runtimeId } = chatRuntime
-      const initialPick =
-        body.initialSessionConfig &&
-        runtimeId &&
-        chatCtx.userId === run.userId &&
-        isFirstTurn(body, null)
-          ? offeredSessionConfig(
-              (model) => runtimeModelCatalog(teamId, runtimeId, model, run.userId, args.providerConnectionId),
-              body.initialSessionConfig,
-            ).then(
-              ({ kept }) => kept,
-              () => {},
-            )
-          : undefined
+  await stored
+  const kept = await initialPick
 
-      await isNewConversationPromise
-      const kept = await initialPick
-
-      if (
-        body.launchIntent === 'code' &&
-        body.initialSessionConfig &&
-        Object.entries(body.initialSessionConfig).some(
-          ([key, value]) =>
-            value !== 'default' && kept?.[key as keyof typeof body.initialSessionConfig] !== value,
-        )
-      )
-        throw new AppError(
-          409,
-          'project_model_unavailable',
-          'The selected model settings are no longer available on this connection.',
-        )
-      if (kept && Object.keys(kept).length)
-        await keepFirstSessionPick(sessionId, teamId, kept, {
-          actorId: run.userId,
-          via: 'new_chat',
-          ...(chatCtx.client ? { client: chatCtx.client } : {}),
-        })
-      // The task's folder is fixed before its first session exists, by its owner only.
-      if (
-        body.workspace &&
-        !body.workspace.projectId &&
-        !body.workspace.scratch &&
-        runtimeId &&
-        chatCtx.userId === run.userId &&
-        isFirstTurn(body, null)
-      )
-        await agentConversations().updateOne(
-          {
-            sessionId,
-            teamId,
-            userId: run.userId,
-            workspace: { $exists: false },
-            claudeCodePreview: { $exists: false },
-          },
-          { $set: { workspace: { kind: 'folder', path: body.workspace.path, runtimeId } } },
-        )
-      await chatRuntime.authorization?.confirm()
-      const outcome = await runClaudeCodePreviewChatTurn({
-        run,
+  if (
+    body.launchIntent === 'code' &&
+    body.initialSessionConfig &&
+    Object.entries(body.initialSessionConfig).some(
+      ([key, value]) =>
+        value !== 'default' && kept?.[key as keyof typeof body.initialSessionConfig] !== value,
+    )
+  )
+    throw new AppError(
+      409,
+      'project_model_unavailable',
+      'The selected model settings are no longer available on this connection.',
+    )
+  if (kept && Object.keys(kept).length)
+    await keepFirstSessionPick(sessionId, teamId, kept, {
+      actorId: run.userId,
+      via: 'new_chat',
+      ...(chatCtx.client ? { client: chatCtx.client } : {}),
+    })
+  // The task's folder is fixed before its first session exists, by its owner only.
+  if (
+    body.workspace &&
+    !body.workspace.projectId &&
+    !body.workspace.scratch &&
+    runtimeId &&
+    chatCtx.userId === run.userId &&
+    isFirstTurn(body, null)
+  )
+    await agentConversations().updateOne(
+      {
         sessionId,
         teamId,
         userId: run.userId,
+        workspace: { $exists: false },
+        claudeCodePreview: { $exists: false },
+      },
+      { $set: { workspace: { kind: 'folder', path: body.workspace.path, runtimeId } } },
+    )
+
+  return teamId
+}
+
+function runChat(args: LaunchArgs, teamId: string, providerTurn: ProviderTurn) {
+  const { body, run, messages, chatCtx, chatRuntime } = args
+  const sessionId = body.id
+
+  return runClaudeCodePreviewChatTurn({
+    run,
+    sessionId,
+    teamId,
+    userId: run.userId,
+    actorUserId: chatCtx.userId,
+    origin: chatCtx.agentOrigin,
+    // The signed-in member posting from the app.
+    humanTurn: true,
+    messages,
+    firstMessage: args.firstMessage,
+    locale: args.locale,
+    endpoint: chatRuntime.endpoint,
+    ...(providerTurn
+      ? {
+          providerConnectionId: providerTurn.connection.connectionId,
+          providerAdapterEnv: providerTurn.adapterEnv,
+        }
+      : {}),
+    onTurnUsage: (report) => {
+      recordRuntimeTurnUsage({
+        sessionId,
+        userId: run.userId,
+        teamId,
+        provider: chatRuntime.endpoint.provider ?? 'claude-code',
+        ...report,
         actorUserId: chatCtx.userId,
-        origin: chatCtx.agentOrigin,
-        // The signed-in member posting from the app.
-        humanTurn: true,
-        messages,
-        firstMessage: args.firstMessage,
-        locale: args.locale,
-        endpoint: chatRuntime.endpoint,
-        ...(providerTurn
-          ? {
-              providerConnectionId: providerTurn.connection.connectionId,
-              providerAdapterEnv: providerTurn.adapterEnv,
-            }
-          : {}),
-        onTurnUsage: (report) => {
-          recordRuntimeTurnUsage({
-            sessionId,
-            userId: run.userId,
-            teamId,
-            provider: chatRuntime.endpoint.provider ?? 'claude-code',
-            ...report,
-            actorUserId: chatCtx.userId,
-            turnSource: 'app',
-            runtimeId: chatRuntime.endpoint.runtimeId,
-            deviceId: chatRuntime.endpoint.local?.deviceId,
-          })
-        },
-        localToolsEnabled: chatCtx.localToolsEnabled,
-        secretCardEnabled: chatCtx.secretCardEnabled,
-        decisionReplyTo: decisionReplyOf(body),
-        ...(args.queued ? { queued: args.queued, direct: args.direct } : {}),
-        ...(body.continueAfterInterruption
-          ? { resume: { ...(body.resumeReason ? { reason: body.resumeReason } : {}) } }
-          : {}),
-        ...(chatCtx.kubeContext ? { kubeContext: chatCtx.kubeContext } : {}),
-        ...(chatCtx.diagramId ? { diagramId: chatCtx.diagramId } : {}),
-        currentUrl: chatCtx.currentUrl,
+        turnSource: 'app',
+        runtimeId: chatRuntime.endpoint.runtimeId,
+        deviceId: chatRuntime.endpoint.local?.deviceId,
       })
+    },
+    localToolsEnabled: chatCtx.localToolsEnabled,
+    secretCardEnabled: chatCtx.secretCardEnabled,
+    decisionReplyTo: decisionReplyOf(body),
+    ...(args.queued ? { queued: args.queued, direct: args.direct } : {}),
+    ...(body.continueAfterInterruption
+      ? { resume: { ...(body.resumeReason ? { reason: body.resumeReason } : {}) } }
+      : {}),
+    ...(chatCtx.kubeContext ? { kubeContext: chatCtx.kubeContext } : {}),
+    ...(chatCtx.diagramId ? { diagramId: chatCtx.diagramId } : {}),
+    currentUrl: chatCtx.currentUrl,
+  })
+}
+
+export function launchAcceptedChatTurn(args: LaunchArgs): void {
+  const { run, chatCtx, chatSpan, body, chatRuntime } = args
+  const sessionId = body.id
+
+  void trackAgentProducer(async () => {
+    let completed = false
+    let providerTurn: ProviderTurn
+
+    try {
+      requireHarnessConnection(
+        chatRuntime.runtime,
+        args.teamId ? args.providerConnectionId : undefined,
+      )
+      const provider = {
+        actorId: chatCtx.userId,
+        teamId: args.teamId,
+        connectionId: args.providerConnectionId,
+        run,
+        chatRuntime,
+      }
+      const managed = args.providerConnectionId && isManagedConnection(args.providerConnectionId)
+
+      if (!managed) providerTurn = await prepareSessionProvider(provider)
+      const teamId = await persistLaunch(args)
+
+      await chatRuntime.authorization?.confirm()
+      if (managed) providerTurn = await prepareSessionProvider(provider)
+      const outcome = await runChat(args, teamId, providerTurn)
 
       // Not awaited: it waits for the computer to come back, which may be never.
+      completed = outcome !== 'connection-lost'
       if (outcome === 'connection-lost')
         void noteLostTurn({ userId: run.userId, teamId, targetSessionId: sessionId })
       chatSpan.end()
@@ -269,7 +291,7 @@ export function launchAcceptedChatTurn(args: {
       }
       finishAgentRun(run)
     } finally {
-      providerTurn?.release()
+      await providerTurn?.release(completed)
       args.releaseClaim?.()
     }
   })

@@ -17,13 +17,30 @@ const result = z.object({ id, revision: count })
 
 export const usageQuery = z.object({ periodId: id, cursor: id.optional() }).strict()
 export const accessInput = z.object({ revision: count }).strict()
+export const noticeInput = accessInput.extend({
+  version: z.string().regex(/^[0-9a-f]{64}$/),
+  decisionRevision: count,
+  accepted: z.boolean(),
+})
+const source = z.enum(['chat', 'task', 'routine'])
+
 export const decisionInput = accessInput.extend({ accept: z.boolean() })
 export const summarySchema = z.object({
   version: z.literal(1),
+  teamName: z.string(),
   asOf: at,
   revision: count,
   seat: z.enum(['unassigned', 'suspended', 'active', 'unfunded', 'expired']),
   accessRequested: z.boolean(),
+  routines: z.array(
+    z.object({
+      id: z.string(),
+      sessionId: z.string(),
+      name: z.string(),
+      enabled: z.boolean(),
+      ref: z.string().nullable(),
+    }),
+  ),
   notices: z
     .array(
       z.object({
@@ -43,10 +60,49 @@ export const summarySchema = z.object({
     .optional(),
   payer: z.string().nullable(),
   period: z.object({ id, start: at, end: at, plan: z.string(), tariff: z.string() }).nullable(),
-  computer: z.object({ state: z.string(), generation: count }).nullable(),
+  computer: z
+    .object({ state: z.string(), generation: count, retentionUntil: at.nullable() })
+    .nullable(),
   meters: z.array(
-    z.object({ unit, included: count, posted: count, held: count, available: count }),
+    z.object({
+      unit,
+      included: count,
+      posted: count,
+      spent: count,
+      threshold: count.nullable(),
+      held: count,
+      available: count,
+    }),
   ),
+  offer: z
+    .object({
+      connectionId: id,
+      version: z.string(),
+      processor: z.string(),
+      location: z.string(),
+      model: z.string(),
+      limits: z.object({ input: count, output: count, credits: count, minutes: count }),
+      accepted: z.boolean(),
+      decisionRevision: count,
+      runtimeId: z.string().nullable(),
+    })
+    .nullable(),
+  pendingSince: at.nullable(),
+  stoppedRun: z
+    .object({
+      spent: count,
+      source,
+      ref: z.string().nullable(),
+      reason: z.enum([
+        'stopping',
+        'usage_pending',
+        'run_limit_reached',
+        'managed_ai_exhausted',
+        'interrupted',
+      ]),
+    })
+    .nullable(),
+  activeRun: z.object({ cutoff: at, spent: count, source, sessionId: z.string() }).nullable(),
   capabilities: z.object({
     computerFunded: z.boolean(),
     aiFunded: z.boolean(),
@@ -60,7 +116,49 @@ export const summarySchema = z.object({
   }),
 })
 
+export const activitySchema = z.object({
+  entries: z.array(
+    z.object({
+      id,
+      ref: z.string().nullable(),
+      source: z.union([source, z.literal('computer')]),
+      at,
+      confirmedAt: at.nullable(),
+      unit,
+      state: z.enum(['reserved', 'dispatching', 'pending', 'settled', 'released', 'lost']),
+      pendingUntil: at.nullable(),
+      reserved: count,
+      charged: count.nullable(),
+      released: count,
+      reversed: count,
+      seconds: count.nullable(),
+      model: z.string().nullable(),
+      usage: z.object({ cached: count, uncached: count, output: count }).nullable(),
+    }),
+  ),
+  next: id.nullable(),
+})
 export const cloudApiOperations = [
+  {
+    ...common,
+    method: 'get',
+    path: '/teams/:teamId/cloud/activity',
+    operationId: 'cloud.activity',
+    summary: 'Read my measured Computer time and model receipts',
+    querySchema: usageQuery,
+    responseSchema: activitySchema,
+  },
+  {
+    ...common,
+    method: 'post',
+    path: '/teams/:teamId/cloud/ai-consent',
+    operationId: 'cloud.consent',
+    summary: 'Record or revoke my current managed AI processing decision',
+    description:
+      'Requires an Idempotency-Key header and the current processor notice and assignment.',
+    requestSchema: noticeInput,
+    responseSchema: result,
+  },
   {
     ...common,
     method: 'get',

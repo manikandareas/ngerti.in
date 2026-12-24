@@ -1,6 +1,7 @@
 import { digest } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { requireBudget } from '@/lib/cloud-admin/budget'
 import { admission } from '@/lib/cloud-admin/policy'
 import { stale, unavailable } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
@@ -16,9 +17,15 @@ export function reserveCall(
   lease: Lease,
   callId: string,
   fingerprint: string,
-  inputLimit: number,
-  outputLimit: number,
-  minimumOutput = outputLimit,
+  {
+    inputLimit,
+    outputLimit,
+    minimumOutput = outputLimit,
+  }: {
+    inputLimit: number
+    outputLimit: number
+    minimumOutput?: number
+  },
 ) {
   const minimum = flashTariff(0, quantity(inputLimit, 128000), quantity(minimumOutput, 16000))
 
@@ -36,7 +43,7 @@ export function reserveCall(
     const { run, period } = await activeRun(tx, lease)
 
     if (run.binding.payer !== 'cloud') throw unavailable()
-    const { holds } = cloudStore()
+    const { holds, runs } = cloudStore()
     const { session } = tx
     const old = await holds.findOne({ runId: run._id, operationId }, { session })
     const requestHash = digest(fingerprint, inputLimit, outputLimit, minimumOutput)
@@ -63,6 +70,10 @@ export function reserveCall(
       Math.floor((budget - flashTariff(0, inputLimit, 0)) / flashTariff(0, 0, 1)),
     )
 
+    // A later, smaller request can still fit before the lease is released.
+    if (run.refusal)
+      await runs.updateOne({ _id: run._id }, { $unset: { refusal: '' } }, { session })
+
     return reserve(tx, period, {
       operationId,
       requestHash,
@@ -87,9 +98,10 @@ export function dispatchCall(claim: Claim & Lease) {
       throw stale()
     if (hold.state !== 'reserved') return false
     await admission(tx, run, 'ai', 'dispatch_model')
+    await requireBudget(tx)
     const result = await cloudStore().holds.updateOne(
       { _id: hold._id, state: 'reserved' },
-      { $set: { state: 'dispatching' } },
+      { $set: { state: 'dispatching', dispatchedAt: tx.now } },
       { session: tx.session },
     )
 

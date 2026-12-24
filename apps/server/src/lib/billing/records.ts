@@ -7,7 +7,7 @@ export type Period = Seat & {
   _id: string
   start: Date
   end: Date
-  source: 'manual'
+  source: 'manual' | 'pilot'
   sourceId: string
   plan: 'personal-v1'
   tariff: 'flash-v1'
@@ -42,6 +42,7 @@ export type Bucket = Member &
     _id: string
     periodId: string
     unit: Unit
+    thresholds?: { percent: number; at: Date }[]
     end: Date
     revision: number
   }
@@ -74,10 +75,16 @@ export type Hold = Member & {
   runId?: string
   requestHash?: string
   outputLimit?: number
+  dispatchedAt?: Date
+  supportRef?: string
   receipt?: {
     reference: string
     actual: number
     supplierNanoUsd?: number
+    exceededLimit?: true
+    model?: string
+    usage?: { cached: number; uncached: number; output: number }
+    tariff?: 'flash-v1'
     tokens?: number
     at: Date
   }
@@ -141,7 +148,13 @@ export type Run = Seat & {
   fence: number
   worker: string
   startedAt?: Date
+  streamId?: string
+  source?: 'chat' | 'task' | 'routine'
+  trigger?: { id: string; revision: number }
+  channelId?: string
   completedAt?: Date
+  refusal?: 'run_limit_reached' | 'managed_ai_exhausted'
+  noticeRevision?: number
   sessionId: string
   cutoff: Date
   admissionFence?: string
@@ -154,6 +167,8 @@ export type Run = Seat & {
     payer: 'customer' | 'cloud'
     model: string
     consentVersion?: string
+    processor?: string
+    parent?: { sessionId: string; revision: number; chiefRevision?: number }
     chiefRevision?: number
   }
   spent: number
@@ -206,6 +221,16 @@ export function cloudStore() {
   const database = db()
 
   return {
+    notices: database.collection<
+      Seat & {
+        _id: string
+        version: string
+        accepted: boolean
+        revision: number
+        decisionId: string
+        updatedAt: Date
+      }
+    >('cloud_ai_notices'),
     accounts: database.collection<Account>('cloud_accounts'),
     periods: database.collection<Period>('cloud_periods'),
     buckets: database.collection<Bucket>('cloud_buckets'),

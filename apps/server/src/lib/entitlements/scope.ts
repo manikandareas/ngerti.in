@@ -9,9 +9,11 @@ import { AppError } from '@/lib/errors'
 import { AI_CONSENT_VERSION } from '@/lib/identity/ai-consent'
 import { teams, users } from '@/lib/identity/shared'
 import { inTokenTeamScope } from '@/lib/identity/token-team-scope'
+import { managedCatalog, noticeId } from '@/lib/managed-ai/catalog'
 
 import type { Account, Member, Seat } from '@/lib/billing/records'
 import type { Transaction } from '@/lib/billing/storage'
+import type { NgertiinUserDoc } from '@/lib/identity/shared'
 
 export const unavailable = () => new AppError(404, 'not_found', 'Cloud resource unavailable')
 export const stale = () =>
@@ -23,6 +25,22 @@ export function sameSeat(a: Seat | undefined, b: Seat) {
   return (
     a?.teamId === b.teamId && a.userId === b.userId && a.joinedAt.getTime() === b.joinedAt.getTime()
   )
+}
+
+async function consentForSeat(
+  session: Transaction['session'],
+  seat: Seat,
+  aiConsent: NgertiinUserDoc['aiConsent'],
+) {
+  const offer = managedCatalog(seat)
+  const notice = offer
+    ? await cloudStore().notices.findOne({ _id: noticeId(seat), ...seat }, { session })
+    : null
+  const consent = offer
+    ? notice?.version === offer.version && notice.accepted
+    : config.cloud.fixtures && aiConsent?.version === AI_CONSENT_VERSION && aiConsent.accepted
+
+  return { consent, noticeRevision: notice?.revision ?? 0 }
 }
 
 // Serialize spend with removal, deletion and consent changes. Read-only projections
@@ -45,7 +63,7 @@ export async function currentMember(
   const options = {
     session,
     returnDocument: 'after' as const,
-    projection: { members: 1, billing: 1, boxVcpuLimit: 1 },
+    projection: { members: 1, name: 1, billing: 1, boxVcpuLimit: 1 },
   }
   const org = lock
     ? await teams().findOneAndUpdate(team, fence, options)
@@ -60,17 +78,22 @@ export async function currentMember(
 
   if (!person) throw unavailable()
 
+  const seat = { teamId, userId, joinedAt: member.joinedAt }
+
   return {
-    seat: { teamId, userId, joinedAt: member.joinedAt },
+    seat,
+    teamName: org.name,
     role: member.role,
     legacy:
       org.boxVcpuLimit !== undefined || Boolean(org.billing && Object.keys(org.billing).length),
-    consent: person.aiConsent?.version === AI_CONSENT_VERSION && person.aiConsent.accepted,
+    ...(await consentForSeat(session, seat, person.aiConsent)),
   }
 }
 
-export function assertFixtureAuthority() {
-  if (!config.cloud.enabled || !config.cloud.fixtures) throw unavailable()
+export function assertCloudAuthority() {
+  const { enabled, fixtures, managedAI, aiProvider, budget } = config.cloud
+
+  if (!enabled || !(fixtures || (managedAI && aiProvider?.location && budget))) throw unavailable()
   if (config.cloud.stopped) throw suspended()
 }
 
@@ -78,7 +101,8 @@ export function isContact(account: Account, seat: Seat, role: string) {
   return (
     role === 'ADMINISTRATOR' &&
     account.contactId === seat.userId &&
-    account.contactJoinedAt?.getTime() === seat.joinedAt.getTime()
+    account.contactJoinedAt instanceof Date &&
+    account.contactJoinedAt.getTime() === seat.joinedAt.getTime()
   )
 }
 
@@ -128,15 +152,22 @@ export async function activePeriod({ session, now }: Transaction, seat: Seat) {
   )
 }
 
+function requireManagedConsent(consent: boolean) {
+  if (!config.cloud.managedAI)
+    throw new AppError(503, 'managed_ai_unavailable', 'Managed AI is disabled')
+  if (!consent) throw new AppError(403, 'ai_consent_required', 'Review the current AI notice')
+}
+
 export async function authorize(
   tx: Transaction,
   member: Member,
   revision: number,
   model: 'customer' | 'cloud' | 'none',
 ) {
-  assertFixtureAuthority()
+  assertCloudAuthority()
+  if (!config.cloud.fixtures && model !== 'cloud') throw unavailable()
   await enforce(tx, member, model === 'cloud' ? 'ai' : 'all')
-  const { seat, consent, legacy } = await currentMember(tx, member, true)
+  const { seat, consent, legacy, noticeRevision } = await currentMember(tx, member, true)
   // This write serializes admission with a concurrent suspension or refund.
   const account = await cloudStore().accounts.findOneAndUpdate(
     { _id: seat.teamId },
@@ -149,13 +180,9 @@ export async function authorize(
   if (account.suspended) throw suspended()
   const period = await activePeriod(tx, seat)
 
-  if (!period || period.frozen)
+  if (!period || period.frozen || period.source !== (config.cloud.fixtures ? 'manual' : 'pilot'))
     throw new AppError(403, 'billing_action_required', 'No active Cloud grant')
-  if (model === 'cloud') {
-    if (!config.cloud.managedAI)
-      throw new AppError(503, 'managed_ai_unavailable', 'Managed AI is disabled')
-    if (!consent) throw new AppError(403, 'ai_consent_required', 'Review the current AI notice')
-  }
+  if (model === 'cloud') requireManagedConsent(consent)
 
-  return { account, period, seat }
+  return { account, period, seat, noticeRevision }
 }

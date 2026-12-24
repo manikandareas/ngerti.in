@@ -2,18 +2,20 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { getCookie } from 'hono/cookie'
 import { z } from 'zod'
+
 import { redeemDeviceJoinToken } from '@/lib/agent/devices/join-tokens'
 import { requestEmailOtp, verifyEmailOtp } from '@/lib/email-otp'
 import { AppError } from '@/lib/errors'
 import { getDeletionRequest, requestAccountDeletion } from '@/lib/identity/account-deletion'
 import { readAIConsent, saveAIConsent } from '@/lib/identity/ai-consent'
 import { MAX_AVATAR_UPLOAD_BYTES, removeAvatar, uploadAvatar } from '@/lib/identity/avatar-upload'
-import { setPasswordWithEmailCode, signInFromRequest } from '@/lib/identity/password'
 import { codeAccountPreferences, codePreferencesSchema } from '@/lib/identity/code-preferences'
+import { setPasswordWithEmailCode, signInFromRequest } from '@/lib/identity/password'
 import { updateProfile } from '@/lib/identity/profile'
-import { canCreateTeam } from '@/lib/instance/policy'
 import { FIRST_TOUCH_COOKIE, recordSignupSource } from '@/lib/identity/signup-source'
 import { startSession } from '@/lib/identity/start-session'
+import { isCloud } from '@/lib/instance/cloud'
+import { canCreateTeam } from '@/lib/instance/policy'
 import {
   findNativeDeliveryTarget,
   redeemNativeSession,
@@ -25,10 +27,11 @@ import * as authMiddleware from '@/middleware/auth'
 // per request: see auth.late-binding.test.ts
 import { authMfa } from '@/routes/auth-mfa'
 import { authSessions } from '@/routes/auth-sessions'
-import { socialAuth } from './auth-social'
-import type { AuthVariables } from '@/middleware/auth'
 
 import { googleSignIn } from './auth-google'
+import { socialAuth } from './auth-social'
+
+import type { AuthVariables } from '@/middleware/auth'
 
 const requireAuth: typeof authMiddleware.requireAuth = (c, n) => authMiddleware.requireAuth(c, n)
 
@@ -43,6 +46,7 @@ auth.get('/me', requireAuth, async (c) => {
   return c.json({
     ...c.get('user'),
     canCreateTeam: await canCreateTeam(),
+    ...(isCloud() ? { cloudEnabled: true } : {}),
     ...(cliToken ? { cliToken } : {}),
   })
 })

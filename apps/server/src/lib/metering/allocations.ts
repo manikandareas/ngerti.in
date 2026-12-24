@@ -27,7 +27,7 @@ async function claimCapacity(tx: Transaction, member: Member) {
 
   await enforce(tx, member, 'provisioning')
   await requireBudget(tx)
-  if (!config.cloud.provisioning) throw unavailable()
+  if (!config.cloud.fixtures || !config.cloud.provisioning) throw unavailable()
   if (
     await agentDevices().findOne(
       {

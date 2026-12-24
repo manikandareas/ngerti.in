@@ -45,10 +45,15 @@ let codes: string[]
 let owner: string
 let cookie = ''
 let loginCode = ''
-const step = () => {
+
+function useCredentials(next: { secret: string; codes: string[] }) {
+  secret = next.secret
+  codes = next.codes
+}
+const step = (factor = secret) => {
   setSystemTime(new Date(Date.now() + 31_000))
 
-  return totpCode(base32Decode(secret), Math.floor(Date.now() / 30_000))
+  return totpCode(base32Decode(factor), Math.floor(Date.now() / 30_000))
 }
 
 function api(
@@ -73,7 +78,7 @@ function api(
     body: JSON.stringify(data),
   })
 }
-const signIn = async (stopOnly = false) => {
+async function login(stopOnly: boolean) {
   const code = step()
   const response = await api('login', { password, code, stopOnly }, '')
 
@@ -83,8 +88,13 @@ const signIn = async (stopOnly = false) => {
   expect(header).toContain('HttpOnly')
   expect(header).toContain('SameSite=Strict')
 
-  cookie = header.split(';')[0]!
-  loginCode = code
+  return { cookie: header.split(';')[0]!, code }
+}
+async function signIn() {
+  const session = await login(false)
+
+  cookie = session.cookie
+  loginCode = session.code
 }
 
 async function read(query: Query = {}): Promise<Dashboard> {
@@ -123,8 +133,7 @@ beforeAll(async () => {
   expect((await api('login', { password, code: '000000' })).status).toBe(403)
   const initial = await provisionOwner(password)
 
-  secret = initial.secret
-  codes = initial.codes
+  useCredentials(initial)
 })
 
 // Give focused runs (for example just V16) the same authenticated setup.
@@ -215,12 +224,14 @@ integration(
     expect((await api('login', { password, code: step() })).status).toBe(403)
     const old = secret
 
-    secret = pending.secret
-    const finish = { challenge: pending.challenge, code: step() }
+    const finish = { challenge: pending.challenge, code: step(pending.secret) }
     const result = await api('confirm', finish)
 
     expect(result.status).toBe(200)
-    codes = ((await result.json()) as { codes: string[] }).codes
+    useCredentials({
+      secret: pending.secret,
+      codes: ((await result.json()) as { codes: string[] }).codes,
+    })
     expect((await api('confirm', finish)).status).toBe(403)
     expect(
       (
@@ -260,7 +271,6 @@ integration(
       )
     const open = await reserveOne()
     const setup = await read()
-    const original = cookie
     const stop = action({ action: 'stop', service: 'all' }, setup.global.revision)
 
     stop.caseRef = 'OPS-8800'
@@ -274,11 +284,13 @@ integration(
       expect(await accounts.findOne({ _id: b.teamId })).toBeNull()
       await expect(reserveOne()).rejects.toThrow()
       expect(await holds.countDocuments({ teamId: a.teamId })).toBe(1)
-      await signIn(true)
-      expect((await api('session')).status).toBe(200)
-      expect((await api('dashboard')).status).toBe(403)
-      expect((await api('change', action(grant(b)))).status).toBe(404)
-      const response = await api('change', stop)
+      const emergency = await login(true)
+      const restricted = (path: string, data: unknown = {}) => api(path, data, emergency.cookie)
+
+      expect((await restricted('session')).status).toBe(200)
+      expect((await restricted('dashboard')).status).toBe(403)
+      expect((await restricted('change', action(grant(b)))).status).toBe(404)
+      const response = await restricted('change', stop)
 
       expect(response.status).toBe(200)
       const receipt = (await response.json()) as { id: string; revision: number }
@@ -286,9 +298,8 @@ integration(
       expect(
         await stops.countDocuments({ code: receipt.id, action: 'stop', outcome: 'allowed' }),
       ).toBe(1)
-      expect((await api('logout')).status).toBe(200)
-      expect((await api('session')).status).toBe(401)
-      cookie = original
+      expect((await restricted('logout')).status).toBe(200)
+      expect((await restricted('session')).status).toBe(401)
       await expect(reserveOne()).rejects.toThrow('paused')
       await cloudTransaction((tx) => closeHold(tx, open, { kind: 'released' }))
       reopen = action(
@@ -298,7 +309,6 @@ integration(
       expect((await api('change', reopen)).status).toBe(503)
     } finally {
       await storage(false)
-      cookie = original
     }
     await expect(reserveOne()).rejects.toThrow('paused')
     const stopped = await read({ lookup: stop.caseRef, auditCase: stop.caseRef })
@@ -489,7 +499,11 @@ integration(
     const b = await customer()
     const { machine, start, conversation, finishPause, routine } = await computer(a)
     const lease = await start('not-displayed-worker')
-    const call = await reserveCall(lease, 'call', privateContent, 8000, 10000, 1)
+    const call = await reserveCall(lease, 'call', privateContent, {
+      inputLimit: 8000,
+      outputLimit: 10000,
+      minimumOutput: 1,
+    })
 
     expect(await dispatchCall({ ...lease, holdId: call._id })).toBe(true)
     await settleCall(
@@ -665,23 +679,39 @@ integration(
   },
 )
 
+function installBudget() {
+  const prior = config.cloud.budget
+  const budget = {
+    start: new Date(Date.now() - 86400_000).toISOString(),
+    end: new Date(Date.now() + 7 * 86400_000).toISOString(),
+    computerReserveCents: 1,
+    aiReserveCents: 1,
+    aiCents: 90000,
+    computerCents: 2500,
+  }
+
+  config.cloud.budget = budget
+
+  return {
+    setLimit(cents: number) {
+      budget.aiCents = cents
+    },
+    restore() {
+      config.cloud.budget = prior
+    },
+  }
+}
+
 integration(
   'V3 • full allowance commitments trigger 80% alerts and 95% automatic grant and provisioning stops',
   async () => {
-    const prior = config.cloud.budget
     const s = await customer()
     const other = await customer()
     const issue = async (sample: typeof s) => api('change', action({ ...grant(sample), days: 5 }))
 
+    const budget = installBudget()
+
     try {
-      config.cloud.budget = {
-        start: new Date(Date.now() - 86400_000).toISOString(),
-        end: new Date(Date.now() + 7 * 86400_000).toISOString(),
-        computerReserveCents: 1,
-        aiReserveCents: 1,
-        aiCents: 90000,
-        computerCents: 2500,
-      }
       const baseline = (await read()).budget
 
       expect(baseline.status).toBe('warning')
@@ -689,10 +719,10 @@ integration(
       expect((await read()).cases.some((i) => i.kind === 'budget_warning')).toBe(true)
       const amount = Math.ceil(baseline.ai.committed / CREDIT)
 
-      config.cloud.budget.aiCents = amount + 99
+      budget.setLimit(amount + 99)
       expect((await issue(s)).status).toBe(403)
       expect(await cloudStore().periods.countDocuments({ teamId: s.teamId })).toBe(0)
-      config.cloud.budget.aiCents = Math.ceil((amount + 100) / 0.96)
+      budget.setLimit(Math.ceil((amount + 100) / 0.96))
       expect((await issue(s)).status).toBe(200)
       const snapshot = await read()
 
@@ -704,7 +734,7 @@ integration(
       ).rejects.toThrow('budget')
       expect(await cloudStore().allocations.countDocuments({ teamId: s.teamId })).toBe(0)
     } finally {
-      config.cloud.budget = prior
+      budget.restore()
     }
   },
 )
@@ -716,7 +746,9 @@ integration(
     const b = await customer()
     const { teamId, userId } = a
     const { incidents, audit, stops } = adminStore()
-    const at = new Date()
+    // The sign-in clock is frozen. Keep the tied fixture rows older than
+    // the audit entry written by viewing the first page itself.
+    const at = new Date(Date.now() - 1000)
     const items = Array.from({ length: 54 }, (_, i) => ({
       _id: randomUUID(),
       teamId,
@@ -763,7 +795,9 @@ integration(
     const next = await read({ teamId, auditCase: caseRef, before: { at: last.at, id: last.id } })
 
     expect(next.moreAudit).toBe(false)
-    expect(new Set([...page.audit, ...next.audit].map((row) => row.id)).size).toBe(events.length)
+    expect([...page.audit, ...next.audit].map((row) => row.id)).toEqual(
+      events.map((row) => row._id).sort((left, right) => right.localeCompare(left)),
+    )
     expect((await api('dashboard', { teamId: b.teamId, lookup: caseRef })).status).toBe(404)
     await stops.insertOne({ ...events[1]!, _id: randomUUID(), teamId: b.teamId })
     const shared = await read({ lookup: caseRef, auditCase: caseRef })

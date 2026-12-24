@@ -1,21 +1,24 @@
+import { stripTrailingSlashes } from '@/lib/agent/text-scan'
 import { AppError } from '@/lib/errors'
+import { startManagedTurn } from '@/lib/managed-ai/turn'
 
 import { defaultProviderAccessDeps, requireBoundProviderAccess } from './access'
-import { supportedPiModels } from './pi-models'
 import { providerIdentity } from './identity'
 import { mintLlmProxyToken } from './llm-proxy-token'
+import { supportedPiModels } from './pi-models'
 import { acquireProviderTurnLease, requireReadyConnection } from './turn-lease'
-import { stripTrailingSlashes } from '@/lib/agent/text-scan'
+import { usesApiKeyBilling } from './types'
 
 import type { ProviderAccessDeps } from './access'
 import type { ProviderConnection } from './types'
+import type { ManagedTurnContext } from '@/lib/managed-ai/turn'
 
 export type PreparedProviderTurn = {
   connection: ProviderConnection
   /** Adapter-scoped environment variables (never includes raw API keys). */
   adapterEnv: Record<string, string>
   /** Release the turn lease once the turn finishes or aborts. */
-  release: () => void
+  release: (completed?: boolean) => void | Promise<void>
 }
 
 function assertOwnerUsesPersonalConnection(connection: ProviderConnection, actorId: string) {
@@ -43,9 +46,12 @@ export function assertHarnessCanUseConnection(
     (harness === 'pi' && PI_PROXY_PROVIDERS.has(connection.provider)) ||
     (harness === 'muse-code' &&
       connection.provider === 'muse-code' &&
-      connection.billingMode === 'api_key')
-  )
-    return requireReadyConnection(connection)
+      usesApiKeyBilling(connection.billingMode))
+  ) {
+    requireReadyConnection(connection)
+
+    return
+  }
   throw new AppError(
     409,
     'provider_harness_unsupported',
@@ -61,6 +67,28 @@ export function requireHarnessConnection(harness: string | undefined, connection
       'provider_connection_required',
       'Choose a Muse Code API key before starting this task.',
     )
+}
+
+function dispatchModels(connection: ProviderConnection, proxyModels?: string[]) {
+  // Pi lists a custom endpoint's models only from what it is told.
+  const allowed = connection.limits?.allowedModels
+  const models =
+    proxyModels && allowed?.length && connection.provider !== 'muse-code'
+      ? supportedPiModels(connection.provider, allowed, proxyModels)
+      : (allowed ?? [])
+
+  if (allowed?.length && !models.length)
+    throw new AppError(409, 'model_unavailable', 'No allowed model is available on this computer.')
+
+  if (connection.provider === 'custom-openai' && models.length === 0)
+    throw new AppError(
+      409,
+      'provider_models_required',
+      `Add the model IDs ${connection.label} serves (Allowed models) to run it.`,
+      { connectionId: connection.connectionId },
+    )
+
+  return models
 }
 
 /**
@@ -79,6 +107,7 @@ export async function prepareProviderTurnDispatch(args: {
   connectionId: string
   runId: string
   backendBaseUrl: string
+  managedTurn?: ManagedTurnContext
   /** The resolved runtime, independently checked against the selected connection. */
   harness?: string
   accessDeps?: ProviderAccessDeps
@@ -106,24 +135,9 @@ export async function prepareProviderTurnDispatch(args: {
   )
   assertOwnerUsesPersonalConnection(connection, args.actorId)
   assertHarnessCanUseConnection(connection, args.harness)
-  // Pi lists a custom endpoint's models only from what it is told.
-  const allowed = connection.limits?.allowedModels
-  const models =
-    args.proxyModels && allowed?.length && connection.provider !== 'muse-code'
-      ? supportedPiModels(connection.provider, allowed, args.proxyModels)
-      : (allowed ?? [])
-
-  if (allowed?.length && !models.length)
-    throw new AppError(409, 'model_unavailable', 'No allowed model is available on this computer.')
-
-  if (connection.provider === 'custom-openai' && models.length === 0)
-    throw new AppError(
-      409,
-      'provider_models_required',
-      `Add the model IDs ${connection.label} serves (Allowed models) to run it.`,
-      { connectionId: connection.connectionId },
-    )
-
+  if (connection.managed)
+    return startManagedTurn(connection, args.runId, args.backendBaseUrl, args.managedTurn)
+  const models = dispatchModels(connection, args.proxyModels)
   const lease = acquireProviderTurnLease(connection, {
     runId: args.runId,
     ...(args.maxConcurrentTurns ? { maxConcurrentTurns: args.maxConcurrentTurns } : {}),

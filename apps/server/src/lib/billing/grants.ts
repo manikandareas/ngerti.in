@@ -4,7 +4,7 @@ import { config } from '@/config'
 import { requireBudget } from '@/lib/cloud-admin/budget'
 import { admission } from '@/lib/cloud-admin/policy'
 import {
-  assertFixtureAuthority,
+  assertCloudAuthority,
   currentContact,
   currentMember,
   sameSeat,
@@ -39,10 +39,10 @@ export async function saveAccount(tx: Transaction, account: Account) {
   if (!result.matchedCount) throw stale()
 }
 
-// Internal fixture writer only. No customer, team administrator or legacy
+// Internal operator flow only. No customer, team administrator or legacy
 // subscription can mint an account or grant through a workspace route.
 export function openAccount(change: Change, contactId: string) {
-  assertFixtureAuthority()
+  assertCloudAuthority()
 
   return mutate(change, 'open', [contactId], async (tx) => {
     const { teamId } = change
@@ -79,7 +79,7 @@ type Grant = {
 }
 
 export function grantPersonal(change: Change, input: Grant) {
-  assertFixtureAuthority()
+  assertCloudAuthority()
   const { beneficiary, revision, sourceId, start, end, credits, seconds } = input
 
   quantity(credits, MAX_CREDITS)
@@ -124,7 +124,7 @@ export function grantPersonal(change: Change, input: Grant) {
         _id: randomUUID(),
         start,
         end,
-        source: 'manual',
+        source: config.cloud.fixtures ? 'manual' : 'pilot',
         sourceId,
         plan: 'personal-v1',
         tariff: 'flash-v1',

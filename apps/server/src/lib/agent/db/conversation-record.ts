@@ -1,15 +1,17 @@
+import type { BriefingRequest } from '../proactive-replies'
+import type { ProjectAction } from '../projects/contracts'
 import type { SessionResource } from '../session-resources'
+import type { ConversationTaskState } from '../task-state'
 import type { GeneralAccess } from './access'
 import type { ChannelFields } from './channels'
-import type { ConversationTaskState } from '../task-state'
 import type { SettingsChange } from './settings-history'
 import type { ConversationTimelineEvent } from './timeline-events'
 import type { AgentSessionOrigin } from '@/lib/agent/message-origin'
 import type { AgentTokenUsageSummary } from '@/lib/agent/token-usage'
-import type { PersonalCredentialProvider } from '@/models/personal-credentials'
 import type { RuntimeDefaults } from '@/lib/claude-code-preview/openab-acp-session'
 import type { OpenAbProvider } from '@/lib/claude-code-preview/runtime-provider'
 import type { SessionConfigOption } from '@/lib/claude-code-preview/session-config-options'
+import type { PersonalCredentialProvider } from '@/models/personal-credentials'
 import type { ObjectId } from 'mongodb'
 
 export type BackgroundWorkLoss = 'session_lost' | 'unreachable'
@@ -46,7 +48,7 @@ export type ConversationPreviewContext = {
   activeChannelId?: string
   sharedChannel?: true
   briefingPostIds?: string[]
-  briefingRequests?: import('../proactive-replies').BriefingRequest[]
+  briefingRequests?: BriefingRequest[]
   /** Origin of that active turn; conversation-principal writes that must come
    * from a live user (e.g. Instructions) require `user`. */
   activeTurnOrigin?: AgentSessionOrigin
@@ -190,7 +192,7 @@ export type AgentConversation = ConversationTaskState & {
     snoozedUntil?: Date | null
     settlementStatus?: 'pending' | 'ready' | 'failed'
   }
-  projectSettlementActions?: import('../projects/contracts').ProjectAction[]
+  projectSettlementActions?: ProjectAction[]
   workspaceHistory?: { workspace: NonNullable<AgentConversation['workspace']>; movedAt: Date }[]
   workspacePreparation?: { streamId: string; token: string; expiresAt: Date }
   claudeCodePreviewContext?: ConversationPreviewContext
@@ -201,9 +203,11 @@ export type AgentConversation = ConversationTaskState & {
   // `claudeCodePreview` so a re-attachment write cannot drop it, and durable
   // so the notice survives a backend replica roll. The next prompt consumes it.
   claudeCodePreviewWorkLost?: { at: Date; reason: BackgroundWorkLoss }
-  /** `started` is the legacy one-time introduction, not an active setup lifecycle. */
   /** Only first-Bot setup previews and authorizes the opening owner message. */
   firstBotGreeting?: true
+  managedOffer?: { connectionId: string; revision: number; version: string; selectionId: string }
+  managedFirstPost?: { selectionId: string; id: string }
+  /** `started` is the legacy one-time introduction, not an active setup lifecycle. */
   botOnboarding?: 'pending' | 'active' | 'completed' | 'started'
   metadata?: {
     locale?: string

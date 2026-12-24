@@ -2,16 +2,17 @@ import { randomUUID } from 'node:crypto'
 
 import { z } from 'zod'
 
-import { piProvider, supportedPiModels } from '@/lib/agent/providers/pi-models'
-import { requireProviderAccess } from '@/lib/agent/providers/access'
-import { assertHarnessCanUseConnection } from '@/lib/agent/providers/turn-dispatch'
 import { fastChoicesSchema } from '@/lib/agent/devices/local-runtime/protocol'
+import { requireProviderAccess } from '@/lib/agent/providers/access'
+import { piProvider, supportedPiModels } from '@/lib/agent/providers/pi-models'
+import { assertHarnessCanUseConnection } from '@/lib/agent/providers/turn-dispatch'
+import { AppError } from '@/lib/errors'
 
 import { controlRegistry } from './agent-chat-registry'
+import { localRuntimeModels } from './local-runtime-catalog'
 import { OpenAbAcpClient } from './openab-acp-client'
 import { developmentRuntimeEndpoint, requireRuntimeInstance } from './runtime-catalog'
 import { resolveDefaultModel } from './runtime-default-model'
-import { localRuntimeModels } from './local-runtime-catalog'
 import { createRuntimeModelCatalog } from './runtime-model-cache'
 import { RUNTIME_MODEL_PROBE } from './runtime-model-probe'
 import { resolveTeamRuntimeEndpoints } from './runtime-registry'
@@ -19,7 +20,7 @@ import { parseSessionConfigOptions } from './session-config-options'
 
 import type { RuntimeInstance } from './runtime-instances'
 import type { TeamRuntimeEndpoint } from './team-openab-runtime'
-import type { ProviderKind } from '@/lib/agent/providers/types'
+import type { ProviderConnection, ProviderKind } from '@/lib/agent/providers/types'
 
 export const runtimeModelsSchema = z
   .array(
@@ -206,7 +207,9 @@ export function museModelChoices(
   allowed?: string[],
 ): RuntimeModelCatalog {
   if (!allowed?.length) return catalog
-  const permitted = new Set(allowed.filter((id) => id !== 'default' && !id.endsWith('-contributor')))
+  const permitted = new Set(
+    allowed.filter((id) => id !== 'default' && !id.endsWith('-contributor')),
+  )
   const models = catalog.models.length
     ? catalog.models.filter(({ id }) => permitted.has(id))
     : [...permitted].map((id) => ({ id, name: id }))
@@ -225,7 +228,7 @@ export function piModelChoices(
   kind: Exclude<ProviderKind, 'muse-code'>,
   allowed?: string[],
 ): RuntimeModelCatalog {
-  const prefix = piProvider[kind] + '/'
+  const prefix = `${piProvider[kind]}/`
   const known = new Map(catalog.models.map((model) => [model.id, model]))
   const models = supportedPiModels(kind, allowed, [...known.keys()]).map(
     (name) => known.get(prefix + name) ?? { id: prefix + name, name },
@@ -236,6 +239,39 @@ export function piModelChoices(
     models,
     ...(controls?.modelId && models.some(({ id }) => id === controls.modelId) ? { controls } : {}),
     ...(!models.length ? { reason: 'undiscovered' as const } : {}),
+  }
+}
+
+function connectionModels(
+  instance: RuntimeInstance,
+  connection: ProviderConnection,
+  userId: string,
+) {
+  if (connection.managed) {
+    // The catalog belongs to the platform. Listing it never probes a Computer
+    // or reads the user's own sign-ins and credentials.
+    if (
+      connection.managed.runtimeId !== instance.id ||
+      instance.local?.ownerUserId !== userId ||
+      !instance.local.privateComputer
+    )
+      throw new AppError(409, 'private_computer_required', 'Choose your assigned private Computer.')
+
+    return piModelChoices({ models: [] }, 'custom-openai', connection.limits?.allowedModels)
+  }
+  if (
+    instance.status === 'active' &&
+    (instance.kind === 'external' || instance.local?.online) &&
+    instance.provider === 'pi' &&
+    connection.provider !== 'muse-code' &&
+    instance.proxyModels
+  ) {
+    const models = instance.proxyModels.map((id) => ({
+      id,
+      name: id.slice(id.indexOf('/') + 1),
+    }))
+
+    return piModelChoices({ models }, connection.provider, connection.limits?.allowedModels)
   }
 }
 
@@ -251,20 +287,9 @@ export async function runtimeModelCatalog(
   const { connection } = await requireProviderAccess(userId, teamId, connectionId, 'use')
 
   assertHarnessCanUseConnection(connection, instance.provider)
-  if (
-    instance.status === 'active' &&
-    (instance.kind === 'external' || instance.local?.online) &&
-    instance.provider === 'pi' &&
-    connection.provider !== 'muse-code' &&
-    instance.proxyModels
-  ) {
-    const models = instance.proxyModels.map((id) => ({
-      id,
-      name: id.slice(id.indexOf('/') + 1),
-    }))
+  const available = connectionModels(instance, connection, userId)
 
-    return piModelChoices({ models }, connection.provider, connection.limits?.allowedModels)
-  }
+  if (available) return available
   const catalog = await readRuntimeModels(teamId, runtimeId, model, userId)
 
   return connection.provider === 'muse-code'

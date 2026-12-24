@@ -72,10 +72,12 @@ export function accumulate(b: Balance, { kind, amount }: Pick<Entry, 'kind' | 'a
 export async function post(
   tx: Transaction,
   bucket: Bucket,
-  operationId: string,
-  kind: Entry['kind'],
-  amount: number,
-  sourceId?: string,
+  {
+    operationId,
+    kind,
+    amount,
+    sourceId,
+  }: Pick<Entry, 'operationId' | 'kind' | 'amount' | 'sourceId'>,
 ) {
   const { journal, buckets } = cloudStore()
   const { teamId, userId, periodId, unit, revision } = bucket
@@ -83,6 +85,18 @@ export async function post(
   accumulate(bucket, { kind, amount })
   if (available(bucket) < 0 || bucket.held < 0 || bucket.reversed > bucket.debited)
     throw new AppError(409, 'invalid_balance', 'Posting exceeds the balance')
+  // Only confirmed debits count. Reversals and later re-crossings do not
+  // issue the same period notification a second time.
+  if (kind === 'debit' && bucket.included) {
+    for (const percent of [80, 95, 100]) {
+      if ((bucket.debited - bucket.reversed) * 100 < percent * bucket.included) break
+      bucket.thresholds ??= []
+      const thresholds = bucket.thresholds
+
+      if (!thresholds.some((item) => item.percent === percent))
+        thresholds.push({ percent, at: tx.now })
+    }
+  }
   bucket.revision++
   const saved = await buckets.replaceOne({ _id: bucket._id, revision }, bucket, {
     session: tx.session,
@@ -120,10 +134,15 @@ export async function grantBucket(tx: Transaction, period: Period, unit: Unit, a
   }
 
   await cloudStore().buckets.insertOne(bucket, { session: tx.session })
-  await post(tx, bucket, period._id, 'grant', amount, period.sourceId)
+  await post(tx, bucket, {
+    operationId: period._id,
+    kind: 'grant',
+    amount,
+    sourceId: period.sourceId,
+  })
 }
 
 export async function expire(tx: Transaction, bucket: Bucket) {
   if (bucket.end <= tx.now && available(bucket) > 0)
-    await post(tx, bucket, randomUUID(), 'expire', available(bucket))
+    await post(tx, bucket, { operationId: randomUUID(), kind: 'expire', amount: available(bucket) })
 }

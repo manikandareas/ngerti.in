@@ -2,12 +2,14 @@ import { config } from '@/config'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
 import { allowance, blocked, disabled, GLOBAL, policy } from '@/lib/cloud-admin/policy'
-import { adminStore } from '@/lib/cloud-admin/store'
-import { posted } from '@/lib/metering/journal'
+import { managedStatus } from '@/lib/managed-ai/activity'
+import { managedCatalog, managedRuntime } from '@/lib/managed-ai/catalog'
+import { cloudRoutines } from '@/lib/managed-ai/routines'
+import { flashTariff, posted } from '@/lib/metering/journal'
 
 import { activePeriod, assignable, currentMember, sameSeat } from './scope'
 
-import type { Bucket, Member, Seat } from '@/lib/billing/records'
+import type { Account, Allocation, Bucket, Member, Seat } from '@/lib/billing/records'
 import type { Transaction } from '@/lib/billing/storage'
 
 function meter(bucket: Bucket, usable: boolean, limits: Awaited<ReturnType<typeof policy>>) {
@@ -15,6 +17,8 @@ function meter(bucket: Bucket, usable: boolean, limits: Awaited<ReturnType<typeo
     unit: bucket.unit,
     included: bucket.included,
     posted: posted(bucket),
+    spent: bucket.debited - bucket.reversed,
+    threshold: bucket.thresholds?.at(-1)?.percent ?? null,
     held: bucket.held,
     available: usable ? allowance(bucket, limits) : 0,
   }
@@ -40,74 +44,193 @@ async function visiblePeriod(tx: Transaction, seat: Seat, own: boolean) {
   )
 }
 
+async function accessRequest(
+  tx: Transaction,
+  seat: Seat,
+  account: Account | null,
+  restricted: boolean,
+) {
+  if (!account || restricted || !(await assignable(tx, account))) {
+    return { accessRequested: false, requestAccess: false }
+  }
+  const requested = await cloudStore().requests.findOne(
+    { ...seat, revision: account.revision, state: 'pending' },
+    { session: tx.session },
+  )
+
+  return { accessRequested: Boolean(requested), requestAccess: !requested }
+}
+
+async function readEntitlement(tx: Transaction, seat: Seat, legacy: boolean) {
+  const { session, now } = tx
+  const { accounts } = cloudStore()
+  const account = await accounts.findOne({ _id: seat.teamId }, { session })
+  const cloud = !legacy && account?.authority === 'cloud'
+  const own = cloud && sameSeat(account.seat, seat)
+  const period = await visiblePeriod(tx, seat, own)
+  const active = Boolean(period && period.end > now)
+  const global = await policy(tx, GLOBAL)
+  const limits = await policy(tx, seat.teamId)
+  const restricted = blocked(limits, seat.userId, now)
+  const suspended =
+    config.cloud.stopped ||
+    Boolean(account?.suspended) ||
+    Boolean(period?.frozen) ||
+    disabled(global, 'all', now) ||
+    restricted
+
+  const access = await accessRequest(tx, seat, cloud ? account : null, restricted)
+
+  const revision = cloud ? account.revision : 0
+
+  return { ...access, own, revision, period, active, suspended, limits, global }
+}
+
+type Entitlement = Awaited<ReturnType<typeof readEntitlement>>
+
+async function readBalances(tx: Transaction, member: Member, entitlement: Entitlement) {
+  const { period, suspended, active, global, limits } = entitlement
+  const { session, now } = tx
+  const { buckets } = cloudStore()
+  const balances = period
+    ? await buckets.find({ ...member, periodId: period._id }, { session }).toArray()
+    : []
+  const meters = balances.map((b) =>
+    meter(
+      b,
+      !suspended &&
+        active &&
+        (b.unit !== 'ai_nano_usd' ||
+          (!disabled(global, 'ai', now) && !disabled(limits, 'ai', now))),
+      limits,
+    ),
+  )
+  const low = meters.some((m) => m.spent * 100 >= 80 * m.included || !m.available)
+  const funded = (unit: Bucket['unit']) =>
+    meters.some(
+      (b) => b.unit === unit && b.available >= (unit === 'ai_nano_usd' ? flashTariff(0, 1, 1) : 1),
+    )
+
+  return {
+    meters,
+    low,
+    computerFunded: funded('computer_seconds'),
+    aiFunded: funded('ai_nano_usd'),
+  }
+}
+
+function readyRuntime(allocation: Allocation | null, { revision, period }: Entitlement, now: Date) {
+  const ready =
+    allocation?.modelPayer === 'cloud' &&
+    !allocation.quarantinedAt &&
+    allocation.desired === 'running' &&
+    allocation.revision === revision &&
+    allocation.periodId === period?._id &&
+    allocation.hardStop > now &&
+    (allocation.state === 'ready' || allocation.state === 'running')
+
+  return ready ? managedRuntime(allocation) : null
+}
+
+function managedOffer(
+  member: Awaited<ReturnType<typeof currentMember>>,
+  entitlement: Entitlement,
+  allocation: Allocation | null,
+  balances: Awaited<ReturnType<typeof readBalances>>,
+  now: Date,
+) {
+  const { own } = entitlement
+  const { seat, consent, noticeRevision } = member
+  const { aiFunded, computerFunded } = balances
+  const catalog = own ? managedCatalog(seat) : undefined
+  const managedAI = Boolean(
+    catalog &&
+    config.cloud.managedAI &&
+    aiFunded &&
+    (computerFunded || allocation?.state === 'ready' || allocation?.state === 'running'),
+  )
+
+  return {
+    managedAI,
+    offer: catalog
+      ? {
+          ...catalog,
+          accepted: consent,
+          decisionRevision: noticeRevision,
+          runtimeId: readyRuntime(allocation, entitlement, now),
+        }
+      : null,
+  }
+}
+
+async function routineSummary(
+  tx: Transaction,
+  seat: Seat,
+  allocation: Allocation | null,
+  low: boolean,
+) {
+  const { notices, routines } = await cloudRoutines(tx, seat, allocation, low)
+
+  return {
+    routines,
+    ...(notices.length
+      ? {
+          notices: notices.map((n) => ({
+            ref: n.ref,
+            reason: n.reason,
+            at: n.at.toISOString(),
+            action: 'review_routine' as const,
+          })),
+        }
+      : {}),
+  }
+}
+
+async function recentActivity(
+  tx: Transaction,
+  member: Member,
+  seat: Seat,
+  { own, period }: Entitlement,
+) {
+  const { session } = tx
+  const status = own && period ? await managedStatus(tx, seat, period._id) : null
+  const oldest = own
+    ? await cloudStore().holds.findOne(
+        { ...member, state: 'pending', at: { $gte: seat.joinedAt } },
+        { session, sort: { at: 1 } },
+      )
+    : null
+
+  return {
+    pendingSince: oldest?.at.toISOString() ?? null,
+    activeRun: status?.active ?? null,
+    stoppedRun: status?.stopped ?? null,
+  }
+}
+
 export function cloudSummary(member: Member) {
   return cloudTransaction(async (tx) => {
-    const { seat, legacy, consent } = await currentMember(tx, member)
+    const current = await currentMember(tx, member)
+    const { seat, legacy, consent, teamName } = current
     const { session, now } = tx
-    const { accounts, allocations, requests, buckets } = cloudStore()
-    const account = await accounts.findOne({ _id: member.teamId }, { session })
-    const cloud = !legacy && account?.authority === 'cloud'
-    const own = cloud && sameSeat(account.seat, seat)
-    const period = await visiblePeriod(tx, seat, own)
-    const active = Boolean(period && period.end > now)
-    const global = await policy(tx, GLOBAL)
-    const limits = await policy(tx, member.teamId)
-    const restricted = blocked(limits, member.userId, now)
-    const suspended = Boolean(
-      config.cloud.stopped ||
-      account?.suspended ||
-      period?.frozen ||
-      disabled(global, 'all', now) ||
-      restricted,
-    )
-    const eligible = cloud && !restricted && (await assignable(tx, account))
-    const requested =
-      eligible &&
-      (await requests.findOne(
-        { ...seat, revision: account.revision, state: 'pending' },
-        { session },
-      ))
+    const { allocations } = cloudStore()
+    const entitlement = await readEntitlement(tx, seat, legacy)
+    const { own, active, suspended, period, revision, accessRequested, requestAccess } = entitlement
     const allocation = own ? await allocations.findOne({ ...seat, live: true }, { session }) : null
-    const notices = own
-      ? await adminStore()
-          .notifications.find({ ...seat, kind: 'inbox', state: 'recorded' }, { session })
-          .sort({ at: -1 })
-          .limit(10)
-          .toArray()
-      : []
-    const balances = period
-      ? await buckets.find({ ...member, periodId: period._id }, { session }).toArray()
-      : []
-    const meters = balances.map((b) =>
-      meter(
-        b,
-        !suspended &&
-          active &&
-          (b.unit !== 'ai_nano_usd' ||
-            (!disabled(global, 'ai', now) && !disabled(limits, 'ai', now))),
-        limits,
-      ),
-    )
-    const funded = (unit: Bucket['unit']) => meters.some((b) => b.unit === unit && b.available > 0)
-    const computerFunded = funded('computer_seconds')
-    const aiFunded = funded('ai_nano_usd')
+    const balances = await readBalances(tx, member, entitlement)
+    const { meters, low, aiFunded, computerFunded } = balances
+    const routine = own ? await routineSummary(tx, seat, allocation, low) : { routines: [] }
+    const { managedAI, offer } = managedOffer(current, entitlement, allocation, balances, now)
+    const activity = await recentActivity(tx, member, seat, entitlement)
 
     return {
       version: 1 as const,
-      ...(notices.length
-        ? {
-            notices: notices.map((n) => ({
-              ref: n.ref,
-              reason: n.reason,
-              at: n.at.toISOString(),
-              action: 'review_routine' as const,
-            })),
-          }
-        : {}),
+      teamName,
+      ...routine,
       asOf: now.toISOString(),
-      revision: cloud ? account.revision : 0,
+      revision,
       seat: seatState(own, suspended, active, Boolean(period)),
-      accessRequested: Boolean(requested),
+      accessRequested,
       payer: own ? member.teamId : null,
       period: period
         ? {
@@ -118,14 +241,21 @@ export function cloudSummary(member: Member) {
             tariff: period.tariff,
           }
         : null,
-      computer: allocation ? { state: allocation.state, generation: allocation.generation } : null,
+      computer: allocation
+        ? {
+            state: allocation.state,
+            generation: allocation.generation,
+            retentionUntil: allocation.retentionUntil?.toISOString() ?? null,
+          }
+        : null,
       meters,
       capabilities: { computerFunded, aiFunded, consentRequired: aiFunded && !consent },
-      // Synthetic grants exercise accounting only. Do not advertise a live start.
+      offer,
+      ...activity,
       actions: {
-        requestAccess: eligible && !requested,
+        requestAccess,
         provision: false,
-        managedAI: false,
+        managedAI,
         checkout: false,
       },
     }

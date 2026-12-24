@@ -1,22 +1,21 @@
 import { randomUUID } from 'node:crypto'
-import { Hono } from 'hono'
-import { getConversationBySessionId, getReadableConversation } from '@/lib/agent/db'
-import { addConversationParticipants } from '@/lib/agent/db/participants'
+
 import {
   channelFileScope,
   channelUploadPart,
   resolveChannelFiles,
 } from '@/lib/agent/channel-attachments'
-import { downloadFile } from '@/lib/file-transfer/download'
-import { downloadZip } from '@/lib/file-transfer/download-zip'
 import { postChannelMessage, wakeChannelAgents } from '@/lib/agent/channel-chat'
 import { replyQuote } from '@/lib/agent/channel-reply'
-import { resolveWorkReferences } from '@/lib/agent/work-references'
+import { getConversationBySessionId, getReadableConversation } from '@/lib/agent/db'
+import { addConversationParticipants } from '@/lib/agent/db/participants'
 import { resolveMentions } from '@/lib/agent/mentions'
 import { createMessageMetadata } from '@/lib/agent/message-attribution'
+import { resolveWorkReferences } from '@/lib/agent/work-references'
 import { AppError } from '@/lib/errors'
-import { assertConversationSendable } from './team-scope'
-import type { AuthVariables } from '@/middleware/auth'
+import { downloadFile } from '@/lib/file-transfer/download'
+import { downloadZip } from '@/lib/file-transfer/download-zip'
+import { bindManagedChief } from '@/lib/managed-ai/first-chat'
 
 import {
   requireTeam,
@@ -25,6 +24,59 @@ import {
   requireText,
   MAX_MESSAGE_LENGTH,
 } from './channel-route-helpers'
+import { assertConversationSendable } from './team-scope'
+
+import type { AgentConversation } from '@/lib/agent/db'
+import type { AuthVariables } from '@/middleware/auth'
+import type { Hono } from 'hono'
+
+async function checkChiefSelection(
+  channel: AgentConversation,
+  selection: unknown,
+  signedIn: boolean,
+) {
+  if (
+    selection !== undefined &&
+    (typeof selection !== 'string' ||
+      !signedIn ||
+      !channel.chiefDestination ||
+      !channel.chiefPrivate)
+  )
+    throw new AppError(409, 'runtime_changed', 'Review the selected account.')
+  if (channel.chiefDestination && channel.agentSessionIds?.[0]) {
+    const bot = await getConversationBySessionId(channel.agentSessionIds[0])
+
+    if (bot?.botOnboarding === 'pending' && !bot.runtimeId && !selection)
+      throw new AppError(
+        409,
+        'runtime_required',
+        'Choose a runtime to chat. Private updates can already arrive here.',
+      )
+  }
+}
+
+async function messageContent(body: Record<string, unknown>, teamId: string, userId: string) {
+  // A file may go without words, as in any chat.
+  const upload =
+    typeof body.upload === 'string' && body.upload
+      ? await channelUploadPart(teamId, userId, body.upload)
+      : undefined
+  const text =
+    upload && !(typeof body.text === 'string' && body.text.trim())
+      ? ''
+      : requireText(body.text, 'text', MAX_MESSAGE_LENGTH)
+
+  return { upload, text }
+}
+
+function clientMessageId(id: unknown) {
+  // A client id makes a resend the same message; the transcript skips ids it has.
+
+  if (typeof id === 'string' && id.startsWith('briefing-'))
+    throw new AppError(400, 'invalid_request', 'This message ID is reserved.')
+
+  return typeof id === 'string' && id.length <= 100 ? id : randomUUID()
+}
 
 export function registerChannelMessages(channelRoutes: Hono<{ Variables: AuthVariables }>) {
   channelRoutes.post('/conversations/:sessionId/agents/:agentSessionId/wake', async (c) => {
@@ -53,9 +105,15 @@ export function registerChannelMessages(channelRoutes: Hono<{ Variables: AuthVar
     const bytes = c.req.header('x-atlas-file-bytes')
 
     if (bytes === 'zip' || bytes === '1') {
-      const scope = { ...await channelFileScope(channel, groupId), viewerId: c.get('userId'), channelId: channel.sessionId }
+      const scope = {
+        ...(await channelFileScope(channel, groupId)),
+        viewerId: c.get('userId'),
+        channelId: channel.sessionId,
+      }
 
-      return bytes === 'zip' ? downloadZip(scope, groupId, c.req.raw) : downloadFile(scope, groupId, c.req.raw)
+      return bytes === 'zip'
+        ? downloadZip(scope, groupId, c.req.raw)
+        : downloadFile(scope, groupId, c.req.raw)
     }
 
     return c.json(await resolveChannelFiles(channel, groupId, c.get('userId')))
@@ -70,36 +128,14 @@ export function registerChannelMessages(channelRoutes: Hono<{ Variables: AuthVar
       await assertConversationSendable(c.req.param('sessionId'), userId, teamId),
     )
 
-    if (channel.chiefDestination && channel.agentSessionIds?.[0]) {
-      const bot = await getConversationBySessionId(channel.agentSessionIds[0])
+    const selection = body.managedSelectionId
 
-      if (bot?.botOnboarding === 'pending' && !bot.runtimeId)
-        throw new AppError(
-          409,
-          'runtime_required',
-          'Choose a runtime to chat. Private updates can already arrive here.',
-        )
-    }
-    // A file may go without words, as in any chat.
-    const upload =
-      typeof body.upload === 'string' && body.upload
-        ? await channelUploadPart(teamId, userId, body.upload)
-        : undefined
-    const text =
-      upload && !(typeof body.text === 'string' && body.text.trim())
-        ? ''
-        : requireText(body.text, 'text', MAX_MESSAGE_LENGTH)
-    // A client id makes a resend the same message; the transcript skips ids it has.
-
-    if (typeof body.id === 'string' && body.id.startsWith('briefing-'))
-      throw new AppError(400, 'invalid_request', 'This message ID is reserved.')
-    const id = typeof body.id === 'string' && body.id.length <= 100 ? body.id : randomUUID()
+    await checkChiefSelection(channel, selection, Boolean(c.get('sessionId')))
+    const { upload, text } = await messageContent(body, teamId, userId)
+    const id = clientMessageId(body.id)
+    const deviceId = c.req.header('X-Ngertiin-Device-Id')?.trim()
     const [metadata, mentions, references] = await Promise.all([
-      createMessageMetadata(
-        userId,
-        'ngertiin',
-        c.req.header('X-Ngertiin-Device-Id')?.trim() || undefined,
-      ),
+      createMessageMetadata(userId, 'ngertiin', deviceId === '' ? undefined : deviceId),
       resolveMentions(teamId, body.mentions, userId),
       resolveWorkReferences(teamId, userId, text, channel.agentSessionIds ?? []),
     ])
@@ -110,6 +146,8 @@ export function registerChannelMessages(channelRoutes: Hono<{ Variables: AuthVar
     const replyTo = await replyQuote(channel, body.replyTo)
 
     if (replyTo) metadata.replyTo = replyTo
+    if (typeof selection === 'string')
+      await bindManagedChief({ teamId, ownerId: userId }, channel.sessionId, selection, id)
     await postChannelMessage(channel, { id, text, metadata, files: upload ? [upload] : [] })
     // Speaking in a channel is joining it, as it is anywhere else.
     if (userId !== channel.userId) await addConversationParticipants(channel.sessionId, [userId])

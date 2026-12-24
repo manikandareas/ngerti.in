@@ -1,5 +1,7 @@
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
+import { isManagedConnection } from '@/lib/managed-ai/catalog'
+import { managedSource } from '@/lib/managed-ai/connection'
 
 import { findProviderConnection, listActiveTeamProviderConnections } from './store'
 
@@ -25,7 +27,7 @@ export function canManageProviderConnection(
   actorId: string,
   role: NgertiinTeamRole | null,
 ): boolean {
-  if (!role) return false
+  if (!role || connection.managed) return false
   if (connection.scope === 'personal') return connection.ownerId === actorId
 
   return (
@@ -97,6 +99,14 @@ export async function requireProviderAccess(
   const role = await deps.getRole(actorId, teamId)
 
   if (!role) throw new AppError(403, 'forbidden', 'You are not a member of this team')
+  if (isManagedConnection(connectionId)) {
+    const managed = needed === 'use' ? await managedSource(actorId, teamId) : undefined
+
+    if (managed?.connectionId !== connectionId)
+      throw new AppError(404, 'provider_not_found', 'Provider connection not found')
+
+    return { connection: managed, canManage: false }
+  }
   const connection = await deps.findConnection(teamId, connectionId, { includeArchived: true })
 
   if (!connection) {

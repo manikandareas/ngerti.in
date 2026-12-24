@@ -1,95 +1,67 @@
 import { randomUUID } from 'node:crypto'
 
-import { agentConversations } from '@/lib/agent/db/shared'
 import { digest, mutate } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
 import { admission } from '@/lib/cloud-admin/policy'
 import { adminStore } from '@/lib/cloud-admin/store'
-import { verifyConnection } from '@/lib/entitlements/model'
-import { authorize, currentMember, sameSeat, stale, unavailable } from '@/lib/entitlements/scope'
-import { AI_CONSENT_VERSION } from '@/lib/identity/ai-consent'
+import { authorize, currentMember, sameSeat, stale } from '@/lib/entitlements/scope'
 
 import { allocationFor } from './allocations'
+import { binding, checkRoutine } from './binding'
 import { requireManagedCredit } from './holds'
 
 import type { Change } from '@/lib/billing/mutation'
-import type { Allocation, Member, Run } from '@/lib/billing/records'
+import type { Allocation, Member, Run, Seat } from '@/lib/billing/records'
 import type { Transaction } from '@/lib/billing/storage'
 
 const TURN_MS = 45 * 60_000
 const LEASE_MS = 60_000
 
-// Fixture IDs live outside the editable provider catalog. They can never be
-// resolved into an upstream key, endpoint or legacy runtime by this module.
-async function binding(
-  tx: Transaction,
-  machine: Allocation,
-  sessionId: string,
-): Promise<Run['binding']> {
-  const { teamId, userId } = machine
-
-  if (machine.modelPayer === 'none') throw stale()
-  const chat = await agentConversations().findOneAndUpdate(
-    {
-      sessionId,
-      teamId,
-      userId,
-      runtimeId: machine.deviceId,
-      archivedAt: { $exists: false },
-      kind: { $ne: 'channel' },
-      generalAccess: 'none',
-      'participantIds.0': { $exists: false },
-      'claudeCodePreviewContext.activeChannelId': { $exists: false },
-      'claudeCodePreviewContext.sharedChannel': { $ne: true },
-      runtimeMigration: { $exists: false },
-      runtimeOperation: { $exists: false },
-      parentSessionId: { $exists: false },
-    },
-    { $set: { cloudFence: randomUUID() } },
-    {
-      session: tx.session,
-      projection: { providerConnectionId: 1, settingsRevision: 1, chiefRevision: 1 },
-    },
-  )
-
-  if (!chat?.providerConnectionId) throw unavailable()
-  const connection = chat.providerConnectionId
-  const revision = chat.settingsRevision ?? 0
-  const chief = chat.chiefRevision === undefined ? {} : { chiefRevision: chat.chiefRevision }
-
-  if (machine.modelPayer === 'cloud') {
-    if (connection !== 'cloud-fixture:flash-v1') throw stale()
-
-    return {
-      connection,
-      revision,
-      ...chief,
-      credentialVersion: 1,
-      payer: 'cloud',
-      model: 'flash-v1',
-      consentVersion: AI_CONSENT_VERSION,
-    }
-  }
-  if (machine.connection?.id !== connection) throw stale()
-  await verifyConnection(tx, machine)
-
-  return {
-    connection,
-    revision,
-    ...chief,
-    credentialVersion: machine.connection.version,
-    payer: 'customer',
-    model: machine.connection.model,
-  }
-}
-
 type RunInput = {
+  streamId?: string
+  directTask?: boolean
+  triggerId?: string
+  channelId?: string
+  connectionId?: string
   sessionId: string
   allocationId: string
   generation: number
   worker: string
   revision: number
+}
+
+async function requireReady(
+  tx: Transaction,
+  input: RunInput,
+  machine: Allocation,
+  seat: Seat,
+  periodId: string,
+) {
+  const { worker, revision } = input
+  const { session, now } = tx
+
+  if (
+    !worker ||
+    machine.state !== 'ready' ||
+    machine.desired !== 'running' ||
+    !sameSeat(machine, seat) ||
+    machine.revision !== revision ||
+    machine.periodId !== periodId ||
+    machine.hardStop <= now
+  )
+    throw stale()
+  if (
+    machine.quarantinedAt ||
+    (await adminStore().drains.findOne({ _id: digest(worker), active: true }, { session }))
+  )
+    throw stale()
+}
+
+function runSource(input: RunInput, selected: Run['binding']): Run['source'] {
+  if (input.triggerId) return 'routine'
+
+  return selected.parent || input.directTask ? 'task' : 'chat'
 }
 
 export function beginRun(change: Change, input: RunInput) {
@@ -99,30 +71,38 @@ export function beginRun(change: Change, input: RunInput) {
   return mutate(
     change,
     'run',
-    [sessionId, allocationId, generation, worker, revision],
+    [
+      sessionId,
+      allocationId,
+      generation,
+      worker,
+      revision,
+      input.streamId,
+      input.directTask,
+      input.triggerId,
+      input.connectionId,
+      input.channelId,
+    ],
     async (tx) => {
       const { session, now } = tx
       const { accounts, runs, allocations } = cloudStore()
       const machine = await allocationFor(tx, member, allocationId, generation)
-      const { account, period, seat } = await authorize(tx, member, revision, machine.modelPayer)
+      const { account, period, seat, noticeRevision } = await authorize(
+        tx,
+        member,
+        revision,
+        machine.modelPayer,
+      )
 
-      if (
-        !worker ||
-        machine.state !== 'ready' ||
-        machine.desired !== 'running' ||
-        !sameSeat(machine, seat) ||
-        machine.revision !== revision ||
-        machine.periodId !== period._id ||
-        machine.hardStop <= now
-      )
-        throw stale()
-      if (
-        machine.quarantinedAt ||
-        (await adminStore().drains.findOne({ _id: digest(worker), active: true }, { session }))
-      )
-        throw stale()
+      await requireReady(tx, input, machine, seat, period._id)
       await admission(tx, seat, machine.modelPayer === 'cloud' ? 'ai' : 'all', 'begin_run')
-      const selected = await binding(tx, machine, sessionId)
+      const selected = await binding(tx, machine, sessionId, input.channelId)
+
+      if (selected.processor && (!input.streamId || selected.connection !== input.connectionId))
+        throw stale()
+      const trigger = input.triggerId
+        ? await checkRoutine(tx, member, sessionId, input.triggerId)
+        : undefined
 
       if (selected.payer === 'cloud') await requireManagedCredit(tx, period)
       const cutoff = new Date(
@@ -133,6 +113,10 @@ export function beginRun(change: Change, input: RunInput) {
         _id: randomUUID(),
         sessionId,
         actorId: member.userId,
+        ...(input.streamId ? { streamId: input.streamId } : {}),
+        ...(trigger ? { trigger } : {}),
+        ...(input.channelId ? { channelId: input.channelId } : {}),
+        source: runSource(input, selected),
         allocationId,
         generation,
         periodId: period._id,
@@ -144,6 +128,7 @@ export function beginRun(change: Change, input: RunInput) {
         expiresAt: new Date(Math.min(now.getTime() + LEASE_MS, cutoff.getTime())),
         state: 'active',
         binding: selected,
+        ...(selected.processor ? { noticeRevision } : {}),
         spent: 0,
       }
 
@@ -165,6 +150,17 @@ export function beginRun(change: Change, input: RunInput) {
 
 export type Lease = Member & { runId: string; worker: string; fence: number; generation: number }
 
+async function recheckBinding(tx: Transaction, run: Run, machine: Allocation) {
+  if (run.trigger) {
+    const trigger = await checkRoutine(tx, run, run.sessionId, run.trigger.id)
+
+    if (trigger.revision !== run.trigger.revision) throw stale()
+  }
+  const current = await binding(tx, machine, run.sessionId, run.channelId)
+
+  if (digest(current) !== digest(run.binding)) throw stale()
+}
+
 export async function activeRun(tx: Transaction, lease: Lease) {
   const { runId, teamId, userId, fence, generation, worker } = lease
   const run = await cloudStore().runs.findOneAndUpdate(
@@ -183,7 +179,7 @@ export async function activeRun(tx: Transaction, lease: Lease) {
   )
 
   if (!run) throw stale()
-  const { seat, period } = await authorize(tx, run, run.revision, run.binding.payer)
+  const { seat, period, noticeRevision } = await authorize(tx, run, run.revision, run.binding.payer)
   const machine = await allocationFor(tx, seat, run.allocationId, generation)
 
   if (
@@ -195,9 +191,12 @@ export async function activeRun(tx: Transaction, lease: Lease) {
     machine.revision !== run.revision ||
     run.periodId !== period._id ||
     run.actorId !== userId ||
-    digest(await binding(tx, machine, run.sessionId)) !== digest(run.binding)
+    // Withdrawing and accepting again must never revive an old native turn.
+    (run.binding.processor && run.noticeRevision !== noticeRevision) ||
+    machine.hardStop < run.cutoff
   )
     throw stale()
+  await recheckBinding(tx, run, machine)
 
   return { run, period }
 }

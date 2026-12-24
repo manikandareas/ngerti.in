@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
-import { expect, test } from 'bun:test'
-import { ObjectId } from 'mongodb'
+import { expect, spyOn, test } from 'bun:test'
+import { Collection, ObjectId } from 'mongodb'
 
 import { config } from '@/config'
 import { app } from '@/index-app'
@@ -26,6 +26,10 @@ test.skipIf(!isolated)(
   `V1: ${config.instance.mode} preserves existing access and billing without Cloud`,
   async () => {
     await connectDb()
+    // Authentication updates the directory in the background. Let those real
+    // writes finish before closing the disposable Mongo client.
+    const writes = spyOn(Collection.prototype, 'updateOne')
+
     try {
       if (await db().listCollections().hasNext()) throw new Error('Use a new random test database')
       const now = new Date()
@@ -116,7 +120,16 @@ test.skipIf(!isolated)(
           .hasNext(),
       ).toBe(false)
     } finally {
-      await closeDb()
+      const pending = writes.mock.results.flatMap((result) =>
+        result.type === 'return' ? [result.value] : [],
+      )
+
+      writes.mockRestore()
+      try {
+        await Promise.all(pending)
+      } finally {
+        await closeDb()
+      }
     }
   },
 )

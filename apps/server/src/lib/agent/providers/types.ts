@@ -31,6 +31,7 @@ export type ProviderConnectionLimits = {
 }
 
 export type ProviderConnection = {
+  cloudFence?: string
   _id?: ObjectId
   /** Stable opaque UUID for this provider connection. */
   connectionId: string

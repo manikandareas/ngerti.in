@@ -46,6 +46,7 @@ import {
   initRuntimeMetricsSampler,
   shutdownRuntimeMetricsSampler,
 } from '@/lib/claude-code-preview/runtime-metrics-sampler'
+import { startCloudRecovery } from '@/lib/metering/recovery'
 import { closeDb } from '@/lib/db'
 import { watchDevLauncher } from '@/lib/dev-launcher-watchdog'
 import { devTlsOptions } from '@/lib/dev-tls'
@@ -77,6 +78,7 @@ assertCloudConfig(config)
 // Fail fast on a malformed signing key; load the conversation-token key first.
 
 await prepareBackendStorage()
+const stopCloudRecovery = await startCloudRecovery()
 
 // A queued message starts when the turn ahead lets go; a runtime back wakes its agents.
 await installCodeQueues()
@@ -197,6 +199,7 @@ async function shutdown(sig: string) {
   stopWorkspaceBoard()
   stopRoutineHeartbeats()
   await stopWebsiteRecovery()
+  await stopCloudRecovery()
   await stopProactiveDeliveries()
   stopUserSandboxRetirement()
   stopOrgRuntimeBinding()

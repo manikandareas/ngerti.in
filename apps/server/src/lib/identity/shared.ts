@@ -14,6 +14,7 @@ import type {
 import type { Collection, ObjectId } from 'mongodb'
 
 export type NgertiinUserDoc = {
+  cloudFence?: string
   _id: ObjectId
   email: string
   name: string
@@ -42,6 +43,7 @@ export type NgertiinUserDoc = {
 }
 
 export type NgertiinTeamDoc = {
+  cloudFence?: string
   /** Approval claims serialize with team/member revocation on this document. */
   discordApprovalFence?: string
   _id: ObjectId

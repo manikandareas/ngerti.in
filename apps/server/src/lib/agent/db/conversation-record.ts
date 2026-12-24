@@ -60,6 +60,7 @@ export type ConversationPreviewContext = {
 }
 
 export type AgentConversation = ConversationTaskState & {
+  cloudFence?: string
   _id?: ObjectId
   sessionId: string // Frontend-generated UUID
   userId: string // Ngertiin user id

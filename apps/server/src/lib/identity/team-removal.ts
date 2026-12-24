@@ -1,5 +1,6 @@
 import { ObjectId as MongoObjectId } from 'mongodb'
 
+import { revokeRemovedSeat } from '@/lib/metering/stop'
 import { teams } from '@/lib/identity/shared'
 
 export type RemoveUserFromTeamResult =
@@ -68,6 +69,8 @@ export async function removeUserFromTeam(
     },
   )
 
+  if (result.modifiedCount) await revokeRemovedSeat(teamId, userId)
+
   return result.modifiedCount > 0 ? 'removed' : 'member_not_found'
 }
 
@@ -98,6 +101,8 @@ export async function deleteTeam(teamId: string, actorUserId: string): Promise<D
     { _id: teamObjectId, deletedAt: { $exists: false }, ownerID: actorObjectId },
     { $set: { deletedAt: new Date(), updatedAt: new Date() } },
   )
+
+  if (result.modifiedCount) await revokeRemovedSeat(teamId)
 
   return result.modifiedCount > 0 ? 'deleted' : 'team_not_found'
 }
@@ -184,7 +189,11 @@ export async function leaveTeam(teamId: string, actorUserId: string): Promise<Le
     },
   )
 
-  if (result.modifiedCount > 0) return 'left'
+  if (result.modifiedCount > 0) {
+    await revokeRemovedSeat(teamId, actorUserId)
+
+    return 'left'
+  }
 
   // The member was active moments ago, so a zero-match write means a
   // concurrent change won the race: for an admin that's the atomic last-admin

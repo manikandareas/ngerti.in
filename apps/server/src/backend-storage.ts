@@ -3,6 +3,7 @@ import { cancelOpenAgentPlans } from '@/lib/agent/plans'
 import { retireSubscriptionConnections } from '@/lib/agent/providers'
 import { retireSingleOwnerRuntimes } from '@/lib/instance/org-runtime'
 import { setupTraceIndexes } from '@/lib/agent/trace-store/store'
+import { prepareCloudStorage } from '@/lib/billing/storage'
 import { connectDb } from '@/lib/db'
 import { backfillPersonalTokenExpiry } from '@/lib/identity/cli-tokens'
 import { initInternalTokens } from '@/lib/internal-token'
@@ -28,6 +29,7 @@ export async function prepareBackendStorage() {
   // deploy. Index-spec conflicts (Mongo 85/86) are tolerated per group — see
   // tolerateIndexConflict. Everything else still fails the boot.
   await setupIndexes()
+  await prepareCloudStorage()
   await tolerateIndexConflict(setupMcpOAuthIndexes, 'mcp-oauth')
   logEvent('info', 'backend.mongodb.indexes_ready')
 

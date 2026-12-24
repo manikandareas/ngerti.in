@@ -1,0 +1,167 @@
+# Single-replica, fixture-only staging. Only the loopback TLS upstream is published.
+name: ngertiin-cloud-staging
+services:
+  mongo:
+    image: mongo:8.0.32
+    entrypoint: [/bin/bash, /mongo-start.sh]
+    environment:
+      GLIBC_TUNABLES: glibc.pthread.rseq=1
+      NGERTIIN_MONGO_HOST: mongo
+      MONGO_INITDB_ROOT_USERNAME: cloud_bootstrap
+      MONGO_INITDB_ROOT_PASSWORD: ${CLOUD_MONGO_ROOT:?run init.sh}
+    networks: [data]
+    volumes:
+      - mongo:/data/db
+      - config:/data/configdb
+      - ../production/mongo-start.sh:/mongo-start.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'quit(db.hello().setName === \"rs0\" && db.hello().isWritablePrimary ? 0 : 1)'"]
+      interval: 4s
+      timeout: 8s
+      retries: 40
+
+  initialize:
+    image: mongo:8.0.32
+    depends_on:
+      mongo: { condition: service_healthy }
+    networks: [data]
+    environment:
+      ROOT_KEY: ${CLOUD_MONGO_ROOT:?run init.sh}
+      APP_KEY: ${CLOUD_MONGO_KEY:?run init.sh}
+    entrypoint: [mongosh, --quiet, --host, mongo, --eval]
+    command:
+      - |
+        if (!db.getSiblingDB("admin").auth("cloud_bootstrap", process.env.ROOT_KEY)) quit(1)
+        const app = db.getSiblingDB("ngertiin_cloud_staging")
+        if (!app.getUser("cloud_app"))
+          app.createUser({user:"cloud_app", pwd:process.env.APP_KEY, roles:["readWrite"]})
+        if (!app.auth("cloud_app", process.env.APP_KEY)) quit(1)
+
+  redis:
+    image: redis:7.4-alpine
+    networks: [data]
+    environment:
+      REDIS_PASSWORD: ${CLOUD_REDIS_KEY:?run init.sh}
+    command: [sh, -ec, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    volumes: [redis:/data]
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  rustfs:
+    image: rustfs/rustfs:1.0.0
+    entrypoint: [/bin/sh, /rustfs-start.sh]
+    networks: [objects]
+    environment:
+      S3_ACCESS_KEY: ${CLOUD_S3_USER:?run init.sh}
+      S3_SECRET_KEY: ${CLOUD_S3_KEY:?run init.sh}
+      RUSTFS_ACCESS_KEY: ${CLOUD_S3_USER:?run init.sh}
+      RUSTFS_SECRET_KEY: ${CLOUD_S3_KEY:?run init.sh}
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CORS_ALLOWED_ORIGINS: https://${CLOUD_APP_HOST:?run init.sh}
+      S3_ENDPOINT: http://127.0.0.1:9000
+      BUCKETS: cloud-transfers cloud-skills cloud-journal
+    volumes:
+      - objects:/data
+      - ../production/rustfs-start.sh:/rustfs-start.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, 'test -f /tmp/buckets-ready && curl -fsS http://127.0.0.1:9000/health']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    image: ${CLOUD_BACKEND_IMAGE:?pin the backend release}
+    init: true
+    networks: [data, objects, api]
+    depends_on:
+      initialize: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      rustfs: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      MONGODB_DB: ngertiin_cloud_staging
+      MONGODB_URI: mongodb://cloud_app:${CLOUD_MONGO_KEY}@mongo:27017/ngertiin_cloud_staging?replicaSet=rs0&directConnection=true
+      ATLAS_REDIS_ENABLED: 'true'
+      ATLAS_REDIS_HOST: redis
+      REDIS_PASSWORD: ${CLOUD_REDIS_KEY}
+      NGERTIIN_INSTANCE_MODE: multi_tenant
+      NGERTIIN_CLOUD_ENABLED: '1'
+      NGERTIIN_CLOUD_FIXTURES: '1'
+      NGERTIIN_CLOUD_GLOBAL_STOP: ${CLOUD_STOP:-1}
+      NGERTIIN_CLOUD_ENROLLMENT: ${CLOUD_ENROLLMENT:-0}
+      NGERTIIN_CLOUD_PROVISIONING: ${CLOUD_PROVISIONING:-0}
+      NGERTIIN_CLOUD_MANAGED_AI: ${CLOUD_MANAGED_AI:-0}
+      NGERTIIN_CLOUD_PAYMENTS: '0'
+      NGERTIIN_JWT_SECRET: ${CLOUD_JWT_KEY:?run init.sh}
+      OPENAB_RUNTIME_TOKEN_ENCRYPTION_KEY: ${CLOUD_RUNTIME_KEY:?run init.sh}
+      DATABASE_CREDENTIAL_ENCRYPTION_KEY: ${CLOUD_DATABASE_KEY:?run init.sh}
+      NGERTIIN_WORKSPACE_ORIGIN: https://${CLOUD_APP_HOST}
+      NGERTIIN_AUTH_BASE_URL: https://${CLOUD_APP_HOST}
+      NGERTIIN_PUBLIC_BACKEND_URL: https://${CLOUD_APP_HOST}
+      NGERTIIN_FILE_TRANSFER_S3_BUCKET: cloud-transfers
+      NGERTIIN_FILE_TRANSFER_S3_ENDPOINT: http://rustfs:9000
+      NGERTIIN_FILE_TRANSFER_S3_PUBLIC_ENDPOINT: https://${CLOUD_FILES_HOST:?run init.sh}
+      NGERTIIN_FILE_TRANSFER_S3_ACCESS_KEY_ID: ${CLOUD_S3_USER}
+      NGERTIIN_FILE_TRANSFER_S3_SECRET_ACCESS_KEY: ${CLOUD_S3_KEY}
+      ATLAS_SKILLS_BUCKET: cloud-skills
+      ATLAS_SKILLS_S3_ENDPOINT: http://rustfs:9000
+      ATLAS_SKILLS_S3_ACCESS_KEY_ID: ${CLOUD_S3_USER}
+      ATLAS_SKILLS_S3_SECRET_ACCESS_KEY: ${CLOUD_S3_KEY}
+      JOURNAL_S3_BUCKET: cloud-journal
+      JOURNAL_S3_ENDPOINT: http://rustfs:9000
+      JOURNAL_AWS_ACCESS_KEY_ID: ${CLOUD_S3_USER}
+      JOURNAL_AWS_SECRET_ACCESS_KEY: ${CLOUD_S3_KEY}
+      JOURNAL_HMAC_KEY: ${CLOUD_JOURNAL_KEY:?run init.sh}
+    healthcheck:
+      test: [CMD, wget, -qO-, 'http://127.0.0.1:3000/health/ready']
+      interval: 5s
+      timeout: 5s
+      retries: 36
+    stop_grace_period: 50s
+
+  web:
+    image: ${CLOUD_WEB_IMAGE:?pin the web release}
+    depends_on:
+      backend: { condition: service_healthy }
+    ports: ['127.0.0.1:${CLOUD_PORT:-18443}:3000']
+    environment:
+      CLOUD_APP_HOST: ${CLOUD_APP_HOST}
+      CLOUD_FILES_HOST: ${CLOUD_FILES_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    networks: [ingress, api, objects]
+    healthcheck:
+      test: [CMD, wget, -qO-, 'http://127.0.0.1:3001/health/ready']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+networks:
+  data:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${CLOUD_NET:-10.237.91}.0/27
+  objects:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${CLOUD_NET:-10.237.91}.32/27
+  api:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${CLOUD_NET:-10.237.91}.64/27
+  ingress:
+    ipam:
+      config:
+        - subnet: ${CLOUD_NET:-10.237.91}.96/27
+volumes:
+  mongo: {}
+  config: {}
+  redis: {}
+  objects: {}

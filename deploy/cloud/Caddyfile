@@ -1,0 +1,50 @@
+{
+	admin off
+	auto_https off
+}
+
+http://127.0.0.1:3001 {
+	handle /health/ready {
+		reverse_proxy backend:3000
+	}
+	respond 404
+}
+
+:3000 {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	@app host {$CLOUD_APP_HOST}
+	@upload {
+		host {$CLOUD_FILES_HOST}
+		method PUT OPTIONS
+		path /cloud-transfers/transfers/*
+	}
+	route {
+		handle @upload {
+			reverse_proxy rustfs:9000
+		}
+		handle @app {
+			root * /srv/web
+			@blocked path /admin /admin/* /_dev/* /internal/* /teams/*/box-billing/* /teams/*/migration/* /teams/migration/*
+			@page {
+				method GET HEAD
+				path / /teams /teams/* /invitations/*
+				header Accept *text/html*
+			}
+			route {
+				respond @blocked 404
+				rewrite / /index.html
+				rewrite @page /index.html
+				@static file
+				file_server @static
+				reverse_proxy backend:3000 {
+					flush_interval -1
+				}
+			}
+		}
+		respond 404
+	}
+}

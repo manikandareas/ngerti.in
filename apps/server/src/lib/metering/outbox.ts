@@ -2,6 +2,9 @@ import { config } from '@/config'
 import { digest, emit } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { requireBudget } from '@/lib/cloud-admin/budget'
+import { admission } from '@/lib/cloud-admin/policy'
+import { adminStore } from '@/lib/cloud-admin/store'
 import { verifyConnection } from '@/lib/entitlements/model'
 import { authorize, sameSeat, stale, unavailable } from '@/lib/entitlements/scope'
 
@@ -42,6 +45,14 @@ async function claimStartHold(tx: Transaction, event: Event, machine: Allocation
   const { intervals, holds } = cloudStore()
   const { seat, period } = await authorize(tx, event, machine.revision, machine.modelPayer)
 
+  if (machine.quarantinedAt) throw stale()
+  if (event.kind === 'provision') await requireBudget(tx)
+  await admission(
+    tx,
+    machine,
+    event.kind === 'provision' ? 'provisioning' : 'all',
+    `dispatch_${event.kind}`,
+  )
   await verifyConnection(tx, machine)
 
   if (
@@ -124,6 +135,11 @@ export function claimCommand(id: string, worker: string) {
 
     if (!event || !commands.has(event.kind)) return null
     if (!worker || !config.cloud.fixtures) throw unavailable()
+    if (
+      (event.kind === 'provision' || event.kind === 'resume') &&
+      (await adminStore().drains.findOne({ _id: digest(worker), active: true }, { session }))
+    )
+      return null
     const supplierKey = await validateCommand(tx, event)
     const leaseUntil = new Date(now.getTime() + 60_000)
     const updated = await events.updateOne(

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 
+import { recordException } from '@/lib/cloud-admin/incidents'
 import { AppError } from '@/lib/errors'
 
 import { cloudStore } from './records'
@@ -8,7 +9,13 @@ import { cloudTransaction } from './storage'
 import type { Audit, Event, Member } from './records'
 import type { Transaction } from './storage'
 
-export type Change = { teamId: string; actorId: string; key: string; reason: string }
+export type Change = {
+  teamId: string
+  actorId: string
+  key: string
+  reason: string
+  transaction?: Transaction
+}
 
 export function digest(...values: unknown[]) {
   return createHash('sha256').update(JSON.stringify(values)).digest('hex')
@@ -28,7 +35,7 @@ export async function mutate(
   const _id = digest(teamId, actorId, action, key)
   const fingerprint = digest(reason, ...input)
 
-  return cloudTransaction(async (tx) => {
+  const run = async (tx: Transaction) => {
     await check?.(tx)
     const { audit } = cloudStore()
     const { session, now } = tx
@@ -48,7 +55,9 @@ export async function mutate(
     )
 
     return result
-  })
+  }
+
+  return change.transaction ? run(change.transaction) : cloudTransaction(run)
 }
 
 export async function emit(
@@ -75,6 +84,8 @@ export async function emit(
     },
     { session: tx.session },
   )
+
+  if (kind === 'incident') await recordException(tx, { teamId, userId }, target)
 
   return _id
 }

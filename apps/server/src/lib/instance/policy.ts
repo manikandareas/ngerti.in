@@ -5,6 +5,7 @@
 import { MongoServerError, ObjectId } from 'mongodb'
 
 import { config } from '@/config'
+import { signupEnabled } from '@/lib/cloud-admin/policy'
 import { db } from '@/lib/db'
 import { extractEmailDomain } from '@/lib/email-domains'
 import { AppError } from '@/lib/errors'
@@ -55,7 +56,7 @@ export async function claimTeamCreation(): Promise<void> {
 /** Refuses a new account unless setup is open, it was invited, or its domain is allowed. */
 export async function assertSignupAllowed(email: string): Promise<void> {
   if (config.cloud?.enabled) {
-    if (config.cloud.enrollment && !config.cloud.stopped) {
+    if (config.cloud.enrollment && !config.cloud.stopped && (await signupEnabled())) {
       const invitations = teamInvitations().find({
         inviteeEmail: email.trim().toLowerCase(),
         acceptedAt: { $exists: false },

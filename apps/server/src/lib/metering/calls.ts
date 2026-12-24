@@ -1,6 +1,7 @@
 import { digest } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { admission } from '@/lib/cloud-admin/policy'
 import { stale, unavailable } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
 
@@ -84,6 +85,8 @@ export function dispatchCall(claim: Claim & Lease) {
 
     if (hold.runId !== run._id || hold.unit !== 'ai_nano_usd' || hold.deadline <= tx.now)
       throw stale()
+    if (hold.state !== 'reserved') return false
+    await admission(tx, run, 'ai', 'dispatch_model')
     const result = await cloudStore().holds.updateOne(
       { _id: hold._id, state: 'reserved' },
       { $set: { state: 'dispatching' } },

@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 import { optional } from './env'
 
 import type { InstanceMode } from './platform'
@@ -8,9 +10,38 @@ function switchValue(name: string, raw?: string) {
   throw new Error(`NGERTIIN_CLOUD_${name} must be 0 or 1`)
 }
 
+const cents = z.number().int().positive().max(100_000_000)
+const budget = z
+  .object({
+    start: z.string().datetime(),
+    end: z.string().datetime(),
+    aiCents: cents,
+    computerCents: cents,
+    aiReserveCents: cents,
+    computerReserveCents: cents,
+  })
+  .strict()
+  .refine(
+    (b) =>
+      Date.parse(b.start) < Date.parse(b.end) &&
+      Date.parse(b.end) - Date.parse(b.start) <= 31 * 86400_000,
+  )
+
+function pilotBudget() {
+  const raw = optional('NGERTIIN_CLOUD_PILOT_BUDGET')
+
+  if (!raw) return
+  try {
+    return budget.parse(JSON.parse(raw))
+  } catch {
+    throw new Error('Invalid Cloud pilot budget or billing window')
+  }
+}
+
 export function cloudConfig(mode: InstanceMode) {
   const enabled = switchValue('ENABLED', optional('NGERTIIN_CLOUD_ENABLED'))
   const flags = {
+    budget: pilotBudget(),
     enrollment: switchValue('ENROLLMENT', optional('NGERTIIN_CLOUD_ENROLLMENT')),
     provisioning: switchValue('PROVISIONING', optional('NGERTIIN_CLOUD_PROVISIONING')),
     managedAI: switchValue('MANAGED_AI', optional('NGERTIIN_CLOUD_MANAGED_AI')),

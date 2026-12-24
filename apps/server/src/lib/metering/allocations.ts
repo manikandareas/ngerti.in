@@ -5,6 +5,8 @@ import { agentDevices } from '@/lib/agent/devices/device-record'
 import { emit, mutate } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { requireBudget } from '@/lib/cloud-admin/budget'
+import { enforce } from '@/lib/cloud-admin/policy'
 import { personalConnection } from '@/lib/entitlements/model'
 import { authorize, currentMember, sameSeat, stale, unavailable } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
@@ -17,12 +19,14 @@ import type { Change } from '@/lib/billing/mutation'
 import type { Allocation, Member, Seat } from '@/lib/billing/records'
 import type { Transaction } from '@/lib/billing/storage'
 
-const FLEET_LIMIT = 10
+export const FLEET_LIMIT = 10
 const SETUP_MS = 10 * 60_000
 
 async function claimCapacity(tx: Transaction, member: Member) {
   const { session } = tx
 
+  await enforce(tx, member, 'provisioning')
+  await requireBudget(tx)
   if (!config.cloud.provisioning) throw unavailable()
   if (
     await agentDevices().findOne(
@@ -69,6 +73,7 @@ function checkResume(
     old?._id !== resume.allocationId ||
     old.generation !== resume.generation ||
     old.state !== 'paused' ||
+    old.quarantinedAt ||
     !sameSeat(old, seat) ||
     !old.diskId
   )

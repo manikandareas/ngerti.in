@@ -1,6 +1,9 @@
 import { config } from '@/config'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { recordBudget, requireBudget } from '@/lib/cloud-admin/budget'
+import { openIncident, alertFailedNotices } from '@/lib/cloud-admin/incidents'
+import { enforce } from '@/lib/cloud-admin/policy'
 import { verifyConnection } from '@/lib/entitlements/model'
 import { authorize, sameSeat } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
@@ -17,30 +20,31 @@ import type { Allocation, Balance } from '@/lib/billing/records'
 import type { Transaction } from '@/lib/billing/storage'
 
 export async function verifyBalance(id: string) {
-  return cloudTransaction(async ({ session }) => {
-    const { buckets, journal, holds } = cloudStore()
-    const bucket = await buckets.findOne({ _id: id }, { session })
+  return cloudTransaction((tx) => verifySnapshot(tx, id))
+}
 
-    if (!bucket) throw new Error('Cloud balance unavailable')
-    const rebuilt = emptyBalance()
+export async function verifySnapshot({ session }: Transaction, id: string) {
+  const { buckets, journal, holds } = cloudStore()
+  const bucket = await buckets.findOne({ _id: id }, { session })
 
-    for await (const entry of journal.find({ bucketId: id }, { session }))
-      accumulate(rebuilt, entry)
-    let reserved = 0
+  if (!bucket) throw new Error('Cloud balance unavailable')
+  const rebuilt = emptyBalance()
 
-    for await (const hold of holds.find(
-      { bucketId: id, state: { $in: ['reserved', 'dispatching', 'pending'] } },
-      { session },
-    ))
-      reserved += hold.amount
+  for await (const entry of journal.find({ bucketId: id }, { session })) accumulate(rebuilt, entry)
+  let reserved = 0
 
-    const matches =
-      reserved === rebuilt.held &&
-      available(rebuilt) >= 0 &&
-      (Object.keys(rebuilt) as (keyof Balance)[]).every((k) => rebuilt[k] === bucket[k])
+  for await (const hold of holds.find(
+    { bucketId: id, state: { $in: ['reserved', 'dispatching', 'pending'] } },
+    { session },
+  ))
+    reserved += hold.amount
 
-    return { matches, rebuilt, reserved }
-  })
+  const matches =
+    reserved === rebuilt.held &&
+    available(rebuilt) >= 0 &&
+    (Object.keys(rebuilt) as (keyof Balance)[]).every((k) => rebuilt[k] === bucket[k])
+
+  return { matches, rebuilt, reserved }
 }
 
 export async function reconcileBalances() {
@@ -50,6 +54,9 @@ export async function reconcileBalances() {
   for await (const bucket of buckets.find({})) {
     if ((await verifyBalance(bucket._id)).matches) continue
     mismatches.push(bucket._id)
+    await cloudTransaction((tx) =>
+      openIncident(tx, bucket, bucket._id, { kind: 'ledger_mismatch' }),
+    )
     const account = await accounts.findOne({ _id: bucket.teamId, suspended: false })
 
     if (account)
@@ -76,6 +83,10 @@ async function invalidMachine(tx: Transaction, machine: Allocation) {
   )
     return true
   try {
+    if (machine.state === 'provisioning' && !machine.machineId) {
+      await enforce(tx, machine, 'provisioning')
+      await requireBudget(tx)
+    }
     const { seat, period } = await authorize(tx, machine, machine.revision, machine.modelPayer)
 
     await verifyConnection(tx, machine)
@@ -167,6 +178,8 @@ export async function recoverCloud(restart = false) {
   }
   await recoverMachines(restart)
   await recoverFunds()
+  await cloudTransaction(alertFailedNotices)
+  if (config.cloud.budget) await cloudTransaction((tx) => recordBudget(tx))
   const pending = events
     .find({
       state: 'queued',

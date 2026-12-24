@@ -4,6 +4,7 @@ import { accountForUpdate, saveAccount } from '@/lib/billing/grants'
 import { emit, mutate } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { enforce } from '@/lib/cloud-admin/policy'
 
 import { assignable, currentMember, isContact, sameSeat, stale, unavailable } from './scope'
 
@@ -58,6 +59,8 @@ export function requestSeat(member: Member, key: string, revision: number) {
     [revision],
     async (tx) => {
       const { session } = tx
+
+      await enforce(tx, member, 'enrollment')
       const { seat, legacy } = await currentMember(tx, member, true)
       const account = await accountForUpdate(tx, member.teamId, revision)
 
@@ -102,6 +105,8 @@ export function decideSeat(
 
       if (!request) throw unavailable()
       const account = await accountForUpdate(tx, teamId, revision)
+
+      await enforce(tx, request, 'enrollment')
       const { seat } = await currentMember(tx, request, true)
 
       if (

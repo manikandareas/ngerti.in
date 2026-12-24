@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb'
 
 import { config } from '@/config'
 import { cloudStore } from '@/lib/billing/records'
+import { blocked, disabled, enforce, GLOBAL, policy } from '@/lib/cloud-admin/policy'
 import { AppError } from '@/lib/errors'
 import { AI_CONSENT_VERSION } from '@/lib/identity/ai-consent'
 import { teams, users } from '@/lib/identity/shared'
@@ -91,6 +92,12 @@ export async function assignable(tx: Transaction, account: Account) {
   )
     return false
 
+  const master = await policy(tx, GLOBAL)
+  const team = await policy(tx, account._id)
+
+  if (disabled(master, 'enrollment', tx.now) || blocked(team, account.contactId, tx.now))
+    return false
+
   return currentContact(tx, account)
 }
 
@@ -128,6 +135,7 @@ export async function authorize(
   model: 'customer' | 'cloud' | 'none',
 ) {
   assertFixtureAuthority()
+  await enforce(tx, member, model === 'cloud' ? 'ai' : 'all')
   const { seat, consent, legacy } = await currentMember(tx, member, true)
   // This write serializes admission with a concurrent suspension or refund.
   const account = await cloudStore().accounts.findOneAndUpdate(

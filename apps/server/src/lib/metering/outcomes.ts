@@ -1,5 +1,6 @@
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { openIncident } from '@/lib/cloud-admin/incidents'
 import { stale } from '@/lib/entitlements/scope'
 
 import { allocationFor } from './allocations'
@@ -115,6 +116,12 @@ export function confirmUnstarted(
       },
       { session },
     )
+    await openIncident(tx, machine, event._id, {
+      kind: 'setup_failed',
+      allocationId: machine._id,
+      generation: machine.generation,
+      operationId: hold.operationId,
+    })
     if (create) {
       const freed = await fleet.updateOne(
         { _id: 'personal', claimed: { $gt: 0 } },

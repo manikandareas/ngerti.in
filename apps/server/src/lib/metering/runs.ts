@@ -4,6 +4,8 @@ import { agentConversations } from '@/lib/agent/db/shared'
 import { digest, mutate } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { admission } from '@/lib/cloud-admin/policy'
+import { adminStore } from '@/lib/cloud-admin/store'
 import { verifyConnection } from '@/lib/entitlements/model'
 import { authorize, currentMember, sameSeat, stale, unavailable } from '@/lib/entitlements/scope'
 import { AI_CONSENT_VERSION } from '@/lib/identity/ai-consent'
@@ -114,6 +116,12 @@ export function beginRun(change: Change, input: RunInput) {
         machine.hardStop <= now
       )
         throw stale()
+      if (
+        machine.quarantinedAt ||
+        (await adminStore().drains.findOne({ _id: digest(worker), active: true }, { session }))
+      )
+        throw stale()
+      await admission(tx, seat, machine.modelPayer === 'cloud' ? 'ai' : 'all', 'begin_run')
       const selected = await binding(tx, machine, sessionId)
 
       if (selected.payer === 'cloud') await requireManagedCredit(tx, period)
@@ -131,6 +139,7 @@ export function beginRun(change: Change, input: RunInput) {
         revision,
         fence: account.fence + 1,
         worker,
+        startedAt: now,
         cutoff,
         expiresAt: new Date(Math.min(now.getTime() + LEASE_MS, cutoff.getTime())),
         state: 'active',
@@ -181,6 +190,7 @@ export async function activeRun(tx: Transaction, lease: Lease) {
     !sameSeat(run, seat) ||
     !sameSeat(machine, seat) ||
     machine.state !== 'running' ||
+    machine.quarantinedAt ||
     machine.desired !== 'running' ||
     machine.revision !== run.revision ||
     run.periodId !== period._id ||
@@ -220,7 +230,11 @@ export function finishRun(lease: Lease) {
       )
     )
       throw stale()
-    await runs.updateOne({ _id: run._id }, { $set: { state: 'completed' } }, { session })
+    await runs.updateOne(
+      { _id: run._id },
+      { $set: { state: 'completed', completedAt: tx.now } },
+      { session },
+    )
     await allocations.updateOne(
       { _id: run.allocationId },
       { $set: { state: 'ready' } },

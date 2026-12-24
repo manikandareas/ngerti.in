@@ -1,0 +1,215 @@
+import type { Service } from './contract'
+
+export type Controls = {
+  revision: number
+  stops: Partial<Record<Service, string>>
+  until?: string
+  limits: { credits: number; seconds: number }
+}
+export type Access = {
+  environment: 'Fixture' | 'Production' | 'Development'
+  owner: string
+  stopOnly: boolean
+  expires: string
+  global: Controls
+  team?: Controls
+  gates: Record<Service, boolean>
+}
+export type Organization = { id: string; label: string; members: number; created: string }
+export type Person = {
+  id: string
+  email: string
+  role: string
+  joined: string
+  verified: boolean
+  until?: string
+  match: boolean
+}
+export type Funding = {
+  periodId: string
+  start: string
+  end: string
+  frozen: boolean
+  userId: string
+}
+export type Unit = 'ai_nano_usd' | 'computer_seconds'
+export type BalanceRow = {
+  id: string
+  periodId: string
+  unit: Unit
+  revision: number
+  included: number
+  used: number
+  held: number
+  available: number
+  expired: number
+  reversed: number
+  refunded: number
+  end: string
+}
+export type Posting = {
+  id: string
+  at: string
+  kind: string
+  unit: Unit
+  amount: number
+  bucketId: string
+  source?: string
+  operation: string
+  userId: string
+  corrected: boolean
+}
+export type Reservation = {
+  id: string
+  operation: string
+  unit: Unit
+  amount: number
+  state: string
+  at: string
+  deadline: string
+  charged?: number
+  supplierNanoUsd?: number
+  tokens?: number
+  userId: string
+  generation: number
+}
+export type Computer = {
+  teamId: string
+  userId: string
+  id: string
+  generation: number
+  state: string
+  desired: string
+  lastSeen?: string
+  lastActivity?: string
+  lease?: string
+  worker?: string
+  drained: boolean
+  quarantined: boolean
+  disk: boolean
+  deadline: string
+  hardStop: string
+  cutoff?: string
+  retention?: string
+  payer: string
+  requested?: string
+  stopped?: string
+  supplierSeconds?: number
+  customerSeconds?: number
+}
+export type CaseRow = {
+  ref: string
+  teamId?: string
+  userId?: string
+  kind: string
+  state: string
+  at: string
+  revision: number
+  reason?: string
+  trigger?: string
+  lastSuccess?: string
+  interval?: {
+    requested: string
+    stopped?: string
+    cutoff: string
+    customerSeconds?: number
+    supplierSeconds?: number
+  }
+  allocationId?: string
+  generation?: number
+  operation?: string
+  next?: string
+  updated?: string
+  notices: { kind: string; state: string; at: string }[]
+}
+export type History = {
+  id: string
+  at: string
+  actor: string
+  action: string
+  outcome: string
+  teamId?: string
+  subject?: string
+  reason?: string
+  caseRef?: string
+  before?: string
+  after?: string
+  code?: string
+  independent: boolean
+}
+export type Detail = {
+  team: Organization
+  controls: Controls
+  members: Person[]
+  accountRevision: number
+  contactId?: string
+  seat?: string
+  own: boolean
+  legacy: boolean
+  suspended: boolean
+  periods: Funding[]
+  balances: BalanceRow[]
+  postings: Posting[]
+  holds: Reservation[]
+  timeline: { at: string; kind: string; userId?: string }[]
+}
+export type Overview = {
+  signups: number
+  activeTeams: number
+  firstRuns: number
+  failed: number
+  unsettled: number
+  capacity: number
+  claimed: number
+  unmatched: number
+  overdue: number
+  openCases: number
+  used: number
+  supplierNanoUsd: number | null
+  tokens: number | null
+  retained: number
+  trialSeconds: number
+  supplierSeconds: number
+  lastReport?: string
+  trend: { day: string; completed: number; failed: number }[]
+}
+export type BudgetLine = {
+  ceiling: number | null
+  reserved: number
+  committed: number
+  remaining: number | null
+}
+export type Budget = {
+  start: string
+  end: string
+  ai: BudgetLine
+  computer: BudgetLine
+  minimum: number
+  unusedMinimum: number
+  listCost: number
+  status: 'unconfigured' | 'outside_window' | 'active' | 'warning' | 'stopped'
+}
+export type Credential = {
+  state: 'unconfigured' | 'queued' | 'confirmed' | 'failed'
+  ref?: string
+  confirmedAt?: string
+  lastUsed?: string
+  expires?: string
+}
+export type Dashboard = Access & {
+  credential: Credential
+  budget: Budget
+  at: string
+  teams: Organization[]
+  matchedRef?: string
+  overview: Overview
+  detail?: Detail
+  computers: Computer[]
+  cases: CaseRow[]
+  nextCase?: { at: string; ref: string }
+  audit: History[]
+  moreAudit: boolean
+  sessions: { ref: string; issued: string; seen: string; expires: string; current: boolean }[]
+  codes: number
+  caps: { credits: number; seconds: number; reverse: Record<Unit, number> }
+}

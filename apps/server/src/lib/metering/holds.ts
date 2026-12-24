@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto'
 import { emit } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { admission, allowance, policy } from '@/lib/cloud-admin/policy'
 import { stale, unavailable } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
 
-import { available, expire, flashTariff, PENDING_MS, post, posted, quantity } from './journal'
+import { expire, flashTariff, PENDING_MS, post, quantity } from './journal'
 
 import type { Hold, Member, Period, Unit } from '@/lib/billing/records'
 import type { Transaction } from '@/lib/billing/storage'
@@ -47,10 +48,16 @@ export async function requireManagedCredit(
     { session: tx.session },
   )
 
-  if (!ai || available(ai) < minimum)
-    throw insufficient('ai_nano_usd', Boolean(ai && posted(ai) >= minimum))
+  const limits = await policy(tx, period.teamId)
+  const left = ai ? allowance(ai, limits) : 0
 
-  return available(ai)
+  if (!ai || left < minimum)
+    throw insufficient(
+      'ai_nano_usd',
+      Boolean(ai && allowance({ ...ai, held: 0 }, limits) >= minimum),
+    )
+
+  return left
 }
 
 // The single included bucket per unit is the complete funding split for v1.
@@ -73,7 +80,15 @@ export async function reserve(tx: Transaction, period: Period, input: Reservatio
   const bucket = await buckets.findOne({ teamId, userId, periodId: period._id, unit }, { session })
 
   if (!bucket) throw unavailable()
-  if (available(bucket) < amount) throw insufficient(unit, posted(bucket) >= amount)
+  const limits = await admission(
+    tx,
+    period,
+    unit === 'ai_nano_usd' ? 'ai' : 'all',
+    `reserve_${unit}`,
+  )
+
+  if (allowance(bucket, limits) < amount)
+    throw insufficient(unit, allowance({ ...bucket, held: 0 }, limits) >= amount)
   const hold: Hold = {
     ...input,
     _id: randomUUID(),
@@ -130,6 +145,7 @@ function validateReceipt(tx: Transaction, hold: Hold, receipt: Hold['receipt']) 
   )
     throw stale()
 
+  if (receipt?.tokens !== undefined) quantity(receipt.tokens)
   if (receipt?.supplierNanoUsd !== undefined) quantity(receipt.supplierNanoUsd)
 }
 
@@ -217,6 +233,7 @@ export function settleCall(claim: Claim, receipt?: NonNullable<Hold['receipt']>)
         receipt &&
         (hold.receipt.reference !== receipt.reference ||
           hold.receipt.actual !== receipt.actual ||
+          hold.receipt.tokens !== receipt.tokens ||
           hold.receipt.supplierNanoUsd !== receipt.supplierNanoUsd)
       )
         throw new AppError(409, 'receipt_conflict', 'Usage already settled with different evidence')

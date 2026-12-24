@@ -74,7 +74,13 @@ export type Hold = Member & {
   runId?: string
   requestHash?: string
   outputLimit?: number
-  receipt?: { reference: string; actual: number; supplierNanoUsd?: number; at: Date }
+  receipt?: {
+    reference: string
+    actual: number
+    supplierNanoUsd?: number
+    tokens?: number
+    at: Date
+  }
   charged?: number
 }
 
@@ -106,6 +112,7 @@ export type Allocation = Seat & {
   hardStop: Date
   lastObservedAt?: Date
   deleteReceipt?: string
+  quarantinedAt?: Date
   retentionUntil?: Date
 }
 
@@ -133,6 +140,8 @@ export type Run = Seat & {
   revision: number
   fence: number
   worker: string
+  startedAt?: Date
+  completedAt?: Date
   sessionId: string
   cutoff: Date
   admissionFence?: string

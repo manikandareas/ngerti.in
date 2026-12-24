@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 
 import { config } from '@/config'
+import { requireBudget } from '@/lib/cloud-admin/budget'
+import { admission } from '@/lib/cloud-admin/policy'
 import {
   assertFixtureAuthority,
   currentContact,
@@ -110,6 +112,8 @@ export function grantPersonal(change: Change, input: Grant) {
         !(await currentContact(tx, account))
       )
         throw unavailable()
+      await admission(tx, seat, 'enrollment', 'manual_grant')
+      await requireBudget(tx, input)
       if (account.seat && !sameSeat(account.seat, seat)) throw stale()
       const { periods, requests } = cloudStore()
 

@@ -24,6 +24,7 @@ import { flushGuardWrites } from '@/lib/agent/run-store'
 import { startProactiveDeliveries } from '@/lib/agent/proactive-delivery'
 import { startRoutineHeartbeats } from '@/lib/agent/routine-heartbeat-scheduler'
 import { startLegacyUserSandboxRetirement } from '@/lib/agent/sandboxes'
+import { assertCloudConfig } from '@/lib/instance/cloud'
 import { startOrgRuntimeBinding } from '@/lib/instance/org-runtime'
 import { setupWorkLinks } from '@/lib/agent/work-links'
 import { startGithubWatches } from '@/lib/agent/projects/github-watch'
@@ -71,6 +72,7 @@ watchDevLauncher(config.devLauncherPid, () => {
 
 // Fail fast on missing or unsafe production configuration before connecting to datastores.
 assertProductionConfig(config)
+assertCloudConfig(config)
 
 // Fail fast on a malformed signing key; load the conversation-token key first.
 
@@ -109,8 +111,10 @@ logEvent('info', 'backend.stuck_turn_probe.ready')
 initRuntimeMetricsSampler()
 startAgentRunStallSweeper()
 startBotImportCleanup()
-startFreeBoxSweep()
-startDockerBoxSweep()
+if (!config.cloud.enabled) {
+  startFreeBoxSweep()
+  startDockerBoxSweep()
+}
 startProactiveMailSweeps()
 const stopUserSandboxRetirement = startLegacyUserSandboxRetirement()
 const stopOrgRuntimeBinding = startOrgRuntimeBinding()

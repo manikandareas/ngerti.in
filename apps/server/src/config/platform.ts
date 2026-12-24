@@ -5,6 +5,7 @@ import {
   resolveShutdownBudget,
 } from '@/lib/shutdown-budget'
 
+import { cloudConfig } from './cloud'
 import { bool, boundedFloat, boundedInt, optional, optionalList } from './env'
 
 function relayTokenSecret(): string | undefined {
@@ -56,7 +57,10 @@ function instanceMode(): InstanceMode {
 // How this replica reaches the rest of the cluster: the on-prem relay, the
 // SIGTERM drain budget, and the shared redis.
 export function platformConfig() {
+  const mode = instanceMode()
+
   return {
+    cloud: cloudConfig(mode),
     downloadHandoff: {
       // Shared only with the localhost server. It authenticates the landing
       // page's requests to the cross-replica email-handoff rate limiter.
@@ -147,7 +151,7 @@ export function platformConfig() {
       authKey: optional('NGERTIIN_ORG_RUNTIME_AUTH_KEY')?.trim() || undefined,
     },
     instance: {
-      mode: instanceMode(),
+      mode,
       // `single_org` with several existing orgs: the one that receives auto-bound
       // runtimes and the sign-up policy. Unset picks the oldest live org.
       primaryTeamId: optional('NGERTIIN_PRIMARY_TEAM_ID')?.trim() || undefined,

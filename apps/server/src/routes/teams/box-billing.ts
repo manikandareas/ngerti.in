@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { config } from '@/config'
 import { readBoundedBody } from '@/lib/agent/inbound-files'
+import { rejectLegacyInCloud } from '@/lib/instance/cloud'
 import { AppError } from '@/lib/errors'
 import { zv } from '@/lib/validate'
 import { requireTeamRole } from '@/middleware/auth'
@@ -54,6 +55,7 @@ export function boxBillingRoutes(
     operation: 'checkout' | 'portal' | 'subscription',
     vcpus?: number,
   ): Promise<unknown> {
+    rejectLegacyInCloud()
     const configured = httpsUrl.safeParse(billingUrl())
 
     if (!configured.success)

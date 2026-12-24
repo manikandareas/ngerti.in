@@ -24,6 +24,7 @@ export type { BoxSize } from './box-instabox-account'
 
 /** The team's limit and whether its own document sets it; undefined limit is unlimited. */
 export async function teamVcpuLimit(teamId: string) {
+  if (config.cloud?.enabled) return { limit: 0, own: false }
   const team = await teams().findOne(
     { _id: new ObjectId(teamId) },
     { projection: { boxVcpuLimit: 1 } },

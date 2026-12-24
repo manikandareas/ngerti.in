@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { rejectLegacyInCloud } from '@/lib/instance/cloud'
 import { AppError } from '@/lib/errors'
 import { logEvent } from '@/lib/observability'
 import { MIGRATION_LIMITS } from '@/lib/team-migration/format'
@@ -48,6 +49,7 @@ async function readZip(request: Request): Promise<Buffer> {
 // Static root routes: import cannot accept an existing destination team id.
 export function registerTeamImportRoutes(routes: Hono<{ Variables: AuthVariables }>) {
   routes.use('/migration/*', async (c, next) => {
+    rejectLegacyInCloud()
     if (!c.get('sessionId') || c.get('cliToken'))
       throw new AppError(403, 'user_session_required', 'Sign in to import a team archive')
     const userId = c.get('userId')

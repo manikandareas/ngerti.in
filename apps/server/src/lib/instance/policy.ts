@@ -1,6 +1,6 @@
 // Self-hosted `single_org` policy: one org per instance, created by the first
 // verified user; afterwards sign-up needs an invitation or an allowed email
-// domain. `multi_tenant` keeps every check open. Core agent/turn/provider code
+// domain. Cloud additionally requires an active invitation. Core agent/turn/provider code
 // must never import this module.
 import { MongoServerError, ObjectId } from 'mongodb'
 
@@ -54,6 +54,20 @@ export async function claimTeamCreation(): Promise<void> {
 
 /** Refuses a new account unless setup is open, it was invited, or its domain is allowed. */
 export async function assertSignupAllowed(email: string): Promise<void> {
+  if (config.cloud?.enabled) {
+    if (config.cloud.enrollment && !config.cloud.stopped) {
+      const invitations = teamInvitations().find({
+        inviteeEmail: email.trim().toLowerCase(),
+        acceptedAt: { $exists: false },
+        rejectedAt: { $exists: false },
+      }, { projection: { teamId: 1 } })
+
+      for await (const invitation of invitations) {
+        if (await teams().findOne({ _id: invitation.teamId, ...LIVE }, { projection: { _id: 1 } })) return
+      }
+    }
+    throw new AppError(403, 'signup_not_allowed', 'Cloud enrollment requires an invitation')
+  }
   if (!isSingleOrg() || (await canCreateTeam())) return
   // Same normalization as normalizeInviteeEmail (lib/team-invitations pulls in an import cycle).
   const normalized = email.trim().toLowerCase()

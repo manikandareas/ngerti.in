@@ -1,5 +1,6 @@
 import { config } from '@/config'
 import { collectCookieTokenCandidates } from '@/lib/cookie-auth'
+import { rejectLegacyInCloud } from '@/lib/instance/cloud'
 import { AppError } from '@/lib/errors'
 import { authenticateToken, getTeamMembership } from '@/lib/identity'
 
@@ -14,6 +15,7 @@ export type AdminVars = {
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 export const requireAdmin: MiddlewareHandler<{ Variables: AdminVars }> = async (c, next) => {
+  rejectLegacyInCloud()
   // Admin auth is cookie-only, so refuse state changes a cross-site page
   // triggered (CSRF). Browsers always send Sec-Fetch-Site; server-side callers
   // that omit it are unaffected.

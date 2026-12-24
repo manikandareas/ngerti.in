@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
 
+import { rejectLegacyInCloud } from '@/lib/instance/cloud'
 import { AppError } from '@/lib/errors'
 import { logEvent } from '@/lib/observability'
 import { exportTeam } from '@/lib/team-migration/export'
@@ -11,6 +12,7 @@ import type { Hono } from 'hono'
 
 export function registerTeamMigrationRoutes(routes: Hono<{ Variables: TeamAuthVariables }>) {
   routes.post('/migration/export', requireTeamRole('ADMINISTRATOR'), async (c) => {
+    rejectLegacyInCloud()
     if (!c.get('sessionId') || c.get('cliToken'))
       throw new AppError(
         403,

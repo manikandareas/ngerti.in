@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 
 import { config } from '@/config'
 import { teamVcpuLimit } from '@/lib/agent/devices/box-instabox-limit'
+import { rejectLegacyInCloud } from '@/lib/instance/cloud'
 import { AppError } from '@/lib/errors'
 
 import type { TeamAuthVariables } from '@/middleware/auth'
@@ -27,6 +28,7 @@ voiceTranscriptionsRoutes.post(
     },
   }),
   async (c) => {
+    rejectLegacyInCloud()
     const apiKey = config.voice.openaiApiKey
 
     if (!apiKey) {

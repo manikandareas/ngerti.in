@@ -109,6 +109,11 @@ if (!run) {
   process.exit(2)
 }
 
+if (config.cloud.enabled) {
+  console.error('Legacy administration is disabled on Cloud instances')
+  process.exit(1)
+}
+
 await connectDb()
 try {
   console.log(await run())

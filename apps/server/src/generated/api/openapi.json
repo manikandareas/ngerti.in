@@ -3319,6 +3319,46 @@
                     "accessRequested": {
                       "type": "boolean"
                     },
+                    "notices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ref": {
+                            "type": "string",
+                            "pattern": "^NG-[A-F0-9]{16}$"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "managed_ai_exhausted",
+                              "computer_quota_reached",
+                              "usage_pending",
+                              "workspace_suspended",
+                              "billing_action_required",
+                              "ai_consent_required"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "review_routine"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "ref",
+                          "reason",
+                          "at",
+                          "action"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "payer": {
                       "type": "string",
                       "nullable": true

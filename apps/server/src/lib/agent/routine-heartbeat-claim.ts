@@ -1,5 +1,7 @@
 import { getTeamMembership } from '@/lib/identity'
+import { isCloud } from '@/lib/instance/cloud'
 import { logError } from '@/lib/observability'
+
 import { ownerKey, proactiveOwners } from './chief-store'
 import { getConversationBySessionId } from './db'
 import { resolveGroupRoutineBot } from './group-routine'
@@ -9,6 +11,7 @@ import { claimAgentRunForSession } from './run-admission'
 import { agentTriggers, triggerConfigRevisionFilter } from './trigger-db'
 import { pauseTrigger } from './trigger-executor-authorization'
 import { goalsRunBy, workspaceGoals } from './workspace-goals'
+
 import type { AgentTrigger } from './trigger-db'
 
 export async function claimHeartbeat(trigger: AgentTrigger) {
@@ -90,6 +93,11 @@ export async function claimHeartbeat(trigger: AgentTrigger) {
     const { checkRoutinePlacement } = await import('./routine-placement')
 
     await checkRoutinePlacement(trigger, task)
+  }
+  if (isCloud()) {
+    const { guardCloudRoutine } = await import('@/lib/cloud-admin/routine')
+
+    await guardCloudRoutine(trigger, task)
   }
   if (proactive && task.botOnboarding === 'pending' && !task.runtimeId) {
     if (trigger.heartbeatRequested && trigger.heartbeatWaiting !== 'setup')

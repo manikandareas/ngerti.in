@@ -1,20 +1,22 @@
 import { config } from '@/config'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
-import { available, posted } from '@/lib/metering/journal'
+import { allowance, blocked, disabled, GLOBAL, policy } from '@/lib/cloud-admin/policy'
+import { adminStore } from '@/lib/cloud-admin/store'
+import { posted } from '@/lib/metering/journal'
 
 import { activePeriod, assignable, currentMember, sameSeat } from './scope'
 
 import type { Bucket, Member, Seat } from '@/lib/billing/records'
 import type { Transaction } from '@/lib/billing/storage'
 
-function meter(bucket: Bucket, usable: boolean) {
+function meter(bucket: Bucket, usable: boolean, limits: Awaited<ReturnType<typeof policy>>) {
   return {
     unit: bucket.unit,
     included: bucket.included,
     posted: posted(bucket),
     held: bucket.held,
-    available: usable ? available(bucket) : 0,
+    available: usable ? allowance(bucket, limits) : 0,
   }
 }
 
@@ -48,8 +50,17 @@ export function cloudSummary(member: Member) {
     const own = cloud && sameSeat(account.seat, seat)
     const period = await visiblePeriod(tx, seat, own)
     const active = Boolean(period && period.end > now)
-    const suspended = Boolean(config.cloud.stopped || account?.suspended || period?.frozen)
-    const eligible = cloud && (await assignable(tx, account))
+    const global = await policy(tx, GLOBAL)
+    const limits = await policy(tx, member.teamId)
+    const restricted = blocked(limits, member.userId, now)
+    const suspended = Boolean(
+      config.cloud.stopped ||
+      account?.suspended ||
+      period?.frozen ||
+      disabled(global, 'all', now) ||
+      restricted,
+    )
+    const eligible = cloud && !restricted && (await assignable(tx, account))
     const requested =
       eligible &&
       (await requests.findOne(
@@ -57,16 +68,42 @@ export function cloudSummary(member: Member) {
         { session },
       ))
     const allocation = own ? await allocations.findOne({ ...seat, live: true }, { session }) : null
+    const notices = own
+      ? await adminStore()
+          .notifications.find({ ...seat, kind: 'inbox', state: 'recorded' }, { session })
+          .sort({ at: -1 })
+          .limit(10)
+          .toArray()
+      : []
     const balances = period
       ? await buckets.find({ ...member, periodId: period._id }, { session }).toArray()
       : []
-    const meters = balances.map((b) => meter(b, !suspended && active))
+    const meters = balances.map((b) =>
+      meter(
+        b,
+        !suspended &&
+          active &&
+          (b.unit !== 'ai_nano_usd' ||
+            (!disabled(global, 'ai', now) && !disabled(limits, 'ai', now))),
+        limits,
+      ),
+    )
     const funded = (unit: Bucket['unit']) => meters.some((b) => b.unit === unit && b.available > 0)
     const computerFunded = funded('computer_seconds')
     const aiFunded = funded('ai_nano_usd')
 
     return {
       version: 1 as const,
+      ...(notices.length
+        ? {
+            notices: notices.map((n) => ({
+              ref: n.ref,
+              reason: n.reason,
+              at: n.at.toISOString(),
+              action: 'review_routine' as const,
+            })),
+          }
+        : {}),
       asOf: now.toISOString(),
       revision: cloud ? account.revision : 0,
       seat: seatState(own, suspended, active, Boolean(period)),

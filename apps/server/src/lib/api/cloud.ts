@@ -24,6 +24,23 @@ export const summarySchema = z.object({
   revision: count,
   seat: z.enum(['unassigned', 'suspended', 'active', 'unfunded', 'expired']),
   accessRequested: z.boolean(),
+  notices: z
+    .array(
+      z.object({
+        ref: z.string().regex(/^NG-[A-F0-9]{16}$/),
+        reason: z.enum([
+          'managed_ai_exhausted',
+          'computer_quota_reached',
+          'usage_pending',
+          'workspace_suspended',
+          'billing_action_required',
+          'ai_consent_required',
+        ]),
+        at,
+        action: z.literal('review_routine'),
+      }),
+    )
+    .optional(),
   payer: z.string().nullable(),
   period: z.object({ id, start: at, end: at, plan: z.string(), tariff: z.string() }).nullable(),
   computer: z.object({ state: z.string(), generation: count }).nullable(),

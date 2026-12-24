@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 
 import { AppError } from '@/lib/errors'
+import { isCloud } from '@/lib/instance/cloud'
 import { withRedisLogContext } from '@/lib/redis-op-log'
 
 import { postChannelMessage } from './channel-chat'
@@ -67,6 +68,11 @@ export async function fireTrigger(
     await checkRoutinePlacement(trigger, target)
   }
 
+  if (isCloud()) {
+    const { guardCloudRoutine } = await import('@/lib/cloud-admin/routine')
+
+    await guardCloudRoutine(trigger, target)
+  }
   if (target.workspace?.projectId && !trigger.projectBinding) {
     const { pauseTrigger } = await import('./trigger-executor-authorization')
     const reason =

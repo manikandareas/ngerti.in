@@ -61,6 +61,12 @@ export function platformConfig() {
 
   return {
     cloud: cloudConfig(mode),
+    cloudAdmin: {
+      origin: optional('NGERTIIN_CLOUD_ADMIN_ORIGIN'),
+      ownerId: optional('NGERTIIN_CLOUD_OWNER_ID'),
+      mfaKey: optional('NGERTIIN_CLOUD_OWNER_MFA_KEY'),
+      port: optional('NGERTIIN_CLOUD_ADMIN_PORT'),
+    },
     downloadHandoff: {
       // Shared only with the localhost server. It authenticates the landing
       // page's requests to the cross-replica email-handoff rate limiter.

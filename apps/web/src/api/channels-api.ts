@@ -37,13 +37,6 @@ export const channelsApi = {
     window.api.agentRemoveChannelAgent(channelId, teamId, agentSessionId),
   agentWakeChannelAgent: (channelId: string, teamId: string, agentSessionId: string) =>
     window.api.agentWakeChannelAgent(channelId, teamId, agentSessionId),
-  agentPostChannelMessage: (
-    channelId: string,
-    teamId: string,
-    text: string,
-    id: string,
-    upload?: string,
-    mentions?: string[],
-    replyTo?: string,
-  ) => window.api.agentPostChannelMessage(channelId, teamId, text, id, upload, mentions, replyTo),
+  agentPostChannelMessage: (...args: Parameters<typeof window.api.agentPostChannelMessage>) =>
+    window.api.agentPostChannelMessage(...args),
 }

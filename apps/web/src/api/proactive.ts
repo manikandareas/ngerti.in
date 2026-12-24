@@ -4,10 +4,14 @@ import { locale } from '../i18n'
 import { queryKeys } from '../lib/query/keys'
 import { request, withQuery } from '../workspace-request'
 
+import type { CloudSelection } from './cloud'
+import type { SessionConfigPick } from './session-config-types'
+
 export type ProactiveSettings = {
   status: 'setup' | 'ready' | 'needs_selection' | 'repair'
   setupRuntimeId?: string
   setupConnectionId?: string
+  managedOffer?: CloudSelection & { selectionId: string }
   chiefRevision: number
   revision: number
   chiefBotId?: string
@@ -51,15 +55,26 @@ export function useProactiveSettings(teamId: string, poll = false) {
 export type FirstBotSetup = {
   name: string
   avatar: string
-  initialSessionConfig?: import('./session-config-types').SessionConfigPick
+  managedOffer?: CloudSelection
+  initialSessionConfig?: SessionConfigPick
 }
 
 export function startChiefIntroduction(
   teamId: string,
   expectedChiefRevision: number,
-  runtimeId: string | undefined,
-  providerConnectionId?: string,
-  firstBot?: FirstBotSetup,
+  {
+    runtimeId,
+    providerConnectionId,
+    firstBot,
+    managedOffer = firstBot?.managedOffer,
+    expectedSelectionId,
+  }: {
+    runtimeId?: string
+    providerConnectionId?: string
+    firstBot?: FirstBotSetup
+    managedOffer?: CloudSelection
+    expectedSelectionId?: string
+  },
 ) {
   return request<{ started: boolean }>(
     withQuery('/agent/proactive/introduction', { teamId }),
@@ -68,7 +83,9 @@ export function startChiefIntroduction(
       expectedChiefRevision,
       runtimeId,
       providerConnectionId,
-      firstBot,
+      firstBot: firstBot ? { ...firstBot, managedOffer: undefined } : undefined,
+      managedOffer,
+      expectedSelectionId,
     },
   )
 }

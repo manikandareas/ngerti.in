@@ -12,6 +12,7 @@ export type RuntimeControl = {
     provider: RuntimeInstance['provider']
     label: string
     status?: RuntimeInstance['status']
+    connectionId?: string
     keyState?: 'checking' | 'unavailable'
     canManageKey?: boolean
     modelUnavailable?: boolean

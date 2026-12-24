@@ -4,10 +4,12 @@ import { mock, test } from 'bun:test'
 import { Window } from 'happy-dom'
 import { act, createElement, createRef } from 'react'
 
+import type { MentionOption } from './composerMentionChips'
+
 const reads = { members: 0, chats: 0 }
 
 mock.module('../../../api.ts', () => ({
-  decideErrorToast: () => undefined,
+  decideErrorToast: mock(),
   api: {
     boxListDevices: async () => ({ devices: [] }),
     atlasListTeamMembers: async () => {
@@ -15,18 +17,19 @@ mock.module('../../../api.ts', () => ({
 
       return [{ id: 'u1', name: 'Alice Chen', username: 'alice', email: 'alice@example.test' }]
     },
-    agentListConversations: async (_teamId: string, options: { scope: string; kind?: string }) => {
-      if (options.scope === 'mine' && !options.kind) reads.chats++
+    agentSidebarPages: async () => {
+      reads.chats++
+      const conversations = [
+        { sessionId: 'here', title: 'This chat', firstMessage: '', lastActiveAt: '' },
+        { sessionId: 's1', title: 'Deploy agent', firstMessage: '', lastActiveAt: '' },
+      ]
 
-      return {
-        conversations:
-          options.scope === 'mine' && !options.kind
-            ? [
-                { sessionId: 'here', title: 'This chat', firstMessage: '', lastActiveAt: '' },
-                { sessionId: 's1', title: 'Deploy agent', firstMessage: '', lastActiveAt: '' },
-              ]
-            : [],
-      }
+      return [
+        { conversations },
+        { conversations: [] },
+        { conversations: [] },
+        { conversations: [] },
+      ]
     },
   },
 }))
@@ -39,25 +42,22 @@ mock.module('../../../lib/projectRegistry', () => ({
   }),
 }))
 
-// The menu as plain rows: what it is given to show, and nothing else.
+function optionLabel(option: MentionOption) {
+  if (option.kind === 'member') return option.member.name
+  if (option.kind === 'device') return option.device.label
+  if (option.kind === 'project') return option.project.name
+  if ('session' in option) return option.session.title
+
+  throw new Error('Unexpected code reference in the mention menu')
+}
+
+// The menu as plain rows, in the same order as the picker.
 mock.module('./composerMentionOptions', () => ({
-  MentionPicker: ({ options }: { options: { kind: string; [key: string]: unknown }[] }) =>
+  MentionPicker: ({ options }: { options: MentionOption[] }) =>
     createElement(
       'ul',
       null,
-      options.map((option, index) =>
-        createElement(
-          'li',
-          { key: index },
-          option.kind === 'member'
-            ? (option.member as { name: string }).name
-            : option.kind === 'device'
-              ? (option.device as { label: string }).label
-              : option.kind === 'project'
-                ? (option.project as { name: string }).name
-                : (option.session as { title: string }).title,
-        ),
-      ),
+      options.map((option, index) => createElement('li', { key: index }, optionLabel(option))),
     ),
 }))
 
@@ -98,18 +98,13 @@ test('every @ shows people, computers and chats at once, filtered without anothe
   const editorRef = createRef<HTMLDivElement>() as { current: HTMLDivElement | null }
 
   editorRef.current = editor
-  let onInput = () => {}
+  let onInput: () => void
   const Probe = () => {
-    const mentions = useComposerMentions(
-      editorRef,
-      () => {},
-      { teamId: 'team', sessionId: 'here' },
-      {
-        options: { devices: [{ deviceId: 'd1', label: 'Build box', platform: 'linux' }] },
-        value: { deviceIds: [] },
-        onChange: () => {},
-      } as never,
-    )
+    const mentions = useComposerMentions(editorRef, mock(), { teamId: 'team', sessionId: 'here' }, {
+      options: { devices: [{ deviceId: 'd1', label: 'Build box', platform: 'linux' }] },
+      value: { deviceIds: [] },
+      onChange: mock(),
+    } as never)
 
     onInput = mentions.onInput
 
@@ -158,7 +153,7 @@ test('every @ shows people, computers and chats at once, filtered without anothe
     await dom.happyDOM.close()
     for (const [key, descriptor] of original) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor)
-      else delete (globalThis as Record<string, unknown>)[key]
+      else Reflect.deleteProperty(globalThis, key)
     }
   }
 })

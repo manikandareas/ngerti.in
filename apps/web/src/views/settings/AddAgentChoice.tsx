@@ -68,10 +68,10 @@ export function AddAgentChoices({
         (cloudComputer ? (
           <Choice
             icon={<Cloud className="size-[18px]" />}
-            title={teamAccess ? t('Use team AI') : t('Use a private cloud computer')}
+            title={teamAccess ? t('Use team AI') : CLOUD_TITLE}
             description={
               teamAccess
-                ? t('Create a private cloud computer for your chats on your team’s server.')
+                ? t('Create a private computer on your team’s server for your chats.')
                 : CLOUD_COMPUTER_DESCRIPTION
             }
             onClick={onCloud}
@@ -121,6 +121,15 @@ const TITLE: Record<Step, string> = {
 }
 const CLOUD_TITLE = t('Cloud computer')
 
+function accountScene(device?: AgentDevice): Scene {
+  const state = device?.box?.state
+
+  if (state === 'paused') return 'sleep'
+  if (state === 'creating' || state === 'connecting') return 'wait'
+
+  return device?.online ? 'team' : 'repair'
+}
+
 export function AddAgentHeader({
   step,
   device,
@@ -142,13 +151,8 @@ export function AddAgentHeader({
 
   if (failed) scene = 'repair'
   else if (waiting) scene = 'wait'
-  else if (step === 'accounts') {
-    scene = 'team'
-    if (device?.box?.state === 'paused') scene = 'sleep'
-    else if (device?.box?.state === 'creating' || device?.box?.state === 'connecting')
-      scene = 'wait'
-    else if (!device?.online) scene = 'repair'
-  } else if (step === 'box' || (step === 'choose' && cloud)) scene = 'cloud'
+  else if (step === 'accounts') scene = accountScene(device)
+  else if (step === 'box' || (step === 'choose' && cloud)) scene = 'cloud'
   let title = TITLE[step]
 
   if (step === 'choose' && cloud && teamAccess) title = t('Your team provides AI access')

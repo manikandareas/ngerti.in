@@ -12,8 +12,6 @@ import {
 } from '../../views/settings/settingsNav'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
-import type { DesktopMode } from '../../workspace-oauth'
-
 import { newWork } from './code/workMode'
 import { usePaneId, useWorkspacePane } from './WorkspacePaneContext'
 
@@ -21,42 +19,60 @@ import type { WorkspaceActiveTabResult } from './useWorkspaceActiveTab'
 import type { WorkspaceShellStateResult } from './useWorkspaceShellState'
 import type { WorkspaceTabSyncResult } from './useWorkspaceTabSync'
 import type { WorkspaceTakeoverResult } from './useWorkspaceTakeover'
+import type { DesktopMode } from '../../workspace-oauth'
+import type { QueryClient } from '@tanstack/react-query'
 
 type Args = WorkspaceShellStateResult &
   WorkspaceTabSyncResult &
   Pick<WorkspaceActiveTabResult, 'currentTeam'> &
   Pick<WorkspaceTakeoverResult, 'invitationTakeoverOpen'>
 
-/**
- * App-level keyboard shortcuts beyond tab open/close (which live in
- * useWorkspaceTabLifecycle): ⌘, user settings, ⇧⌘, team settings, ⌘B sidebar, ⌘/ shortcut help,
- * ⌘1-9 tab switching and ⌘⇧T reopen-closed-tab. All of them arrive as
- * `app:shortcut` IPC actions captured by the main process's
- * before-input-event handler (electron/main/windows.ts), so they keep
- * working while an xterm terminal or Monaco editor has focus.
- */
-export function useWorkspaceShortcuts(a: Args) {
-  const paneId = usePaneId()
-  const paneActive = useWorkspacePane()?.active ?? true
+type TrayAction = {
+  action: string
+  teamId?: string
+  sessionId?: string
+  readOnly?: boolean
+  boardId?: string
+  cardId?: string
+  mode?: DesktopMode
+}
+
+type Pane = { paneId: ReturnType<typeof usePaneId>; paneActive: boolean; teamId: string | null }
+
+function openNewChat(
+  { setSettingsOpen, workspaceActions }: Pick<Args, 'setSettingsOpen' | 'workspaceActions'>,
+  { teamId, paneId }: Pick<Pane, 'teamId' | 'paneId'>,
+) {
+  setSettingsOpen(false)
+  workspaceActions.selectSession(null, {
+    teamId: teamId ?? undefined,
+    draftSurface: newWork(teamId, paneId),
+  })
+}
+
+function setDesktopMode(
+  mode: DesktopMode,
+  queryClient: QueryClient,
+  userId: string | undefined,
+  openSettingsSection: Args['openSettingsSection'],
+) {
+  void workspaceDesktopBridge()
+    ?.localRuntime?.({ action: 'set_mode', mode })
+    .then((next) => {
+      queryClient.setQueryData(desktopRuntimeKey(userId), next)
+      void refreshRuntimeLists(queryClient)
+      if (next.phase === 'cli-conflict') openSettingsSection('workspace.agent')
+    })
+    .catch(() => {
+      // A refused change leaves the current mode in place.
+    })
+}
+
+/** Tells the native menu which team it acts on, and runs what is picked there. */
+function useTrayActions(a: Args, { paneId, paneActive, teamId }: Pane, takeoverOpen: boolean) {
   const queryClient = useQueryClient()
   const currentUserId = useCurrentUser()?.id
-  const {
-    workspaceActions,
-    settingsOpen,
-    setSettingsOpen,
-    setSessionSearchOpen,
-    setSettingsInitialSection,
-    openSettingsSection,
-    shortcutsHelpOpen,
-    setShortcutsHelpOpen,
-    toggleSidebarCollapsed,
-    createOrJoinOpen,
-    onboardingActive,
-    invitationTakeoverOpen,
-    closedTabSnapshotsRef,
-  } = a
-
-  const teamId = a.currentTeam?.id ?? null
+  const { workspaceActions, setSettingsOpen, openSettingsSection } = a
 
   useEffect(() => {
     if (!paneActive) return
@@ -71,44 +87,19 @@ export function useWorkspaceShortcuts(a: Args) {
     if (!paneActive || !workspaceDesktopBridge()?.trayScope) return
 
     const open = (event: Event) => {
-      if (onboardingActive || createOrJoinOpen || invitationTakeoverOpen) return
-      const detail = (
-        event as CustomEvent<{
-          action: string
-          teamId?: string
-          sessionId?: string
-          readOnly?: boolean
-          boardId?: string
-          cardId?: string
-          mode?: DesktopMode
-        } | null>
-      ).detail
+      if (takeoverOpen) return
+      const { detail } = event as CustomEvent<TrayAction | null>
 
       if (!detail) return
       if (detail.action === 'set-desktop-mode' && detail.mode) {
-        const bridge = workspaceDesktopBridge()
-
-        if (bridge?.localRuntime) {
-          void bridge
-            .localRuntime({ action: 'set_mode', mode: detail.mode })
-            .then((next) => {
-              queryClient.setQueryData(desktopRuntimeKey(currentUserId), next)
-              void refreshRuntimeLists(queryClient)
-              if (next.phase === 'cli-conflict') openSettingsSection('workspace.agent')
-            })
-            .catch(() => {})
-        }
+        setDesktopMode(detail.mode, queryClient, currentUserId, openSettingsSection)
 
         return
       }
       if (detail.action === 'settings') {
         openSettingsSection(USER_SETTINGS_DEFAULT_SECTION)
       } else if (detail.action === 'new-chat') {
-        setSettingsOpen(false)
-        workspaceActions.selectSession(null, {
-          teamId: teamId ?? undefined,
-          draftSurface: newWork(teamId, paneId),
-        })
+        openNewChat({ setSettingsOpen, workspaceActions }, { teamId, paneId })
       } else if (
         detail.action === 'open-chat' &&
         teamId &&
@@ -142,13 +133,44 @@ export function useWorkspaceShortcuts(a: Args) {
     teamId,
     currentUserId,
     queryClient,
-    onboardingActive,
-    createOrJoinOpen,
-    invitationTakeoverOpen,
+    takeoverOpen,
     openSettingsSection,
     setSettingsOpen,
     workspaceActions,
   ])
+}
+
+/**
+ * App-level keyboard shortcuts beyond tab open/close (which live in
+ * useWorkspaceTabLifecycle): ⌘, user settings, ⇧⌘, team settings, ⌘B sidebar, ⌘/ shortcut help,
+ * ⌘1-9 tab switching and ⌘⇧T reopen-closed-tab. All of them arrive as
+ * `app:shortcut` IPC actions captured by the main process's
+ * before-input-event handler (electron/main/windows.ts), so they keep
+ * working while an xterm terminal or Monaco editor has focus.
+ */
+export function useWorkspaceShortcuts(a: Args) {
+  const paneId = usePaneId()
+  const paneActive = useWorkspacePane()?.active ?? true
+  const {
+    workspaceActions,
+    settingsOpen,
+    setSettingsOpen,
+    setSessionSearchOpen,
+    setSettingsInitialSection,
+    openSettingsSection,
+    shortcutsHelpOpen,
+    setShortcutsHelpOpen,
+    toggleSidebarCollapsed,
+    createOrJoinOpen,
+    onboardingActive,
+    invitationTakeoverOpen,
+    closedTabSnapshotsRef,
+  } = a
+
+  const teamId = a.currentTeam?.id ?? null
+  const takeoverOpen = onboardingActive || createOrJoinOpen || invitationTakeoverOpen
+
+  useTrayActions(a, { paneId, paneActive, teamId }, takeoverOpen)
 
   const reopenLastClosedTab = useCallback(() => {
     const snapshot = closedTabSnapshotsRef.current.pop()
@@ -164,7 +186,12 @@ export function useWorkspaceShortcuts(a: Args) {
   // A cloud computer a new user just made: its card on Computers adds its runtimes.
   useEffect(() => {
     if (!paneActive) return
-    const open = () => openSettingsSection('workspace.agent')
+    const open = (event: Event) =>
+      openSettingsSection(
+        event instanceof CustomEvent && event.detail === 'plan'
+          ? 'workspace.billing'
+          : 'workspace.agent',
+      )
 
     window.addEventListener(OPEN_COMPUTERS, open)
 
@@ -174,21 +201,23 @@ export function useWorkspaceShortcuts(a: Args) {
   useEffect(() => {
     if (!paneActive || typeof window.api.onAppShortcut !== 'function') return
 
+    const toggleSettings = (section: string) => {
+      if (!settingsOpen) setSettingsInitialSection(section)
+      setSettingsOpen(!settingsOpen)
+    }
+
     return window.api.onAppShortcut((action) => {
       if (action === 'toggle-sidebar') {
         toggleSidebarCollapsed()
 
         return
       }
-      if (
-        action === 'reopen-closed-tab' &&
-        !window.dispatchEvent(
+      if (action === 'reopen-closed-tab') {
+        const unhandled = window.dispatchEvent(
           new CustomEvent('ngertiin:code-shortcut', { detail: action, cancelable: true }),
         )
-      )
-        return
-      if (action === 'reopen-closed-tab') {
-        reopenLastClosedTab()
+
+        if (unhandled) reopenLastClosedTab()
 
         return
       }
@@ -205,7 +234,7 @@ export function useWorkspaceShortcuts(a: Args) {
       // Overlay-opening shortcuts are suppressed while a takeover owns the
       // window: the onboarding branch returns before SettingsPage renders, and
       // CreateOrJoinTeamView stacks above it in DOM order.
-      if (onboardingActive || createOrJoinOpen || invitationTakeoverOpen) return
+      if (takeoverOpen) return
       if (action === 'search-sessions') {
         setSettingsOpen(false)
         setSessionSearchOpen((open) => !open)
@@ -213,11 +242,7 @@ export function useWorkspaceShortcuts(a: Args) {
         return
       }
       if (action === 'new-chat') {
-        setSettingsOpen(false)
-        workspaceActions.selectSession(null, {
-          teamId: teamId ?? undefined,
-          draftSurface: newWork(teamId, paneId),
-        })
+        openNewChat({ setSettingsOpen, workspaceActions }, { teamId, paneId })
 
         return
       }
@@ -231,18 +256,10 @@ export function useWorkspaceShortcuts(a: Args) {
 
         return
       }
-      if (action === 'open-settings' || action === 'open-team-settings') {
-        if (settingsOpen) {
-          setSettingsOpen(false)
-
-          return
-        }
-        setSettingsInitialSection(
-          action === 'open-settings'
-            ? USER_SETTINGS_DEFAULT_SECTION
-            : TEAM_SETTINGS_DEFAULT_SECTION,
-        )
-        setSettingsOpen(true)
+      if (action === 'open-settings') {
+        toggleSettings(USER_SETTINGS_DEFAULT_SECTION)
+      } else if (action === 'open-team-settings') {
+        toggleSettings(TEAM_SETTINGS_DEFAULT_SECTION)
       } else if (action === 'shortcuts-help') {
         setShortcutsHelpOpen(!shortcutsHelpOpen)
       }
@@ -254,9 +271,7 @@ export function useWorkspaceShortcuts(a: Args) {
     workspaceActions,
     settingsOpen,
     shortcutsHelpOpen,
-    onboardingActive,
-    invitationTakeoverOpen,
-    createOrJoinOpen,
+    takeoverOpen,
     toggleSidebarCollapsed,
     reopenLastClosedTab,
     setSettingsOpen,
@@ -268,8 +283,7 @@ export function useWorkspaceShortcuts(a: Args) {
 
   // The chat's ⋯ menu shortcuts (SessionHeaderMenu) stay off while Settings
   // or a takeover covers the chat, so they never act on a chat out of sight.
-  const chatShortcutsLive =
-    paneActive && !settingsOpen && !onboardingActive && !createOrJoinOpen && !invitationTakeoverOpen
+  const chatShortcutsLive = paneActive && !settingsOpen && !takeoverOpen
 
   return { reopenLastClosedTab, chatShortcutsLive }
 }

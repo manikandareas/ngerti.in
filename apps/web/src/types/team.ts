@@ -10,6 +10,7 @@ export type UserInfo = {
   createdAt?: string
   /** False once a single-org server already has its organization. */
   canCreateTeam?: boolean
+  cloudEnabled?: boolean
 }
 
 export type SocialProvider = 'google' | 'apple' | 'oidc'

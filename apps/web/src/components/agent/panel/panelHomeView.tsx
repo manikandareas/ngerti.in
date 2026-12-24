@@ -4,6 +4,7 @@ import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useThisComputer } from '../../../hooks/useThisComputer.ts'
 import { t } from '../../../i18n'
 import { agentTier } from '../../../lib/agentName'
+import { accountRevision } from '../../../lib/providerPresentation'
 import {
   pickNextTaskAgent,
   projectMatchesRuntime,
@@ -24,82 +25,61 @@ import { newChatDraftKey } from './composerDrafts'
 import { Welcome } from './homeAnimation'
 import { ModelSelector } from './ModelSelector'
 import { ProjectCheckoutControl } from './ProjectCheckoutControl'
-import { accountRevision } from '../../../lib/providerPresentation'
 import { draftRuntimeSetup, runtimeControlSendBlock } from './runtimeControlSignOut'
 import { useAddAgent } from './useAddAgent'
 import { useRuntimeModelConfig } from './useRuntimeModelConfig'
 import { useTaskProject } from './useTaskProject'
 
 import type { PanelViewCtx } from './ctx'
+import type { ReactNode } from 'react'
 
-export function PanelHomePage({ c }: { c: PanelViewCtx }) {
-  const {
-    autoFocusComposer,
-    defaultPermissionMode,
-    homeDropRef,
-    isTeamAdmin,
-    newConversationRuntime,
-    newConversationSessionConfig,
-    pickNewConversationSessionConfig,
-    newConversationAgent,
-    newConversationOptions,
-    runtimeInstancesLoading,
-    runtimeInstancesError,
-    runtimeQuotas,
-    onOpenAgentSettings,
-    selectConversationRuntime,
-    isSidebarMode,
-    onPromptConsumed,
-    pendingPromptReady,
-    selectDefaultPermissionMode,
-    sendInActive,
-    startChatWith,
-    stopActive,
-    teamId,
-    variant,
-    visibleHomeCredentialSelector,
-  } = c
-  const draftKey = newChatDraftKey(teamId, c.newChatDraftId)
+type HomeProps = { c: PanelViewCtx; home: ReturnType<typeof useHome>; projectControl?: ReactNode }
+
+/** The project a new chat starts in, and the runtimes that can work there. */
+function useHomeProject(c: PanelViewCtx) {
   const projectComputer = useThisComputer()
   const project = useTaskProject(c, projectComputer)
   const host = useCodeHost()
-  const legacy = useNextRegisteredProject(teamId)
+  const legacy = useNextRegisteredProject(c.teamId)
   const registered = host ? host.project : legacy
-  const [confirmation, setConfirmation] = useState<{ draftId: string; prompt: string }>()
   const projectRuntimes = registered
-    ? newConversationOptions.filter(
+    ? c.newConversationOptions.filter(
         (agent) => agent.kind === 'local' && projectMatchesRuntime(registered, agent),
       )
-    : newConversationOptions
-  const compare = host?.draft?.models?.length
-  const assigned = Boolean(host?.draft?.bot)
-  const lockedComputer = registered
-    ? {
-        label: projectRuntimes[0]?.local?.deviceLabel ?? registered.computer.deviceId,
-      }
-    : undefined
-  const addAgent = useAddAgent(teamId, selectConversationRuntime, registered ? undefined : projectRuntimes)
+    : c.newConversationOptions
+  const draft = host?.draft
+  const compare = draft?.models?.length
+  const assigned = Boolean(draft?.bot)
 
+  return { projectComputer, project, host, registered, projectRuntimes, compare, assigned }
+}
+
+function useHomeRuntime(c: PanelViewCtx, home: ReturnType<typeof useHomeProject>) {
+  const { teamId, newConversationOptions: catalog, selectConversationRuntime } = c
+  const { host, registered, projectRuntimes, projectComputer, compare, assigned } = home
+  const accounts = registered ? undefined : projectRuntimes
+  const addAgent = useAddAgent(teamId, selectConversationRuntime, accounts)
   // The draft stays in the composer while setup runs over it.
   const setup = draftRuntimeSetup(
     projectRuntimes,
-    runtimeInstancesLoading,
-    runtimeInstancesError,
+    c.runtimeInstancesLoading,
+    c.runtimeInstancesError,
     host?.draft && registered && !assigned && !compare
-      ? { computer: registered.computer, here: projectComputer, catalog: newConversationOptions }
+      ? { computer: registered.computer, here: projectComputer, catalog }
       : undefined,
   )
-
   const onConnectAgent = setup === 'runtime' ? addAgent.control.onAddAgent : undefined
   const runtimeControl = {
     teamId,
-    canUpdateTeamAgents: isTeamAdmin,
-    value: newConversationAgent,
+    canUpdateTeamAgents: c.isTeamAdmin,
+    value: c.newConversationAgent,
     options: projectRuntimes,
-    quotas: runtimeQuotas,
-    lockedComputer,
+    quotas: c.runtimeQuotas,
+    lockedComputer: registered && {
+      label: projectRuntimes[0]?.local?.deviceLabel ?? registered.computer.deviceId,
+    },
     onSelect: (runtimeId: string) => {
-      const agent = newConversationOptions.find((instance) => instance.id === runtimeId)
+      const agent = catalog.find((instance) => instance.id === runtimeId)
 
       if (!host)
         pickNextTaskAgent(
@@ -112,77 +92,186 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
         )
       selectConversationRuntime(runtimeId)
     },
-    loading: runtimeInstancesLoading,
-    error: runtimeInstancesError,
-    onSettings: onOpenAgentSettings,
+    loading: c.runtimeInstancesLoading,
+    error: c.runtimeInstancesError,
+    onSettings: c.onOpenAgentSettings,
     ...addAgent.control,
     onConnectAgent,
-    setupIssue: onConnectAgent && !registered
-      ? firstChatIssue(c.runtimeInstances, undefined, 'workspace')
-      : undefined,
+    setupIssue:
+      onConnectAgent && !registered
+        ? firstChatIssue(c.runtimeInstances, undefined, 'workspace')
+        : undefined,
   }
+
+  return { addAgentDialog: addAgent.dialog, setup, onConnectAgent, runtimeControl }
+}
+
+function useHome(c: PanelViewCtx) {
+  const [confirmation, setConfirmation] = useState<{ draftId: string; prompt: string }>()
+  const project = useHomeProject(c)
+  const runtime = useHomeRuntime(c, project)
+  const { newConversationRuntime, newConversationAgent, newConversationSessionConfig: pick } = c
+  const account = newConversationAgent?.apiKeyOf
   // A local agent still starting has no models to report yet.
   const modelRuntimeId =
     newConversationRuntime?.status === 'active' && !newConversationRuntime.starting
       ? newConversationRuntime.id
       : undefined
   const modelControl = useRuntimeModelConfig(
-    teamId,
+    c.teamId,
     modelRuntimeId,
-    newConversationSessionConfig,
-    pickNewConversationSessionConfig,
-    newConversationAgent?.apiKeyOf?.connectionId,
-    host?.projectOnline,
+    pick,
+    c.pickNewConversationSessionConfig,
+    account?.connectionId,
+    project.host?.projectOnline,
     accountRevision(newConversationAgent),
   )
-  const newConversationModelControl = modelRuntimeId && newConversationRuntime && (
-    <ModelSelector control={modelControl} disabled={false} hero={variant === 'page'} />
-  )
   const issue = codeDraftIssue(
-    host,
+    project.host,
     modelRuntimeId
-      ? runtimeControlSendBlock(runtimeControl)
+      ? runtimeControlSendBlock(runtime.runtimeControl)
       : t('Choose a Bot with an available connection on this computer.'),
     modelControl,
-    newConversationSessionConfig,
-    setup === 'project',
+    pick,
+    runtime.setup === 'project',
   )
-  const projectControl =
-    teamId && (host?.draft || registered) ? (
-      <>
-        {host?.draft ? (
-          <CodeProjectPicker
-            teamId={teamId}
-            host={host}
-            localAlternative={setup === 'project' ? projectComputer : null}
-            issue={issue.refreshing ? undefined : issue.reason}
-            resetModel={issue.reset ? () => pickNewConversationSessionConfig({}) : undefined}
-          />
-        ) : registered && !host ? (
-          <ProjectCheckoutControl teamId={teamId} project={registered} />
-        ) : null}
-        {!assigned &&
-          registered &&
-          host?.draft &&
-          confirmation?.draftId === host.draft.id &&
-          c.homeShown && (
-            <ConfirmAttempts
-              teamId={teamId}
-              draft={host.draft}
-              options={projectRuntimes}
-              project={registered}
-              prompt={confirmation.prompt}
-              permissionMode={defaultPermissionMode}
-              credentialAccess={c.newConversationCredentialAccess}
-              close={() => setConfirmation(undefined)}
-            />
-          )}
-      </>
-    ) : undefined
-  const bypassControl = {
-    active: defaultPermissionMode === 'bypass',
-    onSelect: selectDefaultPermissionMode,
+  const newConversationModelControl = !account?.managed && modelRuntimeId && (
+    <ModelSelector control={modelControl} disabled={false} hero={c.variant === 'page'} />
+  )
+
+  const attempt = !project.assigned && c.homeShown ? confirmation : undefined
+
+  return { ...project, ...runtime, issue, newConversationModelControl, attempt, setConfirmation }
+}
+
+/** What both homes' composers share. A Bot brings its own credentials, runtime and permissions. */
+function composerControls(c: PanelViewCtx, { assigned, issue }: HomeProps['home']) {
+  return {
+    onStop: c.stopActive,
+    launchBlock: issue.reason,
+    credentialSelector: assigned ? undefined : c.visibleHomeCredentialSelector,
+    bypassControl: assigned
+      ? undefined
+      : { active: c.defaultPermissionMode === 'bypass', onSelect: c.selectDefaultPermissionMode },
+    onSeedConsumed: c.onPromptConsumed,
+    dropRegisterRef: c.homeDropRef,
+    draftKey: newChatDraftKey(c.teamId, c.newChatDraftId),
   }
+}
+
+function HomeProjectControl({ c, home }: HomeProps) {
+  const { host, registered, setup, issue, attempt } = home
+  const { teamId } = c
+
+  if (!teamId) return null
+
+  return (
+    <>
+      {host?.draft ? (
+        <CodeProjectPicker
+          teamId={teamId}
+          host={host}
+          localAlternative={setup === 'project' ? home.projectComputer : null}
+          issue={issue.refreshing ? undefined : issue.reason}
+          resetModel={issue.reset ? () => c.pickNewConversationSessionConfig({}) : undefined}
+        />
+      ) : (
+        registered && !host && <ProjectCheckoutControl teamId={teamId} project={registered} />
+      )}
+      {registered && host?.draft && attempt?.draftId === host.draft.id && (
+        <ConfirmAttempts
+          teamId={teamId}
+          draft={host.draft}
+          options={home.projectRuntimes}
+          project={registered}
+          prompt={attempt.prompt}
+          permissionMode={c.defaultPermissionMode}
+          credentialAccess={c.newConversationCredentialAccess}
+          close={() => home.setConfirmation(undefined)}
+        />
+      )}
+    </>
+  )
+}
+
+function PageHome({ c, home, projectControl }: HomeProps) {
+  const { host, registered, compare, assigned } = home
+  const ownRuntime = assigned || Boolean(compare)
+
+  return (
+    <AgentHomePage
+      {...composerControls(c, home)}
+      onOpenNgertiinLink={c.onOpenNgertiinLink}
+      isTeamAdmin={c.isTeamAdmin}
+      onOpenConversation={(sessionId, title) => void c.openConversation(sessionId, title)}
+      newChatRequest={c.newChatRequest}
+      shown={c.homeShown}
+      userName={c.userName}
+      project={host ? registered?.rootPath : home.project}
+      projectTitle={registered?.name}
+      projectControl={projectControl}
+      onSend={(text, filePaths, mentions) => {
+        if (!host?.draft || !compare)
+          return c.sendInActive(text, filePaths, undefined, undefined, mentions)
+        if (!registered) toast.error(t('Choose a project'))
+        else if (filePaths.length || mentions?.length)
+          toast.error(
+            t(
+              'Use a text prompt for parallel tasks. Add files and mentions to the individual tasks.',
+            ),
+          )
+        else if (text.trim()) home.setConfirmation({ draftId: host.draft.id, prompt: text })
+
+        return false
+      }}
+      runtimeControl={ownRuntime ? undefined : home.runtimeControl}
+      newConversationModelControl={ownRuntime ? null : home.newConversationModelControl}
+      // The page keeps both views mounted; only the one on screen takes a seed, or it is sent twice.
+      pendingSeed={c.homeShown ? c.pendingPromptReady : null}
+      autoFocusComposer={c.autoFocusComposer}
+      teamId={c.teamId}
+    />
+  )
+}
+
+function SidebarHome({ c, home, projectControl }: HomeProps) {
+  const { project, registered, setup, onConnectAgent, assigned } = home
+
+  return (
+    <>
+      {setup !== 'project' && (
+        <Welcome
+          onPick={(prompt) => (onConnectAgent ? onConnectAgent() : c.startChatWith(prompt))}
+        />
+      )}
+      <ChatColumn sidebar={c.isSidebarMode}>
+        {project && (
+          <p className="mb-2 text-xs text-secondary">
+            {t('New task in {name}', { name: registered?.name ?? projectName(project) })}
+          </p>
+        )}
+        {projectControl}
+        <Composer
+          {...composerControls(c, home)}
+          newChat
+          onSend={(text, filePaths, mentions) =>
+            c.sendInActive(text, filePaths, undefined, undefined, mentions)
+          }
+          runtimeControl={assigned ? undefined : home.runtimeControl}
+          newConversationModelControl={home.newConversationModelControl}
+          pendingSeed={c.pendingPromptReady}
+          sidebar={c.isSidebarMode}
+          mentionScope={c.teamId ? { teamId: c.teamId } : undefined}
+        />
+      </ChatColumn>
+    </>
+  )
+}
+
+export function PanelHomePage({ c }: { c: PanelViewCtx }) {
+  const { teamId } = c
+  const home = useHome(c)
+  const { host, registered } = home
 
   if (teamId && host?.draft?.comparisonId && registered && c.homeShown)
     return (
@@ -195,83 +284,17 @@ export function PanelHomePage({ c }: { c: PanelViewCtx }) {
         open={(id) => host.selectTask?.(id)}
       />
     )
+  const projectControl =
+    teamId && (host?.draft || registered) ? <HomeProjectControl c={c} home={home} /> : undefined
 
-  return variant === 'page' ? (
+  return (
     <>
-      {addAgent.dialog}
-      <AgentHomePage
-        onOpenNgertiinLink={c.onOpenNgertiinLink}
-        isTeamAdmin={isTeamAdmin}
-        onOpenConversation={(sessionId, title) => void c.openConversation(sessionId, title)}
-        newChatRequest={c.newChatRequest}
-        shown={c.homeShown}
-        userName={c.userName}
-        project={host ? registered?.rootPath : project}
-        projectTitle={registered?.name}
-        projectControl={projectControl}
-        onSend={(text, filePaths, mentions) => {
-          if (host?.draft && compare) {
-            if (!registered) toast.error(t('Choose a project'))
-            else if (filePaths.length || mentions?.length)
-              toast.error(
-                t(
-                  'Use a text prompt for parallel tasks. Add files and mentions to the individual tasks.',
-                ),
-              )
-            else if (text.trim()) setConfirmation({ draftId: host.draft.id, prompt: text })
-
-            return false
-          }
-
-          return sendInActive(text, filePaths, undefined, undefined, mentions)
-        }}
-        onStop={stopActive}
-        launchBlock={issue.reason}
-        credentialSelector={assigned ? undefined : visibleHomeCredentialSelector}
-        runtimeControl={assigned || compare ? undefined : runtimeControl}
-        newConversationModelControl={compare || assigned ? null : newConversationModelControl}
-        bypassControl={assigned ? undefined : bypassControl}
-        // The page keeps both views mounted; only the one on screen takes a seed, or it is sent twice.
-        pendingSeed={c.homeShown ? pendingPromptReady : null}
-        onSeedConsumed={onPromptConsumed}
-        autoFocusComposer={autoFocusComposer}
-        dropRegisterRef={homeDropRef}
-        teamId={teamId}
-        draftKey={draftKey}
-      />
-    </>
-  ) : (
-    <>
-      {addAgent.dialog}
-      {setup !== 'project' && (
-        <Welcome onPick={(prompt) => (onConnectAgent ? onConnectAgent() : startChatWith(prompt))} />
+      {home.addAgentDialog}
+      {c.variant === 'page' ? (
+        <PageHome c={c} home={home} projectControl={projectControl} />
+      ) : (
+        <SidebarHome c={c} home={home} projectControl={projectControl} />
       )}
-      <ChatColumn sidebar={isSidebarMode}>
-        {project && (
-          <p className="mb-2 text-xs text-secondary">
-            {t('New task in {name}', { name: registered?.name ?? projectName(project) })}
-          </p>
-        )}
-        {projectControl}
-        <Composer
-          newChat
-          onSend={(text, filePaths, mentions) =>
-            sendInActive(text, filePaths, undefined, undefined, mentions)
-          }
-          onStop={stopActive}
-          launchBlock={issue.reason}
-            credentialSelector={assigned ? undefined : visibleHomeCredentialSelector}
-          runtimeControl={assigned ? undefined : runtimeControl}
-          newConversationModelControl={newConversationModelControl}
-          bypassControl={assigned ? undefined : bypassControl}
-          pendingSeed={pendingPromptReady}
-          onSeedConsumed={onPromptConsumed}
-          sidebar={isSidebarMode}
-          dropRegisterRef={homeDropRef}
-          draftKey={draftKey}
-          mentionScope={teamId ? { teamId } : undefined}
-        />
-      </ChatColumn>
     </>
   )
 }

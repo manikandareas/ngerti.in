@@ -1,3 +1,4 @@
+import { useCloudInbox } from '../../api/cloud'
 import { useMentionNotifications } from '../../views/inbox/mentionNotification'
 import { useChannelMentions } from '../../views/inbox/useChannelMentions'
 import { useInboxCount } from '../../views/inbox/useInbox'
@@ -13,5 +14,5 @@ export function useInboxBadge(teamId: string): number {
 
   const listed = mentions?.filter((mention) => !mention.invited).length ?? 0
 
-  return useInboxCount(teamId) + listed
+  return useInboxCount(teamId) + listed + useCloudInbox(teamId).length
 }

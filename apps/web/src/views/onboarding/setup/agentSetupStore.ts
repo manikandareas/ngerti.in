@@ -5,6 +5,10 @@ export type AgentSetupRequest =
 /** A cloud computer made from a new user's setup: the Computers page opens, where its card adds runtimes. */
 export const OPEN_COMPUTERS = 'ngertiin:open-computers'
 
+export function openCloudPlan() {
+  window.dispatchEvent(new CustomEvent(OPEN_COMPUTERS, { detail: 'plan' }))
+}
+
 const listeners = new Set<() => void>()
 let request: AgentSetupRequest | null = null
 

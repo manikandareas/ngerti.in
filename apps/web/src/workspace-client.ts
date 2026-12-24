@@ -24,7 +24,12 @@ import { closeWorkspaceNotifications, workspaceNotifications } from './workspace
 import { openWorkspaceExternal, workspaceDesktopBridge } from './workspace-oauth'
 import { workspacePosthog } from './workspace-posthog'
 import { workspaceProviders } from './workspace-providers'
-import { closeWorkspaceRequests, request, workspaceError, workspaceFetch } from './workspace-request'
+import {
+  closeWorkspaceRequests,
+  request,
+  workspaceError,
+  workspaceFetch,
+} from './workspace-request'
 import { workspaceRuntimeFiles } from './workspace-runtime-files'
 import { closeWorkspaceRuntimeStreams, workspaceRuntimeStreams } from './workspace-runtime-streams'
 import { workspaceDesktopShortcuts } from './workspace-shortcuts'
@@ -42,11 +47,19 @@ import { voiceTranscribe } from './workspace-voice'
 
 import type { UserInfo } from './types/team'
 
-const done = async () => {}
-const unsubscribe = () => {}
+// Browser clients have no native window controls or host subscriptions.
+const done = () => Promise.resolve()
+const unsubscribe = () => {
+  // No listener was registered.
+}
 const sessionChangedKey = 'ngertiin.workspace.session-change'
 
-export const usesWorkspaceClient = typeof window !== 'undefined' && !window.api
+// The host bridge is only guaranteed after this module initializes.
+function needsClient(host: { api?: Window['api'] }) {
+  return !host.api
+}
+
+export const usesWorkspaceClient = typeof window !== 'undefined' && needsClient(window)
 
 function closeWorkspaceDocument() {
   closeWorkspaceRequests()
@@ -68,6 +81,29 @@ export function reloadWorkspaceSession() {
 function workspaceSessionChanged() {
   writeLocalStorage(sessionChangedKey, crypto.randomUUID())
   reloadWorkspaceSession()
+}
+
+type StoredAccount = { userInfo: UserInfo; active: boolean }
+
+function isStoredAccount(item: unknown): item is StoredAccount {
+  if (!item || typeof item !== 'object' || !('userInfo' in item) || !('active' in item))
+    return false
+  const user = item.userInfo
+
+  return (
+    typeof item.active === 'boolean' &&
+    user !== null &&
+    typeof user === 'object' &&
+    'id' in user &&
+    typeof user.id === 'string'
+  )
+}
+
+function accountList(data: unknown): StoredAccount[] {
+  if (!Array.isArray(data) || !data.every(isStoredAccount))
+    throw new Error('Invalid workspace account list')
+
+  return data
 }
 
 async function finishMfa(mfaToken: string, answer: { code: string } | { passkey: unknown }) {
@@ -108,7 +144,7 @@ if (usesWorkspaceClient) {
       workspaceDesktopBridge()?.sshJoin?.(id, host) ??
       Promise.resolve({ ok: false as const, problem: 'no-ssh' as const }),
     sshJoinCancel: async (id: string) => {
-      await workspaceDesktopBridge()?.sshJoinCancel?.(id).catch(() => {})
+      await workspaceDesktopBridge()?.sshJoinCancel?.(id).catch(unsubscribe)
     },
     agentFollowChanges: followWorkspaceAgentChanges,
     onAgentChanges: onWorkspaceAgentChanges,
@@ -118,11 +154,15 @@ if (usesWorkspaceClient) {
     onAgentEvent: onWorkspaceTurn,
     appOpenExternal: openWorkspaceExternal,
     appSetLocale: done,
-    appGetVersion: async () => workspaceDesktopBridge()?.appVersion ?? '',
-    ...(desktopAppIcon ? {
-      appGetAppIcon: () => desktopAppIcon(),
-      appSetAppIcon: async (icon: string) => { await desktopAppIcon(icon) },
-    } : {}),
+    appGetVersion: () => Promise.resolve(workspaceDesktopBridge()?.appVersion ?? ''),
+    ...(desktopAppIcon
+      ? {
+          appGetAppIcon: () => desktopAppIcon(),
+          appSetAppIcon: async (icon: string) => {
+            await desktopAppIcon(icon)
+          },
+        }
+      : {}),
     appSetNativeTheme: done,
     getZoomFactor: () => 1,
     notifyZoom: unsubscribe,
@@ -130,8 +170,8 @@ if (usesWorkspaceClient) {
     setSessionShortcutsActive: unsubscribe,
     ...(workspaceDesktopBridge() ? workspaceDesktopShortcuts(window, isMac) : {}),
     reportWindowSurface: unsubscribe,
-    takeWindowSurface: async () => null,
-    takeWindowPage: async () => null,
+    takeWindowSurface: () => Promise.resolve(null),
+    takeWindowPage: () => Promise.resolve(null),
     openPageWindow: (url: string) => {
       const page = isAppWebUrl(url)
 
@@ -140,10 +180,10 @@ if (usesWorkspaceClient) {
     },
     podExecCloseTabScope: done,
     apiUrlSync: () => location.origin,
-    atlasGetApiUrl: async () => location.origin,
+    atlasGetApiUrl: () => Promise.resolve(location.origin),
     sendUsageData: () => false,
     sendDiagnostics: () => false,
-    claimFirstLaunchIntro: async () => false,
+    claimFirstLaunchIntro: () => Promise.resolve(false),
     analyticsIdentify: done,
     analyticsSetTeam: done,
     authStatus: async () => {
@@ -154,13 +194,18 @@ if (usesWorkspaceClient) {
       return { loggedIn: true as const, user }
     },
     authListAccounts: async () => {
-      const response = await workspaceFetch('/auth/accounts', 'GET', undefined, AbortSignal.timeout(30_000))
+      const response = await workspaceFetch(
+        '/auth/accounts',
+        'GET',
+        undefined,
+        AbortSignal.timeout(30_000),
+      )
 
       if (!response.ok && response.status !== 404) throw await workspaceError(response)
-      const accounts: { userInfo: UserInfo; active: boolean }[] =
+      const accounts =
         response.status === 404
           ? [{ userInfo: await request<UserInfo>('/auth/me'), active: true }]
-          : await response.json()
+          : accountList(await response.json())
 
       return accounts.map((account) => ({
         ...account,
@@ -192,7 +237,7 @@ if (usesWorkspaceClient) {
       await request('/auth/accounts', 'DELETE')
       workspaceSessionChanged()
     },
-    authSocialProviders: async () => [],
+    authSocialProviders: () => Promise.resolve([]),
     authCancel: done,
     authEmailRequestCode: async (email) => {
       await request('/auth/email/request-code', 'POST', { email })
@@ -241,7 +286,7 @@ if (usesWorkspaceClient) {
   })
 
   window.api = new Proxy(client, {
-    get(target, name, receiver) {
+    get(target, name, receiver): unknown {
       if (Reflect.has(target, name)) return Reflect.get(target, name, receiver)
       if (typeof name !== 'string') return
       if (name.startsWith('on')) return () => unsubscribe

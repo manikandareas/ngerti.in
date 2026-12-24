@@ -49,7 +49,11 @@ export function FirstChatRuntimeSelect({
   onValueChange,
   allowLater = false,
   disabled,
+  offerId,
+  managed,
 }: {
+  offerId?: string
+  managed?: boolean
   runtimes: RuntimeInstance[]
   active?: RuntimeInstance
   onValueChange: (value: string) => void
@@ -63,6 +67,23 @@ export function FirstChatRuntimeSelect({
     label: <FirstAccount runtime={runtime} choices={runtimes} />,
   }))
 
+  if (offerId)
+    options.unshift({
+      value: offerId,
+      disabled: false,
+      label: (
+        <span className="flex min-w-0 items-center gap-3 text-left">
+          <img src="/favicon.svg" alt="" className="size-9 shrink-0 rounded-[10px]" />
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-medium text-main">Ngertiin AI</span>
+            <span className="block text-xs leading-5 text-secondary">
+              {t('Private Computer included')}
+            </span>
+          </span>
+        </span>
+      ),
+    })
+
   return (
     <AppSelect
       ariaLabel={t('Choose account')}
@@ -70,7 +91,7 @@ export function FirstChatRuntimeSelect({
       triggerClassName="min-h-[60px] rounded-xl px-3 py-2"
       size={allowLater ? 'md' : 'sm'}
       disabled={disabled}
-      value={active?.id ?? ''}
+      value={managed && offerId ? offerId : (active?.id ?? '')}
       onValueChange={onValueChange}
       options={allowLater ? [...options, empty] : [empty, ...options]}
     />

@@ -71,11 +71,7 @@ export type LocalRuntimeSummary = {
 }
 
 export type ExecutionTargetKind =
-  | 'vps_org'
-  | 'local_device'
-  | 'external'
-  | 'development'
-  | 'managed'
+  'vps_org' | 'local_device' | 'external' | 'development' | 'managed'
 
 /** Structured target reference returned by the runtime catalog API. */
 export type RuntimeTargetRef = {
@@ -94,6 +90,7 @@ export type RuntimeInstance = {
     blocked?: string
     keys: {
       connectionId: string
+      managed?: boolean
       label: string
       scope: 'personal' | 'org'
       revision: string
@@ -123,7 +120,12 @@ export type RuntimeInstance = {
   /** This computer's agent, known locally before the team catalog lists it. */
   starting?: boolean
   /** A picker entry for an org API key: Pi on `runtimeId` runs it, never shown as Pi. */
-  apiKeyOf?: { runtimeId: string; connectionId: string; scope: 'org' | 'personal' }
+  apiKeyOf?: {
+    managed?: boolean
+    runtimeId: string
+    connectionId: string
+    scope: 'org' | 'personal'
+  }
   createdAt: string
 }
 

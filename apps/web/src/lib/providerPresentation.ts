@@ -23,6 +23,7 @@ export function providerSourceLabel(scope: ProviderConnectionScope): string {
 
 /** A team key can run on a private computer, including one hosted on the team's VPS. */
 export function providerBillingBadge(instance: RuntimeInstance): string {
+  if (instance.apiKeyOf?.managed) return t('Included in your plan')
   if (instance.apiKeyOf) return `${providerSourceLabel(instance.apiKeyOf.scope)} (${t('API Key')})`
   const billing =
     instance.local?.apiKey || instance.local?.customProvider ? t('API Key') : t('Subscription')
@@ -44,7 +45,9 @@ export function providerBilledToLabel(scope: ProviderConnectionScope): string {
 export function providerBadgeLabel(
   connection: Pick<ProviderConnection, 'provider' | 'scope'>,
 ): string {
-  const providerName = PROVIDER_KIND_META[connection.provider]?.label ?? connection.provider
+  // A newer server can name a provider this build does not know.
+  const kinds: Partial<typeof PROVIDER_KIND_META> = PROVIDER_KIND_META
+  const providerName = kinds[connection.provider]?.label ?? connection.provider
 
   return `${providerName} · ${providerSourceLabel(connection.scope)} (${t('API Key')})`
 }
@@ -118,7 +121,7 @@ export function boundApiKeyAgent(
   instance: RuntimeInstance,
   key: ProviderConnection | undefined,
 ): RuntimeInstance | undefined {
-  if (!key || key.status !== 'ready' || KEY_RUNTIME[key.provider] !== instance.provider) return
+  if (key?.status !== 'ready' || KEY_RUNTIME[key.provider] !== instance.provider) return
   if (instance.provider === 'muse-code' && instance.kind !== 'local') return
 
   if (
@@ -130,17 +133,28 @@ export function boundApiKeyAgent(
     )
   )
     return
+
   return keyAgent(instance, key)
 }
 
+export function managedAgent(instance: RuntimeInstance, connectionId: string) {
+  const key = instance.chat?.keys.find((k) => k.managed && k.connectionId === connectionId)
+
+  if (key && (!key.blocked || key.blocked === 'offline')) return keyAgent(instance, key)
+}
 function keyAgent(
   instance: RuntimeInstance,
-  key: Pick<ProviderConnection, 'connectionId' | 'scope' | 'label'>,
+  key: Pick<ProviderConnection, 'connectionId' | 'scope' | 'label'> & { managed?: boolean },
 ): RuntimeInstance {
   return {
     ...instance,
     label: key.label,
-    apiKeyOf: { runtimeId: instance.id, connectionId: key.connectionId, scope: key.scope },
+    apiKeyOf: {
+      runtimeId: instance.id,
+      connectionId: key.connectionId,
+      scope: key.scope,
+      ...(key.managed ? { managed: true } : {}),
+    },
     ...(instance.local
       ? {
           local: {
@@ -157,6 +171,7 @@ function keyAgent(
 
 export function accountRevision(account?: RuntimeInstance | null) {
   if (!account?.apiKeyOf) return account?.local?.accountKey
+
   return account.chat?.keys.find((key) => key.connectionId === account.apiKeyOf?.connectionId)
     ?.revision
 }
@@ -166,6 +181,7 @@ export function chatAccounts(instances: RuntimeInstance[], context: 'private' | 
   const accounts = instances.flatMap((instance): RuntimeInstance[] => {
     if (instance.deletion) return []
     const { chat } = instance
+
     if (!chat) {
       // Older servers cannot attest to isolation, grants or key policy.
       if (
@@ -174,32 +190,41 @@ export function chatAccounts(instances: RuntimeInstance[], context: 'private' | 
         (instance.provider === 'pi' && instance.kind !== 'local')
       )
         return []
+
       return [instance]
     }
     if (context === 'private' && !chat.privateComputer) return []
     const result: RuntimeInstance[] = []
+
     if (!chat.blocked) result.push(instance)
     for (const key of chat.keys) {
       if (key.blocked) continue
       const agent = keyAgent(instance, key)
+      const payer = key.scope === 'org' ? t('Team API key') : t('Personal API key')
+
       result.push({
         ...agent,
         id: `${instance.id}#key:${key.connectionId}`,
-        label: `${key.label} · ${key.scope === 'org' ? t('Team API key') : t('Personal API key')}`,
+        label: key.managed ? key.label : `${key.label} · ${payer}`,
       })
     }
+
     return result
   })
+
   return accounts.map((account) => {
+    const { apiKeyOf } = account
+
     if (
-      !account.apiKeyOf ||
+      !apiKeyOf ||
       !accounts.some(
-        (other) =>
-          other !== account && other.apiKeyOf?.connectionId === account.apiKeyOf?.connectionId,
+        (other) => other !== account && other.apiKeyOf?.connectionId === apiKeyOf.connectionId,
       )
     )
       return account
-    const host = instances.find((instance) => instance.id === account.apiKeyOf?.runtimeId)
-    return { ...account, label: `${account.label} · ${host?.local?.deviceLabel ?? host?.label}` }
+    const host = instances.find((instance) => instance.id === apiKeyOf.runtimeId)
+    const hostLabel = host?.local?.deviceLabel ?? host?.label ?? apiKeyOf.runtimeId
+
+    return { ...account, label: `${account.label} · ${hostLabel}` }
   })
 }

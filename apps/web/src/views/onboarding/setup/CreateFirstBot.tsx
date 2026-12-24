@@ -1,19 +1,85 @@
 import { useState } from 'react'
 
-import { ModelSelector } from '../../../components/agent/panel/ModelSelector'
 import { useAddAgent } from '../../../components/agent/panel/useAddAgent'
 import { useRuntimeModelConfig } from '../../../components/agent/panel/useRuntimeModelConfig'
-import { Button } from '../../../components/ui/button'
-import { t } from '../../../i18n'
 import { accountRevision } from '../../../lib/providerPresentation'
 
 import { firstAvatar } from './firstAvatar'
 import { FirstBot } from './FirstBot'
-import { FirstChatRuntimeSelect } from './FirstChatRuntimeSelect'
+import { FirstBotPicker } from './FirstBotPicker'
 import { useFirstChatRuntimes } from './useFirstChatRuntimes'
 
+import type { Look } from './Portrait'
+import type { CloudSelection } from '../../../api/cloud'
 import type { FirstBotSetup } from '../../../api/proactive'
 import type { SessionConfigPick } from '../../../api/session-config-types'
+import type { ModelControl } from '../../../components/agent/panel/ModelSelector'
+import type { RuntimeInstance } from '../../../types/runtime'
+
+function initialFirstBotSelection(
+  available: RuntimeInstance[],
+  offer: CloudSelection | undefined,
+  loading: boolean,
+): string | undefined {
+  if (loading) return undefined
+  if (offer && available.length === 0) return offer.connectionId
+  if (!offer && available.length === 1) return available[0].id
+
+  return undefined
+}
+
+function resolveFirstBotAccount(
+  available: RuntimeInstance[],
+  selection: string | undefined,
+  offer: CloudSelection | undefined,
+) {
+  const managed = Boolean(offer && selection === offer.connectionId)
+  const active = available.find((item) => item.id === selection)
+  const runtimeId = active?.apiKeyOf?.runtimeId ?? active?.id
+  const connectionId = active?.apiKeyOf?.connectionId
+  const missing = Boolean(selection && !active && !managed)
+
+  return { managed, active, runtimeId, connectionId, missing }
+}
+
+function isCreateDisabled({
+  missing,
+  runtimesLoading,
+  hasActive,
+  failed,
+  control,
+}: {
+  missing: boolean
+  runtimesLoading: boolean
+  hasActive: boolean
+  failed: boolean
+  control: ModelControl
+}) {
+  if (missing || runtimesLoading) return true
+
+  return hasActive && (failed || control.loading || control.saving)
+}
+
+function buildFirstBotSetup({
+  name,
+  look,
+  pick,
+  hasActive,
+  managedOffer,
+}: {
+  name: string
+  look: Look
+  pick: SessionConfigPick
+  hasActive: boolean
+  managedOffer: CloudSelection | undefined
+}): FirstBotSetup {
+  return {
+    name,
+    avatar: firstAvatar(look),
+    ...(hasActive ? { initialSessionConfig: pick } : {}),
+    ...(managedOffer ? { managedOffer } : {}),
+  }
+}
 
 export function CreateFirstBot({
   teamId,
@@ -22,7 +88,8 @@ export function CreateFirstBot({
   teamId: string
   onFinish: (id?: string, bot?: FirstBotSetup, connectionId?: string) => void
 }) {
-  const { available, runtimes, issue } = useFirstChatRuntimes(teamId)
+  const accounts = useFirstChatRuntimes(teamId)
+  const { available, runtimes, cloud, offer } = accounts
   const [selection, setSelection] = useState<string>()
   const [pick, setPick] = useState<SessionConfigPick>({})
   const choose = (id: string) => {
@@ -30,12 +97,19 @@ export function CreateFirstBot({
     setPick({})
   }
   const add = useAddAgent(teamId, choose, available)
+  const loadingAccounts = runtimes.isLoading || cloud.isLoading
   // A refresh must not silently replace the account the user saw.
+  const defaultSelection =
+    selection === undefined
+      ? initialFirstBotSelection(available, offer, loadingAccounts)
+      : undefined
 
-  if (selection === undefined && available.length === 1) setSelection(available[0].id)
-  const active = available.find((item) => item.id === selection)
-  const runtimeId = active?.apiKeyOf?.runtimeId ?? active?.id
-  const connectionId = active?.apiKeyOf?.connectionId
+  if (defaultSelection !== undefined) setSelection(defaultSelection)
+  const { managed, active, runtimeId, connectionId, missing } = resolveFirstBotAccount(
+    available,
+    selection,
+    offer,
+  )
   const control = useRuntimeModelConfig(
     teamId,
     runtimeId,
@@ -45,77 +119,45 @@ export function CreateFirstBot({
     true,
     accountRevision(active),
   )
-  const missing = Boolean(selection && !active)
-  const failed = Boolean(control.error || control.data?.status === 'offline')
+  const failed = Boolean(control.error) || control.data?.status === 'offline'
+  const managedOffer = managed ? offer : undefined
   const picker = (
-    <div className="space-y-2">
-      {add.dialog}
-      {issue && (
-        <p role="status" className="text-sm text-secondary">
-          {issue}
-        </p>
-      )}
-      {runtimes.isError ? (
-        <Button type="button" variant="ghost" onClick={() => void runtimes.refetch()}>
-          {t('Retry loading accounts')}
-        </Button>
-      ) : runtimes.isLoading ? (
-        <p className="text-sm text-secondary">{t('Checking accounts…')}</p>
-      ) : available.length > 0 ? (
-        <FirstChatRuntimeSelect
-          runtimes={available}
-          active={active}
-          onValueChange={choose}
-          allowLater
-        />
-      ) : (
-        <Button type="button" className="w-full min-h-10" onClick={add.control.onAddAgent}>
-          {t('Connect account')}
-        </Button>
-      )}
-      {active &&
-        (failed ? (
-          <Button type="button" variant="ghost" onClick={control.refresh}>
-            {t('Retry loading models')}
-          </Button>
-        ) : control.loading ? (
-          <p className="text-sm text-secondary">{t('Loading models…')}</p>
-        ) : (
-          control.data?.status !== 'unsupported' && (
-            <div className="pt-2">
-              <p className="text-sm font-medium">{t('Model')}</p>
-              <div className="gb-field gb-picker">
-                <ModelSelector hero disabled={false} control={control} />
-              </div>
-            </div>
-          )
-        ))}
-      {missing && !available.length && (
-        <Button type="button" variant="ghost" onClick={() => choose('')}>
-          {t('Set up later')}
-        </Button>
-      )}
-    </div>
+    <FirstBotPicker
+      teamId={teamId}
+      add={add}
+      accounts={accounts}
+      managed={managed}
+      active={active}
+      failed={failed}
+      control={control}
+      missing={missing}
+      onChoose={choose}
+    />
   )
 
   return (
     <FirstBot
       picker={picker}
       onDefer={(name, look) => onFinish(undefined, { name, avatar: firstAvatar(look) })}
-      disabled={
-        missing ||
-        runtimes.isLoading ||
-        Boolean(active && (failed || control.loading || control.saving))
-      }
-      connected={Boolean(active)}
+      disabled={isCreateDisabled({
+        missing,
+        runtimesLoading: runtimes.isLoading,
+        hasActive: Boolean(active),
+        failed,
+        control,
+      })}
+      connected={Boolean(active) || managed}
+      managed={managed}
       onCreate={({ name, look }) =>
         onFinish(
           runtimeId,
-          {
+          buildFirstBotSetup({
             name,
-            avatar: firstAvatar(look),
-            ...(active ? { initialSessionConfig: pick } : {}),
-          },
+            look,
+            pick,
+            hasActive: Boolean(active),
+            managedOffer,
+          }),
           connectionId,
         )
       }

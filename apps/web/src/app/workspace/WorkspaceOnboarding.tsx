@@ -40,13 +40,11 @@ export function WorkspaceOnboarding({ onOpen, ...props }: Props) {
       ) {
         try {
           // Wait for admission only. The reply streams into the open chat.
-          await startChiefIntroduction(
-            teamId,
-            chiefRevision,
+          await startChiefIntroduction(teamId, chiefRevision, {
             runtimeId,
             providerConnectionId,
             firstBot,
-          )
+          })
           void client.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })
           void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
         } catch (error) {

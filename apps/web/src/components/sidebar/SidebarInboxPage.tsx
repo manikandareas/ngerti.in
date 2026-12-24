@@ -1,7 +1,8 @@
+import { useCloudInbox } from '../../api/cloud'
 import { t } from '../../i18n'
+import { snoozeQuestion } from '../../views/inbox/dismissQuestion'
 import { openQuestion } from '../../views/inbox/inboxItems'
 import { selectInboxQuestion, useInboxSelection } from '../../views/inbox/inboxSelection'
-import { snoozeQuestion } from '../../views/inbox/dismissQuestion'
 import { QuestionRail, SnoozedRail } from '../../views/inbox/QuestionRail'
 import { useInboxQuestions } from '../../views/inbox/useInboxQuestions'
 import { SIDEBAR_GROUP_TITLE_CLASS } from '../SidebarNavItem'
@@ -21,6 +22,7 @@ export function SidebarInboxPage({
   onOpenInbox: () => void
   onScroll: UIEventHandler<HTMLElement>
 }) {
+  const paused = useCloudInbox(teamId)
   const rows = useInboxQuestions(teamId)
   const snoozed = useInboxQuestions(teamId, undefined, true)
   const selected = useInboxSelection(teamId)
@@ -40,7 +42,17 @@ export function SidebarInboxPage({
           ready={rows !== null}
           skeleton={<SidebarSectionSkeleton />}
         >
-          {rows?.length === 0 ? (
+          {paused.map((item) => (
+            <button
+              type="button"
+              key={item.ref}
+              onClick={onOpenInbox}
+              className="w-full truncate rounded-lg p-2 text-left text-[13px] hover:bg-state-hover"
+            >
+              {t('Routine paused')} · {item.name}
+            </button>
+          ))}
+          {rows?.length === 0 && !paused.length ? (
             <p className="px-3 py-6 text-center text-[12px] text-tertiary">
               {t("You're all caught up")}
             </p>

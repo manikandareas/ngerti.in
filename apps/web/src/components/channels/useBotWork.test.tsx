@@ -7,6 +7,7 @@ import { act, createElement } from 'react'
 import { publishRuntimeStates } from '../../lib/agentRuntimeStates'
 
 import type { RuntimeExecution } from '../../lib/runtimeExecution'
+import type { QueryClient as Client } from '@tanstack/react-query'
 
 let listings = 0
 // The Bot's state each listing reports, as the session list publishes it, and when its run began.
@@ -15,21 +16,23 @@ let startedAt = Date.now()
 
 mock.module('../../api.ts', () => ({
   api: {
-    agentListConversations: async (_teamId: string, options: { scope: string; kind?: string }) => {
-      // A listing reads four pages; count it once.
-      if (options.scope === 'mine' && !options.kind) listings++
+    agentSidebarPages: async () => {
+      listings++
       publishRuntimeStates([['bot', { state, channelIds: ['chat'] }]])
 
-      return {
-        conversations: [
-          {
-            sessionId: 'bot',
-            title: 'Bot',
-            lastActiveAt: '2026-11-18T00:00:00Z',
-            activeRun: state === 'active' ? { streamId: 's', startedAt: String(startedAt) } : null,
-          },
-        ],
+      const bot = {
+        sessionId: 'bot',
+        title: 'Bot',
+        lastActiveAt: '2026-11-18T00:00:00Z',
+        activeRun: state === 'active' ? { streamId: 's', startedAt: String(startedAt) } : null,
       }
+
+      return [
+        { conversations: [bot] },
+        { conversations: [] },
+        { conversations: [] },
+        { conversations: [] },
+      ]
     },
   },
 }))
@@ -41,9 +44,7 @@ async function wait(ms: number) {
 }
 
 /** Shows a Bot chat's header for `during`, and returns its listings. */
-async function listingsWhile(
-  during: (client: import('@tanstack/react-query').QueryClient) => Promise<void>,
-) {
+async function listingsWhile(during: (client: Client) => Promise<void>) {
   const dom = new Window()
   const values = {
     window: dom,
@@ -69,6 +70,7 @@ async function listingsWhile(
   }
 
   const client = new QueryClient()
+
   listings = 0
   try {
     await act(() =>
@@ -116,10 +118,12 @@ test('push replaces one-second polling and a release refreshes the active Bot', 
   await listingsWhile(async (client) => {
     const { applyChange } = await import('./agentChanges')
     const change = { teamId: 'team', sessionId: null }
+
     await act(async () => applyChange(client, { ...change, connected: true }))
     try {
       await wait(300)
       const initial = listings
+
       await wait(2200)
       assert.equal(listings, initial)
       state = 'idle'

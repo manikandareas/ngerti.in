@@ -31,13 +31,16 @@ export const workspaceAgent = {
     request(inTeam(at(id, `/agents/${encodeURIComponent(sessionId)}`), teamId), 'DELETE'),
   agentWakeChannelAgent: (id, teamId, sessionId) =>
     request(inTeam(at(id, `/agents/${encodeURIComponent(sessionId)}/wake`), teamId), 'POST'),
-  agentPostChannelMessage: (channelId, teamId, text, id, upload, mentions, replyTo) =>
+  agentPostChannelMessage: (
+    ...[channelId, teamId, text, id, upload, mentions, replyTo, managedSelectionId]
+  ) =>
     request(inTeam(at(channelId, '/channel-messages'), teamId), 'POST', {
       text,
       id,
       ...(upload ? { upload } : {}),
       ...(mentions?.length ? { mentions } : {}),
       ...(replyTo ? { replyTo } : {}),
+      ...(managedSelectionId ? { managedSelectionId } : {}),
     }),
   agentSidebarPages: (teamId, signal) =>
     request(
@@ -123,7 +126,7 @@ export const workspaceAgent = {
       {},
       30_000,
     ),
-  agentSteerConversation: (id, text, teamId, groupId, queuedId, requestId) =>
+  agentSteerConversation: (...[id, text, teamId, groupId, queuedId, requestId]) =>
     request(inTeam(at(id, '/steer'), teamId), 'POST', {
       text,
       ...(groupId ? { groupId } : {}),
@@ -177,12 +180,7 @@ export const workspaceAgent = {
   agentCheckConversationMove: (sessionId, teamId, runtimeId) =>
     request(withQuery(at(sessionId, '/runtime-move'), { teamId, runtimeId })),
   agentMoveConversationRuntime: (
-    sessionId,
-    teamId,
-    runtimeId,
-    grantComputerUse,
-    projectMove,
-    revision,
+    ...[sessionId, teamId, runtimeId, grantComputerUse, projectMove, revision]
   ) =>
     request(
       inTeam(at(sessionId, '/runtime'), teamId),

@@ -1,24 +1,34 @@
 import { useState } from 'react'
 
-import { UsageSwitch } from './UsageControls'
+import { CloudPlan, CloudPlanRow } from '../../components/cloud/CloudPlan'
 import { MenuItem } from '../../components/ui/menu'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
-import { useDesktopRuntimeStatus, useDesktopDevice } from '../../hooks/useThisComputer'
 import { PageAsideContext } from '../../hooks/usePageAside'
+import { useDesktopRuntimeStatus, useDesktopDevice } from '../../hooks/useThisComputer'
 import { t } from '../../i18n'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
 import { AgentSection } from './AgentSection'
 import { BillingSection } from './BillingSection'
 import { ComputerPlanRow } from './ComputerPlanRow'
-import { useDesktopRuntimeAction } from './useDesktopRuntimeAction'
 import { PersonalComputersPolicy } from './PersonalComputersPolicy'
 import { NoTeam, SettingsPageFrame } from './TeamPageSections'
 import { ThisComputerCard } from './ThisComputerCard'
+import { UsageSwitch } from './UsageControls'
+import { useDesktopRuntimeAction } from './useDesktopRuntimeAction'
 
 import type { AtlasTeam } from '../../types'
 
-const noop = () => {}
+function ignoreAgentSectionMetrics() {
+  // ComputersSection does not surface AgentSection's count or loading callbacks.
+}
+
+function localRuntimeMenuLabel(phase: string) {
+  if (phase === 'running') return t('Stop local runtime')
+  if (phase === 'disconnected') return t('Reconnect this Mac')
+
+  return t('Start local runtime')
+}
 
 /**
  * Unified Computers surface combining VPS computers, other computers, and (on
@@ -39,7 +49,9 @@ export function ComputersSection({
   const [aside, setAside] = useState<HTMLDivElement | null>(null)
   const [view, setView] = useState(initialView)
   const desktop = workspaceDesktopBridge()
-  const userId = useCurrentUser()?.id
+  const currentUser = useCurrentUser()
+  const userId = currentUser?.id
+  const cloud = currentUser?.cloudEnabled
   const device = useDesktopDevice(Boolean(desktop))
   const host = useDesktopRuntimeStatus(userId)
   const phase = host.data?.phase
@@ -50,6 +62,9 @@ export function ComputersSection({
   const isAdmin = team.role === 'ADMINISTRATOR'
 
   if (view === 'plan') {
+    if (cloud)
+      return <CloudPlan teamId={team.id} teamName={team.name} onBack={() => setView('computers')} />
+
     return <BillingSection teamId={team.id} isAdmin={isAdmin} onBack={() => setView('computers')} />
   }
 
@@ -82,16 +97,12 @@ export function ComputersSection({
                       disabled={modeMutation.isPending}
                       onClick={() => modeMutation.mutate(phase === 'running' ? 'stop' : 'start')}
                     >
-                      {phase === 'running'
-                        ? t('Stop local runtime')
-                        : phase === 'disconnected'
-                          ? t('Reconnect this Mac')
-                          : t('Start local runtime')}
+                      {localRuntimeMenuLabel(phase)}
                     </MenuItem>
                   )
                 }
-                onCount={noop}
-                onLoading={noop}
+                onCount={ignoreAgentSectionMetrics}
+                onLoading={ignoreAgentSectionMetrics}
                 overview={tab === 'overview'}
                 onFilterChange={setFilter}
                 controls={
@@ -108,6 +119,7 @@ export function ComputersSection({
                 header={header}
                 content={
                   <>
+                    {cloud && <CloudPlanRow teamId={team.id} onOpen={() => setView('plan')} />}
                     {desktop?.localRuntime && (
                       <ThisComputerCard
                         teamId={team.id}
@@ -121,11 +133,17 @@ export function ComputersSection({
                         <h2 className="text-[15px] font-medium text-main">{t('Workspace')}</h2>
                         <div className="mt-2 divide-y divide-line-control/60 [&>*]:px-0">
                           <PersonalComputersPolicy team={team} />
-                          <ComputerPlanRow teamId={team.id} onOpen={() => setView('plan')} />
+                          {!cloud && (
+                            <ComputerPlanRow teamId={team.id} onOpen={() => setView('plan')} />
+                          )}
                         </div>
-                        <p className="mt-2 text-xs leading-5 text-tertiary">
-                          {t('Tasks and routines use an always-on VPS by default when available.')}
-                        </p>
+                        {!cloud && (
+                          <p className="mt-2 text-xs leading-5 text-tertiary">
+                            {t(
+                              'Tasks and routines use an always-on VPS by default when available.',
+                            )}
+                          </p>
+                        )}
                       </section>
                     )}
                   </>

@@ -1,5 +1,6 @@
 import type { ChannelAgent, ChannelMention } from './agent-types.ts'
 import type { BotImportPreview, BotImportSelection, BotImportTarget } from './bot-import-types'
+import type { ProactiveSettings } from './proactive'
 
 /** Channels: places where people and agents talk. */
 export type WindowChannelsApi = {
@@ -34,7 +35,7 @@ export type WindowChannelsApi = {
     sessionId: string,
     teamId: string,
     expectedChiefRevision: number,
-  ): Promise<import('./proactive').ProactiveSettings>
+  ): Promise<ProactiveSettings>
   agentStartBotOnboarding(
     sessionId: string,
     teamId: string,
@@ -65,5 +66,6 @@ export type WindowChannelsApi = {
     upload?: string,
     mentions?: string[],
     replyTo?: string,
+    managedSelectionId?: string,
   ): Promise<{ id: string }>
 }

@@ -24,10 +24,11 @@ const account = {
   apiKeyOf: { runtimeId: 'private-pi', connectionId: 'work', scope: 'org' },
 }
 let available = [account]
+let offer: { connectionId: string; revision: number; version: string } | undefined
 const start = mock(async (..._args: unknown[]) => ({ started: true }))
 
 mock.module('./useFirstChatRuntimes', () => ({
-  useFirstChatRuntimes: () => ({ available, runtimes: {} }),
+  useFirstChatRuntimes: () => ({ available, runtimes: {}, cloud: {}, offer }),
 }))
 mock.module('../../../hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ id: 'owner' }) }))
 mock.module('../../../api/proactive', () => ({ startChiefIntroduction: start }))
@@ -47,19 +48,27 @@ const { newChatChoiceKey, saveNewChatChoice } =
 const { ChiefIntroduction } = await import('../../../components/channels/ChiefIntroduction')
 const { CreateFirstBot } = await import('./CreateFirstBot')
 
+function findButton(container: ReturnType<typeof dom.document.createElement>, selector: string) {
+  const button = container.querySelector<HTMLButtonElement>(selector)
+
+  if (!button) throw new Error(`Expected button matching ${selector}`)
+
+  return button
+}
+
 test('one granted account is preselected and creating the Bot retains both identifiers', async () => {
   const el = dom.document.createElement('div')
 
   dom.document.body.append(el)
   const root = createRoot(el as unknown as HTMLElement)
-  const finish = mock(() => {})
+  const finish = mock()
 
   try {
     await act(() => root.render(<CreateFirstBot teamId="team" onFinish={finish} />))
     expect(el.textContent).toContain(account.label)
     expect(el.textContent).toContain('Create & start chat')
     expect(finish).not.toHaveBeenCalled()
-    await act(() => el.querySelector<HTMLButtonElement>('button[type=submit]')!.click())
+    await act(() => findButton(el, 'button[type=submit]').click())
     expect(finish).toHaveBeenCalledWith(
       'private-pi',
       expect.objectContaining({ name: 'Mochi' }),
@@ -100,9 +109,14 @@ test('reopening and reconnecting a pending Bot do not send anything until Start 
     available = [account]
     await render()
     expect(start).not.toHaveBeenCalled()
-    await act(() => el.querySelector('button')!.click())
+    await act(() => findButton(el, 'button').click())
     expect(start).toHaveBeenCalledTimes(1)
-    expect(start).toHaveBeenCalledWith('team', 3, 'private-pi', 'work')
+    expect(start).toHaveBeenCalledWith('team', 3, {
+      runtimeId: 'private-pi',
+      providerConnectionId: 'work',
+      managedOffer: undefined,
+      expectedSelectionId: undefined,
+    })
   } finally {
     available = [account]
     await act(() => root.unmount())
@@ -132,6 +146,35 @@ test('a single private option for the same team grant is suggested without an au
     expect(el.querySelector('button')?.disabled).toBe(false)
     expect(start.mock.calls).toHaveLength(count)
   } finally {
+    await act(() => root.unmount())
+    el.remove()
+  }
+})
+
+test('a managed offer saves a deferred profile without picking a local runtime', async () => {
+  const el = dom.document.createElement('div')
+
+  dom.document.body.append(el)
+  const root = createRoot(el as unknown as HTMLElement)
+  const finish = mock()
+  const count = start.mock.calls.length
+
+  try {
+    available = []
+    offer = { connectionId: 'managed', revision: 4, version: 'notice' }
+    await act(() => root.render(<CreateFirstBot teamId="team" onFinish={finish} />))
+    expect(el.textContent).toContain('Ngertiin AI')
+    expect(finish).not.toHaveBeenCalled()
+    await act(() => findButton(el, 'button[type=submit]').click())
+    expect(finish).toHaveBeenCalledWith(
+      undefined,
+      expect.objectContaining({ managedOffer: offer }),
+      undefined,
+    )
+    expect(start.mock.calls).toHaveLength(count)
+  } finally {
+    available = [account]
+    offer = undefined
     await act(() => root.unmount())
     el.remove()
   }

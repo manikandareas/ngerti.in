@@ -11,15 +11,24 @@ import type { ReactNode } from 'react'
 
 const names = ['Mochi', 'Nori', 'Pico', 'Kiko', 'Milo', 'Sora']
 
+function firstBotSubtitle(connected: boolean, managed?: boolean) {
+  if (managed) return t('Choose a name and a face for your private chat.')
+  if (connected) return t('Check the account and model for your first message.')
+
+  return t('Choose a face and name. You can connect an account later.')
+}
+
 export function FirstBot({
   picker,
   connected,
-  disabled,
+  managed,
+  disabled = false,
   onCreate,
   onDefer,
 }: {
   picker: ReactNode
   connected: boolean
+  managed?: boolean
   disabled?: boolean
   onDefer?: (name: string, look: Look) => void
   onCreate: (bot: { name: string; look: Look; message: string }) => void
@@ -49,11 +58,7 @@ export function FirstBot({
                 ? t('Get started with {name}', { name: display })
                 : t('Create your first Bot')}
             </h1>
-            <p className="mt-1 text-sm text-secondary">
-              {connected
-                ? t('Check the account and model for your first message.')
-                : t('Choose a face and name. You can connect an account later.')}
-            </p>
+            <p className="mt-1 text-sm text-secondary">{firstBotSubtitle(connected, managed)}</p>
           </header>
           <div>
             <label htmlFor="gb-name" className="text-sm font-medium">
@@ -85,14 +90,22 @@ export function FirstBot({
             {connected && <p className="mb-1.5 text-sm font-medium">{t('AI account')}</p>}
             {picker}
           </div>
-          <div className="text-[13px] leading-5 text-secondary">
-            <p className="mb-1.5 font-medium text-main">
-              {connected
-                ? t('Sent as soon as you start the chat')
-                : t('Your message when you start the chat')}
+          {managed ? (
+            <p className="text-[13px] leading-5 text-secondary">
+              {t(
+                'Opening a chat uses no AI credits. Computer time counts while awake, even when idle.',
+              )}
             </p>
-            <p className="break-words border-l-2 border-accent-primary pl-3 text-sm">{message}</p>
-          </div>
+          ) : (
+            <div className="text-[13px] leading-5 text-secondary">
+              <p className="mb-1.5 font-medium text-main">
+                {connected
+                  ? t('Sent as soon as you start the chat')
+                  : t('Your message when you start the chat')}
+              </p>
+              <p className="break-words border-l-2 border-accent-primary pl-3 text-sm">{message}</p>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-end gap-2">
             {connected && onDefer && (
               <Button

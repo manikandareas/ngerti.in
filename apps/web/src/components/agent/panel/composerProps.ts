@@ -7,6 +7,7 @@ import type { useComposerMentions } from './useComposerMentions'
 import type { ModelSession } from './useSessionConfig'
 import type { ViewOnlyNotice } from './viewOnlyNotice'
 import type { AgentConversation, AgentSlackThread } from '../../../api'
+import type { CloudSelection } from '../../../api/cloud'
 import type { RuntimeExecution } from '../../../lib/runtimeExecution'
 import type { TaskHomeProps } from '../../runtime/TaskHome'
 import type { ReactNode } from 'react'
@@ -14,6 +15,8 @@ import type { ReactNode } from 'react'
 export type ComposerProps = {
   variant?: 'compact' | 'hero' | 'bot'
   taskHome?: TaskHomeProps
+  managedOffer?: CloudSelection & { selectionId: string }
+  onChangeAccount?: () => void
   launchBlock?: string
   newChat?: boolean // a new chat fixes an unusable agent by picking another
   onSend: ComposerSend

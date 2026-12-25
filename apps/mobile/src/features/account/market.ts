@@ -105,7 +105,12 @@ export function useMarket(search = '') {
         featured?: Toolkit[]
       }
 
-      return [...featured, ...items].map(({ slug, name, description, logo }) => ({
+      // The featured ones come back whatever is searched for.
+      const wanted = featured.filter(({ name, description }) =>
+        `${name} ${description}`.toLowerCase().includes(q.toLowerCase()),
+      )
+
+      return [...wanted, ...items].map(({ slug, name, description, logo }) => ({
         slug,
         name,
         description,

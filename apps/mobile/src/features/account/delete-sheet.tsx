@@ -16,15 +16,16 @@ import type { useAccount } from './account'
 
 type Step = 'about' | 'code' | 'second'
 
-export function DeleteSheet({
-  account,
-  open,
-  onClose,
-}: {
-  account: ReturnType<typeof useAccount>
-  open: boolean
-  onClose: () => void
-}) {
+type Props = { account: ReturnType<typeof useAccount>; onClose: () => void }
+
+export const DeleteSheet = ({ open, ...rest }: Props & { open: boolean }) => (
+  <BottomSheet open={open} title={copy().account.deletion.title} onClose={rest.onClose}>
+    <Steps {...rest} />
+  </BottomSheet>
+)
+
+/** Inside the sheet, so a closed one forgets its codes. */
+function Steps({ account, onClose }: Props) {
   const hint = useCSSVariable('--color-tertiary') as string
   const [step, setStep] = useState<Step>('about')
   const [code, setCode] = useState('')
@@ -39,17 +40,39 @@ export function DeleteSheet({
     try {
       await work()
     } catch (error) {
+      const reason = error instanceof ApiError ? error.code : ''
+
       haptics.warning()
       // Two-step sign-in is on and was last used a while ago.
-      if (error instanceof ApiError && error.code === 'reauth_required') setStep('second')
-      else setWrong(error instanceof ApiError && error.status < 500 ? words.wrong : words.failed)
+      if (reason === 'reauth_required') {
+        setStep('second')
+
+        return
+      }
+      // The last code still works, so there is something to type.
+      if (reason === 'otp_cooldown') setStep('code')
+      setWrong(
+        Object.hasOwn(words.refused, reason)
+          ? words.refused[reason as keyof typeof words.refused]
+          : words.failed,
+      )
     } finally {
       setBusy(false)
     }
   }
+  const send = () =>
+    run(async () => {
+      await account.sendDeletionCode()
+      setCode('')
+      setStep('code')
+    })
   const request = () =>
     run(async () => {
-      if (step === 'second') await account.reauth(second.trim())
+      if (step === 'second') {
+        await account.reauth(second.trim())
+        // What can go wrong from here on is the e-mail's code.
+        setStep('code')
+      }
       await account.requestDeletion({ code: code.trim() })
       haptics.success()
       snack.show({ text: words.done })
@@ -72,44 +95,31 @@ export function DeleteSheet({
   )
 
   return (
-    <BottomSheet open={open} title={words.title} onClose={onClose}>
-      <View className="gap-4 px-6 pb-2">
-        <T className="leading-snug text-secondary">
-          {step === 'about'
-            ? words.about
-            : step === 'code'
-              ? words.sent(account.person?.email ?? '')
-              : words.second}
+    <View className="gap-4 px-6 pb-2">
+      <T className="leading-snug text-secondary">
+        {step === 'about'
+          ? words.about
+          : step === 'code'
+            ? words.sent(account.person?.email ?? '')
+            : words.second}
+      </T>
+      {step === 'code' && field(code, setCode, words.code)}
+      {step === 'second' && field(second, setSecond, words.secondCode)}
+      {wrong !== '' && (
+        <T accessibilityLiveRegion="polite" className="text-[15px] text-status-danger">
+          {wrong}
         </T>
-        {step === 'code' && field(code, setCode, words.code)}
-        {step === 'second' && field(second, setSecond, words.secondCode)}
-        {wrong !== '' && (
-          <T accessibilityLiveRegion="polite" className="text-[15px] text-status-danger">
-            {wrong}
-          </T>
-        )}
-        {step === 'about' ? (
-          <BigButton
-            tone="quiet"
-            disabled={busy}
-            onPress={() =>
-              void run(async () => {
-                await account.sendDeletionCode()
-                setStep('code')
-              })
-            }
-          >
-            {words.send}
-          </BigButton>
-        ) : (
-          (step === 'code' ? code : second).trim().length >= 6 &&
-          !busy && (
-            <HoldButton className="" onDone={() => void request()}>
-              {words.hold}
-            </HoldButton>
-          )
-        )}
-      </View>
-    </BottomSheet>
+      )}
+      {step !== 'about' && (step === 'code' ? code : second).trim().length >= 6 && !busy && (
+        <HoldButton className="" onDone={() => void request()}>
+          {words.hold}
+        </HoldButton>
+      )}
+      {step !== 'second' && (
+        <BigButton tone="quiet" disabled={busy} onPress={() => void send()}>
+          {step === 'about' ? words.send : words.again}
+        </BigButton>
+      )}
+    </View>
   )
 }

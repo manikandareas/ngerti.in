@@ -40,13 +40,23 @@ export function More({
 }) {
   const router = useRouter()
   const words = copy().bot
-  const before = bot.face.avatar
+  const { avatar: before, photo } = bot.face
   // The system shows one sheet at a time, so the next one waits for this one to leave.
   const renames = useRef(false)
   const reshuffle = () =>
     void told(setFace(bot.id, shuffle())).then((done) => {
-      if (done) snack.show({ text: words.newFace, undo: () => void told(setFace(bot.id, before)) })
+      if (!done) return
+      // The server keeps no photo that is not worn, so it cannot be put back.
+      snack.show({
+        text: words.newFace,
+        undo: photo ? undefined : () => void told(setFace(bot.id, before)),
+      })
     })
+  const askShuffle = () =>
+    Alert.alert(words.dropPhotoTitle(bot.name), words.dropPhotoNote, [
+      { text: copy().common.cancel, style: 'cancel' },
+      { text: words.shuffle, style: 'destructive', onPress: reshuffle },
+    ])
   const archive = () =>
     Alert.alert(words.archiveTitle(bot.name), words.archiveNote, [
       { text: copy().common.cancel, style: 'cancel' },
@@ -85,7 +95,7 @@ export function More({
         title={words.shuffle}
         onPress={() => {
           onChoose(null)
-          reshuffle()
+          ;(photo ? askShuffle : reshuffle)()
         }}
       />
       {bot.canArchive && (
@@ -95,18 +105,7 @@ export function More({
   )
 }
 
-/** One piece of text to change. It stays open, with the words, until the server took them. */
-export function WordsSheet({
-  open,
-  title,
-  about,
-  start,
-  max,
-  long = false,
-  onSave,
-  onClose,
-}: {
-  open: boolean
+type Words = {
   title: string
   about?: string
   start: string
@@ -114,7 +113,17 @@ export function WordsSheet({
   long?: boolean
   onSave: (text: string) => Promise<boolean>
   onClose: () => void
-}) {
+}
+
+/** One piece of text to change. It stays open, with the words, until the server took them. */
+export const WordsSheet = ({ open, ...rest }: Words & { open: boolean }) => (
+  <BottomSheet open={open} title={rest.title} onClose={rest.onClose}>
+    <WordsForm {...rest} />
+  </BottomSheet>
+)
+
+/** Inside the sheet, so each opening starts from what is saved. */
+function WordsForm({ title, about, start, max, long = false, onSave, onClose }: Words) {
   const hint = useCSSVariable('--color-tertiary') as string
   const [text, setText] = useState(start)
   const [busy, setBusy] = useState(false)
@@ -127,30 +136,28 @@ export function WordsSheet({
   }
 
   return (
-    <BottomSheet open={open} title={title} onClose={onClose}>
-      <View className="gap-4 px-6 pb-2">
-        {about && <T className="leading-snug text-secondary">{about}</T>}
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          autoFocus
-          multiline={long}
-          maxLength={max}
-          accessibilityLabel={title}
-          placeholder={title}
-          placeholderTextColor={hint}
-          textAlignVertical={long ? 'top' : 'center'}
-          className={`rounded-[18px] bg-surface-sunken px-4 py-3 text-primary ${
-            long ? 'max-h-[260px] min-h-[140px] text-[17px] leading-snug' : 'min-h-14 text-[21px]'
-          }`}
-        />
-        <BigButton
-          disabled={busy || next === start.trim() || (!long && !next)}
-          onPress={() => void save()}
-        >
-          {copy().bot.save}
-        </BigButton>
-      </View>
-    </BottomSheet>
+    <View className="gap-4 px-6 pb-2">
+      {about && <T className="leading-snug text-secondary">{about}</T>}
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        autoFocus
+        multiline={long}
+        maxLength={max}
+        accessibilityLabel={title}
+        placeholder={title}
+        placeholderTextColor={hint}
+        textAlignVertical={long ? 'top' : 'center'}
+        className={`rounded-[18px] bg-surface-sunken px-4 py-3 text-primary ${
+          long ? 'max-h-[260px] min-h-[140px] text-[17px] leading-snug' : 'min-h-14 text-[21px]'
+        }`}
+      />
+      <BigButton
+        disabled={busy || next === start.trim() || (!long && !next)}
+        onPress={() => void save()}
+      >
+        {copy().bot.save}
+      </BigButton>
+    </View>
   )
 }

@@ -308,11 +308,11 @@ Nothing but `ack` may be sent before `ready`: the server closes the socket. Clos
 | Board | `GET /agent/boards`, `GET /agent/boards/:b`, `PATCH` and `POST …/cards/:c/move`, `start`, `stop`, `resume`, `comments`, each with `revision` |
 | Goals | `GET /agent/goals`, `PATCH /agent/conversations/:id/goals/:goalId` `{expected_revision, state}` |
 
-Stopping a run never changes its Goal. Pausing a Goal never stops the current run. The copy on both says which one happened.
+Stopping a run never changes its Goal. Pausing or stopping a Goal also stops the run that works on it. The copy on both says which one happened.
 
 ## API-11 Library and account
 
-`GET /agent/memories`, `DELETE …/:id`, `POST …/:id/restore` (undo); `/teams/:t/composio-connectors*`, `/teams/:t/skills/*`, `/agent/bot-imports/*`; `GET /teams/:t/website-credentials` (names and sites only); `GET /teams/:t/usage`, `GET /teams/:t/usage/query`, `GET /teams/:t/agent-runtimes/quota`, `GET /teams/:t/cloud/usage` on hosted; `GET /agent-journal`.
+`GET /agent/memories`, `DELETE …/:id`, `POST …/:id/restore` (undo); `/teams/:t/composio-connectors*`, `/teams/:t/skills/*`, `/agent/bot-imports/*`; `GET /teams/:t/website-credentials` (names and sites only); `GET /teams/:t/usage/query` (`/usage` counts in UTC days, the phone asks for its own), `GET /teams/:t/agent-runtimes/quota`, `GET /teams/:t/cloud/usage` on hosted; `GET /agent-journal`.
 
 ## API-12 Files
 

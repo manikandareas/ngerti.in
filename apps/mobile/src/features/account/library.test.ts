@@ -48,15 +48,17 @@ test('a meter without a limit has no share, and one account is counted once', ()
   expect(rows[0]).toMatchObject({ name: 'Codex', window: '5-hour', resetsAt: window.resetsAt })
 })
 
-test('seven days end today and a quiet day is zero', () => {
+test('seven days end today on this phone and a quiet day is zero', () => {
+  const today = new Date(2026, 11, 25)
+  // Early in the morning, when it can still be yesterday in UTC.
   const rows = week(
-    [{ date: '2026-12-25', members: [{ costUsd: 1, totalTokens: 2 }] }],
-    Date.parse('2026-12-25T01:00:00Z'),
+    [{ keys: { time: today.toISOString() }, totalTokens: 2 }],
+    new Date(2026, 11, 25, 1).getTime(),
   )
 
   expect(rows).toHaveLength(7)
-  expect(rows[0]).toEqual({ date: '2026-12-19', tokens: 0, costUsd: 0 })
-  expect(rows[6]).toEqual({ date: '2026-12-25', tokens: 2, costUsd: 1 })
+  expect(rows[0]).toEqual({ at: new Date(2026, 11, 19).getTime(), tokens: 0 })
+  expect(rows[6]).toEqual({ at: today.getTime(), tokens: 2 })
 })
 
 test('an Administrator removes others, never themself or the owner', () => {
@@ -155,6 +157,16 @@ test('an audit event reads as a sentence, and an unknown one keeps its name', ()
 
   expect(said({ ...event, decision: 'rejected' })).toBe('Denied what a Bot asked')
   expect(said({ ...event, decision: 'approved' })).toBe('Allowed what a Bot asked')
+  // Its content is withheld from this person, so it says neither.
+  expect(said(event)).toBe('Answered what a Bot asked')
+  const skill = { ...event, kind: 'skill', target: 'pdf' } as const
+
+  expect(said({ ...skill, action: 'create' })).toBe('Added the Skill pdf')
+  expect(said({ ...skill, action: 'delete_skill' })).toBe('Removed the Skill pdf')
+  expect(said({ ...skill, action: 'delete_object' })).toBe('Changed the Skill pdf')
+  expect(said({ ...skill, action: 'create', failed: true })).toBe(
+    'The Skill pdf could not be added',
+  )
   expect(said({ ...event, type: 'tool_call_intent', target: 'bash' })).toBe('Uses bash')
   expect(said({ ...event, type: 'decision.answered' })).toBe('decision answered')
 })

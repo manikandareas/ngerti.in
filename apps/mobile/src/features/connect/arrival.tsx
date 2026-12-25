@@ -9,6 +9,7 @@ import { Face } from '../../kit/face'
 import { Switch } from '../../kit/switch'
 import { T } from '../../kit/text'
 import { biometric, biometricName, lockOn, setLock } from '../../system/lock'
+import { faceFrom } from '../chat/bots'
 
 import { Frame } from './frame'
 
@@ -71,7 +72,7 @@ export function Ready({ state, onDone }: StepProps & { onDone: () => void }) {
           {shown.map((bot, i) => (
             <View key={bot.id} className={i ? '-ml-5' : ''}>
               <Face
-                of={{ avatar: bot.avatar!, background: bot.background }}
+                of={faceFrom(bot.id, bot.avatar, bot.background)}
                 size={i === 1 ? 132 : 108}
                 state="idle"
               />

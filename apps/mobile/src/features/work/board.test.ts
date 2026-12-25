@@ -1,8 +1,10 @@
 import { keys, queryClient } from '../../api/queries'
 import { servers } from '../../api/servers'
+import { snack } from '../../kit/snack'
 
 import { columnsOf, firstColumn, moveCard } from './board'
 import { stopGoal } from './goals'
+import { put } from './ticket'
 
 import type { BoardDetail } from './board'
 
@@ -48,6 +50,10 @@ const columnNow = () =>
   queryClient.getQueryData<BoardDetail>(keys.board('s', 'b'))?.cards[0]?.column_id
 const card = () => columnsOf(detail, [])[0].cards[0]
 
+const answers = (run_status: string | null) =>
+  mockFetch.mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ run_status }))))
+const shown = jest.spyOn(snack, 'show')
+
 beforeAll(() =>
   servers.add(
     { id: 's', origin: 'https://a', name: 's', user: { id: 'u', name: 'u' }, teamId: 't' },
@@ -87,7 +93,7 @@ test('a moved card goes there at once and returns to its column on a 409', async
     )
   })
 
-  await expect(moveCard(card(), 'doing')).resolves.toBe('conflict')
+  await expect(moveCard(card(), 'doing')).resolves.toEqual({ failure: 'conflict' })
   expect(seen).toBe('doing')
   expect(columnNow()).toBe('todo')
   const [url, init] = mockFetch.mock.calls[0]
@@ -96,11 +102,39 @@ test('a moved card goes there at once and returns to its column on a 409', async
   expect(JSON.parse(init.body as string)).toEqual({ expected_revision: 4, column_id: 'doing' })
 })
 
-test('a move the server took stays', async () => {
-  mockFetch.mockImplementation(() => Promise.resolve(new Response('{}')))
+test('a move the server took stays, and says what the card does there', async () => {
+  answers('queued')
 
-  await expect(moveCard(card(), 'doing')).resolves.toBeUndefined()
+  await expect(moveCard(card(), 'doing')).resolves.toEqual({ run: 'queued' })
   expect(columnNow()).toBe('doing')
+})
+
+test('a move is undone only where that starts and hides nothing', async () => {
+  const [todo, doing] = columnsOf(detail, [])
+  const mine = { ...card(), bot: { id: 'b', name: 'Aria' } }
+  const said = async (...move: Parameters<typeof put>) => {
+    await put(...move)
+    const [{ text, undo }] = shown.mock.lastCall!
+
+    return [text, undo !== undefined]
+  }
+
+  answers('queued')
+  await expect(said(mine, doing, todo)).resolves.toEqual(['Aria starts working on it', false])
+  answers('waiting_deps')
+  await expect(said(mine, doing, todo)).resolves.toEqual(['Moved to Doing', false])
+  answers(null)
+  await expect(said(mine, todo, doing)).resolves.toEqual(['Moved to To do', false])
+  await expect(said(mine, todo, { ...doing, autoStart: false })).resolves.toEqual([
+    'Moved to To do',
+    true,
+  ])
+  // It ran before the move, so the move started nothing.
+  answers('running')
+  await expect(said({ ...mine, state: 'running' }, doing, todo)).resolves.toEqual([
+    'Moved to Doing',
+    true,
+  ])
 })
 
 test('an undo moves the card as it is now', async () => {

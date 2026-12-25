@@ -53,7 +53,20 @@ export function Row({
   )
   const box = 'min-h-[60px] w-full flex-row items-center gap-3.5 px-5 py-2.5'
 
-  if (!onPress) return <View className={box}>{inside}</View>
+  const offers = swipe && {
+    accessibilityActions: [{ name: swipe.label, label: swipe.label }],
+    onAccessibilityAction: swipe.run,
+  }
+
+  if (!onPress)
+    return (
+      <View
+        {...(offers && { accessible: true, accessibilityLabel: label, ...offers })}
+        className={box}
+      >
+        {inside}
+      </View>
+    )
 
   return (
     <Press
@@ -61,10 +74,7 @@ export function Row({
       onPress={onPress}
       onLongPress={onLongPress}
       accessibilityLabel={label}
-      {...(swipe && {
-        accessibilityActions: [{ name: swipe.label, label: swipe.label }],
-        onAccessibilityAction: swipe.run,
-      })}
+      {...offers}
       className={`${box} active:bg-state-hover`}
     >
       {inside}

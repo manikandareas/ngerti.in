@@ -65,7 +65,6 @@ export function BotPage({ id }: { id: string }) {
       {bot && <More bot={bot} open={sheet === 'more'} onChoose={setSheet} />}
       {bot && (
         <WordsSheet
-          key={`name-${bot.name}`}
           open={sheet === 'name'}
           title={words.rename}
           start={bot.name}
@@ -76,7 +75,6 @@ export function BotPage({ id }: { id: string }) {
       )}
       {bot && (
         <WordsSheet
-          key={`instructions-${bot.instructions ?? ''}`}
           open={sheet === 'instructions'}
           title={words.instructions}
           about={words.instructionsAbout(bot.name)}
@@ -113,6 +111,7 @@ function About({ bot, onInstructions }: { bot: Bot; onInstructions: () => void }
         </View>
         <Sprite
           avatar={face.avatar}
+          photo={face.photo}
           size={160}
           state={computer?.awake === false ? 'still' : state === 'working' ? 'working' : 'idle'}
           dark={computer?.awake === false}

@@ -53,6 +53,8 @@ export type Column = {
   cards: Card[]
 }
 export type MoveFailure = 'conflict' | 'gone' | 'denied' | 'failed'
+/** `run` is what the server says the card does in its new column. */
+export type Moved = { failure: MoveFailure } | { failure?: undefined; run: CardRow['run_status'] }
 
 export function columnsOf(
   { columns, cards }: BoardDetail,
@@ -109,8 +111,9 @@ const FAILURES: Record<string, MoveFailure> = {
   forbidden: 'denied',
 }
 
-/** At once on screen; back in its column on any refusal. `undefined` once the server took it. */
-export async function moveCard(card: Card, column: string): Promise<MoveFailure | undefined> {
+/** At once on screen; back in its column on any refusal. */
+export async function moveCard(card: Card, column: string): Promise<Moved> {
+  let run: CardRow['run_status'] = null
   const list = ({ id }: Server) => keys.board(id, card.board)
   const place = (server: Server, to: string) =>
     queryClient.setQueryData<BoardDetail>(list(server), (data) =>
@@ -131,18 +134,20 @@ export async function moveCard(card: Card, column: string): Promise<MoveFailure 
     await queryClient.cancelQueries({ queryKey: list(server) })
     place(server, column)
     try {
-      await api.send(
+      const moved = await api.send<CardRow>(
         'POST',
         `/agent/boards/${encodeURIComponent(card.board)}/cards/${encodeURIComponent(card.id)}/move?teamId=${encodeURIComponent(teamId)}`,
         { expected_revision: now?.revision ?? card.revision, column_id: column },
       )
+
+      run = moved.run_status
     } catch (error) {
       place(server, now?.column_id ?? card.column)
       throw error
     }
   })
 
-  return code === undefined ? undefined : (FAILURES[code] ?? 'failed')
+  return code === undefined ? { run } : { failure: FAILURES[code] ?? 'failed' }
 }
 
 const remembered = (server: string) => `board:${server}`

@@ -36,15 +36,19 @@ export const isRunning = ({ activeRun, runtimeState }: Row): boolean =>
   Boolean(activeRun) ||
   (runtimeState?.state === 'active' && runtimeState.phase !== 'resume_disconnected')
 
-export const faceOf = (row: Row): FaceOf => ({
-  avatar: row.avatar ?? row.sessionId,
-  background: row.avatarBackground,
-})
+/** `avatar` as the server keeps it: a recipe, a catalog name, or the address of a photo. */
+export const faceFrom = (id: string, avatar?: string | null, background?: string | null): FaceOf =>
+  avatar && /^https?:/.test(avatar)
+    ? { avatar: id, photo: avatar }
+    : { avatar: avatar ?? id, background }
+
+export const faceOf = (row: Row): FaceOf =>
+  faceFrom(row.sessionId, row.avatar, row.avatarBackground)
 
 /** The Bots in a group. */
 export const facesOf = ({ faces = [] }: Row): FaceOf[] =>
   faces.flatMap(({ id, agent }) =>
-    agent ? [{ avatar: agent.avatar ?? id, background: agent.avatarBackground }] : [],
+    agent ? [faceFrom(id, agent.avatar, agent.avatarBackground)] : [],
   )
 
 export const byId = (rows: readonly Row[]): Map<string, Row> =>

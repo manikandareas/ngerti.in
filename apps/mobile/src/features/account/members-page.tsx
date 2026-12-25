@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Alert, Share, TextInput, View } from 'react-native'
 import { useCSSVariable } from 'uniwind'
 
+import { ApiError } from '../../api/client'
 import { copy } from '../../copy'
 import { ago } from '../../copy/time'
 import { BigButton, IconButton } from '../../kit/buttons'
@@ -120,7 +121,12 @@ export function Members() {
               link = made.link
               sent = made.emailSent
             }),
-            { failed: words.failed },
+            {
+              failed: (error) =>
+                error instanceof ApiError && error.code === 'invitation_already_exists'
+                  ? words.alreadyInvited
+                  : words.failed,
+            },
           )
 
           if (!done) return
@@ -133,15 +139,24 @@ export function Members() {
   )
 }
 
-function InviteSheet({
+type Invite = (email: string, role: Role) => Promise<void>
+
+const InviteSheet = ({
   open,
   onClose,
   onInvite,
 }: {
   open: boolean
   onClose: () => void
-  onInvite: (email: string, role: Role) => Promise<void>
-}) {
+  onInvite: Invite
+}) => (
+  <BottomSheet open={open} title={copy().members.invite} onClose={onClose}>
+    <InviteForm onInvite={onInvite} />
+  </BottomSheet>
+)
+
+/** Inside the sheet, so the next person starts from an empty one. */
+function InviteForm({ onInvite }: { onInvite: Invite }) {
   const hint = useCSSVariable('--color-tertiary') as string
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>('EDITOR')
@@ -150,41 +165,39 @@ function InviteSheet({
   const { roles, rolesAbout } = copy().account
 
   return (
-    <BottomSheet open={open} title={words.invite} onClose={onClose}>
-      <View className="gap-2.5 px-6 pb-2">
-        <TextInput
-          value={email}
-          onChangeText={setEmail}
-          autoFocus
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          textContentType="emailAddress"
-          accessibilityLabel={words.email}
-          placeholder={words.email}
-          placeholderTextColor={hint}
-          className="mb-2 min-h-14 rounded-[18px] bg-surface-sunken px-5 text-[19px] text-primary"
+    <View className="gap-2.5 px-6 pb-2">
+      <TextInput
+        value={email}
+        onChangeText={setEmail}
+        autoFocus
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="email-address"
+        textContentType="emailAddress"
+        accessibilityLabel={words.email}
+        placeholder={words.email}
+        placeholderTextColor={hint}
+        className="mb-2 min-h-14 rounded-[18px] bg-surface-sunken px-5 text-[19px] text-primary"
+      />
+      {ROLES.map((one) => (
+        <Choice
+          key={one}
+          on={one === role}
+          title={roles[one]}
+          note={rolesAbout[one]}
+          onPress={() => setRole(one)}
         />
-        {ROLES.map((one) => (
-          <Choice
-            key={one}
-            on={one === role}
-            title={roles[one]}
-            note={rolesAbout[one]}
-            onPress={() => setRole(one)}
-          />
-        ))}
-        <BigButton
-          className="mt-3"
-          disabled={busy || !/^[^\s@]+@[^\s@]+$/.test(email.trim())}
-          onPress={() => {
-            setBusy(true)
-            void onInvite(email, role).finally(() => setBusy(false))
-          }}
-        >
-          {words.send}
-        </BigButton>
-      </View>
-    </BottomSheet>
+      ))}
+      <BigButton
+        className="mt-3"
+        disabled={busy || !/^[^\s@]+@[^\s@]+$/.test(email.trim())}
+        onPress={() => {
+          setBusy(true)
+          void onInvite(email, role).finally(() => setBusy(false))
+        }}
+      >
+        {words.send}
+      </BigButton>
+    </View>
   )
 }

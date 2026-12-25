@@ -17,11 +17,14 @@ export type FaceOf = { avatar: string; background?: string | null; photo?: strin
 /** The Bot itself, without its round background: for the office and the Bot page. */
 export function Sprite({
   avatar,
+  photo,
   size,
   state = 'still',
   dark = false,
 }: {
   avatar: string
+  /** Takes the place of the drawing, and does not move. */
+  photo?: string
   size: number
   state?: FaceState
   /** In a room with the lights off. */
@@ -30,6 +33,16 @@ export function Sprite({
   const reduced = useReducedMotion()
   const focused = useIsFocused()
 
+  if (photo)
+    return (
+      <View className="overflow-hidden rounded-full bg-black">
+        <Image
+          source={{ uri: photo }}
+          accessibilityIgnoresInvertColors
+          style={{ width: size, height: size, opacity: dark ? 0.45 : 1 }}
+        />
+      </View>
+    )
   if (state === 'still' || reduced || !focused) {
     const still = {
       source: {
@@ -116,15 +129,7 @@ export function Face({
       style={{ width: size, height: size }}
       className={`shrink-0 items-center justify-center overflow-hidden rounded-full ${of.photo ? '' : tint} ${className}`}
     >
-      {of.photo ? (
-        <Image
-          source={{ uri: of.photo }}
-          accessibilityIgnoresInvertColors
-          style={{ width: size, height: size }}
-        />
-      ) : (
-        <Sprite avatar={of.avatar} size={size} state={state} />
-      )}
+      <Sprite avatar={of.avatar} photo={of.photo} size={size} state={state} />
     </View>
   )
 }

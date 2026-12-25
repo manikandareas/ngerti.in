@@ -32,18 +32,30 @@ const HOLD_MS = 380
 /** Puts a card in another column and says what came of it. `back` is where an undo takes it. */
 export async function put(card: Card, to: Column, back?: Column) {
   const words = copy().work
-  const failure = await moveCard(card, to.id)
+  const moved = await moveCard(card, to.id)
 
-  if (failure) {
+  if (moved.failure) {
     haptics.warning()
-    snack.show({ text: words.moveFailed[failure] })
+    snack.show({ text: words.moveFailed[moved.failure] })
 
     return
   }
   haptics.success()
-  // A column that starts its work has a Bot busy with it by now, so moving back undoes nothing.
-  if (to.autoStart && card.bot) snack.show({ text: words.begins(card.bot.name) })
-  else snack.show({ text: words.moved(to.name), undo: back && (() => void put(card, back)) })
+  const rested = card.state === 'idle' || card.state === 'done'
+  const began = rested && moved.run !== null
+
+  if (began && moved.run !== 'waiting_deps' && card.bot) {
+    snack.show({ text: words.begins(card.bot.name) })
+
+    return
+  }
+  // Moving back does not stop a Bot, and into a column that starts one it would even start it.
+  const undoes = !began && !(rested && back?.autoStart && card.bot)
+
+  snack.show({
+    text: words.moved(to.name),
+    undo: back && undoes ? () => void put(card, back) : undefined,
+  })
 }
 
 const stateOf = ({ state }: Card) => copy().work.card[state]

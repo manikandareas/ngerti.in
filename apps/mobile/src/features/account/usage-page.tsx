@@ -81,13 +81,12 @@ function Week({ days }: { days: DayUse[] }) {
 
   return (
     <View className="flex-row items-end gap-2.5 px-5 pt-4">
-      {days.map(({ date, tokens }, i) => {
-        // The date is a day of its own, not a moment, so it is read as one here.
-        const name = short(new Date(`${date}T12:00:00`))
+      {days.map(({ at, tokens }, i) => {
+        const name = short(at)
 
         return (
           <View
-            key={date}
+            key={at}
             accessible
             accessibilityLabel={copy().usage.day(name, compact(tokens))}
             className="flex-1 items-center gap-1.5"

@@ -9,6 +9,7 @@ import { Face, Sprite } from '../../kit/face'
 import { useInsets } from '../../kit/insets'
 import { Markdown } from '../../kit/markdown'
 import { T } from '../../kit/text'
+import { faceFrom } from '../chat/bots'
 
 import { Countdown } from './body'
 import { titleOf } from './title'
@@ -75,7 +76,7 @@ export function Head({
     <>
       <View className="flex-row items-center gap-3">
         <Face
-          of={{ avatar: bot.avatar ?? item.sessionId, background: bot.background }}
+          of={faceFrom(item.sessionId, bot.avatar, bot.background)}
           size={56}
           state={moving ? 'idle' : 'still'}
         />

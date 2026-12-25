@@ -4,13 +4,13 @@ import { snack } from '../../kit/snack'
 /** Waits for a change and says how it went. `true` when the server took it. */
 export async function say(
   change: Promise<unknown>,
-  words: { done?: string; failed: string; undo?: () => void },
+  words: { done?: string; failed: string | ((error: unknown) => string); undo?: () => void },
 ): Promise<boolean> {
   try {
     await change
-  } catch {
+  } catch (error) {
     haptics.warning()
-    snack.show({ text: words.failed })
+    snack.show({ text: typeof words.failed === 'string' ? words.failed : words.failed(error) })
 
     return false
   }

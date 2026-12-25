@@ -8,7 +8,7 @@ import { keys, queryClient } from '../../api/queries'
 import { useServer } from '../../api/use-server'
 import { deviceOf } from '../office/rooms'
 
-import { botOf, botOfChat, byId, faceOf, isBot, isRunning } from './bots'
+import { botOf, botOfChat, byId, faceFrom, faceOf, isBot, isRunning } from './bots'
 import { useHistory } from './history'
 import { live, useLive } from './live'
 import { outbox } from './outbox'
@@ -104,7 +104,7 @@ export function useChat(id: string) {
       ? (agents ?? []).map(({ sessionId, title, avatar, avatarBackground, ownerId }) => ({
           id: sessionId,
           name: title,
-          face: { avatar: avatar ?? sessionId, background: avatarBackground },
+          face: faceFrom(sessionId, avatar, avatarBackground),
           lead: row.leadAgentSessionId === sessionId,
           mine: ownerId === viewer.id,
         }))

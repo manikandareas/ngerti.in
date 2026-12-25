@@ -19,7 +19,7 @@ type Quota = {
   windows: { id: string; label: string; usedPercent: number; resetsAt: string | null }[]
 }
 type Cloud = { meters: CloudMeter[]; period: CloudSummary['period'] }
-type Day = { date: string; members: { costUsd: number; totalTokens: number }[] }
+type Row = { keys: { time?: string | null }; totalTokens: number }
 
 export type Meter = {
   id: string
@@ -35,7 +35,8 @@ export type Meter = {
   resetsAt?: string
   offline?: true
 }
-export type DayUse = { date: string; tokens: number; costUsd: number }
+/** `at` is the day's midnight on this phone. */
+export type DayUse = { at: number; tokens: number }
 
 export function meters(
   quotas: readonly Quota[],
@@ -73,19 +74,23 @@ export function meters(
   return [...own, ...hosted]
 }
 
-/** The last seven UTC days, today last; a day without use counts zero. */
-export function week(days: readonly Day[], now: number): DayUse[] {
-  const byDate = new Map(days.map((day) => [day.date, day.members]))
+/** Midnight on this phone, so many days before `now`. A day is not always 24 hours. */
+function midnight(now: number, before: number): number {
+  const day = new Date(now)
+
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() - before).getTime()
+}
+
+/** The last seven days, today last; a day without use counts zero. */
+export function week(rows: readonly Row[], now: number): DayUse[] {
+  const used = new Map(
+    rows.map(({ keys, totalTokens }) => [midnight(Date.parse(keys.time ?? ''), 0), totalTokens]),
+  )
 
   return Array.from({ length: 7 }, (_, i) => {
-    const date = new Date(now - (6 - i) * 86_400_000).toISOString().slice(0, 10)
-    const members = byDate.get(date) ?? []
+    const at = midnight(now, 6 - i)
 
-    return {
-      date,
-      tokens: members.reduce((sum, member) => sum + member.totalTokens, 0),
-      costUsd: members.reduce((sum, member) => sum + member.costUsd, 0),
-    }
+    return { at, tokens: used.get(at) ?? 0 }
   })
 }
 
@@ -111,8 +116,16 @@ export function useUsage() {
       }),
   })
   const days = useTeamQuery({
-    key: keyOf('usage'),
-    read: async (api, teamId) => (await api.get<{ days: Day[] }>(`${teamPath(teamId)}/usage`)).days,
+    key: keyOf('week'),
+    read: async (api, teamId) =>
+      (
+        await api.get<{ rows: Row[] }>(`${teamPath(teamId)}/usage/query`, {
+          bucket: 'day',
+          timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+          from: new Date(midnight(Date.now(), 6)).toISOString(),
+          to: new Date(midnight(Date.now(), -1)).toISOString(),
+        })
+      ).rows,
   })
   const now = useNow(60_000)
   const rows = useMemo(

@@ -388,11 +388,15 @@ export const en: typeof id = {
     pausedOne: (name) => `${name} is paused`,
     resumedOne: (name) => `${name} runs again`,
     failed: 'Nothing changed yet. Try again.',
-    ran: { done: 'Done', missed: 'Missed', running: 'Working on it' },
+    ran: {
+      done: 'Done',
+      missed: 'Missed',
+      running: 'Working on it',
+      waiting: 'Waits for more quota, then goes on by itself',
+    },
     why: {
       failed: 'Stopped before it was done',
       blocked: 'Blocked, needs you',
-      waiting: 'Waits for your answer',
       check_failed: 'The check failed',
     },
     wakeAgain: 'Wake it and try again',
@@ -438,7 +442,7 @@ export const en: typeof id = {
       done: 'Done',
     },
     nextCheck: (when) => `Next check ${when}`,
-    goalPaused: 'Goal paused. A reply that runs still finishes.',
+    goalPaused: 'Goal paused. Work on it stops too.',
     goalResumed: 'The Goal runs again',
     goalStopped: 'Goal stopped',
     goalFailed: 'The Goal did not change yet. Try again.',
@@ -447,7 +451,8 @@ export const en: typeof id = {
     over: 'Over',
     stop: 'Stop the Goal',
     stopTitle: 'Stop this Goal?',
-    stopNote: 'The Bot no longer pursues it. The chat and its results stay.',
+    stopNote:
+      'The Bot no longer pursues it, and work on it now stops too. The chat and its results stay.',
   },
   bot: {
     state: { working: 'Working now', asks: 'Waits for your answer', idle: 'Ready for a task' },
@@ -468,6 +473,8 @@ export const en: typeof id = {
     rename: 'Change name',
     shuffle: 'Shuffle the face',
     newFace: 'New face put on',
+    dropPhotoTitle: (name) => `Replace the photo of ${name}?`,
+    dropPhotoNote: 'A new face takes its place. The photo cannot be brought back from here.',
     archive: 'Archive this Bot',
     archiveTitle: (name) => `Archive ${name}?`,
     archiveNote: 'The Bot takes no more messages. Its chats stay on the web.',
@@ -485,6 +492,7 @@ export const en: typeof id = {
     join: 'Ask it to join',
     joining: 'Setting up a desk…',
     failed: 'The Bot has not joined yet. Try again.',
+    noAgent: 'This computer has no agent yet. Choose another one, or add an agent on the web.',
   },
   computers: {
     title: 'Computers',
@@ -560,7 +568,15 @@ export const en: typeof id = {
       second: 'One more step: a code from your authenticator app, or a backup code.',
       secondCode: 'Authenticator code',
       hold: 'Hold to delete the account',
-      wrong: 'That code does not match. Try again.',
+      again: 'Send a new code',
+      refused: {
+        otp_invalid: 'That code does not match or has expired.',
+        otp_cooldown:
+          'A code was just sent. Use the last one in your email, or ask again in a moment.',
+        otp_too_many_attempts: 'Too many tries. Ask for a new code.',
+        invalid_mfa_code: 'That code does not match. Try again.',
+        mfa_too_many_attempts: 'Too many tries. Try again in 15 minutes.',
+      },
       failed: 'The request was not sent yet. Try again.',
       done: 'Your request to delete the account is in.',
     },
@@ -623,6 +639,7 @@ export const en: typeof id = {
     removed: (name) => `${name} is removed`,
     cancel: 'Cancel it',
     cancelled: 'Invitation cancelled',
+    alreadyInvited: 'This person is invited already. The invitation is in the list.',
     failed: 'That did not work yet. Try again.',
   },
   audit: {
@@ -631,12 +648,16 @@ export const en: typeof id = {
     none: 'Nothing is recorded yet.',
     approved: 'Allowed what a Bot asked',
     denied: 'Denied what a Bot asked',
+    answered: 'Answered what a Bot asked',
     uses: (tool) => (tool ? `Uses ${tool}` : 'Uses a tool'),
     used: (tool) => (tool ? `Finished using ${tool}` : 'Finished using a tool'),
-    skill: (name, action) =>
-      action === 'delete' || action === 'remove'
-        ? `Removed the Skill ${name}`
-        : `Changed the Skill ${name}`,
+    skill: (name, action, failed) => {
+      const did = action === 'create' ? 'added' : action === 'delete_skill' ? 'removed' : 'changed'
+
+      return failed
+        ? `The Skill ${name} could not be ${did}`
+        : `${did.charAt(0).toUpperCase()}${did.slice(1)} the Skill ${name}`
+    },
     image: (name) => `Changed the computer ${name}`,
     events: {
       turn_start: 'Started a reply',

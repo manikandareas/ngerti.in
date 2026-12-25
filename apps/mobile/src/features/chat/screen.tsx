@@ -160,11 +160,7 @@ export function ChatScreen({ id }: { id: string }) {
                 older.loading ? <ActivityIndicator color={spinner} className="py-4" /> : null
               }
               ListEmptyComponent={
-                <Empty
-                  art={
-                    chat.members[0] && <Sprite avatar={chat.members[0].face.avatar} size={112} />
-                  }
-                >
+                <Empty art={chat.members[0] && <Sprite {...chat.members[0].face} size={112} />}>
                   {words.empty(chat.title)}
                 </Empty>
               }

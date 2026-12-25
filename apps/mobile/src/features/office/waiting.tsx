@@ -4,6 +4,7 @@ import { copy } from '../../copy'
 import { Face } from '../../kit/face'
 import { Press } from '../../kit/press'
 import { T } from '../../kit/text'
+import { faceFrom } from '../chat/bots'
 import { titleOf } from '../deck/title'
 
 import type { Decision } from '../deck/decisions'
@@ -30,11 +31,7 @@ export function Waiting({ decisions, onOpen }: { decisions: Decision[]; onOpen: 
         <View className="absolute inset-x-3.5 bottom-2 h-16 rounded-[20px] bg-accent-primary/65" />
       )}
       <View className="flex-row items-center gap-3.5 rounded-[20px] bg-accent-primary p-4">
-        <Face
-          of={{ avatar: bot.avatar ?? first.sessionId, background: bot.background }}
-          size={52}
-          state="idle"
-        />
+        <Face of={faceFrom(first.sessionId, bot.avatar, bot.background)} size={52} state="idle" />
         <View className="min-w-0 flex-1">
           <T className="text-[15px] text-onattention">
             {words.waits(bot.name, decisions.length - 1)}

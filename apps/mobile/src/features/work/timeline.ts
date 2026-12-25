@@ -1,5 +1,5 @@
 // Today's Routines on one line of time. The server keeps no log of runs, only the latest one of each.
-import { botOf, byId, faceOf } from '../chat/bots'
+import { botOf, byId, faceOf, isRunning } from '../chat/bots'
 
 import type { AgentTrigger } from '../../../../web/src/api/agent-trigger-types'
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
@@ -29,8 +29,9 @@ type Row = {
 }
 export type PastRun = Row & {
   at: number
-  state: 'done' | 'failed' | 'missed' | 'running'
-  code?: 'failed' | 'blocked' | 'waiting' | 'check_failed'
+  /** `waiting` goes on by itself once the plan has quota again. */
+  state: 'done' | 'failed' | 'missed' | 'running' | 'waiting'
+  code?: 'failed' | 'blocked' | 'check_failed'
 }
 /** A paused one has no time: the server plans none for it. */
 export type ComingRun = Row & { at?: number; paused: boolean }
@@ -44,33 +45,46 @@ const DELIVERY = {
   completed: { state: 'done' },
   failed: { state: 'failed', code: 'failed' },
   blocked: { state: 'failed', code: 'blocked' },
-  waiting: { state: 'failed', code: 'waiting' },
+  waiting: { state: 'waiting' },
 } as const
+/** A run this fresh may not show in its chat yet. */
+const FRESH_MS = 120_000
 
-/** The latest thing that happened to it, of what the listing tells. */
-function lastRun(routine: AgentTrigger, now: number): Run | undefined {
-  const { projectDelivery: delivery, missedRunAt, lastRunAt, lastFiredAt } = routine
-  const chat = routine.targetSessionId
+/** The latest thing that happened to it, of what the listing tells. `busy`: its chat is at work. */
+function lastRun(routine: AgentTrigger, busy: boolean, now: number): Run | undefined {
+  const { projectDelivery: delivery, targetSessionId: chat } = routine
+  const time = (text?: string) => (text ? Date.parse(text) : 0)
+  const [fired, ran, missed] = [
+    time(routine.lastFiredAt),
+    time(routine.lastRunAt),
+    time(routine.missedRunAt),
+  ]
   const runs: Run[] = []
 
   if (routine.loopInProgress || routine.proactive?.checkState === 'checking')
-    return { at: lastFiredAt ? Date.parse(lastFiredAt) : now, state: 'running', chat }
+    return { at: fired || now, state: 'running', chat }
   // Before `lastRunAt`, so it wins a tie: it says more about the same run.
   if (delivery)
     runs.push({
-      at: Date.parse(delivery.at),
+      at: time(delivery.at),
       chat: delivery.sessionId ?? chat,
       ...DELIVERY[delivery.state],
     })
-  if (missedRunAt) runs.push({ at: Date.parse(missedRunAt), state: 'missed', chat })
-  if (lastRunAt)
+  // Only a run that went well sets `lastRunAt`, so a later start is still at work or went wrong.
+  // One that found its computer off is in `missedRunAt` too.
+  else if (fired > ran && fired - missed > FRESH_MS)
     runs.push({
-      at: Date.parse(lastRunAt),
+      at: fired,
       chat,
-      ...(routine.heartbeatOutcome === 'failed'
-        ? { state: 'failed', code: 'check_failed' }
-        : { state: 'done' }),
+      ...(busy || now - fired < FRESH_MS
+        ? { state: 'running' }
+        : {
+            state: 'failed',
+            code: routine.heartbeatOutcome === 'failed' ? 'check_failed' : 'failed',
+          }),
     })
+  if (missed) runs.push({ at: missed, state: 'missed', chat })
+  if (ran) runs.push({ at: ran, state: 'done', chat })
 
   runs.sort((a, b) => b.at - a.at)
 
@@ -101,18 +115,21 @@ export function timeline(
       canManage: routine.canManage ?? false,
     }
 
-    if (!routine.enabled) {
-      // A one-time or a finished loop is over, not paused.
-      const spent = Boolean(routine.onceAt) && Date.parse(routine.onceAt ?? '') < now
-      const over = spent || Boolean(routine.loopProgress?.reason)
+    const chat = rows.get(routine.targetSessionId ?? '')
+    const run = lastRun(routine, chat !== undefined && isRunning(chat), now)
+    const ranToday = run && today(run.at) ? run : undefined
 
-      if (!over) coming.push({ ...row, paused: true })
+    if (!routine.enabled) {
+      // A one-time or a finished loop is over, not paused: there is nothing left to change.
+      const spent = Boolean(routine.onceAt) && Date.parse(routine.onceAt ?? '') < now
+
+      if (!spent && !routine.loopProgress?.reason) coming.push({ ...row, paused: true })
+      else if (ranToday) past.push({ ...row, ...ranToday, canManage: false })
       continue
     }
-    const run = lastRun(routine, now)
     const next = routine.nextRunAt ? Date.parse(routine.nextRunAt) : undefined
 
-    if (run && today(run.at)) past.push({ ...row, ...run })
+    if (ranToday) past.push({ ...row, ...ranToday })
     if (next !== undefined && today(next)) coming.push({ ...row, at: next, paused: false })
   }
   past.sort((a, b) => a.at - b.at)

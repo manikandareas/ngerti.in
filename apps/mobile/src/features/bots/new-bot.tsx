@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useCSSVariable } from 'uniwind'
 
+import { ApiError } from '../../api/client'
 import { useDevices } from '../../api/hooks'
 import { copy } from '../../copy'
 import { BigButton } from '../../kit/buttons'
@@ -24,6 +25,7 @@ import { Press } from '../../kit/press'
 import { snack } from '../../kit/snack'
 import { T } from '../../kit/text'
 import { useOnline } from '../../kit/use-now'
+import { useComputers } from '../account/computers'
 
 import { useCreateBot } from './bots'
 import { shuffle } from './recipe'
@@ -37,6 +39,7 @@ export function NewBot() {
   const { bottom } = useInsets()
   const hint = useCSSVariable('--color-tertiary') as string
   const awake = (useDevices().data ?? []).filter(({ online: on }) => on)
+  const { rows: computers } = useComputers()
   const create = useCreateBot()
   const [avatar, setAvatar] = useState(shuffle)
   const [name, setName] = useState('')
@@ -47,7 +50,11 @@ export function NewBot() {
   const hop = useAnimatedStyle(() => ({
     transform: [{ rotate: `${turn.get()}deg` }, { scale: size.get() }],
   }))
-  const home = chosen ?? awake[0]?.deviceId
+  // One that has an agent, which is what a Bot runs on.
+  const ready = awake.find(({ deviceId }) =>
+    computers.some(({ id, runtimes }) => id === deviceId && runtimes.length > 0),
+  )
+  const home = chosen ?? (ready ?? awake[0])?.deviceId
   const words = copy().newBot
 
   function roll() {
@@ -68,9 +75,12 @@ export function NewBot() {
 
       haptics.success()
       router.replace(`/chat/${chat}`)
-    } catch {
+    } catch (error) {
       haptics.warning()
-      snack.show({ text: words.failed })
+      snack.show({
+        text:
+          error instanceof ApiError && error.code === 'no_runtime' ? words.noAgent : words.failed,
+      })
       setBusy(false)
     }
   }

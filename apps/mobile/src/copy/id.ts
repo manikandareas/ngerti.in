@@ -395,11 +395,15 @@ export const id = {
     pausedOne: (name: string) => `${name} dijeda`,
     resumedOne: (name: string) => `${name} lanjut lagi`,
     failed: 'Belum berubah. Coba lagi.',
-    ran: { done: 'Selesai', missed: 'Terlewat', running: 'Sedang dikerjakan' },
+    ran: {
+      done: 'Selesai',
+      missed: 'Terlewat',
+      running: 'Sedang dikerjakan',
+      waiting: 'Menunggu kuota pulih, lalu lanjut sendiri',
+    },
     why: {
       failed: 'Berhenti sebelum selesai',
       blocked: 'Terhambat, butuh kamu',
-      waiting: 'Menunggu jawabanmu',
       check_failed: 'Pengecekan gagal',
     },
     wakeAgain: 'Bangunkan dan coba lagi',
@@ -447,7 +451,7 @@ export const id = {
       done: 'Selesai',
     },
     nextCheck: (when: string) => `Cek berikutnya ${when}`,
-    goalPaused: 'Goal dijeda. Balasan yang sedang berjalan tetap selesai.',
+    goalPaused: 'Goal dijeda. Yang sedang dikerjakan ikut berhenti.',
     goalResumed: 'Goal lanjut lagi',
     goalStopped: 'Goal dihentikan',
     goalFailed: 'Goal belum berubah. Coba lagi.',
@@ -456,7 +460,8 @@ export const id = {
     over: 'Sudah selesai',
     stop: 'Hentikan Goal',
     stopTitle: 'Hentikan Goal ini?',
-    stopNote: 'Bot tidak lagi mengejarnya. Percakapan dan hasilnya tetap ada.',
+    stopNote:
+      'Bot berhenti mengejarnya, termasuk yang sedang dikerjakan. Percakapan dan hasilnya tetap ada.',
   },
   bot: {
     state: { working: 'Sedang bekerja', asks: 'Menunggu jawabanmu', idle: 'Siap diberi tugas' },
@@ -477,6 +482,8 @@ export const id = {
     rename: 'Ganti nama',
     shuffle: 'Kocok wajah',
     newFace: 'Wajah baru dipasang',
+    dropPhotoTitle: (name: string) => `Ganti foto ${name}?`,
+    dropPhotoNote: 'Wajah baru menggantikan fotonya. Foto itu tidak bisa dikembalikan dari sini.',
     archive: 'Arsipkan Bot',
     archiveTitle: (name: string) => `Arsipkan ${name}?`,
     archiveNote: 'Bot berhenti menerima pesan. Percakapannya tetap ada di web.',
@@ -494,6 +501,7 @@ export const id = {
     join: 'Ajak bergabung',
     joining: 'Menyiapkan meja…',
     failed: 'Bot belum bergabung. Coba lagi.',
+    noAgent: 'Komputer ini belum punya agen. Pilih komputer lain, atau pasang agennya dari web.',
   },
   computers: {
     title: 'Komputer',
@@ -570,7 +578,16 @@ export const id = {
       second: 'Satu langkah lagi: kode dari aplikasi autentikator, atau kode cadangan.',
       secondCode: 'Kode autentikator',
       hold: 'Tahan untuk menghapus akun',
-      wrong: 'Kodenya tidak cocok. Coba lagi.',
+      again: 'Kirim kode baru',
+      /** By the server's code. */
+      refused: {
+        otp_invalid: 'Kodenya tidak cocok atau sudah kedaluwarsa.',
+        otp_cooldown:
+          'Kode baru saja dikirim. Pakai yang terakhir di emailmu, atau minta lagi sebentar lagi.',
+        otp_too_many_attempts: 'Terlalu banyak percobaan. Minta kode baru.',
+        invalid_mfa_code: 'Kodenya tidak cocok. Coba lagi.',
+        mfa_too_many_attempts: 'Terlalu banyak percobaan. Coba lagi 15 menit lagi.',
+      },
       failed: 'Permintaan belum terkirim. Coba lagi.',
       done: 'Permintaan hapus akun diterima.',
     },
@@ -641,6 +658,7 @@ export const id = {
     removed: (name: string) => `${name} dikeluarkan`,
     cancel: 'Batalkan',
     cancelled: 'Undangan dibatalkan',
+    alreadyInvited: 'Orang ini sudah diundang. Undangannya ada di daftar.',
     failed: 'Belum berhasil. Coba lagi.',
   },
   audit: {
@@ -649,12 +667,19 @@ export const id = {
     none: 'Belum ada catatan.',
     approved: 'Mengizinkan permintaan Bot',
     denied: 'Menolak permintaan Bot',
+    answered: 'Menjawab permintaan Bot',
     uses: (tool?: string) => (tool ? `Memakai ${tool}` : 'Memakai alat'),
     used: (tool?: string) => (tool ? `Selesai memakai ${tool}` : 'Selesai memakai alat'),
-    skill: (name: string, action?: string) =>
-      action === 'delete' || action === 'remove'
-        ? `Menghapus Skill ${name}`
-        : `Mengubah Skill ${name}`,
+    skill: (name: string, action?: string, failed?: boolean) => {
+      const [did, tried] =
+        action === 'create'
+          ? ['Menambahkan', 'ditambahkan']
+          : action === 'delete_skill'
+            ? ['Menghapus', 'dihapus']
+            : ['Mengubah', 'diubah']
+
+      return failed ? `Skill ${name} gagal ${tried}` : `${did} Skill ${name}`
+    },
     image: (name: string) => `Mengubah komputer ${name}`,
     events: {
       turn_start: 'Mulai membalas',

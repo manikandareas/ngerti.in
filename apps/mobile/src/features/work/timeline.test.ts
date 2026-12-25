@@ -2,6 +2,7 @@
 import { timeline } from './timeline'
 
 import type { AgentTrigger } from '../../../../web/src/api/agent-trigger-types'
+import type { AgentConversation } from '../../../../web/src/api/agent-types'
 
 const routine = (id: string, more: Partial<AgentTrigger> = {}): AgentTrigger => ({
   id,
@@ -90,4 +91,58 @@ test('a missed run is marked, and a failed one says which way', () => {
     ['missed', 'missed', undefined, undefined],
     ['failed', 'failed', 'blocked', 's'],
   ])
+})
+
+test('a start without a result is at work while its chat is, and failed after that', () => {
+  const now = at('2026-12-25T12:00:00-05:00')
+  const chat = (sessionId: string, more: Partial<AgentConversation> = {}) =>
+    ({ sessionId, ...more }) as AgentConversation
+  const fired = {
+    lastRunAt: '2026-12-24T09:00:00-05:00',
+    lastFiredAt: '2026-12-25T09:00:00-05:00',
+  }
+  const { past } = timeline(
+    [
+      routine('busy', { ...fired, targetSessionId: 'busy' }),
+      routine('stopped', { ...fired, targetSessionId: 'idle' }),
+      routine('check', { ...fired, heartbeatOutcome: 'failed' }),
+      routine('fresh', { ...fired, lastFiredAt: '2026-12-25T11:59:00-05:00' }),
+      routine('done', { ...fired, lastRunAt: '2026-12-25T09:04:00-05:00' }),
+      // It fired, but its computer stayed off.
+      routine('missed', { ...fired, missedRunAt: '2026-12-25T09:00:00-05:00' }),
+      routine('quota', { ...fired, projectDelivery: { state: 'waiting', at: fired.lastFiredAt } }),
+    ],
+    [
+      chat('busy', { runtimeState: { state: 'active' } } as Partial<AgentConversation>),
+      chat('idle'),
+    ],
+    now,
+  )
+
+  expect(Object.fromEntries(past.map(({ title, state, code }) => [title, code ?? state]))).toEqual({
+    busy: 'running',
+    stopped: 'failed',
+    check: 'check_failed',
+    fresh: 'running',
+    done: 'done',
+    missed: 'missed',
+    quota: 'waiting',
+  })
+})
+
+test('a one-time Routine that ran today is in the past, with nothing left to change', () => {
+  const { past, coming } = timeline(
+    [
+      routine('once', {
+        enabled: false,
+        onceAt: '2026-12-25T08:00:00-05:00',
+        lastRunAt: '2026-12-25T08:02:00-05:00',
+      }),
+    ],
+    [],
+    at('2026-12-25T12:00:00-05:00'),
+  )
+
+  expect(past).toMatchObject([{ title: 'once', state: 'done', canManage: false }])
+  expect(coming).toEqual([])
 })

@@ -1,5 +1,6 @@
 import { encodePixelAvatar, parsePixelAvatar } from '../../../../../packages/pixel-avatar/recipe'
 import { servers } from '../../api/servers'
+import { faceFrom } from '../chat/bots'
 
 import { botMaker, botPage } from './bots'
 import { shuffle } from './recipe'
@@ -106,4 +107,12 @@ test('the screen shows for the owner of a Bot whose computer can show a desktop'
   expect(page(true, 'local_u_d')?.screen).toEqual({ sessionId: 'b' })
   expect(page(true)?.screen).toBeUndefined()
   expect(page(false, 'local_u_d')?.screen).toBeUndefined()
+})
+
+test('an uploaded photo is shown as a photo, over the face its id draws', () => {
+  const photo = 'https://a/avatars/1/2.webp'
+
+  expect(faceFrom('bot', photo, 'sky')).toEqual({ avatar: 'bot', photo })
+  expect(faceFrom('bot', '07-ada', 'sky')).toEqual({ avatar: '07-ada', background: 'sky' })
+  expect(faceFrom('bot')).toEqual({ avatar: 'bot' })
 })

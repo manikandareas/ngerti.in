@@ -8,6 +8,7 @@ import { keyOf, statusOf, usePages } from './query'
 import type {
   AgentAuditEvent,
   AgentAuditEventsPage,
+  SkillAuditEvent,
 } from '../../../../web/src/api/agent-audit-types'
 
 export type AuditRow = {
@@ -21,7 +22,9 @@ export type AuditRow = {
   /** The tool, Skill or agent acted on. */
   target?: string
   /** What happened to a Skill. */
-  action?: string
+  action?: SkillAuditEvent['mutation']['action']
+  /** The change to a Skill did not go through. */
+  failed?: boolean
   decision?: string
   chat?: string
   sessionId?: string
@@ -29,8 +32,13 @@ export type AuditRow = {
 
 const word = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
-function detail(event: AgentAuditEvent) {
-  if (event.kind === 'skill') return { target: event.resource.name, action: event.mutation.action }
+function detail(event: AgentAuditEvent): Partial<AuditRow> {
+  if (event.kind === 'skill')
+    return {
+      target: event.resource.name,
+      action: event.mutation.action,
+      failed: event.mutation.status === 'failed',
+    }
   if (event.kind === 'runtime_image') return { target: event.resource.label }
 
   return {
@@ -57,13 +65,17 @@ export function auditRows({ events, users, conversations }: AgentAuditEventsPage
 }
 
 /** What happened, in words. An event this version does not know keeps the server's own name. */
-export function said({ kind, type, target, action, decision }: AuditRow): string {
+export function said({ kind, type, target, action, failed, decision = '' }: AuditRow): string {
   const words = copy().audit
 
-  if (kind === 'skill') return words.skill(target ?? '', action)
+  if (kind === 'skill') return words.skill(target ?? '', action, failed)
   if (kind === 'runtime_image') return words.image(target ?? '')
-  if (type === 'user_approval')
-    return /reject|den/.test(decision ?? '') ? words.denied : words.approved
+  if (type === 'user_approval') {
+    if (/reject|den/.test(decision)) return words.denied
+
+    // An event whose content is withheld does not tell which way it went.
+    return /appro|allow/.test(decision) ? words.approved : words.answered
+  }
   if (type === 'tool_call_intent') return words.uses(target)
   if (type === 'tool_call_result' || type === 'client_tool_result') return words.used(target)
 

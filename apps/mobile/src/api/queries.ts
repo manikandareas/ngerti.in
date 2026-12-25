@@ -58,6 +58,9 @@ export const keys = {
   boards: (server: string, team: string) => [server, 'boards', team] as const,
   board: (server: string, id: string) => [server, 'board', id] as const,
   projects: (server: string, team: string) => [server, 'projects', team] as const,
+  review: (server: string, id: string) => [server, 'review', id] as const,
+  patch: (server: string, id: string, path: string, revision: string) =>
+    [server, 'patch', id, path, revision] as const,
   account: (server: string) => [server, 'account'] as const,
   teams: (server: string) => [server, 'teams'] as const,
 }

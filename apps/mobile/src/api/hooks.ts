@@ -110,16 +110,18 @@ type Read<T> = {
   every?: (data: T | undefined) => number | false
   /** Kept in memory only. */
   secret?: true
+  /** `false` waits, showing what is already read. */
+  enabled?: boolean
 }
 
 /** A query of the active server and team. It keeps its last data after a sign-out. */
-export function useTeamQuery<T>({ key, read, every, secret }: Read<T>) {
+export function useTeamQuery<T>({ key, read, every, secret, enabled = true }: Read<T>) {
   const active = useServer()
   const session = useSession()
 
   return useQuery({
     queryKey: active ? key(active.server.id, active.server.teamId) : ['no-server'],
-    queryFn: session ? () => read(session.api, session.server.teamId) : skipToken,
+    queryFn: session && enabled ? () => read(session.api, session.server.teamId) : skipToken,
     refetchInterval: ({ state }) => every?.(state.data) ?? false,
     ...(secret ? { meta: { secret } } : {}),
   })

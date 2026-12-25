@@ -1,0 +1,53 @@
+import { fireEvent, render, screen } from '@testing-library/react-native'
+import { act } from 'react'
+
+import { copy } from '../../copy'
+
+import { newTask } from './new-task'
+import { TaskSheet } from './task-sheet'
+
+import type { AgentConversation } from '../../../../web/src/api/agent-types'
+
+const mockAdd = jest.fn()
+const mockPush = jest.fn()
+const at = '2026-12-25T08:00:00Z'
+const mockRows = [
+  { sessionId: 'aria', title: 'Aria', avatar: 'cat', lastActiveAt: at },
+  { sessionId: 'mochi', title: 'Mochi', avatar: 'dog', lastActiveAt: at, isChiefOfStaff: true },
+  {
+    sessionId: 'dm',
+    kind: 'channel',
+    title: '',
+    lastActiveAt: at,
+    faces: [{ id: 'aria', agent: true }],
+  },
+] as unknown as AgentConversation[]
+
+jest.mock('../../api/hooks', () => ({ useConversations: () => ({ data: mockRows }) }))
+jest.mock('../chat/outbox', () => ({ outbox: { add: (draft: unknown) => void mockAdd(draft) } }))
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockPush }),
+  useIsFocused: () => true,
+}))
+
+const words = copy().talk
+
+test('a Task goes to the chat of the Bot that was picked, and opens it', async () => {
+  await render(<TaskSheet />)
+  await act(async () => newTask.write())
+  // The Chief of Staff, until another one is picked.
+  expect(screen.getByRole('button', { name: words.to('Mochi') })).toBeDisabled()
+  await fireEvent.press(screen.getByRole('radio', { name: 'Aria' }))
+  await fireEvent.changeText(screen.getByLabelText(words.what('Aria')), ' Cek build ')
+  await fireEvent.press(screen.getByRole('button', { name: words.to('Aria') }))
+  expect(mockAdd).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionId: 'dm', text: 'Cek build' }),
+  )
+  expect(mockPush).toHaveBeenCalledWith('/chat/dm')
+})
+
+test('a message becomes a Task for the Bot it came from', async () => {
+  await render(<TaskSheet />)
+  await act(async () => newTask.write({ text: 'Cek build', to: 'dm' }))
+  expect(screen.getByRole('button', { name: words.to('Aria') })).toBeEnabled()
+})

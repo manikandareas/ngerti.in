@@ -1,15 +1,15 @@
 // What can be done with one message that is held.
 import { setStringAsync } from 'expo-clipboard'
-import { Copy, CornerUpLeft, RotateCcw, Share2, Trash2 } from 'lucide-react-native'
+import { Copy, CornerUpLeft, ListPlus, RotateCcw, Share2, Trash2 } from 'lucide-react-native'
 import { useRef, useState } from 'react'
 import { Share } from 'react-native'
 
 import { copy } from '../../copy'
-import { Icon } from '../../kit/icon'
-import { Row } from '../../kit/rows'
+import { ActionRow } from '../../kit/rows'
 import { BottomSheet } from '../../kit/sheet'
 import { snack } from '../../kit/snack'
 import { T } from '../../kit/text'
+import { newTask } from '../talk/new-task'
 
 import { textOf } from './blocks'
 import { plain } from './plain'
@@ -18,12 +18,14 @@ import type { Post } from './types'
 import type { LucideIcon } from '../../kit/icon'
 
 export function HoldSheet({
+  chatId,
   post,
   onReply,
   onRetry,
   onDiscard,
   onClose,
 }: {
+  chatId: string
   post?: Post
   onReply?: (post: Post) => void
   onRetry: (id: string) => void
@@ -43,13 +45,7 @@ export function HoldSheet({
     onClose()
   }
   const line = (icon: LucideIcon, title: string, run: () => void, danger = false) => (
-    <Row
-      lead={<Icon of={icon} className={danger ? 'text-status-danger' : 'text-secondary'} />}
-      title={danger ? <T className="text-status-danger">{title}</T> : title}
-      label={title}
-      end={null}
-      onPress={then(run)}
-    />
+    <ActionRow icon={icon} title={title} danger={danger} onPress={then(run)} />
   )
 
   return (
@@ -80,6 +76,8 @@ export function HoldSheet({
               void setStringAsync(text)
               snack.show({ text: words.copied })
             })}
+          {text !== '' &&
+            line(ListPlus, words.asTask, () => newTask.write({ text: plain(text), to: chatId }))}
           {text !== '' && line(Share2, words.share, () => void Share.share({ message: text }))}
         </>
       )}

@@ -14,6 +14,7 @@ import { persistOptions, queryClient } from '../src/api/queries'
 import { servers } from '../src/api/servers'
 import { useOutboxDelivery } from '../src/features/chat/use-chat'
 import { LockGate } from '../src/features/shell/lock-gate'
+import { TaskSheet } from '../src/features/talk/task-sheet'
 import { SnackHost } from '../src/kit/snack'
 
 const TABS = ['/', '/chats', '/code', '/work']
@@ -25,6 +26,7 @@ export default function RootLayout() {
       <KeyboardProvider>
         <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
           <Pages />
+          <TaskSheet />
           <Snacks />
           <LockGate />
           <StatusBar style="auto" />

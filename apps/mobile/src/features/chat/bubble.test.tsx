@@ -49,7 +49,7 @@ test('a tap on a refused message offers to send it again or to delete it', async
   const [retry, discard] = [jest.fn(), jest.fn()]
 
   await render(
-    <HoldSheet post={failed} onRetry={retry} onDiscard={discard} onClose={jest.fn()} />,
+    <HoldSheet chatId="c" post={failed} onRetry={retry} onDiscard={discard} onClose={jest.fn()} />,
     { wrapper: GestureHandlerRootView },
   )
   expect(screen.getByRole('button', { name: words.retry })).toBeTruthy()

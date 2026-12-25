@@ -1,22 +1,24 @@
 // The Code tab: Tasks ordered by what a person can do about them from a phone.
 import { useIsFocused, useRouter } from 'expo-router'
-import { BellOff, Play } from 'lucide-react-native'
-import { useState } from 'react'
+import { BellOff, Play, Plus } from 'lucide-react-native'
 import { SectionList, View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
 import { copy } from '../../copy'
 import { ago, when } from '../../copy/time'
 import { TabHeader } from '../../kit/bars'
+import { IconButton } from '../../kit/buttons'
 import { haptics } from '../../kit/haptics'
 import { useInsets } from '../../kit/insets'
 import { ProviderIcon } from '../../kit/provider-icon'
+import { usePull } from '../../kit/pull'
 import { Heading, Row } from '../../kit/rows'
 import { snack } from '../../kit/snack'
 import { Empty, Failed, LoadingRows } from '../../kit/state'
 import { SwipeRow } from '../../kit/swipe-row'
 import { T } from '../../kit/text'
 import { useNow } from '../../kit/use-now'
+import { newTask } from '../talk/new-task'
 
 import { organize, useCodeTasks } from './groups'
 import { Ready } from './ready'
@@ -36,7 +38,7 @@ export function CodeTasks() {
   const conversations = useConversations()
   const tasks = useCodeTasks()
   const now = useNow(60_000, focused)
-  const [pulled, setPulled] = useState(false)
+  const pull = usePull(conversations.refetch)
   const words = copy().code
 
   if (!tasks)
@@ -61,7 +63,9 @@ export function CodeTasks() {
 
   return (
     <View className="flex-1 bg-surface-canvas">
-      <TabHeader title={words.title} />
+      <TabHeader title={words.title}>
+        <IconButton icon={Plus} label={copy().talk.title} onPress={() => newTask.write()} />
+      </TabHeader>
       <SectionList
         sections={GROUPS.map((group) => ({ group, data: lists[group] })).filter(
           ({ data }) => data.length,
@@ -69,11 +73,7 @@ export function CodeTasks() {
         keyExtractor={({ id }) => id}
         stickySectionHeadersEnabled={false}
         contentContainerStyle={{ paddingBottom: clear }}
-        refreshing={pulled}
-        onRefresh={() => {
-          setPulled(true)
-          void conversations.refetch().finally(() => setPulled(false))
-        }}
+        {...pull}
         ListHeaderComponent={
           first && <Ready task={first} onPress={() => router.push(`/review/${first.id}`)} />
         }

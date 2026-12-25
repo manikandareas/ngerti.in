@@ -2,7 +2,8 @@ import { TabList, Tabs, TabSlot, TabTrigger } from 'expo-router/ui'
 
 import { useDecisions } from '../../src/features/deck/use-decisions'
 import { Gate } from '../../src/features/shell/gate'
-import { Tab, TabBar } from '../../src/features/shell/tab-bar'
+import { Tab, TabBar, TalkGap } from '../../src/features/shell/tab-bar'
+import { Talk } from '../../src/features/talk/talk'
 
 export default function TabsLayout() {
   const { waiting } = useDecisions()
@@ -19,12 +20,14 @@ export default function TabsLayout() {
             <TabTrigger name="chats" href="/chats" asChild>
               <Tab name="chats" />
             </TabTrigger>
+            <TalkGap />
             <TabTrigger name="code" href="/code" asChild>
               <Tab name="code" />
             </TabTrigger>
           </TabBar>
         </TabList>
       </Tabs>
+      <Talk />
     </Gate>
   )
 }

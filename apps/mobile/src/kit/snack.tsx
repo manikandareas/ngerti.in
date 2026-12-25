@@ -18,7 +18,13 @@ import { T } from './text'
 
 export const SNACK_MS = 3600
 
-type Message = { key: number; text: string; undo?: () => void }
+type Note = {
+  text: string
+  undo?: () => void
+  /** Opens what the line is about. */
+  see?: () => void
+}
+type Message = Note & { key: number }
 
 let current: Message | null = null
 let serial = 0
@@ -31,9 +37,9 @@ const set = (next: Message | null) => {
 
 /** One line about what just happened. The newest replaces the one before it. */
 export const snack = {
-  show({ text, undo }: { text: string; undo?: () => void }) {
+  show(note: Note) {
     clearTimeout(timer)
-    set({ key: ++serial, text, undo })
+    set({ ...note, key: ++serial })
     timer = setTimeout(() => set(null), SNACK_MS)
   },
   hide() {
@@ -51,6 +57,7 @@ const subscribe = (listener: () => void) => {
 /** Drawn once, above every page. `overTabs` keeps it clear of the tab bar. */
 export function SnackHost({ overTabs }: { overTabs: boolean }) {
   const message = useSyncExternalStore(subscribe, () => current)
+  const act = message?.undo ?? message?.see
   const { bottom, tabs } = useInsets()
   const reduced = useReducedMotion()
   const keyboard = useReanimatedKeyboardAnimation()
@@ -81,15 +88,17 @@ export function SnackHost({ overTabs }: { overTabs: boolean }) {
           className="min-h-[52px] flex-row items-center gap-2 rounded-[18px] bg-[#2b2933] pl-5 pr-2 shadow-[0_8px_28px_rgba(0,0,0,0.28)]"
         >
           <T className="shrink py-3 pr-2 text-[15px] leading-snug text-white">{message.text}</T>
-          {message.undo && (
+          {act && (
             <Press
               onPress={() => {
-                message.undo?.()
+                act()
                 snack.hide()
               }}
               className="min-h-11 justify-center rounded-[12px] px-3"
             >
-              <T className="text-[15px] font-semibold text-accent-primary">{copy().common.undo}</T>
+              <T className="text-[15px] font-semibold text-accent-primary">
+                {message.undo ? copy().common.undo : copy().common.see}
+              </T>
             </Press>
           )}
         </Animated.View>

@@ -9,16 +9,27 @@ const light = { statusBarStyle: 'light' } as const
  */
 export const LightStatusBar = () => <Stack.Screen options={light} />
 
-/** The same for a tab, which has no native screen of its own: all tabs share the one around them. */
+// How much that is dark lies over the tabs now.
+let dark = 0
+
+/**
+ * The same for something dark in a tab or over the tabs, for as long as it is there. A tab has no
+ * native screen of its own: all of them share the one around them.
+ */
 export function LightTabStatusBar() {
-  const around = useNavigation().getParent()
+  const navigation = useNavigation()
+  const around = navigation.getState()?.type === 'stack' ? navigation : navigation.getParent()
   const focused = useIsFocused()
 
   useEffect(() => {
     if (!focused) return
+    dark += 1
     around?.setOptions(light)
 
-    return () => around?.setOptions({ statusBarStyle: 'auto' })
+    return () => {
+      dark -= 1
+      if (!dark) around?.setOptions({ statusBarStyle: 'auto' })
+    }
   }, [around, focused])
 
   return null

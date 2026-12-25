@@ -262,6 +262,7 @@ export function ChatScreen({ id }: { id: string }) {
             onClose={() => setAdding(false)}
           />
           <HoldSheet
+            chatId={id}
             post={held}
             onReply={answers}
             onRetry={data.retry}

@@ -7,6 +7,7 @@ import { Press } from './press'
 import { RowActions } from './row-actions'
 import { T } from './text'
 
+import type { LucideIcon } from './icon'
 import type { ReactNode } from 'react'
 
 export function Row({
@@ -70,6 +71,27 @@ export function Row({
     </Press>
   )
 }
+
+/** Something to do, in a sheet. */
+export const ActionRow = ({
+  icon,
+  title,
+  danger = false,
+  onPress,
+}: {
+  icon: LucideIcon
+  title: string
+  danger?: boolean
+  onPress: () => void
+}) => (
+  <Row
+    lead={<Icon of={icon} className={danger ? 'text-status-danger' : 'text-secondary'} />}
+    title={danger ? <T className="text-status-danger">{title}</T> : title}
+    label={title}
+    end={null}
+    onPress={onPress}
+  />
+)
 
 export function Heading({ children, end }: { children: string; end?: ReactNode }) {
   return (

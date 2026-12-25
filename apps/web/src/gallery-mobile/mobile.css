@@ -1,0 +1,520 @@
+/* The phone, its system bars, and the few things only this prototype draws. */
+.m-phone {
+  --m-top: 62px;
+  --m-bottom: 30px;
+  --m-tabs: 100px;
+  /* What a list needs below its last row to clear the tabs, and on Android the Talk button. */
+  --m-clear: 112px;
+  position: relative;
+  width: 417px;
+  height: 876px;
+  padding: 12px;
+  border-radius: 68px;
+  background: #19181d;
+  box-shadow:
+    inset 0 0 0 2px #4a4852,
+    0 30px 60px -24px rgba(20, 14, 30, 0.4);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.m-phone[data-os='android'] {
+  --m-top: 46px;
+  --m-bottom: 22px;
+  --m-tabs: 104px;
+  --m-clear: 180px;
+  border-radius: 48px;
+  font-family: Roboto, 'Google Sans', system-ui, sans-serif;
+}
+.m-phone[data-bare='true'] {
+  --m-top: calc(env(safe-area-inset-top) + 10px);
+  --m-bottom: max(env(safe-area-inset-bottom), 12px);
+  --m-tabs: calc(var(--m-bottom) + 72px);
+  width: 100%;
+  height: 100dvh;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.m-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 56px;
+  background: rgb(var(--color-surface-canvas));
+  isolation: isolate;
+}
+.m-phone[data-os='android'] .m-screen {
+  border-radius: 37px;
+}
+.m-phone[data-bare='true'] .m-screen {
+  border-radius: 0;
+}
+.m-phone :is(input, textarea) {
+  user-select: text;
+  outline: none;
+}
+.m-scroll {
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.m-scroll::-webkit-scrollbar {
+  display: none;
+}
+.m-press {
+  cursor: pointer;
+  transition: transform 160ms var(--ease-smooth-out);
+}
+.m-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Code and the computer's screen stay dark in both themes: they show a terminal's world. */
+.m-dark {
+  --color-surface-canvas: 22, 21, 29;
+  --color-surface-sunken: 49, 47, 62;
+  --color-text-primary: 250, 249, 255;
+  --color-text-tertiary: 176, 172, 194;
+  --color-action-primary: 255, 255, 255;
+  --color-text-inverse: 26, 24, 32;
+}
+
+/* System bars */
+.m-status {
+  display: flex;
+  justify-content: space-between;
+  padding: 18px 32px 0 42px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.m-status[data-os='android'] {
+  padding: 12px 24px 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+.m-home {
+  position: absolute;
+  z-index: 50;
+  bottom: 8px;
+  left: 50%;
+  width: 138px;
+  height: 5px;
+  margin-left: -69px;
+  border-radius: 9px;
+  pointer-events: none;
+}
+.m-phone[data-os='android'] .m-home {
+  width: 108px;
+  height: 4px;
+  margin-left: -54px;
+}
+
+/* Tabs: iOS leaves the middle free for Talk, Android floats Talk above the bar. */
+.m-tabbar {
+  position: absolute;
+  z-index: 10;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr 84px 1fr 1fr;
+  padding: 8px 10px calc(var(--m-bottom) - 2px);
+  background: rgb(var(--color-surface-sheet));
+  box-shadow: 0 -1px 0 rgba(var(--color-line-control), 0.7);
+}
+.m-tab:nth-child(3) {
+  grid-column: 4;
+}
+.m-tab {
+  display: grid;
+  min-height: 50px;
+  cursor: pointer;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.m-tab-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.m-tabbar[data-os='android'] {
+  grid-template-columns: repeat(4, 1fr);
+  background: rgb(var(--color-surface-sunken));
+  box-shadow: none;
+}
+.m-tabbar[data-os='android'] .m-tab:nth-child(3) {
+  grid-column: auto;
+}
+.m-tabbar[data-os='android'] .m-tab-icon {
+  width: 62px;
+  height: 32px;
+  border-radius: 16px;
+}
+.m-tabbar[data-os='android'] [aria-current] .m-tab-icon {
+  background: rgba(var(--color-accent-primary), 0.35);
+}
+.m-badge {
+  position: absolute;
+  top: -5px;
+  right: -11px;
+  min-width: 19px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: rgb(var(--color-accent-primary));
+  color: rgb(var(--color-text-onattention));
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 19px;
+  text-align: center;
+}
+.m-tabbar[data-os='android'] .m-badge {
+  right: 7px;
+}
+.m-talk {
+  position: absolute;
+  z-index: 31;
+  bottom: calc(var(--m-bottom) - 2px);
+  left: 50%;
+  display: grid;
+  width: 66px;
+  height: 66px;
+  margin-left: -33px;
+  cursor: pointer;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(var(--color-accent-primary));
+  color: rgb(var(--color-text-onattention));
+  touch-action: none;
+  transition:
+    transform 220ms var(--ease-smooth-out),
+    left 260ms var(--ease-smooth-out),
+    border-radius 200ms;
+}
+.m-talk[data-os='android'] {
+  bottom: calc(var(--m-tabs) - 8px);
+  left: calc(100% - 52px);
+  border-radius: 20px;
+}
+.m-talk[data-talking='true'] {
+  left: 50%;
+  bottom: calc(var(--m-bottom) - 2px);
+  border-radius: 50%;
+  transform: scale(1.18);
+}
+
+/* The office */
+.m-lights {
+  position: absolute;
+  inset: 0;
+  background: #0d0b16;
+  opacity: 0.66;
+  transition: opacity 500ms steps(4);
+}
+.m-lights[data-on='true'] {
+  opacity: 0;
+}
+.m-balloon {
+  position: relative;
+  display: grid;
+  min-width: 36px;
+  height: 28px;
+  place-items: center;
+  padding: 0 8px;
+  background: #fffaf0;
+  color: #2c2b3d;
+  font-size: 16px;
+  font-weight: 800;
+  clip-path: polygon(
+    4px 0,
+    calc(100% - 4px) 0,
+    calc(100% - 4px) 4px,
+    100% 4px,
+    100% 18px,
+    calc(100% - 4px) 18px,
+    calc(100% - 4px) 22px,
+    calc(50% + 4px) 22px,
+    calc(50% + 4px) 26px,
+    50% 26px,
+    50% 28px,
+    calc(50% - 4px) 28px,
+    calc(50% - 4px) 22px,
+    4px 22px,
+    4px 18px,
+    0 18px,
+    0 4px,
+    4px 4px
+  );
+  line-height: 22px;
+  place-content: start center;
+}
+.m-balloon-ask {
+  background: rgb(var(--color-accent-primary));
+}
+.m-balloon i {
+  width: 16px;
+  height: 4px;
+  margin-top: 9px;
+  background: linear-gradient(
+    90deg,
+    currentColor 4px,
+    transparent 4px 6px,
+    currentColor 6px 10px,
+    transparent 10px 12px,
+    currentColor 12px
+  );
+}
+
+/* Decisions */
+.m-card {
+  box-shadow:
+    0 0 0 1px rgba(var(--color-line-control), 0.7),
+    0 18px 40px -20px rgba(20, 14, 30, 0.35);
+}
+.m-stamp {
+  position: absolute;
+  z-index: 2;
+  top: 18px;
+  padding: 8px 18px;
+  border-radius: 14px;
+  color: rgb(var(--color-text-inverse));
+  font-size: 19px;
+  font-weight: 700;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.m-hold {
+  position: relative;
+  overflow: hidden;
+  background: rgba(var(--color-status-danger), 0.16);
+  color: rgb(var(--color-status-danger));
+  touch-action: none;
+}
+.m-hold::before {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--color-status-danger));
+  clip-path: inset(0 100% 0 0);
+  content: '';
+  transition: clip-path 180ms var(--ease-smooth-out);
+}
+.m-hold[data-held='true'] {
+  color: rgb(var(--color-text-inverse));
+}
+.m-hold[data-held='true']::before {
+  clip-path: inset(0);
+  transition: clip-path 1100ms linear;
+}
+
+/* Talk */
+.m-caret {
+  display: inline-block;
+  width: 3px;
+  height: 0.95em;
+  margin-left: 5px;
+  background: rgb(var(--color-accent-primary));
+  vertical-align: -0.12em;
+}
+.m-wave {
+  position: absolute;
+  bottom: 48px;
+  left: -26px;
+  display: flex;
+  height: 30px;
+  align-items: center;
+  gap: 5px;
+}
+.m-wave i {
+  width: 6px;
+  height: 100%;
+  background: rgb(var(--color-accent-primary));
+  transform: scaleY(0.4);
+}
+
+/* Controls */
+.m-switch {
+  width: 52px;
+  height: 32px;
+  flex-shrink: 0;
+  cursor: pointer;
+  padding: 3px;
+  border-radius: 16px;
+  background: rgb(var(--color-line-active));
+  transition: background-color 180ms;
+}
+.m-switch span {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 220ms var(--ease-smooth-out);
+}
+.m-switch[aria-checked='true'] {
+  background: rgb(var(--color-status-success));
+}
+.m-switch[aria-checked='true'] span {
+  transform: translateX(20px);
+}
+.m-switch[data-os='android'][aria-checked='false'] span {
+  transform: scale(0.68);
+}
+.m-choice {
+  min-height: 56px;
+  cursor: pointer;
+  padding: 10px 14px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px rgb(var(--color-line-control));
+  text-align: left;
+}
+.m-choice[aria-checked='true'] {
+  background: rgba(var(--color-accent-primary), 0.14);
+  box-shadow: inset 0 0 0 2px rgb(var(--color-accent-primary));
+}
+.m-who > :first-child {
+  opacity: 0.55;
+}
+.m-who[aria-checked='true'] {
+  color: rgb(var(--color-text-primary));
+  font-weight: 600;
+}
+.m-who[aria-checked='true'] > :first-child {
+  opacity: 1;
+  box-shadow:
+    0 0 0 3px rgb(var(--color-surface-sheet)),
+    0 0 0 6px rgb(var(--color-accent-primary));
+}
+.m-meter {
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgb(var(--color-surface-sunken));
+}
+.m-meter span {
+  display: block;
+  height: 100%;
+  background: rgb(var(--color-accent-primary));
+}
+
+/* Remote */
+.m-pad {
+  background-color: #24222f;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1.5px);
+  background-size: 20px 20px;
+}
+.m-tap {
+  position: absolute;
+  top: -14px;
+  left: -14px;
+  width: 30px;
+  height: 30px;
+  border: 3px solid rgb(var(--color-accent-primary));
+  border-radius: 50%;
+  opacity: 0;
+}
+
+/* Outside the app */
+.m-viewfinder {
+  cursor: pointer;
+  border-radius: 34px;
+  background: #fff;
+  box-shadow: 0 0 0 6px rgb(var(--color-accent-primary));
+}
+.m-scanline {
+  position: absolute;
+  top: 50%;
+  right: 26px;
+  left: 26px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(var(--color-accent-primary));
+}
+.m-wall {
+  background: linear-gradient(172deg, #2c3160 8%, #6b4f86 48%, #d9817a 88%);
+}
+.m-notice {
+  padding: 14px;
+  border-radius: 26px;
+  background: rgba(30, 24, 48, 0.78);
+}
+.m-phone[data-os='android'] .m-notice {
+  border-radius: 22px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .m-balloon i {
+    animation: m-dots 1.2s steps(1) infinite;
+  }
+  .m-led {
+    animation: m-blink 1.6s steps(1) infinite;
+  }
+  .m-led-late {
+    animation-delay: -0.7s;
+  }
+  .m-drift {
+    animation: m-drift 26s steps(26) infinite alternate;
+  }
+  .m-drift-slow {
+    animation-duration: 40s;
+    animation-direction: alternate-reverse;
+  }
+  .m-caret {
+    animation: m-blink 1s steps(1) infinite;
+  }
+  .m-wave i {
+    animation: m-wave 700ms ease-in-out infinite alternate;
+  }
+  .m-wave i:nth-child(2n) {
+    animation-delay: -420ms;
+  }
+  .m-wave i:nth-child(3) {
+    animation-delay: -220ms;
+  }
+  .m-tap {
+    animation: m-tap 420ms var(--ease-smooth-out);
+  }
+  .m-scanline {
+    animation: m-scan 1.8s ease-in-out infinite alternate;
+  }
+}
+@keyframes m-dots {
+  0% {
+    clip-path: inset(0 12px 0 0);
+  }
+  33% {
+    clip-path: inset(0 6px 0 0);
+  }
+  66% {
+    clip-path: inset(0);
+  }
+}
+@keyframes m-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes m-drift {
+  to {
+    transform: translateX(12px);
+  }
+}
+@keyframes m-wave {
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes m-tap {
+  from {
+    opacity: 1;
+    transform: scale(0.3);
+  }
+}
+@keyframes m-scan {
+  from {
+    transform: translateY(-88px);
+  }
+  to {
+    transform: translateY(88px);
+  }
+}

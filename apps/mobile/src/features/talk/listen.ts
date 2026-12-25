@@ -6,6 +6,8 @@ import { Platform } from 'react-native'
 /** How long letting go waits for the last words. */
 const LAST_MS = 800
 const LEVEL_MS = 100
+/** A recognizer that ends sooner than this without a word does not work. */
+const SOON_MS = 1_000
 /** The loudest value the recognizer reports. Below zero nothing can be heard. */
 const LOUDEST = 10
 // The end of listening, not a fault.
@@ -69,17 +71,20 @@ export function listen(
   let ended = false
   let chosen: Language | undefined
   let again = false
+  let heard = false
+  let began = 0
   let onEnd: (() => void) | undefined
   const text = () => [...said, now].join(' ').replace(/\s+/g, ' ').trim()
 
   const subscriptions = [
     speech.addListener('start', () => on.start()),
     speech.addListener('result', ({ isFinal, results }) => {
-      const heard = results[0]?.transcript ?? ''
+      const words = results[0]?.transcript ?? ''
 
+      heard ||= words !== ''
       // A pause ends one piece; the next one starts from nothing.
-      if (isFinal) said.push(heard || now)
-      now = isFinal ? '' : heard
+      if (isFinal) said.push(words || now)
+      now = isFinal ? '' : words
       if (!left) on.text(text())
     }),
     speech.addListener('volumechange', ({ value }) =>
@@ -90,6 +95,8 @@ export function listen(
       // The phone says it can do this by itself before it has what it needs for the language.
       if (chosen?.here && !text()) {
         chosen = { ...chosen, here: false }
+        // The next hold does not lose its first words to the same try.
+        language = Promise.resolve(chosen)
         again = true
 
         return
@@ -110,6 +117,8 @@ export function listen(
   }
 
   function start(): void {
+    heard = false
+    began = Date.now()
     speech.start({
       lang: chosen?.lang,
       interimResults: true,
@@ -123,11 +132,16 @@ export function listen(
 
   function end(): void {
     if (ended) return
-    if (again && !left) {
+    // The system ends a long talk or a silence by itself, while the finger is still down.
+    if (!left && (again || heard || Date.now() - began > SOON_MS)) {
       again = false
+      said.push(now)
+      now = ''
 
       return start()
     }
+    if (!left) on.broken(text())
+    left = true
     ended = true
     for (const subscription of subscriptions) subscription.remove()
     release()

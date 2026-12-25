@@ -25,6 +25,10 @@ export type Draft = {
 /** `uploaded` keeps the group id of the files for the next try. */
 type Send = (draft: Draft, uploaded: (groupId: string) => void) => Promise<void>
 
+/** The server will not take it as it is. A 401 ends the session, it does not judge the message. */
+export const refused = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.status < 500 && error.status !== 401
+
 const keyOf = (server: string) => `outbox.${server}`
 const folderOf = (server: string, ...draft: string[]) =>
   new Directory(Paths.document, 'outbox', server, ...draft)
@@ -81,10 +85,9 @@ async function sendAll(server: string, send: Send): Promise<void> {
     try {
       await send(located(server, draft), (groupId) => change(server, draft.id, { groupId }))
     } catch (error) {
-      // A 401 ends the session, it does not judge the message.
       if (error instanceof ApiError && error.status === 401) return
       // The chat keeps its order and tries again later. The others do not wait for it.
-      if (!(error instanceof ApiError) || error.status >= 500) {
+      if (!refused(error)) {
         stuck.add(draft.sessionId)
         continue
       }

@@ -31,11 +31,14 @@ export function Picture({
   uri,
   name,
   onShare,
+  disabled,
 }: {
   uri: string
   name: string
   /** Missing while the picture is still being sent: it is only on this phone. */
   onShare?: () => void
+  /** The bubble takes the press: it offers what to do with a message that was refused. */
+  disabled?: boolean
 }) {
   const [ratio, setRatio] = useState(4 / 3)
   const [open, setOpen] = useState(false)
@@ -43,6 +46,7 @@ export function Picture({
   return (
     <>
       <Press
+        disabled={disabled}
         onPress={() => setOpen(true)}
         accessibilityRole="imagebutton"
         accessibilityLabel={name}

@@ -25,7 +25,7 @@ import { deviceOf } from '../office/rooms'
 
 import { Pad } from './pad'
 import { PadWords } from './pad-words'
-import { keyEvent, keysym, pointerEvent, typed } from './rfb-input'
+import { keyEvent, keysym, pointerEvent, straight, typed } from './rfb-input'
 import { Stage } from './stage'
 import { createTrackpad, LEFT, RIGHT } from './trackpad'
 import { useRemote } from './use-remote'
@@ -87,7 +87,9 @@ export function RemoteScreen({ owner }: { owner: RemoteOwner }) {
   const window = useWindowDimensions()
   const { bottom } = useInsets()
   const edges = useSafeAreaInsets()
-  const [desk, setDesk] = useState<Size>()
+  const [seen, setSeen] = useState<{ round: number; size: Size }>()
+  // Another connection says its size again. Until then it is not ready for a click.
+  const desk = seen?.round === round ? seen.size : undefined
   const [near, setNear] = useState(true)
   const [clicks, setClicks] = useState(0)
   const x = useSharedValue(0)
@@ -138,7 +140,9 @@ export function RemoteScreen({ owner }: { owner: RemoteOwner }) {
     }
   }, [mine, desk, remote, x, y])
   useEffect(() => {
-    if (mine === held.current) return
+    if (!mine) input.current?.blur()
+    // Giving it back is done once the server says so.
+    if (mine === held.current || state.state === 'asking') return
     held.current = mine
     if (mine) {
       haptics.success()
@@ -146,7 +150,6 @@ export function RemoteScreen({ owner }: { owner: RemoteOwner }) {
 
       return
     }
-    input.current?.blur()
     if (bot && state.state === 'watching') snack.show({ text: words.gave(bot.title) })
   }, [mine, bot, state, words])
 
@@ -208,7 +211,7 @@ export function RemoteScreen({ owner }: { owner: RemoteOwner }) {
             onDesk={(size) => {
               x.set(size.width / 2)
               y.set(size.height / 2)
-              setDesk(size)
+              setSeen({ round, size })
             }}
           />
         </Animated.View>
@@ -266,7 +269,9 @@ export function RemoteScreen({ owner }: { owner: RemoteOwner }) {
           ref={input}
           accessible={false}
           importantForAccessibility="no-hide-descendants"
-          onChangeText={(next) => {
+          onChangeText={(written) => {
+            const next = straight(written)
+
             type(typed(text.current, next))
             text.current = next
           }}
@@ -274,11 +279,7 @@ export function RemoteScreen({ owner }: { owner: RemoteOwner }) {
             // Nothing here to delete, but there may be on the Computer.
             if (key === 'Backspace' && !text.current) type(['\b'])
           }}
-          onSubmitEditing={() => {
-            type(['\n'])
-            text.current = ''
-            input.current?.clear()
-          }}
+          onSubmitEditing={() => type(['\n'])}
           submitBehavior="submit"
           autoCapitalize="none"
           autoCorrect={false}

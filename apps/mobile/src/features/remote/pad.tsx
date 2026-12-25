@@ -8,6 +8,25 @@ import type { Point } from './trackpad'
 import type { ReactNode } from 'react'
 import type { GestureTouchEvent } from 'react-native-gesture-handler'
 
+const STEP = 60
+const SCROLL = 72
+const one = (x: number, y: number): Point[] => [{ x, y }]
+const two = (y: number): Point[] => [...one(0, y), ...one(40, y)]
+/** The same without a gesture, for VoiceOver and Switch Control: where the fingers go. */
+const ACTS = {
+  activate: [one(0, 0)],
+  right: [one(0, 0), two(0)],
+  pointerUp: [one(0, 0), one(0, -STEP)],
+  pointerDown: [one(0, 0), one(0, STEP)],
+  pointerLeft: [one(0, 0), one(-STEP, 0)],
+  pointerRight: [one(0, 0), one(STEP, 0)],
+  // As everywhere on a phone, the page follows the fingers.
+  scrollDown: [two(0), two(-SCROLL)],
+  scrollUp: [two(0), two(SCROLL)],
+}
+
+type Act = keyof typeof ACTS
+
 /** The surface the fingers move on. Turned on its side, the phone's whole screen is the pad. */
 export function Pad({
   enabled,
@@ -41,6 +60,13 @@ export function Pad({
         accessible={enabled}
         accessibilityLabel={copy().remote.pad}
         accessibilityHint={copy().remote.hint}
+        accessibilityActions={(Object.keys(ACTS) as Act[]).map((name) => ({
+          name,
+          label: copy().remote.acts[name],
+        }))}
+        onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+          for (const fingers of [...ACTS[actionName as Act], []]) onTouch(fingers)
+        }}
         className={
           over
             ? 'absolute inset-0 items-center justify-center'

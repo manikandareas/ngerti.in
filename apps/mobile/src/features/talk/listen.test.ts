@@ -102,6 +102,31 @@ test('a fault keeps what was heard and gives the sound back', async () => {
   expect(mockSpeech.setAudioSessionActiveIOS).toHaveBeenCalledTimes(1)
 })
 
+test('a long talk goes on when the system ends a piece of it by itself', async () => {
+  const listening = await started()
+
+  hear('Tolong cek')
+  emit('end')
+  expect(mockSpeech.start).toHaveBeenCalledTimes(2)
+  await jest.advanceTimersByTimeAsync(5_000)
+  emit('error', { error: 'no-speech' })
+  emit('end')
+  expect(mockSpeech.start).toHaveBeenCalledTimes(3)
+  const finished = listening.finish()
+
+  hear('build', true)
+  emit('end')
+  await expect(finished).resolves.toBe('Tolong cek build')
+  expect(on.broken).not.toHaveBeenCalled()
+})
+
+test('one that ends at once without a word is a fault, not a loop', async () => {
+  await started()
+  emit('end')
+  expect(mockSpeech.start).toHaveBeenCalledTimes(1)
+  expect(on.broken).toHaveBeenCalledWith('')
+})
+
 test('a phone that lacks the language asks for help once', async () => {
   await started()
   emit('error', { error: 'service-not-allowed' })
@@ -115,6 +140,12 @@ test('a phone that lacks the language asks for help once', async () => {
   expect(mockSpeech.start).toHaveBeenCalledTimes(2)
   expect(on.broken).toHaveBeenCalledWith('')
   expect(mockListeners.size).toBe(0)
+
+  // The next hold starts with what worked.
+  await started()
+  expect(mockSpeech.start).toHaveBeenLastCalledWith(
+    expect.objectContaining({ requiresOnDeviceRecognition: false }),
+  )
 })
 
 test('cancelled before it began, it never listens', async () => {

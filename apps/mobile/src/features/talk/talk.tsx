@@ -51,12 +51,16 @@ export function Talk() {
   const [aimed, setAimed] = useState(NOBODY)
   const listening = useRef<Listening>(null)
   const held = useRef(false)
+  /** After letting go, until the last words are in. */
+  const last = useRef<{ dropped: boolean }>(null)
   const slow = useRef<ReturnType<typeof setTimeout>>(undefined)
   const aim = useSharedValue(NOBODY)
   const level = useSharedValue(0)
   const raised = useSharedValue(0)
   const words = copy().talk
-  const bots = crew(rows ?? [])
+  // While the finger is down nobody changes seats, whatever the Bots do meanwhile.
+  const [party, setParty] = useState<ReturnType<typeof crew>>()
+  const bots = party ?? crew(rows ?? [])
   const first = bots.at(0)
   const seats = seated(bots)
   const baseY = height - bottom - 31
@@ -79,6 +83,7 @@ export function Talk() {
     clearTimeout(slow.current)
     listening.current = null
     show('off')
+    setParty(undefined)
     setAimed(NOBODY)
     aim.set(NOBODY)
     level.set(0)
@@ -86,6 +91,7 @@ export function Talk() {
 
   function begin() {
     haptics.threshold()
+    setParty(bots)
     setText('')
     show('starting')
     slow.current = setTimeout(() => setState((now) => (now === 'starting' ? 'slow' : now)), SLOW_MS)
@@ -96,14 +102,19 @@ export function Talk() {
         text: setText,
         level: (now) => level.set(now),
         broken: (heard) => {
+          const to = seats[aim.get()]?.sessionId
+
           close()
-          newTask.write({ text: heard, note: heard ? words.broken : words.deaf })
+          newTask.write({ text: heard, to, note: heard ? words.broken : words.deaf })
         },
       },
     )
   }
 
   async function hold() {
+    // The one before is still catching its last words.
+    if (last.current) return
+    setAimed(NOBODY)
     held.current = true
     const now = await access()
 
@@ -137,8 +148,13 @@ export function Talk() {
 
       return
     }
+    const wait = { dropped: false }
+
+    last.current = wait
     const said = await now.finish()
 
+    last.current = null
+    if (wait.dropped) return
     close()
     if (!said || !bot) return snack.show({ text: words.nothing })
     const chat = give(bot.sessionId, rows ?? [], said)
@@ -154,7 +170,10 @@ export function Talk() {
 
   const pan = usePanGesture({
     activateAfterLongPress: HOLD_MS,
-    onActivate: () => scheduleOnRN(hold),
+    onActivate: () => {
+      aim.set(NOBODY)
+      scheduleOnRN(hold)
+    },
     onUpdate: ({ absoluteX, absoluteY }) => {
       const next = cancels(absoluteX, absoluteY, width, top)
         ? CROSS
@@ -193,6 +212,7 @@ export function Talk() {
           level={level}
           onClose={() => {
             listening.current?.cancel()
+            if (last.current) last.current.dropped = true
             close()
           }}
           onWrite={() => {

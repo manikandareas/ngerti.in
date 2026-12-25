@@ -70,7 +70,10 @@ function Compose({ text: start = '', to, note }: Start) {
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
               accessibilityLabel={one.title}
-              onPress={() => pick(one.sessionId)}
+              onPress={() => {
+                pick(one.sessionId)
+                newTask.keep(text, one.sessionId)
+              }}
               className="w-[70px] items-center gap-1"
             >
               <View
@@ -93,7 +96,10 @@ function Compose({ text: start = '', to, note }: Start) {
         autoFocus
         multiline
         value={text}
-        onChangeText={setText}
+        onChangeText={(next) => {
+          setText(next)
+          newTask.keep(next, bot.sessionId)
+        }}
         accessibilityLabel={words.what(bot.title)}
         placeholder={words.what(bot.title)}
         placeholderTextColor={quiet}
@@ -103,9 +109,12 @@ function Compose({ text: start = '', to, note }: Start) {
       <BigButton
         disabled={!text.trim()}
         onPress={() => {
+          // The button stays on screen while the sheet leaves.
+          if (!newTask.now().open) return
           const chat = give(bot.sessionId, rows, text.trim())
 
           haptics.success()
+          newTask.keep('', bot.sessionId)
           newTask.close()
           router.push(`/chat/${chat}`)
         }}

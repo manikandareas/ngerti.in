@@ -47,7 +47,12 @@ export function Content({
       ))}
       {draft?.files.map((file) =>
         isPicture(file) ? (
-          <Picture key={file.uri} uri={file.uri} name={file.fileName} />
+          <Picture
+            key={file.uri}
+            uri={file.uri}
+            name={file.fileName}
+            disabled={draft.state === 'failed'}
+          />
         ) : (
           <T key={file.uri} numberOfLines={1} className="text-[15px] text-secondary">
             {file.fileName}

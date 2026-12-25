@@ -16,6 +16,8 @@ export type Start = {
 type Sheet = Start & { key: number; open: boolean }
 
 let current: Sheet = { key: 0, open: false }
+/** What was written and not sent yet. Closing the sheet does not lose it. */
+let unsent: Pick<Start, 'text' | 'to'> = {}
 const listeners = new Set<() => void>()
 const set = (next: Sheet) => {
   current = next
@@ -24,7 +26,13 @@ const set = (next: Sheet) => {
 
 /** The one sheet to write a Task in. Any page may open it. */
 export const newTask = {
-  write: (start: Start = {}): void => set({ ...start, key: current.key + 1, open: true }),
+  write: (start: Start = {}): void => {
+    if (start.text) unsent = { text: start.text, to: start.to }
+    set({ ...unsent, ...start, key: current.key + 1, open: true })
+  },
+  keep: (text: string, to: string): void => {
+    unsent = { text, to }
+  },
   close: (): void => set({ ...current, open: false }),
   now: (): Sheet => current,
   subscribe: (listener: () => void): (() => void) => {

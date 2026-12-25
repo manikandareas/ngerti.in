@@ -39,7 +39,12 @@ test('a Task goes to the chat of the Bot that was picked, and opens it', async (
   expect(screen.getByRole('button', { name: words.to('Mochi') })).toBeDisabled()
   await fireEvent.press(screen.getByRole('radio', { name: 'Aria' }))
   await fireEvent.changeText(screen.getByLabelText(words.what('Aria')), ' Cek build ')
-  await fireEvent.press(screen.getByRole('button', { name: words.to('Aria') }))
+  const send = screen.getByRole('button', { name: words.to('Aria') })
+
+  await fireEvent.press(send)
+  // The sheet takes a moment to leave.
+  await fireEvent.press(send)
+  expect(mockAdd).toHaveBeenCalledTimes(1)
   expect(mockAdd).toHaveBeenCalledWith(
     expect.objectContaining({ sessionId: 'dm', text: 'Cek build' }),
   )
@@ -50,4 +55,14 @@ test('a message becomes a Task for the Bot it came from', async () => {
   await render(<TaskSheet />)
   await act(async () => newTask.write({ text: 'Cek build', to: 'dm' }))
   expect(screen.getByRole('button', { name: words.to('Aria') })).toBeEnabled()
+})
+
+test('closing the sheet keeps what was written, and for whom', async () => {
+  await render(<TaskSheet />)
+  await act(async () => newTask.write())
+  await fireEvent.press(screen.getByRole('radio', { name: 'Aria' }))
+  await fireEvent.changeText(screen.getByLabelText(words.what('Aria')), 'Rekap rapat')
+  await act(async () => newTask.close())
+  await act(async () => newTask.write())
+  expect(screen.getByLabelText(words.what('Aria')).props.value).toBe('Rekap rapat')
 })

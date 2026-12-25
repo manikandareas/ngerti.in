@@ -53,6 +53,7 @@ export function ChatScreen({ id }: { id: string }) {
   const { status, chat, posts, firstUnread, older, runs, queue, markRead } = data
   const list = useRef<FlashListRef<Item>>(null)
   const composer = useRef<ComposerHandle>(null)
+  const tall = useRef(0)
   const [reply, setReply] = useState<Reply>()
   const [held, setHeld] = useState<Post>()
   const [adding, setAdding] = useState(false)
@@ -197,8 +198,10 @@ export function ChatScreen({ id }: { id: string }) {
           <KeyboardStickyView offset={{ opened: bottom }}>
             <View
               // The newest message stays in view when a picture or a second line makes this taller.
-              onLayout={() => {
-                if (atEnd) list.current?.scrollToEnd({ animated: false })
+              onLayout={({ nativeEvent: { layout } }) => {
+                // The first time is not a change: the list opens at what is new.
+                if (atEnd && tall.current) list.current?.scrollToEnd({ animated: false })
+                tall.current = layout.height
               }}
               style={{ paddingBottom: bottom + 4 }}
               className="bg-surface-canvas pt-1"

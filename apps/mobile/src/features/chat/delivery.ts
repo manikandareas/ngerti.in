@@ -1,14 +1,17 @@
 // Takes the messages in the outbox to the server, for the chat they belong to.
 import { focusManager, onlineManager } from '@tanstack/react-query'
+import { router } from 'expo-router'
 import { useEffect } from 'react'
 
 import { ApiError } from '../../api/client'
 import { upload } from '../../api/files'
 import { useSession } from '../../api/hooks'
 import { keys, queryClient } from '../../api/queries'
+import { copy } from '../../copy'
+import { snack } from '../../kit/snack'
 
 import { live } from './live'
-import { outbox } from './outbox'
+import { outbox, refused } from './outbox'
 import { pathOf, queueKey, readQueue, reload } from './read'
 
 import type { Draft } from './outbox'
@@ -140,7 +143,17 @@ export function useOutboxDelivery(): void {
       clearTimeout(timer)
       if (!outbox.waiting() || !onlineManager.isOnline()) return
       void outbox
-        .flush((draft, uploaded) => deliver(session, draft, uploaded))
+        .flush((draft, uploaded) =>
+          deliver(session, draft, uploaded).catch((error: unknown) => {
+            // The person may be on another page by now.
+            if (refused(error))
+              snack.show({
+                text: copy().chat.notSent,
+                see: () => router.navigate(`/chat/${draft.sessionId}`),
+              })
+            throw error
+          }),
+        )
         .then(() => {
           clearTimeout(timer)
           if (outbox.waiting()) timer = setTimeout(go, RETRY_MS)

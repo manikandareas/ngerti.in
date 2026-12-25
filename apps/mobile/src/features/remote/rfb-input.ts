@@ -34,3 +34,16 @@ export function typed(before: string, after: string): string[] {
 
   return [...from.slice(same).map(() => '\b'), ...to.slice(same)]
 }
+
+const CURLY: Record<string, string> = {
+  '“': '"',
+  '”': '"',
+  '‘': "'",
+  '’': "'",
+  '–': '-',
+  '—': '--',
+}
+
+/** iOS bends quotes and joins dashes while someone types, which breaks a command or a password. */
+export const straight = (text: string): string =>
+  text.replace(/[“”‘’–—]/g, (char) => CURLY[char] ?? char)

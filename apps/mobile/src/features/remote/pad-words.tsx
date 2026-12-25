@@ -1,4 +1,5 @@
-import { View } from 'react-native'
+import { useEffect } from 'react'
+import { AccessibilityInfo, View } from 'react-native'
 
 import { copy } from '../../copy'
 import { Face } from '../../kit/face'
@@ -35,10 +36,13 @@ export function PadWords({
   const words = copy().remote
   const problem = problemOf(state)
 
+  useEffect(() => {
+    if (problem) AccessibilityInfo.announceForAccessibility(problem)
+  }, [problem])
+
   if (problem)
     return (
       <T
-        accessibilityLiveRegion="polite"
         className={`max-w-[290px] text-center leading-snug ${over ? 'rounded-[16px] bg-black/70 px-5 py-3' : ''}`}
       >
         {problem}

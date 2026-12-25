@@ -5,9 +5,14 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
+import { useRef } from 'react'
 
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { request, withQuery, workspaceError, workspaceFetch } from '../workspace-request'
+
+import { cloudChanging } from './cloud-operation'
+
+import type { CloudOperation } from './cloud-operation'
 
 export type CloudUnit = 'ai_nano_usd' | 'computer_seconds'
 export type CloudSource = 'chat' | 'task' | 'routine'
@@ -29,7 +34,18 @@ export type CloudSummary = {
   seat: 'active' | 'expired' | 'unassigned' | 'suspended' | 'unfunded'
   payer: string | null
   period: { id: string; start: string; end: string; plan: string; tariff: string } | null
-  computer: { state: string; generation: number; retentionUntil: string | null } | null
+  computer: {
+    id?: string
+    runtimeId?: string
+    state: string
+    generation: number
+    retentionUntil: string | null
+    idleUntil?: string | null
+    hardStop?: string | null
+    canPause?: boolean
+    canResume?: boolean
+  } | null
+  operations?: CloudOperation[]
   routines: { id: string; sessionId: string; name: string; enabled: boolean; ref: string | null }[]
   offer: {
     connectionId: string
@@ -74,6 +90,12 @@ export type CloudEntry = {
   model: string | null
   usage: { cached: number; uncached: number; output: number } | null
 }
+export type CloudAction =
+  | 'access-requests'
+  | 'ai-consent'
+  | 'starts'
+  | `computers/${string}/pause`
+  | `operations/${string}/${'cancel' | 'notify'}`
 export type CloudPage = { entries: CloudEntry[]; next: string | null }
 const path = (team: string, action: string) => `/teams/${encodeURIComponent(team)}/cloud/${action}`
 const key = (team: string, user?: string) => ['cloud', team, user] as const
@@ -91,7 +113,7 @@ export function useCloud(teamId?: string, active = false) {
     enabled,
     staleTime: 10000,
     retry: false,
-    refetchInterval: active ? 5000 : 30000,
+    refetchInterval: ({ state }) => (active || cloudChanging(state.data) ? 5000 : 30000),
     refetchOnWindowFocus: 'always',
   })
 
@@ -113,26 +135,41 @@ export function cloudSelection(summary: CloudSummary): CloudSelection | undefine
 export function useCloudAction(teamId: string) {
   const client = useQueryClient()
   const user = useCurrentUser()
+  const unanswered = useRef<{ request: string; key: string }>(undefined)
+
+  // Trying again after a lost answer repeats the same request, so it cannot start twice.
+  function keyFor(asked: string) {
+    if (unanswered.current?.request !== asked)
+      unanswered.current = { request: asked, key: crypto.randomUUID() }
+
+    return unanswered.current.key
+  }
+
+  function answered() {
+    unanswered.current = undefined
+  }
 
   return useMutation({
-    // A consent decision must never queue until an unrelated future reconnect.
+    // A decision or a start must never queue until an unrelated future reconnect.
     networkMode: 'always',
     mutationFn: async ({
       action,
       body,
     }: {
-      action: 'access-requests' | 'ai-consent'
+      action: CloudAction
       body: Record<string, unknown>
     }) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine)
-        throw new Error('Cloud access changes require an active connection.')
+        throw new Error('Cloud changes require an active connection.')
       const response = await workspaceFetch(
         path(teamId, action),
         'POST',
         body,
         AbortSignal.timeout(15000),
-        { 'Idempotency-Key': crypto.randomUUID() },
+        { 'Idempotency-Key': keyFor(JSON.stringify([teamId, action, body])) },
       )
+
+      if (response.status < 500) answered()
 
       if (!response.ok) throw await workspaceError(response)
 

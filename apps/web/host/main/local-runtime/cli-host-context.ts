@@ -20,6 +20,14 @@ import { deviceCredentialFor, tunnelUrlFor } from './device-credential.ts'
 
 import type { DeviceIdentity } from '../device-identity-core.ts'
 
+function takeJoinToken(desktop: { joinToken: string | null } | null) {
+  const fromHost = process.env.NGERTIIN_JOIN_TOKEN?.trim()
+
+  delete process.env.NGERTIIN_JOIN_TOKEN
+  if (desktop) return desktop.joinToken ?? undefined
+  if (fromHost) return fromHost
+}
+
 export async function openHostContext() {
   const bundleRoot = process.env.NGERTIIN_LOCAL_RUNTIME_DIR ?? path.dirname(process.argv[1] ?? '.')
   const dataDir = process.env.NGERTIIN_AGENT_HOME ?? ''
@@ -118,9 +126,7 @@ export async function openHostContext() {
     dataDir,
     apiUrl: apiUrl(),
     label: device.label,
-    joinToken: desktop
-      ? (desktop.joinToken ?? undefined)
-      : process.env.NGERTIIN_JOIN_TOKEN?.trim() || undefined,
+    joinToken: takeJoinToken(desktop),
     expectedUserId: desktop?.userId,
     headers: { [CLIENT_VERSION_HEADER]: CLIENT_VERSION_VALUE },
   })

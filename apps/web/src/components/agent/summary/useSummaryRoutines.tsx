@@ -1,15 +1,20 @@
 import { useState } from 'react'
+
 import { useProactiveSettings } from '../../../api/proactive'
+import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { t } from '../../../i18n'
 import { request } from '../../../workspace-request'
 import { toast } from '../../ui/toast'
+
 import { useRoutineList } from './useRoutineList'
+
 import type { AgentTrigger } from '../../../api/agent-trigger-types'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 
 export function useSummaryRoutines({
   teamId,
   sessionId,
+  runtimeId,
   currentChatId = sessionId,
   onOpenSession,
   canCreateHeartbeat,
@@ -19,6 +24,7 @@ export function useSummaryRoutines({
 }: {
   teamId: string
   sessionId: string
+  runtimeId?: string
   currentChatId?: string
   onOpenSession?: (id: string) => void
   canCreateHeartbeat?: boolean
@@ -28,16 +34,17 @@ export function useSummaryRoutines({
   active?: boolean
 }) {
   const { data: owner } = useProactiveSettings(teamId)
+  const waitingForSetup = Boolean(useCurrentUser()?.cloudEnabled && !runtimeId)
   const { triggers, loaded, error, pending, add, update, markNotUrgent, checkNow, canRetry } =
     useRoutineList(teamId, sessionId, active)
   const [creating, setCreating] = useState<'heartbeat' | 'loop' | null>(null)
   const [selfPaced, setSelfPaced] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  async function saveRoutine(event: FormEvent<HTMLFormElement>) {
+  async function saveRoutine(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (saving || !creating) return
-    const fields = new FormData(event.currentTarget)
+    const fields = new FormData(event.currentTarget, event.nativeEvent.submitter)
 
     setSaving(true)
     try {
@@ -45,6 +52,7 @@ export function useSummaryRoutines({
         teamId,
         targetSessionId: sessionId,
         triggerType: creating,
+        enabled: !fields.has('paused'),
         name: fields.get('name'),
         messageTemplate: fields.get('instructions'),
         ...(groupRoutineBots ? { groupRoutineExecutor: fields.get('executor') } : {}),
@@ -95,12 +103,14 @@ export function useSummaryRoutines({
 
   return {
     teamId,
+    runtimeId,
     currentChatId,
     onOpenSession,
     canCreateHeartbeat,
     groupRoutineBots,
     isPersonalLocalComputer,
     owner,
+    waitingForSetup,
     triggers,
     loaded,
     error,

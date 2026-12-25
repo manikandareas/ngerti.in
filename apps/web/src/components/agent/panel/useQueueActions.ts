@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 
 import { api } from '../../../api'
@@ -24,6 +25,7 @@ export function useQueueActions({
     queuedId: string,
   ) => Promise<void>
 }) {
+  const client = useQueryClient()
   // Steer a waiting message into the running turn; the server moves it off the queue.
   const steerQueued = useCallback(
     async (tabId: string, queuedId: string) => {
@@ -49,7 +51,16 @@ export function useQueueActions({
           candidate.id === tabId ? withoutQueued(candidate, queuedId) : candidate,
         ),
       )
-      await api.agentUnqueueMessage(tab.sessionId, queuedId, teamId).catch((error: unknown) => {
+      try {
+        const { text } = await api.agentUnqueueMessage(tab.sessionId, queuedId, teamId)
+
+        if (teamId && tab.providerConnectionId)
+          void client.invalidateQueries({ queryKey: ['cloud', teamId] })
+
+        const draft = item?.text.length ? item.text : text
+
+        return { nonce: Date.now(), text: draft, filePaths: item?.filePaths }
+      } catch (error) {
         // A 404 means its turn started or it is gone; anything else, it still waits.
         if (parseAtlasError(error).code === 'not_found' || !item) return
         setTabs((previous) =>
@@ -58,9 +69,9 @@ export function useQueueActions({
           ),
         )
         toast.apiError(t('Could not take the message back'), error)
-      })
+      }
     },
-    [tabsRef, setTabs, teamId],
+    [client, tabsRef, setTabs, teamId],
   )
 
   return { steerQueued, removeQueued }

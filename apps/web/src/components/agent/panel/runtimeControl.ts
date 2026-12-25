@@ -15,6 +15,8 @@ export type RuntimeControl = {
     connectionId?: string
     keyState?: 'checking' | 'unavailable'
     canManageKey?: boolean
+    /** A managed Computer can accept this message while its model catalog is offline. */
+    computerPending?: true
     modelUnavailable?: boolean
     needsCatalog?: boolean
   } | null

@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 import { runtimeIsExecuting, runtimeAllows } from '../../../lib/runtimeExecution'
 import { WorkspaceRetention } from '../summary/WorkspaceRetention'
 
@@ -9,7 +11,29 @@ import { DelayedPanelReveal } from './homeAnimation'
 import { canStopTurn, waitingMessages } from './queuedAutoSend'
 import { QueuedStrip } from './QueuedStrip'
 
+import type { AgentPromptSeed } from './model'
 import type { PanelConversationModel } from './usePanelConversation.ts'
+
+function useReturnedDraft({
+  activeTab,
+  onPromptConsumed: consumePrompt,
+  pendingPromptReady: prompt,
+  removeQueued,
+}: PanelConversationModel) {
+  const [returned, setReturned] = useState<{ sessionId: string; seed: AgentPromptSeed }>()
+
+  const restoring = activeTab && returned?.sessionId === activeTab.sessionId
+  const pendingPromptReady = restoring ? returned.seed : prompt
+  const onPromptConsumed = restoring ? () => setReturned(undefined) : consumePrompt
+  const takeBack = async (queuedId: string) => {
+    if (!activeTab) return
+    const seed = await removeQueued(activeTab.id, queuedId)
+
+    if (seed) setReturned({ sessionId: activeTab.sessionId, seed })
+  }
+
+  return { pendingPromptReady, onPromptConsumed, takeBack }
+}
 
 export function ConversationReply({ conversation }: { conversation: PanelConversationModel }) {
   const {
@@ -18,9 +42,6 @@ export function ConversationReply({ conversation }: { conversation: PanelConvers
     conversationDropRef,
     focusComposerOnOpen,
     isSidebarMode,
-    onPromptConsumed,
-    pendingPromptReady,
-    removeQueued,
     retractLatest,
     steerQueued,
     sendInActive,
@@ -40,6 +61,8 @@ export function ConversationReply({ conversation }: { conversation: PanelConvers
     bypassControl,
   } = conversation
 
+  const { pendingPromptReady, onPromptConsumed, takeBack } = useReturnedDraft(conversation)
+
   if (!activeTab) return null
 
   return (
@@ -56,7 +79,7 @@ export function ConversationReply({ conversation }: { conversation: PanelConvers
             items={waitingMessages(activeTab)}
             approval={queuedApproval}
             canSteer={runtimeAllows(activeTab.runtimeState, 'steer')}
-            onRemove={(queuedId) => void removeQueued(activeTab.id, queuedId)}
+            onRemove={(queuedId) => void takeBack(queuedId)}
             onSteer={(queuedId) => void steerQueued(activeTab.id, queuedId)}
           />
         )}

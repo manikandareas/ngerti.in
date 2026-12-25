@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import { useCodeHost } from '../../../app/workspace/code/CodeContext'
+
 import { api } from '../../../api'
+import { useCloud } from '../../../api/cloud'
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { useStableCallback } from '../../../hooks/useStableCallback'
 import { t } from '../../../i18n'
@@ -15,17 +17,27 @@ import {
   workspaceQueryKey,
 } from '../../../lib/projectWorkspace'
 import { toast } from '../../ui/toast'
+
 import { hidingRetracted, sentHistory } from './composerRecall'
 import { useConversationRuntimeControl } from './conversationRuntimeControl'
 import { canEditMessage } from './messageEdit'
 import { ownsPermissionMode } from './permissionModeMenu'
+import { planAccount } from './planAccount.ts'
 import { useQueuedShareApproval } from './queuedShareApproval'
 import { serverHasConversation } from './sessionActions'
 import { useFailedTurnRetry } from './turnRetryContext'
 import { useTurnFailureActions } from './useTurnFailureActions'
 import { useViewOnlyNotice } from './useViewOnlyNotice'
+
 import type { PanelViewCtx } from './ctx'
 import type { Message } from './model'
+
+function usePlanAccount(c: PanelViewCtx) {
+  const teamId = c.activeTab?.workspace?.projectId ? undefined : c.teamId
+  const { data: cloud } = useCloud(teamId)
+
+  return useMemo(() => (teamId ? planAccount(cloud) : undefined), [cloud, teamId])
+}
 
 export function usePanelConversation({ c }: { c: PanelViewCtx }) {
   const {
@@ -60,7 +72,8 @@ export function usePanelConversation({ c }: { c: PanelViewCtx }) {
     variant,
     visibleConversationCredentialSelector,
   } = c
-  const { runtimeControl: conversationControl } = useConversationRuntimeControl(c)
+  const plan = usePlanAccount(c)
+  const { runtimeControl: conversationControl } = useConversationRuntimeControl(c, plan)
   const { runtimeControl, queuedApproval } = useQueuedShareApproval(conversationControl, activeTab)
   const readOnlyNotice = useViewOnlyNotice(c)
   const questions = c.openQuestions

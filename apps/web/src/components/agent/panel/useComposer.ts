@@ -43,7 +43,7 @@ export function useComposer({
   credentialSelector,
   setupAction,
   runtimeControl,
-  modelSession,
+  modelSession: configuredSession,
   newConversationModelControl,
   bypassControl,
   pendingSeed,
@@ -58,6 +58,7 @@ export function useComposer({
   recall,
   agentMenu,
 }: ComposerProps) {
+  const modelSession = runtimeControl?.value?.computerPending ? undefined : configuredSession
   // A transport never authorizes execution or a client-owned follow-up queue.
   const code = useCodeHost()
   const preferences = useCodePreferences()

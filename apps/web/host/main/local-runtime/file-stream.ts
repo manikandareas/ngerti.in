@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 
 import { RUNTIME_FILE_PROGRAM } from '../../../../server/src/lib/claude-code-preview/runtime-file-program.ts'
+import { WORKSPACE_EXPORT_PROGRAM } from '../../../../server/src/lib/claude-code-preview/workspace-export-program.ts'
 
 import type { LocalRuntimeState } from './controller-types.ts'
 import type { SocketEvent, SocketLike } from './tunnel-client.ts'
@@ -58,7 +59,11 @@ export class LocalFileStream implements SocketLike {
     } catch {
       return this.close()
     }
-    const child = spawn(process.execPath, ['--input-type=module', '-e', RUNTIME_FILE_PROGRAM], {
+    const program =
+      request.action === 'exportIndex' || request.action === 'exportChunk'
+        ? WORKSPACE_EXPORT_PROGRAM
+        : RUNTIME_FILE_PROGRAM
+    const child = spawn(process.execPath, ['--input-type=module', '-e', program], {
       env: {
         ELECTRON_RUN_AS_NODE: '1',
         SystemRoot: process.env.SystemRoot,

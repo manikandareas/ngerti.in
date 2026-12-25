@@ -23,6 +23,7 @@ export function composerAccount({
       managedOffer?.connectionId ?? control?.value?.connectionId ?? target?.apiKeyOf?.connectionId,
     // A Bot's chat passes no runtime state of its own; its control names the Bot's session.
     sessionId: control?.sessionId,
+    chatId: mentionScope?.sessionId,
   }
 }
 

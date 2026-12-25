@@ -1,12 +1,34 @@
+import { useState } from 'react'
+
 import { t } from '../../../i18n'
 import { usesWorkspaceClient } from '../../../workspace-client'
+import { RoutineImpact, SavePaused } from '../../routine-impact/RoutineImpact'
+import { useRoutineImpact } from '../../routine-impact/useRoutineImpact'
 import { Button } from '../../ui/button'
 import { Tooltip } from '../../ui/tooltip'
 
 import type { SummaryRoutinesModel } from './useSummaryRoutines'
+import type { RoutineSchedule } from '../../routine-impact/impact'
+
+type Kind = 'heartbeat' | 'loop'
+const INTERVAL = { heartbeat: 15, loop: 60 }
+
+function draftSchedule(kind: Kind, form?: FormData): RoutineSchedule {
+  const interval = Number(form?.get('interval') ?? INTERVAL[kind])
+  const maxRuns = Number(form?.get('maxRuns') ?? 0)
+
+  return {
+    kind: 'repeat',
+    // The smallest interval the form accepts, while the field is empty or invalid.
+    every: Math.max(1, interval) * (kind === 'loop' ? 1000 : 60_000),
+    ...(kind === 'loop' ? { afterRun: true } : {}),
+    ...(maxRuns > 0 ? { maxRuns } : {}),
+  }
+}
 
 export function RoutineForm({ routines }: { routines: SummaryRoutinesModel }) {
   const {
+    teamId,
     canCreateHeartbeat,
     groupRoutineBots,
     isPersonalLocalComputer,
@@ -18,6 +40,17 @@ export function RoutineForm({ routines }: { routines: SummaryRoutinesModel }) {
     saveRoutine,
     executorOptions,
   } = routines
+  const [draft, setDraft] = useState<FormData>()
+  const impact = useRoutineImpact(
+    teamId,
+    creating && !groupRoutineBots ? draftSchedule(creating, draft) : undefined,
+    routines.runtimeId,
+  )
+  const start = (kind: Kind) => {
+    setDraft(undefined)
+    setSelfPaced(false)
+    setCreating(kind)
+  }
 
   return (
     <>
@@ -28,8 +61,9 @@ export function RoutineForm({ routines }: { routines: SummaryRoutinesModel }) {
             key={creating}
             className="grid gap-2 py-2 text-xs"
             onSubmit={(event) => void saveRoutine(event)}
+            onChange={(event) => setDraft(new FormData(event.currentTarget))}
           >
-            {isPersonalLocalComputer && (
+            {isPersonalLocalComputer && !impact && (
               <Tooltip content={t('May be offline when the laptop sleeps')}>
                 <span className="w-fit text-[11.5px] text-warning">{t('Runs on this laptop')}</span>
               </Tooltip>
@@ -62,7 +96,7 @@ export function RoutineForm({ routines }: { routines: SummaryRoutinesModel }) {
                 type="number"
                 min={1}
                 max={creating === 'loop' ? 31_536_000 : 525600}
-                defaultValue={creating === 'loop' ? 60 : 15}
+                defaultValue={INTERVAL[creating]}
                 className="rounded-md border border-line-control bg-surface p-1.5"
                 required
               />
@@ -130,10 +164,12 @@ export function RoutineForm({ routines }: { routines: SummaryRoutinesModel }) {
                 required
               />
             </label>
+            <RoutineImpact impact={impact} />
             <div className="flex flex-wrap gap-1">
               <Button type="submit" size="sm" disabled={saving}>
                 {creating === 'loop' ? t('Create Loop') : t('Create heartbeat')}
               </Button>
+              <SavePaused impact={impact} disabled={saving} />
               <Button
                 type="button"
                 size="sm"
@@ -147,17 +183,10 @@ export function RoutineForm({ routines }: { routines: SummaryRoutinesModel }) {
           </form>
         ) : (
           <div className="flex flex-wrap gap-1">
-            <Button size="sm" variant="ghost" onClick={() => setCreating('heartbeat')}>
+            <Button size="sm" variant="ghost" onClick={() => start('heartbeat')}>
               {t('New heartbeat')}
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setSelfPaced(false)
-                setCreating('loop')
-              }}
-            >
+            <Button size="sm" variant="ghost" onClick={() => start('loop')}>
               {t('New Loop')}
             </Button>
           </div>

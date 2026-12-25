@@ -45,6 +45,7 @@ type Decision = { close: () => void; onAccepted: () => void }
 let decision: Decision | undefined
 
 mock.module('../../api/cloud', () => ({ useCloud: () => query }))
+mock.module('./CloudOperation', () => ({ SessionOperations: () => null }))
 mock.module('./CloudNotice', () => ({
   CloudNotice: (props: Decision) => {
     useEffect(() => {

@@ -13,7 +13,8 @@ import type { CloudMeter, CloudSummary } from '../../api/cloud'
 export function Balance({ value }: { value: CloudMeter }) {
   const ai = value.unit === 'ai_nano_usd'
   const fraction = value.included ? Math.min(1, value.available / value.included) : 0
-  const label = ai ? t('AI credits left') : t('Computer time left')
+  const timeLabel = value.held ? t('Unreserved Computer time') : t('Computer time left')
+  const label = ai ? t('AI credits left') : timeLabel
   const format = (n: number) => (ai ? credits(n) : duration(n))
   const used = value.included ? Math.floor((100 * value.spent) / value.included) : 0
 
@@ -94,13 +95,6 @@ function daysLeft(days: number) {
   return t('{n} days left', { n: days })
 }
 
-function computerStatus(state: string) {
-  if (state === 'paused') return t('Paused')
-  if (state === 'running' || state === 'ready') return t('Running')
-
-  return t('Not ready')
-}
-
 export function PlanPeriod({
   period,
   asOf,
@@ -145,19 +139,5 @@ export function PlanOffer({
         {offer.accepted ? t('Manage consent') : t('Review processing')}
       </Button>
     </div>
-  )
-}
-
-export function PlanComputer({ computer }: { computer: NonNullable<CloudSummary['computer']> }) {
-  return (
-    <section className="space-y-1 border-t border-line-control/60 pt-4 text-[13px] leading-5">
-      <h2 className="font-medium">{t('Private Computer')}</h2>
-      {computer.retentionUntil && (
-        <p>{t('Files retained until {date}', { date: dateTime(computer.retentionUntil) })}</p>
-      )}
-      <p className="text-secondary">
-        {computerStatus(computer.state)} · {t('No Computer time is used while paused.')}
-      </p>
-    </section>
   )
 }

@@ -1,19 +1,21 @@
 import { getActiveDiagramId } from '../../../architecture/activeDiagram.ts'
 import { t } from '../../../i18n/index.ts'
 import { track, trackError } from '../../../lib/analytics.ts'
+import { managedOffer } from '../../../lib/managedOffer.ts'
 import { toast } from '../../ui/toast.ts'
+
 import { credentialSelectionSignature, emptyCredentialAccess } from './credentialAccess.ts'
 import { newConversationCredentialAccessForRequest } from './credentialRequest.ts'
 import { optimisticSenderMetadata } from './optimisticSender.ts'
+import { prepareChatLaunch } from './prepareChatLaunch.ts'
 import { markMessageSent } from './sentMessageMotion.ts'
 import { retainOpenedTabs } from './sessionContinuity.ts'
 import { newAgentStreamId, uid } from './stall.ts'
 import { getAgentLocale } from './textUtils.ts'
 import { toUiMessages } from './toUiMessages.ts'
+
 import type { Message, Tab } from './model'
 import type { TransferUploadPart } from './parts'
-
-import { prepareChatLaunch } from './prepareChatLaunch.ts'
 import type { StartChatCtx } from './prepareChatLaunch.ts'
 
 export function runStartChatWith(
@@ -26,6 +28,7 @@ export function runStartChatWith(
   },
 ): boolean {
   const launchState = prepareChatLaunch(ctx)
+
   if (!launchState) return false
   const {
     currentUser,
@@ -83,11 +86,14 @@ export function runStartChatWith(
   const credentialAccessForRequest = code?.bot
     ? undefined
     : newConversationCredentialAccessForRequest(credentialAccess)
+  const runtimeId = newConversationRuntime.computerPending ? undefined : newConversationRuntime.id
+  // Read before an upload: the send must carry the terms that were on screen.
+  const offer = workspace ? undefined : managedOffer(teamId, newConversationProviderConnectionId)
   const initial: Tab = {
     id,
     sessionId,
     agentRuntime: newConversationRuntime.provider,
-    runtimeId: newConversationRuntime.id,
+    runtimeId,
     providerConnectionId: newConversationProviderConnectionId,
     runtimeLabel: newConversationRuntime.label,
     ...(workspace &&
@@ -144,7 +150,8 @@ export function runStartChatWith(
         // by the next message.
         permissionMode: defaultPermissionMode,
         agentRuntime: newConversationRuntime.provider,
-        runtimeId: newConversationRuntime.id,
+        runtimeId,
+        ...(offer && { managedOffer: offer }),
         ...(code?.draft?.bot ? { codeBot: code.draft.bot } : {}),
         launchIntent: workspace?.projectId ? 'code' : 'flow',
         workspace,

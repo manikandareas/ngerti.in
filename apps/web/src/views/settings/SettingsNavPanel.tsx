@@ -29,11 +29,13 @@ export function SettingsNav({
   section,
   onSelect,
   onBack,
+  showSearch,
 }: {
   groups: SettingsNavGroup[]
   section: string
   onSelect: (key: string, row?: string) => void
   onBack: () => void
+  showSearch: () => void
 }) {
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
@@ -49,17 +51,21 @@ export function SettingsNav({
 
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
       e.preventDefault()
-      searchRef.current?.focus()
+      if (searchRef.current?.offsetWidth) searchRef.current.focus()
+      else showSearch()
     }
     window.addEventListener('keydown', onKeyDown)
 
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [showSearch])
 
   return (
     <aside
       style={{ width: DEFAULT_SIDEBAR_WIDTH }}
-      className={clsx(SIDEBAR_PANEL_PADDING_CLASS, 'flex flex-shrink-0 flex-col')}
+      className={clsx(
+        SIDEBAR_PANEL_PADDING_CLASS,
+        'flex flex-shrink-0 flex-col max-[720px]:flex-1',
+      )}
     >
       {/* The desktop window's traffic lights sit here; a browser has none, so
           the sidebar starts at the top like the sheet beside it. */}
@@ -71,7 +77,7 @@ export function SettingsNav({
       <button
         type="button"
         onClick={onBack}
-        className="flex h-7 w-fit items-center gap-1 rounded-md px-2 text-[13px] text-secondary transition-colors hover:text-main"
+        className="hidden h-7 w-fit items-center gap-1 rounded-md px-2 text-[13px] text-secondary transition-colors hover:text-main min-[720px]:flex"
       >
         <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.8} />
         {t('Back to app')}

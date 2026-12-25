@@ -1,4 +1,3 @@
-import type { AgentProvider } from '../../../types/runtime'
 import type {
   AgentConversation,
   AgentMessageMention,
@@ -14,10 +13,10 @@ import type { AuthorizationDecisionAction, ToolPart, TransferUploadPart } from '
 import type { ReplyQuestion } from './replyTarget'
 import type { StallDetail } from './stall'
 import type { TextStreamBuffer } from './streamBuffer'
-import type { PermissionMode } from '../../../lib/permissionMode'
 import type { SessionConfigPick } from '../../../api/session-config-types'
+import type { PermissionMode } from '../../../lib/permissionMode'
 import type { UserInfo } from '../../../types'
-import type { RuntimeInstance, RuntimeQuota } from '../../../types/runtime'
+import type { AgentProvider, RuntimeInstance, RuntimeQuota } from '../../../types/runtime'
 import type { Dispatch, DragEvent, SetStateAction } from 'react'
 
 type Ref<T> = { current: T }
@@ -243,7 +242,7 @@ export type PanelCtx = {
     activeToolCallId: string | null
     readOnly: boolean
   }
-  removeQueued: (tabId: string, queuedId: string) => Promise<void>
+  removeQueued: (tabId: string, queuedId: string) => Promise<AgentPromptSeed | undefined>
   stopActive: () => void
   retractLatest: ComposerRecall['retract']
   openGenerationRef: Ref<number>

@@ -98,6 +98,7 @@ export function useChannelSend({
         reply?.id,
         managedSelectionId,
       )
+      void client.invalidateQueries({ queryKey: ['cloud', teamId] })
       if (managedSelectionId !== undefined) {
         void client.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })
         void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })

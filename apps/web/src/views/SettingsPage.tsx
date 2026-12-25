@@ -16,7 +16,7 @@ import {
   settingsNavGroups,
   settingsParent,
 } from './settings/settingsNav'
-import { SettingsNav } from './settings/SettingsNavPanel'
+import { SettingsPanels } from './settings/SettingsPanels'
 import { SettingsSectionBody } from './settings/SettingsSectionBody'
 import { SectionHeader, SettingsColumn, SettingsTabs } from './settings/shared'
 import {
@@ -199,48 +199,44 @@ export function SettingsPage({
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col content-canvas text-main">
-      <div className="flex min-h-0 flex-1">
-        <SettingsNav groups={navGroups} section={parent} onSelect={select} onBack={onClose} />
-
-        <main className="flex flex-1 min-h-0 min-w-0 flex-col">
-          {/* One sheet from the top of the window, as in Linear; no empty title-bar row above it. */}
-          <div className="workspace-content-surface flex flex-1 min-h-0 flex-col overflow-hidden">
-            {fullHeightSection ?? (
-              <HeaderEdge key={section} className="flex-1 overflow-y-auto scrollbar-thin">
-                <SettingsColumn>
-                  {page?.tabs && (
-                    <>
-                      <SectionHeader title={page.label} />
-                      <div className="-mt-5 mb-7">
-                        <SettingsTabs tabs={page.tabs} value={section} onChange={select} />
-                      </div>
-                    </>
-                  )}
-                  {section === 'preferences.localSetup' && (
-                    <button
-                      type="button"
-                      className="mb-5 text-[13px] text-secondary hover:text-main"
-                      onClick={() => select('workspace.computers')}
-                    >
-                      ← {t('Computers')}
-                    </button>
-                  )}
-                  <SettingsSectionBody
-                    section={section}
-                    team={team}
-                    user={user}
-                    onUserUpdated={onUserUpdated}
-                    onTeamUpdated={onTeamUpdated}
-                    onTeamRemoved={onTeamRemoved}
-                    onSignOut={onSignOut}
-                    onOpenSection={select}
-                  />
-                </SettingsColumn>
-              </HeaderEdge>
-            )}
-          </div>
-        </main>
-      </div>
+      <SettingsPanels groups={navGroups} section={parent} onSelect={select} onBack={onClose}>
+        {/* One sheet from the top of the window, as in Linear; no empty title-bar row above it. */}
+        <div className="workspace-content-surface flex flex-1 min-h-0 flex-col overflow-hidden">
+          {fullHeightSection ?? (
+            <HeaderEdge key={section} className="flex-1 overflow-y-auto scrollbar-thin">
+              <SettingsColumn>
+                {page?.tabs && (
+                  <>
+                    <SectionHeader title={page.label} />
+                    <div className="-mt-5 mb-7">
+                      <SettingsTabs tabs={page.tabs} value={section} onChange={select} />
+                    </div>
+                  </>
+                )}
+                {section === 'preferences.localSetup' && (
+                  <button
+                    type="button"
+                    className="mb-5 text-[13px] text-secondary hover:text-main"
+                    onClick={() => select('workspace.computers')}
+                  >
+                    ← {t('Computers')}
+                  </button>
+                )}
+                <SettingsSectionBody
+                  section={section}
+                  team={team}
+                  user={user}
+                  onUserUpdated={onUserUpdated}
+                  onTeamUpdated={onTeamUpdated}
+                  onTeamRemoved={onTeamRemoved}
+                  onSignOut={onSignOut}
+                  onOpenSection={select}
+                />
+              </SettingsColumn>
+            </HeaderEdge>
+          )}
+        </div>
+      </SettingsPanels>
     </div>
   )
 }

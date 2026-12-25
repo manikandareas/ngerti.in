@@ -1,4 +1,5 @@
 import type { PanelViewCtx } from './ctx'
+import type { RuntimeInstance } from '../../../types/runtime'
 
 export type RuntimeTab = Pick<
   NonNullable<PanelViewCtx['activeTab']>,
@@ -28,5 +29,7 @@ export type SessionRuntimeContext = Pick<
   | 'refreshHistory'
 > & {
   activeTab: RuntimeTab | null
+  /** Ngertiin AI, for a Task that can wait for its private Computer. */
+  plan?: RuntimeInstance
   update: (patch: Partial<RuntimeTab>) => void
 }

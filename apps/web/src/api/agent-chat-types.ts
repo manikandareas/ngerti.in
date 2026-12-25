@@ -1,4 +1,5 @@
 import type { AgentCredentialSelection } from './agent-types.ts'
+import type { CloudSelection } from './cloud.ts'
 import type { SessionConfigPick } from './session-config-types.ts'
 import type { AgentProvider } from '../types/runtime.ts'
 
@@ -24,6 +25,8 @@ export type AgentStartArgs = {
   runtimeId?: string
   /** The AI provider connection a new conversation runs on (rechecked every turn). */
   providerConnectionId?: string
+  /** The Ngertiin AI terms on screen: this send waits for its Computer, on that account only. */
+  managedOffer?: CloudSelection
   /** Model settings picked before this conversation existed. */
   initialSessionConfig?: SessionConfigPick
   /** The project folder a new task works in. */

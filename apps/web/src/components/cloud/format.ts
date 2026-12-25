@@ -76,7 +76,11 @@ function aiIssue(summary: CloudSummary) {
 function computerTimeIssue(summary: CloudSummary) {
   const computer = meter(summary, 'computer_seconds')
 
-  if (computer?.available || ['ready', 'running'].includes(summary.computer?.state ?? '')) return
+  if (
+    computer?.available ||
+    ['ready', 'running', 'provisioning'].includes(summary.computer?.state ?? '')
+  )
+    return
   if (computer?.held) return t('Usage is pending. Check your balance after it is confirmed.')
   if (computer?.posted)
     return t('This Computer allowance is restricted. Contact your administrator.')
@@ -84,9 +88,14 @@ function computerTimeIssue(summary: CloudSummary) {
   return t('Computer time used up. Choose another computer or contact your administrator.')
 }
 
+/** An authored Send is what starts or resumes the Computer. */
+export const sendStartsComputer = (summary: CloudSummary) =>
+  summary.actions.provision && !summary.offer?.runtimeId
+
 function readinessIssue(summary: CloudSummary, composing: boolean) {
   if (!summary.actions.managedAI)
     return t('Ngertiin AI is unavailable. You can choose another account.')
+  if (composing && sendStartsComputer(summary)) return
   if (summary.computer?.state === 'paused')
     return t('Your private Computer is paused. No time is being used.')
   if (!summary.offer?.runtimeId)
@@ -96,6 +105,10 @@ function readinessIssue(summary: CloudSummary, composing: boolean) {
 }
 
 export function noticeReason(reason: string) {
+  if (reason === 'cloud_capacity_unavailable')
+    return t(
+      'Your Routine paused because its Computer was unavailable. Review the Computer before resuming.',
+    )
   if (reason === 'ai_consent_required')
     return t('Review AI processing before resuming this Routine.')
   if (reason === 'managed_ai_exhausted') return t('Your Routine paused because AI credits ran out.')

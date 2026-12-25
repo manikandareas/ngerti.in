@@ -75,7 +75,7 @@ export function useChannelPane({
   const title = chatTitle(chat)
   const channelBot = useChannelBot({ teamId, channelId, user, channel, fixes })
   const { bot, botOwned, chief, needsRuntime } = channelBot
-  const { messages, setSending } = useSendingPosts(detail?.messages)
+  const { messages, setSending } = useSendingPosts(detail?.messages, detail?.pendingPosts)
   const stickToBottom = useStickToBottom(
     scrollRef,
     composer,

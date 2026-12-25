@@ -2,7 +2,7 @@ import { t } from '../../i18n'
 import { openCloudPlan } from '../../views/onboarding/setup/agentSetupStore'
 
 import { CloudNotice } from './CloudNotice'
-import { credits, duration, meter } from './format'
+import { credits, duration, meter, sendStartsComputer } from './format'
 
 import type { CloudSummary } from '../../api/cloud'
 
@@ -91,10 +91,12 @@ function SendStatus({
   issue,
   retry,
   showIdle,
+  starts,
 }: {
   issue?: string
   retry?: () => void
   showIdle: boolean
+  starts: boolean
 }) {
   if (issue)
     return (
@@ -107,9 +109,42 @@ function SendStatus({
         )}
       </p>
     )
+  if (starts)
+    return (
+      <p>
+        {t(
+          'Sending starts your private Computer. It uses Computer time while awake and pauses after 15 idle minutes.',
+        )}
+      </p>
+    )
   if (!showIdle) return null
 
   return <p>{t('Computer time includes idle time while awake. Paused time is free.')}</p>
+}
+
+function startsComputer(summary?: CloudSummary) {
+  if (!summary || summary.computer?.state === 'provisioning') return false
+
+  return sendStartsComputer(summary)
+}
+
+function ComputerTime({ summary }: { summary: CloudSummary }) {
+  const time = meter(summary, 'computer_seconds')
+
+  if (!time) return null
+
+  return (
+    <span>
+      ·{' '}
+      {time.held > 0 ? (
+        t('{time} of Computer time on hold', { time: duration(time.held) })
+      ) : (
+        <>
+          {duration(time.available)} {t('Private Computer')}
+        </>
+      )}
+    </span>
+  )
 }
 
 /** Who pays for the next message, what is left, and why it may not be sent. */
@@ -143,17 +178,12 @@ export function CloudComposer({
   onAccepted: () => void
 }) {
   const offer = summary?.offer
-  const time = summary && meter(summary, 'computer_seconds')
 
   return (
     <div className="mb-2 space-y-1 text-xs leading-[18px] text-secondary">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <ModelPayer managed={managed} teamPays={teamPays} summary={summary} />
-        {time && (
-          <span>
-            · {duration(time.available)} {t('Private Computer')}
-          </span>
-        )}
+        {summary && <ComputerTime summary={summary} />}
         {summary && <PlanLinks managed={managed} summary={summary} review={review} />}
         {onChangeAccount && (
           <button
@@ -165,7 +195,12 @@ export function CloudComposer({
           </button>
         )}
       </div>
-      <SendStatus issue={issue} retry={retry} showIdle={showIdle} />
+      <SendStatus
+        issue={issue}
+        retry={retry}
+        showIdle={showIdle}
+        starts={managed && startsComputer(summary)}
+      />
       {running && summary && <RunLimit summary={summary} />}
       {dialog && summary && offer && teamId && (
         <CloudNotice

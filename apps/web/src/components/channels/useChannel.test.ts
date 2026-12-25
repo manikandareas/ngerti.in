@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
 
 const calls: string[] = []
+let queued = false
+const post = { id: 'first', role: 'user', parts: [{ type: 'text', text: 'Draft report' }] }
 
 mock.module('../../api.ts', {
   namedExports: {
@@ -9,7 +11,13 @@ mock.module('../../api.ts', {
       agentGetConversation: async (_id: string, _team: string, opts: { tail: number }) => {
         calls.push(opts.tail === 1 ? 'probe' : 'full')
 
-        return { messageCount: 1, title: 'c', messages: [] }
+        return {
+          messageCount: 1,
+          title: 'c',
+          messages: [],
+          ...(queued ? { pendingPostIds: ['op'] } : {}),
+          ...(queued && opts.tail !== 1 ? { pendingPosts: [post] } : {}),
+        }
       },
       agentListChannelAgents: async () => ({ agents: [] }),
     },
@@ -42,6 +50,32 @@ test('a refresh from any pane of the channel fetches it all, even with nothing c
   await load()
   assert.deepEqual(calls.splice(0), ['probe', 'full'])
   client.clear()
+})
+
+test('a queued private post survives a probe but disappears once the server withdraws it', async () => {
+  const client = createQueryClient()
+  const load = () =>
+    client.query({
+      queryKey: queryKeys.channel('t', 'pending'),
+      queryFn: () => loadChannel(client, 't', 'pending'),
+      staleTime: 0,
+    })
+
+  try {
+    queued = true
+    const first = await load()
+
+    assert.deepEqual(first.detail.pendingPosts, [post])
+    assert.deepEqual((await load()).detail.pendingPosts, [post])
+    assert.deepEqual(calls.splice(0), ['full', 'probe'])
+    queued = false
+    assert.equal((await load()).detail.pendingPosts, undefined)
+    assert.deepEqual(calls.splice(0), ['probe', 'full'])
+  } finally {
+    queued = false
+    calls.splice(0)
+    client.clear()
+  }
 })
 
 test('a channel whose first load fails tries again in 8 s, then backs off', () => {

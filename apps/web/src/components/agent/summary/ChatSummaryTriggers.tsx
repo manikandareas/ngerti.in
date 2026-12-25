@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { t } from '../../../i18n'
 import { scheduleSummary } from '../../../views/triggers/cron'
 import { usesWorkspaceClient } from '../../../workspace-client'
+import { say } from '../../routine-impact/copy'
+import { ResumeImpact } from '../../routine-impact/RoutineImpact'
 import { Empty } from '../../secondary-sidebar/rows'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/Switch'
@@ -78,6 +80,7 @@ export function ChatSummaryTriggers(
       )}
       {triggers.map((trigger) => {
         const open = !props.bot || expanded === trigger.id
+        const setup = routines.waitingForSetup && Boolean(trigger.proactive) && !trigger.enabled
         const icon = (
           <span className="ssr-icon flex size-8 shrink-0 items-center justify-center rounded-[10px] text-main">
             {trigger.loopSchedule ? <Repeat className="size-4" /> : <Clock className="size-4" />}
@@ -240,6 +243,10 @@ export function ChatSummaryTriggers(
               trigger.heartbeatOutcome === 'failed' && (
                 <p className="text-xs text-tertiary">{t('Last check failed')}</p>
               )}
+            {setup && <p className="text-xs text-tertiary">{say('setup')}</p>}
+            {!setup && !groupRoutineBots && (
+              <ResumeImpact teamId={teamId} trigger={trigger} runtimeId={props.runtimeId} />
+            )}
           </>
         )
         const toggle = (
@@ -248,7 +255,7 @@ export function ChatSummaryTriggers(
               <Switch
                 checked={trigger.enabled}
                 label={t('Enable {name}', { name: trigger.name })}
-                disabled={!trigger.canManage || pending.has(trigger.id)}
+                disabled={setup || !trigger.canManage || pending.has(trigger.id)}
                 onChange={(enabled) => void update(trigger, { enabled })}
               />
             )}

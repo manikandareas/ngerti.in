@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { before, mock, test } from 'node:test'
 
-import { failedUploads, removeFailedUpload, uploadScope } from './codeUploadRetries.ts'
-import type { DispatchTurnCtx } from './dispatchTurn.ts'
-import type { Message, Tab } from './model'
+import { queryClient } from '../../../lib/query/client.ts'
 import { inboxCount } from '../../../views/inbox/inboxItems.ts'
 
+import { failedUploads, removeFailedUpload, uploadScope } from './codeUploadRetries.ts'
+
+import type { DispatchTurnCtx } from './dispatchTurn.ts'
+import type { Message, Tab } from './model'
 import type { AgentConversation } from '../../../api/agent-types'
 import type { WindowAgentApi } from '../../../api/window-agent'
 
@@ -415,4 +417,34 @@ test("a send during a fork's failed import is not sent with the first prompt as 
   )
   assert.equal(state.tabs()[0].error, 'import failed')
   assert.equal(state.tabs()[0].unsaved, true)
+})
+
+test('a follow-up on the plan carries its terms; project work and other accounts do not', async () => {
+  queryClient.setQueryData(['cloud', 'team', 'user', 'summary'], {
+    revision: 2,
+    offer: { connectionId: 'plan', version: 'v1' },
+  })
+  const offers: StartArgs['managedOffer'][] = []
+
+  startGate = Promise.resolve()
+
+  for (const tab of [
+    { providerConnectionId: 'plan' },
+    { providerConnectionId: 'own-key' },
+    { providerConnectionId: 'plan', workspace: { kind: 'folder', path: '/p', projectId: 'p' } },
+  ] as Partial<Tab>[]) {
+    calls.length = 0
+    await runDispatchTurn(context(tab).ctx, 'tab', 'next', [])
+    await settle()
+    const start = calls.find(([kind]) => kind === 'start')?.[1] as StartArgs
+
+    offers.push(start.managedOffer)
+  }
+  queryClient.clear()
+
+  assert.deepEqual(offers, [
+    { connectionId: 'plan', revision: 2, version: 'v1' },
+    undefined,
+    undefined,
+  ])
 })

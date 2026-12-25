@@ -1,11 +1,13 @@
 import { getActiveDiagramId } from '../../../architecture/activeDiagram.ts'
 import { t } from '../../../i18n/index.ts'
 import { track, trackError } from '../../../lib/analytics.ts'
+import { managedOffer } from '../../../lib/managedOffer.ts'
 import { answeringInbox } from '../../../views/inbox/useInbox.ts'
 import { toast } from '../../ui/toast.ts'
-import { uploadScope } from './codeUploadRetries.ts'
+
 import { makeAttachmentTurn } from './attachments.ts'
 import { supersedePendingApprovals, finalizeIncompleteTools } from './clientTools.ts'
+import { uploadScope } from './codeUploadRetries.ts'
 import {
   rememberDispatchedDraft,
   rememberSideSend,
@@ -15,13 +17,13 @@ import {
 import { INTERRUPTED_TOOL_MESSAGE, newAgentStreamId } from './stall.ts'
 import { getAgentLocale } from './textUtils.ts'
 import { toPersistedMessages, toUiMessages } from './toUiMessages.ts'
+import { forkImport, trackForkImport } from './turnDispatchContext.ts'
+import { recordTurnUploadFailure } from './turnUploadFailure.ts'
+
 import type { Message } from './model'
 import type { TransferUploadPart } from './parts'
-import type { AgentMessageMention } from '../../../api/agent-types'
-
-import { forkImport, trackForkImport } from './turnDispatchContext.ts'
 import type { DispatchTurnCtx } from './turnDispatchContext.ts'
-import { recordTurnUploadFailure } from './turnUploadFailure.ts'
+import type { AgentMessageMention } from '../../../api/agent-types'
 
 export async function runDispatchTurn(
   ctx: DispatchTurnCtx,
@@ -72,6 +74,10 @@ export async function runDispatchTurn(
 
   if (retryWorkspaceMessageId && (!retry || filePaths.length)) return
   stoppedRunIdsRef.current.delete(tab.sessionId)
+  // Read before an upload: the send must carry the terms that were on screen.
+  const offer = tab.workspace?.projectId
+    ? undefined
+    : managedOffer(teamId, tab.providerConnectionId)
 
   const attachmentTurn = retry
     ? undefined
@@ -107,6 +113,7 @@ export async function runDispatchTurn(
         turnKind,
         mentions,
       })
+
       return
     }
     uploadingTabsRef.current.delete(tabId)
@@ -150,6 +157,7 @@ export async function runDispatchTurn(
         sessionId: tab.sessionId,
         agentRuntime: tab.agentRuntime,
         runtimeId: tab.runtimeId,
+        ...(offer && { managedOffer: offer }),
         teamId,
         messages: toUiMessages(messages),
         baseIndex: tab.historyBaseIndex,

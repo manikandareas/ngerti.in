@@ -1,5 +1,5 @@
 import { Check, ChevronRight, Copy, Download, Monitor, Sparkles } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { cloudActivity, useCloudActivity } from '../../api/cloud'
 import { t } from '../../i18n'
@@ -115,6 +115,18 @@ export function CloudHistory({
 }) {
   const period = summary.period
   const query = useCloudActivity(teamId, period?.id, summary.asOf)
+  const { refetch } = query
+  const stamp = summary.meters
+    .map(({ unit, held, posted, spent }) => [unit, held, posted, spent].join('/'))
+    .join(',')
+  const previous = useRef({ period: period?.id, stamp })
+
+  useEffect(() => {
+    const before = previous.current
+
+    previous.current = { period: period?.id, stamp }
+    if (period?.id && period.id === before.period && stamp !== before.stamp) void refetch()
+  }, [period?.id, refetch, stamp])
   const [detail, setDetail] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)

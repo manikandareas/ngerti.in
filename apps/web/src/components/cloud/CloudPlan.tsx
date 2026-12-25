@@ -7,11 +7,24 @@ import { Button } from '../ui/button'
 
 import { CloudHistory } from './CloudHistory'
 import { CloudNotice, RequestAccess } from './CloudNotice'
+import { PlanOperations } from './CloudOperation'
 import { CloudRoutines } from './CloudRoutines'
+import { ComputerControls } from './ComputerControls'
+import { CloudExit } from './exit/CloudExit'
 import { credits, dateTime, duration, meter, recovery } from './format'
-import { Balance, PlanComputer, PlanOffer, PlanPeriod, StoppedRun } from './PlanSections'
+import { Balance, PlanOffer, PlanPeriod, StoppedRun } from './PlanSections'
 
 import type { CloudSummary } from '../../api/cloud'
+
+function balanceLabel(ai: ReturnType<typeof meter>, time: ReturnType<typeof meter>) {
+  if (!ai || !time) return t('Review Cloud access and usage')
+  if (time.held) return t('{time} of Computer time on hold', { time: duration(time.held) })
+
+  return t('{credits} credits · {time} left', {
+    credits: credits(ai.available),
+    time: duration(time.available),
+  })
+}
 
 export function CloudPlanRow({ teamId, onOpen }: { teamId: string; onOpen: () => void }) {
   const { data } = useCloud(teamId)
@@ -27,14 +40,7 @@ export function CloudPlanRow({ teamId, onOpen }: { teamId: string; onOpen: () =>
     >
       <span className="min-w-0 flex-1">
         <span className="block text-[13px] font-medium">{t('Plan & usage')}</span>
-        <span className="mt-0.5 block text-xs text-secondary">
-          {ai && time
-            ? t('{credits} credits · {time} left', {
-                credits: credits(ai.available),
-                time: duration(time.available),
-              })
-            : t('Review Cloud access and usage')}
-        </span>
+        <span className="mt-0.5 block text-xs text-secondary">{balanceLabel(ai, time)}</span>
       </span>
       <ChevronRight size={16} className="shrink-0 text-secondary" />
     </button>
@@ -62,7 +68,7 @@ export function PlanDetails({
 }) {
   const [review, setReview] = useState(false)
   const team = teamName ?? summary.teamName
-  const { period, offer, computer } = summary
+  const { period, offer } = summary
 
   return (
     <div className="@container space-y-6 text-main">
@@ -94,9 +100,11 @@ export function PlanDetails({
         </p>
       )}
       {offer && <PlanOffer offer={offer} team={team} onReview={() => setReview(true)} />}
+      <ComputerControls teamId={teamId} summary={summary} team={team} />
+      <PlanOperations teamId={teamId} summary={summary} />
       <CloudRoutines teamId={teamId} summary={summary} />
       <CloudHistory key={period?.id} teamId={teamId} summary={summary} team={team} />
-      {computer && <PlanComputer computer={computer} />}
+      <CloudExit teamId={teamId} summary={summary} team={team} />
       <p className="text-xs text-secondary">
         {t('Last updated {date}', { date: dateTime(summary.asOf) })}
       </p>

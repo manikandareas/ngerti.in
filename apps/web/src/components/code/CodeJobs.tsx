@@ -5,6 +5,7 @@ import { api } from '../../api'
 import { t } from '../../i18n'
 import { queryKeys } from '../../lib/query/keys'
 import { request, withQuery } from '../../workspace-request'
+import { TriggerImpact } from '../routine-impact/RoutineImpact'
 import { AppAlertDialog } from '../ui/alert-dialog'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
@@ -152,6 +153,8 @@ export function CodeJobs(props: CodeJobsProps) {
         const expandedJob = expanded === job.id
         const ended =
           job.onceAt != null && !job.enabled && Date.parse(job.onceAt) <= list.dataUpdatedAt
+        // A future one-time run saved paused can still be turned on.
+        const paused = !job.enabled && !ended && !delivery && !job.projectPolicy?.continueAtReset
         const blocked = delivery?.state === 'blocked' || delivery?.state === 'failed'
 
         return (
@@ -165,7 +168,7 @@ export function CodeJobs(props: CodeJobsProps) {
             >
               <span className="min-w-0 break-words font-medium text-main">{job.name}</span>
               <span className={blocked ? 'shrink-0 text-status-warning' : 'shrink-0 text-tertiary'}>
-                {!job.onceAt && !job.enabled ? t('Paused') : deliveryLabel(job)}
+                {paused || (!job.onceAt && !job.enabled) ? t('Paused') : deliveryLabel(job)}
               </span>
             </Button>
             <div className="text-tertiary">
@@ -202,6 +205,9 @@ export function CodeJobs(props: CodeJobsProps) {
                   </p>
                 )}
                 <JobUsage teamId={teamId} id={job.id} />
+                {!ended && (
+                  <TriggerImpact teamId={teamId} trigger={job} runtimeId={task.runtimeId} />
+                )}
                 {job.triggerType === 'webhook' && job.canManage && (
                   <>
                     <span className="text-tertiary">
@@ -243,7 +249,7 @@ export function CodeJobs(props: CodeJobsProps) {
                         {retry.has(job.id) ? t('Retry request') : t('Run now')}
                       </Button>
                     )}
-                    {!ended && (!job.onceAt || job.enabled) && (
+                    {!ended && (!job.onceAt || job.enabled || paused) && (
                       <Button
                         variant="secondary"
                         size="sm"

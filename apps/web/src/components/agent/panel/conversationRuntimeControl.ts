@@ -3,10 +3,10 @@ import { useMemo, useRef, useState } from 'react'
 import { api } from '../../../api'
 import { t } from '../../../i18n/index.ts'
 import { localAgentMoveWarning, moveNotice } from '../../../lib/localAgentSharing'
-import { boundApiKeyAgent, managedAgent } from '../../../lib/providerPresentation'
 import { AGENT_PROVIDER } from '../../../types/runtime'
 import { toast } from '../../ui/toast'
 
+import { boundRuntime } from './boundRuntime.ts'
 import { useRuntimeMove } from './useRuntimeMove.ts'
 
 import type { PanelViewCtx } from './ctx'
@@ -28,31 +28,6 @@ type PendingMove = {
   teamId: string
 }
 
-/** The runtime a conversation is bound to, named by its API key when it runs on one. */
-function boundRuntime(
-  tab: RuntimeTab,
-  runtimeInstances: RuntimeInstance[],
-  connections: RuntimeMove['connections'],
-  checking: boolean,
-) {
-  const connectionId = tab.providerConnectionId
-  const host = runtimeInstances.find((instance) => instance.id === tab.runtimeId)
-  const connection = connections?.find((key) => key.connectionId === connectionId)
-  const keyed =
-    host && connectionId
-      ? (managedAgent(host, connectionId) ?? boundApiKeyAgent(host, connection))
-      : undefined
-  const missing: 'checking' | 'unavailable' = checking ? 'checking' : 'unavailable'
-
-  return {
-    host,
-    connection,
-    current: keyed ?? host,
-    keyState: connectionId && host && !keyed ? missing : undefined,
-    blocked: host?.chat?.keys.find((key) => key.connectionId === connectionId)?.blocked,
-  }
-}
-
 function runtimeValue(
   tab: RuntimeTab,
   { connection, current, keyState, blocked }: ReturnType<typeof boundRuntime>,
@@ -66,6 +41,7 @@ function runtimeValue(
     status: current?.status,
     keyState,
     connectionId: tab.providerConnectionId,
+    ...(current?.computerPending ? { computerPending: current.computerPending } : {}),
     canManageKey: !current?.apiKeyOf?.managed && (connection ? connection.canManage : isTeamAdmin),
     modelUnavailable: blocked === 'model_unavailable' || blocked === 'models_required',
     needsCatalog: blocked === 'catalog_unavailable',
@@ -168,12 +144,16 @@ function pendingMoveDialog(
 
 /** The runtime chip in an open conversation's composer: names the agent the
  *  conversation runs on, and lists the others — picking one moves it there. */
-export function useConversationRuntimeControl(c: PanelViewCtx): {
+export function useConversationRuntimeControl(
+  c: PanelViewCtx,
+  plan?: RuntimeInstance,
+): {
   runtimeControl: RuntimeControl | undefined
 } {
   return {
     runtimeControl: useSessionRuntimeControl({
       ...c,
+      plan,
       update: (patch) =>
         c.setTabs((previous) =>
           previous.map((entry) => (entry.id === c.activeTab?.id ? { ...entry, ...patch } : entry)),
@@ -203,6 +183,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
     move,
   } = useRuntimeMove(c)
 
+  const { plan } = c
   // Explain host trust, and who would lose reply, before a move.
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null)
   const moveCheck = useRef<ReturnType<typeof api.agentCheckConversationMove> | null>(null)
@@ -212,7 +193,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
     // A teammate's conversation: its agent's state and fixes, nothing to pick, as only its
     // owner can move it.
     const canMove = !tab.foreign
-    const bound = boundRuntime(tab, runtimeInstances, connections, checkingConnection)
+    const bound = boundRuntime(tab, runtimeInstances, connections, checkingConnection, plan)
     const { host, current } = bound
 
     return {
@@ -276,6 +257,7 @@ export function useSessionRuntimeControl(c: SessionRuntimeContext): RuntimeContr
         pendingMoveDialog(pendingMove, move, () => setPendingMove(null))),
     }
   }, [
+    plan,
     checkingConnection,
     connectionId,
     connections,

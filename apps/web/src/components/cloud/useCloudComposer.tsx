@@ -6,6 +6,7 @@ import { runtimeStateOf, subscribeRuntimeStates } from '../../lib/agentRuntimeSt
 import { runtimeTurnActive } from '../../lib/runtimeExecution'
 
 import { CloudComposer } from './CloudComposer'
+import { SessionOperations } from './CloudOperation'
 import {
   composerAccount,
   confirmedFor,
@@ -152,28 +153,36 @@ export function useCloudComposer(props: ComposerProps) {
   }
 
   const customer = !managed && runsOnPlanComputer(account, summary)
-  const note =
-    managed || customer ? (
-      <CloudComposer
+  const note = (
+    <>
+      <SessionOperations
         teamId={account.teamId}
-        summary={summary}
-        managed={managed}
-        teamPays={account.target?.apiKeyOf?.scope === 'org'}
-        issue={issue}
-        showIdle={Boolean(managedOffer ?? props.newChat) || customer}
-        running={running}
-        retry={query.isError ? () => void refetch() : undefined}
-        onChangeAccount={props.onChangeAccount}
-        dialog={dialog?.kind}
-        review={() => {
-          if (context) setDialog({ kind: 'review', context })
-        }}
-        close={() => setDialog(undefined)}
-        onAccepted={() => {
-          if (pending.current) pending.current.accepted = true
-        }}
+        chatId={account.chatId}
+        taskId={account.sessionId}
       />
-    ) : null
+      {(managed || customer) && (
+        <CloudComposer
+          teamId={account.teamId}
+          summary={summary}
+          managed={managed}
+          teamPays={account.target?.apiKeyOf?.scope === 'org'}
+          issue={issue}
+          showIdle={Boolean(managedOffer ?? props.newChat) || customer}
+          running={running}
+          retry={query.isError ? () => void refetch() : undefined}
+          onChangeAccount={props.onChangeAccount}
+          dialog={dialog?.kind}
+          review={() => {
+            if (context) setDialog({ kind: 'review', context })
+          }}
+          close={() => setDialog(undefined)}
+          onAccepted={() => {
+            if (pending.current) pending.current.accepted = true
+          }}
+        />
+      )}
+    </>
+  )
 
   return { note, send, issue, afterDecision }
 }

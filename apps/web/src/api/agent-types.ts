@@ -1,11 +1,10 @@
 import type { AgentCredentialAccess } from './agent-credential-types.ts'
 import type { AgentInputRequest } from './agent-input-request.ts'
+import type { ChannelFace, AgentConversationPerson } from './conversation-people.ts'
+import type { AgentTokenUsageSummary } from './conversation-usage.ts'
 import type { AgentChannelPost, AgentMessageMention, AgentMessageReply } from './mention-types.ts'
 import type { SessionResource } from './session-resource-types'
 import type { AgentProvider } from '../types/runtime.ts'
-
-import type { ChannelFace, AgentConversationPerson } from './conversation-people.ts'
-import type { AgentTokenUsageSummary } from './conversation-usage.ts'
 
 export type { AgentMessageMention, AgentMessageReply, ChannelMention } from './mention-types.ts'
 export type { AgentInputRequest }
@@ -215,6 +214,8 @@ export type {
 } from './agent-timeline-types'
 
 export type AgentConversationDetail = AgentConversation & {
+  pendingPostIds?: string[]
+  pendingPosts?: AgentPersistedMessage[]
   messages: AgentPersistedMessage[]
   /** Absolute transcript index of messages[0]; > 0 when fetched with `tail` and earlier
    *  messages exist (page backwards with agentGetConversationMessages). */

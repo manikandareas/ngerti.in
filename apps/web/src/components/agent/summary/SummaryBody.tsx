@@ -135,6 +135,7 @@ export function SummaryBody({
         key={`${teamId}:${triggerHome}`}
         teamId={teamId}
         sessionId={triggerHome}
+        runtimeId={conversation?.runtimeId}
         canCreateHeartbeat={conversation?.kind !== 'channel' && conversation?.isOwner === true}
         isPersonalLocalComputer={Boolean(
           conversation?.runtimeId?.startsWith('local_') &&

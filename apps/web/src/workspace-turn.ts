@@ -12,7 +12,9 @@ import {
   effectiveFirstByteTimeout,
   isAgentGatewayStatus,
 } from '../shared/agent-stream-recovery.ts'
+
 import { parseAtlasError } from './api/errors.ts'
+import { refreshPlan } from './lib/managedOffer.ts'
 import { workspaceEvents } from './workspace-events.ts'
 import { workspaceError, workspaceFetch } from './workspace-request.ts'
 
@@ -67,10 +69,14 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
   let reconnectAttempts = 0
   let firstByteTimeouts = 0
   let idleTimeouts = 0
-  let contentTimer = setTimeout(
-    () => controller.abort('content-timeout'),
-    CHAT_STREAM_NO_CONTENT_TIMEOUT_MS,
-  )
+  let contentTimer: ReturnType<typeof setTimeout> | undefined
+  const contentTimeout = () => controller.abort('content-timeout')
+  const resetContentTimer = () => {
+    clearTimeout(contentTimer)
+    contentTimer = setTimeout(contentTimeout, CHAT_STREAM_NO_CONTENT_TIMEOUT_MS)
+  }
+
+  resetContentTimer()
   const headers = {
     accept: 'text/event-stream',
     ...(locale ? { 'x-atlas-locale': locale } : {}),
@@ -113,6 +119,7 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
 
         firstByteTimeouts = 0
         resetIdle()
+        if (input.managedOffer && response.status !== 200) refreshPlan(input.teamId)
         if (response.status === 202) {
           const queued = await response.json().catch(() => ({}))
 
@@ -124,11 +131,7 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
             preparationPending = true
             reattach = false
             reconnectAttempts = 0
-            clearTimeout(contentTimer)
-            contentTimer = setTimeout(
-              () => controller.abort('content-timeout'),
-              CHAT_STREAM_NO_CONTENT_TIMEOUT_MS,
-            )
+            resetContentTimer()
             await abortableSleep(900, controller.signal)
             continue
           }
@@ -183,11 +186,7 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
           resumeFrom++
           reconnectAttempts = 0
           idleTimeouts = 0
-          clearTimeout(contentTimer)
-          contentTimer = setTimeout(
-            () => controller.abort('content-timeout'),
-            CHAT_STREAM_NO_CONTENT_TIMEOUT_MS,
-          )
+          resetContentTimer()
           if (event.type === 'atlas-stream-done') return
           if (event.type === 'error') {
             if (successful) continue
@@ -232,8 +231,9 @@ export async function startWorkspaceTurn(args: AgentStartArgs) {
           'Could not reconnect to this run. Check the conversation for its latest state.',
         )
 
-      // A dropped request can already have admitted work. Subsequent requests only attach.
-      reattach = true
+      // A dropped request can already have admitted work. Subsequent requests only attach,
+      // except a plan send: it may wait with no stream, and the server admits its id once.
+      reattach = !input.managedOffer || resumeFrom > 0
       await abortableSleep(
         Math.min(
           CHAT_STREAM_RECONNECT_MAX_MS,
@@ -278,8 +278,7 @@ export async function abortWorkspaceTurn(streamId: string): Promise<StopResponse
   return response.json()
 }
 
-// Transport adaptation of electron/agent/chat-shared.ts. Failure beacons are
-// best-effort: they must not stall the conversation or retry the run.
+// Failure beacons are best-effort: they must not stall the conversation or retry the run.
 export async function reportWorkspaceTurnFailure(
   streamId: string,
   payload: Record<string, unknown>,

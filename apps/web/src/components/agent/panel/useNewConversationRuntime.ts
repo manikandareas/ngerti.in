@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useReducer } from 'react'
 
+import { useCloud } from '../../../api/cloud'
 import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { useAccountLabelledInstances } from '../../../hooks/useAccountLabelledInstances'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
@@ -18,6 +19,7 @@ import {
   readNewChatChoice,
   saveNewChatChoice,
 } from './newChatChoice'
+import { chosenAccount, planAccount, withPlanAccount } from './planAccount.ts'
 
 import type { NewChatChoice } from './newChatChoice'
 import type { SessionConfigPick } from '../../../api/session-config-types'
@@ -71,7 +73,7 @@ function selectAgent(
   owner: ThisComputer,
   error: string | null,
 ) {
-  if (choice) return eligible.find((agent) => agent.id === choice.runtimeId)
+  if (choice) return chosenAccount(eligible, choice.runtimeId)
   if (inCode)
     return newChatAgent(
       eligible.filter((agent) => !agent.apiKeyOf),
@@ -182,7 +184,11 @@ export function useNewConversationRuntime(teamId?: string) {
     ? [...listed, ...pendingLocalAgents(localState, catalog.instances)]
     : listed
   const userId = useCurrentUser()?.id
-  const options = chatAccounts(instances, 'workspace')
+  const codeHost = useCodeHost()
+  const { data: cloud } = useCloud(teamId)
+  const accounts = chatAccounts(instances, 'workspace')
+  // Project work needs a ready checkout, so only a plain Task can wait for the plan's Computer.
+  const options = codeHost ? accounts : withPlanAccount(accounts, planAccount(cloud))
   const store = useChoiceStore(teamId, userId)
   const { host, project, assignment, savedChoice, save } = store
   const { choice, selected } = useSelection(
@@ -192,9 +198,10 @@ export function useNewConversationRuntime(teamId?: string) {
     catalog.error,
   )
   // A named key selects its computer's runtime and keeps a separate billing identity.
-  const runtime = selected?.apiKeyOf
-    ? instances.find((instance) => instance.id === selected.apiKeyOf?.runtimeId)
-    : selected
+  const runtime =
+    selected?.apiKeyOf && !selected.computerPending
+      ? instances.find((instance) => instance.id === selected.apiKeyOf?.runtimeId)
+      : selected
 
   // Pin the first visible selection until the draft is sent or explicitly discarded.
   useLayoutEffect(() => {

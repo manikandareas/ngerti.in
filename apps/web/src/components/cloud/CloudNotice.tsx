@@ -84,7 +84,7 @@ export function CloudNotice({
       headerArtwork={<Scenery scene="cloud" />}
       title={revoke ? t('Ngertiin AI processing') : t('Before using Ngertiin AI')}
       footer={
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2 px-5 py-3">
           <Button variant="ghost" disabled={decision.isPending} onClick={close}>
             {t('Cancel')}
           </Button>
@@ -94,7 +94,7 @@ export function CloudNotice({
         </div>
       }
     >
-      <div className="space-y-4 text-[13px] leading-5 text-secondary">
+      <div className="space-y-4 px-5 py-4 text-[13px] leading-5 text-secondary">
         <p>
           {t(
             'To answer your request, Ngertiin sends your messages, chat context, tool results and relevant file contents to the following provider.',

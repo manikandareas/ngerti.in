@@ -110,13 +110,12 @@ function useHome(c: PanelViewCtx) {
   const [confirmation, setConfirmation] = useState<{ draftId: string; prompt: string }>()
   const project = useHomeProject(c)
   const runtime = useHomeRuntime(c, project)
-  const { newConversationRuntime, newConversationAgent, newConversationSessionConfig: pick } = c
+  const { newConversationAgent, newConversationSessionConfig: pick } = c
+  const host = c.newConversationRuntime
   const account = newConversationAgent?.apiKeyOf
-  // A local agent still starting has no models to report yet.
+  // An agent still starting, or waiting for its Computer, has no models to report yet.
   const modelRuntimeId =
-    newConversationRuntime?.status === 'active' && !newConversationRuntime.starting
-      ? newConversationRuntime.id
-      : undefined
+    host?.status === 'active' && !host.starting && !host.computerPending ? host.id : undefined
   const modelControl = useRuntimeModelConfig(
     c.teamId,
     modelRuntimeId,

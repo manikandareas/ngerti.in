@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { before, mock, test } from 'node:test'
 
-import { emptyCredentialAccess } from './credentialAccess.ts'
-import { AGENT_PROVIDERS } from '../../../types/runtime.ts'
+import { queryClient } from '../../../lib/query/client.ts'
 import { nextTaskProject, startNextTaskIn } from '../../../lib/taskProjects.ts'
+import { AGENT_PROVIDERS } from '../../../types/runtime.ts'
+
+import { emptyCredentialAccess } from './credentialAccess.ts'
 
 import type { Message, Tab } from './model'
 import type { TransferUploadPart } from './parts'
@@ -266,4 +268,30 @@ test('a registered project uses its own computer, including a shared Box transpo
     projectId: project.id,
     selection: { mode: 'root' },
   })
+})
+
+test('a plan Task with no Computer names its payer and reviewed terms, never a runtime', () => {
+  requests.length = 0
+  const { ctx, tabs } = context('pi')
+
+  assert.ok(ctx.newConversationRuntime)
+  queryClient.setQueryData(['cloud', 'same-workspace', 'user', 'summary'], {
+    revision: 2,
+    offer: { connectionId: 'plan', version: 'v1' },
+  })
+  runStartChatWith(
+    {
+      ...ctx,
+      newConversationRuntime: { ...ctx.newConversationRuntime, computerPending: true },
+      newConversationProviderConnectionId: 'plan',
+    },
+    'Start my Computer',
+  )
+  queryClient.clear()
+
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].runtimeId, undefined)
+  assert.equal(requests[0].providerConnectionId, 'plan')
+  assert.deepEqual(requests[0].managedOffer, { connectionId: 'plan', revision: 2, version: 'v1' })
+  assert.equal(tabs()[0].runtimeId, undefined)
 })

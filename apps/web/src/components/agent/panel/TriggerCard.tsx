@@ -7,6 +7,7 @@ import { t } from '../../../i18n'
 import { scheduleSummary } from '../../../views/triggers/cron'
 import { viewerTimeZone } from '../../../views/triggers/cronTime'
 import { ConfirmDialog } from '../../ConfirmDialog'
+import { ResumeImpact } from '../../routine-impact/RoutineImpact'
 import { Switch } from '../../ui/Switch'
 import { toast } from '../../ui/toast'
 import { ChatLink } from '../MessageResponse'
@@ -141,8 +142,9 @@ export function TriggerCard({
         }}
         onClose={() => setSwitching(null)}
       />
-      <div className="border-t border-line-control px-3.5 py-2.5">
+      <div className="grid gap-2 border-t border-line-control px-3.5 py-2.5">
         <NextRuns trigger={trigger} />
+        <ResumeImpact teamId={teamId} trigger={trigger} />
       </div>
       <footer className="flex items-center justify-end gap-1 border-t border-line-control px-2 py-1.5">
         {teamId && trigger.targetSessionId && (

@@ -7,7 +7,15 @@ import type { AgentPersistedMessage } from '../../api'
 const EMPTY_MESSAGES: AgentPersistedMessage[] = []
 
 /** The chat's posts with the viewer's own after them, until the channel returns those too. */
-export function useSendingPosts(stored: AgentPersistedMessage[] = EMPTY_MESSAGES) {
+export function useSendingPosts(
+  history: AgentPersistedMessage[] = EMPTY_MESSAGES,
+  queued: AgentPersistedMessage[] = EMPTY_MESSAGES,
+) {
+  const stored = useMemo(() => {
+    const extra = stillSending(history, queued)
+
+    return extra.length ? [...history, ...extra] : history
+  }, [history, queued])
   const [sending, setSending] = useState<AgentPersistedMessage[]>([])
   const pending = stillSending(stored, sending)
 

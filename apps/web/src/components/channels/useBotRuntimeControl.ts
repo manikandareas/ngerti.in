@@ -1,13 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { api } from '../../api'
+import { useCloud } from '../../api/cloud'
 import { useAccountLabelledInstances } from '../../hooks/useAccountLabelledInstances'
 import { useRuntimeInstances } from '../../hooks/useRuntimeInstances'
 import { useRuntimeQuotas } from '../../hooks/useRuntimeQuotas'
 import { queryKeys } from '../../lib/query/keys'
 import { runtimeTurnActive } from '../../lib/runtimeExecution'
 import { useSessionRuntimeControl } from '../agent/panel/conversationRuntimeControl'
+import { planAccount } from '../agent/panel/planAccount'
 
 import { listedConversation } from './channelShared'
 
@@ -61,8 +63,16 @@ export function useBotRuntimeControl(
 
   const current = owned && detail?.sessionId === botId ? detail : null
 
+  const { data: cloud } = useCloud(current?.providerConnectionId ? teamId : undefined)
+  const plan = useMemo(() => {
+    if (!current?.runtimeId || cloud?.computer?.runtimeId !== current.runtimeId) return
+
+    return planAccount(cloud)
+  }, [cloud, current?.runtimeId])
+
   return useSessionRuntimeControl({
     teamId,
+    plan,
     currentUser: user,
     isTeamAdmin: false,
     runtimeInstances: instances,

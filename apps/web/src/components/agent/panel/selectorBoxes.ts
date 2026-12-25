@@ -6,8 +6,8 @@ import { agentDisplayName, canManage } from '../../../views/settings/agentPresen
 import { diskWarning } from '../../../views/settings/boxMetricsPresentation.ts'
 import { computerOwner, ownerName } from '../../../views/settings/computerOwner.ts'
 
-import type { ThisComputer } from '../../../lib/agentName.ts'
 import type { AgentDevice } from '../../../api/device-types'
+import type { ThisComputer } from '../../../lib/agentName.ts'
 import type { RuntimeInstance, RuntimeQuota } from '../../../types/runtime'
 import type { TeamMember } from '../../../types/team'
 
@@ -21,6 +21,10 @@ export type SelectorBox = {
   /** Its computer is offline: one row, with the way to bring it back. A state, never shown. */
   unavailable: 'Offline' | null
 }
+
+/** A runtime on no listed computer goes by its own name; the plan's account by the one it brings. */
+const lonelyLabel = (agent: RuntimeInstance) =>
+  agent.computerPending ? t('Private Computer') : agent.label
 
 /**
  * Listed providers, grouped by device id (never display name); a computer that is offline is one
@@ -38,7 +42,7 @@ export function selectorBoxes(
     const deviceId = agent.local?.deviceId ?? agent.ref?.deviceId
     const id = deviceId
       ? `device:${deviceId}`
-      : agent.kind === 'managed'
+      : agent.kind === 'managed' && !agent.computerPending
         ? 'cloud'
         : `runtime:${agent.id}`
     let group = groups.get(id)
@@ -53,16 +57,18 @@ export function selectorBoxes(
       group = {
         id,
         device,
-        category: computerCategoryLabel({
-          refKind: agent.ref?.kind ?? device?.ref?.kind,
-          isThisComputer: here,
-          isBox: Boolean(device?.box ?? agent.local?.box),
-          runtimeKind: agent.kind,
-        }),
+        category: agent.computerPending
+          ? undefined
+          : computerCategoryLabel({
+              refKind: agent.ref?.kind ?? device?.ref?.kind,
+              isThisComputer: here,
+              isBox: Boolean(device?.box ?? agent.local?.box),
+              runtimeKind: agent.kind,
+            }),
         label:
           device?.label ??
           agent.local?.deviceLabel ??
-          (id === 'cloud' ? t('VPS (Team)') : agent.label),
+          (id === 'cloud' ? t('VPS (Team)') : lonelyLabel(agent)),
         agents: [],
         unavailable: null,
       }

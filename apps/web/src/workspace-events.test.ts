@@ -500,3 +500,38 @@ test('workspace chat reconciles a disconnected preparation and polls the same or
     globalThis.fetch = original
   }
 })
+
+test('a dropped plan send is posted again unchanged, and any other only reattaches', async () => {
+  const originalFetch = globalThis.fetch
+  const managedOffer = { connectionId: 'plan', revision: 1, version: 'v1' }
+
+  try {
+    for (const offer of [managedOffer, undefined]) {
+      const bodies: Record<string, unknown>[] = []
+      const events: unknown[] = []
+
+      globalThis.fetch = (async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)))
+        if (bodies.length === 1) throw new Error('Fixture connection dropped')
+
+        return Response.json({ status: 'queued' }, { status: 202 })
+      }) as typeof fetch
+      const stop = onWorkspaceTurn(({ event }) => events.push(event))
+
+      await startWorkspaceTurn({
+        streamId: 'plan-stream',
+        sessionId: 'plan-task',
+        teamId: 'team',
+        messages: [{ id: 'm1', role: 'user', parts: [] }],
+        ...(offer && { managedOffer: offer }),
+      })
+      stop()
+      assert.equal(bodies.length, 2)
+      if (offer) assert.deepEqual(bodies[1], bodies[0])
+      else assert.equal(bodies[1].resume, true)
+      assert.equal((events[0] as { type: string }).type, 'queued')
+    }
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

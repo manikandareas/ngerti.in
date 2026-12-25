@@ -15,7 +15,7 @@ export function channelRevision(
     | 'faces'
     | 'leadAgentSessionId'
   > &
-    Pick<AgentConversationDetail, 'timelineEvents'>,
+    Pick<AgentConversationDetail, 'timelineEvents' | 'pendingPostIds'>,
 ): string {
   return JSON.stringify([
     probe.transcriptUpdatedAt ?? '',
@@ -25,5 +25,6 @@ export function channelRevision(
     probe.title,
     probe.faces ?? [],
     probe.timelineEvents ?? [],
+    probe.pendingPostIds ?? [],
   ])
 }

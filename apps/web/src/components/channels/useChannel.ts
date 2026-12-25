@@ -44,12 +44,15 @@ export async function loadChannel(client: QueryClient, teamId: string, channelId
   })
 
   if (last.revision !== channelRevision(probe)) return all()
+  if (probe.pendingPostIds?.length && !last.detail.pendingPosts) return all()
 
   return {
     ...last,
     detail: {
       ...probe,
       messages: last.detail.messages,
+      // The probe confirms the same private pending IDs but omits their bodies.
+      pendingPosts: last.detail.pendingPosts,
       messagesFirstIndex: last.detail.messagesFirstIndex,
       messageWindow: last.detail.messageWindow,
     },

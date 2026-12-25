@@ -51,7 +51,8 @@ function bao(t, closing) {
     box(1, -1, 1, 1, ink)
   }
 }
-function brand(t, end) {
+// A film can bring its own lettering. The pixel that flies off belongs to the plain name.
+function brand(t, end, name = plainName) {
   const u = t - (end ? 37.5 : 0),
     p = m(u, 0.24, 0.81),
     rise = S(p * pi)
@@ -79,7 +80,7 @@ function brand(t, end) {
     c.restore()
   }
   if (u > 0.65) burst(x + 2, y - 26, (u - 0.65) * 1.9, orange, 6, 25)
-  if (!end && u > 1.05) {
+  if (!end && u > 1.05 && name === plainName) {
     let a = m(u, 1.05, 1.52)
     box(113 + 278 * a, 78 + 24 * a - 30 * S(pi * a), 5, 5, orange)
   }
@@ -92,6 +93,9 @@ function brand(t, end) {
         j === 1 ? gold : orange,
       )
   }
+  name(u, end)
+}
+function plainName(u, end) {
   const name = 'Ngertiin'
   c.save()
   c.font = '820 43px DM,Arial'

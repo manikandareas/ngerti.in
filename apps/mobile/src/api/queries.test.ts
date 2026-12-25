@@ -49,6 +49,11 @@ test('every key starts with its server', () => {
     keys.messages('s', 'c'),
     keys.permissions('s', 'c'),
     keys.devices('s', 't'),
+    keys.routines('s', 't'),
+    keys.goals('s', 't'),
+    keys.boards('s', 't'),
+    keys.board('s', 'b'),
+    keys.projects('s', 't'),
     keys.account('s'),
     keys.teams('s'),
   ]

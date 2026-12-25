@@ -202,6 +202,7 @@
   "GET /invitations": "user",
   "GET /invite": "public",
   "GET /mcp": "user",
+  "GET /mobile/config": "public",
   "GET /oauth/authorize": "public",
   "GET /openapi.json": "public",
   "GET /personal-credentials": "user",

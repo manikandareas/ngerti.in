@@ -34,6 +34,7 @@ import { internalLlmProxyRoutes } from '@/routes/internal-llm-proxy'
 import { invitationsRoutes } from '@/routes/invitations'
 import { inviteLandingRoutes } from '@/routes/invite-landing'
 import { mcp } from '@/routes/mcp'
+import { mobileConfigRoute } from '@/routes/mobile-config'
 import { oauthRoutes } from '@/routes/oauth'
 import { personalCredentialRoutes } from '@/routes/personal-credentials'
 import { pushRoutes } from '@/routes/push-devices'
@@ -126,6 +127,7 @@ app.route('/desktop', desktopRoutes)
 app.route('/feedback', feedbackRoutes)
 app.route('/waitlist', waitlistRoutes)
 app.route('/push', pushRoutes)
+app.route('/mobile', mobileConfigRoute)
 app.route('/teams', teamsRoutes)
 app.route('/invitations', invitationsRoutes)
 app.route('/agent/triggers', agentTriggersRoutes)

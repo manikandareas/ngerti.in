@@ -269,13 +269,12 @@ test('an error keeps the server code; a dead session signs out once', async () =
 // src/api/client.ts
 import { fetch as expoFetch } from 'expo/fetch'
 import { Platform } from 'react-native'
-import * as Application from 'expo-application'
-import * as Device from 'expo-device'
+import Constants from 'expo-constants'
 import { getLocales } from 'expo-localization'
 
 const TIMEOUT_MS = 20_000
-const system = Platform.OS === 'ios' ? 'iOS' : 'Android'
-const CLIENT = `Ngertiin ${system}/${Application.nativeApplicationVersion ?? '0'} (${Device.modelName ?? system})`
+// The server knows these two names and shows them as the device.
+const CLIENT = `ngertiin-${Platform.OS}/${Constants.expoConfig?.version ?? '0'}`
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly details?: unknown) {
@@ -1495,7 +1494,8 @@ export function readCard(text: string): TurnCard | null {
 - [ ] **Step 2: Safety review.** Search the bundle and logs for tokens. Remove a phone's session on the web and confirm: next call signs out, buttons fail, push stops. Check that a screenshot in the app switcher is covered. Check that the cache of a removed server is gone from disk.
 - [ ] **Step 3: Store needs.** Account deletion inside the app; sign-in demo account on a hosted server with sample Bots; privacy answers (email, messages, usage, no tracking); microphone, speech, camera, photo and Face ID reasons in both languages; no purchase links on iOS; Apple's current rule on third-party sign-in (D7).
 - [ ] **Step 4: Updates.** `expo-updates` with a `production` channel. Only JavaScript fixes; anything native needs a new build because the runtime version is a fingerprint. Try one update and one rollback.
-- [ ] **Step 5:** One week of internal testing with TestFlight and Play internal testing. Then submit, with a staged rollout on Android. Submitting is outward-facing: ask the owner first.
+- [ ] **Step 5: Show the pairing card on the web.** `SecuritySection.tsx` shows `PairPhone` only in development builds. Remove that condition once people can install the app, or their computer offers a code no phone can read.
+- [ ] **Step 6:** One week of internal testing with TestFlight and Play internal testing. Then submit, with a staged rollout on Android. Submitting is outward-facing: ask the owner first.
 
 ---
 

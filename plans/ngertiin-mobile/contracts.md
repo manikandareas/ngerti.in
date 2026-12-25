@@ -25,7 +25,7 @@ Part of the [mobile plan](../ngertiin-mobile.md). This file owns what the phone 
 | --- | --- |
 | Base address | The origin the user connected to. `https` required, except for `localhost` and private network addresses in development builds |
 | Auth | `Authorization: Bearer nus_…`. Never cookies, never `/_workspace` |
-| Client name | `X-Atlas-Client: Ngertiin iOS/1.0.0 (iPhone 16)`. It appears in the user's session list |
+| Client name | `X-Atlas-Client: ngertiin-ios/1.0.0` or `ngertiin-android/1.0.0`. The server knows these names and shows "Ngertiin for iOS" in the session list, the sign-in email and the pairing status. It never repeats other text a caller sends |
 | Language | `X-Atlas-Locale: id-ID` |
 | Repeated writes | `Idempotency-Key` with a UUID made when the user acts, reused on retry |
 | Errors | `{error:{code,message,details,requestId}}`. Branch on `code`, never on `message` |
@@ -69,7 +69,7 @@ Tells an app from the store what this server can do.
                                                     scan QR ─┐
                                  ◄── POST /auth/pairings/redeem {secret}
                                  one use, issues a session ──► {token, user}
- GET /auth/pairings/:id ◄──────── connected, "iPhone 16"
+ GET /auth/pairings/:id ◄──────── connected, "Ngertiin for iOS"
 ```
 
 | Route | Access | Body | Returns |

@@ -5,6 +5,7 @@ import { createMobileConfigRoute } from './mobile-config'
 test('names the web address and the push services it was given', async () => {
   const app = createMobileConfigRoute(() => ({
     webUrl: 'https://ngertiin.example',
+    pairing: true,
     push: { ios: true, android: false },
   }))
   const response = await app.request('/config')

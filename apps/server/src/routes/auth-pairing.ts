@@ -23,12 +23,15 @@ export function createPairingRoutes(store = pairings, quota = redisQuota) {
   routes.post('/', requireAuth, async (c) => {
     if (!c.get('sessionId')) throw new AppError(403, 'forbidden', 'Sign in to connect a phone.')
     const { id, secret, expiresAt } = await store.create(c.get('userId'))
-    const origin = config.auth.workspaceOrigin ?? config.auth.publicBaseUrl
 
     c.header('Cache-Control', 'no-store')
 
-    // After `#`, so the secret stays out of access logs and Referer headers.
-    return c.json({ id, secret, url: `${origin}/pair#${secret}`, expiresAt }, 201)
+    // The app talks to the API, so the address in the code is the API's. The
+    // secret sits after `#` to stay out of access logs and Referer headers.
+    return c.json(
+      { id, secret, url: `${config.auth.publicBaseUrl}/pair#${secret}`, expiresAt },
+      201,
+    )
   })
 
   routes.post(
@@ -51,7 +54,11 @@ export function createPairingRoutes(store = pairings, quota = redisQuota) {
       const user = userId ? await getNgertiinUserById(userId) : null
 
       if (!user) {
-        throw new AppError(410, 'pairing_expired', 'This code was used or is too old. Scan a new one.')
+        throw new AppError(
+          410,
+          'pairing_expired',
+          'This code was used or is too old. Scan a new one.',
+        )
       }
       c.header('Cache-Control', 'no-store')
 

@@ -4,7 +4,7 @@ import { FlatList, useWindowDimensions, View } from 'react-native'
 
 import { copy } from '../../copy'
 import { clock } from '../../copy/time'
-import { LightStatusBar } from '../../kit/light-status-bar'
+import { LightTabStatusBar } from '../../kit/light-status-bar'
 import { T } from '../../kit/text'
 
 import { Room, ROOM_HEIGHT } from './room'
@@ -74,7 +74,7 @@ export function RoomStrip({
 
   return (
     <View>
-      {room.power !== 'on' && <LightStatusBar />}
+      {room.power !== 'on' && <LightTabStatusBar />}
       <FlatList
         ref={list}
         horizontal

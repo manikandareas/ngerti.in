@@ -1,4 +1,5 @@
 // A picture in a message, and the same picture on its own over the whole screen.
+import { StatusBar } from 'expo-status-bar'
 import { Share, X } from 'lucide-react-native'
 import { useState } from 'react'
 import { Image, Modal, ScrollView, useWindowDimensions, View } from 'react-native'
@@ -6,7 +7,6 @@ import { Image, Modal, ScrollView, useWindowDimensions, View } from 'react-nativ
 import { copy } from '../../copy'
 import { IconButton } from '../../kit/buttons'
 import { useInsets } from '../../kit/insets'
-import { LightStatusBar } from '../../kit/light-status-bar'
 import { Press } from '../../kit/press'
 
 const MOST_BYTES = 10 * 1024 * 1024
@@ -79,7 +79,7 @@ function Viewer({
 
   return (
     <Modal animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <LightStatusBar />
+      <StatusBar style="light" />
       <View className="flex-1 bg-black">
         {/* shortcut: Android cannot zoom a scroll view; give it a pinch gesture in wave 5. */}
         <ScrollView

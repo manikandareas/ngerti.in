@@ -1,0 +1,215 @@
+import { ApiError } from '../../api/client'
+import { servers } from '../../api/servers'
+
+import { outbox } from './outbox'
+
+import type { Draft } from './outbox'
+
+const mockKv = new Map<string, string>()
+const mockFiles = new Set<string>()
+let mockServer: { id: string } | null
+let mockDocument: string
+
+jest.mock('expo/fetch', () => ({ fetch: jest.fn() }))
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-US' }] }))
+jest.mock('../../api/servers', () => ({
+  servers: { active: () => mockServer, onRemove: jest.fn() },
+}))
+jest.mock('expo-sqlite/kv-store', () => ({
+  getItemSync: (key: string) => mockKv.get(key) ?? null,
+  setItemSync: (key: string, value: string) => {
+    mockKv.set(key, value)
+  },
+  removeItemSync: (key: string) => mockKv.delete(key),
+}))
+jest.mock('expo-file-system', () => {
+  class Entry {
+    uri: string
+
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = parts.map((part) => (typeof part === 'string' ? part : part.uri)).join('/')
+    }
+
+    get exists() {
+      return [...mockFiles].some((uri) => uri.startsWith(this.uri))
+    }
+
+    create = () => undefined
+
+    delete() {
+      for (const uri of mockFiles) if (uri.startsWith(this.uri)) mockFiles.delete(uri)
+    }
+
+    copySync(target: Entry) {
+      if (!mockFiles.has(this.uri)) throw new Error('No such file')
+      mockFiles.add(target.uri)
+    }
+  }
+
+  return {
+    Directory: Entry,
+    File: Entry,
+    Paths: {
+      get document() {
+        return { uri: mockDocument }
+      },
+    },
+  }
+})
+
+const draft = (id: string, more: Partial<Draft> = {}): Draft => ({
+  id,
+  streamId: `stream-${id}`,
+  sessionId: 'chat',
+  text: `Pesan ${id}`,
+  files: [],
+  at: 1,
+  ...more,
+})
+const photo = { uri: 'file:///cache/photo.jpg', fileName: 'photo.jpg', size: 9 }
+const removed = jest.mocked(servers.onRemove).mock.calls[0][0]
+const ids = () => outbox.list('chat').map(({ id }) => id)
+
+beforeEach(() => {
+  mockKv.clear()
+  mockFiles.clear()
+  mockFiles.add(photo.uri)
+  mockServer = { id: 'one' }
+  mockDocument = 'file:///container-1'
+})
+
+test('a draft keeps its stream id across a restart', () => {
+  outbox.add(draft('a'))
+  jest.isolateModules(() => {
+    const restarted = jest.requireActual<{ outbox: typeof outbox }>('./outbox').outbox
+
+    expect(restarted).not.toBe(outbox)
+    expect(restarted.list('chat')).toEqual([draft('a')])
+  })
+})
+
+test('a chat lists its own drafts, on the server they were written for', () => {
+  outbox.add(draft('a'))
+  outbox.add(draft('b', { sessionId: 'other' }))
+  expect(ids()).toEqual(['a'])
+  mockServer = { id: 'two' }
+  expect(ids()).toEqual([])
+  mockServer = null
+  expect(ids()).toEqual([])
+  expect(() => outbox.add(draft('c'))).toThrow()
+})
+
+test('flush sends in order and stops at the first network error', async () => {
+  const sent: string[] = []
+
+  for (const id of ['a', 'b', 'c']) outbox.add(draft(id))
+  await outbox.flush(({ id }) => {
+    sent.push(id)
+
+    return id === 'b' ? Promise.reject(new TypeError('Network request failed')) : Promise.resolve()
+  })
+  expect(sent).toEqual(['a', 'b'])
+  expect(outbox.list('chat')).toEqual([draft('b'), draft('c')])
+})
+
+test.each([500, 401])('a %i keeps every draft waiting', async (status) => {
+  outbox.add(draft('a'))
+  outbox.add(draft('b'))
+  await outbox.flush(() => Promise.reject(new ApiError(status, 'code', 'No')))
+  expect(outbox.list('chat')).toEqual([draft('a'), draft('b')])
+})
+
+test('a refused draft is marked and the next one is still sent', async () => {
+  const send = jest.fn(({ id }: Draft) =>
+    id === 'a' ? Promise.reject(new ApiError(403, 'forbidden', 'No access')) : Promise.resolve(),
+  )
+
+  outbox.add(draft('a'))
+  outbox.add(draft('b'))
+  await outbox.flush(send)
+  expect(outbox.list('chat')).toEqual([draft('a', { state: 'failed', errorCode: 'forbidden' })])
+
+  // It waits for the person, who sends it again under the same stream id.
+  await outbox.flush(send)
+  expect(send).toHaveBeenCalledTimes(2)
+  outbox.add(outbox.list('chat')[0])
+  expect(outbox.list('chat')).toEqual([draft('a')])
+})
+
+test('two flushes at once send once', async () => {
+  const send = jest.fn(() => Promise.resolve())
+
+  outbox.add(draft('a'))
+  outbox.add(draft('b'))
+  await Promise.all([outbox.flush(send), outbox.flush(send)])
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(ids()).toEqual([])
+  outbox.add(draft('c'))
+  await outbox.flush(send)
+  expect(send).toHaveBeenCalledTimes(3)
+})
+
+test('a draft that is removed while it fails does not come back', async () => {
+  outbox.add(draft('a'))
+  await outbox.flush(({ id }) => {
+    outbox.remove(id)
+
+    return Promise.reject(new ApiError(403, 'forbidden', 'No access'))
+  })
+  expect(ids()).toEqual([])
+})
+
+test('changing server during a flush leaves the other server alone', async () => {
+  const sent: string[] = []
+
+  outbox.add(draft('a'))
+  outbox.add(draft('b'))
+  mockServer = { id: 'two' }
+  outbox.add(draft('z'))
+  mockServer = { id: 'one' }
+  await outbox.flush(({ id }) => {
+    sent.push(id)
+    mockServer = { id: 'two' }
+
+    return Promise.resolve()
+  })
+  expect(sent).toEqual(['a', 'b'])
+  expect(ids()).toEqual(['z'])
+})
+
+test('a file waits in the document folder, wherever iOS moves that', async () => {
+  outbox.add(draft('a', { files: [photo] }))
+  // The system may clear the cache, and an app update changes the container path.
+  mockFiles.delete(photo.uri)
+  mockDocument = 'file:///container-2'
+
+  const uri = 'file:///container-2/outbox/one/a/0'
+
+  expect(outbox.list('chat')[0].files).toEqual([{ ...photo, uri }])
+  mockFiles.clear()
+  mockFiles.add(uri)
+  // Sending again must not copy the file over itself.
+  outbox.add(outbox.list('chat')[0])
+  expect(outbox.list('chat')[0].files).toEqual([{ ...photo, uri }])
+  expect([...mockFiles]).toEqual([uri])
+
+  await outbox.flush(() => Promise.resolve())
+  expect(mockFiles.size).toBe(0)
+})
+
+test('a file that cannot be kept leaves no draft behind', () => {
+  mockFiles.clear()
+  expect(() => outbox.add(draft('a', { files: [photo] }))).toThrow('No such file')
+  expect(ids()).toEqual([])
+})
+
+test('leaving a server drops its drafts and files, and only its own', () => {
+  outbox.add(draft('a', { files: [photo] }))
+  mockServer = { id: 'two' }
+  outbox.add(draft('b', { files: [photo] }))
+  removed('one')
+  expect(ids()).toEqual(['b'])
+  expect([...mockFiles]).toEqual([photo.uri, 'file:///container-1/outbox/two/b/0'])
+  mockServer = { id: 'one' }
+  expect(ids()).toEqual([])
+})

@@ -1,0 +1,25 @@
+{"type":"atlas-turn-start","messages":[{"id":"u2","role":"user","parts":[{"type":"text","text":"Approved plan #522 — please proceed with plan #522."}]}]}
+{"type":"phase","phase":"connecting-model","emittedAt":1766650000000}
+{"type":"text-start","messageId":"msg-1","phase":"commentary","emittedAt":1766650002000}
+{"type":"text-delta","delta":"Let me ","emittedAt":1766650003000}
+{"type":"text-delta","delta":"check. ","emittedAt":1766650004000}
+{"type":"tool-input-available","toolCallId":"acp-1","toolName":"local_exec","input":{"label":"Inspect synthetic fixture"},"emittedAt":1766650005000}
+{"type":"tool-output-available","toolCallId":"acp-1","output":{"stdout":"synthetic"},"emittedAt":1766650006000}
+{"type":"tool-input-available","toolCallId":"tool-dangerous","toolName":"Patch MongoDBCommunity","input":{"command":"kubectl patch mongodbcommunity example"},"emittedAt":1766650007000}
+{"type":"authorization-decision","toolCallId":"tool-dangerous","decision":"require_auth","layer":"openab_acp","emittedAt":1766650008000}
+{"type":"tool-approval-request","toolCallId":"tool-dangerous","approvalId":"openab:permission-wait-1","source":"openab","options":[{"optionId":"allow-once","name":"Allow once","kind":"allow_once"},{"optionId":"reject-once","name":"Reject","kind":"reject_once"}],"emittedAt":1766650009000}
+{"type":"tool-output-available","toolCallId":"tool-dangerous","output":"done","emittedAt":1766650010000}
+{"type":"text-start","messageId":"msg-2","phase":"final_answer","emittedAt":1766650011000}
+{"type":"text-delta","delta":"The cache is ","emittedAt":1766650012000}
+{"type":"text-delta","delta":"**1.2 GB**.","emittedAt":1766650013000}
+{"type":"atlas-transcript-tail","messagesFirstIndex":2,"messages":[{"id":"u2","role":"user","parts":[{"type":"text","text":"Approved plan #522 — please proceed with plan #522."}],"createdAt":"2025-12-25T08:06:40.000Z"},{"id":"run-1","role":"assistant","createdAt":"2025-12-25T08:07:00.000Z","parts":[{"type":"text","text":"Let me check. ","messageId":"msg-1","phase":"commentary"},{"type":"tool-local_exec","toolCallId":"acp-1","state":"output-available","input":{"label":"Inspect synthetic fixture"},"output":{"stdout":"synthetic"}},{"type":"tool-Patch MongoDBCommunity","toolCallId":"tool-dangerous","state":"output-available","input":{"command":"kubectl patch mongodbcommunity example"},"output":"done"},{"type":"text","text":"The cache is **1.2 GB**.","messageId":"msg-2","phase":"final_answer"}]}],"emittedAt":1766650014000}
+{"type":"atlas-turn-complete","finishReason":"stop","turnKey":"request-1"}
+{"type":"atlas-stream-done"}
+{"type":"atlas-turn-start","messages":[{"id":"user-message","role":"user","parts":[{"type":"text","text":"fix it"}]}]}
+{"type":"text-start","messageId":"msg-3","emittedAt":1766650018000}
+{"type":"text-delta","delta":"Now running the tests.","emittedAt":1766650019000}
+{"type":"tool-input-available","toolCallId":"pending","toolName":"Run tests","input":{"command":"go test"},"emittedAt":1766650020000}
+{"type":"turn-interrupted","id":"run-2:interrupted","reason":"error","message":"The agent failed before it could answer.","createdAt":"2025-12-25T08:08:00.000Z","emittedAt":1766650021000}
+{"type":"error","errorText":"ENOSPC: no space left on device","requestId":"request-2","streamId":"run-2","details":{"error_name":"Error"}}
+{"type":"atlas-turn-paused","reason":"stream-ended-without-result"}
+{"type":"atlas-stream-done"}

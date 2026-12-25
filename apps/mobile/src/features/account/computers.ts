@@ -1,0 +1,128 @@
+// Komputer: each Computer with what runs on it.
+import { useMemo } from 'react'
+
+import { useConversations, useTeamQuery } from '../../api/hooks'
+import { isBot, isRunning } from '../chat/bots'
+import { deviceOf, rooms } from '../office/rooms'
+
+import { keyOf, statusOf, teamPath } from './query'
+
+import type { AgentConversation } from '../../../../web/src/api/agent-types'
+import type { AgentDevice, AgentDeviceList } from '../../../../web/src/api/device-types'
+
+// Usage figures and Computers send no events.
+const QUIET_MS = 30_000
+
+/** The part of `GET /teams/:t/agent-runtimes` this page reads. */
+export type Runtime = {
+  id: string
+  label: string
+  provider: string
+  status: 'active' | 'disabled'
+  local?: { deviceId: string; agentLabel?: string; signedIn: boolean | null }
+}
+
+export type ComputerRow = {
+  id: string
+  name: string
+  /** `mac` is a person's own computer, whatever its `platform`. */
+  kind: 'mac' | 'box' | 'cloud'
+  platform: string
+  awake: boolean
+  canWake: boolean
+  /** 0 to 1, only while the Computer reports them. */
+  cpu?: number
+  memory?: number
+  runtimes: {
+    id: string
+    name: string
+    provider: string
+    signIn: 'signedIn' | 'signedOut' | 'unknown'
+  }[]
+  /** Code Tasks running there now. */
+  tasks: number
+  screen?: { runtimeId: string }
+}
+
+const signIn = (value: boolean | null | undefined) =>
+  value === true ? 'signedIn' : value === false ? 'signedOut' : 'unknown'
+
+export function computerRows(
+  devices: readonly AgentDevice[],
+  conversations: readonly AgentConversation[],
+  runtimes: readonly Runtime[] = [],
+): ComputerRow[] {
+  // The office already says who is awake and who can be woken.
+  const views = rooms(devices, [], new Set())
+  const running = conversations
+    .filter(
+      (row) =>
+        row.workspace?.projectId &&
+        !row.archivedAt &&
+        row.isOwner !== false &&
+        row.kind !== 'channel' &&
+        !isBot(row) &&
+        isRunning(row),
+    )
+    .map((row) => row.workspace?.computer?.deviceId ?? deviceOf(row.runtimeId))
+
+  return devices.map((device, i) => {
+    const { deviceId, box, access, desktopRuntimeId } = device
+    const metrics = device.metricsStatus === 'live' ? device.metrics : undefined
+
+    return {
+      id: deviceId,
+      name: device.label,
+      kind: device.ref?.kind === 'vps_org' ? 'cloud' : box ? 'box' : 'mac',
+      platform: device.platform,
+      awake: views[i].power === 'on',
+      canWake: views[i].canWake,
+      ...(metrics
+        ? {
+            cpu: metrics.cpuPercent / 100,
+            ...(metrics.memory.total ? { memory: metrics.memory.used / metrics.memory.total } : {}),
+          }
+        : {}),
+      runtimes: runtimes
+        .filter(({ local, status }) => status === 'active' && local?.deviceId === deviceId)
+        .map(({ id, label, provider, local }) => ({
+          id,
+          name: local?.agentLabel ?? label,
+          provider,
+          signIn: signIn(local?.signedIn),
+        })),
+      tasks: running.filter((at) => at === deviceId).length,
+      ...(desktopRuntimeId && (access === 'owner' || access === 'manage')
+        ? { screen: { runtimeId: desktopRuntimeId } }
+        : {}),
+    }
+  })
+}
+
+/** Call `refetch` after `useWake` reports back. */
+export function useComputers() {
+  const devices = useTeamQuery({
+    key: keyOf('devices', 'metrics'),
+    read: async (api, teamId) =>
+      (await api.get<AgentDeviceList>('/agent/devices', { teamId, metrics: true })).devices,
+    every: () => QUIET_MS,
+  })
+  const runtimes = useTeamQuery({
+    key: keyOf('runtimes'),
+    read: async (api, teamId) =>
+      (await api.get<{ runtimes: Runtime[] }>(`${teamPath(teamId)}/agent-runtimes`)).runtimes,
+    every: () => QUIET_MS,
+  })
+  const conversations = useConversations()
+  const rows = useMemo(
+    () => computerRows(devices.data ?? [], conversations.data ?? [], runtimes.data),
+    [devices.data, conversations.data, runtimes.data],
+  )
+
+  return {
+    status: statusOf(devices),
+    rows,
+    refetch: (): Promise<unknown> =>
+      Promise.all([devices.refetch(), runtimes.refetch(), conversations.refetch()]),
+  }
+}

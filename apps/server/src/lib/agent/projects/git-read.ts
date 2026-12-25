@@ -14,7 +14,19 @@ const diffFlags = ['--no-ext-diff', '--no-textconv', '--no-color', '-M']
 
 type DiffQuery = z.infer<typeof gitDiffInput>
 
-async function resolveDiff(scope: ProjectScope, sessionId: string, input: DiffQuery) {
+type Resolved = {
+  checkout: TaskCheckout
+  command: string[]
+  revisions: string[]
+  working: boolean
+  unborn: boolean
+}
+
+async function resolveDiff(
+  scope: ProjectScope,
+  sessionId: string,
+  input: DiffQuery,
+): Promise<Resolved> {
   if (input.mode === 'run') {
     if (!input.runId) throw new AppError(400, 'project_run_required', 'Choose a run to review.')
     const row = await requireProjectRun(scope, sessionId, input.runId)
@@ -78,7 +90,7 @@ async function resolveDiff(scope: ProjectScope, sessionId: string, input: DiffQu
       unborn: false,
     }
   }
-  if (input.mode === 'branch') {
+  if (input.mode === 'branch' || input.mode === 'task') {
     const planned =
       checkout.projectId && checkout.workspaceId
         ? await requireProjectWorkspace(scope, checkout.projectId, checkout.workspaceId)
@@ -90,6 +102,9 @@ async function resolveDiff(scope: ProjectScope, sessionId: string, input: DiffQu
             ?.baseCommit
         : planned?.baseCommit)
 
+    // A Task in the project's own folder has no base, so only its uncommitted changes count.
+    if (!ref && input.mode === 'task')
+      return resolveDiff(scope, sessionId, { ...input, mode: 'working' })
     if (!ref) throw new AppError(400, 'project_base_required', 'Choose a branch or base reference.')
     const base = await runGit(scope, checkout, [
       'rev-parse',
@@ -110,8 +125,8 @@ async function resolveDiff(scope: ProjectScope, sessionId: string, input: DiffQu
     return {
       checkout,
       command: ['diff'],
-      revisions: [mergeBase, 'HEAD'],
-      working: false,
+      revisions: input.mode === 'task' ? [mergeBase] : [mergeBase, 'HEAD'],
+      working: input.mode === 'task',
       unborn: false,
     }
   }

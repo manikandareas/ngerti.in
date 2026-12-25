@@ -32,7 +32,7 @@ Part of the [mobile plan](../ngertiin-mobile.md). This file owns what the phone 
 | `401` | Drop the token of that server and open its sign-in. `mfa_required` instead opens the code step |
 | `409` | Someone else changed it. Refetch, then show the current state |
 | New routes | Declare them in `route-access.json`, or `route-access.test.ts` fails |
-| Older server | A missing `GET /mobile/config` (404) means: chat, questions and lists work; pairing, command answers and push do not |
+| Older server | A missing `GET /mobile/config` (404) means the server is too old: the app says so and does not connect |
 
 Session lifetime is 14 days idle and 30 days in total. A phone in daily use therefore signs in once a month. The app says so two days ahead instead of failing by surprise.
 
@@ -143,7 +143,7 @@ One Deck, three sources. The app merges them in this order: soonest expiry first
 
 | Source | Read | Answer |
 | --- | --- | --- |
-| Question, plan, credential, skill import | `inputRequests` on `GET /agent/conversations?pendingDecision=1` | `POST …/:id/decisions/:requestId/answer` with `expected {category, version, originId}`; `…/snooze`; `…/resolve` |
+| Question, plan, credential, skill import | `inputRequests` on `GET /agent/conversations?pendingDecision=true` | `POST …/:id/decisions/:requestId/answer` with `expected {category, version, originId}`; `…/snooze`; `…/resolve` |
 | Command approval | `GET …/:id/permissions` (new) for conversations whose `runtimeState.requests` holds an `agent-permission` | `POST …/:id/permissions/:waitId` (new) |
 | Website sign-in | `GET /teams/:t/credential-access` | `POST …/:id/approve`, `/deny`, `/manual`, `/cancel` with `revision` |
 
@@ -280,7 +280,7 @@ Widgets draw the last state the app saved. It saves after each Kantor refresh an
 | Projects, new Task | `GET /agent/projects`, `GET /agent/projects/:id`, `POST /agent/projects/send` |
 | Task list | `GET /agent/conversations` filtered to `workspace.projectId`; it already carries `runtimeState`, `projectOrganization`, `activitySeq`, `readSeq` |
 | Snooze, settle, pin | `PATCH …/:id/project-organization` |
-| Changes | `GET …/:id/project-workspace/diff?mode=branch` for the list, then `&path=` per file (patch up to 256 KB, `truncated`) |
+| Changes | `GET …/:id/project-workspace/diff?mode=task` for the list: everything since the Task's base, committed or not, then `&path=` per file (patch up to 256 KB, `truncated`) |
 | Commit | `POST …/:id/project-workspace/git` with `operationId`, `expectedWorkspace`, `expectedRevision` |
 | Pull request | `POST …/:id/project-workspace/pulls/create` `{base, title, body, draft, expected, operationId}` |
 | Comments to the Bot | `POST /agent/chat` as one message that lists file, line and comment |

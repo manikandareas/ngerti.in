@@ -24,7 +24,8 @@ export const gitRepositoryInput = z
   .strict()
 export const gitDiffInput = z
   .object({
-    mode: z.enum(['working', 'staged', 'unstaged', 'run', 'branch', 'commit']),
+    // `task`: everything since the Task's base, whether it is committed or not.
+    mode: z.enum(['working', 'staged', 'unstaged', 'run', 'branch', 'commit', 'task']),
     runId: z
       .string()
       .regex(/^[a-f0-9]{64}$/)

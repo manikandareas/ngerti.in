@@ -1,0 +1,150 @@
+import { auditRows } from './audit'
+import { fileRows } from './files'
+import { loginRows } from './logins'
+import { memberRows, pendingRows } from './members'
+import { sessionRows } from './security'
+import { meters, week } from './usage'
+
+jest.mock('../../api/hooks', () => ({}))
+jest.mock('../../api/files', () => ({}))
+jest.mock('../../api/client', () => ({}))
+jest.mock('../../kit/use-now', () => ({}))
+jest.mock('./query', () => ({}))
+jest.mock('./roles', () => jest.requireActual('./roles'))
+
+const window = { id: '5h', label: '5-hour', usedPercent: 40, resetsAt: '2026-12-25T11:00:00Z' }
+const quota = { runtimeId: 'a', provider: 'codex', available: true, windows: [window] }
+
+test('a meter without a limit has no share, and one account is counted once', () => {
+  const rows = meters(
+    [
+      { ...quota, accountKey: 'k' },
+      { ...quota, runtimeId: 'b', accountKey: 'k' },
+      { runtimeId: 'c', provider: 'claude-code', available: false, windows: [] },
+    ],
+    [{ id: 'a', label: 'Codex' }],
+    {
+      meters: [
+        {
+          unit: 'ai_nano_usd',
+          included: 0,
+          posted: 0,
+          spent: 0,
+          held: 0,
+          available: 0,
+          threshold: null,
+        },
+      ],
+      period: null,
+    },
+  )
+
+  expect(rows.map(({ id, share }) => [id, share])).toEqual([
+    ['a/5h', 0.4],
+    ['c', undefined],
+    ['cloud/ai_nano_usd', undefined],
+  ])
+  expect(rows[0]).toMatchObject({ name: 'Codex', window: '5-hour', resetsAt: window.resetsAt })
+})
+
+test('seven days end today and a quiet day is zero', () => {
+  const rows = week(
+    [{ date: '2026-12-25', members: [{ costUsd: 1, totalTokens: 2 }] }],
+    Date.parse('2026-12-25T01:00:00Z'),
+  )
+
+  expect(rows).toHaveLength(7)
+  expect(rows[0]).toEqual({ date: '2026-12-19', tokens: 0, costUsd: 0 })
+  expect(rows[6]).toEqual({ date: '2026-12-25', tokens: 2, costUsd: 1 })
+})
+
+test('an Administrator removes others, never themself or the owner', () => {
+  const member = (id: string) => ({
+    id,
+    name: id,
+    email: id,
+    avatarURL: '',
+    role: 'EDITOR' as const,
+  })
+  const people = [member('me'), member('owner'), member('other')]
+  const viewer = { userId: 'me', ownerId: 'owner' }
+
+  expect(
+    memberRows(people, { ...viewer, role: 'ADMINISTRATOR' }).map((row) => row.canRemove),
+  ).toEqual([false, false, true])
+  expect(memberRows(people, { ...viewer, role: 'EDITOR' }).some((row) => row.canRemove)).toBe(false)
+
+  const invitation = { id: '1', inviteeEmail: 'a@b.c', role: 'VIEWER' as const, invitedAt: 'now' }
+
+  expect(
+    pendingRows([invitation, { ...invitation, id: '2', rejectedAt: 'then' }], 'VIEWER'),
+  ).toMatchObject([{ id: '1', canCancel: false }])
+})
+
+test('only ready files and live logins are listed, this device first', () => {
+  const file = { id: 'f', fileName: 'a.pdf', size: 1, contentType: null, status: 'ready' }
+
+  expect(
+    fileRows([
+      {
+        groupId: 'g',
+        createdAt: 'c',
+        expiresAt: 'e',
+        files: [file, { ...file, id: 'p', status: 'pending' }],
+      },
+    ]).map((row) => [row.id, row.groupId, row.name]),
+  ).toEqual([['f', 'g', 'a.pdf']])
+
+  const login = {
+    id: '1',
+    name: 'Portal',
+    origin: 'https://portal.example.com',
+    maskedUsername: 'a•••',
+    device: 'box',
+    status: 'enabled' as const,
+  }
+
+  expect(loginRows([login, { ...login, id: '2', status: 'deleted' }])).toMatchObject([
+    { id: '1', site: 'portal.example.com', account: 'a•••' },
+  ])
+
+  const session = { lastUsedAt: 't', client: null, userAgent: null, city: null, country: null }
+
+  expect(
+    sessionRows([
+      { ...session, id: 'a', current: false },
+      { ...session, id: 'b', current: true },
+    ]).map((row) => row.id),
+  ).toEqual(['b', 'a'])
+})
+
+test('an audit row says who, on what, in which chat', () => {
+  const [row] = auditRows({
+    events: [
+      {
+        v: 1,
+        eventId: 'e',
+        seq: 1,
+        ts: 't',
+        type: 'tool_call_intent',
+        actor: { userId: 'u', teamId: 't' },
+        session: {
+          conversationId: 's',
+          requestId: null,
+          streamId: null,
+          toolCallId: null,
+          modelId: null,
+        },
+        payload: { toolName: 'bash' },
+        payloadHash: '',
+        prevHash: '',
+        entryHash: '',
+      },
+    ],
+    users: { u: { name: 'Vina', username: 'vina', avatarURL: '' } },
+    conversations: { s: { title: 'Release' } },
+    nextCursor: null,
+  })
+
+  expect(row).toMatchObject({ actor: 'Vina', target: 'bash', chat: 'Release', sessionId: 's' })
+})

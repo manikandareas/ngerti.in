@@ -1,0 +1,188 @@
+// The first tab: which computer is awake, who is working, and the one thing that waits on you.
+import { useIsFocused, useRouter } from 'expo-router'
+import { openBrowserAsync } from 'expo-web-browser'
+import { CalendarClock } from 'lucide-react-native'
+import { useMemo, useState } from 'react'
+import { RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native'
+
+import { useServerConfig } from '../../api/config'
+import { useConversations, useDevices, useRoutines } from '../../api/hooks'
+import { useServer } from '../../api/use-server'
+import { copy } from '../../copy'
+import { when } from '../../copy/time'
+import { Elapsed } from '../../kit/elapsed'
+import { Face } from '../../kit/face'
+import { Icon } from '../../kit/icon'
+import { useInsets } from '../../kit/insets'
+import { Heading, Row } from '../../kit/rows'
+import { Empty, Failed, LoadingRows } from '../../kit/state'
+import { useNow, useOnline } from '../../kit/use-now'
+import { chatWith } from '../chat/bots'
+import { useDecisions } from '../deck/use-decisions'
+import { ServerSheet } from '../shell/server-sheet'
+
+import { PixelArt } from './art'
+import { nowRows } from './now'
+import { ROOM_HEIGHT } from './room'
+import { rooms } from './rooms'
+import { rooms as scenes } from './scene'
+import { RoomStrip } from './strip'
+import { TopBar } from './top-bar'
+import { useWake } from './use-wake'
+import { Waiting } from './waiting'
+
+import type { NowRow } from './now'
+import type { RoomBot } from './room'
+
+const MINUTE_MS = 60_000
+
+export function Office() {
+  const router = useRouter()
+  const focused = useIsFocused()
+  const online = useOnline()
+  const { clear } = useInsets()
+  const active = useServer()
+  const web = useServerConfig().data?.webUrl ?? active?.server.origin
+  const devices = useDevices()
+  const conversations = useConversations()
+  const routines = useRoutines()
+  const { waiting } = useDecisions()
+  const { waking, wake } = useWake()
+  const now = useNow(MINUTE_MS, focused)
+  const [choosing, setChoosing] = useState(false)
+  const [pulled, setPulled] = useState(false)
+  const words = copy().office
+  const rows = conversations.data
+  const views = useMemo(
+    () =>
+      devices.data &&
+      rows &&
+      rooms(devices.data, rows, new Set(waiting.map(({ sessionId }) => sessionId))),
+    [devices.data, rows, waiting],
+  )
+  const list = nowRows(rows ?? [], routines.data ?? [], now)
+  const chat = (id: string) => router.push(`/chat/${id}`)
+  const refresh = () =>
+    Promise.all([devices.refetch(), conversations.refetch(), routines.refetch()])
+
+  function openBot(bot: RoomBot) {
+    const asked = waiting.find(({ sessionId }) => sessionId === bot.id)
+
+    if (bot.state === 'asks')
+      router.push({ pathname: '/deck', params: asked ? { key: asked.key } : {} })
+    else chat(chatWith(bot.id, rows ?? []))
+  }
+
+  return (
+    <View className="flex-1 bg-surface-canvas">
+      <TopBar
+        server={active?.server.name ?? ''}
+        online={online}
+        onServer={() => setChoosing(true)}
+      />
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: clear }}
+        refreshControl={
+          <RefreshControl
+            refreshing={pulled}
+            onRefresh={() => {
+              setPulled(true)
+              void refresh().finally(() => setPulled(false))
+            }}
+          />
+        }
+      >
+        {views?.length ? (
+          <RoomStrip
+            key={active?.server.id}
+            rooms={views}
+            waking={waking}
+            offlineSince={online ? undefined : devices.dataUpdatedAt}
+            active={focused}
+            onBot={openBot}
+            onWake={(room) => void wake(room)}
+          />
+        ) : (
+          <EmptyRoom dim={!views} />
+        )}
+        {views ? (
+          <>
+            {!views.length && (
+              <Empty action={words.addComputer} onAction={() => web && void openBrowserAsync(web)}>
+                {words.noComputer}
+              </Empty>
+            )}
+            <Waiting decisions={waiting} onOpen={() => router.push('/deck')} />
+            {list.length > 0 && <Heading>{words.now}</Heading>}
+            {list.map((item) => (
+              <NowLine key={item.key} item={item} now={now} onOpen={chat} />
+            ))}
+          </>
+        ) : devices.isError || conversations.isError ? (
+          <Failed onRetry={() => void refresh()} />
+        ) : (
+          <LoadingRows />
+        )}
+      </ScrollView>
+      <ServerSheet open={choosing} onClose={() => setChoosing(false)} />
+    </View>
+  )
+}
+
+/** The room before anyone is in it, or before this phone knows who is. */
+function EmptyRoom({ dim }: { dim: boolean }) {
+  const { width } = useWindowDimensions()
+
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className={dim ? 'opacity-40' : ''}
+    >
+      <PixelArt
+        parts={scenes.study}
+        width={width}
+        height={ROOM_HEIGHT}
+        grid={[100, 100]}
+        moving={false}
+      />
+    </View>
+  )
+}
+
+function NowLine({
+  item,
+  now,
+  onOpen,
+}: {
+  item: NowRow
+  now: number
+  onOpen: (session: string) => void
+}) {
+  const words = copy().office
+
+  if (item.kind === 'routine')
+    return (
+      <Row
+        lead={
+          <View className="size-12 items-center justify-center rounded-full bg-surface-sunken">
+            <Icon of={CalendarClock} className="text-secondary" />
+          </View>
+        }
+        title={item.title}
+        note={words.next(when(item.at, now), item.bot)}
+      />
+    )
+  const note = item.kind === 'run' ? item.note : words.ready
+
+  return (
+    <Row
+      lead={<Face of={item.face ?? { avatar: item.sessionId }} />}
+      title={item.title}
+      note={note}
+      label={`${item.title}, ${note}`}
+      end={item.kind === 'run' && item.startedAt ? <Elapsed since={item.startedAt} /> : undefined}
+      onPress={() => onOpen(item.sessionId)}
+    />
+  )
+}

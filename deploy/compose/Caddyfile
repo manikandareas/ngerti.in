@@ -21,7 +21,7 @@
 
 		@workspacePage {
 			method GET HEAD
-			path /teams /teams/* /invitations/*
+			path /teams /teams/* /invitations/* /pair
 			header Accept *text/html*
 		}
 		handle @workspacePage {

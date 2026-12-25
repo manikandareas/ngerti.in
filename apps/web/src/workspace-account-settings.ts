@@ -1,7 +1,7 @@
 import { isValidUserInfo } from '../host/auth-status.ts'
 import { request } from './workspace-request.ts'
 
-import type { SignInSession } from './types/team.ts'
+import type { Pairing, PairingStatus, SignInSession } from './types/team.ts'
 
 async function profile(path: string, method: string, body?: unknown) {
   const user = await request<unknown>(path, method, body)
@@ -29,6 +29,8 @@ export const workspaceAccountSettings = {
   },
   atlasSignOutOtherSessions: async () =>
     (await request<{ revoked: number }>('/auth/sessions', 'DELETE')).revoked,
+  atlasCreatePairing: () => request<Pairing>('/auth/pairings', 'POST'),
+  atlasPairingStatus: (id) => request<PairingStatus>(`/auth/pairings/${encodeURIComponent(id)}`),
 } satisfies Pick<
   Window['api'],
   | 'authUpdateProfile'
@@ -37,4 +39,6 @@ export const workspaceAccountSettings = {
   | 'atlasListSignInSessions'
   | 'atlasSignOutSession'
   | 'atlasSignOutOtherSessions'
+  | 'atlasCreatePairing'
+  | 'atlasPairingStatus'
 >

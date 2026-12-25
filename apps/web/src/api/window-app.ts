@@ -37,6 +37,8 @@ import type {
   ChangelogState,
   MfaSetup,
   MfaStatus,
+  Pairing,
+  PairingStatus,
   SignInSession,
   SocialProvider,
   UpdaterState,
@@ -52,6 +54,8 @@ export type WindowAppApi = {
   atlasListSignInSessions(): Promise<SignInSession[]>
   atlasSignOutSession(id: string): Promise<void>
   atlasSignOutOtherSessions(): Promise<number>
+  atlasCreatePairing(): Promise<Pairing>
+  atlasPairingStatus(id: string): Promise<PairingStatus>
   authMfaVerify(mfaToken: string, code: string): Promise<UserInfo>
   atlasGetMfaStatus(): Promise<MfaStatus>
   atlasStartMfaSetup(): Promise<MfaSetup>

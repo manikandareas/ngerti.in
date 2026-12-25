@@ -48,7 +48,7 @@ http://127.0.0.1:3001 {
 
 		@workspacePage {
 			method GET HEAD
-			path /teams /teams/* /invitations/*
+			path /teams /teams/* /invitations/* /pair
 			header Accept *text/html*
 		}
 		handle @workspacePage {

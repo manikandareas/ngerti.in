@@ -18,6 +18,7 @@ import { identifyUser, track } from './lib/analytics'
 import { prefersReducedMotion } from './lib/motion'
 import { LoginView } from './views/LoginView'
 import { Splash as DesktopIntro } from './views/onboarding/Splash'
+import { PairLanding } from './views/PairLanding'
 import { reloadWorkspaceSession, usesWorkspaceClient } from './workspace-client'
 import { workspaceDesktopBridge } from './workspace-oauth'
 
@@ -41,6 +42,9 @@ function Splash() {
 const signInNotice = takeSignInNotice()
 
 export default function App() {
+  // Public: a phone's camera opens it, usually where nobody is signed in.
+  if (location.pathname === '/pair') return <PairLanding />
+
   return (
     <Suspense fallback={<Splash />}>
       <SignedInApp />

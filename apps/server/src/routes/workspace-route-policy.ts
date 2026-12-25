@@ -55,7 +55,7 @@ export const routes: Record<string, RegExp[]> = {
     /^\/agent\/bot-imports\/(?:export-skill|[a-f0-9]{64})$/,
     /^\/auth\/me\/code$/,
     /^\/(?:auth\/me|teams(?:\/discoverable)?|invitations)$/,
-    /^\/auth\/sessions$/,
+    /^\/auth\/(?:sessions|pairings\/[a-f0-9-]{36})$/,
     new RegExp(
       `^${team}/(?:members|invitations|favorites|agent-runtimes|agent-changes|runtime-fallbacks|usage/query)$`,
     ),
@@ -93,6 +93,7 @@ export const routes: Record<string, RegExp[]> = {
       `^${team}/credential-access/${id}/(?:approve|deny|manual|cancel|claim|check|receipt)$`,
     ),
     /^\/agent\/proactive\/introduction$/,
+    /^\/auth\/pairings$/,
     chatPermission,
     briefing,
     new RegExp(`^${providers}$`),

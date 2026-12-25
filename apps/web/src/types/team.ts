@@ -27,6 +27,11 @@ export type AccountSummary = {
 
 export type AuthStatus = { loggedIn: false } | { loggedIn: true; user: UserInfo }
 
+/** A one-use code that signs a phone in, and what became of it. */
+export type Pairing = { id: string; url: string; expiresAt: string }
+export type PairingStatus =
+  { status: 'waiting' } | { status: 'connected'; device: string } | { status: 'expired' }
+
 /** One of the account's sign-ins, as GET /auth/sessions lists it. */
 export type SignInSession = {
   id: string

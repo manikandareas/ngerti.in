@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { encode } from 'uqr'
 
 import { api } from '../../api'
 import { CodeInput } from '../../components/CodeInput'
+import { QrCode } from '../../components/QrCode'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
@@ -42,7 +42,7 @@ export function TotpSetup({
       className={`rounded-[10px] border border-line-control/80 bg-surface-raised px-4 py-4 flex flex-col gap-4`}
     >
       <div className="flex gap-5">
-        <QrCode text={setup.otpauthUrl} />
+        <QrCode text={setup.otpauthUrl} label={t('QR code for your authenticator app')} />
         <div className="min-w-0 flex-1 text-[13px] leading-relaxed text-secondary">
           <p className="font-medium text-main">{t('1. Scan this with an authenticator app')}</p>
           <p className="mt-1">
@@ -83,26 +83,5 @@ export function TotpSetup({
         </div>
       </form>
     </div>
-  )
-}
-
-/** The otpauth:// link as a QR code, dark on white so any phone camera reads it. */
-function QrCode({ text }: { text: string }) {
-  const { size, data } = encode(text, { border: 2 })
-
-  return (
-    <svg
-      viewBox={`0 0 ${String(size)} ${String(size)}`}
-      className="h-[144px] w-[144px] shrink-0 rounded-md bg-white"
-      shapeRendering="crispEdges"
-      role="img"
-      aria-label={t('QR code for your authenticator app')}
-    >
-      {data.flatMap((row, y) =>
-        row.map((dark, x) =>
-          dark ? <rect key={`${String(x)}-${String(y)}`} x={x} y={y} width={1} height={1} /> : null,
-        ),
-      )}
-    </svg>
   )
 }

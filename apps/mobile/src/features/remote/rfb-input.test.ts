@@ -1,4 +1,4 @@
-import { keyEvent, keysym, pointerEvent } from './rfb-input'
+import { keyEvent, keysym, pointerEvent, typed } from './rfb-input'
 
 test('RFB messages have the exact bytes', () => {
   expect([...pointerEvent(300, 5, 1)]).toEqual([5, 1, 1, 44, 0, 5])
@@ -7,4 +7,10 @@ test('RFB messages have the exact bytes', () => {
   expect(keysym('é')).toBe(0xe9)
   expect(keysym('🙂')).toBe(0x01000000 + 0x1f642)
   expect(keysym('\n')).toBe(0xff0d)
+})
+
+test('a change of the text becomes the keys that make it', () => {
+  expect(typed('', 'a')).toEqual(['a'])
+  expect(typed('teh', 'the ')).toEqual(['\b', '\b', 'h', 'e', ' '])
+  expect(typed('ab🙂', 'ab')).toEqual(['\b'])
 })

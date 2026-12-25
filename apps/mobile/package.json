@@ -88,5 +88,8 @@
   "private": true,
   "trustedDependencies": [
     "react-native-enriched-markdown"
-  ]
+  ],
+  "patchedDependencies": {
+    "@novnc/novnc@1.7.0": "patches/@novnc%2Fnovnc@1.7.0.patch"
+  }
 }

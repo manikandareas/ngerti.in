@@ -1,0 +1,69 @@
+import { View } from 'react-native'
+
+import { copy } from '../../copy'
+import { Face } from '../../kit/face'
+import { T } from '../../kit/text'
+import { activityOf } from '../chat/activity'
+import { faceOf, isRunning } from '../chat/bots'
+
+import type { RemoteState } from './socket'
+import type { AgentConversation } from '../../../../web/src/api/agent-types'
+
+/** What keeps this phone from holding the screen, in words. */
+function problemOf(state: RemoteState): string | undefined {
+  const words = copy().remote
+
+  if (state.state === 'closed') return words.ended[state.reason]
+  if (state.state === 'busy') return words.busy
+
+  return state.state === 'unsupported' ? words.unsupported : undefined
+}
+
+/** On the pad: how to use it, or who uses the screen until you do. */
+export function PadWords({
+  state,
+  bot,
+  row,
+  over,
+}: {
+  state: RemoteState
+  bot?: AgentConversation
+  row?: AgentConversation
+  /** The pad lies over the picture, so only what cannot wait is said. */
+  over: boolean
+}) {
+  const words = copy().remote
+  const problem = problemOf(state)
+
+  if (problem)
+    return (
+      <T
+        accessibilityLiveRegion="polite"
+        className={`max-w-[290px] text-center leading-snug ${over ? 'rounded-[16px] bg-black/70 px-5 py-3' : ''}`}
+      >
+        {problem}
+      </T>
+    )
+  if (over) return null
+  if (state.state === 'human')
+    return (
+      <View className="max-w-[260px] gap-2" pointerEvents="none">
+        <T className="text-center text-[15px] leading-relaxed text-secondary">{words.hint}</T>
+        <T className="text-center text-[13px] leading-relaxed text-tertiary">{words.more}</T>
+      </View>
+    )
+  if (!bot || !row) return null
+  const running = isRunning(row)
+  const doing = activityOf(row)
+
+  return (
+    <View className="items-center gap-4">
+      <Face of={faceOf(bot)} size={72} state={running ? 'working' : 'idle'} />
+      <T className="max-w-[260px] text-center leading-snug">
+        {running
+          ? words.doing(bot.title, doing === copy().activity.other ? undefined : doing)
+          : words.resting(bot.title)}
+      </T>
+    </View>
+  )
+}

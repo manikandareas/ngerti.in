@@ -23,3 +23,14 @@ export function keysym(char: string): number {
 
   return SPECIAL[char] ?? (code <= 0xff ? code : 0x01000000 + code)
 }
+
+/** What a person typed to turn `before` into `after`, with a backspace for each lost character. */
+export function typed(before: string, after: string): string[] {
+  const from = Array.from(before)
+  const to = Array.from(after)
+  let same = 0
+
+  while (same < from.length && from[same] === to[same]) same++
+
+  return [...from.slice(same).map(() => '\b'), ...to.slice(same)]
+}

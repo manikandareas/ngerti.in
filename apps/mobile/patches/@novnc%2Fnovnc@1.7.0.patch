@@ -1,0 +1,28 @@
+diff --git a/core/rfb.js b/core/rfb.js
+index 80011e4a10203806f14df1ffc3b8425861a965a7..836bb064b51be20307f79f2b708d56e8e3e7f3a3 100644
+--- a/core/rfb.js
++++ b/core/rfb.js
+@@ -11,6 +11,7 @@ import { toUnsigned32bit, toSigned32bit } from './util/int.js';
+ import * as Log from './util/logging.js';
+ import { encodeUTF8, decodeUTF8 } from './util/strings.js';
+ import { dragThreshold, supportsWebCodecsH264Decode } from './util/browser.js';
++export { h264Checked } from './util/browser.js';
+ import { clientToElement } from './util/element.js';
+ import { setCapture } from './util/events.js';
+ import EventTargetMixin from './util/eventtarget.js';
+diff --git a/core/util/browser.js b/core/util/browser.js
+index 63596d211bc3f2ac0c1853d58488dcbb18bd8949..f48101a05d0feebc7d41488ee77434ba08605f28 100644
+--- a/core/util/browser.js
++++ b/core/util/browser.js
+@@ -149,7 +149,10 @@ async function _checkWebCodecsH264DecodeSupport() {
+ 
+     return true;
+ }
+-supportsWebCodecsH264Decode = await _checkWebCodecsH264DecodeSupport();
++// Metro cannot bundle a module that awaits: whoever connects waits for this instead.
++export const h264Checked = _checkWebCodecsH264DecodeSupport().then((supported) => {
++    supportsWebCodecsH264Decode = supported;
++});
+ 
+ /*
+  * The functions for detection of platforms and browsers below are exported

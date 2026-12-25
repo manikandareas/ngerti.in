@@ -184,6 +184,6 @@ export function connectRemote(
       listener = next
       for (const frame of early.splice(0)) next(frame)
     },
-    close: (): void => close(),
+    close,
   }
 }

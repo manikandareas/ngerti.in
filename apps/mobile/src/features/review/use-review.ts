@@ -38,15 +38,13 @@ export async function readReview(api: Api, teamId: string, sessionId: string) {
   if (!git.available) return null
   // After the status, so a change in between leaves the revision old and the commit refused.
   const diff = await api.get<{ files: Listed[]; truncated: boolean }>(
-    `${workspacePath(sessionId, teamId, 'diff')}&mode=branch`,
+    `${workspacePath(sessionId, teamId, 'diff')}&mode=task`,
   )
 
   return {
     revision: git.revision,
     base: git.defaultBranches[0]?.branch,
     branch: branchOf(git.branch),
-    /** Changes the Bot has not committed. `files` does not show them. */
-    uncommitted: git.files.length,
     truncated: diff.truncated,
     files: diff.files.map(({ path, oldPath, status, added = 0, removed = 0, binary = false }) => ({
       path,
@@ -74,7 +72,7 @@ export function failureOf(error: unknown): 'offline' | 'unsupported' | 'failed' 
   return UNSUPPORTED.includes(code) ? 'unsupported' : 'failed'
 }
 
-/** A Task's changes against its base branch. */
+/** Everything a Task changed since its base, committed or not: what `ship` would send. */
 export function useReview(sessionId: string) {
   const row = useConversations().data?.find((one) => one.sessionId === sessionId)
   const { data, error, refetch } = useTeamQuery({
@@ -94,7 +92,6 @@ export function useReview(sessionId: string) {
     base: data?.base,
     branch: data?.branch,
     files: data?.files ?? [],
-    uncommitted: data?.uncommitted ?? 0,
     truncated: data?.truncated ?? false,
     expectedWorkspace: row && expectedWorkspace(row),
     refresh,
@@ -103,7 +100,7 @@ export function useReview(sessionId: string) {
 
 export async function readPatch(api: Api, teamId: string, sessionId: string, path: string) {
   const { patch, truncated } = await api.get<{ patch: string; truncated: boolean }>(
-    `${workspacePath(sessionId, teamId, 'diff')}&mode=branch&path=${encodeURIComponent(path)}`,
+    `${workspacePath(sessionId, teamId, 'diff')}&mode=task&path=${encodeURIComponent(path)}`,
   )
 
   return {

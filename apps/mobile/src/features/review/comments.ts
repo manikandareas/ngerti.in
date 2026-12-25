@@ -58,7 +58,7 @@ export function reviewComments(sessionId: string, revision: string) {
     },
     remove: (path: string, line: number, quote: string): void => write(without(path, line, quote)),
     clear: (): void => write([]),
-    subscribe(listener: () => void): () => void {
+    subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener)
 
       return () => {

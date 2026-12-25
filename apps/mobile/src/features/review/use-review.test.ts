@@ -40,7 +40,7 @@ test('the listing takes its revision and branch from the git status', async () =
   )
   const review = await readReview(api, 't', 's')
 
-  expect(review).toMatchObject({ revision: 'r', branch: 'fix', base: 'main', uncommitted: 1 })
+  expect(review).toMatchObject({ revision: 'r', branch: 'fix', base: 'main' })
   expect(review!.files.map((f) => [f.change, f.added, f.binary])).toEqual([
     ['added', 3, false],
     ['deleted', 0, false],

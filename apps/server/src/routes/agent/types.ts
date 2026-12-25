@@ -35,6 +35,8 @@ export type AgentChatBody = {
   runtimeId?: string
   /** Optional explicit ProviderConnection ID bound to this conversation/turn. */
   providerConnectionId?: string
+  /** The Ngertiin AI offer the sender reviewed: this send waits durably for its Computer, or is refused. */
+  managedOffer?: { connectionId: string; revision: number; version: string }
   /** Model settings picked before the conversation had a session; applied when one starts. */
   initialSessionConfig?: RuntimeDefaults
   /** The folder a new task works in, on the runtime it starts on. Honoured only on the owner's first turn. */

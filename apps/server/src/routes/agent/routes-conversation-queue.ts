@@ -7,22 +7,23 @@ import {
   reviseCodeMessage,
   reviewCodeDelivery,
 } from '@/lib/agent/code-queue'
-import { canReplyIn } from '@/lib/agent/devices/conversation-computer'
-import { hasActiveAgentRunForSession } from '@/lib/agent/run-admission'
-import { conversationExecutionState } from '@/lib/claude-code-preview/session-execution-state'
-import { sessionReleased } from '@/lib/agent/session-released'
-import { liveAttachment } from '@/lib/agent/db/shared'
 import { getReadableConversation } from '@/lib/agent/db'
+import { liveAttachment } from '@/lib/agent/db/shared'
+import { canReplyIn } from '@/lib/agent/devices/conversation-computer'
 import { TRANSCRIPT_SOURCES } from '@/lib/agent/pending-message-types'
 import { removePendingUserMessage } from '@/lib/agent/pending-messages'
 import { listPendingUserMessages } from '@/lib/agent/pending-queue'
+import { hasActiveAgentRunForSession } from '@/lib/agent/run-admission'
+import { sessionReleased } from '@/lib/agent/session-released'
+import { conversationExecutionState } from '@/lib/claude-code-preview/session-execution-state'
+import { takeWaiting, waitingMessages } from '@/lib/cloud-compute/queue'
 import { AppError } from '@/lib/errors'
 
+import { visibleDelivery } from './errors'
 import { agent } from './router'
 import { readTeamIdCandidate, resolveVerifiedTeamId } from './team-scope'
 
 import type { AuthVariables } from '@/middleware/auth'
-import { visibleDelivery } from './errors'
 import type { Context } from 'hono'
 
 async function readableConversation(c: Context<{ Variables: AuthVariables }>) {
@@ -70,7 +71,7 @@ agent.get('/conversations/:sessionId/queue', async (c) => {
               : {}),
             settling:
               control.delivering.length > 0 ||
-              (!!control.hold &&
+              (Boolean(control.hold) &&
                 (await hasActiveAgentRunForSession(owner, conversation.sessionId))),
             canResume: owner === userId && (await canReplyIn(conversation, userId)),
           },
@@ -80,7 +81,7 @@ agent.get('/conversations/:sessionId/queue', async (c) => {
       ? control.items.filter((item) =>
           (TRANSCRIPT_SOURCES as readonly string[]).includes(item.source),
         )
-      : await queued(conversation)
+      : [...(await queued(conversation)), ...(await waitingMessages(conversation, userId))]
     ).map((message) => ({
       id: message.id,
       source: message.source,
@@ -180,6 +181,9 @@ export async function takeOwnQueued(
   userId: string,
   messageId: string,
 ) {
+  const cloudMessage = await takeWaiting(conversation, userId, messageId)
+
+  if (cloudMessage) return cloudMessage
   const message = (await queued(conversation)).find((entry) => entry.id === messageId)
 
   if (!message) throw new AppError(404, 'not_found', 'This message is no longer waiting')

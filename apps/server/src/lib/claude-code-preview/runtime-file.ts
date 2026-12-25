@@ -13,11 +13,12 @@ import { createTransfer, finalizeTransfer, resolveDownloads } from '@/lib/file-t
 import { controlRegistry } from './agent-chat-registry'
 import { resolveLocalRuntimeEndpoint } from './local-runtime-catalog'
 import { developmentRuntimeEndpoint, requireRuntimeInstance } from './runtime-catalog'
-import { RUNTIME_FILE_PROGRAM } from './runtime-file-program'
 import { parseRuntimeFile, parseRuntimeDirectory, parseRuntimeStat } from './runtime-file-codec'
+import { RUNTIME_FILE_PROGRAM } from './runtime-file-program'
+import { resolveTeamRuntimeEndpoints } from './runtime-registry'
+
 export { parseRuntimeFile, parseRuntimeDirectory } from './runtime-file-codec'
 export type { RuntimeDirectory } from './runtime-file-codec'
-import { resolveTeamRuntimeEndpoints } from './runtime-registry'
 
 const unavailable = () =>
   new AppError(
@@ -26,7 +27,7 @@ const unavailable = () =>
     'The source agent is offline or does not support file preview.',
   )
 
-async function readLocalFile(
+export async function readLocalFile(
   teamId: string,
   actorId: string,
   runtimeId: string,

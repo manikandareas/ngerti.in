@@ -42,7 +42,9 @@ export function botPresence(signals: {
   if (signals.runtime && !instance) return offline('runtime_deleted')
   if (instance?.status === 'disabled' || instance?.deletion) return offline('runtime_disabled')
   if (instance?.local && !instance.local.online) return offline('computer_offline')
-  if (instance?.local?.signedIn === false) return offline('sign_in_required')
+  // A private Computer authenticates each Pi turn with a run token. Its CLI has no login.
+  if (instance?.local?.signedIn === false && !instance.local.managedComputer)
+    return offline('sign_in_required')
   const spent = usedUp(quota)
 
   if (spent) return offline('usage_limit', spent.resetsAt)

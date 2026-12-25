@@ -40,13 +40,38 @@ export function consumeEvent(
   })
 }
 
-async function claimStartHold(tx: Transaction, event: Event, machine: Allocation) {
-  const { session, now } = tx
+async function dispatchHold({ session }: Transaction, machine: Allocation) {
   const { intervals, holds } = cloudStore()
-  const { seat, period } = await authorize(tx, event, machine.revision, machine.modelPayer)
+  const interval = await intervals.findOne(
+    { allocationId: machine._id, generation: machine.generation, open: true },
+    { session },
+  )
 
-  if (machine.quarantinedAt) throw stale()
-  if (event.kind === 'provision') await requireBudget(tx)
+  if (!interval) throw stale()
+  const updated = await holds.updateOne(
+    { _id: interval.holdId, state: 'reserved' },
+    { $set: { state: 'dispatching' } },
+    { session },
+  )
+
+  if (!updated.modifiedCount) throw stale()
+}
+
+async function claimStartHold(tx: Transaction, event: Event, machine: Allocation) {
+  const { now } = tx
+  const { seat, period, noticeRevision } = await authorize(
+    tx,
+    event,
+    machine.revision,
+    machine.modelPayer,
+  )
+
+  if (
+    machine.quarantinedAt ||
+    (machine.noticeRevision !== undefined && machine.noticeRevision !== noticeRevision)
+  )
+    throw stale()
+  if (event.kind === 'provision' || !config.cloud.fixtures) await requireBudget(tx)
   await admission(
     tx,
     machine,
@@ -65,19 +90,7 @@ async function claimStartHold(tx: Transaction, event: Event, machine: Allocation
   )
     throw stale()
   if (machine.modelPayer === 'cloud') await requireManagedCredit(tx, period)
-  const interval = await intervals.findOne(
-    { allocationId: machine._id, generation: machine.generation, open: true },
-    { session },
-  )
-
-  if (!interval) throw stale()
-  const updated = await holds.updateOne(
-    { _id: interval.holdId, state: 'reserved' },
-    { $set: { state: 'dispatching' } },
-    { session },
-  )
-
-  if (!updated.modifiedCount) throw stale()
+  await dispatchHold(tx, machine)
 
   return machine.supplierKey
 }
@@ -113,7 +126,7 @@ async function validateCommand(tx: Transaction, event: Event) {
         allocationId: machine._id,
         generation: machine.generation,
         open: true,
-        supplierStart: { $exists: true },
+        $or: [{ supplierStart: { $exists: true } }, { supplierStartUnknown: true }],
       },
       { session },
     )
@@ -134,7 +147,7 @@ export function claimCommand(id: string, worker: string) {
     )
 
     if (!event || !commands.has(event.kind)) return null
-    if (!worker || !config.cloud.fixtures) throw unavailable()
+    if (!worker || !(config.cloud.fixtures || config.cloud.computer)) throw unavailable()
     if (
       (event.kind === 'provision' || event.kind === 'resume') &&
       (await adminStore().drains.findOne({ _id: digest(worker), active: true }, { session }))

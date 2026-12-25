@@ -26,7 +26,7 @@ export async function mutate(
   action: string,
   input: unknown[],
   apply: (tx: Transaction) => Promise<Audit['result']>,
-  check?: (tx: Transaction) => Promise<void>,
+  check?: (tx: Transaction, previous?: Audit['result']) => Promise<void>,
 ) {
   const { teamId, actorId, key, reason } = change
 
@@ -36,11 +36,11 @@ export async function mutate(
   const fingerprint = digest(reason, ...input)
 
   const run = async (tx: Transaction) => {
-    await check?.(tx)
     const { audit } = cloudStore()
     const { session, now } = tx
     const old = await audit.findOne({ _id }, { session })
 
+    await check?.(tx, old?.result)
     if (old) {
       if (old.fingerprint !== fingerprint)
         throw new AppError(409, 'idempotency_conflict', 'The request has changed')

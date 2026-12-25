@@ -1,4 +1,25 @@
 import type { Service } from './contract'
+import type { Computer, FleetSummary } from './fleet-types'
+
+export type {
+  AllocationIssue,
+  CleanupState,
+  Computer,
+  ComputerActions,
+  ComputerCleanup,
+  ComputerDeadlines,
+  ComputerIncident,
+  ComputerInterval,
+  ComputerLease,
+  FleetSummary,
+  Freshness,
+  IntervalSettlement,
+  ObservedState,
+  PendingConfirmation,
+  PendingKind,
+  RetentionState,
+  StateAlignment,
+} from './fleet-types'
 
 export type Controls = {
   revision: number
@@ -73,30 +94,6 @@ export type Reservation = {
   userId: string
   generation: number
 }
-export type Computer = {
-  teamId: string
-  userId: string
-  id: string
-  generation: number
-  state: string
-  desired: string
-  lastSeen?: string
-  lastActivity?: string
-  lease?: string
-  worker?: string
-  drained: boolean
-  quarantined: boolean
-  disk: boolean
-  deadline: string
-  hardStop: string
-  cutoff?: string
-  retention?: string
-  payer: string
-  requested?: string
-  stopped?: string
-  supplierSeconds?: number
-  customerSeconds?: number
-}
 export type CaseRow = {
   ref: string
   teamId?: string
@@ -108,6 +105,7 @@ export type CaseRow = {
   reason?: string
   trigger?: string
   lastSuccess?: string
+  supplierUsage?: NonNullable<Computer['supplierUsage']>
   interval?: {
     requested: string
     stopped?: string
@@ -153,7 +151,7 @@ export type Detail = {
   holds: Reservation[]
   timeline: { at: string; kind: string; userId?: string }[]
 }
-export type Overview = {
+export type Overview = FleetSummary & {
   signups: number
   activeTeams: number
   firstRuns: number

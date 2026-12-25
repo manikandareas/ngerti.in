@@ -2,6 +2,7 @@ import { config } from '@/config'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
 import { allowance, blocked, disabled, GLOBAL, policy } from '@/lib/cloud-admin/policy'
+import { computerStatus } from '@/lib/cloud-compute/operations'
 import { managedStatus } from '@/lib/managed-ai/activity'
 import { managedCatalog, managedRuntime } from '@/lib/managed-ai/catalog'
 import { cloudRoutines } from '@/lib/managed-ai/routines'
@@ -121,7 +122,8 @@ async function readBalances(tx: Transaction, member: Member, entitlement: Entitl
 
 function readyRuntime(allocation: Allocation | null, { revision, period }: Entitlement, now: Date) {
   const ready =
-    allocation?.modelPayer === 'cloud' &&
+    allocation &&
+    (allocation.modelPayer === 'cloud' || allocation.modelPayer === 'none') &&
     !allocation.quarantinedAt &&
     allocation.desired === 'running' &&
     allocation.revision === revision &&
@@ -147,7 +149,7 @@ function managedOffer(
     catalog &&
     config.cloud.managedAI &&
     aiFunded &&
-    (computerFunded || allocation?.state === 'ready' || allocation?.state === 'running'),
+    (computerFunded || allocation?.desired === 'running'),
   )
 
   return {
@@ -171,18 +173,16 @@ async function routineSummary(
 ) {
   const { notices, routines } = await cloudRoutines(tx, seat, allocation, low)
 
+  if (!notices.length) return { routines }
+
   return {
     routines,
-    ...(notices.length
-      ? {
-          notices: notices.map((n) => ({
-            ref: n.ref,
-            reason: n.reason,
-            at: n.at.toISOString(),
-            action: 'review_routine' as const,
-          })),
-        }
-      : {}),
+    notices: notices.map(({ ref, reason, at }) => ({
+      ref,
+      reason,
+      at: at.toISOString(),
+      action: 'review_routine' as const,
+    })),
   }
 }
 
@@ -222,6 +222,12 @@ export function cloudSummary(member: Member) {
     const routine = own ? await routineSummary(tx, seat, allocation, low) : { routines: [] }
     const { managedAI, offer } = managedOffer(current, entitlement, allocation, balances, now)
     const activity = await recentActivity(tx, member, seat, entitlement)
+    const { computer, operations, provision } = await computerStatus(tx, seat, allocation, {
+      active:
+        own && active && !suspended && (computerFunded || allocation?.state === 'provisioning'),
+      global: entitlement.global,
+      team: entitlement.limits,
+    })
 
     return {
       version: 1 as const,
@@ -241,20 +247,15 @@ export function cloudSummary(member: Member) {
             tariff: period.tariff,
           }
         : null,
-      computer: allocation
-        ? {
-            state: allocation.state,
-            generation: allocation.generation,
-            retentionUntil: allocation.retentionUntil?.toISOString() ?? null,
-          }
-        : null,
+      computer,
+      ...(operations.length ? { operations } : {}),
       meters,
       capabilities: { computerFunded, aiFunded, consentRequired: aiFunded && !consent },
       offer,
       ...activity,
       actions: {
         requestAccess,
-        provision: false,
+        provision,
         managedAI,
         checkout: false,
       },

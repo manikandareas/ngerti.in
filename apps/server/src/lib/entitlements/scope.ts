@@ -165,7 +165,7 @@ export async function authorize(
   model: 'customer' | 'cloud' | 'none',
 ) {
   assertCloudAuthority()
-  if (!config.cloud.fixtures && model !== 'cloud') throw unavailable()
+  if (!config.cloud.fixtures && model === 'customer') throw unavailable()
   await enforce(tx, member, model === 'cloud' ? 'ai' : 'all')
   const { seat, consent, legacy, noticeRevision } = await currentMember(tx, member, true)
   // This write serializes admission with a concurrent suspension or refund.

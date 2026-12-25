@@ -21,7 +21,7 @@ export async function wakeOfflineBox(
   if (!ref || (await isDevicePresent(ref.userId, ref.deviceId))) return false
   const box = (await getAgentDevice(ref.userId, ref.deviceId))?.box
 
-  if (!box?.sandboxId) return false
+  if (!box?.sandboxId || box.managed) return false
   await authorize?.()
   // A cloud computer is bounded by this host's capacity instead.
   if (box.provider === 'docker') await assertDockerCapacity(undefined, ref.deviceId)

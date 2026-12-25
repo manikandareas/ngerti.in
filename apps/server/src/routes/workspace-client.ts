@@ -73,11 +73,7 @@ function upstreamHeaders(
   copyHeaders(request, headers, [contentType, 'user-agent', 'accept', 'x-atlas-locale'])
   const key = request.headers.get('idempotency-key')
 
-  if (
-    key &&
-    method === 'POST' &&
-    (target.includes('/cloud/access-requests') || target.endsWith('/cloud/ai-consent'))
-  )
+  if (key && method === 'POST' && /^\/teams\/[a-f0-9]{24}\/cloud\//u.test(target))
     headers.set('idempotency-key', key)
   if (
     method === 'POST' &&
@@ -114,7 +110,10 @@ function workspaceResponse(
   { target, exportTeam }: WorkspaceTarget,
 ) {
   c.header(contentType, response.headers.get(contentType) ?? undefined)
-  if ((exportTeam || target === auditExport) && response.ok) {
+  const privateDownload = target.includes('/cloud/exports/') && target.endsWith('/download')
+
+  if (target.includes('/cloud/')) c.header('Cache-Control', 'private, no-store')
+  if ((exportTeam || target === auditExport || privateDownload) && response.ok) {
     c.header('content-length', response.headers.get('content-length') ?? undefined)
     c.header('content-disposition', response.headers.get('content-disposition') ?? undefined)
     if (target === auditExport)

@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+import { computerApiOperations, computerSchema, operationSchema } from './cloud-compute'
+import { cloudExitApiOperations } from './cloud-exit'
+
 import type { ApiOperation } from './registry'
 
 const id = z.string().uuid()
@@ -48,6 +51,7 @@ export const summarySchema = z.object({
         reason: z.enum([
           'managed_ai_exhausted',
           'computer_quota_reached',
+          'cloud_capacity_unavailable',
           'usage_pending',
           'workspace_suspended',
           'billing_action_required',
@@ -60,9 +64,8 @@ export const summarySchema = z.object({
     .optional(),
   payer: z.string().nullable(),
   period: z.object({ id, start: at, end: at, plan: z.string(), tariff: z.string() }).nullable(),
-  computer: z
-    .object({ state: z.string(), generation: count, retentionUntil: at.nullable() })
-    .nullable(),
+  computer: computerSchema.nullable(),
+  operations: z.array(operationSchema).optional(),
   meters: z.array(
     z.object({
       unit,
@@ -139,6 +142,8 @@ export const activitySchema = z.object({
   next: id.nullable(),
 })
 export const cloudApiOperations = [
+  ...computerApiOperations,
+  ...cloudExitApiOperations,
   {
     ...common,
     method: 'get',

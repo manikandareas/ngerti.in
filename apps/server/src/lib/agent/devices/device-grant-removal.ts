@@ -1,11 +1,12 @@
 import { logEvent } from '@/lib/observability'
+
 import { buildDeviceAccessAuditEntry, recordDeviceAccessChange } from './access-audit'
+import { teamGrant } from './device-grant-access'
 import { agentDevices } from './store'
+
 import type { DeviceAccessAuditEntry, DeviceAccessChanger } from './access-audit'
 import type { AgentDevice, DeviceGrant } from './store'
 import type { Document, Filter, UpdateFilter } from 'mongodb'
-
-import { teamGrant } from './device-grant-access'
 
 /** Someone who left the team keeps no use or management of any computer in it. */
 export async function dropFromTeamGrants(
@@ -98,7 +99,12 @@ export async function transferTeamComputers(
     teamId,
     by,
     // A member's cloud computer holds their own sign-ins, so it never passes to anyone.
-    { 'box.teamId': teamId, 'box.createdBy': fromId, 'box.provider': { $nin: ['k8s', 'docker'] } },
+    {
+      'box.teamId': teamId,
+      'box.createdBy': fromId,
+      'box.managed': { $exists: false },
+      'box.provider': { $nin: ['k8s', 'docker'] },
+    },
     { $set: { 'box.createdBy': toId, updatedAt: new Date() } },
     ({ everyone, userIds, managerIds }) => ({ everyone, userIds, managerIds }),
     undefined,

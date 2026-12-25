@@ -2,11 +2,27 @@
 # Disposable integration checks. Never reuse the staging or developer databases.
 set -euo pipefail
 umask 077
+bucket=cloud-test
+bundle=''
+pilot_home=''
+edge=''
+pilot_name=''
+if (( $# )); then
+  if [[ "$#" != 2 || "$1" != --computer || ! -s "$2/runtime-version" || ! -x "$2/bin/ngertiin" ]]; then
+    echo 'Usage: bash deploy/cloud/verify.sh [--computer /absolute/path/to/staged-bundle]' >&2
+    exit 2
+  fi
+  bucket=cloud-transfers
+  bundle="$(cd "$2" && pwd -P)"
+fi
 cd "$(dirname "$0")/../.."
 nonce="$(openssl rand -hex 8)"
 db_id=''
 object_id=''
 cleanup() {
+  if [[ -n "$pilot_name" ]]; then docker rm -f "$pilot_name" >/dev/null 2>&1 || true; fi
+  if [[ -n "$edge" ]]; then docker rm -f "$edge" >/dev/null 2>&1 || true; fi
+  if [[ -n "$pilot_home" ]]; then rm -rf -- "$pilot_home"; fi
   if [[ -n "$object_id" ]]; then docker rm -f -v "$object_id" >/dev/null || true; fi
   if [[ -n "$db_id" ]]; then docker rm -f -v "$db_id" >/dev/null || true; fi
 }
@@ -17,7 +33,7 @@ export S3_ACCESS_KEY="$(openssl rand -hex 10)" S3_SECRET_KEY="$(openssl rand -he
 export RUSTFS_ACCESS_KEY="$S3_ACCESS_KEY" RUSTFS_SECRET_KEY="$S3_SECRET_KEY"
 object_id="$(docker run --rm -d --name "ngertiin-cloud-test-s3-$nonce" -p 127.0.0.1::9000 \
   -v "$PWD/deploy/production/rustfs-start.sh:/bootstrap.sh:ro" -e S3_ACCESS_KEY -e S3_SECRET_KEY \
-  -e RUSTFS_ACCESS_KEY -e RUSTFS_SECRET_KEY -e S3_ENDPOINT=http://127.0.0.1:9000 -e BUCKETS=cloud-test \
+  -e RUSTFS_ACCESS_KEY -e RUSTFS_SECRET_KEY -e S3_ENDPOINT=http://127.0.0.1:9000 -e BUCKETS="$bucket" \
   --entrypoint /bin/sh rustfs/rustfs:1.0.0 /bootstrap.sh)"
 retry() {
   for _ in {1..60}; do
@@ -40,22 +56,68 @@ suite() {
   env -i HOME="$HOME" PATH="$PATH" MONGODB_URI="mongodb://$mongo/?replicaSet=rs0&directConnection=true" \
     MONGODB_DB="ngertiin_cloud_test_$(openssl rand -hex 8)" \
     NGERTIIN_FILE_TRANSFER_S3_ACCESS_KEY_ID="$S3_ACCESS_KEY" NGERTIIN_FILE_TRANSFER_S3_SECRET_ACCESS_KEY="$S3_SECRET_KEY" \
-    NGERTIIN_FILE_TRANSFER_S3_ENDPOINT="http://$objects" NGERTIIN_FILE_TRANSFER_S3_BUCKET=cloud-test "$@"
+    NGERTIIN_FILE_TRANSFER_S3_ENDPOINT="http://$objects" NGERTIIN_FILE_TRANSFER_S3_BUCKET="$bucket" "$@"
 }
+# A fresh database and server identity per suite keep worker recovery,
+# notification delivery and grant revocation independent of test order.
+cloud_suite() {
+  suite NGERTIIN_CLOUD_ENABLED=1 NGERTIIN_CLOUD_ENROLLMENT=1 NGERTIIN_CLOUD_PROVISIONING=1 \
+    NGERTIIN_CLOUD_MANAGED_AI=1 NGERTIIN_CLOUD_FIXTURES=1 \
+    NGERTIIN_CLOUD_ADMIN_ORIGIN=http://127.0.0.1:3010 \
+    NGERTIIN_CLOUD_OWNER_ID="$(openssl rand -hex 12)" NGERTIIN_CLOUD_OWNER_MFA_KEY="$(openssl rand -hex 32)" \
+    NGERTIIN_JWT_SECRET="$(openssl rand -hex 32)" "$@"
+}
+if [[ -n "$bundle" ]]; then
+  # Loopback only. Use the staging routing policy, including the separate
+  # signed-upload host, against disposable services with no live credentials.
+  pilot_home="$(mktemp -d "${TMPDIR:-/tmp}/ngertiin-pilot.XXXXXXXX")"
+  pilot_home="$(cd "$pilot_home" && pwd -P)"
+  pilot_name="ngertiin-cloud-pilot-$nonce"
+  image='node:22-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63'
+  proxy="$(awk '/^FROM caddy:/{print $2}' ../../deploy/compose/Web.Dockerfile)"
+  [[ "$proxy" =~ ^caddy:[^@]+@sha256:[a-f0-9]{64}$ ]]
+  awk -v objects="$objects" '
+    /^:3000 \{/ {print ":18567 {";print " bind 127.0.0.1";next}
+    {gsub("127.0.0.1:3001","127.0.0.1:18569");gsub("backend:3000","127.0.0.1:18568");gsub("rustfs:9000",objects);print}
+  ' ../../deploy/cloud/Caddyfile > "$pilot_home/Caddyfile"
+  edge="$(docker run -d --rm --network host -v "$pilot_home/Caddyfile:/etc/caddy/Caddyfile:ro" \
+    -e CLOUD_APP_HOST=127.0.0.1 -e CLOUD_FILES_HOST=localhost "$proxy" caddy run --config /etc/caddy/Caddyfile)"
+  retry docker exec "$edge" sh -c 'wget --spider -T 1 -t 1 http://127.0.0.1:18567/not-ready 2>&1|grep -q "502"'
+  cloud_suite NGERTIIN_CLOUD_AI_BASE_URL=https://fixture.example/v1 NGERTIIN_CLOUD_AI_API_KEY=fixture-no-key \
+    NGERTIIN_CLOUD_AI_MODEL=deepseek-flash-test NODE_ENV=test HOME="$pilot_home" PORT=18567 \
+    NGERTIIN_AUTH_BASE_URL=http://127.0.0.1:18567 NGERTIIN_PUBLIC_BACKEND_URL=http://127.0.0.1:18567 \
+    NGERTIIN_BACKEND_URL=http://127.0.0.1:18567 NGERTIIN_FILE_TRANSFER_S3_PUBLIC_ENDPOINT=http://localhost:18567 \
+    PILOT_CONTAINER="$pilot_name" PILOT_IMAGE="$image" PILOT_BUNDLE="$bundle" PILOT_HOME="$pilot_home" \
+    bun --no-env-file scripts/cloud-pilot.ts
+  exit 0
+fi
 suite NGERTIIN_INSTANCE_MODE=single_org bun --no-env-file test --timeout 20000 src/lib/billing/upgrade.integration.test.ts
 suite NGERTIIN_INSTANCE_MODE=multi_tenant NGERTIIN_CLOUD_ENABLED=0 \
   bun --no-env-file test --timeout 20000 src/lib/billing/upgrade.integration.test.ts
 suite NGERTIIN_CLOUD_ENABLED=1 NGERTIIN_CLOUD_ENROLLMENT=1 NGERTIIN_CLOUD_PROVISIONING=1 \
   NGERTIIN_CLOUD_MANAGED_AI=1 NGERTIIN_CLOUD_FIXTURES=1 \
   bun --no-env-file test --timeout 20000 src/lib/billing/cloud.integration.test.ts
-suite NGERTIIN_CLOUD_ENABLED=1 NGERTIIN_CLOUD_ENROLLMENT=1 NGERTIIN_CLOUD_PROVISIONING=1 \
-  NGERTIIN_CLOUD_MANAGED_AI=1 NGERTIIN_CLOUD_FIXTURES=1 \
-  NGERTIIN_CLOUD_ADMIN_ORIGIN=http://127.0.0.1:3010 \
-  NGERTIIN_CLOUD_OWNER_ID="$(openssl rand -hex 12)" NGERTIIN_CLOUD_OWNER_MFA_KEY="$(openssl rand -hex 32)" \
-  bun --no-env-file test --timeout 20000 src/lib/cloud-admin/owner.integration.test.ts
-suite NGERTIIN_CLOUD_ENABLED=1 NGERTIIN_CLOUD_ENROLLMENT=1 NGERTIIN_CLOUD_PROVISIONING=1 \
-  NGERTIIN_CLOUD_MANAGED_AI=1 NGERTIIN_CLOUD_FIXTURES=1 \
-  NGERTIIN_CLOUD_ADMIN_ORIGIN=http://127.0.0.1:3010 \
-  NGERTIIN_CLOUD_OWNER_ID="$(openssl rand -hex 12)" NGERTIIN_CLOUD_OWNER_MFA_KEY="$(openssl rand -hex 32)" \
-  NGERTIIN_CLOUD_AI_BASE_URL=https://fixture.example/v1 NGERTIIN_CLOUD_AI_API_KEY=fixture-no-key \
-  NGERTIIN_CLOUD_AI_MODEL=deepseek-flash-test bun --no-env-file test --timeout 20000 src/lib/managed-ai/managed.integration.test.ts src/lib/managed-ai/receipt.test.ts
+# Restore the same namespace subset as staging into an empty database,
+# with a fresh signing identity and execution disabled.
+source_db="ngertiin_cloud_test_$(openssl rand -hex 8)"
+restored_db="ngertiin_cloud_test_$(openssl rand -hex 8)"
+cloud_suite MONGODB_DB="$source_db" NODE_ENV=test NGERTIIN_CLOUD_AI_BASE_URL=https://fixture.example/v1 \
+  NGERTIIN_CLOUD_AI_API_KEY=fixture-no-key NGERTIIN_CLOUD_AI_MODEL=deepseek-flash-test bun --no-env-file scripts/cloud-restore-fixture.ts seed
+docker exec "$db_id" mongodump --quiet --db="$source_db" --archive --gzip |
+  docker exec -i "$db_id" mongorestore --quiet --stopOnError --archive --gzip \
+    --nsFrom="$source_db.*" --nsTo="$restored_db.*" --nsInclude="$source_db.cloud_*" \
+    --nsInclude="$source_db.users" --nsInclude="$source_db.teams" \
+    --nsExclude="*.cloud_downloads" --nsExclude="*.cloud_private_exports" --nsExclude="*.cloud_routine_notices"
+cloud_suite MONGODB_DB="$restored_db" NODE_ENV=test NGERTIIN_CLOUD_GLOBAL_STOP=1 \
+  NGERTIIN_CLOUD_ENROLLMENT=0 NGERTIIN_CLOUD_MANAGED_AI=0 NGERTIIN_CLOUD_PROVISIONING=0 \
+  bun --no-env-file scripts/cloud-restore-fixture.ts verify
+for group in owner delivery; do
+  cloud_suite bun --no-env-file test --timeout 20000 "src/lib/cloud-admin/$group.integration.test.ts"
+done
+for file in src/lib/managed-ai/managed.integration.test.ts src/lib/cloud-compute/*.integration.test.ts; do
+  cloud_suite NGERTIIN_CLOUD_AI_BASE_URL=https://fixture.example/v1 NGERTIIN_CLOUD_AI_API_KEY=fixture-no-key \
+    NGERTIIN_CLOUD_AI_MODEL=deepseek-flash-test bun --no-env-file test --timeout 20000 "$file"
+done
+cloud_suite bun --no-env-file test --isolate --timeout 20000 src/lib/managed-ai/receipt.test.ts \
+  src/lib/cloud-admin/fleet*.test.ts src/lib/cloud-compute/exit/*.test.ts src/lib/cloud-compute/instabox.test.ts \
+  src/lib/cloud-compute/qualification.test.ts src/routes/agent/managed-task-send.test.ts

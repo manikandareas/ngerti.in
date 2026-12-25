@@ -51,6 +51,18 @@ export type SettingsChangeBy = {
 export type SettingValue = { value: string; name?: string }
 export type SettingsRuntime = { id: string; label?: string; provider?: OpenAbProvider }
 type Diff<T> = { from?: T; to?: T }
+// Every write participates in optimistic locking, including a runtime attaching
+// the same model. Track those acknowledgements separately from user choices.
+function settingsCounters(by: SettingsChangeBy, changes: SettingsChanges | null) {
+  const report =
+    by.actorId === 'system' &&
+    ['session_start', 'session_lost', 'runtime_reported'].includes(by.via) &&
+    !changes?.runtime &&
+    !changes?.model
+
+  return report ? { settingsRevision: 1, runtimeReportCount: 1 } : { settingsRevision: 1 }
+}
+
 const PICKED = ['model', 'effort', 'fast'] as const
 
 export type SettingsChanges = {
@@ -183,7 +195,7 @@ export async function updateConversationSettings(
       { ...filter, settingsRevision: doc.settingsRevision ?? { $exists: false } },
       {
         ...update,
-        $inc: { settingsRevision: 1 },
+        $inc: settingsCounters(by, changes),
         ...(changes
           ? {
               $push: {

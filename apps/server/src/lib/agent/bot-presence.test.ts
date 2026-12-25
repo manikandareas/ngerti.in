@@ -36,6 +36,20 @@ describe('a Bot that can reply', () => {
     expect(presence({ instance: computer() }, true)).toEqual({ state: 'busy' })
   })
 
+  test('a private Computer needs a connected host, without a local Pi login', () => {
+    const managed = (online: boolean) => ({
+      instance: computer({ signedIn: false, managedComputer: true, online }),
+    })
+
+    expect(presence(managed(true))).toEqual({ state: 'online' })
+    expect(presence(managed(true), true)).toEqual({ state: 'busy' })
+    expect(presence(managed(false))).toEqual({ state: 'offline', reason: 'computer_offline' })
+    expect(presence({ instance: computer({ signedIn: false }) })).toEqual({
+      state: 'offline',
+      reason: 'sign_in_required',
+    })
+  })
+
   test('on a cloud runtime or the team default, is online', () => {
     expect(presence({ instance: cloud })).toEqual({ state: 'online' })
     expect(presence(null)).toEqual({ state: 'online' })

@@ -17,12 +17,29 @@ http://127.0.0.1:3001 {
 		-Server
 	}
 	@app host {$CLOUD_APP_HOST}
+	# The Computer uses per-run model access and a signed, team-scoped skill bundle.
+	@managed {
+		host {$CLOUD_APP_HOST}
+		method POST
+		path /internal/llm-proxy/managed/custom-openai/chat/completions
+	}
+	@skills {
+		host {$CLOUD_APP_HOST}
+		method GET
+		path_regexp skills ^/internal/claude-code-runtime-skills/[0-9a-f]{24}$
+	}
 	@upload {
 		host {$CLOUD_FILES_HOST}
 		method PUT OPTIONS
 		path /cloud-transfers/transfers/*
 	}
 	route {
+		handle @managed {
+			reverse_proxy backend:3000
+		}
+		handle @skills {
+			reverse_proxy backend:3000
+		}
 		handle @upload {
 			reverse_proxy rustfs:9000
 		}

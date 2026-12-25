@@ -27,7 +27,8 @@ async function claimCapacity(tx: Transaction, member: Member) {
 
   await enforce(tx, member, 'provisioning')
   await requireBudget(tx)
-  if (!config.cloud.fixtures || !config.cloud.provisioning) throw unavailable()
+  if (!config.cloud.provisioning || (!config.cloud.fixtures && !config.cloud.computer))
+    throw unavailable()
   if (
     await agentDevices().findOne(
       {
@@ -74,14 +75,31 @@ function checkResume(
     old.generation !== resume.generation ||
     old.state !== 'paused' ||
     old.quarantinedAt ||
+    old.cleanupAfter ||
     !sameSeat(old, seat) ||
     !old.diskId
   )
     throw stale()
 }
 
-// Internal, never mounted as a second message submission path. Only the synthetic
-// supplier can consume these commands until the managed runtime is qualified.
+function computerIdentity(old: Allocation | null) {
+  return {
+    template: old?.template ?? config.cloud.computer?.snapshot ?? 'fixture-v1',
+    workspace: old?.workspace ?? config.cloud.computer?.workspace ?? 'fixture',
+    deviceId: old?.deviceId ?? randomUUID(),
+    ...(old
+      ? {
+          machineId: old.machineId,
+          diskId: old.diskId,
+          ...(old.supplierUsage ? { supplierUsage: old.supplierUsage } : {}),
+          ...(old.retentionUntil ? { retentionUntil: old.retentionUntil } : {}),
+        }
+      : {}),
+  }
+}
+
+// The caller can pass the authored Send transaction to claim capacity and park
+// its message atomically. Only the outbox worker contacts the supplier.
 export function claimComputer(change: Change, input: StartComputer) {
   const { revision, seconds, modelPayer, resume } = input
   const member = { teamId: change.teamId, userId: change.actorId }
@@ -95,7 +113,12 @@ export function claimComputer(change: Change, input: StartComputer) {
     async (tx) => {
       const { accounts, allocations, intervals } = cloudStore()
       const { session, now } = tx
-      const { seat, account, period } = await authorize(tx, member, revision, modelPayer)
+      const { seat, account, period, noticeRevision } = await authorize(
+        tx,
+        member,
+        revision,
+        modelPayer,
+      )
 
       if (modelPayer === 'cloud') await requireManagedCredit(tx, period)
       const connection =
@@ -104,8 +127,10 @@ export function claimComputer(change: Change, input: StartComputer) {
           : undefined
       const old = await allocations.findOne({ ...member, live: true }, { session })
 
-      if (resume) checkResume(old, seat, resume)
-      else {
+      if (resume) {
+        checkResume(old, seat, resume)
+        if (!config.cloud.fixtures) await requireBudget(tx)
+      } else {
         if (old) throw new AppError(409, 'allocation_claimed', 'A Computer already exists')
         await claimCapacity(tx, member)
       }
@@ -129,11 +154,9 @@ export function claimComputer(change: Change, input: StartComputer) {
         live: true,
         state: 'provisioning',
         desired: 'running',
-        template: 'fixture-v1',
-        workspace: 'fixture',
-        deviceId: old?.deviceId ?? randomUUID(),
+        ...computerIdentity(old),
+        ...(modelPayer === 'cloud' ? { noticeRevision } : {}),
         supplierKey: randomUUID(),
-        ...(old ? { machineId: old.machineId, diskId: old.diskId } : {}),
         modelPayer,
         ...(connection ? { connection } : {}),
         deadline,

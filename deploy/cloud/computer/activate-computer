@@ -1,0 +1,34 @@
+#!/bin/sh
+# Installed at /opt/ngertiin/bin/activate-computer in the qualified snapshot.
+# Invoke only as the unprivileged host account. Never enable the unit at boot.
+set -eu
+umask 077
+export PATH=/opt/ngertiin/bin:/usr/local/bin:/usr/bin:/bin
+: "${NGERTIIN_JOIN_TOKEN:?}" "${NGERTIIN_API_URL:?}" "${NGERTIIN_RUNTIME_VERSION:?}"
+[ "$(id -u)" != 0 ]
+[ "$(cat /opt/ngertiin/runtime-version)" = "$NGERTIIN_RUNTIME_VERSION" ]
+[ "$(pi --version)" = '1.8.0' ]
+[ -x /opt/ngertiin/bin/ngertiin ]
+[ -s /opt/ngertiin/runtime/host.mjs ]
+[ -d /data ]
+mountpoint -q /data
+[ "$(getent passwd "$(id -u)" | cut -d: -f6)" = "$HOME" ]
+[ "$(stat -c %u "$HOME")" = "$(id -u)" ]
+[ "$(stat -c %d "$HOME")" = "$(stat -c %d /data)" ]
+case "$NGERTIIN_JOIN_TOKEN" in *[!a-zA-Z0-9_-]*) exit 1;; esac
+case "$NGERTIIN_API_URL" in https://*) ;; *) exit 1;; esac
+case "$NGERTIIN_API_URL" in *[!a-zA-Z0-9.:/-]*) exit 1;; esac
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+[ -d "$XDG_RUNTIME_DIR" ]
+home="$HOME/.local/share/ngertiin/agent"
+install -d -m 700 "$home"
+printf '%s\n' '{"enabled":false}' > "$home/auto-update.json"
+# A new generation has its own one-time credential. The old host must exit first.
+systemctl --user stop ngertiin-private.service
+join="$XDG_RUNTIME_DIR/ngertiin-private.join"
+settings="$XDG_RUNTIME_DIR/ngertiin-private.env"
+trap 'rm -f "$join" "$settings"' EXIT
+printf '%s\n' "$NGERTIIN_JOIN_TOKEN" > "$join"
+printf 'NGERTIIN_API_URL=%s\n' "$NGERTIIN_API_URL" > "$settings"
+unset NGERTIIN_JOIN_TOKEN
+systemctl --user start ngertiin-private.service

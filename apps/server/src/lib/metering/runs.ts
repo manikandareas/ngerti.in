@@ -5,6 +5,7 @@ import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
 import { admission } from '@/lib/cloud-admin/policy'
 import { adminStore } from '@/lib/cloud-admin/store'
+import { linkOperation, closeOperation } from '@/lib/cloud-compute/progress'
 import { authorize, currentMember, sameSeat, stale } from '@/lib/entitlements/scope'
 
 import { allocationFor } from './allocations'
@@ -20,6 +21,7 @@ const LEASE_MS = 60_000
 
 type RunInput = {
   streamId?: string
+  messageId?: string
   directTask?: boolean
   triggerId?: string
   channelId?: string
@@ -78,6 +80,7 @@ export function beginRun(change: Change, input: RunInput) {
       worker,
       revision,
       input.streamId,
+      input.messageId,
       input.directTask,
       input.triggerId,
       input.connectionId,
@@ -101,7 +104,7 @@ export function beginRun(change: Change, input: RunInput) {
       if (selected.processor && (!input.streamId || selected.connection !== input.connectionId))
         throw stale()
       const trigger = input.triggerId
-        ? await checkRoutine(tx, member, sessionId, input.triggerId)
+        ? await checkRoutine(tx, member, sessionId, input.triggerId, input.streamId)
         : undefined
 
       if (selected.payer === 'cloud') await requireManagedCredit(tx, period)
@@ -138,6 +141,7 @@ export function beginRun(change: Change, input: RunInput) {
         { $set: { state: 'running' } },
         { session },
       )
+      await linkOperation(tx, machine, run, input.messageId)
       await runs.insertOne(run, { session })
 
       return { id: run._id, revision: run.fence }
@@ -152,7 +156,7 @@ export type Lease = Member & { runId: string; worker: string; fence: number; gen
 
 async function recheckBinding(tx: Transaction, run: Run, machine: Allocation) {
   if (run.trigger) {
-    const trigger = await checkRoutine(tx, run, run.sessionId, run.trigger.id)
+    const trigger = await checkRoutine(tx, run, run.sessionId, run.trigger.id, run.streamId)
 
     if (trigger.revision !== run.trigger.revision) throw stale()
   }
@@ -229,6 +233,7 @@ export function finishRun(lease: Lease) {
       )
     )
       throw stale()
+    await closeOperation(tx, run, true)
     await runs.updateOne(
       { _id: run._id },
       { $set: { state: 'completed', completedAt: tx.now } },

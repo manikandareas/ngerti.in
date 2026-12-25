@@ -1,9 +1,11 @@
 import { Hono } from 'hono'
 
 import { nativeSkillBundle, personalSkillBundle } from '@/lib/claude-code-preview/native-skills'
-import type { SkillBundle } from '@/lib/claude-code-preview/native-skills'
-import { verifyRuntimeSkillsToken } from '@/lib/claude-code-preview/runtime-skills-token'
+import { verifyRuntimeSkillsGrant } from '@/lib/claude-code-preview/runtime-skills-token'
+import { requireCurrentActors } from '@/lib/entitlements/membership'
 import { AppError } from '@/lib/errors'
+
+import type { SkillBundle } from '@/lib/claude-code-preview/native-skills'
 
 export const claudeCodeRuntimeSkills = new Hono()
 
@@ -24,11 +26,14 @@ claudeCodeRuntimeSkills.get('/:teamId', async (c) => {
   const token = authorization.startsWith('Bearer ') ? authorization.slice('Bearer '.length) : ''
   const teamId = c.req.param('teamId')
 
-  const claims = verifyRuntimeSkillsToken(token)
+  const grant = verifyRuntimeSkillsGrant(token)
 
-  if (claims?.teamId !== teamId) {
+  if (grant?.claims.teamId !== teamId) {
     throw new AppError(401, 'unauthorized', 'Invalid runtime skills credential')
   }
+  const { claims, actorId, issuedAt } = grant
+
+  await requireCurrentActors(teamId, actorId ? [actorId] : [], issuedAt)
   // `?scope=personal` is the personal skills of the member the credential
   // names. `scope` in the body lets a runtime tell this answer from the team
   // bundle an older backend would send for the same request.

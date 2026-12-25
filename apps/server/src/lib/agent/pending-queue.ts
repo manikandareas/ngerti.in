@@ -2,12 +2,13 @@
 // messages wait in the same list; the turn that starts next takes its head.
 
 import { config } from '@/config'
+import { isCloud } from '@/lib/instance/cloud'
 import { withRedis } from '@/lib/redis'
 
 import { codeQueue, codeQueueSweep, parkCodeMessages, takeCodeMessages } from './code-queue'
-import { deliveredWorkId } from './work-prompts'
 import { TRANSCRIPT_SOURCES } from './pending-message-types'
 import { localQueues, pendingKey, QUEUED_SESSIONS_KEY, queuedSession } from './pending-messages'
+import { deliveredWorkId } from './work-prompts'
 
 import type { PendingUserMessage } from './pending-message-types'
 import type { Redis } from 'ioredis'
@@ -59,6 +60,19 @@ export async function queuedAnswers(
     if (id && !answers.has(id)) answers.set(id, message.id)
   }
 
+  if (isCloud()) {
+    const { parked } = await import('@/lib/cloud-compute/store')
+
+    for await (const item of parked().find(
+      { userId, targetId: sessionId, 'message.chat.decisionReplyTo': { $exists: true } },
+      { projection: { 'message.chat.decisionReplyTo': 1, 'message.id': 1 } },
+    )) {
+      const decision = item.message.chat?.decisionReplyTo
+
+      if (decision) answers.set(decision, item.message.id)
+    }
+  }
+
   return answers
 }
 
@@ -66,13 +80,13 @@ const isTranscriptMessage = (message: PendingUserMessage) =>
   (TRANSCRIPT_SOURCES as readonly string[]).includes(message.source)
 
 // An agent or a resource event speaks for no person: it never joins a person's turn.
-const AGENT_SOURCES: readonly string[] = ['agent.thread', 'agent.resource']
+const AGENT_SOURCES: ReadonlySet<string> = new Set(['agent.thread', 'agent.resource'])
 
 /** Who a message is from: a person, or the session or resource that sent it. */
 function senderOf(message: PendingUserMessage, ownerUserId: string): string {
   const person = message.actorUserId ?? ownerUserId
 
-  return AGENT_SOURCES.includes(message.source)
+  return AGENT_SOURCES.has(message.source)
     ? `${message.source}:${message.metadata?.sender?.id ?? person}`
     : person
 }
@@ -127,7 +141,7 @@ export async function hasWaitingMessageFrom(
 ) {
   return (await listPendingUserMessages(userId, sessionId)).some(
     (message) =>
-      !AGENT_SOURCES.includes(message.source) && (message.actorUserId ?? userId) === actorUserId,
+      !AGENT_SOURCES.has(message.source) && (message.actorUserId ?? userId) === actorUserId,
   )
 }
 
@@ -206,7 +220,7 @@ export async function takeTurnQueue(
   const queue = await listPendingUserMessages(userId, sessionId)
   const own = queue.filter(
     (message) =>
-      !AGENT_SOURCES.includes(message.source) &&
+      !AGENT_SOURCES.has(message.source) &&
       senderOf(message, userId) === actorUserId &&
       !message.chat &&
       (channelTurn || isTranscriptMessage(message)),

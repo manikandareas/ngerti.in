@@ -88,7 +88,13 @@ describe('handlePreviewToolUpdate', () => {
   })
   test.each([
     [
-      { result: { content: [{ type: 'text', text: 'No local device' }] }, error: null },
+      {
+        result: {
+          content: [{ type: 'text', text: 'No local device' }],
+          structuredContent: null,
+        },
+        error: null,
+      },
       'No local device',
     ],
     [{ result: null, error: { message: 'tool timed out' } }, 'tool timed out'],

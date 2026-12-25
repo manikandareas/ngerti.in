@@ -40,18 +40,33 @@ export type RuntimeSkillsClaims = { teamId: string; userId?: string }
  * team; naming the turn's actor as well lets it fetch that member's personal
  * skills, and nobody else's.
  */
-export function mintRuntimeSkillsToken(teamId: string, userId?: string, now = Date.now()): string {
-  const subject = userId ? `${teamId}:${userId}` : teamId
+export function mintRuntimeSkillsToken(
+  teamId: string,
+  userId?: string,
+  now = Date.now(),
+  guestActorId?: string,
+): string {
+  // A guest may refresh the team bundle. They cannot install personal skills
+  // into the conversation owner's home.
+  const subject = guestActorId ? `${teamId}::${guestActorId}` : skillsSubject(teamId, userId)
   const encodedSubject = Buffer.from(subject, 'utf8').toString('base64url')
   const expiresAt = String(now + LIFETIME_MS)
 
   return `${PREFIX}.${encodedSubject}.${expiresAt}.${signature(encodedSubject, expiresAt)}`
 }
 
+function skillsSubject(teamId: string, userId?: string) {
+  return userId ? `${teamId}:${userId}` : teamId
+}
+
 export function verifyRuntimeSkillsToken(
   token: string,
   now = Date.now(),
 ): RuntimeSkillsClaims | null {
+  return verifyRuntimeSkillsGrant(token, now)?.claims ?? null
+}
+
+export function verifyRuntimeSkillsGrant(token: string, now = Date.now()) {
   const [prefix, encodedSubject, expiresAt, supplied] = token.split('.')
 
   if (prefix !== PREFIX || !encodedSubject || !expiresAt || !supplied) return null
@@ -60,9 +75,15 @@ export function verifyRuntimeSkillsToken(
 
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null
   if (!/^\d+$/u.test(expiresAt) || Number(expiresAt) <= now) return null
-  const [teamId, userId] = Buffer.from(encodedSubject, 'base64url').toString('utf8').split(':')
+  const [teamId, userId, guest] = Buffer.from(encodedSubject, 'base64url')
+    .toString('utf8')
+    .split(':')
 
   if (!teamId) return null
 
-  return userId ? { teamId, userId } : { teamId }
+  return {
+    claims: userId ? { teamId, userId } : { teamId },
+    actorId: guest ?? userId,
+    issuedAt: new Date(Number(expiresAt) - LIFETIME_MS),
+  }
 }

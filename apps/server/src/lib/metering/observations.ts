@@ -1,6 +1,9 @@
 import { emit } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { hasDemand } from '@/lib/cloud-compute/handoff'
+import { notifyReady } from '@/lib/cloud-compute/notices'
+import { initialTail, closeOperation } from '@/lib/cloud-compute/progress'
 import { verifyConnection } from '@/lib/entitlements/model'
 import { authorize, sameSeat, stale } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
@@ -64,16 +67,43 @@ async function canJoin(tx: Transaction, machine: Allocation) {
 
     if (machine.modelPayer === 'cloud') await requireManagedCredit(tx, period)
 
-    return sameSeat(machine, seat) && period._id === machine.periodId
+    return (
+      sameSeat(machine, seat) && period._id === machine.periodId && (await hasDemand(tx, machine))
+    )
   } catch (error) {
     if (error instanceof AppError) return false
     throw error
   }
 }
 
+function validStart(
+  proof: Observation & { deviceId: string; startedAt: Date | null },
+  requestedAt: Date,
+) {
+  if (proof.startedAt === null) return !proof.deviceId
+
+  return (
+    Number.isFinite(proof.startedAt.getTime()) &&
+    proof.startedAt >= requestedAt &&
+    proof.observedAt >= proof.startedAt
+  )
+}
+
+function withinWindow(
+  proof: Observation & { deviceId: string; hardStop: Date },
+  machine: Allocation,
+  now: Date,
+) {
+  return (
+    proof.deviceId === machine.deviceId &&
+    proof.hardStop <= machine.hardStop &&
+    proof.hardStop > now
+  )
+}
+
 export function confirmReady(
   claim: Command,
-  proof: Observation & { deviceId: string; startedAt: Date; hardStop: Date },
+  proof: Observation & { deviceId: string; startedAt: Date | null; hardStop: Date },
 ) {
   return cloudTransaction(async (tx) => {
     const { session, now } = tx
@@ -85,23 +115,23 @@ export function confirmReady(
     const interval = await openInterval(tx, machine)
 
     matches(machine, proof, now)
-    if (
-      claim.supplierKey !== machine.supplierKey ||
-      !Number.isFinite(proof.startedAt.getTime()) ||
-      proof.startedAt < interval.requestedAt ||
-      proof.observedAt < proof.startedAt
-    )
+    if (claim.supplierKey !== machine.supplierKey || !validStart(proof, interval.requestedAt))
       throw stale()
-    const ready =
-      proof.deviceId === machine.deviceId &&
-      proof.hardStop <= machine.hardStop &&
-      proof.hardStop > now &&
-      (await canJoin(tx, machine))
+    const ready = withinWindow(proof, machine, now) && (await canJoin(tx, machine))
     const fields = {
       machineId: proof.machineId,
       diskId: proof.diskId,
       lastObservedAt: proof.observedAt,
-      ...(ready ? { state: 'ready' as const, hardStop: proof.hardStop } : {}),
+      ...(!ready && machine.version && event.kind === 'provision'
+        ? { cleanupAfter: now, retentionUntil: now }
+        : {}),
+      ...(ready
+        ? {
+            state: 'ready' as const,
+            hardStop: proof.hardStop,
+            ...(await initialTail(tx, machine, proof.hardStop)),
+          }
+        : {}),
     }
 
     await allocations.updateOne({ _id: machine._id }, { $set: fields }, { session })
@@ -109,13 +139,16 @@ export function confirmReady(
       { _id: interval._id },
       {
         $set: {
-          supplierStart: proof.startedAt,
+          ...(proof.startedAt
+            ? { supplierStart: proof.startedAt }
+            : { supplierStartUnknown: true }),
           ...(ready ? { readyAt: now, cutoff: proof.hardStop } : {}),
         },
       },
       { session },
     )
     await confirmEvent(tx, event, proof.reference)
+    if (ready && machine.version) await notifyReady(tx, machine)
     if (!ready) {
       await pauseAllocation(tx, machine)
       await emit(tx, machine, 'incident', machine._id)
@@ -144,15 +177,18 @@ export function confirmPaused(claim: Command, proof: Observation) {
     matches(machine, proof, tx.now)
     const interval = await openInterval(tx, machine)
 
-    if (!interval.supplierStart || proof.observedAt < (interval.readyAt ?? interval.supplierStart))
+    if (
+      (!interval.supplierStart && !interval.supplierStartUnknown) ||
+      proof.observedAt < (interval.readyAt ?? interval.supplierStart ?? interval.requestedAt)
+    )
       throw stale()
     const hold = await holds.findOne({ _id: interval.holdId }, { session })
 
     if (!hold) throw stale()
     const actual = readySeconds(interval, proof.observedAt)
-    const supplierSeconds = Math.ceil(
-      (proof.observedAt.getTime() - interval.supplierStart.getTime()) / 1000,
-    )
+    const supplierSeconds = interval.supplierStart
+      ? Math.ceil((proof.observedAt.getTime() - interval.supplierStart.getTime()) / 1000)
+      : undefined
     const customerSeconds = terminal(hold)
       ? (hold.charged ?? 0)
       : await closeHold(tx, hold, {
@@ -163,7 +199,12 @@ export function confirmPaused(claim: Command, proof: Observation) {
     await intervals.updateOne(
       { _id: interval._id },
       {
-        $set: { open: false, stoppedAt: proof.observedAt, supplierSeconds, customerSeconds },
+        $set: {
+          open: false,
+          stoppedAt: proof.observedAt,
+          ...(supplierSeconds !== undefined ? { supplierSeconds } : {}),
+          customerSeconds,
+        },
       },
       { session },
     )
@@ -184,6 +225,7 @@ export function confirmPaused(claim: Command, proof: Observation) {
       { session },
     )
 
+    if (interrupted) await closeOperation(tx, interrupted, false)
     if (interrupted)
       await cloudStore().events.updateMany(
         {

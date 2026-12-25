@@ -72,6 +72,7 @@ export type Incident = Member & {
   _id: string
   ref: string
   kind:
+    | 'notification_failed'
     | 'routine_blocked'
     | 'pending_usage'
     | 'supplier_unknown'
@@ -89,6 +90,7 @@ export type Incident = Member & {
   revision: number
   trigger?: 'cron' | 'heartbeat' | 'loop' | 'webhook'
   reason?:
+    | 'cloud_capacity_unavailable'
     | 'managed_ai_exhausted'
     | 'computer_quota_reached'
     | 'usage_pending'
@@ -102,6 +104,30 @@ export type Incident = Member & {
   next?: 'resume_next_run' | 'review_balance' | 'monitor' | 'contact_customer' | 'reconciled'
   updated?: Date
 }
+
+export type Notification = Member & {
+  _id: string
+  joinedAt: Date
+
+  ref: string
+  kind: 'inbox' | 'email'
+  at: Date
+  triggerId?: string
+  alertedAt?: Date
+  state: 'recorded' | 'queued' | 'sending' | 'failed' | 'sent' | 'cancelled'
+  attempt?: string
+  claimedAt?: Date
+  failure?: 'recipient' | 'refused' | 'uncertain' | 'unconfigured'
+} & (
+    | { topic?: never; reason: NonNullable<Incident['reason']> }
+    | {
+        topic: 'ready' | 'retention'
+        reason?: never
+        allocationId: string
+        generation: number
+        retentionUntil?: Date
+      }
+  )
 
 export function adminStore() {
   const d = db()
@@ -118,19 +144,7 @@ export function adminStore() {
     ),
     policies: d.collection<Policy>('cloud_controls'),
     incidents: d.collection<Incident>('cloud_incidents'),
-    notifications: d.collection<
-      Member & {
-        _id: string
-        joinedAt: Date
-        reason: NonNullable<Incident['reason']>
-        ref: string
-        kind: 'inbox' | 'email'
-        at: Date
-        triggerId?: string
-        alertedAt?: Date
-        state: 'recorded' | 'queued' | 'failed' | 'sent'
-      }
-    >('cloud_routine_notices'),
+    notifications: d.collection<Notification>('cloud_routine_notices'),
     drains: d.collection<{ _id: string; at: Date; active: boolean }>('cloud_worker_drains'),
   }
 }
@@ -145,6 +159,7 @@ export async function prepareControls() {
     s.incidents.createIndex({ at: -1, ref: -1 }),
     s.incidents.createIndex({ teamId: 1, at: -1, ref: -1 }),
     s.notifications.createIndex({ state: 1, alertedAt: 1 }),
+    s.notifications.createIndex({ kind: 1, state: 1, at: 1 }),
     s.notifications.createIndex({ teamId: 1, userId: 1, at: -1 }),
     s.audit.createIndex({ at: -1, _id: -1 }),
     s.audit.createIndex({ caseRef: 1, at: -1 }),

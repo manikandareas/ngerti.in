@@ -1,23 +1,23 @@
 import { randomUUID } from 'node:crypto'
+
 import { AppError } from '@/lib/errors'
 import { getTeamMembership, signNgertiinToken } from '@/lib/identity'
 import { logError } from '@/lib/observability'
 import { runAgentForTrigger } from '@/routes/agent/trigger-run'
+
 import { proactiveOwners } from './chief-store'
-import { buildTriggerRunStamp } from './conversation-trigger-run'
-import { systemSender } from './message-metadata'
-import { trackAgentProducer } from './producer-drain'
 import { currentDay, localClock, nextActiveSlot, proactiveTurnContext } from './proactive'
 import { canUseSignal } from './proactive-access'
 import { pendingSignals, signalContext } from './proactive-signals'
 import { occurrenceId } from './proactive-store'
+import { trackAgentProducer } from './producer-drain'
 import { heartbeatWindow, reconcileLostHeartbeat, settleRoutine } from './routine-heartbeat'
+import { claimHeartbeat } from './routine-heartbeat-claim'
+import { heartbeatInput } from './routine-heartbeat-input'
 import { agentTriggers } from './trigger-db'
 import { resolveMessageTemplate } from './trigger-executor-context'
-import { TRIGGER_SENDER_PREFIX } from './trigger-missed-runs'
-import type { AgentTrigger } from './trigger-db'
 
-import { claimHeartbeat } from './routine-heartbeat-claim'
+import type { AgentTrigger } from './trigger-db'
 
 const DEFER_RETRY_MS = 60_000
 
@@ -125,6 +125,16 @@ export async function admitHeartbeat(
       let deferUnstarted = false
 
       try {
+        const { messageId, metadata, fire } = await heartbeatInput({
+          trigger,
+          teamId,
+          triggerId,
+          task,
+          streamId,
+          stopped,
+          manual,
+        })
+
         await runAgentForTrigger({
           userId: ownerId,
           teamId,
@@ -132,13 +142,9 @@ export async function admitHeartbeat(
           ngertiinToken: signNgertiinToken(ownerId, 8 * 60 * 60),
           messages: [
             {
-              id: randomUUID(),
+              id: messageId,
               role: 'user',
-              metadata: systemSender(
-                `${TRIGGER_SENDER_PREFIX}${triggerId}`,
-                trigger.name,
-                `/teams/${teamId}/triggers/${triggerId}`,
-              ),
+              metadata,
               parts: [{ type: 'text', text: 'Routine check.' }],
             },
           ],
@@ -147,11 +153,7 @@ export async function admitHeartbeat(
           source: 'agent.resource',
           origin: 'trigger',
           ...(groupRoutineExecutor ? { channelIds: [targetSessionId] } : {}),
-          trigger: buildTriggerRunStamp({
-            triggerId,
-            runKind: manual ? 'manual' : 'scheduled',
-            fireId: streamId,
-          }),
+          trigger: fire,
           turnContext: [
             'Perform the saved Routine check. If nothing needs attention, call routine_no_update and finish with exactly HEARTBEAT_OK.',
             proactive
@@ -283,9 +285,9 @@ export async function admitHeartbeat(
           } else await settleRoutine(scope, streamId, 'failed')
         }
       }
-    }).catch((error: unknown) =>
-      logError('agent.heartbeat.settlement_failed', error, { session_id: sessionId }),
-    )
+    }).catch((error: unknown) => {
+      logError('agent.heartbeat.settlement_failed', error, { session_id: sessionId })
+    })
     handedOff = true
   } finally {
     if (!handedOff) release()

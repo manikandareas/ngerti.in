@@ -28,7 +28,9 @@ async function verifyResolution(tx: Transaction, c: CaseCommand, item: Incident)
   const { teamId } = item
 
   if (item.state !== 'acknowledged' || c.next !== 'reconciled') throw pending()
-  if (await notifications.findOne({ teamId, ref: c.ref, state: 'failed' }, opts)) throw pending()
+  const undelivered = await notifications.findOne({ teamId, ref: c.ref, state: 'failed' }, opts)
+
+  if (undelivered && (!undelivered.alertedAt || item.next !== 'contact_customer')) throw pending()
   switch (item.kind) {
     case 'billing_review':
       throw pending()
@@ -37,6 +39,10 @@ async function verifyResolution(tx: Transaction, c: CaseCommand, item: Incident)
     case 'budget_stop':
     case 'budget_warning':
       if ((await projectBudget(tx)).status !== 'active') throw pending()
+
+      return
+    case 'notification_failed':
+      if (!undelivered) throw pending()
 
       return
     case 'routine_blocked':

@@ -1,4 +1,5 @@
 import { db } from '@/lib/db'
+
 import type { DeviceAgentRecords } from './agent-registry'
 import type { RequestOrigin } from '@/lib/request-origin'
 import type { Collection } from 'mongodb'
@@ -13,6 +14,8 @@ export type AgentDeviceBox = {
   provider: 'instabox' | 'k8s' | 'docker'
   /** Set once the machine is ordered; a row without one is still being created. For `docker`, the container name. */
   sandboxId?: string
+  /** Managed machines are addressable only through the Cloud outbox. */
+  managed?: { allocationId: string; generation: number }
   /** A unique self-service slot, held until the computer is deleted. */
   selfServe?: true
   /** Unclaimed Docker computers are reconciled after a crash or failed start. */

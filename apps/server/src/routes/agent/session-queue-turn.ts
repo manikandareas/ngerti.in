@@ -1,26 +1,28 @@
-import { messageText } from './queueable-chat'
-import type { QueueableChat } from './queueable-chat'
-import { codeQueueBlocked, codeQueueHeld, parkCodeMessages } from '@/lib/agent/code-queue'
 import { randomUUID } from 'node:crypto'
+
+import { codeQueueBlocked, codeQueueHeld, parkCodeMessages } from '@/lib/agent/code-queue'
 import { agentMessages } from '@/lib/agent/db'
-import { checkQueuedPlacement, routinePlacement } from '@/lib/agent/routine-placement'
 import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
-import { parseMessageMetadata } from '@/lib/agent/message-metadata'
-import { buildPendingUserMessage, enqueuePendingUserMessage } from '@/lib/agent/pending-messages'
+import { enqueuePendingUserMessage } from '@/lib/agent/pending-messages'
 import { hasQueuedTranscriptMessage } from '@/lib/agent/pending-queue'
+import { checkQueuedPlacement, routinePlacement } from '@/lib/agent/routine-placement'
 import { sessionReleased } from '@/lib/agent/session-released'
 import { startTraceSpan } from '@/lib/agent/tracing'
 import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/agent-chat-runtime'
 import { AppError } from '@/lib/errors'
 import { signNgertiinToken } from '@/lib/identity'
 import { logEvent } from '@/lib/observability'
+
 import { launchAcceptedChatTurn } from './chat-post-run'
 import { buildSlackBoundTurnPlan, findSlackBoundThread } from './chat-slack-bound'
 import { assertDecisionUnanswered } from './decision-reply'
+import { assertQueueable, freshSend, queuedChatItem } from './queueable-chat'
 import { claimAgentRunForSession, createAgentRun } from './run-registry'
 import { queuedChatBody } from './session-queue-body'
 import { getFirstUserMessage } from './transcript'
 import { acceptAgentRun } from './turn-start-frame'
+
+import type { QueueableChat } from './queueable-chat'
 import type { AgentChatBody, AgentRunTrace, InternalChatCtx } from './types'
 import type { AgentConversation } from '@/lib/agent/db'
 import type { PendingUserMessage, QueuedChatTurn } from '@/lib/agent/pending-message-types'
@@ -32,23 +34,6 @@ export type { QueueableChat } from './queueable-chat'
 // whatever arrived first, human or agent. The release that frees the session
 // starts the next one (startQueuedTurn).
 const QUEUED_TOKEN_TTL_SECONDS = 8 * 60 * 60
-
-// A queued id is shown to everyone in the conversation and removed by value.
-const QUEUED_ID = /^[\w-]{1,128}$/
-// What a direct send can store: its message becomes one Mongo document, capped
-// at 16 MB. A waiting message (inline photos included) sits in Redis until then.
-const MAX_QUEUED_MESSAGE_CHARS = 12_000_000
-
-/** A new message, not a continuation or a reply. */
-function freshSend({ body, ...args }: QueueableChat): boolean {
-  return (
-    !args.readOnlyResume &&
-    !body.resume &&
-    !body.resumeReason &&
-    !body.continueAfterInterruption &&
-    args.clientView.at(-1)?.role === 'user'
-  )
-}
 
 /**
  * The session claim when the message runs now, 'queued' when it waits. Null
@@ -75,10 +60,7 @@ export async function admitQueueableChat(
     !waits
   )
     return null
-  if (!QUEUED_ID.test(message.id))
-    throw new AppError(400, 'invalid_request', 'A message id may use letters, digits, - and _')
-  if (JSON.stringify(message).length > MAX_QUEUED_MESSAGE_CHARS)
-    throw new AppError(413, 'message_too_large', 'This message is too large to send')
+  assertQueueable(message)
   if (conversation && args.context.decisionReplyTo)
     await assertDecisionUnanswered(conversation, args.context.decisionReplyTo, message.id)
   const owner = args.runOwnerUserId
@@ -96,20 +78,8 @@ export async function admitQueueableChat(
   const runtimeBusy = waits || (args.snapshot?.schemaVersion === 2 && !args.snapshot.actions?.send)
 
   const item: PendingUserMessage = {
-    ...buildPendingUserMessage({
-      renderedText: messageText(message),
-      source: 'app',
-      actorUserId: args.userId,
-      metadata: parseMessageMetadata(message.metadata),
-    }),
-    id: message.id,
+    ...queuedChatItem(args, message),
     ...(placementRevision ? { placementRevision } : {}),
-    chat: {
-      ...args.context,
-      streamId: args.streamId,
-      message,
-      ...(args.credentialAccess ? { credentialAccess: args.credentialAccess } : {}),
-    },
   }
 
   // Run now; a runtime refusal mid-start puts it at the head of the queue. A

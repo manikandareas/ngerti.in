@@ -1,6 +1,7 @@
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
 import { openIncident } from '@/lib/cloud-admin/incidents'
+import { closeOperation } from '@/lib/cloud-compute/progress'
 import { stale } from '@/lib/entitlements/scope'
 
 import { allocationFor } from './allocations'
@@ -44,6 +45,7 @@ export function confirmStopped(claim: Command, proof: Proof & { runId: string; f
     if (!run) throw stale()
     const machine = await allocationFor(tx, run, run.allocationId, run.generation)
 
+    await closeOperation(tx, run, false)
     if (machine.hardStop <= now) await pauseAllocation(tx, machine)
     else
       await allocations.updateOne(

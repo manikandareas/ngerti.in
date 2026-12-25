@@ -15,7 +15,13 @@ import type { AgentConversation } from '@/lib/agent/db/shared'
 import type { Allocation, Member, Run } from '@/lib/billing/records'
 import type { Transaction } from '@/lib/billing/storage'
 
-export async function checkRoutine(tx: Transaction, member: Member, sessionId: string, id: string) {
+export async function checkRoutine(
+  tx: Transaction,
+  member: Member,
+  sessionId: string,
+  id: string,
+  streamId?: string,
+) {
   if (!/^[a-f0-9]{24}$/.test(id)) throw stale()
   const trigger = await agentTriggers().findOne(
     {
@@ -24,13 +30,28 @@ export async function checkRoutine(tx: Transaction, member: Member, sessionId: s
       userId: member.userId,
       targetSessionId: sessionId,
       enabled: true,
-      proactive: { $exists: false },
+      $or: [
+        { triggerType: { $nin: ['heartbeat', 'loop'] }, proactive: { $exists: false } },
+        ...(streamId
+          ? [
+              {
+                triggerType: { $in: ['heartbeat', 'loop'] as ('heartbeat' | 'loop')[] },
+                'heartbeatRun.streamId': streamId,
+              },
+            ]
+          : []),
+      ],
       groupRoutineExecutor: { $exists: false },
     },
-    { session: tx.session, projection: { configRevision: 1 } },
+    { session: tx.session, projection: { configRevision: 1, placementRevision: 1, proactive: 1 } },
   )
 
   if (!trigger) throw stale()
+  if (
+    trigger.proactive &&
+    (!trigger.placementRevision || trigger.proactive.cloudApproval !== trigger.placementRevision)
+  )
+    throw stale()
 
   return { id, revision: trigger.configRevision ?? 0 }
 }
@@ -73,6 +94,7 @@ async function lockConversations(
         projection: {
           providerConnectionId: 1,
           settingsRevision: 1,
+          runtimeReportCount: 1,
           chiefRevision: 1,
           parentSessionId: 1,
           isChiefOfStaff: 1,
@@ -151,6 +173,10 @@ function selection({ chat, parent }: PrivateChat) {
   return { connection, revision, ...chief }
 }
 
+function managedRevision(chat: AgentConversation) {
+  return (chat.settingsRevision ?? 0) - (chat.runtimeReportCount ?? 0)
+}
+
 function cloudBinding(
   bound: PrivateChat,
   offer: Offer,
@@ -163,13 +189,13 @@ function cloudBinding(
 
     return {
       connection,
-      revision,
+      revision: managedRevision(chat),
       ...chief,
       ...(parent && chat.parentSessionId
         ? {
             parent: {
               sessionId: chat.parentSessionId,
-              revision: parent.settingsRevision ?? 0,
+              revision: managedRevision(parent),
               ...(parent.chiefRevision === undefined
                 ? {}
                 : { chiefRevision: parent.chiefRevision }),

@@ -74,13 +74,22 @@ case "${1:-preflight}" in
   check)
     probe() {
       local result
-      result="$(curl --max-time 10 -sS -o /dev/null -w '%{http_code}' -H "Host: $1" -H 'Accept: application/json' "http://127.0.0.1:$CLOUD_PORT$2")"
+      result="$(curl --max-time 10 -sS -o /dev/null -w '%{http_code}' -X "${4:-GET}" -H "Host: $1" -H 'Accept: application/json' "http://127.0.0.1:$CLOUD_PORT$2")"
       [[ "$result" == "$3" ]] || fail "$2 returned $result, expected $3"
     }
     probe "$CLOUD_APP_HOST" /health/ready 200
     probe "$CLOUD_APP_HOST" / 200
     probe "$CLOUD_APP_HOST" /admin/session 404
     probe "$CLOUD_APP_HOST" /internal/.well-known/jwks.json 404
+    skills=/internal/claude-code-runtime-skills/0123456789abcdef01234567
+    probe "$CLOUD_APP_HOST" "$skills" 401
+    probe "$CLOUD_APP_HOST" "$skills" 404 POST
+    probe "$CLOUD_FILES_HOST" "$skills" 404
+    managed=/internal/llm-proxy/managed/custom-openai/chat/completions
+    probe "$CLOUD_APP_HOST" "$managed" 404
+    probe "$CLOUD_APP_HOST" "$managed" 401 POST
+    probe "$CLOUD_APP_HOST" /internal/llm-proxy/custom-openai/chat/completions 404 POST
+    probe "$CLOUD_FILES_HOST" "$managed" 404 POST
     probe "$CLOUD_APP_HOST" /teams/0123456789abcdef01234567/box-billing/page 404
     probe "$CLOUD_APP_HOST" /teams/0123456789abcdef01234567/cloud/summary 401
     probe "$CLOUD_APP_HOST" /_workspace/cloud-download 401
@@ -131,7 +140,8 @@ case "${1:-preflight}" in
         --nsInclude="ngertiin_cloud_staging.operator_audit" --nsInclude="ngertiin_cloud_staging.operator_stop_log" \
         --nsInclude="ngertiin_cloud_staging.operator_receipts" --nsInclude="ngertiin_cloud_staging.operator_rotation_requests" \
         --nsInclude="ngertiin_cloud_staging.users" --nsInclude="ngertiin_cloud_staging.teams" \
-        --nsInclude="ngertiin_cloud_staging.file_transfer_*" --nsExclude="*.cloud_downloads"' < "$dest/db.gz"
+        --nsInclude="ngertiin_cloud_staging.file_transfer_*" --nsExclude="*.cloud_downloads" \
+        --nsExclude="*.cloud_private_exports" --nsExclude="*.cloud_routine_notices"' < "$dest/db.gz"
     compose run --no-deps --rm -T --entrypoint tar rustfs -xzf - -C /data < "$dest/objects.tar.gz"
     compose up -d --wait rustfs
     compose run --rm --no-deps -T backend bun scripts/cloud-staging.ts verify

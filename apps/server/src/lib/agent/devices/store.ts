@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { agentDevices } from './device-record'
+
 import type { AgentDeviceRegistration, AgentDeviceBox, AgentDevice } from './device-record'
 
 export { isActiveTeamMember } from './team-membership'
@@ -149,6 +150,7 @@ export async function claimBoxAgentDevice(
       deviceId,
       box: { $exists: true },
       credentialHash: { $exists: false },
+      'box.managed': { $exists: false },
       'box.cleanupAt': { $exists: false },
     },
     {
@@ -163,7 +165,12 @@ export async function claimBoxAgentDevice(
 export async function findAgentDeviceByCredentialHash(
   credentialHash: string,
 ): Promise<AgentDevice | null> {
-  return agentDevices().findOne({ credentialHash })
+  const device = await agentDevices().findOne({ credentialHash })
+
+  if (!device?.box?.managed) return device
+  const { allowHost } = await import('@/lib/cloud-compute/device-access')
+
+  return (await allowHost(device, true)) ? device : null
 }
 
 export async function revokeAgentDeviceCredential(

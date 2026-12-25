@@ -15,6 +15,8 @@ export type ProactivePriority = 'urgent' | 'normal' | 'digest'
 export type ProactiveChange = 'worse' | 'resolved' | 'new_info'
 
 export type ProactiveState = {
+  /** The placement the owner enabled. An automatic check-in cannot opt itself into paid work. */
+  cloudApproval?: string
   /** Legacy fields are read only during owner migration. Only the check count stays per Bot. */
   activeHours?: ActiveHours
   day?: { day: string; checks: number; normal?: number; urgent?: number }
@@ -151,7 +153,9 @@ export function nextActiveSlot(
     const opening =
       clock.hour === hours.from ? new Date(at).setUTCSeconds(0, 0) - clock.minute * 60_000 : at
 
-    return new Date(Math.max(opening, after.getTime() + 1000))
+    // Once the opening has passed, rounding back must not turn a sub-hourly
+    // schedule into a check every second.
+    return new Date(opening > after.getTime() ? opening : at)
   }
 
   return new Date(after.getTime() + step)

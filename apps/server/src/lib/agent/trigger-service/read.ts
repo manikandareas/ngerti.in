@@ -1,4 +1,4 @@
-import { nextCronRuns } from '@/lib/cron'
+import { nextCronRuns, spreadWithinMinute } from '@/lib/cron'
 
 import { getConversationBySessionId } from '../db'
 import { readsConversation } from '../db/access'
@@ -37,17 +37,22 @@ export async function listTriggers(
     const owns = canManageTrigger(trigger, scope.userId)
     const serialized = serializeTrigger(trigger, false, owns)
 
+    let nextRunAt = serialized.nextRunAt?.toISOString() ?? null
+
+    if (trigger.enabled && trigger.onceAt) nextRunAt = trigger.onceAt.toISOString()
+    else if (trigger.enabled && trigger.triggerType === 'cron' && trigger.cronExpression) {
+      // Use the same second as the scheduler at the end of the usage period.
+      const expression = spreadWithinMinute(trigger._id.toHexString(), trigger.cronExpression)
+
+      nextRunAt = nextCronRuns(expression, 1, trigger.timeZone)[0] ?? null
+    }
+
     return {
       ...serialized,
       scheduleDescription: triggerScheduleDescription(trigger),
       canManage: owns,
       canDelete: owns,
-      nextRunAt:
-        trigger.enabled && trigger.onceAt
-          ? trigger.onceAt.toISOString()
-          : trigger.enabled && trigger.triggerType === 'cron' && trigger.cronExpression
-            ? (nextCronRuns(trigger.cronExpression, 1, trigger.timeZone)[0] ?? null)
-            : (serialized.nextRunAt ?? null),
+      nextRunAt,
     }
   })
 }

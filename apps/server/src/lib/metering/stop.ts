@@ -82,7 +82,7 @@ async function cancelBeforeDispatch(tx: Transaction, allocation: Allocation) {
   return true
 }
 
-export async function pauseAllocation(tx: Transaction, allocation: Allocation) {
+export async function pauseAllocation(tx: Transaction, allocation: Allocation, cutoff = tx.now) {
   if (allocation.desired !== 'running') return
   const { allocations, intervals } = cloudStore()
   const { session, now } = tx
@@ -96,7 +96,7 @@ export async function pauseAllocation(tx: Transaction, allocation: Allocation) {
   if (await cancelBeforeDispatch(tx, allocation)) return
   await intervals.updateOne(
     { allocationId: allocation._id, open: true },
-    { $min: { cutoff: now } },
+    { $min: { cutoff: cutoff < now ? cutoff : now } },
     { session },
   )
   await emit(tx, allocation, 'pause', allocation._id, allocation.generation)

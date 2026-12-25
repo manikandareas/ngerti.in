@@ -1,0 +1,46 @@
+#!/bin/sh
+# Installed at /opt/ngertiin/bin/verify-computer. Read-only acceptance of a prepared VM.
+# Run once as the unprivileged host account, before the snapshot and before any activation.
+set -eu
+export PATH=/opt/ngertiin/bin:/usr/local/bin:/usr/bin:/bin
+fail() { echo "verify-computer: $1" >&2; exit 1; }
+: "${NGERTIIN_RUNTIME_VERSION:?}"
+uid=$(id -u)
+[ "$uid" != 0 ] || fail 'run as the unprivileged host account'
+
+# bash, curl and python3 serve the agent's file work; the rest serve activation.
+for tool in bash curl python3 sha256sum cmp getent mountpoint systemctl; do
+  command -v "$tool" >/dev/null || fail "missing tool: $tool"
+done
+
+cd /opt/ngertiin || fail 'not installed'
+sha256sum -c SHA256SUMS >/dev/null || fail 'installed files differ from the staged tree'
+[ -z "$(find . ! -type f ! -type d)" ] || fail 'unexpected link or special file'
+[ "$(find . -type f ! -path ./SHA256SUMS | wc -l)" -eq "$(wc -l < SHA256SUMS)" ] || fail 'unlisted files'
+[ -z "$(find . \( ! -user root -o -perm -020 -o -perm -002 \))" ] || fail 'files must be root-owned and read-only'
+
+[ "$(cat runtime-version)" = "$NGERTIIN_RUNTIME_VERSION" ] || fail 'runtime version is not the server pin'
+[ "$(ngertiin --version)" = "ngertiin $NGERTIIN_RUNTIME_VERSION" ] || fail 'wrong or unusable CLI'
+[ "$(command -v node)" = /opt/ngertiin/bin/node ] || fail 'another Node.js comes first'
+node --check runtime/host.mjs || fail 'the JS host does not load on this Node.js'
+[ "$(command -v pi)" = /opt/ngertiin/bin/pi ] || fail 'another Pi comes first'
+[ "$(pi --version)" = 1.8.0 ] || fail 'wrong or unusable Pi'
+runtime/openab --version >/dev/null || fail 'openab does not run on this system'
+
+# %h in the unit is the account's home; activation uses HOME. Both must be one place on /data.
+mountpoint -q /data || fail '/data is not mounted'
+[ "$(getent passwd "$uid" | cut -d: -f6)" = "$HOME" ] || fail 'HOME is not the account home'
+[ "$(stat -c %u "$HOME")" = "$uid" ] || fail 'HOME belongs to another account'
+[ "$(stat -c %d "$HOME")" = "$(stat -c %d /data)" ] || fail 'HOME is not on the /data disk'
+for state in .local/share/ngertiin .config/ngertiin .ngertiin .pi; do
+  [ ! -e "$HOME/$state" ] || fail "identity or session state would enter the snapshot: ~/$state"
+done
+
+unit=/etc/systemd/user/ngertiin-private.service
+cmp -s ngertiin-private.service "$unit" || fail 'the unit is missing or differs'
+[ -e "/var/lib/systemd/linger/$(id -un)" ] || fail 'lingering is off, so a resumed VM has no user manager'
+export XDG_RUNTIME_DIR="/run/user/$uid"
+[ "$(systemctl --user show -p FragmentPath --value ngertiin-private.service)" = "$unit" ] || fail 'another unit takes precedence'
+[ -z "$(systemctl --user show -p DropInPaths --value ngertiin-private.service)" ] || fail 'the unit has overrides'
+[ "$(systemctl --user show -p ActiveState --value ngertiin-private.service)" = inactive ] || fail 'the host is already running'
+echo "Ngertiin Computer $NGERTIIN_RUNTIME_VERSION is ready for a snapshot"

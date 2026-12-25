@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { CRON_TIME_ZONE } from '@/lib/cron'
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
+import { approveCloudCheck } from '../proactive-setup'
 import { cancelRoutineRun } from '../routine-heartbeat'
 import { agentTriggers, triggerConfigRevisionFilter } from '../trigger-db'
 import { isSessionRoutine } from '../trigger-db-types'
@@ -81,7 +82,7 @@ export async function updateTrigger(
     return serializeTrigger(trigger)
   }
 
-  const $set: Partial<AgentTrigger> & { updatedAt: Date } = {
+  const $set: Partial<AgentTrigger> & { updatedAt: Date; 'proactive.cloudApproval'?: string } = {
     updatedAt: new Date(),
     ...(nameChanged ? { name: nextName } : {}),
     ...(messageTemplateChanged ? { messageTemplate: nextMessageTemplate } : {}),
@@ -112,6 +113,8 @@ export async function updateTrigger(
     )
     const revision = await routinePlacement(task, groupRoutineExecutor)
 
+    if (trigger.proactive && enabledChanged && nextEnabled)
+      Object.assign($set, await approveCloudCheck(actor, trigger, revision, heartbeatInterval))
     if (revision) $set.placementRevision = revision
     else if (trigger.placementRevision)
       throw new AppError(

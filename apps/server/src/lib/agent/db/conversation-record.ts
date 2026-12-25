@@ -114,6 +114,8 @@ export type AgentConversation = ConversationTaskState & {
   settingsHistory?: SettingsChange[]
   /** Bumped by each settings write; guards updateConversationSettings. */
   settingsRevision?: number
+  /** Runtime confirmations that did not change the selected model or computer. */
+  runtimeReportCount?: number
   /** Incremented at every assistant turn boundary. Absent means zero. */
   activitySeq?: number
   watcherIds?: string[] // Who gets its push notifications; see watch.ts.

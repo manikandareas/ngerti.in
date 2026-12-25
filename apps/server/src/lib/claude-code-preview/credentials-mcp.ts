@@ -6,10 +6,12 @@ import { config } from '@/config'
 // so this module carries no authorization logic of its own — the routes' gate
 // is the gate.
 import { waitPastSessionCutoffs } from '@/lib/internal-token/revocation'
+
 import { listSelectedCredentials } from './credential-listing'
 import { mintPreviewMcpToken } from './mcp-token'
 import { runtimeBackendUrl } from './runtime-backend-url'
 import { mintRuntimeSkillsToken, runtimeSkillsUrl } from './runtime-skills-token'
+
 import type { AcpHttpMcpServer } from './openab-acp-client'
 
 /**
@@ -34,11 +36,17 @@ function skillSyncEnv(
   teamId: string,
   skillsOwnerId: string | undefined,
   base: string,
+  guestActorId?: string,
 ): Record<string, string> {
   return {
     NGERTIIN_RUNTIME_SKILLS_URL: runtimeSkillsUrl(teamId, undefined, base),
     // Naming a member lets the same sync fetch their personal skills as well.
-    NGERTIIN_RUNTIME_SKILLS_TOKEN: mintRuntimeSkillsToken(teamId, skillsOwnerId),
+    NGERTIIN_RUNTIME_SKILLS_TOKEN: mintRuntimeSkillsToken(
+      teamId,
+      skillsOwnerId,
+      Date.now(),
+      guestActorId,
+    ),
   }
 }
 
@@ -49,11 +57,12 @@ export function previewSessionEnv(args: {
   teamId: string
   /** Whose personal skills this turn may load, if anyone's. */
   personalSkillsOf?: string
+  guestSkillsActor?: string
   /** Names a HOME other than the owner's: a teammate's own, or the automated turns' one. */
   sessionActor?: string
 }): Record<string, string> {
   return {
-    ...skillSyncEnv(args.teamId, args.personalSkillsOf, args.base),
+    ...skillSyncEnv(args.teamId, args.personalSkillsOf, args.base, args.guestSkillsActor),
     // Native skills share the classic setup scripts. Give those scripts the
     // same variable names they already understand, but with the narrowly
     // scoped preview bearer rather than a user's general Ngertiin token.
@@ -128,7 +137,9 @@ export async function previewSessionAccess(
 
   // Cutoffs only move up, so a token minted in the second the session was
   // archived would stay revoked: mint past it. Best effort, it only costs a turn.
-  await waitPastSessionCutoffs([conversationId]).catch(() => undefined)
+  await waitPastSessionCutoffs([conversationId]).catch(() => {
+    // A missed cutoff is still rejected when the session token is used.
+  })
   const token = await mintPreviewMcpToken({
     userId,
     conversationOwnerUserId,
@@ -172,6 +183,8 @@ export async function previewSessionAccess(
         // guest's turn gets none, so nobody's skills are written into a conversation
         // home that belongs to someone else.
         personalSkillsOf: userId === conversationOwnerUserId ? userId : undefined,
+        guestSkillsActor:
+          config.cloud.enabled && userId !== conversationOwnerUserId ? userId : undefined,
         sessionActor: previewSessionActor(userId, conversationOwnerUserId, options?.humanTurn),
       }),
       // A Bot compacts at a 200k window, not the model's full one (its ~57k fixed prompt

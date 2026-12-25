@@ -2,6 +2,8 @@ import { MongoServerError } from 'mongodb'
 
 import { config } from '@/config'
 import { prepareControls } from '@/lib/cloud-admin/store'
+import { prepareExitStorage } from '@/lib/cloud-compute/exit/store'
+import { prepareComputerStorage } from '@/lib/cloud-compute/store'
 import { db, mongo } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 import { setupDownloadExpiry } from '@/lib/file-transfer/cloud-links'
@@ -53,6 +55,8 @@ export async function prepareCloudStorage() {
   await Promise.all([
     setupDownloadExpiry(),
     prepareControls(),
+    prepareComputerStorage(),
+    prepareExitStorage(),
     store.accounts.createIndex({ 'seat.userId': 1 }),
     store.periods.createIndex({ teamId: 1, start: 1 }, unique),
     store.periods.createIndex({ source: 1, sourceId: 1 }, unique),

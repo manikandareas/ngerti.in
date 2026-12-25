@@ -16,11 +16,12 @@ import {
   opaqueRuntimeId,
 } from '@/lib/agent/devices/local-runtime/address'
 import { tunnelModeOf } from '@/lib/agent/devices/local-runtime/protocol'
-import { runtimeLabel } from './runtime-provider'
-import type { RegisteredAgent } from '@/lib/agent/devices/agent-registry'
 
 import { defaultDeps, reportedLocalAgent } from './local-agent-report'
+import { runtimeLabel } from './runtime-provider'
+
 import type { LocalRuntimeCatalogDeps, LocalRuntimeInstance } from './local-agent-report'
+import type { RegisteredAgent } from '@/lib/agent/devices/agent-registry'
 
 /**
  * The agents this person may place a conversation on, in a team they belong to:
@@ -65,7 +66,9 @@ export async function listOwnLocalRuntimes(
 
       for (const agent of seen)
         known.set(registryKey(agent), withReport(known.get(registryKey(agent)), agent))
-      const running = [...known.values()]
+      const running = [...known.values()].filter(
+        (agent) => !device.box?.managed || (agent.provider === 'pi' && !agent.instanceId),
+      )
 
       return Promise.all(
         running.map(async (agent): Promise<LocalRuntimeInstance> => {
@@ -128,6 +131,7 @@ export async function listOwnLocalRuntimes(
               : {}),
             local: {
               ownerUserId: ownerId,
+              ...(device.box?.managed ? { managedComputer: true as const } : {}),
               privateComputer: isPrivateComputer(device, userId),
               deviceId: device.deviceId,
               deviceLabel: device.label,

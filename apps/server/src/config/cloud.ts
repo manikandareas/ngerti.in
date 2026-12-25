@@ -6,6 +6,7 @@ import { z } from 'zod'
 
 import { stripTrailingSlashes } from '@/lib/agent/text-scan'
 
+import { computerProfile } from './cloud-compute'
 import { optional } from './env'
 
 import type { InstanceMode } from './platform'
@@ -115,9 +116,8 @@ function aiProvider() {
   }
 }
 
-export function cloudConfig(mode: InstanceMode) {
-  const enabled = switchValue('ENABLED', optional('NGERTIIN_CLOUD_ENABLED'))
-  const flags = {
+function cloudFlags() {
+  return {
     budget: pilotBudget(),
     enrollment: switchValue('ENROLLMENT', optional('NGERTIIN_CLOUD_ENROLLMENT')),
     provisioning: switchValue('PROVISIONING', optional('NGERTIIN_CLOUD_PROVISIONING')),
@@ -126,19 +126,31 @@ export function cloudConfig(mode: InstanceMode) {
     stopped: switchValue('GLOBAL_STOP', optional('NGERTIIN_CLOUD_GLOBAL_STOP')),
     fixtures: switchValue('FIXTURES', optional('NGERTIIN_CLOUD_FIXTURES')),
   }
+}
+
+function cloudProviders(enabled: boolean, flags: ReturnType<typeof cloudFlags>) {
+  const provider = enabled ? aiProvider() : undefined
+  const computer = enabled ? computerProfile(flags.fixtures) : undefined
+
+  if (
+    !flags.fixtures &&
+    ((flags.provisioning && (!computer || !flags.managedAI)) ||
+      (flags.managedAI && (!flags.budget || !provider?.location)))
+  )
+    throw new Error('Live Cloud providers have not been qualified')
+
+  return { aiProvider: provider, computer }
+}
+
+export function cloudConfig(mode: InstanceMode) {
+  const enabled = switchValue('ENABLED', optional('NGERTIIN_CLOUD_ENABLED'))
+  const flags = cloudFlags()
 
   if (enabled && mode !== 'multi_tenant') throw new Error('Cloud requires multi_tenant mode')
   if (!enabled && Object.values(flags).some(Boolean))
     throw new Error('Cloud switches require NGERTIIN_CLOUD_ENABLED=1')
   if (flags.payments)
     throw new Error('Cloud checkout requires a qualified payment adapter and catalog')
-  const provider = enabled ? aiProvider() : undefined
 
-  if (
-    !flags.fixtures &&
-    (flags.provisioning || (flags.managedAI && (!provider || !flags.budget || !provider.location)))
-  )
-    throw new Error('Live Cloud providers have not been qualified')
-
-  return { enabled, ...flags, aiProvider: provider }
+  return { enabled, ...flags, ...cloudProviders(enabled, flags) }
 }

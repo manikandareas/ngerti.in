@@ -6,7 +6,6 @@ import './routes-message-retract'
 
 import {
   credentialSource,
-  getConversationMessages,
   getConversationWithMessages,
   getConversations,
   getReadableConversation,
@@ -16,8 +15,6 @@ import { recheckLinkedResources } from '@/lib/agent/resource-recheck'
 import { runChannels } from '@/lib/agent/run-admission'
 import { getActiveAgentRunForSession } from '@/lib/agent/run-store'
 import { liveAttachment } from '@/lib/agent/db/shared'
-import { projectId as projectIdSchema } from '@/lib/agent/projects/contracts'
-import { requireProject } from '@/lib/agent/projects/store'
 import { withCurrentAgentNames } from '@/lib/agent/sender-names'
 import { withRunChannels } from '@/lib/claude-code-preview/runtime-execution-snapshot'
 import { readRuntimeStates } from '@/lib/claude-code-preview/runtime-state-store'
@@ -28,14 +25,14 @@ import { logError } from '@/lib/observability'
 import { getSlackAgentThreadBySessionId } from '@/lib/slack/agent-bot'
 import { isTeamIdShape } from '@/lib/team-id'
 
+import { conversationListQuery } from './conversation-list-query'
 import { serializeTimelineEvents, timelineEventUserIds } from './conversation-timeline'
 import { buildConversationOwnerMap, serializeConversationForViewer } from './conversation-view'
-import { parseArchivedParam, parseSortParam } from './conversations-list-params'
 import { restingRuntimeState, serializeConversationList } from './conversations-list-view'
-import { parseTriggerIdsParam } from './conversations-trigger-param'
 import { answeringIds } from './decision-reply'
 import { serializeMessageDoc } from './errors'
 import { messageWindow } from './message-window'
+import { pendingChannelPosts } from './pending-channel-posts'
 import { agent } from './router'
 import { getLocalActiveAgentRun } from './run-registry'
 import { conversationSettingsLines, settingsUserIds } from './settings-history-view'
@@ -43,8 +40,6 @@ import { normalizeOptionalTeamId, readTeamIdCandidate, resolveVerifiedTeamId } f
 
 agent.get('/conversations', async (c) => {
   const userId = c.get('userId')
-  const limitParam = c.req.query('limit')
-  const cursor = c.req.query('cursor') ?? undefined
   // Listing is team-scoped, always. A missing or unverifiable teamId is an
   // error, never a wider default: both used to degrade into the viewer's chats
   // across every team — a list that looked right and silently crossed the team
@@ -85,6 +80,7 @@ agent.get('/conversations', async (c) => {
     )
     // The sidebar consumes every page and does not use off-page parents.
     const conversations = pages.flatMap((page) => page.conversations)
+
     for (const conversation of conversations)
       void recheckLinkedResources(conversation).catch(() => null)
     const rows = await serializeConversationList(conversations, c.get('user'), teamId)
@@ -93,83 +89,16 @@ agent.get('/conversations', async (c) => {
     return c.json({
       pages: pages.map(({ conversations, nextCursor, hasMore }) => {
         const start = offset
+
         offset += conversations.length
+
         return { conversations: rows.slice(start, offset), nextCursor, hasMore }
       }),
     })
   }
-  // `scope` only matters when teamId is present — see getConversations. We
-  // accept it unconditionally so the desktop doesn't have to special-case the
-  // personal feed; the db layer ignores it there.
-  const scopeParam = c.req.query('scope')
+  const options = await conversationListQuery(userId, teamId, (key) => c.req.query(key))
+  const result = await getConversations(userId, options)
 
-  if (
-    scopeParam != null &&
-    scopeParam !== 'mine' &&
-    scopeParam !== 'team' &&
-    scopeParam !== 'shared'
-  ) {
-    throw new AppError(400, 'invalid_request', "scope must be 'mine', 'team' or 'shared'")
-  }
-  const scope = scopeParam ?? undefined
-  // Optional single-member filter for the Chats reader. Only narrows team
-  // scope — in 'mine' the viewer is already the only owner — and it grants
-  // nothing new: team scope lists every member's conversations already.
-  const ownerId = c.req.query('ownerId')?.trim() || undefined
-
-  // User ids share the team id's 24-hex ObjectId shape.
-  if (ownerId && !isTeamIdShape(ownerId)) {
-    throw new AppError(400, 'invalid_request', 'ownerId must be a valid user id')
-  }
-  // Optional title/first-message substring filter for the history page.
-  // Capped so a client can't submit an unbounded regex source string.
-  const search = c.req.query('search')?.trim().slice(0, 200) || undefined
-  const projectId = c.req.query('projectId')
-
-  if (projectId !== undefined) {
-    if (
-      !projectIdSchema.safeParse(projectId).success ||
-      (scope && scope !== 'mine') ||
-      (ownerId && ownerId !== userId)
-    )
-      throw new AppError(400, 'invalid_request', 'Choose one of your projects.')
-    await requireProject({ teamId, ownerId: userId }, projectId)
-  }
-  const archived = parseArchivedParam(c.req.query('archived'))
-  const sort = parseSortParam(c.req.query('sort'), archived)
-  // Present = one trigger's (or one Watch group's) run history; absent = Chats,
-  // which excludes trigger runs. See conversations-trigger-param.ts.
-  const triggerIds = parseTriggerIdsParam(c.req.query('triggerId'))
-  let limit: number | undefined
-
-  if (limitParam != null) {
-    const parsed = Number(limitParam)
-
-    if (!Number.isFinite(parsed)) {
-      throw new AppError(400, 'invalid_request', 'limit must be a number')
-    }
-    limit = Math.max(1, Math.min(100, Math.trunc(parsed)))
-  }
-  const result = await getConversations(userId, {
-    limit,
-    cursor,
-    teamId,
-    scope,
-    ownerId,
-    search,
-    projectId,
-    archived,
-    sort,
-    ...(triggerIds ? { triggerIds } : {}),
-    ...(c.req.query('pendingDecision') === 'true' ? { pendingDecision: true } : {}),
-    ...(c.req.query('includeOnboarding') === 'true' ? { includeOnboarding: true } : {}),
-    ...(c.req.query('kind') === 'channel' ? { channels: true } : {}),
-    // The Bots page lists every Bot, not only those on a loaded history page (#1741).
-    ...(c.req.query('bots') === 'true' ? { bots: true } : {}),
-    withParents: !projectId,
-  })
-
-  // Sidebar tags catch up too; a repository outside the linked installation sends no webhooks.
   for (const conversation of result.conversations)
     void recheckLinkedResources(conversation).catch(() => null)
   const rows = await serializeConversationList(
@@ -218,7 +147,7 @@ agent.get('/conversations/:sessionId', async (c) => {
   const tailRaw = c.req.query('tail')
   const tail = tailRaw !== undefined ? Number.parseInt(tailRaw, 10) : undefined
 
-  if (tailRaw !== undefined && (!Number.isInteger(tail) || tail! < 1 || tail! > 1000)) {
+  if (tail !== undefined && (!Number.isInteger(tail) || tail < 1 || tail > 1000)) {
     throw new AppError(400, 'invalid_request', 'tail must be an integer between 1 and 1000')
   }
   // `messages=omit`: a status read (desktop polls one every few seconds) that
@@ -303,6 +232,12 @@ agent.get('/conversations/:sessionId', async (c) => {
 
   return c.json({
     ...conversationForViewer,
+    ...(await pendingChannelPosts(
+      result.conversation,
+      userId,
+      Boolean(c.get('sessionId')),
+      c.req.query('messages') === 'omit',
+    )),
     ...(inherited ? { credentialSource: { sessionId: source.sessionId } } : {}),
     ...(await channelFacesField(result.conversation, viewer.id, ownerById)),
     // A failed historical binding lookup still fails closed to protect transcript history.

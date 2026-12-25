@@ -23,6 +23,11 @@ describe('active hours', () => {
     expect(withinActiveHours(localClock(at('2026-12-11T21:00:00'), zone), hours)).toBe(false)
     expect(localClock(at('2026-12-11T23:30:00'), zone).day).toBe('2026-12-11')
   })
+  test('a short interval within the opening hour keeps its requested cadence', () => {
+    expect(nextActiveSlot(at('2026-12-11T08:10:00'), 900, hours, zone)).toEqual(
+      at('2026-12-11T08:25:00'),
+    )
+  })
   test('wrapping range and next slot', () => {
     expect(withinActiveHours({ day: 'd', hour: 23, minute: 0 }, { from: 22, until: 6 })).toBe(true)
     expect(withinActiveHours({ day: 'd', hour: 12, minute: 0 }, { from: 22, until: 6 })).toBe(false)

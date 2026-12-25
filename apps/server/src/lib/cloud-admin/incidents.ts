@@ -122,7 +122,28 @@ export async function alertFailedNotices(tx: Transaction) {
       opts,
     )
 
-    if (result.matchedCount)
+    if (!result.matchedCount && n.topic) {
+      await incidents.updateOne(
+        { ref: n.ref },
+        {
+          $setOnInsert: {
+            _id: hashToken(n._id),
+            ref: n.ref,
+            teamId: n.teamId,
+            userId: n.userId,
+            kind: 'notification_failed',
+            allocationId: n.allocationId,
+            generation: n.generation,
+            at: tx.now,
+            state: 'open',
+            revision: 1,
+            next: 'contact_customer',
+          },
+        },
+        { ...opts, upsert: true },
+      )
+    }
+    if (result.matchedCount || n.topic)
       await notifications.updateOne({ _id: n._id }, { $set: { alertedAt: tx.now } }, opts)
   }
 }

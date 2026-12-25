@@ -11,9 +11,9 @@ bun deploy/cloud/inventory.ts
 deploy/cloud/verify.sh
 ```
 
-The inventory reports the required owner, team, authorization revision and router gate for each registered operation and the corresponding internal boundaries. The route-access test checks router drift. An inventory row does not certify a flow. The verification script starts disposable MongoDB and RustFS containers, uses four new databases, runs the two compatibility profiles, Cloud scenarios and private owner checks, and removes its containers.
+The inventory reports the required owner, team, authorization revision and router gate for each registered operation and the corresponding internal boundaries. The route-access test checks router drift. An inventory row does not certify a flow. The verification script starts disposable MongoDB and RustFS containers, uses fresh databases, checks the compatibility profiles, restores a billing snapshot under a global stop, exercises private Computer lifecycles and owner controls, then removes the containers.
 
-Use a private copy of the [supplier qualification worksheet](supplier-qualification.md) for a separately authorized disposable probe. Local checks neither contact a supplier nor fill the worksheet.
+Use a private copy of the [supplier qualification worksheet](supplier-qualification.md) for a separately authorized disposable probe. Local checks neither contact a supplier nor fill the worksheet. See the [Computer runbook](computer/README.md) for host preparation, the isolated probe, and the separate live configuration.
 
 ## Try Ngertiin Admin locally
 

@@ -1,6 +1,7 @@
 import { deviceAccessDeps } from '@/lib/agent/devices/box-access'
 import { runtimePresenceStore } from '@/lib/agent/devices/local-runtime/presence'
 import { isActiveTeamMember } from '@/lib/agent/devices/store'
+
 import type { DeviceAccessDeps } from '@/lib/agent/devices/box-access'
 import type { LocalAgentRef, RuntimeTargetRef } from '@/lib/agent/devices/local-runtime/address'
 import type { LocalRuntimePresence } from '@/lib/agent/devices/local-runtime/presence'
@@ -16,6 +17,7 @@ export type LocalRuntimeSummary = {
   /** Who owns the computer; its address names the transport owner, which a handover keeps. */
   ownerUserId: string
   privateComputer?: boolean
+  managedComputer?: true
   deviceId: string
   deviceLabel: string
   /** The agent's own name; absent while it has its provider's. */

@@ -26,6 +26,7 @@ type DeviceJoinToken = {
   usedAt?: Date
   /** Set at issue for a Box, whose device row already exists; otherwise set when used. */
   deviceId?: string
+  generation?: number
 }
 
 const joinTokens = (): Collection<DeviceJoinToken> =>
@@ -51,7 +52,7 @@ const secret = (prefix: string) => `${prefix}${randomBytes(32).toString('base64u
 
 export async function issueDeviceJoinToken(
   userId: string,
-  options: { label?: string; expiresInSec?: number; deviceId?: string },
+  options: { label?: string; expiresInSec?: number; deviceId?: string; generation?: number },
 ): Promise<{ token: string; expiresAt: Date }> {
   const token = secret(DEVICE_JOIN_TOKEN_PREFIX)
   const now = new Date()
@@ -63,6 +64,7 @@ export async function issueDeviceJoinToken(
     _id: hashDeviceSecret(token),
     userId,
     ...(options.label ? { label: options.label } : {}),
+    ...(options.generation !== undefined ? { generation: options.generation } : {}),
     ...(options.deviceId ? { deviceId: options.deviceId } : {}),
     createdAt: now,
     expiresAt,
@@ -94,7 +96,22 @@ export async function redeemDeviceJoinToken(
   if (used.deviceId) {
     // A Box: the server made the token for this team-owned row, which has no credential yet;
     // no person's sessions void it.
-    if (!(await claimBoxAgentDevice(used.userId, used.deviceId, device.platform, credentialHash)))
+    if (used.generation !== undefined) {
+      const { claimHost } = await import('@/lib/cloud-compute/device-access')
+
+      if (
+        !(await claimHost(
+          used.userId,
+          used.deviceId,
+          used.generation,
+          device.platform,
+          credentialHash,
+        ))
+      )
+        return null
+    } else if (
+      !(await claimBoxAgentDevice(used.userId, used.deviceId, device.platform, credentialHash))
+    )
       return null
 
     // Said by the server, so a host knows it is a Box only when it is one.

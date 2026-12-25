@@ -12,6 +12,7 @@ import { addConversationParticipants } from '@/lib/agent/db/participants'
 import { resolveMentions } from '@/lib/agent/mentions'
 import { createMessageMetadata } from '@/lib/agent/message-attribution'
 import { resolveWorkReferences } from '@/lib/agent/work-references'
+import { queueManagedChannel } from '@/lib/cloud-compute/channels'
 import { AppError } from '@/lib/errors'
 import { downloadFile } from '@/lib/file-transfer/download'
 import { downloadZip } from '@/lib/file-transfer/download-zip'
@@ -146,9 +147,21 @@ export function registerChannelMessages(channelRoutes: Hono<{ Variables: AuthVar
     const replyTo = await replyQuote(channel, body.replyTo)
 
     if (replyTo) metadata.replyTo = replyTo
+    const post = { id, text, metadata, files: upload ? [upload] : [] }
+    const queued = await queueManagedChannel({
+      teamId,
+      userId,
+      channel,
+      post,
+      signedIn: Boolean(c.get('sessionId')),
+      selectionId: typeof selection === 'string' ? selection : undefined,
+      fingerprint: [text, body.upload, body.mentions, body.replyTo],
+    })
+
+    if (queued) return c.json({ id, operationId: queued.id }, 202)
     if (typeof selection === 'string')
       await bindManagedChief({ teamId, ownerId: userId }, channel.sessionId, selection, id)
-    await postChannelMessage(channel, { id, text, metadata, files: upload ? [upload] : [] })
+    await postChannelMessage(channel, post)
     // Speaking in a channel is joining it, as it is anywhere else.
     if (userId !== channel.userId) await addConversationParticipants(channel.sessionId, [userId])
 

@@ -4,20 +4,22 @@ import {
   projectPreparationIsPending,
 } from '@/lib/agent/projects/preparation'
 import { AppError } from '@/lib/errors'
+
+import { resolveChatLaunch } from './chat-launch'
 import { isFirstTurn } from './chat-permission-mode'
 import { handleExistingRun, resumeFromRedisOrThrow } from './chat-resume'
 import { findSlackBoundThread } from './chat-slack-bound'
 import { acceptClientTail } from './chat-validate'
 import { resolveAgentCredentialAccess } from './credential-resolve'
+import { queueManagedSend } from './managed-task-send'
 import { agentRunKey, agentRuns } from './run-registry'
 import { queuedChatContext } from './session-queue-turn'
 import { sanitizeKubeContextHeader } from './team-scope'
 import { getFirstUserMessage, persistAcceptedConversationTurn } from './transcript'
-import type { AgentChatBody } from './types'
-import type { Context } from 'hono'
-import type { AuthVariables } from '@/middleware/auth'
 
-import { resolveChatLaunch } from './chat-launch'
+import type { AgentChatBody } from './types'
+import type { AuthVariables } from '@/middleware/auth'
+import type { Context } from 'hono'
 
 export async function prepareChatAdmission(
   c: Context<{ Variables: AuthVariables }>,
@@ -239,6 +241,10 @@ export async function prepareChatAdmission(
       },
     )
   }
+  // Ngertiin AI prepares its own Computer, so this send waits without one being ready.
+  const managed = await queueManagedSend(resolved, resumeParams)
+
+  if (managed) return managed
   if (!newWorkspace) await checkConnection(conversationForResume)
   if (launch && !(await launch.claim())) return c.json({ status: 'preparing' }, 202)
 

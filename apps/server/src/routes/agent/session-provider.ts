@@ -19,6 +19,18 @@ function privatePost(params: TriggerRunParams, actorId: string) {
   )
 }
 
+export function managedOrigin(actorId: string, trigger?: TriggerRunParams) {
+  const interactive = !trigger || privatePost(trigger, actorId)
+
+  return {
+    background: !interactive,
+    triggerId: trigger?.trigger?.id,
+    channelId: interactive ? trigger?.channelIds?.[0] : undefined,
+    messageId: trigger?.messages.at(-1)?.id,
+    directTask: !trigger,
+  }
+}
+
 export async function prepareSessionProvider(input: {
   run: AgentRun
   actorId: string
@@ -30,7 +42,6 @@ export async function prepareSessionProvider(input: {
   const { run, actorId, teamId, connectionId, chatRuntime, trigger } = input
 
   if (!teamId || !connectionId) return
-  const interactive = !trigger || privatePost(trigger, actorId)
   const { endpoint, authorization } = chatRuntime
 
   return prepareProviderTurnDispatch({
@@ -44,10 +55,7 @@ export async function prepareSessionProvider(input: {
       sessionId: run.sessionId,
       runtimeId: chatRuntime.runtimeId,
       controller: run.abortController,
-      background: !interactive,
-      triggerId: trigger?.trigger?.id,
-      channelId: interactive ? trigger?.channelIds?.[0] : undefined,
-      directTask: !trigger,
+      ...managedOrigin(actorId, trigger),
     },
     // A runtime on another host gets the public backend, as for MCP and skills.
     backendBaseUrl:

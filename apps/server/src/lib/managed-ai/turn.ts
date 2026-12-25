@@ -5,6 +5,7 @@ import { stripTrailingSlashes } from '@/lib/agent/text-scan'
 import { digest } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { closeOperation } from '@/lib/cloud-compute/progress'
 import { stale } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
 import { closeHold, markPending } from '@/lib/metering/holds'
@@ -22,6 +23,7 @@ export type ManagedTurnContext = {
   runtimeId?: string
   controller: AbortController
   background?: boolean
+  messageId?: string
   directTask?: boolean
   triggerId?: string
   channelId?: string
@@ -30,6 +32,12 @@ export type ManagedTurnContext = {
 // The durable lease, never this process map, authorizes spend. The map exists
 // for prompt cancellation and also fails closed if this worker is restarted.
 const live = new Map<string, AbortController>()
+
+const controllers = new Map<string, AbortController>()
+
+export function abortManagedRun(id: string) {
+  controllers.get(id)?.abort()
+}
 
 async function endTurn(lease: Lease, completed: boolean) {
   await cloudTransaction(async (tx) => {
@@ -51,6 +59,7 @@ async function endTurn(lease: Lease, completed: boolean) {
     }
     const success = completed && !run.refusal && !unsettled.length && tx.now < run.expiresAt
 
+    await closeOperation(tx, run, success)
     await runs.updateOne(
       { _id: run._id },
       { $set: { state: success ? 'completed' : 'interrupted', completedAt: tx.now } },
@@ -94,6 +103,7 @@ export async function startManagedTurn(
     {
       sessionId,
       streamId,
+      messageId: ctx.messageId,
       directTask: ctx.directTask,
       triggerId,
       generation,
@@ -114,6 +124,7 @@ export async function startManagedTurn(
   const release = async (completed = true) => {
     if (live.get(lease.runId) !== cancel) return
     live.delete(lease.runId)
+    controllers.delete(lease.runId)
     controller.signal.removeEventListener('abort', stop)
     clearTimeout(timer)
     clearInterval(renewal)
@@ -129,6 +140,7 @@ export async function startManagedTurn(
   }
 
   live.set(lease.runId, cancel)
+  controllers.set(lease.runId, controller)
   controller.signal.addEventListener('abort', stop, { once: true })
   try {
     const { run } = await cloudTransaction((tx) => activeRun(tx, lease))

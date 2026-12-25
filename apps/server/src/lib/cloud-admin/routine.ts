@@ -1,17 +1,15 @@
 import { config } from '@/config'
+import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
 import { parseLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
-import { agentTriggers, triggerConfigRevisionFilter } from '@/lib/agent/trigger-db'
-import { writeTrigger } from '@/lib/agent/trigger-history'
-import { digest } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
 import { activePeriod, currentMember, sameSeat, stale } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
+import { isManagedConnection } from '@/lib/managed-ai/catalog'
 import { flashTariff } from '@/lib/metering/journal'
 
-import { openIncident } from './incidents'
 import { allowance, blocked, disabled, GLOBAL, policy } from './policy'
-import { adminStore } from './store'
+import { recordBlockedRoutine, reasons } from './routine-block'
 
 import type { Incident, Policy } from './store'
 import type { AgentConversation } from '@/lib/agent/db'
@@ -19,14 +17,7 @@ import type { AgentTrigger } from '@/lib/agent/trigger-db'
 import type { Allocation } from '@/lib/billing/records'
 import type { Transaction } from '@/lib/billing/storage'
 
-const reasons = {
-  managed_ai_exhausted: 'No AI credits remain.',
-  computer_quota_reached: 'No Computer time remains.',
-  usage_pending: 'Earlier usage is still pending.',
-  workspace_suspended: 'Cloud work is paused.',
-  billing_action_required: 'Review the Cloud allowance.',
-  ai_consent_required: 'Review the current AI consent.',
-}
+export { reasons } from './routine-block'
 
 async function routineAccount(tx: Transaction, m: Allocation) {
   const { accounts } = cloudStore()
@@ -99,18 +90,33 @@ async function allowanceRefusal(
 // A blocked revision can never be retried automatically after a top-up.
 export async function guardCloudRoutine(
   trigger: AgentTrigger,
-  task: Pick<AgentConversation, 'teamId' | 'userId' | 'runtimeId'>,
+  task: Pick<AgentConversation, 'teamId' | 'userId' | 'runtimeId'> &
+    Partial<Parameters<typeof boundProviderConnectionId>[0]>,
+  blockedReason?: keyof typeof reasons,
 ) {
   const triggerId = trigger._id
 
   if (!config.cloud.enabled || !task.teamId || !task.runtimeId || !triggerId) return
   const { teamId, userId, runtimeId } = task
-  const member = { teamId, userId }
-  const revision = trigger.configRevision ?? 0
-  const source = digest(triggerId.toHexString(), revision)
+  const selected = task.sessionId
+    ? await boundProviderConnectionId({ ...task, sessionId: task.sessionId })
+    : task.providerConnectionId
+  const managed = Boolean(selected && isManagedConnection(selected))
+
+  if (
+    managed &&
+    trigger.proactive &&
+    (!trigger.placementRevision || trigger.proactive.cloudApproval !== trigger.placementRevision)
+  ) {
+    const { pauseTrigger } = await import('@/lib/agent/trigger-executor-authorization')
+    const message = 'Review Computer time and enable check-ins to use your Cloud plan.'
+
+    await pauseTrigger(trigger, message, new Date())
+    throw new AppError(409, 'routine_binding_changed', message)
+  }
   const result = await cloudTransaction(async (tx) => {
     const opts = { session: tx.session }
-    const { allocations, holds } = cloudStore()
+    const { allocations } = cloudStore()
     const m = await allocations.findOne(
       { deviceId: parseLocalRuntimeId(runtimeId)?.deviceId ?? runtimeId },
       { ...opts, sort: { generation: -1 } },
@@ -118,96 +124,20 @@ export async function guardCloudRoutine(
 
     if (!m) return
     if (
-      !m.live ||
       m.teamId !== teamId ||
       m.userId !== userId ||
       trigger.teamId !== teamId ||
       trigger.userId !== userId
     )
       throw stale()
-    const reason = await refusal(tx, m)
-    const { notifications } = adminStore()
-    const prior = await notifications.findOne(
-      { ...member, _id: digest(teamId, userId, source, 'inbox') },
-      opts,
-    )
+    if (blockedReason || !m.live || m.cleanupAfter) {
+      await routineAccount(tx, m)
 
-    if (prior) return prior
-    if (!reason) return
-    const hold = await holds.findOne(
-      {
-        ...member,
-        periodId: m.periodId,
-        unit: reason === 'computer_quota_reached' ? 'computer_seconds' : 'ai_nano_usd',
-      },
-      { ...opts, sort: { at: -1 } },
-    )
-    const item = await openIncident(tx, m, source, {
-      kind: 'routine_blocked',
-      trigger: trigger.triggerType,
-      reason,
-      allocationId: m._id,
-      generation: m.generation,
-      operationId: hold?.operationId,
-      lastSuccess: trigger.lastRunAt,
-      next: 'review_balance',
-    })
-    const message = `${
-      reasons[reason]
-    } Review Cloud settings and re-enable the Routine to resume. Reference ${item.ref}.`
-    const changed = await writeTrigger(
-      {
-        before: trigger,
-        after: { ...trigger, enabled: false },
-        by: { actorId: 'system', via: 'authorization' },
-        reason: message,
-      },
-      async (session) => {
-        const change = await agentTriggers().updateOne(
-          { ...member, _id: triggerId, enabled: true, ...triggerConfigRevisionFilter(revision) },
-          {
-            $set: {
-              enabled: false,
-              executionAuthorizationStatus: 'invalid',
-              executionAuthorizationCheckedAt: tx.now,
-              executionAuthorizationError: message,
-              updatedAt: tx.now,
-              missedRunAt: tx.now,
-            },
-            $inc: { configRevision: 1 },
-          },
-          { session },
-        )
-
-        return change.modifiedCount === 1
-      },
-      tx.session,
-    )
-
-    if (!changed) throw stale()
-    const notice = {
-      ...member,
-      joinedAt: m.joinedAt,
-      triggerId: triggerId.toHexString(),
-      ref: item.ref,
-      reason,
-      at: tx.now,
+      return recordBlockedRoutine(tx, m, trigger, blockedReason ?? 'cloud_capacity_unavailable')
     }
+    const reason = await refusal(tx, managed ? { ...m, modelPayer: 'cloud' } : m)
 
-    await notifications.insertMany(
-      [
-        {
-          ...notice,
-          _id: digest(teamId, userId, source, 'inbox'),
-          kind: 'inbox',
-          state: 'recorded',
-        },
-        { ...notice, _id: digest(teamId, userId, source, 'email'), kind: 'email', state: 'queued' },
-      ],
-      opts,
-    )
-
-    return notice
+    return recordBlockedRoutine(tx, m, trigger, reason)
   })
 
   if (result)

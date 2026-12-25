@@ -146,6 +146,22 @@ async function deliverToTargetSession(
     ? createHash('sha256').update(`${triggerId}:${delivery.fireId}`).digest('hex')
     : randomUUID()
 
+  if (isCloud() && target.kind !== 'channel') {
+    const { queueManagedRoutine } = await import('@/lib/cloud-compute/routine')
+
+    if (
+      await queueManagedRoutine({
+        trigger,
+        target,
+        fire: delivery.trigger,
+        messageId,
+        renderedText: text,
+        metadata: triggerMetadata(trigger),
+      })
+    )
+      return { run: Promise.resolve() }
+  }
+
   if (target.kind === 'channel') {
     await postChannelMessage(target, { id: messageId, text, metadata: triggerMetadata(trigger) })
     await recordTriggerRan(triggerId)

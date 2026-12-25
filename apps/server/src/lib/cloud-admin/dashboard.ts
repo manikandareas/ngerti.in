@@ -1,78 +1,20 @@
-import { digest } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 
 import { access } from './access'
 import { audit } from './audit'
 import { projectBudget } from './budget'
 import { customer, opRef, select } from './customers'
+import { fleet } from './fleet'
+import { projectUsage } from './fleet-project'
 import { caps } from './funding'
 import { overview } from './overview'
 import { GLOBAL } from './policy'
 import { credential } from './rotation'
 import { adminStore } from './store'
 
-import type { CaseRow, Computer, Dashboard, History, Query } from './contract'
+import type { CaseRow, Dashboard, History, Query } from './contract'
 import type { Principal } from './identity'
 import type { Transaction } from '@/lib/billing/storage'
-
-async function fleet(tx: Transaction, teamId?: string) {
-  const { allocations, runs, intervals } = cloudStore()
-  const opts = { session: tx.session }
-  const machines = await allocations
-    .find({ live: true, ...(teamId ? { teamId } : {}) }, opts)
-    .sort({ lastObservedAt: -1 })
-    .limit(50)
-    .toArray()
-  const result: Computer[] = []
-
-  for (const m of machines) {
-    const scope = {
-      teamId: m.teamId,
-      userId: m.userId,
-      allocationId: m._id,
-      generation: m.generation,
-    }
-    const run = await runs.findOne({ ...scope, state: { $in: ['active', 'stop_requested'] } }, opts)
-    const latest =
-      run ??
-      (await runs.findOne(scope, {
-        ...opts,
-        sort: { startedAt: -1 },
-        projection: { startedAt: 1, completedAt: 1 },
-      }))
-    const interval = await intervals.findOne(scope, opts)
-    const worker = run ? digest(run.worker) : undefined
-
-    result.push({
-      id: m._id,
-      teamId: m.teamId,
-      userId: m.userId,
-      generation: m.generation,
-      state: m.state,
-      desired: m.desired,
-      lastSeen: m.lastObservedAt?.toISOString(),
-      lastActivity: (latest?.completedAt ?? latest?.startedAt)?.toISOString(),
-      lease: run?.expiresAt.toISOString(),
-      worker,
-      drained: Boolean(
-        worker && (await adminStore().drains.findOne({ _id: worker, active: true }, opts)),
-      ),
-      quarantined: Boolean(m.quarantinedAt),
-      disk: Boolean(m.diskId),
-      deadline: m.deadline.toISOString(),
-      hardStop: m.hardStop.toISOString(),
-      cutoff: interval?.cutoff.toISOString(),
-      retention: m.retentionUntil?.toISOString(),
-      payer: m.modelPayer,
-      requested: interval?.requestedAt.toISOString(),
-      stopped: interval?.stoppedAt?.toISOString(),
-      customerSeconds: interval?.customerSeconds,
-      supplierSeconds: interval?.supplierSeconds,
-    })
-  }
-
-  return result
-}
 
 async function cases(tx: Transaction, q: Query, ref?: string) {
   const { teamId, beforeCase, caseState } = q
@@ -135,6 +77,12 @@ async function cases(tx: Transaction, q: Query, ref?: string) {
 
   if (ticket?.allocationId && ticket.teamId && ticket.generation) {
     const { userId, allocationId, generation } = ticket
+    const historical = await cloudStore().allocations.findOne(
+      { _id: allocationId, teamId: ticket.teamId, userId },
+      { ...opts, projection: { supplierUsage: 1 } },
+    )
+
+    ticket.supplierUsage = projectUsage(historical?.supplierUsage)
     const interval = await cloudStore().intervals.findOne(
       { teamId: ticket.teamId, userId, allocationId, generation },
       opts,

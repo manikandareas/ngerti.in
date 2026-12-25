@@ -1,0 +1,16 @@
+[Unit]
+Description=Private Ngertiin Computer host
+
+[Service]
+Type=exec
+Environment=PATH=/opt/ngertiin/bin:/usr/local/bin:/usr/bin:/bin
+Environment=NGERTIIN_LOCAL_RUNTIME_DIR=/opt/ngertiin/runtime
+Environment=NGERTIIN_AGENT_HOME=%h/.local/share/ngertiin/agent
+EnvironmentFile=%t/ngertiin-private.env
+StandardInput=file:%t/ngertiin-private.join
+ExecStart=/opt/ngertiin/bin/ngertiin agent --join -
+UMask=0077
+KillMode=control-group
+TimeoutStopSec=12s
+Restart=no
+NoNewPrivileges=true

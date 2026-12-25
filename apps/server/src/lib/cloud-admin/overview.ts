@@ -4,6 +4,7 @@ import { cloudStore } from '@/lib/billing/records'
 import { users } from '@/lib/identity/shared'
 import { FLEET_LIMIT } from '@/lib/metering/allocations'
 
+import { fleetHealth } from './fleet'
 import { adminStore } from './store'
 
 import type { Overview } from './contract'
@@ -74,6 +75,7 @@ export async function overview(
     }
   })
   const usage = await measurements(tx, scope, recent)
+  const health = await fleetHealth(tx, scope)
   const claimed = (await fleet.findOne({ _id: 'personal' }, opts))?.claimed ?? 0
 
   return {
@@ -105,6 +107,7 @@ export async function overview(
       { ...scope, live: true, diskId: { $exists: true } },
       opts,
     ),
+    ...health,
     ...usage,
   }
 }

@@ -1,6 +1,6 @@
-import { isCloud } from '@/lib/instance/cloud'
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
+import { isCloud } from '@/lib/instance/cloud'
 
 import { teamGrant } from './device-grants'
 import { tunnelBus } from './local-runtime/bus'
@@ -153,6 +153,8 @@ export function deviceAccess(
   teamId: string | undefined,
 ): DeviceAccessLevel | null {
   if (device.box && device.box.teamId !== teamId) return null
+  if (device.box?.managed)
+    return device.userId === actorId && deviceOwner(device) === actorId ? 'use' : null
   if (deviceOwner(device) === actorId) return 'owner'
   // A Desktop Device Bridge is strictly private to its owner and never shared with other members.
   if (isDeviceBridge(device)) return null
@@ -220,7 +222,8 @@ export async function requireDeviceAccess(
     throw new AppError(400, 'team_required', 'Pass the teamId of the computer’s team')
   const member = teamId ? (await deps.role(actorId, teamId)) !== null : false
 
-  if (isCloud() && teamId && !member) throw new AppError(404, 'device_not_found', 'Device is not available')
+  if (isCloud() && teamId && !member)
+    throw new AppError(404, 'device_not_found', 'Device is not available')
   // Query the requested team, never a global deviceId lookup or the owner's other teams.
   const candidates =
     own && !own.box
@@ -240,6 +243,13 @@ export async function requireDeviceAccess(
 
   if (!device || !allows(deviceAccess(device, actorId, teamId), level))
     throw new AppError(404, 'device_not_found', 'Device is not available')
+
+  if (device.box?.managed) {
+    const { allowHost } = await import('@/lib/cloud-compute/device-access')
+
+    if (!(await allowHost(device)))
+      throw new AppError(404, 'device_not_found', 'Device is not available')
+  }
 
   return device
 }

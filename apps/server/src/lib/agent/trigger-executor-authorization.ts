@@ -4,7 +4,7 @@ import { getTeamMembership } from '@/lib/identity'
 import { getConversationBySessionId } from './db'
 import { signalRoutineProblem } from './proactive-signals'
 import { executionAuthorizationIsCurrent } from './trigger-access'
-import { agentTriggers } from './trigger-db'
+import { agentTriggers, triggerConfigRevisionFilter } from './trigger-db'
 import { writeTrigger } from './trigger-history'
 
 import type { AgentTrigger } from './trigger-db'
@@ -32,7 +32,11 @@ export async function pauseTrigger(
     async (session) =>
       (
         await triggers.updateOne(
-          { _id: trigger._id, enabled: true },
+          {
+            _id: trigger._id,
+            enabled: true,
+            ...triggerConfigRevisionFilter(trigger.configRevision ?? 0),
+          },
           {
             $set: {
               enabled: false,

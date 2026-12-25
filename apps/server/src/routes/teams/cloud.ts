@@ -1,6 +1,9 @@
 import { Hono } from 'hono'
 
 import { accessInput, decisionInput, noticeInput, usageQuery } from '@/lib/api/cloud'
+import { emptyInput, pauseInput, startInput } from '@/lib/api/cloud-compute'
+import { acceptStart } from '@/lib/cloud-compute/admission'
+import { pauseComputer, readOperation, updateOperation } from '@/lib/cloud-compute/operations'
 import { decideSeat, pendingRequests, requestSeat } from '@/lib/entitlements/requests'
 import { unavailable } from '@/lib/entitlements/scope'
 import { cloudSummary, cloudUsage } from '@/lib/entitlements/summary'
@@ -9,6 +12,8 @@ import { cloudActivity } from '@/lib/managed-ai/activity'
 import { decideManagedNotice } from '@/lib/managed-ai/consent'
 import { zv } from '@/lib/validate'
 import { requireTeamRole } from '@/middleware/auth'
+
+import { cloudExitRoutes } from './cloud-exit'
 
 import type { TeamAuthVariables } from '@/middleware/auth'
 import type { Context } from 'hono'
@@ -26,6 +31,30 @@ cloudRoutes.use('*', async (c, next) => {
   if (!isCloud() || (!c.get('sessionId') && !personalRead)) throw unavailable()
   await next()
 })
+
+cloudRoutes.route('/', cloudExitRoutes)
+cloudRoutes.post('/starts', zv('json', startInput), async (c) => {
+  const input = c.req.valid('json')
+
+  return c.json(await acceptStart(member(c), key(c), input, input), 202)
+})
+cloudRoutes.get('/operations/:id', async (c) => {
+  if (!c.get('sessionId')) throw unavailable()
+
+  return c.json(await readOperation(member(c), c.req.param('id')))
+})
+cloudRoutes.post('/operations/:id/cancel', zv('json', emptyInput), async (c) =>
+  c.json(await updateOperation(member(c), key(c), c.req.param('id'), 'cancel'), 202),
+)
+cloudRoutes.post('/operations/:id/notify', zv('json', emptyInput), async (c) =>
+  c.json(await updateOperation(member(c), key(c), c.req.param('id'), 'notify'), 202),
+)
+cloudRoutes.post('/computers/:id/pause', zv('json', pauseInput), async (c) =>
+  c.json(
+    await pauseComputer(member(c), key(c), c.req.param('id'), c.req.valid('json').generation),
+    202,
+  ),
+)
 
 cloudRoutes.get('/activity', zv('query', usageQuery), async (c) => {
   const { periodId, cursor } = c.req.valid('query')

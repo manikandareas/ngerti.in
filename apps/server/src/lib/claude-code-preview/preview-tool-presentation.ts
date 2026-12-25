@@ -27,7 +27,8 @@ export function runtimeToolFailure(value: unknown): string | undefined {
 }
 
 export function runtimeToolOutput(result: Record<string, unknown>): unknown {
-  if ('structuredContent' in result) return result.structuredContent
+  // Codex sends null here when the tool returned only text.
+  if (result.structuredContent != null) return result.structuredContent
   const content: unknown[] = Array.isArray(result.content) ? result.content : []
   const text = content
     .flatMap((item) => {

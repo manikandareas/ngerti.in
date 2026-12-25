@@ -68,6 +68,16 @@ function signInBlock({ provider, kind, local }: RuntimeInstance, now: number) {
     return 'sign_in_required'
 }
 
+function requiresPlan(instance: RuntimeInstance, source?: Source) {
+  return instance.local?.managedComputer && !source?.connection.managed
+}
+
+function unavailableRuntime(instance: RuntimeInstance) {
+  if (instance.notReady) return true
+
+  return instance.kind === 'local' && !instance.local?.online
+}
+
 /** Catalog metadata only. Never probe a CLI, acquire a lease or wake a machine here. */
 export function chatBlock(
   instance: RuntimeInstance,
@@ -75,6 +85,7 @@ export function chatBlock(
   source?: Source,
   now = Date.now(),
 ) {
+  if (requiresPlan(instance, source)) return 'private_computer_required'
   if (instance.deletion || instance.status !== 'active') return 'disabled'
   if (context === 'private' && !instance.local?.privateComputer) return 'private_computer_required'
   if (source) {
@@ -82,7 +93,7 @@ export function chatBlock(
 
     if (reason) return reason
   }
-  if (instance.notReady || (instance.kind === 'local' && !instance.local?.online)) return 'offline'
+  if (unavailableRuntime(instance)) return 'offline'
 
   return source ? catalogBlock(instance, source.connection) : signInBlock(instance, now)
 }
@@ -94,6 +105,7 @@ export function chatEligibility(instance: RuntimeInstance, sources: Source[]) {
     const { connection } = source
 
     if ((connection.provider === 'muse-code' ? 'muse-code' : 'pi') !== instance.provider) return []
+    if (instance.local?.managedComputer && !connection.managed) return []
     if (connection.managed && !managedPlacement(instance, connection)) return []
     const reason = chatBlock(instance, 'workspace', source)
 

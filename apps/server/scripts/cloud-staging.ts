@@ -9,7 +9,8 @@ import { grantPersonal, openAccount } from '../src/lib/billing/grants'
 import { cloudStore } from '../src/lib/billing/records'
 import { billingInventory } from '../src/lib/billing/shadow'
 import { prepareCloudStorage } from '../src/lib/billing/storage'
-import { closeDb, connectDb, db } from '../src/lib/db'
+import { fenceRestoredApplication } from '../src/lib/cloud-compute/restored-application'
+import { closeDb, connectDb } from '../src/lib/db'
 import {
   createTransfer,
   finalizeTransfer,
@@ -21,7 +22,7 @@ import { teams, users } from '../src/lib/identity/shared'
 import { assertCloudConfig } from '../src/lib/instance/cloud'
 import { claimComputer } from '../src/lib/metering/allocations'
 import { claimCommand } from '../src/lib/metering/outbox'
-import { recoverCloud, verifyBalance } from '../src/lib/metering/recovery'
+import { verifyBalance } from '../src/lib/metering/recovery'
 import { getStorageProvider } from '../src/lib/storage'
 import { fileTransferGroups, fileTransferItems } from '../src/models'
 
@@ -139,20 +140,14 @@ async function seed() {
 
 async function verify() {
   assert(config.cloud.stopped, 'Restore with global stop enabled')
-  for (const name of ['user_sessions', 'cli_tokens', 'cloud_downloads'])
-    assert.equal(
-      await db().collection(name).countDocuments(),
-      0,
-      'Stale access remained in the restore',
-    )
   const { periods, buckets, allocations, events, journal, fleet } = cloudStore()
   const grant = await periods.findOne({ sourceId })
 
   assert(grant, 'Missing staging fixture')
   const before = await journal.countDocuments()
 
-  await recoverCloud(true)
-  await recoverCloud(true)
+  await fenceRestoredApplication()
+  await fenceRestoredApplication()
   assert.equal(await journal.countDocuments(), before)
   assert.equal(await periods.countDocuments({ sourceId }), 1)
   const balances = await buckets.find({ periodId: grant._id }).toArray()
@@ -162,7 +157,7 @@ async function verify() {
   assert.equal(balances.find((b) => b.unit === 'computer_seconds')?.held, 600)
   const allocation = await allocations.findOne({ periodId: grant._id, live: true })
 
-  assert(allocation)
+  assert(allocation?.quarantinedAt)
   assert.equal(
     await allocations.countDocuments({ live: true }),
     (await fleet.findOne({ _id: 'personal' }))?.claimed,

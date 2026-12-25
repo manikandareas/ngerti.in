@@ -121,6 +121,30 @@ export type Allocation = Seat & {
   deleteReceipt?: string
   quarantinedAt?: Date
   retentionUntil?: Date
+  idleUntil?: Date
+  interactiveUntil?: Date
+  lastInventoryAt?: Date
+  observedState?: string
+  issue?: string
+  cleanupAfter?: Date
+  supplierOperationId?: string
+  joinedAtProvider?: Date
+  noticeRevision?: number
+  version?: string
+  leaseUntil?: Date
+  leaseRequest?: { id: string; expires: Date }
+  supplierUsage?: {
+    from: Date
+    through: Date
+    runningSeconds: number
+    vcpuSeconds: number
+    memGiBSeconds: number
+    diskGiBSeconds: number
+    egressBytes: number
+    computeUSD: number
+    diskUSD: number
+    egressUSD: number
+  }
 }
 
 export type Interval = Member & {
@@ -134,6 +158,7 @@ export type Interval = Member & {
   cutoff: Date
   stoppedAt?: Date
   supplierStart?: Date
+  supplierStartUnknown?: boolean
   supplierSeconds?: number
   customerSeconds?: number
 }
@@ -197,6 +222,15 @@ export type Event = Member & {
   worker?: string
   leaseUntil?: Date
   receipt?: string
+  observer?: { id: string; until: Date }
+  providerOperationId?: string
+  startedAt?: Date
+  providerStep?: 'prepared' | 'ordered' | 'joining'
+  providerAction?: 'suspend' | 'stop' | 'delete' | 'resume' | 'start' | 'create'
+  providerAttempt?: number
+  effectRevision?: number
+  snapshotIds?: string[]
+  maxMinutes?: number
 }
 
 export type AccessRequest = Seat & {

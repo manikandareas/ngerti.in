@@ -213,10 +213,12 @@ export async function checkLedger() {
 }
 
 export async function startCloudRecovery() {
-  if (!isCloud()) return async () => undefined
+  if (!isCloud()) return () => Promise.resolve()
   // Single replica: no running lease survives process replacement.
   await recoverCloud(true)
   await checkLedger()
+  const { startComputerWorker } = await import('@/lib/cloud-compute/worker')
+  const stopWorker = startComputerWorker()
   let lastCheck = Date.now()
   let active: Promise<void> | undefined
 
@@ -239,6 +241,6 @@ export async function startCloudRecovery() {
 
   return async () => {
     clearInterval(timer)
-    await active
+    await Promise.all([active, stopWorker()])
   }
 }

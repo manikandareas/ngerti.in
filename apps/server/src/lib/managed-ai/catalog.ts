@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 
 import { config } from '@/config'
 import { localRuntimeId } from '@/lib/agent/devices/local-runtime/address'
+import { piProvider } from '@/lib/agent/providers/pi-models'
 import { AI_CONSENT_VERSION } from '@/lib/identity/ai-consent'
 
 import type { Seat } from '@/lib/billing/records'
@@ -25,6 +26,12 @@ export function noticeId(seat: Seat) {
 // survives credential rotation, but never follows a reassigned membership.
 export function isManagedConnection(id: string) {
   return /^c10d[0-9a-f]{4}-[0-9a-f]{4}-5[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/u.test(id)
+}
+
+// Pi's model picker and session binding use a qualified ID. The supplier
+// request and its spend limit use the exact model in the pinned offer.
+export function managedPiModel(model: string) {
+  return `${piProvider['custom-openai']}/${model}`
 }
 
 export function managedCatalog(seat: Seat) {

@@ -13,12 +13,7 @@ import { Sandbox } from '@insforge/instabox-sdk'
 import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
 
-import {
-  destroyDockerBox,
-  dockerBoxState,
-  pauseDockerBox,
-  resumeDockerBox,
-} from './box-docker'
+import { destroyDockerBox, dockerBoxState, pauseDockerBox, resumeDockerBox } from './box-docker'
 import { boxConnection } from './box-instabox-account'
 import {
   AGENT_COMMAND,
@@ -68,7 +63,8 @@ const WAKE_TIMEOUT_MS = 60_000
 type BoxDevice = AgentDevice & { box: AgentDeviceBox }
 
 function requireBox(device: AgentDevice | null, deviceId: string): BoxDevice {
-  if (!device?.box) throw new AppError(404, 'not_found', `No computer from Ngertiin ${deviceId}`)
+  if (!device?.box || device.box.managed)
+    throw new AppError(404, 'not_found', `No computer from Ngertiin ${deviceId}`)
 
   return device as BoxDevice
 }
@@ -224,7 +220,7 @@ export async function wakeBox(userId: string, deviceId: string): Promise<boolean
   if (await isDevicePresent(userId, deviceId)) return true
   const device = await getAgentDevice(userId, deviceId)
 
-  if (!device?.box?.sandboxId) return false
+  if (!device?.box?.sandboxId || device.box.managed) return false
   if (!boxUpdatingSince(device)) await resumeBox(userId, deviceId)
 
   return waitForPresence(userId, deviceId, WAKE_TIMEOUT_MS)
@@ -232,6 +228,8 @@ export async function wakeBox(userId: string, deviceId: string): Promise<boolean
 
 /** The machine's state; a cloud computer's from Docker, any other Box's from instabox. */
 export function boxState(device: AgentDevice, online: boolean): Promise<BoxState | 'gone'> {
+  if (device.box?.managed) return Promise.resolve(online ? 'running' : 'paused')
+
   return device.box?.provider === 'docker'
     ? dockerBoxState(device, online)
     : instaboxState(device, online)
@@ -239,5 +237,7 @@ export function boxState(device: AgentDevice, online: boolean): Promise<BoxState
 
 /** Why instabox paused the machine on its own; a cloud computer is only ever paused by Ngertiin. */
 export async function boxPausedBy(device: AgentDevice): Promise<string | undefined> {
-  return device.box?.provider === 'docker' ? undefined : instaboxPausedBy(device)
+  return device.box?.provider === 'docker' || device.box?.managed
+    ? undefined
+    : instaboxPausedBy(device)
 }

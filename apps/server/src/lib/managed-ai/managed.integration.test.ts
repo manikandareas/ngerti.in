@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 
 import { config } from '@/config'
+import { updateConversationSettings } from '@/lib/agent/db/settings-history'
 import { agentConversations } from '@/lib/agent/db/shared'
 import {
   defaultProviderAccessDeps,
@@ -461,34 +462,71 @@ integration(
     }
     const send = await a(post, authored)
 
-    expect(send.status).toBe(409)
-    expect(await send.text()).toContain('cloud_capacity_unavailable')
-    expect((await settings()).managedOffer).toEqual(after.managedOffer)
+    expect(send.status).toBe(202)
+    const first = (await send.json()) as { operationId: string }
+    const replay = await b(post, authored)
+
+    expect(replay.status).toBe(202)
+    expect(await replay.json()).toEqual(first)
+    expect((await b(post, { ...authored, text: 'Changed.' })).status).toBe(409)
+    const queued = await b(post, { ...authored, id: randomUUID(), text: 'One more report.' })
+
+    expect(queued.status).toBe(202)
+    const second = (await queued.json()) as { operationId: string }
+
+    expect(second.operationId).not.toBe(first.operationId)
+    expect((await details()).operations?.length).toBe(2)
+    expect(await cloudStore().allocations.countDocuments({ ...member, live: true })).toBe(1)
+    expect(await cloudStore().holds.countDocuments({ ...member, state: 'reserved' })).toBe(1)
+    const cancel = (id: string) => b(`${base}operations/${id}/cancel`, {}, randomUUID())
+
+    expect((await cancel(first.operationId)).ok).toBe(true)
+    expect(await cloudStore().allocations.countDocuments({ ...member, live: true })).toBe(1)
+    expect((await cancel(second.operationId)).ok).toBe(true)
+    expect(await cloudStore().allocations.countDocuments({ ...member, live: true })).toBe(0)
+    expect(await cloudStore().holds.countDocuments({ ...member, state: 'reserved' })).toBe(0)
     expect(
       (await agentConversations().findOne({ sessionId: after.chiefBotId }))?.runtimeId,
     ).toBeUndefined()
-    expect(
-      (await agentConversations().findOne({ sessionId: after.dmChannelId }))?.messageCount,
-    ).toBe(0)
-    for (const store of [cloudStore().allocations, cloudStore().holds, cloudStore().runs]) {
-      expect(await store.countDocuments(member)).toBe(0)
-    }
-
-    // A confirmed allocation can precede the first Pi presence report. The
-    // user can retry this draft on the same account once it comes online.
-    const { retire } = await computer(sample)
-
-    cleanup.push(retire)
-    const offline = await b(post, authored)
-
-    expect(offline.status).toBe(409)
-    expect(await offline.text()).toContain('runtime_offline')
     expect((await settings()).managedOffer).toEqual(after.managedOffer)
     expect(await cloudStore().runs.countDocuments(member)).toBe(0)
     expect(await cloudStore().holds.countDocuments({ ...member, unit: 'ai_nano_usd' })).toBe(0)
     expect(
       (await agentConversations().findOne({ sessionId: after.dmChannelId }))?.messageCount,
     ).toBe(0)
+  },
+)
+
+integration('V5: a Pi attachment preserves a held run while a picker write fences it', async () => {
+  const { start, member, sessionId } = await prepare()
+  const turn = await start()
+  const token = turn.adapterEnv.NGERTIIN_LLM_PROXY_TOKEN!
+  const call = proxy(() => sse())
+  const report = { $set: { runtimeLabel: 'Private Computer' } }
+
+  await updateConversationSettings({ sessionId }, report, {
+    actorId: 'system',
+    via: 'session_start',
+  })
+  expect(await (await call(token)).text()).toContain('[DONE]')
+  await updateConversationSettings({ sessionId }, report, { actorId: member.userId, via: 'picker' })
+  expect((await call(token, { ...body, messages: [...messages, ...messages] })).status).toBe(409)
+  await turn.release(false)
+})
+
+integration(
+  'V5: even a system report changing the selected model invalidates a held run',
+  async () => {
+    const { start, sessionId } = await prepare()
+    const turn = await start()
+
+    await updateConversationSettings(
+      { sessionId },
+      { $set: { initialSessionConfig: { model: 'different-model' } } },
+      { actorId: 'system', via: 'runtime_reported' },
+    )
+    expect((await proxy(forbidden)(turn.adapterEnv.NGERTIIN_LLM_PROXY_TOKEN!)).status).toBe(409)
+    await turn.release(false)
   },
 )
 

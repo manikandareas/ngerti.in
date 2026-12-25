@@ -1,7 +1,7 @@
 // The first tab: which computer is awake, who is working, and the one thing that waits on you.
 import { useIsFocused, useRouter } from 'expo-router'
 import { openBrowserAsync } from 'expo-web-browser'
-import { CalendarClock } from 'lucide-react-native'
+import { CalendarClock, Search } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
 import { RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native'
 
@@ -10,13 +10,18 @@ import { useConversations, useDevices, useRoutines } from '../../api/hooks'
 import { useServer } from '../../api/use-server'
 import { copy } from '../../copy'
 import { when } from '../../copy/time'
+import { IconButton } from '../../kit/buttons'
 import { Elapsed } from '../../kit/elapsed'
 import { Face } from '../../kit/face'
 import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
+import { Person } from '../../kit/person'
+import { Press } from '../../kit/press'
+import { usePull } from '../../kit/pull'
 import { Heading, Row } from '../../kit/rows'
 import { Empty, Failed, LoadingRows } from '../../kit/state'
 import { useNow, useOnline } from '../../kit/use-now'
+import { useAccount } from '../account/account'
 import { chatWith } from '../chat/bots'
 import { useDecisions } from '../deck/use-decisions'
 import { ServerSheet } from '../shell/server-sheet'
@@ -48,9 +53,9 @@ export function Office() {
   const routines = useRoutines()
   const { waiting } = useDecisions()
   const { waking, wake } = useWake()
+  const { person } = useAccount()
   const now = useNow(MINUTE_MS, focused)
   const [choosing, setChoosing] = useState(false)
-  const [pulled, setPulled] = useState(false)
   const words = copy().office
   const rows = conversations.data
   const views = useMemo(
@@ -64,6 +69,7 @@ export function Office() {
   const chat = (id: string) => router.push(`/chat/${id}`)
   const refresh = () =>
     Promise.all([devices.refetch(), conversations.refetch(), routines.refetch()])
+  const pull = usePull(refresh)
 
   function openBot(bot: RoomBot) {
     const asked = waiting.find(({ sessionId }) => sessionId === bot.id)
@@ -75,22 +81,28 @@ export function Office() {
 
   return (
     <View className="flex-1 bg-surface-canvas">
-      <TopBar
-        server={active?.server.name ?? ''}
-        online={online}
-        onServer={() => setChoosing(true)}
-      />
+      <TopBar server={active?.server.name ?? ''} online={online} onServer={() => setChoosing(true)}>
+        <IconButton
+          icon={Search}
+          label={copy().search.title}
+          onPress={() => router.push('/search')}
+          className="bg-surface-sheet"
+        />
+        <Press
+          accessibilityLabel={copy().account.open}
+          onPress={() => router.push('/account')}
+          className="rounded-full border-2 border-surface-sheet"
+        >
+          <Person
+            name={person?.name ?? active?.server.user.name ?? ''}
+            photo={person?.photo}
+            size={40}
+          />
+        </Press>
+      </TopBar>
       <ScrollView
         contentContainerStyle={{ paddingBottom: clear }}
-        refreshControl={
-          <RefreshControl
-            refreshing={pulled}
-            onRefresh={() => {
-              setPulled(true)
-              void refresh().finally(() => setPulled(false))
-            }}
-          />
-        }
+        refreshControl={<RefreshControl {...pull} />}
       >
         {views?.length ? (
           <RoomStrip
@@ -100,6 +112,7 @@ export function Office() {
             offlineSince={online ? undefined : devices.dataUpdatedAt}
             active={focused}
             onBot={openBot}
+            onBotHold={(bot) => router.push(`/bot/${bot.id}`)}
             onWake={(room) => void wake(room)}
           />
         ) : (

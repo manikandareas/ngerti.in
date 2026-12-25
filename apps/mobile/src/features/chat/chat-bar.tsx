@@ -22,6 +22,8 @@ function noteOf({ kind, members, device }: Chat, online: boolean): string | unde
 export function ChatBar({ id, chat }: { id: string; chat?: Chat }) {
   const router = useRouter()
   const online = useOnline()
+  // A group has several; each is opened from its own chat.
+  const bot = chat?.kind === 'group' ? undefined : chat?.members[0]
 
   return (
     <NavBar
@@ -35,6 +37,7 @@ export function ChatBar({ id, chat }: { id: string; chat?: Chat }) {
           chat.members[0] && <Face of={chat.members[0].face} size={34} />
         ))
       }
+      onTitle={bot && (() => router.push(`/bot/${bot.id}`))}
       right={
         chat?.code && (
           <IconButton

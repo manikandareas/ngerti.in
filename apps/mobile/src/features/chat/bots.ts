@@ -41,6 +41,12 @@ export const faceOf = (row: Row): FaceOf => ({
   background: row.avatarBackground,
 })
 
+/** The Bots in a group. */
+export const facesOf = ({ faces = [] }: Row): FaceOf[] =>
+  faces.flatMap(({ id, agent }) =>
+    agent ? [{ avatar: agent.avatar ?? id, background: agent.avatarBackground }] : [],
+  )
+
 export const byId = (rows: readonly Row[]): Map<string, Row> =>
   new Map(rows.map((row) => [row.sessionId, row]))
 

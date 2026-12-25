@@ -1,5 +1,6 @@
 // A Bot's page, making a Bot, and the changes its owner may make.
 import { randomUUID } from 'expo-crypto'
+import { getLocales } from 'expo-localization'
 import { useState } from 'react'
 
 import { ApiError } from '../../api/client'
@@ -35,8 +36,6 @@ export type BotPage = {
   runtime?: { provider?: string; name: string }
   model?: string
   instructions?: string
-  /** Never set: the server counts memories per person, not per Bot. */
-  memories?: number
   goals: GoalRow[]
   routines: { id: string; title: string; on: boolean; canManage: boolean }[]
   canEdit: boolean
@@ -207,6 +206,8 @@ async function send(input: NewBotInput, key: string): Promise<string> {
     'POST',
     `/agent/bots?teamId=${encodeURIComponent(server.teamId)}`,
     {
+      onboarding: true,
+      locale: getLocales()[0]?.languageTag,
       title: input.name,
       avatar: input.avatar,
       runtimeId: runtime.id,
@@ -217,9 +218,39 @@ async function send(input: NewBotInput, key: string): Promise<string> {
     key,
   )
 
+  // The Bot exists from here on. Without a chat of its own it is talked to directly.
+  const chat = await introduce(api, server.teamId, sessionId).catch(() => sessionId)
+
   await queryClient.invalidateQueries({ queryKey: list(server) })
 
-  return sessionId
+  return chat
+}
+
+/** The Bot's own chat, where it says hello first, as on the web. */
+async function introduce(api: Api, teamId: string, bot: string): Promise<string> {
+  const team = `teamId=${encodeURIComponent(teamId)}`
+  const { sessionId: chat } = await api.send<{ sessionId: string }>(
+    'POST',
+    `/agent/channels?${team}`,
+    {},
+  )
+
+  try {
+    await api.send('POST', `/agent/conversations/${chat}/agents?${team}`, { sessionId: bot })
+  } catch (error) {
+    // The Bot could not join, so nothing is left to talk to in there.
+    await api
+      .send('PATCH', `/agent/conversations/${chat}/archive?${team}`, { archived: true })
+      .catch(() => undefined)
+    throw error
+  }
+  await api
+    .send('POST', `/agent/conversations/${encodeURIComponent(bot)}/bot-onboarding?${team}`, {
+      channelId: chat,
+    })
+    .catch(() => undefined)
+
+  return chat
 }
 
 /** One form makes one Bot: a second tap gets the first one's answer. Gives the chat to open. */

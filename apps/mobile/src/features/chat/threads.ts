@@ -1,4 +1,4 @@
-import { botOfChat, botStates, byId, faceOf, isBot } from './bots'
+import { botOfChat, botStates, byId, faceOf, facesOf, isBot } from './bots'
 import { plain } from './plain'
 
 import type { BotState } from './bots'
@@ -37,19 +37,13 @@ export function threads(
     .map((row) => {
       const bot = isBot(row) ? row : rows.get(botOfChat(row) ?? '')
       const group = row.kind === 'channel' && !botOfChat(row)
-      const members = row.faces?.filter((face) => face.agent) ?? []
       const { lastMessage } = row
 
       return {
         id: row.sessionId,
         title: bot?.title || row.title || (row.faces ?? []).map(({ name }) => name).join(', '),
         group,
-        faces: bot
-          ? [faceOf(bot)]
-          : members.map(({ id, agent }) => ({
-              avatar: agent?.avatar ?? id,
-              background: agent?.avatarBackground,
-            })),
+        faces: bot ? [faceOf(bot)] : facesOf(row),
         bot,
         state: group
           ? asking.has(row.sessionId)

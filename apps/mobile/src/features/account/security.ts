@@ -2,6 +2,7 @@
 import { useMemo } from 'react'
 
 import { useTeamQuery } from '../../api/hooks'
+import { copy } from '../../copy'
 
 import { keyOf, statusOf, useAct } from './query'
 
@@ -29,6 +30,42 @@ export const sessionRows = (sessions: readonly Session[]) =>
       city: city ?? undefined,
       country: country ?? undefined,
     }))
+
+// Edge also calls itself Chrome, and Chrome also calls itself Safari, so the order matters.
+const BROWSERS = {
+  Edg: 'Edge',
+  OPR: 'Opera',
+  Firefox: 'Firefox',
+  Chrome: 'Chrome',
+  Safari: 'Safari',
+}
+const SYSTEMS = {
+  iPhone: 'iPhone',
+  iPad: 'iPad',
+  Android: 'Android',
+  'Mac OS X': 'Mac',
+  Windows: 'Windows',
+  Linux: 'Linux',
+}
+const named = (names: Record<string, string>, agent: string) =>
+  Object.entries(names).find(([mark]) => agent.includes(mark))?.[1]
+
+/** "iPhone", "Chrome di Mac": what a person calls the thing they signed in on. */
+export function deviceName({
+  client = '',
+  userAgent = '',
+}: {
+  client?: string
+  userAgent?: string
+}) {
+  const words = copy().security
+
+  if (client.startsWith('ngertiin-ios')) return words.app('iPhone')
+  if (client.startsWith('ngertiin-android')) return words.app('Android')
+  const browser = named(BROWSERS, userAgent)
+
+  return browser ? words.browser(browser, named(SYSTEMS, userAgent)) : client || words.unknown
+}
 
 export function useSecurity() {
   const query = useTeamQuery({

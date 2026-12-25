@@ -56,7 +56,7 @@ test('a double tap creates one Bot, on an agent of the chosen computer', async (
                   },
                 ],
               }
-            : { sessionId: 'bot' },
+            : { sessionId: url.includes('/channels') ? 'chat' : 'bot' },
         ),
       ),
     ),
@@ -64,10 +64,15 @@ test('a double tap creates one Bot, on an agent of the chosen computer', async (
   const create = botMaker()
   const input = { name: 'Biji', avatar: 'face', deviceId: 'd' }
 
-  await expect(Promise.all([create(input), create(input)])).resolves.toEqual(['bot', 'bot'])
+  await expect(Promise.all([create(input), create(input)])).resolves.toEqual(['chat', 'chat'])
   const posts = mockFetch.mock.calls.filter(([, init]) => init.method === 'POST')
 
-  expect(posts).toHaveLength(1)
+  expect(posts.map(([url]) => new URL(url).pathname)).toEqual([
+    '/agent/bots',
+    '/agent/channels',
+    '/agent/conversations/chat/agents',
+    '/agent/conversations/bot/bot-onboarding',
+  ])
   expect(posts[0][0]).toBe('https://a/agent/bots?teamId=t')
   expect(JSON.parse(posts[0][1].body as string)).toMatchObject({
     title: 'Biji',

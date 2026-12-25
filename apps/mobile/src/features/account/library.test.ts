@@ -1,10 +1,11 @@
-import { auditRows } from './audit'
+import { auditRows, said } from './audit'
 import { fileRows } from './files'
 import { loginRows } from './logins'
 import { memberRows, pendingRows } from './members'
-import { sessionRows } from './security'
+import { deviceName, sessionRows } from './security'
 import { meters, week } from './usage'
 
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-US' }] }))
 jest.mock('../../api/hooks', () => ({}))
 jest.mock('../../api/files', () => ({}))
 jest.mock('../../api/client', () => ({}))
@@ -147,4 +148,24 @@ test('an audit row says who, on what, in which chat', () => {
   })
 
   expect(row).toMatchObject({ actor: 'Vina', target: 'bash', chat: 'Release', sessionId: 's' })
+})
+
+test('an audit event reads as a sentence, and an unknown one keeps its name', () => {
+  const event = { id: 'e', at: '', kind: 'agent', type: 'user_approval' } as const
+
+  expect(said({ ...event, decision: 'rejected' })).toBe('Denied what a Bot asked')
+  expect(said({ ...event, decision: 'approved' })).toBe('Allowed what a Bot asked')
+  expect(said({ ...event, type: 'tool_call_intent', target: 'bash' })).toBe('Uses bash')
+  expect(said({ ...event, type: 'decision.answered' })).toBe('decision answered')
+})
+
+test('a device goes by the name a person has for it', () => {
+  expect(deviceName({ client: 'ngertiin-ios/1.0.0' })).toBe('Ngertiin on iPhone')
+  expect(
+    deviceName({
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36 Edg/143.0',
+    }),
+  ).toBe('Edge on Mac')
+  expect(deviceName({})).toBe('Another device')
 })

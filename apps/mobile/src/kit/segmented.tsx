@@ -34,7 +34,7 @@ export function Segmented<Key extends string>({
             hitSlop={{ top: 4, bottom: 4 }}
             className={`min-h-[38px] items-center justify-center rounded-[10px] px-1 ios:flex-1 android:border android:px-4 ${
               on
-                ? 'ios:bg-surface-raised ios:shadow-[0_1px_3px_rgba(0,0,0,0.12)] android:border-accent-primary android:bg-accent-primary'
+                ? 'ios:bg-surface-raised ios:dark:bg-line-control ios:shadow-[0_1px_3px_rgba(0,0,0,0.12)] android:border-accent-primary android:bg-accent-primary'
                 : 'android:border-line-control'
             }`}
           >

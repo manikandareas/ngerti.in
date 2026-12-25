@@ -24,6 +24,9 @@ export default function TabsLayout() {
             <TabTrigger name="code" href="/code" asChild>
               <Tab name="code" />
             </TabTrigger>
+            <TabTrigger name="work" href="/work" asChild>
+              <Tab name="work" />
+            </TabTrigger>
           </TabBar>
         </TabList>
       </Tabs>

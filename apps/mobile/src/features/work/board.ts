@@ -89,6 +89,15 @@ export function columnsOf(
     }))
 }
 
+/** Where the work is: a column with a card that waits or runs, else the first with any card. */
+export function firstColumn(columns: readonly Column[]): number {
+  const busy = columns.findIndex(({ cards }) =>
+    cards.some(({ state }) => state === 'blocked' || state === 'running'),
+  )
+
+  return Math.max(0, busy === -1 ? columns.findIndex(({ cards }) => cards.length > 0) : busy)
+}
+
 const FAILURES: Record<string, MoveFailure> = {
   board_card_changed: 'conflict',
   board_card_running: 'conflict',
@@ -113,6 +122,11 @@ export async function moveCard(card: Card, column: string): Promise<MoveFailure 
         : data,
     )
   const code = await write(list, async (api, teamId, server) => {
+    // An undo holds the card as it was before the move; the Board on screen has it as it is now.
+    const now = queryClient
+      .getQueryData<BoardDetail>(list(server))
+      ?.cards.find(({ id }) => id === card.id)
+
     // A read on its way would put the card back.
     await queryClient.cancelQueries({ queryKey: list(server) })
     place(server, column)
@@ -120,10 +134,10 @@ export async function moveCard(card: Card, column: string): Promise<MoveFailure 
       await api.send(
         'POST',
         `/agent/boards/${encodeURIComponent(card.board)}/cards/${encodeURIComponent(card.id)}/move?teamId=${encodeURIComponent(teamId)}`,
-        { expected_revision: card.revision, column_id: column },
+        { expected_revision: now?.revision ?? card.revision, column_id: column },
       )
     } catch (error) {
-      place(server, card.column)
+      place(server, now?.column_id ?? card.column)
       throw error
     }
   })

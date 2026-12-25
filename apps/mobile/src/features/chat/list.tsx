@@ -1,15 +1,17 @@
 import { FlashList } from '@shopify/flash-list'
 import { useIsFocused, useRouter } from 'expo-router'
-import { Archive } from 'lucide-react-native'
-import { useMemo, useState } from 'react'
+import { Archive, Plus, Search } from 'lucide-react-native'
+import { useMemo } from 'react'
 import { View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
 import { copy } from '../../copy'
 import { ago } from '../../copy/time'
 import { TabHeader } from '../../kit/bars'
+import { IconButton } from '../../kit/buttons'
 import { Face, Faces } from '../../kit/face'
 import { useInsets } from '../../kit/insets'
+import { usePull } from '../../kit/pull'
 import { Row } from '../../kit/rows'
 import { Empty, Failed, LoadingRows } from '../../kit/state'
 import { SwipeRow } from '../../kit/swipe-row'
@@ -32,7 +34,7 @@ export function Chats() {
   const { waiting } = useDecisions()
   const { hidden, archive } = useArchive()
   const now = useNow(60_000, focused)
-  const [pulled, setPulled] = useState(false)
+  const pull = usePull(conversations.refetch)
   const words = copy().chats
   const list = useMemo(
     () =>
@@ -51,18 +53,25 @@ export function Chats() {
 
   return (
     <View className="flex-1 bg-surface-canvas">
-      <TabHeader title={words.title} />
+      <TabHeader title={words.title}>
+        <IconButton
+          icon={Search}
+          label={copy().search.title}
+          onPress={() => router.push('/search')}
+        />
+        <IconButton
+          icon={Plus}
+          label={copy().newBot.title}
+          onPress={() => router.push('/bot/new')}
+        />
+      </TabHeader>
       {list ? (
         <FlashList
           data={list}
           extraData={now}
           keyExtractor={({ id }) => id}
           contentContainerStyle={{ paddingBottom: clear }}
-          refreshing={pulled}
-          onRefresh={() => {
-            setPulled(true)
-            void conversations.refetch().finally(() => setPulled(false))
-          }}
+          {...pull}
           ListEmptyComponent={<Empty>{words.empty}</Empty>}
           renderItem={({ item }) => {
             const row = (

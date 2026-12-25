@@ -1,7 +1,7 @@
 import { keys, queryClient } from '../../api/queries'
 import { servers } from '../../api/servers'
 
-import { columnsOf, moveCard } from './board'
+import { columnsOf, firstColumn, moveCard } from './board'
 import { stopGoal } from './goals'
 
 import type { BoardDetail } from './board'
@@ -67,6 +67,15 @@ test('columns come in their order and say which one starts the Bot', () => {
   ])
 })
 
+test('the Board opens where something waits or runs, else at the first card', () => {
+  const [todo, doing] = columnsOf(detail, [])
+  const busy = { ...doing, cards: [{ ...todo.cards[0], state: 'blocked' as const }] }
+
+  expect(firstColumn([todo, busy])).toBe(1)
+  expect(firstColumn([doing, todo])).toBe(1)
+  expect(firstColumn([doing])).toBe(0)
+})
+
 test('a moved card goes there at once and returns to its column on a 409', async () => {
   let seen: string | undefined
 
@@ -92,6 +101,21 @@ test('a move the server took stays', async () => {
 
   await expect(moveCard(card(), 'doing')).resolves.toBeUndefined()
   expect(columnNow()).toBe('doing')
+})
+
+test('an undo moves the card as it is now', async () => {
+  const before = card()
+
+  queryClient.setQueryData(keys.board('s', 'b'), {
+    ...detail,
+    cards: [{ ...detail.cards[0], column_id: 'doing', revision: 5 }],
+  })
+  mockFetch.mockImplementation(() => Promise.resolve(new Response('{}')))
+
+  await moveCard(before, 'todo')
+  expect(JSON.parse(mockFetch.mock.calls[0][1].body as string)).toMatchObject({
+    expected_revision: 5,
+  })
 })
 
 test('stopping a Goal sends the revision it was read at', async () => {

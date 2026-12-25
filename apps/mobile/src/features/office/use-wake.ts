@@ -9,14 +9,14 @@ import { snack } from '../../kit/snack'
 const LIMIT_MS = 90_000
 const POLL_MS = 3_000
 
-/** Turns the lights on in a Box, and says so honestly when they stay off. */
+/** Turns the lights on in a Box, and says so honestly when they stay off. `wake` tells if it runs. */
 export function useWake() {
   const session = useSession()
   const devices = useDevices()
   const [waking, setWaking] = useState<ReadonlySet<string>>(new Set())
 
-  async function wake({ id, name }: { id: string; name: string }) {
-    if (!session || waking.has(id)) return
+  async function wake({ id, name }: { id: string; name: string }): Promise<boolean> {
+    if (!session || waking.has(id)) return false
     const { api, server } = session
     const path = `/agent/devices/${encodeURIComponent(id)}/box/resume`
     const until = Date.now() + LIMIT_MS
@@ -32,14 +32,19 @@ export function useWake() {
       while (Date.now() < until) {
         const { data } = await devices.refetch()
 
-        if (data?.find(({ deviceId }) => deviceId === id)?.box?.state === 'running')
-          return haptics.success()
+        if (data?.find(({ deviceId }) => deviceId === id)?.box?.state === 'running') {
+          haptics.success()
+
+          return true
+        }
         await new Promise((done) => setTimeout(done, POLL_MS))
       }
       throw new Error('The computer did not start in time')
     } catch {
       haptics.warning()
       snack.show({ text: copy().office.wakeFailed(name) })
+
+      return false
     } finally {
       setWaking((now) => new Set([...now].filter((other) => other !== id)))
     }
